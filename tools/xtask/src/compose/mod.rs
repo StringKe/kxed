@@ -4,6 +4,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
+use crate::support::config_layer::SECRET_DIR;
 use crate::{support, support::output};
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
@@ -11,8 +12,6 @@ use std::collections::BTreeSet;
 use std::process::Command;
 
 const TOPOLOGIES: &[&str] = &["n1", "nginx", "caddy", "split", "full-stack"];
-/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 会整体丢弃基础层。
-const SECRET_DIR: &str = "/etc/kxed/environments/production";
 
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
@@ -155,10 +154,7 @@ fn validate_application(
         topology,
         name,
     )?;
-    contract(
-        !env.contains_key("KXED_CONFIG_DIR"),
-        format!("{topology}/{name} must keep the image config base layer; mount secrets under {SECRET_DIR}"),
-    )?;
+    storage::config_layer(topology, name, service, env)?;
     validate_trusted_proxy(topology, name, env)?;
     operations::validate(topology, name, service, env, topology == "split")?;
     storage::application(topology, name, service, env)?;

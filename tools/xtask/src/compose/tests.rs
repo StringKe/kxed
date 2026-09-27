@@ -1,7 +1,7 @@
 use super::validate_model;
 use serde_json::{json, Value};
 
-fn hardened(image: &str) -> Value {
+pub(super) fn hardened(image: &str) -> Value {
     json!({
         "image": image,
         "init": true,

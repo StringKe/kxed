@@ -45,7 +45,7 @@ fn secrets_overlay_the_image_config_instead_of_replacing_it() {
     assert!(error.contains("image config base layer"), "{error}");
 }
 
-/// 同一路径若挂的不是 `kxed-resources`，或上级目录被整卷覆盖，基础层或生产取值都会丢失。
+/// 同一路径若挂的不是 `kxed-resources`，或上级目录被整卷覆盖、基础文件被 subPath 替换，基础层或生产取值都会丢失。
 #[test]
 fn production_overlay_comes_from_the_resources_secret_without_shadowing_the_base() {
     let overlay = container(&[("resources", "/etc/kxed/environments/production")]);
@@ -58,7 +58,13 @@ fn production_overlay_comes_from_the_resources_secret_without_shadowing_the_base
         assert!(error.contains("Secret kxed-resources"), "{error}");
     }
     let secret_pod = pod(&[("resources", Some("kxed-resources")), ("base", None)]);
-    for shadow in ["/etc/kxed", "/etc/kxed/", "/etc/kxed/environments"] {
+    for shadow in [
+        "/etc/kxed",
+        "/etc/kxed/",
+        "/etc/kxed/environments",
+        "/etc/kxed/session.toml",
+        "/etc/kxed/environments/staging.toml",
+    ] {
         let shadowed = container(&[
             ("resources", "/etc/kxed/environments/production"),
             ("base", shadow),

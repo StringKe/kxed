@@ -34,7 +34,7 @@ Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后�
 
 当前 Runtime 使用固定容量的预占表和本机在途计数。选择目标和预占原子完成，相同估计负载优先本机。远端比较发布深度与该发送方在途数的较大值；本机使用 Task 采样深度加实时 dispatch 在途数。完成、取消和失败通过 RAII 释放；采样器把本机 dispatch 计入 `queue_depth`。[负载所有权](../crates/kxed/src/mailbox/dispatch_load.rs)、[调用入口](../crates/kxed/src/mailbox/dispatch.rs)、[采样器](../crates/kxed/src/assembly/view.rs)。
 
-Task adapter 已按远端快照深度加本机在途预留选择候选，因此这一结论不能套用到所有 Task。共享存储领取和亲和 HRW 也有各自的规则。[Task adapter](../crates/kxed/src/assembly/task_adapter/mod.rs#L41)。
+Task adapter 已按远端快照深度加本机在途预留选择候选，因此这一结论不能套用到所有 Task。共享存储领取和亲和 HRW 也有各自的规则。[Task adapter](../crates/kxed/src/assembly/task_adapter/mod.rs) 的 `FabricTaskAdapter::select`。
 
 这个估计不提供全局一致调度，也不推断 handler 的计算成本。P2C 是后续对照候选；当前至多 32 个节点，线性扫描的竞争成本需要测量。HRW 亲和和 Resident owner 保持各自的规则。
 
@@ -48,13 +48,13 @@ Task adapter 已按远端快照深度加本机在途预留选择候选，因此�
 
 发起端的 `PendingAsk` 记录 receiver 是否已经得到结果。请求表总是先移除表项再结算，因此已得到结果的 Ask 在析构时跳过一次按 correlation 的表内取消，少取一次请求表锁。暂停应用消费时同样唤醒 consumer，使已挂在接收上的 consumer 重新读取暂停位。请求字节、信用与执行 permit 随调用持有，关闭等待 consumer 和执行任务全部结束。Tell 路由和 Resident 的同 key mailbox 不在本次并行化范围。[执行所有权](../crates/fabric/src/executor.rs)、[本机入口](../crates/fabric/src/handle/lifecycle/tasks.rs)、[远端入口](../crates/fabric/src/session/ask.rs)。
 
-持久 Task 的远端 handler 仍由 Task runtime 拥有业务执行，外层 Fabric task 增加了一次调度，是否抵消其他收益需由 Task 回归测量确认。Event 按订阅者启动 runner，不走这条 Ask 执行路径。[Task 独立执行](../capabilities/task/src/service/remote.rs#L127)、[Event runner](../capabilities/event/src/plugin.rs#L73)。
+持久 Task 的远端 handler 仍由 Task runtime 拥有业务执行，外层 Fabric task 增加了一次调度，是否抵消其他收益需由 Task 回归测量确认。Event 按订阅者启动 runner，不走这条 Ask 执行路径。[Task 独立执行](../capabilities/task/src/service/remote.rs) 的 `run_isolated`、[Event runner](../capabilities/event/src/plugin.rs) 的 `EventPlugin::start`。
 
 现有 Task 扩容基线每个实例使用一个 Tokio 线程，不能验证同一实例多线程下的上述差别。执行隔离对照必须加入单个 receiver 的多线程档位，并同时保留相同总 CPU 资源的比较。
 
 ## 连接与流量类别
 
-Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frame_set_all()` 后会持续推进当前帧集，结束后才回到优先级选择。`read_frame()` 也必须拿到一帧全部字节才能解码。[writer](../crates/fabric/src/session/write/mod.rs#L81)、[部分写处理](../crates/fabric/src/session/write/vectored.rs#L12)、[完整帧读取](../crates/fabric/src/session/read.rs#L310)。
+Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frame_set_all()` 后会持续推进当前帧集，结束后才回到优先级选择。`read_frame()` 也必须拿到一帧全部字节才能解码。[writer](../crates/fabric/src/session/write/mod.rs) 的 `writer`、[部分写处理](../crates/fabric/src/session/write/vectored.rs) 的 `write_frame_set_all`、[完整帧读取](../crates/fabric/src/session/read.rs) 的 `read_frame`。
 
 同一 TCP 流上，已经写入半帧时不能插入另一帧；进入内核缓冲的数据也不能被后来控制帧超越。只修改队列优先级可以缩短尚未提交的数据等待，不能消除所有传输层阻塞。
 
@@ -77,17 +77,17 @@ Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frame_set
 
 ## 请求状态与发送热路径
 
-`AskTable` 将所有 peer 的请求放在一个 Mutex 下，登记时创建 oneshot 并维护 deadline heap。定时 sweep 不是逐次扫描全部请求，但 `fail_session` 会按 owner 筛选表，过多失效 heap 项还会触发重建。因此应分别计量正常登记/结算、过期、取消和 session 清理，不能只用一个平均 Ask/s 判断。[Ask 表](../crates/fabric/src/ask_table/mod.rs#L51)、[deadline 索引](../crates/fabric/src/ask_table/deadline.rs#L10)。
+`AskTable` 将所有 peer 的请求放在一个 Mutex 下，登记时创建 oneshot 并维护 deadline heap。定时 sweep 不是逐次扫描全部请求，但 `fail_session` 会按 owner 筛选表，过多失效 heap 项还会触发重建。因此应分别计量正常登记/结算、过期、取消和 session 清理，不能只用一个平均 Ask/s 判断。[Ask 表](../crates/fabric/src/ask_table/mod.rs) 的 `AskTable`、[deadline 索引](../crates/fabric/src/ask_table/deadline.rs) 的 `DeadlineMap`。
 
 可比较固定数量分片、peer 本地请求表或有界 slot 加 generation 的索引。必须保留全进程 Ask 上限、旧 Reply 拒绝、截止时间不得提前触发的语义、取消后的槽位复用安全和 session 定向失败。无锁结构不是前提，减少竞争的所有权划分才是目标。
 
-每次远端发送还要锁住 session map 取出 `Arc<Session>`，随后进入 session 的发送锁。候选重构是在成员或 session 变化时构建可用路由快照，让热路径读取快照中的目标句柄；旧快照仍可能存在，因此发送前的关闭、资格和代际校验不能删除。[session 查找](../crates/fabric/src/handle/delivery/node.rs#L93)、[发送队列](../crates/fabric/src/session/core.rs#L148)。
+每次远端发送还要锁住 session map 取出 `Arc<Session>`，随后进入 session 的发送锁。候选重构是在成员或 session 变化时构建可用路由快照，让热路径读取快照中的目标句柄；旧快照仍可能存在，因此发送前的关闭、资格和代际校验不能删除。[session 查找](../crates/fabric/src/handle/delivery/node.rs) 的 `FabricHandle::remote_session_for_kind`、[发送队列](../crates/fabric/src/session/core.rs) 的 `Session::enqueue_reserved`。
 
-payload 已通过 `Bytes` 共享，编码仍会为固定 header 创建 buffer，Node destination 也有独立字节对象。只有分配剖析证明其显著时，才比较内联小 header、批量预留和复用缓冲。必须计入大 buffer 被小切片长期持有的内存，不能只统计逻辑 payload。[编码路径](../crates/fabric/src/codec/encode.rs#L55)。
+payload 已通过 `Bytes` 共享，编码仍会为固定 header 创建 buffer，Node destination 也有独立字节对象。只有分配剖析证明其显著时，才比较内联小 header、批量预留和复用缓冲。必须计入大 buffer 被小切片长期持有的内存，不能只统计逻辑 payload。[编码路径](../crates/fabric/src/codec/encode.rs) 的 `encode_envelope_wire`。
 
 ## 广播、订阅与拓扑
 
-`tell_topic` 已经只编码一次，再向 peer 队列投递共享帧。当前 Fabric 不追踪订阅兴趣，按节点能力进行扇出。Phoenix 的编码复用可以作为验证原则，但这一层无需重做相同优化。[topic 路径](../crates/fabric/src/handle/delivery/topic.rs#L6)。
+`tell_topic` 已经只编码一次，再向 peer 队列投递共享帧。当前 Fabric 不追踪订阅兴趣，按节点能力进行扇出。Phoenix 的编码复用可以作为验证原则，但这一层无需重做相同优化。[topic 路径](../crates/fabric/src/handle/delivery/topic.rs) 的 `FabricHandle::tell_topic`。
 
 进一步优化需要区分订阅分布。所有节点都有相同监听者时，兴趣路由不能减少投递；只有订阅稀疏时才可能减少跨节点流量。引入兴趣表还需要处理启动、动态订阅、重连和传播窗口，属于 Event 与 Fabric 的跨模块合同。
 

@@ -2,6 +2,7 @@ use super::helpers::{
     contract, display_name, first, integer, keyed_by, resource_names, resources, sequence, text,
 };
 use super::{hardening, operations, rollout, services};
+use crate::support::config_layer::{shadows_config_base, SECRET_DIR};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
@@ -81,8 +82,6 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     Ok(())
 }
 
-/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 或挂载覆盖其上级目录都会整体丢弃基础层。
-const SECRET_DIR: &str = "/etc/kxed/environments/production";
 const SECRET_NAME: &str = "kxed-resources";
 
 fn validate_config_layer(
@@ -92,12 +91,9 @@ fn validate_config_layer(
     name: &str,
 ) -> Result<()> {
     let mounts = super::helpers::sequence_or_empty(container, "volumeMounts", name)?;
-    let shadows_base = mounts.iter().any(|mount| {
-        text(mount, &["mountPath"]).is_some_and(|path| {
-            let path = path.trim_end_matches('/');
-            SECRET_DIR.starts_with(&format!("{path}/"))
-        })
-    });
+    let shadows_base = mounts
+        .iter()
+        .any(|mount| text(mount, &["mountPath"]).is_some_and(shadows_config_base));
     let secret_volumes = mounts
         .iter()
         .filter(|mount| text(mount, &["mountPath"]) == Some(SECRET_DIR))
