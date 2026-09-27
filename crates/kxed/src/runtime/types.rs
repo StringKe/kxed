@@ -254,6 +254,7 @@ pub(crate) struct Runtime {
     pub(super) http_max_in_flight: usize,
     pub(super) http_request_admission_rejects: HttpRequestAdmissionRejects,
     pub(super) http_operations_slots: Arc<tokio::sync::Semaphore>,
+    pub(super) http_scrape_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_operations_admission_rejects: HttpRequestAdmissionRejects,
     pub(crate) process_outbound_bytes: Arc<tokio::sync::Semaphore>,
     pub(crate) topics: TopicFanout,

@@ -127,6 +127,10 @@ impl UdpFrameSink {
             terminated: Arc::new(AtomicBool::new(false)),
         }
     }
+
+    pub(crate) fn termination(&self) -> Arc<AtomicBool> {
+        self.terminated.clone()
+    }
 }
 
 impl kxed_presence::FrameSink for UdpFrameSink {

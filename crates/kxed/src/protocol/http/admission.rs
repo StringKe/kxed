@@ -12,8 +12,11 @@ pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> 
         move |mut request: Request, next: Next| {
             let runtime = runtime.clone();
             async move {
-                let operations = is_operations_path(request.uri().path());
-                let admission = if operations {
+                let path = request.uri().path();
+                let operations = is_operations_path(path);
+                let admission = if path == "/metrics" {
+                    runtime.try_admit_metrics_scrape()
+                } else if operations {
                     runtime.try_admit_http_operations()
                 } else {
                     runtime.try_admit_http_request()

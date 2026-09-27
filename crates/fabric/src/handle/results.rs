@@ -158,16 +158,17 @@ fn reject_priority(error: Reject) -> u8 {
     }
 }
 
+/// 多目标聚合里只要有一份帧可能已执行，整体就不能报成可安全重发的背压或未送达。
 fn ack_priority(error: &AckErr) -> u8 {
     match error {
-        AckErr::Busy => 0,
-        AckErr::Overloaded => 1,
-        AckErr::TooLarge => 2,
-        AckErr::Closed => 3,
-        AckErr::PeerDead => 4,
-        AckErr::Timeout => 5,
-        AckErr::NoRoute => 6,
-        AckErr::Interrupted => 7,
+        AckErr::Timeout => 0,
+        AckErr::Interrupted => 1,
+        AckErr::Busy => 2,
+        AckErr::Overloaded => 3,
+        AckErr::TooLarge => 4,
+        AckErr::Closed => 5,
+        AckErr::PeerDead => 6,
+        AckErr::NoRoute => 7,
     }
 }
 
@@ -203,5 +204,41 @@ pub(super) fn emergency_stop_inner(inner: &Inner) {
 impl Drop for Inner {
     fn drop(&mut self) {
         emergency_stop_inner(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AckErr, AckSummary};
+
+    #[test]
+    fn may_have_executed_outcome_wins_over_retryable_failures() {
+        let retryable = [
+            AckErr::Busy,
+            AckErr::Overloaded,
+            AckErr::TooLarge,
+            AckErr::Closed,
+            AckErr::PeerDead,
+            AckErr::NoRoute,
+        ];
+        for uncertain in [AckErr::Timeout, AckErr::Interrupted] {
+            for other in retryable.clone() {
+                let orders = [
+                    [other.clone(), uncertain.clone()],
+                    [uncertain.clone(), other.clone()],
+                ];
+                for order in orders {
+                    let mut summary = AckSummary::default();
+                    for error in order {
+                        summary.record(Err(error));
+                    }
+                    let outcome = summary.finish().expect_err("全部失败");
+                    assert!(
+                        outcome.may_have_executed(),
+                        "{uncertain:?} 与 {other:?} 聚合成了 {outcome:?}"
+                    );
+                }
+            }
+        }
     }
 }

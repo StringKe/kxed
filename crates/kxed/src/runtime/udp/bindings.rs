@@ -7,6 +7,14 @@ pub(crate) struct UdpBinding {
     pub(in crate::runtime) uid: Uid,
     pub(in crate::runtime) id: ConnId,
     pub(in crate::runtime) last_seen: Instant,
+    pub(in crate::runtime) terminated: Arc<AtomicBool>,
+}
+
+impl UdpBinding {
+    /// 单登录抢占只关闭 sink，不摘 binding；已终止的 binding 不能再被续期或视为同一登录。
+    pub(in crate::runtime) fn is_terminated(&self) -> bool {
+        self.terminated.load(Ordering::Acquire)
+    }
 }
 
 pub(crate) struct UdpBindingRegistry {
@@ -90,4 +98,5 @@ use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;

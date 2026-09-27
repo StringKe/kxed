@@ -12,6 +12,8 @@ pub(crate) const HTTP_OPERATIONS_CAPACITY: usize = 64;
 /// `/healthz` 与 `/readyz` 是编排系统判活的唯一入口，而 `/metrics` 的 permit 挂在响应体上，
 /// 慢读客户端可以长期占住它。给探针留一段不可被 scrape 抢占的余量，两类 operations 请求才不会互相饿死。
 pub(crate) const HTTP_PROBE_RESERVED_SLOTS: usize = 16;
+/// scrape 另占一个独立信号量：先查余量再取 permit 的两步在并发下会侵蚀探针余量。
+pub(crate) const HTTP_SCRAPE_CAPACITY: usize = HTTP_OPERATIONS_CAPACITY - HTTP_PROBE_RESERVED_SLOTS;
 
 #[derive(Clone, Copy)]
 pub(crate) enum ConnectionProtocol {
@@ -34,6 +36,7 @@ pub(crate) struct ConnectionAdmission {
 
 pub(crate) struct HttpRequestAdmission {
     _permit: tokio::sync::OwnedSemaphorePermit,
+    _scrape: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
 #[derive(Clone, Copy)]
@@ -188,14 +191,21 @@ impl Runtime {
         )
     }
 
-    /// scrape 必须在拿 operations permit 之前被判掉：拒绝响应本身也会带上一个 permit，
-    /// 在准入之后再拒等于让攻击者用 503 把整个 operations 预算占满。
-    pub(crate) fn admits_metrics_scrape(&self) -> bool {
-        if self.http_operations_slots.available_permits() > HTTP_PROBE_RESERVED_SLOTS {
-            return true;
-        }
-        self.http_operations_admission_rejects.record(Reject::Busy);
-        false
+    /// scrape 同时持有 scrape permit 与 operations permit：scrape 总数被前者封顶，
+    /// operations 预算里至少 `HTTP_PROBE_RESERVED_SLOTS` 个永远留给探针。
+    pub(crate) fn try_admit_metrics_scrape(
+        &self,
+    ) -> std::result::Result<HttpRequestAdmission, Reject> {
+        let scrape = match self.http_scrape_slots.clone().try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                self.http_operations_admission_rejects.record(Reject::Busy);
+                return Err(Reject::Busy);
+            }
+        };
+        let mut admission = self.try_admit_http_operations()?;
+        admission._scrape = Some(scrape);
+        Ok(admission)
     }
 
     fn try_admit_http_capacity(
@@ -213,7 +223,10 @@ impl Runtime {
                 return Err(Reject::Closed);
             }
         };
-        Ok(HttpRequestAdmission { _permit: permit })
+        Ok(HttpRequestAdmission {
+            _permit: permit,
+            _scrape: None,
+        })
     }
 
     pub(crate) fn try_admit_connection(
@@ -269,15 +282,10 @@ mod tests {
             .expect("runtime");
 
         let mut held = Vec::new();
-        while runtime.admits_metrics_scrape() {
-            held.push(
-                runtime
-                    .try_admit_http_operations()
-                    .expect("an admitted scrape holds one operations permit"),
-            );
+        while let Ok(scrape) = runtime.try_admit_metrics_scrape() {
+            held.push(scrape);
         }
-        let scrapes = HTTP_OPERATIONS_CAPACITY - HTTP_PROBE_RESERVED_SLOTS;
-        assert_eq!(held.len(), scrapes);
+        assert_eq!(held.len(), HTTP_SCRAPE_CAPACITY);
 
         for _ in 0..HTTP_PROBE_RESERVED_SLOTS {
             held.push(
@@ -291,6 +299,42 @@ mod tests {
         }));
 
         drop(held);
+        runtime.shutdown().await.expect("shutdown");
+    }
+
+    /// 并发 scrape 各自看到余量充足后一起取 permit，会把探针余量吃掉一部分。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_metrics_scrapes_cannot_erode_the_probe_reserve() {
+        let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+        let runtime = super::super::boot_runtime(config, 1, Duration::from_secs(30), None)
+            .await
+            .expect("runtime");
+        let barrier = std::sync::Barrier::new(HTTP_OPERATIONS_CAPACITY);
+        let admitted = std::thread::scope(|scope| {
+            let workers = (0..HTTP_OPERATIONS_CAPACITY)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        runtime.try_admit_metrics_scrape().ok()
+                    })
+                })
+                .collect::<Vec<_>>();
+            workers
+                .into_iter()
+                .filter_map(|worker| worker.join().expect("scrape worker"))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(admitted.len(), HTTP_SCRAPE_CAPACITY);
+
+        let probes = (0..HTTP_PROBE_RESERVED_SLOTS)
+            .map(|_| runtime.try_admit_http_operations())
+            .collect::<Vec<_>>();
+        assert!(
+            probes.iter().all(Result::is_ok),
+            "探针余量被并发 scrape 侵蚀"
+        );
+
+        drop((admitted, probes));
         runtime.shutdown().await.expect("shutdown");
     }
 }

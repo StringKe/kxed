@@ -1,6 +1,6 @@
 use super::admission::{
     ConnectionAdmissionRejects, HttpRequestAdmissionRejects, CONNECTION_CAPACITY,
-    HTTP_OPERATIONS_CAPACITY,
+    HTTP_OPERATIONS_CAPACITY, HTTP_SCRAPE_CAPACITY,
 };
 use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime, RuntimeTask};
 use super::udp::bindings::UdpBindingRegistry;
@@ -69,6 +69,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         http_max_in_flight: settings.http_max_in_flight,
         http_request_admission_rejects: HttpRequestAdmissionRejects::default(),
         http_operations_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_OPERATIONS_CAPACITY)),
+        http_scrape_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_SCRAPE_CAPACITY)),
         http_operations_admission_rejects: HttpRequestAdmissionRejects::default(),
         process_outbound_bytes: Arc::new(tokio::sync::Semaphore::new(
             PROCESS_OUTBOUND_BYTE_CAPACITY,

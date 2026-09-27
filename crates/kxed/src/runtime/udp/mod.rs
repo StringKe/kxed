@@ -47,6 +47,13 @@ impl Runtime {
             return Err(Reject::Closed);
         }
         let mut bindings = self.udp_bindings.shard(&src).lock();
+        // 应用常按数据报重复 bind 同一 uid；重新登记会每包广播一次 Presence Put。
+        if let Some(current) = bindings.get_mut(&src) {
+            if current.uid == uid && !current.is_terminated() {
+                current.last_seen = Instant::now();
+                return Ok(());
+            }
+        }
         let added = !bindings.contains_key(&src);
         if added && !self.udp_bindings.try_reserve_new() {
             self.udp_bindings.record_capacity_reject();
@@ -55,6 +62,7 @@ impl Runtime {
 
         let id = self.presence.conns.alloc();
         let sink = UdpFrameSink::new(src, udp_out);
+        let terminated = sink.termination();
         if let Err(error) =
             self.presence
                 .bind_user_with_limit(uid.clone(), id, sink, MAX_UDP_PAYLOAD)
@@ -73,6 +81,7 @@ impl Runtime {
                 uid,
                 id,
                 last_seen: Instant::now(),
+                terminated,
             },
         );
         // 插入与计数必须共用分片锁，过期扫描和 shutdown 才不会先移除尚未计数的绑定。
@@ -96,8 +105,40 @@ impl Runtime {
         if !self.udp_bindings.open.load(Ordering::Relaxed) {
             return;
         }
-        if let Some(binding) = self.udp_bindings.shard(&src).lock().get_mut(&src) {
-            binding.last_seen = Instant::now();
+        {
+            let mut shard = self.udp_bindings.shard(&src).lock();
+            let Some(binding) = shard.get_mut(&src) else {
+                return;
+            };
+            if !binding.is_terminated() {
+                binding.last_seen = Instant::now();
+                return;
+            }
+        }
+        self.evict_terminated_udp(src);
+    }
+
+    /// 被单登录抢占的地址继续发包时不能续期，否则它永远占着容量与 connection_count。
+    fn evict_terminated_udp(&self, src: SocketAddr) {
+        let lifecycle = self.udp_bindings.lifecycle.read();
+        if !self.udp_bindings.open.load(Ordering::Acquire) {
+            return;
+        }
+        let mut shard = self.udp_bindings.shard(&src).lock();
+        let removed = match shard.get(&src) {
+            Some(binding) if binding.is_terminated() => shard.remove(&src),
+            _ => None,
+        };
+        drop(shard);
+        let Some(binding) = removed else {
+            return;
+        };
+        self.connection_count_sub(1);
+        self.publish_connection_count();
+        self.udp_bindings.release(1);
+        drop(lifecycle);
+        if let Err(error) = self.presence.unbind_user(&binding.uid, binding.id) {
+            tracing::warn!(?error, "preempted UDP presence eviction was partial");
         }
     }
 

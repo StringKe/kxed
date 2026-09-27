@@ -81,7 +81,7 @@ impl TransportPlugin {
         let public_router = if separate_mgmt && self.public_enabled {
             isolate_operations_paths(public_router)
         } else {
-            reserve_probe_capacity(public_router, runtime.clone())
+            public_router
         };
         self.spawn_http(
             runtime.clone(),
@@ -91,7 +91,6 @@ impl TransportPlugin {
         );
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
-            let router = reserve_probe_capacity(router, runtime.clone());
             self.spawn_http(
                 runtime.clone(),
                 mgmt_listener,
@@ -218,26 +217,6 @@ fn isolate_operations_paths(router: AxumRouter) -> AxumRouter {
                 return StatusCode::NOT_FOUND.into_response();
             }
             next.run(request).await
-        },
-    ))
-}
-
-/// scrape 与探针共用 operations 预算，而 permit 挂在响应体上由客户端读完才释放。
-/// 超额的 GET /metrics 必须在拿 permit 之前就被判掉，否则 503 响应自己也会占住一份预算。
-fn reserve_probe_capacity(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
-    router.layer(axum::middleware::from_fn(
-        move |request: axum::extract::Request, next: axum::middleware::Next| {
-            let runtime = runtime.clone();
-            async move {
-                if request.uri().path() == "/metrics" && !runtime.admits_metrics_scrape() {
-                    return (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "metrics scrape deferred to protect health probes",
-                    )
-                        .into_response();
-                }
-                next.run(request).await
-            }
         },
     ))
 }
