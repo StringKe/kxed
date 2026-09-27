@@ -5,7 +5,7 @@
 use crate::fence::FenceSource;
 use crate::metrics::{ResidentMetrics, ResidentMetricsSnapshot};
 use crate::placement::{PlacementMetricsSnapshot, PlacementState, PlacementWatch};
-use crate::settings::ResidentSettings;
+use crate::settings::{ResidentSettings, ResidentSettingsError};
 use crate::table::{ResidentHandle, ResidentKey, ResidentTable};
 use crate::{Resident, ResidentId, ResidentRef};
 use kxed_core::plugin::AppState;
@@ -59,11 +59,17 @@ impl Drop for ResidentService {
 }
 
 impl ResidentService {
-    /// 构造一个独立的运行期，不接入放置：没有 `FabricHandle` 就没有集群概
-    /// 念，`route()` 恒为 `Local`。直接持有 service 的测试用 `Arc::new` 自
-    /// 己包一次；`ResidentPlugin::start` 经 `provide`。
-    pub fn new(settings: ResidentSettings, state: AppState) -> Self {
-        Self::build(settings, state, Arc::new(PlacementState::disabled()), None)
+    /// 构造一个不接入放置的独立运行期：没有 `FabricHandle` 就没有集群概念，`route()` 恒为 `Local`。
+    /// 设置与 `ResidentPlugin::build` 一样先过 `validate()`：越界值（如 mailbox 为 0）
+    /// 否则要到首次冷激活才在调用方 task 里 panic。
+    pub fn new(settings: ResidentSettings, state: AppState) -> Result<Self, ResidentSettingsError> {
+        settings.validate()?;
+        Ok(Self::build(
+            settings,
+            state,
+            Arc::new(PlacementState::disabled()),
+            None,
+        ))
     }
 
     /// 接入放置的运行期；`ResidentPlugin::start` 与真实生产路径都经这条构

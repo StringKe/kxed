@@ -52,10 +52,8 @@ impl<const MODE: u8> Resident for ControlledTick<MODE> {
 }
 
 async fn activate<const MODE: u8>() -> Arc<ResidentService> {
-    let service = Arc::new(ResidentService::new(
-        ResidentSettings::default(),
-        AppState::default(),
-    ));
+    let service =
+        Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
     assert_eq!(
         service
             .of::<ControlledTick<MODE>>(ResidentId::new("entity").unwrap())

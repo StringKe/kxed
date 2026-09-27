@@ -73,6 +73,8 @@ impl ResidentService {
         // begin_drain 之后不再接纳新的冷激活：本进程正在退出，新装一个实体只
         // 会在几十毫秒后被自己停用，调用方拿到 `Unavailable` 才能换一个进程。
         if !self.is_admitting() {
+            self.metrics
+                .record_activate_reject(ActivateRejectReason::Draining);
             return Err(ResidentError::Unavailable.into());
         }
         // 代次先于租约校验取，区间取宽更保守：提交点比较的是「判定期间代次没
@@ -87,6 +89,8 @@ impl ResidentService {
                 return Err(ResidentError::Unavailable.into());
             }
             Locate::LeaseExpired => {
+                self.metrics
+                    .record_activate_reject(ActivateRejectReason::LeaseExpired);
                 return Err(ResidentError::Unavailable.into());
             }
             Locate::Bootstrapping => return Err(RouteError::Bootstrapping),

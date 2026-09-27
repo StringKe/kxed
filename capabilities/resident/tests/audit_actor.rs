@@ -56,10 +56,8 @@ impl Resident for Recorder {
 
 #[tokio::test]
 async fn callbacks_run_as_the_resident_actor_not_the_caller() {
-    let service = Arc::new(ResidentService::new(
-        ResidentSettings::default(),
-        AppState::default(),
-    ));
+    let service =
+        Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
     let recorder = service.of::<Recorder>(ResidentId::new("room-1").unwrap());
     let caller = Actor::new("user", "7").unwrap();
     let reply = as_actor(caller.clone(), async {

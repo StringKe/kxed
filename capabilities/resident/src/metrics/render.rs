@@ -10,7 +10,8 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const ACTIVATE_OUTCOMES: [&str; 5] = ["ok", "business", "panic", "timeout", "interrupted"];
-const ACTIVATE_REJECT_REASONS: [&str; 3] = ["capacity", "degraded", "stale"];
+const ACTIVATE_REJECT_REASONS: [&str; 5] =
+    ["capacity", "degraded", "stale", "draining", "lease_expired"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
 const CALL_OUTCOMES: [&str; 13] = [
     "ok",
@@ -170,6 +171,8 @@ pub(super) fn activate_reject_index(reason: ActivateRejectReason) -> usize {
         ActivateRejectReason::Capacity => 0,
         ActivateRejectReason::Degraded => 1,
         ActivateRejectReason::Stale => 2,
+        ActivateRejectReason::Draining => 3,
+        ActivateRejectReason::LeaseExpired => 4,
     }
 }
 

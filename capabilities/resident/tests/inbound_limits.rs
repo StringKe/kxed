@@ -65,7 +65,7 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
     let state = AppState::with_framework_state(Observed::default()).unwrap();
     let observed = state.get::<Observed>().unwrap();
     (
-        Arc::new(ResidentService::new(ResidentSettings::default(), state)),
+        Arc::new(ResidentService::new(ResidentSettings::default(), state).unwrap()),
         observed,
     )
 }

@@ -61,10 +61,9 @@ impl Resident for WedgedActivate {
 
 #[tokio::test]
 async fn activate_is_interrupted_by_shutdown() {
-    let service = Arc::new(ResidentService::new(
-        teardown_settings(),
-        kxed_core::plugin::AppState::default(),
-    ));
+    let service = Arc::new(
+        ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
+    );
     let started = std::time::Instant::now();
     service
         .of::<WedgedActivate>(ResidentId::new("room-activating").unwrap())
@@ -136,10 +135,9 @@ impl Resident for Stuck {
 
 #[tokio::test]
 async fn drain_aborts_and_joins_actors_when_budget_is_exhausted() {
-    let service = Arc::new(ResidentService::new(
-        teardown_settings(),
-        kxed_core::plugin::AppState::default(),
-    ));
+    let service = Arc::new(
+        ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
+    );
     service
         .of::<Stuck>(ResidentId::new("room-stuck").unwrap())
         .call(Unit)
@@ -218,10 +216,9 @@ impl Resident for Hung {
 /// handler 从没见过的调用原样交回，框架按 `Unavailable` 重试到新的激活上。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one() {
-    let service = Arc::new(ResidentService::new(
-        teardown_settings(),
-        kxed_core::plugin::AppState::default(),
-    ));
+    let service = Arc::new(
+        ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
+    );
     let id = ResidentId::new("room-hung").unwrap();
     let running = tokio::spawn({
         let resident = service.of::<Hung>(id.clone());

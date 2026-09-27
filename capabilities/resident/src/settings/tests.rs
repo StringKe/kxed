@@ -50,6 +50,25 @@ fn rejects_capacity_out_of_bounds() {
 }
 
 #[test]
+fn id_budget_must_hold_the_longest_valid_id() {
+    let settings = ResidentSettings {
+        capacity_id_bytes: crate::MAX_RESIDENT_ID_BYTES - 1,
+        ..ResidentSettings::default()
+    };
+    assert_eq!(
+        settings.validate(),
+        Err(ResidentSettingsError {
+            field: "capacity_id_bytes"
+        })
+    );
+    let settings = ResidentSettings {
+        capacity_id_bytes: crate::MAX_RESIDENT_ID_BYTES,
+        ..ResidentSettings::default()
+    };
+    assert_eq!(settings.validate(), Ok(()));
+}
+
+#[test]
 fn rejects_timeouts_out_of_bounds() {
     let settings = ResidentSettings {
         call_timeout: Duration::ZERO,

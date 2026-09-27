@@ -72,13 +72,16 @@ impl Resident for Resident0 {
 }
 
 fn service(idle_timeout: Duration) -> Arc<ResidentService> {
-    Arc::new(ResidentService::new(
-        ResidentSettings {
-            idle_timeout,
-            ..ResidentSettings::default()
-        },
-        AppState::default(),
-    ))
+    Arc::new(
+        ResidentService::new(
+            ResidentSettings {
+                idle_timeout,
+                ..ResidentSettings::default()
+            },
+            AppState::default(),
+        )
+        .unwrap(),
+    )
 }
 
 #[tokio::test]

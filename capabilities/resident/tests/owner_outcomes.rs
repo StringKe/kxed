@@ -78,6 +78,7 @@ fn settings() -> ResidentSettings {
     ResidentSettings {
         call_timeout: Duration::from_millis(200),
         deactivate_timeout: Duration::from_millis(100),
+        placement_release_timeout: Duration::from_millis(100),
         ..ResidentSettings::default()
     }
 }
@@ -145,7 +146,7 @@ impl Subscriber for Logs {
 async fn owner_counts_and_logs_every_handler_outcome() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    let service = Arc::new(ResidentService::new(settings(), AppState::default()));
+    let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
     let probe = service.of::<Probe>(ResidentId::new("room").unwrap());
 
     assert_eq!(probe.call(Step::Succeed).await, Ok(Unit));
@@ -203,7 +204,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
 async fn owner_logs_failed_activation_and_forced_deactivation() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    let service = Arc::new(ResidentService::new(settings(), AppState::default()));
+    let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
 
     let refused = service.of::<Probe>(ResidentId::new("refuse").unwrap());
     assert_eq!(

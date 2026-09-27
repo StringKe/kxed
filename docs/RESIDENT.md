@@ -250,7 +250,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |
-| `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | `8MiB`，范围 1..=256MiB |
+| `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | 字节数整数，不接受 `8MiB` 这类字符串；默认 `8388608`（8MiB），范围 `256`..=`268435456`（256MiB），下界是 `MAX_RESIDENT_ID_BYTES` |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s`，范围大于 0 且不超过 `60s` |
 | `residents.activate_timeout` | `KXED__RESIDENTS__ACTIVATE_TIMEOUT` | `5s`，范围大于 0 且不超过 `60s` |
 | `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | `2s`，范围大于 0 且不超过 `30s`，且不大于 `call_timeout` |
@@ -267,7 +267,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`seeds` 非空时必须 `>= 2`，`seeds` 为空时必须为 `1`；不超过集群成员上限 32 |
 | `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时必须 `>= 1`，且要求 `expected_nodes >= quorum` 与 `quorum * 2 > expected_nodes` |
 
-越界或跨字段矛盾由 `ResidentSettings::validate` fail-closed 拒绝，错误只含字段名不回显配置值。
+越界或跨字段矛盾由 `ResidentSettings::validate` fail-closed 拒绝，错误只含字段名不回显配置值。`ResidentPlugin::build` 与直接构造运行期的 `ResidentService::new` 都执行这项校验，后者返回 `Result<ResidentService, ResidentSettingsError>`。
 
 部署资产中的 quorum：compose `split` 两进程为 `2`；k8s `app` 两副本为 `2`，`split` 四副本为 `3`；EC2 `public` 与 `background` 各 env 文件按实例数写死；rollback overlay 单副本清空 seeds 并设为 `1`。`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 校验这些值与 seeds 的配对。
 
@@ -277,7 +277,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 |---|---|---|
 | `kxed_resident_active`、`kxed_resident_instances_limit` | gauge | |
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未返回就收到让出或关停 |
-| `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale |
+| `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale/draining/lease_expired，`draining` 是 `begin_drain` 之后拒绝的冷激活，`lease_expired` 是本机租约失效时拒绝的冷激活；等待接管握手的冷激活不计入，见 `kxed_placement_claim_total` |
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
@@ -286,7 +286,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed |
 | `kxed_resident_mailbox_dropped_total` | counter | |
 | `kxed_resident_notify_forwarded_total` | counter | |
-| `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满 |
+| `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
 | `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
 | `kxed_resident_call_from_event_total` | counter | 在 `ExecutionOrigin::EventHandler` 下发起的 `call`/`call_until`/`notify` 次数，见第 4 节 |
@@ -295,7 +295,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded` | gauge | |
 | `kxed_placement_degraded_reason` | gauge | `reason` = empty/over_limit/quorum/quorum_undersized |
 | `kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required` | gauge | |
-| `kxed_placement_lease_expired_total` | counter | |
+| `kxed_placement_lease_expired_total` | counter | 按判定计数：租约失效期间每次放置判定（冷激活与已激活实体的调用）各记一次，不是租约失效的次数；失效次数看 `kxed_placement_lease_teardown_total` |
 | `kxed_placement_lease_teardown_total` | counter | 租约失效后视图恢复时的全量回收次数 |
 | `kxed_placement_left_at_evicted_total` | counter | 离开视图的前任记录被窗口挤掉的累计次数；被挤掉的前任不进握手目标集，这是一条 fail-open 路径 |
 | `kxed_placement_fence_skew_total` | counter | 本机墙钟落在一个已知 fence 的秒基数之后的累计次数 |

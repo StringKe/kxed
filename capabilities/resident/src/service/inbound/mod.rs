@@ -226,6 +226,11 @@ pub(crate) fn accept_notify<R: Resident>(
         // 放置面还没算过第一次：这是启动窗口，不是「没有可用 owner」。判定交
         // 给 `dispatch_notify` 在等满 `primed` 之后重做一次。
         Err(RouteError::Bootstrapping) => return NotifyOutcome::Bootstrapping,
+        // 本机是 owner 但实例、id 字节或握手占位已满：这是容量拒绝，计成
+        // `unavailable` 会让运维误以为没有可用 owner。
+        Err(RouteError::Resident(ResidentError::Busy)) => {
+            return NotifyOutcome::Dropped(NotifyDropReason::Capacity)
+        }
         Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
     };
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });

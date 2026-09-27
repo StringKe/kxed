@@ -90,7 +90,7 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
     })
     .unwrap();
     let observed = state.get::<Observed>().unwrap();
-    let service = Arc::new(ResidentService::new(ResidentSettings::default(), state));
+    let service = Arc::new(ResidentService::new(ResidentSettings::default(), state).unwrap());
     (service, observed)
 }
 

@@ -21,10 +21,7 @@ struct Unit;
 type Error = String;
 
 fn fresh_service() -> Arc<ResidentService> {
-    Arc::new(ResidentService::new(
-        ResidentSettings::default(),
-        AppState::default(),
-    ))
+    Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap())
 }
 
 static SOCKET_LOOP_STOPPED: AtomicBool = AtomicBool::new(false);

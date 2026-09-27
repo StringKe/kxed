@@ -62,10 +62,7 @@ inventory::submit! {
 }
 
 fn service() -> Arc<ResidentService> {
-    Arc::new(ResidentService::new(
-        ResidentSettings::default(),
-        AppState::default(),
-    ))
+    Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap())
 }
 
 async fn remote_call(

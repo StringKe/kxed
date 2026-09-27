@@ -1,5 +1,5 @@
 //! N=1 本地 runtime 的行为合同：冷激活、同实体串行、idle 回收、stop 幂
-//! 等、supersede 结局、TooLarge 上限、容量耗尽、fence 跨激活不同、无声明
+//! 等、supersede 结局、TooLarge 上限、容量耗尽、构造期设置校验、fence 跨激活不同、无声明
 //! 时 plugin 空转，全部经公开 API 与真实运行证据验证；本文件不提交任何 `ResidentDecl`，inventory 在这里始终为空。
 
 use kxed_core::plugin::{AppState, PluginManager};
@@ -148,10 +148,7 @@ impl Resident for Tiny {
 }
 
 fn fresh_service() -> Arc<ResidentService> {
-    Arc::new(ResidentService::new(
-        ResidentSettings::default(),
-        AppState::default(),
-    ))
+    Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap())
 }
 
 #[tokio::test]
@@ -261,7 +258,7 @@ async fn instance_capacity_exhaustion_rejects_the_second_cold_activation() {
         },
         ..ResidentSettings::default()
     };
-    let service = Arc::new(ResidentService::new(settings, AppState::default()));
+    let service = Arc::new(ResidentService::new(settings, AppState::default()).unwrap());
     let first = service.of::<LongLived>(ResidentId::new("cap-a").unwrap());
     let second = service.of::<LongLived>(ResidentId::new("cap-b").unwrap());
     assert_eq!(first.call(Call::Increment).await, Ok(Reply::Count(1)));
@@ -270,6 +267,16 @@ async fn instance_capacity_exhaustion_rejects_the_second_cold_activation() {
         Err(ResidentCallError::Busy)
     );
     assert_eq!(service.metrics_snapshot().activate_reject_capacity, 1);
+}
+
+#[test]
+fn service_construction_rejects_out_of_range_settings() {
+    let settings = ResidentSettings {
+        capacity_mailbox: 0,
+        ..ResidentSettings::default()
+    };
+    let error = ResidentService::new(settings, AppState::default()).err();
+    assert_eq!(error.map(|error| error.field), Some("capacity_mailbox"));
 }
 
 #[tokio::test]

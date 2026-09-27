@@ -64,7 +64,7 @@ impl Resident for WaitingTick {
 async fn shutdown_cancels_a_pending_tick_before_deactivation() {
     let state = AppState::with_framework_state(TickState::default()).unwrap();
     let observed = state.get::<TickState>().unwrap();
-    let service = Arc::new(ResidentService::new(settings(), state));
+    let service = Arc::new(ResidentService::new(settings(), state).unwrap());
     let resident = service.of::<WaitingTick>(ResidentId::new("waiting").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     tokio::time::timeout(Duration::from_secs(2), observed.started.notified())
@@ -146,7 +146,7 @@ impl Resident for Detached {
 async fn supersede_or_stop_from_outside_the_actor_ends_an_idle_activation() {
     let state = AppState::with_framework_state(DetachedState::default()).unwrap();
     let observed = state.get::<DetachedState>().unwrap();
-    let service = Arc::new(ResidentService::new(settings(), state));
+    let service = Arc::new(ResidentService::new(settings(), state).unwrap());
     let resident = service.of::<Detached>(ResidentId::new("detached").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
 

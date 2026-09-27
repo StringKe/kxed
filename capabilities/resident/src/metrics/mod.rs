@@ -30,6 +30,10 @@ pub(crate) enum ActivateRejectReason {
     /// 冷激活的提交点复核失败：判定与插入之间视图 epoch、租约代次或租约有效性
     /// 变了，本机已经不再是这个 key 的 owner。
     Stale,
+    /// 进程已 `begin_drain`，不再接纳新实体。
+    Draining,
+    /// 本机租约已失效，无法证明自己仍是 owner。
+    LeaseExpired,
 }
 
 /// `ResidentRef::call_until` 的唯一出口，按最终返回值分支记录，metrics 与
@@ -109,9 +113,9 @@ pub enum NotifyDropReason {
     Unregistered,
     Mailbox,
     ForwardFailed,
-    /// 派生任务预算已满。转发与等 primed 都要占一条后台任务，而 `dispatch_notify`
-    /// spawn 之后立刻归还传输层 credit：没有这条计数，无界 spawn 与正常转发在
-    /// 指标上完全一样。
+    /// 本机容量拒绝：notify 派生任务预算已满，或冷激活时实例、id 字节、握手占位已满。
+    /// `dispatch_notify` spawn 之后立刻归还传输层 credit，没有这条计数，无界
+    /// spawn 与正常转发在指标上完全一样。
     Capacity,
     /// 放置视图还没算过第一次，等满有界窗口后仍无法判定归属。与
     /// `Unavailable`（已知没有可用 owner）分开计数，否则运维分不清
@@ -131,7 +135,7 @@ pub(crate) enum ReleaseOutcome {
 #[derive(Default)]
 pub(crate) struct ResidentMetrics {
     activate: [AtomicU64; 5],
-    activate_reject: [AtomicU64; 3],
+    activate_reject: [AtomicU64; 5],
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
     deactivate_panic: AtomicU64,

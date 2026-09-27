@@ -164,8 +164,8 @@ where
 fn drop(service: &ResidentService, reason: NotifyDropReason) -> Result<(), Reject> {
     service.metrics().record_notify_dropped(reason);
     Err(match reason {
-        // 两条都是本机容量拒绝而不是路由结论：发送方据此退避重发，而不是重新
-        // 找 owner。
+        // Fabric 在 handler 之前已回 ack，Reject 不回到发送方，只进接收侧 warn
+        // 日志与 inbound drop 计数；这里区分容量与路由只为日志可读。
         NotifyDropReason::Mailbox | NotifyDropReason::Capacity => Reject::Busy,
         _ => Reject::NoRoute,
     })

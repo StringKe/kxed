@@ -142,10 +142,11 @@ impl ResidentSettings {
             1,
             MAX_RESIDENT_MAILBOX,
         )?;
+        // 预算装不下一个最长的合法 id 时，该 id 的冷激活永远 `Busy`，调用方却会一直按可重试处理。
         bounded_usize(
             "capacity_id_bytes",
             self.capacity_id_bytes,
-            1,
+            crate::id::MAX_RESIDENT_ID_BYTES,
             MAX_RESIDENT_ID_BUDGET,
         )?;
         Ok(())

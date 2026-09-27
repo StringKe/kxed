@@ -137,6 +137,51 @@ async fn accept_call_reports_busy_when_the_instance_budget_is_exhausted() {
 }
 
 #[tokio::test]
+async fn accept_notify_counts_a_full_instance_budget_as_capacity() {
+    let local = NodeId(1);
+    let settings = ResidentSettings {
+        capacity_instances: 1,
+        ..release_settings(Duration::from_millis(100))
+    };
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings, AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    service
+        .of::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
+        .call(Unit)
+        .await
+        .unwrap();
+
+    let call_bytes = crate::wire::encode_bounded(&Unit, Fast::MAX_ENCODED_CALL_BYTES).unwrap();
+    let outcome =
+        accept_notify::<Fast>(&service, ResidentId::new("room-cold").unwrap(), call_bytes);
+    assert!(matches!(
+        outcome,
+        NotifyOutcome::Dropped(NotifyDropReason::Capacity)
+    ));
+}
+
+#[tokio::test]
+async fn a_cold_activation_refused_by_an_expired_lease_is_counted() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    placement.publish_single(local, local);
+    placement.expire_lease();
+
+    let id = ResidentId::new("room-cold").unwrap();
+    assert!(matches!(
+        service.route::<Fast>(&id),
+        Err(RouteError::Resident(ResidentError::Unavailable))
+    ));
+    assert_eq!(service.metrics_snapshot().activate_reject_lease_expired, 1);
+}
+
+#[tokio::test]
 async fn routing_a_stale_local_slot_to_a_foreign_owner_relocates_it() {
     let local = NodeId(1);
     let (service, placement) = ResidentService::for_clustered_test(

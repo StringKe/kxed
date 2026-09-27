@@ -63,7 +63,7 @@ fn settings() -> ResidentSettings {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() {
-    let service = Arc::new(ResidentService::new(settings(), AppState::default()));
+    let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
     let warm = service.of::<Counter>(ResidentId::new("room-warm").unwrap());
     assert_eq!(warm.call(Increment).await, Ok(Count(1)));
 
@@ -77,6 +77,7 @@ async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() 
     );
     assert_eq!(service.active(), 1);
     assert_eq!(service.metrics_snapshot().activate_ok, 1);
+    assert_eq!(service.metrics_snapshot().activate_reject_draining, 1);
 
     // 已激活实体继续服务，且是同一个内存实例：计数从 1 延续到 2。
     assert_eq!(warm.call(Increment).await, Ok(Count(2)));

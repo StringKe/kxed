@@ -37,6 +37,12 @@ impl ResidentMetrics {
             activate_reject_stale: self.activate_reject
                 [render::activate_reject_index(ActivateRejectReason::Stale)]
             .load(Ordering::Relaxed),
+            activate_reject_draining: self.activate_reject
+                [render::activate_reject_index(ActivateRejectReason::Draining)]
+            .load(Ordering::Relaxed),
+            activate_reject_lease_expired: self.activate_reject
+                [render::activate_reject_index(ActivateRejectReason::LeaseExpired)]
+            .load(Ordering::Relaxed),
             deactivate_idle: self.deactivate[render::deactivate_index(DeactivateReason::Idle)]
                 .load(Ordering::Relaxed),
             deactivate_relocated: self.deactivate
@@ -129,6 +135,8 @@ pub struct ResidentMetricsSnapshot {
     pub activate_reject_capacity: u64,
     pub activate_reject_degraded: u64,
     pub activate_reject_stale: u64,
+    pub activate_reject_draining: u64,
+    pub activate_reject_lease_expired: u64,
     pub deactivate_idle: u64,
     pub deactivate_relocated: u64,
     pub deactivate_stopped: u64,

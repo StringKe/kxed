@@ -64,7 +64,7 @@ fn settings() -> ResidentSettings {
 }
 
 fn service() -> Arc<ResidentService> {
-    Arc::new(ResidentService::new(settings(), AppState::default()))
+    Arc::new(ResidentService::new(settings(), AppState::default()).unwrap())
 }
 
 async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
