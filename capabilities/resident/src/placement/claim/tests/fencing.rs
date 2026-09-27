@@ -9,11 +9,13 @@ use std::sync::atomic::AtomicUsize;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
-    const PREDECESSOR_FENCE: u64 = u64::MAX / 2;
+    let fence = Arc::new(FenceSource::new());
+    let issued = fence.next();
+    let predecessor_fence = issued + (1 << 31);
     let handler = Arc::new(ScriptedRelease {
         calls: Arc::new(AtomicUsize::new(0)),
         script: vec![ResidentReleaseOutcome::Released],
-        fence: PREDECESSOR_FENCE,
+        fence: predecessor_fence,
     });
     let fabric = FabricHandle::local_only(handler).await;
     let local = node(1);
@@ -30,8 +32,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     placement.publish(view);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
-    let fence = Arc::new(FenceSource::new());
-    assert!(fence.next() < PREDECESSOR_FENCE);
+    assert!(fence.next() < predecessor_fence);
     let stamp = stamp_of(&placement);
     let ttl = claim_span(&fast_settings());
     let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
@@ -53,7 +54,50 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     // 前任的 fence 可以比本机刚发放的还大（它启动更早，或在同一秒里发放过很
     // 多次）；接管方必须吸收它的高水位，否则新 owner 的写入会被业务的乐观锁
     // 永久拒绝。
-    assert!(fence.next() > PREDECESSOR_FENCE);
+    assert!(fence.next() > predecessor_fence);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_predecessor_fence_far_ahead_of_the_clock_is_rejected_and_not_cleared() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler = Arc::new(ScriptedRelease {
+        calls: calls.clone(),
+        script: vec![ResidentReleaseOutcome::Released],
+        fence: u64::MAX,
+    });
+    let fabric = FabricHandle::local_only(handler).await;
+    let local = node(1);
+    let predecessor = fabric.local_id();
+    let placement = Arc::new(PlacementState::clustered(local, Instant::now()));
+    let view = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1), (predecessor, 1)],
+        false,
+        Instant::now(),
+        Instant::now(),
+    );
+    placement.publish(view);
+    let fence = FenceSource::new();
+    let issued = fence.next();
+
+    let cleared = resolve_predecessor(
+        &fabric,
+        &placement,
+        &fence,
+        &room_key(),
+        predecessor,
+        Instant::now() + Duration::from_secs(5),
+        &fast_settings(),
+    )
+    .await;
+
+    assert!(!cleared, "吸收不了前任高水位时不能判前任已清除");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(placement.metrics().snapshot().claim_released, 0);
+    let first = fence.next();
+    assert!(first > issued && first < u64::MAX);
+    assert!(fence.next() > first, "fence 必须继续严格递增");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

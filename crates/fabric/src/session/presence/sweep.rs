@@ -58,7 +58,7 @@ impl PresenceTable {
         let mut shard = self.shard(uid).write();
         let stale = shard.get(uid).is_some_and(|state| {
             state.entry.node == node
-                && state.sync_revision != revision
+                && state.sync_revision < revision
                 && state.entry.seq <= revision
         });
         // index_remove 必须留在 entry 写锁内，与 put/evict 同序：先放锁会让并发 put

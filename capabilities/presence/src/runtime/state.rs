@@ -89,14 +89,8 @@ impl PresenceRuntime {
         if !accepted {
             return Ok(Preempted::default());
         }
-        self.note_remote_route(node);
+        self.note_remote_route(&uid, node);
         Ok(self.preempt_for_owner(&uid, node))
-    }
-
-    pub(super) fn note_remote_route(&self, node: NodeId) {
-        if node != self.fabric.local_id() {
-            self.remote_routes_seen.store(true, Ordering::Release);
-        }
     }
 
     pub(crate) fn apply_evict_value(&self, evict: Evict) -> Result<(), Reject> {

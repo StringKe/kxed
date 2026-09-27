@@ -59,6 +59,33 @@ fn authoritative_presence_sync_preserves_newer_and_other_owner_routes() {
 }
 
 #[test]
+fn an_older_snapshot_sweep_keeps_routes_confirmed_by_a_newer_snapshot() {
+    let table = PresenceTable::new();
+    let owner = NodeId(1);
+    let confirmed = crate::types::Uid(Bytes::from_static(b"confirmed"));
+    let unconfirmed = crate::types::Uid(Bytes::from_static(b"unconfirmed"));
+    table
+        .sync_owner_entry(confirmed.clone(), owner, 5, 10)
+        .unwrap();
+    table
+        .sync_owner_entry(unconfirmed.clone(), owner, 6, 10)
+        .unwrap();
+    table
+        .sync_owner_entry(confirmed.clone(), owner, 5, 20)
+        .unwrap();
+
+    table.defer_owner_sync(owner, 10);
+    table
+        .sync_owner_entry(unconfirmed.clone(), owner, 6, 20)
+        .unwrap();
+    while table.sweep_owner_sync(usize::MAX) {}
+
+    assert_eq!(table.get_owner(&confirmed, owner).unwrap().seq, 5);
+    assert_eq!(table.get_owner(&unconfirmed, owner).unwrap().seq, 6);
+    assert_eq!(table.owner_entries(owner).len(), 2);
+}
+
+#[test]
 fn stored_routes_do_not_retain_the_frame_buffers_their_uids_arrived_in() {
     let table = PresenceTable::new();
     let first = Bytes::from(vec![7u8; 64 * 1024]);

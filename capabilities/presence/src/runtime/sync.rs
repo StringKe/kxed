@@ -115,7 +115,7 @@ impl PresenceRuntime {
                 }
                 state.seen += 1;
                 drop(pending);
-                self.note_remote_route(node);
+                self.note_remote_route(&route_uid, node);
                 *preempted = self.preempt_for_owner(&route_uid, node);
             }
             SyncFrame::End {

@@ -8,6 +8,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// 高 32 位放激活时刻的 unix 秒，低 32 位放同一秒内的自增序列。
 const SECOND_SHIFT: u32 = 32;
 
+/// 前任 fence 的秒基数允许领先本机墙钟的上界。高水位只增不减，吸收一个无上界的
+/// 远端值（如 u64::MAX）会让此后每次发放都饱和成同一个值，并经握手扩散到全集群。
+const MAX_FENCE_LEAD_SECS: u64 = 24 * 60 * 60;
+
 /// 一个进程的 fence 高水位。基数取**激活时刻**而不是进程启动时刻：接管方的
 /// 激活必然晚于前任的激活，而它的启动时刻可能反而更早，用启动时刻会让「启动
 /// 更早的节点接管」直接产生比前任更小的 fence。
@@ -59,12 +63,21 @@ impl FenceSource {
         }
     }
 
-    /// 接管握手从前任 `KIND_RESIDENT_RELEASE` 应答里拿到的 fence 高水位。
-    /// 这是「同一秒内接管」仍然单调的唯一保证：两个进程的秒基数相同，只能靠
-    /// 前任把自己的低位序列告诉接管方。
-    pub(crate) fn observe(&self, fence: u64) {
-        self.high_water.fetch_max(fence, Ordering::AcqRel);
+    /// 前任 release 应答里的 fence 高水位，是同一秒内接管仍单调的唯一保证。
+    /// 秒基数领先本机墙钟超过 [`MAX_FENCE_LEAD_SECS`] 的值不吸收并返回 `false`，
+    /// 调用方据此判握手未清除。
+    pub(crate) fn observe(&self, fence: u64) -> bool {
         self.record_skew(fence);
+        let lead = (fence >> SECOND_SHIFT).saturating_sub(unix_secs());
+        if lead > MAX_FENCE_LEAD_SECS {
+            tracing::warn!(
+                lead_secs = lead,
+                "rejected a predecessor resident fence far ahead of the local wall clock"
+            );
+            return false;
+        }
+        self.high_water.fetch_max(fence, Ordering::AcqRel);
+        true
     }
 
     pub(crate) fn skew(&self) -> FenceSkew {
@@ -150,6 +163,19 @@ mod tests {
         // 吸收之后本机发放的 fence 仍带着对方的秒基数，偏斜继续被计入。
         assert!(source.next() > ahead);
         assert_eq!(source.skew().total, 2);
+    }
+
+    #[test]
+    fn a_predecessor_fence_beyond_the_lead_bound_is_not_absorbed() {
+        let source = FenceSource::new();
+        let issued = source.next();
+        assert!(!source.observe(u64::MAX));
+        assert!(!source.observe((unix_secs() + MAX_FENCE_LEAD_SECS + 60) << SECOND_SHIFT));
+        assert_eq!(source.high_water(), issued);
+        assert_eq!(source.skew().total, 2, "拒收的值仍按时钟偏斜计数");
+        let next = source.next();
+        assert!(next > issued);
+        assert!(source.next() > next);
     }
 
     #[test]

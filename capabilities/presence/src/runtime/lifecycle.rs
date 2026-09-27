@@ -17,7 +17,8 @@ pub struct PresenceRuntime {
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     pub(super) single_connection: AtomicBool,
     pub(super) sync_health: SyncHealth,
-    pub(super) remote_routes_seen: AtomicBool,
+    pub(crate) displaced: Mutex<HashSet<Uid>>,
+    pub(super) displaced_overflow: AtomicBool,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -67,7 +68,8 @@ impl PresenceRuntime {
             task: Mutex::new(None),
             single_connection: AtomicBool::new(false),
             sync_health: SyncHealth::default(),
-            remote_routes_seen: AtomicBool::new(false),
+            displaced: Mutex::new(HashSet::new()),
+            displaced_overflow: AtomicBool::new(false),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
         });

@@ -3,6 +3,7 @@ mod bindings;
 mod clock;
 mod frames;
 mod identity;
+mod orphans;
 mod preemption;
 mod reconcile;
 mod sink_close;

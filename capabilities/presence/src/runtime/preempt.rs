@@ -55,33 +55,74 @@ impl PresenceRuntime {
         self.preempt_local(uid, None)
     }
 
-    /// 抢占者离开或死亡后 canonical route 被删除，本机被抢占的旧连接还在却收不到远端推送；
-    /// N=1 下同一 uid 只要还有连接就可达，这里为这类 uid 重新发布本机 route，N>1 保持同一语义。
-    /// 只有远端 route 顶替过本机 route 才会出现孤儿；从未接纳远端 route 时跳过全量扫描。
-    pub(crate) fn reclaim_orphaned_routes(&self) {
-        if !self.remote_routes_seen.load(Ordering::Acquire) {
+    /// 只有远端 route 顶替本机仍有活连接的 uid 才可能产生孤儿，记下这些 uid 供 reclaim 复查。
+    /// 集合以本进程 route 上限为界，溢出时退回一次全量扫描。
+    pub(super) fn note_remote_route(&self, uid: &Uid, node: NodeId) {
+        if node == self.fabric.local_id()
+            || self.fabric.presence().get_owner(uid, node).is_none()
+            || !self.conns.has_live(uid)
+        {
             return;
         }
-        for uid in self.conns.live_uids() {
-            if self.fabric.presence().get(&uid).is_some() {
-                continue;
-            }
-            let mutation = self.mutation.lock();
-            if self.closed.load(Ordering::Acquire)
-                || self.fabric.presence().get(&uid).is_some()
-                || !self.conns.has_live(&uid)
-                || self.owner_routes_full(&uid)
-            {
-                continue;
-            }
-            let put = self.local_put(uid);
-            let Ok(payload) = postcard::to_allocvec(&put) else {
-                continue;
-            };
-            if self.apply_put_value(put).is_err() {
-                continue;
-            }
-            self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+        self.note_displaced(uid);
+    }
+
+    fn note_displaced(&self, uid: &Uid) {
+        let mut displaced = self.displaced.lock();
+        if displaced.contains(uid) {
+            return;
         }
+        if displaced.len() >= PRESENCE_OWNER_ROUTE_CAPACITY as usize {
+            self.displaced_overflow.store(true, Ordering::Release);
+            return;
+        }
+        // 来帧的 uid 是读缓冲切片，复制一份避免集合钉住整块缓冲。
+        displaced.insert(Uid(Bytes::copy_from_slice(&uid.0)));
+    }
+
+    /// 抢占者离开或死亡后 canonical route 被删除，本机被抢占的旧连接还在却收不到远端推送；
+    /// N=1 下同一 uid 只要还有连接就可达，这里为这类 uid 重新发布本机 route，N>1 保持同一语义。
+    /// 返回本轮复查的 uid 数。
+    pub(crate) fn reclaim_orphaned_routes(&self) -> usize {
+        let candidates: Vec<Uid> = if self.displaced_overflow.swap(false, Ordering::AcqRel) {
+            self.displaced.lock().clear();
+            self.conns.live_uids()
+        } else {
+            self.displaced.lock().drain().collect()
+        };
+        let checked = candidates.len();
+        for uid in candidates {
+            if !self.reclaim_route(&uid) && self.conns.has_live(&uid) {
+                self.note_displaced(&uid);
+            }
+        }
+        checked
+    }
+
+    /// 返回 `false` 表示 uid 仍被远端 route 顶替或本轮未能重发，下一轮继续复查。
+    fn reclaim_route(&self, uid: &Uid) -> bool {
+        let local = self.fabric.local_id();
+        if let Some(entry) = self.fabric.presence().get(uid) {
+            return entry.node == local;
+        }
+        let mutation = self.mutation.lock();
+        if self.closed.load(Ordering::Acquire) || !self.conns.has_live(uid) {
+            return true;
+        }
+        if let Some(entry) = self.fabric.presence().get(uid) {
+            return entry.node == local;
+        }
+        if self.owner_routes_full(uid) {
+            return false;
+        }
+        let put = self.local_put(uid.clone());
+        let Ok(payload) = postcard::to_allocvec(&put) else {
+            return false;
+        };
+        if self.apply_put_value(put).is_err() {
+            return false;
+        }
+        self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+        true
     }
 }

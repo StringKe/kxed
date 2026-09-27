@@ -44,8 +44,10 @@ pub(super) async fn ask_release(
         Ok(bytes) => match wire::decode_bounded::<ResidentReleaseReply>(&bytes) {
             Ok(reply) => {
                 // 无论结局如何都吸收前任的 fence 高水位：本机后续发放的 fence
-                // 必须大于它，否则同一秒内接管会让业务的乐观锁拒绝新 owner。
-                fence.observe(reply.fence);
+                // 必须大于它；越界的高水位吸收不了，本机 fence 就无法保证大于前任。
+                if !fence.observe(reply.fence) {
+                    return ReleaseAskOutcome::Uncertain;
+                }
                 match reply.outcome {
                     ResidentReleaseOutcome::Released => {
                         ReleaseAskOutcome::Cleared(ClaimOutcome::Released)
