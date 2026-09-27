@@ -1,6 +1,7 @@
 //! 导航条目：一条菜单的声明。授权在 `Navigation::resolve` 里异步裁剪，
 //! `visible` 是同步展示判定，两者分工固定，render 只求 `visible`。
 
+use super::access::NavigationVisibility;
 use super::active::NavigationActive;
 use super::badge::NavigationBadge;
 use crate::schema::{Closure, IntoClosure};
@@ -16,6 +17,7 @@ pub struct NavigationItem {
     pub(crate) sort: i32,
     pub(crate) active: NavigationActive,
     pub(crate) visible: Closure<bool>,
+    pub(crate) visible_for: Option<NavigationVisibility>,
     pub(crate) authorized: bool,
     pub(crate) parent: Option<String>,
     pub(crate) children: Vec<NavigationItem>,
@@ -37,6 +39,7 @@ impl NavigationItem {
             sort: 0,
             active: NavigationActive::default(),
             visible: Closure::value(true),
+            visible_for: None,
             authorized: true,
             parent: None,
             children: Vec::new(),
@@ -104,6 +107,13 @@ impl NavigationItem {
 
     pub fn hidden(self) -> Self {
         self.visible(false)
+    }
+
+    /// 异步可见性，只在 `Navigation::resolve` 里、目标已被放行之后求值；`Ok(false)` 连同子树
+    /// 一起隐藏，`Err` 让整次 `resolve` 以错误结束。`resolve_public` 不求值它。
+    pub fn visible_for(mut self, visible: NavigationVisibility) -> Self {
+        self.visible_for = Some(visible);
+        self
     }
 
     /// 跳过异步授权裁剪。登录页、帮助中心这类公开目标用它省掉一次裁决。

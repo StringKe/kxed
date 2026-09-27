@@ -3,16 +3,17 @@
 
 use crate::schema::ElementKind;
 use crate::{Html, HtmlDiv, ToHtml};
-use pulldown_cmark::{html, Event, Options, Parser, Tag};
+use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 
 /// 允许出现在链接与图片里的 URL scheme，判定前统一转小写。
 const ALLOWED_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
 /// 把 Markdown 源渲染成 HTML 片段。文本、代码块内容与代码块语言由 pulldown-cmark 的
-/// HTML writer 转义，原始 HTML 与危险 URL 在进入 writer 之前就已经被 `is_safe_event` 丢掉，
+/// HTML writer 转义，原始 HTML 与危险 URL 在进入 writer 之前就已经被 `SafeEvents` 丢掉，
 /// 因此这里不需要再套一层 HTML 清洗库。
 pub fn markdown_to_html(source: &str) -> String {
-    let events = Parser::new_ext(source, extensions()).filter(is_safe_event);
+    let mut filter = SafeEvents::default();
+    let events = Parser::new_ext(source, extensions()).filter(move |event| filter.keep(event));
     let mut output = String::new();
     html::push_html(&mut output, events);
     output
@@ -42,24 +43,38 @@ fn extensions() -> Options {
     options
 }
 
-/// 原始 HTML 一律不透传：Markdown 源直接来自用户输入，放行 HTML block 与 inline HTML 等于
-/// 允许任何人往页面里写 `<script>`。pulldown-cmark 0.9 把两者都归进 `Event::Html`，
-/// 0.10 之后拆出的 `Event::InlineHtml` 属于同一类内容，同样不进渲染面。
-fn is_safe_event(event: &Event<'_>) -> bool {
-    // Start 与 End 携带同一份 Tag，判定因此无状态：丢掉 Start(Link) 时对应的 End(Link)
-    // 会被同一条规则丢掉，不会留下孤立的 </a>。
-    match event {
-        Event::Html(_) => false,
-        Event::Start(tag) | Event::End(tag) => is_safe_tag(tag),
-        _ => true,
-    }
+/// 有状态的事件过滤器。`TagEnd` 不再携带 URL，结束事件是否放行只能查开始时的判定，
+/// 因此 Link 与 Image 的判定按嵌套顺序入栈，`HtmlBlock` 内的全部事件按深度整段丢弃。
+#[derive(Default)]
+struct SafeEvents {
+    html_block_depth: usize,
+    link_verdicts: Vec<bool>,
 }
 
-/// 丢掉 `Image` 的标签之后 alt 文本的事件仍按普通行内内容渲染，图片退化成纯文本而不是消失。
-fn is_safe_tag(tag: &Tag<'_>) -> bool {
-    match tag {
-        Tag::Link(_, destination, _) | Tag::Image(_, destination, _) => is_safe_url(destination),
-        _ => true,
+impl SafeEvents {
+    /// 原始 HTML 一律不透传：Markdown 源直接来自用户输入，`Html` 与 `InlineHtml`
+    /// 放行任何一段都等于允许往页面里写 `<script>` 或事件属性。
+    fn keep(&mut self, event: &Event<'_>) -> bool {
+        match event {
+            Event::Start(Tag::HtmlBlock) => {
+                self.html_block_depth += 1;
+                false
+            }
+            Event::End(TagEnd::HtmlBlock) => {
+                self.html_block_depth = self.html_block_depth.saturating_sub(1);
+                false
+            }
+            _ if self.html_block_depth > 0 => false,
+            Event::Html(_) | Event::InlineHtml(_) => false,
+            Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
+                let verdict = is_safe_url(dest_url);
+                self.link_verdicts.push(verdict);
+                verdict
+            }
+            // 丢掉的只是标签，内部文本仍按普通行内内容渲染，图片因此退化成 alt 文字而不是消失。
+            Event::End(TagEnd::Link | TagEnd::Image) => self.link_verdicts.pop().unwrap_or(false),
+            _ => true,
+        }
     }
 }
 
@@ -112,6 +127,26 @@ mod tests {
         assert!(!html.contains("<img"));
         assert!(html.contains("click"));
         assert!(html.contains("alt"));
+    }
+
+    #[test]
+    fn nested_link_and_image_verdicts_close_their_own_tags() {
+        let unsafe_outer = markdown_to_html("[![logo](/a.png)](javascript:alert(1))");
+        assert!(!unsafe_outer.contains("javascript:"), "{unsafe_outer}");
+        assert!(!unsafe_outer.contains("<a "), "{unsafe_outer}");
+        assert!(!unsafe_outer.contains("</a>"), "{unsafe_outer}");
+        assert!(
+            unsafe_outer.contains("<img src=\"/a.png\" alt=\"logo\" />"),
+            "{unsafe_outer}"
+        );
+
+        let unsafe_inner = markdown_to_html("[![logo](data:image/svg+xml,x)](https://e.test)");
+        assert!(!unsafe_inner.contains("data:"), "{unsafe_inner}");
+        assert!(!unsafe_inner.contains("<img"), "{unsafe_inner}");
+        assert!(
+            unsafe_inner.contains("<a href=\"https://e.test\">logo</a>"),
+            "{unsafe_inner}"
+        );
     }
 
     #[test]

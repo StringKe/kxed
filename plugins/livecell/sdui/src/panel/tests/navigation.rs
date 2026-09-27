@@ -1,10 +1,14 @@
-//! 导航解析的顺序与并发合同：`parent` 嵌套不依赖声明顺序，裁决按层级并发发起。
+//! 导航解析的顺序、批量与错误合同：`parent` 嵌套不依赖声明顺序，整棵树一次批量裁决，
+//! 裁决或异步可见性失败让解析以错误结束。
 
 use super::{admin_navigation, DenyPrefix};
-use crate::panel::navigation::{NavigationAccess, NavigationAccessFuture};
+use crate::panel::navigation::{
+    NavigationAccess, NavigationAccessFuture, NavigationBatchFuture, NavigationVisibility,
+};
 use crate::panel::{Navigation, NavigationItem};
 use crate::{ClosureCtx, Viewer};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 fn labels(items: &[crate::panel::navigation::ResolvedItem]) -> Vec<String> {
     items
@@ -38,7 +42,8 @@ fn a_child_declared_before_its_parent_still_nests_under_it() {
 async fn a_denied_parent_takes_descendants_declared_before_it_along() {
     let tree = out_of_order()
         .resolve(&DenyPrefix("/admin"), &Viewer::authenticated("alice"), "/")
-        .await;
+        .await
+        .expect("navigation resolves");
     assert!(tree.is_empty());
 }
 
@@ -82,7 +87,7 @@ impl NavigationAccess for Overlap {
             self.peak.fetch_max(now, Ordering::SeqCst);
             tokio::task::yield_now().await;
             self.current.fetch_sub(1, Ordering::SeqCst);
-            true
+            Ok(true)
         })
     }
 }
@@ -92,9 +97,148 @@ async fn independent_decisions_are_in_flight_together() {
     let access = Overlap::default();
     let tree = admin_navigation()
         .resolve(&access, &Viewer::authenticated("alice"), "/")
-        .await;
+        .await
+        .expect("navigation resolves");
     assert_eq!(tree.groups().len(), 2);
-    // Orders、Customers 与 Users 同层并发；Roles 等 Users 放行后才问，Docs 是公开条目。
-    assert_eq!(access.peak.load(Ordering::SeqCst), 3);
+    // 整棵树同批裁决：Orders、Customers、Users 与 Roles 一起在途，Docs 是公开条目不问。
+    assert_eq!(access.peak.load(Ordering::SeqCst), 4);
     assert_eq!(access.calls.load(Ordering::SeqCst), 4);
+}
+
+/// 覆盖 `allows_all` 的宿主：记录批次数与收到的目标，按前缀拒绝，可注入失败或错位的结果条数。
+#[derive(Default)]
+struct Batch {
+    batches: AtomicUsize,
+    urls: Mutex<Vec<String>>,
+    fail: bool,
+    short: bool,
+}
+
+impl NavigationAccess for Batch {
+    fn allows<'a>(&'a self, _url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
+        Box::pin(async { Err("allows_all must be the only entry".to_string()) })
+    }
+
+    fn allows_all<'a>(
+        &'a self,
+        urls: &'a [String],
+        _viewer: &'a Viewer,
+    ) -> NavigationBatchFuture<'a> {
+        Box::pin(async move {
+            self.batches.fetch_add(1, Ordering::SeqCst);
+            self.urls.lock().unwrap().extend(urls.iter().cloned());
+            if self.fail {
+                return Err("authz unavailable".to_string());
+            }
+            let mut grants: Vec<bool> = urls
+                .iter()
+                .map(|url| !url.starts_with("/admin/users"))
+                .collect();
+            if self.short {
+                grants.pop();
+            }
+            Ok(grants)
+        })
+    }
+}
+
+#[tokio::test]
+async fn one_resolve_is_one_batch_and_denied_parents_still_drop_their_subtree() {
+    let access = Batch::default();
+    let tree = admin_navigation()
+        .resolve(&access, &Viewer::authenticated("alice"), "/")
+        .await
+        .expect("navigation resolves");
+    assert_eq!(access.batches.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *access.urls.lock().unwrap(),
+        [
+            "/customers",
+            "/orders",
+            "/admin/users",
+            "/admin/users/roles"
+        ]
+    );
+    let admin = &tree.groups()[1];
+    assert_eq!(labels(admin.items()), ["Docs"]);
+}
+
+#[tokio::test]
+async fn a_failed_or_mismatched_batch_ends_resolve_with_an_error() {
+    let failing = Batch {
+        fail: true,
+        ..Batch::default()
+    };
+    let error = admin_navigation()
+        .resolve(&failing, &Viewer::authenticated("alice"), "/")
+        .await
+        .err();
+    assert_eq!(error.as_deref(), Some("authz unavailable"));
+
+    let short = Batch {
+        short: true,
+        ..Batch::default()
+    };
+    let error = admin_navigation()
+        .resolve(&short, &Viewer::authenticated("alice"), "/")
+        .await
+        .err();
+    assert!(error.is_some_and(|error| error.contains("mismatched decision count")));
+}
+
+fn visibility(
+    calls: Arc<AtomicUsize>,
+    outcome: Result<bool, &'static str>,
+) -> NavigationVisibility {
+    Arc::new(move |_viewer| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move { outcome.map_err(str::to_string) })
+    })
+}
+
+#[tokio::test]
+async fn async_visibility_runs_only_for_granted_items_and_its_errors_fail_resolve() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let navigation = |outcome| {
+        Navigation::new().items([
+            NavigationItem::make("Orders", "/orders")
+                .visible_for(visibility(calls.clone(), outcome)),
+            NavigationItem::make("Users", "/admin/users")
+                .visible_for(visibility(calls.clone(), outcome)),
+            NavigationItem::make("Roles", "/admin/users/roles")
+                .parent("/admin/users")
+                .visible_for(visibility(calls.clone(), outcome)),
+            NavigationItem::make("Docs", "/docs"),
+        ])
+    };
+    let viewer = Viewer::authenticated("alice");
+
+    let hidden = navigation(Ok(false))
+        .resolve(&DenyPrefix("/admin"), &viewer, "/")
+        .await
+        .expect("navigation resolves");
+    assert_eq!(labels(hidden.groups()[0].items()), ["Docs"]);
+    // Users 被拒，它与子项 Roles 的可见性回调都不该被调用。
+    assert_eq!(calls.swap(0, Ordering::SeqCst), 1);
+
+    let shown = navigation(Ok(true))
+        .resolve(&DenyPrefix("/admin"), &viewer, "/")
+        .await
+        .expect("navigation resolves");
+    assert_eq!(labels(shown.groups()[0].items()), ["Orders", "Docs"]);
+
+    let error = navigation(Err("visibility failed"))
+        .resolve(&DenyPrefix("/admin"), &viewer, "/")
+        .await
+        .err();
+    assert_eq!(error.as_deref(), Some("visibility failed"));
+
+    // resolve_public 不求值异步可见性。
+    calls.store(0, Ordering::SeqCst);
+    let public = navigation(Ok(false)).resolve_public("/");
+    assert_eq!(
+        labels(public.groups()[0].items()),
+        ["Orders", "Users", "Docs"]
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }

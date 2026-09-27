@@ -2,8 +2,8 @@ use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
     page_message, Breadcrumb, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    MountContext, PanelLayout, QueryContext, RenderContext, ResolvedNavigation, SchemaRender,
-    Script, Style, Viewer,
+    MountContext, Navigation, PanelLayout, QueryContext, RenderContext, ResolvedNavigation,
+    SchemaRender, Script, Style, Viewer,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ pub(super) struct PanelPage {
     inner: Option<Box<dyn LiveComponent>>,
     path: String,
     tenant: Option<String>,
-    entries: Vec<navigation::BoundNavigation>,
+    entries: Navigation,
     navigation: ResolvedNavigation,
 }
 
@@ -26,7 +26,7 @@ impl PanelPage {
             inner: None,
             path: String::new(),
             tenant: None,
-            entries: Vec::new(),
+            entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
         }
     }

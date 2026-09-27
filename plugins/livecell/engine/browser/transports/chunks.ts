@@ -5,7 +5,7 @@ interface ChunkFrame {
   id: string
   index: number
   total: number
-  encoding: 'hex'
+  encoding: 'base64'
   data: string
 }
 
@@ -15,7 +15,10 @@ interface PendingChunks {
   characters: number
 }
 
-const MAX_HEX_CHARACTERS = MAX_RESPONSE_BYTES * 2
+const MAX_BASE64_CHARACTERS = Math.ceil(MAX_RESPONSE_BYTES / 3) * 4
+// 分组重复的正则在大输入上会耗尽回溯栈，字母表与长度分开校验保持线性。
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+const isBase64 = (data: string) => data.length % 4 === 0 && BASE64.test(data)
 
 export class MessageAssembler {
   private readonly pending = new Map<string, PendingChunks>()
@@ -37,7 +40,7 @@ export class MessageAssembler {
       pending.received += 1
       pending.characters += chunk.data.length
     }
-    if (pending.characters > MAX_HEX_CHARACTERS) {
+    if (pending.characters > MAX_BASE64_CHARACTERS) {
       this.pending.delete(chunk.id)
       throw new Error('Livecell chunked response exceeds the browser limit')
     }
@@ -53,23 +56,19 @@ export class MessageAssembler {
   private isChunk(value: unknown): value is ChunkFrame {
     if (!value || typeof value !== 'object' || (value as ChunkFrame).$kxed !== 'chunk') return false
     const chunk = value as ChunkFrame
-    if (!/^[0-9a-f]+-[0-9a-f]+$/.test(chunk.id) || chunk.encoding !== 'hex' || !Number.isInteger(chunk.index) || !Number.isInteger(chunk.total) || chunk.total < 1 || chunk.total > MAX_RESPONSE_CHUNKS || chunk.index < 0 || chunk.index >= chunk.total || chunk.data.length % 2 !== 0 || !/^[0-9a-f]*$/.test(chunk.data))
+    if (!/^[0-9a-f]+-[0-9a-f]+$/.test(chunk.id) || chunk.encoding !== 'base64' || !Number.isInteger(chunk.index) || !Number.isInteger(chunk.total) || chunk.total < 1 || chunk.total > MAX_RESPONSE_CHUNKS || chunk.index < 0 || chunk.index >= chunk.total || typeof chunk.data !== 'string' || !isBase64(chunk.data))
       throw new Error('Invalid Livecell chunk frame')
     return true
   }
 
+  // 服务端逐块独立编码，每块单独 atob 后按序拼接字节，不假设块边界落在 3 字节对齐处。
   private decode(parts: string[]) {
-    const characters = parts.reduce((total, part) => total + part.length, 0)
-    const bytes = new Uint8Array(characters / 2)
+    const binaries = parts.map((part) => atob(part))
+    const bytes = new Uint8Array(binaries.reduce((total, binary) => total + binary.length, 0))
     let offset = 0
-    for (const part of parts) {
-      for (let index = 0; index < part.length; index += 2) bytes[offset++] = (nibble(part.charCodeAt(index)) << 4) | nibble(part.charCodeAt(index + 1))
+    for (const binary of binaries) {
+      for (let index = 0; index < binary.length; index += 1) bytes[offset++] = binary.charCodeAt(index)
     }
     return bytes
   }
-}
-
-// isChunk 已限定为小写 hex，按字符码直接换算，避免每字节一次 slice 与 parseInt。
-function nibble(code: number) {
-  return code <= 57 ? code - 48 : code - 87
 }

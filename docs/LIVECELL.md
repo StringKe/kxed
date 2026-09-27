@@ -175,7 +175,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 
 核心 effect 集合是 `morph`、`redirect`、`navigate`、`validation` 和 `event`。其他 `kind` 在服务端表示为 `Effect::Custom`，浏览器先交给 `$kxed.effect(kind, handler)`；没有 handler 时派发 `kxed:effect`，核心不猜测第三方 UI。未知 version、request kind、target 或超限 payload 必须 fail closed。
 
-响应中的 `assets` 是结构化 Style/Script descriptor。浏览器必须在任何 morph 前按 Style、BeforeAlpine、Alpine、Application 顺序安装并按稳定 key 去重；动态页面不能补装错过启动时机的 Alpine 前置脚本。外部 File 与 Remote 资产 10 s 内既无 load 也无 error 时按加载失败处理：移除该标签、拒绝这条响应，key 不记为已安装，后续响应可以重新安装。单个 WebSocket 文本帧仍受 kxed 的 64 KiB 上限，大响应由 Livecell transport 使用 24 KiB 原始数据的有界 hex chunk frame 重组为同一个 `ServerMessage`，不改变 effect 或 DOM 模型。
+响应中的 `assets` 是结构化 Style/Script descriptor。浏览器必须在任何 morph 前按 Style、BeforeAlpine、Alpine、Application 顺序安装并按稳定 key 去重；动态页面不能补装错过启动时机的 Alpine 前置脚本。外部 File 与 Remote 资产 10 s 内既无 load 也无 error 时按加载失败处理：移除该标签、拒绝这条响应，key 不记为已安装，后续响应可以重新安装。单个 WebSocket 文本帧仍受 kxed 的 64 KiB 上限，大响应由 Livecell transport 切成有界 chunk frame，浏览器重组为同一个 `ServerMessage`，不改变 effect 或 DOM 模型。每帧形如 `{"$kxed":"chunk","id","index","total","encoding":"base64","data"}`：原始 JSON 按 24 KiB 切块，每块独立做标准 base64（RFC 4648 字母表、带 `=` 填充），编码后 32 KiB；浏览器拒绝 `encoding` 不是 `base64`、字母表或填充不合法的帧，重组字符数上限按 16 MiB response 换算为 `ceil(16 MiB / 3) × 4`。
 
 默认 server 限额和 browser 硬上限是协议合同的一部分：
 
@@ -352,7 +352,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 ### 8.4 部署硬约束
 
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
-2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。
+2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version` 当前为 4，接收方拒绝其他版本；owner 产出的 WebSocket chunk frame 经接入节点原样转给浏览器，版本 3 的节点仍发 hex 编码，因此 3 与 4 不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
 4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。推荐策略：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'`。校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。
 5. **共享密钥**：`fabric.psk` 只保护 mesh 端点准入，不给 page token 提供完整性；Livecell 的伪造边界见 8.1 节。

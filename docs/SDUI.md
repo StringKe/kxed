@@ -364,7 +364,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 三条安全边界：
 
 1. Trix 产出的是浏览器来的 HTML，属于不可信输入。字段只把值写进 hidden input 的 `value` 属性并按属性规则转义，`<trix-editor>` 永远渲染成空元素。框架不提供把这个值当 trusted HTML 回写页面的方法，直接回写就是存储型 XSS；要展示富文本的产品必须自己在 service 层清洗。
-2. Markdown 不透传原始 HTML。`Event::Html` 整类丢弃，源文本里的 `<script>` 因此不会到达页面。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 连同承载它们的标签一起丢掉；判定前先剥掉空白与控制字符，认不出的 scheme 按拒绝处理。
+2. Markdown 不透传原始 HTML。过滤器是有状态的：`Tag::HtmlBlock` 开始到结束之间的全部事件整段丢弃，块外的 `Event::Html` 与 `Event::InlineHtml` 逐个丢弃，跨空行的 `<script>`、注释与拆成多个事件的行内标签都不会到达页面，标签之间的文字按普通文本保留。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 连同承载它们的标签一起丢掉；开始标签的判定按嵌套顺序入栈，结束标签取栈顶判定，链接里嵌图片时各自成对放行或丢弃；判定前先剥掉空白与控制字符，认不出的 scheme 按拒绝处理。
 3. 代码高亮是客户端行为，首屏 `<code>` 是转义后的纯文本。浏览器只写 `textContent` 不写 `innerHTML`，代码里的 `<script>` 与 `<img onerror>` 始终是文本节点。morph 会把 token 元素换回纯文本，字段附带的脚本因此监听 `kxed:morph.updated` 重新上色。重新上色派发的 `input` 事件不冒泡，否则它会与 document 上的 model 监听互相触发成环。
 
 两条使用约束：`RichText` 不要配 `.live()`，服务端 patch 触发的 morph 会重建 `<trix-editor>` 的内容；Trix 的附件上传不在合同内，产品侧不要暴露拖拽或粘贴图片入口。
@@ -399,15 +399,17 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
     let path = context.path().to_string();
     let viewer = context.viewer().clone();
     Box::pin(async move {
-        self.navigation = navigation().resolve(self.access.as_ref(), &viewer, &path).await;
+        self.navigation = navigation().resolve(self.access.as_ref(), &viewer, &path).await?;
         Ok(())
     })
 }
 ```
 
-`Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 一次算出 `ResolvedNavigation`，并发裁决全部条目，按 parent 重新嵌套、按 sort 稳定排序、标好激活分支并丢掉空分组。嵌套与声明先后无关，同级按声明顺序排列；parent 成环的条目留在顶层。父条目被拒时整棵子树消失。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`。
+`Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 返回 `Result<ResolvedNavigation, String>`：按 parent 重新嵌套、按 sort 稳定排序，把整棵树里全部需要裁决的目标（`public()` 条目与空 url 容器除外）按先序交给一次 `NavigationAccess::allows_all`，再对放行条目求值异步可见性，最后标好激活分支并丢掉空分组。嵌套与声明先后无关，同级按声明顺序排列；parent 成环的条目留在顶层。父条目被拒时整棵子树消失，子项的裁决与父项同批发出，结果按祖先链合取。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`，它不求值异步可见性。
 
-裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
+裁决分三种结果：`Ok(true)` 放行，`Ok(false)` 明确拒绝并隐藏该条目及其子树，`Err` 表示裁决本身失败，整次 `resolve` 以这个错误结束，不返回半棵树，调用方据此让本次 mount 或 event 失败而不是把失败当成拒绝。`allows_all` 的结果条数必须与输入相同，否则同样以错误结束；默认实现逐条调用 `allows`，同时在途最多 `NAVIGATION_CONCURRENCY`（8）个，宿主可以覆盖它，只校验一次会话再批量裁决。`NavigationItem::visible_for(NavigationVisibility)` 挂一条按 viewer 异步求值的可见性，只对已放行的条目调用，同样最多 8 个在途；`Ok(false)` 隐藏条目及其子树，`Err` 让 `resolve` 失败。它与同步的 `visible` 分工不同：后者在 render 时求值，只决定展示。
+
+裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，闭包返回 `Result<bool, String>`，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部。
 

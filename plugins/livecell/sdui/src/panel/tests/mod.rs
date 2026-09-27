@@ -17,7 +17,7 @@ struct DenyPrefix(&'static str);
 impl NavigationAccess for DenyPrefix {
     fn allows<'a>(&'a self, url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
         let allowed = !url.starts_with(self.0);
-        Box::pin(async move { allowed })
+        Box::pin(async move { Ok(allowed) })
     }
 }
 
@@ -118,7 +118,8 @@ async fn resolution_drops_denied_branches_and_keeps_public_targets() {
             &Viewer::authenticated("alice"),
             "/orders",
         )
-        .await;
+        .await
+        .expect("navigation resolves");
     let html = PanelLayout::make()
         .navigation(tree.clone())
         .render()
@@ -137,7 +138,8 @@ async fn empty_groups_disappear_after_pruning() {
         .group(NavigationGroup::make("Admin").item(NavigationItem::make("Users", "/admin/users")));
     let tree = navigation
         .resolve(&DenyPrefix("/admin"), &Viewer::anonymous(), "/")
-        .await;
+        .await
+        .expect("navigation resolves");
     assert!(tree.is_empty());
     assert!(tree.groups().is_empty());
 }
@@ -298,7 +300,7 @@ struct CountingAccess(AtomicUsize);
 impl NavigationAccess for CountingAccess {
     fn allows<'a>(&'a self, _url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { true })
+        Box::pin(async { Ok(true) })
     }
 }
 
@@ -309,7 +311,8 @@ async fn render_reads_the_resolved_tree_and_never_asks_authz_again() {
     let access = CountingAccess(AtomicUsize::new(0));
     let tree = admin_navigation()
         .resolve(&access, &Viewer::authenticated("alice"), "/orders")
-        .await;
+        .await
+        .expect("navigation resolves");
     let resolved = access.0.load(Ordering::SeqCst);
     assert!(resolved > 0, "resolve 必须问过裁剪器");
 

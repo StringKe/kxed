@@ -189,7 +189,7 @@ mod tests {
     use super::*;
 
     fn chunk(id: &str, index: usize, total: usize) -> String {
-        serde_json::json!({ "$kxed": "chunk", "id": id, "index": index, "total": total, "encoding": "hex", "data": "00" }).to_string()
+        serde_json::json!({ "$kxed": "chunk", "id": id, "index": index, "total": total, "encoding": "base64", "data": "AA==" }).to_string()
     }
 
     #[tokio::test]

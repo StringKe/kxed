@@ -60,7 +60,7 @@ fn extensions_that_stay_off_leave_the_source_text_alone() {
 
     // smart punctuation 关着：引号与连字符保持作者写的形状。
     let quotes = markdown_to_html("\"quoted\" -- dash");
-    assert!(quotes.contains("&quot;quoted&quot; -- dash"), "{quotes}");
+    assert!(quotes.contains("<p>\"quoted\" -- dash</p>"), "{quotes}");
 }
 
 #[test]
@@ -78,6 +78,49 @@ fn raw_html_is_dropped_inside_block_inline_and_table_positions() {
     assert!(cell.contains("<table>"), "{cell}");
     assert!(!cell.contains("onerror"), "{cell}");
     assert!(!cell.contains("<img"), "{cell}");
+}
+
+#[test]
+fn raw_html_spanning_blank_lines_and_several_events_is_dropped_whole() {
+    let script = markdown_to_html("<script>\n\nalert(1)\n\n</script>\n\nafter");
+    assert!(!script.contains("<script"), "{script}");
+    assert!(!script.contains("alert(1)"), "{script}");
+    assert!(script.contains("<p>after</p>"), "{script}");
+
+    let comment = markdown_to_html("<!--\n\n<img src=x onerror=alert(1)>\n\n-->\n\ntail");
+    assert!(!comment.contains("onerror"), "{comment}");
+    assert!(!comment.contains("<!--"), "{comment}");
+    assert!(comment.contains("<p>tail</p>"), "{comment}");
+
+    let block = markdown_to_html("<div onclick=\"alert(1)\">\n<svg onload=alert(2)>\n</div>");
+    assert!(!block.contains("onclick"), "{block}");
+    assert!(!block.contains("onload"), "{block}");
+
+    let anchor = markdown_to_html(
+        "x <a href=\"javascript:alert(1)\">label</a> <span\nonmouseover=alert(2)>y</span>",
+    );
+    assert!(!anchor.contains("javascript:"), "{anchor}");
+    assert!(!anchor.contains("<a "), "{anchor}");
+    assert!(!anchor.contains("onmouseover"), "{anchor}");
+    assert!(anchor.contains("label"), "{anchor}");
+    assert!(anchor.contains('y'), "{anchor}");
+}
+
+#[test]
+fn nested_links_and_images_keep_each_verdict_paired_with_its_end_tag() {
+    let html = markdown_to_html(
+        "[![a](/ok.png)](javascript:x) [![b](data:x)](/fine) [ok](https://e.test)",
+    );
+    assert!(!html.contains("javascript:"), "{html}");
+    assert!(!html.contains("data:x"), "{html}");
+    assert!(html.contains("<img src=\"/ok.png\" alt=\"a\" />"), "{html}");
+    assert!(html.contains("<a href=\"/fine\">b</a>"), "{html}");
+    assert!(html.contains("<a href=\"https://e.test\">ok</a>"), "{html}");
+    assert_eq!(
+        html.matches("<a ").count(),
+        html.matches("</a>").count(),
+        "{html}"
+    );
 }
 
 #[test]
@@ -119,7 +162,7 @@ fn code_keeps_its_content_as_text_in_both_block_and_span_form() {
         block.contains("<pre><code class=\"language-rust\">"),
         "{block}"
     );
-    assert!(block.contains("&quot;&lt;b&gt;&quot;"), "{block}");
+    assert!(block.contains("\"&lt;b&gt;\""), "{block}");
     assert!(!block.contains("<b>"), "{block}");
 
     let span = markdown_to_html("inline `<b>` code");

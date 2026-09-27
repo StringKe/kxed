@@ -16,7 +16,7 @@ struct PublicOnly;
 impl NavigationAccess for PublicOnly {
     fn allows<'a>(&'a self, url: &'a str, viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
         let allowed = !url.starts_with("/private") || viewer.is_authenticated();
-        Box::pin(async move { allowed })
+        Box::pin(async move { Ok(allowed) })
     }
 }
 
@@ -44,7 +44,7 @@ impl LiveComponent for PanelPage {
         let viewer = context.viewer().clone();
         let path = context.path().to_string();
         Box::pin(async move {
-            self.navigation = navigation().resolve(&PublicOnly, &viewer, &path).await;
+            self.navigation = navigation().resolve(&PublicOnly, &viewer, &path).await?;
             Ok(())
         })
     }

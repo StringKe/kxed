@@ -45,3 +45,18 @@ async fn a_failed_resource_visibility_check_still_fails_the_mount() {
         Err(MountError::Component(_))
     ));
 }
+
+/// 当前页被拒时导航条目按拒绝处理，Resource 的异步可见性不会再发查询；
+/// 否则这次注入的查询失败会把 Forbidden 变成组件错误。
+#[tokio::test]
+async fn a_denied_current_page_skips_resource_visibility_checks() {
+    let notes = Notes::seed();
+    notes.fail_access(1);
+    let runtime = workbench_with_notes(&notes);
+    assert!(matches!(
+        runtime
+            .mount("/admin/work", None, Viewer::authenticated("bob"))
+            .await,
+        Err(MountError::Forbidden)
+    ));
+}

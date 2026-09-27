@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 type Factory =
     Arc<dyn Fn(&MountContext<'_>) -> Result<Box<dyn LiveComponent>, String> + Send + Sync>;
-type Visibility = Arc<dyn for<'a> Fn(&'a Viewer) -> PanelFuture<'a, bool> + Send + Sync>;
+type Visibility = kxed_livecell_sdui::NavigationVisibility;
 type Tools = Arc<dyn Fn(&Viewer) -> Html + Send + Sync>;
 
 #[derive(Clone)]

@@ -1,6 +1,9 @@
 use crate::mesh::MAX_MESH_PAYLOAD;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use serde::Serialize;
 
+/// 原始字节按 3 的倍数切分，除末块外每块 base64 都不带 `=` 填充，编码后 32 KiB。
 const CHUNK_BYTES: usize = 24 * 1024;
 
 /// 本地路径的单帧早退阈值：浏览器侧 WS 帧上限。host 的 WebSocket 面按同一个值
@@ -56,8 +59,8 @@ pub(crate) fn frames_with(
                 id: &id,
                 index,
                 total,
-                encoding: "hex",
-                data: const_hex::encode(data),
+                encoding: "base64",
+                data: STANDARD.encode(data),
             };
             let frame = serde_json::to_string(&frame).expect("Livecell chunk frame serialization");
             debug_assert!(frame.len() <= LOCAL_THRESHOLD);
@@ -79,10 +82,24 @@ mod tests {
         for frame in frames {
             assert!(frame.len() <= LOCAL_THRESHOLD);
             let value: serde_json::Value = serde_json::from_str(&frame).unwrap();
+            assert_eq!(value["encoding"], "base64");
             let data = value["data"].as_str().unwrap();
-            decoded.extend(const_hex::decode(data).unwrap());
+            decoded.extend(STANDARD.decode(data).unwrap());
         }
         assert_eq!(String::from_utf8(decoded).unwrap(), original);
+    }
+
+    #[test]
+    fn base64_frames_cost_a_third_more_than_the_raw_chunk() {
+        let original = "y".repeat(CHUNK_BYTES * 3);
+        let frames = frames(original, kxed_livecell::MAX_BROWSER_RESPONSE_CHUNKS).unwrap();
+        assert_eq!(frames.len(), 3);
+        for frame in &frames {
+            let value: serde_json::Value = serde_json::from_str(frame).unwrap();
+            let data = value["data"].as_str().unwrap();
+            assert_eq!(data.len(), CHUNK_BYTES / 3 * 4);
+            assert!(!data.contains('='));
+        }
     }
 
     #[test]
