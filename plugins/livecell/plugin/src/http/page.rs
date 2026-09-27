@@ -43,7 +43,10 @@ pub(super) fn page_route(
                 let layout = layout.clone().endpoint(endpoint.clone());
                 let forward = forward.clone();
                 async move {
-                    let guard = page_guard(&ctx.app_state(), uri.path());
+                    let guard = match page_guard(&ctx.app_state(), uri.path()) {
+                        Ok(guard) => guard,
+                        Err(status) => return status.into_response(),
+                    };
                     let viewer = guard_viewer(ctx.request_context(), guard.as_deref());
                     let ingress = Ingress {
                         peer: peer_addr(&extensions),

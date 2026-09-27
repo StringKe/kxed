@@ -5,7 +5,7 @@ use axum::{
     routing::get,
     Router,
 };
-use kxed_core::{Authenticated, ExposeSecret, Guard, RequestContext};
+use kxed_core::{Authenticated, ExposeSecret, Guard, GuardName, RequestContext};
 use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::json;
 use std::sync::Arc;
@@ -276,9 +276,14 @@ async fn the_longest_guard_path_prefix_selects_the_primary_guard() {
         ("/admin/publicity", "admin"),
         ("/administrator", "user"),
         ("/", "user"),
-        ("", "user"),
+        ("/%61dmin/users", "admin"),
+        ("/admin/%70ublic", "user"),
     ] {
-        assert_eq!(guards.guard_for_path(path).as_str(), guard, "{path}");
+        let resolved = guards.guard_for_path(path).map(GuardName::as_str);
+        assert_eq!(resolved, Some(guard), "{path}");
+    }
+    for ambiguous in ["", "/%2e%2e/admin", "/admin%2fusers", "/admin/%zz"] {
+        assert_eq!(guards.guard_for_path(ambiguous), None, "{ambiguous}");
     }
     running.shutdown().await.unwrap();
 }

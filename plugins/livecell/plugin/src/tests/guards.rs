@@ -120,6 +120,30 @@ async fn navigation_into_another_guard_reloads_the_whole_page() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 导航目标按 HTTP layer 相同的解码结果选 guard：`/%61dmin` 属于 admin，不能沿用 user viewer。
+#[tokio::test]
+async fn navigation_selects_the_guard_of_the_decoded_target_path() {
+    let mut fixture = Fixture::boot(PluginHarness::new()).await;
+    fixture.browser.login("user", "7").await;
+    let desk = fixture.browser.open("/desk").await;
+    let (status, body) = fixture
+        .browser
+        .command(&desk, Some("user"), "navigate", "/%61dmin/other", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["effects"],
+        json!([{"kind": "redirect", "url": "/%61dmin/other"}])
+    );
+    let (status, body) = fixture
+        .browser
+        .command(&desk, Some("user"), "navigate", "/desk/%2e%2e/admin", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(fixture.actors().is_empty());
+    fixture.running.shutdown().await.unwrap();
+}
+
 /// user guard 放行 subject 1 访问 `/admin/other`，admin guard 拒绝：按默认 guard 裁决会放错人。
 #[cfg(feature = "authz")]
 #[tokio::test]

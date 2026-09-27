@@ -124,14 +124,20 @@ pub(crate) fn guard_viewer(request: Option<&RequestContext>, guard: Option<&str>
 }
 
 /// 首屏路径所属的 guard：由 AuthPlugin 的 `auth.guard_paths` 决定；
-/// 没有 AuthPlugin 时为空，viewer 取请求 primary 身份。
-pub(crate) fn page_guard(state: &AppState, path: &str) -> Option<String> {
+/// 没有 AuthPlugin 时为空，viewer 取请求 primary 身份；路径无法唯一解码时与 auth layer 一样回 400。
+pub(crate) fn page_guard(
+    state: &AppState,
+    path: &str,
+) -> Result<Option<String>, axum::http::StatusCode> {
     #[cfg(feature = "auth")]
     if let Some(guards) = state.get::<kxed_plugin_auth::AuthGuards>() {
-        return Some(guards.guard_for_path(path).to_string());
+        let guard = guards
+            .guard_for_path(path)
+            .ok_or(axum::http::StatusCode::BAD_REQUEST)?;
+        return Ok(Some(guard.to_string()));
     }
     let _ = (state, path);
-    None
+    Ok(None)
 }
 
 /// 组件回调以页面 viewer 作为审计操作者：跨节点转发与服务端推送没有 HTTP 请求作用域，

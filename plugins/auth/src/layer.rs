@@ -96,7 +96,7 @@ async fn authenticate(
         return Rejection::BadRequest.record(metrics, None);
     };
     let path = path.as_ref();
-    let guard = Some(runtime.guards.guard_for_path(path));
+    let guard = Some(runtime.guards.guard_for_canonical(path));
     let credentials = match bearer_token(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,
@@ -134,7 +134,7 @@ async fn resolve(
     context: &RequestContext,
     path: &str,
 ) -> Result<(), Rejection> {
-    let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_path(path).clone()));
+    let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg(feature = "session")]
     for sessions in runtime
         .guards

@@ -1,5 +1,5 @@
 use crate::{JwtConfig, StatefulAuthConfig};
-use kxed_core::{ConfigError, ConfigSection, GuardName};
+use kxed_core::{is_decoded_path, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -152,7 +152,7 @@ fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
     for rule in rules {
         if !valid_path(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
             return Err(section_error(
-                "auth.guard_paths prefixes must be unique absolute paths without query or fragment",
+                "auth.guard_paths prefixes must be unique decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments",
             ));
         }
     }
@@ -205,7 +205,7 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
     for path in anonymous.iter().chain(required) {
         if !valid_path(path) {
             return Err(section_error(
-                "authentication paths must be absolute paths without query or fragment",
+                "authentication paths must be decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments",
             ));
         }
         if !seen.insert(path) {
@@ -224,6 +224,7 @@ fn valid_path(path: &str) -> bool {
         && (path == "/" || !path.ends_with('/'))
         && !path.contains(['?', '#'])
         && !path.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+        && is_decoded_path(path)
 }
 
 pub(crate) fn section_error(message: impl Into<String>) -> ConfigError {

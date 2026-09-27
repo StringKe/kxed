@@ -12,9 +12,7 @@ const MAX_RETENTION_SECS: u64 = 31_536_000;
 const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
 const MAX_URL_BYTES: usize = 8_192;
 
-/// 未知 key 启动前拒绝：写错或已不支持的 key（如 `connect_timeout_ms`）不会静默失效。
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct DatabaseConfig {
     pub url: SecretString,
     pub max_connections: u32,

@@ -21,6 +21,20 @@ pub fn canonical_path(raw: &str) -> Option<Cow<'_, str>> {
     Some(decoded)
 }
 
+/// 路径规则与 `canonical_path` 的结果逐字节比较：含有效 `%XX` 转义、空段或点段的规则永远不会命中，
+/// 配置校验据此拒绝。不构成转义的字面 `%` 可以出现在解码后的路径里，因此允许。
+pub fn is_decoded_path(path: &str) -> bool {
+    let escaped = path.as_bytes().windows(3).any(|window| {
+        window[0] == b'%' && window[1].is_ascii_hexdigit() && window[2].is_ascii_hexdigit()
+    });
+    path == "/"
+        || (path.starts_with('/')
+            && !escaped
+            && path[1..]
+                .split('/')
+                .all(|segment| !matches!(segment, "" | "." | "..")))
+}
+
 /// `prefix` 覆盖自身与段边界下的子路径，`/` 覆盖全部路径；`/docs` 不覆盖 `/docsx`。
 fn path_prefix_matches(path: &str, prefix: &str) -> bool {
     prefix == "/"
@@ -71,7 +85,37 @@ fn slashes(path: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::PathPrefixTable;
+    use super::{is_decoded_path, PathPrefixTable};
+
+    #[test]
+    fn only_paths_equal_to_their_decoded_form_are_valid_rules() {
+        for path in [
+            "/",
+            "/api",
+            "/files/my docs",
+            "/100%",
+            "/a%2",
+            "/%zz/b",
+            "/café",
+        ] {
+            assert!(is_decoded_path(path), "{path}");
+        }
+        for path in [
+            "",
+            "api",
+            "/files/my%20docs",
+            "/%61dmin",
+            "/a%2Fb",
+            "//a",
+            "/a//b",
+            "/a/",
+            "/./a",
+            "/a/..",
+            "/a/./b",
+        ] {
+            assert!(!is_decoded_path(path), "{path}");
+        }
+    }
 
     #[test]
     fn prefix_table_matches_segment_boundaries_and_prefers_longest_prefix() {

@@ -1,6 +1,6 @@
 use crate::{AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig};
 use kxed_core::access::GuardAccess;
-use kxed_core::{GuardName, GuardNameError, PathPrefixTable};
+use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -84,8 +84,14 @@ impl AuthGuards {
         &self.default
     }
 
-    /// 路径的 primary guard：`auth.guard_paths` 最长前缀优先，未匹配时为默认 guard。
-    pub fn guard_for_path(&self, path: &str) -> &GuardName {
+    /// 原始请求路径的 primary guard，与 HTTP layer 同样先 `canonical_path`；
+    /// 无法唯一解码的路径返回 `None`，HTTP layer 对它回 400。
+    pub fn guard_for_path(&self, path: &str) -> Option<&GuardName> {
+        canonical_path(path).map(|path| self.guard_for_canonical(&path))
+    }
+
+    /// `auth.guard_paths` 最长前缀优先，未匹配时为默认 guard；`path` 须已 canonical。
+    pub(crate) fn guard_for_canonical(&self, path: &str) -> &GuardName {
         self.paths.lookup(path).unwrap_or(&self.default)
     }
 

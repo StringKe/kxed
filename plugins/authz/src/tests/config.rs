@@ -94,6 +94,28 @@ fn grouping_and_all_authorization_fields_are_bounded() {
     .is_err());
 }
 
+/// 请求路径先解码再匹配，写成 URL 形式的规则永远不会命中，deny 或保护覆盖会静默失效。
+#[test]
+fn path_rules_and_policy_objects_must_be_written_in_decoded_form() {
+    for path in ["/files/my%20docs", "/%61dmin", "/a//b", "/a/./b", "/a/../b"] {
+        for key in [
+            "authorization.public_paths",
+            "authorization.protected_paths",
+        ] {
+            let error = load(key, json!([path])).unwrap_err();
+            assert!(error.contains("decoded form"), "{key} {path}: {error}");
+        }
+        let rule = policy("identity", "alice", "t", path, "prefix", "GET", "deny");
+        let error = load("authorization.policies", json!([rule])).unwrap_err();
+        assert!(error.contains("decoded form"), "{path}: {error}");
+    }
+    assert!(load(
+        "authorization.protected_paths",
+        json!(["/files/my docs", "/100%"])
+    )
+    .is_ok());
+}
+
 #[test]
 fn default_configuration_is_a_valid_default_deny_policy() {
     let repository = ConfigLoader::testing().load().unwrap();

@@ -1,5 +1,5 @@
 use axum::http::Method;
-use kxed_core::{ConfigError, ConfigSection, GuardName};
+use kxed_core::{is_decoded_path, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -256,6 +256,11 @@ fn validate_path(value: &str, limit: usize) -> Result<(), ConfigError> {
     {
         return Err(section_error(
             "authorization paths must be bounded absolute paths without query or fragment",
+        ));
+    }
+    if !is_decoded_path(value) {
+        return Err(section_error(
+            "authorization paths must be written in decoded form without %XX escapes or empty, `.` or `..` segments",
         ));
     }
     Ok(())

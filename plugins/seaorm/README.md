@@ -30,7 +30,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
 | `database.sqlite_journal_mode` | `null` | `null` 或 `delete`、`truncate`、`persist`、`memory`、`wal`、`off`；只接受 `sqlite:` URL，`null` 沿用 SQLite 默认与文件已有的模式 |
 
-`database` 下表外的 key 在启动前拒绝，写错的 key 不会被静默忽略。
+`database` 下表外的 key 按 [配置合同](../../docs/CONFIGURATION.md) 的 typed section unknown-field 规则在启动前拒绝。
 
 SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一条连接关闭时销毁，而池按 `idle_timeout_secs` 与 `max_lifetime_secs` 回收连接时不考虑 `min_connections`。使用内存库时 plugin 在池外另持一条连接，库和数据保留到 plugin shutdown，池的回收设置照常生效。内存库只存在于本进程，不适合多进程共享数据。
 

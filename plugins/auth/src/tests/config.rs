@@ -93,6 +93,32 @@ fn unknown_key_inside_jwt_key_material_is_rejected() {
     assert!(misplaced_kid.section::<AuthConfig>().is_err());
 }
 
+/// 请求路径先解码再匹配，写成 URL 形式的规则永远不会命中，保护会静默失效。
+#[test]
+fn path_rules_must_be_written_in_decoded_form() {
+    let load = |key: &str, value: serde_json::Value| {
+        let repository = ConfigLoader::testing()
+            .with_override(key, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        repository
+            .section::<AuthConfig>()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+    for path in ["/files/my%20docs", "/%61dmin", "/a//b", "/a/./b", "/a/../b"] {
+        for key in ["auth.required_paths", "auth.anonymous_paths"] {
+            let error = load(key, json!([path])).unwrap_err();
+            assert!(error.contains("decoded"), "{key} {path}: {error}");
+        }
+        let rule = json!([{"prefix": path, "guard": "user"}]);
+        let error = load("auth.guard_paths", rule).unwrap_err();
+        assert!(error.contains("decoded"), "{path}: {error}");
+    }
+    assert!(load("auth.required_paths", json!(["/files/my docs", "/100%"])).is_ok());
+}
+
 #[tokio::test]
 async fn disabled_jwt_still_rejects_invalid_configured_key_material_at_startup() {
     let secret = "invalid-base64-material";

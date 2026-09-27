@@ -51,12 +51,15 @@ impl RouteAuthorizer {
         false
     }
 
-    /// 目标路径属于另一个 guard 时整页加载，让首屏按目标路径取身份；
-    /// 同一 guard 内再与 authz layer 逐条对齐：public path 放行、无 subject 拒绝、engine 报错拒绝。
+    /// 目标路径属于另一个 guard 时整页加载，让首屏按目标路径取身份；无法唯一解码的路径
+    /// 在 HTTP layer 是 400，这里拒绝。同一 guard 内再与 authz layer 逐条对齐。
     async fn decide(&self, path: &str, viewer: &Viewer) -> NavigationDecision {
         #[cfg(feature = "auth")]
         if let Some(guards) = &self.guards {
-            if viewer.guard() != Some(guards.guard_for_path(path).as_str()) {
+            let Some(target) = guards.guard_for_path(path) else {
+                return NavigationDecision::Deny;
+            };
+            if viewer.guard() != Some(target.as_str()) {
                 return NavigationDecision::Reload;
             }
         }

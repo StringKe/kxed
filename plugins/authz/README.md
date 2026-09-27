@@ -19,12 +19,14 @@ kxed-plugin-authz = "0.1"
 |---|---:|---|
 | `policies` | `[]` | 最多 8192 条 identity、role 或 permission policy |
 | `grouping` | `[]` | 最多 8192 条 domain role membership |
-| `public_paths` | `[]` | literal 或 prefix path rule 的公开例外 |
-| `protected_paths` | `[]` | literal 或 prefix path rule 的保护覆盖 |
+| `public_paths` | `[]` | 公开例外的 path rule |
+| `protected_paths` | `[]` | 保护覆盖的 path rule |
 
 public 与 protected path 合计最多 128 条。principal、domain、object、action 和 path 都有固定 byte 上限；同一 policy key 的 duplicate 或 allow/deny conflict、非法 method 和 wildcard object 在 startup 前拒绝。不同 key 的重叠 policy 可以共存，运行时由 deny effect 覆盖 allow。
 
-path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置里写解码后的形式。
+path rule 一律按段边界前缀匹配，覆盖自身与全部下级路径：`public_paths = ["/api/health"]` 同时公开 `/api/health/debug`。path rule 没有精确匹配形式，只针对单个路径的授权用 `object_match = "exact"` 的 policy 表达。
+
+path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置写解码后的形式，含 `%XX` 转义、空段、`.` 或 `..` 段的路径在启动前拒绝。
 
 ## 多用户体系
 
