@@ -162,6 +162,30 @@ async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_old
     );
 }
 
+/// 解不开的请求不知道问的是哪个实体；回 `Absent` 会让接管方在本机 slot 仍在时冷激活。
+#[tokio::test]
+async fn an_undecodable_release_request_is_not_reported_as_cleared() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    service
+        .of::<Fast>(ResidentId::new("room-held").unwrap())
+        .call(Unit)
+        .await
+        .unwrap();
+    placement.publish_single(local, NodeId(2));
+
+    let bytes = dispatch_release(service.clone(), Bytes::new()).await;
+    let reply: ResidentReleaseReply = wire::decode_bounded(&bytes).unwrap();
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Busy);
+    assert_eq!(reply.fence, service.fence().high_water());
+}
+
 #[tokio::test]
 async fn accept_release_still_reports_absent_when_the_key_belongs_elsewhere() {
     let local = NodeId(1);

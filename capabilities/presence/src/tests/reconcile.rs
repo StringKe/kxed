@@ -200,13 +200,23 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     .await
     .expect("Fabric trio did not converge");
     let owner = a_fabric.local_id();
-    // 等初始权威快照在无并发 mutation 时完成，之后 5 秒内只有 recovery 会再向 C 发快照。
+    // 初始快照完成后再对齐到 A->B 的下一轮周期全量，之后 5 秒内 B 只可能收到 recovery 快照。
     tokio::time::sleep(Duration::from_millis(750)).await;
-    let b_begins = b_mailbox.sync_begins_from(owner);
+    let b_begins = b_mailbox.align_to_next_sync_from(owner).await;
 
     c_fabric.pause_peer(owner, true);
+    let b_node = b_fabric.local_id();
     let mut receivers = Vec::new();
     let missed = loop {
+        // B 在负载下来不及归还信用时会和 C 一起漏投，这时给 B 发 recovery 是正确行为；
+        // 每次 bind 前等 A->B 信用回到半窗以上，保证只有暂停的 C 会漏投。
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while a_fabric.outbound_credit(b_node) <= kxed_fabric::INITIAL_CREDIT / 2 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the running peer stopped returning credit");
         let uid = Uid(Bytes::from(format!("partial-{}", receivers.len())));
         let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
         a_presence

@@ -117,7 +117,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | Config key | 默认值与范围 | 含义 |
 |---|---|---|
 | `fabric.detector.phi_threshold` | `8.0`，大于 0 且不超过 `64.0` | phi accrual 判死阈值，越大越迟钝 |
-| `fabric.detector.gossip_interval_ms` | `500`，50..=5000 | gossip 轮次间隔，同时决定 mesh 定向 gossip 的节奏；采样窗口的初值取它、上界取它的 10 倍 |
+| `fabric.detector.gossip_interval_ms` | `500`，50..=5000 | gossip 轮次间隔，同时决定 mesh 定向 gossip 与孤立期 seed 重解析的节奏；采样窗口的初值取它、上界取它的 10 倍 |
 | `fabric.detector.dead_node_grace_secs` | `3600`，60..=86400 | 判死成员在 gossip 状态里保留多久后彻底删除 |
 | `fabric.session.retire_deadline_ms` | `3000`，100..=60000 | 被替换的 session 允许 drain 多久后强制回收 |
 
@@ -129,7 +129,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 ### `fabric.placement.quorum` 的传输面含义
 
-`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 `(digest, 接收时刻)`，`agreeing` 只计入指纹匹配且未超过 3 秒 TTL 的成员数含本机，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
+`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 digest，并以帧中回显的本机时钟戳作为该指纹的新鲜时刻，未带回显的探针不计入；`agreeing` 只计入指纹匹配且新鲜时刻未超过 3 秒 TTL 的成员数含本机，接收时刻只用于 15 秒静默判定与 `kxed_fabric_placement_silent_peers`，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
 
 quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影与经 gossip 发布的静默报告，不读本机 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。session 断开而 gossip 仍可达的进程要等被 quorum 个成员报告静默满 15 秒才退出 Resident 候选集与显式内存 Cron 的 scheduler 候选集，此前它名下的 key 与 schedule 不可用，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节；Cron 的取消、probe 与模板扇出仍投给全部 scheduling 成员，被隔离的副本计入 unreachable。
 

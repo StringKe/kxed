@@ -9,12 +9,13 @@ pub(super) async fn boot_inner(
     allow_network: bool,
     accepting: AcceptingCheck,
 ) -> Result<FabricHandle, ConfigError> {
+    let seed_refresh_interval = config.detector.gossip_interval;
     boot_inner_with_seed_lookup(
         config,
         handler,
         allow_network,
         accepting,
-        Duration::from_millis(500),
+        seed_refresh_interval,
         system_seed_lookup,
     )
     .await

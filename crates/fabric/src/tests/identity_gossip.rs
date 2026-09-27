@@ -1,33 +1,50 @@
 use super::*;
 
-struct DropOldest;
+#[derive(Default)]
+struct RecordIds(parking_lot::Mutex<Vec<u128>>);
 
-impl MailboxHandler for DropOldest {
-    fn on_tell(&self, _env: Envelope) {}
+impl MailboxHandler for RecordIds {
+    fn on_tell(&self, env: Envelope) {
+        self.0.lock().push(env.id);
+    }
     fn on_ask(
         &self,
         env: Envelope,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
     {
+        self.0.lock().push(env.id);
         Box::pin(async move { Ok(env.payload) })
     }
 }
 
+/// AckTable 按 `(peer, id)` 键控，同一 handle 分配出重复 id 会互相覆盖 ack 槽。
 #[tokio::test]
-async fn envelope_id_unique() {
-    let h = FabricHandle::local_only(Arc::new(DropOldest)).await;
-    h.tell_env(Envelope {
-        id: 1,
-        corr: 0,
-        kind: 40,
-        dest: Dest::Local,
-        payload: small(),
-        want_ack: false,
-        source: None,
-        source_generation: None,
-        route_applied: false,
+async fn tell_and_ask_allocate_distinct_nonzero_envelope_ids() {
+    let recorder = Arc::new(RecordIds::default());
+    let h = FabricHandle::local_only(recorder.clone()).await;
+    let clone = h.clone();
+    for round in 0..8 {
+        let sender = if round % 2 == 0 { &h } else { &clone };
+        sender.tell(Dest::Local, 40, small()).unwrap();
+        sender
+            .ask(Dest::Local, 40, small(), Duration::from_secs(1))
+            .await
+            .unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while recorder.0.lock().len() < 16 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     })
-    .unwrap();
+    .await
+    .expect("every tell and ask reaches the handler");
+    let ids = recorder.0.lock().clone();
+    let distinct: std::collections::HashSet<_> = ids.iter().copied().collect();
+    assert_eq!(distinct.len(), ids.len(), "duplicate envelope ids: {ids:?}");
+    assert!(
+        !ids.contains(&0),
+        "the wire codec rejects envelope id 0: {ids:?}"
+    );
 }
 
 #[test]

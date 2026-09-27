@@ -96,7 +96,7 @@ impl PresenceRuntime {
                     || state.seen >= state.expected
                 {
                     pending.remove(&node);
-                    self.request_recovery();
+                    self.request_peer_recovery(vec![node]);
                     return Err(Reject::Busy);
                 }
                 if evicted {
@@ -110,7 +110,7 @@ impl PresenceRuntime {
                     .sync_owner_entry(uid, node, seq, revision)
                 {
                     pending.remove(&node);
-                    self.request_recovery();
+                    self.request_peer_recovery(vec![node]);
                     return Err(reject);
                 }
                 state.seen += 1;
@@ -142,7 +142,7 @@ impl PresenceRuntime {
                 let version = current_version(&mut versions, node, generation);
                 if !complete || !version.admits_snapshot(revision) {
                     drop(versions);
-                    self.request_recovery();
+                    self.request_peer_recovery(vec![node]);
                     return Err(Reject::Busy);
                 }
                 version.complete_snapshot(revision);

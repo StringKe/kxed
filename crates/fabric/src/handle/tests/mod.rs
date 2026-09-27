@@ -17,6 +17,7 @@ mod placement;
 mod psk_cluster;
 mod quorum;
 mod scheduling_exclusion;
+mod seed_refresh;
 mod settlement;
 mod silence;
 mod support;

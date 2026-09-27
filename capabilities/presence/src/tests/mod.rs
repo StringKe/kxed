@@ -6,6 +6,7 @@ mod identity;
 mod orphans;
 mod preemption;
 mod reconcile;
+mod recovery;
 mod sink_close;
 mod snapshots;
 mod support;

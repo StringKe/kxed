@@ -45,6 +45,20 @@ impl NetworkMailbox {
             .unwrap_or(0)
     }
 
+    /// 返回时 owner 刚向本机发出一轮快照，它的下一轮周期全量至少在 5 秒之后，
+    /// 断言窗口从这里起算才不会撞上周期全量。
+    pub(super) async fn align_to_next_sync_from(&self, owner: NodeId) -> u64 {
+        let seen = self.sync_begins_from(owner);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while self.sync_begins_from(owner) == seen {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the owner never sent its next snapshot");
+        self.sync_begins_from(owner)
+    }
+
     fn apply_presence(
         &self,
         presence: &PresenceRuntime,

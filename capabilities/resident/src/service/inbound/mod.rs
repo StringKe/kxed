@@ -100,13 +100,14 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
     }
 }
 
-/// `KIND_RESIDENT_RELEASE` 的 owner 侧入口。
+/// `KIND_RESIDENT_RELEASE` 的 owner 侧入口。请求解不开时不知道对方问的是哪个实体，
+/// 证明不了本机没有它的 slot，回 `Busy` 让接管方按未清除重试，而不是放行冷激活。
 #[doc(hidden)]
 pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> Bytes {
     let fence = service.fence().high_water();
-    let frame: ResidentReleaseFrame = match wire::decode_bounded(&payload) {
-        Ok(frame) => frame,
-        Err(_) => return encode_release(&absent(fence)),
+    let Ok(frame) = wire::decode_bounded::<ResidentReleaseFrame>(&payload) else {
+        let undecided = ResidentReleaseReply::new(ResidentReleaseOutcome::Busy, fence);
+        return encode_release(&undecided);
     };
     match crate::declaration::lookup(frame.kind) {
         Some(entry) => entry.erased.release(service, frame.id).await,
