@@ -270,6 +270,56 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
     assert!(!denied.html.as_str().contains("href=\"/t/alpha/notes\""));
 }
 
+/// 记录每次 `allows_paths` 收到的路径数；单条 `allows` 被调用说明页面绕过了批量裁决。
+#[derive(Default)]
+struct Batches(std::sync::Mutex<Vec<usize>>);
+
+impl PanelAccess for Batches {
+    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
+        Box::pin(async { Err("single-path decision".to_string()) })
+    }
+
+    fn allows_paths<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a Viewer,
+        paths: &'a [String],
+    ) -> PanelFuture<'a, Vec<bool>> {
+        self.0.lock().unwrap().push(paths.len());
+        Box::pin(async move { Ok(vec![true; paths.len()]) })
+    }
+}
+
+#[tokio::test]
+async fn page_and_navigation_share_one_access_decision_per_mount_and_event() {
+    let access = Arc::new(Batches::default());
+    let runtime = LivecellRuntime::default();
+    let page = || Counter {
+        calls: Arc::default(),
+        drops: Arc::default(),
+    };
+    Panel::new("admin", "/admin", access.clone())
+        .page("a", "A", page)
+        .page("b", "B", page)
+        .page("c", "C", page)
+        .register(&runtime)
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime
+        .mount("/admin/a", None, viewer.clone())
+        .await
+        .unwrap();
+    let result = runtime
+        .handle(
+            message(&mounted, "write", 0, vec![], vec![call("write", vec![])]),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.error, None);
+    assert_eq!(*access.0.lock().unwrap(), [4, 4]);
+}
+
 #[test]
 fn duplicate_paths_and_unbound_tenant_parameters_fail_registration() {
     let runtime = LivecellRuntime::default();

@@ -1,5 +1,6 @@
 use super::pages::{call, message, runtime_for, update};
 use super::support::Notes;
+use crate::resource::access::AUTHORIZE_CONCURRENCY;
 use crate::{
     EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage, ACTION_DELETE, ACTION_SAVE,
 };
@@ -221,6 +222,19 @@ async fn list_rows_are_authorized_concurrently_not_one_after_another() {
         .unwrap();
     assert!(page.html.as_str().contains("/notes/2/edit"));
     assert_eq!(notes.access_peak(), 2);
+}
+
+#[tokio::test]
+async fn a_full_page_keeps_row_and_action_authorization_within_the_concurrency_bound() {
+    let notes = Notes::with_rows(25);
+    let runtime = runtime_for(&notes);
+    let page = runtime
+        .mount("/notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert!(page.html.as_str().contains("/notes/25/edit"));
+    assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
+    assert_eq!(notes.action_peak(), AUTHORIZE_CONCURRENCY);
 }
 
 #[tokio::test]

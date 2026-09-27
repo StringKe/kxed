@@ -1,4 +1,5 @@
 use super::FlyAccountConfig;
+use futures_util::future::try_join_all;
 use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
@@ -184,6 +185,30 @@ impl PanelAccess for FlyAccounts {
                 .allows(panel, viewer, path)
                 .await
                 .map_err(|error| error.to_string())
+        })
+    }
+
+    fn allows_paths<'a>(
+        &'a self,
+        panel: &'a str,
+        viewer: &'a Viewer,
+        paths: &'a [String],
+    ) -> PanelFuture<'a, Vec<bool>> {
+        Box::pin(async move {
+            if !self
+                .valid(viewer)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                return Ok(vec![false; paths.len()]);
+            }
+            try_join_all(
+                paths
+                    .iter()
+                    .map(|path| self.service.allows(panel, viewer, path)),
+            )
+            .await
+            .map_err(|error| error.to_string())
         })
     }
 }

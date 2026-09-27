@@ -1,6 +1,6 @@
 use super::{ActionScope, ResourceAction};
+use crate::resource::access::authorize_bounded;
 use crate::{ResourceContract, ResourceError};
-use futures_util::future::try_join_all;
 use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, RenderContext, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,8 +61,8 @@ impl ActionState {
                 _ => {}
             }
         }
-        // 各 (动作, 记录) 裁决互相独立，并发发起，事件延迟不随行数与动作数的乘积增长。
-        let decisions = try_join_all(checks.iter().map(|(action, record)| {
+        // 各 (动作, 记录) 裁决互相独立，限量并发发起，既不按乘积串行等待，也不一次占满连接池。
+        let decisions = authorize_bounded(checks.iter().map(|(action, record)| {
             resource.authorize_action(viewer, &action.name, record.map(|(_, id)| id))
         }))
         .await?;

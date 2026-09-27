@@ -1,9 +1,11 @@
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 pub(super) struct Directory {
     state: Mutex<State>,
+    session_checks: AtomicUsize,
 }
 
 struct State {
@@ -32,6 +34,7 @@ impl Default for Directory {
                 tenant: true,
                 display_name: "Alice".to_string(),
             }),
+            session_checks: AtomicUsize::new(0),
         }
     }
 }
@@ -45,6 +48,9 @@ impl Directory {
     }
     pub fn require_totp(&self) {
         self.state.lock().unwrap().totp = true;
+    }
+    pub fn session_checks(&self) -> usize {
+        self.session_checks.load(Ordering::SeqCst)
     }
 
     fn principal(state: &State) -> AccountPrincipal {
@@ -107,6 +113,7 @@ impl AccountService for Directory {
     }
 
     fn session_valid<'a>(&'a self, viewer: &'a Viewer, stamp: &'a str) -> AccountFuture<'a, bool> {
+        self.session_checks.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
             let state = self.state.lock().unwrap();
             Ok(viewer.subject() == Some("alice")

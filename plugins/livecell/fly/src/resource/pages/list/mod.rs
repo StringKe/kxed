@@ -3,12 +3,11 @@
 
 mod presentation;
 
+use crate::resource::access::{authorize, authorize_bounded};
 use crate::resource::{
-    access::authorize, actions::ActionState, page_message, records::ScopedRecords, ResourceAccess,
-    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
-    ACTION_DELETE,
+    actions::ActionState, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
-use futures_util::future::try_join_all;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
@@ -207,7 +206,7 @@ impl<R: ResourceContract> ListPage<R> {
             .collect::<Result<Vec<_>, ResourceError>>()?;
         let resource = self.resource.as_ref();
         let grants =
-            try_join_all(rows.iter().map(|(_, id)| resource.access(viewer, Some(id)))).await?;
+            authorize_bounded(rows.iter().map(|(_, id)| resource.access(viewer, Some(id)))).await?;
         let row_access: BTreeMap<String, ResourceAccess> =
             rows.into_iter().map(|(key, _)| key).zip(grants).collect();
         self.actions

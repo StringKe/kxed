@@ -2,6 +2,7 @@
 //! 页面因此能按结果断言，而不是按调用次数断言。
 
 mod actions;
+mod load;
 
 use crate::resource::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
@@ -31,8 +32,8 @@ pub struct NotesData {
     pub action_authorization_failure: bool,
     pub load_failures: u32,
     pub access_failures: u32,
-    pub access_in_flight: usize,
-    pub access_peak: usize,
+    pub access_load: load::InFlight,
+    pub action_load: load::InFlight,
 }
 
 #[derive(Clone, Default)]
@@ -95,11 +96,6 @@ impl Notes {
     /// 接下来的 `count` 次 `access` 以可重试错误失败，模拟权限表短暂不可达。
     pub fn fail_access(&self, count: u32) {
         self.data().access_failures = count;
-    }
-
-    /// 同时在途的 `access` 调用的最大数，用来区分并发裁决与逐条串行裁决。
-    pub fn access_peak(&self) -> usize {
-        self.data().access_peak
     }
 
     pub fn fail_action_authorization(&self) {
@@ -191,14 +187,8 @@ impl ResourceContract for Notes {
     ) -> ResourceFuture<'a, ResourceAccess> {
         Box::pin(async move {
             self.check_viewer(viewer)?;
-            {
-                let mut data = self.data();
-                data.access_in_flight += 1;
-                data.access_peak = data.access_peak.max(data.access_in_flight);
-            }
-            tokio::task::yield_now().await;
+            self.track(|data| &mut data.access_load).await;
             let mut data = self.data();
-            data.access_in_flight -= 1;
             if data.access_failures > 0 {
                 data.access_failures -= 1;
                 return Err(ResourceError::failed("Permissions unavailable"));
@@ -305,6 +295,7 @@ impl ResourceContract for Notes {
     ) -> ResourceFuture<'a, bool> {
         Box::pin(async move {
             self.check_viewer(viewer)?;
+            self.track(|data| &mut data.action_load).await;
             if self.data().action_authorization_failure {
                 return Err(ResourceError::denied("Action permissions unavailable"));
             }

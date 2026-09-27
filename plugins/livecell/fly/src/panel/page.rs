@@ -58,20 +58,19 @@ impl LiveComponent for PanelPage {
                 .as_ref()
                 .and_then(|name| context.param(name))
                 .map(str::to_string);
-            if !self.tenant_matches(context.viewer())
-                || !self
-                    .shared
-                    .access
-                    .allows(&self.shared.id, context.viewer(), &self.path)
-                    .await?
-            {
+            if !self.tenant_matches(context.viewer()) {
                 context.deny_access();
                 return Ok(());
             }
             self.entries = navigation::bind(&self.shared, context);
-            self.navigation =
-                navigation::resolve(&self.shared, &self.entries, context.viewer(), &self.path)
-                    .await?;
+            let Some(resolved) =
+                navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
+                    .await?
+            else {
+                context.deny_access();
+                return Ok(());
+            };
+            self.navigation = resolved;
             let mut inner = (self.factory)(context)?;
             if let Err(error) = inner.mount(context).await {
                 inner.drop_component().await?;
@@ -101,20 +100,18 @@ impl LiveComponent for PanelPage {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
-            let allowed = self.tenant_matches(context.viewer())
-                && self
-                    .shared
-                    .access
-                    .allows(&self.shared.id, context.viewer(), &self.path)
-                    .await?;
-            if !allowed {
+            let resolved = if self.tenant_matches(context.viewer()) {
+                navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
+                    .await?
+            } else {
+                None
+            };
+            let Some(resolved) = resolved else {
                 self.clear().await?;
                 context.render_page();
                 return Ok(());
-            }
-            self.navigation =
-                navigation::resolve(&self.shared, &self.entries, context.viewer(), &self.path)
-                    .await?;
+            };
+            self.navigation = resolved;
             match &mut self.inner {
                 Some(inner) => inner.event(event, context).await,
                 None => Ok(()),

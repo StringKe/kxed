@@ -3,6 +3,7 @@ mod failures;
 mod flows;
 mod guards;
 mod lifecycle;
+mod panel_access;
 mod service;
 mod support;
 mod tokens;

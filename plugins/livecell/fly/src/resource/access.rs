@@ -1,5 +1,7 @@
 use super::{ResourceContract, ResourceError, ResourceFuture};
+use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed_livecell_sdui::Viewer;
+use std::future::Future;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResourceOperation {
@@ -38,6 +40,25 @@ impl ResourceAccess {
             Err(ResourceError::denied("This operation is not allowed"))
         }
     }
+}
+
+/// 一页记录与动作的裁决最多同时在途的数量。裁决通常要查数据库，
+/// 不设上限时一次翻页会占满连接池，拖慢同进程其他请求。
+pub(crate) const AUTHORIZE_CONCURRENCY: usize = 8;
+
+/// 按输入顺序返回结果，任一失败即整体失败。
+pub(crate) async fn authorize_bounded<T, F>(
+    checks: impl IntoIterator<Item = F>,
+) -> Result<Vec<T>, ResourceError>
+where
+    F: Future<Output = Result<T, ResourceError>>,
+{
+    // 先落成 Vec：直接把闭包 Map 交给 stream 会让外层 future 的 Send 推导卡在高阶生命周期上。
+    let checks: Vec<F> = checks.into_iter().collect();
+    stream::iter(checks)
+        .buffered(AUTHORIZE_CONCURRENCY)
+        .try_collect()
+        .await
 }
 
 pub(super) fn authorize<'a, R: ResourceContract>(
