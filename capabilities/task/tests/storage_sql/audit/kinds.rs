@@ -1,6 +1,6 @@
 use super::cron::schedule;
-use super::{user, Isolated};
-use crate::support::{admission, claim};
+use super::{held, user, Isolated};
+use crate::support::admission;
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
@@ -33,7 +33,7 @@ async fn uuid_and_varchar_actor_ids_round_trip_through_every_write_path() {
         store.admit(task.clone()).await.unwrap();
         let stored = store.get(task.id).await.unwrap().unwrap();
         assert_eq!(stored.admission.actor, actor, "{kind:?}");
-        let claimed = store.claim(claim(1)).await.unwrap().pop().unwrap();
+        let claimed = store.claim(held(1)).await.unwrap().pop().unwrap();
         assert_eq!(claimed.admission.actor, actor, "{kind:?}");
         assert!(store.release(claimed.lease.unwrap()).await.unwrap());
 

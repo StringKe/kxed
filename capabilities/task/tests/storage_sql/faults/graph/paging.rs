@@ -1,10 +1,13 @@
 use super::super::FaultStore;
+use crate::graph_service::settle::settle_while_progressing;
 use crate::graph_service::support::{result, single_slot, Batch, Fold, Host};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::MAX_STORE_CLAIM_BATCH;
 use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
+/// 单执行槽串行跑 130 个 child，总耗时随共享库负载线性增长；只在 child 完成数停止增长时判定挂起。
 #[tokio::test]
 async fn map_reports_read_bounded_pages_without_omitting_children() {
     for count in [0_u8, 8, 130] {
@@ -26,7 +29,12 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
             )
             .await
             .unwrap();
-        let outcome = result(&task).await;
+        let children = host.children.clone();
+        let outcome = settle_while_progressing(&[task], Duration::from_secs(10), || {
+            children.finished.load(Ordering::Acquire)
+        })
+        .await
+        .remove(0);
         let TaskOutcome::Succeeded(report) = outcome.as_ref() else {
             panic!("{outcome:?}");
         };

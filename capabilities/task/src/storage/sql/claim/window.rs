@@ -1,3 +1,4 @@
+use super::super::schema::LEASED;
 use super::super::{SqlTaskStore, TaskStoreError, TABLE};
 use sea_orm::sea_query::{
     Alias, Asterisk, Cond, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
@@ -7,6 +8,8 @@ use sea_orm::ConnectionTrait;
 /// 窗口大小是领取上限的倍数，也是 MySQL 逐批加锁的最多轮数。
 pub(in crate::storage::sql) const WINDOW: usize = 4;
 const CLAIMABLE_STATES: std::ops::Range<i64> = 0..6;
+/// 这些状态只由领取写入，行上总有领取时写下的租约；Scheduled 与 Queued 由接纳、释放和重试写入。
+const LEASED_STATES: std::ops::Range<i64> = 2..6;
 
 #[derive(Clone)]
 pub(in crate::storage::sql) struct WindowKey {
@@ -79,6 +82,9 @@ impl SqlTaskStore {
             .and_where(Expr::col("lease_until").lte(self.now()))
             .cond_where(declarations.clone())
             .to_owned();
+        if LEASED_STATES.contains(&state) {
+            arm.and_where(Expr::cust(LEASED));
+        }
         if let Some(key) = after {
             // 下界单独写成 `>=`，三种数据库都能把它用作索引范围；同一 due 内再按 id 排除已读过的键。
             arm.and_where(Expr::col("due_unix_millis").gte(key.due))

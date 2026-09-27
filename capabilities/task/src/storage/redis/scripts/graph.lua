@@ -75,7 +75,8 @@ if op == 'seal' then
 end
 
 if op == 'checkpoint_map' then
-    if not graph.sealed or graph.emitted ~= request.emitted or request.mapper ~= (graph.mode == 2) then fail('INVALID') end
+    if not graph.sealed or request.mapper ~= (graph.mode == 2) then fail('INVALID') end
+    if graph.emitted ~= request.emitted then fail('CONFLICT') end
     local previous = redis.call('HGET', key, 'mapper')
     if graph.phase ~= 0 then
         if (request.mapper and previous ~= ARGV[3]) or (not request.mapper and previous) then fail('CONFLICT') end

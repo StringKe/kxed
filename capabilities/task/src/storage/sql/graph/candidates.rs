@@ -11,7 +11,7 @@ pub(in crate::storage::sql) type Placements = HashMap<TaskKey, ChildPlacement>;
 
 impl SqlTaskStore {
     /// 在加锁前过滤整图配额与顺序窗口，避免 LIMIT 被暂不可领的 child 占满；真正领取仍在锁住 root 后重新核验。
-    /// 每一步都是只带常量键的单表读取，统计过期时每条语句至多扫描一次 namespace，不随候选或 child 数放大。
+    /// 每一步都是只带常量键的单表读取，统计过期时每条语句至多扫描一次 namespace；child 只读结束前缀之后的一段。
     /// 被挡住的范围记入 `blocked`，同一次领取的后续窗口在数据库内跳过它们。
     pub(in crate::storage::sql) async fn admissible_window(
         &self,
@@ -38,7 +38,11 @@ impl SqlTaskStore {
             .into_iter()
             .filter(|root| limits.contains_key(root))
             .collect::<Vec<_>>();
-        let summaries = self.child_summaries(transaction, &limited).await?;
+        let windows = limited
+            .iter()
+            .map(|root| (*root, limits[root].1))
+            .collect::<Vec<_>>();
+        let summaries = self.child_frontiers(transaction, &windows).await?;
         for root in &limited {
             let (max_in_flight, reorder_window) = limits[root];
             let summary = summaries.get(root);

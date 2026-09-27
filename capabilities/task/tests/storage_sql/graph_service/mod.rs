@@ -12,7 +12,7 @@ use support::{result, single_slot, Batch, Fold, Host, Pause, Summary};
 pub(super) mod batch;
 mod capacity;
 mod linked;
-mod settle;
+pub(super) mod settle;
 pub(super) mod support;
 mod triggers;
 mod wake;

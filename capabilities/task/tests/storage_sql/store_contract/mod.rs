@@ -1,0 +1,189 @@
+use bytes::Bytes;
+use kxed_core::audit::Actor;
+use kxed_task::storage::{
+    CronAdmission, CronAdvance, CronOccurrenceQuery, GraphChildAdmission, GraphChildrenQuery,
+    GraphDefinition, GraphMapCheckpoint, StoredCronSchedule, StoredTaskType, TaskAdmission,
+    TaskClaim, TaskLease, TaskStore,
+};
+use kxed_task::{ChildKey, TaskId, TaskMode};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub mod admission;
+pub mod cron;
+pub mod graph;
+
+/// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
+pub type Store = Arc<dyn TaskStore>;
+
+/// 为一个后端生成全部 Cron 与 Graph 合同用例；`$run` 打开两个连接、执行用例并清理后端。
+macro_rules! contract_cases {
+    (@each $attrs:tt $run:path; $($module:ident :: $case:ident),* $(,)?) => {
+        $($crate::store_contract::contract_cases!(@case $attrs $run, $module, $case);)*
+    };
+    (@case [$(#[$attr:meta])*] $run:path, $module:ident, $case:ident) => {
+        #[tokio::test]
+        $(#[$attr])*
+        async fn $case() {
+            $run($crate::store_contract::$module::$case).await;
+        }
+    };
+    ($(#[$attr:meta])* $run:path) => {
+        $crate::store_contract::contract_cases!(@each [$(#[$attr])*] $run;
+            admission::immediate_admission_is_claimable_under_a_lagging_store_clock,
+            admission::immediate_admission_keeps_its_due_under_a_leading_store_clock,
+            cron::registration_is_idempotent_and_keeps_the_cursor,
+            cron::advance_commits_exactly_one_occurrence_and_task,
+            cron::advance_waits_for_the_store_clock,
+            cron::advance_rejects_an_occupied_task_id_without_writing,
+            cron::cancel_fences_the_old_incarnation_and_keeps_its_history,
+            cron::replace_is_conditioned_on_the_cursor,
+            cron::rebuilding_a_cancelled_schedule_replaces_its_template,
+            cron::scan_skips_excluded_incarnations_without_shrinking_the_page,
+            cron::occurrence_pages_follow_the_scheduled_cursor,
+            graph::children_replay_and_seal_rules,
+            graph::map_reduce_phases_survive_reconnection,
+            graph::a_replaced_root_owner_is_fenced,
+            graph::a_released_root_is_queued_and_reopens_in_its_phase,
+            graph::child_pages_are_contiguous,
+            graph::cancelling_the_root_revokes_unfinished_children,
+        );
+    };
+}
+pub(crate) use contract_cases;
+
+pub fn declaration() -> StoredTaskType {
+    StoredTaskType {
+        kind: 400,
+        identity: "store_contract".into(),
+        version: 1,
+    }
+}
+
+pub fn admission() -> TaskAdmission {
+    TaskAdmission {
+        id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+        task_type: declaration(),
+        input: Bytes::from_static(b"contract-input"),
+        due_unix_millis: 0,
+        scheduled: false,
+        idempotency: None,
+        fingerprint: *blake3::hash(b"contract-input").as_bytes(),
+        actor: Actor::system(),
+    }
+}
+
+/// 合同不涉及租约到期，租期取得足够长，共享后端上的并行负载不会让 root 在用例中途失去租约。
+pub fn claim(owner: u8) -> TaskClaim {
+    TaskClaim {
+        owner: [owner; 16],
+        declarations: vec![declaration()],
+        limit: 64,
+        lease_for: Duration::from_secs(300),
+    }
+}
+
+pub const RETENTION: Duration = Duration::from_secs(60);
+
+pub fn schedule(first_due_unix_millis: i64) -> CronAdmission {
+    CronAdmission {
+        id: uuid::Uuid::new_v4().simple().to_string().parse().unwrap(),
+        task_type: declaration(),
+        input: Bytes::from_static(b"cron-template"),
+        fingerprint: *blake3::hash(b"cron-template").as_bytes(),
+        first_due_unix_millis,
+        actor: Actor::system(),
+    }
+}
+
+pub fn template(existing: &CronAdmission, input: &'static [u8]) -> CronAdmission {
+    CronAdmission {
+        input: Bytes::from_static(input),
+        fingerprint: *blake3::hash(input).as_bytes(),
+        ..existing.clone()
+    }
+}
+
+pub fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
+    CronAdvance {
+        id: record.admission.id,
+        incarnation: record.incarnation,
+        scheduled_unix_millis: record.next_due_unix_millis.unwrap(),
+        next_due_unix_millis: next,
+        task: admission(),
+        retention: RETENTION,
+    }
+}
+
+pub fn occurrences(record: &StoredCronSchedule) -> CronOccurrenceQuery {
+    CronOccurrenceQuery {
+        id: record.admission.id,
+        incarnation: record.incarnation,
+        after: None,
+        limit: 32,
+    }
+}
+
+pub fn definition(mode: TaskMode) -> GraphDefinition {
+    let mut child_type = declaration();
+    child_type.kind += 1;
+    child_type.identity = "store_contract_child".into();
+    GraphDefinition {
+        mode,
+        child_type,
+        child_result_bytes: 1024,
+        max_children: 16,
+        max_bytes: 1_048_576,
+        max_in_flight: 2,
+        reorder_window: 2,
+        cancelled_child_result: "child-cancelled".into(),
+    }
+}
+
+pub async fn root(store: &dyn TaskStore, mode: TaskMode) -> TaskLease {
+    store.admit(admission()).await.unwrap();
+    let lease = store
+        .claim(claim(1))
+        .await
+        .unwrap()
+        .pop()
+        .unwrap()
+        .lease
+        .unwrap();
+    store
+        .open_graph(lease, definition(mode))
+        .await
+        .unwrap()
+        .unwrap();
+    lease
+}
+
+pub fn child(root: TaskLease, ordinal: u32) -> GraphChildAdmission {
+    let mut task = admission();
+    task.task_type = definition(TaskMode::Map).child_type;
+    GraphChildAdmission {
+        root,
+        ordinal,
+        key: ChildKey::new(ordinal.to_string()).unwrap(),
+        task,
+    }
+}
+
+pub fn child_claim(owner: u8) -> TaskClaim {
+    TaskClaim {
+        declarations: vec![definition(TaskMode::Map).child_type],
+        ..claim(owner)
+    }
+}
+
+pub fn children(root: TaskLease, after: Option<u32>, limit: usize) -> GraphChildrenQuery {
+    GraphChildrenQuery { root, after, limit }
+}
+
+pub fn checkpoint(root: TaskLease, emitted: u32) -> GraphMapCheckpoint {
+    GraphMapCheckpoint {
+        root,
+        emitted,
+        mapper_state: Some("mapper-state".into()),
+    }
+}

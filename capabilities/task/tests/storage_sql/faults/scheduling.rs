@@ -6,6 +6,16 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+/// idle poll 长于用例寿命时只有接纳唤醒和短退避能推进领取；时限只防挂起，不用耗时预算区分唤醒与轮询。
+const NO_IDLE_POLL: Duration = Duration::from_secs(1_200);
+const HANG_GUARD: Duration = Duration::from_secs(60);
+
+fn wake_driven(mut config: kxed_task::TaskSettings) -> kxed_task::TaskSettings {
+    config.storage_lease_duration = NO_IDLE_POLL * 3;
+    config.storage_poll_interval = NO_IDLE_POLL;
+    config
+}
+
 #[tokio::test]
 async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll() {
     let fixture = DatabaseFixture::new().await;
@@ -195,9 +205,7 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
     let mut config = settings();
     config.running_concurrency = 1;
     config.graph_per_root_in_flight = 1;
-    config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
-    let host = Host::with_settings(store.clone(), 7, config).await;
+    let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service
         .submit(
@@ -225,7 +233,7 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
         .await
         .unwrap();
     host.state.gate.add_permits(1);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(HANG_GUARD, async {
         assert_eq!(
             settled(&blocked).await.unwrap().as_ref(),
             &TaskOutcome::Succeeded((7, 0))
@@ -236,7 +244,7 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
         );
     })
     .await
-    .expect("暂时性领取失败后必须短退避重试，不能等待 5 秒 idle poll");
+    .expect("暂时性领取失败后必须短退避重试，不能等待 idle poll");
     assert_eq!(store.fail_claims.load(Ordering::Acquire), 0);
     host.service.shutdown().await.unwrap();
 }
@@ -248,9 +256,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     let mut config = settings();
     config.running_concurrency = 2;
     config.graph_per_root_in_flight = 2;
-    config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
-    let host = Host::with_settings(store.clone(), 7, config).await;
+    let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service
         .submit(
@@ -278,7 +284,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     })
     .await;
     let before = store.inspections.lock().unwrap()[&blocked.id()];
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(HANG_GUARD, async {
         for _ in 0..16 {
             let task = host
                 .service
@@ -299,11 +305,11 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
         }
     })
     .await
-    .expect("已有结果等待者不能让新任务等待 5 秒 idle poll");
+    .expect("已有结果等待者不能让新任务等待 idle poll");
     assert_eq!(store.inspections.lock().unwrap()[&blocked.id()], before);
     host.state.gate.add_permits(1);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), waiter)
+        tokio::time::timeout(HANG_GUARD, waiter)
             .await
             .unwrap()
             .unwrap()

@@ -63,6 +63,7 @@ pub struct TaskAdmission {
     pub id: TaskId,
     pub task_type: StoredTaskType,
     pub input: Bytes,
+    /// `scheduled` 为 false 时存储写入它与存储时钟的较小者：接纳方按本机时钟唤醒领取，领取按存储时钟判断到期。
     pub due_unix_millis: i64,
     pub scheduled: bool,
     pub idempotency: Option<[u8; 32]>,
@@ -181,6 +182,24 @@ pub trait TaskStore: CronStore + GraphStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;
+    /// 返回 `ids` 中已不再未结束的任务：已结束、不存在或记录无法按当前格式读取。
+    /// 结果等待者据此被唤醒后各自读取；默认实现逐条 `inspect`，后端可以改为一次批量读取。
+    fn settled_among(
+        &self,
+        ids: Vec<TaskId>,
+    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
+        Box::pin(async move {
+            let mut settled = Vec::new();
+            for id in ids {
+                match self.inspect(id).await {
+                    Ok(Some(snapshot)) if !snapshot.status.is_terminal() => {}
+                    Ok(_) | Err(TaskStoreError::CorruptRecord) => settled.push(id),
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(settled)
+        })
+    }
     /// 剩余租期与 checkpoint 必须来自同一次存储快照；调用方从请求发出前开始计时。
     fn observe_lease(
         &self,

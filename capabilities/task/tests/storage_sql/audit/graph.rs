@@ -1,5 +1,5 @@
-use super::{admin, audit_row, by, probe, user, RECORDS};
-use crate::support::{admission, claim, declaration, DatabaseFixture};
+use super::{admin, audit_row, by, held, probe, user, RECORDS};
+use crate::support::{admission, declaration, DatabaseFixture};
 use kxed_task::storage::{
     GraphAppendOutcome, GraphChildAdmission, GraphDefinition, GraphMapCheckpoint, GraphStore,
     TaskClaim, TaskLease, TaskStore,
@@ -33,7 +33,7 @@ async fn root(fixture: &DatabaseFixture, mode: TaskMode) -> TaskLease {
     fixture.store.admit(task).await.unwrap();
     let lease = fixture
         .store
-        .claim(claim(1))
+        .claim(held(1))
         .await
         .unwrap()
         .pop()
@@ -62,7 +62,7 @@ fn child(root: TaskLease, key: &str) -> GraphChildAdmission {
 }
 
 fn child_claim(owner: u8) -> TaskClaim {
-    let mut request = claim(owner);
+    let mut request = held(owner);
     request.declarations = vec![definition(TaskMode::Map).child_type];
     request
 }

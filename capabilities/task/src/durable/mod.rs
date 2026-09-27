@@ -16,12 +16,14 @@ mod lease;
 pub(crate) mod linked;
 mod metered;
 pub(crate) mod remote;
+mod results;
 mod signals;
 pub(crate) use lease::{ExecutionLease, Renewal};
 
 pub(crate) struct DurableRuntime {
     pub store: Arc<dyn TaskStore>,
     pub signals: Arc<signals::Signals>,
+    pub results: results::ResultPoll,
     pub linked: linked::LinkedCancellation,
     stop: CancellationToken,
     handle: Mutex<Option<JoinHandle<Result<(), TaskStoreError>>>>,
@@ -39,6 +41,12 @@ impl DurableRuntime {
         let stop = CancellationToken::new();
         let (signals, notifications) = signals::Signals::new();
         let signals = Arc::new(signals);
+        let results = results::ResultPoll::new(
+            signals.clone(),
+            store.clone(),
+            shared.settings.storage_poll_interval,
+            shared.settings.control_deadline,
+        );
         let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
         let dispatcher = dispatch::run(
             store.clone(),
@@ -69,6 +77,7 @@ impl DurableRuntime {
         Self {
             store,
             signals,
+            results,
             linked,
             stop,
             handle: Mutex::new(Some(handle)),

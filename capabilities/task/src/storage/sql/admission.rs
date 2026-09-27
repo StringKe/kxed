@@ -120,6 +120,17 @@ impl SqlTaskStore {
         Ok(statement)
     }
 
+    /// 立即任务的 due 取本机与数据库时钟的较小者：领取按数据库时钟判断到期，数据库落后时接纳后的唤醒领取仍能读到它，
+    /// 数据库超前时保留本机值，执行端不会按本机时钟把它当成未来任务再等一次。
+    fn admitted_due(&self, task: &TaskAdmission) -> Expr {
+        if task.scheduled {
+            return Expr::val(task.due_unix_millis);
+        }
+        Expr::case(self.now().lt(task.due_unix_millis), self.now())
+            .finally(task.due_unix_millis)
+            .into()
+    }
+
     fn task_values(
         &self,
         task: &TaskAdmission,
@@ -138,7 +149,7 @@ impl SqlTaskStore {
             task.task_type.identity.clone().into(),
             i64::from(task.task_type.version).into(),
             task.input.to_vec().into(),
-            task.due_unix_millis.into(),
+            self.admitted_due(task),
             i64::from(task.scheduled).into(),
             record::code(status).into(),
             task.idempotency.map(const_hex::encode).into(),

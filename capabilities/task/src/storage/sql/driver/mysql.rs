@@ -61,6 +61,14 @@ impl Driver for MySql {
         (inline, Vec::new())
     }
 
+    fn add_index(&self, table: &str, index: &Index) -> String {
+        let unique = if index.unique { "UNIQUE " } else { "" };
+        format!(
+            "CREATE {unique}INDEX {} ON {table} ({})",
+            index.name, index.columns
+        )
+    }
+
     fn catalog(&self, tables: &str, indexes: &str) -> String {
         format!(
             "SELECT CAST((SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME IN ({tables})) + (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('kxed_task_records', 'kxed_cron_schedules') AND INDEX_NAME IN ({indexes})) AS SIGNED)"

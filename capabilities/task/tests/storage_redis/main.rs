@@ -2,6 +2,7 @@
 
 mod audit;
 mod config;
+mod contract;
 mod cron;
 mod cron_upgrade;
 mod graph;
@@ -17,3 +18,5 @@ mod support;
 mod cron_model;
 #[path = "../storage_sql/service_support.rs"]
 mod service_support;
+#[path = "../storage_sql/store_contract/mod.rs"]
+mod store_contract;

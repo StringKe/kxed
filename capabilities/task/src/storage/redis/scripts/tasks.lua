@@ -36,6 +36,8 @@ if op == 'admit' then
     end
     if by_id then delete_task(by_id) end
     if by_key and (not by_id or by_key.id ~= by_id.id) then delete_task(by_key) end
+    -- 领取按服务器时钟判断到期；立即任务的 due 不晚于服务器时钟，接纳后的唤醒领取才读得到它。
+    if not record.scheduled and less(now_text, record.due) then record.due = now_text end
     insert_task(record, ARGV[3])
     return record.id
 end

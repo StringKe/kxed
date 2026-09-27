@@ -53,11 +53,14 @@ impl SqlTaskStore {
                 .read_graph_record(&*transaction, root.id, root.incarnation)
                 .await?
                 .ok_or(TaskStoreError::CorruptRecord)?;
-            if !graph.sealed || graph.emitted != checkpoint.emitted {
-                return Err(TaskStoreError::IdempotencyConflict);
-            }
-            if checkpoint.mapper_state.is_some() != (graph.definition.mode == TaskMode::MapReduce) {
+            if !graph.sealed
+                || checkpoint.mapper_state.is_some()
+                    != (graph.definition.mode == TaskMode::MapReduce)
+            {
                 return Err(TaskStoreError::InvalidRecord);
+            }
+            if graph.emitted != checkpoint.emitted {
+                return Err(TaskStoreError::IdempotencyConflict);
             }
             if graph.phase != GraphPhase::Mapping {
                 return if graph.mapper_state == checkpoint.mapper_state {
@@ -106,7 +109,7 @@ impl SqlTaskStore {
                 .graph_child_stats(&*transaction, root.id, root.incarnation, graph.emitted)
                 .await?;
             if stats.terminal != graph.emitted {
-                return Ok(false);
+                return Err(TaskStoreError::InvalidRecord);
             }
             let query = Query::update()
                 .table(GRAPHS)

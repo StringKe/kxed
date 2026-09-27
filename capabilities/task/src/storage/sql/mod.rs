@@ -36,6 +36,7 @@ pub struct SqlTaskStore {
     namespace: String,
     driver: Arc<dyn driver::Driver>,
     audit: audit::Audit,
+    settled_prefixes: graph::frontier::SettledPrefixes,
 }
 
 impl SqlTaskStore {
@@ -61,6 +62,7 @@ impl SqlTaskStore {
             namespace,
             driver,
             audit,
+            settled_prefixes: Default::default(),
         })
     }
 
@@ -168,6 +170,34 @@ impl SqlTaskStore {
             .map(|row| record::snapshot(&row))
             .transpose()
     }
+
+    /// 一条语句读出仍未结束的记录，其余 id 都交给等待者各自读取。
+    async fn settled_records(&self, ids: Vec<TaskId>) -> Result<Vec<TaskId>, TaskStoreError> {
+        if ids.is_empty() {
+            return Ok(ids);
+        }
+        let query = Query::select()
+            .column("id")
+            .from(TABLE)
+            .cond_where(self.scope())
+            .and_where(Expr::col("id").is_in(ids.iter().map(ToString::to_string)))
+            .and_where(Expr::col("format_version").eq(FORMAT))
+            .and_where(Expr::col("state").lt(6_i64))
+            .to_owned();
+        let pending = self
+            .database
+            .query_all(&query)
+            .await
+            .map_err(crate::storage::backend::unavailable)?
+            .into_iter()
+            .map(|row| row.try_get::<String>("", "id"))
+            .collect::<Result<std::collections::HashSet<_>, _>>()
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        Ok(ids
+            .into_iter()
+            .filter(|id| !pending.contains(&id.to_string()))
+            .collect())
+    }
 }
 
 fn backend(database: &DatabaseConnection) -> Result<DbBackend, TaskStoreError> {
@@ -188,6 +218,13 @@ impl TaskStore for SqlTaskStore {
 
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
         Box::pin(self.snapshot(id))
+    }
+
+    fn settled_among(
+        &self,
+        ids: Vec<TaskId>,
+    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
+        Box::pin(self.settled_records(ids))
     }
 
     fn observe_lease(

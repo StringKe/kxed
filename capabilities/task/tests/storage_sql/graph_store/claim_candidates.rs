@@ -3,6 +3,9 @@ use kxed_task::storage::{
     GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskStore, GRAPH_APPEND_BATCH,
 };
 use kxed_task::{TaskId, TaskMode, TaskStatus};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::ConnectionTrait;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 #[tokio::test]
@@ -143,4 +146,65 @@ async fn claim_limit_applies_after_graph_window_and_capacity_filters() {
     let next = fixture.store.claim(request).await.unwrap();
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].admission.id, second.task.id);
+}
+
+/// 领取统计从已确认结束的前缀之后读起：删掉前缀内 child 的任务记录后，同一存储实例的领取不再读到它们。
+#[tokio::test]
+async fn claims_do_not_reread_children_before_the_settled_prefix() {
+    let fixture = DatabaseFixture::new().await;
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    assert!(fixture
+        .store
+        .renew(root, Duration::from_secs(60))
+        .await
+        .unwrap());
+    let children = (0..8)
+        .map(|ordinal| child(root, ordinal, &ordinal.to_string()))
+        .collect::<Vec<_>>();
+    for child in &children {
+        fixture
+            .store
+            .append_graph_child(child.clone())
+            .await
+            .unwrap();
+    }
+    let children = children
+        .iter()
+        .map(|child| child.task.id)
+        .collect::<Vec<_>>();
+    for (pair, removed) in [([0, 1], false), ([2, 3], false), ([4, 5], true)] {
+        if removed {
+            let remove = Query::delete()
+                .from_table("kxed_task_records")
+                .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+                .and_where(Expr::col("id").is_in(children[..2].iter().map(ToString::to_string)))
+                .to_owned();
+            fixture.database.execute(&remove).await.unwrap();
+        }
+        let mut request = child_claim(2);
+        request.limit = 4;
+        let records = fixture.store.claim(request).await.unwrap();
+        let claimed = records
+            .iter()
+            .map(|record| record.admission.id)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            claimed,
+            pair.iter()
+                .map(|&ordinal| children[ordinal])
+                .collect::<BTreeSet<_>>()
+        );
+        for record in records {
+            assert!(fixture
+                .store
+                .finish(
+                    record.lease.unwrap(),
+                    TaskStatus::Succeeded,
+                    "result".into(),
+                    Duration::from_secs(60),
+                )
+                .await
+                .unwrap());
+        }
+    }
 }

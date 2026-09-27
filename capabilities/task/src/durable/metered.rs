@@ -57,6 +57,7 @@ impl TaskStore for MeteredStore {
     }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Option<TaskSnapshot>);
+    metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);
     metered!(Inspect, observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
     metered!(Claim, claim(request: TaskClaim) -> Vec<StoredTask>);
     metered!(Renew, renew(lease: TaskLease, duration: Duration) -> bool);

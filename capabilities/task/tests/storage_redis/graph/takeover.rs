@@ -4,40 +4,6 @@ use kxed_task::storage::TaskCheckpoint;
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
-async fn a_released_graph_root_is_queued_and_returns_to_its_phase_on_reopen() {
-    let fixture = Fixture::new().await;
-    let root = root(&fixture).await;
-    fixture
-        .store
-        .append_graph_child(child(root, 0))
-        .await
-        .unwrap();
-    fixture.store.seal_graph(root, 1).await.unwrap();
-    fixture
-        .store
-        .checkpoint_graph_map(GraphMapCheckpoint {
-            root,
-            emitted: 1,
-            mapper_state: Some("mapper-state".into()),
-        })
-        .await
-        .unwrap();
-    let status = || async { fixture.store.get(root.id).await.unwrap().unwrap().status };
-    assert!(fixture.store.release(root).await.unwrap());
-    assert_eq!(status().await, TaskStatus::Queued);
-    let claimed = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
-    fixture
-        .store
-        .open_graph(claimed.lease.unwrap(), definition())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(status().await, TaskStatus::WaitingChildren);
-    fixture.close().await;
-}
-
-#[tokio::test]
-#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn a_reopened_graph_root_returns_from_running_to_its_phase() {
     let fixture = Fixture::new().await;
     let root = root(&fixture).await;

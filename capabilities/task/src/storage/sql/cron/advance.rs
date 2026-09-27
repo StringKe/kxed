@@ -90,6 +90,20 @@ impl SqlTaskStore {
         {
             return Ok(false);
         }
+        // occurrence 的 task id 由代次与计划时刻确定，游标仍在此刻却已有同 id 记录只能是身份冲突，重试不会改变结局。
+        let occupied = Query::select()
+            .column("id")
+            .from(super::super::TABLE)
+            .cond_where(self.by_id(advance.task.id))
+            .to_owned();
+        if transaction
+            .query_one(&occupied)
+            .await
+            .map_err(crate::storage::backend::unavailable)?
+            .is_some()
+        {
+            return Err(TaskStoreError::IdempotencyConflict);
+        }
         let incarnation = *uuid::Uuid::new_v4().as_bytes();
         transaction
             .execute(&self.insert_task(&advance.task, incarnation)?)

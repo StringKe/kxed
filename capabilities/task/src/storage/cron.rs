@@ -142,6 +142,7 @@ pub trait CronStore: Send + Sync + 'static {
         id: CronScheduleId,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>>;
     fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>>;
+    /// 代次、游标或存储时钟不满足时返回 `Ok(false)`；条件满足但 `task.id` 已被占用时返回 `IdempotencyConflict`，不写入任何记录。
     fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn cancel_cron(
         &self,

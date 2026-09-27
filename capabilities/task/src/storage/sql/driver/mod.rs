@@ -90,19 +90,27 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
     fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let statements = indexes
             .iter()
-            .map(|index| {
-                let unique = if index.unique { "UNIQUE " } else { "" };
-                let only = index
-                    .only
-                    .map(|predicate| format!(" WHERE {predicate}"))
-                    .unwrap_or_default();
-                format!(
-                    "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
-                    index.name, index.columns
-                )
-            })
+            .map(|index| self.add_index(table, index))
             .collect();
         (String::new(), statements)
+    }
+
+    /// 在已存在的表上补建一个索引；调用方已从目录确认它缺失。
+    fn add_index(&self, table: &str, index: &Index) -> String {
+        let unique = if index.unique { "UNIQUE " } else { "" };
+        let only = index
+            .only
+            .map(|predicate| format!(" WHERE {predicate}"))
+            .unwrap_or_default();
+        format!(
+            "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
+            index.name, index.columns
+        )
+    }
+
+    /// 迁移事务取锁前执行的会话设置：大表补建索引与等待它的其他进程都会超过事务级语句超时，启动因此永远失败。
+    fn unbounded_ddl(&self) -> Option<&'static str> {
+        None
     }
 
     /// 统计已存在的表与有效索引个数的 SQL，列名为 `object_count`。

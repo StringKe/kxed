@@ -2,7 +2,7 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL 和 MySQL；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不提供跨实现的一致性测试套件，`SqlTaskStore` 与 `RedisTaskStore` 的测试是协议行为的参照。
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的 Cron 与 Graph 合同用例，它们是自定义实现的行为参照。
 
 facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
@@ -58,9 +58,11 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
+接纳方按本机时钟决定是否唤醒，领取按存储时钟判断到期，两者必须对立即任务给出同一结论。非 scheduled 的接纳由存储写入 `min(本机 due, 存储时钟)`：SQL 在 INSERT 中用数据库时钟表达式取较小者，Redis/Valkey 在 Lua 中与服务器 `TIME` 比较。存储时钟落后本机时，唤醒的领取仍能立即读到新任务，不必等下一次轮询；存储时钟超前时保留本机值，执行端按本机时钟换算 due 时不会把立即任务当成未来任务再等待。scheduled 接纳的 due 原样写入，不唤醒领取，时钟偏差只影响它被轮询领取的时刻。该规则不改变表结构与记录格式。
+
 执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。单次领取超过 `control_deadline` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。存储返回了领取结果时释放其中的租约；提交结果未知时无法得知领到哪些记录，租约按租期到期。所属 lane 等后台领取结束后才发起下一次领取，存储变慢时每个 lane 最多一个领取在途。后台领取最多等待一个 `storage_lease_duration`：连接被静默丢弃而永不返回时，超过租期即放弃并按 `Unavailable` 结束，lane 恢复领取；此后才提交的租约已临近到期，按租期回收。drain 开始后 lane 不再等已超过 `control_deadline` 的后台领取，后台领取也不计入 drain 等待的在途工作，因此短于租期的停机窗口不会被它耗尽；停机时仍未返回的后台领取随之放弃，它可能已提交的租约按租期回收。领取、终态提交、cron 扫描与推进、图协调写入或关联取消读写超时、返回 `Unavailable` 或 `CommitUnknown` 时，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，不等待整轮 idle poll。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
-领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
+领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。结果等待者不各自轮询：同一实例在有等待者时运行一个共享轮询，每个 `storage_poll_interval` 用 `TaskStore::settled_among` 按批（每批最多 64 个 TaskId）读一次仍有人等待的任务，只唤醒已结束、记录不存在或不可解码的任务，被唤醒的等待者再各自读取结果；批量读取失败或超过 `control_deadline` 时唤醒这一批，由各等待者照常返回存储错误。存储读取量因此按实例与间隔计，不随等待者数量增长，跨进程完成的发现延迟仍不超过一个轮询间隔加一次读取。SQL 后端用一条语句完成批量读取，其他后端的默认实现逐个 `inspect`。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 Mapper 完成后，父图在首次查询进度前订阅已接纳子任务的完成提示。收齐当前剩余数量的提示时提前查询，否则等到原轮询期限再查询。只有存储确认全部子任务终态后才能进入汇总或 Reduce，提示本身不证明完成。订阅按每个子任务 1KiB 从进程图预算预留容量；预算不足时直接使用轮询，不等待额外内存。进入结果消费阶段前释放订阅和预留容量。
 
@@ -86,15 +88,17 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
 - SQLite 在领取事务持有的写锁下读取 root。
-- 取得 root 后，在新语句中读取全部已锁图的记录与 child 统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
+- 取得 root 后，在新语句中读取全部已锁图的记录与领取统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
+
+领取统计只包含最早未完成 ordinal 与在途数，读取量与图的 child 总数无关。租约只发给 `最早未完成 ordinal + reorder_window` 之前的 child，而最早未完成 ordinal 只增不减，所以持有租约的 child 都落在它之后的一个 `reorder_window` 内。领取按 ordinal 范围分段读取 child 链接与任务状态：从已知的结束前缀开始，每段 128 个（`reorder_window` 更大时按窗口），找到第一个未完成 child 后再读到它之后一个窗口为止。每个 `SqlTaskStore` 在进程内记住每张图已确认全部结束的前缀长度。child 终态不可逆，这个值总是真实前缀的下界，各进程分别记录，不需要同步，也不写入数据库；进程重启或记录超过 4096 张图被清空时，下一次领取从 ordinal 0 读起。已结束的 child 因此只在越过它的那次领取中读一次。root 锁下的核对只检查读到的范围：范围内缺失、越界或格式不符的 child，以及读到链接末尾时末尾与 `emitted` 不一致，都返回 `CorruptRecord`。整图完整性由进度、reduce 与结算的整图统计核对。
 
 图归属、图配额和图子任务分页都由只带常量键的单表语句读取，不使用从 child 到任务记录的关联子查询。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询或连接可能为每个 child 选择只带 namespace 条件的唯一索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
 
-child 统计包括每张图的 child 数、最大 ordinal、损坏计数、在途数与最早未完成 ordinal，按数据库分两种读法：
+进度、reduce 与结算使用的整图 child 统计包括每张图的 child 数、最大 ordinal、损坏计数、在途数与最早未完成 ordinal，按数据库分两种读法：
 
 - PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
-- MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次领取只返回每张图一行，root 锁持有期间不需要把整图 child 读回进程。
+- MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次统计只返回每张图一行，不需要把整图 child 读回进程。
 
 PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 仍在写锁下读取。
 
@@ -134,6 +138,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 | Active 或 Exhausted | `register_cron`、`schedule_cron` | 模板相同，或触发集合、载荷与选项相同 | 不变，返回现有代次 |
 | Active 或 Exhausted | `register_cron`、`schedule_cron` | 语义不同 | `IdempotencyConflict`，不变 |
 | Active(inc, c) | `advance_cron(inc, c)` | `c` 不晚于数据库时钟 | 同一次提交写 occurrence 与 Task，游标推进到下一触发点，耗尽时变为 Exhausted |
+| Active(inc, c) | `advance_cron(inc, c)` | 条件同上，但 Task id 已有记录 | `IdempotencyConflict`，不变；调度进程把该计划排除一个租期，不中断其他计划 |
 | Active 或 Exhausted(inc) | `cancel_cron(inc)` | 无 | Cancelled(inc)，返回 `true` |
 | 待认领 Active 或 Exhausted(inc, c) | `replace_cron(inc, c)` | incarnation 与游标都未变 | 新 incarnation 与新模板，不经过 Cancelled；7 field 沿用 `c`，5 field 从认领时刻之后起算 |
 | Cancelled(inc) | `register_cron` | 无 | Active，新 incarnation，模板换成重建内容，游标为 `first_due` |
@@ -160,15 +165,18 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 `SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据；已有表缺少审计列时只追加这些列，不改动其他列和索引；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
 
-`kxed_task_records` 在主键 `(namespace, id)` 之外有三个索引：
+`kxed_task_records` 在主键 `(namespace, id)` 之外有四个索引：
 
-- `(namespace, state, due_unix_millis, id)` 供领取窗口使用。
+- `(namespace, state, due_unix_millis, id)` 供领取窗口的 Scheduled 与 Queued 分段使用。
+- 租约索引 `(namespace, state, lease_until, id)` 只收录 `lease_until > 0` 的记录，供领取窗口的执行中分段接管过期租约。
 - 唯一索引 `(namespace, idempotency)` 只收录带幂等键的记录。
 - 保留索引 `(namespace, expires, id)` 只收录 `expires > 0` 的终态记录，回收按到期时间有序读取。
 
-SQLite 和 PostgreSQL 把后两个索引建成部分索引，因此无幂等键的接纳只写记录、主键和 due 索引。同步提交每多改一棵 B-tree 就多写一页。MySQL 不支持部分索引，这两个索引收录全部记录。
+Running、Mapping、WaitingChildren 与 Reducing 只由领取写入，行上一直带着领取时写下的正 `lease_until`，直到释放或结束才清零。领取窗口在这四个分段带上字面谓词 `lease_until > 0`，按租约索引只读租约已过期的行。只走 due 索引时，这些分段的每一行都满足 `due_unix_millis <= now`，数据库要逐行回表检查 `lease_until`，读取量随集群内执行中的任务数增长。
 
-表级唯一约束 `(namespace, idempotency)` 加 `(namespace, state, lease_until, id)`、`(namespace, state, expires, id)` 两个完整索引的表也视为 schema 完整。迁移不在这类已有表上增删索引，因为大表上的索引 DDL 会长时间阻塞运行中的写入。查询在这类表上照常可用，但每次接纳仍修改 6 棵 B-tree。
+SQLite 和 PostgreSQL 把租约、幂等和保留索引建成部分索引，因此无幂等键的接纳只写记录、主键和 due 索引。同步提交每多改一棵 B-tree 就多写一页。MySQL 不支持部分索引，这三个索引收录全部记录。
+
+只缺租约索引、其余索引齐全的表在迁移时补建租约索引，不改动其他索引；补建期间该表的写入等待索引建立完成。PostgreSQL 的迁移事务在取迁移锁前取消 5s 语句超时，大表上的补建和等待它的其他启动进程因此不会被中断成 `Unavailable`。表级唯一约束 `(namespace, idempotency)` 加 `(namespace, state, lease_until, id)`、`(namespace, state, expires, id)` 两个完整索引的表也视为 schema 完整。迁移不在这类已有表上增删索引，因为大表上的索引 DDL 会长时间阻塞运行中的写入。查询在这类表上照常可用，但每次接纳仍修改 6 棵 B-tree。
 
 `connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。SQLite 连接是本进程内的 worker 线程，连接池取用前不做 ping。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略；SQLx 不设置 `journal_mode`，未显式配置的新文件使用 rollback journal。多个进程共享同一个 SQLite 文件时应同样启用 WAL：rollback journal 下，一个停在读取中的进程（例如被 SIGSTOP）持有 SHARED 锁，其他进程的提交与新读取会一直 busy，直到该进程恢复或退出。
 
@@ -256,6 +264,8 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 `append_graph_children` 在一次存储操作中原子写入一批普通 Task 记录、ordinal/key 关联和容量计数，`append_graph_child` 等同只含一个子任务的批次。一批最多 `GRAPH_APPEND_BATCH`（64）个子任务，输入与 key 合计不超过 `GRAPH_APPEND_BATCH_BYTES`（1 MiB），ordinal 在批内连续递增，key 与 TaskId 在批内互不相同；空批或违反这些条件返回 `InvalidRecord`。ordinal 从 0 连续递增；与已有记录相交的子任务必须与同 ordinal 的记录在 key、TaskId 与初始输入上完全相同，全部相同时返回 `Existing`，不再创建任务。新子任务只能是批次的连续后缀，且从图当前的已接纳数开始，写入后返回 `Inserted`。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；`Fenced`、`Capacity`、`Sealed` 与冲突都拒绝整批，不留下本批任何 Task，也不消耗 ordinal。SQL 在一个事务内锁定 root、批量查询已有关联、用多行 INSERT 写入任务与关联并一次更新计数；Redis/Valkey 用一次 Lua 调用先校验整批再写入，因为脚本错误不会回滚已经执行的写命令。
 
 `seal_graph` 校验已接纳总数并禁止新的子任务，封口之后仍允许相同子任务重放。`checkpoint_graph_map` 要求已经封口并匹配总数，将阶段推进为 `Waiting`；MapReduce 同时保存不超过 131072 字节的 mapper 完成态，Map 不保存 reducer 状态。重复检查点必须一致，不能把 `Reducing` 降回 `Waiting`。保存的是可重建的业务值，不是 Rust future 栈。
+
+图操作的返回值在所有后端一致。`Ok(false)` 只表示 root 租约已失效，协调者据此放弃租约，由接手者按存储中的阶段继续。持有有效租约却违反阶段前提是调用方的协议错误，返回 `InvalidRecord`：未封口就 `checkpoint_graph_map`，mapper 状态与模式不符，Map 图、仍在 map 阶段或仍有未结束子任务时 `begin_graph_reduce`，以及结束条件未满足时提交成功终态。与已记录事实不一致的重放返回 `IdempotencyConflict`：`seal_graph` 或 `checkpoint_graph_map` 的总数与已接纳总数不同，Mapping 之后重复检查点的 mapper 状态不同。两类错误都不写入，协调者停止这条记录，不重试。
 
 子任务使用普通 Task 租约和终态协议。`claim` 在同一存储原子操作中校验整张图的有效子租约数与最早未完成 ordinal，所有进程共享 `max_in_flight` 和 `reorder_window`。root 的暂时失联不阻止子任务执行；root 已结束后禁止领取其子任务。
 

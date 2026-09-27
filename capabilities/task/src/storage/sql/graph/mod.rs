@@ -10,6 +10,7 @@ pub(super) mod blocked;
 pub(super) mod candidates;
 pub(super) mod claim;
 mod cleanup;
+pub(super) mod frontier;
 mod health;
 mod lifecycle;
 pub(super) mod links;

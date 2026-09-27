@@ -11,6 +11,15 @@ mod tests;
 /// 只有终态记录的 `expires` 大于 0；回收查询带上这条字面谓词才能使用保留索引。
 pub(super) const RETAINED: &str = "expires > 0";
 
+/// 领取把状态推进到执行中并写入正的 `lease_until`，此后直到释放或结束都保持为正；
+/// 接管过期租约的领取分段带上这条字面谓词，才能只读过期的行而不逐行回表检查仍在执行的任务。
+pub(super) const LEASED: &str = "lease_until > 0";
+
+const LEASE_INDEX: Index = Index {
+    only: Some(LEASED),
+    ..Index::new("kxed_task_lease", "namespace, state, lease_until, id")
+};
+
 /// 表、索引与审计列都齐全时只读目录，不执行 DDL。
 pub(super) async fn initialize(
     database: &DatabaseConnection,
@@ -22,6 +31,12 @@ pub(super) async fn initialize(
     }
     if let Some(lock) = driver.migration_lock() {
         let transaction = super::transaction::begin(database, driver).await?;
+        if let Some(setting) = driver.unbounded_ddl() {
+            transaction
+                .execute_unprepared(setting)
+                .await
+                .map_err(crate::storage::backend::unavailable)?;
+        }
         transaction
             .execute_unprepared(lock)
             .await
@@ -49,6 +64,8 @@ async fn migrate_all(
         migrate(database, driver, kind).await?;
         super::cron::schema::migrate(database, driver, kind).await?;
         super::graph::schema::migrate(database, driver, kind).await?;
+    } else if catalog.lease_missing {
+        add_lease_index(database, driver, kind).await?;
     }
     columns::add(database, driver, kind, &catalog.missing).await?;
     if catalog::inspect(database, driver, kind).await?.complete() {
@@ -81,6 +98,7 @@ async fn migrate(
                 only: Some(RETAINED),
                 ..Index::new("kxed_task_retention", "namespace, expires, id")
             },
+            LEASE_INDEX,
         ],
     );
     let statement = format!(
@@ -116,6 +134,26 @@ async fn migrate(
             .execute_unprepared(&statement)
             .await
             .map_err(crate::storage::backend::unavailable)?;
+    }
+    Ok(())
+}
+
+/// 只给其余索引齐全的表补租约索引，不改动其他索引。
+async fn add_lease_index(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+) -> Result<(), TaskStoreError> {
+    let statement = driver.add_index("kxed_task_records", &LEASE_INDEX);
+    if let Err(error) = database.execute_unprepared(&statement).await {
+        // 没有迁移锁的数据库上另一个进程可能刚建了同一索引，复查到索引已存在即视为成功。
+        if driver.migration_lock().is_some()
+            || catalog::inspect(database, driver, kind)
+                .await?
+                .lease_missing
+        {
+            return Err(crate::storage::backend::unavailable(error));
+        }
     }
     Ok(())
 }

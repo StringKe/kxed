@@ -82,12 +82,20 @@ impl SqlTaskStore {
             .query_all(&query)
             .await
             .map_err(crate::storage::backend::unavailable)?;
-        let mut summaries = self.child_summaries(transaction, &roots).await?;
-        let mut graphs = HashMap::with_capacity(rows.len());
-        for row in rows {
-            let key = graph_key(&row)?;
-            let graph = record::decode(row)?;
-            let summary = summaries.remove(&key).unwrap_or_default();
+        let decoded = rows
+            .into_iter()
+            .map(|row| Ok((graph_key(&row)?, record::decode(row)?)))
+            .collect::<Result<Vec<_>, TaskStoreError>>()?;
+        let windows = decoded
+            .iter()
+            .map(|(key, graph)| (*key, graph.definition.reorder_window))
+            .collect::<Vec<_>>();
+        let mut summaries = self.child_frontiers(transaction, &windows).await?;
+        let mut graphs = HashMap::with_capacity(decoded.len());
+        for (key, graph) in decoded {
+            let summary = summaries
+                .remove(&key)
+                .ok_or(TaskStoreError::CorruptRecord)?;
             summary.verify(graph.emitted)?;
             graphs.insert(
                 key,

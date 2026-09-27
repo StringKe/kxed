@@ -1,7 +1,7 @@
 use super::support::{admission, claim, connect, DatabaseFixture, DATABASE_SLOTS};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
-use kxed_task::storage::{TaskCheckpoint, TaskStore, TaskStoreError};
+use kxed_task::storage::{TaskCheckpoint, TaskClaim, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend};
@@ -24,6 +24,14 @@ fn admin() -> Actor {
 
 fn by(id: i64, actor_type: &str) -> (i64, String) {
     (id, actor_type.to_owned())
+}
+
+/// 审计用例不以租约到期为前提；共享测试库的并行负载能让 5 秒测试租期在用例中途到期，受租约保护的写入随之按合同落空。
+fn held(owner: u8) -> TaskClaim {
+    TaskClaim {
+        lease_for: Duration::from_secs(300),
+        ..claim(owner)
+    }
 }
 
 /// BigInt 审计列的一行；时刻统一转成文本，只比较是否变化。
@@ -213,7 +221,7 @@ async fn leasing_records_the_scheduler_and_renewal_leaves_audit_columns_untouche
     let mut task = admission();
     task.actor = user("42");
     fixture.store.admit(task.clone()).await.unwrap();
-    let claimed = fixture.store.claim(claim(1)).await.unwrap().pop().unwrap();
+    let claimed = fixture.store.claim(held(1)).await.unwrap().pop().unwrap();
     assert_eq!(claimed.admission.actor, user("42"));
     let lease = claimed.lease.unwrap();
     let key = task.id.to_string();
@@ -247,7 +255,7 @@ async fn checkpoint_and_settlement_record_the_submitter_as_updater() {
     let mut task = admission();
     task.actor = user("42");
     fixture.store.admit(task.clone()).await.unwrap();
-    let lease = fixture.store.claim(claim(1)).await.unwrap()[0]
+    let lease = fixture.store.claim(held(1)).await.unwrap()[0]
         .lease
         .unwrap();
     let key = task.id.to_string();

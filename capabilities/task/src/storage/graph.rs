@@ -218,10 +218,13 @@ pub trait GraphStore: Send + Sync + 'static {
         root: TaskLease,
         emitted: u32,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    /// `Ok(false)` 只表示 root 租约已失效；未 seal 或 mapper 状态与模式不符是 `InvalidRecord`，
+    /// `emitted` 与已 seal 的数量不同或重放的 mapper 状态不同是 `IdempotencyConflict`。
     fn checkpoint_graph_map(
         &self,
         checkpoint: GraphMapCheckpoint,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    /// `Ok(false)` 只表示 root 租约已失效；非 MapReduce、仍在 map 阶段或仍有未结束 child 都是 `InvalidRecord`。
     fn begin_graph_reduce(&self, root: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn graph_progress(
         &self,

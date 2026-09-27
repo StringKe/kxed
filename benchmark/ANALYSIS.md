@@ -176,7 +176,7 @@ F2 接纳窗口内（512 次接纳，563ms），`/data` 设备完成 959 次写�
 
 该记录保留 F2 FAIL。之后的 SQL Task schema 做了三处改动：
 
-- 删除没有查询使用的 lease 索引。
+- 删除 lease 索引。领取窗口的执行中分段依赖它，现已恢复为部分索引，见下文 MySQL Normal 的分析。
 - 幂等唯一索引在 SQLite 和 PostgreSQL 上改为部分索引，见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 - 保留索引同样改为部分索引。
 
@@ -264,6 +264,8 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - MySQL MapReduce N=1/4/10 为 1.313、1.091、1.287 倍。N=1 回到较早 binary 的水平，N=4 与 N=10 只有较早 binary 的 0.536 与 0.789 倍。
 - MySQL map 阶段在 N=10 从 354.64ms 降到 240.86ms，仍是 PostgreSQL 的 4.0 倍。root 锁等待与读取成本的拆分为 UNKNOWN。
 - MySQL Normal N=1/10 为 0.937、0.828 倍，接纳 p50 从 11.2ms 升到 28.6ms。同机对照中 `272b04a` 与 `ef4629c9` 的 MySQL Normal 相同，下降发生在两者之前，具体提交为 UNKNOWN。
+
+静态比对 `f74e0e2..272b04a` 的 Task 存储改动，候选是 `644df07d` 删除的 lease 索引。领取窗口的 Running、Mapping、WaitingChildren、Reducing 分段条件是 `state = ? AND due_unix_millis <= now AND lease_until <= now`。执行中的行 due 都已到期，只剩 due 索引时每个分段要沿 due 索引读完该状态的全部行并逐行回表检查租约。每次领取和空轮询的预检都这样读一遍，读取量随集群内执行中的 Task 与图 root 数增长：N=10 比 N=1 下降更多，MapReduce 的 root 在整个 map 阶段持有租约，下降也更大。该提交之前 MySQL 可以按 lease 索引的 `lease_until <= now` 范围只读过期的行。Normal 路径上其余改动（领取改在独立 task 中完成、释放与续约的状态 CASE、日志限流）不增加语句或往返。修复恢复租约索引，SQLite 与 PostgreSQL 上建成只收录 `lease_until > 0` 的部分索引，执行中分段带上同一字面谓词，接纳不写这棵 B-tree。修复后的 AWS 吞吐为 UNKNOWN，需要按同一放置复测 MySQL Normal N=1/10 与 MapReduce N=4/10。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 

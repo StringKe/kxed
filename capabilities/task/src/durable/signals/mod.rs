@@ -9,6 +9,8 @@ use tokio_util::sync::CancellationToken;
 
 mod readers;
 
+pub(crate) use readers::Reader;
+
 const MAX_NOTIFICATION_BYTES: usize = 2048;
 
 /// 领取 lane：0 领取 Normal 声明（含图的子任务），1 领取图 root 声明。
@@ -74,6 +76,11 @@ impl Signals {
 
     pub fn subscribe(&self, id: TaskId) -> readers::Reader {
         self.readers.subscribe(id)
+    }
+
+    /// 只唤醒本实例的读者，不转发给其他实例。
+    pub fn wake(&self, id: TaskId) {
+        self.readers.notify(id);
     }
 
     pub fn receive(&self, wire: &[u8]) -> Result<(), TaskSubmitError> {
