@@ -118,7 +118,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
 
-注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在取消旧代次之前完成；取消已提交而重建时存储不可用同样返回 `CronCommitUnknown`，此时计划可能处于已取消状态，重试相同注册会重建；另一进程以不同写法先完成重建时返回确定的 `IdempotencyConflict`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
+注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在取消旧代次之前完成。取消提交后读取旧代次在认领期间新增的 occurrence：读到旧游标之后若有其他进程按旧代次推进了游标，新代次从这些 occurrence 之后的首个触发点起算，同一 scheduled instant 不会在新代次再触发一次。这次读取或重建时存储不可用同样返回 `CronCommitUnknown`，此时计划可能处于已取消状态，重试相同注册会重建；另一进程以不同写法先完成重建时返回确定的 `IdempotencyConflict`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
 
 取消与触发争夺同一计划行。取消提交后，后续事务不能再创建该代次的 occurrence；已经提交的 Task 保持自己的执行、取消和结果生命周期。drain 停止新的 Cron 扫描并等待已开始的存储操作；shutdown 保留计划供其他进程或后续启动继续调度。
 
@@ -133,6 +133,8 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。三种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs` 和 `mysql.rs`。
 
 SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
+
+声明过滤与 Cron 扫描的排除条件按平衡树组合，表达式深度随条数对数增长，1024 个声明或 1024 条排除都在 SQLite 的 `SQLITE_MAX_EXPR_DEPTH`（1000）以内。领取窗口的 6 个状态分支各绑定一次全部声明，声明上限 `MAX_STORE_DECLARATIONS`（1024）让单条语句约 1.9 万个绑定参数，低于 SQLite 3.32 起的 32766 与 PostgreSQL、MySQL 的 65535。
 
 `SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据；已有表缺少审计列时只追加这些列，不改动其他列和索引；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
 
@@ -204,7 +206,7 @@ SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成
 
 ## 租约与执行权
 
-`claim` 只选择到期且租约空闲或过期的记录，并按调用方支持的声明过滤。未知声明和被图容量或重排窗口阻塞的子任务不会占用批次名额。单次请求包含 1 到 4096 个声明，最多返回 64 条记录。SQL 候选按到期时间、TaskId 排序；Redis/Valkey 按声明轮转，并在声明内部按可领取时间与 TaskId 排序。领取时原子复查图配额，并发竞争可能使返回数量小于请求上限。
+`claim` 只选择到期且租约空闲或过期的记录，并按调用方支持的声明过滤。未知声明和被图容量或重排窗口阻塞的子任务不会占用批次名额。单次请求包含 1 到 1024 个声明，最多返回 64 条记录。SQL 候选按到期时间、TaskId 排序；Redis/Valkey 按声明轮转，并在声明内部按可领取时间与 TaskId 排序。领取时原子复查图配额，并发竞争可能使返回数量小于请求上限。
 
 每次成功取得租约都递增 generation。续租、释放和完成提交同时比较 TaskId、incarnation、owner、generation、非终态和有效期。每次新建记录生成独立的 incarnation，防止终态清理后相同 TaskId 和 owner 使历史租约重新生效。相同 owner 重新接管也不能复用旧 generation。旧 owner 在租约过期后不能续租或提交结果，即使还没有其他进程接管。
 

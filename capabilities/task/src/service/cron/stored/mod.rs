@@ -5,12 +5,13 @@ use crate::service::TaskService;
 use crate::storage::{CronAdmission, StoredCronSchedule, StoredTaskType, TaskStoreError};
 use crate::{
     CronHandle, CronLookupError, CronSchedule, CronScheduleError, CronScheduleId, TaskOptions,
-    TaskSpec, TriggerError,
+    TaskSpec,
 };
 use bytes::Bytes;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+mod claim;
 mod control;
 
 impl TaskService {
@@ -99,19 +100,14 @@ impl TaskService {
             .await
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
             .map_err(CronScheduleError::Storage)?;
-        let first = match resume {
+        let mut first = match resume {
             Some(due) => due,
-            None => template
-                .next_after(now)
-                .map_err(CronScheduleError::Storage)?
-                .ok_or(CronScheduleError::InvalidSchedule(
-                    TriggerError::CronNoFuture,
-                ))?,
+            None => Self::first_after(&template, now)?,
         };
         template
             .instance_input(id, T::IDENTITY, first, now)
             .map_err(|_| CronScheduleError::TooLarge)?;
-        let admission = CronAdmission {
+        let mut admission = CronAdmission {
             id,
             task_type,
             input,
@@ -120,7 +116,8 @@ impl TaskService {
             actor: kxed_core::audit::current_actor(),
         };
         // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
-        // 可失败的准备都在取消之前完成；取消已提交后存储不可用，计划可能停在已取消状态，报告待确认让调用方重试。
+        // 可失败的准备都在取消之前完成；取消后只读旧代次的最终游标或 occurrence 与重建，
+        // 这些步骤失败时计划可能停在已取消状态，报告待确认让调用方重试。
         if let Some(incarnation) = claimed {
             let cancel = durable.store.cancel_cron(
                 id,
@@ -132,6 +129,16 @@ impl TaskService {
                 .await
                 .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
                 .map_err(CronScheduleError::Storage)?;
+            let cancelled = claim::Claimed {
+                id,
+                incarnation,
+                now,
+                planned: first,
+            };
+            first = self
+                .claimed_first(durable, deadline, &template, cancelled)
+                .await?;
+            admission.first_due_unix_millis = first;
         }
         let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
             .await

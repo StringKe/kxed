@@ -13,6 +13,7 @@ mod faults;
 mod graph_service;
 mod graph_store;
 mod leases;
+mod limits;
 mod linked;
 mod metrics;
 mod notifications;

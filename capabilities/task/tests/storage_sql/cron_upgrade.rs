@@ -38,7 +38,7 @@ fn conflicts(result: &Result<CronHandle<Probe>, CronScheduleError>) -> bool {
 }
 
 /// 取消当前版本注册的模板，在同一 id 上换入按 `edit` 改写的旧版本字节；模板首字节是 format 标记。
-async fn replant(
+pub(crate) async fn replant(
     fixture: &DatabaseFixture,
     host: &Host,
     expression: &str,

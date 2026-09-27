@@ -40,6 +40,7 @@ struct FaultStore {
     fail_cron_clock: AtomicBool,
     fail_clock_after_cron_cancel: AtomicBool,
     register_after_cron_cancel: std::sync::Mutex<Option<CronAdmission>>,
+    advance_before_cron_cancel: std::sync::Mutex<Option<CronAdvance>>,
     lose_cron_advance_reply: AtomicBool,
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
@@ -81,6 +82,7 @@ impl FaultStore {
             fail_cron_clock: AtomicBool::new(false),
             fail_clock_after_cron_cancel: AtomicBool::new(false),
             register_after_cron_cancel: std::sync::Mutex::new(None),
+            advance_before_cron_cancel: std::sync::Mutex::new(None),
             lose_cron_advance_reply: AtomicBool::new(false),
             lose_child_reply: AtomicBool::new(false),
             hold_child_reply_millis: AtomicU64::new(0),
@@ -312,6 +314,10 @@ impl CronStore for FaultStore {
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
+            let rival = self.advance_before_cron_cancel.lock().unwrap().take();
+            if let Some(rival) = rival {
+                assert!(self.inner.advance_cron(rival).await?);
+            }
             let cancelled = self
                 .inner
                 .cancel_cron(id, incarnation, retention, actor)

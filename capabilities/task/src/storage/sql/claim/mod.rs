@@ -3,7 +3,7 @@ use super::graph::candidates::Placements;
 use super::graph::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
 use crate::storage::lease_millis;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait};
+use sea_orm::sea_query::Cond;
 use sea_orm::DatabaseTransaction;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
@@ -44,18 +44,7 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         request.validate()?;
         let duration = lease_millis(request.lease_for)?;
-        let declarations =
-            request
-                .declarations
-                .into_iter()
-                .fold(Cond::any(), |condition, declaration| {
-                    condition.add(
-                        Cond::all()
-                            .add(Expr::col("kind").eq(i64::from(declaration.kind)))
-                            .add(Expr::col("identity").eq(declaration.identity))
-                            .add(Expr::col("version").eq(i64::from(declaration.version))),
-                    )
-                });
+        let declarations = super::condition::declared(request.declarations);
         // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
         if !self.has_candidate(&declarations).await? {
             return Ok(Vec::new());

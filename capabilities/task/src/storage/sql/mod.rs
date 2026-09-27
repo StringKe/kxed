@@ -14,6 +14,7 @@ mod admission;
 mod audit;
 mod checkpoint;
 mod claim;
+mod condition;
 mod connection;
 mod cron;
 mod driver;

@@ -1,13 +1,16 @@
 use super::FaultStore;
-use crate::cron_upgrade::plant_pre_conversion;
+use crate::cron_upgrade::{plant_pre_conversion, replant};
 use crate::service_support::{options, settings, Host, Probe};
-use crate::support::DatabaseFixture;
+use crate::support::{admission, DatabaseFixture};
 use chrono::Datelike;
 use kxed_core::audit::Actor;
-use kxed_task::storage::{CronAdmission, CronStore, TaskStoreError};
+use kxed_task::storage::{
+    CronAdmission, CronAdvance, CronOccurrenceQuery, CronStore, TaskAdmission, TaskStoreError,
+};
 use kxed_task::{CronHandle, CronSchedule, CronScheduleError};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 async fn host(store: Arc<FaultStore>) -> Host {
     let mut disabled = settings();
@@ -83,6 +86,50 @@ async fn a_claim_losing_the_rebuild_to_a_rival_spelling_reports_the_conflict() {
         .unwrap();
     assert!(!record.cancelled);
     assert_eq!(record.admission.input, rival.input);
+    host.service.shutdown().await.unwrap();
+}
+
+/// 认领读到旧游标之后、取消之前另一进程已按旧代次触发该游标，新代次从下一个触发点起算，同一 scheduled instant 只触发一次。
+#[tokio::test]
+async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = host(store.clone()).await;
+    let expression = "0 0 9 * * 1-5 *";
+    let backlog = fixture.store.clock_unix_millis().await.unwrap() - 3 * 86_400_000;
+    let legacy = replant(&fixture, &host, expression, Some(backlog), |input| {
+        assert_eq!(input[0], 4);
+        input[0] = 2;
+    })
+    .await;
+    *store.advance_before_cron_cancel.lock().unwrap() = Some(CronAdvance {
+        id: legacy.admission.id,
+        incarnation: legacy.incarnation,
+        scheduled_unix_millis: backlog,
+        next_due_unix_millis: Some(backlog + 1),
+        task: TaskAdmission {
+            task_type: legacy.admission.task_type.clone(),
+            ..admission()
+        },
+        retention: Duration::from_secs(60),
+    });
+    let claimed = schedule(&host, expression).await.unwrap();
+    assert!(store.advance_before_cron_cancel.lock().unwrap().is_none());
+    let old = fixture
+        .store
+        .cron_occurrences(CronOccurrenceQuery {
+            id: legacy.admission.id,
+            incarnation: legacy.incarnation,
+            after: None,
+            limit: 32,
+        })
+        .await
+        .unwrap();
+    assert_eq!(old.len(), 1);
+    assert_eq!(old[0].id.scheduled_unix_millis(), backlog);
+    let record = fixture.store.get_cron(claimed.id()).await.unwrap().unwrap();
+    assert_ne!(record.incarnation, legacy.incarnation);
+    assert!(record.next_due_unix_millis.unwrap() > backlog);
     host.service.shutdown().await.unwrap();
 }
 

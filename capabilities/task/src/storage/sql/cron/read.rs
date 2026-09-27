@@ -2,6 +2,7 @@ use super::{
     record, CronDue, CronOccurrenceQuery, CronScan, SqlTaskStore, StoredCronOccurrence,
     StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
 };
+use crate::storage::sql::condition::{balanced, declared};
 use crate::{CronOccurrenceId, CronScheduleId};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query, SelectStatement};
 use sea_orm::ConnectionTrait;
@@ -35,29 +36,25 @@ impl SqlTaskStore {
     ) -> Result<CronDue, TaskStoreError> {
         request.validate()?;
         let now = self.database_clock().await?;
-        let mut declarations = Cond::any();
-        for declaration in request.declarations {
-            declarations = declarations.add(
-                Cond::all()
-                    .add(Expr::col("kind").eq(i64::from(declaration.kind)))
-                    .add(Expr::col("identity").eq(declaration.identity))
-                    .add(Expr::col("version").eq(i64::from(declaration.version))),
-            );
-        }
         let mut query = self
             .select_cron()
-            .cond_where(declarations)
+            .cond_where(declared(request.declarations))
             .and_where(Expr::col("state").eq(0_i64))
             .and_where(Expr::col("next_due").lte(now))
             .order_by("next_due", Order::Asc)
             .order_by("id", Order::Asc)
             .to_owned();
-        for (id, incarnation) in request.excluded {
-            query.cond_where(
-                Cond::any()
-                    .add(Expr::col("id").ne(id.to_string()))
-                    .add(Expr::col("incarnation").ne(const_hex::encode(incarnation))),
-            );
+        if !request.excluded.is_empty() {
+            let excluded = request
+                .excluded
+                .into_iter()
+                .map(|(id, incarnation)| {
+                    Cond::any()
+                        .add(Expr::col("id").ne(id.to_string()))
+                        .add(Expr::col("incarnation").ne(const_hex::encode(incarnation)))
+                })
+                .collect();
+            query.cond_where(balanced(excluded, Cond::all));
         }
         let schedules = self
             .database
