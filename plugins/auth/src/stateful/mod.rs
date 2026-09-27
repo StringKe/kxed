@@ -287,14 +287,12 @@ impl AuthSessions {
         })
     }
 
+    /// 调用方已用 `principal_valid` 校验过 record；这里不再调用验证器，避免一次签发触发两次账户查询。
     async fn persist(
         &self,
         record: StoredAuthSession,
         policy: LoginPolicy,
     ) -> Result<(), AuthError> {
-        if !self.principal_valid(&record).await? {
-            return Err(AuthError::Unauthorized);
-        }
         let audit = self.audit(Some(&record.principal))?;
         self.store
             .issue(record, policy, self.config.max_sessions_per_subject, &audit)

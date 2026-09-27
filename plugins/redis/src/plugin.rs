@@ -1,5 +1,4 @@
-use crate::config::{fred_error, redis_error};
-use crate::connections::{abort_and_join, close_pool, ConnectionTasks};
+use crate::connections::{abort_and_join, await_connected, close_pool, ConnectionTasks, Reclaimed};
 use crate::health::{probe, HealthGate, HealthWatch};
 use crate::RedisConfig;
 use fred::clients::Pool;
@@ -9,7 +8,6 @@ use kxed_core::plugin::{
     PluginShutdown, PluginStart,
 };
 use std::sync::Arc;
-use tokio::time::timeout;
 
 pub struct RedisCapability;
 
@@ -27,8 +25,13 @@ impl RedisPlugin {
         Self::default()
     }
 
-    async fn abandon_start(&mut self, primary: PluginError) -> PluginError {
-        let errors = abort_and_join(self.connections.take()).await;
+    /// 连接未确认时，已结束的 router task 带回的 Fred 错误比超时或退出信号更具体，取它作首因。
+    async fn abandon_start(&mut self, primary: PluginError, connected: bool) -> PluginError {
+        let Reclaimed { failure, errors } = abort_and_join(self.connections.take()).await;
+        let primary = match failure {
+            Some(failure) if !connected => failure,
+            _ => primary,
+        };
         if errors.is_empty() {
             primary
         } else {
@@ -59,20 +62,21 @@ impl Plugin for RedisPlugin {
             let pool = config.build_pool()?;
             // WHY: handle 立即交给 self，start 在等待连接时被取消也会由 shutdown 或 Drop 收回
             self.connections.hold(pool.connect_pool());
-            let connected = match timeout(config.startup_timeout(), pool.wait_for_connect()).await {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(error)) => Err(fred_error("redis connection failed", &error)),
-                Err(_) => Err(redis_error("redis startup timed out")),
-            };
+            let connected = await_connected(
+                &self.connections,
+                pool.wait_for_connect(),
+                config.startup_timeout(),
+            )
+            .await;
             if let Err(primary) = connected {
-                return Err(self.abandon_start(primary).await);
+                return Err(self.abandon_start(primary, false).await);
             }
             match ctx.provide(pool) {
                 Ok(pool) => {
                     self.pool = Some(pool);
                     Ok(())
                 }
-                Err(primary) => Err(self.abandon_start(primary).await),
+                Err(primary) => Err(self.abandon_start(primary, true).await),
             }
         })
     }
@@ -102,6 +106,7 @@ impl Plugin for RedisPlugin {
                 Some(pool) => close_pool(&pool, tasks, ctx.remaining()).await,
                 None => abort_and_join(tasks)
                     .await
+                    .errors
                     .into_iter()
                     .next()
                     .map_or(Ok(()), Err),
@@ -111,12 +116,13 @@ impl Plugin for RedisPlugin {
 }
 
 #[cfg(test)]
-mod drop_tests {
+mod tests {
     use super::RedisPlugin;
-    use crate::connections::ConnectionTasks;
+    use crate::connections::{await_connected, ConnectionTasks};
     use fred::types::ConnectHandle;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::time::Duration;
 
     struct DropSignal(Arc<AtomicBool>);
 
@@ -159,5 +165,40 @@ mod drop_tests {
         })
         .await
         .unwrap();
+    }
+
+    /// router task 在订阅前就以拒绝连接结束：start 不等满 startup timeout，首因是 Fred 的原始错误。
+    #[tokio::test]
+    async fn a_router_failure_before_subscription_is_the_prompt_start_cause() {
+        let aborted = Arc::new(AtomicBool::new(false));
+        let refused = tokio::spawn(async {
+            Err::<(), _>(fred::error::Error::new(
+                fred::error::ErrorKind::IO,
+                "Connection refused (os error 61)",
+            ))
+        });
+        while !refused.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        let mut plugin = RedisPlugin::new();
+        plugin
+            .connections
+            .hold(vec![pending_task(&aborted).await, refused]);
+
+        let never_notified = std::future::pending::<Result<(), fred::error::Error>>();
+        let outcome = tokio::time::timeout(
+            Duration::from_secs(2),
+            await_connected(&plugin.connections, never_notified, Duration::from_secs(30)),
+        )
+        .await
+        .expect("an exited router task must end the wait before the startup timeout");
+        let primary = outcome.unwrap_err();
+        let message = plugin.abandon_start(primary, false).await.to_string();
+        assert!(
+            message.starts_with("redis connection failed: "),
+            "{message}"
+        );
+        assert!(message.contains("refused"), "{message}");
+        assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
     }
 }

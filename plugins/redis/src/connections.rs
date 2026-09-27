@@ -1,8 +1,10 @@
 use crate::config::{fred_error, redis_error};
 use fred::clients::Pool;
+use fred::error::Error;
 use fred::prelude::ClientLike;
 use fred::types::ConnectHandle;
 use kxed_core::plugin::{PluginError, PluginResult};
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
@@ -29,21 +31,62 @@ impl ConnectionTasks {
     pub(crate) fn any_exited(&self) -> bool {
         self.lock().iter().any(ConnectHandle::is_finished)
     }
+
+    async fn exited(&self) {
+        while !self.any_exited() {
+            tokio::time::sleep(EXIT_POLL).await;
+        }
+    }
+}
+
+const EXIT_POLL: Duration = Duration::from_millis(10);
+
+/// Fred 只向已订阅者广播首次连接结果，router task 在订阅前就失败时 `wait_for_connect` 永远等不到；
+/// 因此同时等待任一 task 结束，不把一次拒绝连接拖成完整的 startup timeout。
+pub(crate) async fn await_connected(
+    tasks: &ConnectionTasks,
+    connect: impl Future<Output = Result<(), Error>>,
+    limit: Duration,
+) -> PluginResult {
+    tokio::select! {
+        result = timeout(limit, connect) => match result {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => Err(fred_error("redis connection failed", &error)),
+            Err(_) => Err(redis_error("redis startup timed out")),
+        },
+        () = tasks.exited() => Err(redis_error("redis connection task exited during startup")),
+    }
+}
+
+/// 回收结果：`failure` 是已按连接错误结束的 task 带回的 Fred 错误，只有 panic 才算回收失败。
+pub(crate) struct Reclaimed {
+    pub(crate) failure: Option<PluginError>,
+    pub(crate) errors: Vec<PluginError>,
 }
 
 /// 回收从未发布的 pool：没有调用方在等 QUIT，abort 后 join 即完成回收。
-/// 已按连接错误结束的 task 就是首因本身，只有 panic 才算回收失败。
-pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Vec<PluginError> {
+pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Reclaimed {
     for task in &tasks {
         task.abort();
     }
-    let mut errors = Vec::new();
+    let mut reclaimed = Reclaimed {
+        failure: None,
+        errors: Vec::new(),
+    };
     for task in tasks {
-        if task.await.is_err_and(|error| error.is_panic()) {
-            errors.push(redis_error("redis connection task panicked"));
+        match task.await {
+            Ok(Err(error)) if reclaimed.failure.is_none() => {
+                reclaimed.failure = Some(fred_error("redis connection failed", &error));
+            }
+            Err(error) if error.is_panic() => {
+                reclaimed
+                    .errors
+                    .push(redis_error("redis connection task panicked"));
+            }
+            _ => {}
         }
     }
-    errors
+    reclaimed
 }
 
 pub(crate) async fn close_pool(

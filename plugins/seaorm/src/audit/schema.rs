@@ -1,7 +1,10 @@
 use super::stamp::now;
+use super::DateTimeUtc;
 use kxed_core::audit::{
     actor_id_type, actor_id_zero, now_expr, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS,
+    MAX_ACTOR_TYPE_BYTES,
 };
+use sea_orm::sea_query::value::prelude::chrono::SecondsFormat;
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, TransactionSession, TransactionTrait};
 
@@ -26,12 +29,21 @@ pub async fn add_columns(
     table: &str,
     kind: ActorIdKind,
 ) -> Result<(), DbErr> {
+    backfill(db, table, kind, now()).await
+}
+
+async fn backfill(
+    db: &(impl ConnectionTrait + TransactionTrait),
+    table: &str,
+    kind: ActorIdKind,
+    at: DateTimeUtc,
+) -> Result<(), DbErr> {
     let backend = db.get_database_backend();
     let dialect = dialect(backend);
     let columns = match dialect {
         SqlDialect::Postgres => columns(backend, kind),
         SqlDialect::MySql | SqlDialect::Sqlite => {
-            let migrated = migrated_at(dialect);
+            let migrated = migrated_at(dialect, at);
             definitions(dialect, kind, |column, fill| {
                 let literal = match fill {
                     Fill::Now => migrated.as_str(),
@@ -82,18 +94,20 @@ fn definitions(
 ) -> [ColumnDef; 9] {
     let time = timestamp_type(dialect);
     let id = actor_id_type(dialect, kind);
+    let actor_type = format!("VARCHAR({MAX_ACTOR_TYPE_BYTES})");
+    let actor_type = actor_type.as_str();
     let [created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type, deleted_at, deleted_by_id, deleted_by_type] =
         AUDIT_COLUMNS;
     [
         (created_at, time, Some(Fill::Now)),
         (created_by_id, &id, Some(Fill::Zero)),
-        (created_by_type, "VARCHAR(32)", Some(Fill::Blank)),
+        (created_by_type, actor_type, Some(Fill::Blank)),
         (updated_at, time, Some(Fill::Now)),
         (updated_by_id, &id, Some(Fill::Zero)),
-        (updated_by_type, "VARCHAR(32)", Some(Fill::Blank)),
+        (updated_by_type, actor_type, Some(Fill::Blank)),
         (deleted_at, time, None),
         (deleted_by_id, &id, None),
-        (deleted_by_type, "VARCHAR(32)", None),
+        (deleted_by_type, actor_type, None),
     ]
     .map(|(name, column_type, fill)| {
         let mut column = ColumnDef::new(name);
@@ -108,13 +122,15 @@ fn definitions(
     })
 }
 
-/// 迁移时刻取应用时钟，与审计写入盖章的时钟一致；格式与 SQLx 对 `DateTimeUtc` 的编码一致。
-fn migrated_at(dialect: SqlDialect) -> String {
-    let format = match dialect {
-        SqlDialect::MySql => "%Y-%m-%d %H:%M:%S%.6f",
-        SqlDialect::Postgres | SqlDialect::Sqlite => "%Y-%m-%dT%H:%M:%S%.6f+00:00",
-    };
-    format!("'{}'", now().format(format))
+/// 迁移时刻取应用时钟，与审计写入盖章的时钟一致。SQLite 时刻列是按字典序比较的 TEXT，
+/// 字面量必须与 SQLx 绑定 `DateTimeUtc` 的 `AutoSi` 编码逐字一致，读回值才能用于等值与 keyset 条件。
+fn migrated_at(dialect: SqlDialect, at: DateTimeUtc) -> String {
+    match dialect {
+        SqlDialect::MySql => format!("'{}'", at.format("%Y-%m-%d %H:%M:%S%.6f")),
+        SqlDialect::Postgres | SqlDialect::Sqlite => {
+            format!("'{}'", at.to_rfc3339_opts(SecondsFormat::AutoSi, false))
+        }
+    }
 }
 
 fn dialect(backend: DbBackend) -> SqlDialect {
@@ -123,5 +139,53 @@ fn dialect(backend: DbBackend) -> SqlDialect {
         DbBackend::MySql => SqlDialect::MySql,
         DbBackend::Sqlite => SqlDialect::Sqlite,
         other => panic!("audit columns support PostgreSQL, MySQL and SQLite, not {other:?}"),
+    }
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod tests {
+    use super::*;
+    use sea_orm::sea_query::{ExprTrait, Query};
+    use sea_orm::{Database, Value};
+
+    /// 毫秒对齐、整秒与普通微秒三种迁移时刻：按同一时刻绑定参数，等值命中存量行，keyset 游标不把它判为更大。
+    #[tokio::test]
+    async fn sqlite_backfill_matches_the_bound_timestamp_encoding() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        for micros in [
+            1_700_000_000_123_000_i64,
+            1_700_000_000_000_000,
+            1_700_000_000_123_456,
+        ] {
+            let at = DateTimeUtc::from_timestamp_micros(micros).unwrap();
+            let table = format!("legacy_{micros}");
+            let create = Table::create()
+                .table(table.clone())
+                .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+                .to_owned();
+            db.execute(&create).await.unwrap();
+            let insert = Query::insert()
+                .into_table(table.clone())
+                .columns(["id"])
+                .values_panic([1_i64.into()])
+                .to_owned();
+            db.execute(&insert).await.unwrap();
+
+            backfill(&db, &table, ActorIdKind::BigInt, at)
+                .await
+                .unwrap();
+
+            let matching = |condition: Expr| {
+                Query::select()
+                    .column("id")
+                    .from(table.clone())
+                    .and_where(condition)
+                    .to_owned()
+            };
+            let equal = matching(Expr::col("created_at").eq(Value::from(at)));
+            assert_eq!(db.query_all(&equal).await.unwrap().len(), 1, "{at}");
+            let after = matching(Expr::col("updated_at").gt(Value::from(at)));
+            assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
+        }
     }
 }

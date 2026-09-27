@@ -97,7 +97,7 @@ pub enum Relation {}
 
 `audit::columns(backend, kind)` 返回九列 `sea_query::ColumnDef`：时刻列默认数据库当前时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
 
-已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在三种 backend 上都整体生效或整体失败：PostgreSQL 与 MySQL 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite 与 MySQL 的 `ADD COLUMN` 只接受常量默认值，`audit::columns` 的时刻默认值在这两个 backend 上会被拒绝；`add_columns` 在这两个 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。PostgreSQL 沿用 `audit::columns` 的定义。`columns` 与 `add_columns` 只支持 PostgreSQL、MySQL 与 SQLite，其他 backend 会 panic。
+已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在三种 backend 上都整体生效或整体失败：PostgreSQL 与 MySQL 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite 与 MySQL 的 `ADD COLUMN` 只接受常量默认值，`audit::columns` 的时刻默认值在这两个 backend 上会被拒绝；`add_columns` 在这两个 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`columns` 与 `add_columns` 只支持 PostgreSQL、MySQL 与 SQLite，其他 backend 会 panic。
 
 `SeaOrmPlugin::start` 在连接数据库之前检查链接进二进制的全部审计实体。任一实体的 `id` 与 `audit.actor_id_type` 不同族时启动失败，错误列出表名与声明的 id 类型。
 

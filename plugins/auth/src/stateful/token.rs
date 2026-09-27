@@ -22,6 +22,9 @@ impl AuthSessions {
         options: LoginOptions,
     ) -> Result<IssuedToken, AuthError> {
         let mut record = self.prepare(principal, AuthKind::Token, &options)?;
+        if !self.principal_valid(&record).await? {
+            return Err(AuthError::Unauthorized);
+        }
         let mut secret = [0_u8; 32];
         getrandom::fill(&mut secret).map_err(|_| AuthError::Unavailable)?;
         let token = format!(

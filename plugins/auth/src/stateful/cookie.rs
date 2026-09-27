@@ -164,6 +164,16 @@ impl AuthSessions {
         &self,
         session: &Session,
     ) -> Result<Option<Identity>, AuthError> {
+        match self.session_record(session).await? {
+            Some(record) => record.identity().map(Some),
+            None => Ok(None),
+        }
+    }
+
+    async fn session_record(
+        &self,
+        session: &Session,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
         let binding = self.binding()?;
         let Some(id) = session
             .get::<String>(&binding.key)
@@ -180,7 +190,7 @@ impl AuthSessions {
         {
             return Ok(None);
         }
-        record.identity().map(Some)
+        Ok(Some(record))
     }
 
     /// 只退出本 guard；其他 guard 仍登录时保留 cookie session，最后一个 guard 退出时清空整个 session。
@@ -232,15 +242,11 @@ impl AuthSessions {
         tenant: Option<String>,
     ) -> Result<AuthSessionInfo, AuthError> {
         let binding = self.binding()?;
-        let identity = self
-            .authenticate_session(session)
-            .await?
-            .ok_or(AuthError::Unauthorized)?;
-        let current = identity.auth_session().ok_or(AuthError::Unauthorized)?;
         let mut record = self
-            .valid_record(current, false)
+            .session_record(session)
             .await?
             .ok_or(AuthError::Unauthorized)?;
+        let current = record.info.id.clone();
         record.principal.tenant = tenant;
         let lifetime = record
             .info
@@ -267,7 +273,7 @@ impl AuthSessions {
         let info = replacement.info.clone();
         // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
         let audit = self.audit(Some(&replacement.principal))?;
-        let result = self.store.replace(current, replacement, &audit).await;
+        let result = self.store.replace(&current, replacement, &audit).await;
         if result != Ok(true) {
             self.clear(session).await?;
         }

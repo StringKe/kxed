@@ -40,6 +40,8 @@ policy 与 grouping 可写 `guard`，缺省为 `auth.default_guard`，与显式�
 
 permission 的 name 不能含 `*`。domain 取身份的 tenant。policy 的 `domain = "*"` 匹配任意 tenant，也匹配没有 tenant 的身份；没有 tenant 的身份只受这类 policy 约束。grouping 必须写具体 domain。
 
+裁决只看 guard、subject、tenant 与 grants，不区分身份方式，也不读取 token 签发时的 abilities：受限 token 与同一账户的 session 得到相同结论。token 的 abilities 上限由 handler 调用 `AuthSessions::allows` 检查，见 [认证合同](../../docs/AUTH.md#签发与使用)。
+
 ```toml
 [[policies]]
 guard = "admin"

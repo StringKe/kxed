@@ -1,6 +1,8 @@
 #[cfg(feature = "session")]
 mod guards;
 mod lifecycle;
+#[cfg(feature = "session")]
+mod login;
 mod plugin;
 mod reads;
 #[cfg(feature = "session")]
