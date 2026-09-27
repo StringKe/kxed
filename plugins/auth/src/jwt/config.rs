@@ -44,8 +44,9 @@ pub struct JwtKeyConfig {
     pub material: JwtKeyMaterial,
 }
 
+// 内部标签枚举经 ContentDeserializer 反序列化，variant 内的未知 key 不触发 serde_ignored 回调，只能在此拒绝。
 #[derive(Deserialize)]
-#[serde(tag = "format", rename_all = "snake_case")]
+#[serde(tag = "format", deny_unknown_fields, rename_all = "snake_case")]
 pub enum JwtKeyMaterial {
     HmacBase64 { value: SecretString },
     Pem { value: SecretString },

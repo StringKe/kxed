@@ -45,4 +45,5 @@ scenarios!(
     batch::batch_writes_stamp_the_current_actor,
     batch::batch_updates_reject_audit_column_assignments,
     schema::add_columns_backfill_an_existing_table,
+    schema::add_columns_is_all_or_nothing,
 );

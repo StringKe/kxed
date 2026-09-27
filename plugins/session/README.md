@@ -1,6 +1,6 @@
 # kxed-plugin-session
 
-`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 store 或传入任意 `SessionStore`，不要求经过 `kxed` facade。
+`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 store 或传入任意 `SessionStore`，不要求经过 `kxed` facade。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
 
 ```toml
 [dependencies]

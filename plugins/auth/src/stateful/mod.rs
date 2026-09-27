@@ -208,6 +208,13 @@ impl AuthSessions {
             #[cfg(not(feature = "session"))]
             return Ok(None);
         }
+        // 没有验证器也不是 cookie 记录时首次读取之后没有 await，重读得不到新结论；本秒已续期的记录也无需再写。
+        if self.validator.is_none()
+            && record.info.kind != AuthKind::Session
+            && (!touch || record.info.last_seen_at >= now()?)
+        {
+            return Ok(Some(record));
+        }
         // 验证器可能执行远程调用，结束后再次读取，不能让已撤销记录被活动续期复活。
         self.store.load(&record.info.id, now()?, touch).await
     }

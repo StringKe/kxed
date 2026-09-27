@@ -58,8 +58,8 @@ pub(super) async fn ask_release(
                     }
                 }
             }
-            // 应答解不开与联系不上同样不能证明对方放弃了所有权，但对端是活
-            // 的，只能重试同一个 ask。
+            // 应答解不开与联系不上同样证明不了对方已放弃所有权，按 Unreachable
+            // 处理：前任仍在视图里就重试，已离开或被排除则等满 lease_wait_until。
             Err(_) => ReleaseAskOutcome::Unreachable,
         },
         Err(error) => ask_failure(&error),

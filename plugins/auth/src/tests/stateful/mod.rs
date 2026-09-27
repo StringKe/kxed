@@ -2,6 +2,7 @@
 mod guards;
 mod lifecycle;
 mod plugin;
+mod reads;
 #[cfg(feature = "session")]
 mod session;
 #[cfg(feature = "storage-sql")]

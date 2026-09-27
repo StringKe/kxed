@@ -54,3 +54,37 @@ pub async fn add_columns_backfill_an_existing_table(db: &DatabaseConnection) {
     assert_eq!((updated.created_by_id, updated.updated_by_id), (0, 42));
     db.execute(&drop).await.unwrap();
 }
+
+/// 中途有一列冲突时一列都不留，修正冲突后重跑能完整补上。
+pub async fn add_columns_is_all_or_nothing(db: &DatabaseConnection) {
+    let drop = Table::drop().table(TABLE).if_exists().to_owned();
+    db.execute(&drop).await.unwrap();
+    let create = Table::create()
+        .table(TABLE)
+        .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+        .col(ColumnDef::new("title").string_len(64).not_null())
+        .col(ColumnDef::new("updated_at").string_len(64).null())
+        .to_owned();
+    db.execute(&create).await.unwrap();
+
+    assert!(audit::add_columns(db, TABLE, ActorIdKind::BigInt)
+        .await
+        .is_err());
+    // 带表名限定：SQLite 会把解析不到的裸双引号标识符当成字符串字面量，列不存在也能查询成功。
+    let probe = Query::select()
+        .column((TABLE, "created_at"))
+        .from(TABLE)
+        .to_owned();
+    assert!(db.query_all(&probe).await.is_err());
+
+    let rename = Table::alter()
+        .table(TABLE)
+        .rename_column("updated_at", "legacy_updated_at")
+        .to_owned();
+    db.execute(&rename).await.unwrap();
+    audit::add_columns(db, TABLE, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    assert!(db.query_all(&probe).await.is_ok());
+    db.execute(&drop).await.unwrap();
+}

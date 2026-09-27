@@ -73,6 +73,26 @@ fn oversized_or_ambiguous_jwt_values_are_rejected_by_typed_config() {
     assert!(duplicate_subject.section::<AuthConfig>().is_err());
 }
 
+#[test]
+fn unknown_key_inside_jwt_key_material_is_rejected() {
+    let load = |material: serde_json::Value| {
+        ConfigLoader::testing()
+            .with_override(
+                "auth.jwt.keys",
+                [json!({"algorithm": "HS256", "material": material})],
+            )
+            .unwrap()
+            .load()
+            .unwrap()
+    };
+    let value = "a".repeat(44);
+    let clean = load(json!({"format": "hmac_base64", "value": value}));
+    assert!(clean.section::<AuthConfig>().is_ok());
+
+    let misplaced_kid = load(json!({"format": "hmac_base64", "value": value, "kid": "2024"}));
+    assert!(misplaced_kid.section::<AuthConfig>().is_err());
+}
+
 #[tokio::test]
 async fn disabled_jwt_still_rejects_invalid_configured_key_material_at_startup() {
     let secret = "invalid-base64-material";
