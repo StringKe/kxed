@@ -46,14 +46,14 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 | 每实例连接数 | 实现 | N=1 QPS | N=10 QPS | 相对 1 实例 |
 | ---: | --- | ---: | ---: | ---: |
-| 1 | kxed | 78,569 | 779,212 | 9.918 |
-| 1 | Axum | 102,703 | 1,026,918 | 9.999 |
-| 16 | kxed | 91,672 | 912,296 | 9.952 |
-| 16 | Axum | 121,754 | 1,218,461 | 10.008 |
+| 1 | kxed | 80,847 | 802,834 | 9.930 |
+| 1 | Axum | 100,373 | 1,011,500 | 10.077 |
+| 16 | kxed | 95,676 | 955,732 | 9.989 |
+| 16 | Axum | 120,745 | 1,215,116 | 10.063 |
 
 分机放置下两种实现都接近 10 倍，N=10 时 kxed 仍维持 full mesh、membership 和默认 capability。18 核 macOS 宿主上的同机测量中，kxed 与 Axum 的 N=10 倍率分别只有 2.294/2.230（1 连接）和 1.185/1.044（16 连接）。两种实现在同宿主上同时出现平台期、分机后同时消失，平台期来自共享宿主，不来自 full mesh 或框架锁；宿主内具体是 CPU 调度、回环网络还是内存带宽没有拆分，仍为 UNKNOWN。
 
-单实例附加成本仍然存在：kxed 的 QPS 约为 Axum 的 75% 至 77%，RSS 多约 12 MiB。它是每个请求的固定成本，不随实例数放大。加上 JWT 认证与授权中间件后，单实例 QPS 降到 kxed 的 52% 至 54%，N=10 仍为约 10.1 倍。独立压测机、公网与 TLS 条件下的服务端饱和容量是 UNKNOWN。
+单实例附加成本仍然存在：kxed 的 QPS 为 Axum 的 80.5%（1 连接）和 79.2%（16 连接），RSS 多约 12 MiB。它是每个请求的固定成本，不随实例数放大。`ef4629c9` 的对应比例为 76.5% 和 75.3%；`00f2f582` 把最外层请求准入从 `axum::middleware::from_fn` 改为手写 tower `Layer`，同一放置下 kxed 单实例 QPS 升到 1.029 与 1.043 倍，同轮 Axum 为 0.977 与 0.992 倍。加上 JWT 认证与授权中间件后，单实例 QPS 降到 kxed 的 56.1% 和 52.9%，N=10 为 9.875 与 9.973 倍。独立压测机、公网与 TLS 条件下的服务端饱和容量是 UNKNOWN。
 
 ## Dispatch 轻量调用
 
@@ -88,6 +88,15 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | `ef4629c9` | 202,619、194,794 |
 
 2 与 4 线程时轻量 dispatch 为 33 万至 35 万次/s，与旧记录接近，帧往返的 CPU 由另一个线程分担。编解码、操作者恢复与分配各占多少为 UNKNOWN。
+
+`00f2f582` 让本机 dispatch 不再构造请求信封与应答帧，只按信封长度判定帧上限；参数与应答仍各做一次 postcard 编解码，调用在 `run_local_until` 内执行。[2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md#b585本机-dispatch-轻量调用)中，同一放置的结果：
+
+| 代码与放置 | N=1、1 线程轻量 dispatch，次/s |
+| --- | --- |
+| `1ce46acf`，10 台分机矩阵 | 212,792（3 轮 209,915 至 217,869） |
+| `1ce46acf`，test-01 本机放置 | 221,685、213,720 |
+
+吞吐为 `ef4629c9` 的 1.11 倍，仍只有 `8c025604^` 的约 0.47 倍，每次调用 CPU 约 4.4us，同轮 Tokio 对照约 2.0us。剩余成本在编解码、`run_local_until` 的期限与 panic 收口、操作者作用域之间如何分配没有测量，为 UNKNOWN。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 
@@ -203,6 +212,28 @@ EBS 受单次同步写延迟限制，F2 接纳提升约 15%。`/data` 上 F2 的
 
 F2 的 due latency 从 14 到 23ms 变为 45 到 56ms，仍在 250ms 门槛内。到期的延迟任务只由 100ms 周期轮询领取，latency 取决于提交时刻落在轮询周期的哪个位置。F2 前段耗时从约 1.1s 缩短到约 0.25s，这个位置随之改变。按 F2 开始时刻推算，两组内部各自的轮询相位在 3 轮中保持一致，偏差不超过 2ms。
 
+## 相对 272b04a 的单实例回退
+
+test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每次前空闲 30s。表内为 3 次均值，完整数据与交替顺序见 [2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md#b587272b04a-与-0bcf2b0d-同机-ab-与二分)。
+
+| 代码 | 序号 | B1，tell/s | F1d，Task/s | F2 接纳，Task/s | F3，child/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `272b04a` | 0 | 2.400M | 1,860 | 6,078 | 489.6 |
+| `d1bf3b1a` | 6 | 2.371M | 1,875 | 6,074 | 486.4 |
+| `dc39ec3a` | 7 | 2.387M | 1,831 | 5,699 | 496.0 |
+| `dbc1ffc7` | 83 | 2.385M | 1,791 | 5,639 | 479.6 |
+| `6833a6ea` | 163 | 2.347M | 1,777 | 5,634 | 478.3 |
+| `ef4629c9` | 165 | 2.296M | 1,791 | 5,659 | 484.9 |
+| `0bcf2b0d` 去掉 `1d3c0249` | 173 | 2.345M | 1,800 | 5,552 | 483.5 |
+| `0bcf2b0d` | 173 | 2.309M | 1,757 | 5,584 | 414.2 |
+
+- F2 接纳在 `dc39ec3a` 下降 6.2%。该提交让 Task 与 Cron 按提交者身份执行，Task 存储增加审计列，每次接纳多写这些列。
+- F1d 的下降分三段：`dc39ec3a` 约 2.3%，`dc39ec3a` 之后到 `dbc1ffc7` 之间约 2.2%，`1d3c0249` 约 2.4%。中间一段的提交没有定位，为 UNKNOWN。
+- F3 在 `1d3c0249` 下降 14%。该提交恢复 lease 索引，并让领取按 ordinal 分段读取图。SQLite 上哪一部分造成下降没有拆分，为 UNKNOWN。
+- B1 到 `dbc1ffc7` 为止都在 2.37M 以上，`6833a6ea` 及之后的 4 个版本为 2.30M 至 2.35M。下降约 2% 至 4%，发生在 `dbc1ffc7` 之后、`6833a6ea` 及之前的 80 个提交里，具体提交为 UNKNOWN。`6833a6ea` 之后各版本的差异在 3 次测量的范围内。
+
+二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
+
 ## 持久 Task 等待
 
 持久 Task 的计算在领取实例执行，结果写入共享存储。提交端必须从存储读到终态，不能把某条网络提示当成执行成功。没有跨进程提示时，空闲领取者和远端结果等待者依赖默认 100ms 轮询。
@@ -265,7 +296,25 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - MySQL map 阶段在 N=10 从 354.64ms 降到 240.86ms，仍是 PostgreSQL 的 4.0 倍。root 锁等待与读取成本的拆分为 UNKNOWN。
 - MySQL Normal N=1/10 为 0.937、0.828 倍，接纳 p50 从 11.2ms 升到 28.6ms。同机对照中 `272b04a` 与 `ef4629c9` 的 MySQL Normal 相同，下降发生在两者之前，具体提交为 UNKNOWN。
 
-静态比对 `f74e0e2..272b04a` 的 Task 存储改动，候选是 `644df07d` 删除的 lease 索引。领取窗口的 Running、Mapping、WaitingChildren、Reducing 分段条件是 `state = ? AND due_unix_millis <= now AND lease_until <= now`。执行中的行 due 都已到期，只剩 due 索引时每个分段要沿 due 索引读完该状态的全部行并逐行回表检查租约。每次领取和空轮询的预检都这样读一遍，读取量随集群内执行中的 Task 与图 root 数增长：N=10 比 N=1 下降更多，MapReduce 的 root 在整个 map 阶段持有租约，下降也更大。该提交之前 MySQL 可以按 lease 索引的 `lease_until <= now` 范围只读过期的行。Normal 路径上其余改动（领取改在独立 task 中完成、释放与续约的状态 CASE、日志限流）不增加语句或往返。修复恢复租约索引，SQLite 与 PostgreSQL 上建成只收录 `lease_until > 0` 的部分索引，执行中分段带上同一字面谓词，接纳不写这棵 B-tree。修复后的 AWS 吞吐为 UNKNOWN，需要按同一放置复测 MySQL Normal N=1/10 与 MapReduce N=4/10。
+静态比对 `f74e0e2..272b04a` 的 Task 存储改动，候选是 `644df07d` 删除的 lease 索引。领取窗口的 Running、Mapping、WaitingChildren、Reducing 分段条件是 `state = ? AND due_unix_millis <= now AND lease_until <= now`。执行中的行 due 都已到期，只剩 due 索引时每个分段要沿 due 索引读完该状态的全部行并逐行回表检查租约。每次领取和空轮询的预检都这样读一遍，读取量随集群内执行中的 Task 与图 root 数增长：N=10 比 N=1 下降更多，MapReduce 的 root 在整个 map 阶段持有租约，下降也更大。该提交之前 MySQL 可以按 lease 索引的 `lease_until <= now` 范围只读过期的行。Normal 路径上其余改动（领取改在独立 task 中完成、释放与续约的状态 CASE、日志限流）不增加语句或往返。修复恢复租约索引，SQLite 与 PostgreSQL 上建成只收录 `lease_until > 0` 的部分索引，执行中分段带上同一字面谓词，接纳不写这棵 B-tree。
+
+修复以 `1d3c0249` 合入，该提交同时让领取按 ordinal 分段读图。AWS 复测见 [2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md#b586mysql-与-postgresql-mapreduce)。同一放置、同一 MySQL 实例上，含该提交的 binary 与只去掉该提交的 binary 对照：
+
+| 测量 | 含 `1d3c0249` | 去掉 `1d3c0249` | 上一记录 `ef4629c9` |
+| --- | ---: | ---: | ---: |
+| 矩阵结果 | 3 次 FAIL，`operation="claim"` 存储错误，2 次在 N=4、1 次在 N=8 | PASS | PASS |
+| Normal N=1，Task/s | 106.39、104.98、105.75 | 93.74 | 95.91 |
+| Normal N=10，Task/s | 无结果 | 641.71 | 606.14 |
+| MapReduce N=1，child/s | 35.80、39.35、42.50 | 104.91 | 106.18 |
+| MapReduce N=4，child/s | 60.99（1 次） | 191.55 | 199.44 |
+| MapReduce N=10，child/s | 无结果 | 258.71 | 304.27 |
+| MapReduce N=1 children 阶段，ms | 12,860.81、11,932.52、10,874.25 | 4,630.87 | 4,558.75 |
+
+- Normal N=1 从约 94 升到约 105 Task/s，提交到执行 p50 从 1,316.5 降到 1,041.6ms，接纳 p95 从 84.2 升到 187.4ms。
+- 同一提交让 MySQL MapReduce 在 N=1 降到约三分之一，children 阶段延长约 2.5 倍，并在 N≥4 出现超过领取期限的存储错误。同一 binary 的 PostgreSQL MapReduce N=1 为 101.25 child/s，Redis/Valkey 约 153 child/s，B50 的 PostgreSQL 40 个 N=8/N=10 矩阵全部 PASS。
+- slow log（`long_query_time=0.2`）在一次失败运行中记录 25 条语句，都是按主键的单行写入或 `SELECT … FOR UPDATE`：结果结算的 `UPDATE … SET state = 6`、map 完成的 `SET state = 2` 与租约核对。`Rows_examined` 都是 1，`Lock_time` 为 0.20 至 0.49s，几乎等于 `Query_time`，时间花在等待行锁。领取语句本身没有超过 0.2s。持锁的事务与超过期限的领取由哪些语句组成为 UNKNOWN，需要在 MySQL 上对领取事务逐语句计时或采集 `performance_schema.data_lock_waits`。
+
+去掉 `1d3c0249` 后 MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.515 与 0.671 倍，这部分 B586 没有修复。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 
