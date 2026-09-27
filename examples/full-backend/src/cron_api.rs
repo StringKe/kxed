@@ -88,6 +88,7 @@ pub(super) async fn cancel_schedule(
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),
         CronCancelOutcome::AlreadyCancelled => "already_cancelled".to_owned(),
+        CronCancelOutcome::Superseded => "superseded".to_owned(),
     };
     Ok(Json(CronCancelResponse { cancel }))
 }

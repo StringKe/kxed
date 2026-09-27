@@ -74,6 +74,11 @@ impl Template {
         self.format == ENGINE_CLAIMED_FORMAT
     }
 
+    /// 当前版本对这类计划写 format 4，仍是 format 2 的记录只能是换算前落库、尚未被认领的旧记录。
+    pub fn awaits_claim(&self) -> bool {
+        self.format == ENGINE_FORMAT && self.schedule.shadows_crontab()
+    }
+
     pub fn decode(input: &[u8]) -> Result<Self, TaskStoreError> {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);

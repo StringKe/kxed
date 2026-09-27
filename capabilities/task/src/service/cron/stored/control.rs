@@ -1,4 +1,5 @@
 use crate::cron::CronControl;
+use crate::durable::DurableRuntime;
 use crate::service::{ServiceInner, TaskService};
 use crate::storage::{CronOccurrenceQuery, TaskStoreError};
 use crate::{
@@ -12,7 +13,23 @@ pub(super) struct StoredCronControl<T> {
     pub owner: Arc<ServiceInner>,
     pub id: CronScheduleId,
     pub incarnation: [u8; 16],
+    pub claimable: bool,
     pub marker: PhantomData<T>,
+}
+
+impl<T> StoredCronControl<T> {
+    /// 旧记录被认领时原地换代，没有已取消的中间状态；落空的取消若仍看到生效的其他代次，不能报告为已停止。
+    async fn superseded(&self, durable: &DurableRuntime) -> Result<bool, CronControlError> {
+        let current = tokio::time::timeout(
+            self.owner.settings.control_deadline,
+            durable.store.get_cron(self.id),
+        )
+        .await
+        .map_err(|_| CronControlError::Storage(TaskStoreError::Unavailable))?
+        .map_err(CronControlError::Storage)?;
+        Ok(current
+            .is_some_and(|record| !record.cancelled && record.incarnation != self.incarnation))
+    }
 }
 
 impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
@@ -29,11 +46,13 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
                 .await
                 .map_err(|_| CronControlError::Storage(TaskStoreError::CronCommitUnknown(self.id)))?
                 .map_err(CronControlError::Storage)?;
-            Ok(if cancelled {
-                CronCancelOutcome::Cancelled
-            } else {
-                CronCancelOutcome::AlreadyCancelled
-            })
+            if cancelled {
+                return Ok(CronCancelOutcome::Cancelled);
+            }
+            if self.claimable && self.superseded(durable).await? {
+                return Ok(CronCancelOutcome::Superseded);
+            }
+            Ok(CronCancelOutcome::AlreadyCancelled)
         })
     }
 

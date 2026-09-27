@@ -151,10 +151,8 @@ async fn a_five_field_call_migrates_its_pre_conversion_record_in_place() {
         chrono::DateTime::from_timestamp_millis(after.next_due_unix_millis.unwrap()).unwrap();
     assert!(next.weekday().number_from_monday() <= 5);
     assert_eq!((next.hour(), next.minute(), next.second()), (9, 0, 0));
-    assert_eq!(
-        old.cancel().await.unwrap(),
-        CronCancelOutcome::AlreadyCancelled
-    );
+    assert_eq!(old.cancel().await.unwrap(), CronCancelOutcome::Superseded);
+    assert!(!stored(&fixture, upgraded.id()).await.cancelled);
     schedule(&host, "0 9 * * 1-5").await.unwrap();
     assert_eq!(
         stored(&fixture, upgraded.id()).await.incarnation,
@@ -284,11 +282,18 @@ async fn a_seven_field_call_claims_its_pre_conversion_record() {
     let fixture = DatabaseFixture::new().await;
     let host = host(&fixture).await;
     let legacy = plant_pre_conversion(&fixture, &host, "0 0 9 * * 1-5 *").await;
+    let old = host
+        .service
+        .lookup_schedule::<Probe>(legacy.admission.id)
+        .await
+        .unwrap();
     let claimed = schedule(&host, "0 0 9 * * 1-5 *").await.unwrap();
     assert_eq!(claimed.id(), legacy.admission.id);
     let after = stored(&fixture, claimed.id()).await;
     assert!(!after.cancelled);
     assert_ne!(after.incarnation, legacy.incarnation);
+    assert_eq!(old.cancel().await.unwrap(), CronCancelOutcome::Superseded);
+    assert!(!stored(&fixture, claimed.id()).await.cancelled);
     let next =
         chrono::DateTime::from_timestamp_millis(after.next_due_unix_millis.unwrap()).unwrap();
     assert!(next.weekday().number_from_sunday() <= 5);

@@ -397,7 +397,7 @@ retry 只能来自 `TaskOptions::retry`，其 `max_attempts`、backoff、attempt
 
 持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按有界批次补跑；不会因进程停止而直接跳过积压。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 
-持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。5 field 与其字面 7 field 展开因此共享 id。两者按各字段展开后的取值集合比较，而不是按字面：`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的两种调用是同一计划，写入相同模板；语义不同时后注册者得到 `IdempotencyConflict`，先注册者保持生效；两种调用各自写入可区分的模板格式。换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：在同一 id 上把旧代次原子替换为按自身语义的新代次，不留下第二条计划，也没有已取消的中间状态，此后另一种调用得到 `IdempotencyConflict`。7 field 调用与旧记录触发集合相同，新代次沿用旧记录的游标，停机期间积压的 occurrence 照常补跑；5 field 调用改为 crontab 语义，新代次从认领时刻之后的首个触发点起算，按旧语义积压的 occurrence 不再补跑。未被认领的旧记录继续按引擎编号触发。
+持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。5 field 与其字面 7 field 展开因此共享 id。两者按各字段展开后的取值集合比较，而不是按字面：`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的两种调用是同一计划，写入相同模板；语义不同时后注册者得到 `IdempotencyConflict`，先注册者保持生效；两种调用各自写入可区分的模板格式。换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：在同一 id 上把旧代次原子替换为按自身语义的新代次，不留下第二条计划，也没有已取消的中间状态，此后另一种调用得到 `IdempotencyConflict`。7 field 调用与旧记录触发集合相同，新代次沿用旧记录的游标，停机期间积压的 occurrence 照常补跑；5 field 调用改为 crontab 语义，新代次从认领时刻之后的首个触发点起算，按旧语义积压的 occurrence 不再补跑。未被认领的旧记录继续按引擎编号触发。认领前取得的旧 handle 绑定旧代次，取消时返回 `Superseded`：本次没有停止任何记录，同 id 的计划仍以新代次触发，要停止它需重新 `lookup_schedule`。旧记录先被取消、再以同 id 重建时，旧 handle 同样返回 `Superseded`。
 
 以下 Cron HRW、Seen window、模板宣告和取消传播规则只适用于未安装 TaskStore 的显式内存模式。
 

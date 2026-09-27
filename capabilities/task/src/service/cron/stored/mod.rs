@@ -184,6 +184,8 @@ impl TaskService {
                 owner: self.inner.clone(),
                 id: record.admission.id,
                 incarnation: record.incarnation,
+                claimable: Template::decode(&record.admission.input)
+                    .is_ok_and(|template| template.awaits_claim()),
                 marker: PhantomData,
             }),
         )
