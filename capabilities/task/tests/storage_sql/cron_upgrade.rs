@@ -37,7 +37,7 @@ fn conflicts(result: &Result<CronHandle<Probe>, CronScheduleError>) -> bool {
 }
 
 /// 在同一 id 上换入星期换算前版本写下的 format 2 模板：内容为 7 field 字面展开，与当前版本的 format 标记只差首字节。
-async fn plant_pre_conversion(
+pub(crate) async fn plant_pre_conversion(
     fixture: &DatabaseFixture,
     host: &Host,
     expanded: &str,
@@ -124,6 +124,33 @@ async fn a_five_field_schedule_and_its_literal_expansion_conflict_in_either_orde
         crontab.cancel().await.unwrap(),
         CronCancelOutcome::Cancelled
     );
+    host.service.shutdown().await.unwrap();
+}
+
+/// 星期写法不同但换算前后触发集合相同的 5 field 与 7 field 调用是同一计划，任一顺序都复用先注册的代次。
+#[tokio::test]
+async fn equivalent_five_and_seven_field_weekdays_share_one_record() {
+    let fixture = DatabaseFixture::new().await;
+    let host = host(&fixture).await;
+    for (crontab, expanded) in [
+        ("0 9 * * */2", "0 0 9 * * */2 *"),
+        ("0 10 * * 1-7", "0 0 10 * * 1-7 *"),
+    ] {
+        for (first, second) in [(crontab, expanded), (expanded, crontab)] {
+            let registered = schedule(&host, first).await.unwrap();
+            let before = stored(&fixture, registered.id()).await;
+            let repeated = schedule(&host, second).await.unwrap();
+            assert_eq!(repeated.id(), registered.id(), "{first} -> {second}");
+            let after = stored(&fixture, registered.id()).await;
+            assert!(!after.cancelled, "{first} -> {second}");
+            assert_eq!(after.incarnation, before.incarnation, "{first} -> {second}");
+            assert_eq!(after.admission.input, before.admission.input);
+            assert_eq!(
+                registered.cancel().await.unwrap(),
+                CronCancelOutcome::Cancelled
+            );
+        }
+    }
     host.service.shutdown().await.unwrap();
 }
 

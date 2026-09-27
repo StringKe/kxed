@@ -65,6 +65,7 @@ impl TaskService {
             .await
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
             .map_err(CronScheduleError::Storage)?;
+        let mut claimed = None;
         if let Some(record) = existing.filter(|record| !record.cancelled) {
             if record.admission.task_type == task_type
                 && record.admission.fingerprint == fingerprint
@@ -79,17 +80,7 @@ impl TaskService {
                     TaskStoreError::IdempotencyConflict,
                 ));
             }
-            // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
-            let cancel = durable.store.cancel_cron(
-                id,
-                record.incarnation,
-                self.inner.settings.result_ttl,
-                kxed_core::audit::current_actor(),
-            );
-            tokio::time::timeout_at(deadline, cancel)
-                .await
-                .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
-                .map_err(CronScheduleError::Storage)?;
+            claimed = Some(record.incarnation);
         }
         let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
             .await
@@ -112,9 +103,27 @@ impl TaskService {
             first_due_unix_millis: first,
             actor: kxed_core::audit::current_actor(),
         };
+        // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
+        // 可失败的准备都在取消之前完成；取消已提交后注册失败，计划处于已取消状态，只能报告待确认让调用方重试。
+        if let Some(incarnation) = claimed {
+            let cancel = durable.store.cancel_cron(
+                id,
+                incarnation,
+                self.inner.settings.result_ttl,
+                kxed_core::audit::current_actor(),
+            );
+            tokio::time::timeout_at(deadline, cancel)
+                .await
+                .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
+                .map_err(CronScheduleError::Storage)?;
+        }
         let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
             .await
-            .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
+            .map_err(|_| TaskStoreError::CronCommitUnknown(id))
+            .and_then(|registered| match registered {
+                Err(_) if claimed.is_some() => Err(TaskStoreError::CronCommitUnknown(id)),
+                registered => registered,
+            })
             .map_err(CronScheduleError::Storage)?;
         durable.signals.admitted_due(T::MODE, first);
         Ok(self.stored_cron_handle(record))

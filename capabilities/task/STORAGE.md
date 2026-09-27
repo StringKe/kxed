@@ -112,13 +112,13 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
-`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 day-of-week 需要换算的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 形式；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
+`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
 `advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
 
-注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
+注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在取消旧代次之前完成；取消已提交而重建失败时同样返回 `CronCommitUnknown`，此时计划处于已取消状态，重试相同注册会重建。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
 
 取消与触发争夺同一计划行。取消提交后，后续事务不能再创建该代次的 occurrence；已经提交的 Task 保持自己的执行、取消和结果生命周期。drain 停止新的 Cron 扫描并等待已开始的存储操作；shutdown 保留计划供其他进程或后续启动继续调度。
 

@@ -14,6 +14,7 @@ use std::time::Duration;
 
 mod confirmation;
 mod cron;
+mod cron_claim;
 mod dispatcher;
 mod graph;
 mod isolation;
@@ -35,6 +36,9 @@ struct FaultStore {
     block_finish: AtomicBool,
     finish_calls: AtomicUsize,
     lose_cron_registration_reply: AtomicBool,
+    fail_cron_registration: AtomicBool,
+    fail_cron_clock: AtomicBool,
+    fail_clock_after_cron_cancel: AtomicBool,
     lose_cron_advance_reply: AtomicBool,
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
@@ -72,6 +76,9 @@ impl FaultStore {
             block_finish: AtomicBool::new(false),
             finish_calls: AtomicUsize::new(0),
             lose_cron_registration_reply: AtomicBool::new(false),
+            fail_cron_registration: AtomicBool::new(false),
+            fail_cron_clock: AtomicBool::new(false),
+            fail_clock_after_cron_cancel: AtomicBool::new(false),
             lose_cron_advance_reply: AtomicBool::new(false),
             lose_child_reply: AtomicBool::new(false),
             hold_child_reply_millis: AtomicU64::new(0),
@@ -245,6 +252,9 @@ impl TaskStore for FaultStore {
 
 impl CronStore for FaultStore {
     fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        if self.fail_cron_clock.swap(false, Ordering::AcqRel) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.clock_unix_millis()
     }
     fn register_cron(
@@ -252,6 +262,9 @@ impl CronStore for FaultStore {
         schedule: CronAdmission,
     ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
         Box::pin(async move {
+            if self.fail_cron_registration.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::Unavailable);
+            }
             let record = self.inner.register_cron(schedule).await?;
             if self
                 .lose_cron_registration_reply
@@ -296,7 +309,19 @@ impl CronStore for FaultStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        self.inner.cancel_cron(id, incarnation, retention, actor)
+        Box::pin(async move {
+            let cancelled = self
+                .inner
+                .cancel_cron(id, incarnation, retention, actor)
+                .await?;
+            if self
+                .fail_clock_after_cron_cancel
+                .swap(false, Ordering::AcqRel)
+            {
+                self.fail_cron_clock.store(true, Ordering::Release);
+            }
+            Ok(cancelled)
+        })
     }
     fn cron_occurrences(
         &self,

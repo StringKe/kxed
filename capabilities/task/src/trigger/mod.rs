@@ -104,16 +104,17 @@ impl CronSchedule {
         }
     }
 
-    /// 持久模板保存的形式：语义与字面展开一致时存 7 field，否则保留 5 field 原文，读取时按 crontab 换算。
+    /// 持久模板保存的形式：触发集合与字面展开一致时存字面展开，与换算前版本写入的字节相同；否则保留 5 field 原文，读取时按 crontab 换算。
     pub(crate) fn persisted(&self) -> Self {
-        if self.persisted_identity() == *self.normalized {
-            Self {
-                source: self.normalized.clone(),
-                normalized: self.normalized.clone(),
-            }
-        } else {
-            self.clone()
+        match self.literal_expansion() {
+            Ok(literal) if literal.same_occurrences(self) => literal,
+            _ => self.clone(),
         }
+    }
+
+    // 只比较各字段展开后的取值集合，`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的计划视为同一计划。
+    fn same_occurrences(&self, other: &Self) -> bool {
+        self.compiled().timeunitspec_eq(&other.compiled())
     }
 
     /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
@@ -131,7 +132,7 @@ impl CronSchedule {
             return false;
         };
         crontab.split_whitespace().count() == 5
-            && Self::parse(crontab).is_ok_and(|parsed| parsed.normalized != self.source)
+            && Self::parse(crontab).is_ok_and(|parsed| !parsed.same_occurrences(self))
     }
 
     pub(crate) fn compiled(&self) -> Schedule {
