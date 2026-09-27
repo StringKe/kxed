@@ -87,7 +87,6 @@ impl PresenceRuntime {
                 .is_some_and(|generation| *generation == state.generation)
         });
 
-        let change_revision = self.change_revision.load(Ordering::Acquire);
         let recovery_revision = self.recovery_revision.load(Ordering::Acquire);
         let due: Vec<_> = live
             .iter()
@@ -109,8 +108,8 @@ impl PresenceRuntime {
         let completed = self
             .while_maintaining(self.send_snapshot(&due, revision, entries.as_slice()))
             .await;
-        let authoritative = self.change_revision.load(Ordering::Acquire) == change_revision
-            && self.recovery_revision.load(Ordering::Acquire) == recovery_revision;
+        // 并发的成功 mutation 由增量帧送达，接收端不会因此作废快照；只有漏投的 mutation 需要再发一轮。
+        let authoritative = self.recovery_revision.load(Ordering::Acquire) == recovery_revision;
         for (peer, generation) in completed {
             self.sync_health.completed(peer);
             if authoritative {

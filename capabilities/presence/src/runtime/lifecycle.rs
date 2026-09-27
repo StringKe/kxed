@@ -4,7 +4,6 @@ pub struct PresenceRuntime {
     pub fabric: FabricHandle,
     pub conns: ConnMap,
     pub(super) seq: AtomicU64,
-    pub(super) change_revision: AtomicU64,
     pub(super) recovery_revision: AtomicU64,
     pub(super) mutation: Mutex<()>,
     pub(super) apply: Mutex<()>,
@@ -55,7 +54,6 @@ impl PresenceRuntime {
             fabric,
             conns: ConnMap::new(),
             seq: AtomicU64::new(0),
-            change_revision: AtomicU64::new(1),
             recovery_revision: AtomicU64::new(0),
             mutation: Mutex::new(()),
             apply: Mutex::new(()),
@@ -158,7 +156,6 @@ impl PresenceRuntime {
             let put = self.local_put(uid.clone());
             let payload = postcard::to_allocvec(&put).map_err(|_| Reject::TooLarge)?;
             let route_uid = uid.clone();
-            let preempted = self.preempt_local(&route_uid, Some(id));
             match validator {
                 Some(validator) => {
                     self.conns
@@ -171,15 +168,17 @@ impl PresenceRuntime {
                 hook();
             }
             let bound = self.apply_put_under(&apply, put);
-            drop(apply);
-            match &bound {
-                Ok(_) => {
-                    self.change_revision.fetch_add(1, Ordering::Release);
-                    self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
-                }
+            // put 被拒时新连接不成立，旧连接必须原样保留，所以抢占放在 put 提交之后。
+            let preempted = match &bound {
+                Ok(_) => self.preempt_local(&route_uid, Some(id)),
                 Err(_) => {
                     self.conns.unbind(&route_uid, id);
+                    Preempted::default()
                 }
+            };
+            drop(apply);
+            if bound.is_ok() {
+                self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
             }
             (preempted, bound)
         };
@@ -257,7 +256,6 @@ impl PresenceRuntime {
         };
         let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
         self.apply_evict_value(evict)?;
-        self.change_revision.fetch_add(1, Ordering::Release);
         self.publish_presence(mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
         Ok(())
     }

@@ -232,4 +232,105 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
     c_fabric.shutdown().await;
 }
 
+/// owner 持续 bind/unbind 时，快照 revision 之后的增量 Put/Evict 不得作废本轮快照。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mutations_newer_than_a_snapshot_do_not_void_it() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence_without_reconcile(FabricConfig::with_ephemeral_ports().unwrap())
+            .await;
+    let mut c_config = FabricConfig::with_ephemeral_ports().unwrap();
+    c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    c_config.placement_quorum = 2;
+    let (c_fabric, c_presence, _) = boot_network_presence_without_reconcile(c_config).await;
+    let owner = a_fabric.local_id();
+    let generation = a_fabric.local_generation();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while c_fabric.live_node_generation(owner) != Some(generation) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+
+    let uid = |name: &'static [u8]| Uid(Bytes::from_static(name));
+    let (stale, first, evicted, last, churn) = (
+        uid(b"stale"),
+        uid(b"first"),
+        uid(b"evicted"),
+        uid(b"last"),
+        uid(b"churn"),
+    );
+    let put = |uid: &Uid, seq: u64| {
+        c_presence
+            .apply_put_value(Put {
+                uid: uid.clone(),
+                node: owner.0,
+                generation,
+                seq,
+            })
+            .unwrap()
+    };
+    let sync = |frame: SyncFrame| c_presence.apply_sync_frame(frame);
+    put(&stale, c_presence.next_sequence());
+    let (first_seq, evicted_seq, last_seq) = (
+        c_presence.next_sequence(),
+        c_presence.next_sequence(),
+        c_presence.next_sequence(),
+    );
+    let revision = c_presence.next_sequence();
+    // revision 在 owner 的 mutation 锁内分配，之后的 Put 可以先于 Begin 到达。
+    put(&churn, c_presence.next_sequence());
+    sync(SyncFrame::Begin {
+        node: owner.0,
+        generation,
+        revision,
+        count: 3,
+    })
+    .unwrap();
+    let entry = |uid: &Uid, seq: u64| SyncFrame::Entry {
+        node: owner.0,
+        generation,
+        revision,
+        uid: uid.clone(),
+        seq,
+    };
+    sync(entry(&first, first_seq)).unwrap();
+    c_presence
+        .apply_evict_value(Evict {
+            uid: evicted.clone(),
+            node: owner.0,
+            generation,
+            seq: c_presence.next_sequence(),
+        })
+        .unwrap();
+    sync(entry(&evicted, evicted_seq)).unwrap();
+    sync(entry(&last, last_seq)).unwrap();
+    sync(SyncFrame::End {
+        node: owner.0,
+        generation,
+        revision,
+        count: 3,
+    })
+    .expect("a complete snapshot is acknowledged");
+    c_presence.sweep_owner_routes().await;
+
+    let routes = c_fabric.presence();
+    for present in [&first, &last, &churn] {
+        assert!(routes.get_owner(present, owner).is_some());
+    }
+    assert!(
+        routes.get(&evicted).is_none(),
+        "a late Entry revived an evicted uid"
+    );
+    assert!(
+        routes.get(&stale).is_none(),
+        "the snapshot sweep did not run"
+    );
+
+    a_presence.shutdown().await.unwrap();
+    c_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    c_fabric.shutdown().await;
+}
+
 use super::*;

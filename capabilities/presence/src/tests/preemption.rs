@@ -262,4 +262,54 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
     b_fabric.shutdown().await;
 }
 
+/// 单登录下新 bind 的 route 写入因全局预算被拒时，本机旧连接不能被一起摘下并关闭。
+#[tokio::test]
+async fn a_rejected_single_login_bind_keeps_the_existing_connection() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    presence.set_single_connection(true);
+    let uid = Uid(Bytes::from_static(b"single-login-rejected-rebind"));
+    let (old_sender, mut old_receiver) = mpsc::channel(4);
+    presence
+        .bind_user(uid.clone(), presence.conns.alloc(), old_sender)
+        .unwrap();
+    // 孤儿连接：canonical route 已不在，而旧连接仍在本机。
+    assert!(fabric.presence().evict(&uid, fabric.local_id(), u64::MAX));
+    let filler = NodeId(u128::MAX);
+    let mut index = 0u64;
+    for size in [60_000, 4096, 64, 9] {
+        loop {
+            let mut bytes = vec![0u8; size];
+            bytes[..8].copy_from_slice(&index.to_le_bytes());
+            index += 1;
+            if fabric
+                .presence()
+                .put(Uid(Bytes::from(bytes)), filler, 1)
+                .is_err()
+            {
+                break;
+            }
+        }
+    }
+
+    let (new_sender, _new_receiver) = mpsc::channel(4);
+    assert_eq!(
+        presence.bind_user(uid.clone(), presence.conns.alloc(), new_sender),
+        Err(Reject::Busy)
+    );
+    assert!(
+        presence.conns.has_live(&uid),
+        "the old connection was unbound"
+    );
+    assert!(
+        matches!(
+            old_receiver.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ),
+        "the old connection was closed"
+    );
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 use super::*;

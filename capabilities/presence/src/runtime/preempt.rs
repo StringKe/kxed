@@ -81,7 +81,6 @@ impl PresenceRuntime {
             if self.apply_put_value(put).is_err() {
                 continue;
             }
-            self.change_revision.fetch_add(1, Ordering::Release);
             self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
         }
     }

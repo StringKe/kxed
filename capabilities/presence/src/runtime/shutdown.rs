@@ -59,7 +59,6 @@ impl PresenceRuntime {
                     "local Presence Evict was rejected: {reject:?}"
                 ))
             })?;
-            self.change_revision.fetch_add(1, Ordering::Release);
             if self
                 .fabric
                 .tell(

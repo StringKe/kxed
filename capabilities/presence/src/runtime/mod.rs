@@ -1,15 +1,18 @@
 mod decode;
 mod envelope;
 mod lifecycle;
+mod owner_version;
 mod preempt;
 mod reconcile;
 mod shutdown;
 mod state;
+mod sync;
 mod sync_health;
 
 pub use lifecycle::PresenceRuntime;
 
 use decode::{decode_evict, decode_put, decode_sync};
+use owner_version::{current_version, OwnerVersion};
 use preempt::Preempted;
 use reconcile::reconcile_loop;
 use sync_health::{SyncFailure, SyncHealth};
@@ -17,10 +20,10 @@ use sync_health::{SyncFailure, SyncHealth};
 use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
 use crate::types::{
-    Evict, OwnerVersion, PendingSync, PresenceShutdownError, PresenceStartError, Put, SyncFrame,
-    SyncedPeer, END_ACK_DEADLINE, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL, MAX_SEQUENCE_LEAD,
-    MAX_UID_BYTES, OWNER_SWEEP_BATCH, PRESENCE_OWNER_ROUTE_CAPACITY, PRESENCE_TOPIC,
-    RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
+    Evict, PendingSync, PresenceShutdownError, PresenceStartError, Put, SyncFrame, SyncedPeer,
+    END_ACK_DEADLINE, EVICT_TOMBSTONE_CAPACITY, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL,
+    MAX_SEQUENCE_LEAD, MAX_UID_BYTES, OWNER_SWEEP_BATCH, PRESENCE_OWNER_ROUTE_CAPACITY,
+    PRESENCE_TOPIC, RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
 };
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};

@@ -16,6 +16,7 @@ pub(super) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(1);
 pub(crate) const PRESENCE_TOPIC: &[u8] = b"presence";
 pub(super) const PRESENCE_OWNER_ROUTE_CAPACITY: u64 = 8_192;
 pub(super) const OWNER_SWEEP_BATCH: usize = 256;
+pub(super) const EVICT_TOMBSTONE_CAPACITY: usize = 8_192;
 pub(super) const MAX_SEQUENCE_LEAD: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -90,12 +91,6 @@ pub(crate) enum SyncFrame {
         generation: u64,
         revision: u64,
     },
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct OwnerVersion {
-    pub(super) generation: u64,
-    pub(super) revision: u64,
 }
 
 #[derive(Clone, Copy)]
