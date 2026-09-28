@@ -85,7 +85,7 @@ impl PluginManager {
     }
 
     /// 交出 APP_SLOT guard，让调用方把它持有到 Fabric 真正停机之后。
-    /// manager 自己的释放点在 shutdown_nodes 之后，那时固定端口的 listener 还在关闭中。
+    /// build 失败与启动回滚不释放它：此时 kernel 仍占着固定端口，调用方停掉 kernel 后再 take 或丢弃 manager。
     #[doc(hidden)]
     pub fn take_app_guard(&mut self) -> Option<OwnedMutexGuard<()>> {
         self.app_guard.take()

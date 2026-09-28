@@ -49,7 +49,6 @@ impl PluginManager {
         let _ = self.readiness.set_accepting(false);
         errors.extend(self.shutdown_nodes(deadline).await);
         self.app_state.clear();
-        drop(self.app_guard.take());
         self.started.clear();
         self.state = ManagerState::Stopped;
         self.lifecycle.set(LifecyclePhase::Failed);

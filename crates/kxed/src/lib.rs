@@ -184,7 +184,7 @@ pub(crate) use runtime::{
 pub(crate) use runtime::{
     boot_runtime, TrackedChildTask, ACTIVE_RUNTIME, CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY,
 };
-pub(crate) use runtime::{wait_for_shutdown_signal, wait_for_watch, RuntimeConfigParts};
+pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
 pub use runtime::{
     RuntimeConfig, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT,
     MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT,

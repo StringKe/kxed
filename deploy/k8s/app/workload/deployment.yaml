@@ -28,7 +28,7 @@ spec:
     spec:
       serviceAccountName: kxed
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 20
+      terminationGracePeriodSeconds: 25
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -40,6 +40,13 @@ spec:
         - name: app
           image: kxed-full-backend:local
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            # endpoint 摘除异步传播到 kube-proxy 与负载均衡器，SIGTERM 早于传播完成时新请求仍会落到已停止接纳的进程。
+            preStop:
+              exec:
+                command:
+                  - /bin/sleep
+                  - "5"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

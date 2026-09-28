@@ -874,7 +874,7 @@ session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical rout
 
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 
-部署资产统一使用 20 秒 termination grace，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 多 5 秒余量；该窗口不延长或抢占运行中的 blocking closure。Kubernetes readiness 先摘流量，systemd 发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。
+部署资产统一给进程 20 秒退出窗口，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 多 5 秒余量；该窗口不延长或抢占运行中的 blocking closure。Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，所以 workload 先执行 5 秒 `preStop` sleep 等摘除传播到 kube-proxy 与入口，宽限期为 25 秒；systemd 直接发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。
 
 部署回到 N=1 时不切换 runtime、核心 feature 或 Task 数据源。Kubernetes 收敛为一个默认 capability 的 `app` replica 并清空 `fabric.seeds`；EC2 只保留一个默认 `app` 实例、停止其他 peer 并清空 seeds。保留同一 Task 数据库与 namespace，未完成任务及计划由保留实例恢复。Event 和连接通知仍不持久保存，Task 外部副作用仍须幂等。
 

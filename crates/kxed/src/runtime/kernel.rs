@@ -124,33 +124,58 @@ impl RuntimeOwner {
         let _app_guard = self.plugins_mut().take_app_guard();
         let plugin_result = self.plugins_mut().shutdown().await;
         runtime.end_operations();
+        let kernel_result = self.stop_kernel().await;
+        clear_active_runtime(&runtime);
+        combine_shutdown(plugin_result, kernel_result)
+    }
+
+    /// 启动失败或被中止时的收尾：已启动 plugin 走有界 drain/shutdown（回滚过的是 no-op），
+    /// kernel 发出 Departing 并关闭监听之后才释放 APP_SLOT。
+    pub(crate) async fn abandon(mut self) -> Result<()> {
+        let app_guard = self.plugins_mut().take_app_guard();
+        let plugin_result = self.plugins_mut().shutdown().await;
+        let kernel_result = self.stop_kernel().await;
+        drop(app_guard);
+        combine_shutdown(plugin_result, kernel_result)
+    }
+
+    async fn stop_kernel(&mut self) -> std::result::Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(3);
-        let kernel_result = self
-            .kernel
+        self.kernel
             .as_mut()
             .expect("Fabric kernel owner is available")
             .shutdown_by(deadline)
-            .await;
-        clear_active_runtime(&runtime);
-        match (plugin_result, kernel_result) {
-            (Ok(()), Ok(())) => Ok(()),
-            (Err(error), Ok(())) => Err(Box::new(error)),
-            (Ok(()), Err(error)) => Err(AppErr::message(error).into()),
-            (Err(plugin), Err(kernel)) => Err(AppErr::message(format!(
-                "plugin shutdown failed: {plugin}; Fabric kernel shutdown failed: {kernel}"
-            ))
-            .into()),
-        }
+            .await
+    }
+}
+
+fn combine_shutdown(
+    plugin_result: PluginResult,
+    kernel_result: std::result::Result<(), String>,
+) -> Result<()> {
+    match (plugin_result, kernel_result) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(error), Ok(())) => Err(Box::new(error)),
+        (Ok(()), Err(error)) => Err(AppErr::message(error).into()),
+        (Err(plugin), Err(kernel)) => Err(AppErr::message(format!(
+            "plugin shutdown failed: {plugin}; Fabric kernel shutdown failed: {kernel}"
+        ))
+        .into()),
     }
 }
 
 impl Drop for RuntimeOwner {
     fn drop(&mut self) {
+        let app_guard = self
+            .plugins
+            .as_mut()
+            .and_then(PluginManager::take_app_guard);
         if let Some(mut plugins) = self.plugins.take() {
             plugins.begin_shutdown();
             plugins.disarm_drop_spawn();
             drop(plugins);
         }
         drop(self.kernel.take());
+        drop(app_guard);
     }
 }

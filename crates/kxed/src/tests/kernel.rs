@@ -1,9 +1,16 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+enum ProbeStart {
+    Succeed,
+    Fail,
+    Stall,
+}
+
 struct KernelOwnershipProbe {
     fabric: Option<FabricHandle>,
     sender: Option<tokio::sync::oneshot::Sender<FabricHandle>>,
-    fail_start: bool,
+    start: ProbeStart,
     shutdown_saw_running: Arc<AtomicBool>,
 }
 
@@ -15,10 +22,10 @@ impl Plugin for KernelOwnershipProbe {
             if let Some(sender) = self.sender.take() {
                 let _ = sender.send(fabric);
             }
-            if self.fail_start {
-                Err("kernel ownership probe start failure".into())
-            } else {
-                Ok(())
+            match self.start {
+                ProbeStart::Succeed => Ok(()),
+                ProbeStart::Fail => Err("kernel ownership probe start failure".into()),
+                ProbeStart::Stall => std::future::pending().await,
             }
         })
     }
@@ -49,7 +56,7 @@ impl Drop for KernelDropProbe {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn explicit_shutdown_stops_plugins_before_fabric_kernel() {
-    let (app, receiver, observed) = kernel_probe_app(false);
+    let (app, receiver, observed) = kernel_probe_app(ProbeStart::Succeed);
     let running = app.start().await.expect("kernel ownership app");
     let fabric = receiver.await.expect("Fabric handle");
 
@@ -61,7 +68,7 @@ async fn explicit_shutdown_stops_plugins_before_fabric_kernel() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_failure_stops_plugins_before_fabric_kernel() {
-    let (app, receiver, observed) = kernel_probe_app(true);
+    let (app, receiver, observed) = kernel_probe_app(ProbeStart::Fail);
     let result = app.start().await;
     if let Ok(running) = result {
         running.shutdown().await.expect("unexpected app shutdown");
@@ -75,7 +82,7 @@ async fn startup_failure_stops_plugins_before_fabric_kernel() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropped_running_stops_plugins_before_fabric_kernel() {
-    let (app, receiver, observed) = kernel_probe_app(false);
+    let (app, receiver, observed) = kernel_probe_app(ProbeStart::Succeed);
     let running = app.start().await.expect("kernel ownership app");
     let fabric = receiver.await.expect("Fabric handle");
     drop(running);
@@ -87,6 +94,24 @@ async fn dropped_running_stops_plugins_before_fabric_kernel() {
     })
     .await
     .expect("dropped runtime did not stop Fabric");
+    assert!(observed.load(Ordering::Acquire));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelled_start_shuts_down_started_plugins_before_fabric_kernel() {
+    let (app, receiver, observed) = kernel_probe_app(ProbeStart::Stall);
+    let start = tokio::spawn(app.start());
+    let fabric = receiver.await.expect("Fabric handle");
+    start.abort();
+    assert!(start.await.is_err_and(|error| error.is_cancelled()));
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while fabric.is_running() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("cancelled startup did not stop Fabric");
     assert!(observed.load(Ordering::Acquire));
 }
 
@@ -125,7 +150,7 @@ fn owner_drop_without_current_tokio_runtime_keeps_shutdown_order() {
 }
 
 fn kernel_probe_app(
-    fail_start: bool,
+    start: ProbeStart,
 ) -> (
     App,
     tokio::sync::oneshot::Receiver<FabricHandle>,
@@ -141,7 +166,7 @@ fn kernel_probe_app(
         .plugin(KernelOwnershipProbe {
             fabric: None,
             sender: Some(sender),
-            fail_start,
+            start,
             shutdown_saw_running: shutdown_saw_running.clone(),
         });
     (app, receiver, shutdown_saw_running)

@@ -22,7 +22,7 @@ pub(crate) use boot::boot_runtime;
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
 pub(crate) use config::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout,
-    wait_for_shutdown_signal, wait_for_watch,
+    wait_for_watch, ShutdownSignals,
 };
 pub use config::{
     MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,

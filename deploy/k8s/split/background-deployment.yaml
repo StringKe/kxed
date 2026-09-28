@@ -30,7 +30,7 @@ spec:
     spec:
       serviceAccountName: kxed
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 20
+      terminationGracePeriodSeconds: 25
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -42,6 +42,13 @@ spec:
         - name: app
           image: kxed-full-backend:local
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            # mesh 对端与 Task 调度方同样异步感知成员离开，先等一段再收 SIGTERM，与 public 保持同一退出时序。
+            preStop:
+              exec:
+                command:
+                  - /bin/sleep
+                  - "5"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

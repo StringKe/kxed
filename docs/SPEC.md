@@ -630,7 +630,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 ## 13. 生命周期
 
-`App::run()` 捕获 SIGINT 和 SIGTERM。`Running::shutdown()` 执行相同阶段。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内：
+`App::run()` 在启动之前注册 SIGINT 和 SIGTERM：启动期收到信号时中止启动，已启动 plugin 走有界 drain/shutdown、kernel 停机后以回滚结果退出；停机过程中再收到一次信号立即以退出码 1 结束进程，不再等下面的 deadline。`Running::shutdown()` 执行相同阶段。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内：
 
 1. admission 立即关闭，`/readyz` 变为 503，peer eligibility 同步失效；Fabric receive-side 在 Ack 或 Ask handler 前结构化拒绝新工作。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳新工作，不等待也不释放资源。`ResidentPlugin` 在这一步拒绝新的冷激活与接管，保留 `resident_hosting`，已激活实体继续接受调用；`resident_hosting` 到 Resident 自己的 `drain` 才撤销。这一轮全部返回之后才执行第一个 `drain`。
@@ -653,7 +653,7 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 
 显式 `Running::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
 
-启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot。EC2 systemd、Docker Compose 和 Kubernetes 示例提供 20 秒进程终止窗口。部署层必须先从 readiness 流量池移除进程，再发送终止信号。
+启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot；回滚先停 Fabric kernel（发出 `Departing`、关闭监听）再释放 slot。`App::start()` 在独立 task 中执行，调用方取消等待时启动随之中止，已启动 plugin 同样走有界 drain/shutdown 而不是 emergency stop。EC2 systemd 和 Docker Compose 示例提供 20 秒进程终止窗口；Kubernetes 示例先执行 5 秒 `preStop` sleep 等 endpoint 摘除传播，再发送 SIGTERM，宽限期因此为 25 秒。部署层必须先从 readiness 流量池移除进程，再发送终止信号。
 
 ## 14. 可观测性
 

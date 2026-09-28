@@ -131,7 +131,7 @@ impl Plugin for StartFailure {
 }
 
 #[tokio::test]
-async fn failed_start_rolls_back_and_clears_owned_state() {
+async fn failed_start_rolls_back_but_keeps_the_app_guard_for_the_caller() {
     let slot = Arc::new(tokio::sync::Mutex::new(()));
     let log = Arc::new(Mutex::new(Vec::new()));
     let mut manager = PluginManager::new();
@@ -147,6 +147,8 @@ async fn failed_start_rolls_back_and_clears_owned_state() {
         .to_string()
         .contains("start failed"));
     assert!(manager.app_state().get::<u8>().is_none());
+    assert!(slot.try_lock().is_err());
+    drop(manager.take_app_guard());
     assert!(slot.try_lock().is_ok());
     assert_eq!(
         manager.lifecycle().phase(),

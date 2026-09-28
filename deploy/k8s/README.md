@@ -182,7 +182,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 `app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 提供共享 Redis Session。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
 
-`startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时 endpoint 先被移出 Service，应用收到 SIGTERM 后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。Pod 有 20s 退出窗口，比内部最坏 deadline 多 5 秒余量；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
+`startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
 各 Deployment 的 `limits.memory: 512Mi` 是示例起点，不由框架容量上限推导。[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等内存上限各自独立成立，多项同时接近上限时合计会超过 512Mi；示例把 `tasks.concurrency` 设为 `256`，并发 handler 自身的内存也随之增长。按角色实际启用的 capability 与 `tasks.concurrency`，用压测得到的进程峰值 RSS 加余量设置 limit。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
 
@@ -307,4 +307,4 @@ kubectl -n kxed get deployment \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.terminationGracePeriodSeconds}{"\n"}{end}'
 ```
 
-生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `20`。Gateway 或 Ingress 的公网地址请求 `/metrics` 必须返回 403 或 404；Pod 内请求必须返回完整指标。`split` 的 Pod 把这三个 endpoint 移到了 `9090`，上面的 `curl` 需要相应改用 `http://127.0.0.1:9090`，此时公网端口 `8080` 对它们返回 404，Gateway 或 Ingress 也不发布 `/healthz`、`/readyz`。
+生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `25`。Gateway 或 Ingress 的公网地址请求 `/metrics` 必须返回 403 或 404；Pod 内请求必须返回完整指标。`split` 的 Pod 把这三个 endpoint 移到了 `9090`，上面的 `curl` 需要相应改用 `http://127.0.0.1:9090`，此时公网端口 `8080` 对它们返回 404，Gateway 或 Ingress 也不发布 `/healthz`、`/readyz`。

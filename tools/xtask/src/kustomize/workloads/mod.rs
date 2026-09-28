@@ -64,6 +64,7 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
         .collect::<Result<Vec<_>>>()?;
 
     hardening::validate_pod_security(pod, name)?;
+    hardening::validate_shutdown_window(pod, container, name)?;
     hardening::validate_container_security(container, name)?;
     hardening::validate_image(container, name)?;
     validate_environment(&env, component, name, rollback)?;

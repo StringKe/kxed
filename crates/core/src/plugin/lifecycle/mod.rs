@@ -99,7 +99,6 @@ impl PluginManager {
         let (registrations, mut errors) = registry.into_parts();
         if !errors.is_empty() {
             self.app_state.clear();
-            drop(self.app_guard.take());
             self.state = ManagerState::Stopped;
             self.lifecycle.set(LifecyclePhase::Failed);
             return Err(if errors.len() == 1 {
@@ -112,7 +111,6 @@ impl PluginManager {
             Ok(order) => order,
             Err(error) => {
                 self.app_state.clear();
-                drop(self.app_guard.take());
                 self.state = ManagerState::Stopped;
                 self.lifecycle.set(LifecyclePhase::Failed);
                 return Err(error);
@@ -139,7 +137,6 @@ impl PluginManager {
             if let Err(source) = result {
                 self.nodes[position].health.fail(format!("build: {source}"));
                 self.app_state.clear();
-                drop(self.app_guard.take());
                 self.state = ManagerState::Stopped;
                 self.lifecycle.set(LifecyclePhase::Failed);
                 return Err(PluginError::lifecycle(name, PluginPhase::Build, source));
