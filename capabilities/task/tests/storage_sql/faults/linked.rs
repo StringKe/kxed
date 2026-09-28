@@ -1,6 +1,6 @@
 use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
 use crate::service_support::{settings, settled};
-use kxed_task::storage::TaskStoreError;
+use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{CancellationToken, InstanceTrigger, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -240,6 +240,37 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
     );
     assert!(store.cancel_calls.load(Ordering::Acquire) >= 2);
     host.service.shutdown().await.unwrap();
+}
+
+/// 停机前已触发的关联取消在控制时限内落库，不随监听一起被丢弃。
+#[tokio::test]
+async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.block_cancel.store(true, Ordering::Release);
+    let mut config = settings();
+    config.storage_poll_interval = Duration::from_millis(300);
+    config.control_deadline = Duration::from_secs(1);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let token = CancellationToken::new();
+    let handle = host
+        .service
+        .submit_after(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            Duration::from_secs(60),
+            options().with_cancellation(token.clone()),
+        )
+        .await
+        .unwrap();
+    token.cancel();
+    until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
+    store.block_cancel.store(false, Ordering::Release);
+    let _ = host.service.shutdown_for(Duration::from_secs(3)).await;
+    let record = fixture.store.inspect(handle.id()).await.unwrap().unwrap();
+    assert_eq!(record.status, kxed_task::TaskStatus::Cancelled);
 }
 
 /// 单条关联记录的非暂时错误只结束它的监听，本机继续接纳、领取和结算其他任务。

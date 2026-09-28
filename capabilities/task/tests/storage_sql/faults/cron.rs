@@ -133,6 +133,39 @@ async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 同一页里排在前面的计划持续瞬时失败时，其后的计划仍按时触发。
+#[tokio::test]
+async fn a_failing_schedule_does_not_starve_the_rest_of_its_scan_page() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store
+        .fail_first_cron_schedule
+        .store(true, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let expression = future_once(&fixture).await;
+    let mut schedules = Vec::new();
+    for failures in [0, 1] {
+        let probe = Probe {
+            wait: false,
+            failures,
+        };
+        let schedule = host
+            .service
+            .schedule_cron(probe, expression.clone(), options())
+            .await
+            .unwrap();
+        schedules.push(schedule);
+    }
+    crate::service_support::until(|| store.failing_cron.lock().unwrap().is_some()).await;
+    let failing = store.failing_cron.lock().unwrap().unwrap();
+    let healthy = schedules
+        .iter()
+        .find(|schedule| schedule.id() != failing)
+        .unwrap();
+    wait_occurrences(healthy, 1).await;
+    host.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     let fixture = DatabaseFixture::new().await;

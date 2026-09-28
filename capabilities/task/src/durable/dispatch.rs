@@ -214,6 +214,11 @@ pub(super) async fn run(
                         next_claim[usize::from(graph)] = Instant::now();
                         match result {
                             Ok(()) => signals.settled(id),
+                            // 检查点在整段租期内只得到瞬时失败，记录已释放：立即重领只会再次失败，这条 lane 按存储退避。
+                            Err(TaskStoreError::Unavailable) => {
+                                next_claim[usize::from(graph)] = Instant::now() + shared.settings.storage_retry_backoff();
+                                tracing::warn!(task_id = %id, "durable Task checkpoint stayed unavailable for its lease; the record is released and this lane backs off");
+                            },
                             // 非暂时错误只属于这条记录：租约留到期满作为退避，其他进程之后再试，本机继续领取。
                             Err(error) => {
                                 shared.metrics.record_storage_error(StorageOperation::Record);

@@ -1,5 +1,6 @@
 use super::super::audit::UpdatedBy;
 use super::{GraphPhase, SqlTaskStore, TaskStoreError, CHILDREN};
+use crate::storage::MAX_STORE_CLAIM_BATCH;
 use crate::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -32,31 +33,46 @@ impl SqlTaskStore {
             }
             return Ok(());
         }
-        let table = super::super::TABLE;
-        let children = Query::select()
-            .expr(Expr::val(1_i64))
+        // 先按 root 主键读出 child 键，再按任务主键关闭：关联 EXISTS 会扫描整个 namespace 的活动行，MySQL 在可重复读下还会逐行加锁。
+        let query = Query::select()
+            .columns(["task_id", "task_incarnation"])
             .from(CHILDREN)
             .cond_where(self.graph_by_root(id, incarnation))
-            .and_where(Expr::col((CHILDREN, "namespace")).equals((table, "namespace")))
-            .and_where(Expr::col((CHILDREN, "task_id")).equals((table, "id")))
-            .and_where(Expr::col((CHILDREN, "task_incarnation")).equals((table, "incarnation")))
             .to_owned();
-        let close = self
-            .terminal(
-                TaskStatus::Cancelled,
-                graph.definition.cancelled_child_result,
-                retention,
-                by,
-            )?
-            .cond_where(self.scope())
-            .and_where(Expr::col("state").is_in(0_i64..6))
-            .and_where(Expr::col("format_version").eq(super::super::FORMAT))
-            .and_where(Expr::exists(children))
-            .to_owned();
-        transaction
-            .execute(&close)
+        let children = transaction
+            .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?
+            .into_iter()
+            .map(|row| {
+                let corrupt = |_| TaskStoreError::CorruptRecord;
+                let task: String = row.try_get("", "task_id").map_err(corrupt)?;
+                let incarnation: String = row.try_get("", "task_incarnation").map_err(corrupt)?;
+                Ok((task, incarnation))
+            })
+            .collect::<Result<Vec<_>, TaskStoreError>>()?;
+        for chunk in children.chunks(MAX_STORE_CLAIM_BATCH) {
+            let close = self
+                .terminal(
+                    TaskStatus::Cancelled,
+                    graph.definition.cancelled_child_result.clone(),
+                    retention,
+                    by,
+                )?
+                .cond_where(self.scope())
+                .and_where(Expr::col("id").is_in(chunk.iter().map(|(task, _)| task.clone())))
+                .and_where(
+                    Expr::tuple([Expr::col("id"), Expr::col("incarnation")])
+                        .in_tuples(chunk.iter().cloned()),
+                )
+                .and_where(Expr::col("state").is_in(0_i64..6))
+                .and_where(Expr::col("format_version").eq(super::super::FORMAT))
+                .to_owned();
+            transaction
+                .execute(&close)
+                .await
+                .map_err(crate::storage::backend::unavailable)?;
+        }
         Ok(())
     }
 }

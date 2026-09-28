@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering}
 use std::sync::Arc;
 use std::time::Duration;
 
+mod checkpoint;
 mod confirmation;
 mod cron;
 mod cron_claim;
@@ -65,6 +66,18 @@ struct FaultStore {
     graph_reads: std::sync::Mutex<Vec<(Option<u32>, usize)>>,
     graph_appends: std::sync::Mutex<Vec<usize>>,
     graph_pending_reads: AtomicUsize,
+    fail_checkpoints: AtomicUsize,
+    fail_finishes: AtomicUsize,
+    claimed: AtomicUsize,
+    fail_first_cron_schedule: AtomicBool,
+    failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
+}
+
+fn take(left: &AtomicUsize) -> bool {
+    left.fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+        left.checked_sub(1)
+    })
+    .is_ok()
 }
 
 impl FaultStore {
@@ -110,6 +123,11 @@ impl FaultStore {
             graph_reads: std::sync::Mutex::new(Vec::new()),
             graph_appends: std::sync::Mutex::new(Vec::new()),
             graph_pending_reads: AtomicUsize::new(0),
+            fail_checkpoints: AtomicUsize::new(0),
+            fail_finishes: AtomicUsize::new(0),
+            claimed: AtomicUsize::new(0),
+            fail_first_cron_schedule: AtomicBool::new(false),
+            failing_cron: std::sync::Mutex::new(None),
         })
     }
 }
@@ -186,6 +204,7 @@ impl TaskStore for FaultStore {
             let records = self.inner.claim(request).await;
             drop(counted);
             let records = records?;
+            self.claimed.fetch_add(records.len(), Ordering::AcqRel);
             if !records.is_empty() {
                 let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -213,6 +232,9 @@ impl TaskStore for FaultStore {
         lease: TaskLease,
         checkpoint: TaskCheckpoint,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        if take(&self.fail_checkpoints) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.checkpoint(lease, checkpoint)
     }
 
@@ -230,6 +252,9 @@ impl TaskStore for FaultStore {
             }
             if self.block_finish.load(Ordering::Acquire) {
                 std::future::pending::<()>().await;
+            }
+            if take(&self.fail_finishes) {
+                return Err(TaskStoreError::Unavailable);
             }
             self.inner.finish(lease, status, result, retention).await
         })

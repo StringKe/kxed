@@ -7,6 +7,7 @@ use crate::storage::{StoredTaskType, TaskStore, TaskStoreError};
 use crate::{CancellationToken, TaskId, TaskStatus, TaskSubmitError};
 use kxed_core::audit::Actor;
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken as StopToken;
 
 struct Watched {
     id: TaskId,
@@ -19,6 +20,7 @@ pub(super) async fn admit(
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,
     signals: Arc<Signals>,
+    stop: StopToken,
 ) {
     let Request {
         admission,
@@ -62,7 +64,15 @@ pub(super) async fn admit(
     let _ = reply.send(outcome);
     if fresh || uncertain {
         // 非暂时错误只属于这条记录：结束它的监听并释放槽位，持久 runtime 继续运行。
-        let watching = watch(watched, fresh, cancellation, store, shared.clone(), signals);
+        let watching = watch(
+            watched,
+            fresh,
+            cancellation,
+            store,
+            shared.clone(),
+            signals,
+            stop,
+        );
         if let Err(error) = watching.await {
             shared
                 .metrics
@@ -80,6 +90,7 @@ async fn watch(
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,
     signals: Arc<Signals>,
+    stop: StopToken,
 ) -> Result<(), TaskStoreError> {
     let Watched {
         id,
@@ -97,6 +108,9 @@ async fn watch(
     let unconfirmed_until = tokio::time::Instant::now() + shared.settings.storage_lease_duration;
     let mut hinted = signals.subscribe(id);
     loop {
+        if stop.is_cancelled() && !token.is_cancelled() {
+            return Ok(());
+        }
         let timeout = shared.settings.control_deadline;
         let mut failed = false;
         if token.is_cancelled() && confirmed {
@@ -163,6 +177,7 @@ async fn watch(
         };
         tokio::select! {
             () = token.cancelled(), if !token.is_cancelled() => {},
+            () = stop.cancelled(), if !stop.is_cancelled() => {},
             () = hinted.changed() => {},
             () = tokio::time::sleep(idle) => {},
         }

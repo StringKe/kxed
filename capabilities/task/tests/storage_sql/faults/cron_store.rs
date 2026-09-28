@@ -55,6 +55,11 @@ impl CronStore for FaultStore {
     fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
             let id = advance.id;
+            let failing = self.fail_first_cron_schedule.load(Ordering::Acquire)
+                && *self.failing_cron.lock().unwrap().get_or_insert(id) == id;
+            if failing {
+                return Err(TaskStoreError::Unavailable);
+            }
             let accepted = self.inner.advance_cron(advance).await?;
             if accepted && self.lose_cron_advance_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CronCommitUnknown(id));

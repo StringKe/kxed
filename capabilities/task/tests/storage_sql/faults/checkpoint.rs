@@ -1,0 +1,62 @@
+use super::super::service_support::{options, settled, until, Host, Probe};
+use super::super::support::DatabaseFixture;
+use super::FaultStore;
+use kxed_task::{InstanceTrigger, TaskOutcome};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+fn probe() -> Probe {
+    Probe {
+        wait: false,
+        failures: 0,
+    }
+}
+
+#[tokio::test]
+async fn transient_begin_failures_are_retried_inside_the_lease_without_a_reclaim() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_checkpoints.store(3, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(probe(), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert_eq!(store.fail_checkpoints.load(Ordering::Acquire), 0);
+    assert_eq!(store.claimed.load(Ordering::Acquire), 1);
+    assert_eq!(host.state.attempts.lock().unwrap().len(), 1);
+    host.service.shutdown().await.unwrap();
+}
+
+/// begin 在整段租期内只得到瞬时失败时，本机不以「领取 -> 失败 -> 释放」的节奏反复重领同一条记录。
+#[tokio::test]
+async fn a_begin_that_stays_unavailable_does_not_reclaim_in_a_hot_loop() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_checkpoints.store(usize::MAX, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(probe(), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
+    // 租期 1500ms，存储退避 20ms：修复前每次 begin 失败都立即释放并重领。
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(store.claimed.load(Ordering::Acquire), 1);
+    assert!(host.state.attempts.lock().unwrap().is_empty());
+    store.fail_checkpoints.store(0, Ordering::Release);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert_eq!(host.state.attempts.lock().unwrap().len(), 1);
+    host.service.shutdown().await.unwrap();
+}

@@ -62,6 +62,7 @@ pub(super) fn run(
             envelope.clone(),
             claimed_at + shared.settings.storage_lease_duration,
             shared.settings.control_deadline,
+            shared.settings.storage_retry_backoff(),
             shared.metrics.clone(),
             shared.lease_stop.child_token(),
         );
@@ -165,6 +166,9 @@ async fn settle(
         tokio::pin!(changed);
         changed.as_mut().enable();
         if result.is_none() {
+            result = owned.lease.outcome();
+        }
+        if result.is_none() {
             match owned.entry.result_snapshot() {
                 ResultSnapshot::Pending => {}
                 ResultSnapshot::Stored { wire, .. } => result = Some((owned.entry.status(), wire)),
@@ -222,17 +226,56 @@ async fn settle(
             () = tokio::time::sleep_until(wake) => {},
         }
     }
-    if owned.shared.stopping.load(Ordering::Acquire) {
-        owned.shared.cancel(&owned.entry);
-        owned.lease.interrupt().await;
-    }
     owned.lease.revoke();
     owned.shared.cancel(&owned.entry);
+    stopped(owned).await;
+    if owned.shared.stopping.load(Ordering::Acquire) {
+        // 结果已在手时停机先提交终态：写回未开始会让下一个 owner 重跑一次已经完成的 handler。
+        if let Some((status, wire)) = result.or_else(|| owned.lease.outcome()) {
+            if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
+                let finish =
+                    owned
+                        .lease
+                        .store
+                        .finish(owned.lease.token, status, wire, settings.result_ttl);
+                match tokio::time::timeout(settings.control_deadline, finish).await {
+                    Ok(Ok(won)) => {
+                        if won {
+                            owned.shared.record_settled(&owned.entry, status);
+                        }
+                        return Ok(());
+                    }
+                    error => storage_error(owned, StorageOperation::Finish, error)?,
+                }
+            }
+        }
+        owned.lease.interrupt().await;
+    }
     if let Some(error) = owned.lease.failure() {
         return Err(error);
     }
     release(&owned.shared, &*owned.lease.store, owned.lease.token).await;
+    if owned.lease.stalled() {
+        return Err(TaskStoreError::Unavailable);
+    }
     Ok(())
+}
+
+/// 释放或写回记录前等本机 handler 停下，否则下一个 owner 的 attempt 可能与它重叠；等待以控制时限为界。
+async fn stopped(owned: &OwnedEntry) {
+    let terminal = async {
+        loop {
+            let changed = owned.entry.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            if owned.entry.status().is_terminal() {
+                return;
+            }
+            changed.await;
+        }
+    };
+    let deadline = owned.shared.settings.control_deadline;
+    let _ = tokio::time::timeout(deadline, terminal).await;
 }
 
 pub(super) async fn release(

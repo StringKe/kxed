@@ -50,8 +50,9 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
             promotion.take();
             cron_admissions.clear();
-            shared.cancel_all();
+            // 先析构 handler 再落 Cancelled：持久结算方以 entry 终态判定 handler 已停下，之后才释放记录。
             workers.clear();
+            shared.cancel_all();
             linked.clear();
             cron_handoffs.clear();
             shared.expire_all();

@@ -323,11 +323,14 @@ impl RuntimeShared {
             .ledger
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .finish(entry.clone(), status, wire, ttl);
+            .finish(entry.clone(), status, wire.clone(), ttl);
         let Some(retention) = retention else {
             self.metrics.record_ignored(1);
             return false;
         };
+        if let Some(lease) = &entry.durable {
+            lease.offer(status, wire);
+        }
         self.idempotency
             .mark_terminal(entry.id, retention.generation, retention.expires);
         // 持久任务的本机结算只是候选结果，存储 finish 胜出才计终态。

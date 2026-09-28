@@ -2,7 +2,9 @@ use super::envelope::{unix_millis, Envelope};
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
+use bytes::Bytes;
 use std::future::{poll_fn, Future};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, SystemTime};
@@ -23,17 +25,22 @@ pub(crate) struct ExecutionLease {
     deadline: Mutex<Instant>,
     envelope: Mutex<Envelope>,
     timeout: Duration,
+    backoff: Duration,
     metrics: Arc<TaskMetrics>,
     failure: Mutex<Option<TaskStoreError>>,
+    stalled: AtomicBool,
+    outcome: Mutex<Option<(TaskStatus, Bytes)>>,
 }
 
 impl ExecutionLease {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Arc<dyn TaskStore>,
         token: TaskLease,
         envelope: Envelope,
         deadline: Instant,
         timeout: Duration,
+        backoff: Duration,
         metrics: Arc<TaskMetrics>,
         revoked: CancellationToken,
     ) -> Arc<Self> {
@@ -44,9 +51,32 @@ impl ExecutionLease {
             deadline: Mutex::new(deadline),
             envelope: Mutex::new(envelope),
             timeout,
+            backoff,
             metrics,
             failure: Mutex::new(None),
+            stalled: AtomicBool::new(false),
+            outcome: Mutex::new(None),
         })
+    }
+
+    /// 检查点在租期内一直只得到瞬时失败：记录释放后领取方要退避，否则立即重领又立即失败。
+    pub fn stalled(&self) -> bool {
+        self.stalled.load(Ordering::Acquire)
+    }
+
+    /// 本机结算的候选结果另存一份：停机会让本机结果台账整体过期，结算方仍要拿它提交终态。
+    pub fn offer(&self, status: TaskStatus, wire: Bytes) {
+        *self
+            .outcome
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some((status, wire));
+    }
+
+    pub fn outcome(&self) -> Option<(TaskStatus, Bytes)> {
+        self.outcome
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     pub fn valid_until(&self) -> Instant {
@@ -189,21 +219,44 @@ impl ExecutionLease {
             due_unix_millis,
             status,
         };
-        let response =
-            tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
-        if let Ok(result) = &response {
-            self.record_failure(result);
-        }
-        if !matches!(response, Ok(Ok(_))) {
-            self.metrics
-                .record_storage_error(StorageOperation::Checkpoint);
-        }
-        if matches!(response, Ok(Ok(true))) && self.is_live() {
-            *self
-                .envelope
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = next;
-            return true;
+        // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
+        let limit = self.valid_until();
+        loop {
+            let write = self.store.checkpoint(self.token, checkpoint.clone());
+            let response = tokio::time::timeout(self.timeout, write).await;
+            if let Ok(result) = &response {
+                self.record_failure(result);
+            }
+            if !matches!(response, Ok(Ok(_))) {
+                self.metrics
+                    .record_storage_error(StorageOperation::Checkpoint);
+            }
+            if matches!(response, Ok(Ok(true))) && self.is_live() {
+                *self
+                    .envelope
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = next;
+                return true;
+            }
+            let transient = matches!(
+                response,
+                Err(_)
+                    | Ok(Err(
+                        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
+                    ))
+            );
+            if !transient || self.revoked.is_cancelled() {
+                break;
+            }
+            if !self.is_live() || Instant::now() + self.backoff >= limit {
+                self.stalled.store(true, Ordering::Release);
+                break;
+            }
+            tokio::select! {
+                biased;
+                () = self.revoked.cancelled() => break,
+                () = tokio::time::sleep(self.backoff) => {}
+            }
         }
         self.revoke();
         false

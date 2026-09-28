@@ -55,6 +55,9 @@ pub(super) async fn tick(
         shared.metrics.record_cron_corrupt();
         tracing::error!(schedule_id = %key.0, incarnation = %const_hex::encode(key.1), "Cron schedule row is corrupt and skipped");
     }
+    // 单条计划的瞬时失败不放弃整页，否则排在前面的一条卡住会让其后的计划每轮都触发不到；连续两条失败才视为存储不可用。
+    let mut transient = None;
+    let mut consecutive = 0;
     for schedule in due.schedules {
         let key = (schedule.admission.id, schedule.incarnation);
         match occurrences(
@@ -68,22 +71,27 @@ pub(super) async fn tick(
         .await
         {
             Err(error @ (TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_))) => {
-                return Err(error)
+                transient.get_or_insert(error);
+                consecutive += 1;
+                if consecutive >= 2 {
+                    break;
+                }
             }
             // 滚动升级改了模板上限或声明时只有这一条计划无法解释，其余计划与本机执行器照常运行。
             Err(error) => {
+                consecutive = 0;
                 skip(&skipped, &shared, key, now);
                 shared.metrics.record_storage_error(StorageOperation::Cron);
                 tracing::error!(schedule_id = %key.0, %error, "Cron schedule skipped");
             }
-            Ok(()) => {}
+            Ok(()) => consecutive = 0,
         }
         if !shared.external_open.load(Ordering::Acquire) || shared.stopping.load(Ordering::Acquire)
         {
             break;
         }
     }
-    Ok(())
+    transient.map_or(Ok(()), Err)
 }
 
 fn skip(skipped: &Skipped, shared: &RuntimeShared, key: ScheduleKey, now: Instant) {

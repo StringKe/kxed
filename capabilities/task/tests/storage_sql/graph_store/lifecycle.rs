@@ -1,7 +1,10 @@
 use super::{checkpoint, child, child_claim, children, definition, root, DatabaseFixture};
 use crate::support::{admission, claim};
+use kxed_core::audit::Actor;
 use kxed_task::storage::{GraphPhase, GraphStore, TaskStore, TaskStoreError};
 use kxed_task::{TaskMode, TaskStatus};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -65,6 +68,47 @@ async fn post_map_state_and_ordered_results_survive_reconnection_and_reduce_repl
         let outcomes = other.graph_children(children(root)).await.unwrap().unwrap();
         assert_eq!(outcomes[0].task.result.as_ref().unwrap(), "result");
     }
+}
+
+/// 关闭子任务只锁住这张图的子任务行，同一 namespace 里被别的事务持有的无关行不能挡住 root 结算。
+#[tokio::test]
+async fn closing_graph_children_does_not_wait_for_unrelated_locked_rows() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait for");
+        return;
+    }
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    let request = child(root, 0, "first");
+    let child_id = request.task.id;
+    fixture.store.append_graph_child(request).await.unwrap();
+    let bystander = fixture.store.admit(admission()).await.unwrap();
+    let blocker = fixture.database.begin().await.unwrap();
+    let lock = Query::select()
+        .column("id")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(bystander.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let other = fixture.reconnect().await;
+    let cancel = other.cancel(
+        root.id,
+        "cancelled".into(),
+        Duration::from_secs(10),
+        Actor::system(),
+    );
+    let status = tokio::time::timeout(Duration::from_secs(2), cancel)
+        .await
+        .expect("closing graph children waited for an unrelated locked row")
+        .unwrap();
+    assert_eq!(status, Some(TaskStatus::Cancelled));
+    blocker.rollback().await.unwrap();
+    let closed = fixture.store.get(child_id).await.unwrap().unwrap();
+    assert_eq!(closed.status, TaskStatus::Cancelled);
+    let untouched = fixture.store.get(bystander).await.unwrap().unwrap();
+    assert!(!untouched.status.is_terminal());
 }
 
 #[tokio::test]

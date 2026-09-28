@@ -107,12 +107,16 @@ pub(super) async fn run(
     loop {
         tokio::select! {
             biased;
-            () = stop.cancelled() => return Ok(()),
+            () = stop.cancelled() => break,
             Some(()) = pending.next(), if !pending.is_empty() => {},
             request = receiver.recv() => {
                 let Some(request) = request else { return Ok(()); };
-                pending.push(Box::pin(watch::admit(request, store.clone(), shared.clone(), signals.clone())));
+                pending.push(Box::pin(watch::admit(request, store.clone(), shared.clone(), signals.clone(), stop.clone())));
             }
         }
     }
+    // 停机前已经触发的关联取消仍要落库；未触发的监听随停机返回，整体以控制时限为界。
+    let drain = async { while pending.next().await.is_some() {} };
+    let _ = tokio::time::timeout(shared.settings.control_deadline, drain).await;
+    Ok(())
 }
