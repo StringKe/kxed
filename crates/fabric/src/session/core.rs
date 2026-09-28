@@ -181,12 +181,25 @@ impl Session {
         Ok(ReplyPermit { slot, bytes })
     }
 
+    /// `pause_app` 也用 `close_notify` 唤醒 consumer：被唤醒只说明状态变了，确认已关闭才放弃，
+    /// 否则 ack 队列满时的一次暂停切换就会把整条 session 关掉。
     pub(super) async fn queue_ack(&self, id: u128) -> Result<(), ()> {
         let tx = self.ack_tx.lock().as_ref().cloned().ok_or(())?;
-        tokio::select! {
-            result = tx.send_async(id) => result.map_err(|_| ()),
-            _ = self.close_notify.notified() => Err(()),
-        }?;
+        let mut send = std::pin::pin!(tx.send_async(id));
+        loop {
+            let mut wake = std::pin::pin!(self.close_notify.notified());
+            wake.as_mut().enable();
+            if self.is_closed() {
+                return Err(());
+            }
+            tokio::select! {
+                result = send.as_mut() => {
+                    result.map_err(|_| ())?;
+                    break;
+                }
+                _ = wake => {}
+            }
+        }
         self.credit_return.wake().notify_one();
         Ok(())
     }
