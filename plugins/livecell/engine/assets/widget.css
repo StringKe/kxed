@@ -198,6 +198,7 @@
   min-width: min(26rem, 100%);
   max-width: 40rem;
   height: auto;
+  margin-inline: auto;
   overflow: visible;
 }
 
