@@ -39,6 +39,7 @@ export function setup() {
   const updates = []
   const errors = []
   let page = 'page-a'
+  let updateResult = () => Promise.resolve()
   vi.stubGlobal('Element', Element)
   vi.stubGlobal('HTMLElement', Element)
   vi.stubGlobal('HTMLInputElement', Input)
@@ -68,7 +69,7 @@ export function setup() {
     },
     update: (...args) => {
       updates.push(args)
-      return Promise.resolve()
+      return updateResult()
     },
   })
   interactions.start()
@@ -79,6 +80,9 @@ export function setup() {
     interactions,
     page: (value) => {
       page = value
+    },
+    rejectUpdates: (error) => {
+      updateResult = () => Promise.reject(error)
     },
     fire(name, target, options = {}) {
       const event = {

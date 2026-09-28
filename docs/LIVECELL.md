@@ -221,7 +221,7 @@ browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 prope
 
 `on(DomEvent, EventAction)` 独立绑定原生事件动作，适用于 HTML 元素、`HtmlAttributes` 和 SDUI 字段。支持 click、dblclick、submit、input、change、focus、blur、keydown 与 keyup。`arguments`、`metadata` 保留结构化数据，`value()` 把触发控件当前值追加到参数尾部，checkbox 与多选保留 bool 或数组。`key("Enter")` 按 `KeyboardEvent.key` 精确匹配，`self_only()` 排除子元素事件，`prevent_default()` 阻止浏览器默认行为；click 与 submit 动作自动阻止默认跳转或提交。参数按 JSON 解析，不执行表达式。
 
-同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
+同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。字段更新因超时、断线或 fatal 清队列没有送达时，该控件回到待发送集合，下一条命令按它的 DOM 当前值补发；服务端已执行并返回命令错误的更新不补发。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 

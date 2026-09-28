@@ -1,3 +1,4 @@
+import { KxedCommandError } from '../client/errors'
 import type { KxedResult } from '../protocol'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
@@ -173,7 +174,11 @@ export class KxedInteractions {
     this.timing.run(input, 'model', eventDelay(input.dataset.livecellDebounce, trigger === 'input' ? 150 : 0), throttle, () => {
       this.pending.delete(input)
       if (!input.isConnected || scope !== this.host.currentPage()) return
-      void this.host.update(scope, input.dataset.livecellModel || '', value, input).catch(() => {})
+      void this.host.update(scope, input.dataset.livecellModel || '', value, input).catch((error) => {
+        // 超时、断线或 fatal 清队列时服务端没收到这次写入，DOM 却已显示新值：放回 pending，下一批命令按 DOM 当前值补发。
+        if (error instanceof KxedCommandError || !input.isConnected || scope !== this.host.currentPage()) return
+        this.pending.set(input, scope)
+      })
     })
   }
 

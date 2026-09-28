@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
+import { KxedCommandError } from '../client/errors.ts'
 import { binding, Element, Input, setup } from './interaction-support.mjs'
 
 afterEach(() => {
@@ -79,6 +80,30 @@ test('pending model work is discarded after disconnection page changes or clear'
   vi.advanceTimersByTime(150)
   assert.equal(host.updates.length, 0)
   assert.equal(vi.getTimerCount(), 0)
+})
+
+test('a live update lost to a transport failure rides the next command batch', async () => {
+  const host = setup()
+  const input = new Input({ livecellModel: 'field:name' })
+  host.rejectUpdates(new Error('Livecell command timed out'))
+  input.value = 'offline'
+  host.fire('input', input)
+  vi.advanceTimersByTime(150)
+  await Promise.resolve()
+  host.fire('click', new Element({ livecellClick: 'save' }))
+  assert.deepEqual(host.calls[0][4], [{ path: 'field:name', value: 'offline' }])
+})
+
+test('a live update the server rejected is not resent with the next command batch', async () => {
+  const host = setup()
+  const input = new Input({ livecellModel: 'field:name' })
+  host.rejectUpdates(new KxedCommandError({ code: 'invalid', message: 'bad', operation_index: 0, target: 'field:name' }, [], 1))
+  input.value = 'rejected'
+  host.fire('input', input)
+  vi.advanceTimersByTime(150)
+  await Promise.resolve()
+  host.fire('click', new Element({ livecellClick: 'save' }))
+  assert.deepEqual(host.calls[0][4], [])
 })
 
 test('IME composition suppresses partial input and Enter actions and commits one final value', async () => {
