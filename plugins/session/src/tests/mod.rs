@@ -8,6 +8,8 @@ mod cookie;
 #[cfg(feature = "memory-store")]
 mod http;
 #[cfg(feature = "memory-store")]
+mod limits;
+#[cfg(feature = "memory-store")]
 mod metrics;
 #[cfg(feature = "redis")]
 mod redis;
