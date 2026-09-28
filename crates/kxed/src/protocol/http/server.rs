@@ -1,3 +1,4 @@
+use super::deadline::WriteDeadline;
 use crate::{wait_for_watch, AxumRouter, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
 use axum::response::IntoResponse;
@@ -69,7 +70,7 @@ async fn accept_loop(
                     shutdown.clone(),
                     cancel.clone(),
                     permit,
-                    limit.header_read_timeout(),
+                    (limit.header_read_timeout(), limit.write_idle_timeout()),
                 ));
             }
             Err(error) => {
@@ -111,7 +112,7 @@ async fn serve_connection(
     shutdown: watch::Receiver<bool>,
     cancel: CancellationToken,
     permit: HttpConnectionPermit,
-    header_read_timeout: Duration,
+    (header_read_timeout, write_idle_timeout): (Duration, Duration),
 ) {
     let keep_alive = !permit.probe_only();
     // 每连接注入 ConnectInfo，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
@@ -123,7 +124,10 @@ async fn serve_connection(
         .timer(TokioTimer::new())
         .header_read_timeout(header_read_timeout)
         .keep_alive(keep_alive)
-        .serve_connection(TokioIo::new(stream), service)
+        .serve_connection(
+            TokioIo::new(WriteDeadline::new(stream, write_idle_timeout)),
+            service,
+        )
         .with_upgrades();
     tokio::pin!(connection);
     let signal = shutdown_signalled(shutdown);

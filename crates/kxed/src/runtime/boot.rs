@@ -42,6 +42,7 @@ pub(crate) async fn boot_runtime(
             udp_idle_timeout,
             metrics_override,
             http_max_in_flight: DEFAULT_HTTP_MAX_IN_FLIGHT,
+            http_timeouts: super::http_connections::HttpTimeouts::DEFAULT,
         },
     );
     let view = crate::assembly::RuntimeViewState {

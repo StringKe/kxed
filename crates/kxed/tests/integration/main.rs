@@ -12,6 +12,7 @@ mod event_payload_boundary;
 #[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
 mod fly_accounts;
 mod http_handler_panic;
+mod http_io_deadlines;
 mod http_shutdown_graceful;
 #[cfg(unix)]
 mod listener_backoff;
@@ -62,6 +63,7 @@ mod task_health_boundary;
 mod task_plugin;
 mod task_shutdown;
 mod task_storage_distribution;
+mod tcp_framer_panic;
 #[cfg(feature = "testing")]
 mod testing_harness;
 mod transport_begin_drain;

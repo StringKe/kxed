@@ -4,8 +4,8 @@ use crate::plugin::{
     PluginStart, PluginStopToken,
 };
 use crate::{
-    compose_runtime, install_active_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics,
-    RuntimeComponents, RuntimeSettings, TopicFanout,
+    compose_runtime, install_active_runtime, FabricState, HttpTimeouts, MetricsRenderer,
+    ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings, TopicFanout,
 };
 use kxed_event::EventService;
 use kxed_fabric::FabricHandle;
@@ -23,6 +23,7 @@ pub(crate) struct RuntimeViewPlugin {
     readiness: PluginReadiness,
     lifecycle: PluginLifecycle,
     http_max_in_flight: usize,
+    http_timeouts: HttpTimeouts,
 }
 
 impl RuntimeViewPlugin {
@@ -32,6 +33,7 @@ impl RuntimeViewPlugin {
         readiness: PluginReadiness,
         lifecycle: PluginLifecycle,
         http_max_in_flight: usize,
+        http_timeouts: HttpTimeouts,
     ) -> Self {
         Self {
             udp_idle_timeout,
@@ -39,6 +41,7 @@ impl RuntimeViewPlugin {
             readiness,
             lifecycle,
             http_max_in_flight,
+            http_timeouts,
         }
     }
 }
@@ -98,6 +101,7 @@ impl Plugin for RuntimeViewPlugin {
                     udp_idle_timeout: self.udp_idle_timeout,
                     metrics_override: self.metrics.clone(),
                     http_max_in_flight: self.http_max_in_flight,
+                    http_timeouts: self.http_timeouts,
                 },
             );
             ctx.provide(RuntimeViewState {

@@ -89,6 +89,7 @@ impl App {
             crate::assembly::AssemblySettings {
                 capabilities,
                 http_max_in_flight: server.http_max_in_flight,
+                http_timeouts: server.http_timeouts,
                 task,
                 task_storage,
                 resident,

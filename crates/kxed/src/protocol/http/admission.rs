@@ -1,4 +1,6 @@
-use crate::{AppErr, AxumRouter, HttpRequestBody, HttpRequestGuard, Runtime};
+use super::deadline::DeadlineBody;
+use crate::{AppErr, AxumRouter, HttpRequestBody, HttpRequestGuard, HttpTimeouts, Runtime};
+use axum::body::{Body, HttpBody};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -6,6 +8,7 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower_layer::Layer;
@@ -74,6 +77,7 @@ where
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         request.extensions_mut().insert(guard.request_context());
+        let body_expired = bound_request_body(&mut request, self.runtime.http_timeouts);
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| inner.call(request))
@@ -82,6 +86,7 @@ where
             Ok(future) => AdmittedResponse::Running {
                 future: Some(Box::pin(future)),
                 guard: Some(guard),
+                body_expired,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }
@@ -93,6 +98,7 @@ enum AdmittedResponse<F> {
     Running {
         future: Option<Pin<Box<F>>>,
         guard: Option<HttpRequestGuard>,
+        body_expired: Option<Arc<AtomicBool>>,
     },
 }
 
@@ -109,13 +115,17 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard) = match self.get_mut() {
+        let (future, guard, body_expired) = match self.get_mut() {
             Self::Finished(response) => {
                 return Poll::Ready(Ok(response
                     .take()
                     .expect("HTTP response polled after completion")))
             }
-            Self::Running { future, guard } => (future, guard),
+            Self::Running {
+                future,
+                guard,
+                body_expired,
+            } => (future, guard, body_expired),
         };
         let active = guard
             .as_ref()
@@ -135,6 +145,17 @@ where
         };
         let finished = future.take();
         active.within_request(|| drop(finished));
+        // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时统一改回 408 并关闭连接，残留请求体不再读取。
+        let expired = body_expired
+            .as_ref()
+            .is_some_and(|expired| expired.load(Ordering::Acquire));
+        let response = match response {
+            Some(response) if expired => {
+                active.within_request(|| drop(response));
+                Some(request_body_timeout())
+            }
+            other => other,
+        };
         let guard = guard
             .take()
             .expect("HTTP request guard is present until completion");
@@ -151,6 +172,7 @@ impl<F> Drop for AdmittedResponse<F> {
         if let Self::Running {
             future,
             guard: Some(guard),
+            ..
         } = self
         {
             let future = future.take();
@@ -165,6 +187,30 @@ fn handler_panicked(guard: HttpRequestGuard) -> Response {
         AppErr::message("HTTP handler panicked").into_response(),
         guard,
     )
+}
+
+/// 没有 body 的请求（绝大多数 GET 与探针）不包装，不为它们分配计时器。
+fn bound_request_body(request: &mut Request, timeouts: HttpTimeouts) -> Option<Arc<AtomicBool>> {
+    if request.body().is_end_stream() {
+        return None;
+    }
+    let expired = Arc::new(AtomicBool::new(false));
+    let body = std::mem::take(request.body_mut());
+    *request.body_mut() = Body::new(DeadlineBody::new(body, timeouts, expired.clone()));
+    Some(expired)
+}
+
+fn request_body_timeout() -> Response {
+    let mut response = (
+        StatusCode::REQUEST_TIMEOUT,
+        "HTTP request body was not received in time",
+    )
+        .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CONNECTION,
+        axum::http::HeaderValue::from_static("close"),
+    );
+    response
 }
 
 fn http_request_admission_rejection() -> Response {

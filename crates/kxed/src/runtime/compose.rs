@@ -35,6 +35,7 @@ pub(crate) struct RuntimeSettings {
     pub(crate) udp_idle_timeout: Duration,
     pub(crate) metrics_override: Option<MetricsRenderer>,
     pub(crate) http_max_in_flight: usize,
+    pub(crate) http_timeouts: super::http_connections::HttpTimeouts,
 }
 
 pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSettings) -> Arc<Runtime> {
@@ -67,6 +68,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         connection_admission_rejects: ConnectionAdmissionRejects::default(),
         http_request_slots: Arc::new(tokio::sync::Semaphore::new(settings.http_max_in_flight)),
         http_max_in_flight: settings.http_max_in_flight,
+        http_timeouts: settings.http_timeouts,
         http_request_admission_rejects: HttpRequestAdmissionRejects::default(),
         http_operations_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_OPERATIONS_CAPACITY)),
         http_scrape_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_SCRAPE_CAPACITY)),

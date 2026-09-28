@@ -274,6 +274,7 @@ pub(crate) struct Runtime {
     pub(super) connection_admission_rejects: ConnectionAdmissionRejects,
     pub(super) http_request_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_max_in_flight: usize,
+    pub(crate) http_timeouts: super::http_connections::HttpTimeouts,
     pub(super) http_request_admission_rejects: HttpRequestAdmissionRejects,
     pub(super) http_operations_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_scrape_slots: Arc<tokio::sync::Semaphore>,

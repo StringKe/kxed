@@ -31,6 +31,9 @@ ConfigLoader::with_default
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536 |
+| `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`，不大于 `body_timeout` |
+| `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
+| `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围大于 0 且不超过 `1h` |
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空，使用 HTTP upgrade |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443` |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444` |

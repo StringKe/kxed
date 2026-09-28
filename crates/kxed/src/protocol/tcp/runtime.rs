@@ -3,8 +3,8 @@ use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     wait_for_watch, AppErr, BytePermits, ClientFrameReceiver, ConnInner, ConnectionOwnerGuard,
-    ConnectionProtocol, ConnectionWire, QueuedClientFrame, RequestContext, Runtime, Tcp, TcpFn,
-    TcpFramer, MAX_TCP_PAYLOAD,
+    ConnectionProtocol, ConnectionWire, QueuedClientFrame, RequestContext, Runtime, Tcp,
+    TcpDecoder, TcpFn, TcpFramer, MAX_TCP_PAYLOAD,
 };
 use axum::http::StatusCode;
 use bytes::BytesMut;
@@ -42,6 +42,11 @@ pub(crate) fn spawn_tcp_accept(
                 drop(stream);
                 continue;
             };
+            // decoder 是用户代码，在 accept 循环里 panic 会让整个 listener 停止接新连接。
+            let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
+                drop(stream);
+                continue;
+            };
             let admission = match runtime.try_admit_connection(ConnectionProtocol::Tcp) {
                 Ok(admission) => admission,
                 Err(_) => {
@@ -66,7 +71,6 @@ pub(crate) fn spawn_tcp_accept(
             let connection_shutdown = runtime.shutdown_tx.subscribe();
             let mut task_shutdown = connection_shutdown.clone();
             let framer = framer.clone();
-            let decoder = framer.decoder();
             let task = async move {
                 let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                 let mut connection_close = ctx.inner.termination.subscribe();
@@ -122,6 +126,14 @@ pub(crate) fn spawn_tcp_accept(
             runtime.track_connection_task(task, ConnectionProtocol::Tcp, "connection", admission);
         }
     })
+}
+
+fn new_decoder(framer: &dyn TcpFramer, runtime: &Runtime) -> Option<Box<dyn TcpDecoder>> {
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| framer.decoder()));
+    if built.is_err() {
+        runtime.handler_panicked("tcp", "decoder");
+    }
+    built.ok()
 }
 
 async fn tcp_writer(

@@ -8,6 +8,7 @@ pub(crate) struct DefaultAssembly;
 pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) http_max_in_flight: usize,
+    pub(crate) http_timeouts: crate::HttpTimeouts,
     pub(crate) task: kxed_task::TaskSettings,
     pub(crate) task_storage: crate::runtime::TaskStorageBackend,
     pub(crate) resident: kxed_resident::ResidentSettings,
@@ -31,6 +32,7 @@ impl DefaultAssembly {
         let AssemblySettings {
             capabilities,
             http_max_in_flight,
+            http_timeouts,
             task,
             task_storage,
             resident,
@@ -61,6 +63,7 @@ impl DefaultAssembly {
             readiness,
             lifecycle,
             http_max_in_flight,
+            http_timeouts,
         ))?;
         // custom plugin 的 start 里 ctx.state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标
         // 在拓扑排序里打破平局来表达。

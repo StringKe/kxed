@@ -31,7 +31,9 @@ pub use config::{
 };
 #[cfg(test)]
 pub(crate) use http_connections::HTTP_HEADER_READ_TIMEOUT;
-pub(crate) use http_connections::{HttpConnectionLimit, HttpConnectionPermit, HttpListener};
+pub(crate) use http_connections::{
+    HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpTimeouts,
+};
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
 pub use public_config::RuntimeConfig;

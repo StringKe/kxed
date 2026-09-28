@@ -18,6 +18,23 @@ pub(crate) enum HttpListener {
 /// 每个请求头（含 keep-alive 连接等待下一个请求的空闲期）必须在这段时间内读完。
 pub(crate) const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// request permit 从请求头解析完一直占到响应体写完，慢速发送 body 或慢速读取响应的对端
+/// 都不能无限期持有它；三项来自 `server.http` 配置。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HttpTimeouts {
+    pub(crate) body_idle: Duration,
+    pub(crate) body_total: Duration,
+    pub(crate) write_idle: Duration,
+}
+
+impl HttpTimeouts {
+    pub(crate) const DEFAULT: Self = Self {
+        body_idle: Duration::from_secs(30),
+        body_total: Duration::from_secs(300),
+        write_idle: Duration::from_secs(60),
+    };
+}
+
 /// 单个 HTTP listener 的连接边界。request permit 在请求头解析完才取，慢速发送请求头或
 /// 空闲 keep-alive 的连接此前已经占住 fd、task 与读缓冲，只能按连接计数与读头时限约束。
 #[derive(Clone)]
@@ -26,6 +43,7 @@ pub(crate) struct HttpConnectionLimit {
     probe_slots: Option<Arc<Semaphore>>,
     busy: Arc<AtomicU64>,
     header_read_timeout: Duration,
+    write_idle_timeout: Duration,
 }
 
 /// `probe_only` 的连接来自探针预留名额，只能服务 `/healthz`、`/readyz` 且不保持 keep-alive。
@@ -51,7 +69,13 @@ impl HttpConnectionLimit {
             probe_slots: None,
             busy,
             header_read_timeout,
+            write_idle_timeout: HttpTimeouts::DEFAULT.write_idle,
         }
+    }
+
+    pub(crate) fn with_write_idle_timeout(mut self, timeout: Duration) -> Self {
+        self.write_idle_timeout = timeout;
+        self
     }
 
     /// 探针与业务共用 listener 时，业务连接占满普通名额后探针仍要能进来，否则满载会被当成进程失活。
@@ -91,6 +115,10 @@ impl HttpConnectionLimit {
     pub(crate) fn header_read_timeout(&self) -> Duration {
         self.header_read_timeout
     }
+
+    pub(crate) fn write_idle_timeout(&self) -> Duration {
+        self.write_idle_timeout
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +141,8 @@ impl Runtime {
             requests.saturating_mul(2),
             self.connection_admission_rejects.http_busy.clone(),
             HTTP_HEADER_READ_TIMEOUT,
-        );
+        )
+        .with_write_idle_timeout(self.http_timeouts.write_idle);
         match listener {
             HttpListener::BusinessWithProbes => limit.with_probe_reserve(HTTP_PROBE_RESERVED_SLOTS),
             HttpListener::Business | HttpListener::Operations => limit,

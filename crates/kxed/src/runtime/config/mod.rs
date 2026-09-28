@@ -1,3 +1,4 @@
+use super::http_connections::HttpTimeouts;
 use crate::{ConfigError, ConfigSection};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -21,6 +22,7 @@ pub const MAX_HTTP_IN_FLIGHT_LIMIT: usize = 65_536;
 /// UDP Presence 空闲 binding 的公开最长保留时间。
 pub const MAX_UDP_IDLE_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub(crate) const DEFAULT_HTTP_MAX_IN_FLIGHT: usize = 4_096;
+pub(crate) const MAX_HTTP_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) async fn wait_for_watch(shutdown: &mut watch::Receiver<bool>) {
     let _ = shutdown.wait_for(|stopped| *stopped).await;
@@ -46,6 +48,7 @@ pub(crate) async fn wait_for_shutdown_signal() -> std::io::Result<()> {
 pub(crate) struct ServerBindings {
     pub(crate) http: SocketAddr,
     pub(crate) http_max_in_flight: usize,
+    pub(crate) http_timeouts: HttpTimeouts,
     pub(crate) websocket: Option<SocketAddr>,
     pub(crate) tcp: SocketAddr,
     pub(crate) udp: SocketAddr,
@@ -75,6 +78,12 @@ struct ListenerSection {
 struct HttpListenerSection {
     bind: String,
     max_in_flight: usize,
+    #[serde(with = "humantime_serde")]
+    body_idle_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    body_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    write_idle_timeout: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -103,7 +112,10 @@ impl ConfigSection for ServerSection {
             "public": { "enabled": true },
             "http": {
                 "bind": "127.0.0.1:8080",
-                "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT
+                "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT,
+                "body_idle_timeout": "30s",
+                "body_timeout": "5m",
+                "write_idle_timeout": "60s"
             },
             "websocket": { "bind": null },
             "tcp": { "bind": "127.0.0.1:9443" },
@@ -134,6 +146,7 @@ impl TryFrom<&ServerSection> for ServerBindings {
         Ok(Self {
             http: config_addr("server.http.bind", &config.http.bind)?,
             http_max_in_flight: config.http.max_in_flight,
+            http_timeouts: validate_http_timeouts(&config.http)?,
             websocket: optional_config_addr(
                 "server.websocket.bind",
                 config.websocket.bind.as_deref(),
@@ -190,6 +203,32 @@ fn config_error(namespace: &'static str, message: impl Into<String>) -> ConfigEr
         namespace,
         message: message.into(),
     }
+}
+
+fn validate_http_timeouts(http: &HttpListenerSection) -> Result<HttpTimeouts, ConfigError> {
+    for (name, timeout) in [
+        ("body_idle_timeout", http.body_idle_timeout),
+        ("body_timeout", http.body_timeout),
+        ("write_idle_timeout", http.write_idle_timeout),
+    ] {
+        if timeout.is_zero() || timeout > MAX_HTTP_TIMEOUT_LIMIT {
+            return Err(config_error(
+                ServerSection::NAMESPACE,
+                format!("http.{name} must be positive and at most {MAX_HTTP_TIMEOUT_LIMIT:?}"),
+            ));
+        }
+    }
+    if http.body_idle_timeout > http.body_timeout {
+        return Err(config_error(
+            ServerSection::NAMESPACE,
+            "http.body_idle_timeout must not exceed http.body_timeout",
+        ));
+    }
+    Ok(HttpTimeouts {
+        body_idle: http.body_idle_timeout,
+        body_total: http.body_timeout,
+        write_idle: http.write_idle_timeout,
+    })
 }
 
 pub(crate) fn validate_udp_idle_timeout(timeout: Duration) -> Result<Duration, ConfigError> {
