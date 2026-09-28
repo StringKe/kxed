@@ -63,3 +63,58 @@ async fn mixed_wire_fanout_charges_json_to_the_process_budget() {
 
     runtime.shutdown().await.expect("shutdown");
 }
+
+/// 每连接 1MiB 预算远小于进程 64MiB，填满进程预算需要跨几十条连接；之后新连接即使自身预算为空也必须被拒。
+#[tokio::test]
+async fn process_outbound_budget_rejects_a_fresh_connection_and_recovers_after_drain() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let payload = || Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]);
+    let before = runtime.process_outbound_bytes.available_permits();
+    assert_eq!(before, PROCESS_OUTBOUND_BYTE_CAPACITY);
+
+    let mut connections = Vec::new();
+    let mut admitted = 0_usize;
+    loop {
+        let (context, receiver) = new_connection(&runtime);
+        let mut sent = 0_usize;
+        while context.send_bytes(payload()).is_ok() {
+            sent += 1;
+        }
+        connections.push((context, receiver));
+        admitted += sent;
+        if sent == 0 {
+            break;
+        }
+    }
+    let frame_bytes = (before - runtime.process_outbound_bytes.available_permits()) / admitted;
+    assert!(frame_bytes >= kxed_fabric::MAX_PAYLOAD);
+    assert_eq!(admitted, PROCESS_OUTBOUND_BYTE_CAPACITY / frame_bytes);
+    assert!(connections.len() > PROCESS_OUTBOUND_BYTE_CAPACITY / CONNECTION_OUTBOUND_BYTE_CAPACITY);
+    let (fresh, _) = connections.last().expect("fresh connection");
+    assert_eq!(fresh.send_bytes(payload()), Err(Reject::Busy));
+
+    drop(
+        connections[0]
+            .1
+            .try_recv()
+            .expect("release one retained frame"),
+    );
+    let (fresh, _) = connections.last().expect("fresh connection");
+    fresh
+        .send_bytes(payload())
+        .expect("released process bytes admit the fresh connection");
+
+    for (_, receiver) in &mut connections {
+        while let Ok(frame) = receiver.try_recv() {
+            drop(frame);
+        }
+    }
+    assert_eq!(runtime.process_outbound_bytes.available_permits(), before);
+    for (context, _) in &connections {
+        context.close().expect("close connection");
+    }
+    runtime.shutdown().await.expect("shutdown");
+}
