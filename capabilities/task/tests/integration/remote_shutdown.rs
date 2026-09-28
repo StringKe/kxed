@@ -135,7 +135,10 @@ async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
     let first: RemoteExecuteReply = postcard::from_bytes(&first).unwrap();
     let second: RemoteExecuteReply = postcard::from_bytes(&second).unwrap();
 
-    assert!(matches!(first, RemoteExecuteReply::Interrupted), "{first:?}");
+    assert!(
+        matches!(first, RemoteExecuteReply::Interrupted),
+        "{first:?}"
+    );
     assert!(
         dropped_at_return
             && RUNS.load(Ordering::Acquire) == 1

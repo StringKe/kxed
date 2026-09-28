@@ -52,7 +52,9 @@ impl UploadHandler {
         F: Fn(UploadedFile, Viewer) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), String>> + Send + 'static,
     {
-        self.discard = Some(Arc::new(move |file, viewer| Box::pin(discard(file, viewer))));
+        self.discard = Some(Arc::new(move |file, viewer| {
+            Box::pin(discard(file, viewer))
+        }));
         self
     }
 

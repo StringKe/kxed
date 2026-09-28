@@ -63,7 +63,10 @@ async fn a_released_ticket_frees_its_pending_upload_slot() {
         runtime.upload_commit(ticket, &uploaded, &viewer).await,
         Err(RuntimeError::PageNotFound)
     );
-    runtime.upload_commit(next, &uploaded, &viewer).await.unwrap();
+    runtime
+        .upload_commit(next, &uploaded, &viewer)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -113,7 +116,9 @@ async fn upload_discard_reports_handler_failures_and_is_a_no_op_without_a_hook()
         runtime.upload_discard(file.clone(), &viewer).await,
         Err(RuntimeError::UploadUnavailable)
     );
-    runtime.upload_handler(UploadHandler::new(|request| async move { Ok(stored(&request)) }));
+    runtime.upload_handler(UploadHandler::new(
+        |request| async move { Ok(stored(&request)) },
+    ));
     assert_eq!(runtime.upload_discard(file.clone(), &viewer).await, Ok(()));
     runtime.upload_handler(
         UploadHandler::new(|request| async move { Ok(stored(&request)) })

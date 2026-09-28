@@ -92,7 +92,9 @@ mod tests {
 
     fn window(grace: i64, command: serde_json::Value) -> anyhow::Result<()> {
         let pod = yaml(serde_json::json!({ "terminationGracePeriodSeconds": grace }));
-        let container = yaml(serde_json::json!({ "lifecycle": { "preStop": { "exec": { "command": command } } } }));
+        let container = yaml(
+            serde_json::json!({ "lifecycle": { "preStop": { "exec": { "command": command } } } }),
+        );
         validate_shutdown_window(&pod, &container, "kxed-test")
     }
 

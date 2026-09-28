@@ -32,7 +32,10 @@ async fn handler_panics(addr: std::net::SocketAddr) -> u64 {
     let request = format!("GET /metrics HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.expect("request");
     let mut response = String::new();
-    stream.read_to_string(&mut response).await.expect("response");
+    stream
+        .read_to_string(&mut response)
+        .await
+        .expect("response");
     response
         .lines()
         .find_map(|line| {

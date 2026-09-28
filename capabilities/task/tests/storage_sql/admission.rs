@@ -165,11 +165,7 @@ async fn rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
         "CREATE TRIGGER kxed_test_poison BEFORE INSERT ON kxed_task_records WHEN NEW.id = '{}' BEGIN SELECT RAISE(ABORT, 'poison'); END",
         poisoned.id
     );
-    fixture
-        .database
-        .execute_unprepared(&trigger)
-        .await
-        .unwrap();
+    fixture.database.execute_unprepared(&trigger).await.unwrap();
     let (first_result, conflict, poisoned_result) = tokio::join!(
         fixture.store.admit(first.clone()),
         fixture.store.admit(conflicting.clone()),

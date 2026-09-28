@@ -105,7 +105,11 @@ impl RedisTaskStore {
         let mut cursor = "0".to_owned();
         loop {
             let (next, keys): (String, Vec<String>) = client
-                .eval(SCAN_PAGE, Vec::<String>::new(), vec![cursor, pattern.clone()])
+                .eval(
+                    SCAN_PAGE,
+                    Vec::<String>::new(),
+                    vec![cursor, pattern.clone()],
+                )
                 .await
                 .map_err(scripts::error)?;
             if keys.iter().any(|key| *key != marker) {

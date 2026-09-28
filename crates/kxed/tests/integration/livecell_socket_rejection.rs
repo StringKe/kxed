@@ -54,7 +54,11 @@ async fn open(running: &Running, mounted: &Mounted, revision: u64) -> (Socket, O
         tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))
             .await
             .expect("WebSocket upgrade");
-    ws_send(&mut socket, &command(mounted, "connect", revision, "connect-1", "connect")).await;
+    ws_send(
+        &mut socket,
+        &command(mounted, "connect", revision, "connect-1", "connect"),
+    )
+    .await;
     let reply = next(&mut socket).await;
     (socket, reply)
 }
@@ -77,14 +81,22 @@ async fn a_rejected_websocket_navigation_fails_only_that_command() {
     let (mut socket, connected) = open(&running, &mounted, 0).await;
     assert_eq!(connected.expect("connect ack")["event_id"], "connect-1");
 
-    ws_send(&mut socket, &command(&mounted, "navigate", 0, "nav-1", "/missing")).await;
-    let rejected = next(&mut socket).await.expect("a command error, not a close");
+    ws_send(
+        &mut socket,
+        &command(&mounted, "navigate", 0, "nav-1", "/missing"),
+    )
+    .await;
+    let rejected = next(&mut socket)
+        .await
+        .expect("a command error, not a close");
     assert_eq!(rejected["event_id"], "nav-1", "{rejected}");
     assert_eq!(rejected["error"]["code"], "not_found", "{rejected}");
     assert_eq!(rejected["revision"], 0, "{rejected}");
 
     ws_send(&mut socket, &event(&mounted, 0, "e-1", "noop", json!({}))).await;
-    let answered = next(&mut socket).await.expect("the connection stays usable");
+    let answered = next(&mut socket)
+        .await
+        .expect("the connection stays usable");
     assert_eq!(answered["event_id"], "e-1", "{answered}");
     assert!(answered.get("error").is_none(), "{answered}");
     running.shutdown().await.unwrap();
@@ -102,6 +114,10 @@ async fn a_websocket_connect_behind_the_page_revision_answers_revision_conflict(
     let reply = reply.expect("a revision conflict, not a bare close");
     assert_eq!(reply["event_id"], "connect-1", "{reply}");
     assert_eq!(reply["error"]["code"], "revision_conflict", "{reply}");
-    assert_eq!(next(&mut stale).await, None, "the diverged connection is not attached");
+    assert_eq!(
+        next(&mut stale).await,
+        None,
+        "the diverged connection is not attached"
+    );
     running.shutdown().await.unwrap();
 }

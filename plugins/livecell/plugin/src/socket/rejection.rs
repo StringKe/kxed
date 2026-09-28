@@ -48,7 +48,13 @@ impl<'a> Echo<'a> {
             _ => return None,
         };
         let message = crate::errors::public_runtime_message(error);
-        Some(command_error_body(self.page, self.revision, self.event_id, code, &message))
+        Some(command_error_body(
+            self.page,
+            self.revision,
+            self.event_id,
+            code,
+            &message,
+        ))
     }
 }
 
@@ -105,8 +111,12 @@ mod tests {
     #[test]
     fn connection_level_failures_still_close_the_socket() {
         let echo = Echo::new("page-a", 4, "e2");
-        assert!(echo.rejection(ClientKind::Navigate, &RuntimeError::Unauthorized).is_none());
-        assert!(echo.rejection(ClientKind::Event, &RuntimeError::Forbidden).is_none());
+        assert!(echo
+            .rejection(ClientKind::Navigate, &RuntimeError::Unauthorized)
+            .is_none());
+        assert!(echo
+            .rejection(ClientKind::Event, &RuntimeError::Forbidden)
+            .is_none());
         let body = decode(echo.unauthorized());
         assert_eq!(body["error"]["code"], UNAUTHORIZED_CODE);
         assert_eq!(body["event_id"], "e2");

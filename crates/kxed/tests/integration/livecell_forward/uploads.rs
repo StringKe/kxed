@@ -139,7 +139,11 @@ async fn a_non_200_upload_commit_verdict_reaches_the_client() {
     assert_eq!(handler.count("UploadCommit"), 1);
     // 浏览器没拿到 200，共享存储里的这份文件没有任何引用方，必须交回 handler 删除。
     eventually(|| *discarded.lock().unwrap() == vec!["shared/object".to_string()]).await;
-    assert_eq!(handler.count("UploadRelease"), 0, "commit already took the ticket");
+    assert_eq!(
+        handler.count("UploadRelease"),
+        0,
+        "commit already took the ticket"
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -183,7 +187,10 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
 async fn eventually(mut condition: impl FnMut() -> bool) {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
     while !condition() {
-        assert!(tokio::time::Instant::now() < deadline, "condition never held");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "condition never held"
+        );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 }

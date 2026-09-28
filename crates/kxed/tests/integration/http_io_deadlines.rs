@@ -24,7 +24,10 @@ async fn start() -> Running {
         .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
-            router.post("/upload", |body: Bytes| async move { body.len().to_string() });
+            router.post(
+                "/upload",
+                |body: Bytes| async move { body.len().to_string() },
+            );
             router.get("/alive", || async { "alive" });
             router.get("/flood", || async {
                 let chunk = Bytes::from(vec![0_u8; 64 * 1024]);
@@ -56,7 +59,10 @@ async fn get(addr: SocketAddr, path: &str) -> String {
 async fn post_head(addr: SocketAddr, length: usize) -> TcpStream {
     let mut stream = TcpStream::connect(addr).await.expect("connect");
     let head = format!("POST /upload HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {length}\r\n\r\n");
-    stream.write_all(head.as_bytes()).await.expect("request head");
+    stream
+        .write_all(head.as_bytes())
+        .await
+        .expect("request head");
     stream
 }
 
@@ -119,5 +125,8 @@ async fn a_peer_that_stops_reading_the_response_releases_the_request_slot() {
     running.shutdown().await.expect("shutdown");
 
     assert!(alive.starts_with("HTTP/1.1 200"), "{alive:?}");
-    assert!(closed, "the stalled connection must be closed by the server");
+    assert!(
+        closed,
+        "the stalled connection must be closed by the server"
+    );
 }
