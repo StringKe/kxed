@@ -61,6 +61,7 @@ struct AdmissionGate {
     accepting: AtomicBool,
     draining: AtomicBool,
     transition: Mutex<AdmissionState>,
+    failed: watch::Sender<bool>,
 }
 
 impl AdmissionGate {
@@ -162,6 +163,9 @@ impl PluginHealth {
             state.unready = state.unready.saturating_add(1);
         }
         self.admission.close_unless_draining();
+        if !self.admission.is_draining() {
+            self.admission.failed.send_replace(true);
+        }
         let _ = self
             .failure_count
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
@@ -221,6 +225,13 @@ impl PluginReadiness {
 
     pub(super) fn health(&self, plugin: &'static str) -> PluginHealth {
         PluginHealth::new(plugin, self.admission.clone())
+    }
+
+    /// drain 之外任一 plugin 调用 `fail` 后完成。终局失败不可恢复，进程继续存活只会永久 503，
+    /// 进程入口据此停机并以错误退出，交给进程管理器重启。
+    pub async fn terminal_failure(&self) {
+        let mut failed = self.admission.failed.subscribe();
+        let _ = failed.wait_for(|failed| *failed).await;
     }
 
     pub fn failures(&self) -> Vec<(&'static str, Vec<String>)> {

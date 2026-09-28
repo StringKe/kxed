@@ -74,6 +74,15 @@ impl Running {
             .unwrap_or_default()
     }
 
+    /// 任一 plugin 进入终局失败（`PluginHealth::fail`，drain 之外）时完成，返回各 plugin 的失败原因。
+    pub async fn terminal_failure(&self) -> Vec<(&'static str, Vec<String>)> {
+        let Some(readiness) = self.runtime.plugin_readiness.clone() else {
+            return std::future::pending().await;
+        };
+        readiness.terminal_failure().await;
+        readiness.failures()
+    }
+
     pub async fn shutdown(mut self) -> Result<()> {
         let mut owner = self
             .owner

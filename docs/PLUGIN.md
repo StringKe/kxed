@@ -575,7 +575,7 @@ drain 开始后进程 admission 只由 manager 在全部 `drain` hook 结束、�
 
 依赖探测抖动用 `not_ready_soft`：进程 readiness fail closed，负载均衡摘掉本进程的流量，但 admission 保持打开，已建连接与直接到达的请求仍被服务，本进程也留在放置候选集里。`not_ready` 和 `fail` 会关闭 admission，等于把本进程移出放置候选集并触发实体冷迁移，一次数据库抖动不值得付这个代价。`kxed_core::plugin::HealthGate` 实现这条去抖规则：`record(healthy)` 在连续失败达到阈值时返回 `HealthVerdict::NotReady`，降级后一次成功返回 `HealthVerdict::Ready`，其余探测返回 `None`，调用方据此分别调 `not_ready_soft` 与 `ready()`。官方 `RedisPlugin` 与 `SeaOrmPlugin` 的健康轮询都用它。
 
-`fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。
+`fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。drain 之外的 `fail`（包括 managed task 返回 `Err`、panic 与 service 提前退出）会让 `App::run` 执行正常停机并返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给 systemd 或 k8s 重启；自行持有 `Running` 的调用方用 `Running::terminal_failure()` 等待同一事件。
 
 `ready` hook 返回 `Ok(())` 之后框架会自动调用一次 `ready()`：hook 期间留下的 `not_ready` 与 `not_ready_soft` 标记被它清除，不阻止启动；只有 hook 期间调用过 `fail`（`ready()` 对终局失败不生效）时 boot 才立即进入 rollback。要在 ready 阶段拒绝启动，hook 返回 `Err` 或调用 `fail`。
 

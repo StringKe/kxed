@@ -9,10 +9,24 @@ use crate::{
 impl App {
     pub async fn run(self) -> Result<()> {
         let running = self.start().await?;
-        let signal = wait_for_shutdown_signal().await;
-        let shutdown = running.shutdown().await;
-        signal?;
-        shutdown
+        let failed = tokio::select! {
+            signal = wait_for_shutdown_signal() => {
+                let shutdown = running.shutdown().await;
+                signal?;
+                return shutdown;
+            }
+            failures = running.terminal_failure() => failures,
+        };
+        let summary = failed
+            .iter()
+            .map(|(plugin, reasons)| format!("{plugin}: {}", reasons.join("; ")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::error!(target: "kxed::plugin", failures = %summary, "plugin failed terminally, shutting down");
+        if let Err(error) = running.shutdown().await {
+            tracing::error!(error = %error, "runtime shutdown failed");
+        }
+        Err(crate::AppErr::message(format!("plugin failed terminally: {summary}")).into())
     }
 
     pub async fn start(mut self) -> Result<Running> {

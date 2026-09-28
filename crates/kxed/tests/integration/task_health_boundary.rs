@@ -65,8 +65,15 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
+    let failures = tokio::time::timeout(Duration::from_secs(2), running.terminal_failure())
+        .await
+        .expect("a stopped Task service is a terminal plugin failure");
     let shutdown = running.shutdown().await;
     assert!(closed, "the Task execution surface must already be closed");
+    assert!(
+        !failures.is_empty(),
+        "terminal_failure must report the failed plugin"
+    );
     assert_eq!(
         status, 503,
         "App still advertised readiness after its Task service stopped; shutdown={shutdown:?}"
@@ -74,6 +81,37 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
     assert!(
         shutdown.is_err(),
         "the unexpected Task shutdown must be reported by App cleanup"
+    );
+}
+
+struct StopTaskAfterReady;
+
+impl Plugin for StopTaskAfterReady {
+    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let service = ctx.state::<TaskService>()?;
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                let _ = service.shutdown().await;
+            });
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn app_run_exits_with_an_error_after_a_plugin_fails_terminally() {
+    let run = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .plugin(StopTaskAfterReady)
+        .run();
+    let result = tokio::time::timeout(Duration::from_secs(10), run)
+        .await
+        .expect("App::run must stop instead of serving 503 forever");
+    let error = result.expect_err("a terminal plugin failure must fail the process");
+    assert!(
+        error.to_string().contains("plugin failed terminally"),
+        "{error}"
     );
 }
 
