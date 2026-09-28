@@ -152,3 +152,70 @@ fn a_stale_sweep_never_orphans_a_concurrently_written_route() {
         }
     }
 }
+
+fn sized_uid(id: usize, len: usize) -> crate::types::Uid {
+    let mut bytes = vec![b'u'; len];
+    bytes[..8].copy_from_slice(&(id as u64).to_le_bytes());
+    crate::types::Uid(Bytes::from(bytes))
+}
+
+#[test]
+fn presence_route_slots_admit_exactly_their_capacity_and_recover_after_eviction() {
+    use crate::session::presence::PRESENCE_ROUTE_CAPACITY;
+    let table = PresenceTable::new();
+    for id in 0..PRESENCE_ROUTE_CAPACITY {
+        table.put(sized_uid(id, 8), NodeId(1), 1, 1).unwrap();
+    }
+    assert_eq!(table.len(), PRESENCE_ROUTE_CAPACITY);
+    let overflow = sized_uid(PRESENCE_ROUTE_CAPACITY, 8);
+    assert_eq!(
+        table.put(overflow.clone(), NodeId(2), 1, 1),
+        Err(Reject::Busy)
+    );
+    assert_eq!(table.admission_rejects(), 1);
+    assert!(table.get(&overflow).is_none());
+
+    table.put(sized_uid(0, 8), NodeId(2), 1, 2).unwrap();
+    assert_eq!(table.get(&sized_uid(0, 8)).unwrap().node, NodeId(2));
+    assert!(table.evict(&sized_uid(0, 8), NodeId(2), 2));
+    table.put(overflow.clone(), NodeId(2), 1, 1).unwrap();
+    assert_eq!(
+        table.put(sized_uid(0, 8), NodeId(2), 1, 3),
+        Err(Reject::Busy)
+    );
+
+    table.evict_node(NodeId(1));
+    assert_eq!(table.len(), 1);
+    assert_eq!(table.owner_count(NodeId(1)), 0);
+    for id in 1..PRESENCE_ROUTE_CAPACITY {
+        table.put(sized_uid(id, 8), NodeId(3), 1, 1).unwrap();
+    }
+    assert_eq!(table.len(), PRESENCE_ROUTE_CAPACITY);
+    assert_eq!(table.admission_rejects(), 2);
+}
+
+#[test]
+fn presence_uid_bytes_admit_exactly_their_budget_and_return_on_eviction() {
+    use crate::session::presence::{PRESENCE_ROUTE_CAPACITY, PRESENCE_UID_BYTES};
+    const UID_LEN: usize = 1024;
+    let routes = PRESENCE_UID_BYTES / UID_LEN;
+    assert!(routes < PRESENCE_ROUTE_CAPACITY);
+    let table = PresenceTable::new();
+    for id in 0..routes {
+        table.put(sized_uid(id, UID_LEN), NodeId(1), 1, 1).unwrap();
+    }
+    assert_eq!(table.uid_bytes(), PRESENCE_UID_BYTES);
+    assert_eq!(
+        table.put(sized_uid(routes, 8), NodeId(1), 1, 1),
+        Err(Reject::Busy)
+    );
+    assert_eq!(table.admission_rejects(), 1);
+
+    table.evict_node(NodeId(1));
+    assert!(table.is_empty());
+    assert_eq!(table.uid_bytes(), 0);
+    for id in 0..routes {
+        table.put(sized_uid(id, UID_LEN), NodeId(2), 1, 1).unwrap();
+    }
+    assert_eq!(table.uid_bytes(), PRESENCE_UID_BYTES);
+}
