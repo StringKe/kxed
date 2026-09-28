@@ -25,6 +25,7 @@ fn main() {
 }
 
 fn gates_main() {
+    kxed_bench::init_app_logging();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
