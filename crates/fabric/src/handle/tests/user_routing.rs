@@ -11,9 +11,9 @@ async fn known_user_route_sends_only_to_the_canonical_owner() {
     connect_direct(&a, &c).await.unwrap();
 
     let uid = Uid(Bytes::from_static(b"single-owner"));
-    a.presence().put(uid.clone(), a.local_id(), 1).unwrap();
-    a.presence().put(uid.clone(), b.local_id(), 2).unwrap();
-    a.presence().put(uid.clone(), c.local_id(), 3).unwrap();
+    a.presence().put(uid.clone(), a.local_id(), 1, 1).unwrap();
+    a.presence().put(uid.clone(), b.local_id(), 1, 2).unwrap();
+    a.presence().put(uid.clone(), c.local_id(), 1, 3).unwrap();
     let local_deliveries = Arc::new(AtomicU64::new(0));
     let local_accepting = Arc::new(AtomicBool::new(false));
     let local_count = local_deliveries.clone();
@@ -52,7 +52,7 @@ async fn known_user_route_sends_only_to_the_canonical_owner() {
     wait_for_tells(&handler_c, 2).await;
     assert_eq!(handler_b.tells.load(Ordering::Relaxed), 0);
 
-    a.presence().put(uid.clone(), a.local_id(), 4).unwrap();
+    a.presence().put(uid.clone(), a.local_id(), 1, 4).unwrap();
     local_accepting.store(true, Ordering::Release);
     assert_eq!(
         a.tell(
@@ -78,7 +78,7 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
     let uid = Uid(Bytes::from_static(b"ack-overload"));
     source
         .presence()
-        .put(uid.clone(), remote.local_id(), 1)
+        .put(uid.clone(), remote.local_id(), remote.local_generation(), 1)
         .unwrap();
     let occupied: Vec<_> = (0..crate::types::ACK_SLOTS as u128)
         .map(|id| {
@@ -113,6 +113,27 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
     remote.shutdown().await;
 }
 
+/// 换代时新一代的 Put 可能先于驱逐写入，驱逐只能清掉旧一代的 route。
+#[tokio::test]
+async fn a_restarted_member_keeps_routes_written_by_its_new_generation() {
+    let handle = FabricHandle::local_only(CountingHandler::new()).await;
+    let old = live_peer(10, 1, NodeCapabilities::ALL);
+    update_test_members(&handle, std::slice::from_ref(&old));
+    let stale = Uid(Bytes::from_static(b"old-generation"));
+    let fresh = Uid(Bytes::from_static(b"new-generation"));
+    handle.presence().put(stale.clone(), old.id, 1, 5).unwrap();
+    handle.presence().put(fresh.clone(), old.id, 2, 6).unwrap();
+
+    update_test_members(&handle, &[live_peer(10, 2, NodeCapabilities::ALL)]);
+    assert!(handle.presence().get(&stale).is_none());
+    assert_eq!(handle.presence().get(&fresh).unwrap().node, old.id);
+    assert_eq!(handle.presence().owner_count(old.id), 1);
+
+    update_test_members(&handle, &[]);
+    assert!(handle.presence().is_empty());
+    handle.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn known_dead_owner_does_not_probe_a_live_non_owner() {
     let remote_handler = CountingHandler::new();
@@ -138,7 +159,7 @@ async fn known_dead_owner_does_not_probe_a_live_non_owner() {
     let uid = Uid(Bytes::from_static(b"known-dead"));
     source
         .presence()
-        .put(uid.clone(), NodeId(u128::MAX), 1)
+        .put(uid.clone(), NodeId(u128::MAX), 1, 1)
         .unwrap();
 
     assert_eq!(

@@ -127,10 +127,13 @@ async fn member_generation_capabilities_and_presence_follow_membership_truth() {
     assert!(!handle.eligible_task_executors().contains(&public.id));
 
     let uid = Uid(Bytes::from_static(b"member-owned"));
-    handle.presence().put(uid.clone(), executor.id, 1).unwrap();
     handle
         .presence()
-        .put(uid.clone(), handle.local_id(), 2)
+        .put(uid.clone(), executor.id, executor.generation, 1)
+        .unwrap();
+    handle
+        .presence()
+        .put(uid.clone(), handle.local_id(), handle.local_generation(), 2)
         .unwrap();
     update_test_members(&handle, &[public]);
     assert_eq!(

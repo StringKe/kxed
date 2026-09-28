@@ -104,7 +104,10 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     fabric.set_resident_hosting(false);
     tokio::time::timeout(Duration::from_secs(5), async {
         while placement.epoch() <= before {
-            placement.changed().await;
+            placement
+                .changed()
+                .await
+                .expect("placement publisher alive");
         }
     })
     .await

@@ -2,6 +2,7 @@
 //! 业务持有清单，缺的只是一个「归属可能变了」的唤醒点与一个「这个 key 现在归
 //! 不归我」的只读查询，这里给出前者。
 
+use crate::ResidentError;
 use tokio::sync::watch;
 
 /// 放置视图变化的订阅端。只暴露 epoch，不泄漏 `NodeId`、候选集或 owner——
@@ -20,9 +21,30 @@ impl PlacementWatch {
         *self.receiver.borrow()
     }
 
-    /// 等待下一次视图发布。发送端随 `ResidentService` 一起消失时立即返回，
-    /// 调用方的扫描循环因此不会永久挂起。
-    pub async fn changed(&mut self) {
-        let _ = self.receiver.changed().await;
+    /// 等待下一次视图发布。发送端随 `ResidentService` 一起消失后每次都立即返回
+    /// `Err(ResidentError::Closed)`，调用方据此退出扫描循环，不会空转。
+    pub async fn changed(&mut self) -> Result<(), ResidentError> {
+        self.receiver
+            .changed()
+            .await
+            .map_err(|_| ResidentError::Closed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::placement::PlacementState;
+    use kxed_fabric::NodeId;
+
+    #[tokio::test]
+    async fn changed_reports_closed_after_the_publisher_is_dropped() {
+        let state = PlacementState::fixed_foreign(NodeId(1), NodeId(2));
+        let mut watch = PlacementWatch::new(state.subscribe_epoch());
+        state.publish_single(NodeId(1), NodeId(1));
+        assert_eq!(watch.changed().await, Ok(()));
+        drop(state);
+        assert_eq!(watch.changed().await, Err(ResidentError::Closed));
+        assert_eq!(watch.changed().await, Err(ResidentError::Closed));
     }
 }

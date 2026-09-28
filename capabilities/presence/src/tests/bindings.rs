@@ -2,7 +2,7 @@
 async fn evict_only_matching_node() {
     let f = FabricHandle::local_only(CountingHandler::new()).await;
     let uid = Uid(Bytes::from_static(b"u1"));
-    f.presence().put(uid.clone(), NodeId(1), 10).unwrap();
+    f.presence().put(uid.clone(), NodeId(1), 1, 10).unwrap();
     assert!(!f.presence().evict(&uid, NodeId(2), 99));
     assert!(!f.presence().owners(&uid).is_empty());
     assert!(f.presence().evict(&uid, NodeId(1), 10));
@@ -71,7 +71,7 @@ async fn newer_local_bind_replaces_remote_route_without_restoring_it_on_unbind()
     let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let uid = Uid(Bytes::from_static(b"single-owner"));
     let remote = NodeId(fabric.local_id().0.wrapping_add(1));
-    fabric.presence().put(uid.clone(), remote, 7).unwrap();
+    fabric.presence().put(uid.clone(), remote, 1, 7).unwrap();
 
     let id = presence.conns.alloc();
     let (sender, _receiver) = mpsc::channel(1);

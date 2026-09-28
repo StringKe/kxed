@@ -18,7 +18,7 @@ async fn empty_presence_uses_each_live_peer_once_during_convergence() {
     let uid = Uid(Bytes::from_static(b"converging-owner"));
     owner
         .presence()
-        .put(uid.clone(), owner.local_id(), 1)
+        .put(uid.clone(), owner.local_id(), owner.local_generation(), 1)
         .unwrap();
     assert!(source.presence().owners(&uid).is_empty());
     let local_attempts = Arc::new(AtomicU64::new(0));
@@ -55,7 +55,7 @@ async fn empty_presence_uses_each_live_peer_once_during_convergence() {
 
     source
         .presence()
-        .put(uid.clone(), owner.local_id(), 1)
+        .put(uid.clone(), owner.local_id(), owner.local_generation(), 1)
         .unwrap();
     assert_eq!(
         source.tell(
@@ -290,7 +290,7 @@ async fn convergence_fallback_is_observable() {
 
     source
         .presence()
-        .put(uid.clone(), owner.local_id(), 1)
+        .put(uid.clone(), owner.local_id(), owner.local_generation(), 1)
         .unwrap();
     assert_eq!(
         source.tell(

@@ -266,7 +266,7 @@ async fn a_rejected_single_login_bind_keeps_the_existing_connection() {
             index += 1;
             if fabric
                 .presence()
-                .put(Uid(Bytes::from(bytes)), filler, 1)
+                .put(Uid(Bytes::from(bytes)), filler, 1, 1)
                 .is_err()
             {
                 break;

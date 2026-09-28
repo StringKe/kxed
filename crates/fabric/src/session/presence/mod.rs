@@ -25,6 +25,7 @@ pub const PRESENCE_UID_BYTES: usize = 64 * 1024 * 1024;
 
 struct PresenceState {
     entry: PresenceEntry,
+    generation: u64,
     sync_revision: u64,
     _slot: BytePermit,
     _bytes: BytePermit,
@@ -85,13 +86,24 @@ impl PresenceTable {
         self.admission_rejects.load(Ordering::Relaxed)
     }
 
-    pub fn put(&self, uid: crate::types::Uid, node: NodeId, seq: u64) -> Result<(), Reject> {
+    /// `generation` 是写入这条 route 的 owner 进程代；同一 NodeId 换代时只按它驱逐旧一代。
+    pub fn put(
+        &self,
+        uid: crate::types::Uid,
+        node: NodeId,
+        generation: u64,
+        seq: u64,
+    ) -> Result<(), Reject> {
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
-            None => self.insert_route(&mut entries, &uid, PresenceEntry { node, seq }, 0)?,
+            None => {
+                let entry = PresenceEntry { node, seq };
+                self.insert_route(&mut entries, &uid, entry, generation, 0)?
+            }
             Some(current) if route_wins(&current.entry, node, seq) => {
                 let previous = current.entry.node;
                 current.entry = PresenceEntry { node, seq };
+                current.generation = generation;
                 if previous != node {
                     current.sync_revision = 0;
                     self.move_owner(&entries, &uid, previous, node);
@@ -119,18 +131,24 @@ impl PresenceTable {
         &self,
         uid: crate::types::Uid,
         node: NodeId,
+        generation: u64,
         seq: u64,
         revision: u64,
     ) -> Result<(), Reject> {
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
-            None => self.insert_route(&mut entries, &uid, PresenceEntry { node, seq }, revision)?,
+            None => {
+                let entry = PresenceEntry { node, seq };
+                self.insert_route(&mut entries, &uid, entry, generation, revision)?
+            }
             Some(current) if current.entry.node == node && current.entry.seq >= seq => {
+                current.generation = generation;
                 current.sync_revision = revision;
             }
             Some(current) if route_wins(&current.entry, node, seq) => {
                 let previous = current.entry.node;
                 current.entry = PresenceEntry { node, seq };
+                current.generation = generation;
                 current.sync_revision = revision;
                 if previous != node {
                     self.move_owner(&entries, &uid, previous, node);
@@ -148,6 +166,7 @@ impl PresenceTable {
         entries: &mut HashMap<crate::types::Uid, PresenceState>,
         uid: &crate::types::Uid,
         entry: PresenceEntry,
+        generation: u64,
         sync_revision: u64,
     ) -> Result<(), Reject> {
         let (slot, bytes) = self.reserve_route(uid)?;
@@ -157,6 +176,7 @@ impl PresenceTable {
             uid,
             PresenceState {
                 entry,
+                generation,
                 sync_revision,
                 _slot: slot,
                 _bytes: bytes,
@@ -224,6 +244,20 @@ impl PresenceTable {
                 {
                     shard.remove(&uid);
                 }
+            }
+        }
+    }
+
+    /// 同一 NodeId 换代后，新一代的 Put 可能在驱逐之前就已写入，按 NodeId 整删会把它一起删掉。
+    pub fn evict_generation(&self, node: NodeId, generation: u64) {
+        for uid in self.owner_uids(node) {
+            let mut shard = self.shard(&uid).write();
+            if shard
+                .get(&uid)
+                .is_some_and(|state| state.entry.node == node && state.generation == generation)
+            {
+                shard.remove(&uid);
+                self.index_remove(&uid, node);
             }
         }
     }

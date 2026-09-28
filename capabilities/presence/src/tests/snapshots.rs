@@ -207,7 +207,10 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
 
     let stale = Uid(Bytes::from_static(b"stale-remote-route"));
     let peer = c_fabric.local_id();
-    a_fabric.presence().put(stale.clone(), peer, 1).unwrap();
+    a_fabric
+        .presence()
+        .put(stale.clone(), peer, c_fabric.local_generation(), 1)
+        .unwrap();
     a_fabric
         .presence()
         .defer_owner_sync(peer, a_presence.next_sequence());

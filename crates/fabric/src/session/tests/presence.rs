@@ -5,9 +5,9 @@ fn presence_is_single_owner_lww_and_rejects_an_old_owner_evict() {
     let table = PresenceTable::new();
     let shared = crate::types::Uid(Bytes::from_static(b"shared"));
     let only_dead = crate::types::Uid(Bytes::from_static(b"only-dead"));
-    table.put(shared.clone(), NodeId(1), 10).unwrap();
-    table.put(shared.clone(), NodeId(2), 11).unwrap();
-    table.put(only_dead.clone(), NodeId(1), 30).unwrap();
+    table.put(shared.clone(), NodeId(1), 1, 10).unwrap();
+    table.put(shared.clone(), NodeId(2), 1, 11).unwrap();
+    table.put(only_dead.clone(), NodeId(1), 1, 30).unwrap();
 
     assert!(!table.evict(&shared, NodeId(1), u64::MAX));
     assert_eq!(
@@ -18,9 +18,9 @@ fn presence_is_single_owner_lww_and_rejects_an_old_owner_evict() {
         }]
     );
 
-    table.put(shared.clone(), NodeId(7), 20).unwrap();
-    table.put(shared.clone(), NodeId(3), 20).unwrap();
-    table.put(shared.clone(), NodeId(9), 20).unwrap();
+    table.put(shared.clone(), NodeId(7), 1, 20).unwrap();
+    table.put(shared.clone(), NodeId(3), 1, 20).unwrap();
+    table.put(shared.clone(), NodeId(9), 1, 20).unwrap();
     assert_eq!(table.get(&shared).unwrap().node, NodeId(3));
 
     table.evict_node(NodeId(1));
@@ -38,15 +38,17 @@ fn authoritative_presence_sync_preserves_newer_and_other_owner_routes() {
     let newer = crate::types::Uid(Bytes::from_static(b"newer"));
     let contested = crate::types::Uid(Bytes::from_static(b"contested"));
     let other = crate::types::Uid(Bytes::from_static(b"other"));
-    table.put(kept.clone(), owner, 10).unwrap();
-    table.put(stale.clone(), owner, 11).unwrap();
-    table.put(newer.clone(), owner, 30).unwrap();
-    table.put(contested.clone(), NodeId(2), 30).unwrap();
-    table.put(other.clone(), NodeId(2), 12).unwrap();
+    table.put(kept.clone(), owner, 1, 10).unwrap();
+    table.put(stale.clone(), owner, 1, 11).unwrap();
+    table.put(newer.clone(), owner, 1, 30).unwrap();
+    table.put(contested.clone(), NodeId(2), 1, 30).unwrap();
+    table.put(other.clone(), NodeId(2), 1, 12).unwrap();
 
-    table.sync_owner_entry(kept.clone(), owner, 10, 20).unwrap();
     table
-        .sync_owner_entry(contested.clone(), owner, 19, 20)
+        .sync_owner_entry(kept.clone(), owner, 1, 10, 20)
+        .unwrap();
+    table
+        .sync_owner_entry(contested.clone(), owner, 1, 19, 20)
         .unwrap();
     table.finish_owner_sync(owner, 20);
 
@@ -65,18 +67,18 @@ fn an_older_snapshot_sweep_keeps_routes_confirmed_by_a_newer_snapshot() {
     let confirmed = crate::types::Uid(Bytes::from_static(b"confirmed"));
     let unconfirmed = crate::types::Uid(Bytes::from_static(b"unconfirmed"));
     table
-        .sync_owner_entry(confirmed.clone(), owner, 5, 10)
+        .sync_owner_entry(confirmed.clone(), owner, 1, 5, 10)
         .unwrap();
     table
-        .sync_owner_entry(unconfirmed.clone(), owner, 6, 10)
+        .sync_owner_entry(unconfirmed.clone(), owner, 1, 6, 10)
         .unwrap();
     table
-        .sync_owner_entry(confirmed.clone(), owner, 5, 20)
+        .sync_owner_entry(confirmed.clone(), owner, 1, 5, 20)
         .unwrap();
 
     table.defer_owner_sync(owner, 10);
     table
-        .sync_owner_entry(unconfirmed.clone(), owner, 6, 20)
+        .sync_owner_entry(unconfirmed.clone(), owner, 1, 6, 20)
         .unwrap();
     while table.sweep_owner_sync(usize::MAX) {}
 
@@ -92,13 +94,13 @@ fn stored_routes_do_not_retain_the_frame_buffers_their_uids_arrived_in() {
     let second = Bytes::from(vec![7u8; 64 * 1024]);
     let snapshot = Bytes::from(vec![9u8; 64 * 1024]);
     table
-        .put(crate::types::Uid(first.slice(..8)), NodeId(3), 1)
+        .put(crate::types::Uid(first.slice(..8)), NodeId(3), 1, 1)
         .unwrap();
     table
-        .put(crate::types::Uid(second.slice(..8)), NodeId(2), 2)
+        .put(crate::types::Uid(second.slice(..8)), NodeId(2), 1, 2)
         .unwrap();
     table
-        .sync_owner_entry(crate::types::Uid(snapshot.slice(..8)), NodeId(4), 1, 1)
+        .sync_owner_entry(crate::types::Uid(snapshot.slice(..8)), NodeId(4), 1, 1, 1)
         .unwrap();
     assert_eq!(
         table
@@ -128,7 +130,7 @@ fn a_stale_sweep_never_orphans_a_concurrently_written_route() {
     let write_thread = std::thread::spawn(move || {
         for round in 1..=200u64 {
             for uid in &written {
-                let _ = writer.put(uid.clone(), node, round);
+                let _ = writer.put(uid.clone(), node, 1, round);
             }
         }
     });

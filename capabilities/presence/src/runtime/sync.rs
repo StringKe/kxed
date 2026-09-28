@@ -118,7 +118,7 @@ impl PresenceRuntime {
                 if let Err(reject) = self
                     .fabric
                     .presence()
-                    .sync_owner_entry(uid, node, seq, revision)
+                    .sync_owner_entry(uid, node, generation, seq, revision)
                 {
                     pending.remove(&node);
                     return Err(reject);

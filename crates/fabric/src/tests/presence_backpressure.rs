@@ -4,10 +4,10 @@ use super::*;
 async fn presence_count_is_global_routing_state() {
     let h = FabricHandle::local_only(CountingHandler::new()).await;
     h.presence()
-        .put(crate::Uid(Bytes::from_static(b"a")), NodeId(1), 1)
+        .put(crate::Uid(Bytes::from_static(b"a")), NodeId(1), 1, 1)
         .unwrap();
     h.presence()
-        .put(crate::Uid(Bytes::from_static(b"b")), NodeId(2), 1)
+        .put(crate::Uid(Bytes::from_static(b"b")), NodeId(2), 1, 1)
         .unwrap();
     assert_eq!(h.presence().len(), 2);
     h.presence().evict_node(NodeId(1));

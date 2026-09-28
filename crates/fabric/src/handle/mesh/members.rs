@@ -113,7 +113,10 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
             }
             Some(new) if new.generation != old.generation => {
                 tracing::info!(peer = %node, generation = new.generation, "Fabric member restarted");
-                handle.inner.presence.evict_node(*node);
+                handle
+                    .inner
+                    .presence
+                    .evict_generation(*node, old.generation);
             }
             _ => {}
         }

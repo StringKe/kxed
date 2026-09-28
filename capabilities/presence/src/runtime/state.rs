@@ -46,11 +46,12 @@ impl PresenceRuntime {
         let local = self.fabric.local_id();
         self.owner_versions.lock().remove(&local);
         let presence = self.fabric.presence();
+        let generation = self.fabric.local_generation();
         for (uid, seq) in presence.owner_entries(local) {
             if seq <= wall || !presence.evict(&uid, local, seq) {
                 continue;
             }
-            if let Err(reject) = presence.put(uid, local, self.next_sequence()) {
+            if let Err(reject) = presence.put(uid, local, generation, self.next_sequence()) {
                 tracing::error!(
                     ?reject,
                     "presence route lost while renumbering a runaway clock"
@@ -129,7 +130,9 @@ impl PresenceRuntime {
         let uid = put.uid.clone();
         self.observe_sequence(put.seq);
         let accepted = self.accept_event(node, put.generation, put.seq, || {
-            self.fabric.presence().put(put.uid, node, put.seq)
+            self.fabric
+                .presence()
+                .put(put.uid, node, put.generation, put.seq)
         })?;
         if !accepted {
             return Ok(Preempted::default());
