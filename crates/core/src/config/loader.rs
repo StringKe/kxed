@@ -2,7 +2,6 @@ use super::source::add_config_files;
 use super::{ConfigError, ConfigRepository};
 use config::{Config, Environment};
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -126,8 +125,11 @@ where
     T: Serialize,
 {
     validate_path(path)?;
-    let values = BTreeMap::from([(path.to_string(), value)]);
-    Config::try_from(&values).map_err(|error| ConfigError::Value {
+    let value = serde_json::to_value(value).map_err(|error| ConfigError::Value {
+        path: path.to_string(),
+        message: error.to_string(),
+    })?;
+    super::layer::json_layer(path, value).map_err(|error| ConfigError::Value {
         path: path.to_string(),
         message: super::error::sanitized(&error),
     })

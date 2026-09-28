@@ -18,6 +18,8 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
+各层之间表逐层合并，数组与标量整值覆盖：高层写出的数组（包括空数组 `[]`）替换低层与 section 默认值里的整个数组，不按下标合并。每层与每个 section 默认值按值树一次载入，加载时间与条目数成线性。
+
 默认 `root` 是当前目录，`config-dir` 是 `config`，`environment` 是 `local`。`KXED_CONFIG_DIR` 和 `KXED_ENV` 可选择它们；builder 的 `root`、`config_dir`、`environment` 显式值优先。默认的 `config` 目录不存在时视为没有配置文件；由 `config_dir` 或 `KXED_CONFIG_DIR` 显式选择的目录不存在或不是目录时，加载以 `ConfigError::MissingConfigDir` 失败。所选 environment 没有对应的 `environments/<environment>` 目录时只是没有覆盖层。`ConfigLoader::testing()` 固定 environment 为 `test`，默认不读取文件、dotenv 或 process environment。文件相对路径形成 namespace：`config/server.toml` 映射 `server`，`config/plugins/mail.toml` 映射 `plugins.mail`。同一层内按 namespace 段数从少到多合并，段数相同按路径排序，因此 `config/plugins/mail.toml` 覆盖 `config/plugins.toml` 里 `[mail]` 表的同名 key，未覆盖的 key 保留。符号链接按目标读取，namespace 取链接所在路径；名字以 `.` 开头的文件和目录不读取，因此 Kubernetes Secret 与 ConfigMap 可以整卷挂载为 config-dir（其 `..data` 与 `..<时间戳>` 目录被跳过）。悬空符号链接与目录环使加载失败。
 
 没有任何 `ConfigSection` 认领的顶层 namespace 保留为 raw config，不 fail-closed，例如拼错第一段的 `KXED__SERVR__HTTP__BIND` 不属于任何 schema，进程会静默用默认值跑起来。`App::start()` 在全部 plugin boot 完成后用 `ConfigRepository::unclaimed_namespaces()` 枚举这类 namespace 并各写一条 `target: "kxed::config"` 的 warn；点分 namespace（`plugins.mail`）只认领自己的子树，`plugins.mial` 这类同级拼错仍按完整路径报告；这只是启动期诊断，不拒绝启动，也不覆盖已认领 namespace 内部的 unknown field（那条路径仍是[校验与错误](#校验与错误)中的 fail closed）。

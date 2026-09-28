@@ -1,4 +1,5 @@
 mod error;
+mod layer;
 mod loader;
 mod repository;
 mod secret;
@@ -14,6 +15,8 @@ pub use secret::{ExposeSecret, Secret, SecretString};
 mod cache_tests;
 #[cfg(test)]
 mod env_tests;
+#[cfg(test)]
+mod layer_tests;
 #[cfg(test)]
 mod section_tests;
 #[cfg(all(test, unix))]
