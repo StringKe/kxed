@@ -285,6 +285,19 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
     let peers: Vec<_> = (1..=MAX_NODES)
         .map(|id| live_peer(id as u128, 1, NodeCapabilities::ALL))
         .collect();
+    let at_limit = &peers[..MAX_NODES - 1];
+    update_test_members(&handle, at_limit);
+    assert_eq!(handle.chitchat_live(), MAX_NODES as u64);
+    assert!(
+        handle.within_node_limit(),
+        "恰好 MAX_NODES 个成员仍在上限内"
+    );
+    assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
+    assert_ne!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::OverLimit)
+    );
+
     update_test_members(&handle, &peers);
     assert_eq!(handle.chitchat_live(), (MAX_NODES + 1) as u64);
     assert_eq!(handle.live_nodes().len(), MAX_NODES);
@@ -302,8 +315,12 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
         "放置面仍然 fail-closed"
     );
 
-    update_test_members(&handle, &peers[..1]);
+    update_test_members(&handle, at_limit);
     assert!(handle.within_node_limit());
     assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
+    assert_ne!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::OverLimit)
+    );
     handle.shutdown().await;
 }
