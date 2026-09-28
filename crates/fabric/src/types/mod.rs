@@ -10,6 +10,7 @@ pub const MAX_PAYLOAD: usize = 64 * 1024;
 pub const MAX_METADATA: usize = 2 * 1024;
 pub const APP_INBOUND: usize = 256;
 pub(crate) const SESSION_APP_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const LOCAL_MAILBOX_ITEMS: usize = 4096;
 pub(crate) const LOCAL_MAILBOX_BYTES: usize = 16 * 1024 * 1024;
 pub const ASK_SLOTS: usize = 1024;
 pub const ACK_SLOTS: usize = 1024;

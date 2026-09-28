@@ -34,7 +34,7 @@ where
     LookupFuture: Future<Output = Vec<SocketAddr>> + Send + 'static,
 {
     config.validate_for_boot()?;
-    let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(4096);
+    let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(crate::types::LOCAL_MAILBOX_ITEMS);
     let metrics = Arc::new(Metrics::default());
     let asks = Arc::new(AskTable::new(metrics.clone()));
     let acks = Arc::new(AckTable::new(metrics.clone()));
