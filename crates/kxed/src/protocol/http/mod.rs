@@ -1,5 +1,6 @@
 mod admission;
 mod deadline;
+mod linger;
 mod server;
 
 pub(crate) use admission::track_http_requests;

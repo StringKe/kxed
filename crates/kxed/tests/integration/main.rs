@@ -13,6 +13,7 @@ mod event_payload_boundary;
 mod fly_accounts;
 mod http_handler_panic;
 mod http_io_deadlines;
+mod http_lingering_close;
 mod http_shutdown_graceful;
 #[cfg(unix)]
 mod listener_backoff;

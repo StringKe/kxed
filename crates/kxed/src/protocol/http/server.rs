@@ -1,4 +1,5 @@
 use super::deadline::WriteDeadline;
+use super::linger::LingeringClose;
 use crate::{wait_for_watch, AxumRouter, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
 use axum::response::IntoResponse;
@@ -125,7 +126,10 @@ async fn serve_connection(
         .header_read_timeout(header_read_timeout)
         .keep_alive(keep_alive)
         .serve_connection(
-            TokioIo::new(WriteDeadline::new(stream, write_idle_timeout)),
+            TokioIo::new(WriteDeadline::new(
+                LingeringClose::new(stream),
+                write_idle_timeout,
+            )),
             service,
         )
         .with_upgrades();
