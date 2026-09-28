@@ -141,6 +141,41 @@ async fn slots_that_still_belong_here_are_never_asked_to_yield() {
     }
 }
 
+/// 零时长 timeout 先轮询一次内层 future，只读出 sweep 已存下的 relocate permit，不等待。
+async fn drain_notified(signals: &[Arc<Notify>]) -> usize {
+    let mut notified = 0;
+    for signal in signals {
+        if tokio::time::timeout(Duration::ZERO, signal.notified())
+            .await
+            .is_ok()
+        {
+            notified += 1;
+        }
+    }
+    notified
+}
+
+#[tokio::test]
+async fn each_sweep_pass_yields_at_most_the_production_limit() {
+    let total = 2 * MAX_YIELD_SWEEP + 1;
+    let table = ResidentTable::new(total, 1 << 20);
+    let signals: Vec<Arc<Notify>> = (0..total)
+        .map(|index| install(&table, index as u16))
+        .collect();
+    let view = foreign_view(NodeId(1), NodeId(2));
+
+    assert!(!sweep_yield(&view, &table, MAX_YIELD_SWEEP));
+    assert_eq!(drain_notified(&signals).await, MAX_YIELD_SWEEP);
+    assert!(!sweep_yield(&view, &table, MAX_YIELD_SWEEP));
+    assert_eq!(drain_notified(&signals).await, MAX_YIELD_SWEEP);
+    assert!(sweep_yield(&view, &table, MAX_YIELD_SWEEP));
+    assert_eq!(drain_notified(&signals).await, 1);
+
+    table.begin_sweep_round();
+    assert!(!sweep_yield(&view, &table, MAX_YIELD_SWEEP));
+    assert_eq!(drain_notified(&signals).await, MAX_YIELD_SWEEP);
+}
+
 struct Silent;
 
 impl MailboxHandler for Silent {
