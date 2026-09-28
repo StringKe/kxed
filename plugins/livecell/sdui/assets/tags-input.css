@@ -1,0 +1,22 @@
+/* TagsInput 的清空按钮。容器与 chip 的基础样式属于 runtime 的 components.css，这里只补清空按钮。 */
+
+.kxed-tags-clear {
+  flex: none;
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.15rem 0.45rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-tags-clear:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-tags-clear:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}

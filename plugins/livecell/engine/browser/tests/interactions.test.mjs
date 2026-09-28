@@ -44,6 +44,10 @@ test('model values preserve checkbox groups and multiple selects as arrays', () 
 
   assert.deepEqual(fieldValue(first), ['admin'])
   assert.deepEqual(fieldValue(tags), ['rust', 'alpine', 'livecell'])
+  tags.value = 'rust | alpine | rust'
+  assert.deepEqual(fieldValue(tags), ['rust', 'alpine', 'rust'])
+  tags.dataset.livecellUnique = ''
+  assert.deepEqual(fieldValue(tags), ['rust', 'alpine'])
   assert.deepEqual(
     fieldValue(
       new FakeSelect([

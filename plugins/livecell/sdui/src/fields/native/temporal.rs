@@ -2,6 +2,7 @@
 //! 三个字段类型只是 `TemporalKind` 不同，声明面与渲染路径完全共用。
 
 use super::calendar::{self, CalendarOptions};
+use super::level::CalendarLevel;
 use crate::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
@@ -17,6 +18,8 @@ pub(super) struct Temporal {
     pub(super) step: Option<Closure<String>>,
     pub(super) datalist: Option<Closure<Vec<String>>>,
     pub(super) native: Closure<bool>,
+    /// 只有 `DatePicker` 能改；粒度不是日时没有可用的原生控件，因此总是走月历。
+    pub(super) level: CalendarLevel,
     pub(super) calendar: CalendarOptions,
 }
 
@@ -29,6 +32,7 @@ impl Temporal {
             step: None,
             datalist: None,
             native: Closure::value(true),
+            level: CalendarLevel::Day,
             calendar: CalendarOptions::new(),
         }
     }
@@ -56,17 +60,17 @@ impl TemporalKind {
     }
 
     /// 月历模式下 input 退回 type=text，用 pattern 与 placeholder 保住 ISO 形状的键盘输入。
-    fn pattern(self) -> &'static str {
+    fn pattern(self, level: CalendarLevel) -> &'static str {
         match self {
-            Self::Date => r"\d{4}-\d{2}-\d{2}",
+            Self::Date => level.pattern(),
             Self::DateTime => r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?",
             Self::Time => r"\d{2}:\d{2}(:\d{2})?",
         }
     }
 
-    fn placeholder(self) -> &'static str {
+    fn placeholder(self, level: CalendarLevel) -> &'static str {
         match self {
-            Self::Date => "YYYY-MM-DD",
+            Self::Date => level.placeholder(),
             Self::DateTime => "YYYY-MM-DDTHH:MM",
             Self::Time => "HH:MM",
         }
@@ -81,7 +85,8 @@ pub(super) fn render(
 ) -> Html {
     let (prepared, display) = field.bind(&temporal.value, context);
     let ctx = prepared.ctx();
-    let calendar_mode = kind.supports_calendar() && !temporal.native.get(&ctx);
+    let calendar_mode = kind.supports_calendar()
+        && (temporal.level != CalendarLevel::Day || !temporal.native.get(&ctx));
     let mut input = HtmlInput::new()
         .with_attributes(prepared.control_attributes())
         .id(&prepared.name)
@@ -93,9 +98,11 @@ pub(super) fn render(
         .name(&prepared.name)
         .value(&display);
     if calendar_mode {
-        input = input.autocomplete("off").pattern(kind.pattern());
+        input = input
+            .autocomplete("off")
+            .pattern(kind.pattern(temporal.level));
         if prepared.field().placeholder.is_none() {
-            input = input.placeholder(kind.placeholder());
+            input = input.placeholder(kind.placeholder(temporal.level));
         }
     } else {
         if let Some(min) = &temporal.min {

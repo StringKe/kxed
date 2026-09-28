@@ -207,3 +207,13 @@ button.kxed-table-tree-toggle[aria-expanded="true"]::before {
   color: var(--kxed-text);
   font-weight: 600;
 }
+
+/* 分页省略号与页码按钮等宽，翻页时两侧按钮不跳动。 */
+.kxed-table-page-gap {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 2rem;
+  color: var(--kxed-muted);
+  letter-spacing: 0.1em;
+  user-select: none;
+}

@@ -102,7 +102,7 @@ pub(super) fn rows() -> Vec<Row> {
                     .map(|label| Act::Click(clicked(html, &format!("aria-label=\"{label}\""))))
                     .into()
             },
-            present: &[">May 2026</span>"],
+            present: &[">May 2026</button>"],
             absent: &[">June 2026</span>"],
         },
         Row {

@@ -1,5 +1,5 @@
-//! StatusView：把一块内容区的加载、空态、读取失败与权限拒绝分开呈现。调用方在 mount 或
-//! event 里得出 `ViewState`，这里只做四选一；每种状态都有默认呈现，也可以换成自己的组件。
+//! StatusView：把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在
+//! mount 或 event 里得出 `ViewState`，这里只做多选一；每种状态都有默认呈现，也可以换成自己的组件。
 
 use super::{EmptyState, ResultStatus, ResultView, Skeleton};
 use crate::schema::{
@@ -15,6 +15,20 @@ pub enum ViewState {
     Empty,
     Error(String),
     Forbidden,
+    /// 404：要看的记录或页面不存在，与空列表和读取失败区分。
+    NotFound,
+}
+
+impl ViewState {
+    /// 需要用结果页呈现的状态对应的 `ResultStatus`；就绪、加载与空态不是结论，返回 `None`。
+    pub const fn result_status(&self) -> Option<ResultStatus> {
+        match self {
+            Self::Error(_) => Some(ResultStatus::Error),
+            Self::Forbidden => Some(ResultStatus::Forbidden),
+            Self::NotFound => Some(ResultStatus::NotFound),
+            Self::Ready | Self::Loading | Self::Empty => None,
+        }
+    }
 }
 
 pub struct StatusView {
@@ -24,6 +38,7 @@ pub struct StatusView {
     empty: SchemaNode,
     error: Option<SchemaNode>,
     forbidden: SchemaNode,
+    not_found: SchemaNode,
 }
 
 impl StatusView {
@@ -37,6 +52,9 @@ impl StatusView {
             forbidden: SchemaNode::component(
                 ResultView::forbidden()
                     .subtitle("You do not have permission to view this content."),
+            ),
+            not_found: SchemaNode::component(
+                ResultView::not_found().subtitle("The content you are looking for does not exist."),
             ),
         }
     }
@@ -68,6 +86,11 @@ impl StatusView {
         self
     }
 
+    pub fn not_found(mut self, not_found: impl SchemaComponent) -> Self {
+        self.not_found = SchemaNode::component(not_found);
+        self
+    }
+
     pub fn render(&self) -> Html {
         self.render_schema(&ClosureCtx::empty())
     }
@@ -84,6 +107,7 @@ impl SchemaComponent for StatusView {
             ViewState::Loading => self.loading.render(context),
             ViewState::Empty => self.empty.render(context),
             ViewState::Forbidden => self.forbidden.render(context),
+            ViewState::NotFound => self.not_found.render(context),
             ViewState::Error(message) => match &self.error {
                 Some(error) => error.render(context),
                 None => ResultView::make(ResultStatus::Error)

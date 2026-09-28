@@ -1,6 +1,7 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
 use super::{forms, pages, redirect, Failure, FlyAccounts};
+use crate::fly::http::status;
 use axum::http::StatusCode;
 use axum::response::Response;
 use kxed_livecell::Viewer;
@@ -62,12 +63,12 @@ pub(super) async fn action(
             match result {
                 Ok(()) => {}
                 Err(Feedback::Account(error)) => {
-                    let page = confirmation(accounts, None).error(error.to_string());
+                    let page = confirmation(accounts, None, Some(error));
                     return pages::render_error(page, session, error).await;
                 }
                 Err(Feedback::Field(issue)) => {
                     let mut response =
-                        pages::render(confirmation(accounts, Some(issue)), session).await?;
+                        pages::render(confirmation(accounts, Some(issue), None), session).await?;
                     *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
                     return Ok(response);
                 }
@@ -116,8 +117,12 @@ fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), 
     Ok((password, code))
 }
 
-fn confirmation(accounts: &FlyAccounts, issue: Option<FieldIssue>) -> AccountPage {
-    AccountPage::new("Enable authenticator").form(confirmation_form(accounts, issue))
+fn confirmation(
+    accounts: &FlyAccounts,
+    issue: Option<FieldIssue>,
+    error: Option<AccountError>,
+) -> AccountPage {
+    status::page("Enable authenticator", error).form(confirmation_form(accounts, issue))
 }
 
 fn confirmation_form(accounts: &FlyAccounts, issue: Option<FieldIssue>) -> AccountForm {

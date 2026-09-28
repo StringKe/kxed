@@ -3,8 +3,10 @@
 
 use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
-    access::authorize, actions::ActionState, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    access::authorize,
+    actions::{ActionState, PageHeader},
+    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
+    ResourceRoutes, ACTION_DELETE,
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
@@ -150,16 +152,17 @@ impl<R: ResourceContract> ViewPage<R> {
         if self.error.is_some() {
             return page;
         }
+        let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
-            page = page.action(Link::make(
+            header.primary = Some(Link::make(
                 self.edit_label.clone(),
                 self.routes.edit(&id.to_string()),
             ));
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            page = page.action(header_delete(&R::label()));
+            header.delete = Some(header_delete(&R::label()));
         }
-        self.actions.page(page, Some(&id.to_string()))
+        self.actions.page(page, Some(&id.to_string()), header)
     }
 }
 

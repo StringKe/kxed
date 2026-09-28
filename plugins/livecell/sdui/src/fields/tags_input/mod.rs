@@ -11,6 +11,9 @@ use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDatalist, HtmlDiv, HtmlInput, HtmlOption, HtmlSpan, ToHtml};
 use serde_json::Value;
 
+const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");
+
+/// 多值胶囊输入，同时承担 Mantine 的 TagsInput 与 PillsInput：输入框文本按分隔符切成 tag。
 pub struct TagsInput {
     pub(super) field: Field,
     values: Closure<Vec<String>>,
@@ -18,6 +21,9 @@ pub struct TagsInput {
     suggestions: Vec<Closure<String>>,
     split_keys: Vec<String>,
     max_tags: Option<usize>,
+    unique: bool,
+    clearable: Closure<bool>,
+    clear_label: Closure<String>,
 }
 
 impl TagsInput {
@@ -29,6 +35,9 @@ impl TagsInput {
             suggestions: Vec::new(),
             split_keys: Vec::new(),
             max_tags: None,
+            unique: false,
+            clearable: Closure::value(false),
+            clear_label: Closure::value("Clear tags".to_string()),
         }
     }
 
@@ -75,6 +84,52 @@ impl TagsInput {
                 }
                 Err(format!(":attribute 最多 {maximum} 个标签。"))
             }));
+        self
+    }
+
+    /// 拒绝重复 tag，对应 Mantine TagsInput 默认的 `allowDuplicates={false}`。浏览器取值时去重，
+    /// 分隔键遇到重复的草稿直接丢弃，服务端另有一条规则拒绝绕过浏览器写进来的重复值。
+    pub fn unique(mut self) -> Self {
+        if !self.unique {
+            self.field
+                .rules
+                .push(Rule::custom_with_key("distinct_tags", |value, _| {
+                    let tags: Vec<&str> = value
+                        .and_then(Value::as_array)
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .map(str::trim)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let distinct = tags
+                        .iter()
+                        .enumerate()
+                        .all(|(index, tag)| !tags[..index].contains(tag));
+                    if distinct {
+                        return Ok(());
+                    }
+                    Err(":attribute 不能包含重复的标签。".to_string())
+                }));
+        }
+        self.unique = true;
+        self
+    }
+
+    pub fn clearable(self) -> Self {
+        self.clearable_if(true)
+    }
+
+    /// 有 tag 且可编辑时渲染清空按钮，点击以 `$field.select` 把字段写成空数组。
+    pub fn clearable_if(mut self, clearable: impl IntoClosure<bool>) -> Self {
+        self.clearable = clearable.into_closure();
+        self
+    }
+
+    pub fn clear_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.clear_label = label.into_closure();
         self
     }
 
@@ -133,6 +188,9 @@ impl TagsInput {
         if !suggestions.is_empty() {
             input = input.list(&list_id);
         }
+        if self.unique {
+            input = input.data("livecell-unique", "");
+        }
         if let Some(expression) = self.split_expression(&separator) {
             input = input.attr("x-on:keydown", expression);
         }
@@ -140,6 +198,11 @@ impl TagsInput {
             .class(ElementKind::TAGS_INPUT.default_classes())
             .children(chips)
             .child(input);
+        let field = prepared.field();
+        let editable = !field.disabled.get(&ctx) && !field.readonly.get(&ctx);
+        if editable && !tags.is_empty() && self.clearable.get(&ctx) {
+            control = control.child(clear_button(&target, &self.clear_label.get(&ctx)));
+        }
         if !suggestions.is_empty() {
             control = control.child(
                 HtmlDatalist::new().id(list_id).children(
@@ -149,7 +212,9 @@ impl TagsInput {
                 ),
             );
         }
-        prepared.wrap(control.to_html(), FieldChrome::Group, None)
+        prepared
+            .wrap(control.to_html(), FieldChrome::Group, None)
+            .style(crate::style!(file: "assets/tags-input.css"))
     }
 
     /// 表达式在补分隔符之前先数一遍当前 tag 数，上限到顶就什么也不做。
@@ -163,13 +228,37 @@ impl TagsInput {
             || "true".to_string(),
             |maximum| format!("$el.value.split({separator}).filter(Boolean).length < {maximum}"),
         );
-        Some(format!(
+        let split = format!(
             "if ({keys}.includes($event.key)) {{ $event.preventDefault(); \
              if ($el.value.trim() && !$el.value.endsWith({separator}) && {guard}) {{ \
              $el.value = $el.value.trim() + {separator}; \
              $el.dispatchEvent(new Event('input', {{ bubbles: true }})) }} }}"
+        );
+        if !self.unique {
+            return Some(split);
+        }
+        // 草稿与已有 tag 重名时删掉草稿而不是再补分隔符，输入框里因此不会留下看不见的重复项。
+        let draft = format!("$el.value.split({separator}).pop().trim()");
+        Some(format!(
+            "if ({keys}.includes($event.key) && {draft} && \
+             $el.value.split({separator}).slice(0, -1).map((tag) => tag.trim()).includes({draft})) {{ \
+             $event.preventDefault(); \
+             $el.value = $el.value.slice(0, $el.value.lastIndexOf({separator}) + {separator}.length); \
+             $el.dispatchEvent(new Event('input', {{ bubbles: true }})) }} else {split}"
         ))
     }
+}
+
+fn clear_button(target: &str, label: &str) -> Html {
+    let params = serde_json::json!([target, []]);
+    HtmlButton::new()
+        .r#type("button")
+        .class(TAGS_CLEAR.default_classes())
+        .aria("label", label)
+        .data("livecell-click", crate::FIELD_SELECT)
+        .data("livecell-params", params.to_string())
+        .child(Html::text("×"))
+        .to_html()
 }
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上

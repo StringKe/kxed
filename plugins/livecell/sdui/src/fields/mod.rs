@@ -52,7 +52,9 @@ pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};
 pub use mask_input::MaskInput;
 pub use mentions::{MentionOption, MentionQuery, Mentions};
-pub use native::{ColorPicker, DatePicker, DateTimePicker, TimePicker};
+pub use native::{
+    CalendarLevel, ColorPicker, DatePicker, DateRange, DateTimePicker, RangePicker, TimePicker,
+};
 pub use number_input::NumberInput;
 pub use pin_input::{PinInput, PinInputType};
 pub use placeholder::Placeholder;
@@ -103,6 +105,7 @@ schema_field!(
     PinInput,
     Placeholder,
     Radio,
+    RangePicker,
     Rating,
     Repeater,
     RichText,

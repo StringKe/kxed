@@ -101,6 +101,41 @@ macro_rules! temporal_builders {
                 self
             }
 
+            /// 日面板标题按钮的提示，点击后切到月面板。
+            pub fn month_view_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+                self.temporal.calendar.month_view_label = label.into_closure();
+                self
+            }
+
+            /// 月面板标题按钮的提示，点击后切到年面板。
+            pub fn year_view_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+                self.temporal.calendar.year_view_label = label.into_closure();
+                self
+            }
+
+            pub fn previous_year_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+                self.temporal.calendar.previous_year_label = label.into_closure();
+                self
+            }
+
+            pub fn next_year_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+                self.temporal.calendar.next_year_label = label.into_closure();
+                self
+            }
+
+            pub fn previous_decade_label(
+                mut self,
+                label: impl $crate::IntoClosure<String>,
+            ) -> Self {
+                self.temporal.calendar.previous_decade_label = label.into_closure();
+                self
+            }
+
+            pub fn next_decade_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+                self.temporal.calendar.next_decade_label = label.into_closure();
+                self
+            }
+
             pub fn render(&self) -> $crate::Html {
                 self.render_with_context(&$crate::ClosureCtx::empty())
             }

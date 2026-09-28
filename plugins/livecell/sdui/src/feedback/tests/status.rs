@@ -1,5 +1,5 @@
 use super::attribute;
-use crate::feedback::{EmptyState, ResultView, StatusView, ViewState};
+use crate::feedback::{EmptyState, ResultStatus, ResultView, StatusView, ViewState};
 use crate::schema::{ClosureCtx, SchemaComponent};
 use crate::{Closure, RenderOperation, Schema, Viewer};
 use serde_json::json;
@@ -48,6 +48,37 @@ fn four_page_states_render_four_distinct_presentations() {
             && !error.contains("records")
             && !forbidden.contains("records")
     );
+}
+
+#[test]
+fn not_found_is_a_404_result_distinct_from_empty_and_error() {
+    let missing = view(ViewState::NotFound);
+    assert_eq!(attribute(&missing, "data-status"), Some("404"));
+    assert_eq!(attribute(&missing, "role"), Some("status"));
+    assert!(missing.contains("Page not found"), "{missing}");
+    assert!(!missing.contains("records"));
+    assert_ne!(missing, view(ViewState::Empty));
+    assert_ne!(missing, view(ViewState::Error("gone".to_string())));
+
+    let custom = StatusView::make(ViewState::NotFound)
+        .not_found(ResultView::not_found().title("Order not found"))
+        .render()
+        .into_string();
+    assert!(custom.contains("Order not found"), "{custom}");
+
+    assert_eq!(
+        ViewState::NotFound.result_status(),
+        Some(ResultStatus::NotFound)
+    );
+    assert_eq!(
+        ViewState::Forbidden.result_status(),
+        Some(ResultStatus::Forbidden)
+    );
+    assert_eq!(
+        ViewState::Error(String::new()).result_status(),
+        Some(ResultStatus::Error)
+    );
+    assert_eq!(ViewState::Empty.result_status(), None);
 }
 
 #[test]

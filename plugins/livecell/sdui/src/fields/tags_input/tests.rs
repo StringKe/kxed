@@ -55,3 +55,66 @@ fn max_tags_guards_the_browser_and_fails_on_the_server() {
         .validate(&ctx);
     assert_eq!(messages, vec!["tags 最多 2 个标签。".to_string()]);
 }
+
+fn validate(input: &TagsInput, state: serde_json::Value) -> Vec<String> {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    input.as_field().validate(&ctx)
+}
+
+fn render_state(input: &TagsInput, state: serde_json::Value) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    input.render_with_context(&ctx).into_string()
+}
+
+#[test]
+fn unique_tags_dedupe_in_the_browser_and_fail_on_the_server() {
+    let input = TagsInput::make("tags").split_keys(["Enter"]).unique();
+    let html = input.render().into_string();
+    assert!(html.contains("data-livecell-unique"), "{html}");
+    assert!(
+        html.contains(".slice(0, -1).map((tag) =&gt; tag.trim()).includes("),
+        "{html}"
+    );
+    assert!(html.contains("} else if ("), "{html}");
+    let plain = TagsInput::make("tags")
+        .split_keys(["Enter"])
+        .render()
+        .into_string();
+    assert!(!plain.contains("data-livecell-unique"), "{plain}");
+    assert!(!plain.contains(".slice(0, -1)"), "{plain}");
+
+    assert!(validate(&input, json!({"tags": ["a", "b"]})).is_empty());
+    assert_eq!(
+        validate(&input, json!({"tags": ["a", "b", " a"]})),
+        vec!["tags 不能包含重复的标签。".to_string()]
+    );
+    assert!(validate(&TagsInput::make("tags"), json!({"tags": ["a", "a"]})).is_empty());
+}
+
+#[test]
+fn clearable_writes_an_empty_array_only_when_there_is_something_to_clear() {
+    let clear = "[&quot;tags&quot;,[]]";
+    let html = render_state(
+        &TagsInput::make("tags").clearable(),
+        json!({"tags": ["rust"]}),
+    );
+    assert!(html.contains(clear), "{html}");
+    assert!(html.contains("aria-label=\"Clear tags\""), "{html}");
+    assert!(
+        html.contains("data-livecell-click=\"$field.select\""),
+        "{html}"
+    );
+    let empty = render_state(&TagsInput::make("tags").clearable(), json!({"tags": []}));
+    assert!(!empty.contains(clear), "{empty}");
+    let disabled = render_state(
+        &TagsInput::make("tags").clearable().disabled(),
+        json!({"tags": ["rust"]}),
+    );
+    assert!(!disabled.contains(clear), "{disabled}");
+    let plain = render_state(&TagsInput::make("tags"), json!({"tags": ["rust"]}));
+    assert!(!plain.contains(clear), "{plain}");
+}

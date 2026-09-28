@@ -11,7 +11,7 @@ pub use item::MenuItem;
 use crate::actions::chrome::ActionChrome;
 use crate::overlay::state_key;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::{Action, Html, HtmlButton, HtmlDiv, Link, ToHtml};
+use crate::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
 
@@ -95,6 +95,10 @@ impl Menu {
 
     pub fn link(self, link: Link) -> Self {
         self.item(MenuItem::link(link))
+    }
+
+    pub fn popconfirm(self, popconfirm: Popconfirm) -> Self {
+        self.item(MenuItem::popconfirm(popconfirm))
     }
 
     pub fn divider(self) -> Self {

@@ -3,8 +3,9 @@
 
 use crate::resource::feedback::{back_link, failure_view};
 use crate::resource::{
-    access::authorize, actions::ActionState, ResourceContract, ResourceError, ResourceOperation,
-    ResourcePage, ResourceRoutes, ACTION_SAVE,
+    access::authorize,
+    actions::{ActionState, PageHeader},
+    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
@@ -253,7 +254,8 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             }
         };
         let page = if self.error.is_none() {
-            self.actions.page(self.page.clone(), None)
+            self.actions
+                .page(self.page.clone(), None, PageHeader::default())
         } else {
             self.page.clone()
         };

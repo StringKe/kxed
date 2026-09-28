@@ -1,0 +1,201 @@
+use super::service::CHALLENGE_FAILURES;
+use super::support::{Fixture, Reply};
+use axum::http::StatusCode;
+
+/// 第一个 class 列表含 `class_name` 的元素的开始标签。
+fn element<'a>(html: &'a str, class_name: &str) -> Option<&'a str> {
+    html.split('<')
+        .filter_map(|part| part.split_once('>').map(|(tag, _)| tag))
+        .find(|tag| {
+            tag.split_once("class=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .is_some_and(|(classes, _)| classes.split(' ').any(|class| class == class_name))
+        })
+}
+
+fn tag<'a>(reply: &'a Reply, class_name: &str) -> &'a str {
+    element(&reply.html, class_name).unwrap_or_else(|| panic!("{class_name}: {}", reply.html))
+}
+
+fn assert_alert(reply: &Reply, kind: &str, role: &str, message: &str) {
+    let alert = tag(reply, "kxed-alert");
+    assert!(alert.contains(&format!("data-kind=\"{kind}\"")), "{alert}");
+    assert!(alert.contains(&format!("role=\"{role}\"")), "{alert}");
+    assert!(
+        reply
+            .html
+            .contains(&format!("<p class=\"kxed-alert-title\">{message}</p>")),
+        "{}",
+        reply.html
+    );
+    assert!(
+        reply.html.contains(".kxed-alert {"),
+        "feedback style missing"
+    );
+    assert!(
+        element(&reply.html, "kxed-result").is_none(),
+        "{}",
+        reply.html
+    );
+}
+
+/// 未知用户与错误密码得到同一个错误提示，登录表单保留且不回显密码。
+#[tokio::test]
+async fn a_rejected_sign_in_keeps_the_form_under_one_error_alert() {
+    let mut fixture = Fixture::boot().await;
+    let csrf = fixture.browser.get("/account/login").await.csrf();
+    for username in ["alice", "mallory"] {
+        let rejected = fixture
+            .browser
+            .post(
+                "/account/login",
+                &csrf,
+                &[("username", username), ("password", "bad-password")],
+            )
+            .await;
+        assert_eq!(rejected.status, StatusCode::UNAUTHORIZED);
+        assert_alert(&rejected, "error", "alert", "Invalid credentials");
+        assert!(rejected.html.contains("action=\"/account/login\""));
+        assert!(rejected.html.contains(&format!("value=\"{username}\"")));
+        assert!(!rejected.html.contains("bad-password"));
+    }
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 挑战被限流是等待后重试的警告，不能显示成验证码错误，代码输入框仍可用。
+#[tokio::test]
+async fn a_rate_limited_challenge_shows_a_warning_above_the_code_form() {
+    let mut fixture = Fixture::boot().await;
+    fixture.directory.require_totp();
+    fixture.browser.login().await;
+    let csrf = fixture.browser.get("/account/challenge").await.csrf();
+    for _ in 0..CHALLENGE_FAILURES {
+        let rejected = fixture
+            .browser
+            .post("/account/challenge", &csrf, &[("code", "wrong-code")])
+            .await;
+        assert_eq!(rejected.status, StatusCode::UNAUTHORIZED);
+        assert_alert(&rejected, "error", "alert", "Invalid credentials");
+    }
+    let limited = fixture
+        .browser
+        .post("/account/challenge", &csrf, &[("code", "wrong-code")])
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_alert(
+        &limited,
+        "warning",
+        "alert",
+        "Too many attempts; try again later",
+    );
+    assert!(limited.html.contains("name=\"code\""), "{}", limited.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 被拒的租户切换留在账户页：错误提示在页首，其余表单照常可用。
+#[tokio::test]
+async fn a_denied_tenant_switch_reports_inline_on_the_account_page() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let denied = fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "beta")])
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    assert_alert(&denied, "error", "alert", "Account access denied");
+    assert!(denied.html.contains("action=\"/account/tenant\""));
+    assert!(denied.html.contains("action=\"/account/logout\""));
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_saved_profile_shows_a_success_status() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let saved = fixture
+        .browser
+        .post(
+            "/account/profile",
+            &profile.csrf(),
+            &[("display_name", "Alice Updated")],
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::SEE_OTHER);
+    let page = fixture.browser.get("/account/profile").await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert_alert(&page, "success", "status", "Profile saved");
+    let again = fixture.browser.get("/account/profile").await;
+    assert!(
+        element(&again.html, "kxed-alert").is_none(),
+        "{}",
+        again.html
+    );
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 回不到表单的失败换成结论页：无权是 403，登录失效是错误结论，都给出回到登录的入口。
+#[tokio::test]
+async fn terminal_failures_render_a_result_with_a_recovery_link() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.get("/account/login").await;
+    let forbidden = fixture
+        .browser
+        .post(
+            "/account/login",
+            "forged",
+            &[("username", "alice"), ("password", "correct-password")],
+        )
+        .await;
+    let expired = fixture.browser.get("/account/challenge").await;
+    for (reply, status, token, role, title) in [
+        (
+            &forbidden,
+            StatusCode::FORBIDDEN,
+            "403",
+            "status",
+            "Account access denied",
+        ),
+        (
+            &expired,
+            StatusCode::UNAUTHORIZED,
+            "error",
+            "alert",
+            "Invalid credentials",
+        ),
+    ] {
+        assert_eq!(reply.status, status);
+        let result = tag(reply, "kxed-result");
+        assert!(
+            result.contains(&format!("data-status=\"{token}\"")),
+            "{result}"
+        );
+        assert!(result.contains(&format!("role=\"{role}\"")), "{result}");
+        assert!(
+            reply
+                .html
+                .contains(&format!("<h2 class=\"kxed-result-title\">{title}</h2>")),
+            "{}",
+            reply.html
+        );
+        let extra = reply
+            .html
+            .split_once("class=\"kxed-result-extra\"")
+            .expect("recovery")
+            .1;
+        assert!(extra.contains("href=\"/account/login\""), "{extra}");
+        assert!(extra.contains("Sign in again"), "{extra}");
+        assert!(
+            reply.html.contains(".kxed-result {"),
+            "feedback style missing"
+        );
+        assert!(
+            element(&reply.html, "kxed-alert").is_none(),
+            "{}",
+            reply.html
+        );
+        assert!(!reply.html.contains("<form"), "{}", reply.html);
+    }
+    fixture.running.shutdown().await.unwrap();
+}

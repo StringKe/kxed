@@ -110,6 +110,22 @@ fn fill_and_empty_colors_come_from_semantic_tokens() {
 }
 
 #[test]
+fn the_shipped_stylesheet_exposes_semi_circle_theme_variables() {
+    let html = SemiCircleProgress::make(40.0).render();
+    let css = html
+        .assets()
+        .file("progress.css")
+        .expect("progress stylesheet");
+    for variable in [
+        "--kxed-semi-circle-rail",
+        "--kxed-semi-circle-label",
+        "--kxed-semi-circle-linecap",
+    ] {
+        assert!(css.contains(&format!("var({variable},")), "{variable}");
+    }
+}
+
+#[test]
 fn the_visible_label_is_escaped_positioned_and_reused_as_value_text() {
     let bottom = render(SemiCircleProgress::make(60.0).text("<b>60%</b>"));
     let center = render(

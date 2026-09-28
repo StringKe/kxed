@@ -2,7 +2,7 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::resource::feedback::delete_confirm;
 use crate::resource::ACTION_DELETE;
 use kxed_livecell_sdui::{
-    cell_text, Action, ActionGroup, ClosureCtx, Color, Html, ResourcePage, SchemaComponent, Table,
+    cell_text, Action, ActionGroup, ClosureCtx, Color, Html, SchemaComponent, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -64,30 +64,10 @@ impl ActionState {
             key_field,
         })
     }
-
-    pub fn page(&self, mut page: ResourcePage, record: Option<&str>) -> ResourcePage {
-        for action in &self.actions {
-            let id = match action.scope {
-                ActionScope::Page => None,
-                ActionScope::Record if record.is_some() => record.map(str::to_string),
-                _ => continue,
-            };
-            if !self
-                .allowed
-                .get(&action.name)
-                .is_some_and(|allowed| allowed.contains(&id))
-            {
-                continue;
-            }
-            let arguments = id.clone().map(Value::String).into_iter().collect();
-            page = page.action(action.bound(id.as_deref(), arguments));
-        }
-        page
-    }
 }
 
 /// 一行的操作：已授权的 Record 动作在前，超过上限时收进「More」菜单；删除固定在末尾平铺，
-/// 与常用操作保持距离，也不进菜单，因为 Popconfirm 需要贴着自己的触发按钮。
+/// 与常用操作保持距离，行内一眼可见。
 struct RowActions {
     actions: Vec<(ResourceAction, BTreeSet<Option<String>>)>,
     delete: Option<RowDelete>,
@@ -161,7 +141,7 @@ impl SchemaComponent for BulkAction {
 }
 
 impl ResourceAction {
-    fn bound(&self, id: Option<&str>, arguments: Vec<Value>) -> Action {
+    pub(super) fn bound(&self, id: Option<&str>, arguments: Vec<Value>) -> Action {
         self.action.clone().key(self.key(id)).arguments(arguments)
     }
 }

@@ -129,7 +129,11 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
         first.contains("aria-current=\"page\" data-livecell-navigate=\"\" href=\"/users\">1</a>")
     );
     assert!(first.contains("href=\"/users?users_page=2\">2</a>"));
-    assert!(first.contains("<span aria-hidden=\"true\">...</span>"));
+    assert!(
+        first.contains("href=\"/users?users_page=3\">3</a>"),
+        "an ellipsis never hides a single page"
+    );
+    assert!(!first.contains("kxed-table-page-gap"), "{first}");
     assert!(first.contains("href=\"/users?users_page=4\">4</a>"));
 
     let last = Table::make(&located(Some("users_page=4")).await)
@@ -139,6 +143,72 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     assert!(last
         .contains("<button class=\"kxed-table-page-link\" disabled type=\"button\">Next</button>"));
     assert!(last.contains("rel=\"prev\""));
+}
+
+#[tokio::test]
+async fn many_pages_collapse_into_ellipses_around_the_current_page() {
+    let context = Render::empty();
+    let rows = (1..=20).map(|id| json!({"id": id, "name": format!("row {id}")}));
+    let render = |query: Option<&'static str>| {
+        let rows: Vec<Value> = rows.clone().collect();
+        async move {
+            let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows)))
+                .with_defaults(TableQuery::new().with_per_page(2));
+            state.from_location("/users", query);
+            state.load().await;
+            state
+        }
+    };
+    let pages = |html: &str| -> Vec<String> {
+        html.split("kxed-table-page")
+            .skip(1)
+            .filter_map(|chunk| {
+                if chunk.starts_with("-gap") {
+                    return Some("...".to_string());
+                }
+                let text = chunk.split('>').nth(1)?.split('<').next()?;
+                text.parse::<u32>().ok().map(|page| page.to_string())
+            })
+            .collect()
+    };
+    let gap = "<span class=\"kxed-table-page-gap\" aria-hidden=\"true\">...</span>";
+
+    let first = Table::make(&render(None).await)
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    assert_eq!(
+        pages(&first),
+        ["1", "2", "3", "4", "5", "...", "10"],
+        "{first}"
+    );
+    assert!(first.contains(gap), "{first}");
+
+    let middle = Table::make(&render(Some("users_page=5")).await)
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    assert_eq!(
+        pages(&middle),
+        ["1", "...", "4", "5", "6", "...", "10"],
+        "{middle}"
+    );
+    assert!(
+        middle.contains(
+            "aria-current=\"page\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
+        ),
+        "{middle}"
+    );
+
+    let last = Table::make(&render(Some("users_page=10")).await)
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    assert_eq!(
+        pages(&last),
+        ["1", "...", "6", "7", "8", "9", "10"],
+        "{last}"
+    );
 }
 
 #[tokio::test]

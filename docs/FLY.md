@@ -14,7 +14,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏。Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
+`brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏。Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它在同一范围内给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Ant Design 进度条的浅轨色 `--kxed-meter-rail`，弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
 ## 账户与会话
 
@@ -39,6 +39,8 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 | `/logout` | POST | 先撤销当前认证记录，再删除 cookie session，返回登录页 |
 
 登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
+
+账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 是 403 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名与错误密码得到同一提示。
 
 HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
 
@@ -65,7 +67,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。表格快照可能落后于存储，某行的 `access` 或 `authorize_action` 返回 `NotFound`、`Denied` 或 `Conflict` 时只收回该行的权限与动作，其余行照常可用；任一调用返回 `Failed` 即本次检查失败。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权；挂载时的 `Failed` 仍渲染错误页。列表取数本身的失败（含无效游标这类永久错误）只作为表格错误态呈现，永久失败清空当前快照，页面不进入拒权状态，用户改查询或回到首页后照常取数；拒权只由列表级 `access` 判定。service 取数返回 `ResourceErrorKind::Denied` 时表格渲染无权限行而不是空态或错误行。
 
-页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 403 `ResultView`，`NotFound` 是 404 `ResultView`，`Conflict` 与 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。文案取自 `ResourceError::message`，不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Conflict` 与 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。文案取自 `ResourceError::message`，不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 
@@ -73,7 +75,11 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示在列表选中记录后出现的 SDUI `ActionBar` 里，操作条同时给出已选数量、全选当前页与清除选择。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。
 
-列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。删除不进菜单。列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
+列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内删除不进菜单。
+
+页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接）、删除、已授权的 `Page` 与 `Record` 动作；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
+
+列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
 
 ```rust,ignore
 fn actions() -> Vec<ResourceAction> {

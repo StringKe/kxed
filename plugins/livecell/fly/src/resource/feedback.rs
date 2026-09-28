@@ -20,9 +20,9 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
             extra = extra.components(back);
             let result = ResultView::not_found()
                 .title("Record not found")
-                .subtitle(message.clone())
+                .subtitle(message)
                 .extra(extra);
-            StatusView::make(ViewState::Error(message)).error(result)
+            StatusView::make(ViewState::NotFound).not_found(result)
         }
         _ => {
             extra = extra

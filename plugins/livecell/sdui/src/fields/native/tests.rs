@@ -129,8 +129,8 @@ fn picking_a_day_on_a_date_time_field_sends_only_the_date() {
         DateTimePicker::make("at").calendar(),
     );
     assert!(html.contains("data-livecell-click=\"$field.date\""));
-    assert!(!html.contains("data-livecell-click=\"$field.select\""));
     assert!(html.contains("[&quot;at&quot;,&quot;2026-02-20&quot;,&quot;09:30&quot;]"));
+    assert!(!html.contains("[&quot;at&quot;,&quot;2026-02-20&quot;]"));
     let empty = render(json!({}), DateTimePicker::make("at").calendar());
     assert!(empty.contains("&quot;,&quot;00:00&quot;]"));
 }

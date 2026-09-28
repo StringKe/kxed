@@ -85,18 +85,25 @@ async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
 
 #[tokio::test]
 async fn a_missing_record_renders_not_found_with_a_way_back() {
-    let html = mount(&Notes::seed(), "/notes/99", None).await;
-    assert!(html.contains("data-status=\"404\""), "{html}");
-    assert!(
-        html.contains("Record not found") && html.contains("Note not found"),
-        "{html}"
-    );
-    let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
-    assert!(
-        extra.contains("href=\"/notes\"") && extra.contains("Back to Notes"),
-        "{html}"
-    );
-    assert!(!extra.contains("Try again"), "{html}");
+    let notes = Notes::seed();
+    for path in ["/notes/99", "/notes/99/edit"] {
+        let html = mount(&notes, path, None).await;
+        assert!(
+            html.contains("role=\"status\" data-status=\"404\""),
+            "{path}: {html}"
+        );
+        assert!(!html.contains("data-status=\"error\""), "{path}: {html}");
+        assert!(
+            html.contains("Record not found") && html.contains("Note not found"),
+            "{path}: {html}"
+        );
+        let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
+        assert!(
+            extra.contains("href=\"/notes\"") && extra.contains("Back to Notes"),
+            "{path}: {html}"
+        );
+        assert!(!extra.contains("Try again"), "{path}: {html}");
+    }
 }
 
 #[tokio::test]
@@ -167,4 +174,69 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         html.contains("data-livecell-key=\"action-group:row-1\""),
         "{html}"
     );
+}
+
+#[tokio::test]
+async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_last() {
+    let notes = Notes::seed();
+    for name in ["rename", "archive", "duplicate"] {
+        notes.allow_action(name, Some(1), true);
+    }
+    let edit = header(&mount(&notes, "/notes/1/edit", None).await);
+    let (inline, folded) = split_more(&edit);
+    assert!(
+        inline.contains("rename") && inline.contains("archive"),
+        "{edit}"
+    );
+    assert!(inline.contains(">More<"), "{edit}");
+    assert!(
+        !folded.contains("rename") && !folded.contains("archive"),
+        "{edit}"
+    );
+    assert!(folded.contains("duplicate"), "{edit}");
+    assert_eq!(folded.matches("role=\"menuitem\"").count(), 2, "{edit}");
+    assert_eq!(folded.matches("role=\"separator\"").count(), 1, "{edit}");
+    let delete = folded
+        .find("Delete this Note?")
+        .expect("delete confirmation");
+    assert!(
+        delete > folded.find("role=\"separator\"").unwrap(),
+        "{edit}"
+    );
+    assert!(folded.contains("data-placement=\"start\""), "{edit}");
+
+    let view = header(&mount(&notes, "/notes/1", None).await);
+    let (inline, folded) = split_more(&view);
+    assert!(
+        inline.contains("href=\"/notes/1/edit\"") && inline.contains("rename"),
+        "{view}"
+    );
+    assert!(
+        folded.contains("archive") && folded.contains("duplicate"),
+        "{view}"
+    );
+    assert_eq!(folded.matches("role=\"menuitem\"").count(), 2, "{view}");
+    assert!(!folded.contains("role=\"separator\""), "{view}");
+
+    let few = mount(&Notes::seed(), "/notes/1/edit", None).await;
+    assert!(!few.contains("menu:resource-page-header"), "{few}");
+}
+
+fn header(html: &str) -> String {
+    let start = html
+        .find("kxed-resource-page-actions")
+        .expect("header actions");
+    let end = html.find("kxed-resource-page-body").expect("page body");
+    html[start..end].to_string()
+}
+
+fn split_more(header: &str) -> (&str, &str) {
+    assert!(
+        header.contains("data-livecell-key=\"menu:resource-page-header\""),
+        "{header}"
+    );
+    let panel = header
+        .find("id=\"kxed-menu-resource-page-header\"")
+        .expect("more menu panel");
+    header.split_at(panel)
 }

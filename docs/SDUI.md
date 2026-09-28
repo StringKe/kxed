@@ -185,7 +185,7 @@ impl RecordSource for Users {
 }
 ```
 
-`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
+`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。页码条与独立 `Pagination` 共用 `page_items` 折叠：首尾各留一页、当前页两侧各留一页，总页数超过 7 时其余页码写成 `aria-hidden` 的省略号（`TABLE_PAGE_GAP` 槽位，与页码按钮等宽），省略号至少代表两页，翻页时按钮位置不移动。
 
 `TableQuery::new().cursor_pagination()` 选择游标分页，标准页码分页仍为默认模式。数据源从 `query.cursor()` 读取不透明边界，并用 `RecordPage::with_cursors(previous, next)` 返回前后游标；第一页也必须返回此标记，即使两端都为空。`TableState` 拒绝查询模式与返回模式不一致的数据源，避免把游标误当成 offset。游标模式只显示上一页与下一页，不显示页码和总页数。`previous_url`、`next_url` 可直接用于自定义导航。
 
@@ -233,7 +233,7 @@ impl RecordSource for Users {
 | `Query` | 工具条上方的栅格查询表单（对标 ProComponents QueryFilter），`role="search"` | 「查询」提交，「重置」恢复默认 |
 | `Light` | 工具条里一行筛选标签（对标 LightFilter），标签显示字段名与值摘要，点开浮层编辑 | 浮层里「应用」提交 |
 
-`Query` 与 `Light` 的控件绑到草稿 `$table.<表>.draft_<键>`（`PreparedFilter::drafting`），草稿事件返回 `Unchanged`，只收已声明的筛选键，不进 URL；重挂时 store 回放把草稿送回 `apply_event`。「查询」「应用」与「重置」是动作 `$table.<表>.$filters`，参数 `["submit"]` 或 `["reset"]`，不经 field store，重挂回放不会再执行一次。提交把全部草稿按默认值形状并进查询；重置丢弃草稿，把筛选恢复成 `with_defaults` 的值，搜索词与排序不变。两者都清掉 store 里的草稿并返回 `Reload`，页面照常调用 `sync_url`。`CustomFilter` 的字段名由产品自己取，要参与草稿就用 `TableState::draft_path`，否则改动即生效。
+`Query` 与 `Light` 的控件绑到草稿 `$table.<表>.draft_<键>`（`PreparedFilter::drafting`），草稿事件返回 `Unchanged`，只收已声明的筛选键，不进 URL；重挂时 store 回放把草稿送回 `apply_event`。「查询」「应用」与「重置」是动作 `$table.<表>.$filters`，参数 `["submit"]` 或 `["reset"]`，不经 field store，重挂回放不会再执行一次。提交把全部草稿按默认值形状并进查询；重置丢弃草稿，把筛选恢复成 `with_defaults` 的值，搜索词与排序不变。两者都清掉 store 里的草稿并返回 `Reload`，页面照常调用 `sync_url`。`CustomFilter::make` 收一份固定 Schema，字段名由产品用 `TableState::filter_path` 取，任何排布下改动都即生效。`CustomFilter::bound(label, keys, build)` 在每次渲染时用当前排布的 `PreparedFilter` 构造 Schema，字段名取 `PreparedFilter::field_name(key)`：`Panel` 里是 `$table.<表>.f_<键>`，`Query` 与 `Light` 里是草稿 `$table.<表>.draft_<键>`，与内置筛选器一样等提交才进入查询，重置时一并清掉；要让草稿控件显示已生效的值，用 `PreparedFilter::value` 或 `text` 给字段设初值。
 
 查询表单按列宽自动铺开，操作区贴在最后一行末尾。`filters_visible(n)` 设折叠时显示的筛选项数（缺省 `DEFAULT_VISIBLE_FILTERS` = 3），其余项带 `hidden` 留在 DOM 里；筛选项多于 n 时出现展开按钮，按钮带 `aria-expanded` 与 `aria-controls`，写绝对布尔值到 `$table.<表>.filters_open`，事件返回 `Unchanged`，展开状态不进 URL。浮层筛选的触发按钮带 `aria-haspopup="dialog"`、`aria-controls` 与随开合变化的 `aria-expanded`，浮层开合与焦点是 Alpine 局部状态，规则同 `Popover`；单项清除（读屏名「清除文字 + 字段名」）与全部清除都是导航链接。摘要取 `TableFilter::summary`，缺省从 `indicator` 去掉 `<标题>: ` 前缀。文案用 `filter_texts(FilterTexts)` 整组替换，样式由 `assets/filter-layout.css` 随 `Html` 上浮。
 
@@ -340,9 +340,9 @@ Widgets::new()
 
 `ChartKind::Pie`（或 `ChartWidget::pie()`）是实心饼图，与 `Doughnut` 共用同一套扇区几何：每条序列是一片，大小取序列内正数之和，零值、负数与非有限取值不占位；总量为零或求和溢出时渲染 `empty_message`，不输出 SVG。每片带 SVG `<title>`，内容是「序列名: 数值 (占比)」，浏览器原生悬停提示与读屏都读它。`slice_labels(SliceLabels::Percent | Value)` 在扇区外侧写占比（一位小数）或原值，缺省 `Hidden`；占比低于 3% 的扇区不写标签。
 
-`GaugeChart::make(value)` 是单值仪表卡片，与 `ChartWidget` 共用 `WidgetChrome` 外壳。`sweep(GaugeSweep::Half | ThreeQuarter)` 选择 180° 或 270° 表盘；`range(min, max)` 设定刻度，两端非有限或上界不大于下界时退回 `0..=100`；`unit` 跟在中心数值后面。`threshold(from, color)` 从 `from` 起换色，直到下一段起点，非有限起点被丢弃，越界起点夹进刻度范围。`indicator(GaugeIndicator::Arc)` 用粗弧填到当前值，弧色取当前值所在区间的颜色（没有命中区间时取 `color`，默认 `Primary`），分段色画成外圈细边；`GaugeIndicator::Needle` 用分段色铺满表盘，指针指向当前值。角度与 `aria-valuenow` 用夹进范围的值，非有限值按下界处理；中心文字与 `aria-valuetext` 显示原值与单位。根元素是 `role="meter"`，SVG 本身 `aria-hidden`。
+`GaugeChart::make(value)` 是单值仪表卡片，与 `ChartWidget` 共用 `WidgetChrome` 外壳。`sweep(GaugeSweep::Half | ThreeQuarter)` 选择 180° 或 270° 表盘；`range(min, max)` 设定刻度，两端非有限或上界不大于下界时退回 `0..=100`；`unit` 跟在中心数值后面。`threshold(from, color)` 从 `from` 起换色，直到下一段起点，非有限起点被丢弃，越界起点夹进刻度范围。`indicator(GaugeIndicator::Arc)` 用粗弧填到当前值，弧色取当前值所在区间的颜色（没有命中区间时取 `color`，默认 `Primary`），分段色画成外圈细边；`GaugeIndicator::Needle` 用分段色铺满表盘，指针指向当前值。角度与 `aria-valuenow` 用夹进范围的值，非有限值按下界处理；中心文字与 `aria-valuetext` 显示原值与单位。根元素是 `role="meter"`，SVG 本身 `aria-hidden`。样式在 `assets/gauge.css`，随 `Html` 上浮。轨道与指针、中心数值的颜色写在内联 style 里，读主题变量 `--kxed-gauge-rail` 与 `--kxed-gauge-ink`（回退 `--kxed-subtle` 与 `--kxed-text`）；样式表另读 `--kxed-gauge-size`（SVG 最大宽度，缺省 16rem）、`--kxed-gauge-axis`（刻度文字色）、`--kxed-gauge-linecap`（弧线端点，缺省 `butt`）与 `--kxed-gauge-value-weight`。这些变量只在 `var()` 回退里给默认值，主题在祖先上声明即可覆盖。
 
-`SemiCircleProgress::make(value)` 对标 Mantine SemiCircleProgress。百分比夹进 `0..=100`，非有限值按 0 处理；值为 0 时只画底轨。`orientation(SemiCircleOrientation::Up | Down)` 选择拱形或碗形，`right_to_left()` 从右端开始填充，`thickness` 夹在 `1..=25`（viewBox 宽 100），`size` 是 CSS 像素宽度，夹在 `40..=800`。`fill_color` 与 `empty_color` 取语义色。`text` 是可见文字，同时作为 `aria-valuetext`；缺省 `aria-valuetext` 为百分比。`label_position(SemiCircleLabelPosition::Bottom | Center)` 把文字放在直径一侧或半圆中部。根元素是 `role="progressbar"`，带 `aria-valuemin`、`aria-valuemax`、`aria-valuenow`。
+`SemiCircleProgress::make(value)` 对标 Mantine SemiCircleProgress。百分比夹进 `0..=100`，非有限值按 0 处理；值为 0 时只画底轨。`orientation(SemiCircleOrientation::Up | Down)` 选择拱形或碗形，`right_to_left()` 从右端开始填充，`thickness` 夹在 `1..=25`（viewBox 宽 100），`size` 是 CSS 像素宽度，夹在 `40..=800`。`fill_color` 与 `empty_color` 取语义色。`text` 是可见文字，同时作为 `aria-valuetext`；缺省 `aria-valuetext` 为百分比。`label_position(SemiCircleLabelPosition::Bottom | Center)` 把文字放在直径一侧或半圆中部。根元素是 `role="progressbar"`，带 `aria-valuemin`、`aria-valuemax`、`aria-valuenow`。样式在 `assets/progress.css`，主题变量是 `--kxed-semi-circle-rail`（底轨，回退 `--kxed-subtle`，`empty_color` 优先）、`--kxed-semi-circle-label`（文字色，回退 `--kxed-text`）、`--kxed-semi-circle-linecap`（缺省 `butt`）与 `--kxed-semi-circle-label-weight`。
 
 ## 数据展示组件
 
@@ -660,6 +660,50 @@ ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::ne
 
 `Chip` 是单个布尔字段，结构与 `Checkbox` 相同，外观是药丸：`assets/chip.css` 用 `:has(input:checked)` 切换选中配色并加对勾。`ChipGroup` 是同一外观的选项组，默认单选走 radio，`multiple()` 切换为 checkbox；`disabled()` 只作用于单个 `ChipOption`。
 
+### 日期字段
+
+`DatePicker`、`DateTimePicker` 与 `TimePicker` 默认渲染浏览器原生控件。`calendar()` 改用服务端面板，面板不加载任何 JS 日历库。`RangePicker` 是日期区间字段。四者的字段值都是字符串，走同一套 field store、校验与提交面。
+
+```rust,ignore
+use kxed_livecell_sdui::{CalendarLevel, DatePicker, DateRange, RangePicker};
+
+DatePicker::make("born").calendar().min("2020-01-01").close_on_date_selection()
+DatePicker::make("period").level(CalendarLevel::Month).max("2026-12")
+DatePicker::make("founded").level(CalendarLevel::Year)
+RangePicker::make("stay").label("Stay").min("2026-01-01").clearable()
+let stay = DateRange::parse(&value).filter(DateRange::is_complete);
+```
+
+服务端面板有日、月、年三级，对应 Mantine 的 month、year、decade 三级面板：
+
+- 日面板按周排一个月。日期字段选日发 `$field.select`，日期时间字段发只换日期的 `$field.date`，翻月是 `$field.prev` / `$field.next`。
+- 日面板标题是按钮，点击进入月面板；月面板标题进入年面板。年面板按 Ant Design 的十年页排 12 格，首尾两格属于相邻十年，带 `data-kxed-outside`。
+- 面板状态只写 `{name}:month` 一条路径：月序号或 `YYYY-MM` 是日面板，`month:YYYY` 是月面板，`year:YYYY` 是年面板。切换面板与月、年面板翻页都是写整值的 `$field.select`，同一次渲染上重复点击落在同一位置。
+- 格子在比字段粒度更细的层级上选值，在更粗的层级上下钻：日粒度字段点月格回到该月的日面板，点年格进入该年的月面板。
+
+`level(CalendarLevel)` 决定取值粒度，即 MonthPicker 与 YearPicker 语义。`Month` 的字段值是 `YYYY-MM`，`Year` 是 `YYYY`。非日粒度没有通用的原生控件，因此总是渲染服务端面板，首屏就是该粒度的面板，store 里更细的面板状态会收成该粒度。文本输入框的 `pattern` 与 placeholder 跟随粒度。`min`、`max` 可写任意粒度：`2026-03` 作下界是 3 月 1 日，作上界是 3 月 31 日。整月或整年越界的格渲染成 disabled，不带 wire 属性。面板文案都可替换：`month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`，与已有的 `month_labels`、`previous_month_label` 等并列。
+
+`RangePicker` 对应 Ant Design RangePicker 与 Mantine `DatePickerInput type="range"`。字段值是 ISO 8601 区间写法 `YYYY-MM-DD/YYYY-MM-DD`，只填一端时是 `2026-01-05/`，未填写是空串，因此 `required` 与其他单值字段同样判定。`DateRange::parse` 把字段值解析成可选的两端，形状非法时返回 `None`。
+
+渲染结构与 `PinInput` 相同：两个 `type="date"` 控件只是编辑面，`name`、live 绑定与 restore 标记挂在 `data-kxed-carrier` 载体上。外层 label 指向开始控件，两端的可访问名来自 `start_label` 与 `end_label`。browser runtime 的 `dateRangePlugin`（`extensions/date-range.ts`）在任一端 input 或 change 时把两端拼成整值写进载体并派发同名事件，同时把结束控件的 `min` 收紧到开始日期、开始控件的 `max` 收紧到结束日期。服务端渲染时做同样的收紧。
+
+服务端规则共三条：`date_range` 判定形状合法、两端同时填写且开始不晚于结束；声明 `min` 与 `max` 时另有 `date_range_min` 与 `date_range_max`。空值只交给 `required`。`disabled()` 禁用整个字段，`disable_start_if` 与 `disable_end_if` 只禁用一端。`clearable()` 在有值且可编辑时渲染清空按钮，点击以 `$field.select` 把字段写成空串。
+
+### TagsInput 与 PillsInput
+
+Mantine 的 PillsInput 与 TagsInput 在 SDUI 里都由 `TagsInput` 承担，不另设组件。字段值是字符串数组，输入框文本按 `separator` 切分，每个 tag 渲染成带删除按钮的 `kxed-tag` 胶囊。
+
+| 能力 | 声明 |
+| --- | --- |
+| 按键把输入断成胶囊 | `split_keys(["Enter"])` |
+| 删除单个胶囊 | 默认，`$field.remove` 带下标与 tag 本身 |
+| 数量上限 | `max_tags(n)`，分隔键到上限失效，服务端规则 `max_tags` |
+| 去重 | `unique()`，浏览器取值去重，分隔键丢弃重复草稿，服务端规则 `distinct_tags` |
+| 清空 | `clearable()`，有值且可编辑时以 `$field.select` 写成空数组 |
+| 候选 | `suggestions([...])`，走原生 datalist |
+
+`unique()` 在输入框上加 `data-livecell-unique`，runtime 的 `fieldValue` 据此只保留每个 tag 第一次出现。服务端规则按去掉首尾空白后的文本判重，拦住绕过浏览器写进来的重复值。
+
 ## 面板与导航
 
 SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其上提供 Panel 注册、权限、Resource 与账户流程。两层都使用既有的 LiveComponent 生命周期。
@@ -746,7 +790,7 @@ TOTP 分三个表单。
 
 `Alert` 取 `Success`、`Info`、`Warning` 与 `Error` 四种类型。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是 Alpine 局部状态，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
 
-`StatusView` 把一块内容区的加载、空态、读取失败与权限拒绝分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView` 与 403 `ResultView`，`loading`、`empty`、`error`、`forbidden` 可以各自替换。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
+`StatusView` 把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`、`NotFound`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView`、403 `ResultView` 与 404 `ResultView`，`loading`、`empty`、`error`、`forbidden`、`not_found` 可以各自替换。`NotFound` 表示要看的记录或页面不存在，与空列表和读取失败区分：它是 `role="status"` 的结论，不重试。`ViewState::result_status()` 给出结论类状态对应的 `ResultStatus`（`Error`、`Forbidden`、`NotFound`），就绪、加载与空态返回 `None`。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
 
 ```rust,ignore
 use kxed_livecell_sdui::{Schema, StatusView, ViewState};
@@ -792,20 +836,21 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
 
 - `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染，禁用项保留 `disabled` 并在方向键漫游中跳过。
-- `danger()` 把 Action 或 Link 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
+- `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出。
+- `danger()` 把 Action、Link 或 Popconfirm 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
 - `MenuItem::group(label, items)` 渲染成以标题命名的 `role="group"`；`MenuItem::divider()` 是 `role="separator"`，首尾与连续的分隔线在隐藏项被去掉后折叠。
 - `MenuItem::submenu(label, items)` 是一层子菜单：触发项是带 `aria-haspopup="menu"` 的 menuitem，子面板是嵌套的 `role="menu"`，`icon(html)` 给触发项加图标。
 
 分组、子菜单与整个菜单在没有可见项时都不渲染，连触发按钮也不出现。
 
-开合归 Alpine：点击或 Enter、Space 打开并把焦点放到第一项，触发按钮上的下方向键打开后聚焦第一项，上方向键聚焦最后一项；Escape 收起并把焦点还给触发按钮，Tab 按浏览器顺序离开并收起，点击外部收起。选中菜单项后菜单收起、焦点回到触发按钮；打开确认弹窗的 action 保持菜单打开，否则弹窗会随面板一起隐藏。子菜单在悬停、点击或右方向键时展开并聚焦第一项，左方向键或 Escape 收起并回到触发项，根菜单收起时子菜单一并复位。菜单项里的弹窗、Drawer 等对话框的 Escape 与 Tab 不会连带收起菜单。
+开合归 Alpine：点击或 Enter、Space 打开并把焦点放到第一项，触发按钮上的下方向键打开后聚焦第一项，上方向键聚焦最后一项；Escape 收起并把焦点还给触发按钮，Tab 按浏览器顺序离开并收起，点击外部收起。选中菜单项后菜单收起、焦点回到触发按钮；打开确认弹窗的 action 与 Popconfirm 项保持菜单打开，否则弹窗会随面板一起隐藏。子菜单在悬停、点击或右方向键时展开并聚焦第一项，左方向键或 Escape 收起并回到触发项，根菜单收起时子菜单一并复位。菜单项里的弹窗、Drawer 等对话框的 Escape 与 Tab 不会连带收起菜单。
 
 同层菜单项之间的漫游在 browser runtime 的 `menu` 扩展（`data-livecell-menu`）里：上下方向键循环移动、Home 与 End 到首尾、可打印字符跳到下一个以该字符开头的项，Space 激活链接项。扩展只移动焦点，不持有菜单状态。样式由 `assets/menu.css` 随 `Html` 上浮。
 
 `ActionGroup::overflow(n)` 把前 n 个可见 action 平铺，其余收进以分组 chrome 为触发按钮的 Menu；被 `visible` 或 `authorize` 隐藏的 action 不占名额，全部放得下时不渲染菜单。`menu()` 等于 `overflow(0)`，适合表格行操作。设置后 `dropdown` 与 `inline` 不再生效，未设置时 ActionGroup 的 disclosure 行为不变。
 
 ```rust,ignore
-use kxed_livecell_sdui::{Action, ActionGroup, Link, Menu, MenuItem};
+use kxed_livecell_sdui::{Action, ActionGroup, Link, Menu, MenuItem, OverlayPlacement, Popconfirm};
 
 Menu::make("More")
     .key(format!("order-{id}"))
@@ -813,7 +858,7 @@ Menu::make("More")
     .item(MenuItem::action(Action::make("duplicateOrder").label("Duplicate").arguments([json!(id)])).shortcut("Control+D"))
     .submenu("Move to", [MenuItem::action(Action::make("archiveOrder").label("Archive").arguments([json!(id)]))])
     .divider()
-    .item(MenuItem::action(Action::make("deleteOrder").label("Delete").arguments([json!(id)]).requires_confirmation()).danger())
+    .item(MenuItem::popconfirm(Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?").placement(OverlayPlacement::Start)).danger())
 
 ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2)
 ```

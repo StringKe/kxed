@@ -1,6 +1,7 @@
 use super::attribute;
 use crate::menu::{Menu, MenuItem};
-use crate::{Action, Html, Link};
+use crate::{Action, Html, Link, Popconfirm};
+use serde_json::json;
 
 #[test]
 fn action_items_keep_their_own_visibility_authorization_and_disabled_state() {
@@ -42,6 +43,46 @@ fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
         html.contains(":scope &gt; .kxed-modal"),
         "selecting an item that opens a modal keeps the menu open: {html}"
     );
+}
+
+#[test]
+fn popconfirm_item_confirms_inside_the_menu_and_closes_it_after_success() {
+    let html = Menu::make("More")
+        .key("row-7")
+        .item(
+            MenuItem::popconfirm(
+                Popconfirm::make("deleteOrder")
+                    .label("Delete")
+                    .key("delete-7")
+                    .arguments([json!(7)])
+                    .title("Delete order 7?"),
+            )
+            .danger(),
+        )
+        .item(MenuItem::popconfirm(
+            Popconfirm::make("purge").authorize(false),
+        ))
+        .render()
+        .into_string();
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 1, "{html}");
+    assert!(!html.contains("popconfirm:purge"), "{html}");
+    let item = html.find("role=\"menuitem\"").unwrap();
+    let start = html[..item].rfind("<button").unwrap();
+    let trigger = &html[start..start + html[start..].find("</button>").unwrap()];
+    assert!(!trigger.contains("data-livecell-click"), "{html}");
+    assert_eq!(attribute(trigger, "aria-haspopup"), Some("dialog"));
+    let class = attribute(trigger, "class").unwrap();
+    assert!(class.contains("kxed-menu-item"), "{html}");
+    assert!(class.contains("kxed-color-danger"), "{html}");
+    let panel = html
+        .find("role=\"alertdialog\"")
+        .expect("confirmation panel");
+    let call = html
+        .find("data-livecell-click=\"deleteOrder\"")
+        .expect("confirm call");
+    assert!(call > panel, "{html}");
+    assert!(html.contains("Delete order 7?"));
+    assert!(html.contains("$event.detail.target === &quot;deleteOrder&quot; &amp;&amp; $event.detail.valid) open=false"), "{html}");
 }
 
 #[test]

@@ -1,0 +1,29 @@
+/* GaugeChart：几何与语义色由服务端写进 SVG，轨道与指针颜色在内联 style 里读 --kxed-gauge-rail
+   与 --kxed-gauge-ink。变量不在 .kxed-gauge 上声明，否则会遮住主题在祖先上给的取值。 */
+
+.kxed-gauge {
+  justify-items: center;
+}
+
+.kxed-gauge > .kxed-chart-svg {
+  max-width: var(--kxed-gauge-size, 16rem);
+}
+
+.kxed-gauge-value-arc,
+.kxed-gauge-segment {
+  stroke-linecap: var(--kxed-gauge-linecap, butt);
+}
+
+.kxed-gauge-value {
+  font-weight: var(--kxed-gauge-value-weight, 600);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-gauge-value tspan {
+  fill: var(--kxed-gauge-unit, var(--kxed-muted));
+  font-weight: 400;
+}
+
+.kxed-gauge .kxed-chart-axis {
+  fill: var(--kxed-gauge-axis, var(--kxed-muted));
+}

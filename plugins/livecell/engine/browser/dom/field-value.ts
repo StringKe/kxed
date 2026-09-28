@@ -5,10 +5,12 @@ export type BindableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAre
 export function fieldValue(input: BindableElement): unknown {
   if (input.dataset.livecellValue === 'tags') {
     const separator = input.dataset.livecellSeparator || ','
-    return input.value
+    const tags = input.value
       .split(separator)
       .map((value) => value.trim())
       .filter(Boolean)
+    // TagsInput::unique：同名 tag 只保留第一次出现，服务端另有一条规则拒绝重复值。
+    return input.dataset.livecellUnique === undefined ? tags : [...new Set(tags)]
   }
   if (input.dataset.livecellValue === 'array') {
     if (input instanceof HTMLSelectElement) {

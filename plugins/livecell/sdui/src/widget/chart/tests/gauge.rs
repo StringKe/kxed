@@ -20,9 +20,9 @@ fn a_half_gauge_is_a_meter_with_a_progress_arc_up_to_the_value() {
     assert_eq!(attribute(&html, "aria-valuetext"), Some("50"));
     assert_eq!(attribute(&html, "data-sweep"), Some("180"));
     assert!(html.contains("viewBox=\"0 0 200 122\""));
-    assert!(html.contains(&format!("<path class=\"kxed-gauge-rail\" {HALF_RAIL} fill=\"none\" stroke-width=\"16\" style=\"stroke:var(--kxed-subtle)\">")));
+    assert!(html.contains(&format!("<path class=\"kxed-gauge-rail\" {HALF_RAIL} fill=\"none\" stroke-width=\"16\" style=\"stroke:var(--kxed-gauge-rail, var(--kxed-subtle))\">")));
     assert!(html.contains("<path class=\"kxed-gauge-value-arc kxed-color-primary\" d=\"M 16 100 A 84 84 0 0 1 100 16\" fill=\"none\" stroke-width=\"16\" style=\"stroke:var(--kxed-primary)\">"));
-    assert!(html.contains("<text class=\"kxed-gauge-value\" font-size=\"32\" style=\"fill:var(--kxed-text)\" text-anchor=\"middle\" x=\"100\" y=\"92\">50</text>"));
+    assert!(html.contains("<text class=\"kxed-gauge-value\" font-size=\"32\" style=\"fill:var(--kxed-gauge-ink, var(--kxed-text))\" text-anchor=\"middle\" x=\"100\" y=\"92\">50</text>"));
     assert!(html.contains("<text text-anchor=\"middle\" x=\"16\" y=\"116\">0</text>"));
     assert!(html.contains("<text text-anchor=\"middle\" x=\"184\" y=\"116\">100</text>"));
 }
@@ -121,10 +121,26 @@ fn a_needle_gauge_paints_segments_as_the_band_and_points_at_the_value() {
 
     assert!(!html.contains("kxed-gauge-value-arc"));
     assert!(html.contains("class=\"kxed-gauge-segment kxed-color-success\" d=\"M 16 100 A 84 84 0 0 1 167.96 50.63\" fill=\"none\" stroke-width=\"16\""));
-    assert!(html.contains("<line style=\"stroke:var(--kxed-text);stroke-width:3;stroke-linecap:round\" x1=\"100\" x2=\"100\" y1=\"100\" y2=\"32\">"));
+    assert!(html.contains("<line style=\"stroke:var(--kxed-gauge-ink, var(--kxed-text));stroke-width:3;stroke-linecap:round\" x1=\"100\" x2=\"100\" y1=\"100\" y2=\"32\">"));
     assert!(html.contains("viewBox=\"0 0 200 146\""));
     assert!(html.contains("y=\"138\">50</text>"));
     assert!(floor.contains("x2=\"32\" y1=\"100\" y2=\"100\""));
+}
+
+#[test]
+fn the_gauge_ships_a_stylesheet_whose_variables_the_theme_can_override() {
+    let html = GaugeChart::make(40.0).render();
+    let css = html.assets().file("gauge.css").expect("gauge stylesheet");
+    for variable in [
+        "--kxed-gauge-size",
+        "--kxed-gauge-axis",
+        "--kxed-gauge-value-weight",
+    ] {
+        assert!(css.contains(&format!("var({variable},")), "{variable}");
+    }
+    let markup = html.into_string();
+    assert!(markup.contains("var(--kxed-gauge-rail, var(--kxed-subtle))"));
+    assert!(markup.contains("var(--kxed-gauge-ink, var(--kxed-text))"));
 }
 
 #[test]

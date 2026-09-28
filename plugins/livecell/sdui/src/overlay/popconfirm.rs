@@ -102,6 +102,10 @@ impl Popconfirm {
         self.render_schema(&ClosureCtx::empty())
     }
 
+    pub(crate) fn action_name(&self, context: &ClosureCtx<'_>) -> String {
+        self.action.get(context)
+    }
+
     fn panel(&self, context: &ClosureCtx<'_>, token: &str, action: &str) -> HtmlDiv {
         let title_id = format!("kxed-popconfirm-{token}-title");
         let description_id = format!("kxed-popconfirm-{token}-description");

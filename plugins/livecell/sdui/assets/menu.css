@@ -75,7 +75,8 @@
   position: relative;
 }
 
-.kxed-menu-row > .kxed-action {
+.kxed-menu-row > .kxed-action,
+.kxed-menu-row > .kxed-popconfirm {
   display: block;
 }
 

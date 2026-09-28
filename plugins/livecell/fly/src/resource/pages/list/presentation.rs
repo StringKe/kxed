@@ -1,5 +1,5 @@
 use super::{ListPage, RecordTarget};
-use crate::resource::actions::RowDelete;
+use crate::resource::actions::{PageHeader, RowDelete};
 use crate::resource::feedback::failure_view;
 use crate::resource::{ResourceContract, ResourceOperation, ResourcePage};
 use kxed_livecell_sdui::actions::Link;
@@ -109,16 +109,17 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     pub(super) fn chrome(&self) -> ResourcePage {
-        let mut page = self.page.clone();
+        let page = self.page.clone();
         if self.error.is_some() {
             return page;
         }
+        let mut header = PageHeader::default();
         if self.create_link && self.access.allows(ResourceOperation::Create) {
-            page = page.action(
+            header.primary = Some(
                 Link::make(format!("New {}", R::label()), self.routes.create())
                     .color(Color::Primary),
             );
         }
-        self.actions.page(page, None)
+        self.actions.page(page, None, header)
     }
 }

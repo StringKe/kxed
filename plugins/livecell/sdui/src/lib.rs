@@ -70,6 +70,7 @@ pub use fields::{
     RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
     TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
 };
+pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
 pub use infolist::DescriptionsLayout;
 pub use infolist::{

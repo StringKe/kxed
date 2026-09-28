@@ -1,16 +1,17 @@
-//! 菜单项。`Action` 与 `Link` 只补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，渲染、授权、
-//! 禁用与确认弹窗仍走它们自己的路径；分组与子菜单在没有可见子项时整体不渲染。
+//! 菜单项。`Action`、`Link` 与 `Popconfirm` 只补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，
+//! 渲染、授权、禁用与确认仍走它们自己的路径；分组与子菜单在没有可见子项时整体不渲染。
 
 use super::script;
-use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, ToHtml};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
+use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, ToHtml};
 
 const ITEM_CLASS: &str = "kxed-menu-item";
 
-/// Action 与 Link 远大于其余变体，装箱后 `Vec<MenuItem>` 不必按它们对齐。
+/// Action、Link 与 Popconfirm 远大于其余变体，装箱后 `Vec<MenuItem>` 不必按它们对齐。
 enum Kind {
     Action(Box<Action>),
     Link(Box<Link>),
+    Popconfirm(Box<Popconfirm>),
     Group(Closure<String>, Vec<MenuItem>),
     Submenu(Box<Submenu>),
     Divider,
@@ -58,6 +59,16 @@ impl MenuItem {
         Self::new(Kind::Link(Box::new(link)))
     }
 
+    /// 在菜单项内就地确认的危险操作：触发按钮是菜单项，确认面板贴着它弹出，菜单保持打开，
+    /// 动作成功完成后面板与菜单一起收起。授权、`visible` 与禁用沿用 `Popconfirm` 自身。
+    pub fn popconfirm(popconfirm: Popconfirm) -> Self {
+        let popconfirm = popconfirm
+            .extra_attribute("role", "menuitem")
+            .extra_attribute("tabindex", "-1")
+            .class(ITEM_CLASS);
+        Self::new(Kind::Popconfirm(Box::new(popconfirm)))
+    }
+
     /// 带标题的分组，渲染成 `role="group"` 并以标题命名。
     pub fn group(
         label: impl IntoClosure<String>,
@@ -93,11 +104,14 @@ impl MenuItem {
         self
     }
 
-    /// 危险项：Action 与 Link 换成 `Color::Danger`，菜单样式据此显示危险色。
+    /// 危险项：Action、Link 与 Popconfirm 换成 `Color::Danger`，菜单样式据此显示危险色。
     pub fn danger(self) -> Self {
         let kind = match self.kind {
             Kind::Action(action) => Kind::Action(Box::new((*action).color(Color::Danger))),
             Kind::Link(link) => Kind::Link(Box::new((*link).color(Color::Danger))),
+            Kind::Popconfirm(popconfirm) => {
+                Kind::Popconfirm(Box::new((*popconfirm).color(Color::Danger)))
+            }
             other => other,
         };
         Self {
@@ -117,6 +131,9 @@ impl MenuItem {
             Kind::Link(link) => Kind::Link(Box::new(
                 (*link).extra_attribute("aria-keyshortcuts", shortcut.clone()),
             )),
+            Kind::Popconfirm(popconfirm) => Kind::Popconfirm(Box::new(
+                (*popconfirm).extra_attribute("aria-keyshortcuts", shortcut.clone()),
+            )),
             other => other,
         };
         Self {
@@ -132,12 +149,21 @@ impl MenuItem {
             Kind::Submenu(submenu) => return submenu.render(ctx, id),
             Kind::Action(action) => action.render_with_context(ctx),
             Kind::Link(link) => link.render_with_context(ctx),
+            Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx),
         };
         (!html.as_str().is_empty()).then(|| Piece::Row(self.row(html, ctx)))
     }
 
     fn row(&self, item: Html, ctx: &ClosureCtx<'_>) -> Html {
-        let row = HtmlDiv::new().class("kxed-menu-row").role("none");
+        let mut row = HtmlDiv::new().class("kxed-menu-row").role("none");
+        if let Kind::Popconfirm(popconfirm) = &self.kind {
+            let action = serde_json::to_string(&popconfirm.action_name(ctx))
+                .expect("action name serializes");
+            row = row.attr(
+                "x-on:kxed:message-completed.dot.window",
+                format!("if (open && $event.detail.target === {action} && $event.detail.valid) open=false"),
+            );
+        }
         let shortcut = self
             .shortcut
             .as_ref()

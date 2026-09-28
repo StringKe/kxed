@@ -1,5 +1,6 @@
 mod concurrency;
 mod navigation;
+mod theme;
 
 use super::{Panel, PanelAccess, PanelFuture};
 use crate::resource::tests::{call, message, support::Notes, update};

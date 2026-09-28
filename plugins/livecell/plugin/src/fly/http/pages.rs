@@ -1,5 +1,5 @@
 use super::forms::FieldIssue;
-use super::{authenticated, forms, protected, Failure};
+use super::{authenticated, forms, protected, status, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
     extract::State,
@@ -31,7 +31,7 @@ pub(super) async fn login_response(
     username: &str,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
-    let page = AccountPage::new("Sign in").form(
+    let page = status::page("Sign in", error).form(
         AccountForm::new(accounts.path("login"), "Sign in")
             .primary()
             .input(AccountInput::text("username", "Username", username).autocomplete("username"))
@@ -73,7 +73,7 @@ pub(super) async fn challenge_response(
             .primary()
             .input(input)
     };
-    let page = AccountPage::new("Verify your identity").form(form);
+    let page = status::page("Verify your identity", error).form(form);
     let mut reply = response(page, session, error).await?;
     if issue.is_some() {
         *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
@@ -126,7 +126,12 @@ pub(super) async fn profile_response(
     };
     let profile = accounts.service.profile(&viewer).await?;
     let tenants = accounts.service.tenants(&viewer).await?;
-    let mut page = AccountPage::new("Account")
+    let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
+    let page = match (error, notice) {
+        (None, Some(notice)) => status::notice_page("Account", notice),
+        _ => status::page("Account", error),
+    };
+    let mut page = page
         .child(
             HtmlP::new()
                 .child(Content::text(&profile.username))
@@ -210,9 +215,6 @@ pub(super) async fn profile_response(
         }
     }
     page = page.form(AccountForm::new(accounts.path("logout"), "Sign out"));
-    if let Some(notice) = session.remove::<String>(super::session::NOTICE_KEY).await? {
-        page = page.notice(notice);
-    }
     if viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
         page = page.child(
             HtmlA::new()
@@ -234,13 +236,14 @@ pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Respo
     Ok(protected(Html(page.document(&csrf)).into_response()))
 }
 
+/// 服务端结论已由 `status::page` 呈现在页首，这里只按错误种类补 HTTP 状态码。
 async fn response(
     page: AccountPage,
     session: &Session,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
     match error {
-        Some(error) => render_error(page.error(error.to_string()), session, error).await,
+        Some(error) => render_error(page, session, error).await,
         None => render(page, session).await,
     }
 }

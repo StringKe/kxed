@@ -1,6 +1,7 @@
 mod actions;
 mod forms;
 mod pages;
+mod status;
 
 use super::{session, FlyAccounts};
 use axum::{
@@ -96,26 +97,12 @@ impl IntoResponse for Failure {
 
 impl Failure {
     fn page(&self, recovery: Option<(String, &'static str)>) -> Response {
-        use kxed_livecell::elements::{HtmlA, HtmlP, ToHtml};
-        let mut page =
-            kxed_livecell_fly::account::AccountPage::new("Request could not be completed")
-                .class("kxed-fly")
-                .style(kxed_livecell_fly::ADMIN_STYLE)
-                .error(self.0.to_string());
-        page = match recovery {
-            Some((href, label)) => page.child(
-                HtmlP::new()
-                    .child(
-                        HtmlA::new()
-                            .href(href)
-                            .child(kxed_livecell::Html::text(label)),
-                    )
-                    .to_html(),
-            ),
-            None => page.child(kxed_livecell::Html::text(
-                "Return to the previous page and try again.",
-            )),
-        };
+        let page = status::with(
+            kxed_livecell_fly::account::AccountPage::new("Request could not be completed"),
+            status::failure(self.0, recovery),
+        )
+        .class("kxed-fly")
+        .style(kxed_livecell_fly::ADMIN_STYLE);
         protected((self.status(), axum::response::Html(page.document(""))).into_response())
     }
 }

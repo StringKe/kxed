@@ -25,8 +25,9 @@ const VALUE_FONT: f64 = 32.0;
 const UNIT_FONT: f64 = 14.0;
 const NEEDLE_WIDTH: f64 = 3.0;
 const HUB: f64 = 6.0;
-const RAIL_STYLE: &str = "stroke:var(--kxed-subtle)";
-const INK: &str = "var(--kxed-text)";
+/// 内联 style 压过样式表，主题只能经这两个变量改轨道与指针颜色，回退是 SDUI 的通用色。
+const RAIL_STYLE: &str = "stroke:var(--kxed-gauge-rail, var(--kxed-subtle))";
+const INK: &str = "var(--kxed-gauge-ink, var(--kxed-text))";
 
 pub(super) struct Reading<'a> {
     pub(super) scale: Scale,
@@ -235,6 +236,7 @@ impl Reading<'_> {
             .aria("valuetext", self.value_text_for_readers())
             .child(svg)
             .to_html()
+            .style(crate::style!(file: "assets/gauge.css"))
     }
 }
 

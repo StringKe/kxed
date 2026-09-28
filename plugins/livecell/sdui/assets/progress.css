@@ -121,6 +121,24 @@
   transition: stroke-dasharray 0.3s ease;
 }
 
+/* SemiCircleProgress 的主题入口；变量只在 var() 回退里给默认值，主题在祖先上声明即可覆盖。 */
+.kxed-semi-circle-progress {
+  color: var(--kxed-semi-circle-label, var(--kxed-text));
+}
+
+.kxed-semi-circle-progress .kxed-progress-rail {
+  stroke: var(--kxed-semi-circle-rail, var(--kxed-subtle));
+}
+
+.kxed-semi-circle-progress .kxed-progress-arc {
+  stroke-linecap: var(--kxed-semi-circle-linecap, butt);
+}
+
+.kxed-semi-circle-progress-label {
+  font-weight: var(--kxed-semi-circle-label-weight, 600);
+  font-variant-numeric: tabular-nums;
+}
+
 .kxed-spin-host {
   display: inline-flex;
 }

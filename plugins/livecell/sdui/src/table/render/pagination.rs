@@ -1,11 +1,11 @@
 //! 游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口。
 
 use super::Frame;
+use crate::pagination::{page_items, PageItem};
 use crate::schema::ElementKind;
 use crate::{Html, HtmlA, HtmlButton, HtmlNav, HtmlSpan, ToHtml};
-use std::collections::BTreeSet;
 
-/// 页码窗口：首尾各留一页，当前页左右各留一页，中间的缺口写成省略号。
+/// 页码窗口与独立 `Pagination` 同一套折叠：首尾各留一页，当前页左右各留一页，其余写成省略号。
 const EDGE: u32 = 1;
 const AROUND: u32 = 1;
 
@@ -25,10 +25,10 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         "prev",
     ));
     if let Some(total) = frame.state.total_pages() {
-        for page in window(current, total) {
-            nav = nav.child(match page {
-                Some(page) => page_link(frame, page, page == current),
-                None => gap(),
+        for item in page_items(current, total, AROUND, EDGE) {
+            nav = nav.child(match item {
+                PageItem::Page(page) => page_link(frame, page, page == current),
+                PageItem::Gap => gap(),
             });
         }
     }
@@ -74,31 +74,8 @@ fn page_link(frame: &Frame<'_>, page: u32, current: bool) -> Html {
 
 fn gap() -> Html {
     HtmlSpan::new()
+        .class(ElementKind::TABLE_PAGE_GAP.default_classes())
         .aria("hidden", "true")
         .child(Html::text("..."))
         .to_html()
-}
-
-fn window(current: u32, total: u32) -> Vec<Option<u32>> {
-    let mut pages: BTreeSet<u32> = BTreeSet::new();
-    for page in 1..=EDGE.min(total) {
-        pages.insert(page);
-    }
-    for page in total.saturating_sub(EDGE - 1).max(1)..=total {
-        pages.insert(page);
-    }
-    let low = current.saturating_sub(AROUND).max(1);
-    for page in low..=current.saturating_add(AROUND).min(total) {
-        pages.insert(page);
-    }
-    let mut sequence = Vec::new();
-    let mut previous = 0;
-    for page in pages {
-        if page > previous + 1 {
-            sequence.push(None);
-        }
-        sequence.push(Some(page));
-        previous = page;
-    }
-    sequence
 }

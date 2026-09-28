@@ -109,6 +109,15 @@ impl<'a> PreparedFilter<'a> {
         }
     }
 
+    /// 自定义控件的字段名，与 `target` 指向同一条路径：草稿模式下是 `$table.users.draft_status`。
+    pub fn field_name(&self, key: &str) -> String {
+        if self.drafting {
+            self.state.draft_path(key)
+        } else {
+            self.state.filter_path(key)
+        }
+    }
+
     /// 本筛选器是否有任何一维生效。
     pub fn is_active(&self) -> bool {
         self.keys.iter().any(|key| self.value(key).is_some())

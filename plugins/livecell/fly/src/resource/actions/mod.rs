@@ -1,7 +1,9 @@
 mod execute;
+mod header;
 mod presentation;
 mod state;
 
+pub(crate) use header::PageHeader;
 pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
 

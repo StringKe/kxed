@@ -15,6 +15,15 @@
   --kxed-text: #1f1f1f; --kxed-text: light-dark(#1f1f1f, #f5f5f5);
   --kxed-ring: rgb(22 119 255 / 25%);
   --kxed-shadow: none;
+  --kxed-meter-rail: rgb(0 0 0 / 6%); --kxed-meter-rail: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 12%));
+  --kxed-gauge-rail: var(--kxed-meter-rail);
+  --kxed-gauge-ink: var(--kxed-text);
+  --kxed-gauge-axis: var(--kxed-muted);
+  --kxed-gauge-linecap: round;
+  --kxed-gauge-value-weight: 600;
+  --kxed-semi-circle-rail: var(--kxed-meter-rail);
+  --kxed-semi-circle-label: var(--kxed-text);
+  --kxed-semi-circle-linecap: round;
   font-family: var(--kxed-font);
   font-size: 0.875rem;
   line-height: 1.5714286;

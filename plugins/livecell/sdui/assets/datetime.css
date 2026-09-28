@@ -1,6 +1,6 @@
 /* 月历模式的样式契约：.kxed-date-picker 包住 .kxed-input-wrap 与 .kxed-calendar 两个兄弟节点。
    面板绝对定位挂在容器下方，因此月历不能放进 .kxed-input-wrap，那一层会裁掉溢出内容。
-   原生模式不用这份样式，它完全走字段外壳。 */
+   单个原生控件不用这份样式，它完全走字段外壳；RangePicker 的两段式外壳在文件末尾。 */
 
 .kxed-date-picker {
   position: relative;
@@ -58,6 +58,27 @@
   text-align: center;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+button.kxed-calendar-title {
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.2rem 0.45rem;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.kxed-calendar-title:hover {
+  background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+}
+
+button.kxed-calendar-title:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
 }
 
 .kxed-calendar-nav {
@@ -132,4 +153,53 @@
   color: var(--kxed-muted);
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.kxed-calendar-period {
+  padding: 0.6rem 0;
+}
+
+.kxed-calendar-period[data-kxed-outside="true"]:not([aria-selected="true"]) {
+  color: var(--kxed-muted);
+}
+
+/* RangePicker：两个原生日期控件共用一个 .kxed-input-wrap 边框，控件自身不再画边框。 */
+.kxed-date-range {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.kxed-date-range > input[data-kxed-range-part] {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kxed-date-range-separator {
+  flex: none;
+  padding: 0 0.4rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+.kxed-date-range-clear {
+  flex: none;
+  border: 0;
+  padding: 0 0.6rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-date-range-clear:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-date-range-clear:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: -2px;
 }

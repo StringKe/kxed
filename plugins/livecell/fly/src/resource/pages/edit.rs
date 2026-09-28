@@ -3,8 +3,10 @@
 
 use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
-    access::authorize, actions::ActionState, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
+    access::authorize,
+    actions::{ActionState, PageHeader},
+    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
+    ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
@@ -191,19 +193,18 @@ impl<R: ResourceContract> EditPage<R> {
         if self.auto_heading && !self.record.is_null() {
             page = page.heading(format!("Edit {}", R::record_label(&self.record)));
         }
-        if self.error.is_none()
-            && self.deletable
-            && self.id.is_some()
-            && self.access.allows(ResourceOperation::Delete)
-        {
-            page = page.action(header_delete(&R::label()));
+        if self.error.is_some() {
+            return page;
         }
-        if self.error.is_none() {
-            page = self
-                .actions
-                .page(page, self.id.as_ref().map(ToString::to_string).as_deref());
+        let mut header = PageHeader::default();
+        if self.deletable && self.id.is_some() && self.access.allows(ResourceOperation::Delete) {
+            header.delete = Some(header_delete(&R::label()));
         }
-        page
+        self.actions.page(
+            page,
+            self.id.as_ref().map(ToString::to_string).as_deref(),
+            header,
+        )
     }
 }
 
