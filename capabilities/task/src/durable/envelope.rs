@@ -9,6 +9,9 @@ pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
     + crate::MAX_AFFINITY_KEY_BYTES
     + crate::MAX_IDEMPOTENCY_KEY_BYTES;
 
+/// 已开始的 attempt 因 owner 消失被接管时，允许在 `max_attempts` 之外再执行的次数。
+pub(crate) const MAX_TAKEOVERS: u32 = 2;
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Envelope {
     format: u8,
@@ -61,7 +64,8 @@ impl Envelope {
         }
         let envelope: Self =
             postcard::from_bytes(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if envelope.format != 2 || envelope.attempt >= envelope.retry.max_attempts() {
+        if envelope.format != 2 || envelope.attempt >= envelope.retry.max_attempts() + MAX_TAKEOVERS
+        {
             return Err(TaskStoreError::CorruptRecord);
         }
         envelope

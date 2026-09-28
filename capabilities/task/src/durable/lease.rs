@@ -135,6 +135,37 @@ impl ExecutionLease {
             .then_some(due)
     }
 
+    /// 停机打断的 attempt 不是任务自己的失败：清掉 started，下一个 owner 以同一 attempt 重跑而不计次。
+    /// 停机先撤销本地租约，这里不看本地租期：记录是否仍归本 token 由存储的租约条件判定。
+    pub async fn interrupt(&self) {
+        let mut next = self
+            .envelope
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        if !next.started {
+            return;
+        }
+        next.started = false;
+        let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(SystemTime::now()))
+        else {
+            self.metrics
+                .record_storage_error(StorageOperation::Checkpoint);
+            return;
+        };
+        let checkpoint = TaskCheckpoint {
+            input,
+            due_unix_millis,
+            status: TaskStatus::Scheduled,
+        };
+        let response =
+            tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
+        if !matches!(response, Ok(Ok(_))) {
+            self.metrics
+                .record_storage_error(StorageOperation::Checkpoint);
+        }
+    }
+
     async fn checkpoint(&self, attempt: u32, due: SystemTime, status: TaskStatus) -> bool {
         if !self.is_live() {
             self.revoke();

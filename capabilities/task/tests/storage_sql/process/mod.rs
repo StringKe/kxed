@@ -69,6 +69,53 @@ async fn sigstop_owner_cannot_resume_business_effects_after_lease_takeover() {
 }
 
 #[tokio::test]
+async fn a_task_that_keeps_killing_its_owner_settles_lost_after_bounded_takeovers() {
+    let fixture = DatabaseFixture::new().await;
+    let directory = tempfile::tempdir().unwrap();
+    let producer = TaskService::with_storage(
+        settings(),
+        Default::default(),
+        Arc::new(fixture.store.clone()),
+    )
+    .await
+    .unwrap();
+    producer.register_normal::<ProcessTask>().unwrap();
+    let task = producer
+        .submit_after(
+            ProcessTask {
+                delay_millis: 5_000,
+            },
+            Duration::from_millis(300),
+            options(),
+        )
+        .await
+        .unwrap();
+    producer.shutdown().await.unwrap();
+    let started = format!("started:{}", task.id());
+    for host in 1..=3 {
+        let mut owner = Worker::start(&fixture, directory.path(), host).await;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !owner.log().contains(&started) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        owner.signal("-KILL");
+    }
+    let last = Worker::start(&fixture, directory.path(), 4).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Lost);
+    assert!(
+        !last.log().contains(&started),
+        "takeovers beyond the bound kept running the task"
+    );
+}
+
+#[tokio::test]
 async fn extra_processes_claim_pending_work_without_changing_the_task_api() {
     let fixture = DatabaseFixture::new().await;
     let directory = tempfile::tempdir().unwrap();

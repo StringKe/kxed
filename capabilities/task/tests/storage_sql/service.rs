@@ -114,6 +114,35 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
 }
 
 #[tokio::test]
+async fn shutdown_interrupting_a_running_attempt_hands_the_same_attempt_to_the_next_owner() {
+    let fixture = DatabaseFixture::new().await;
+    let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    let task = first
+        .service
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| !first.state.attempts.lock().unwrap().is_empty()).await;
+    first.service.shutdown().await.unwrap();
+    let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
+    second.state.gate.add_permits(1);
+    let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((2, 0)));
+    assert_eq!(*second.state.attempts.lock().unwrap(), vec![0]);
+    second.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn shutdown_releases_the_lease_of_a_task_waiting_for_retry() {
     let fixture = DatabaseFixture::new().await;
     let mut settings = settings();

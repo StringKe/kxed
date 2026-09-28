@@ -1,6 +1,7 @@
-use super::envelope::{due_instant, system_instant, Envelope};
+use super::envelope::{due_instant, system_instant, Envelope, MAX_TAKEOVERS};
 use super::{ExecutionLease, Renewal};
-use crate::entry::{Entry, ResultSnapshot};
+use crate::codec::encode_bounded;
+use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::metrics::StorageOperation;
 use crate::registry::Registry;
 use crate::runtime::{
@@ -79,6 +80,32 @@ pub(super) fn run(
             )
             .await;
         }
+        let mut attempt = envelope.attempt;
+        if envelope.started {
+            // 上一个 owner 开始了这次 attempt 却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt，
+            // 次数有界，否则每次都让进程崩溃的任务会被无限重领。
+            if attempt + 1 >= envelope.retry.max_attempts() + MAX_TAKEOVERS {
+                let lost = StoredResult {
+                    kind: declaration.kind,
+                    version: declaration.version,
+                    outcome: StoredOutcome::Lost,
+                };
+                let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
+                let finish =
+                    store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
+                lease.revoke();
+                if !matches!(
+                    tokio::time::timeout(shared.settings.control_deadline, finish).await,
+                    Ok(Ok(_))
+                ) {
+                    shared
+                        .metrics
+                        .record_storage_error(StorageOperation::Finish);
+                }
+                return Ok(());
+            }
+            attempt += 1;
+        }
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
             kind: declaration.kind,
@@ -94,7 +121,7 @@ pub(super) fn run(
             context_deadline: envelope.deadline,
             options,
             durable: Some(lease.clone()),
-            attempt: envelope.attempt,
+            attempt,
             actor,
         };
         let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
@@ -194,6 +221,10 @@ async fn settle(
             () = hinted.changed(), if result.is_none() => inspect = true,
             () = tokio::time::sleep_until(wake) => {},
         }
+    }
+    if owned.shared.stopping.load(Ordering::Acquire) {
+        owned.shared.cancel(&owned.entry);
+        owned.lease.interrupt().await;
     }
     owned.lease.revoke();
     owned.shared.cancel(&owned.entry);
