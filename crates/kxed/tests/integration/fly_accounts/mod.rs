@@ -81,14 +81,23 @@ async fn connect(address: SocketAddr, browser: &mut Browser) -> (Socket, Value) 
     (socket, frame)
 }
 
-async fn closed_without_response(socket: &mut Socket) {
-    let result = tokio::time::timeout(Duration::from_secs(5), socket.next())
-        .await
-        .expect("revoked connection closes");
-    assert!(
-        matches!(result, None | Some(Err(_)) | Some(Ok(Message::Close(_)))),
-        "revoked connection returned application data"
-    );
+/// 撤销后的连接只允许先回 unauthorized 回执再关闭，不能带回任何应用数据。
+async fn closed_as_unauthorized(socket: &mut Socket) {
+    loop {
+        let frame = tokio::time::timeout(Duration::from_secs(5), socket.next())
+            .await
+            .expect("revoked connection closes");
+        match frame {
+            None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+            Some(Ok(message)) => {
+                let body: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+                assert_eq!(body["error"]["code"], "unauthorized", "{body}");
+                for key in ["returns", "effects"] {
+                    assert!(body[key].as_array().is_none_or(Vec::is_empty), "{body}");
+                }
+            }
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -141,7 +150,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .send(Message::Text(command.to_string().into()))
         .await
         .unwrap();
-    closed_without_response(&mut command_socket).await;
+    closed_as_unauthorized(&mut command_socket).await;
     runtime
         .push(
             "public:account-test",
@@ -152,7 +161,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         )
         .await
         .unwrap();
-    closed_without_response(&mut push_socket).await;
+    closed_as_unauthorized(&mut push_socket).await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
     browser.login().await;
@@ -163,7 +172,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .send(Message::Text(frame.to_string().into()))
         .await
         .unwrap();
-    closed_without_response(&mut socket).await;
+    closed_as_unauthorized(&mut socket).await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     running.shutdown().await.unwrap();
 }

@@ -92,7 +92,7 @@ export class UploadTransport {
 
   // 重挂前中止全部在途上传：旧 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
   stop() {
-    for (const request of [...this.active]) {
+    for (const request of this.active) {
       this.replaced.add(request)
       request.abort()
     }

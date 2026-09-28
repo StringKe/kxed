@@ -1,8 +1,8 @@
-/* 卡片按可用宽度自适应铺开，页面不必声明列数，窄屏自然退成单列。列宽下限留给图表
-   卡片的最小可读宽度用，其余卡片矮时也不跟同行最高的卡片等高拉伸。 */
+/* 卡片按可用宽度自适应铺开，窄屏退成单列且不跟同行最高的卡片等高拉伸。跨两列的卡片在
+   单列时会带出一条空列和一个间距，列宽下限扣掉这个间距才不会把页面撑出横向滚动。 */
 .kxed-widgets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100% - var(--kxed-space-4)), 1fr));
   align-items: start;
   gap: var(--kxed-space-4);
 }
@@ -190,12 +190,13 @@
   min-width: 0;
 }
 
-/* 服务端把坐标写死在 viewBox 里，SVG 随卡片等比缩放；下限挡住缩到刻度文字不可读的宽度，
-   卡片列宽跟着 .kxed-widgets 的 minmax 下限一起留够这份空间。 */
+/* 服务端把坐标写死在 viewBox 里，SVG 随卡片等比缩放；宽度上下限把刻度文字的缩放比
+   限制在可读范围，宽卡片里图形不再无限放大。 */
 .kxed-chart-svg {
   display: block;
   width: 100%;
-  min-width: 20rem;
+  min-width: min(26rem, 100%);
+  max-width: 40rem;
   height: auto;
   overflow: visible;
 }
@@ -244,13 +245,13 @@
   color: var(--kxed-muted);
 }
 
-/* SVG 文字的 font-size 落在 viewBox 的用户单位里，随图形一起缩放：640 宽的 viewBox 配
-   20rem 的 svg 下限，缩到下限时的缩放比是 0.5，24 才能保证刻度文字不小于可读的 12px。 */
+/* SVG 文字的 font-size 落在 640 宽 viewBox 的用户单位里，随图形缩放；svg 宽度夹在 26rem 到
+   40rem 之间，20 个单位换算成 13px 到 20px，手机单列时约 10px。 */
 .kxed-chart-axis {
   fill: var(--kxed-muted);
   stroke: var(--kxed-border);
   stroke-width: 1;
-  font-size: 24px;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
 

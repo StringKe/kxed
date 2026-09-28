@@ -176,7 +176,7 @@ async fn reconnect_reauthorizes_saved_topics() {
 async fn a_connect_with_a_diverged_revision_is_a_revision_conflict() {
     let runtime = LivecellRuntime::default();
     runtime.page("/page", || Page).unwrap();
-    let viewer = Viewer::anonymous();
+    let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/page", None, viewer.clone()).await.unwrap();
     let mut message = connect_message(&mounted);
     message.revision += 1;

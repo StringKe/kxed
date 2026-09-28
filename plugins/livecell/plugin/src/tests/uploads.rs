@@ -31,7 +31,7 @@ impl LiveComponent for Plain {
 
 /// 票据上限设为 1：任何一条没有归还票据的失败路径都会让下一次上传被拒。
 struct Uploads {
-    _running: RunningPluginHarness,
+    running: RunningPluginHarness,
     router: Router,
     discarded: Arc<Mutex<Vec<String>>>,
     stalled: Arc<Notify>,
@@ -83,7 +83,7 @@ impl Uploads {
             .unwrap();
         let router = running.http().unwrap();
         Self {
-            _running: running,
+            running,
             router,
             discarded,
             stalled,
@@ -102,14 +102,24 @@ impl Uploads {
             .await
             .unwrap();
         let html = String::from_utf8(bytes.to_vec()).unwrap();
-        ["data-livecell-page", "data-livecell-connection", "data-livecell-csrf"].map(|name| {
+        [
+            "data-livecell-page",
+            "data-livecell-connection",
+            "data-livecell-csrf",
+        ]
+        .map(|name| {
             let marker = format!("{name}=\"");
             let value = html.split_once(&marker).unwrap().1;
             value.split_once('"').unwrap().0.to_string()
         })
     }
 
-    fn request(page: &[String; 3], name: &str, declared: usize, body: &'static str) -> Request<Body> {
+    fn request(
+        page: &[String; 3],
+        name: &str,
+        declared: usize,
+        body: &'static str,
+    ) -> Request<Body> {
         Request::post("/_livecell/upload")
             .header("x-kxed-page", &page[0])
             .header("x-kxed-connection", &page[1])
@@ -128,10 +138,23 @@ impl Uploads {
         self.router.clone().oneshot(request).await.unwrap().status()
     }
 
+    async fn shutdown(mut self) {
+        self.running.shutdown().await.unwrap();
+    }
+
     async fn discarded_eventually(&self, token: &str) {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-        while !self.discarded.lock().unwrap().iter().any(|seen| seen == token) {
-            assert!(tokio::time::Instant::now() < deadline, "{token} was never discarded");
+        while !self
+            .discarded
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|seen| seen == token)
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "{token} was never discarded"
+            );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
@@ -144,6 +167,7 @@ async fn short_bodies_and_handler_failures_return_their_pending_ticket() {
     assert_ne!(uploads.upload("broken.txt", 3, "abc").await, StatusCode::OK);
     assert_eq!(uploads.upload("ok.txt", 3, "abc").await, StatusCode::OK);
     assert!(uploads.discarded.lock().unwrap().is_empty());
+    uploads.shutdown().await;
 }
 
 #[tokio::test]
@@ -159,6 +183,7 @@ async fn a_request_dropped_while_the_handler_writes_returns_its_pending_ticket()
         () = uploads.stalled.notified() => {}
     }
     assert_eq!(uploads.upload("ok.txt", 3, "abc").await, StatusCode::OK);
+    uploads.shutdown().await;
 }
 
 #[tokio::test]
@@ -171,4 +196,5 @@ async fn a_file_written_for_a_failed_commit_is_handed_back_for_deletion() {
         *uploads.discarded.lock().unwrap(),
         vec!["stored/raced.txt".to_string()]
     );
+    uploads.shutdown().await;
 }
