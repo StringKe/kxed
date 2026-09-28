@@ -50,6 +50,11 @@ pub(super) async fn tick(
     let due = tokio::time::timeout(timeout, store.scan_cron(request))
         .await
         .map_err(|_| TaskStoreError::Unavailable)??;
+    for key in due.corrupt {
+        skip(&skipped, &shared, key, now);
+        shared.metrics.record_cron_corrupt();
+        tracing::error!(schedule_id = %key.0, incarnation = %const_hex::encode(key.1), "Cron schedule row is corrupt and skipped");
+    }
     for schedule in due.schedules {
         let key = (schedule.admission.id, schedule.incarnation);
         match occurrences(
@@ -67,11 +72,7 @@ pub(super) async fn tick(
             }
             // 滚动升级改了模板上限或声明时只有这一条计划无法解释，其余计划与本机执行器照常运行。
             Err(error) => {
-                let mut held = skipped.held();
-                if held.len() < MAX_CRON_SCAN_EXCLUDED {
-                    held.insert(key, now + shared.settings.storage_lease_duration);
-                }
-                drop(held);
+                skip(&skipped, &shared, key, now);
                 shared.metrics.record_storage_error(StorageOperation::Cron);
                 tracing::error!(schedule_id = %key.0, %error, "Cron schedule skipped");
             }
@@ -83,6 +84,13 @@ pub(super) async fn tick(
         }
     }
     Ok(())
+}
+
+fn skip(skipped: &Skipped, shared: &RuntimeShared, key: ScheduleKey, now: Instant) {
+    let mut held = skipped.held();
+    if held.len() < MAX_CRON_SCAN_EXCLUDED {
+        held.insert(key, now + shared.settings.storage_lease_duration);
+    }
 }
 
 async fn occurrences(

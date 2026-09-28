@@ -6,9 +6,13 @@ use kxed_core::plugin::PluginManager;
 use kxed_task::{
     InstanceTrigger, TaskControlError, TaskOutcome, TaskPlugin, TaskService, TaskSubmitError,
 };
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Level, Metadata, Subscriber};
 
 async fn first_rejection(service: &TaskService) -> TaskSubmitError {
     let probe = || Probe {
@@ -120,6 +124,87 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
         .service
         .render_metrics()
         .contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+    assert_eq!(host.service.shutdown().await, Ok(()));
+}
+
+#[derive(Clone, Default)]
+struct Warnings(Arc<std::sync::Mutex<Vec<BTreeMap<String, String>>>>);
+
+#[derive(Default)]
+struct Fields(BTreeMap<String, String>);
+
+impl Visit for Fields {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
+    }
+}
+
+impl Subscriber for Warnings {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        *metadata.level() == Level::WARN && metadata.target().starts_with("kxed_task::durable")
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+/// 领取错误只进计数时，多进程压测里一条 claim 存储错误无从定位；失败的原因与超过控制期限都要带进日志。
+#[tokio::test]
+async fn failed_and_overdue_claims_are_logged_with_their_cause() {
+    let warnings = Warnings::default();
+    let _scope = tracing::subscriber::set_default(warnings.clone());
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let config = settings();
+    let host = Host::with_settings(store.clone(), 1, config.clone()).await;
+    host.service
+        .submit(probe(false), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    store.fail_claims.store(1, Ordering::Release);
+    let logged = |message: &str| {
+        let warnings = warnings.0.lock().unwrap();
+        warnings
+            .iter()
+            .find(|fields| fields["message"] == message)
+            .cloned()
+    };
+    let failed = "durable Task claim failed; this lane retries after the storage backoff";
+    until(|| logged(failed).is_some()).await;
+    assert_eq!(
+        logged(failed).unwrap()["error"],
+        "task storage is unavailable"
+    );
+    store.slow_claim_millis.store(
+        config.control_deadline.as_millis() as u64 * 3,
+        Ordering::Release,
+    );
+    host.service
+        .submit(probe(false), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    let overdue = "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable";
+    until(|| logged(overdue).is_some()).await;
+    store.slow_claim_millis.store(0, Ordering::Release);
     assert_eq!(host.service.shutdown().await, Ok(()));
 }
 

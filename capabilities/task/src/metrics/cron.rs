@@ -1,4 +1,5 @@
 use super::render::write_single_labeled;
+use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const CANCELS: [&str; 4] = [
@@ -36,6 +37,7 @@ pub(crate) struct CronControlMetrics {
     cancel: [AtomicU64; 4],
     fence: [AtomicU64; 4],
     tombstone: [AtomicU64; 2],
+    corrupt: AtomicU64,
 }
 
 impl CronControlMetrics {
@@ -63,7 +65,17 @@ impl CronControlMetrics {
         self.tombstone[usize::from(!pending)].fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn record_corrupt(&self) {
+        self.corrupt.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn render(&self, output: &mut String) {
+        let _ = writeln!(output, "# TYPE kxed_task_cron_corrupt_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_task_cron_corrupt_total {}",
+            self.corrupt.load(Ordering::Relaxed)
+        );
         write_single_labeled(
             output,
             "kxed_task_cron_cancel_total",

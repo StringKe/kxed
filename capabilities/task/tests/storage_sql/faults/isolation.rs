@@ -8,6 +8,8 @@ use kxed_task::{
     InstanceTrigger, NormalTask, TaskContext, TaskFuture, TaskHandle, TaskMode, TaskOptions,
     TaskOutcome, TaskSpec,
 };
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -102,6 +104,79 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
     assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"cron\"} 0\n"));
     healthy.cancel().await.unwrap();
     upgraded.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_corrupt_cron_row_is_skipped_until_repaired_while_the_others_keep_firing() {
+    let fixture = DatabaseFixture::new().await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    let probe = |failures| Probe {
+        wait: false,
+        failures,
+    };
+    let healthy = host
+        .service
+        .schedule_cron(probe(0), every_second(), options())
+        .await
+        .unwrap();
+    let victim = host
+        .service
+        .schedule_cron(probe(1), every_second(), options())
+        .await
+        .unwrap();
+    let stored = fixture.store.get_cron(victim.id()).await.unwrap().unwrap();
+    let fingerprint = |value: String| {
+        Query::update()
+            .table("kxed_cron_schedules")
+            .value("fingerprint", value)
+            .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+            .and_where(Expr::col("id").eq(victim.id().to_string()))
+            .to_owned()
+    };
+    fixture
+        .database
+        .execute(&fingerprint("zz".into()))
+        .await
+        .unwrap();
+    until(|| corrupt_count(&host.service.render_metrics()) >= 1).await;
+    let query = CronOccurrenceQuery {
+        id: victim.id(),
+        incarnation: stored.incarnation,
+        after: None,
+        limit: 32,
+    };
+    let frozen = fixture.store.cron_occurrences(query).await.unwrap().len();
+    let fired = wait_occurrences(&healthy, 1).await.len();
+    wait_occurrences(&healthy, fired + 2).await;
+    // 跳过期满一个存储租期后重扫仍报告损坏，计数继续增长。
+    until(|| corrupt_count(&host.service.render_metrics()) >= 2).await;
+    assert_eq!(
+        fixture.store.cron_occurrences(query).await.unwrap().len(),
+        frozen
+    );
+    assert!(host
+        .service
+        .render_metrics()
+        .contains("kxed_task_storage_errors_total{operation=\"cron\"} 0\n"));
+    fixture
+        .database
+        .execute(&fingerprint(const_hex::encode(
+            stored.admission.fingerprint,
+        )))
+        .await
+        .unwrap();
+    wait_occurrences(&victim, frozen + 1).await;
+    victim.cancel().await.unwrap();
+    healthy.cancel().await.unwrap();
+    host.service.shutdown().await.unwrap();
+}
+
+fn corrupt_count(metrics: &str) -> u64 {
+    metrics
+        .lines()
+        .find_map(|line| line.strip_prefix("kxed_task_cron_corrupt_total "))
+        .and_then(|value| value.parse().ok())
+        .unwrap()
 }
 
 #[tokio::test]

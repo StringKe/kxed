@@ -38,7 +38,7 @@ async fn legacy_tables_gain_audit_columns_and_existing_rows_read_back_as_system(
     SqlTaskStore::migrate(database, ActorIdKind::BigInt)
         .await
         .unwrap();
-    let backfilled = audit_row(database, RECORDS, "id", task.id.to_string()).await;
+    let backfilled = audit_row(database, "legacy", RECORDS, "id", task.id.to_string()).await;
     assert_eq!(backfilled.created_by, by(0, ""));
     assert_eq!(backfilled.updated_by, by(0, ""));
     assert!(!backfilled.created_at.is_empty());

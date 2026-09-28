@@ -45,21 +45,27 @@ if op == 'get' then
 end
 
 if op == 'scan' then
-    local records = {}
+    local records, corrupt = {}, {}
     for _, declaration in ipairs(request.declarations) do
         -- 本机跳过的计划游标不推进，多取同样条数才能让其后的计划进入扫描页。
-        local ids = redis.call('ZRANGEBYSCORE', base .. ':cron-ready:' .. declaration, '-inf', now, 'LIMIT', 0, request.limit - #records + request.excluded_count)
+        local ids = redis.call('ZRANGEBYSCORE', base .. ':cron-ready:' .. declaration, '-inf', now, 'LIMIT', 0, request.limit - #records - #corrupt + request.excluded_count)
         for _, id in ipairs(ids) do
-            local record = load(cron_key(id))
-            if not record or record.type_hash ~= declaration or record.state ~= 0 then fail('CORRUPT') end
+            local raw = redis.call('HGET', cron_key(id), 'm')
+            local ok, record = pcall(cjson.decode, raw or '')
+            -- 读得出代次的损坏行按行上报，读不出的无法被排除，只能让整次扫描失败。
+            if not ok or type(record) ~= 'table' or type(record.incarnation) ~= 'string' then fail('CORRUPT') end
             if request.excluded[id] ~= record.incarnation then
-                table.insert(records, cron_reply(record))
-                if #records >= request.limit then break end
+                if record.format == 1 and record.id == id and record.type_hash == declaration and record.state == 0 then
+                    table.insert(records, cron_reply(record))
+                else
+                    table.insert(corrupt, {id, record.incarnation})
+                end
+                if #records + #corrupt >= request.limit then break end
             end
         end
-        if #records >= request.limit then break end
+        if #records + #corrupt >= request.limit then break end
     end
-    return {now, records}
+    return {now, records, corrupt}
 end
 
 if op == 'occurrences' then

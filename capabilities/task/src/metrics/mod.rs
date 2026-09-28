@@ -194,4 +194,8 @@ impl TaskMetrics {
     pub fn record_tombstone_evicted(&self, pending: bool) {
         self.cron_control.record_tombstone_evicted(pending);
     }
+
+    pub fn record_cron_corrupt(&self) {
+        self.cron_control.record_corrupt();
+    }
 }

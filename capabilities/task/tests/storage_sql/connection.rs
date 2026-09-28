@@ -94,9 +94,10 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
         return;
     }
     let _slot = super::support::DATABASE_SLOTS.acquire().await.unwrap();
+    let namespace = uuid::Uuid::new_v4().to_string();
     let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
         url: url.clone().into(),
-        namespace: uuid::Uuid::new_v4().to_string(),
+        namespace: namespace.clone(),
         max_connections: 1,
         ..Default::default()
     })
@@ -109,9 +110,10 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
         .begin_with_config(Some(IsolationLevel::ReadCommitted), None)
         .await
         .unwrap();
+    // 共享测试库上缺 namespace 的主键前缀会整表加锁扫描，阻塞并拖慢其他用例的行锁。
     transaction
         .execute_unprepared(&format!(
-            "SELECT id FROM kxed_task_records WHERE id = '{id}' FOR UPDATE"
+            "SELECT id FROM kxed_task_records WHERE namespace = '{namespace}' AND id = '{id}' FOR UPDATE"
         ))
         .await
         .unwrap();

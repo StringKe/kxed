@@ -201,8 +201,10 @@ pub(super) async fn run(
                             Err(error) => {
                                 shared.metrics.record_storage_error(StorageOperation::Claim);
                                 if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
+                                    tracing::error!(%error, graph, "durable Task claim failed on a non-transient storage error; the dispatcher stops");
                                     return Err(error);
                                 }
+                                tracing::warn!(%error, graph, "durable Task claim failed; this lane retries after the storage backoff");
                                 next_claim[lane] = next_claim[lane].min(Instant::now() + shared.settings.storage_retry_backoff());
                             },
                         }
@@ -243,7 +245,7 @@ pub(super) async fn run(
                             next_cron = Instant::now() + if matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
                                 shared.settings.storage_retry_backoff()
                             } else {
-                                // 扫描损坏定位不到单条计划：本机 Cron 按租期退避后重扫，普通领取与清理不受影响。
+                                // 能读出 (id, incarnation) 的损坏行已由 store 按行上报；到这里的错误定位不到单条计划，本机 Cron 按租期退避后重扫。
                                 tracing::error!(%error, "Cron scan failed on a non-transient storage error; Cron occurrences on this process pause for one storage lease");
                                 shared.settings.storage_lease_duration
                             };

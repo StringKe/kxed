@@ -77,7 +77,7 @@ append 全部命中已有子任务，以及 Mapping 之后重复的 `checkpoint_
 
 写入前按 `RedisTaskStoreConfig.actor_id` 调用 `Actor::stamp` 校验操作者，id 写 `ActorIdValue::subject()` 的规范文本：bigint 是不带前导零的十进制，uuid 是小写 hyphenated，varchar 是原文，零值写空串。subject 不是该类型的规范写法时返回 `InvalidRecord`，不写入任何键，例如 uuid 类型下的大写或无连字符写法、varchar 类型下超过长度上限的 subject。`TaskPlugin` 在连接前用 `[audit]` 的 actor id 类型覆盖该字段；应用自行调用 `RedisTaskStore::connect` 时需要设置同一类型，默认为 bigint。
 
-脚本在一次操作的第一次写入前解码要更新的每个 `a`，同时更新 root 与 graph hash 的操作先解码两边。`a` 不是合法 JSON，或解码为字符串、数字等标量时返回 `CorruptRecord`，这次操作涉及的 hash 都保持原样。cron hash 的注册者从 `a.cb` 读回，因此 `a` 损坏时 `get_cron`、`scan_cron` 和对未取消计划的重复注册也返回 `CorruptRecord`。
+脚本在一次操作的第一次写入前解码要更新的每个 `a`，同时更新 root 与 graph hash 的操作先解码两边。`a` 不是合法 JSON，或解码为字符串、数字等标量时返回 `CorruptRecord`，这次操作涉及的 hash 都保持原样。cron hash 的注册者从 `a.cb` 读回，因此 `a` 损坏时 `get_cron` 和对未取消计划的重复注册也返回 `CorruptRecord`；`scan_cron` 把这样的到期计划、以及 `m` 可解码但与 ready 索引或状态不一致的计划按 `(id, incarnation)` 放进 `CronDue::corrupt`，只有 `m` 无法解码或读不出 `incarnation` 时整次扫描返回 `CorruptRecord`。
 
 `:format` 与各记录的 `format` 仍为 1，旧数据无需迁移。缺 `cb` 或 `a` 的旧记录照常领取、完成和取消，操作者读回为 `Actor::system()`。旧记录此后写入的 `a` 没有 `ca`，按 `m.cb` 复制的 `ub` 也保持缺省。
 

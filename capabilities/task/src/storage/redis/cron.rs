@@ -80,16 +80,22 @@ impl CronStore for RedisTaskStore {
                     &[],
                 )
                 .await?;
-            let (now_unix_millis, records): (i64, Vec<Value>) =
+            let (now_unix_millis, records, reported): (i64, Vec<Value>, Vec<(String, String)>) =
                 value.convert().map_err(record::corrupt)?;
-            let schedules = records
-                .into_iter()
-                .map(cron_record::decode)
-                .collect::<Result<_, _>>()?;
-            Ok(CronDue {
-                now_unix_millis,
-                schedules,
-            })
+            let mut corrupt = reported
+                .iter()
+                .map(|(id, incarnation)| cron_record::parse_key(id, incarnation))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut schedules = Vec::with_capacity(records.len());
+            for value in records {
+                let reply = value.clone();
+                match cron_record::decode(value) {
+                    Ok(schedule) => schedules.push(schedule),
+                    Err(TaskStoreError::CorruptRecord) => corrupt.push(cron_record::key(reply)?),
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(CronDue::new(now_unix_millis, schedules).with_corrupt(corrupt))
         })
     }
 

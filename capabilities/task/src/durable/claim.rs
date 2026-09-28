@@ -49,7 +49,10 @@ pub(super) async fn claim(
             outcome.close();
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
-                Err(_) => abandoned(shared, task).await,
+                Err(_) => {
+                    tracing::warn!(deadline = ?shared.settings.control_deadline, "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
+                    abandoned(shared, task).await
+                }
             }
         }
     }

@@ -49,8 +49,15 @@ struct Admitted {
 struct Pass {
     leased: Vec<StoredTask>,
     contended: bool,
-    /// 未领满且还有后续页时提前结束，把 root 锁交还给其他领取者，余额由新事务继续领取。
-    yielded: bool,
+    /// 未领满且还有后续页时提前提交，把 root 锁交还给其他领取者；余额由新事务从这里接着翻页。
+    resume: Option<Cursor>,
+}
+
+/// 续领沿用上一事务的翻页位置与已确认挡住的图，不从首页重读已判定过的候选。
+struct Cursor {
+    size: usize,
+    after: Option<WindowKey>,
+    blocked: BlockedChildren,
 }
 
 impl SqlTaskStore {
@@ -85,7 +92,7 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
-        self.claim_pages(transaction, claim)
+        self.claim_pages(transaction, claim, None)
             .await
             .map(|pass| pass.leased)
     }
@@ -95,14 +102,21 @@ impl SqlTaskStore {
         &self,
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
+        cursor: Option<Cursor>,
     ) -> Result<Pass, TaskStoreError> {
-        let mut size = claim.limit * WINDOW;
+        let Cursor {
+            mut size,
+            mut after,
+            mut blocked,
+        } = cursor.unwrap_or_else(|| Cursor {
+            size: claim.limit * WINDOW,
+            after: None,
+            blocked: BlockedChildren::default(),
+        });
         let eligible = self.claimable().add(claim.declarations.clone());
         let mut pass = Pass::default();
         let leased = &mut pass.leased;
         let mut rooted = false;
-        let mut after: Option<WindowKey> = None;
-        let mut blocked = BlockedChildren::default();
         loop {
             let unblocked = self.unblocked_children(&blocked);
             let window = self
@@ -160,7 +174,11 @@ impl SqlTaskStore {
             }
             // 不整窗加锁时每页只推进几十行，root 锁若一直持有到最后一页，同图的其他领取者整轮都被跳过。
             if rooted && !self.driver.locks_whole_window() {
-                pass.yielded = true;
+                pass.resume = Some(Cursor {
+                    size,
+                    after: Some(last),
+                    blocked,
+                });
                 break;
             }
             after = Some(last);
@@ -178,9 +196,10 @@ impl SqlTaskStore {
         let limit = claim.limit;
         let mut claimed = Vec::new();
         let mut attempt = 0;
+        let mut cursor = None;
         loop {
             claim.limit = limit - claimed.len();
-            let pass = match self.claim_once(&claim).await {
+            let pass = match self.claim_once(&claim, cursor.take()).await {
                 Ok(pass) => pass,
                 // 已提交的租约必须交给调用方执行，不能因为后续重领失败而丢到过期。
                 Err(_) if !claimed.is_empty() => break,
@@ -192,7 +211,8 @@ impl SqlTaskStore {
             if claimed.len() >= limit {
                 break;
             }
-            if pass.yielded && progressed {
+            if pass.resume.is_some() && progressed {
+                cursor = pass.resume;
                 continue;
             }
             if !pass.contended || attempt == CONTENDED_RETRIES {
@@ -204,9 +224,13 @@ impl SqlTaskStore {
         Ok(claimed)
     }
 
-    async fn claim_once(&self, claim: &PreparedClaim) -> Result<Pass, TaskStoreError> {
+    async fn claim_once(
+        &self,
+        claim: &PreparedClaim,
+        cursor: Option<Cursor>,
+    ) -> Result<Pass, TaskStoreError> {
         let transaction = self.begin_with(self.driver.claim_isolation()).await?;
-        let result = self.claim_pages(&transaction, claim).await;
+        let result = self.claim_pages(&transaction, claim, cursor).await;
         match result {
             Ok(claimed) => {
                 transaction

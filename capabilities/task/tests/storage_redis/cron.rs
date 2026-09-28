@@ -1,8 +1,9 @@
 use super::support::{admission, declaration, Fixture};
+use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronOccurrenceQuery, CronStore, StoredCronSchedule, TaskStore,
-    TaskStoreError,
+    CronAdmission, CronAdvance, CronOccurrenceQuery, CronScan, CronStore, StoredCronSchedule,
+    TaskStore, TaskStoreError,
 };
 use std::time::Duration;
 
@@ -96,6 +97,70 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
         fixture.store.register_cron(conflict).await,
         Err(TaskStoreError::IdempotencyConflict)
     ));
+    fixture.close().await;
+}
+
+async fn set_field(fixture: &Fixture, key: &str, field: &str, value: &str) {
+    let _: i64 = fixture
+        .client
+        .eval(
+            "return redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])",
+            vec![key.to_owned()],
+            vec![field.to_owned(), value.to_owned()],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn a_corrupt_due_schedule_is_reported_by_key_and_leaves_the_rest_of_the_scan_intact() {
+    let fixture = Fixture::new().await;
+    let healthy = fixture.store.register_cron(schedule()).await.unwrap();
+    let victim = fixture.store.register_cron(schedule()).await.unwrap();
+    let key = format!("{}:cron:{}", fixture.base(), victim.admission.id);
+    let (record, audit): (String, String) = fixture
+        .client
+        .eval(
+            "return {redis.call('HGET', KEYS[1], 'm'), redis.call('HGET', KEYS[1], 'a')}",
+            vec![key.clone()],
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    let victim_key = (victim.admission.id, victim.incarnation);
+    let scan = |excluded| CronScan {
+        declarations: vec![declaration()],
+        limit: 8,
+        excluded,
+    };
+    // 注册者审计损坏由 Rust 解码发现，索引与状态不一致由扫描脚本发现，两条路径都按行上报。
+    let mut inconsistent: serde_json::Value = serde_json::from_str(&record).unwrap();
+    inconsistent["state"] = 2.into();
+    for (field, value) in [("a", "{".to_owned()), ("m", inconsistent.to_string())] {
+        set_field(&fixture, &key, field, &value).await;
+        let due = fixture.store.scan_cron(scan(Vec::new())).await.unwrap();
+        let ids: Vec<_> = due.schedules.iter().map(|due| due.admission.id).collect();
+        assert_eq!(ids, vec![healthy.admission.id], "{field}");
+        assert_eq!(due.corrupt, vec![victim_key], "{field}");
+        let due = fixture
+            .store
+            .scan_cron(scan(vec![victim_key]))
+            .await
+            .unwrap();
+        assert_eq!(due.schedules.len(), 1, "{field}");
+        assert!(due.corrupt.is_empty(), "{field}");
+        set_field(&fixture, &key, "a", &audit).await;
+    }
+    set_field(&fixture, &key, "m", "{").await;
+    assert_eq!(
+        fixture.store.scan_cron(scan(Vec::new())).await.err(),
+        Some(TaskStoreError::CorruptRecord)
+    );
+    set_field(&fixture, &key, "m", &record).await;
+    let due = fixture.store.scan_cron(scan(Vec::new())).await.unwrap();
+    assert_eq!(due.schedules.len(), 2);
+    assert!(due.corrupt.is_empty());
     fixture.close().await;
 }
 

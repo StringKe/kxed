@@ -1,6 +1,7 @@
 use super::super::audit::Audit;
 use super::{CronAdmission, StoredCronSchedule, TaskStoreError, FORMAT};
 use crate::storage::StoredTaskType;
+use crate::CronScheduleId;
 use sea_orm::QueryResult;
 
 pub(super) const COLUMNS: [&str; 13] = [
@@ -18,6 +19,15 @@ pub(super) const COLUMNS: [&str; 13] = [
     "state",
     "expires",
 ];
+
+pub(super) fn key(row: &QueryResult) -> Result<(CronScheduleId, [u8; 16]), TaskStoreError> {
+    let id = row
+        .try_get::<String>("", "id")
+        .map_err(|_| TaskStoreError::CorruptRecord)?
+        .parse()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok((id, super::super::record::incarnation(row)?))
+}
 
 pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredCronSchedule, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;

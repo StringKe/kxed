@@ -56,18 +56,23 @@ impl SqlTaskStore {
                 .collect();
             query.cond_where(balanced(excluded, Cond::all));
         }
-        let schedules = self
+        let rows = self
             .database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
-            .map_err(crate::storage::backend::unavailable)?
-            .into_iter()
-            .map(|row| record::decode(row, self.audit))
-            .collect::<Result<_, _>>()?;
-        Ok(CronDue {
-            now_unix_millis: now,
-            schedules,
-        })
+            .map_err(crate::storage::backend::unavailable)?;
+        let mut schedules = Vec::with_capacity(rows.len());
+        let mut corrupt = Vec::new();
+        for row in rows {
+            let key = record::key(&row);
+            match record::decode(row, self.audit) {
+                Ok(schedule) => schedules.push(schedule),
+                // 读不出 (id, incarnation) 的行无法按行排除，只能让整次扫描失败。
+                Err(TaskStoreError::CorruptRecord) => corrupt.push(key?),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(CronDue::new(now, schedules).with_corrupt(corrupt))
     }
 
     pub(super) fn retained_cron_task(&self) -> SelectStatement {

@@ -51,6 +51,62 @@ async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
 }
 
 #[tokio::test]
+async fn a_corrupt_due_row_is_reported_by_key_and_leaves_the_rest_of_the_scan_intact() {
+    let fixture = DatabaseFixture::new().await;
+    let healthy = fixture.store.register_cron(schedule(0)).await.unwrap();
+    let victim = fixture.store.register_cron(schedule(0)).await.unwrap();
+    let scan = |excluded| CronScan {
+        declarations: vec![declaration()],
+        limit: 8,
+        excluded,
+    };
+    let damage = |column: &'static str, value: String| {
+        Query::update()
+            .table("kxed_cron_schedules")
+            .value(column, value)
+            .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+            .and_where(Expr::col("id").eq(victim.admission.id.to_string()))
+            .to_owned()
+    };
+    let victim_key = (victim.admission.id, victim.incarnation);
+    fixture
+        .database
+        .execute(&damage("fingerprint", "zz".into()))
+        .await
+        .unwrap();
+    let due = fixture.store.scan_cron(scan(Vec::new())).await.unwrap();
+    let ids: Vec<_> = due.schedules.iter().map(|due| due.admission.id).collect();
+    assert_eq!(ids, vec![healthy.admission.id]);
+    assert_eq!(due.corrupt, vec![victim_key]);
+    let due = fixture
+        .store
+        .scan_cron(scan(vec![victim_key]))
+        .await
+        .unwrap();
+    assert_eq!(due.schedules.len(), 1);
+    assert!(due.corrupt.is_empty());
+    fixture
+        .database
+        .execute(&damage("incarnation", "not-hex".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.store.scan_cron(scan(Vec::new())).await.err(),
+        Some(TaskStoreError::CorruptRecord)
+    );
+    let repair = damage("incarnation", const_hex::encode(victim.incarnation));
+    fixture.database.execute(&repair).await.unwrap();
+    let repair = damage(
+        "fingerprint",
+        const_hex::encode(victim.admission.fingerprint),
+    );
+    fixture.database.execute(&repair).await.unwrap();
+    let due = fixture.store.scan_cron(scan(Vec::new())).await.unwrap();
+    assert_eq!(due.schedules.len(), 2);
+    assert!(due.corrupt.is_empty());
+}
+
+#[tokio::test]
 async fn invalid_requests_and_unknown_formats_fail_closed() {
     let fixture = DatabaseFixture::new().await;
     let mut invalid = schedule(0);

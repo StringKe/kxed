@@ -26,7 +26,14 @@ async fn cancelling_a_schedule_soft_deletes_it_and_registering_again_restores_it
     let registered = fixture.store.register_cron(input.clone()).await.unwrap();
     assert_eq!(registered.admission.actor, user("5"));
     let key = input.id.to_string();
-    let created = audit_row(&fixture.database, SCHEDULES, "id", key.clone()).await;
+    let created = audit_row(
+        &fixture.database,
+        &fixture.namespace,
+        SCHEDULES,
+        "id",
+        key.clone(),
+    )
+    .await;
     assert_eq!(created.created_by, by(5, "user"));
     assert_eq!(created.updated_by, by(5, "user"));
     assert_eq!(created.created_at, created.updated_at);
@@ -42,7 +49,14 @@ async fn cancelling_a_schedule_soft_deletes_it_and_registering_again_restores_it
         )
         .await
         .unwrap());
-    let cancelled = audit_row(&fixture.database, SCHEDULES, "id", key.clone()).await;
+    let cancelled = audit_row(
+        &fixture.database,
+        &fixture.namespace,
+        SCHEDULES,
+        "id",
+        key.clone(),
+    )
+    .await;
     assert_eq!(cancelled.created_by, by(5, "user"));
     assert_eq!(cancelled.updated_by, by(9, "admin"));
     assert!(cancelled.deleted_at.is_some());
@@ -54,7 +68,7 @@ async fn cancelling_a_schedule_soft_deletes_it_and_registering_again_restores_it
     assert!(!restored.cancelled);
     assert_ne!(restored.incarnation, registered.incarnation);
     assert_eq!(restored.admission.actor, user("5"));
-    let written = audit_row(&fixture.database, SCHEDULES, "id", key).await;
+    let written = audit_row(&fixture.database, &fixture.namespace, SCHEDULES, "id", key).await;
     assert_eq!(written.created_by, by(5, "user"));
     assert_eq!(written.created_at, created.created_at);
     assert_eq!(written.updated_by, by(6, "user"));
@@ -86,6 +100,7 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
 
     let schedule_row = audit_row(
         &fixture.database,
+        &fixture.namespace,
         SCHEDULES,
         "id",
         record.admission.id.to_string(),
@@ -95,6 +110,7 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
     assert_eq!(schedule_row.updated_by, by(0, "cron"));
     let occurrence = audit_row(
         &fixture.database,
+        &fixture.namespace,
         OCCURRENCES,
         "task_id",
         task.id.to_string(),
@@ -103,7 +119,14 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
     assert_eq!(occurrence.created_by, by(0, "cron"));
     assert_eq!(occurrence.updated_by, by(0, "cron"));
     assert_eq!(occurrence.created_at, occurrence.updated_at);
-    let occurrence_task = audit_row(&fixture.database, RECORDS, "id", task.id.to_string()).await;
+    let occurrence_task = audit_row(
+        &fixture.database,
+        &fixture.namespace,
+        RECORDS,
+        "id",
+        task.id.to_string(),
+    )
+    .await;
     assert_eq!(occurrence_task.created_by, by(0, "cron"));
     assert_eq!(occurrence_task.updated_by, by(0, "cron"));
     assert_eq!(occurrence_task.created_at, occurrence_task.updated_at);

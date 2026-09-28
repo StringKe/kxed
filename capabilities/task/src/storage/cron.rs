@@ -64,9 +64,28 @@ impl CronScan {
     }
 }
 
+#[non_exhaustive]
 pub struct CronDue {
     pub now_unix_millis: i64,
     pub schedules: Vec<StoredCronSchedule>,
+    /// 到期但内容无法解码、只读得出 `(id, incarnation)` 的行；runtime 把它们并入排除表，单行损坏不拖停整个 namespace。
+    pub corrupt: Vec<(CronScheduleId, [u8; 16])>,
+}
+
+impl CronDue {
+    pub fn new(now_unix_millis: i64, schedules: Vec<StoredCronSchedule>) -> Self {
+        Self {
+            now_unix_millis,
+            schedules,
+            corrupt: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_corrupt(mut self, corrupt: Vec<(CronScheduleId, [u8; 16])>) -> Self {
+        self.corrupt = corrupt;
+        self
+    }
 }
 
 #[derive(Clone)]

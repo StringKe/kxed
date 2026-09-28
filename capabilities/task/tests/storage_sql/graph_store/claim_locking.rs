@@ -137,6 +137,47 @@ async fn one_claim_fills_its_limit_after_committing_children_of_a_root_it_locked
     assert!(claimed.iter().all(|record| record.lease.is_some()));
 }
 
+/// 首页放行多张图的 child 后提交，续领从下一页接着读：每张图仍守住在途上限，排在所有 child 之后的就绪任务在同一次领取内领到。
+#[tokio::test]
+async fn a_claim_resumed_after_committing_several_graphs_keeps_each_in_flight_budget() {
+    let fixture = DatabaseFixture::new().await;
+    let mut limited = definition(TaskMode::Map);
+    limited.max_in_flight = 1;
+    let mut owners = HashMap::<TaskId, TaskId>::new();
+    for _ in 0..4 {
+        let root = root(&fixture, limited.clone()).await;
+        for ordinal in 0..8 {
+            let request = child(root, ordinal, &ordinal.to_string());
+            owners.insert(request.task.id, root.id);
+            fixture.store.append_graph_child(request).await.unwrap();
+        }
+    }
+    let mut ready = BTreeSet::new();
+    for _ in 0..4 {
+        let mut task = admission();
+        task.task_type = definition(TaskMode::Map).child_type;
+        task.due_unix_millis = 1;
+        ready.insert(task.id);
+        fixture.store.admit(task).await.unwrap();
+    }
+    let mut request = child_claim(2);
+    request.limit = 8;
+    let claimed = fixture.store.claim(request).await.unwrap();
+    assert!(claimed.iter().all(|record| record.lease.is_some()));
+    let ids = claimed
+        .iter()
+        .map(|record| record.admission.id)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(ids.len(), 8);
+    assert!(ready.is_subset(&ids), "{ids:?}");
+    let roots = ids
+        .iter()
+        .filter_map(|id| owners.get(id))
+        .collect::<Vec<_>>();
+    assert_eq!(roots.len(), 4);
+    assert_eq!(roots.iter().collect::<BTreeSet<_>>().len(), 4);
+}
+
 #[tokio::test]
 async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
     let fixture = DatabaseFixture::new().await;

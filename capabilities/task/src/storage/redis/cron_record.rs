@@ -3,6 +3,7 @@ use super::record::{corrupt, decimal, declaration, hex};
 use crate::storage::{
     CronAdmission, StoredCronSchedule, StoredTaskType, TaskStoreError, MAX_STORED_TASK_BYTES,
 };
+use crate::CronScheduleId;
 use bytes::Bytes;
 use fred::types::Value;
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,26 @@ impl CronRecord {
             expires: "0".into(),
         }
     }
+}
+
+#[derive(Deserialize)]
+struct CronKey {
+    id: String,
+    incarnation: String,
+}
+
+/// 从解码失败的扫描应答里只取 `(id, incarnation)`，runtime 据此按行排除，不让一行拖停整次扫描。
+pub(super) fn key(value: Value) -> Result<(CronScheduleId, [u8; 16]), TaskStoreError> {
+    let (json, _, _): (String, Value, Value) = value.convert().map_err(corrupt)?;
+    let key: CronKey = serde_json::from_str(&json).map_err(corrupt)?;
+    parse_key(&key.id, &key.incarnation)
+}
+
+pub(super) fn parse_key(
+    id: &str,
+    incarnation: &str,
+) -> Result<(CronScheduleId, [u8; 16]), TaskStoreError> {
+    Ok((id.parse().map_err(corrupt)?, hex(incarnation)?))
 }
 
 pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError> {
