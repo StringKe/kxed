@@ -144,11 +144,14 @@ impl LivecellRuntime {
                 && !replacing_page.is_some_and(|old| pages.contains_key(old))
             {
                 self.inner.capacity_rejected.fetch_add(1, Ordering::Relaxed);
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    max_pages = self.inner.config.max_pages,
-                    "livecell page capacity exhausted, mount rejected"
-                );
+                if let Some(suppressed) = self.inner.capacity_warnings.admit() {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        max_pages = self.inner.config.max_pages,
+                        suppressed,
+                        "livecell page capacity exhausted, mount rejected"
+                    );
+                }
                 Err(MountError::Capacity)
             } else if pages.contains_key(&page) {
                 Err(MountError::TokenCollision)

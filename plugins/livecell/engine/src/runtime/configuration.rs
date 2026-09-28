@@ -71,6 +71,7 @@ impl LivecellRuntime {
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
                 capacity_rejected: Default::default(),
+                capacity_warnings: Default::default(),
             }),
         }
     }

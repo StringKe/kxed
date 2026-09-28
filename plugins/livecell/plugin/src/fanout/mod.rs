@@ -148,7 +148,9 @@ pub(crate) fn on_relay_tell(
         .try_send((source, header.epoch, body))
         .is_err()
     {
-        tracing::warn!(target: "kxed::livecell", %source, "livecell relay ingress queue is full");
+        if let Some(suppressed) = forward.relay_warnings().admit() {
+            tracing::warn!(target: "kxed::livecell", %source, suppressed, "livecell relay ingress queue is full");
+        }
         forward.metrics().record_relay("topic", "rejected");
     }
     Ok(())

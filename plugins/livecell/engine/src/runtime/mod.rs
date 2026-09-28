@@ -89,6 +89,7 @@ struct RuntimeInner {
     /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
     remounts: Mutex<replay::ReplayRing<replay::PageEvent, remount::RemountEcho>>,
     capacity_rejected: AtomicU64,
+    capacity_warnings: crate::WarnWindow,
 }
 
 impl RuntimeInner {

@@ -48,7 +48,9 @@ impl LivecellForward {
     pub(crate) fn open_channel(&self) -> Option<(ChannelRegistration, ChannelReceiver)> {
         let opened = self.channels.register().ok();
         if opened.is_none() {
-            tracing::warn!(target: "kxed::livecell", "livecell proxy channel table is full");
+            if let Some(suppressed) = self.channel_warnings.admit() {
+                tracing::warn!(target: "kxed::livecell", suppressed, "livecell proxy channel table is full");
+            }
             self.metrics
                 .record_forward(ForwardOp::Connect, ForwardOutcome::Overloaded);
         }

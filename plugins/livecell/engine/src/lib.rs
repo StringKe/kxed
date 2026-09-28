@@ -13,6 +13,7 @@ mod runtime;
 pub mod store;
 mod upload;
 pub mod url;
+mod warn_window;
 
 pub use address::{AddressError, LocalAddressing, PageAddressing};
 pub use asset::{
@@ -55,5 +56,7 @@ pub use store::{
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
 pub use upload::{UploadDiscardFuture, UploadFuture, UploadHandler, UploadRequest, UploadedFile};
+#[doc(hidden)]
+pub use warn_window::WarnWindow;
 
 use elements::*;

@@ -66,6 +66,8 @@ pub struct LivecellForward {
     relay_tx: mpsc::Sender<RelayInbound>,
     relay_rx: Mutex<Option<mpsc::Receiver<RelayInbound>>>,
     sequencer: Arc<RelaySequencer>,
+    relay_warnings: kxed_livecell::WarnWindow,
+    channel_warnings: kxed_livecell::WarnWindow,
 }
 
 impl LivecellForward {
@@ -127,7 +129,13 @@ impl LivecellForward {
             relay_tx,
             relay_rx: Mutex::new(Some(relay_rx)),
             sequencer: Arc::new(RelaySequencer::new(max_channels)),
+            relay_warnings: Default::default(),
+            channel_warnings: Default::default(),
         }
+    }
+
+    pub(crate) fn relay_warnings(&self) -> &kxed_livecell::WarnWindow {
+        &self.relay_warnings
     }
 
     pub(crate) fn sequencer(&self) -> Arc<RelaySequencer> {
