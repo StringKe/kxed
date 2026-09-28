@@ -857,6 +857,7 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 | `livecell:validation` | 服务端返回 `validation` effect | 字段路径到错误文案数组的映射 |
 | `livecell:connected` | WebSocket 握手完成 | 无 |
 | `livecell:disconnected` | WebSocket 意外断开，随后进入重连退避 | 无 |
+| `livecell:realtime-lagged` | 推送可能丢失：服务端投递通道落后，或 WebSocket 断开后重连握手完成（断开期间的推送不补发） | `{}` |
 | `livecell:offline` | WebSocket 退避耗尽，降级为 HTTP-only | `{attempts}` |
 | `livecell:restore-truncated` | 重挂抓取的表单态超出预算 | `{paths, store}` |
 | `livecell:remounted` | 重挂成功并换上新 page | `{restored, truncated, store}` |

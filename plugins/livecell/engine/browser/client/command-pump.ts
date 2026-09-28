@@ -18,6 +18,8 @@ export class CommandPump {
   private readonly busy = new BusyState()
   private paused: false | 'remount' | 'fatal' = false
   private closed = false
+  // 推送只经 WS 投递且服务端不补发：连接中断期间的推送必然丢失，重连握手后按 lagged 语义告知页面。
+  private pushGap = false
   connectEventId = ''
 
   constructor(
@@ -106,6 +108,7 @@ export class CommandPump {
   // 'fatal' 后必须重启 transport：stop() 把 WS 置为 'stopped'，不补 start() 页面与连接一起永久冻结。
   // WS 已判定不可用时重启只是再探一次，队列立即走 HTTP-only，不等注定失败的握手或下一轮退避耗尽。
   private restartTransports() {
+    if (this.transports.websocketReady()) this.pushGap = true
     this.transports.stop()
     this.transports.start()
     if (this.transports.websocketDegraded()) this.resumeDegraded()
@@ -152,6 +155,7 @@ export class CommandPump {
 
   transportDisconnected() {
     if (this.closed) return
+    this.pushGap = true
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {
       if (active.preferredTransport === 'websocket') {
@@ -172,6 +176,10 @@ export class CommandPump {
     this.paused = false
     this.connectEventId = ''
     window.dispatchEvent(new CustomEvent('livecell:connected'))
+    if (this.pushGap) {
+      this.pushGap = false
+      window.dispatchEvent(new CustomEvent('livecell:realtime-lagged', { detail: {} }))
+    }
     this.pump()
   }
 
@@ -216,6 +224,8 @@ export class CommandPump {
   resumeFromRemount() {
     if (this.paused !== 'remount') return
     this.paused = false
+    // 重挂后的 page 是按服务端当前状态新挂载的，旧连接的推送缺口不再需要告知。
+    this.pushGap = false
     this.transports.stop()
     this.transports.start()
     this.pump()

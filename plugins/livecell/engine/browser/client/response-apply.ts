@@ -80,7 +80,10 @@ export class ResponseApply {
       this.pump.completeHandshake()
       return
     }
-    if (response.page === this.state.page && response.revision < this.state.revision) {
+    // 推送不推进 revision，戳只是 owner 投递时的值：跨节点代理可能把它排在更新的命令回程之后写出，
+    // 内容仍未过时，照本地路径的顺序应用，只是不能让 revision 回退。
+    const latePush = !response.event_id && response.revision < this.state.revision
+    if (!latePush && response.page === this.state.page && response.revision < this.state.revision) {
       if (command) this.pump.failActive(command.eventId, new Error('Stale Livecell response'))
       return
     }
@@ -98,7 +101,7 @@ export class ResponseApply {
     const previousPage = this.state.page
     if (response.page !== previousPage) this.transitionPage(previousPage, response.page)
     this.state.page = response.page
-    this.state.revision = response.revision
+    if (!latePush) this.state.revision = response.revision
     element.dataset.livecellPage = this.state.page
     element.dataset.livecellRevision = String(this.state.revision)
     if (response.connection) {

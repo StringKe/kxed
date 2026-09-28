@@ -59,7 +59,9 @@ test('pagehide drops the server page and a back-forward cache restore loads the 
   assert.equal(beacons.length, 1, 'a page is dropped once')
 })
 
-test('a received response is not timed out while a hidden tab withholds the morph frame', async () => {
+const morphResponse = (request, revision, html) => ({ ok: true, json: async () => wireResponse(request, revision, { effects: [{ kind: 'morph', target: 'page-a', html }] }) })
+
+test('a hidden tab applies consecutive responses without waiting for a paint frame', async () => {
   const root = makeRoot('{}', [])
   const { httpRequests, events, morphs } = bootBrowser(root)
   const timers = manualTimers()
@@ -68,25 +70,46 @@ test('a received response is not timed out while a hidden tab withholds the morp
   document.visibilityState = 'hidden'
   new PageSession(new KxedHooks()).start()
 
-  const pending = window.$kxed.send('save')
-  assert.equal(httpRequests.length, 1)
-  const { request, resolve } = httpRequests[0]
-  resolve({ ok: true, json: async () => wireResponse(request, 4, { effects: [{ kind: 'morph', target: 'page-a', html: '<main id="lc-page-a">saved</main>' }] }) })
+  const first = window.$kxed.send('save')
+  httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
   await flush()
-  assert.equal(frames.length, 1, 'the morph waits for a frame the hidden tab never paints')
+  assert.equal(frames.length, 0, 'a hidden tab never paints, so the morph must not wait for a frame')
+  assert.equal((await first).value, 'save')
 
-  // 后台标签页的 setTimeout 仍会触发：两次 8s deadline 过去也不能把已到达的响应判为失败。
+  const second = window.$kxed.send('next')
+  assert.equal(httpRequests.length, 2, 'the queue moves on without a frame')
+  httpRequests[1].resolve(morphResponse(httpRequests[1].request, 5, '<main id="lc-page-a">next</main>'))
+  assert.equal((await second).value, 'next')
   timers.fire(8000)
-  timers.fire(8000)
-  assert.equal(httpRequests.length, 1, 'a received response must not be replayed')
+  assert.equal(httpRequests.length, 2, 'a completed command is never replayed')
+  assert.deepEqual(
+    morphs.map((morph) => morph.html),
+    ['<main id="lc-page-a">saved</main>', '<main id="lc-page-a">next</main>'],
+  )
+  assert.equal(events.filter((event) => event.type === 'livecell:error').length, 0)
+})
 
-  frames.shift()(0)
+test('a morph frame still pending when the tab hides commits at once', async () => {
+  const root = makeRoot('{}', [])
+  const { httpRequests, morphs, documentEvents } = bootBrowser(root)
+  manualTimers()
+  const frames = []
+  globalThis.requestAnimationFrame = (callback) => frames.push(callback)
+  new PageSession(new KxedHooks()).start()
+
+  const pending = window.$kxed.send('save')
+  httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
+  await flush()
+  assert.equal(frames.length, 1, 'a visible tab commits the morph on the next paint')
+  assert.equal(morphs.length, 0)
+
+  document.visibilityState = 'hidden'
+  documentEvents.fire('visibilitychange')
   assert.equal((await pending).value, 'save')
   assert.deepEqual(
     morphs.map((morph) => morph.html),
     ['<main id="lc-page-a">saved</main>'],
   )
-  assert.equal(events.filter((event) => event.type === 'livecell:error').length, 0)
 })
 
 test('remount falls back to default restore limits when the capabilities GET never answers', async () => {

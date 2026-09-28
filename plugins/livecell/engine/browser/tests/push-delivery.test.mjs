@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { test } from 'vite-plus/test'
+import { PageSession } from '../client/page-session.ts'
+import { KxedHooks } from '../extensions/hooks.ts'
+import { FakeWebSocket, bootBrowser, flush, makeRoot } from './support/remount-harness.mjs'
+
+const connectResponse = (socket, revision) => ({ data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision, assets: [], effects: [] }) })
+
+async function connectedSession() {
+  const root = makeRoot('{}', [])
+  const browser = bootBrowser(root)
+  new PageSession(new KxedHooks()).start()
+  const socket = FakeWebSocket.instances[0]
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  socket.emit('message', connectResponse(socket, 3))
+  await flush()
+  return { ...browser, root, socket }
+}
+
+const named = (events, type) => events.filter((event) => event.type === type)
+
+test('a push written after a newer command reply is applied without rewinding the revision', async () => {
+  const { socket, root, events } = await connectedSession()
+  const pending = window.$kxed.send('save')
+  const request = socket.sent.at(-1)
+  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['saved'], assets: [], effects: [] }) })
+  assert.equal((await pending).value, 'saved')
+
+  // 跨节点代理先写出命令回程，再写出 owner 在命令执行前投递的推送。
+  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'event', name: 'room:moved', payload: { seat: 2 } }] }) })
+  await flush()
+  assert.deepEqual(
+    named(events, 'room:moved').map((event) => event.detail),
+    [{ seat: 2 }],
+  )
+  assert.equal(root.dataset.livecellRevision, '4')
+
+  void window.$kxed.send('again').catch(() => undefined)
+  assert.equal(socket.sent.at(-1).revision, 4, 'the next command still carries the newest revision')
+  assert.equal(named(events, 'livecell:error').length, 0)
+})
+
+test('a websocket reconnect reports the push gap once its handshake completes', async () => {
+  const { events, windowEvents } = await connectedSession()
+  assert.equal(named(events, 'livecell:realtime-lagged').length, 0, 'the first connection has no gap')
+
+  FakeWebSocket.instances[0].emit('close')
+  windowEvents.fire('online')
+  const socket = FakeWebSocket.instances.at(-1)
+  assert.equal(FakeWebSocket.instances.length, 2)
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  assert.equal(named(events, 'livecell:realtime-lagged').length, 0, 'the gap is reported only after the handshake')
+  socket.emit('message', connectResponse(socket, 3))
+  await flush()
+
+  const lagged = named(events, 'livecell:realtime-lagged')
+  assert.equal(lagged.length, 1)
+  assert.deepEqual(lagged[0].detail, {})
+  assert.ok(events.indexOf(named(events, 'livecell:connected').at(-1)) < events.indexOf(lagged[0]))
+})
