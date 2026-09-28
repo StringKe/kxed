@@ -206,6 +206,8 @@ impl MailboxHandler for ScriptedOwner {
             "UploadAuth"
         } else if header.contains("\"UploadCommit\"") {
             "UploadCommit"
+        } else if header.contains("\"UploadRelease\"") {
+            "UploadRelease"
         } else {
             "Other"
         };

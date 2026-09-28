@@ -92,23 +92,31 @@ async fn a_non_200_upload_commit_verdict_reaches_the_client() {
     let peer = peer_fabric_with(0xBEEF + 9, handler.clone()).await;
     let seed = peer.gossip_advertise().unwrap().to_string();
     let handler_calls = calls.clone();
+    let discarded: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = discarded.clone();
     let running = start_app(
         config_with(&[
             ("fabric.seeds", serde_json::json!([seed])),
             ("fabric.placement.quorum", serde_json::json!(2)),
         ]),
-        plugin_with_upload_handler(UploadHandler::new(move |request| {
-            let calls = handler_calls.clone();
-            async move {
-                calls.lock().unwrap().push(request.name.clone());
-                Ok(UploadedFile {
-                    token: "shared/object".to_string(),
-                    name: request.name,
-                    content_type: request.content_type,
-                    size: request.bytes.len() as u64,
-                })
-            }
-        })),
+        plugin_with_upload_handler(
+            UploadHandler::new(move |request| {
+                let calls = handler_calls.clone();
+                async move {
+                    calls.lock().unwrap().push(request.name.clone());
+                    Ok(UploadedFile {
+                        token: "shared/object".to_string(),
+                        name: request.name,
+                        content_type: request.content_type,
+                        size: request.bytes.len() as u64,
+                    })
+                }
+            })
+            .on_discard(move |file, _viewer| {
+                sink.lock().unwrap().push(file.token);
+                async { Ok(()) }
+            }),
+        ),
     )
     .await;
 
@@ -129,5 +137,53 @@ async fn a_non_200_upload_commit_verdict_reaches_the_client() {
     assert!(response.body.starts_with('{'), "{}", response.body);
     assert_eq!(calls.lock().unwrap().len(), 1, "handler runs exactly once");
     assert_eq!(handler.count("UploadCommit"), 1);
+    // 浏览器没拿到 200，共享存储里的这份文件没有任何引用方，必须交回 handler 删除。
+    eventually(|| *discarded.lock().unwrap() == vec!["shared/object".to_string()]).await;
+    assert_eq!(handler.count("UploadRelease"), 0, "commit already took the ticket");
     running.shutdown().await.unwrap();
+}
+
+/// handler 失败时 owner 上的票据还没被 commit 消费：接入节点必须发 UploadRelease
+/// 归还名额，否则 owner 的 max_pending_uploads 要等 TTL 才让出。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_foreign_upload_releases_the_owner_ticket() {
+    let handler = ScriptedOwner::new();
+    let peer = peer_fabric_with(0xBEEF + 10, handler.clone()).await;
+    let seed = peer.gossip_advertise().unwrap().to_string();
+    let running = start_app(
+        config_with(&[
+            ("fabric.seeds", serde_json::json!([seed])),
+            ("fabric.placement.quorum", serde_json::json!(2)),
+        ]),
+        plugin_with_upload_handler(UploadHandler::new(|_request| async {
+            Err("shared storage offline".to_string())
+        })),
+    )
+    .await;
+
+    let foreign_page = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    let response = loop {
+        let response = request(running.http, &upload_request(&foreign_page, "png-bytes")).await;
+        if response.status != 503 {
+            break response;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "cluster did not converge"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    };
+    assert_eq!(response.status, 422, "{}", response.body);
+    assert_eq!(handler.count("UploadCommit"), 0);
+    eventually(|| handler.count("UploadRelease") == 1).await;
+    running.shutdown().await.unwrap();
+}
+
+async fn eventually(mut condition: impl FnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !condition() {
+        assert!(tokio::time::Instant::now() < deadline, "condition never held");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }

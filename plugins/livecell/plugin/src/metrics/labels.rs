@@ -10,6 +10,7 @@ pub(crate) enum ForwardOp {
     Detach,
     UploadAuth,
     UploadCommit,
+    UploadRelease,
     Notify,
     NotificationAction,
     Relay,
@@ -17,13 +18,14 @@ pub(crate) enum ForwardOp {
 }
 
 impl ForwardOp {
-    pub(crate) const ALL: [ForwardOp; 10] = [
+    pub(crate) const ALL: [ForwardOp; 11] = [
         ForwardOp::Render,
         ForwardOp::Message,
         ForwardOp::Connect,
         ForwardOp::Detach,
         ForwardOp::UploadAuth,
         ForwardOp::UploadCommit,
+        ForwardOp::UploadRelease,
         ForwardOp::Notify,
         ForwardOp::NotificationAction,
         ForwardOp::Relay,
@@ -38,6 +40,7 @@ impl ForwardOp {
             ForwardOp::Detach => "detach",
             ForwardOp::UploadAuth => "upload_auth",
             ForwardOp::UploadCommit => "upload_commit",
+            ForwardOp::UploadRelease => "upload_release",
             ForwardOp::Notify => "notify",
             ForwardOp::NotificationAction => "notification_action",
             ForwardOp::Relay => "relay",

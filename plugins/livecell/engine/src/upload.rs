@@ -5,6 +5,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 pub type UploadFuture = Pin<Box<dyn Future<Output = Result<UploadedFile, String>> + Send>>;
+pub type UploadDiscardFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 #[derive(Clone, Debug)]
 pub struct UploadRequest {
@@ -24,8 +25,13 @@ pub struct UploadedFile {
     pub size: u64,
 }
 
+type DiscardFn = Arc<dyn Fn(UploadedFile, Viewer) -> UploadDiscardFuture + Send + Sync>;
+
 #[derive(Clone)]
-pub struct UploadHandler(Arc<dyn Fn(UploadRequest) -> UploadFuture + Send + Sync>);
+pub struct UploadHandler {
+    upload: Arc<dyn Fn(UploadRequest) -> UploadFuture + Send + Sync>,
+    discard: Option<DiscardFn>,
+}
 
 impl UploadHandler {
     pub fn new<F, Fut>(handler: F) -> Self
@@ -33,10 +39,31 @@ impl UploadHandler {
         F: Fn(UploadRequest) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<UploadedFile, String>> + Send + 'static,
     {
-        Self(Arc::new(move |request| Box::pin(handler(request))))
+        Self {
+            upload: Arc::new(move |request| Box::pin(handler(request))),
+            discard: None,
+        }
+    }
+
+    /// 字节写完之后、浏览器拿到 200 之前的任一失败都让这份文件失去唯一引用方，
+    /// runtime 据此回调删除；不注册时孤儿文件由应用自己的存储回收策略兜底。
+    pub fn on_discard<F, Fut>(mut self, discard: F) -> Self
+    where
+        F: Fn(UploadedFile, Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.discard = Some(Arc::new(move |file, viewer| Box::pin(discard(file, viewer))));
+        self
     }
 
     pub(crate) async fn upload(&self, request: UploadRequest) -> Result<UploadedFile, String> {
-        (self.0)(request).await
+        (self.upload)(request).await
+    }
+
+    pub(crate) async fn discard(&self, file: UploadedFile, viewer: Viewer) -> Result<(), String> {
+        match &self.discard {
+            Some(discard) => discard(file, viewer).await,
+            None => Ok(()),
+        }
     }
 }

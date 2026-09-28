@@ -5,6 +5,7 @@ use super::failure::{error_body, owner_outcome, InboundFailure};
 use super::stream::stage::{inline_or_stream, StreamStage};
 use super::wire::{
     LcHeader, LcMessage, LcOp, LcRender, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials,
+    LcUploadRelease,
 };
 use crate::mesh::{MeshHandlerError, MeshInbound, MeshReply, OwnerId};
 use crate::metrics::{ForwardOp, LivecellMetrics, RemountOutcome};
@@ -77,6 +78,7 @@ impl LivecellInbound {
                 LcOp::Message => self.message(&header, &payload).await,
                 LcOp::UploadAuth => self.upload_auth(&header, &payload).await,
                 LcOp::UploadCommit => self.upload_commit(&header, &payload).await,
+                LcOp::UploadRelease => self.upload_release(&payload),
                 LcOp::Notify | LcOp::NotificationAction => {
                     crate::notify::session_reply(&self.runtime, op, &payload).await
                 }
@@ -277,6 +279,19 @@ impl LivecellInbound {
             Bytes::new(),
         ))
     }
+
+    fn upload_release(&self, payload: &[u8]) -> Result<(LcReply, Bytes), InboundFailure> {
+        let request: LcUploadRelease =
+            serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
+        self.runtime.upload_release(request.ticket);
+        Ok((
+            LcReply::Inline {
+                http_status: 200,
+                session: None,
+            },
+            Bytes::new(),
+        ))
+    }
 }
 
 impl From<LcUploadCredentials> for UploadCredentials {
@@ -301,6 +316,7 @@ fn owner_op(op: LcOp) -> ForwardOp {
         LcOp::Detach => ForwardOp::Detach,
         LcOp::UploadAuth => ForwardOp::UploadAuth,
         LcOp::UploadCommit => ForwardOp::UploadCommit,
+        LcOp::UploadRelease => ForwardOp::UploadRelease,
         LcOp::Notify => ForwardOp::Notify,
         LcOp::NotificationAction => ForwardOp::NotificationAction,
         LcOp::Relay => ForwardOp::Relay,

@@ -65,6 +65,10 @@ impl PendingUploads {
         let entry = self.entries.remove(&ticket)?;
         (entry.created_at.elapsed() < PENDING_UPLOAD_TTL).then_some(entry)
     }
+
+    pub(super) fn release(&mut self, ticket: u64) {
+        self.entries.remove(&ticket);
+    }
 }
 
 impl LivecellRuntime {
@@ -111,24 +115,67 @@ impl LivecellRuntime {
             .await
             .map_err(RuntimeError::Upload)?;
         validate_result(&uploaded)?;
+        if let Err(error) = self.recheck(&page, &credentials, viewer).await {
+            if let Err(discard) = self.upload_discard(uploaded, viewer).await {
+                tracing::warn!(page = %credentials.page, error = %discard, "Livecell upload discard failed");
+            }
+            return Err(error);
+        }
+        Ok(uploaded)
+    }
+
+    /// 票据只在 commit 时一次性消费；读 body 失败、handler 失败或请求被取消的
+    /// 宿主必须显式归还，否则票据要占满 TTL 才让出 `max_pending_uploads` 名额。
+    pub fn upload_release(&self, ticket: u64) {
+        self.inner
+            .pending_uploads
+            .lock()
+            .expect("Livecell pending uploads")
+            .release(ticket);
+    }
+
+    /// 已写入存储、但浏览器没有拿到 200 的文件交回 handler 删除。
+    pub async fn upload_discard(
+        &self,
+        file: UploadedFile,
+        viewer: &Viewer,
+    ) -> Result<(), RuntimeError> {
+        let handler = self
+            .inner
+            .upload_handler
+            .lock()
+            .expect("Livecell upload handler")
+            .clone()
+            .ok_or(RuntimeError::UploadUnavailable)?;
+        handler
+            .discard(file, viewer.clone())
+            .await
+            .map_err(RuntimeError::Upload)
+    }
+
+    /// handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，
+    /// 因此 handler 之后的 page 丢失独立成 UploadRaced。
+    async fn recheck(
+        &self,
+        page: &Arc<AsyncMutex<PageState>>,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+    ) -> Result<(), RuntimeError> {
         let registered = self
             .inner
             .pages
             .lock()
             .expect("Livecell pages")
             .get(&credentials.page)
-            .is_some_and(|current| Arc::ptr_eq(current, &page));
+            .is_some_and(|current| Arc::ptr_eq(current, page));
         if !registered {
-            // handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，
-            // 因此 handler 之后的丢失独立成 UploadRaced。
             return Err(RuntimeError::UploadRaced);
         }
         let state = page.lock().await;
         if state.retired {
             return Err(RuntimeError::UploadRaced);
         }
-        verify(&state, &credentials, viewer)?;
-        Ok(uploaded)
+        verify(&state, credentials, viewer)
     }
 
     /// 转发上传的第二段：接入节点只执行 handler 段，页凭据校验由 owner 的
@@ -213,21 +260,7 @@ impl LivecellRuntime {
             .take(ticket)
             .ok_or(RuntimeError::PageNotFound)?;
         let page = entry.page.upgrade().ok_or(RuntimeError::PageNotFound)?;
-        let registered = self
-            .inner
-            .pages
-            .lock()
-            .expect("Livecell pages")
-            .get(&entry.credentials.page)
-            .is_some_and(|current| Arc::ptr_eq(current, &page));
-        if !registered {
-            return Err(RuntimeError::UploadRaced);
-        }
-        let state = page.lock().await;
-        if state.retired {
-            return Err(RuntimeError::UploadRaced);
-        }
-        verify(&state, &entry.credentials, viewer)
+        self.recheck(&page, &entry.credentials, viewer).await
     }
 }
 

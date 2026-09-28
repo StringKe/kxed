@@ -54,6 +54,6 @@ pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
-pub use upload::{UploadFuture, UploadHandler, UploadRequest, UploadedFile};
+pub use upload::{UploadDiscardFuture, UploadFuture, UploadHandler, UploadRequest, UploadedFile};
 
 use elements::*;

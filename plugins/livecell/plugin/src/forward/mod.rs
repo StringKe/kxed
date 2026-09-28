@@ -22,7 +22,7 @@ pub(crate) use wire::{
 pub(crate) use wire::{
     LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelay, LcRelayBody,
     LcRelayDelivery, LcRelayTarget, LcRender, LcReply, LcUploadAuth, LcUploadCommit,
-    LcUploadCredentials, LC_INLINE_BYTES,
+    LcUploadCredentials, LcUploadRelease, LC_INLINE_BYTES,
 };
 
 use super::mesh::{LivecellMesh, OwnerId};
@@ -305,6 +305,7 @@ pub(crate) fn wire_op_label(op: LcOp) -> ForwardOp {
         LcOp::Detach => ForwardOp::Detach,
         LcOp::UploadAuth => ForwardOp::UploadAuth,
         LcOp::UploadCommit => ForwardOp::UploadCommit,
+        LcOp::UploadRelease => ForwardOp::UploadRelease,
         LcOp::Notify => ForwardOp::Notify,
         LcOp::NotificationAction => ForwardOp::NotificationAction,
         // Relay 是 tell-only，正常不进 ask 计量；独立成行保证穷举映射不说谎。
