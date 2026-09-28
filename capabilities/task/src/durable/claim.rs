@@ -21,6 +21,7 @@ pub(super) async fn claim(
     let store = store.clone();
     let task = tokio::spawn(async move {
         let bound = request.lease_for;
+        let started = tokio::time::Instant::now();
         let claim = tokio::time::timeout(bound, store.claim(request));
         // 只有调用方已放弃时才随停机丢弃领取；仍在等结果的领取完成后照常交给 dispatcher 释放。
         let stopped = async {
@@ -34,6 +35,7 @@ pub(super) async fn claim(
         let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
+        tracing::warn!(elapsed = ?started.elapsed(), released = records.len(), "abandoned Task store claim finished; its leases are released");
         join_all(
             records
                 .into_iter()

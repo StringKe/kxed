@@ -20,6 +20,10 @@ pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
 
+/// 续领每轮至少提交一条租约，一次调用最多要 `limit` 个事务；负载下累计耗时会超过调用方的 `control_deadline`，
+/// 已提交的租约随整次领取作废。已领到租约且超过这个预算就交回调用方，dispatcher 拿到非空结果会立即再领。
+const RESUME_BUDGET: Duration = Duration::from_millis(250);
+
 /// 每页的窗口读取成本基本固定，与行数关系不大；队头被并发领取者锁住时逐页翻倍，
 /// 穿过这些行的页数随行数对数增长，而不是按首页大小线性增长。
 const GROWN_WINDOW: usize = 64;
@@ -194,6 +198,7 @@ impl SqlTaskStore {
         mut claim: PreparedClaim,
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         let limit = claim.limit;
+        let started = tokio::time::Instant::now();
         let mut claimed = Vec::new();
         let mut attempt = 0;
         let mut cursor = None;
@@ -208,7 +213,8 @@ impl SqlTaskStore {
             // 让出的事务每次至少提交一条租约，续领次数不超过 `limit`。
             let progressed = !pass.leased.is_empty();
             claimed.extend(pass.leased);
-            if claimed.len() >= limit {
+            if claimed.len() >= limit || (!claimed.is_empty() && started.elapsed() >= RESUME_BUDGET)
+            {
                 break;
             }
             if pass.resume.is_some() && progressed {
