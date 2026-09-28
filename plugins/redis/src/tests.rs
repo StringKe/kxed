@@ -18,6 +18,60 @@ fn config_builds_the_requested_bounded_pool() {
     assert_eq!(pool.size(), 11);
 }
 
+fn bounded(url: &str, pool: u64, buffer: u64) -> Result<std::sync::Arc<RedisConfig>, String> {
+    ConfigLoader::testing()
+        .with_override("redis.url", url)
+        .unwrap()
+        .with_override("redis.pool_size", pool)
+        .unwrap()
+        .with_override("redis.max_command_buffer_len", buffer)
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<RedisConfig>()
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn url_pool_and_command_buffer_limits_are_inclusive() {
+    let host = "redis://alice:secret@";
+    let tail = ".invalid:6379";
+    let longest = format!(
+        "{host}{}{tail}",
+        "h".repeat(8_192 - host.len() - tail.len())
+    );
+    assert_eq!(longest.len(), 8_192);
+    let pool = bounded(&longest, 256, 4_096)
+        .expect("the largest URL, pool and total buffer are accepted")
+        .build_pool()
+        .unwrap();
+    assert_eq!(pool.size(), 256);
+    let single = bounded("redis://localhost:6379", 16, 65_536)
+        .expect("the largest per-connection buffer within the total budget is accepted");
+    assert_eq!(single.max_command_buffer_len, 65_536);
+
+    let oversized = format!(
+        "{host}h{}{tail}",
+        "h".repeat(8_192 - host.len() - tail.len())
+    );
+    let error = rejected(&oversized, 8, 128);
+    assert!(
+        error.contains("8192 bytes") && !error.contains("secret"),
+        "{error}"
+    );
+    let error = rejected("redis://localhost:6379", 256, 4_097);
+    assert!(error.contains("multiplied"), "{error}");
+    let error = rejected("redis://localhost:6379", 257, 1);
+    assert!(error.contains("pool_size"), "{error}");
+}
+
+fn rejected(url: &str, pool: u64, buffer: u64) -> String {
+    let Err(error) = bounded(url, pool, buffer) else {
+        panic!("pool {pool} with buffer {buffer} must fail");
+    };
+    error
+}
+
 #[test]
 fn zero_sized_pool_is_rejected() {
     let repository = ConfigLoader::testing()
