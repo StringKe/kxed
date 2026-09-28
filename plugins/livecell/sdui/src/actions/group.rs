@@ -4,6 +4,7 @@
 use super::builders::{action_chrome_builders, action_control_builders};
 use super::chrome::ActionChrome;
 use super::Action;
+use crate::menu::{Menu, MenuItem, MenuPlacement};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Button, Html, HtmlDiv, ToHtml};
 
@@ -23,6 +24,13 @@ impl ActionGroupAlignment {
             Self::Start => Some("inset-inline-start:0;inset-inline-end:auto"),
         }
     }
+
+    const fn menu_placement(self) -> MenuPlacement {
+        match self {
+            Self::End => MenuPlacement::BottomEnd,
+            Self::Start => MenuPlacement::BottomStart,
+        }
+    }
 }
 
 /// 面板是 disclosure 而不是 menu：组内是普通按钮与链接，按 Tab 顺序可达，
@@ -36,6 +44,7 @@ pub struct ActionGroup {
     key: Option<Closure<String>>,
     dropdown: Closure<bool>,
     alignment: ActionGroupAlignment,
+    overflow: Option<usize>,
 }
 
 impl ActionGroup {
@@ -46,6 +55,7 @@ impl ActionGroup {
             key: None,
             dropdown: Closure::value(true),
             alignment: ActionGroupAlignment::default(),
+            overflow: None,
         }
     }
 
@@ -88,6 +98,18 @@ impl ActionGroup {
         self.alignment(ActionGroupAlignment::Start)
     }
 
+    /// 前 `visible` 个可见 action 平铺，其余收进以分组 chrome 为触发按钮的 `Menu`。
+    /// 被 `visible` 或 `authorize` 隐藏的 action 不占名额；设置后 `dropdown` 与 `inline` 不再生效。
+    pub fn overflow(mut self, visible: usize) -> Self {
+        self.overflow = Some(visible);
+        self
+    }
+
+    /// 全部 action 收进一个 `role="menu"` 菜单，表格行操作用它。
+    pub fn menu(self) -> Self {
+        self.overflow(0)
+    }
+
     pub fn render(&self) -> Html {
         self.render_with_context(&ClosureCtx::empty())
     }
@@ -95,6 +117,9 @@ impl ActionGroup {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if !self.chrome.is_rendered(ctx) {
             return Html::default();
+        }
+        if let Some(visible) = self.overflow {
+            return self.render_overflow(ctx, visible);
         }
         let items = Html::fragment(
             self.actions
@@ -140,6 +165,38 @@ impl ActionGroup {
             panel = panel.attr("style", style);
         }
         panel
+    }
+
+    fn render_overflow(&self, ctx: &ClosureCtx<'_>, visible: usize) -> Html {
+        let mut inline = Vec::new();
+        let mut folded = Vec::new();
+        for action in &self.actions {
+            let html = action.render_with_context(ctx);
+            if html.as_str().is_empty() {
+                continue;
+            }
+            if inline.len() < visible {
+                inline.push(html);
+            } else {
+                folded.push(MenuItem::action(action.clone()));
+            }
+        }
+        let mut wrapper = HtmlDiv::new()
+            .class(ElementKind::ACTION_GROUP.default_classes())
+            .children(inline);
+        if let Some(key) = &self.key {
+            wrapper = wrapper.data("livecell-key", format!("action-group:{}", key.get(ctx)));
+        }
+        if !folded.is_empty() {
+            let mut menu = Menu::from_chrome(self.chrome.clone())
+                .items(folded)
+                .placement(self.alignment.menu_placement());
+            if let Some(key) = &self.key {
+                menu = menu.key(format!("action-group-{}", key.get(ctx)));
+            }
+            wrapper = wrapper.child(menu.render_with_context(ctx));
+        }
+        wrapper.to_html().with_assets(&self.chrome.assets)
     }
 }
 

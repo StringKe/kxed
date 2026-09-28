@@ -93,12 +93,16 @@ impl TableFilter for TernaryFilter {
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
+        let summary = self.summary(filter)?;
+        Some(format!("{}: {summary}", self.label(filter.ctx())))
+    }
+
+    fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {
         let state = Self::state(filter.value(&self.key))?;
-        let text = if state {
+        Some(if state {
             self.truthy.get(filter.ctx())
         } else {
             self.falsy.get(filter.ctx())
-        };
-        Some(format!("{}: {text}", self.label(filter.ctx())))
+        })
     }
 }

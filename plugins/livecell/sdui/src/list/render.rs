@@ -3,9 +3,10 @@
 
 use super::status::{self, ListView};
 use super::{list_style, List};
-use crate::schema::{ClosureCtx, ElementKind, Size, Variant};
+use crate::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size, Variant};
 use crate::table::{LoadStatus, Record};
-use crate::{Color, Html, HtmlA, HtmlButton, HtmlDiv, HtmlInput, HtmlLi, HtmlSpan, HtmlUl, ToHtml};
+use crate::{Color, Html, HtmlA, HtmlButton, HtmlDiv, HtmlInput, HtmlLi, HtmlUl, ToHtml};
 use serde_json::json;
 
 pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>) -> Html {
@@ -28,10 +29,14 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>) -> Html {
         wrap = wrap.child(banner);
     }
     if view.shows_records() {
-        if list.selectable {
+        let floating = list.action_bar == ActionBarPosition::Bottom && !selected.is_empty();
+        if list.selectable && !floating {
             wrap = wrap.child(toolbar(list, ctx, &selected));
         }
         wrap = wrap.child(items(list, ctx, &selected));
+        if list.selectable && floating {
+            wrap = wrap.child(toolbar(list, ctx, &selected));
+        }
         if let Some(pagination) = status::pagination(list, ctx) {
             wrap = wrap.child(pagination);
         }
@@ -171,53 +176,44 @@ fn select_box(list: &List, ctx: &ClosureCtx<'_>, key: &str, title: &str, checked
 }
 
 /// 全选直接写入这一次渲染的全部 key；服务端读取时再与当时的记录求交集，
-/// 渲染之后记录变了，多出来的 key 不会作用到任何记录上。
+/// 渲染之后记录变了，多出来的 key 不会作用到任何记录上。选中非空时整条换成 `ActionBar`。
 fn toolbar(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
     let keys: Vec<&str> = list.state.records().iter().map(Record::key).collect();
-    let all = !keys.is_empty() && keys.len() == selected.len();
-    let next = if all { json!([]) } else { json!(keys) };
-    let label = if all {
-        list.texts.clear_selection.get(ctx)
-    } else {
-        list.texts.select_all.get(ctx)
-    };
-    let params = json!([list.state.selected_target(), next]);
+    if !selected.is_empty() {
+        let count = format!("{} {}", selected.len(), list.texts.selected_count.get(ctx));
+        let texts = ActionBarTexts {
+            label: Closure::value(list.action_bar_label.get(ctx)),
+            selected: Closure::value(count),
+            clear: Closure::value(list.texts.clear_selection.get(ctx)),
+            select_all: Closure::value(list.texts.select_all.get(ctx)),
+        };
+        return ActionBar::make(list.state.selected_target(), selected.to_vec())
+            .select_all(json!(keys), keys.len())
+            .position(list.action_bar)
+            .texts(texts)
+            .with_actions(list.bulk_actions.clone())
+            .render_schema(ctx);
+    }
+    let params = json!([list.state.selected_target(), keys]);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Gray.class())
         .class(Size::Small.class())
         .r#type("button")
-        .aria("pressed", all.to_string())
         .attr("x-data", "{}")
         .attr(
             "x-on:click",
             format!("window.$kxed.request.update(...{params})"),
         )
-        .child(Html::text(&label));
+        .child(Html::text(&list.texts.select_all.get(ctx)));
     if let Some(variant) = Variant::Ghost.class() {
         button = button.class(variant);
     }
     if keys.is_empty() {
         button = button.disabled();
     }
-    let mut bar = HtmlDiv::new().class("kxed-list-toolbar").child(button);
-    if !selected.is_empty() {
-        let count = format!("{} {}", selected.len(), list.texts.selected_count.get(ctx));
-        bar = bar.child(
-            HtmlSpan::new()
-                .class("kxed-list-count")
-                .role("status")
-                .child(Html::text(&count)),
-        );
-        if let Some(bulk) = &list.bulk_actions {
-            let root = json!({"selected": selected, "count": selected.len()});
-            let bulk_ctx = ctx.for_record(&root);
-            bar = bar.child(
-                HtmlDiv::new()
-                    .class("kxed-list-bulk")
-                    .child(bulk.get(&bulk_ctx).render(&bulk_ctx)),
-            );
-        }
-    }
-    bar.to_html()
+    HtmlDiv::new()
+        .class("kxed-list-toolbar")
+        .child(button)
+        .to_html()
 }

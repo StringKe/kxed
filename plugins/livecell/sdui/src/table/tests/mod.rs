@@ -1,7 +1,10 @@
+mod action_bar;
 mod aggregate;
 mod capabilities;
 mod column;
 mod cursor;
+mod filter_layout;
+mod filter_standalone;
 mod layout;
 mod loading;
 mod query;

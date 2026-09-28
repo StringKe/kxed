@@ -86,11 +86,16 @@ impl TableFilter for DateRangeFilter {
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
+        let summary = self.summary(filter)?;
+        Some(format!("{}: {summary}", self.label(filter.ctx())))
+    }
+
+    fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {
         let from = filter.text(&self.from_key());
         let to = filter.text(&self.to_key());
         if from.is_empty() && to.is_empty() {
             return None;
         }
-        Some(format!("{}: {from} -> {to}", self.label(filter.ctx())))
+        Some(format!("{from} -> {to}"))
     }
 }

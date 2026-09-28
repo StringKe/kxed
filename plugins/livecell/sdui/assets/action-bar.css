@@ -1,0 +1,45 @@
+/* 批量操作条。底部形态用 sticky 贴住视口底边而不脱离文档流：数据区整体滚出视口时它随之离开，
+   不会盖住页面上其他区域。窄屏下动作区换到独立一行，数量与清除始终在首行。 */
+
+.kxed-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--kxed-primary) 35%, var(--kxed-border));
+  border-radius: var(--kxed-radius);
+  padding: 0.45rem 0.75rem;
+  background: color-mix(in srgb, var(--kxed-primary) 6%, var(--kxed-surface));
+  color: var(--kxed-text);
+}
+
+.kxed-action-bar-count {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kxed-action-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.kxed-action-bar-bottom {
+  position: sticky;
+  z-index: 5;
+  inset-block-end: 0.75rem;
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+@media (max-width: 30rem) {
+  .kxed-action-bar-actions {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}

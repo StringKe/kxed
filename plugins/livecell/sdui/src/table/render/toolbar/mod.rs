@@ -1,5 +1,5 @@
-//! 工具条：全局搜索、列设置、筛选面板、分组、每页条数与密度，以及选中之后出现的批量动作。
-//! 「已生效筛选」指示条是工具条的兄弟节点，它整行铺开，塞进工具条会挤掉控件。
+//! 工具条：全局搜索、列设置、筛选面板、分组、每页条数与密度。选中之后的批量动作在独立的 `ActionBar` 里。
+//! 「已生效筛选」指示条与查询表单是工具条的兄弟节点，它们整行铺开，塞进工具条会挤掉控件。
 
 mod controls;
 mod filters;
@@ -34,9 +34,6 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     if let Some(source) = &table.toolbar.extra {
         children.push(source.get(&frame.ctx).render(&frame.ctx));
     }
-    if let (Some(source), false) = (&table.rows.bulk_actions, frame.selected.is_empty()) {
-        children.push(controls::bulk_actions(frame, source));
-    }
     if children.is_empty() {
         return None;
     }
@@ -50,6 +47,10 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
 
 pub(super) fn indicators(frame: &Frame<'_>) -> Option<Html> {
     filters::indicators(frame)
+}
+
+pub(super) fn query_form(frame: &Frame<'_>) -> Option<Html> {
+    filters::query_form(frame)
 }
 
 /// 搜索框的值取自查询而不是 store：查询是从 URL 重建的那一份，

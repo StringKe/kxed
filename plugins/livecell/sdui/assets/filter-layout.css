@@ -1,0 +1,130 @@
+/* 查询表单与浮层筛选。查询表单按列宽自动铺开，操作区贴在最后一行末尾；
+   折叠的筛选项带 hidden 留在 DOM 里，这里保证语义 class 的 display 不会把它们重新显示出来。 */
+
+.kxed-query-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 0.75rem 1rem;
+  align-items: end;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 1rem;
+  background: var(--kxed-surface);
+}
+
+.kxed-query-filter > [hidden] {
+  display: none;
+}
+
+.kxed-query-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column-end: -1;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kxed-light-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.kxed-light-filter-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.kxed-light-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-light-filter-trigger:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-light-filter-trigger[data-active="true"] {
+  border-color: color-mix(in srgb, var(--kxed-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--kxed-primary) 8%, transparent);
+}
+
+.kxed-light-filter-trigger:focus-visible,
+.kxed-light-filter-clear:focus-visible {
+  border-color: var(--kxed-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+.kxed-light-filter-trigger[data-active="true"] .kxed-light-filter-label {
+  color: var(--kxed-muted);
+}
+
+.kxed-light-filter-trigger[data-active="true"] .kxed-light-filter-label::after {
+  content: ":";
+}
+
+.kxed-light-filter-value {
+  max-width: 12rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-light-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: -0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0 0.35rem;
+  color: var(--kxed-muted);
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+.kxed-light-filter-clear:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-light-filter-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  inset-inline-start: 0;
+  z-index: 1100;
+  display: grid;
+  gap: 0.75rem;
+  width: max-content;
+  min-width: 14rem;
+  max-width: min(22rem, calc(100vw - 2rem));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.75rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow);
+  outline: none;
+}
+
+.kxed-light-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-top: 1px solid var(--kxed-border);
+  padding-top: 0.6rem;
+}

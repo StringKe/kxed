@@ -39,14 +39,16 @@ impl TableState {
     /// 应用一条事件。返回 `Reload` 时选中集合同时作废，否则批量动作会作用到
     /// 当前结果集里已经不存在的记录上；`keep_selection_on_reload` 关闭这条清空。
     pub fn apply_event(&mut self, event: &ComponentEvent) -> TableEvent {
-        let ComponentOperation::Update { value } = &event.operation else {
-            return TableEvent::Ignored;
-        };
-        let Some(key) = self.event_key(&event.target) else {
-            return TableEvent::Ignored;
-        };
         let before = self.query.clone();
-        if !self.apply_key(key, value) {
+        let applied = match &event.operation {
+            ComponentOperation::Update { value } => self
+                .event_key(&event.target)
+                .is_some_and(|key| self.apply_key(key, value)),
+            ComponentOperation::Call { params, .. } => {
+                self.apply_filters_call(&event.target, params)
+            }
+        };
+        if !applied {
             return TableEvent::Ignored;
         }
         if self.query.same_data(&before) {
@@ -97,6 +99,9 @@ impl TableState {
     /// 未声明的搜索、排序、分组与筛选键仍算本表的事件，只是不改查询：返回 Unchanged，
     /// 既不报错也不把这个键写回 URL。
     fn apply_key(&mut self, key: &str, value: &Value) -> bool {
+        if self.apply_draft_key(key, value) {
+            return true;
+        }
         if let Some(name) = key.strip_prefix(FILTER_PREFIX) {
             if self.capabilities().allows_filter(name) {
                 let coerced = self.filter_value(name, value);
@@ -141,7 +146,7 @@ impl TableState {
 
     /// wire 上的筛选值与 URL 上的走同一条形状回解：同一个控件状态不会因为来路不同
     /// 而变成字符串或布尔两种筛选值。形状来自 `defaults` 里那一维的默认值。
-    fn filter_value(&self, name: &str, value: &Value) -> Value {
+    pub(super) fn filter_value(&self, name: &str, value: &Value) -> Value {
         let shape = self.defaults.filter(name);
         match value {
             Value::String(raw) => decode_filter_value(raw, shape).unwrap_or(Value::Null),

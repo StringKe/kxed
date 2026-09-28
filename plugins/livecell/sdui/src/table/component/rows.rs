@@ -1,6 +1,7 @@
-//! 数据行构造项：行选择、批量动作、行动作、整行点击行为与拖拽重排。
+//! 数据行构造项：行选择、批量操作条、行动作、整行点击行为与拖拽重排。
 
 use super::Table;
+use crate::action_bar::{ActionBarPosition, ActionBarTexts};
 use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
@@ -11,6 +12,9 @@ pub(crate) struct TableRows {
     pub select_all_label: Closure<String>,
     pub clear_selection_label: Closure<String>,
     pub select_row_label: Closure<String>,
+    pub selected_count_label: Closure<String>,
+    pub action_bar_label: Closure<String>,
+    pub action_bar: ActionBarPosition,
     pub bulk_actions: Option<SchemaSource>,
     pub actions: Option<SchemaSource>,
     pub actions_label: Closure<String>,
@@ -31,6 +35,9 @@ impl TableRows {
             select_all_label: Closure::value("Select all".to_string()),
             clear_selection_label: Closure::value("Clear selection".to_string()),
             select_row_label: Closure::value("Select row".to_string()),
+            selected_count_label: ActionBarTexts::default().selected,
+            action_bar_label: ActionBarTexts::default().label,
+            action_bar: ActionBarPosition::Top,
             bulk_actions: None,
             actions: None,
             actions_label: Closure::value("Actions".to_string()),
@@ -70,8 +77,26 @@ impl Table {
         self
     }
 
-    /// 选中非空时出现在工具条里的批量动作，同样复用 `Action` 与 `Button`。求值根是
-    /// 合成记录 `{"selected": [...], "count": n}`，动作用闭包把选中的 key 写进参数。
+    /// 选中数的文案，求值根是 `{"selected": [...], "count": n, "available": m}`，缺省是 `n selected`。
+    pub fn selected_count_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.selected_count_label = label.into_closure();
+        self
+    }
+
+    /// 批量操作条的可访问名称，缺省是 `Bulk actions`。
+    pub fn action_bar_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.action_bar_label = label.into_closure();
+        self
+    }
+
+    /// 批量操作条放在表格上方（缺省）还是贴视口底边浮动。
+    pub fn action_bar_position(mut self, position: ActionBarPosition) -> Self {
+        self.rows.action_bar = position;
+        self
+    }
+
+    /// 选中非空时出现在 `ActionBar` 里的批量动作，同样复用 `Action` 与 `Button`。求值根是
+    /// 合成记录 `{"selected": [...], "count": n, "available": m}`，动作用闭包把选中的 key 写进参数。
     pub fn bulk_actions(mut self, schema: impl IntoSchema) -> Self {
         self.rows.bulk_actions = Some(schema.into_schema());
         self

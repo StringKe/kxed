@@ -1,6 +1,7 @@
-//! 表格渲染：工具条、表格本体、汇总行与分页条。渲染是同步的，取数只发生在 mount 与 event，
+//! 表格渲染：工具条、批量操作条、表格本体、汇总行与分页条。渲染是同步的，取数只发生在 mount 与 event，
 //! 这里只把已经取回的一页记录写成 HTML。
 
+mod action_bar;
 mod body;
 mod empty;
 mod fixed;
@@ -13,6 +14,7 @@ use super::column::{css_length, Column, ColumnFixed, TableColumn};
 use super::component::Table;
 use super::query::TableDensity;
 use super::state::TableState;
+use crate::action_bar::ActionBarPosition;
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
 
@@ -94,13 +96,22 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
             .attr("x-data", "{kxedFrom:null}")
             .child(reorder_commit(&frame));
     }
+    if let Some(form) = toolbar::query_form(&frame) {
+        wrap = wrap.child(form);
+    }
     if let Some(toolbar) = toolbar::render(&frame) {
         wrap = wrap.child(toolbar);
     }
     if let Some(indicators) = toolbar::indicators(&frame) {
         wrap = wrap.child(indicators);
     }
+    if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Top) {
+        wrap = wrap.child(bar);
+    }
     wrap = wrap.child(scroll_region(&frame));
+    if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Bottom) {
+        wrap = wrap.child(bar);
+    }
     if let Some(pagination) = pagination::render(&frame) {
         wrap = wrap.child(pagination);
     }

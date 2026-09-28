@@ -1,0 +1,89 @@
+use super::support::update;
+use crate::list::ListState;
+use crate::table::records::MemoryRecords;
+use crate::table::state::TableEvent;
+use crate::table::{
+    FilterOption, FilterState, LightFilter, QueryFilter, SelectFilter, FILTER_SUBMIT,
+};
+use crate::{ComponentEvent, ComponentOperation};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn status() -> SelectFilter {
+    SelectFilter::make("status").label("Status").options([
+        FilterOption::new("open", "Open"),
+        FilterOption::new("closed", "Closed"),
+    ])
+}
+
+fn feed(query: Option<&str>) -> (FilterState, QueryFilter) {
+    let state = FilterState::new("feed");
+    let capabilities = QueryFilter::make(&state).filter(status()).capabilities();
+    let mut state = state.declare(capabilities);
+    state.from_location("/feed", query);
+    let form = QueryFilter::make(&state).filter(status()).visible(1);
+    (state, form)
+}
+
+fn submit() -> ComponentEvent {
+    ComponentEvent {
+        target: "$table.feed.$filters".to_string(),
+        payload: json!({"params": [FILTER_SUBMIT]}),
+        operation: ComponentOperation::Call {
+            params: vec![json!(FILTER_SUBMIT)],
+            metadata: Value::Null,
+        },
+    }
+}
+
+#[test]
+fn a_standalone_query_form_binds_drafts_without_a_table() {
+    let (_, form) = feed(Some("feed_f_status=open"));
+    let html = form.render().into_string();
+
+    assert!(html.contains("data-livecell-key=\"query-filter:feed\""));
+    assert!(html.contains("data-livecell-model=\"field:$table.feed.draft_status\""));
+    assert!(html.contains("selected value=\"open\">Open</option>"));
+    assert!(
+        !html.contains("aria-expanded"),
+        "筛选项不超过可见数时没有展开按钮"
+    );
+}
+
+#[tokio::test]
+async fn submitting_a_standalone_form_moves_the_filter_into_the_shared_url() {
+    let (mut state, _) = feed(Some("page=2&feed_f_status=open"));
+    let draft = update("field:$table.feed.draft_status", json!("closed"));
+    assert_eq!(state.apply_event(&draft), TableEvent::Unchanged);
+    assert_eq!(state.apply_event(&submit()), TableEvent::Reload);
+    assert_eq!(state.url(), "/feed?page=2&feed_f_status=closed");
+
+    let capabilities = QueryFilter::make(&state).filter(status()).capabilities();
+    let mut list = ListState::new("feed", Arc::new(MemoryRecords::new([]))).declare(capabilities);
+    list.from_location("/feed", state.url().split_once('?').map(|(_, query)| query));
+    assert_eq!(
+        list.query().filter("status"),
+        Some(&json!("closed")),
+        "同名 List 从同一个地址解出同一组筛选"
+    );
+}
+
+#[test]
+fn events_for_another_name_are_ignored() {
+    let (mut state, _) = feed(None);
+    let draft = update("field:$table.users.draft_status", json!("closed"));
+    assert_eq!(state.apply_event(&draft), TableEvent::Ignored);
+}
+
+#[test]
+fn a_standalone_light_filter_shows_the_applied_value() {
+    let (state, _) = feed(Some("feed_f_status=closed"));
+    let html = LightFilter::make(&state)
+        .filter(status())
+        .render()
+        .into_string();
+
+    assert!(html.contains("data-livecell-key=\"light-filter:feed\""));
+    assert!(html.contains("<span class=\"kxed-light-filter-value\">Closed</span>"));
+    assert!(html.contains("aria-label=\"Clear Status\" data-livecell-navigate=\"\" href=\"/feed\""));
+}

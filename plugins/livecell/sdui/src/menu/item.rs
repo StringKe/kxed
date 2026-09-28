@@ -1,0 +1,273 @@
+//! 菜单项。`Action` 与 `Link` 只补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，渲染、授权、
+//! 禁用与确认弹窗仍走它们自己的路径；分组与子菜单在没有可见子项时整体不渲染。
+
+use super::script;
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
+use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, ToHtml};
+
+const ITEM_CLASS: &str = "kxed-menu-item";
+
+/// Action 与 Link 远大于其余变体，装箱后 `Vec<MenuItem>` 不必按它们对齐。
+enum Kind {
+    Action(Box<Action>),
+    Link(Box<Link>),
+    Group(Closure<String>, Vec<MenuItem>),
+    Submenu(Box<Submenu>),
+    Divider,
+}
+
+struct Submenu {
+    label: Closure<String>,
+    icon: Option<Closure<Html>>,
+    items: Vec<MenuItem>,
+}
+
+pub struct MenuItem {
+    kind: Kind,
+    shortcut: Option<Closure<String>>,
+}
+
+enum Piece {
+    Row(Html),
+    Divider,
+}
+
+impl MenuItem {
+    fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            shortcut: None,
+        }
+    }
+
+    /// 菜单项形态的 action：事件、参数、确认弹窗、`visible`、`authorize` 与 `disabled` 全部沿用。
+    pub fn action(action: Action) -> Self {
+        let action = action
+            .extra_attribute("role", "menuitem")
+            .extra_attribute("tabindex", "-1")
+            .class(ITEM_CLASS);
+        Self::new(Kind::Action(Box::new(action)))
+    }
+
+    /// 导航菜单项，沿用 `Link` 的 scheme 白名单与 `data-livecell-navigate`。
+    pub fn link(link: Link) -> Self {
+        let link = link
+            .extra_attribute("role", "menuitem")
+            .extra_attribute("tabindex", "-1")
+            .class(ITEM_CLASS);
+        Self::new(Kind::Link(Box::new(link)))
+    }
+
+    /// 带标题的分组，渲染成 `role="group"` 并以标题命名。
+    pub fn group(
+        label: impl IntoClosure<String>,
+        items: impl IntoIterator<Item = MenuItem>,
+    ) -> Self {
+        Self::new(Kind::Group(
+            label.into_closure(),
+            items.into_iter().collect(),
+        ))
+    }
+
+    /// 一层子菜单。子菜单里的项仍按本类型渲染，再嵌套的子菜单同样可用，但交互只按一层设计。
+    pub fn submenu(
+        label: impl IntoClosure<String>,
+        items: impl IntoIterator<Item = MenuItem>,
+    ) -> Self {
+        Self::new(Kind::Submenu(Box::new(Submenu {
+            label: label.into_closure(),
+            icon: None,
+            items: items.into_iter().collect(),
+        })))
+    }
+
+    pub fn divider() -> Self {
+        Self::new(Kind::Divider)
+    }
+
+    /// 子菜单触发项的图标。Action 与 Link 的图标用它们自己的 `icon`。
+    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+        if let Kind::Submenu(submenu) = &mut self.kind {
+            submenu.icon = Some(icon.into_closure());
+        }
+        self
+    }
+
+    /// 危险项：Action 与 Link 换成 `Color::Danger`，菜单样式据此显示危险色。
+    pub fn danger(self) -> Self {
+        let kind = match self.kind {
+            Kind::Action(action) => Kind::Action(Box::new((*action).color(Color::Danger))),
+            Kind::Link(link) => Kind::Link(Box::new((*link).color(Color::Danger))),
+            other => other,
+        };
+        Self {
+            kind,
+            shortcut: self.shortcut,
+        }
+    }
+
+    /// 快捷键提示，右侧显示并写进 `aria-keyshortcuts`。它只是提示，真正的快捷键仍由
+    /// `Action::keybinding` 注册，文字按 ARIA 写法给出，例如 `Control+Shift+S`。
+    pub fn shortcut(self, shortcut: impl IntoClosure<String>) -> Self {
+        let shortcut = shortcut.into_closure();
+        let kind = match self.kind {
+            Kind::Action(action) => Kind::Action(Box::new(
+                (*action).extra_attribute("aria-keyshortcuts", shortcut.clone()),
+            )),
+            Kind::Link(link) => Kind::Link(Box::new(
+                (*link).extra_attribute("aria-keyshortcuts", shortcut.clone()),
+            )),
+            other => other,
+        };
+        Self {
+            kind,
+            shortcut: Some(shortcut),
+        }
+    }
+
+    fn render(&self, ctx: &ClosureCtx<'_>, id: &str) -> Option<Piece> {
+        let html = match &self.kind {
+            Kind::Divider => return Some(Piece::Divider),
+            Kind::Group(label, items) => return group(label, items, ctx, id),
+            Kind::Submenu(submenu) => return submenu.render(ctx, id),
+            Kind::Action(action) => action.render_with_context(ctx),
+            Kind::Link(link) => link.render_with_context(ctx),
+        };
+        (!html.as_str().is_empty()).then(|| Piece::Row(self.row(html, ctx)))
+    }
+
+    fn row(&self, item: Html, ctx: &ClosureCtx<'_>) -> Html {
+        let row = HtmlDiv::new().class("kxed-menu-row").role("none");
+        let shortcut = self
+            .shortcut
+            .as_ref()
+            .map(|shortcut| shortcut.get(ctx))
+            .filter(|shortcut| !shortcut.is_empty());
+        let Some(shortcut) = shortcut else {
+            return row.child(item).to_html();
+        };
+        row.data("shortcut", "")
+            .child(item)
+            .child(
+                HtmlKbd::new()
+                    .class("kxed-menu-shortcut")
+                    .aria("hidden", "true")
+                    .child(Html::text(&shortcut)),
+            )
+            .to_html()
+    }
+}
+
+/// 渲染一层菜单项。被隐藏的项不留痕迹，首尾与连续的分隔线随之折叠。
+pub(super) fn render_items(items: &[MenuItem], ctx: &ClosureCtx<'_>, prefix: &str) -> Vec<Html> {
+    let mut rows = Vec::new();
+    let mut pending_divider = false;
+    for (index, item) in items.iter().enumerate() {
+        match item.render(ctx, &format!("{prefix}-{index}")) {
+            None => {}
+            Some(Piece::Divider) => pending_divider = !rows.is_empty(),
+            Some(Piece::Row(html)) => {
+                if pending_divider {
+                    rows.push(divider());
+                    pending_divider = false;
+                }
+                rows.push(html);
+            }
+        }
+    }
+    rows
+}
+
+fn divider() -> Html {
+    HtmlDiv::new()
+        .class("kxed-menu-divider")
+        .role("separator")
+        .to_html()
+}
+
+fn group(
+    label: &Closure<String>,
+    items: &[MenuItem],
+    ctx: &ClosureCtx<'_>,
+    id: &str,
+) -> Option<Piece> {
+    let rows = render_items(items, ctx, id);
+    if rows.is_empty() {
+        return None;
+    }
+    let heading_id = format!("{id}-label");
+    let heading = HtmlDiv::new()
+        .id(&heading_id)
+        .class("kxed-menu-heading")
+        .role("presentation")
+        .child(Html::text(&label.get(ctx)));
+    Some(Piece::Row(
+        HtmlDiv::new()
+            .class("kxed-menu-group")
+            .role("group")
+            .aria("labelledby", &heading_id)
+            .child(heading)
+            .children(rows)
+            .to_html(),
+    ))
+}
+
+impl Submenu {
+    fn render(&self, ctx: &ClosureCtx<'_>, id: &str) -> Option<Piece> {
+        let rows = render_items(&self.items, ctx, id);
+        if rows.is_empty() {
+            return None;
+        }
+        let trigger_id = format!("{id}-trigger");
+        let mut trigger = HtmlButton::new()
+            .r#type("button")
+            .id(&trigger_id)
+            .class(format!("{ITEM_CLASS} kxed-menu-subtrigger"))
+            .role("menuitem")
+            .tabindex(-1)
+            .aria("haspopup", "menu")
+            .aria("controls", id)
+            .attr("x-bind:aria-expanded", "sub ? 'true' : 'false'")
+            .attr("x-on:click", script::submenu_open())
+            .attr("x-on:keydown.arrow-right.prevent", script::submenu_open());
+        if let Some(icon) = &self.icon {
+            trigger = trigger.child(
+                HtmlSpan::new()
+                    .class(ElementKind::ACTION_ICON.default_classes())
+                    .aria("hidden", "true")
+                    .child(icon.get(ctx)),
+            );
+        }
+        let label = HtmlSpan::new()
+            .class("kxed-menu-label")
+            .child(Html::text(&self.label.get(ctx)));
+        trigger = trigger.child(label).child(
+            HtmlSpan::new()
+                .class("kxed-menu-chevron")
+                .aria("hidden", "true"),
+        );
+        let panel = HtmlDiv::new()
+            .id(id)
+            .class("kxed-menu-panel kxed-menu-submenu")
+            .role("menu")
+            .aria("labelledby", &trigger_id)
+            .tabindex(-1)
+            .attr("x-show", "sub")
+            .attr("x-cloak", "")
+            .attr("x-on:keydown.escape", script::submenu_escape())
+            .attr("x-on:keydown.arrow-left", script::submenu_back())
+            .children(rows);
+        Some(Piece::Row(
+            HtmlDiv::new()
+                .class("kxed-menu-row kxed-menu-sub")
+                .role("none")
+                .attr("x-data", "{sub:false}")
+                .attr("x-init", script::SUBMENU_RESET)
+                .attr("x-on:mouseenter", "sub=true")
+                .attr("x-on:mouseleave", "sub=false")
+                .child(trigger)
+                .child(panel)
+                .to_html(),
+        ))
+    }
+}

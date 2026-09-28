@@ -1,6 +1,7 @@
 //! 表格运行时状态：查询、上一次成功的结果快照与加载状态。查询从 URL 重建，
 //! 页码、排序与筛选因此在浏览器回退与换进程重挂之后仍然成立。
 
+mod drafts;
 mod events;
 mod expansion;
 mod links;
@@ -8,6 +9,7 @@ mod pagination;
 mod selection;
 mod status;
 
+pub use drafts::{DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN};
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
 pub use selection::CheckState;
@@ -21,6 +23,7 @@ use super::url::{
 };
 use expansion::Expansion;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// 表格状态在 field store 里的顶层命名空间。编辑值与表格控件共用一份 store，
@@ -60,6 +63,8 @@ pub struct TableState {
     check_strictly: bool,
     expansion: Expansion,
     pending_writes: Vec<(String, Value)>,
+    drafts: BTreeMap<String, Value>,
+    filters_open: bool,
 }
 
 impl TableState {
@@ -80,6 +85,8 @@ impl TableState {
             check_strictly: false,
             expansion: Expansion::default(),
             pending_writes: Vec::new(),
+            drafts: BTreeMap::new(),
+            filters_open: false,
         }
     }
 
@@ -211,6 +218,7 @@ impl TableState {
             .to_string();
         self.query = self.url.decode(&self.location_query, &self.defaults);
         self.selection_stale = false;
+        self.drafts.clear();
     }
 
     /// 同时记住当前路径，分页与排序链接据此拼出完整 href。

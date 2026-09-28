@@ -17,13 +17,13 @@ async fn checkboxes_bind_to_the_list_namespace_and_reflect_the_store() {
     assert!(idle.contains("data-livecell-model=\"field:$list.people.selected\""));
     assert!(idle.contains("aria-label=\"Select User 1\""));
     assert!(idle.contains("Select all"));
-    assert!(!idle.contains("kxed-list-bulk"));
+    assert!(!idle.contains("kxed-action-bar"));
     assert!(!idle.contains(" checked"));
 
     let store = json!({"$list": {"people": {"selected": ["2", "99", "2"]}}});
     let picked = render_with(&list, &store);
     assert_eq!(picked.matches(" checked").count(), 1);
-    assert!(picked.contains("<span class=\"kxed-list-count\" role=\"status\">1 selected</span>"));
+    assert!(picked.contains(">1 selected</span>"));
     assert!(picked.contains("Archive 1"));
 }
 
@@ -53,19 +53,18 @@ async fn a_browser_write_round_trips_through_the_store_and_is_filtered_on_read()
 }
 
 #[tokio::test]
-async fn select_all_writes_the_rendered_keys_and_flips_to_clear_when_complete() {
+async fn select_all_writes_the_rendered_keys_and_hides_once_complete() {
     let state = loaded(ListState::new("people", people(2)), None).await;
     let list = people_list(&state).selectable();
 
     let none = render_with(&list, &json!({}));
     assert!(none.contains("window.$kxed.request.update(...[&quot;field:$list.people.selected&quot;,[&quot;1&quot;,&quot;2&quot;]])"));
-    assert!(none.contains("aria-pressed=\"false\""));
 
     let all = render_with(
         &list,
         &json!({"$list": {"people": {"selected": ["1", "2"]}}}),
     );
-    assert!(all.contains("aria-pressed=\"true\""));
+    assert!(!all.contains("Select all"));
     assert!(all.contains("Clear selection"));
     assert!(all.contains("[&quot;field:$list.people.selected&quot;,[]]"));
 }

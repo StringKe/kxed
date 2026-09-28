@@ -1,0 +1,161 @@
+use super::{call, control_tag, orders, rendered_sequence};
+use crate::pagination::{Pagination, PaginationTexts};
+use crate::schema::{Closure, ClosureCtx};
+use serde_json::{json, Value};
+
+#[test]
+fn the_rendered_sequence_folds_with_the_configured_siblings_and_boundaries() {
+    let middle = orders().with_page(5);
+    let html = Pagination::make(&middle).render().into_string();
+    assert_eq!(
+        rendered_sequence(&html),
+        ["1", "...", "4", "5", "6", "...", "10"]
+    );
+    assert!(
+        html.contains("<span class=\"kxed-pagination-ellipsis\" aria-hidden=\"true\">...</span>")
+    );
+
+    let wide = Pagination::make(&middle)
+        .siblings(2)
+        .boundaries(0)
+        .render()
+        .into_string();
+    assert_eq!(
+        rendered_sequence(&wide),
+        ["...", "3", "4", "5", "6", "7", "..."]
+    );
+
+    let first = Pagination::make(&orders()).render().into_string();
+    assert_eq!(
+        rendered_sequence(&first),
+        ["1", "2", "3", "4", "5", "...", "10"]
+    );
+}
+
+#[test]
+fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
+    let html = Pagination::make(&orders())
+        .with_edges()
+        .render()
+        .into_string();
+    assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-livecell-key=\"pagination:orders\">"), "{html}");
+    assert_eq!(control_tag(&html, "Page 1"), "<button class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" type=\"button\"");
+    assert_eq!(
+        control_tag(&html, "First page"),
+        "<button class=\"kxed-pagination-item\" aria-label=\"First page\" disabled type=\"button\""
+    );
+    assert_eq!(control_tag(&html, "Previous page"), "<button class=\"kxed-pagination-item\" aria-label=\"Previous page\" disabled type=\"button\"");
+    assert!(control_tag(&html, "Next page")
+        .contains("data-livecell-click=\"$pagination.orders.$page\" data-livecell-params=\"[2]\""));
+    assert!(control_tag(&html, "Last page").contains("data-livecell-params=\"[10]\""));
+    assert!(control_tag(&html, "Page 3").contains("data-livecell-params=\"[3]\""));
+
+    let last = Pagination::make(&orders().with_page(10))
+        .with_edges()
+        .render()
+        .into_string();
+    assert!(control_tag(&last, "Next page").contains(" disabled "));
+    assert!(control_tag(&last, "Last page").contains(" disabled "));
+    assert!(control_tag(&last, "Previous page").contains("data-livecell-params=\"[9]\""));
+    assert!(control_tag(&last, "Page 10").contains("aria-current=\"page\""));
+}
+
+#[test]
+fn a_page_event_is_reflected_in_the_next_render() {
+    let mut state = orders();
+    let action = state.page_action();
+    assert!(state.apply(&call(&action, vec![json!(7)])).is_changed());
+    let html = Pagination::make(&state).render().into_string();
+    assert_eq!(
+        rendered_sequence(&html),
+        ["1", "...", "6", "7", "8", "9", "10"]
+    );
+    assert!(control_tag(&html, "Page 7").contains("aria-current=\"page\""));
+    assert!(!control_tag(&html, "Page 7").contains("data-livecell-click"));
+}
+
+#[test]
+fn the_size_changer_lists_the_declared_options_and_selects_the_current_one() {
+    let mut state = orders();
+    state.set_per_page(20);
+    let html = Pagination::make(&state).render().into_string();
+    assert!(html.contains("data-livecell-model=\"field:$pagination.orders.per_page\""));
+    assert!(html.contains("<option value=\"10\">10 / page</option>"));
+    assert!(html.contains("<option selected value=\"20\">20 / page</option>"));
+    assert!(html.contains("<option value=\"50\">50 / page</option>"));
+    assert!(!Pagination::make(&state)
+        .without_size_changer()
+        .render()
+        .into_string()
+        .contains("<select"));
+}
+
+#[test]
+fn simple_mode_and_total_text_describe_the_position_in_words() {
+    let state = orders().with_page(2);
+    let html = Pagination::make(&state)
+        .simple()
+        .show_total()
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-pagination kxed-pagination-simple\""));
+    assert!(html.contains("<span class=\"kxed-pagination-total\">11-20 of 95</span>"));
+    assert!(html.contains(
+        "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\">2 / 10</span>"
+    ));
+    assert!(rendered_sequence(&html).is_empty());
+    assert!(!html.contains("<select"));
+
+    let custom = Pagination::make(&state)
+        .total_text(|ctx: &ClosureCtx<'_>| {
+            let total = ctx.get("total").and_then(Value::as_u64).unwrap_or(0);
+            format!("Total {total} items")
+        })
+        .render()
+        .into_string();
+    assert!(custom.contains(">Total 95 items</span>"));
+}
+
+#[test]
+fn a_disabled_pagination_renders_no_actions() {
+    let html = Pagination::make(&orders().with_page(3).disable())
+        .render()
+        .into_string();
+    assert!(html.contains("data-disabled=\"\""));
+    assert!(!html.contains("data-livecell-click"));
+    assert!(control_tag(&html, "Page 3").contains(" disabled "));
+    assert!(control_tag(&html, "Next page").contains(" disabled "));
+    assert!(html.contains("data-livecell-debounce=\"0\" data-livecell-events=\"change\" data-livecell-model=\"field:$pagination.orders.per_page\" disabled"));
+}
+
+#[test]
+fn url_mode_renders_navigation_links_that_keep_other_keys() {
+    let mut state = orders().with_url();
+    state.from_location("/orders", Some("tab=a&orders_page=2"));
+    let html = Pagination::make(&state).render().into_string();
+    assert_eq!(control_tag(&html, "Page 2"), "<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/orders?tab=a&amp;orders_page=2\"");
+    assert!(control_tag(&html, "Previous page").contains("href=\"/orders?tab=a\" rel=\"prev\""));
+    assert!(control_tag(&html, "Next page")
+        .contains("href=\"/orders?tab=a&amp;orders_page=3\" rel=\"next\""));
+    assert!(!html.contains("data-livecell-click"));
+}
+
+#[test]
+fn single_pages_can_be_hidden_and_texts_are_replaceable() {
+    let single = orders().with_total(4);
+    assert!(Pagination::make(&single)
+        .hide_on_single_page()
+        .render()
+        .into_string()
+        .is_empty());
+    let html = Pagination::make(&single)
+        .texts(PaginationTexts {
+            page: Closure::value("Seite".to_string()),
+            ..PaginationTexts::default()
+        })
+        .label("Orders pages")
+        .render()
+        .into_string();
+    assert!(html.contains("aria-label=\"Orders pages\""));
+    assert!(control_tag(&html, "Seite 1").contains("aria-current=\"page\""));
+}

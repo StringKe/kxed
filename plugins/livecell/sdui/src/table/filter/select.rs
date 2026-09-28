@@ -134,14 +134,12 @@ impl TableFilter for SelectFilter {
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
+        let summary = self.summary(filter)?;
+        Some(format!("{}: {summary}", self.label(filter.ctx())))
+    }
+
+    fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {
         let labels = self.labels(filter);
-        if labels.is_empty() {
-            return None;
-        }
-        Some(format!(
-            "{}: {}",
-            self.label(filter.ctx()),
-            labels.join(", ")
-        ))
+        (!labels.is_empty()).then(|| labels.join(", "))
     }
 }

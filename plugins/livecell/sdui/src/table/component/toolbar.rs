@@ -1,8 +1,8 @@
-//! 工具栏构造项：全局搜索、筛选面板、列显隐、每页条数与分组下拉。
+//! 工具栏构造项：全局搜索、筛选区与其排布、列显隐、每页条数与分组下拉。
 
 use super::Table;
 use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
-use crate::table::filter::TableFilter;
+use crate::table::filter::{FilterTexts, FiltersLayout, TableFilter, DEFAULT_VISIBLE_FILTERS};
 use crate::table::query::MAX_PER_PAGE;
 
 pub(crate) struct TableToolbar {
@@ -12,8 +12,9 @@ pub(crate) struct TableToolbar {
     pub column_search_debounce: u64,
     pub extra: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
-    pub filters_label: Closure<String>,
-    pub clear_filters_label: Closure<String>,
+    pub filters_layout: FiltersLayout,
+    pub filters_visible: usize,
+    pub filter_texts: FilterTexts,
     pub columns_label: Closure<String>,
     pub per_page_options: Vec<u32>,
     pub per_page_label: Closure<String>,
@@ -31,8 +32,9 @@ impl TableToolbar {
             column_search_debounce: 300,
             extra: None,
             filters: Vec::new(),
-            filters_label: Closure::value("Filters".to_string()),
-            clear_filters_label: Closure::value("Clear filters".to_string()),
+            filters_layout: FiltersLayout::Panel,
+            filters_visible: DEFAULT_VISIBLE_FILTERS,
+            filter_texts: FilterTexts::default(),
             columns_label: Closure::value("Columns".to_string()),
             per_page_options: Vec::new(),
             per_page_label: Closure::value("Per page".to_string()),
@@ -93,12 +95,30 @@ impl Table {
     }
 
     pub fn filters_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.toolbar.filters_label = label.into_closure();
+        self.toolbar.filter_texts.label = label.into_closure();
         self
     }
 
     pub fn clear_filters_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.toolbar.clear_filters_label = label.into_closure();
+        self.toolbar.filter_texts.clear_all = label.into_closure();
+        self
+    }
+
+    /// 筛选区排布，缺省是折叠面板。三种排布共用同一组筛选器、URL 键与 wire 路径。
+    pub fn filters_layout(mut self, layout: FiltersLayout) -> Self {
+        self.toolbar.filters_layout = layout;
+        self
+    }
+
+    /// 查询表单折叠时显示前几个筛选项，其余收进「展开」。只对 `FiltersLayout::Query` 生效。
+    pub fn filters_visible(mut self, count: usize) -> Self {
+        self.toolbar.filters_visible = count;
+        self
+    }
+
+    /// 整组替换筛选区文案，包括 `filters_label` 与 `clear_filters_label` 设置的两项。
+    pub fn filter_texts(mut self, texts: FilterTexts) -> Self {
+        self.toolbar.filter_texts = texts;
         self
     }
 

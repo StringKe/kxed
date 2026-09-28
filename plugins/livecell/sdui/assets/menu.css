@@ -1,0 +1,181 @@
+/* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板不用 transform 与 overflow：
+   菜单项里的确认弹窗是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切。 */
+
+.kxed-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.kxed-menu-trigger:not(.kxed-button) {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-menu-trigger:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}
+
+.kxed-menu-panel {
+  position: absolute;
+  z-index: 1100;
+  display: grid;
+  gap: 0.125rem;
+  min-width: 11rem;
+  max-width: min(20rem, calc(100vw - 2rem));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.25rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow);
+  text-align: start;
+  outline: none;
+}
+
+.kxed-menu-panel[data-placement^="bottom"] {
+  top: calc(100% + 0.25rem);
+}
+
+.kxed-menu-panel[data-placement^="top"] {
+  bottom: calc(100% + 0.25rem);
+}
+
+.kxed-menu-panel[data-placement$="start"] {
+  inset-inline-start: 0;
+}
+
+.kxed-menu-panel[data-placement$="end"] {
+  inset-inline-end: 0;
+}
+
+.kxed-menu-sub {
+  position: relative;
+}
+
+.kxed-menu-submenu {
+  top: -0.25rem;
+  inset-inline-start: calc(100% + 0.25rem);
+}
+
+.kxed-menu-row,
+.kxed-menu-group {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.kxed-menu-row {
+  position: relative;
+}
+
+.kxed-menu-row > .kxed-action {
+  display: block;
+}
+
+/* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。 */
+.kxed-menu-panel .kxed-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  border: 0;
+  border-radius: calc(var(--kxed-radius) / 1.5);
+  padding: 0.4rem 0.6rem;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kxed-menu-panel .kxed-menu-item:hover,
+.kxed-menu-panel .kxed-menu-item:focus,
+.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] {
+  background: var(--kxed-subtle);
+  outline: none;
+}
+
+.kxed-menu-panel .kxed-menu-item:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: -2px;
+}
+
+.kxed-menu-panel .kxed-menu-item:disabled,
+.kxed-menu-panel .kxed-menu-item[aria-disabled="true"] {
+  background: transparent;
+  color: var(--kxed-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger {
+  color: var(--kxed-danger);
+}
+
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:hover,
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:focus {
+  background: color-mix(in srgb, var(--kxed-danger) 10%, transparent);
+}
+
+.kxed-menu-panel .kxed-action-badge {
+  margin-inline-start: auto;
+}
+
+.kxed-menu-row[data-shortcut] .kxed-menu-item {
+  padding-inline-end: 5.5rem;
+}
+
+.kxed-menu-shortcut {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.6rem;
+  display: flex;
+  align-items: center;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.kxed-menu-heading {
+  padding: 0.4rem 0.6rem 0.15rem;
+  color: var(--kxed-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.kxed-menu-divider {
+  height: 1px;
+  margin: 0.2rem 0;
+  background: var(--kxed-border);
+}
+
+.kxed-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-menu-chevron {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  rotate: 45deg;
+}
+
+[dir="rtl"] .kxed-menu-chevron {
+  rotate: -135deg;
+}

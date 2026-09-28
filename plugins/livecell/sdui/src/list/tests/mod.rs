@@ -1,5 +1,6 @@
 //! List 合同：列表项与卡片的 DOM、四种状态的区分、翻页与加载更多的 URL 往返、选择集合的 store 往返。
 
+mod action_bar;
 mod paging;
 mod selection;
 

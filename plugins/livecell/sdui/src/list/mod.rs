@@ -11,6 +11,7 @@ mod tests;
 
 pub use state::{ListPaging, ListState, KEY_MORE, LIST_FIELD_ROOT, MAX_MORE_PAGES};
 
+use crate::action_bar::{ActionBarPosition, ActionBarTexts};
 use crate::layouts::GridColumns;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema,
@@ -19,7 +20,7 @@ use crate::schema::{
 use crate::{Assets, Html};
 
 /// 一个列表组件。它渲染 `ListState` 已经取回的记录，render 不取数；
-/// 项级闭包的求值根是整条记录，批量动作的求值根是 `{"selected": [...], "count": n}`。
+/// 项级闭包的求值根是整条记录，批量动作的求值根是 `{"selected": [...], "count": n, "available": m}`。
 pub struct List {
     state: ListState,
     label: Closure<String>,
@@ -32,6 +33,8 @@ pub struct List {
     actions: Option<SchemaSource>,
     bulk_actions: Option<SchemaSource>,
     selectable: bool,
+    action_bar: ActionBarPosition,
+    action_bar_label: Closure<String>,
     grid: GridColumns,
     bordered: bool,
     texts: ListTexts,
@@ -94,6 +97,8 @@ impl List {
             actions: None,
             bulk_actions: None,
             selectable: false,
+            action_bar: ActionBarPosition::Top,
+            action_bar_label: ActionBarTexts::default().label,
             grid: GridColumns::default(),
             bordered: false,
             texts: ListTexts::default(),
@@ -149,7 +154,7 @@ impl List {
         self
     }
 
-    /// 选中集合非空时出现的批量操作。handler 用 `ListState::selection` 取应用时的集合。
+    /// 选中集合非空时出现在 `ActionBar` 里的批量操作。handler 用 `ListState::selection` 取应用时的集合。
     pub fn bulk_actions(mut self, actions: impl IntoSchema) -> Self {
         self.bulk_actions = Some(actions.into_schema());
         self.selectable = true;
@@ -158,6 +163,18 @@ impl List {
 
     pub fn selectable(mut self) -> Self {
         self.selectable = true;
+        self
+    }
+
+    /// 批量操作条放在列表上方（缺省）还是贴视口底边浮动。
+    pub fn action_bar_position(mut self, position: ActionBarPosition) -> Self {
+        self.action_bar = position;
+        self
+    }
+
+    /// 批量操作条的可访问名称，缺省是 `Bulk actions`。
+    pub fn action_bar_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.action_bar_label = label.into_closure();
         self
     }
 

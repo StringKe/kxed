@@ -54,7 +54,7 @@ Action::make("deleteUser")
 
 `Action` 没有 modal 时直接 render 为结构化 call。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 是 Alpine local state，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
 
-action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`ActionGroup` 把一组 action 收进下拉面板或并排渲染；下拉面板是 disclosure，不声明 menu 语义，组内按钮按 Tab 顺序可达，Escape 关闭面板并把焦点还给触发按钮。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。
+action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`ActionGroup` 把一组 action 收进下拉面板或并排渲染；下拉面板是 disclosure，不声明 menu 语义，组内按钮按 Tab 顺序可达，Escape 关闭面板并把焦点还给触发按钮。`overflow(n)` 与 `menu()` 改用 [Menu](#menu) 折叠，见该节。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。
 
 `arguments(...)` 接静态 `Value` 序列，`arguments_with(...)` 接 `Closure<Vec<Value>>`，`metadata(...)` 接 `Closure<Value>`，其中 metadata 只有求值为非空 JSON object 时才输出。Button render 为经过 attribute escape 的 `data-livecell-params` 和 `data-livecell-metadata`；browser 委托层解析后写入 `calls[].params/metadata`。handler 以 `ComponentOperation::Call { params, metadata }` 读取规范结构，事件参数始终视为不可信输入。
 
@@ -217,13 +217,36 @@ impl RecordSource for Users {
 
 分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
-表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols`、`order`、`density`、`selected`、`expanded` 与 `details`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
+表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols`、`order`、`density`、`selected`、`expanded`、`details`、`draft_<名>` 与 `filters_open`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
 
-`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，它是渲染时的集合，只用于决定按钮是否出现；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
+`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。选中非空时表格渲染一条 `ActionBar`（见下文「批量操作条」），`bulk_actions` 渲染在其中，求值根是合成记录 `{"selected": [...], "count": n, "available": m}`，它是渲染时的集合，只用于决定按钮是否出现与是否禁用；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
 查询一变，选中集合当场失效：`selection_stale` 置位后 `TableState::selected` 返回空集合，批量动作因此不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，需要保留时写 `TableState::keep_selection_on_reload`。失效只由 `selection_stale` 在服务端表达，store 里的数组不改写；用户下一次勾选带回完整数组即自愈。
 
-筛选器是 `TableFilter` 实现。内置四种：`SelectFilter`（单选或多选）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（一维展开成 `<键>_from` 与 `<键>_to` 两个键）与 `CustomFilter`（任意 `Schema`）。它们渲染进折叠的筛选面板，已生效的维度另外渲染一条指示带与清除链接。同一个筛选值经 URL 与经 wire 回传解出同一种 JSON 形状，回解规则以 `TableState::defaults` 里该维的默认值为准。
+筛选器是 `TableFilter` 实现。内置四种：`SelectFilter`（单选或多选）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（一维展开成 `<键>_from` 与 `<键>_to` 两个键）与 `CustomFilter`（任意 `Schema`）。同一个筛选值经 URL 与经 wire 回传解出同一种 JSON 形状，回解规则以 `TableState::defaults` 里该维的默认值为准。
+
+`filters_layout(FiltersLayout)` 选择筛选区排布，三种排布共用同一组筛选器、`<表>_f_<键>` URL 键与 `TableState`：
+
+| 排布 | 位置 | 生效时机 |
+| --- | --- | --- |
+| `Panel`（缺省） | 工具条里的折叠面板，已生效的维度另外渲染一条指示带与清除链接 | 控件改动即生效 |
+| `Query` | 工具条上方的栅格查询表单（对标 ProComponents QueryFilter），`role="search"` | 「查询」提交，「重置」恢复默认 |
+| `Light` | 工具条里一行筛选标签（对标 LightFilter），标签显示字段名与值摘要，点开浮层编辑 | 浮层里「应用」提交 |
+
+`Query` 与 `Light` 的控件绑到草稿 `$table.<表>.draft_<键>`（`PreparedFilter::drafting`），草稿事件返回 `Unchanged`，只收已声明的筛选键，不进 URL；重挂时 store 回放把草稿送回 `apply_event`。「查询」「应用」与「重置」是动作 `$table.<表>.$filters`，参数 `["submit"]` 或 `["reset"]`，不经 field store，重挂回放不会再执行一次。提交把全部草稿按默认值形状并进查询；重置丢弃草稿，把筛选恢复成 `with_defaults` 的值，搜索词与排序不变。两者都清掉 store 里的草稿并返回 `Reload`，页面照常调用 `sync_url`。`CustomFilter` 的字段名由产品自己取，要参与草稿就用 `TableState::draft_path`，否则改动即生效。
+
+查询表单按列宽自动铺开，操作区贴在最后一行末尾。`filters_visible(n)` 设折叠时显示的筛选项数（缺省 `DEFAULT_VISIBLE_FILTERS` = 3），其余项带 `hidden` 留在 DOM 里；筛选项多于 n 时出现展开按钮，按钮带 `aria-expanded` 与 `aria-controls`，写绝对布尔值到 `$table.<表>.filters_open`，事件返回 `Unchanged`，展开状态不进 URL。浮层筛选的触发按钮带 `aria-haspopup="dialog"`、`aria-controls` 与随开合变化的 `aria-expanded`，浮层开合与焦点是 Alpine 局部状态，规则同 `Popover`；单项清除（读屏名「清除文字 + 字段名」）与全部清除都是导航链接。摘要取 `TableFilter::summary`，缺省从 `indicator` 去掉 `<标题>: ` 前缀。文案用 `filter_texts(FilterTexts)` 整组替换，样式由 `assets/filter-layout.css` 随 `Html` 上浮。
+
+脱离表格时用 `FilterState` 加 `QueryFilter` 或 `LightFilter`。`FilterState` 没有数据源，只持有筛选、草稿与展开状态，事件规则与表格相同；它与被筛选的 `List` 同名时共用同一组 URL 键，`handle` 返回 `Reload` 后 `sync_url` 导航，`ListState::from_location` 从新地址解出同一组筛选：
+
+```rust,ignore
+let filters = FilterState::new("feed");
+let capabilities = QueryFilter::make(&filters).filter(status_filter()).capabilities();
+let filters = filters.declare(capabilities.clone());
+let list = ListState::new("feed", source).declare(capabilities);
+
+QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
+```
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
@@ -242,6 +265,19 @@ impl RecordSource for Users {
 列是普通类型。内置列覆盖文本、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
 
 `examples/livecell-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选面板、列显隐、分组、汇总行、行选择、批量归档与行动作。
+
+## 批量操作条
+
+`ActionBar` 是选中集合非空时出现的操作条，对应 Mantine ActionBar 与 Ant Design 表格的批量操作提示。`ActionBar::make(target, selected)` 接收选中路径的 wire 目标与渲染期已过滤的 key，集合为空时不输出任何 DOM。它依次渲染已选数量、「全选」、「清除选择」与批量动作区：
+
+- 外壳是 `role="toolbar"`，可访问名称缺省为 `Bulk actions`；数量文字放在 `aria-live="polite"` 的元素里，勾选变化后读屏软件播报新的数量。
+- `select_all(value, available)` 声明全选按钮写入的值与可选总数，已选数达到 `available` 时按钮隐藏。范围只到当前已取回的记录；表格选中集合以当前页为界，跨页全选不在合同内。
+- 清除选择向同一目标写空数组。全选与清除都经 `$kxed.request.update` 发出，`field:` 目标同时写 store 与送到组件 `event`。
+- `actions(schema)` 直接复用 `Action`、`Button` 与 `ActionGroup`。数量相关的禁用写在动作上，例如 `disabled_if(|ctx| count < 2)`；危险动作用 `color(Color::Danger)` 与 `requires_confirmation()` 先弹确认。handler 仍按应用时的选中集合执行，不按按钮参数里的 key。
+- 全部文案经 `ActionBarTexts`（`label`、`selected`、`clear`、`select_all`）替换，求值根与动作相同：`{"selected": [...], "count": n, "available": m}`，产品据此写出自己语言的复数形式。
+- `position(ActionBarPosition::Top)` 内联在数据区上方，是缺省值；`ActionBarPosition::Bottom` 或 `sticky()` 用 `position: sticky` 贴在视口底边浮动，数据区整体滚出视口时随之离开。样式在 `assets/action-bar.css`，槽位是 `kxed-action-bar`、`kxed-action-bar-count`、`kxed-action-bar-actions`，位置 class 是 `kxed-action-bar-top` 与 `kxed-action-bar-bottom`。
+
+Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行）；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，选中非空时整条换成 `ActionBar`，数量文案是 `ListTexts::selected_count` 前缀数量，位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
 
 ## 只读详情与仪表盘
 
@@ -304,13 +340,50 @@ Widgets::new()
 
 以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
 
-`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `from_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
+`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `from_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
 `JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），`copy_paths` 打开时旁边有复制路径按钮。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
 
 `Kbd::make("K")` 与 `Kbd::keys(["Ctrl", "K"])` 渲染键位，组合键是嵌套 `<kbd>`。`Highlight::make(text).terms(...)` 与 `highlight(text, terms)` 按不区分大小写的匹配把命中片段包进 `<mark>`，匹配在转义之前按字符完成，不会切开实体。`Spoiler::make(key)` 把超过 `max_height` 的内容折起，只有内容真的溢出时才显示展开按钮，按钮带 `aria-expanded` 与 `aria-controls`。
+
+### 分页
+
+`Pagination` 是独立的分页组件，语义对齐 Mantine Pagination 与 Ant Design Pagination，用于 Table 与 List 之外自行取数的场景。状态在服务端 `PaginationState` 里：`PaginationState::new(name)` 建状态，`with_per_page`、`per_page_options`、`with_total`、`with_page` 与 `disable` 是构造项。组件在 mount 或 event 里取数，用 `offset()` 与 `per_page()` 查询，再用 `set_total(count)` 交回总条数。当前页超出新的总页数时，`set_total` 把页码退到最后一页并返回 `true`，组件要按新页码重新取数。
+
+```rust,ignore
+let mut pager = PaginationState::new("orders").with_per_page(20).per_page_options([10, 20, 50]).with_url();
+pager.from_location(context.path(), context.query());
+let page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
+pager.set_total(page.total);
+
+// event 里：
+if self.pager.handle(&event, context).is_changed() && !self.pager.uses_url() {
+    self.reload().await;
+}
+
+// render 里：
+context.render(Pagination::make(&self.pager).with_edges().show_total())
+```
+
+页码按钮是结构化调用 `$pagination.<name>.$page`，参数是 `[页码]`；条数下拉写 `field:$pagination.<name>.per_page`，直接写 `field:$pagination.<name>.page` 同样被接受。`PaginationState::apply` 按应用时的总页数钳制页码，返回 `PaginationEvent::Ignored`、`Unchanged` 或 `Changed`。不在 `per_page_options` 里的条数被拒绝；没有声明可选项时接受 `1..=MAX_PER_PAGE`。切换条数时保留当前页，超出新的总页数时退到最后一页，与 Ant Design 一致。`handle` 在 `apply` 之后把规范后的页码与条数写回 `$pagination.<name>.page|per_page`。`disable()` 与 `set_disabled` 同时关闭渲染出的动作和服务端的事件应用，禁用期间事件一律返回 `Unchanged`。
+
+`with_url()` 把页码与条数写进 `<name>_page` 与 `<name>_per_page` 查询参数，第 1 页与默认条数不写，其余查询键原样保留。`from_location(path, query)` 从地址重建状态，非数字或不在可选项里的取值回到默认值。URL 模式下页码是 `data-livecell-navigate` 链接；条数变化时 `handle` 导航到新地址，数据在新地址的 mount 里取。事件模式没有地址，状态只在持有 page 的进程内存里，换进程重挂后回到第 1 页；需要跨 Navigate 与 Remount 保持页码时使用 URL 模式。同页的 Table、List 与 Pagination 不能同名，否则 URL 键会冲突。
+
+页码序列由 `page_items(current, total, siblings, boundaries)` 计算，算法与 Mantine `usePagination` 相同。总页数不超过 `2 * siblings + 2 * boundaries + 3` 时列出全部页码，否则首尾各留 `boundaries` 页，当前页两侧各留 `siblings` 页，其余折叠成省略号。序列长度固定，翻页时按钮位置不移动，省略号至少代表两页。组件的 `siblings` 与 `boundaries` 缺省为 1，上限是 `MAX_PAGE_SIBLINGS`。
+
+外观由以下构造项控制：
+
+- `with_edges()`：增加首页与末页按钮。
+- `without_controls()`：去掉上一页与下一页按钮。
+- `simple()`：只显示上一页、「当前页 / 总页数」与下一页。
+- `show_total()` 或 `total_text(closure)`：显示总数文案。闭包的求值根是 `{"total", "start", "end", "page", "pages"}`。
+- `without_size_changer()`：去掉条数下拉。
+- `hide_on_single_page()`：只有一页时不渲染。
+- `small()`：紧凑尺寸。
+
+无障碍结构：外层是带 `aria-label` 的 `<nav>`，文案由 `label` 设置。页码按钮的可访问名称是 `PaginationTexts::page` 前缀加页码，当前页带 `aria-current="page"` 且不带动作。在边界上无处可去的首页、上一页、下一页与末页渲染成 disabled 按钮。省略号带 `aria-hidden`。全部文案经 `PaginationTexts` 替换，样式在 `assets/pagination.css`，主题槽位是 `PAGINATION` 与 `PAGINATION_ITEM`。
 
 ### 折叠、页签与步骤
 
@@ -598,7 +671,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 ## 浮层
 
-浮层内容全部由服务端预先渲染，浏览器只用 Alpine 管开合与焦点，不需要 browser runtime 改动。样式由 `assets/overlay.css` 随 `Html` 上浮。
+浮层内容全部由服务端预先渲染，浏览器只用 Alpine 管开合与焦点；只有 Menu 的同层方向键漫游用到 browser runtime 扩展。样式由 `assets/overlay.css` 随 `Html` 上浮，Menu 另用 `assets/menu.css`。
 
 `Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`DrawerSize` 取 `Small`、`Medium`、`Large`、`ExtraLarge`、`Full`。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
 
@@ -625,6 +698,39 @@ Drawer::make("edit-order")
     .close_after("saveOrder")
 
 Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?")
+```
+
+### Menu
+
+`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`，不做视口碰撞检测。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
+
+菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
+
+- `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染，禁用项保留 `disabled` 并在方向键漫游中跳过。
+- `danger()` 把 Action 或 Link 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
+- `MenuItem::group(label, items)` 渲染成以标题命名的 `role="group"`；`MenuItem::divider()` 是 `role="separator"`，首尾与连续的分隔线在隐藏项被去掉后折叠。
+- `MenuItem::submenu(label, items)` 是一层子菜单：触发项是带 `aria-haspopup="menu"` 的 menuitem，子面板是嵌套的 `role="menu"`，`icon(html)` 给触发项加图标。
+
+分组、子菜单与整个菜单在没有可见项时都不渲染，连触发按钮也不出现。
+
+开合归 Alpine：点击或 Enter、Space 打开并把焦点放到第一项，触发按钮上的下方向键打开后聚焦第一项，上方向键聚焦最后一项；Escape 收起并把焦点还给触发按钮，Tab 按浏览器顺序离开并收起，点击外部收起。选中菜单项后菜单收起、焦点回到触发按钮；打开确认弹窗的 action 保持菜单打开，否则弹窗会随面板一起隐藏。子菜单在悬停、点击或右方向键时展开并聚焦第一项，左方向键或 Escape 收起并回到触发项，根菜单收起时子菜单一并复位。菜单项里的弹窗、Drawer 等对话框的 Escape 与 Tab 不会连带收起菜单。
+
+同层菜单项之间的漫游在 browser runtime 的 `menu` 扩展（`data-livecell-menu`）里：上下方向键循环移动、Home 与 End 到首尾、可打印字符跳到下一个以该字符开头的项，Space 激活链接项。扩展只移动焦点，不持有菜单状态。样式由 `assets/menu.css` 随 `Html` 上浮。
+
+`ActionGroup::overflow(n)` 把前 n 个可见 action 平铺，其余收进以分组 chrome 为触发按钮的 Menu；被 `visible` 或 `authorize` 隐藏的 action 不占名额，全部放得下时不渲染菜单。`menu()` 等于 `overflow(0)`，适合表格行操作。设置后 `dropdown` 与 `inline` 不再生效，未设置时 ActionGroup 的 disclosure 行为不变。
+
+```rust,ignore
+use kxed_livecell_sdui::{Action, ActionGroup, Link, Menu, MenuItem};
+
+Menu::make("More")
+    .key(format!("order-{id}"))
+    .link(Link::make("Open invoice", format!("/orders/{id}/invoice")))
+    .item(MenuItem::action(Action::make("duplicateOrder").label("Duplicate").arguments([json!(id)])).shortcut("Control+D"))
+    .submenu("Move to", [MenuItem::action(Action::make("archiveOrder").label("Archive").arguments([json!(id)]))])
+    .divider()
+    .item(MenuItem::action(Action::make("deleteOrder").label("Delete").arguments([json!(id)]).requires_confirmation()).danger())
+
+ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2)
 ```
 
 ## 样式与资产

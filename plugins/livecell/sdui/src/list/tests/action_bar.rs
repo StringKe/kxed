@@ -1,0 +1,103 @@
+//! List 的批量操作条：只在选中非空时出现，数量走 `aria-live`，清除选择经 store 往返后集合为空，
+//! 批量动作按选中数禁用或先弹确认。
+
+use super::{loaded, people, people_list, render_with};
+use crate::list::ListState;
+use crate::store::{apply_field_operation, FieldApply};
+use crate::{Action, ActionBarPosition, ClosureCtx, Color, ComponentEvent, ComponentOperation};
+use serde_json::{json, Value};
+
+fn tag_around<'a>(html: &'a str, needle: &str) -> &'a str {
+    let at = html.find(needle).expect("needle is rendered");
+    let start = html[..at].rfind('<').expect("tag start");
+    let end = at + html[at..].find('>').expect("tag end");
+    &html[start..end]
+}
+
+fn count_of(ctx: &ClosureCtx<'_>) -> u64 {
+    ctx.get("count").and_then(Value::as_u64).unwrap_or(0)
+}
+
+#[tokio::test]
+async fn an_empty_selection_renders_no_action_bar() {
+    let state = loaded(ListState::new("people", people(3)), None).await;
+    let list = people_list(&state).bulk_actions([Action::make("archive").label("Archive")]);
+
+    let html = render_with(&list, &json!({}));
+    assert!(!html.contains("kxed-action-bar"));
+    assert!(!html.contains("role=\"toolbar\""));
+    assert!(!html.contains("Archive"));
+}
+
+#[tokio::test]
+async fn the_bar_announces_the_count_and_offers_select_all_until_complete() {
+    let state = loaded(ListState::new("people", people(3)), None).await;
+    let list = people_list(&state).bulk_actions([Action::make("archive").label("Archive")]);
+
+    let html = render_with(
+        &list,
+        &json!({"$list": {"people": {"selected": ["1", "3"]}}}),
+    );
+    let count = tag_around(&html, "kxed-action-bar-count");
+    assert!(count.contains("aria-live=\"polite\""));
+    assert!(html.contains(">2 selected</span>"));
+    assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
+    assert!(html.contains("aria-label=\"Bulk actions\""));
+    assert!(html.contains(
+        "[&quot;field:$list.people.selected&quot;,[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;]]"
+    ));
+    assert!(html.contains("[&quot;field:$list.people.selected&quot;,[]]"));
+    assert!(html.contains("kxed-action-bar-top"));
+}
+
+#[tokio::test]
+async fn clearing_the_selection_round_trips_through_the_store_and_hides_the_bar() {
+    let state = loaded(ListState::new("people", people(3)), None).await;
+    let list = people_list(&state).bulk_actions([Action::make("archive").label("Archive")]);
+    let mut store = json!({"$list": {"people": {"selected": ["1", "2"]}}});
+    assert_eq!(
+        state.selection(&store),
+        vec!["1".to_string(), "2".to_string()]
+    );
+
+    let clear = ComponentEvent {
+        target: state.selected_target(),
+        payload: json!({"value": []}),
+        operation: ComponentOperation::Update { value: json!([]) },
+    };
+    assert_eq!(
+        apply_field_operation(&mut store, &clear),
+        FieldApply::Written
+    );
+    assert!(state.selection(&store).is_empty());
+    assert!(!render_with(&list, &store).contains("kxed-action-bar"));
+}
+
+#[tokio::test]
+async fn bulk_actions_disable_by_count_and_confirm_before_running() {
+    let state = loaded(ListState::new("people", people(3)), None).await;
+    let list = people_list(&state)
+        .bulk_actions([
+            Action::make("merge")
+                .label("Merge")
+                .disabled_if(|ctx: &ClosureCtx<'_>| count_of(ctx) < 2),
+            Action::make("purge")
+                .label("Purge")
+                .color(Color::Danger)
+                .requires_confirmation(),
+        ])
+        .action_bar_position(ActionBarPosition::Bottom);
+
+    let one = render_with(&list, &json!({"$list": {"people": {"selected": ["1"]}}}));
+    assert!(tag_around(&one, "data-livecell-click=\"merge\"").contains(" disabled"));
+    assert!(one.contains("role=\"dialog\""));
+    assert!(one.contains("kxed-color-danger"));
+    let bar = one.find("kxed-action-bar-bottom").expect("floating bar");
+    assert!(bar > one.find("class=\"kxed-list\"").expect("items"));
+
+    let two = render_with(
+        &list,
+        &json!({"$list": {"people": {"selected": ["1", "2"]}}}),
+    );
+    assert!(!tag_around(&two, "data-livecell-click=\"merge\"").contains(" disabled"));
+}

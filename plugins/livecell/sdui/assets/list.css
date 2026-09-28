@@ -154,17 +154,6 @@
   gap: 0.5rem;
 }
 
-.kxed-list-count {
-  color: var(--kxed-muted);
-  font-size: 0.875rem;
-}
-
-.kxed-list-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
 .kxed-list-state {
   display: grid;
   justify-items: center;
