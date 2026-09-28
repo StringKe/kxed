@@ -7,6 +7,7 @@ import type { KxedBrowser, KxedDispose } from '../extensions'
 import { createWireMessage, type Command, type DispatchRequest, type KxedCapabilities, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
+import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
@@ -23,6 +24,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly pump: CommandPump
   private readonly remountController: RemountController
   private readonly responseApply: ResponseApply
+  private readonly recovery: PageRecovery
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
   private alpineReady = false
@@ -39,7 +41,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.transports = new TransportManager(
       () => this.state.endpoint,
       (response) => this.responseApply.receive(response),
-      (eventId, error) => this.pump.failActive(eventId, error),
+      (eventId, error) => this.commandFailed(eventId, error),
       {
         opened: () => this.pump.transportOpened(),
         disconnected: () => this.pump.transportDisconnected(),
@@ -61,7 +63,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       transports: this.transports,
       abortUploads: () => this.requests.abortUploads(),
     })
-    this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController)
+    this.recovery = new PageRecovery({ failClosed: (error) => this.failClosed(error), remount: () => this.remountController.request() })
+    this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController, (reason) => this.recovery.expire(reason))
     const client = new KxedClient(this, hooks, this.fields)
     this.requests = client.request
     this.api = Object.freeze(client)
@@ -144,6 +147,20 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     window.Alpine.magic('theme', () => this.theme)
     this.alpineReady = true
     this.effects.ready()
+  }
+
+  private commandFailed(eventId: string, error: unknown) {
+    const action = recoveryAction(this.pump.pending(eventId)?.kind, error)
+    this.pump.failActive(eventId, error, action === null || action === 'reconcile')
+    this.recovery.apply(action)
+  }
+
+  // 与 drop 不同：服务端 page 已经不可用，不发 drop beacon，也不销毁 hooks，页面停在原处等待刷新或重载。
+  private failClosed(error: Error) {
+    this.pump.setClosed()
+    this.remountController.stop()
+    this.pump.drain(error)
+    this.transports.stop()
   }
 
   private drop() {

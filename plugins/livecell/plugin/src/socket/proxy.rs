@@ -2,11 +2,12 @@
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
 use super::channels::{ChannelReceiver, ChannelRegistration};
-use super::chunks::{frames_with, PROXY_THRESHOLD};
-use crate::forward::{gone_response_body, lagged_push_body, unavailable_response_body};
+use super::chunks::send_body;
+use crate::forward::{
+    expired_response_body, gone_response_body, lagged_push_body, unavailable_response_body,
+};
 use crate::forward::{ForwardFailure, LcOp, LcReply, LivecellForward};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
-use crate::reject_app_error;
 use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{ClientMessage, LivecellRuntime, Viewer};
@@ -100,7 +101,7 @@ pub(super) struct TrackedPage {
     event_id: String,
 }
 
-/// 单次回程统一处置：Missing/Draining 按 §3.9 合成 Remount 帧，其余 Close。
+/// 单次回程统一处置：Missing/Draining 按 §3.9 合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
 async fn resolve(
     forward: &Arc<LivecellForward>,
     op: LcOp,
@@ -139,6 +140,11 @@ async fn resolve(
         Ok((LcReply::Draining, _)) if forward.recovery_enabled() => Outcome::Remount(
             unavailable_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
         ),
+        Ok((LcReply::Missing, _)) => Outcome::Remount(expired_response_body(
+            &echo.page,
+            echo.revision,
+            &echo.event_id,
+        )),
         _ => Outcome::Close,
     }
 }
@@ -295,31 +301,6 @@ async fn deliver_reply(
         }
         Outcome::Close => false,
     }
-}
-
-/// 与本地 send 同一约定：调用方所在回合已复查过身份，这里只写帧。
-pub(super) async fn send_body(
-    socket: &Ws,
-    runtime: &LivecellRuntime,
-    body: &[u8],
-) -> Result<(), AppErr> {
-    let Ok(json) = String::from_utf8(body.to_vec()) else {
-        return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
-    };
-    let frames = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
-        .map_err(|total| {
-            AppErr::new(
-                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-                format!("Livecell proxy response requires {total} WebSocket chunks"),
-            )
-        })?;
-    for frame in frames {
-        socket
-            .send_text_wait(frame)
-            .await
-            .map_err(reject_app_error)?;
-    }
-    Ok(())
 }
 
 /// 回程帧携带的 page 与 revision 是接入节点合成 Remount 信号时的回显来源：

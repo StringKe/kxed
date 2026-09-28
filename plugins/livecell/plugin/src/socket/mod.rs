@@ -1,6 +1,6 @@
 use super::{
     as_viewer,
-    forward::{gone_response_body, LivecellForward},
+    forward::{expired_response_body, gone_response_body, LivecellForward},
     guard_viewer,
     placement::Locality,
     runtime_app_error,
@@ -8,7 +8,7 @@ use super::{
 use kxed_core::{AppErr, Ws, WsFrame};
 use kxed_livecell::{
     ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellLimits, LivecellRuntime,
-    ServerMessage, Viewer,
+    RuntimeError, ServerMessage, Viewer,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -66,7 +66,7 @@ pub(super) async fn websocket(
             Locality::Gone if forward.recovery_enabled() => {
                 let body =
                     gone_response_body(&message.page, message.revision, Some(&message.event_id));
-                proxy::send_body(&socket, runtime.as_ref(), &body).await?;
+                chunks::send_body(&socket, runtime.as_ref(), &body).await?;
                 Ok(())
             }
             // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
@@ -77,20 +77,28 @@ pub(super) async fn websocket(
     .await
 }
 
-/// 本地路径：与 forward 引入前完全一致，包括 PageNotFound 的 404 关闭语义。
+/// 本地路径：与 forward 引入前完全一致；死 page 按 recovery 开关回 Remount 或 page_gone。
 async fn local_websocket(
     socket: Ws,
     runtime: Arc<LivecellRuntime>,
     viewer: Viewer,
     message: ClientMessage,
 ) -> Result<(), AppErr> {
-    // recovery 开启后死 page 的 connect 会拿到一条合成 Remount 帧：发完即正常
-    // 关闭，浏览器带表单态原地重挂。
-    let connected = match runtime
-        .connect(message, &viewer)
-        .await
-        .map_err(runtime_app_error)?
-    {
+    // recovery 开启后死 page 的 connect 会拿到一条合成 Remount 帧，关闭时回 page_gone；
+    // 两者都发完即正常关闭，后者让浏览器停止对死 page 的无限重连。
+    let echo = (
+        message.page.clone(),
+        message.revision,
+        message.event_id.clone(),
+    );
+    let outcome = match runtime.connect(message, &viewer).await {
+        Err(RuntimeError::PageNotFound) => {
+            let body = expired_response_body(&echo.0, echo.1, &echo.2);
+            return chunks::send_body(&socket, runtime.as_ref(), &body).await;
+        }
+        outcome => outcome.map_err(runtime_app_error)?,
+    };
+    let connected = match outcome {
         ConnectOutcome::Remount(signal) => {
             send(&socket, runtime.as_ref(), &signal).await?;
             return Ok(());

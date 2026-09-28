@@ -8,9 +8,15 @@ use kxed_livecell::{DocumentError, MountError, RuntimeError};
 
 pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
     let status = runtime_status(&error);
-    let message = public_runtime_message(&error);
-    (status, Json(serde_json::json!({ "error": message }))).into_response()
+    let mut body = serde_json::json!({ "error": public_runtime_message(&error) });
+    // 404 同时代表 page 已回收与通知不存在：浏览器只凭稳定 code 停止重试并提示刷新。
+    if matches!(error, RuntimeError::PageNotFound) {
+        body["code"] = serde_json::Value::from(PAGE_GONE_CODE);
+    }
+    (status, Json(body)).into_response()
 }
+
+pub(crate) const PAGE_GONE_CODE: &str = "page_gone";
 
 pub(super) fn document_error_response(error: &DocumentError) -> axum::response::Response {
     let message = public_document_message(error);

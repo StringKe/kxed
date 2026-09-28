@@ -1,6 +1,9 @@
 use crate::mesh::MAX_MESH_PAYLOAD;
+use crate::reject_app_error;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use kxed_core::{AppErr, Ws};
+use kxed_livecell::LivecellRuntime;
 use serde::Serialize;
 
 /// 原始字节按 3 的倍数切分，除末块外每块 base64 都不带 `=` 填充，编码后 32 KiB。
@@ -67,6 +70,31 @@ pub(crate) fn frames_with(
             frame
         })
         .collect())
+}
+
+/// 写出接入节点合成或 owner 产出的 JSON 体：调用方所在回合已复查过身份，这里只写帧。
+pub(super) async fn send_body(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    body: &[u8],
+) -> Result<(), AppErr> {
+    let Ok(json) = String::from_utf8(body.to_vec()) else {
+        return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
+    };
+    let frames = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
+        .map_err(|total| {
+            AppErr::new(
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                format!("Livecell proxy response requires {total} WebSocket chunks"),
+            )
+        })?;
+    for frame in frames {
+        socket
+            .send_text_wait(frame)
+            .await
+            .map_err(reject_app_error)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

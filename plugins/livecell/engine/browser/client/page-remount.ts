@@ -64,6 +64,7 @@ export class RemountController {
       if (!this.budgetNotified) {
         this.budgetNotified = true
         window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Livecell remount budget exhausted') }))
+        window.dispatchEvent(new CustomEvent('livecell:expired', { detail: { reason: 'remount' } }))
       }
       return false
     }

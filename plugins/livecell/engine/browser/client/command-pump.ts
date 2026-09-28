@@ -32,6 +32,8 @@ export class CommandPump {
   }
 
   enqueue(command: Command): Promise<KxedResult> {
+    // 关闭后的泵不会再发送：排进队列只会让调用方永远等不到结果。
+    if (this.closed) return Promise.reject(new Error('Livecell page closed'))
     return new Promise((resolve, reject) => {
       this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
       this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))
@@ -78,6 +80,15 @@ export class CommandPump {
   private commandTimeout(id: string) {
     const active = this.commands.active()
     if (active?.eventId !== id) return
+    // 网络切换后的半开 socket 不会触发 close：改用同一 event_id 走 POST，服务端按 event_id 去重。
+    // 不关旧 socket，慢 handler 可能仍在执行，断开会让包装层丢弃它的 future。
+    if (active.transport === 'websocket' && active.preferredTransport !== 'websocket') {
+      active.transport = 'http'
+      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      this.hooks.emit('message.retrying', active.outgoing)
+      void this.transports.post(active.outgoing)
+      return
+    }
     if (claimPostReplay(active)) {
       active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
       this.hooks.emit('message.retrying', active.outgoing)

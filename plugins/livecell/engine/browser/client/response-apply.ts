@@ -6,6 +6,7 @@ import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { KxedCommandError } from './errors'
 import { LivecellPageState } from './page-state'
+import { PAGE_GONE } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
 // 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
@@ -20,6 +21,7 @@ export class ResponseApply {
     private readonly interactions: KxedInteractions,
     private readonly pump: CommandPump,
     private readonly remount: RemountController,
+    private readonly expire: (reason: string) => void,
   ) {}
 
   receive(response: unknown) {
@@ -64,6 +66,12 @@ export class ResponseApply {
       // 信号可能不带 event_id（推送帧或宿主合成的 gone body），request() 提前返回时也不会结算在途命令：
       // 它永远完成不了，不在这里失败就会让 active 守卫把后续命令永久卡在队列里。
       this.pump.failActive(command?.eventId || this.pump.activeEventId(), new Error('Livecell page is remounting'))
+      return
+    }
+    // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
+    if (response.error?.code === PAGE_GONE) {
+      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
+      this.expire('gone')
       return
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livecell navigation response omitted page credentials'))

@@ -32,6 +32,26 @@ fn remount_body(page: &str, revision: u64, reason: &'static str, event_id: Optio
     Bytes::from(serde_json::to_vec(&body).expect("Livecell remount response JSON"))
 }
 
+/// recovery 关闭时死 page 的回执：没有重挂可走，带 `page_gone` 命令错误让浏览器停止重连并提示刷新。
+/// 回显 page、revision 与 event_id 才能通过浏览器的响应守卫并结算在途命令或 connect 握手。
+pub(crate) fn expired_response_body(page: &str, revision: u64, event_id: &str) -> Bytes {
+    let body = serde_json::json!({
+        "version": PROTOCOL_VERSION,
+        "page": page,
+        "revision": revision,
+        "event_id": event_id,
+        "assets": [],
+        "effects": [],
+        "error": {
+            "code": crate::errors::PAGE_GONE_CODE,
+            "message": "the livecell page is no longer live",
+            "operation_index": 0,
+            "target": "$runtime",
+        },
+    });
+    Bytes::from(serde_json::to_vec(&body).expect("Livecell expired response JSON"))
+}
+
 /// 接入节点侧回推 lagged 信号：整条跨节点 push 无法完整投递时代替半份组装，
 /// 浏览器按既有 livecell:realtime-lagged 事件感知丢失。
 pub(crate) fn lagged_push_body(page: &str, revision: u64) -> Bytes {

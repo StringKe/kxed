@@ -16,7 +16,8 @@ pub(crate) use socket::{RelaySequencer, SeqVerdict};
 pub(crate) use stream::stage::StreamStage;
 pub(crate) use wire::{assets_from_descriptors, effect_from_value, effect_to_value};
 pub(crate) use wire::{
-    gone_response_body, lagged_push_body, unavailable_response_body, upload_gone_body,
+    expired_response_body, gone_response_body, lagged_push_body, unavailable_response_body,
+    upload_gone_body,
 };
 pub(crate) use wire::{
     LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelay, LcRelayBody,

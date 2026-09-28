@@ -57,6 +57,8 @@ async fn n1_without_forward_keeps_today_behavior() {
     )
     .await;
     assert_eq!(dead.status, 404, "{}", dead.body);
+    let dead_body: serde_json::Value = serde_json::from_str(&dead.body).unwrap();
+    assert_eq!(dead_body["code"], "page_gone", "{}", dead.body);
     let remount = post_message(running.http, &remount_body(&token, &connection, &csrf)).await;
     assert_eq!(remount.status, 422, "{}", remount.body);
 

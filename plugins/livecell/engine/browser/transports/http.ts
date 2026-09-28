@@ -4,6 +4,7 @@ export class LivecellHttpError extends Error {
   constructor(
     readonly status: number,
     readonly retryAfter = false,
+    readonly code = '',
   ) {
     super('Livecell HTTP ' + status)
     this.name = 'LivecellHttpError'
@@ -34,7 +35,7 @@ export class HttpChannel {
 
   private async request(init: RequestInit) {
     const response = await fetch(this.endpoint(), init)
-    if (!response.ok) throw new LivecellHttpError(response.status, response.headers.has('retry-after'))
+    if (!response.ok) throw new LivecellHttpError(response.status, response.headers.has('retry-after'), await errorCode(response))
     try {
       return (await response.json()) as unknown
     } catch (error) {
@@ -42,5 +43,15 @@ export class HttpChannel {
       if (error instanceof SyntaxError) throw new LivecellResponseFormatError(response.status, response.headers.get('content-type') || '')
       throw error
     }
+  }
+}
+
+// 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code。
+async function errorCode(response: Response) {
+  try {
+    const body = (await response.json()) as { code?: unknown } | null
+    return typeof body?.code === 'string' ? body.code : ''
+  } catch {
+    return ''
   }
 }

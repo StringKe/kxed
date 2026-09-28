@@ -240,6 +240,19 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
 
+page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `event` 与 `remount` 命令，`navigate` 与 `query` 的 403/404 只是目标路径或查询被拒，页面保持可用：
+
+| 服务端结论 | 浏览器动作 |
+|---|---|
+| HTTP 401 或 403（认证失效、会话被撤销、换了登录身份、CSRF 不符） | 冻结命令泵并停止 transport，派发可取消的 `livecell:unauthorized`；未被 `preventDefault` 时按当前 URL 整页重载，由 HTTP pipeline 决定登录跳转或以新身份渲染。30 s 内再次被拒只派发 `livecell:expired`（`reason: "unauthorized"`），不形成重载循环 |
+| HTTP 404 且 body 的 `code` 为 `page_gone`，或 WebSocket 回执的命令错误 `code` 为 `page_gone` | recovery 关闭时 page 已回收：冻结命令泵并停止重连，派发 `livecell:expired`（`reason: "gone"`），页面停在原处等待用户刷新 |
+| HTTP 409（revision 分叉） | 发起一次重挂换成与服务端一致的新 page |
+| 重挂预算耗尽 | 除 `livecell:error` 外派发 `livecell:expired`（`reason: "remount"`） |
+
+收口后新提交的命令立即以 `Livecell page closed` 拒绝。recovery 关闭时，死 page 的 WebSocket connect 与转发命令回一条带 `error.code = "page_gone"` 并回显 page、revision 与 `event_id` 的响应后关闭连接；HTTP 命令保持 404，body 为 `{"error": ..., "code": "page_gone"}`。同为 404 的通知缺失不带该 code。
+
+经 WebSocket 发出、8 s 内没有应答的 `auto` 命令改用同一 `event_id` 走 POST，服务端按 `event_id` 去重，网络切换留下的半开 socket 因此不会让命令失败；旧 socket 保持打开，仍在执行的慢 handler 不被断连打断。之后按 POST 规则再重放一次，仍无应答才进入 fatal。强制 `websocket(...)` 的命令不改走 POST。
+
 `LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、session notification、notification channel、resume TTL 和 sweep 周期设置显式上限。默认值：
 
 | 字段 | 默认 |

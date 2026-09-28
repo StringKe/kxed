@@ -134,4 +134,8 @@ test('remount budget stops further remounts after repeated failures within the w
   assert.equal(await controller.request(), false)
   assert.equal(enqueued, 3)
   assert.equal(events.filter((event) => event.type === 'livecell:error' && /budget/.test(event.detail?.message || '')).length, 1)
+  assert.deepEqual(
+    events.filter((event) => event.type === 'livecell:expired').map((event) => event.detail),
+    [{ reason: 'remount' }],
+  )
 })

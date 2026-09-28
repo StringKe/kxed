@@ -71,6 +71,49 @@ async fn plugin_managed_sweep_expires_an_unconnected_page() {
     assert_eq!(drops.load(Ordering::Acquire), 1);
 }
 
+/// recovery 关闭时对已回收 page 的重连不能只是一次无声关闭：浏览器会按退避对死 page 无限重连。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
+    let drops = Arc::new(AtomicUsize::new(0));
+    let component_drops = drops.clone();
+    let plugin = LivecellPlugin::with_config(LivecellLimits {
+        resume_ttl: Duration::from_millis(5),
+        sweep_interval: Duration::from_millis(5),
+        ..LivecellLimits::default()
+    })
+    .unwrap()
+    .page("/expiring", move || ExpiringPage(component_drops.clone()))
+    .unwrap();
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(plugin)
+        .start()
+        .await
+        .unwrap();
+    let mounted = Mounted::parse(&get(running.http, "/expiring").await);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while drops.load(Ordering::Acquire) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("managed Livecell sweep");
+
+    let (mut socket, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))
+            .await
+            .expect("WebSocket upgrade");
+    send(&mut socket, &frame(&mounted, "connect", "connect-1")).await;
+    let reply = socket.next().await.expect("reply").expect("reply frame");
+    let reply: Value = serde_json::from_str(reply.to_text().unwrap()).unwrap();
+    assert_eq!(reply["error"]["code"], "page_gone", "{reply}");
+    assert_eq!(reply["event_id"], "connect-1", "{reply}");
+    assert_eq!(reply["page"], mounted.page, "{reply}");
+    assert_eq!(reply["revision"], 0, "{reply}");
+    running.shutdown().await.unwrap();
+}
+
 /// 本地 WebSocket 的可达性由 socket 自身证明：不周期刷新 connection_seen，
 /// engine 会按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
