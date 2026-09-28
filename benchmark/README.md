@@ -434,6 +434,9 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `kxed-event-orchestrator` | 验证本机与跨进程的实际监听回调、过载、崩溃重入和排空 | [E 门禁](../docs/BENCH.md#37-event-分发传播与监听者性能) |
 | `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用 | 诊断入口；不替代 B/F/O/D/E 门禁 |
 | `kxed-saturate` | 有界资源在超限负载下持续 60s 的拒绝、内存、描述符与恢复 | [有界资源](../docs/BENCH.md#21-有界资源) |
+| `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载 | [性能面](../docs/BENCH.md#39-性能面) |
+
+`kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。`KXED_SURFACES_N`（默认 `1,10`）、`KXED_SURFACES_SECS`（默认 3）与 `KXED_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择。S18 需要把 `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey。
 
 `kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
 

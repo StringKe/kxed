@@ -1,0 +1,100 @@
+mod cache;
+mod fanout;
+mod livecell;
+mod presence;
+mod redis;
+mod resident;
+mod seaorm;
+mod support;
+mod tcp;
+mod udp;
+mod ws;
+
+use crate::load::SetupFuture;
+
+/// `modes[0]` 必须是 `kxed`，其余为外部对照；`clients` 是每进程基线闭环的客户端数，过载阶段翻倍。
+pub(crate) struct Surface {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub modes: &'static [&'static str],
+    pub clients: usize,
+    pub setup: fn(String) -> SetupFuture,
+}
+
+pub(crate) const ALL: &[Surface] = &[
+    Surface {
+        id: "S5",
+        name: "WebSocket echo 64B",
+        modes: &["kxed", "axum"],
+        clients: 16,
+        setup: |mode| Box::pin(ws::setup(mode)),
+    },
+    Surface {
+        id: "S6",
+        name: "WebSocket topic fan-out",
+        modes: &["kxed", "axum"],
+        clients: 4,
+        setup: |mode| Box::pin(fanout::setup(mode)),
+    },
+    Surface {
+        id: "S7",
+        name: "business TCP echo 64B",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(tcp::setup(mode)),
+    },
+    Surface {
+        id: "S8",
+        name: "business UDP echo 64B",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(udp::setup(mode)),
+    },
+    Surface {
+        id: "S9",
+        name: "Presence push and route",
+        modes: &["kxed"],
+        clients: 16,
+        setup: |mode| Box::pin(presence::setup(mode)),
+    },
+    Surface {
+        id: "S13",
+        name: "Resident call throughput and latency",
+        modes: &["kxed"],
+        clients: 16,
+        setup: |mode| Box::pin(resident::setup(mode)),
+    },
+    Surface {
+        id: "S16",
+        name: "Livecell event round-trip",
+        modes: &["kxed"],
+        clients: 16,
+        setup: |mode| Box::pin(livecell::setup(mode)),
+    },
+    Surface {
+        id: "S17",
+        name: "cache plugin get/set",
+        modes: &["kxed", "moka"],
+        clients: 16,
+        setup: |mode| Box::pin(cache::setup(mode)),
+    },
+    Surface {
+        id: "S18",
+        name: "redis plugin SET/GET",
+        modes: &["kxed", "fred"],
+        clients: 16,
+        setup: |mode| Box::pin(redis::setup(mode)),
+    },
+    Surface {
+        id: "S19",
+        name: "seaorm plugin query",
+        modes: &["kxed", "sea-orm"],
+        clients: 16,
+        setup: |mode| Box::pin(seaorm::setup(mode)),
+    },
+];
+
+pub(crate) fn find(id: &str) -> Option<&'static Surface> {
+    ALL.iter()
+        .find(|surface| surface.id.eq_ignore_ascii_case(id))
+}
