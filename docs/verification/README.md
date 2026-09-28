@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-29 边界持续超限](2026-09-29-saturate.md) | `0cbfb096`，另列 binary 摘要 | 本机 `kxed-saturate` 35 个驱动各 60s 持续超限，L5 与 L15 的 60s 内存误判及 180s 复测 |
 | [2026-09-28 AWS cde8358](2026-09-28-aws-cde8358.md) | `cde83589`（构建 HEAD `2f0d0dc0`，差异只有 `.md`），另列 binary 摘要 | AWS 10 台完整 release 矩阵全部 PASS 与 `224ea0d2` 对比、完整本地门禁与依赖 advisory |
 | [2026-09-28 AWS 224ea0d](2026-09-28-aws-224ea0d.md) | `224ea0d2624d27b23d5248a536c945a4a532743d`，另列 binary 摘要 | AWS 10 台完整 release 矩阵与 `3f4f601e` 对比、单实例首轮 FAIL 与排查实验、同一 revision 的完整本地门禁 |
 | [2026-09-28 AWS 3f4f601](2026-09-28-aws-3f4f601.md) | `3f4f601e600537a29a46ba93d7d30a2008bd2692`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `4ce8a5ab` 逐项对比、同一 revision 的完整本地门禁与依赖 advisory |

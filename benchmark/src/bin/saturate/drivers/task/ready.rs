@@ -1,5 +1,5 @@
 use super::Work;
-use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
+use crate::run::{long_cycle, saturate, LoadFuture, Overflow, Plan, Report};
 use kxed::{InstanceTrigger, TaskOptions};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -68,6 +68,6 @@ pub(in crate::drivers) async fn ready_queue(window: Duration) -> Result<Report, 
         p99_limit,
         overflow: Overflow::Rejects,
     };
-    let report = saturate(window, plan, load, probe).await;
+    let report = saturate(long_cycle(window), plan, load, probe).await;
     super::finish(&[&items, &bytes], report).await
 }

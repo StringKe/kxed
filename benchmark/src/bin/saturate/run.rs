@@ -1,5 +1,5 @@
-use crate::histogram::Histogram;
-use crate::process::{usage, Usage};
+use kxed_bench::histogram::Histogram;
+use kxed_bench::process::{usage, Usage};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,6 +23,12 @@ pub(crate) struct Plan {
     pub concurrency: usize,
     pub p99_limit: Duration,
     pub overflow: Overflow,
+}
+
+/// 内存随分配器回收周期起伏超过 60s 的驱动（L5 与 L15 的 180s 采样都在 1 到 2 分钟内回落到底），
+/// 60s 窗口的两半比较会把上升段误判为增长，这些驱动至少跑 180s。
+pub(crate) fn long_cycle(window: Duration) -> Duration {
+    window.max(Duration::from_secs(180))
 }
 
 const MEMORY_SLACK_BYTES: u64 = 16 * 1024 * 1024;

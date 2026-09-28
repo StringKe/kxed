@@ -5,14 +5,34 @@ use std::time::Duration;
 const GROWTH: f64 = 1.05;
 const BUCKETS: usize = 380;
 
-pub(crate) struct Histogram {
+pub struct Histogram {
     counts: Box<[AtomicU64]>,
+}
+
+impl Default for Histogram {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Histogram {
     pub fn new() -> Self {
         Self {
             counts: (0..BUCKETS).map(|_| AtomicU64::new(0)).collect(),
+        }
+    }
+
+    /// 分桶计数快照，供跨进程传回后用 `merge` 合并出总体分位。
+    pub fn counts(&self) -> Vec<u64> {
+        self.counts
+            .iter()
+            .map(|count| count.load(Ordering::Relaxed))
+            .collect()
+    }
+
+    pub fn merge(&self, counts: &[u64]) {
+        for (slot, count) in self.counts.iter().zip(counts) {
+            slot.fetch_add(*count, Ordering::Relaxed);
         }
     }
 

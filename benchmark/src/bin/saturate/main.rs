@@ -2,8 +2,6 @@
 //! 用法 `kxed-saturate <L编号>...`、`kxed-saturate all` 或 `--list`；`KXED_SATURATE_SECS` 覆盖默认 60s 窗口。
 
 mod drivers;
-mod histogram;
-mod process;
 mod run;
 
 use std::time::Duration;

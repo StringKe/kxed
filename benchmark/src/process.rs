@@ -1,11 +1,11 @@
 /// 进程此刻的内存与打开的描述符数；峰值 `ru_maxrss` 只增不减，判不出撤负载后的回落。
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Usage {
+pub struct Usage {
     pub memory_bytes: u64,
     pub fds: u64,
 }
 
-pub(crate) fn usage() -> Result<Usage, String> {
+pub fn usage() -> Result<Usage, String> {
     Ok(Usage {
         memory_bytes: memory_bytes()?,
         fds: open_fds()?,

@@ -1,4 +1,4 @@
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed_fabric::{
     tcp_pair, AskErr, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope, FabricHandle,
@@ -251,7 +251,7 @@ pub(super) async fn ask_slots(window: Duration) -> Result<Report, String> {
         p99_limit: Duration::from_secs(1),
         overflow: Overflow::Rejects,
     };
-    let report = saturate(window, plan, load, probe).await;
+    let report = saturate(long_cycle(window), plan, load, probe).await;
     handle.shutdown().await;
     report
 }
