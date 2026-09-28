@@ -77,7 +77,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示在列表选中记录后出现的 SDUI `ActionBar` 里，操作条同时给出已选数量、全选当前页与清除选择。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。
 
-列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内与页头的 `More` 触发按钮都是 `Color::Default` 的描边按钮，不带色相。行内删除不进菜单。
+列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内与页头的 `More` 触发按钮都是 `Color::Default` 的描边按钮，不带色相。行内平铺的动作保留各自色相、改用描边，实心主按钮只留给页头。删除的触发按钮在行内和页头都是 `Color::Danger` 描边，只有确认框里的提交按钮是实心。行内删除不进菜单。
 
 页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接，两者都是 `Color::Primary`）、已授权的 `Page` 与 `Record` 动作、删除，风险操作始终在最后；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
 

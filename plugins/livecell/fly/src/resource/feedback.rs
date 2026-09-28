@@ -46,6 +46,7 @@ pub(crate) fn delete_confirm(label: &str) -> Popconfirm {
     Popconfirm::make(ACTION_DELETE)
         .label("Delete")
         .color(Color::Danger)
+        .outlined()
         .title(format!("Delete this {label}?"))
         .description("This cannot be undone.")
         .confirm_label("Delete")

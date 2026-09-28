@@ -158,6 +158,26 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
     assert!(!edit.contains("class=\"kxed-modal\""), "{edit}");
 }
 
+/// 行内操作与删除触发都是描边按钮，一页里只有页头保留实心主按钮。
+#[tokio::test]
+async fn row_operations_and_delete_triggers_are_outlined() {
+    let notes = Notes::seed();
+    notes.allow_action("rename", Some(1), true);
+    let html = mount(&notes, "/notes", None).await;
+    let tags: Vec<&str> = html
+        .split("<button")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('>').unwrap()])
+        .filter(|tag| {
+            tag.contains("aria-haspopup=\"dialog\"") || tag.contains("x-ref=\"kxedActionTrigger\"")
+        })
+        .collect();
+    assert_eq!(tags.len(), 3, "{tags:#?}");
+    for tag in tags {
+        assert!(tag.contains("kxed-button-outlined"), "{tag}");
+    }
+}
+
 #[tokio::test]
 async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
     let notes = Notes::seed();

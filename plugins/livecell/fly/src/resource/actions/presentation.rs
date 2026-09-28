@@ -84,7 +84,11 @@ impl SchemaComponent for RowActions {
             .actions
             .iter()
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
-            .map(|(action, _)| action.bound(Some(&id), vec![Value::String(id.clone())]))
+            .map(|(action, _)| {
+                action
+                    .bound(Some(&id), vec![Value::String(id.clone())])
+                    .outlined()
+            })
             .collect();
         let delete = self
             .delete
