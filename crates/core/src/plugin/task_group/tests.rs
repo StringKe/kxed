@@ -216,3 +216,55 @@ async fn a_full_process_blocking_queue_rejects_new_work_and_recovers_after_drain
         7
     );
 }
+
+/// 名字按字节计上限；拒绝发生在登记之前，被拒的 future 与闭包都不会运行，错误也不回显名字。
+#[tokio::test]
+async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
+    let (_manager, tasks) = scoped_tasks().await;
+    let exact = "é".repeat(128);
+    assert_eq!(exact.len(), 256);
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+    tasks
+        .spawn(exact.clone(), async move {
+            let _ = done_tx.send(());
+            Ok(())
+        })
+        .expect("a 256-byte name is admitted");
+    tokio::time::timeout(Duration::from_secs(5), done_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let blocking = tasks
+        .spawn_blocking(exact, || 1)
+        .expect("a 256-byte blocking name is admitted");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), blocking)
+            .await
+            .unwrap()
+            .unwrap(),
+        1
+    );
+
+    let long = format!("secret-{}", "x".repeat(250));
+    assert_eq!(long.len(), 257);
+    let ran = Arc::new(AtomicBool::new(false));
+    let async_ran = ran.clone();
+    let error = tasks
+        .spawn(long.clone(), async move {
+            async_ran.store(true, Ordering::Release);
+            Ok(())
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("managed task name exceeds 256 bytes"),
+        "{error}"
+    );
+    assert!(!error.contains("secret-"), "{error}");
+    let blocking_ran = ran.clone();
+    assert!(tasks
+        .spawn_blocking(long, move || blocking_ran.store(true, Ordering::Release))
+        .is_err());
+    tokio::task::yield_now().await;
+    assert!(!ran.load(Ordering::Acquire));
+}
