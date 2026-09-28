@@ -84,6 +84,30 @@ fn affinity_rejects_declarations_outside_its_bounds() {
     );
 }
 
+static EXACT_NAMESPACE: [u8; MAX_AFFINITY_NAMESPACE_BYTES] = [b'n'; MAX_AFFINITY_NAMESPACE_BYTES];
+
+/// 上限按字节计：两字节字符拼满 256 字节仍被接纳，截断成半个字符则按 UTF-8 拒绝。
+#[test]
+fn affinity_accepts_exactly_its_byte_bounds_and_rejects_invalid_utf8() {
+    let namespace = std::str::from_utf8(&EXACT_NAMESPACE).unwrap();
+    let key = "é".repeat(MAX_AFFINITY_KEY_BYTES / 2);
+    assert_eq!(key.len(), MAX_AFFINITY_KEY_BYTES);
+    let affinity = TaskAffinity::new(namespace, key.clone()).unwrap();
+    assert_eq!(affinity.namespace().len(), MAX_AFFINITY_NAMESPACE_BYTES);
+    assert_eq!(affinity.key_str(), key);
+
+    let mut split = key.into_bytes();
+    split.pop();
+    assert_eq!(
+        TaskAffinity::new(NAMESPACE, split),
+        Err(TaskOptionsError::AffinityKeyNotUtf8)
+    );
+    assert_eq!(
+        TaskAffinity::new(NAMESPACE, vec![0xff_u8; MAX_AFFINITY_KEY_BYTES]),
+        Err(TaskOptionsError::AffinityKeyNotUtf8)
+    );
+}
+
 static LONG_NAMESPACE: [u8; MAX_AFFINITY_NAMESPACE_BYTES + 1] =
     [b'n'; MAX_AFFINITY_NAMESPACE_BYTES + 1];
 
