@@ -1,0 +1,243 @@
+use crate::histogram::Histogram;
+use crate::process::{usage, Usage};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub(crate) type LoadFuture = Pin<Box<dyn Future<Output = Result<Outcome, String>> + Send>>;
+
+pub(crate) enum Outcome {
+    Accepted,
+    Rejected,
+}
+
+/// 超限合同：有界拒绝，窗口内必须看到拒绝。有界排队的边界（L28）需要多进程，不在本工具内。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Overflow {
+    Rejects,
+}
+
+pub(crate) struct Plan {
+    pub concurrency: usize,
+    pub p99_limit: Duration,
+    pub overflow: Overflow,
+}
+
+const MEMORY_SLACK_BYTES: u64 = 16 * 1024 * 1024;
+const FD_SLACK: u64 = 16;
+const DRAIN_LIMIT: Duration = Duration::from_secs(30);
+const RECOVERY: Duration = Duration::from_secs(3);
+const PROBE_LIMIT: Duration = Duration::from_secs(10);
+
+pub(crate) struct Report {
+    accepted: u64,
+    rejected: u64,
+    p50: Duration,
+    p99: Duration,
+    p999: Duration,
+    baseline: Usage,
+    early: Usage,
+    late: Usage,
+    early_median: u64,
+    late_median: u64,
+    after: Usage,
+    failures: Vec<String>,
+}
+
+impl Report {
+    pub fn print(&self, name: &str) {
+        let verdict = if self.failures.is_empty() {
+            "PASS"
+        } else {
+            "FAIL"
+        };
+        println!(
+            "SAT {name} accepted={} rejected={} p50_us={} p99_us={} p999_us={} mem_base={} mem_early_max={} mem_late_max={} mem_early_median={} mem_late_median={} mem_after={} fd_base={} fd_early_max={} fd_late_max={} fd_after={} result={verdict}",
+            self.accepted, self.rejected, self.p50.as_micros(), self.p99.as_micros(), self.p999.as_micros(),
+            self.baseline.memory_bytes, self.early.memory_bytes, self.late.memory_bytes, self.early_median, self.late_median, self.after.memory_bytes,
+            self.baseline.fds, self.early.fds, self.late.fds, self.after.fds,
+        );
+        for failure in &self.failures {
+            println!("SAT {name} FAIL {failure}");
+        }
+    }
+
+    pub fn passed(&self) -> bool {
+        self.failures.is_empty()
+    }
+}
+
+/// 以 `plan.concurrency` 个并发循环持续施加超限负载 `window`，每秒采样 RSS 与 fd；撤负载后探测恢复。
+pub(crate) async fn saturate<L, P>(
+    window: Duration,
+    plan: Plan,
+    load: L,
+    probe: P,
+) -> Result<Report, String>
+where
+    L: Fn() -> LoadFuture + Send + Sync + 'static,
+    P: Future<Output = Result<(), String>>,
+{
+    saturate_then(window, plan, load, || {}, probe).await
+}
+
+/// `release` 在负载排空后、恢复采样前运行，归还驱动自己持有的资源（如客户端 keep-alive 池），
+/// 让 fd 回落只反映被测进程侧的释放。
+pub(crate) async fn saturate_then<L, R, P>(
+    window: Duration,
+    plan: Plan,
+    load: L,
+    release: R,
+    probe: P,
+) -> Result<Report, String>
+where
+    L: Fn() -> LoadFuture + Send + Sync + 'static,
+    R: FnOnce(),
+    P: Future<Output = Result<(), String>>,
+{
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let baseline = usage()?;
+    let load = Arc::new(load);
+    let histogram = Arc::new(Histogram::new());
+    let stop = Arc::new(AtomicBool::new(false));
+    let counts = Arc::new([AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)]);
+    let unexpected = Arc::new(std::sync::Mutex::new(None::<String>));
+    let mut workers = Vec::with_capacity(plan.concurrency);
+    for _ in 0..plan.concurrency {
+        let (load, histogram, stop, counts, unexpected) = (
+            load.clone(),
+            histogram.clone(),
+            stop.clone(),
+            counts.clone(),
+            unexpected.clone(),
+        );
+        workers.push(tokio::spawn(async move {
+            while !stop.load(Ordering::Relaxed) {
+                let started = Instant::now();
+                let outcome = load().await;
+                histogram.record(started.elapsed());
+                let slot = match outcome {
+                    Ok(Outcome::Accepted) => 0,
+                    Ok(Outcome::Rejected) => 1,
+                    Err(error) => {
+                        unexpected
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                            .get_or_insert(error);
+                        2
+                    }
+                };
+                counts[slot].fetch_add(1, Ordering::Relaxed);
+                // 同步返回的错误没有 await 点，不退避就占满 worker，采样与驱动的后台任务都排不上。
+                if slot == 2 {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            }
+        }));
+    }
+    let seconds = window.as_secs().max(2) as usize;
+    let mut samples = Vec::with_capacity(seconds);
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.tick().await;
+    let trace = std::env::var_os("KXED_SATURATE_TRACE").is_some();
+    for second in 0..seconds {
+        tick.tick().await;
+        let sample = usage()?;
+        if trace {
+            let [accepted, rejected, _] =
+                [0, 1, 2].map(|slot| counts[slot].load(Ordering::Relaxed));
+            eprintln!(
+                "TRACE t={second} mem={} fds={} accepted={accepted} rejected={rejected}",
+                sample.memory_bytes, sample.fds
+            );
+        }
+        samples.push(sample);
+    }
+    stop.store(true, Ordering::Relaxed);
+    let mut failures = Vec::new();
+    let drained = tokio::time::timeout(DRAIN_LIMIT, futures_util::future::join_all(workers)).await;
+    if drained.is_err() {
+        failures.push(format!(
+            "load did not drain within {DRAIN_LIMIT:?} after the window"
+        ));
+    }
+    release();
+    tokio::time::sleep(RECOVERY).await;
+    let after = usage()?;
+    match tokio::time::timeout(PROBE_LIMIT, probe).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => failures.push(format!("recovery probe failed: {error}")),
+        Err(_) => failures.push(format!("recovery probe exceeded {PROBE_LIMIT:?}")),
+    }
+
+    let half = samples.len() / 2;
+    let early = peak(&samples[..half]);
+    let late = peak(&samples[half..]);
+    let early_median = median_memory(&samples[..half]);
+    let late_median = median_memory(&samples[half..]);
+    let [accepted, rejected, errors] = [0, 1, 2].map(|slot| counts[slot].load(Ordering::Relaxed));
+    if errors > 0 {
+        let first = unexpected
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take()
+            .unwrap_or_default();
+        failures.push(format!("{errors} unexpected load errors, first: {first}"));
+    }
+    if accepted == 0 {
+        failures.push("no operation was accepted while saturated".into());
+    }
+    if plan.overflow == Overflow::Rejects && rejected == 0 {
+        failures.push("the load never crossed the limit".into());
+    }
+    // 分配器瞬时尖峰会让半窗峰值来回跳动（L5 180s 内 8M 到 270M 无趋势），增长判定用半窗中位数。
+    if late_median > early_median + (early_median / 10).max(MEMORY_SLACK_BYTES) {
+        failures.push("process memory kept growing in the second half of the window".into());
+    }
+    if late.fds > early.fds + FD_SLACK {
+        failures.push("open descriptors kept growing in the second half of the window".into());
+    }
+    if after.fds > baseline.fds + FD_SLACK {
+        failures.push("open descriptors did not return to the baseline after the load".into());
+    }
+    let p99 = histogram.quantile(0.99);
+    if p99 > plan.p99_limit {
+        failures.push(format!("p99 {p99:?} exceeded {:?}", plan.p99_limit));
+    }
+    Ok(Report {
+        accepted,
+        rejected,
+        p50: histogram.quantile(0.5),
+        p99,
+        p999: histogram.quantile(0.999),
+        baseline,
+        early,
+        late,
+        early_median,
+        late_median,
+        after,
+        failures,
+    })
+}
+
+fn median_memory(samples: &[Usage]) -> u64 {
+    let mut memory = samples
+        .iter()
+        .map(|sample| sample.memory_bytes)
+        .collect::<Vec<_>>();
+    memory.sort_unstable();
+    memory.get(memory.len() / 2).copied().unwrap_or(0)
+}
+
+fn peak(samples: &[Usage]) -> Usage {
+    Usage {
+        memory_bytes: samples
+            .iter()
+            .map(|sample| sample.memory_bytes)
+            .max()
+            .unwrap_or(0),
+        fds: samples.iter().map(|sample| sample.fds).max().unwrap_or(0),
+    }
+}

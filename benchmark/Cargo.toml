@@ -34,6 +34,10 @@ name = "kxed-event-orchestrator"
 path = "src/bin/event_orchestrator/main.rs"
 
 [[bin]]
+name = "kxed-saturate"
+path = "src/bin/saturate/main.rs"
+
+[[bin]]
 name = "kxed-dispatch-orchestrator"
 path = "src/bin/dispatch_orchestrator/main.rs"
 
@@ -41,7 +45,7 @@ path = "src/bin/dispatch_orchestrator/main.rs"
 bytes = "1"
 futures-util = "0.3"
 fred = { version = "10.1.0", default-features = false, features = ["i-scripts"] }
-kxed = { path = "../crates/kxed", features = ["auth", "authz", "security", "session-memory", "task-postgres", "task-mysql", "task-redis"] }
+kxed = { path = "../crates/kxed", features = ["auth", "authz", "cache", "livecell", "redis", "seaorm-sqlite","security", "session-memory", "task-postgres", "task-mysql", "task-redis"] }
 kxed-fabric = { path = "../crates/fabric", features = ["testing"] }
 kxed-presence = { path = "../capabilities/presence" }
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql"] }
