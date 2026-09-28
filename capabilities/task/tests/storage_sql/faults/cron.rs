@@ -100,6 +100,39 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 数据库时钟落后执行端超过 `timeout` 时，occurrence 仍有完整的 `timeout`，不会一开始就超时。
+#[tokio::test]
+async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = Host::new(store.clone(), 1).await;
+    let schedule = host
+        .service
+        .schedule_cron(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            future_once(&fixture).await,
+            options().with_timeout(Duration::from_secs(30)).unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .lag_cron_clock_millis
+        .store(3_600_000, Ordering::Release);
+    let records = wait_occurrences(&schedule, 1).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
+            .await
+            .unwrap()
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Succeeded((1, 0))
+    );
+    host.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     let fixture = DatabaseFixture::new().await;

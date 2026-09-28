@@ -1,8 +1,118 @@
 use super::support::{admission, claim, Fixture};
 use fred::interfaces::LuaInterface;
-use kxed_task::storage::{TaskStore, TaskStoreError};
+use kxed_core::audit::Actor;
+use kxed_task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use std::time::Duration;
+
+async fn quarantined(fixture: &Fixture) -> Vec<String> {
+    let mut entries: Vec<String> = fixture
+        .client
+        .eval(
+            "return redis.call('ZRANGE', KEYS[1], 0, -1)",
+            vec![format!("{}:quarantine", fixture.base())],
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    entries.sort();
+    entries
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn undecodable_claimed_records_are_quarantined_without_dropping_the_batch() {
+    let fixture = Fixture::new().await;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let task = admission();
+        fixture.store.admit(task.clone()).await.unwrap();
+        ids.push(task.id);
+    }
+    let key = |id| format!("{}:task:{id}", fixture.base());
+    // 第一条只有 Rust 解码会拒绝，脚本照常写入租约；第二条的审计字段损坏，脚本在写入前拒绝。
+    let _: i64 = fixture.client.eval("local m = cjson.decode(redis.call('HGET', KEYS[1], 'm')); m.fingerprint = 'not-hex'; redis.call('HSET', KEYS[1], 'm', cjson.encode(m)); return redis.call('HSET', KEYS[2], 'a', '{')", vec![key(ids[0]), key(ids[1])], Vec::<String>::new()).await.unwrap();
+    let claimed = fixture.store.claim(claim(1)).await.unwrap();
+    let claimed: Vec<_> = claimed.iter().map(|task| task.admission.id).collect();
+    assert_eq!(claimed, vec![ids[2]]);
+    let mut expected = vec![format!("task:{}", ids[0]), format!("task:{}", ids[1])];
+    expected.sort();
+    assert_eq!(quarantined(&fixture).await, expected);
+    assert!(fixture.store.claim(claim(2)).await.unwrap().is_empty());
+    let kept = fixture.store.get(ids[1]).await.unwrap().unwrap();
+    assert_eq!(kept.status, TaskStatus::Queued);
+    fixture.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn corrupt_retention_entries_are_quarantined_and_do_not_block_pruning() {
+    let fixture = Fixture::new().await;
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let retention = Duration::from_millis(10);
+    let cancelled = fixture
+        .store
+        .cancel(task.id, "cancelled".into(), retention, Actor::system())
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Some(TaskStatus::Cancelled));
+    let missing = format!("task:{}", "f".repeat(32));
+    let _: i64 = fixture
+        .client
+        .eval(
+            "return redis.call('ZADD', KEYS[1], 0, ARGV[1], 0, ARGV[2])",
+            vec![format!("{}:expires", fixture.base())],
+            vec![missing.clone(), "unknown".to_owned()],
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(fixture.store.prune(64).await.unwrap(), 1);
+    assert!(fixture.store.get(task.id).await.unwrap().is_none());
+    assert_eq!(
+        quarantined(&fixture).await,
+        vec![missing, "unknown".to_owned()]
+    );
+    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    fixture.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn a_missing_format_marker_beside_existing_data_fails_closed() {
+    let fixture = Fixture::new().await;
+    fixture.store.admit(admission()).await.unwrap();
+    let marker = vec![format!("{}:format", fixture.base())];
+    let _: i64 = fixture
+        .client
+        .eval(
+            "return redis.call('DEL', KEYS[1])",
+            marker.clone(),
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        RedisTaskStore::connect(fixture.config.clone()).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+    let present: i64 = fixture
+        .client
+        .eval(
+            "return redis.call('EXISTS', KEYS[1])",
+            marker,
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(present, 0);
+    assert_eq!(
+        fixture.store.health().await,
+        Err(TaskStoreError::CorruptRecord)
+    );
+    fixture.close().await;
+}
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]

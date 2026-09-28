@@ -1,9 +1,11 @@
 use super::{scripts, Inner, RedisTaskStore, RedisTaskStoreConfig, TaskStoreError};
-use fred::interfaces::{ClientLike, KeysInterface};
+use fred::interfaces::{ClientLike, KeysInterface, LuaInterface};
 use fred::types::InfoKind;
 use std::sync::{atomic::AtomicUsize, Arc};
 use std::time::Duration;
 use tokio::sync::Mutex;
+
+const SCAN_PAGE: &str = "return redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'COUNT', 1000)";
 
 impl RedisTaskStore {
     pub async fn connect(config: RedisTaskStoreConfig) -> Result<Self, TaskStoreError> {
@@ -27,12 +29,7 @@ impl RedisTaskStore {
                 .await
                 .map_err(scripts::error)?;
             store.backend_health().await?;
-            let _: bool = store
-                .inner
-                .pool
-                .setnx(format!("{}:format", store.inner.base), "1")
-                .await
-                .map_err(scripts::error)?;
+            store.initialize_format().await?;
             store
                 .eval(&scripts::CLOCK, "clock", serde_json::json!({}), &[])
                 .await?;
@@ -90,6 +87,48 @@ impl RedisTaskStore {
         }
         drivers.clear();
         result
+    }
+
+    /// 标记只在 namespace 还没有任何键时写入。已有数据却缺标记说明标记或数据被删改，补写标记会掩盖数据丢失，因此 fail-closed。
+    /// 空库判定逐页 SCAN，不在单个脚本里遍历，避免大实例上长时间阻塞其他客户端。
+    async fn initialize_format(&self) -> Result<(), TaskStoreError> {
+        let client = self.inner.pool.next();
+        let marker = format!("{}:format", self.inner.base);
+        let pattern = format!("{}:*", self.inner.base);
+        let present: u32 = client
+            .exists(marker.as_str())
+            .await
+            .map_err(scripts::error)?;
+        if present == 1 {
+            return Ok(());
+        }
+        let mut cursor = "0".to_owned();
+        loop {
+            let (next, keys): (String, Vec<String>) = client
+                .eval(SCAN_PAGE, Vec::<String>::new(), vec![cursor, pattern.clone()])
+                .await
+                .map_err(scripts::error)?;
+            if keys.iter().any(|key| *key != marker) {
+                // 并发启动的进程先写标记再写数据；重读标记把这种情况与标记丢失区分开。
+                let present: u32 = client
+                    .exists(marker.as_str())
+                    .await
+                    .map_err(scripts::error)?;
+                if present == 1 {
+                    return Ok(());
+                }
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            cursor = next;
+            if cursor == "0" {
+                break;
+            }
+        }
+        let _: bool = client
+            .setnx(marker.as_str(), "1")
+            .await
+            .map_err(scripts::error)?;
+        Ok(())
     }
 
     pub(super) async fn backend_health(&self) -> Result<(), TaskStoreError> {

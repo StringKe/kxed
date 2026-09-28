@@ -242,6 +242,10 @@ fn settle(applied: Vec<Applied>, commit: Commit) {
 impl<T> Pending<T> {
     fn resolve(self, commit: Commit) {
         let result = match (self.result, commit) {
+            // 冲突可能来自同批未提交的行；批次未确认提交时该结论不成立，本项自身也没有写入，调用方可重试。
+            (Err(TaskStoreError::IdempotencyConflict), Commit::Unknown | Commit::RolledBack) => {
+                Err(TaskStoreError::Unavailable)
+            }
             (Err(error), _) => Err(error),
             (Ok(value), Commit::Committed) => Ok(value),
             (Ok(_), Commit::Unknown) => Err(self.unknown),

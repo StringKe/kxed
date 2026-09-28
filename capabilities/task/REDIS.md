@@ -23,7 +23,7 @@ poll_interval = "100ms"
 
 URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-rustls`。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-rustls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
 
-适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。连接账户需要 `INFO`、`TIME`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
+适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。连接账户需要 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限；namespace 缺少格式标记时启动还需要 `EVAL` 与 `SCAN`。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
 
 TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 停止任务，shutdown 再关闭并 join 连接。错误不输出连接串、凭据、业务 payload 或底层服务器错误。
 
@@ -31,13 +31,13 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
 
-按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。单次 Lua 至多检查 128 个候选或队列，客户端分批继续扫描；每批各自生效，后续批次失败时返回已领取的记录，不丢弃已写入的租约。未知声明不会占用领取名额。图子任务领取同时检查全局有效租约数和最早未完成 ordinal，所有进程共用图并发和重排窗口。
+按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。单次 Lua 至多检查 128 个候选或队列，客户端分批继续扫描；每批各自生效，后续批次失败时返回已领取的记录，不丢弃已写入的租约。脚本在写入任何租约前判定每个候选，候选损坏（记录缺失、`m` 或 `a` 无法解码、声明或字段类型不符、所属图或 root 不一致）时把它移出 ready 索引，以 `task:<id>` 记入 `:quarantine` ZSET（分数为隔离时刻），同批其余候选照常领取；已写入租约却无法按本版本解码的记录同样移入隔离集合，其余记录照常返回。隔离不改动记录 hash，框架不再领取它，错误日志带 `task_id`，修复与重新入队由运维人工处理。未知声明不会占用领取名额。图子任务领取同时检查全局有效租约数和最早未完成 ordinal，所有进程共用图并发和重排窗口。
 
 Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第一次写入前校验代次、预期游标、任务冲突及容量。Lua 执行具有原子性，但错误不会回滚已经执行的写命令；损坏类型、人工改键和未经测试的代理行为不属于可恢复的业务拒绝。不要直接修改框架键。
 
-图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
+图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。`:expires` 中无法解释的到期条目（种类未知、记录缺失或损坏）移入 `:quarantine` 并写 error 日志，不再挡住其后条目的清理。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
 
-Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。
+Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 
 ## 审计字段
 
@@ -101,7 +101,7 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1
 ```
 
-审计字段测试覆盖各写入路径的 `cb`、`ub` 与读回的操作者，graph 各操作写入哪个 hash，BigInt、UUID、VARCHAR 三种 id 类型的规范文本与拒绝写入，TaskPlugin 按 `[audit]` 覆盖 `actor_id`，缺 `cb`、`a` 的旧记录，以及 task、graph、cron hash 的 `a` 损坏时各写操作返回 `CorruptRecord` 且 `m`、`a` 不变。
+审计字段测试覆盖各写入路径的 `cb`、`ub` 与读回的操作者，graph 各操作写入哪个 hash，BigInt、UUID、VARCHAR 三种 id 类型的规范文本与拒绝写入，TaskPlugin 按 `[audit]` 覆盖 `actor_id`，缺 `cb`、`a` 的旧记录，以及 task、graph、cron hash 的 `a` 损坏时各写操作返回 `CorruptRecord`、领取把该记录移入隔离集合，且 `m`、`a` 不变。
 
 共享后端性能由 `KXED_TASK_BENCH_DATABASE_URL` 选择，运行 `benchmark/` 中的 `kxed-task-orchestrator`，覆盖 N=1/2/4/8/10 的 Normal 与 MapReduce 完成吞吐、延迟、CPU、RSS 和参与进程。配置和实测数字见 [benchmark README](../../benchmark/README.md)。
 

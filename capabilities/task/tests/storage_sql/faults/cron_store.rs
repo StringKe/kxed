@@ -14,7 +14,8 @@ impl CronStore for FaultStore {
         if self.fail_cron_clock.swap(false, Ordering::AcqRel) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
-        self.inner.clock_unix_millis()
+        let lag = self.lag_cron_clock_millis.load(Ordering::Acquire);
+        Box::pin(async move { Ok(self.inner.clock_unix_millis().await? - lag) })
     }
     fn register_cron(
         &self,

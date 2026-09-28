@@ -7,7 +7,7 @@ use kxed_task::storage::{
     TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_task::{InstanceTrigger, TaskFuture, TaskId, TaskOutcome, TaskStatus};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -39,6 +39,7 @@ struct FaultStore {
     lose_cron_registration_reply: AtomicBool,
     lose_cron_replace_reply: AtomicBool,
     fail_cron_clock: AtomicBool,
+    lag_cron_clock_millis: AtomicI64,
     fail_clock_after_cron_replace: AtomicBool,
     replace_before_cron_replace: std::sync::Mutex<Option<CronAdmission>>,
     advance_before_cron_replace: std::sync::Mutex<Option<CronAdvance>>,
@@ -83,6 +84,7 @@ impl FaultStore {
             lose_cron_registration_reply: AtomicBool::new(false),
             lose_cron_replace_reply: AtomicBool::new(false),
             fail_cron_clock: AtomicBool::new(false),
+            lag_cron_clock_millis: AtomicI64::new(0),
             fail_clock_after_cron_replace: AtomicBool::new(false),
             replace_before_cron_replace: std::sync::Mutex::new(None),
             advance_before_cron_replace: std::sync::Mutex::new(None),

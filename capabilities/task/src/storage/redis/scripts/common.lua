@@ -39,6 +39,18 @@ local function load(key)
     return record
 end
 
+-- pcall 捕获的记录损坏：脚本自身的 CORRUPT 与键类型不符；其他错误仍按原样抛出。
+local function corrupted(err)
+    if type(err) == 'table' then err = err.err end
+    return type(err) == 'string'
+        and (string.find(err, 'KXED_CORRUPT', 1, true) ~= nil or string.find(err, 'WRONGTYPE', 1, true) ~= nil)
+end
+
+-- 隔离集合只记录条目与隔离时刻，原 hash 保持不变，供人工核查。
+local function quarantine(entry)
+    redis.call('ZADD', base .. ':quarantine', now, entry)
+end
+
 local function save(key, record)
     redis.call('HSET', key, 'm', cjson.encode(record))
 end

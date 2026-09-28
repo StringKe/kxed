@@ -152,6 +152,40 @@ async fn expired_idempotency_keys_can_be_reused_without_waiting_for_pruning() {
 }
 
 #[tokio::test]
+async fn rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
+    let fixture = DatabaseFixture::new().await;
+    if !fixture.url.starts_with("sqlite") {
+        return;
+    }
+    let first = admission();
+    let mut conflicting = first.clone();
+    conflicting.fingerprint = [9; 32];
+    let poisoned = admission();
+    let trigger = format!(
+        "CREATE TRIGGER kxed_test_poison BEFORE INSERT ON kxed_task_records WHEN NEW.id = '{}' BEGIN SELECT RAISE(ABORT, 'poison'); END",
+        poisoned.id
+    );
+    fixture
+        .database
+        .execute_unprepared(&trigger)
+        .await
+        .unwrap();
+    let (first_result, conflict, poisoned_result) = tokio::join!(
+        fixture.store.admit(first.clone()),
+        fixture.store.admit(conflicting.clone()),
+        fixture.store.admit(poisoned),
+    );
+    assert_eq!(first_result, Err(TaskStoreError::Unavailable));
+    assert_eq!(poisoned_result, Err(TaskStoreError::Unavailable));
+    assert_eq!(conflict, Err(TaskStoreError::Unavailable));
+    assert!(fixture.store.get(first.id).await.unwrap().is_none());
+    assert_eq!(
+        fixture.store.admit(conflicting.clone()).await,
+        Ok(conflicting.id)
+    );
+}
+
+#[tokio::test]
 async fn namespace_and_declaration_comparisons_are_case_sensitive() {
     let fixture = DatabaseFixture::new().await;
     let lower = SqlTaskStore::new(

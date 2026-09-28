@@ -125,16 +125,13 @@ async fn occurrences(
         else {
             break;
         };
-        let now = tokio::time::timeout(timeout, store.clock_unix_millis())
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)??;
         let next = template.next_after(scheduled)?;
         let advance = CronAdvance {
             id: schedule.admission.id,
             incarnation: schedule.incarnation,
             scheduled_unix_millis: scheduled,
             next_due_unix_millis: next,
-            task: template.task(&schedule, scheduled, now)?,
+            task: template.task(&schedule, scheduled)?,
             retention: shared.settings.result_ttl,
         };
         let accepted = tokio::time::timeout(timeout, store.advance_cron(advance))

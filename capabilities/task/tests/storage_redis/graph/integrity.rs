@@ -5,7 +5,7 @@ use kxed_task::TaskId;
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
-async fn a_failed_scan_page_returns_the_tasks_earlier_pages_claimed() {
+async fn a_missing_ready_entry_is_quarantined_while_earlier_pages_stay_claimed() {
     let fixture = Fixture::new().await;
     let root = root(&fixture).await;
     for ordinal in 0..192 {
@@ -37,10 +37,25 @@ async fn a_failed_scan_page_returns_the_tasks_earlier_pages_claimed() {
     request.limit = 8;
     let claimed = fixture.store.claim(request.clone()).await.unwrap();
     assert!(claimed.iter().any(|task| task.admission.id == ready.id));
-    assert!(matches!(
-        fixture.store.claim(request).await,
-        Err(TaskStoreError::CorruptRecord)
-    ));
+    let missing = format!("task:{}", "f".repeat(32));
+    let mut claims = 0;
+    loop {
+        let quarantined: Option<String> = fixture
+            .client
+            .eval(
+                "return redis.call('ZSCORE', KEYS[1], ARGV[1])",
+                vec![format!("{}:quarantine", fixture.base())],
+                vec![missing.clone()],
+            )
+            .await
+            .unwrap();
+        if quarantined.is_some() {
+            break;
+        }
+        fixture.store.claim(request.clone()).await.unwrap();
+        claims += 1;
+        assert!(claims < 64, "missing ready entry was never quarantined");
+    }
     fixture.close().await;
 }
 

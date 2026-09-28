@@ -105,7 +105,7 @@ impl TaskService {
                 None => Self::first_after(&template, now)?,
             };
             template
-                .instance_input(id, T::IDENTITY, first, now)
+                .instance_input(id, T::IDENTITY, first)
                 .map_err(|_| CronScheduleError::TooLarge)?;
             let admission = CronAdmission {
                 id,

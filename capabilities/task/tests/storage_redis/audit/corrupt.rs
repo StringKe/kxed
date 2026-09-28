@@ -84,8 +84,8 @@ async fn corrupt_task_audit_rejects_every_task_write_and_keeps_the_record() {
         let key = task_key(&fixture, queued.id);
         damage(&fixture, &key, corruption).await;
         let before = raw(&fixture, &key).await;
-        let claimed = fixture.store.claim(claim(2)).await;
-        assert_eq!(claimed.err(), Some(CORRUPT), "{corruption}");
+        let claimed = fixture.store.claim(claim(2)).await.unwrap();
+        assert!(claimed.is_empty(), "{corruption}");
         assert_eq!(raw(&fixture, &key).await, before, "{corruption}");
         let stored = fixture.store.get(queued.id).await.unwrap().unwrap();
         assert_eq!(stored.status, TaskStatus::Queued);

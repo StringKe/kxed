@@ -7,7 +7,7 @@ use crate::{
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Template {
@@ -152,13 +152,11 @@ impl Template {
         &self,
         schedule: &StoredCronSchedule,
         due: i64,
-        now: i64,
     ) -> Result<TaskAdmission, TaskStoreError> {
         let input = self.instance_input(
             schedule.admission.id,
             &schedule.admission.task_type.identity,
             due,
-            now,
         )?;
         Ok(TaskAdmission {
             id: stored_occurrence_task_id(
@@ -175,24 +173,22 @@ impl Template {
         })
     }
 
+    /// deadline 以本机时钟起算：执行端按本机时钟把它换成单调时刻，与普通 Task 由提交方本机时钟起算一致。
+    /// 若以数据库时钟起算，数据库与执行端的时钟差会直接增减 `timeout`，差值超过 `timeout` 时 occurrence 一开始就超时。
     pub fn instance_input(
         &self,
         id: CronScheduleId,
         identity: &str,
         due: i64,
-        now: i64,
     ) -> Result<Bytes, TaskStoreError> {
         let occurrence = CronOccurrenceId::new(id, due);
         let mut options = self.options()?;
         options.replace_idempotency_key(occurrence_key(identity, self.key.as_ref(), occurrence));
-        let now = u64::try_from(now).map_err(|_| TaskStoreError::CorruptRecord)?;
-        let time = UNIX_EPOCH
-            .checked_add(Duration::from_millis(now))
-            .ok_or(TaskStoreError::CorruptRecord)?;
+        let now = SystemTime::now();
         let deadline = self
             .timeout
             .map(|timeout| {
-                time.checked_add(timeout)
+                now.checked_add(timeout)
                     .ok_or(TaskStoreError::CorruptRecord)
             })
             .transpose()?;

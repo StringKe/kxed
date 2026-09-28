@@ -26,15 +26,17 @@ local function prune_graph(id, graph)
     end
 end
 
-while removed < request.limit and scanned < 128 do
-    local entries = redis.call('ZRANGEBYSCORE', base .. ':expires', '-inf', now, 'LIMIT', 0, 1)
-    if #entries == 0 then break end
-    local entry = entries[1]
+local function expiring(record)
+    if not record or type(record.expires) ~= 'string' or not string.match(record.expires, '^%d+$') then
+        fail('CORRUPT')
+    end
+    return record
+end
+
+local function prune_entry(entry)
     local kind, id = string.match(entry, '^([^:]+):(.+)$')
-    scanned = scanned + 1
     if kind == 'task' then
-        local record = load(task_key(id))
-        if not record then fail('CORRUPT') end
+        local record = expiring(load(task_key(id)))
         if pinned(record) then
             local graph = parent(record)
             redis.call('ZADD', base .. ':expires', graph.closed and tonumber(graph.expires) or now + 1000, entry)
@@ -45,9 +47,7 @@ while removed < request.limit and scanned < 128 do
             removed = removed + 1
         end
     elseif kind == 'graph' then
-        local graph = load(graph_key(id))
-        if not graph then fail('CORRUPT') end
-        prune_graph(id, graph)
+        prune_graph(id, expiring(load(graph_key(id))))
     elseif kind == 'cron' then
         local key = base .. ':cron:' .. id
         local record = load(key)
@@ -60,4 +60,20 @@ while removed < request.limit and scanned < 128 do
     end
 end
 
-return removed
+-- 队首条目损坏时移入隔离集合，否则它会一直停在队首，挡住后面所有到期条目的清理。
+local isolated = {}
+while removed < request.limit and scanned < 128 do
+    local entries = redis.call('ZRANGEBYSCORE', base .. ':expires', '-inf', now, 'LIMIT', 0, 1)
+    if #entries == 0 then break end
+    local entry = entries[1]
+    scanned = scanned + 1
+    local ok, err = pcall(prune_entry, entry)
+    if not ok then
+        if not corrupted(err) then error(err) end
+        redis.call('ZREM', base .. ':expires', entry)
+        quarantine(entry)
+        table.insert(isolated, entry)
+    end
+end
+
+return {removed, isolated}

@@ -12,6 +12,9 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置与脚本内已隔离的 TaskId。
+type ClaimPage = (Vec<Value>, usize, usize, Vec<String>);
+
 impl TaskStore for RedisTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(async move {
@@ -123,10 +126,18 @@ impl TaskStore for RedisTaskStore {
                     Err(_) if !tasks.is_empty() => break,
                     Err(error) => return Err(error),
                 };
-                let (records, next_index, next_offset): (Vec<Value>, usize, usize) =
+                let (records, next_index, next_offset, isolated): ClaimPage =
                     value.convert().map_err(record::corrupt)?;
-                for value in records {
-                    tasks.push(record::decode(value)?);
+                for task_id in &isolated {
+                    let task_id = task_id.as_str();
+                    tracing::error!(task_id, "corrupt Task record moved to the quarantine set");
+                }
+                for entry in records {
+                    let (id, value): (String, Value) = entry.convert().map_err(record::corrupt)?;
+                    match record::decode(value) {
+                        Ok(task) => tasks.push(task),
+                        Err(_) => self.quarantine(id).await,
+                    }
                 }
                 index = next_index;
                 offset = next_offset;
@@ -215,10 +226,16 @@ impl TaskStore for RedisTaskStore {
             if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
                 return Err(TaskStoreError::InvalidRecord);
             }
-            self.eval(&scripts::PRUNE, "prune", json!({"limit": limit}), &[])
+            let (removed, isolated): (u64, Vec<String>) = self
+                .eval(&scripts::PRUNE, "prune", json!({"limit": limit}), &[])
                 .await?
                 .convert()
-                .map_err(record::corrupt)
+                .map_err(record::corrupt)?;
+            for entry in &isolated {
+                let entry = entry.as_str();
+                tracing::error!(entry, "corrupt retention entry moved to the quarantine set");
+            }
+            Ok(removed)
         })
     }
 
@@ -233,6 +250,19 @@ impl TaskStore for RedisTaskStore {
 }
 
 impl RedisTaskStore {
+    /// 租约已由本次领取写入，记录却无法按本版本解释：移出 ready 索引，避免每个租期被重新领取并让整次领取失败。
+    /// 隔离失败时记录保持租约，到期后下一次领取会再次尝试隔离。
+    async fn quarantine(&self, task_id: String) {
+        let task_id = task_id.as_str();
+        let request = json!({"id": task_id});
+        match self.eval(&scripts::CLAIM, "quarantine", request, &[]).await {
+            Ok(_) => tracing::error!(task_id, "corrupt Task record moved to the quarantine set"),
+            Err(error) => {
+                tracing::error!(task_id, %error, "corrupt Task record could not be quarantined");
+            }
+        }
+    }
+
     async fn task_flag(
         &self,
         operation: &str,
