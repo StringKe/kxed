@@ -70,3 +70,59 @@ async fn preempted_udp_binding_is_released_by_next_datagram_instead_of_renewed()
     runtime.clear_udp_bindings();
     runtime.shutdown().await.expect("shutdown");
 }
+
+fn udp_source(index: usize) -> SocketAddr {
+    SocketAddr::from(([127, 1, (index >> 8) as u8, index as u8], 40_000))
+}
+
+fn udp_uid(index: usize) -> Uid {
+    Uid(Bytes::from(format!("udp-capacity-{index}")))
+}
+
+/// 容量只按新地址计数：满载时新地址被拒，已登记地址换 uid 仍可重绑；被抢占的地址再发包即释放一个名额。
+#[tokio::test]
+async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction() {
+    const CAPACITY: usize = 4096;
+    let runtime = udp_runtime().await;
+    runtime.presence.set_single_connection(true);
+    for index in 0..CAPACITY {
+        runtime
+            .bind_udp(udp_source(index), udp_uid(index))
+            .expect("bind within the UDP binding capacity");
+    }
+    assert_eq!(runtime.fabric.connection_count(), CAPACITY as u64);
+    let overflow = udp_source(CAPACITY);
+    assert_eq!(
+        runtime.bind_udp(overflow, udp_uid(CAPACITY)),
+        Err(Reject::Busy)
+    );
+    let metrics = runtime.render_metrics();
+    assert!(metrics.contains(&format!("kxed_udp_bindings {CAPACITY}\n")));
+    assert!(metrics.contains("kxed_udp_binding_admission_reject_total{reason=\"capacity\"} 1"));
+    assert!(runtime.fabric.presence().get(&udp_uid(CAPACITY)).is_none());
+
+    runtime
+        .bind_udp(
+            udp_source(1),
+            Uid(Bytes::from_static(b"udp-capacity-rebind")),
+        )
+        .expect("an existing address rebinds without a new slot");
+
+    let (stream, _receiver) = new_connection(&runtime);
+    stream
+        .bind(udp_uid(0))
+        .expect("stream login preempts the UDP binding");
+    runtime.touch_udp(udp_source(0));
+    runtime
+        .bind_udp(overflow, udp_uid(CAPACITY))
+        .expect("the evicted address frees one slot");
+    assert_eq!(
+        runtime.bind_udp(udp_source(CAPACITY + 1), udp_uid(CAPACITY + 1)),
+        Err(Reject::Busy)
+    );
+
+    drop(stream);
+    runtime.clear_udp_bindings();
+    assert!(runtime.udp_bindings.is_empty());
+    runtime.shutdown().await.expect("shutdown");
+}
