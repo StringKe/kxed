@@ -34,6 +34,7 @@ pub enum Reply {
 }
 
 pub async fn run() -> Result<(), String> {
+    kxed_bench::init_app_logging();
     let url = required("KXED_TASK_BENCH_DATABASE_URL")?;
     let poll_interval_millis = poll_interval_millis()?;
     emit_mode()?;

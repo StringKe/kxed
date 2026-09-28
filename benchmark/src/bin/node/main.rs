@@ -18,6 +18,7 @@ use user::{HandlerSlot, UserHarness};
 #[tokio::main(flavor = "multi_thread", worker_threads = 1)]
 async fn main() {
     kxed_bench::require_release_build();
+    kxed_bench::init_app_logging();
     if let Err(error) = run().await {
         eprintln!("kxed-node: {error}");
         std::process::exit(1);

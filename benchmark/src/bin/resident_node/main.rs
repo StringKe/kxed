@@ -105,6 +105,7 @@ fn stale(ctx: &ResidentCtx) -> CounterError {
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     kxed_bench::require_release_build();
+    kxed_bench::init_app_logging();
     let root = std::env::var_os("KXED_RESIDENT_STORE")
         .map(PathBuf::from)
         .expect("KXED_RESIDENT_STORE must point at a shared directory");

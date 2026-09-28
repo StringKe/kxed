@@ -24,6 +24,16 @@ pub fn require_release_build() {
     }
 }
 
+/// App 进程的框架日志写到 stderr，编排器原样转发；默认只输出 warn 以上，`RUST_LOG` 可覆盖。
+pub fn init_app_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .try_init();
+}
+
 pub fn small() -> Bytes {
     Bytes::from_static(&[0u8; 64])
 }

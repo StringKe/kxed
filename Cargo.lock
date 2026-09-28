@@ -2021,6 +2021,7 @@ dependencies = [
  "sea-orm",
  "tempfile",
  "tokio",
+ "tracing-subscriber",
  "uuid",
 ]
 
