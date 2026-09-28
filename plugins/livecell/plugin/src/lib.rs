@@ -68,7 +68,7 @@ pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 
-pub(crate) use assembly::{as_viewer, guard_viewer, page_guard};
+pub(crate) use assembly::{as_viewer, guard_viewer, handle_detached, page_guard};
 use assembly::{
     guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
     validate_endpoint,

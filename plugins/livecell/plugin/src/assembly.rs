@@ -7,8 +7,9 @@ use super::mesh::{InstalledLivecellMesh, LivecellMesh};
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::{AppState, PluginResult, PluginStart};
 use kxed_core::{Identity, ProcessTopology, RequestContext};
-use kxed_livecell::Viewer;
+use kxed_livecell::{ClientMessage, LivecellRuntime, RuntimeError, ServerMessage, Viewer};
 use std::sync::Arc;
+use tracing::Instrument;
 
 /// host 没有注入 mesh 就是单进程部署：直接取本地实现，plugin 因此不需要为
 /// N=1 与 N>1 分出两条代码路径。
@@ -153,4 +154,21 @@ pub(crate) fn as_viewer<F: std::future::Future>(
         _ => Actor::system(),
     };
     as_actor(actor, future)
+}
+
+/// 调用方会在 handler await 中途被丢弃（HTTP 断开、转发超时后的 CancelAsk）。handler 已写的 store
+/// 这时还没记入 revision 与 processed，同一 event_id 重放会再执行一次副作用，所以命令在独立 task 里跑完。
+pub(crate) async fn handle_detached(
+    runtime: &LivecellRuntime,
+    message: ClientMessage,
+    viewer: &Viewer,
+) -> Result<ServerMessage, RuntimeError> {
+    let runtime = runtime.clone();
+    let viewer = viewer.clone();
+    let command = async move { as_viewer(&viewer, runtime.handle(message, &viewer)).await };
+    match tokio::spawn(command.in_current_span()).await {
+        Ok(response) => response,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => Err(RuntimeError::Component(error.to_string())),
+    }
 }

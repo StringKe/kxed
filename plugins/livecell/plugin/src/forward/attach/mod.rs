@@ -150,7 +150,7 @@ impl LivecellAttachments {
             return Ok((LcReply::Missing, Bytes::new()));
         };
         let message = decode(self.runtime.as_ref(), payload)?;
-        let response = self.runtime.handle(message, &state.viewer).await?;
+        let response = crate::handle_detached(&self.runtime, message, &state.viewer).await?;
         let mut page = state.current_page.lock().expect("Livecell current page");
         if response.page != *page {
             self.runtime

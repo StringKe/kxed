@@ -3,7 +3,7 @@ use super::forward::{
     gone_response_body, unavailable_response_body, LcMessage, LcOp, LcReply, LivecellForward,
 };
 use super::placement::Locality;
-use super::{as_viewer, guard_viewer, runtime_error_response, session_cookie};
+use super::{guard_viewer, runtime_error_response, session_cookie};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -155,7 +155,7 @@ async fn handle_local(
         message.revision,
         message.event_id.clone(),
     );
-    match as_viewer(&viewer, runtime.handle(message, &viewer)).await {
+    match crate::handle_detached(runtime, message, &viewer).await {
         Ok(response) => match runtime.encode_response(&response) {
             Ok(bytes) => json_bytes(StatusCode::OK, bytes),
             Err(error) => runtime_error_response(error),
