@@ -286,7 +286,7 @@ QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
 - 全部文案经 `ActionBarTexts`（`label`、`selected`、`clear`、`select_all`）替换，求值根与动作相同：`{"selected": [...], "count": n, "available": m}`，产品据此写出自己语言的复数形式。
 - `position(ActionBarPosition::Top)` 内联在数据区上方，是缺省值；`ActionBarPosition::Bottom` 或 `sticky()` 用 `position: sticky` 贴在视口底边浮动，数据区整体滚出视口时随之离开。样式在 `assets/action-bar.css`，槽位是 `kxed-action-bar`、`kxed-action-bar-count`、`kxed-action-bar-actions`，位置 class 是 `kxed-action-bar-top` 与 `kxed-action-bar-bottom`。「全选」与「清除选择」是小号 `Color::Default` subtle 按钮，主次留给批量动作。
 
-Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行）；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，选中非空时整条换成 `ActionBar`，数量文案是 `ListTexts::selected_count` 前缀数量，位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
+Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行）；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。Table 的缺省位置是 `Bottom`，操作条排在数据区之后，勾选时上方的行不移动；显式选 `Top` 时整张表会下移一条的高度。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，工具条与 `ActionBar` 同高；位置为 `Top`（List 缺省）时选中非空后整条原位换成 `ActionBar`，为 `Bottom` 时顶部工具条保留、`ActionBar` 在列表项之后浮动。数量文案是 `ListTexts::selected_count` 前缀数量，位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
 
 ## 只读详情与仪表盘
 

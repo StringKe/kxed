@@ -37,7 +37,7 @@ impl TableRows {
             select_row_label: Closure::value("Select row".to_string()),
             selected_count_label: ActionBarTexts::default().selected,
             action_bar_label: ActionBarTexts::default().label,
-            action_bar: ActionBarPosition::Top,
+            action_bar: ActionBarPosition::Bottom,
             bulk_actions: None,
             actions: None,
             actions_label: Closure::value("Actions".to_string()),
@@ -89,7 +89,7 @@ impl Table {
         self
     }
 
-    /// 批量操作条放在表格上方（缺省）还是贴视口底边浮动。
+    /// 批量操作条贴视口底边浮动（缺省）还是放在表格上方。放在上方时，勾选后整张表会下移一条的高度。
     pub fn action_bar_position(mut self, position: ActionBarPosition) -> Self {
         self.rows.action_bar = position;
         self

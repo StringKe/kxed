@@ -94,6 +94,10 @@ async fn bulk_actions_disable_by_count_and_confirm_before_running() {
     assert!(one.contains("kxed-color-danger"));
     let bar = one.find("kxed-action-bar-bottom").expect("floating bar");
     assert!(bar > one.find("class=\"kxed-list\"").expect("items"));
+    let kept = one
+        .find("class=\"kxed-list-toolbar\"")
+        .expect("top toolbar stays");
+    assert!(kept < one.find("class=\"kxed-list\"").expect("items"));
 
     let two = render_with(
         &list,

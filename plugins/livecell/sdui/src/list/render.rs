@@ -29,12 +29,14 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>) -> Html {
         wrap = wrap.child(banner);
     }
     if view.shows_records() {
-        let floating = list.action_bar == ActionBarPosition::Bottom && !selected.is_empty();
-        if list.selectable && !floating {
-            wrap = wrap.child(toolbar(list, ctx, &selected));
+        // 浮动条出现时顶部仍保留全选工具条，勾选不改变列表项的位置。
+        let floating = list.action_bar == ActionBarPosition::Bottom;
+        if list.selectable {
+            let top = if floating { &[][..] } else { &selected[..] };
+            wrap = wrap.child(toolbar(list, ctx, top));
         }
         wrap = wrap.child(items(list, ctx, &selected));
-        if list.selectable && floating {
+        if list.selectable && floating && !selected.is_empty() {
             wrap = wrap.child(toolbar(list, ctx, &selected));
         }
         if let Some(pagination) = status::pagination(list, ctx) {

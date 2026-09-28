@@ -215,10 +215,12 @@ button.kxed-table-tree-toggle:hover {
 }
 
 /* 表头全选画成与行复选框同一外观；mixed 显示横杠，对应部分选中。 */
+/* 勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，整张表跟着位移。 */
 .kxed-table-select-all {
   box-sizing: border-box;
   display: inline-grid;
   place-content: center;
+  vertical-align: middle;
   width: 1.25rem;
   height: 1.25rem;
   padding: 0;

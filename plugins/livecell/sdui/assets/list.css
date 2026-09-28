@@ -158,11 +158,13 @@
   }
 }
 
+/* 与 `kxed-action-bar` 同高：勾选后工具条换成批量操作条，下方列表项不跟着移动。 */
 .kxed-list-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
+  min-height: 2.75rem;
 }
 
 /* 状态面板：空态只是中性说明；错误与无权限取 Mantine Alert 的 light variant。 */

@@ -55,7 +55,9 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
         )
     };
     let html = render(
-        table(&state).selected_count_label(label),
+        table(&state)
+            .selected_count_label(label)
+            .action_bar_position(ActionBarPosition::Top),
         json!({"$table": {"users": {"selected": ["1"]}}}),
     );
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
@@ -94,12 +96,7 @@ async fn clearing_the_selection_through_the_event_empties_the_state() {
 #[tokio::test]
 async fn bulk_actions_disable_by_count_and_confirm_before_running() {
     let state = users(2).await;
-    let floating = |store: Value| {
-        render(
-            table(&state).action_bar_position(ActionBarPosition::Bottom),
-            store,
-        )
-    };
+    let floating = |store: Value| render(table(&state), store);
 
     let one = floating(json!({"$table": {"users": {"selected": ["1"]}}}));
     assert!(tag_around(&one, "data-livecell-click=\"merge\"").contains(" disabled"));
