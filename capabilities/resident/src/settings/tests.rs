@@ -286,6 +286,17 @@ fn rejects_a_max_backoff_below_the_initial_backoff() {
 }
 
 #[test]
+fn accepts_claim_concurrency_at_both_bounds() {
+    for concurrency in [1, MAX_RESIDENT_CLAIM_CONCURRENCY] {
+        let settings = ResidentSettings {
+            placement_claim_concurrency: concurrency,
+            ..ResidentSettings::default()
+        };
+        assert_eq!(settings.validate(), Ok(()), "{concurrency}");
+    }
+}
+
+#[test]
 fn rejects_claim_concurrency_out_of_bounds() {
     for concurrency in [0, MAX_RESIDENT_CLAIM_CONCURRENCY + 1] {
         let settings = ResidentSettings {

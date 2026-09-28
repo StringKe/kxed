@@ -34,6 +34,34 @@ async fn predecessor_resolution_never_exceeds_the_configured_concurrency() {
     assert_eq!(inflight.load(Ordering::SeqCst), 0);
 }
 
+/// 取配置上限 64 时恰好 64 个前任同时在途，其余排队等空位而不是报错，全部解析完成。
+#[tokio::test(start_paused = true)]
+async fn the_maximum_claim_concurrency_runs_exactly_that_many_and_queues_the_rest() {
+    let limit = crate::settings::MAX_RESIDENT_CLAIM_CONCURRENCY;
+    let inflight = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let resolved = Arc::new(AtomicUsize::new(0));
+    let targets: Vec<NodeId> = (1..=limit as u128 + 36).map(node).collect();
+
+    let cleared = resolve_all(targets, limit, |_predecessor| {
+        let (inflight, peak, resolved) = (inflight.clone(), peak.clone(), resolved.clone());
+        async move {
+            let now = inflight.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(now, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            inflight.fetch_sub(1, Ordering::SeqCst);
+            resolved.fetch_add(1, Ordering::SeqCst);
+            true
+        }
+    })
+    .await;
+
+    assert!(cleared);
+    assert_eq!(peak.load(Ordering::SeqCst), limit);
+    assert_eq!(resolved.load(Ordering::SeqCst), limit + 36);
+    assert_eq!(inflight.load(Ordering::SeqCst), 0);
+}
+
 #[tokio::test(start_paused = true)]
 async fn one_unresolved_predecessor_fails_the_whole_fanout() {
     let targets: Vec<NodeId> = (1..=8).map(node).collect();
