@@ -157,6 +157,7 @@ async fn revoked_event_clears_content_without_dispatching() {
     let rendered = serde_json::to_string(&result.effects).unwrap();
     assert!(!rendered.contains("Protected workbench"));
     assert!(rendered.contains("Panel access denied"));
+    assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 

@@ -351,7 +351,9 @@ cargo run --locked
 
 点某一行：进入 `/articles/{id}/edit`，改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 展示只读字段，并提供 `Edit` 入口。
 
-点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先弹确认框 `Delete record`，确认后落到 `delete()`。
+点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先在旁边弹出 `Delete this Article?` 确认，焦点落在 `Cancel` 上，点 `Delete` 才落到 `delete()`。
+
+还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
 ## 5. 四个页面各自要什么
 

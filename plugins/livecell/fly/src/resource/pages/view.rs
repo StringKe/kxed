@@ -1,11 +1,12 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，
 //! 记录每次 mount 重新取回。
 
+use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
-    access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
-    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    access::authorize, actions::ActionState, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
-use kxed_livecell_sdui::actions::{DeleteAction, Link};
+use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, RenderContext, SchemaRender, Style, Viewer,
@@ -15,6 +16,7 @@ use serde_json::Value;
 pub struct ViewPage<R: ResourceContract> {
     resource: R,
     routes: ResourceRoutes,
+    location: String,
     id: Option<R::Id>,
     record: Value,
     page: ResourcePage,
@@ -36,6 +38,7 @@ impl<R: ResourceContract> ViewPage<R> {
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = R::label();
         Self {
+            location: routes.index(),
             resource,
             routes,
             id: None,
@@ -154,7 +157,7 @@ impl<R: ResourceContract> ViewPage<R> {
             ));
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            page = page.action(DeleteAction::named(ACTION_DELETE));
+            page = page.action(header_delete(&R::label()));
         }
         self.actions.page(page, Some(&id.to_string()))
     }
@@ -176,6 +179,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
 
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let raw = self.routes.id_of(context).map(str::to_string);
+        self.location = super::location(context);
         Box::pin(async move {
             let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
                 Some(id) => self.load(context.viewer(), id).await,
@@ -263,7 +267,10 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let body = match &self.error {
-            Some(error) => page_message(error.message()),
+            Some(error) => {
+                let back = back_link(R::plural_label(), self.routes.index());
+                context.render(failure_view(error, Some(back), self.location.clone()))
+            }
             None => context.render(R::infolist(&self.record)),
         };
         self.chrome().render(&context, body)

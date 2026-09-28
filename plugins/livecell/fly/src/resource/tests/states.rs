@@ -1,0 +1,170 @@
+//! 页面状态与操作呈现：空态、筛选为空、读取失败、无权与不存在各自渲染成可区分的结构，
+//! 删除用 Popconfirm，行操作超过上限时收进菜单。断言全部落在真实 mount 出的 HTML 上。
+
+use super::pages::runtime_for;
+use super::support::Notes;
+use crate::ResourceAccess;
+use kxed_livecell_sdui::Viewer;
+
+async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
+    runtime_for(notes)
+        .mount(path, query, Viewer::anonymous())
+        .await
+        .expect("mount page")
+        .html
+        .as_str()
+        .to_string()
+}
+
+#[tokio::test]
+async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
+    let html = mount(&Notes::with_rows(0), "/notes", None).await;
+    assert!(html.contains("class=\"kxed-empty\""), "{html}");
+    assert!(html.contains("No Notes yet"), "{html}");
+    let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
+    assert!(actions.contains("href=\"/notes/create\""), "{html}");
+    assert!(!html.contains("<table"), "{html}");
+    assert!(!html.contains("data-status="), "{html}");
+}
+
+#[tokio::test]
+async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
+    let html = mount(&Notes::seed(), "/notes", Some("notes_s_title=zzz")).await;
+    assert!(html.contains("<table"), "{html}");
+    assert!(html.contains("data-state=\"empty\""), "{html}");
+    assert!(html.contains("No matching Notes"), "{html}");
+    assert!(html.contains("Clear filters"), "{html}");
+    assert!(!html.contains("class=\"kxed-empty\""), "{html}");
+    assert!(!html.contains("No Notes yet"), "{html}");
+}
+
+#[tokio::test]
+async fn a_retryable_read_failure_stays_inside_the_table() {
+    let notes = Notes::seed();
+    notes.fail_loads(1);
+    let html = mount(&notes, "/notes", None).await;
+    assert!(html.contains("data-state=\"error\""), "{html}");
+    assert!(html.contains("role=\"alert\""), "{html}");
+    assert!(html.contains("Database busy"), "{html}");
+    assert!(!html.contains("data-status="), "{html}");
+}
+
+#[tokio::test]
+async fn a_denied_list_renders_the_forbidden_result_instead_of_an_empty_table() {
+    let notes = Notes::seed();
+    notes.set_access(ResourceAccess::none());
+    let html = mount(&notes, "/notes", None).await;
+    assert!(html.contains("data-status=\"403\""), "{html}");
+    assert!(html.contains("role=\"status\""), "{html}");
+    assert!(html.contains("Access denied"), "{html}");
+    assert!(html.contains("This operation is not allowed"), "{html}");
+    assert!(
+        !html.contains("<table") && !html.contains("class=\"kxed-empty\""),
+        "{html}"
+    );
+    assert!(!html.contains("First note"), "{html}");
+}
+
+#[tokio::test]
+async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
+    let notes = Notes::seed();
+    notes.fail_access(1);
+    let html = mount(&notes, "/notes", None).await;
+    assert!(html.contains("data-status=\"error\""), "{html}");
+    assert!(html.contains("role=\"alert\""), "{html}");
+    assert!(
+        html.contains("Unable to load") && html.contains("Permissions unavailable"),
+        "{html}"
+    );
+    let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
+    assert!(
+        extra.contains("href=\"/notes\"") && extra.contains("Try again"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_record_renders_not_found_with_a_way_back() {
+    let html = mount(&Notes::seed(), "/notes/99", None).await;
+    assert!(html.contains("data-status=\"404\""), "{html}");
+    assert!(
+        html.contains("Record not found") && html.contains("Note not found"),
+        "{html}"
+    );
+    let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
+    assert!(
+        extra.contains("href=\"/notes\"") && extra.contains("Back to Notes"),
+        "{html}"
+    );
+    assert!(!extra.contains("Try again"), "{html}");
+}
+
+#[tokio::test]
+async fn a_denied_record_renders_forbidden_and_hides_the_record() {
+    let notes = Notes::seed();
+    notes.set_record_access(1, ResourceAccess::none());
+    for path in ["/notes/1", "/notes/1/edit"] {
+        let html = mount(&notes, path, None).await;
+        assert!(html.contains("data-status=\"403\""), "{path}: {html}");
+        assert!(html.contains("Back to Notes"), "{path}: {html}");
+        assert!(!html.contains("First note"), "{path}: {html}");
+        assert!(!html.contains("role=\"alertdialog\""), "{path}: {html}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_record_load_offers_retry_on_the_same_address() {
+    let notes = Notes::seed();
+    notes.fail_access(1);
+    let html = mount(&notes, "/notes/1/edit", None).await;
+    assert!(html.contains("data-status=\"error\""), "{html}");
+    let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
+    assert!(
+        extra.contains("href=\"/notes/1/edit\"") && extra.contains("Try again"),
+        "{html}"
+    );
+    assert!(extra.contains("href=\"/notes\""), "{html}");
+}
+
+#[tokio::test]
+async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
+    let notes = Notes::seed();
+    let list = mount(&notes, "/notes", None).await;
+    assert_eq!(list.matches("role=\"alertdialog\"").count(), 2, "{list}");
+    assert_eq!(
+        list.matches("aria-haspopup=\"dialog\"").count(),
+        2,
+        "{list}"
+    );
+    assert!(list.contains("Delete this Note?"), "{list}");
+    assert!(!list.contains("class=\"kxed-modal\""), "{list}");
+
+    let edit = mount(&notes, "/notes/1/edit", None).await;
+    assert_eq!(edit.matches("role=\"alertdialog\"").count(), 1, "{edit}");
+    assert!(edit.contains("kxed-popconfirm-panel"), "{edit}");
+    assert!(edit.contains("data-placement=\"bottom\""), "{edit}");
+    assert!(!edit.contains("class=\"kxed-modal\""), "{edit}");
+}
+
+#[tokio::test]
+async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
+    let notes = Notes::seed();
+    for name in ["rename", "archive", "duplicate"] {
+        notes.allow_action(name, Some(1), true);
+    }
+    for name in ["rename", "archive"] {
+        notes.allow_action(name, Some(2), true);
+    }
+    let html = mount(&notes, "/notes", None).await;
+    assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 1, "{html}");
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
+    let menu = &html[html
+        .find("aria-haspopup=\"menu\"")
+        .expect("row menu trigger")..];
+    assert!(menu.contains(">More</button>"), "{html}");
+    assert_eq!(html.matches("role=\"alertdialog\"").count(), 2, "{html}");
+    assert!(
+        html.contains("data-livecell-key=\"action-group:row-1\""),
+        "{html}"
+    );
+}

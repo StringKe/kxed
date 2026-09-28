@@ -2,6 +2,7 @@ mod execute;
 mod presentation;
 mod state;
 
+pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
 
 use kxed_livecell_sdui::{Action, Dehydrator, Validator};

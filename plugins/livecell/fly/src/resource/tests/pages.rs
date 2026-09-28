@@ -237,14 +237,14 @@ async fn view_page_renders_the_infolist_and_edit_link() {
 }
 
 #[tokio::test]
-async fn missing_record_renders_a_message_instead_of_failing_the_mount() {
+async fn missing_record_renders_a_result_instead_of_failing_the_mount() {
     let notes = Notes::seed();
     let runtime = runtime_for(&notes);
     let mounted = runtime
         .mount("/notes/99", None, Viewer::anonymous())
         .await
         .expect("mount view");
-    assert!(mounted.html.as_str().contains("kxed-resource-page-message"));
+    assert!(mounted.html.as_str().contains("class=\"kxed-result"));
 }
 
 #[tokio::test]

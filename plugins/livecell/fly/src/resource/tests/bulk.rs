@@ -97,6 +97,40 @@ async fn bulk_runs_on_the_selection_at_apply_time() {
 }
 
 #[tokio::test]
+async fn selected_rows_show_bulk_actions_inside_the_action_bar() {
+    let notes = Notes::seed();
+    for id in [1, 2] {
+        notes.allow_action("rename_selected", Some(id), true);
+    }
+    let runtime = runtime_for(&notes);
+    let page = runtime
+        .mount("/notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert!(!page.html.as_str().contains("role=\"toolbar\""));
+    let selected = vec![update(SELECTED, json!(["1", "2"]))];
+    let reply = runtime
+        .handle(
+            message(&page, "select", page.revision, selected, vec![]),
+            &Viewer::anonymous(),
+        )
+        .await
+        .unwrap();
+    let html = reply
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Morph { html, .. } => Some(html.as_str()),
+            _ => None,
+        })
+        .expect("morph effect");
+    let bar = html.find("role=\"toolbar\"").expect("action bar");
+    assert!(html[bar..].contains("aria-live=\"polite\""), "{html}");
+    assert!(html[bar..].contains(BULK), "{html}");
+    assert!(!html[..bar].contains(BULK), "{html}");
+}
+
+#[tokio::test]
 async fn bulk_business_failure_keeps_records_and_modal_input() {
     let notes = Notes::seed();
     for id in [1, 2] {

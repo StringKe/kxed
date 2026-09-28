@@ -1,8 +1,8 @@
 use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    page_message, Breadcrumb, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    MountContext, Navigation, PanelLayout, QueryContext, RenderContext, ResolvedNavigation,
+    Breadcrumb, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext,
+    Navigation, PanelLayout, QueryContext, RenderContext, ResolvedNavigation, ResultView,
     SchemaRender, Script, Style, Viewer,
 };
 use serde_json::Value;
@@ -154,7 +154,7 @@ impl LiveComponent for PanelPage {
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let content = self.inner.as_ref().map_or_else(
-            || page_message("Panel access denied"),
+            || context.render(ResultView::forbidden().subtitle("Panel access denied")),
             |inner| inner.render(context),
         );
         let breadcrumb = Breadcrumb::from_navigation(&self.navigation);

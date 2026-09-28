@@ -1,12 +1,12 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
+use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
-    access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
-    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
+    access::authorize, actions::ActionState, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };
-use kxed_livecell_sdui::actions::DeleteAction;
-use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
+use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, MountReason, RenderContext, Style, Viewer,
@@ -16,6 +16,7 @@ use serde_json::Value;
 pub struct EditPage<R: ResourceContract> {
     resource: R,
     routes: ResourceRoutes,
+    location: String,
     id: Option<R::Id>,
     record: Value,
     form: FormState,
@@ -38,6 +39,7 @@ impl<R: ResourceContract> EditPage<R> {
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = format!("Edit {}", R::label());
         Self {
+            location: routes.index(),
             resource,
             routes,
             id: None,
@@ -194,7 +196,7 @@ impl<R: ResourceContract> EditPage<R> {
             && self.id.is_some()
             && self.access.allows(ResourceOperation::Delete)
         {
-            page = page.action(DeleteAction::named(ACTION_DELETE));
+            page = page.action(header_delete(&R::label()));
         }
         if self.error.is_none() {
             page = self
@@ -223,6 +225,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let reason = context.reason();
         let raw = self.routes.id_of(context).map(str::to_string);
+        self.location = super::location(context);
         Box::pin(async move {
             match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
                 Some(id) => self.load(context.viewer(), id, reason).await,
@@ -309,7 +312,10 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let body = match &self.error {
-            Some(error) => page_message(error.message()),
+            Some(error) => {
+                let back = back_link(R::plural_label(), self.routes.index());
+                context.render(failure_view(error, Some(back), self.location.clone()))
+            }
             None => {
                 let cancel = self.routes.index();
                 render_form(

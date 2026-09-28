@@ -1,8 +1,8 @@
 use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
-    page_message, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext,
-    QueryContext, RenderContext, ResourcePage, Script, Style,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext, QueryContext,
+    RenderContext, ResourcePage, ResultView, SchemaRender, Script, Style,
 };
 use serde_json::Value;
 use std::str::FromStr;
@@ -109,8 +109,12 @@ where
     fn render(&self, context: RenderContext<'_>) -> Html {
         match &self.inner {
             Some(inner) => inner.render(context),
-            None => ResourcePage::new(R::plural_label())
-                .render(&context, page_message("Record id is missing")),
+            None => {
+                let missing = ResultView::not_found()
+                    .title("Record not found")
+                    .subtitle("Record id is missing");
+                ResourcePage::new(R::plural_label()).render(&context, context.render(missing))
+            }
         }
     }
 

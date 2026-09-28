@@ -59,8 +59,38 @@
   min-width: 0;
 }
 
-.kxed-fly :is(.kxed-modal-panel, .kxed-action-group-panel, .kxed-user-menu-panel, .kxed-tenant-switcher-panel, .kxed-global-search-panel) {
+.kxed-fly :is(.kxed-modal-panel, .kxed-action-group-panel, .kxed-menu-panel, .kxed-overlay-panel, .kxed-action-bar-bottom, .kxed-user-menu-panel, .kxed-tenant-switcher-panel, .kxed-global-search-panel) {
   box-shadow: 0 6px 16px rgb(0 0 0 / 8%), 0 3px 6px rgb(0 0 0 / 12%);
+}
+
+.kxed-fly .kxed-menu-panel .kxed-menu-item {
+  padding: 0.3125rem 0.75rem;
+  line-height: 1.5714286;
+}
+
+.kxed-fly .kxed-action-bar {
+  gap: 0.5rem 1rem;
+  border-color: color-mix(in srgb, var(--kxed-brand) 40%, var(--kxed-border));
+  padding: 0.5rem 1rem;
+  background: color-mix(in srgb, var(--kxed-brand) 8%, var(--kxed-surface));
+}
+
+.kxed-fly .kxed-action-bar-count {
+  font-weight: 500;
+}
+
+.kxed-fly .kxed-action-bar-bottom {
+  background: var(--kxed-surface);
+}
+
+.kxed-fly .kxed-result-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.kxed-fly :is(.kxed-result-subtitle, .kxed-empty-description) {
+  color: var(--kxed-muted);
 }
 
 .kxed-fly a:not(.kxed-button):not([class]) {

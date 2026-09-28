@@ -155,7 +155,7 @@ impl ResourceContract for Notes {
     }
 
     fn table(state: &TableState) -> Table {
-        Table::make(state).column(TextColumn::make("title").sortable())
+        Table::make(state).column(TextColumn::make("title").sortable().searchable())
     }
 
     fn form() -> Schema {

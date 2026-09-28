@@ -1,11 +1,12 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
+use crate::resource::feedback::{back_link, failure_view};
 use crate::resource::{
-    access::authorize, actions::ActionState, page_message, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_SAVE,
+    access::authorize, actions::ActionState, ResourceContract, ResourceError, ResourceOperation,
+    ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
-use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
+use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, RenderContext, Style,
@@ -235,7 +236,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let body = match &self.error {
-            Some(error) => page_message(error.message()),
+            Some(error) => {
+                let back = back_link(R::plural_label(), self.routes.index());
+                context.render(failure_view(error, Some(back), self.routes.create()))
+            }
             None => {
                 let cancel = self.routes.index();
                 render_form(

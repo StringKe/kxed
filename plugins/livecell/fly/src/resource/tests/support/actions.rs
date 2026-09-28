@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 pub(super) fn definitions() -> Vec<ResourceAction> {
     [
         ("rename", ActionScope::Record),
+        ("archive", ActionScope::Record),
+        ("duplicate", ActionScope::Record),
         ("rename_selected", ActionScope::Bulk),
         ("add_note", ActionScope::Page),
     ]

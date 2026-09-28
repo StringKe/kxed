@@ -7,8 +7,8 @@ use presentation::tree_defaults;
 
 use crate::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::resource::{
-    actions::ActionState, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
-    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    actions::ActionState, records::ScopedRecords, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
@@ -336,10 +336,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        let body = match &self.error {
-            Some(error) => page_message(error.message()),
-            None => context.render(self.table()),
-        };
+        let body = context.render(self.body());
         self.chrome().render(&context, body)
     }
 
