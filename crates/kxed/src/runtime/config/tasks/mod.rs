@@ -323,4 +323,22 @@ mod tests {
         .validate()
         .is_ok());
     }
+
+    #[test]
+    fn cron_capacities_accept_1024_and_reject_zero_or_more_by_public_key() {
+        for key in ["schedules", "occurrences"] {
+            assert!(
+                section(|value| value["cron"][key] = serde_json::json!(1_024))
+                    .validate()
+                    .is_ok()
+            );
+            for invalid in [0, 1_025] {
+                let rejected = rejection(section(|value| {
+                    value["cron"][key] = serde_json::json!(invalid)
+                }));
+                assert!(rejected.contains(&format!("cron.{key}")), "{rejected}");
+                assert!(!rejected.contains(&format!("cron_{key}")), "{rejected}");
+            }
+        }
+    }
 }

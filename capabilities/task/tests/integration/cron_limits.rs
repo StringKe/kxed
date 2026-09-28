@@ -2,7 +2,7 @@ use crate::support;
 
 use kxed_task::{
     CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError,
-    RetryPolicy, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    RetryPolicy, TaskOutcome, TaskService, TaskServiceError, TaskSettings, TaskSpec,
 };
 use std::time::Duration;
 use support::{options, settle, EchoTask, FlakyTask, TimeoutTask};
@@ -34,6 +34,34 @@ fn settings() -> TaskSettings {
     settings.admission_deadline = Duration::from_secs(2);
     settings.control_deadline = Duration::from_secs(2);
     settings
+}
+
+type CronField = fn(&mut TaskSettings) -> &mut usize;
+
+#[tokio::test]
+async fn cron_settings_accept_their_bounds_and_fail_closed_outside_them() {
+    let fields: [(&str, usize, CronField); 5] = [
+        ("cron_schedules", 1_024, |s| &mut s.cron_schedules),
+        ("cron_occurrences", 1_024, |s| &mut s.cron_occurrences),
+        ("cron_scan_limit", 32, |s| &mut s.cron_scan_limit),
+        ("cron_catch_up_limit", 32, |s| &mut s.cron_catch_up_limit),
+        ("cron_transfer_limit", 32, |s| &mut s.cron_transfer_limit),
+    ];
+    for (name, max, field) in fields {
+        let mut at_limit = TaskSettings::default();
+        *field(&mut at_limit) = max;
+        assert!(at_limit.validate().is_ok(), "{name} = {max}");
+        for invalid in [0, max + 1] {
+            let mut rejected = TaskSettings::default();
+            *field(&mut rejected) = invalid;
+            assert_eq!(rejected.validate().unwrap_err().field, name);
+            match TaskService::new(rejected) {
+                Err(TaskServiceError::Settings(error)) => assert_eq!(error.field, name),
+                Err(other) => panic!("{name} = {invalid} failed with {other}"),
+                Ok(_) => panic!("{name} = {invalid} started a TaskService"),
+            }
+        }
+    }
 }
 
 fn schedule() -> CronSchedule {
