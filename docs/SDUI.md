@@ -336,6 +336,14 @@ Widgets::new()
 
 `examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，刷新按钮换一段取值后由 morph 替换 SVG。tooltip、`column_span` 与 `default` 也在这一页上。
 
+### 饼图、仪表盘与半圆进度
+
+`ChartKind::Pie`（或 `ChartWidget::pie()`）是实心饼图，与 `Doughnut` 共用同一套扇区几何：每条序列是一片，大小取序列内正数之和，零值、负数与非有限取值不占位；总量为零或求和溢出时渲染 `empty_message`，不输出 SVG。每片带 SVG `<title>`，内容是「序列名: 数值 (占比)」，浏览器原生悬停提示与读屏都读它。`slice_labels(SliceLabels::Percent | Value)` 在扇区外侧写占比（一位小数）或原值，缺省 `Hidden`；占比低于 3% 的扇区不写标签。
+
+`GaugeChart::make(value)` 是单值仪表卡片，与 `ChartWidget` 共用 `WidgetChrome` 外壳。`sweep(GaugeSweep::Half | ThreeQuarter)` 选择 180° 或 270° 表盘；`range(min, max)` 设定刻度，两端非有限或上界不大于下界时退回 `0..=100`；`unit` 跟在中心数值后面。`threshold(from, color)` 从 `from` 起换色，直到下一段起点，非有限起点被丢弃，越界起点夹进刻度范围。`indicator(GaugeIndicator::Arc)` 用粗弧填到当前值，弧色取当前值所在区间的颜色（没有命中区间时取 `color`，默认 `Primary`），分段色画成外圈细边；`GaugeIndicator::Needle` 用分段色铺满表盘，指针指向当前值。角度与 `aria-valuenow` 用夹进范围的值，非有限值按下界处理；中心文字与 `aria-valuetext` 显示原值与单位。根元素是 `role="meter"`，SVG 本身 `aria-hidden`。
+
+`SemiCircleProgress::make(value)` 对标 Mantine SemiCircleProgress。百分比夹进 `0..=100`，非有限值按 0 处理；值为 0 时只画底轨。`orientation(SemiCircleOrientation::Up | Down)` 选择拱形或碗形，`right_to_left()` 从右端开始填充，`thickness` 夹在 `1..=25`（viewBox 宽 100），`size` 是 CSS 像素宽度，夹在 `40..=800`。`fill_color` 与 `empty_color` 取语义色。`text` 是可见文字，同时作为 `aria-valuetext`；缺省 `aria-valuetext` 为百分比。`label_position(SemiCircleLabelPosition::Bottom | Center)` 把文字放在直径一侧或半圆中部。根元素是 `role="progressbar"`，带 `aria-valuemin`、`aria-valuemax`、`aria-valuenow`。
+
 ## 数据展示组件
 
 以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
@@ -347,6 +355,57 @@ Widgets::new()
 `JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），`copy_paths` 打开时旁边有复制路径按钮。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
 
 `Kbd::make("K")` 与 `Kbd::keys(["Ctrl", "K"])` 渲染键位，组合键是嵌套 `<kbd>`。`Highlight::make(text).terms(...)` 与 `highlight(text, terms)` 按不区分大小写的匹配把命中片段包进 `<mark>`，匹配在转义之前按字符完成，不会切开实体。`Spoiler::make(key)` 把超过 `max_height` 的内容折起，只有内容真的溢出时才显示展开按钮，按钮带 `aria-expanded` 与 `aria-controls`。
+
+### 展示组件
+
+`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态的纯展示组件，样式在 `assets/data-display.css`。
+
+`Badge::make(text)` 对标 Mantine Badge，`color(Color)` 取语义色，`variant(BadgeVariant::Filled | Light | Outline | Dot)` 写进 `data-variant`，`size(Size)` 写进 `data-size`。`dot()` 是 `variant(BadgeVariant::Dot)` 的简写，对标 Ant `Badge status`：显示语义色圆点加文字。
+
+`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `closable` 时是纯展示；`closable(action)` 加关闭按钮，点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
+
+`Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`show_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
+
+`Divider::make()` 是水平分隔线，`Divider::vertical()` 是垂直分隔线。水平分隔线可选 `label(text)` 与 `label_position(DividerLabelPosition::Left | Center | Right)`；垂直分隔线不渲染标签，与 Ant Design 一致，并带 `role="separator"` 与 `aria-orientation="vertical"`。
+
+`Code::inline(text)` 渲染 `<code>`，`Code::block(text)` 渲染 `<pre><code>`，都不做语法高亮，`language(name)` 只写进块形态的 `data-language`。块形态的 `copyable()` 加复制按钮，复用 `ElementKind::COPY_BUTTON` 与 `CodeEntry` 同款的纯客户端复制脚本。
+
+`NumberFormatter::make(value)` 对标 Mantine NumberFormatter，纯服务端格式化，不依赖浏览器 locale。`precision(n)` 固定小数位并四舍五入，`group_separator`、`decimal_separator` 覆盖千分位与小数点（默认 `,` 与 `.`），`prefix`、`suffix` 附加前后缀，负号在前缀之后、数字之前。非有限数显示 `-`。`format_number(value, precision, group_separator, decimal_separator)` 是同一份逻辑，供表格列与 Infolist entry 直接调用。
+
+### Card
+
+`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认靠阴影区分边界，`bordered()` 换成描边，`hoverable()` 悬停时抬升阴影。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
+
+```rust,ignore
+use kxed_livecell_sdui::{Card, CardSection, Schema, TextInput};
+
+Card::make()
+    .title("Order #42")
+    .extra(view_all_link)
+    .cover(cover_image_html)
+    .schema(Schema::new().component(TextInput::make("note")))
+    .child(CardSection::make().bordered().schema(details_schema).render())
+    .footer(Schema::new().component(save_button))
+    .bordered()
+```
+
+### Avatar 与 Image
+
+`Avatar`、`AvatarGroup` 与 `Image` 对标 Mantine Avatar 与 Image。图片失败回退只靠 HTML `onerror` 与 CSS：失败的 `<img>` 与首字母或占位图形叠在同一个 grid 单元格里，`onerror` 只隐藏失败的 `<img>`。`src` 一律经 `safe_href` 白名单校验，被拒绝（含 `javascript:`）或缺失时不渲染 `<img>`。
+
+`Avatar::make(name)` 用 `name` 作为首字母、默认 `alt` 与取色哈希的来源，`src(...)` 设置图片。`size(Size)` 写成 `data-kxed-size`，`square()` 切换方形。首字母背景色按名字的稳定哈希落进固定语义色候选表，空名字退回中性灰，`color(Color)` 显式覆盖。`AvatarGroup` 堆叠一组 `Avatar`，超出 `max` 的部分折成 `+k` 徽标，徽标的 `title` 与 `aria-label` 列出被折叠的名字。
+
+`Image::make(src, alt)` 的 `alt` 必填。`fit(ImageFit)` 对齐 CSS `object-fit`，`size(width, height)` 同时写进 HTML 属性避免跳版，`radius(...)` 只放行「数字加单位」的 CSS 长度，`rounded()` 与 `circle()` 是固定写法。`caption(...)` 包进 `<figure>` 加 `<figcaption>`。`src` 缺失、被拒或加载失败时显示 `fallback(...)`，缺省是占位图形，图片带 `loading="lazy"`。
+
+```rust,ignore
+use kxed_livecell_sdui::{Avatar, AvatarGroup, Image, ImageFit, Size};
+
+AvatarGroup::make()
+    .avatars(members.iter().map(|member| Avatar::make(&member.name).src(member.avatar_url.clone()).size(Size::Large)))
+    .max(5)
+
+Image::make(product.cover_url.clone(), &product.name).fit(ImageFit::Cover).size(320, 200).rounded().caption(&product.name)
+```
 
 ### 分页
 
@@ -444,7 +503,7 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`show_line()` 画连接线，`show_icon(false)` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
 
-`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy` 决定值里放哪些节点：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有子节点的节点。
+`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
 
 ```rust,ignore
 fn regions(state: &TreeState) -> TreeSelect {
@@ -556,17 +615,17 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 | `AutoComplete` | 自由文本 | 无 | 无额外规则 |
 
 ```rust,ignore
-use kxed_livecell_sdui::{AutoComplete, Cascader, CascaderOption, Mentions, ShowCheckedStrategy, Transfer, TransferItem};
+use kxed_livecell_sdui::{AutoComplete, Cascader, CascaderOption, Mentions, ShowChecked, Transfer, TransferItem};
 
 Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true)
-Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowCheckedStrategy::Child)
+Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowChecked::Child)
 Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx))
 AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize)
 ```
 
 `Transfer` 两侧是带原生 checkbox 的列表，表头的全选框在部分选中时显示 indeterminate。静态 `items` 在服务端按 `{name}:search` 过滤、按 `page_size` 与 `{name}:page` 分页；大数据源用 `items_with` 自己按这两个键取一页，`has_more` 决定是否渲染“加载更多”。移动按钮经 `$field.select` 写回整个目标数组。`one_way` 下目标侧没有勾选框，每行只有移除按钮。禁用条目不能被勾选或移动。
 
-`Cascader` 的展开写 `{name}:active`，这是普通 `field:` 更新，会到达组件 `event`，应用在那里取回下一级，`options_with` 在下一次渲染交回。`CascaderOption::lazy()` 标记尚未加载子级的节点，展开时显示加载状态。单选默认只有末级可选，`change_on_select` 允许选中任意一级。多选时 `ShowCheckedStrategy::Parent` 把全选的子树折叠成父路径，`Child` 只保留末端路径，禁用子树不参与勾选。搜索按完整路径标签匹配，`display_last_level` 让触发器只显示末级标签。
+`Cascader` 的展开写 `{name}:active`，这是普通 `field:` 更新，会到达组件 `event`，应用在那里取回下一级，`options_with` 在下一次渲染交回。`CascaderOption::lazy()` 标记尚未加载子级的节点，展开时显示加载状态。单选默认只有末级可选，`change_on_select` 允许选中任意一级。多选时用 `show_checked_strategy(ShowChecked)` 决定值里放哪些路径，缺省 `Parent`，勾选联动与折叠规则和 `TreeSelect` 相同：同一棵树、同一组勾选，两个组件给出同样的展示值与提交值。禁用节点不参与联动，父节点全选只看可用子节点。触发器上的 chip 显示折叠后的路径；树里找不到的路径（懒加载尚未取回的层级）原样保留在值的末尾。搜索按完整路径标签匹配，`display_last_level` 让触发器只显示末级标签。
 
 `Mentions` 在输入前缀字符（默认 `@`）后把前缀和查询词写入 `{name}:mention`，服务端据此求值候选；选中后浏览器在光标处替换查询词并清空查询。`MentionQuery::read` 供 `options_with` 解析当前前缀与查询词。
 
@@ -574,6 +633,32 @@ AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 无障碍：输入控件与触发器是 `role="combobox"`，带 `aria-controls`、`aria-haspopup="listbox"` 与 `aria-expanded`；候选列表是 `role="listbox"`，选项是 `role="option"` 并带 `aria-selected`，Cascader 多选另带 `aria-checked`（含 `mixed`）。`extensions/combobox.ts` 处理方向键、Home、End、Enter、Escape 与 `aria-activedescendant`，morph 后恢复当前项。加载与空状态用 `role="status"` 播报。
 
+### PinInput 与 MaskInput
+
+两者都由可见输入框加一个隐藏的值载体组成。可见输入框只负责编辑，不带 `name` 与 wire 属性；字段的 `name`、`data-livecell-model` 与 `data-livecell-restore` 挂在载体上，载体是带 `hidden` 与 `data-kxed-carrier` 的 text input。browser runtime 的 `pinMaskPlugin` 改写载体后派发 `input`，值填满时再派发 `change`，字段更新与表单提交都从载体读值。载体不用 `type="hidden"`：表单态恢复按 `value` 与 `defaultValue` 判脏，`type="hidden"` 判不出用户改动。`.on(...)` 绑定的动作留在可见输入框上；live 绑定只在 input 与 change 上生效。`$set(name, value)` 只写载体，可见格在下一次服务端渲染时更新。
+
+`PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 由 `cell_label` 模板生成，`{index}` 与 `{length}` 替换为格序号与格数。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。`one_time_code(bool)` 控制首格是否带 `autocomplete="one-time-code"`，默认开启。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
+
+`MaskInput::make(name, mask)` 的 `mask` 语法：`9` 是数字，`a` 是 ASCII 字母，`*` 是任意非控制字符，`\` 让下一个字符成为字面量，其余字符原样作为字面量。插件在输入时按 mask 实时格式化并保持光标位置；字面量只在其后有槽位被填时显示。placeholder 默认是把槽位写成 `_` 的 mask，`maxlength` 等于完整格式的长度，全数字槽位时加 `inputmode="numeric"`。服务端注册 `mask` 规则：值必须完整匹配格式化形态，或恰好是填满全部槽位的原值。提交面按 mask 规范化：默认提交格式化值，`unmasked()` 时只提交槽位字符，例如 `(555) 123-4567` 提交为 `5551234567`。规范化占用 `dehydrate_state_using`，两者不能同时声明。
+
+### Rating、SegmentedControl 与 Chip
+
+`Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 都是原生 radio 或 checkbox 组加 CSS 的选择类字段，没有浏览器插件，键盘操作、勾选语义与表单提交交给原生控件；`live`、`required`、`disabled_if`、`readonly_if`、错误态与 label/hint 走同一套 `Field` chrome。
+
+```rust,ignore
+use kxed_livecell_sdui::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
+
+Rating::make("score").count(5u16).allow_half().allow_clear()
+SegmentedControl::make("plan").options([SegmentedOption::new("basic", "Basic"), SegmentedOption::new("pro", "Pro")]).full_width()
+Chip::make("agree").label("Accept terms")
+ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::new("blue", "Blue")]).multiple()
+```
+
+`Rating` 渲染 `role="radiogroup"`，每颗星是一个视觉隐藏的 radio 加一个倒序排布的 `<label>`，选中时 CSS 用通用兄弟选择器点亮它和视觉上更低的星。`count(u16)` 控制星数，默认 5；`allow_half()` 把精度改为 0.5。原生 radio 不能再点取消，`allow_clear()` 因此额外渲染取值为 `"0"` 的清零项。`readonly()` 不渲染表单控件，改为 `role="img"`、`aria-label="{值} / {满分}"` 的静态展示。`color(Color)` 覆盖选中色，默认 warning 色。字段值是文本形式的分数（如 `"3.5"`）。
+
+`SegmentedControl` 是单选分段控件，结构与 `ToggleButtons` 同源，选中态靠 `input:checked + span` 点亮。`SegmentedOption::icon(Html)` 在文案前插入 `aria-hidden` 图标，`disabled()` 与 `disabled_if(...)` 只禁用该选项。`full_width()` 让各项均分整行，`size(Size)` 输出 `data-kxed-size`。
+
+`Chip` 是单个布尔字段，结构与 `Checkbox` 相同，外观是药丸：`assets/chip.css` 用 `:has(input:checked)` 切换选中配色并加对勾。`ChipGroup` 是同一外观的选项组，默认单选走 radio，`multiple()` 切换为 checkbox；`disabled()` 只作用于单个 `ChipOption`。
 
 ## 面板与导航
 
@@ -731,6 +816,29 @@ Menu::make("More")
     .item(MenuItem::action(Action::make("deleteOrder").label("Delete").arguments([json!(id)]).requires_confirmation()).danger())
 
 ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2)
+```
+
+### Anchor
+
+`Anchor::make(label)` 是页内目录导航，对标 Ant Design Anchor 与 Mantine TableOfContents。服务端渲染以 `label` 为 `aria-label` 的 `<nav>`，内含 `role="list"` 的列表与 `<a href="#id">`，无 JS 时就是普通片段链接。`AnchorLink::new(id, title)` 是一项，`id` 是目标元素的 id，不带 `#`，`child` 与 `children` 组成嵌套树。`href` 按片段规则做百分号编码，原始 id 写进 `data-kxed-anchor-target`，标题按文本转义。id 为空或含空白、控制字符时，该项连同子项不渲染；没有任何合法项时整个导航不渲染。
+
+- `direction(AnchorDirection)` 取 `Vertical`（默认）或 `Horizontal`，`horizontal()` 是简写。纵向渲染嵌套列表，每项带 `data-depth` 并按层级缩进；横向只渲染顶层链接。
+- `variant(AnchorVariant)` 取 `Line`（默认，侧边或底部指示线）、`Filled`（当前项主色填充）、`Light`（当前项浅色底）。
+- `offset(px)` 是顶部固定栏高度，点击滚动后目标停在它下方，滚动高亮以同一条线判定；`sticky()` 让目录贴在视口顶部 `offset` 处。
+- `active(id)` 给首次渲染的当前项加 `aria-current="location"`；浏览器接管后以滚动位置为准。`key` 决定 morph 身份，默认取 `label`。
+
+滚动高亮与点击滚动在 browser runtime 的 `anchor` 扩展（`data-livecell-anchor`）里。扩展用 IntersectionObserver 观察各目标，取最后一个顶边越过偏移线的段落为当前项；没有段落越过时取第一个，滚到页面底部时取最后一个。点击链接时平滑滚动并扣除 `offset`，`prefers-reduced-motion: reduce` 下直接跳转，再用 `history.replaceState` 写入片段。带修饰键的点击、中键点击，以及目标不在本页的链接，都交给浏览器处理。每次 morph 后扩展按新 DOM 重建观察，不持有跨 morph 的状态。
+
+```rust,ignore
+use kxed_livecell_sdui::{Anchor, AnchorLink, AnchorVariant};
+
+Anchor::make("On this page")
+    .offset(64)
+    .sticky()
+    .variant(AnchorVariant::Light)
+    .active("intro")
+    .link(AnchorLink::new("intro", "Introduction"))
+    .link(AnchorLink::new("usage", "Usage").children([AnchorLink::new("install", "Install"), AnchorLink::new("configure", "Configure")]))
 ```
 
 ## 样式与资产

@@ -1,4 +1,4 @@
-//! 勾选联动：父子关联、半选与 TreeSelect 的回显策略。算法与 Ant Design `conductCheck` 同义：
+//! 勾选联动：父子关联、半选与 TreeSelect、Cascader 共用的回显策略。算法与 Ant Design `conductCheck` 同义：
 //! 先把勾选向下传到全部可用后代，再自底向上汇总，禁用节点既不被传到也不参与汇总。
 
 use super::index::TreeIndex;
@@ -11,8 +11,8 @@ pub struct CheckState {
     pub half: BTreeSet<String>,
 }
 
-/// TreeSelect 勾选多选时值里放哪些节点。`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，
-/// `Child` 只放没有子节点的勾选节点。
+/// TreeSelect 与多选 Cascader 的值里放哪些勾选节点，对齐 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
+/// 被省略的节点都能由保留的节点经联动重建；禁用节点不参与联动，勾选时总是保留。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShowChecked {
     #[default]
@@ -117,10 +117,19 @@ pub(crate) fn strategy_values(
         .filter(|id| checked.contains(*id))
         .filter(|id| match strategy {
             ShowChecked::All => true,
-            ShowChecked::Parent => index
-                .parent(id)
-                .is_none_or(|parent| !checked.contains(parent)),
-            ShowChecked::Child => index.children(id).is_empty(),
+            ShowChecked::Parent => {
+                index.is_disabled(id)
+                    || index
+                        .parent(id)
+                        .is_none_or(|parent| index.is_disabled(parent) || !checked.contains(parent))
+            }
+            ShowChecked::Child => {
+                index.is_disabled(id)
+                    || index
+                        .children(id)
+                        .iter()
+                        .all(|child| index.is_disabled(child))
+            }
         })
         .cloned()
         .collect()

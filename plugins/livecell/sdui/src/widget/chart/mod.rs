@@ -1,9 +1,15 @@
-//! 图表 widget。四种图形全部在服务端算好坐标写成 inline SVG，浏览器不参与绘制：
+//! 图表 widget。所有图形都在服务端算好坐标写成 inline SVG，浏览器不参与绘制：
 //! 页面只有一套 browser runtime，引入 JS 图表库会带来第二套 bundle，
 //! 而 morph 能直接替换整段 SVG，服务端主动推送比客户端轮询更准。
 
+mod gauge;
 mod render;
 mod shapes;
+mod slices;
+#[cfg(test)]
+mod tests;
+
+pub use gauge::{GaugeChart, GaugeIndicator, GaugeSweep};
 
 use super::chrome::WidgetChrome;
 use super::color::{color_variable, custom_color};
@@ -12,13 +18,23 @@ use crate::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::Html;
 
 /// 图形种类。Bar 画 `<rect>`，Line 画 `<polyline>`，Area 画带闭合填充的 `<path>`，
-/// Doughnut 画 `<circle>` 加 `stroke-dasharray`。
+/// Doughnut 与 Pie 画 `<circle>` 加 `stroke-dasharray`，Pie 的线宽铺满半径成为实心扇形。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartKind {
     Bar,
     Line,
     Area,
     Doughnut,
+    Pie,
+}
+
+/// 扇区标签。Doughnut 与 Pie 在扇区外侧写占比或原值，直角坐标图形忽略它。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SliceLabels {
+    #[default]
+    Hidden,
+    Percent,
+    Value,
 }
 
 impl ChartKind {
@@ -29,6 +45,7 @@ impl ChartKind {
             Self::Line => "Line chart",
             Self::Area => "Area chart",
             Self::Doughnut => "Doughnut chart",
+            Self::Pie => "Pie chart",
         }
     }
 
@@ -78,7 +95,7 @@ impl ChartSeries {
         self.color.as_deref()
     }
 
-    /// 环形图的切片大小。环形没有负角度，负数与非有限取值都不参与求和。
+    /// 扇区大小。扇区没有负角度，负数与非有限取值都不参与求和。
     pub fn total(&self) -> f64 {
         self.points
             .iter()
@@ -95,6 +112,7 @@ pub struct ChartWidget {
     labels: Vec<String>,
     empty_message: Closure<String>,
     legend: bool,
+    slice_labels: SliceLabels,
 }
 
 impl ChartWidget {
@@ -106,7 +124,18 @@ impl ChartWidget {
             labels: Vec::new(),
             empty_message: Closure::value("No data".to_string()),
             legend: true,
+            slice_labels: SliceLabels::Hidden,
         }
+    }
+
+    /// 实心饼图，每条序列一片。
+    pub fn pie() -> Self {
+        Self::make(ChartKind::Pie)
+    }
+
+    pub fn slice_labels(mut self, labels: SliceLabels) -> Self {
+        self.slice_labels = labels;
+        self
     }
 
     pub fn series(mut self, series: ChartSeries) -> Self {

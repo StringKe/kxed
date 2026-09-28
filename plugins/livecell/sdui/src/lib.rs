@@ -5,6 +5,9 @@
 pub mod account;
 pub mod action_bar;
 pub mod actions;
+pub mod anchor;
+pub mod card;
+pub mod display;
 pub mod feedback;
 pub mod fields;
 pub mod infolist;
@@ -12,6 +15,7 @@ pub mod json_view;
 pub mod layouts;
 pub mod list;
 pub mod markdown;
+pub mod media;
 pub mod menu;
 pub mod notification;
 pub mod overlay;
@@ -42,14 +46,21 @@ pub use actions::{
     CreateAction, DeleteAction, EditAction, Link, Modal, ReplicateAction, ViewAction,
     MODAL_FIELD_ROOT,
 };
+pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
+pub use card::{Card, CardSection};
+pub use display::{
+    format_number, Badge, BadgeVariant, Code, Divider, DividerLabelPosition, DividerOrientation,
+    Indicator, IndicatorPosition, NumberFormatter, Tag,
+};
 pub use feedback::{
     Alert, AlertKind, EmptyState, LoadingOverlay, Progress, ProgressKind, ProgressStatus,
-    ResultStatus, ResultView, RingProgress, RingSection, Skeleton, SkeletonBlock, Spin, StatusView,
+    ResultStatus, ResultView, RingProgress, RingSection, SemiCircleLabelPosition,
+    SemiCircleOrientation, SemiCircleProgress, Skeleton, SkeletonBlock, Spin, StatusView,
     ViewState,
 };
 pub use fields::{
-    AutoComplete, AutoCompleteOption, Cascader, CascaderOption, MentionOption, MentionQuery,
-    Mentions, ShowCheckedStrategy, Transfer, TransferItem,
+    AutoComplete, AutoCompleteOption, Cascader, CascaderOption, MaskInput, MentionOption,
+    MentionQuery, Mentions, PinInput, PinInputType, Transfer, TransferItem,
 };
 pub use fields::{
     Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
@@ -59,6 +70,7 @@ pub use fields::{
     RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
     TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
 };
+pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
 pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntrySize, EntryWeight,
@@ -76,6 +88,7 @@ pub use layouts::{
 };
 pub use list::{List, ListPaging, ListState, ListTexts};
 pub use markdown::{markdown_body, markdown_to_html};
+pub use media::{Avatar, AvatarGroup, Image, ImageFit};
 pub use menu::{Menu, MenuItem, MenuPlacement};
 pub use notification::{
     notification_renderer, Notification, NotificationDuration, NotificationTheme, LEVEL_DANGER,
@@ -127,8 +140,8 @@ pub use tree::{
 };
 pub use value::{cell_text, css_color, truncate, truthy};
 pub use widget::{
-    render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, Plot, Stat,
-    StatWidget, Widget, WidgetChrome, Widgets,
+    render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, GaugeChart,
+    GaugeIndicator, GaugeSweep, Plot, SliceLabels, Stat, StatWidget, Widget, WidgetChrome, Widgets,
 };
 pub use widget::{Highlight, Kbd, Spoiler, StatTrend};
 

@@ -1,0 +1,146 @@
+//! `Avatar`：图片头像，图片缺失或加载失败时回退到首字母。回退不依赖新的 browser 扩展：
+//! 图片与首字母同时渲染在同一个 grid 单元格里，`onerror` 只是把失败的 `<img>` 藏起来，
+//! 底下的首字母自然露出。
+
+use super::{media_style, size_token, stable_hash};
+use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
+use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
+use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
+
+/// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
+const PALETTE: [Color; 5] = [
+    Color::Primary,
+    Color::Success,
+    Color::Warning,
+    Color::Danger,
+    Color::Info,
+];
+
+pub struct Avatar {
+    src: Option<Closure<String>>,
+    name: Closure<String>,
+    alt: Option<Closure<String>>,
+    color: Option<Color>,
+    pub(crate) size: Size,
+    pub(crate) circle: bool,
+}
+
+impl Avatar {
+    /// `name` 同时是首字母、默认 `alt` 与取色哈希的来源。
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        Self {
+            src: None,
+            name: name.into_closure(),
+            alt: None,
+            color: None,
+            size: Size::Medium,
+            circle: true,
+        }
+    }
+
+    pub fn src(mut self, src: impl IntoClosure<String>) -> Self {
+        self.src = Some(src.into_closure());
+        self
+    }
+
+    /// 覆盖默认 `alt`，缺省取 `name`。
+    pub fn alt(mut self, alt: impl IntoClosure<String>) -> Self {
+        self.alt = Some(alt.into_closure());
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// 方形头像，默认是圆形。
+    pub fn square(mut self) -> Self {
+        self.circle = false;
+        self
+    }
+
+    /// 覆盖按名字哈希得到的首字母背景色。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    /// 供 `AvatarGroup` 在同一次求值上下文里内联渲染每个头像。
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let name = self.name.get(ctx);
+        let label = self.resolved_label(ctx);
+        let color = self.color.unwrap_or_else(|| avatar_color(&name));
+        let mut root = HtmlSpan::new()
+            .class(AVATAR.default_classes())
+            .class(color.class())
+            .data("kxed-size", size_token(self.size))
+            .role("img")
+            .aria("label", label);
+        if !self.circle {
+            root = root.class(AVATAR_SQUARE.default_classes());
+        }
+        root = root.child(
+            HtmlSpan::new()
+                .class(AVATAR_FALLBACK.default_classes())
+                .aria("hidden", "true")
+                .child(Html::text(&initials(&name))),
+        );
+        if let Some(src) = &self.src {
+            let source = src.get(ctx);
+            if !source.is_empty() && crate::url::safe_href(&source) {
+                root = root.child(
+                    HtmlImg::new()
+                        .class(AVATAR_IMAGE.default_classes())
+                        .src(source)
+                        .alt("")
+                        .loading("lazy")
+                        .attr("onerror", "this.style.display='none'"),
+                );
+            }
+        }
+        root.to_html().style(media_style())
+    }
+
+    /// `alt` 缺省时用 `name`；`AvatarGroup` 用它拼折叠徽标的 tooltip 文字。
+    pub(crate) fn resolved_label(&self, ctx: &ClosureCtx<'_>) -> String {
+        match &self.alt {
+            Some(alt) => alt.get(ctx),
+            None => self.name.get(ctx),
+        }
+    }
+}
+
+impl SchemaComponent for Avatar {
+    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(context)
+    }
+}
+
+/// 最多取两个词的首字母，取不出任何字母时退回 `?`，头像永远有内容可显示。
+fn initials(name: &str) -> String {
+    let letters: String = name
+        .split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect();
+    if letters.is_empty() {
+        "?".to_string()
+    } else {
+        letters
+    }
+}
+
+/// 空名字没有稳定可言，统一退回中性色；其余按哈希取余落进语义色候选表。
+fn avatar_color(name: &str) -> Color {
+    if name.trim().is_empty() {
+        return Color::Gray;
+    }
+    let index = (stable_hash(name) % PALETTE.len() as u64) as usize;
+    PALETTE[index]
+}

@@ -17,7 +17,7 @@ pub use node::TreeNode;
 pub use render::Tree;
 pub use state::{DropPosition, TreeEvent, TreeMove, TreeState};
 
-pub(crate) use check::strategy_values;
+pub(crate) use check::{conduct_index, strategy_values, toggle_check};
 pub(crate) use index::TreeIndex;
 pub(crate) use render::{render_tree, search_input, TreeMarkup};
 pub(crate) use state::{value_ids, TreeView, ValueBinding, ValueMode};

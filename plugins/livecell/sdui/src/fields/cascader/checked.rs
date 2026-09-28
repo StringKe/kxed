@@ -1,18 +1,10 @@
-//! 多选 Cascader 的勾选集合。内部统一展开成「终端节点」集合：末级节点与尚未加载子级的节点，
-//! 勾选父级等于勾选它下面全部可用的终端；写回字段值时再按 `ShowCheckedStrategy` 收拢。
+//! 多选 Cascader 的勾选集合。选项树按路径映射成 `TreeNode`，联动与 `ShowChecked` 折叠直接复用树组件的算法，
+//! 两个组件对同一棵树、同一组勾选因此得到同样的值。树里找不到的路径（懒加载尚未取回的层级）原样保留在末尾。
 
-use super::tree::{chain, Node, Path};
-use std::collections::BTreeSet;
-
-/// 多选时字段值里保存哪一层路径，对齐 Ant Design 的 `SHOW_PARENT` 与 `SHOW_CHILD`。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ShowCheckedStrategy {
-    /// 某个节点下的终端全部勾选时只保存这个节点的路径。
-    #[default]
-    Parent,
-    /// 只保存终端节点的路径。
-    Child,
-}
+use super::tree::{Node, Path};
+use crate::tree::{conduct_index, strategy_values, toggle_check, CheckState, TreeIndex};
+use crate::{ShowChecked, TreeNode};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mark {
@@ -32,96 +24,92 @@ impl Mark {
 }
 
 pub(super) struct Checked {
-    terminals: BTreeSet<Path>,
+    index: TreeIndex,
+    paths: BTreeMap<String, Path>,
+    state: CheckState,
+    unknown: Vec<Path>,
 }
 
 impl Checked {
-    /// 树里找不到的路径不进集合：它们不会被渲染成勾选，校验会单独报错。
     pub fn new(roots: &[Node], values: &[Path]) -> Self {
-        let mut terminals = BTreeSet::new();
+        let mut paths = BTreeMap::new();
+        let index = TreeIndex::new(&tree_nodes(roots, &[], &mut paths));
+        let mut known = Vec::new();
+        let mut unknown: Vec<Path> = Vec::new();
         for path in values {
-            if let Some(node) = chain(roots, path).and_then(|nodes| nodes.last().copied()) {
-                collect(node, path, false, &mut terminals);
+            let id = key(path);
+            if index.contains(&id) {
+                known.push(id);
+            } else if !unknown.contains(path) {
+                unknown.push(path.clone());
             }
         }
-        Self { terminals }
-    }
-
-    pub fn mark(&self, node: &Node, path: &Path) -> Mark {
-        let mut all = BTreeSet::new();
-        collect(node, path, false, &mut all);
-        let hit = all
-            .iter()
-            .filter(|path| self.terminals.contains(*path))
-            .count();
-        match hit {
-            0 => Mark::Unchecked,
-            hit if hit == all.len() => Mark::Checked,
-            _ => Mark::Mixed,
+        let state = conduct_index(&index, known);
+        Self {
+            index,
+            paths,
+            state,
+            unknown,
         }
     }
 
-    /// 切换一个节点后的完整字段值。已全选时取消其下全部终端，否则补齐其下全部可用终端；
-    /// 禁用的子树不受父级勾选影响。
-    pub fn toggled(
-        &self,
-        roots: &[Node],
-        node: &Node,
-        path: &Path,
-        strategy: ShowCheckedStrategy,
-    ) -> Vec<Path> {
-        let mut terminals = self.terminals.clone();
-        let mut scope = BTreeSet::new();
-        collect(node, path, true, &mut scope);
-        if self.mark(node, path) == Mark::Checked {
-            terminals.retain(|terminal| !scope.contains(terminal));
+    pub fn mark(&self, path: &Path) -> Mark {
+        let id = key(path);
+        if self.state.checked.contains(&id) {
+            Mark::Checked
+        } else if self.state.half.contains(&id) {
+            Mark::Mixed
         } else {
-            terminals.extend(scope);
+            Mark::Unchecked
         }
-        serialize(roots, &Self { terminals }, strategy)
+    }
+
+    /// 当前勾选按策略折叠后的字段值，触发器上的 chip 与写回的值都用它。
+    pub fn values(&self, strategy: ShowChecked) -> Vec<Path> {
+        self.fold(&self.state.checked, strategy)
+    }
+
+    /// 切换一个节点后的完整字段值。禁用或不存在的节点不改变勾选。
+    pub fn toggled(&self, path: &Path, strategy: ShowChecked) -> Vec<Path> {
+        match toggle_check(&self.index, &self.state.checked, &key(path), false) {
+            Some(next) => self.fold(&next, strategy),
+            None => self.values(strategy),
+        }
+    }
+
+    fn fold(&self, checked: &BTreeSet<String>, strategy: ShowChecked) -> Vec<Path> {
+        strategy_values(&self.index, checked, strategy)
+            .iter()
+            .filter_map(|id| self.paths.get(id).cloned())
+            .chain(self.unknown.iter().cloned())
+            .collect()
     }
 }
 
-fn collect(node: &Node, path: &Path, skip_disabled: bool, out: &mut BTreeSet<Path>) {
-    if skip_disabled && node.disabled {
-        return;
-    }
-    if node.children.is_empty() {
-        out.insert(path.clone());
-        return;
-    }
-    for child in &node.children {
-        let mut next = path.clone();
-        next.push(child.value.clone());
-        collect(child, &next, skip_disabled, out);
-    }
+/// 路径的 JSON 文本作节点 id：段里可以含任意字符，拼接分隔符会产生歧义。
+fn key(path: &Path) -> String {
+    serde_json::to_string(path).expect("cascader path serializes")
 }
 
-/// 按树的先序输出，字段值的顺序因此稳定，与点击先后无关。
-pub(super) fn serialize(
-    roots: &[Node],
-    checked: &Checked,
-    strategy: ShowCheckedStrategy,
-) -> Vec<Path> {
-    fn walk(
-        nodes: &[Node],
-        prefix: &Path,
-        checked: &Checked,
-        strategy: ShowCheckedStrategy,
-        out: &mut Vec<Path>,
-    ) {
-        for node in nodes {
-            let mut path = prefix.clone();
+fn tree_nodes(
+    nodes: &[Node],
+    prefix: &[String],
+    paths: &mut BTreeMap<String, Path>,
+) -> Vec<TreeNode> {
+    nodes
+        .iter()
+        .map(|node| {
+            let mut path = prefix.to_vec();
             path.push(node.value.clone());
-            match (checked.mark(node, &path), strategy) {
-                (Mark::Unchecked, _) => {}
-                (Mark::Checked, ShowCheckedStrategy::Parent) => out.push(path),
-                _ if node.children.is_empty() => out.push(path),
-                _ => walk(&node.children, &path, checked, strategy, out),
+            let id = key(&path);
+            let children = tree_nodes(&node.children, &path, paths);
+            paths.entry(id.clone()).or_insert(path);
+            let tree_node = TreeNode::new(id, node.label.clone()).disabled_if(node.disabled);
+            if node.lazy && node.children.is_empty() {
+                tree_node.lazy()
+            } else {
+                tree_node.children(children)
             }
-        }
-    }
-    let mut out = Vec::new();
-    walk(roots, &Vec::new(), checked, strategy, &mut out);
-    out
+        })
+        .collect()
 }

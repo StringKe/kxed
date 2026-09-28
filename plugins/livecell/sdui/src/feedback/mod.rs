@@ -14,7 +14,10 @@ mod tests;
 
 pub use alert::{Alert, AlertKind};
 pub use empty::EmptyState;
-pub use progress::{Progress, ProgressKind, ProgressStatus, RingProgress, RingSection};
+pub use progress::{
+    Progress, ProgressKind, ProgressStatus, RingProgress, RingSection, SemiCircleLabelPosition,
+    SemiCircleOrientation, SemiCircleProgress,
+};
 pub use result::{ResultStatus, ResultView};
 pub use skeleton::{Skeleton, SkeletonBlock};
 pub use spin::{LoadingOverlay, Spin};

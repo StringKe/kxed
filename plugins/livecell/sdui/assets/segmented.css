@@ -1,0 +1,69 @@
+/* SegmentedControl 字段：共享底槽包住一组原生 radio，选中态靠
+   `input:checked + span` 相邻兄弟选择器点亮，视觉上只有一项同时高亮。 */
+
+.kxed-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.15rem;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  padding: 0.2rem;
+}
+
+.kxed-segmented-full-width {
+  display: flex;
+}
+
+.kxed-segmented-full-width label {
+  flex: 1 1 0;
+}
+
+.kxed-segmented label {
+  display: inline-flex;
+}
+
+.kxed-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  border-radius: calc(var(--kxed-radius) - 0.15rem);
+  padding: 0.35rem 0.75rem;
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kxed-segmented input:checked + .kxed-segmented-item {
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-segmented input:disabled + .kxed-segmented-item {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.kxed-segmented input:focus-visible + .kxed-segmented-item {
+  outline: 2px solid var(--kxed-ring);
+  outline-offset: 2px;
+}
+
+.kxed-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.kxed-segmented[data-kxed-size="sm"] .kxed-segmented-item {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8125rem;
+}
+
+.kxed-segmented[data-kxed-size="lg"] .kxed-segmented-item {
+  padding: 0.5rem 0.95rem;
+  font-size: 1rem;
+}

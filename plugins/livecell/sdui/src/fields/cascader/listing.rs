@@ -159,9 +159,8 @@ fn option(
     }
     match &view.checked {
         Some(checked) => {
-            let mark = checked.mark(node, path);
-            let strategy = view.cascader.strategy;
-            let next = serde_json::to_string(&checked.toggled(&view.roots, node, path, strategy))
+            let mark = checked.mark(path);
+            let next = serde_json::to_string(&checked.toggled(path, view.cascader.strategy))
                 .expect("cascader value serializes");
             item = item
                 .aria("selected", (mark == Mark::Checked).to_string())

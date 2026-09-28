@@ -1,4 +1,5 @@
 import { LivecellHttpError } from '../transports/http'
+import { announceExpired } from './expired-notice'
 
 export const PAGE_GONE = 'page_gone'
 const REAUTHENTICATE_KEY = 'kxed:livecell:reauthenticate'
@@ -36,7 +37,7 @@ export class PageRecovery {
 
   expire(reason: string) {
     if (!this.close(new Error('Livecell page expired'))) return
-    window.dispatchEvent(new CustomEvent('livecell:expired', { detail: { reason } }))
+    announceExpired(reason)
   }
 
   private reauthenticate() {
@@ -44,7 +45,7 @@ export class PageRecovery {
     const proceed = window.dispatchEvent(new CustomEvent('livecell:unauthorized', { cancelable: true }))
     if (!proceed) return
     if (!claimReload()) {
-      window.dispatchEvent(new CustomEvent('livecell:expired', { detail: { reason: 'unauthorized' } }))
+      announceExpired('unauthorized')
       return
     }
     window.location.assign(window.location.href)

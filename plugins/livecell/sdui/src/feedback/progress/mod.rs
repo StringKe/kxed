@@ -1,11 +1,15 @@
-//! Progress：线形、环形与仪表盘进度，对标 Ant Progress；`RingProgress` 对标 Mantine RingProgress。
+//! Progress：线形、环形与仪表盘进度，对标 Ant Progress；`RingProgress` 与 `SemiCircleProgress` 对标 Mantine。
 //! 百分比在服务端夹进 `0..=100` 后才写进 style、SVG 与 aria，越界与非有限输入不会画出溢出的条，
 //! 读屏读到的 `aria-valuenow` 与图形一致。
 
 mod ring;
+mod semi_circle;
 mod svg;
+#[cfg(test)]
+mod tests;
 
 pub use ring::{RingProgress, RingSection};
+pub use semi_circle::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircleProgress};
 
 use super::{clamp_percent, progress_style};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};

@@ -249,6 +249,8 @@ page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `ev
 | HTTP 409（revision 分叉） | 发起一次重挂换成与服务端一致的新 page |
 | 重挂预算耗尽 | 除 `livecell:error` 外派发 `livecell:expired`（`reason: "remount"`） |
 
+`livecell:expired` 是可取消事件，`detail` 为 `{ reason }`。未被 `preventDefault` 时，runtime 在 `<body>` 末尾挂一个 `role="alertdialog"`、`aria-modal="true"` 的提示（class `kxed-expired`，样式在 `livecell.css`），给 page root 加 `inert`，把焦点移到唯一的「重新加载」按钮，按钮执行 `location.reload()`；Esc 不关闭提示，Tab 停在按钮上。同一页面多次派发只挂一个提示。默认文案为中文，`Layout::expired_notice(title, message, action)` 把覆盖文案写进 page root 的 `data-livecell-expired-title`、`data-livecell-expired-message` 与 `data-livecell-expired-action`。应用在监听器里 `preventDefault` 即接管自己的 UI。断线重连中的页面不显示该提示，仍由 `[data-livecell-offline]` 表达。
+
 收口后新提交的命令立即以 `Livecell page closed` 拒绝。recovery 关闭时，死 page 的 WebSocket connect 与转发命令回一条带 `error.code = "page_gone"` 并回显 page、revision 与 `event_id` 的响应后关闭连接；HTTP 命令保持 404，body 为 `{"error": ..., "code": "page_gone"}`。同为 404 的通知缺失不带该 code。
 
 经 WebSocket 发出、8 s 内没有应答的 `auto` 命令改用同一 `event_id` 走 POST，服务端按 `event_id` 去重，网络切换留下的半开 socket 因此不会让命令失败；旧 socket 保持打开，仍在执行的慢 handler 不被断连打断。之后按 POST 规则再重放一次，仍无应答才进入 fatal。强制 `websocket(...)` 的命令不改走 POST。

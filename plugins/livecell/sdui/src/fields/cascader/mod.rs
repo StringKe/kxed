@@ -3,13 +3,14 @@
 //! 选中经 `$field.select` 写回按渲染时的树算好的完整新值，服务端规则再校验路径有效。
 
 mod checked;
+#[cfg(test)]
+mod consistency;
 mod listing;
 mod render;
 #[cfg(test)]
 mod tests;
 mod tree;
 
-pub use checked::ShowCheckedStrategy;
 pub use tree::CascaderOption;
 
 use super::autocomplete::listbox::{picker_style, OPEN_SCOPE};
@@ -19,7 +20,8 @@ use crate::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::{Html, Size};
+use crate::{Html, ShowChecked, Size};
+use checked::Checked;
 use serde_json::Value;
 use std::sync::Arc;
 use tree::{Node, Path};
@@ -86,7 +88,7 @@ pub struct Cascader {
     value: Vec<String>,
     values: Vec<Path>,
     source: Source,
-    strategy: ShowCheckedStrategy,
+    strategy: ShowChecked,
     searchable: Closure<bool>,
     search_limit: Closure<usize>,
     last_level_only: Closure<bool>,
@@ -111,7 +113,7 @@ impl Cascader {
                 change_on_select: Closure::value(false),
                 valid_path: None,
             },
-            strategy: ShowCheckedStrategy::default(),
+            strategy: ShowChecked::Parent,
             searchable: Closure::value(false),
             search_limit: Closure::value(50),
             last_level_only: Closure::value(false),
@@ -184,7 +186,8 @@ impl Cascader {
         self.sync_rule()
     }
 
-    pub fn show_checked_strategy(mut self, strategy: ShowCheckedStrategy) -> Self {
+    /// 多选时值里放哪些路径，缺省 `ShowChecked::Parent`，与 Ant Design Cascader 一致。
+    pub fn show_checked_strategy(mut self, strategy: ShowChecked) -> Self {
         self.strategy = strategy;
         self
     }
@@ -252,12 +255,15 @@ impl Cascader {
         let prepared = self.field.prepare(context);
         let base = prepared.ctx();
         let multiple = self.source.multiple.get(&base);
-        let paths = match base.get(&prepared.name) {
+        let mut paths = match base.get(&prepared.name) {
             Some(value) => tree::parse_value(Some(value), multiple).unwrap_or_default(),
             None if multiple => self.values.clone(),
             None if self.value.is_empty() => Vec::new(),
             None => vec![self.value.clone()],
         };
+        if multiple {
+            paths = Checked::new(&self.source.roots(&base), &paths).values(self.strategy);
+        }
         let state: Vec<String> = paths.iter().map(|path| path.join("/")).collect();
         let prepared = prepared.with_state(state.join(","));
         let control = render::render(self, &prepared, &paths, multiple);

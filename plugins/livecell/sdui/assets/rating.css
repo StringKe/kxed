@@ -1,0 +1,70 @@
+/* Rating 字段：星形是文本字符，靠倒序 flex 让 DOM 顺序与视觉顺序相反，
+   因此某颗星被选中时，它自己与它之后的全部兄弟（视觉上分值更低的星）
+   都能被一条 `:checked ~ label` 通用兄弟选择器一次点亮，不依赖 JS。 */
+
+.kxed-rating {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.kxed-rating-star,
+.kxed-rating-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--kxed-border);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.kxed-rating-star::before {
+  content: "\2605";
+}
+
+/* 半星取小号字形，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
+.kxed-rating-star-half::before {
+  font-size: 0.7em;
+}
+
+.kxed-rating-clear::before {
+  content: "\2715";
+  font-size: 0.75rem;
+  color: var(--kxed-muted);
+}
+
+.kxed-rating-input:checked ~ .kxed-rating-star {
+  color: var(--kxed-rating-color, var(--kxed-warning));
+}
+
+.kxed-rating-input:disabled + .kxed-rating-star,
+.kxed-rating-input:disabled + .kxed-rating-clear {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.kxed-rating-input:focus-visible + .kxed-rating-star,
+.kxed-rating-input:focus-visible + .kxed-rating-clear {
+  outline: 2px solid var(--kxed-ring);
+  outline-offset: 2px;
+  border-radius: 0.2rem;
+}
+
+.kxed-rating-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--kxed-border);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.kxed-rating-display-star::before {
+  content: "\2605";
+}
+
+.kxed-rating-display-star[data-filled] {
+  color: var(--kxed-rating-color, var(--kxed-warning));
+}

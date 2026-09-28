@@ -1,6 +1,6 @@
 import { PageSession } from './client/page-session'
 import { KxedUiState } from './dom'
-import { cascaderPlugin, comboboxPlugin, KxedHooks, mentionsPlugin, menuPlugin, transferPlugin, treePlugin, uploadPlugin } from './extensions'
+import { anchorPlugin, cascaderPlugin, comboboxPlugin, KxedHooks, mentionsPlugin, menuPlugin, pinMaskPlugin, transferPlugin, treePlugin, uploadPlugin } from './extensions'
 
 // 引导整个 runtime。局部变量不外传是有意的：session.start() 会把 client 挂到
 // window.$kxed，client 持有 session、session 持有 hooks，KxedUiState 则被它注册进
@@ -13,6 +13,6 @@ export function bootstrap() {
   const session = new PageSession(hooks)
   session.start()
   session.api.use(uploadPlugin)
-  for (const plugin of [comboboxPlugin, cascaderPlugin, mentionsPlugin, menuPlugin, transferPlugin, treePlugin]) session.api.use(plugin)
+  for (const plugin of [anchorPlugin, comboboxPlugin, cascaderPlugin, mentionsPlugin, menuPlugin, pinMaskPlugin, transferPlugin, treePlugin]) session.api.use(plugin)
   new KxedUiState(hooks).start()
 }

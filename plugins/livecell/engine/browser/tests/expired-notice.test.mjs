@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import { test } from 'vite-plus/test'
+import { announceExpired } from '../client/expired-notice.ts'
+
+class FakeElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase()
+    this.attributes = new Map()
+    this.listeners = new Map()
+    this.children = []
+    this.dataset = {}
+    this.textContent = ''
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, value)
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null
+  }
+
+  addEventListener(name, handler) {
+    this.listeners.set(name, handler)
+  }
+
+  append(...children) {
+    this.children.push(...children)
+    for (const child of children) if (child.id) registry.set(child.id, child)
+  }
+
+  focus() {
+    focused = this
+  }
+
+  find(className) {
+    for (const child of this.children) {
+      if (child.className === className) return child
+      const nested = child.find(className)
+      if (nested) return nested
+    }
+    return null
+  }
+}
+
+let registry = new Map()
+let focused = null
+
+function bootDocument(expiredText = {}) {
+  const events = []
+  const reloads = []
+  registry = new Map()
+  focused = null
+  const root = new FakeElement('main')
+  Object.assign(root.dataset, { livecellPage: 'page-a' }, expiredText)
+  const body = new FakeElement('body')
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+      this.cancelable = Boolean(options.cancelable)
+      this.defaultPrevented = false
+    }
+
+    preventDefault() {
+      if (this.cancelable) this.defaultPrevented = true
+    }
+  }
+  globalThis.document = {
+    body,
+    createElement: (tag) => new FakeElement(tag),
+    getElementById: (id) => registry.get(id) ?? null,
+    querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null),
+  }
+  const listeners = []
+  globalThis.window = {
+    location: { reload: () => reloads.push(true) },
+    addEventListener: (name, handler) => listeners.push({ name, handler }),
+    dispatchEvent(event) {
+      events.push(event)
+      for (const listener of listeners) if (listener.name === event.type) listener.handler(event)
+      return !event.defaultPrevented
+    },
+  }
+  return { events, reloads, root, body }
+}
+
+const notices = (body) => body.children.filter((child) => child.getAttribute('role') === 'alertdialog')
+
+test('an expired page shows an accessible notice and moves focus to the reload button', () => {
+  const { events, root, body } = bootDocument()
+  announceExpired('gone')
+
+  assert.deepEqual(
+    events.map((event) => [event.type, event.detail, event.cancelable]),
+    [['livecell:expired', { reason: 'gone' }, true]],
+  )
+  const [notice] = notices(body)
+  assert.ok(notice, 'the notice is attached to the body')
+  assert.equal(notice.getAttribute('aria-modal'), 'true')
+  const title = notice.find('kxed-expired-title')
+  const message = notice.find('kxed-expired-message')
+  assert.equal(notice.getAttribute('aria-labelledby'), title.id)
+  assert.equal(notice.getAttribute('aria-describedby'), message.id)
+  assert.equal(title.textContent, '页面已失效')
+  const reload = notice.find('kxed-expired-reload')
+  assert.equal(reload.textContent, '重新加载')
+  assert.equal(focused, reload)
+  assert.equal(root.getAttribute('inert'), '', 'the dead page no longer takes input')
+})
+
+test('the reload button reloads the page and Escape does not dismiss the notice', () => {
+  const { reloads, body } = bootDocument()
+  announceExpired('remount')
+  const [notice] = notices(body)
+  const reload = notice.find('kxed-expired-reload')
+
+  let prevented = false
+  notice.listeners.get('keydown')({ key: 'Escape', preventDefault: () => (prevented = true) })
+  assert.equal(prevented, true)
+  assert.equal(notices(body).length, 1)
+
+  focused = null
+  notice.listeners.get('keydown')({ key: 'Tab', preventDefault() {} })
+  assert.equal(focused, reload, 'Tab stays on the only way out')
+
+  reload.listeners.get('click')()
+  assert.equal(reloads.length, 1)
+})
+
+test('text on the page root overrides the built-in copy', () => {
+  const { body } = bootDocument({ livecellExpiredTitle: 'Session ended', livecellExpiredMessage: 'Reload to continue.', livecellExpiredAction: 'Reload' })
+  announceExpired('gone')
+  const [notice] = notices(body)
+
+  assert.equal(notice.find('kxed-expired-title').textContent, 'Session ended')
+  assert.equal(notice.find('kxed-expired-message').textContent, 'Reload to continue.')
+  assert.equal(notice.find('kxed-expired-reload').textContent, 'Reload')
+})
+
+test('an application that prevents the default keeps its own UI', () => {
+  const { events, root, body } = bootDocument()
+  window.addEventListener('livecell:expired', (event) => event.preventDefault())
+  announceExpired('gone')
+
+  assert.equal(events.length, 1)
+  assert.equal(notices(body).length, 0)
+  assert.equal(root.getAttribute('inert'), null)
+})
+
+test('repeated expiry reports every event but shows a single notice', () => {
+  const { events, body } = bootDocument()
+  announceExpired('remount')
+  announceExpired('gone')
+
+  assert.deepEqual(
+    events.map((event) => event.detail),
+    [{ reason: 'remount' }, { reason: 'gone' }],
+  )
+  assert.equal(notices(body).length, 1)
+})

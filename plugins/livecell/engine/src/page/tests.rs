@@ -37,6 +37,24 @@ fn document_transforms_html_head_and_named_slots() {
 }
 
 #[test]
+fn expired_notice_text_is_carried_on_the_page_root() {
+    let default = Layout::new()
+        .document("plain", &mounted())
+        .to_html()
+        .unwrap();
+    assert!(!default.contains("data-livecell-expired-"));
+
+    let html = Layout::new()
+        .expired_notice("Session <ended>", "Reload to continue.", "Reload")
+        .document("expired", &mounted())
+        .to_html()
+        .unwrap();
+    assert!(html.contains("data-livecell-expired-title=\"Session &lt;ended&gt;\""));
+    assert!(html.contains("data-livecell-expired-message=\"Reload to continue.\""));
+    assert!(html.contains("data-livecell-expired-action=\"Reload\""));
+}
+
+#[test]
 fn inline_script_keeps_operators_and_escapes_only_raw_end_tags() {
     let layout = Layout::new()
         .scripts([crate::script!(inline: r#"if (1 < 2) { window.value = "</ScRiPt>" }"#)]);

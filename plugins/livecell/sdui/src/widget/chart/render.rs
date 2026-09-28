@@ -31,7 +31,7 @@ pub(super) fn render(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
         .max()
         .unwrap_or(0);
     let figure = match chart.kind {
-        ChartKind::Doughnut => doughnut(chart),
+        ChartKind::Doughnut | ChartKind::Pie => slices(chart),
         _ => cartesian(chart, count),
     };
     let Some(figure) = figure else {
@@ -94,9 +94,9 @@ fn cartesian(chart: &ChartWidget, count: usize) -> Option<Html> {
     )
 }
 
-fn doughnut(chart: &ChartWidget) -> Option<Html> {
-    let ring = shapes::doughnut(VIEW_WIDTH, VIEW_HEIGHT, &chart.series)?;
-    Some(root(chart).child(ring).to_html())
+fn slices(chart: &ChartWidget) -> Option<Html> {
+    let figure = super::slices::slices(chart, VIEW_WIDTH, VIEW_HEIGHT)?;
+    Some(root(chart).children(figure).to_html())
 }
 
 fn root(chart: &ChartWidget) -> HtmlElement {

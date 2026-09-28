@@ -1,0 +1,44 @@
+/* PinInput 与 MaskInput。颜色、圆角与焦点环取主题槽位变量，格子尺寸随字号缩放。 */
+
+.kxed-pin-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kxed-pin-input > .kxed-pin-cell {
+  width: 2.75em;
+  height: 2.75em;
+  padding: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.kxed-pin-input > .kxed-pin-cell:focus {
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+  outline: none;
+}
+
+.kxed-pin-input > .kxed-pin-cell:disabled {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  cursor: not-allowed;
+}
+
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell {
+  border-color: var(--kxed-danger);
+}
+
+input[data-kxed-carrier] {
+  display: none;
+}
+
+.kxed-mask-input {
+  font-variant-numeric: tabular-nums;
+}

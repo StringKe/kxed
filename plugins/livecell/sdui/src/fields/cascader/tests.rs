@@ -1,7 +1,7 @@
 use super::checked::{Checked, Mark};
-use super::{Cascader, CascaderOption, ShowCheckedStrategy};
+use super::{Cascader, CascaderOption};
 use crate::schema::{ClosureCtx, Validator};
-use crate::{RenderOperation, Size, Viewer};
+use crate::{RenderOperation, ShowChecked, Size, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -30,12 +30,9 @@ fn region() -> Cascader {
     Cascader::make("region").options(regions())
 }
 
-fn resolved() -> Vec<super::tree::Node> {
+fn resolved(options: Vec<CascaderOption>) -> Vec<super::tree::Node> {
     let ctx = ClosureCtx::empty();
-    regions()
-        .iter()
-        .map(|option| option.resolve(&ctx))
-        .collect()
+    options.iter().map(|option| option.resolve(&ctx)).collect()
 }
 
 fn path(segments: &[&str]) -> Vec<String> {
@@ -104,45 +101,61 @@ fn multiple_values_accept_any_known_level_and_lazy_trees_use_the_path_check() {
 
 #[test]
 fn checked_strategy_collapses_full_parents_or_keeps_only_terminals() {
-    let roots = resolved();
-    let zj = &roots[0];
+    let roots = resolved(regions());
+    let zj = path(&["zj"]);
     let empty = Checked::new(&roots, &[]);
+    assert_eq!(empty.toggled(&zj, ShowChecked::Parent), vec![zj.clone()]);
     assert_eq!(
-        empty.toggled(&roots, zj, &path(&["zj"]), ShowCheckedStrategy::Parent),
-        vec![path(&["zj"])]
+        empty.toggled(&zj, ShowChecked::Child),
+        vec![path(&["zj", "hz"]), path(&["zj", "nb"])]
     );
     assert_eq!(
-        empty.toggled(&roots, zj, &path(&["zj"]), ShowCheckedStrategy::Child),
-        vec![path(&["zj", "hz"]), path(&["zj", "nb"])]
+        empty.toggled(&zj, ShowChecked::All),
+        vec![zj.clone(), path(&["zj", "hz"]), path(&["zj", "nb"])]
     );
 
     let one = Checked::new(&roots, &[path(&["zj", "hz"])]);
-    assert_eq!(one.mark(zj, &path(&["zj"])), Mark::Mixed);
-    let nb = &zj.children[1];
+    assert_eq!(one.mark(&zj), Mark::Mixed);
     assert_eq!(
-        one.toggled(
-            &roots,
-            nb,
-            &path(&["zj", "nb"]),
-            ShowCheckedStrategy::Parent
-        ),
-        vec![path(&["zj"])]
+        one.toggled(&path(&["zj", "nb"]), ShowChecked::Parent),
+        vec![zj.clone()]
     );
-    let full = Checked::new(&roots, &[path(&["zj"])]);
-    assert_eq!(full.mark(zj, &path(&["zj"])), Mark::Checked);
+    let full = Checked::new(&roots, std::slice::from_ref(&zj));
+    assert_eq!(full.mark(&zj), Mark::Checked);
     assert_eq!(
-        full.toggled(&roots, zj, &path(&["zj"]), ShowCheckedStrategy::Parent),
+        full.toggled(&zj, ShowChecked::Parent),
         Vec::<Vec<String>>::new()
     );
 }
 
 #[test]
 fn toggling_a_parent_skips_disabled_children() {
-    let roots = resolved();
-    let js = &roots[1];
+    let roots = resolved(regions());
+    let js = path(&["js"]);
     let empty = Checked::new(&roots, &[]);
-    let next = empty.toggled(&roots, js, &path(&["js"]), ShowCheckedStrategy::Parent);
-    assert_eq!(next, vec![path(&["js", "nj"])]);
+    assert_eq!(empty.toggled(&js, ShowChecked::Parent), vec![js.clone()]);
+    assert_eq!(
+        empty.toggled(&js, ShowChecked::Child),
+        vec![path(&["js", "nj"])]
+    );
+    let full = Checked::new(&roots, std::slice::from_ref(&js));
+    assert_eq!(full.mark(&js), Mark::Checked);
+    assert_eq!(full.mark(&path(&["js", "sz"])), Mark::Unchecked);
+    assert_eq!(
+        empty.toggled(&path(&["js", "sz"]), ShowChecked::Parent),
+        Vec::<Vec<String>>::new()
+    );
+}
+
+#[test]
+fn paths_outside_the_loaded_tree_survive_toggles() {
+    let roots = resolved(regions());
+    let pending = path(&["sh", "pd"]);
+    let checked = Checked::new(&roots, std::slice::from_ref(&pending));
+    assert_eq!(
+        checked.toggled(&path(&["zj"]), ShowChecked::Parent),
+        vec![path(&["zj"]), pending]
+    );
 }
 
 #[test]
@@ -189,7 +202,7 @@ fn display_can_show_only_the_last_level() {
 fn multiple_mode_marks_options_and_carries_the_next_value() {
     let field = region()
         .multiple()
-        .show_checked_strategy(ShowCheckedStrategy::Child);
+        .show_checked_strategy(ShowChecked::Child);
     let html = render_with(
         &field,
         json!({"region": [["zj", "hz"]], "region:active": ["zj"]}),
@@ -205,6 +218,24 @@ fn multiple_mode_marks_options_and_carries_the_next_value() {
         html.contains("aria-label=\"Remove Zhejiang / Hangzhou\""),
         "{html}"
     );
+}
+
+#[test]
+fn chips_show_the_value_folded_by_the_strategy() {
+    let stored = json!({"region": [["zj", "hz"], ["zj", "nb"]]});
+    let parent = render_with(&region().multiple(), stored.clone());
+    assert!(parent.contains("cascader-chip:region:zj\""), "{parent}");
+    assert!(!parent.contains("cascader-chip:region:zj/hz"), "{parent}");
+    let all = render_with(
+        &region().multiple().show_checked_strategy(ShowChecked::All),
+        stored,
+    );
+    for chip in ["zj\"", "zj/hz\"", "zj/nb\""] {
+        assert!(
+            all.contains(&format!("cascader-chip:region:{chip}")),
+            "{all}"
+        );
+    }
 }
 
 #[test]

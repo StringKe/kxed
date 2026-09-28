@@ -1,0 +1,228 @@
+/* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读
+   .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
+
+.kxed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.kxed-badge[data-size="sm"] {
+  padding: 0.05rem 0.45rem;
+  font-size: 0.6875rem;
+}
+
+.kxed-badge[data-size="lg"] {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.kxed-badge[data-variant="filled"] {
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  color: var(--kxed-role-fg, var(--kxed-primary-fg));
+}
+
+.kxed-badge[data-variant="light"] {
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-badge[data-variant="outline"] {
+  background: transparent;
+  border-color: var(--kxed-role-border, var(--kxed-border));
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-badge[data-variant="dot"] {
+  background: transparent;
+  padding-inline-start: 0.1rem;
+  color: var(--kxed-text);
+}
+
+.kxed-badge-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--kxed-role, var(--kxed-primary));
+  flex: none;
+}
+
+/* .kxed-tag 的底色写死在 components.css，这里靠更高特指度的组合选择器覆盖。 */
+.kxed-tag.kxed-color-primary,
+.kxed-tag.kxed-color-gray,
+.kxed-tag.kxed-color-success,
+.kxed-tag.kxed-color-warning,
+.kxed-tag.kxed-color-danger,
+.kxed-tag.kxed-color-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-tag-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kxed-tag-close:hover {
+  background: color-mix(in srgb, currentcolor 18%, transparent);
+}
+
+.kxed-tag-close:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}
+
+.kxed-indicator {
+  position: relative;
+  display: inline-flex;
+}
+
+.kxed-indicator-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--kxed-surface);
+  border-radius: 999px;
+  padding: 0 0.3rem;
+  background: var(--kxed-role, var(--kxed-danger));
+  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.kxed-indicator-dot {
+  min-width: 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  padding: 0;
+}
+
+.kxed-indicator-badge[data-placement="top-end"] {
+  top: 0;
+  right: 0;
+  transform: translate(35%, -35%);
+}
+
+.kxed-indicator-badge[data-placement="top-start"] {
+  top: 0;
+  left: 0;
+  transform: translate(-35%, -35%);
+}
+
+.kxed-indicator-badge[data-placement="bottom-end"] {
+  bottom: 0;
+  right: 0;
+  transform: translate(35%, 35%);
+}
+
+.kxed-indicator-badge[data-placement="bottom-start"] {
+  bottom: 0;
+  left: 0;
+  transform: translate(-35%, 35%);
+}
+
+.kxed-divider {
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid var(--kxed-border);
+}
+
+.kxed-divider-vertical {
+  align-self: stretch;
+  width: 1px;
+  min-height: 1rem;
+  border-block-start: 0;
+  border-inline-start: 1px solid var(--kxed-border);
+}
+
+.kxed-divider-labelled {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-block-start: 0;
+}
+
+.kxed-divider-line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--kxed-border);
+}
+
+.kxed-divider[data-label-position="left"] .kxed-divider-line:first-child {
+  flex-grow: 0.15;
+}
+
+.kxed-divider[data-label-position="right"] .kxed-divider-line:last-child {
+  flex-grow: 0.15;
+}
+
+.kxed-divider-text {
+  flex: none;
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.kxed-code {
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.35rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.875em;
+}
+
+.kxed-code-block {
+  position: relative;
+  display: grid;
+}
+
+.kxed-code-pre {
+  margin: 0;
+  overflow-x: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.75rem 0.9rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.kxed-code-block > .kxed-copy-button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+.kxed-number {
+  font-variant-numeric: tabular-nums;
+}

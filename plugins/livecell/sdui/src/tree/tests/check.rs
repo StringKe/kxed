@@ -93,3 +93,65 @@ fn show_checked_strategies_fold_the_same_set_differently() {
         ["readme", "cli", "lib"]
     );
 }
+
+/// `dev` 下有禁用的 `bob`，`ops` 本身禁用而子节点 `carol` 可用，`qa` 两个子节点都可用。
+fn org() -> Vec<TreeNode> {
+    vec![TreeNode::new("org", "Org").children([
+        TreeNode::new("dev", "Dev").children([
+            TreeNode::new("alice", "Alice").leaf(),
+            TreeNode::new("bob", "Bob").leaf().disabled(),
+        ]),
+        TreeNode::new("qa", "QA").children([
+            TreeNode::new("dan", "Dan").leaf(),
+            TreeNode::new("eve", "Eve").leaf(),
+        ]),
+        TreeNode::new("ops", "Ops")
+            .disabled()
+            .children([TreeNode::new("carol", "Carol").leaf()]),
+    ])]
+}
+
+/// 按 All、Parent、Child 依次断言折叠结果，并确认折叠后的值经联动还原成同一组勾选。
+fn assert_folds(keys: &[&str], all: &[&str], parent: &[&str], child: &[&str]) {
+    let tree = org();
+    let index = TreeIndex::new(&tree);
+    let state = conduct(&tree, keys.iter().map(|id| id.to_string()));
+    let strategies = [ShowChecked::All, ShowChecked::Parent, ShowChecked::Child];
+    for (strategy, expected) in strategies.into_iter().zip([all, parent, child]) {
+        let values = strategy_values(&index, &state.checked, strategy);
+        assert_eq!(values, expected, "{keys:?} {strategy:?}");
+        assert_eq!(conduct(&tree, values), state, "{keys:?} {strategy:?}");
+    }
+}
+
+#[test]
+fn half_checked_parents_stay_out_of_every_strategy() {
+    let half = conduct(&org(), ["alice".to_string(), "dan".to_string()]);
+    assert_eq!(half.half, set(&["org", "qa"]));
+    assert_folds(
+        &["alice", "dan"],
+        &["dev", "alice", "dan"],
+        &["dev", "dan"],
+        &["alice", "dan"],
+    );
+}
+
+#[test]
+fn a_fully_checked_parent_ignores_disabled_children() {
+    assert_folds(
+        &["org"],
+        &["org", "dev", "alice", "qa", "dan", "eve"],
+        &["org"],
+        &["alice", "dan", "eve"],
+    );
+}
+
+#[test]
+fn checked_disabled_nodes_and_children_of_disabled_parents_are_always_kept() {
+    assert_folds(
+        &["org", "bob", "carol"],
+        &["org", "dev", "alice", "bob", "qa", "dan", "eve", "carol"],
+        &["org", "bob", "carol"],
+        &["alice", "bob", "dan", "eve", "carol"],
+    );
+}

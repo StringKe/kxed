@@ -2,6 +2,7 @@ import type { KxedInteractions } from '../dom/interactions'
 import type { TransportManager } from '../transports'
 import type { KxedHooks } from '../extensions'
 import type { CommandPump } from './command-pump'
+import { announceExpired } from './expired-notice'
 import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
 import type { LivecellPageState } from './page-state'
 
@@ -64,7 +65,7 @@ export class RemountController {
       if (!this.budgetNotified) {
         this.budgetNotified = true
         window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Livecell remount budget exhausted') }))
-        window.dispatchEvent(new CustomEvent('livecell:expired', { detail: { reason: 'remount' } }))
+        announceExpired('remount')
       }
       return false
     }

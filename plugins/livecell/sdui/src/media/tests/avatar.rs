@@ -1,0 +1,92 @@
+use super::attribute;
+use crate::media::Avatar;
+use crate::{Color, Size};
+
+#[test]
+fn avatar_with_image_renders_fallback_and_image() {
+    let html = Avatar::make("Ada Lovelace")
+        .src("https://example.com/ada.png")
+        .render()
+        .into_string();
+    assert!(html.starts_with("<span class=\"kxed-avatar"), "{html}");
+    assert_eq!(attribute(&html, "role"), Some("img"));
+    assert_eq!(attribute(&html, "aria-label"), Some("Ada Lovelace"));
+    assert_eq!(attribute(&html, "data-kxed-size"), Some("md"));
+    assert!(
+        html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\">AL</span>"),
+        "{html}"
+    );
+    assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");
+    assert!(
+        html.contains("src=\"https://example.com/ada.png\""),
+        "{html}"
+    );
+    assert_eq!(attribute(&html, "alt"), Some(""));
+    assert!(html.contains("loading=\"lazy\""), "{html}");
+    assert!(
+        html.contains("onerror=\"this.style.display=&#39;none&#39;\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn avatar_without_src_only_renders_initials() {
+    let html = Avatar::make("Grace").render().into_string();
+    assert!(!html.contains("<img"), "{html}");
+    assert!(html.contains(">G</span>"), "{html}");
+}
+
+#[test]
+fn avatar_rejects_javascript_url_and_falls_back_to_initials() {
+    let html = Avatar::make("Eve")
+        .src("javascript:alert(1)")
+        .render()
+        .into_string();
+    assert!(!html.contains("<img"), "{html}");
+    assert!(!html.contains("javascript:"), "{html}");
+}
+
+#[test]
+fn avatar_name_is_escaped_in_label_and_initials() {
+    let html = Avatar::make("<b>Bob</b>").render().into_string();
+    assert!(!html.contains("<b>Bob</b>"), "{html}");
+    assert!(
+        html.contains("aria-label=\"&lt;b&gt;Bob&lt;/b&gt;\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn avatar_empty_name_falls_back_to_question_mark_and_gray() {
+    let html = Avatar::make("").render().into_string();
+    assert!(html.contains(">?</span>"), "{html}");
+    assert!(html.contains("kxed-color-gray"), "{html}");
+}
+
+#[test]
+fn avatar_size_and_shape_toggle_attributes() {
+    let large_square = Avatar::make("Ada")
+        .size(Size::Large)
+        .square()
+        .render()
+        .into_string();
+    assert_eq!(attribute(&large_square, "data-kxed-size"), Some("lg"));
+    assert!(
+        large_square.contains("kxed-avatar-square"),
+        "{large_square}"
+    );
+    let circle = Avatar::make("Ada").render().into_string();
+    assert!(!circle.contains("kxed-avatar-square"), "{circle}");
+}
+
+#[test]
+fn avatar_color_is_stable_for_the_same_name_and_overridable() {
+    let first = Avatar::make("Repeatable Name").render().into_string();
+    let second = Avatar::make("Repeatable Name").render().into_string();
+    assert_eq!(first, second);
+    let overridden = Avatar::make("Repeatable Name")
+        .color(Color::Danger)
+        .render()
+        .into_string();
+    assert!(overridden.contains("kxed-color-danger"), "{overridden}");
+}

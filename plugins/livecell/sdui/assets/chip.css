@@ -1,0 +1,45 @@
+/* Chip 字段：`.kxed-chip-field` 同时是单个 Chip 的字段外壳类与 ChipGroup 每一项的
+   `<label>` 类，两者内部都是「隐藏的原生控件 + 紧随其后的文案」，因此共用同一套
+   药丸外观与 `:has()` 选中态规则。 */
+
+.kxed-chip-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  border: 1px solid var(--kxed-border);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  cursor: pointer;
+  color: var(--kxed-text);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.kxed-chip-field:has(input:checked) {
+  border-color: var(--kxed-primary);
+  background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+  color: var(--kxed-primary);
+}
+
+.kxed-chip-field:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.kxed-chip-field:has(input:focus-visible) {
+  outline: 2px solid var(--kxed-ring);
+  outline-offset: 2px;
+}
+
+/* 对勾字形只在选中态出现，紧跟在原生控件之后的文案元素前插入。 */
+.kxed-chip-field input:checked + .kxed-label::before,
+.kxed-chip-field input:checked + .kxed-chip-text::before {
+  content: "\2713 ";
+}
+
+.kxed-chip-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

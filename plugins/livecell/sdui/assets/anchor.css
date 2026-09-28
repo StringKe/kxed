@@ -1,0 +1,95 @@
+/* Anchor：当前项由 aria-current="location" 表达，服务端初始项与 browser 扩展的滚动高亮共用同一组选择器。 */
+
+.kxed-anchor {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.kxed-anchor[data-sticky] {
+  position: sticky;
+  top: var(--kxed-anchor-offset, 0px);
+  max-height: calc(100vh - var(--kxed-anchor-offset, 0px));
+  overflow-y: auto;
+}
+
+.kxed-anchor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-anchor-link {
+  display: block;
+  border-radius: calc(var(--kxed-radius) / 1.5);
+  padding-block: 0.3rem;
+  padding-inline: calc(0.6rem + var(--kxed-anchor-depth, 0) * 0.875rem) 0.6rem;
+  color: var(--kxed-muted);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.kxed-anchor-link:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-anchor-link:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: -2px;
+}
+
+.kxed-anchor-link[aria-current="location"] {
+  color: var(--kxed-primary);
+  font-weight: 500;
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] > .kxed-anchor-list {
+  border-inline-start: 2px solid var(--kxed-border);
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] .kxed-anchor-link {
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] .kxed-anchor-link[aria-current="location"] {
+  border-inline-start-color: var(--kxed-primary);
+}
+
+.kxed-anchor[data-variant="filled"] .kxed-anchor-link[aria-current="location"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-anchor[data-variant="light"] .kxed-anchor-link[aria-current="location"] {
+  background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+}
+
+.kxed-anchor[data-direction="horizontal"] > .kxed-anchor-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] > .kxed-anchor-list {
+  border-block-end: 2px solid var(--kxed-border);
+}
+
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link {
+  margin-block-end: -2px;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+}
+
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link[aria-current="location"] {
+  border-block-end-color: var(--kxed-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kxed-anchor-link {
+    transition:
+      color 120ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+}

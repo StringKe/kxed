@@ -247,3 +247,58 @@
   border-color: var(--kxed-primary);
   box-shadow: 0 0 0 3px var(--kxed-ring);
 }
+
+.kxed-expired {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.kxed-expired-panel {
+  box-sizing: border-box;
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 26rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 1.25rem 1.5rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.kxed-expired-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kxed-expired-message {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.kxed-expired-reload {
+  justify-self: end;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.5rem 1rem;
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kxed-expired-reload:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}

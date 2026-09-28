@@ -1,4 +1,4 @@
-//! 四种图形的 SVG 形状。坐标全部由 `Plot` 算好，这里只负责把它们写成元素，
+//! 直角坐标图形的 SVG 形状。坐标全部由 `Plot` 算好，这里只负责把它们写成元素，
 //! 并让序列颜色落在 CSS 的序号调色板或白名单自定义色上。
 
 use super::ChartSeries;
@@ -20,13 +20,9 @@ const POINT_RADIUS: f64 = 3.0;
 /// 面积填充的不透明度。填充压得住底纹，又不至于盖掉叠在上面的另一条序列。
 const AREA_OPACITY: &str = "0.18";
 
-/// 环宽与半径占短边的比例。
-const RING_WIDTH: f64 = 26.0;
-const RING_RATIO: f64 = 0.32;
-
 /// 给形状挂上序列 class、序号与颜色。序号同时写进 `data-series`，
 /// 柱状图一条序列有多个 `<rect>`，只靠兄弟次序取色会串色。
-fn series_element(
+pub(super) fn series_element(
     element: HtmlElement,
     index: usize,
     series: &ChartSeries,
@@ -126,57 +122,4 @@ fn area_path(points: &[(f64, f64)], baseline: f64) -> String {
         svg::svg_number(baseline)
     ));
     commands
-}
-
-/// 环：每条序列是一片，大小取序列内正数之和。总量为零时不画环，交给空态说明。
-pub(super) fn doughnut(width: f64, height: f64, series: &[ChartSeries]) -> Option<Html> {
-    let totals: Vec<f64> = series.iter().map(ChartSeries::total).collect();
-    let sum: f64 = totals.iter().sum();
-    if !sum.is_finite() || sum <= 0.0 {
-        return None;
-    }
-    let (cx, cy) = (width / 2.0, height / 2.0);
-    let radius = width.min(height) * RING_RATIO;
-    let circumference = std::f64::consts::TAU * radius;
-    let style = format!(
-        "stroke-width:{};stroke-linecap:butt",
-        svg::svg_number(RING_WIDTH)
-    );
-    let mut consumed = 0.0;
-    let mut ring = svg::group().attr(
-        "transform",
-        // 描边从 3 点钟方向起步，逆时针转四分之一圈让第一片从 12 点开始。
-        format!(
-            "rotate(-90 {} {})",
-            svg::svg_number(cx),
-            svg::svg_number(cy)
-        ),
-    );
-    for (lane, (one, total)) in series.iter().zip(&totals).enumerate() {
-        let ratio = total / sum;
-        if !ratio.is_finite() || ratio <= 0.0 {
-            continue;
-        }
-        let length = circumference * ratio;
-        let arc = svg::circle(cx, cy, radius)
-            .attr(
-                "stroke-dasharray",
-                format!(
-                    "{} {}",
-                    svg::svg_number(length),
-                    svg::svg_number(circumference - length)
-                ),
-            )
-            .attr(
-                "stroke-dashoffset",
-                svg::svg_number(if consumed > 0.0 {
-                    circumference * (1.0 - consumed)
-                } else {
-                    0.0
-                }),
-            );
-        ring = ring.child(series_element(arc, lane, one, &style));
-        consumed += ratio;
-    }
-    Some(ring.to_html())
 }

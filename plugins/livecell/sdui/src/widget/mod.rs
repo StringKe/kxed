@@ -18,7 +18,9 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
-pub use chart::{ChartKind, ChartSeries, ChartWidget};
+pub use chart::{
+    ChartKind, ChartSeries, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, SliceLabels,
+};
 pub use chrome::{widget_chrome_builders, WidgetChrome};
 pub use container::Widgets;
 pub use countdown::{format_remaining, iso_utc};

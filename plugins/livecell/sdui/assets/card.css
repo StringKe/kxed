@@ -1,0 +1,86 @@
+/* Card：内容卡片容器。默认靠阴影区分边界，bordered 换成描边；加载态复用 Skeleton 自己的
+   样式，这里只负责外壳、分区与 hover 抬升。 */
+
+.kxed-card {
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+  color: var(--kxed-text);
+}
+
+.kxed-card-bordered {
+  border: 1px solid var(--kxed-border);
+  box-shadow: none;
+}
+
+.kxed-card-hoverable {
+  transition: box-shadow 150ms ease, transform 150ms ease;
+}
+
+.kxed-card-hoverable:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.kxed-card-cover {
+  display: block;
+}
+
+.kxed-card-cover img {
+  display: block;
+  width: 100%;
+}
+
+.kxed-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-block-end: 1px solid var(--kxed-border);
+  padding: 0.85rem 1.1rem;
+}
+
+.kxed-card-title {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.kxed-card-extra {
+  flex: none;
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+}
+
+.kxed-card-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem;
+}
+
+.kxed-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  border-block-start: 1px solid var(--kxed-border);
+  padding: 0.75rem 1.1rem;
+}
+
+/* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；inherit_padding 取消这层抵消。 */
+.kxed-card-section {
+  margin-inline: -1.1rem;
+  padding-inline: 1.1rem;
+}
+
+.kxed-card-section-inset {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.kxed-card-section-bordered {
+  border-block: 1px solid var(--kxed-border);
+  padding-block: 0.85rem;
+}

@@ -3,6 +3,7 @@ mod builder;
 mod cascader;
 mod checkbox;
 mod checkbox_list;
+mod chip;
 mod choice;
 mod codeeditor;
 mod fileupload;
@@ -11,13 +12,17 @@ mod key_value;
 #[cfg(test)]
 mod live_tests;
 mod markdown;
+mod mask_input;
 mod mentions;
 mod native;
 mod number_input;
+mod pin_input;
 mod placeholder;
 mod radio;
+mod rating;
 mod repeater;
 mod richtext;
+mod segmented;
 mod select;
 mod select_panel;
 mod slider;
@@ -35,22 +40,27 @@ mod tree_select;
 
 pub use autocomplete::{AutoComplete, AutoCompleteOption};
 pub use builder::{Builder, BuilderBlock, BuilderType};
-pub use cascader::{Cascader, CascaderOption, ShowCheckedStrategy};
+pub use cascader::{Cascader, CascaderOption};
 pub use checkbox::Checkbox;
 pub use checkbox_list::{CheckboxList, CheckboxOption};
+pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
 pub use codeeditor::{CodeEditor, CodeLanguage};
 pub use fileupload::{FilePanelLayout, FileUpload};
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};
+pub use mask_input::MaskInput;
 pub use mentions::{MentionOption, MentionQuery, Mentions};
 pub use native::{ColorPicker, DatePicker, DateTimePicker, TimePicker};
 pub use number_input::NumberInput;
+pub use pin_input::{PinInput, PinInputType};
 pub use placeholder::Placeholder;
 pub use radio::{Radio, RadioOption};
+pub use rating::Rating;
 pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
 pub use richtext::{RichText, RichTextTool, RichTextToolGroup};
+pub use segmented::{SegmentedControl, SegmentedOption};
 pub use select::{Select, SelectOption};
 pub use slider::Slider;
 pub use tags_input::TagsInput;
@@ -77,6 +87,8 @@ schema_field!(
     Cascader,
     Checkbox,
     CheckboxList,
+    Chip,
+    ChipGroup,
     CodeEditor,
     ColorPicker,
     DatePicker,
@@ -85,12 +97,16 @@ schema_field!(
     Hidden,
     KeyValue,
     MarkdownEditor,
+    MaskInput,
     Mentions,
     NumberInput,
+    PinInput,
     Placeholder,
     Radio,
+    Rating,
     Repeater,
     RichText,
+    SegmentedControl,
     Select,
     Slider,
     TagsInput,
