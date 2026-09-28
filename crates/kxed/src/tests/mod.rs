@@ -18,6 +18,7 @@ mod kernel;
 mod limits;
 mod mailbox;
 mod runtime;
+mod topic_limits;
 mod udp_bindings;
 
 static TOPIC_JSON_SERIALIZES: std::sync::atomic::AtomicUsize =
