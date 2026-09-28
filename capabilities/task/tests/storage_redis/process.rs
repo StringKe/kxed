@@ -115,7 +115,8 @@ async fn killed_and_paused_workers_lose_their_lease_and_replacement_returns_the_
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 0)));
+        // 接管已开始、未结算的 attempt 计为新 attempt。
+        assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 1)));
         if signal == "-STOP" {
             std::fs::write(directory.path().join("resume"), "resume").unwrap();
             worker.signal("-CONT");

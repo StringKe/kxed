@@ -31,7 +31,12 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     if let Some((status, outcome)) = execute(&root).await? {
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let (status, wire) = encode(&root, status, outcome);
-        while renew_if_due(&root).await != Renewal::Lost {
+        loop {
+            // 停机时结果已在手仍提交一次：写回未开始会让下一个 owner 重跑整张图的 reduce。
+            let last = renew_if_due(&root).await == Renewal::Lost;
+            if last && !root.shared.stopping.load(Ordering::Acquire) {
+                break;
+            }
             let finish = root.lease.store.finish(
                 root.lease.token,
                 status,
@@ -51,8 +56,11 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
                 }
                 error => storage_error(&root, StorageOperation::Finish, error)?,
             }
+            if last {
+                break;
+            }
             tokio::select! {
-                () = root.lease.revoked.cancelled() => break,
+                () = root.lease.revoked.cancelled() => {},
                 () = tokio::time::sleep(settings.storage_retry_backoff()) => {},
             }
         }

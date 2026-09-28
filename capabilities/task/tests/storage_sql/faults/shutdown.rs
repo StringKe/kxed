@@ -80,6 +80,32 @@ async fn shutdown_commits_a_result_that_is_already_in_hand() {
 }
 
 #[tokio::test]
+async fn shutdown_commits_a_graph_result_that_is_already_in_hand() {
+    use super::super::graph_service::support::{Fold, Host as GraphHost};
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_finishes.store(usize::MAX, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = GraphHost::new(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(Fold::new(0), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
+    store.fail_finishes.store(0, Ordering::Release);
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert_eq!(record.status, TaskStatus::Succeeded);
+    assert_eq!(host.stages.reducers.load(Ordering::Acquire), 1);
+}
+
+#[tokio::test]
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;
     let mut settings = settings();

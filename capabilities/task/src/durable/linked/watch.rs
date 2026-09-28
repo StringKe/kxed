@@ -141,9 +141,13 @@ async fn watch(
                 }
             }
         } else {
-            let result = tokio::time::timeout(timeout, store.inspect(id))
-                .await
-                .unwrap_or(Err(TaskStoreError::Unavailable));
+            // 未触发的监听随停机返回，不能让在途查询占掉停机预算。
+            let inspect = tokio::time::timeout(timeout, store.inspect(id));
+            let result = tokio::select! {
+                biased;
+                () = stop.cancelled(), if !token.is_cancelled() => return Ok(()),
+                result = inspect => result.unwrap_or(Err(TaskStoreError::Unavailable)),
+            };
             match result {
                 Ok(Some(snapshot)) => {
                     if snapshot.task_type != task_type {

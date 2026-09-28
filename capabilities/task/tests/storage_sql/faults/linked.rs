@@ -250,6 +250,7 @@ async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
     store.block_cancel.store(true, Ordering::Release);
     let mut config = settings();
     config.storage_poll_interval = Duration::from_millis(300);
+    config.storage_lease_duration = Duration::from_secs(3);
     config.control_deadline = Duration::from_secs(1);
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
