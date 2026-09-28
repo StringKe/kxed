@@ -15,6 +15,7 @@ mod cron_publish_rounds;
 mod cron_runtime;
 mod cron_seen_handoff;
 mod cron_tombstone;
+mod deadline_bounds;
 mod drain_window;
 #[cfg(feature = "storage-sqlite")]
 mod durable_actor;
