@@ -1,6 +1,8 @@
-use crate::plugin::{Plugin, PluginFuture, PluginManager, PluginStart};
+use super::MANAGED_TASK_CAPACITY;
+use crate::plugin::{Plugin, PluginFuture, PluginManager, PluginStart, PluginTasks};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
@@ -131,4 +133,86 @@ async fn a_shutdown_timeout_names_the_managed_tasks_that_were_still_running() {
     assert_eq!(event["level"], "WARN");
     assert!(event["plugin"].ends_with("Stuck"), "{event:?}");
     assert_eq!(event["tasks"], r#"["stuck-poller"]"#);
+}
+
+struct Scope;
+
+impl Plugin for Scope {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.provide(ctx.tasks()?)?;
+            Ok(())
+        })
+    }
+}
+
+async fn scoped_tasks() -> (PluginManager, Arc<PluginTasks>) {
+    let mut manager = PluginManager::new();
+    manager.register(Scope).unwrap();
+    manager.boot().await.unwrap();
+    let tasks = manager.app_state().require::<PluginTasks>().unwrap();
+    (manager, tasks)
+}
+
+/// 进程级 blocking 队列由所有 plugin 共享；单个 plugin 的 1024 上限先触发，所以用两个 plugin 才能填满它。
+#[tokio::test]
+async fn a_full_process_blocking_queue_rejects_new_work_and_recovers_after_drain() {
+    let (_first_manager, first) = scoped_tasks().await;
+    let (_second_manager, second) = scoped_tasks().await;
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let hold = |gate: Arc<(Mutex<bool>, Condvar)>| {
+        move || {
+            let (open, opened) = &*gate;
+            let mut open = open.lock().unwrap();
+            while !*open {
+                open = opened.wait(open).unwrap();
+            }
+        }
+    };
+    let mut accepted = (0..MANAGED_TASK_CAPACITY)
+        .map(|id| {
+            first
+                .spawn_blocking(format!("held-{id}"), hold(gate.clone()))
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+
+    let ran = Arc::new(AtomicBool::new(false));
+    let rejection = (0..=32).find_map(|id| {
+        let ran = ran.clone();
+        match second.spawn_blocking(format!("overflow-{id}"), move || {
+            ran.store(true, Ordering::Release)
+        }) {
+            Ok(task) => {
+                accepted.push(task);
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        }
+    });
+    let rejection =
+        rejection.expect("a full shared queue must reject within one worker pool of extra work");
+    assert!(
+        rejection.contains("blocking executor reached its 1024 queued task limit"),
+        "{rejection}"
+    );
+    let rejected_ran = ran.load(Ordering::Acquire);
+
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+    for task in accepted {
+        tokio::time::timeout(Duration::from_secs(10), task)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    assert!(!rejected_ran);
+    let recovered = second.spawn_blocking("after-drain", || 7).unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), recovered)
+            .await
+            .unwrap()
+            .unwrap(),
+        7
+    );
 }
