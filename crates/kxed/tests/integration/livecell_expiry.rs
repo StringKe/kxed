@@ -227,17 +227,24 @@ async fn a_websocket_closes_once_its_self_contained_credential_expires() {
         .expect("ack frame");
     assert!(ack.is_text(), "{ack:?}");
     let closed = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut last = Value::Null;
         loop {
             match socket.next().await {
-                None | Some(Err(_)) => return,
-                Some(Ok(message)) if message.is_close() => return,
-                Some(Ok(_)) => {}
+                None | Some(Err(_)) => return last,
+                Some(Ok(message)) if message.is_close() => return last,
+                Some(Ok(message)) => {
+                    last = serde_json::from_str(message.to_text().unwrap()).unwrap();
+                }
             }
         }
     })
     .await;
-    assert!(closed.is_ok(), "the socket outlived its credential");
+    let last = closed.expect("the socket outlived its credential");
     assert!(SystemTime::now() >= upgraded + lifetime);
+    // 浏览器只把裸关闭当作断线重连，认证失效必须先有一条可识别的回执。
+    assert_eq!(last["error"]["code"], "unauthorized", "{last}");
+    assert_eq!(last["event_id"], "connect-1", "{last}");
+    assert_eq!(last["page"], mounted.page, "{last}");
     running.shutdown().await.unwrap();
 }
 

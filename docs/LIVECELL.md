@@ -255,6 +255,8 @@ resume -> authenticate -> restore subscriptions -> continue
 expiry/shutdown -> drop -> leave all topics -> release state
 ```
 
+组件 `mount` 返回错误，或 mount 之后被拒（访问拒绝、topic 超限或未授权、响应预算、容量），runtime 都先调用该组件的 `drop_component` 再返回拒绝原因，mount 期间取得的资源不会残留。
+
 站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventContext::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page root 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。404 与 403 是 page outcome，不伪装为成功空页面。
 
 浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
@@ -263,12 +265,14 @@ page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `ev
 
 | 服务端结论 | 浏览器动作 |
 |---|---|
-| HTTP 401 或 403（认证失效、会话被撤销、换了登录身份、CSRF 不符） | 冻结命令泵并停止 transport，派发可取消的 `livecell:unauthorized`；未被 `preventDefault` 时按当前 URL 整页重载，由 HTTP pipeline 决定登录跳转或以新身份渲染。30 s 内再次被拒只派发 `livecell:expired`（`reason: "unauthorized"`），不形成重载循环 |
+| HTTP 401 或 403（认证失效、会话被撤销、换了登录身份、CSRF 不符），或 WebSocket 回执的命令错误 `code` 为 `unauthorized` | 冻结命令泵并停止 transport，派发可取消的 `livecell:unauthorized`；未被 `preventDefault` 时按当前 URL 整页重载，由 HTTP pipeline 决定登录跳转或以新身份渲染。30 s 内再次被拒只派发 `livecell:expired`（`reason: "unauthorized"`），不形成重载循环 |
 | HTTP 404 且 body 的 `code` 为 `page_gone`，或 WebSocket 回执的命令错误 `code` 为 `page_gone` | recovery 关闭时 page 已回收：冻结命令泵并停止重连，派发 `livecell:expired`（`reason: "gone"`），页面停在原处等待用户刷新 |
-| HTTP 409（revision 分叉） | 发起一次重挂换成与服务端一致的新 page |
+| HTTP 409（revision 分叉），或 WebSocket connect 回执的命令错误 `code` 为 `revision_conflict` | 发起一次重挂换成与服务端一致的新 page |
 | 重挂预算耗尽 | 除 `livecell:error` 外派发 `livecell:expired`（`reason: "remount"`） |
 
 `livecell:expired` 是可取消事件，`detail` 为 `{ reason }`。未被 `preventDefault` 时，runtime 在 `<body>` 末尾挂一个 `role="alertdialog"`、`aria-modal="true"` 的提示（class `kxed-expired`，样式在 `livecell.css`），给 page root 加 `inert`，把焦点移到唯一的「重新加载」按钮，按钮执行 `location.reload()`；Esc 不关闭提示，Tab 停在按钮上。同一页面多次派发只挂一个提示。默认文案为中文，`Layout::expired_notice(title, message, action)` 把覆盖文案写进 page root 的 `data-livecell-expired-title`、`data-livecell-expired-message` 与 `data-livecell-expired-action`。应用在监听器里 `preventDefault` 即接管自己的 UI。断线重连中的页面不显示该提示，仍由 `[data-livecell-offline]` 表达。
+
+WebSocket 连接的每一回合复查认证。认证已失效（凭据过期或会话被撤销）时，服务端先写一条回显 page、revision 与最近一条命令 `event_id` 的 `unauthorized` 命令错误再关闭连接；认证存储不可用时只关闭连接，浏览器按断线退避重连。connect 的凭据相符而 revision 与服务端不一致时回 `revision_conflict` 后关闭。经 WebSocket 发出的 navigate 目标不存在或被拒时回一条 `code` 为 `not_found` 或 `forbidden` 的命令错误，只让该命令失败，连接与当前 page 保持可用。
 
 收口后新提交的命令立即以 `Livecell page closed` 拒绝。recovery 关闭时，死 page 的 WebSocket connect 与转发命令回一条带 `error.code = "page_gone"` 并回显 page、revision 与 `event_id` 的响应后关闭连接；HTTP 命令保持 404，body 为 `{"error": ..., "code": "page_gone"}`。同为 404 的通知缺失不带该 code。
 
@@ -360,6 +364,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 - 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象只在每个键都是普通路径段（非空、不含 `.`、不是 `$ref`、数字键或以 `@` 开头的键）且子路径不超出段数上限时逐键展开，否则与数组一样整值写回；根层无法寻址的键（含 `.`、空串或 `$ref`）不回放。超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新 page 首屏渲染的集合登记建立数组。带身份段的脏值路径不写进快照数组，单独发送并排在它所在的整份数组之后，由服务端在回放时按身份找条目。回放数组里的引用按 7.1 绑定到新取回的组件 state，绑不上的集合整份丢弃，`Remounted::restored` 只计实际写入的更新；
 - 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
+- 一次重挂进行中时，后到的重挂请求（上传 Gone、revision 分叉、另一条 remount 信号）不另起一次，等待同一次重挂的结论；重挂在抓取表单态阶段抛错时按一次失败计入预算，命令泵恢复。
 
 服务端 store 快照超过 `livecell.recovery.max_store_bytes` 时页面根节点带 `data-livecell-store-truncated`。浏览器消费该标记：超预算时派发 `livecell:restore-truncated`，detail 为 `{paths, store}`；`livecell:remounted` 的 detail 为 `{restored, truncated, store}`。
 
@@ -374,7 +379,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 | **能保** | 页面 URL、路由与 Query | 浏览器携带当前页面真实 path 发起 remount 请求 |
 | **不能保** | Rust 组件 struct 私有内存字段 | 纯内存字段未持久化，重挂时执行全新 `mount` 重新初始化 |
 | **不能保** | Alpine 局部前端态 | 纯前端 UI 状态（如 `x-data="{open:true}"` 模态框展开状态）重置为初始 DOM 默认值 |
-| **不能保** | 进行中的大文件上传流进度 | 上传网络连接中断，需客户端重新发起文件上传 |
+| **不能保** | 进行中的大文件上传流进度 | 重挂中止在途上传；`request.upload` 在重挂结束后对新 page 从头重传一次，进度重新计算 |
 | **不能保** | `.sensitive()` 字段与 `password()` 输入 | 值不进 store 快照，重挂后为空；显式 `.restorable()` 可换回可恢复行为 |
 | **不能保** | 已退役的 event id 去重环 | 实例重建后拥有全新的去重 ring，不追溯历史 event id |
 | **不能保** | 节点崩溃瞬间网络中断的未送达通知 | 随旧进程 session mailbox 丢失 |

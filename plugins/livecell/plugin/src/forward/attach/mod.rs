@@ -10,6 +10,7 @@ use super::wire::{LcHeader, LcReply};
 use crate::mesh::{LivecellMesh, OwnerId};
 use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
+use crate::socket::Echoed;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, RuntimeError, Viewer};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -106,6 +107,7 @@ impl LivecellAttachments {
         }
         let message = decode(self.runtime.as_ref(), payload)?;
         let viewer = header.viewer();
+        let echo = Echoed::of(&message);
         match self.runtime.connect(message, &viewer).await {
             Ok(ConnectOutcome::Remount(signal)) => {
                 let body = self
@@ -130,7 +132,7 @@ impl LivecellAttachments {
                 self.reply(body)
             }
             Ok(_) => Ok((LcReply::Busy, Bytes::new())),
-            Err(error) => Err(error.into()),
+            Err(error) => self.reject(&echo, error),
         }
     }
 
@@ -150,7 +152,11 @@ impl LivecellAttachments {
             return Ok((LcReply::Missing, Bytes::new()));
         };
         let message = decode(self.runtime.as_ref(), payload)?;
-        let response = crate::handle_detached(&self.runtime, message, &state.viewer).await?;
+        let echo = Echoed::of(&message);
+        let response = match crate::handle_detached(&self.runtime, message, &state.viewer).await {
+            Ok(response) => response,
+            Err(error) => return self.reject(&echo, error),
+        };
         let mut page = state.current_page.lock().expect("Livecell current page");
         if response.page != *page {
             self.runtime
@@ -169,6 +175,18 @@ impl LivecellAttachments {
     /// 否则 owner 已执行完命令而接入节点永远拿不到新 revision。
     fn reply(&self, body: Vec<u8>) -> Result<(LcReply, Bytes), InboundFailure> {
         inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(InboundFailure::from)
+    }
+
+    /// 与本地连接同一套命令级拒绝：接入节点把 200 回执原样写回浏览器，代理会话继续。
+    fn reject(
+        &self,
+        echo: &Echoed,
+        error: RuntimeError,
+    ) -> Result<(LcReply, Bytes), InboundFailure> {
+        match echo.rejection(&error) {
+            Some(body) => self.reply(body.to_vec()),
+            None => Err(error.into()),
+        }
     }
 
     /// ask 路径的兼容入口：缺 source 的帧直接空应答。
@@ -290,7 +308,6 @@ struct TouchedState {
     current_page: Arc<Mutex<String>>,
     viewer: Viewer,
 }
-
 fn inline_ok() -> LcReply {
     LcReply::Inline {
         http_status: 200,

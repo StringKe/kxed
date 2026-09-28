@@ -86,10 +86,24 @@ test('a remount requested outside a response fails the in-flight WebSocket comma
   assert.equal(await settled, true)
 })
 
-test('a remount command rejected before it is sent returns false and frees the controller', async () => {
-  const events = []
-  const scheduled = []
-  let enqueued = 0
+test('a remount requested while another is in flight waits for the same outcome', async () => {
+  const root = makeRoot('{"name":"alice"}', [])
+  const { httpRequests } = bootBrowser(root)
+  const session = new PageSession(new KxedHooks())
+  session.start()
+
+  const first = session.remount()
+  const second = session.remount()
+  await flush()
+  const remounts = httpRequests.filter((entry) => entry.request.kind === 'remount')
+  assert.equal(remounts.length, 1, 'a concurrent request joins instead of starting another remount')
+  remounts[0].resolve(remountResponse(remounts[0].request))
+  await settleFrames()
+  assert.equal(await first, true)
+  assert.equal(await second, true)
+})
+
+function isolatedWindow(events, scheduled) {
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
   globalThis.document = { activeElement: null, addEventListener() {} }
@@ -109,6 +123,43 @@ test('a remount command rejected before it is sent returns false and frees the c
     clearTimeout() {},
     addEventListener() {},
   }
+}
+
+test('a remount whose capture throws resumes the page and frees the controller', async () => {
+  const events = []
+  isolatedWindow(events, [])
+  let flushes = 0
+  let enqueued = 0
+  const resumed = []
+  const started = []
+  const controller = new RemountController({
+    hooks: new KxedHooks(),
+    state: { root: () => null, page: 'page-a', read: () => true },
+    pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount: () => resumed.push(1), enqueue: async () => (enqueued += 1) },
+    interactions: {
+      flushPendingTimers: () => {
+        if ((flushes += 1) === 1) throw new Error('pending timer failed')
+        return []
+      },
+    },
+    transports: { capabilities: async () => ({ protocol: 1, transport: [] }), start: () => started.push(1), stop() {} },
+    abortUploads() {},
+  })
+
+  assert.equal(await controller.request(), false)
+  assert.equal(resumed.length, 1, 'the command pump leaves the remount pause')
+  assert.equal(started.length, 1)
+  assert.ok(events.some((event) => event.type === 'livecell:error' && /pending timer failed/.test(event.detail?.message || '')))
+  void controller.request()
+  await flush()
+  assert.equal(enqueued, 1, 'the controller accepts the next remount')
+})
+
+test('a remount command rejected before it is sent returns false and frees the controller', async () => {
+  const events = []
+  const scheduled = []
+  let enqueued = 0
+  isolatedWindow(events, scheduled)
 
   const started = []
   const controller = new RemountController({

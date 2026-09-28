@@ -1,13 +1,39 @@
+use super::rejection::Echo;
 use kxed_core::{AppErr, Identity, Ws};
-use kxed_livecell::Viewer;
+use kxed_livecell::{LivecellRuntime, Viewer};
 use std::sync::Arc;
 
-pub(super) async fn authorize(socket: &Ws, viewer: &Viewer) -> Result<(), AppErr> {
-    check(socket, viewer, false).await
+pub(super) async fn authorize(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    viewer: &Viewer,
+    echo: Echo<'_>,
+) -> Result<(), AppErr> {
+    refuse(socket, runtime, echo, check(socket, viewer, false).await).await
 }
 
-pub(super) async fn activity(socket: &Ws, viewer: &Viewer) -> Result<(), AppErr> {
-    check(socket, viewer, true).await
+pub(super) async fn activity(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    viewer: &Viewer,
+    echo: Echo<'_>,
+) -> Result<(), AppErr> {
+    refuse(socket, runtime, echo, check(socket, viewer, true).await).await
+}
+
+/// 认证失效先写一条 unauthorized 回执再关闭；认证存储不可用（503）仍按断线处理，浏览器退避重连。
+async fn refuse(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    echo: Echo<'_>,
+    result: Result<(), AppErr>,
+) -> Result<(), AppErr> {
+    if let Err(error) = &result {
+        if error.status() == axum::http::StatusCode::UNAUTHORIZED {
+            let _ = super::chunks::send_body(socket, runtime, &echo.unauthorized()).await;
+        }
+    }
+    result
 }
 
 /// 复查页面所属 guard 的身份，而不是升级请求的 primary 身份。

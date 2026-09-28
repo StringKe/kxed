@@ -69,7 +69,7 @@ export class KxedRequests implements KxedRequestBrowser {
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {
-      // page_gone：重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
+      // page_gone 或被进行中的重挂中止：等重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
       if (allowRetry && !options.signal?.aborted && error instanceof LivecellUploadGoneError && (await this.host.remount())) {
         return this.uploadOnce(field, files, options, false)
       }

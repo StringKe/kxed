@@ -4,12 +4,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 struct PrivatePage {
     dropped: Arc<AtomicBool>,
+    fails: bool,
 }
 
 impl LiveComponent for PrivatePage {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         context.subscribe("private:account");
-        Box::pin(async { Ok(()) })
+        let fails = self.fails;
+        Box::pin(async move {
+            if fails {
+                return Err("mount failed after acquiring resources".to_string());
+            }
+            Ok(())
+        })
     }
 
     fn event<'a>(
@@ -30,8 +37,7 @@ impl LiveComponent for PrivatePage {
     }
 }
 
-#[tokio::test]
-async fn rejected_private_mount_drops_the_component() {
+fn private_runtime(fails: bool) -> (LivecellRuntime, Arc<AtomicBool>) {
     let runtime = LivecellRuntime::default();
     let dropped = Arc::new(AtomicBool::new(false));
     runtime
@@ -39,9 +45,16 @@ async fn rejected_private_mount_drops_the_component() {
             let dropped = dropped.clone();
             move || PrivatePage {
                 dropped: dropped.clone(),
+                fails,
             }
         })
         .unwrap();
+    (runtime, dropped)
+}
+
+#[tokio::test]
+async fn rejected_private_mount_drops_the_component() {
+    let (runtime, dropped) = private_runtime(false);
 
     assert!(matches!(
         runtime.mount("/private", None, Viewer::anonymous()).await,
@@ -50,4 +63,16 @@ async fn rejected_private_mount_drops_the_component() {
     assert!(dropped.load(Ordering::Acquire));
     assert!(runtime.inner.pages.lock().unwrap().is_empty());
     assert!(runtime.inner.sessions.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_component_mount_drops_the_component() {
+    let (runtime, dropped) = private_runtime(true);
+
+    assert!(matches!(
+        runtime.mount("/private", None, Viewer::anonymous()).await,
+        Err(MountError::Component(_))
+    ));
+    assert!(dropped.load(Ordering::Acquire));
+    assert!(runtime.inner.pages.lock().unwrap().is_empty());
 }

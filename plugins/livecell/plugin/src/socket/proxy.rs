@@ -1,6 +1,7 @@
 //! 接入节点侧 WS 代理：浏览器连接在本节点终止，握手帧与后续帧按首帧 page
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
+use super::access::{activity, authorize};
 use super::channels::{ChannelReceiver, ChannelRegistration};
 use super::chunks::send_body;
 use crate::forward::{
@@ -101,6 +102,12 @@ pub(super) struct TrackedPage {
     event_id: String,
 }
 
+impl TrackedPage {
+    fn echo(&self) -> super::Echo<'_> {
+        super::Echo::new(&self.page, self.revision, &self.event_id)
+    }
+}
+
 /// 单次回程统一处置：Missing/Draining 按 §3.9 合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
 async fn resolve(
     forward: &Arc<LivecellForward>,
@@ -187,7 +194,7 @@ async fn proxy_session(deps: ProxyDeps) {
                     else {
                         break;
                     };
-                    if super::access::activity(&socket, &viewer).await.is_err() {
+                    if activity(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                         break;
                     }
                     let reply = forward
@@ -220,7 +227,7 @@ async fn proxy_session(deps: ProxyDeps) {
                 let Some(message) = message else {
                     break;
                 };
-                if super::access::authorize(&socket, &viewer).await.is_err() {
+                if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
                 if pushes.take_lagged() {
@@ -243,7 +250,7 @@ async fn proxy_session(deps: ProxyDeps) {
             changed = membership.changed() => {
                 if changed.is_err() || !forward.owner_live(owner) {
                     if forward.recovery_enabled()
-                        && super::access::authorize(&socket, &viewer).await.is_ok()
+                        && authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_ok()
                     {
                         let body =
                             gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
@@ -253,7 +260,7 @@ async fn proxy_session(deps: ProxyDeps) {
                 }
             }
             _ = keepalive.tick() => {
-                if super::access::authorize(&socket, &viewer).await.is_err() {
+                if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
                 let _ = forward.tell_socket(owner, LcOp::Message, registration.channel(), Bytes::new());

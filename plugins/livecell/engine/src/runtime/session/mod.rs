@@ -151,9 +151,15 @@ impl LivecellRuntime {
         if page_state.connection != message.connection
             || page_state.csrf != message.csrf
             || &page_state.viewer != viewer
-            || page_state.revision != message.revision
         {
             return Err(RuntimeError::Unauthorized);
+        }
+        // 凭据相符而 revision 分叉不是越权：浏览器据此重挂成与服务端一致的新 page。
+        if page_state.revision != message.revision {
+            return Err(RuntimeError::Revision {
+                expected: page_state.revision,
+                actual: message.revision,
+            });
         }
         let authorizer = self
             .inner

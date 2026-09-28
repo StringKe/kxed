@@ -122,6 +122,60 @@ test('a websocket connect answered with page_gone stops reconnecting and expires
   assert.equal(FakeWebSocket.instances.length, 1, 'no reconnect is scheduled for a dead page')
 })
 
+function commandError(page, eventId, revision, code) {
+  return JSON.stringify({ version: 1, page, event_id: eventId, revision, assets: [], effects: [], error: { code, message: code, operation_index: 0, target: '$runtime' } })
+}
+
+function openSocket() {
+  const socket = FakeWebSocket.instances[0]
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  return socket
+}
+
+test('a websocket connect answered with unauthorized reloads through the HTTP pipeline instead of reconnecting', async () => {
+  const { events, assigned } = startSession()
+  const socket = openSocket()
+  socket.emit('message', { data: commandError('page-a', socket.sent[0].event_id, 3, 'unauthorized') })
+  await flush()
+  socket.emit('close')
+  await flush()
+
+  assert.equal(named(events, 'livecell:connected').length, 0, 'the handshake must not complete')
+  assert.equal(named(events, 'livecell:unauthorized').length, 1)
+  assert.deepEqual(assigned, ['http://example.test/a'])
+  assert.equal(FakeWebSocket.instances.length, 1, 'a revoked session is not retried as a network failure')
+})
+
+test('an unauthorized answer on an attached socket closes the page even though its event_id already settled', async () => {
+  const { events, assigned } = startSession()
+  const socket = openSocket()
+  const connect = socket.sent[0].event_id
+  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect, revision: 3, assets: [], effects: [] }) })
+  await flush()
+  socket.emit('message', { data: commandError('page-a', connect, 3, 'unauthorized') })
+  await flush()
+
+  assert.equal(named(events, 'livecell:unauthorized').length, 1)
+  assert.deepEqual(assigned, ['http://example.test/a'])
+  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
+  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+})
+
+test('a websocket connect answered with revision_conflict remounts instead of completing the handshake', async () => {
+  const { events, httpRequests } = startSession()
+  const socket = openSocket()
+  socket.emit('message', { data: commandError('page-a', socket.sent[0].event_id, 3, 'revision_conflict') })
+  await flush()
+  await flush()
+
+  assert.equal(named(events, 'livecell:connected').length, 0)
+  assert.ok(
+    httpRequests.find((entry) => entry.request.kind === 'remount'),
+    'the diverged page is replaced through a remount',
+  )
+})
+
 test('a websocket command without an answer is posted again under the same event_id', async () => {
   const browser = bootBrowser(makeRoot('{}', []))
   const timers = manualTimers()

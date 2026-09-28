@@ -173,6 +173,23 @@ async fn reconnect_reauthorizes_saved_topics() {
 }
 
 #[tokio::test]
+async fn a_connect_with_a_diverged_revision_is_a_revision_conflict() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/page", || Page).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/page", None, viewer.clone()).await.unwrap();
+    let mut message = connect_message(&mounted);
+    message.revision += 1;
+    assert!(matches!(
+        runtime.connect(message, &viewer).await,
+        Err(RuntimeError::Revision {
+            expected: 0,
+            actual: 1
+        })
+    ));
+}
+
+#[tokio::test]
 async fn pushed_effect_uses_the_current_page_revision() {
     let runtime = LivecellRuntime::default();
     runtime.page("/page", || Page).unwrap();

@@ -39,6 +39,8 @@ mod livecell_routes;
 #[cfg(feature = "livecell")]
 mod livecell_sessions;
 #[cfg(feature = "livecell")]
+mod livecell_socket_rejection;
+#[cfg(feature = "livecell")]
 mod livecell_upload;
 mod log_redaction;
 mod macro_ui;

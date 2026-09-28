@@ -133,6 +133,65 @@ test('append-mode uploads ask the server to append instead of writing a browser-
   assert.equal(dispatched.length, 1)
 })
 
+test('an upload aborted by a remount is sent again to the remounted page', async () => {
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+    }
+  }
+  globalThis.window = { dispatchEvent: () => true }
+  const dataset = { livecellEndpoint: '/_livecell', livecellPage: 'page-a', livecellConnection: 'c', livecellCsrf: 'x', livecellRevision: '0' }
+  globalThis.document = { querySelector: () => ({ dataset }) }
+  const sent = []
+  globalThis.XMLHttpRequest = class {
+    constructor() {
+      this.headers = {}
+      this.listeners = {}
+      this.upload = { addEventListener() {} }
+    }
+    open() {}
+    setRequestHeader(name, value) {
+      this.headers[name] = value
+    }
+    addEventListener(name, handler) {
+      this.listeners[name] = handler
+    }
+    send() {
+      sent.push(this)
+    }
+    abort() {
+      this.listeners.abort()
+    }
+  }
+  let remounts = 0
+  const dispatched = []
+  const requests = new KxedRequests(
+    {
+      capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
+      remount: async () => {
+        remounts += 1
+        dataset.livecellPage = 'page-b'
+        return true
+      },
+    },
+    new KxedHooks(),
+  )
+  const pending = requests.upload('field:avatar', [{ name: 'a.png', type: 'image/png', size: 1 }])
+  requests.abortUploads()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  assert.equal(remounts, 1)
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].headers['X-Kxed-Page'], 'page-b')
+  sent[1].status = 200
+  sent[1].responseText = JSON.stringify({ token: 'stored/a', name: 'a.png', content_type: 'image/png', size: 1 })
+  sent[1].listeners.load()
+  await pending
+  assert.equal(dispatched.length, 1)
+})
+
 function runAlpine(state, expression, detail) {
   const names = Object.keys(state)
   const fn = new Function('state', '$event', `${names.map((name) => `let ${name} = state.${name}`).join(';')}; ${expression}; ${names.map((name) => `state.${name} = ${name}`).join(';')}`)

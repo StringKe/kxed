@@ -33,8 +33,25 @@ fn remount_body(page: &str, revision: u64, reason: &'static str, event_id: Optio
 }
 
 /// recovery 关闭时死 page 的回执：没有重挂可走，带 `page_gone` 命令错误让浏览器停止重连并提示刷新。
-/// 回显 page、revision 与 event_id 才能通过浏览器的响应守卫并结算在途命令或 connect 握手。
 pub(crate) fn expired_response_body(page: &str, revision: u64, event_id: &str) -> Bytes {
+    command_error_body(
+        page,
+        revision,
+        event_id,
+        crate::errors::PAGE_GONE_CODE,
+        "the livecell page is no longer live",
+    )
+}
+
+/// WebSocket 上不经 engine 编码的命令错误回执。回显 page、revision 与 event_id
+/// 才能通过浏览器的响应守卫并结算在途命令或 connect 握手。
+pub(crate) fn command_error_body(
+    page: &str,
+    revision: u64,
+    event_id: &str,
+    code: &str,
+    message: &str,
+) -> Bytes {
     let body = serde_json::json!({
         "version": PROTOCOL_VERSION,
         "page": page,
@@ -43,13 +60,13 @@ pub(crate) fn expired_response_body(page: &str, revision: u64, event_id: &str) -
         "assets": [],
         "effects": [],
         "error": {
-            "code": crate::errors::PAGE_GONE_CODE,
-            "message": "the livecell page is no longer live",
+            "code": code,
+            "message": message,
             "operation_index": 0,
             "target": "$runtime",
         },
     });
-    Bytes::from(serde_json::to_vec(&body).expect("Livecell expired response JSON"))
+    Bytes::from(serde_json::to_vec(&body).expect("Livecell command error JSON"))
 }
 
 /// 接入节点侧回推 lagged 信号：整条跨节点 push 无法完整投递时代替半份组装，

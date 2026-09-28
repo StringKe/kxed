@@ -59,7 +59,9 @@ export class RemountController {
   }
 
   async request(): Promise<boolean> {
-    if (this.stopped || this.active) return false
+    if (this.stopped) return false
+    // 并发的请求方（上传 Gone、revision 分叉、服务端信号）等同一次重挂的结论，而不是各自当作失败。
+    if (this.active) return new Promise<boolean>((resolve) => this.waiters.push(resolve))
     this.pruneFailures()
     if (this.failures.length >= MAX_FAILED_REMOUNTS) {
       if (!this.budgetNotified) {
@@ -82,6 +84,17 @@ export class RemountController {
     const attempt = ++this.attempt
     // waiter 必须先于任何 await 建好：settle 走 hooks 同步触发，晚一步注册就永远等不到结果。
     const settled = new Promise<boolean>((resolve) => this.waiters.push(resolve))
+    try {
+      await this.begin(attempt)
+    } catch (error) {
+      // 抓取或中止阶段抛错时命令泵已暂停：不复位就永远停在 'remount' 态。
+      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+      this.abandon(attempt)
+    }
+    return settled
+  }
+
+  private async begin(attempt: number) {
     this.host.pump.pauseForRemount()
     // transports.stop() 中止的在途命令不会再有结算，留在 active 会把 remount 命令挡在队列后面直到超时。
     const inflight = this.host.pump.activeEventId()
@@ -92,7 +105,7 @@ export class RemountController {
     const pending = this.host.interactions.flushPendingTimers()
     this.viewport = captureViewport(this.host.state.root())
     const limits = await this.resolveLimits()
-    if (this.stopped || this.attempt !== attempt) return settled
+    if (this.stopped || this.attempt !== attempt) return
     // 无快照或抓取失败也要能重挂：captureFormState 对缺失的 store 与控件一律降级为空集。
     const capture = captureFormState(this.host.state.root(), pending, limits)
     this.truncated = capture.truncated
@@ -114,11 +127,10 @@ export class RemountController {
         preferredTransport: 'post',
       })
       .then(undefined, () => this.abandon(attempt))
-    return settled
   }
 
   // 命令在发出前就被拒绝（drain、页面切换、remount 态拒绝）时没有 message.failed
-  // 可用，必须在这里复位 active，否则后续所有重挂请求恒返回 false。
+  // 可用，必须在这里复位 active，否则后续所有重挂请求都等在这次永远不结算的重挂上。
   private abandon(attempt: number) {
     if (!this.active || this.attempt !== attempt) return
     this.eventId = ''

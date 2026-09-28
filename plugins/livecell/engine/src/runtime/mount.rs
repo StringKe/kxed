@@ -54,10 +54,10 @@ impl LivecellRuntime {
             &viewer,
             reason,
         );
-        component
-            .mount(&mut context)
-            .await
-            .map_err(MountError::Component)?;
+        if let Err(error) = component.mount(&mut context).await {
+            discard_rejected(component.as_mut(), path).await;
+            return Err(MountError::Component(error));
+        }
         if context.access_denied() {
             discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Forbidden);

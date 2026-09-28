@@ -7,8 +7,8 @@ use super::{
 };
 use kxed_core::{AppErr, Ws, WsFrame};
 use kxed_livecell::{
-    ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellLimits, LivecellRuntime,
-    RuntimeError, ServerMessage, Viewer,
+    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellLimits,
+    LivecellRuntime, RuntimeError, ServerMessage, Viewer,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -16,9 +16,11 @@ mod access;
 mod channels;
 mod chunks;
 mod proxy;
+mod rejection;
 
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
+pub(crate) use rejection::{Echo, Echoed};
 
 /// build 期注册、start 期填充的转发器槽位：WS 路由必须在 build 期挂上，
 /// 而 LivecellForward 到 start 期才存在。槽位恒空即 N=1 / forward 关闭，
@@ -51,7 +53,8 @@ pub(super) async fn websocket(
     let message = decode_frame_bytes(runtime.as_ref(), &raw)?;
     // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面。
     let viewer = guard_viewer(socket.request_context(), message.guard.as_deref());
-    access::authorize(&socket, &viewer).await?;
+    let echo = Echo::new(&message.page, message.revision, &message.event_id);
+    access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
     let scope = viewer.clone();
     as_viewer(&scope, async move {
         let Some(forward) = forward_slot.get() else {
@@ -86,17 +89,25 @@ async fn local_websocket(
 ) -> Result<(), AppErr> {
     // recovery 开启后死 page 的 connect 会拿到一条合成 Remount 帧，关闭时回 page_gone；
     // 两者都发完即正常关闭，后者让浏览器停止对死 page 的无限重连。
-    let echo = (
+    let (page, revision, event_id) = (
         message.page.clone(),
         message.revision,
         message.event_id.clone(),
     );
     let outcome = match runtime.connect(message, &viewer).await {
         Err(RuntimeError::PageNotFound) => {
-            let body = expired_response_body(&echo.0, echo.1, &echo.2);
+            let body = expired_response_body(&page, revision, &event_id);
             return chunks::send_body(&socket, runtime.as_ref(), &body).await;
         }
-        outcome => outcome.map_err(runtime_app_error)?,
+        // revision 分叉回一条冲突回执：裸关闭只会让浏览器带着同一个旧 revision 反复重连。
+        Err(error) => {
+            let echo = Echo::new(&page, revision, &event_id);
+            let Some(body) = echo.rejection(ClientKind::Connect, &error) else {
+                return Err(runtime_app_error(error));
+            };
+            return chunks::send_body(&socket, runtime.as_ref(), &body).await;
+        }
+        Ok(outcome) => outcome,
     };
     let connected = match outcome {
         ConnectOutcome::Remount(signal) => {
@@ -136,6 +147,9 @@ async fn connected_loop(
     let mut page = connected.page;
     let session = connected.session;
     let mut receiver = connected.receiver;
+    // 认证失效回执回显的是最近一条出站帧的 revision 与最近一条入站命令的 event_id。
+    let mut revision = connected.response.revision;
+    let mut event_id = connected.response.event_id.clone().unwrap_or_default();
     send(&socket, runtime.as_ref(), &connected.response).await?;
     // 本地连接的可达性由 socket 自身证明：不周期刷新 connection_seen，engine 会
     // 按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
@@ -146,7 +160,8 @@ async fn connected_loop(
     loop {
         tokio::select! {
             _ = keepalive.tick() => {
-                access::authorize(&socket, &viewer).await?;
+                let echo = Echo::new(&page, revision, &event_id);
+                access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -155,14 +170,25 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
-                access::activity(&socket, &viewer).await?;
+                let message = decode_frame(runtime.as_ref(), frame)?;
+                event_id.clone_from(&message.event_id);
+                let echo = Echo::new(&page, revision, &event_id);
+                access::activity(&socket, runtime.as_ref(), &viewer, echo).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
-                let response = runtime
-                    .handle(decode_frame(runtime.as_ref(), frame)?, &viewer)
-                    .await
-                    .map_err(runtime_app_error)?;
+                let kind = message.kind;
+                let response = match runtime.handle(message, &viewer).await {
+                    Ok(response) => response,
+                    Err(error) => match echo.rejection(kind, &error) {
+                        Some(body) => {
+                            chunks::send_body(&socket, runtime.as_ref(), &body).await?;
+                            continue;
+                        }
+                        None => return Err(runtime_app_error(error)),
+                    },
+                };
+                revision = response.revision;
                 if response.page != page {
                     runtime
                         .transfer_connection(&session, &page, &response.page)
@@ -174,7 +200,8 @@ async fn connected_loop(
             }
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
-                    access::authorize(&socket, &viewer).await?;
+                    let echo = Echo::new(&page, revision, &event_id);
+                    access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
@@ -182,11 +209,13 @@ async fn connected_loop(
                         .push_response(&session, &page, &viewer, &push)
                         .await
                         .map_err(runtime_app_error)?;
+                    revision = response.revision;
                     send(&socket, runtime.as_ref(), &response).await?;
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                    access::authorize(&socket, &viewer).await?;
+                    let echo = Echo::new(&page, revision, &event_id);
+                    access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
                     let response = runtime
                         .effect_response(&session, &page, &viewer, Effect::Event {
                         name: "livecell:realtime-lagged".to_string(),
@@ -194,6 +223,7 @@ async fn connected_loop(
                         })
                         .await
                         .map_err(runtime_app_error)?;
+                    revision = response.revision;
                     send(&socket, runtime.as_ref(), &response).await?;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),

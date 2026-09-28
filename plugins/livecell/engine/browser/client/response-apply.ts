@@ -6,7 +6,7 @@ import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { KxedCommandError } from './errors'
 import { LivecellPageState } from './page-state'
-import { PAGE_GONE } from './page-recovery'
+import { PAGE_GONE, REVISION_CONFLICT, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
 // 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
@@ -21,7 +21,7 @@ export class ResponseApply {
     private readonly interactions: KxedInteractions,
     private readonly pump: CommandPump,
     private readonly remount: RemountController,
-    private readonly expire: (reason: string) => void,
+    private readonly recover: (action: RecoveryAction) => void,
   ) {}
 
   receive(response: unknown) {
@@ -51,6 +51,17 @@ export class ResponseApply {
       this.rejectResponse(response, new Error('Livecell connect response changed page'))
       return
     }
+    // WebSocket 上的认证失效回执随后就是关闭帧：按 401 收口，不能当作断线重连；回显的 event_id 可能已经结算。
+    if (response.error?.code === UNAUTHORIZED && response.page === this.state.page) {
+      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
+      this.recover('reauthenticate')
+      return
+    }
+    // connect 的 revision 与服务端分叉时与 HTTP 409 同样处理：重挂换成与服务端一致的新 page。
+    if (connecting && response.error?.code === REVISION_CONFLICT) {
+      this.recover('reconcile')
+      return
+    }
     if (response.event_id && !connecting && !command) {
       if (this.pump.finished(response.event_id)) return
       this.report(new Error('Unexpected Livecell response event'))
@@ -71,7 +82,7 @@ export class ResponseApply {
     // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
     if (response.error?.code === PAGE_GONE) {
       if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
-      this.expire('gone')
+      this.recover('expired')
       return
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livecell navigation response omitted page credentials'))

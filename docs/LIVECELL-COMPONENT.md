@@ -861,7 +861,7 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 | `livecell:offline` | WebSocket 退避耗尽，降级为 HTTP-only | `{attempts}` |
 | `livecell:restore-truncated` | 重挂抓取的表单态超出预算 | `{paths, store}` |
 | `livecell:remounted` | 重挂成功并换上新 page | `{restored, truncated, store}` |
-| `livecell:unauthorized` | 命令被 401/403 拒绝，runtime 已冻结；可取消，未取消时整页重载 | 无 |
+| `livecell:unauthorized` | 命令被 401/403 拒绝或 WebSocket 回执认证已失效，runtime 已冻结；可取消，未取消时整页重载 | 无 |
 | `livecell:expired` | page 已回收、重挂预算耗尽或重载后仍被拒，页面需要刷新；可取消，未取消时显示内置重新加载提示 | `{reason}`，取 `gone`、`remount`、`unauthorized` |
 | `kxed:effect` | 自定义 effect 没有注册处理器 | effect 对象 |
 

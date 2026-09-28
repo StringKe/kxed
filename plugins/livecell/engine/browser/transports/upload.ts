@@ -25,6 +25,7 @@ export class LivecellUploadGoneError extends Error {
 
 export class UploadTransport {
   private readonly active = new Set<XMLHttpRequest>()
+  private readonly replaced = new WeakSet<XMLHttpRequest>()
 
   upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<KxedUploadedFile> {
     return new Promise((resolve, reject) => {
@@ -76,7 +77,8 @@ export class UploadTransport {
       })
       request.addEventListener('abort', () => {
         cleanup()
-        reject(new Error('Livecell upload aborted'))
+        // 重挂中止的上传与 Gone 同类：旧 page 已作废，调用方等重挂结束后对新 page 重传。
+        reject(this.replaced.has(request) ? new LivecellUploadGoneError() : new Error('Livecell upload aborted'))
       })
       const cleanup = () => {
         this.active.delete(request)
@@ -90,7 +92,10 @@ export class UploadTransport {
 
   // 重挂前中止全部在途上传：旧 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
   stop() {
-    for (const request of this.active) request.abort()
+    for (const request of [...this.active]) {
+      this.replaced.add(request)
+      request.abort()
+    }
     this.active.clear()
   }
 }
