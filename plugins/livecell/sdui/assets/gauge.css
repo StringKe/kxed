@@ -5,7 +5,10 @@
   justify-items: center;
 }
 
+/* Gauge 的 viewBox 只有 200 宽，比常规图表窄得多：常规图表的下限会顶掉这里的
+   max-width，所以要在这个更具体的选择器里把下限收回去。 */
 .kxed-gauge > .kxed-chart-svg {
+  min-width: 0;
   max-width: var(--kxed-gauge-size, 16rem);
 }
 
@@ -24,6 +27,9 @@
   font-weight: var(--kxed-font-weight-regular);
 }
 
+/* 常规图表的刻度字号是按 640 宽 viewBox 配的，Gauge 的 viewBox 只有 200 宽，
+   这里要退回原来按自身尺度算的字号，否则刻度会比表盘还大。 */
 .kxed-gauge .kxed-chart-axis {
   fill: var(--kxed-gauge-axis, var(--kxed-muted));
+  font-size: var(--kxed-font-size-xs);
 }
