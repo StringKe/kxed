@@ -25,7 +25,7 @@ impl SchemaNode {
         }
     }
 
-    fn render(&self, context: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render(&self, context: &ClosureCtx<'_>) -> Html {
         (self.render)(context)
     }
 }

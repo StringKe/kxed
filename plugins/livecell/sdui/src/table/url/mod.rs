@@ -2,6 +2,7 @@
 //! 表格因此在浏览器前进后退与换进程重挂之后仍然停在同一页。
 
 mod codec;
+mod view;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
 
@@ -15,6 +16,8 @@ pub const KEY_DIRECTION: &str = "dir";
 pub const KEY_GROUP: &str = "group";
 pub const KEY_GROUP_DIRECTION: &str = "group_dir";
 pub const KEY_COLUMNS: &str = "cols";
+pub const KEY_ORDER: &str = "order";
+pub const KEY_DENSITY: &str = "density";
 pub const KEY_PAGE: &str = "page";
 pub const KEY_CURSOR: &str = "cursor";
 pub const KEY_PER_PAGE: &str = "per_page";
@@ -105,9 +108,7 @@ impl TableUrl {
                 result.set_group(self.decode_group(column, &pairs));
             }
         }
-        if let Some(raw) = pairs.get(&self.key(KEY_COLUMNS)) {
-            result.set_visible_columns(Some(split_list(raw)));
-        }
+        self.decode_view(&pairs, &mut result);
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
         if defaults.uses_cursor() {
@@ -145,6 +146,8 @@ impl TableUrl {
                 | KEY_GROUP
                 | KEY_GROUP_DIRECTION
                 | KEY_COLUMNS
+                | KEY_ORDER
+                | KEY_DENSITY
                 | KEY_PAGE
                 | KEY_CURSOR
                 | KEY_PER_PAGE
@@ -253,7 +256,7 @@ impl TableUrl {
         }
         pairs.extend(self.column_search_pairs(query, defaults));
         pairs.extend(self.filter_pairs(query, defaults));
-        pairs.extend(self.column_pairs(query, defaults));
+        pairs.extend(self.view_pairs(query, defaults));
         if query.uses_cursor() {
             pairs.push(pair(
                 &self.key(KEY_CURSOR),
@@ -282,16 +285,6 @@ impl TableUrl {
                 pair(&self.key(KEY_GROUP_DIRECTION), group.direction().as_str()),
             ],
             None => vec![pair(&self.key(KEY_GROUP), "")],
-        }
-    }
-
-    fn column_pairs(&self, query: &TableQuery, defaults: &TableQuery) -> Vec<String> {
-        match query.visible_columns() {
-            Some(columns) if query.visible_columns() != defaults.visible_columns() => {
-                let joined = columns.iter().cloned().collect::<Vec<_>>().join(",");
-                vec![pair(&self.key(KEY_COLUMNS), &joined)]
-            }
-            _ => Vec::new(),
         }
     }
 
@@ -324,12 +317,4 @@ impl TableUrl {
         }
         pairs
     }
-}
-
-fn split_list(raw: &str) -> BTreeSet<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(str::to_string)
-        .collect()
 }

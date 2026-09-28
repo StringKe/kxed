@@ -1,61 +1,30 @@
-//! 工具条上的三个下拉与一组批量动作：列显隐、分组、每页条数。
+//! 工具条上的三个下拉与一组批量动作：分组、每页条数与密度。
 
-use super::super::{toggled_on, Frame};
+use super::super::Frame;
 use super::{labelled_select, wired_select};
 use crate::schema::{ElementKind, SchemaSource};
+use crate::table::query::TableDensity;
 use crate::table::url::KEY_PER_PAGE;
-use crate::{
-    Html, HtmlDetails, HtmlDiv, HtmlInput, HtmlLabel, HtmlOption, HtmlSpan, HtmlSummary, ToHtml,
-};
+use crate::{Html, HtmlDiv, HtmlOption, ToHtml};
 use serde_json::json;
 
-/// 列显隐面板。收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上
-/// 全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
-pub(super) fn column_toggle(frame: &Frame<'_>) -> Option<Html> {
-    let table = frame.table;
-    let mut boxes = Vec::new();
-    for column in &table.columns {
-        let chrome = column.column();
-        if !chrome.toggleable || !chrome.visible.get(&frame.ctx) {
-            continue;
-        }
-        boxes.push(toggle_box(frame, chrome.header_label(&frame.ctx), chrome));
-    }
-    if boxes.is_empty() {
+/// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `location_matches` 决定是否写回 URL。
+pub(super) fn density_select(frame: &Frame<'_>) -> Option<Html> {
+    let view = &frame.table.view;
+    if !view.density_select {
         return None;
     }
-    Some(
-        HtmlDetails::new()
-            .class(ElementKind::TABLE_COLUMN_TOGGLE.default_classes())
-            .child(
-                HtmlSummary::new().child(Html::text(&table.toolbar.columns_label.get(&frame.ctx))),
-            )
-            .child(
-                HtmlDiv::new()
-                    .data("livecell-field", frame.state.columns_path())
-                    .children(boxes),
-            )
-            .to_html(),
-    )
-}
-
-fn toggle_box(frame: &Frame<'_>, label: String, column: &crate::table::Column) -> Html {
-    let mut control = HtmlInput::new()
-        .class(ElementKind::CHECKBOX.default_classes())
-        .r#type("checkbox")
-        .value(&column.name)
-        .data("livecell-model", frame.state.columns_target())
-        .data("livecell-value", "array")
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0");
-    if toggled_on(frame.table, column) {
-        control = control.checked();
+    let current = frame.density();
+    let label = view.density_label.get(&frame.ctx);
+    let mut control = wired_select(frame.state.density_target(), &label);
+    for (density, text) in TableDensity::ALL.iter().zip(&view.density_labels) {
+        let mut option = HtmlOption::new().value(density.as_str());
+        if *density == current {
+            option = option.selected();
+        }
+        control = control.child(option.child(Html::text(&text.get(&frame.ctx))));
     }
-    HtmlLabel::new()
-        .class(ElementKind::CHECKBOX_FIELD.default_classes())
-        .child(control)
-        .child(HtmlSpan::new().child(Html::text(&label)))
-        .to_html()
+    Some(labelled_select(&label, control))
 }
 
 pub(super) fn group_select(frame: &Frame<'_>) -> Option<Html> {

@@ -3,10 +3,12 @@
 mod capabilities;
 mod pagination;
 mod sort;
+mod view;
 
 pub use capabilities::TableCapabilities;
 pub use pagination::TablePagination;
 pub use sort::{SortDirection, TableGroup, TableSort};
+pub use view::TableDensity;
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +29,9 @@ pub struct TableQuery {
     group: Option<TableGroup>,
     filters: BTreeMap<String, Value>,
     visible_columns: Option<BTreeSet<String>>,
+    column_order: Option<Vec<String>>,
+    density: Option<TableDensity>,
+    tree_parent: Option<String>,
     pagination: TablePagination,
     per_page: u32,
     capabilities: Option<Arc<TableCapabilities>>,
@@ -47,6 +52,9 @@ impl TableQuery {
             group: None,
             filters: BTreeMap::new(),
             visible_columns: None,
+            column_order: None,
+            density: None,
+            tree_parent: None,
             pagination: TablePagination::Page(1),
             per_page: DEFAULT_PER_PAGE,
             capabilities: None,
@@ -118,10 +126,11 @@ impl TableQuery {
         self.per_page
     }
 
-    /// 两个查询是否会取回同一批记录。列可见性只影响渲染，不参与判定，
+    /// 两个查询是否会取回同一批记录。列可见性、列顺序与密度只影响渲染，不参与判定，
     /// 切换一列显示与否因此不会触发重新取数，也不会连带清空选中。
     pub fn same_data(&self, other: &Self) -> bool {
         self.search == other.search
+            && self.tree_parent == other.tree_parent
             && self.column_searches == other.column_searches
             && self.sort == other.sort
             && self.group == other.group

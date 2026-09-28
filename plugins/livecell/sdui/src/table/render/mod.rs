@@ -3,16 +3,23 @@
 
 mod body;
 mod empty;
+mod fixed;
 mod head;
 mod pagination;
 mod summary;
 mod toolbar;
 
-use super::column::{Column, TableColumn};
+use super::column::{css_length, Column, ColumnFixed, TableColumn};
 use super::component::Table;
+use super::query::TableDensity;
 use super::state::TableState;
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::{Html, HtmlButton, HtmlCaption, HtmlDiv, HtmlTable, ToHtml};
+use crate::{Html, HtmlButton, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
+
+/// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
+pub fn table_view_style() -> Style {
+    crate::style!(file: "assets/table-view.css")
+}
 
 /// 一次渲染共享的只读上下文。
 pub(super) struct Frame<'a> {
@@ -23,6 +30,7 @@ pub(super) struct Frame<'a> {
     pub selected: Vec<String>,
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
+    pub tree: bool,
 }
 
 impl Frame<'_> {
@@ -34,9 +42,15 @@ impl Frame<'_> {
             .saturating_add(u32::from(self.table.rows.actions.is_some()))
     }
 
-    /// 数据列之前还有几列：行选择与拖拽把手各占一列。
+    /// 数据列之前还有几列：拖拽把手、展开按钮与行选择各占一列，按这个顺序排列。
     pub fn leading(&self) -> u32 {
-        u32::from(self.table.rows.selectable) + u32::from(self.table.rows.reorderable)
+        u32::from(self.table.rows.selectable)
+            + u32::from(self.table.rows.reorderable)
+            + u32::from(self.expandable())
+    }
+
+    pub fn expandable(&self) -> bool {
+        self.table.view.expand.is_some()
     }
 
     /// 本表是否有任何一列声明了汇总。没有的话连 `<tfoot>` 都不出现。
@@ -44,6 +58,13 @@ impl Frame<'_> {
         self.columns
             .iter()
             .any(|column| column.column().summary.is_some())
+    }
+
+    pub fn density(&self) -> TableDensity {
+        self.state
+            .query()
+            .density()
+            .unwrap_or(self.table.view.density)
     }
 }
 
@@ -55,6 +76,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         columns: visible_columns(table, ctx),
         selected: table.state.selected(ctx),
         field_root: table.state.field_root(),
+        tree: table.state.is_tree(),
     };
     let mut wrap = HtmlDiv::new()
         .class(ElementKind::TABLE_WRAP.default_classes())
@@ -63,6 +85,9 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         // 行选择按最近的 data-livecell-field 收集 array 形状，选中框分散在各行，
         // 承载它的元素必须包住整张表。
         wrap = wrap.data("livecell-field", frame.state.selected_path());
+    }
+    if frame.state.status().is_loading() && !frame.state.records().is_empty() {
+        wrap = wrap.aria("busy", "true");
     }
     if table.rows.reorderable {
         wrap = wrap
@@ -75,28 +100,56 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     if let Some(indicators) = toolbar::indicators(&frame) {
         wrap = wrap.child(indicators);
     }
-    let label = table
-        .caption
-        .as_ref()
-        .map_or_else(|| "Table".to_owned(), |caption| caption.get(ctx));
-    wrap = wrap.child(
-        HtmlDiv::new()
-            .class("kxed-table-scroll")
-            .role("region")
-            .aria("label", label)
-            .tabindex(0)
-            .child(table_element(&frame)),
-    );
+    wrap = wrap.child(scroll_region(&frame));
     if let Some(pagination) = pagination::render(&frame) {
         wrap = wrap.child(pagination);
     }
-    wrap.to_html().with_assets(&table.assets)
+    wrap.to_html()
+        .with_assets(&table.assets)
+        .style(table_view_style())
 }
 
-/// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关。
-/// `visible` 的求值上下文是表级而不是行级，一列显示与否整表一致。
+/// 横向滚动与固定表头都在这个区域里发生。能横向滚动时 Alpine 按滚动位置标出两侧阴影，
+/// 固定列只有在确实被内容压住的那一侧才显示阴影。
+fn scroll_region(frame: &Frame<'_>) -> Html {
+    let view = &frame.table.view;
+    let label = frame
+        .table
+        .caption
+        .as_ref()
+        .map_or_else(|| "Table".to_owned(), |caption| caption.get(&frame.ctx));
+    let mut region = HtmlDiv::new()
+        .class("kxed-table-scroll")
+        .role("region")
+        .aria("label", label)
+        .tabindex(0);
+    let height = view.max_height.as_deref().and_then(css_length);
+    if let Some(height) = height {
+        region = region.attr("style", format!("max-height:{height}"));
+    }
+    let horizontal = view.min_width.is_some() || frame.has_fixed();
+    if horizontal || height.is_some() {
+        region = region.data("overflow", "auto");
+    }
+    if horizontal {
+        region = region
+            .attr("x-data", SHADOW_STATE)
+            .attr("x-init", "sync($el)")
+            .attr("x-on:scroll.passive", "sync($el)")
+            .attr("x-on:resize.window", "sync($el)")
+            .attr("x-bind:data-shadow-start", "start")
+            .attr("x-bind:data-shadow-end", "end");
+    }
+    region.child(table_element(frame)).to_html()
+}
+
+/// RTL 下 scrollLeft 为负，取绝对值后两个方向的判定一致。
+const SHADOW_STATE: &str = "{start:false,end:false,sync(el){const left=Math.abs(el.scrollLeft);this.start=left>0;this.end=left+el.clientWidth<el.scrollWidth-1}}";
+
+/// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关，最后按列设置的顺序排列，
+/// 起始侧固定列排到最前、末尾侧固定列排到最后。`visible` 的求值上下文是表级而不是行级。
 fn visible_columns<'a>(table: &'a Table, ctx: &ClosureCtx<'_>) -> Vec<&'a dyn TableColumn> {
-    table
+    let mut columns: Vec<&'a dyn TableColumn> = table
         .columns
         .iter()
         .map(|column| &**column)
@@ -104,10 +157,25 @@ fn visible_columns<'a>(table: &'a Table, ctx: &ClosureCtx<'_>) -> Vec<&'a dyn Ta
             let chrome = column.column();
             chrome.visible.get(ctx) && toggled_on(table, chrome)
         })
-        .collect()
+        .collect();
+    if let Some(order) = table.state.query().column_order() {
+        let rank = |name: &str| {
+            order
+                .iter()
+                .position(|item| item == name)
+                .unwrap_or(order.len())
+        };
+        columns.sort_by_key(|column| rank(&column.column().name));
+    }
+    columns.sort_by_key(|column| match column.column().fixed {
+        Some(ColumnFixed::Start) => 0,
+        None => 1,
+        Some(ColumnFixed::End) => 2,
+    });
+    columns
 }
 
-fn toggled_on(table: &Table, column: &Column) -> bool {
+pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
     !column.toggleable
         || table
             .state
@@ -131,6 +199,16 @@ fn reorder_commit(frame: &Frame<'_>) -> Html {
 
 fn table_element(frame: &Frame<'_>) -> Html {
     let mut element = HtmlTable::new().class(ElementKind::TABLE.default_classes());
+    let density = frame.density();
+    if density != TableDensity::Default {
+        element = element.data("density", density.as_str());
+    }
+    if frame.table.view.max_height.is_some() {
+        element = element.data("sticky-head", "");
+    }
+    if let Some(width) = frame.table.view.min_width.as_deref().and_then(css_length) {
+        element = element.attr("style", format!("min-width:{width}"));
+    }
     if let Some(caption) = &frame.table.caption {
         element = element.child(
             HtmlCaption::new()

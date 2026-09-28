@@ -5,14 +5,17 @@ mod cursors;
 mod group;
 mod memory;
 mod page;
+pub(crate) mod tree;
 
 pub use cursors::PageCursors;
 pub use group::RecordGroup;
 pub use memory::MemoryRecords;
 pub use page::{Record, RecordError, RecordPage};
+pub use tree::tree_records;
 
 use super::query::TableQuery;
 use crate::ComponentFuture;
+use serde_json::Value;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -20,10 +23,25 @@ use std::sync::Arc;
 /// 实现不必先把查询条件复制一份再取数。
 pub type RecordFuture<'a> = ComponentFuture<'a, Result<RecordPage, RecordError>>;
 
-/// 表格取数的唯一入口。这里只有「按查询取一页记录」这一个语义，没有查询构造器、
-/// 关系与迁移概念，SQL、HTTP、缓存与内存集合都能实现它。
+/// 展开行预取数据的 future。
+pub type DetailFuture<'a> = ComponentFuture<'a, Result<Value, RecordError>>;
+
+/// 表格取数的入口。核心语义是「按查询取一页记录」，没有查询构造器、关系与迁移概念，
+/// SQL、HTTP、缓存与内存集合都能实现它。树形子行与展开行数据是两个可选入口，
+/// 只在表格展开对应行时于 mount 或 event 中调用，render 仍然只读已经取回的数据。
 pub trait RecordSource: Send + Sync + 'static {
     fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a>;
+
+    /// 一个树节点的直接子行。`parent` 是已经在表格里的节点 key，实现必须照常按可信 viewer
+    /// 应用租户与行级条件，不能因为父行可见就放行它的子行。
+    fn children<'a>(&'a self, _query: &'a TableQuery, _parent: &'a str) -> RecordFuture<'a> {
+        Box::pin(async { Err(RecordError::new("Child rows are not available")) })
+    }
+
+    /// 展开行里要展示的数据，结果交给 `Table::expandable` 的渲染闭包。默认没有额外数据。
+    fn detail<'a>(&'a self, _query: &'a TableQuery, _key: &'a str) -> DetailFuture<'a> {
+        Box::pin(async { Ok(Value::Null) })
+    }
 }
 
 /// 闭包数据源：产品手里已有的异步查询函数可以直接接上，不必写 trait impl。

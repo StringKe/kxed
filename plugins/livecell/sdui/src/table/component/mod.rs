@@ -4,10 +4,13 @@
 mod empty;
 mod rows;
 mod toolbar;
+mod view;
 
 pub(super) use empty::{TableEmpty, TablePagination};
 pub(super) use rows::TableRows;
 pub(super) use toolbar::TableToolbar;
+pub(super) use view::TableView;
+pub use view::{ExpandRender, ExpandedRow};
 
 use super::column::{PreparedColumn, TableColumn};
 use super::query::TableCapabilities;
@@ -29,6 +32,7 @@ pub struct Table {
     pub(super) rows: TableRows,
     pub(super) empty: TableEmpty,
     pub(super) pagination: TablePagination,
+    pub(super) view: TableView,
     pub(super) assets: Assets,
 }
 
@@ -44,6 +48,7 @@ impl Table {
             rows: TableRows::new(),
             empty: TableEmpty::new(),
             pagination: TablePagination::new(),
+            view: TableView::new(),
             assets: Assets::default(),
         }
     }
@@ -74,10 +79,12 @@ impl Table {
     }
 
     /// 本表声明的查询能力：`sortable` 与 `searchable` 列、已登记筛选器的键、分组下拉的列
-    /// 与工具条搜索框。交给 `TableState::declare` 后，URL 与 wire 只能驱动这些维度。
+    /// 与工具条搜索框，另带全部列名供列设置排序。交给 `TableState::declare` 后，URL 与 wire
+    /// 只能驱动这些维度。
     pub fn capabilities(&self) -> TableCapabilities {
         let columns = self.columns.iter().map(|column| column.column());
         let mut capabilities = TableCapabilities::new()
+            .columns(columns.clone().map(|column| column.name.clone()))
             .sortable(
                 columns
                     .clone()
@@ -101,11 +108,7 @@ impl Table {
     /// 行须在当前页且 `disabled` 对该行求值为假，否则返回 None。浏览器的显隐与选项只是展示，不构成授权。
     pub fn edit(&self, context: &ClosureCtx<'_>, event: &ComponentEvent) -> Option<TableEdit> {
         let edit = self.state.parse_edit(event)?;
-        let record = self
-            .state
-            .records()
-            .iter()
-            .find(|record| record.key() == edit.key)?;
+        let record = self.state.find_record(&edit.key)?;
         let row = context.for_record(record.value());
         let field_root = self.state.field_root();
         let accepted = self

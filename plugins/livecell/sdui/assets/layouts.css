@@ -1,5 +1,5 @@
 /* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与
-   slots.css 里；这里只写分节的紧凑与侧栏形态、<details> 折叠壳、页签链接、
+   slots.css 里；这里只写分节的紧凑与侧栏形态、<details> 折叠壳、折叠面板、页签链接与变体、
    向导步骤条与熔接控件组的控件层选择器。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
 
 .kxed-section.kxed-section-compact {
@@ -148,6 +148,81 @@ a.kxed-tab-link[aria-selected="true"] {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
+}
+
+/* 步骤状态：完成与错误改变序号圆点的颜色，状态文字在 .kxed-sr-only 里。 */
+.kxed-wizard-step-finish .kxed-wizard-step-icon {
+  box-shadow: inset 0 0 0 1px var(--kxed-primary);
+  background: transparent;
+  color: var(--kxed-primary);
+}
+
+.kxed-wizard-step-error,
+.kxed-wizard-step-error .kxed-wizard-step-label {
+  color: var(--kxed-danger);
+}
+
+.kxed-wizard-step.kxed-wizard-step-error .kxed-wizard-step-icon {
+  background: var(--kxed-danger);
+  color: var(--kxed-surface);
+}
+
+.kxed-wizard-small .kxed-wizard-step {
+  padding: 0.3rem 0.5rem;
+}
+
+.kxed-wizard-small .kxed-wizard-step-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.75rem;
+}
+
+.kxed-wizard-small .kxed-wizard-step-label {
+  font-size: 0.8125rem;
+}
+
+.kxed-wizard-step-dot {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--kxed-border);
+}
+
+.kxed-wizard-step-finish .kxed-wizard-step-dot,
+.kxed-wizard-step[aria-current="step"] .kxed-wizard-step-dot {
+  background: var(--kxed-primary);
+}
+
+.kxed-wizard-step-error .kxed-wizard-step-dot {
+  background: var(--kxed-danger);
+}
+
+.kxed-wizard-navigation .kxed-wizard-step {
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+}
+
+.kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
+  background: transparent;
+  border-block-end-color: var(--kxed-primary);
+}
+
+/* 竖排：步骤条占左列，面板与动作占右列；窄容器放不下时回到横排。 */
+@media (min-width: 48rem) {
+  .kxed-wizard-vertical {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .kxed-wizard-vertical > .kxed-wizard-list {
+    grid-row: 1 / span 3;
+    grid-auto-flow: row;
+  }
+
+  .kxed-wizard-vertical > :not(.kxed-wizard-list) {
+    grid-column: 2;
+  }
 }
 
 /* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，

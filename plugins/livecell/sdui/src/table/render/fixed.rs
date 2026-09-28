@@ -1,0 +1,156 @@
+//! 固定列的贴边偏移。偏移在服务端按声明的列宽累加成 `calc()`，浏览器只负责 sticky 与滚动阴影；
+//! 选择、展开与拖拽这些前导列在有起始侧固定列时一起贴边，宽度统一取 `--kxed-table-lead`。
+
+use super::Frame;
+use crate::schema::ElementKind;
+use crate::table::column::{css_length, ColumnFixed};
+use crate::HtmlAttributes;
+
+pub(super) const FIXED_START: &str = "kxed-table-fixed-start";
+pub(super) const FIXED_START_EDGE: &str = "kxed-table-fixed-start-edge";
+pub(super) const FIXED_END: &str = "kxed-table-fixed-end";
+pub(super) const FIXED_END_EDGE: &str = "kxed-table-fixed-end-edge";
+const LEAD: &str = "kxed-table-lead";
+
+/// 一个单元格的固定列装饰：追加的 class 与 style 声明。
+#[derive(Default)]
+pub(in crate::table) struct Sticky {
+    pub classes: Vec<&'static str>,
+    pub style: Vec<String>,
+}
+
+impl Sticky {
+    /// 只追加 class；style 已经由列的 `*_attributes_with` 合并写入。
+    pub fn apply(&self, mut attributes: HtmlAttributes) -> HtmlAttributes {
+        for class in &self.classes {
+            attributes = attributes.class(*class);
+        }
+        attributes
+    }
+
+    /// 追加 class 并写入 style，给没有列 style 的前导、动作与空白单元格用。
+    pub fn styled(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+        let attributes = self.apply(attributes);
+        if self.style.is_empty() {
+            attributes
+        } else {
+            attributes.attr("style", self.style.join(";"))
+        }
+    }
+}
+
+impl Frame<'_> {
+    pub fn has_fixed_start(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| column.column().fixed == Some(ColumnFixed::Start))
+    }
+
+    pub fn has_fixed(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| column.column().fixed.is_some())
+            || self.table.view.fixed_actions.is_some()
+    }
+
+    /// 第 `index` 个前导列的属性。`kind` 是它原本的槽位 class。前导列右侧总有起始侧固定的数据列，
+    /// 阴影因此只画在数据列上。
+    pub fn lead(&self, index: u32, kind: ElementKind) -> HtmlAttributes {
+        let attributes = HtmlAttributes::new().class(kind.default_classes());
+        if !self.has_fixed_start() {
+            return attributes;
+        }
+        attributes.class(LEAD).class(FIXED_START).attr(
+            "style",
+            format!("inset-inline-start:calc(var(--kxed-table-lead) * {index})"),
+        )
+    }
+
+    /// 第 `position` 个数据列（按本次渲染的列顺序）的固定列装饰。
+    pub fn sticky(&self, position: usize) -> Sticky {
+        let Some(column) = self.columns.get(position) else {
+            return Sticky::default();
+        };
+        match column.column().fixed {
+            Some(ColumnFixed::Start) => {
+                let mut parts = vec![format!("var(--kxed-table-lead) * {}", self.leading())];
+                parts.extend(
+                    self.columns[..position]
+                        .iter()
+                        .filter(|earlier| earlier.column().fixed == Some(ColumnFixed::Start))
+                        .filter_map(|earlier| width(earlier.column().width.as_deref())),
+                );
+                let edge = self.columns[position + 1..]
+                    .iter()
+                    .all(|later| later.column().fixed != Some(ColumnFixed::Start));
+                sticky(
+                    FIXED_START,
+                    FIXED_START_EDGE,
+                    edge,
+                    "inset-inline-start",
+                    &parts,
+                )
+            }
+            Some(ColumnFixed::End) => {
+                let mut parts = vec!["0px".to_string()];
+                if self.table.rows.actions.is_some() {
+                    parts.extend(width(self.table.view.fixed_actions.as_deref()));
+                }
+                parts.extend(
+                    self.columns[position + 1..]
+                        .iter()
+                        .filter(|later| later.column().fixed == Some(ColumnFixed::End))
+                        .filter_map(|later| width(later.column().width.as_deref())),
+                );
+                let edge = self.columns[..position]
+                    .iter()
+                    .all(|earlier| earlier.column().fixed != Some(ColumnFixed::End));
+                sticky(FIXED_END, FIXED_END_EDGE, edge, "inset-inline-end", &parts)
+            }
+            None => Sticky::default(),
+        }
+    }
+
+    /// 行动作列在 `fixed_actions` 下贴在末尾。
+    pub fn actions_sticky(&self) -> Sticky {
+        if self.table.view.fixed_actions.is_none() {
+            return Sticky::default();
+        }
+        let edge = self
+            .columns
+            .iter()
+            .all(|column| column.column().fixed != Some(ColumnFixed::End));
+        let mut sticky = sticky(
+            FIXED_END,
+            FIXED_END_EDGE,
+            edge,
+            "inset-inline-end",
+            &["0px".to_string()],
+        );
+        if let Some(width) = width(self.table.view.fixed_actions.as_deref()) {
+            sticky.style.push(format!("width:{width}"));
+        }
+        sticky
+    }
+}
+
+fn sticky(
+    class: &'static str,
+    edge_class: &'static str,
+    edge: bool,
+    side: &str,
+    parts: &[String],
+) -> Sticky {
+    let mut classes = vec![class];
+    if edge {
+        classes.push(edge_class);
+    }
+    Sticky {
+        classes,
+        style: vec![format!("{side}:calc({})", parts.join(" + "))],
+    }
+}
+
+fn width(raw: Option<&str>) -> Option<String> {
+    raw.and_then(css_length).map(str::to_string)
+}

@@ -1,0 +1,135 @@
+/* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧
+   （start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
+
+.kxed-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.kxed-timeline-item {
+  display: grid;
+  grid-template-areas: "label rail content";
+  grid-template-columns: auto 1.25rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  min-height: 2.5rem;
+}
+
+.kxed-timeline-item-start {
+  grid-template-areas: "content rail label";
+  grid-template-columns: minmax(0, 1fr) 1.25rem auto;
+}
+
+.kxed-timeline-item-start > .kxed-timeline-content {
+  text-align: end;
+}
+
+.kxed-timeline-alternate > .kxed-timeline-item {
+  grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr);
+}
+
+.kxed-timeline-alternate > .kxed-timeline-item-end > .kxed-timeline-label {
+  text-align: end;
+}
+
+.kxed-timeline-label {
+  grid-area: label;
+  padding-block-start: 0.05rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.kxed-timeline-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 轴线画在轨道里，最后一项没有后继，不画。 */
+.kxed-timeline-rail::after {
+  content: "";
+  flex: 1 1 auto;
+  width: 2px;
+  margin-block: 0.25rem;
+  background: var(--kxed-border);
+}
+
+.kxed-timeline-item:last-child > .kxed-timeline-rail::after {
+  display: none;
+}
+
+.kxed-timeline-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-block-start: 0.3rem;
+  border: 2px solid var(--kxed-role, var(--kxed-primary));
+  border-radius: 50%;
+  background: var(--kxed-surface);
+  color: var(--kxed-role, var(--kxed-primary));
+}
+
+.kxed-timeline-dot-custom {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1;
+}
+
+.kxed-timeline-spinner {
+  border-color: var(--kxed-border);
+  border-block-start-color: var(--kxed-primary);
+  animation: kxed-timeline-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-timeline-spinner {
+    animation: none;
+  }
+}
+
+@keyframes kxed-timeline-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kxed-timeline-content {
+  grid-area: content;
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  min-width: 0;
+  padding-block-end: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.kxed-timeline-title {
+  font-weight: 600;
+}
+
+.kxed-timeline-pending > .kxed-timeline-content {
+  color: var(--kxed-muted);
+}
+
+/* 窄屏交替布局放不下两栏，全部回到内容在结束侧的单栏形态。 */
+@media (max-width: 30rem) {
+  .kxed-timeline-alternate > .kxed-timeline-item {
+    grid-template-areas: "label rail content";
+    grid-template-columns: auto 1.25rem minmax(0, 1fr);
+  }
+
+  .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content {
+    text-align: start;
+  }
+}

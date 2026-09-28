@@ -44,6 +44,14 @@ impl ColumnAlign {
     }
 }
 
+/// 固定列贴在哪一侧。横向滚动时它们以 `position: sticky` 贴边，多列固定按声明的 `width`
+/// 累加偏移，因此除最贴边的一列外都要声明宽度。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnFixed {
+    Start,
+    End,
+}
+
 /// 所有列共用的状态。自定义列把它作为名为 `column` 的成员，再用 `column_builders!`
 /// 生成链式 builder。`visible` 的求值上下文是表级而不是行级：一列显示与否整表一致，
 /// 闭包里读不到任何一条记录，按行决定显示与否要写在单元格内容里。
@@ -65,6 +73,7 @@ pub struct Column {
     pub width: Option<String>,
     pub grow: bool,
     pub wrap: bool,
+    pub fixed: Option<ColumnFixed>,
     pub cell_kind: ElementKind,
     pub extra_classes: Vec<Closure<String>>,
     pub extra_attributes: Vec<(Closure<String>, Closure<String>)>,
@@ -113,6 +122,7 @@ impl Column {
             width: None,
             grow: false,
             wrap: false,
+            fixed: None,
             cell_kind: kind,
             extra_classes: Vec::new(),
             extra_attributes: Vec::new(),
@@ -161,14 +171,31 @@ impl Column {
 
     /// `<th>` 的属性：表头槽位 class、宽度与对齐，以及表头独有的额外属性。
     pub fn header_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+        self.header_attributes_with(ctx, &[])
+    }
+
+    /// 固定列的贴边偏移与缩进这类渲染期声明，与宽度对齐合并成同一条 style 写入。
+    pub(crate) fn header_attributes_with(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        extra_style: &[String],
+    ) -> HtmlAttributes {
         let attributes =
             HtmlAttributes::new().class(ElementKind::TABLE_HEADER_CELL.default_classes());
-        self.styled(attributes, ctx, &self.extra_header_attributes, &[])
+        self.styled(attributes, ctx, &self.extra_header_attributes, extra_style)
     }
 
     /// `<td>` 的属性：单元格槽位 class、语义色、额外 class、宽度、对齐、title 与额外属性。
     /// 语义色写在 `<td>` 上，单元格里的 badge、进度条与星级因此靠 `--kxed-role-*` 继承取色。
     pub fn cell_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+        self.cell_attributes_with(ctx, &[])
+    }
+
+    pub(crate) fn cell_attributes_with(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        extra_style: &[String],
+    ) -> HtmlAttributes {
         let mut attributes = HtmlAttributes::new().class(self.cell_kind.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
@@ -179,19 +206,24 @@ impl Column {
         if let Some(title) = self.cell_title(ctx) {
             attributes = attributes.title(title);
         }
-        self.styled(
-            attributes,
-            ctx,
-            &self.extra_attributes,
-            &self.text_style(ctx),
-        )
+        let mut style = self.text_style(ctx);
+        style.extend_from_slice(extra_style);
+        self.styled(attributes, ctx, &self.extra_attributes, &style)
     }
 
     /// 汇总单元格的属性：只跟着列的宽度与对齐走，不带行级的 class 与 title。
     pub fn summary_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+        self.summary_attributes_with(ctx, &[])
+    }
+
+    pub(crate) fn summary_attributes_with(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        extra_style: &[String],
+    ) -> HtmlAttributes {
         let attributes =
             HtmlAttributes::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes());
-        self.styled(attributes, ctx, &[], &[])
+        self.styled(attributes, ctx, &[], extra_style)
     }
 
     /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，
@@ -233,7 +265,7 @@ impl Column {
 
 /// 只放行能安全写进 inline style 的长度：数字加单位，或纯字母与连字符的关键字。
 /// 放开任意字符串等于让 `10px;position:fixed` 这类声明直接进样式。
-fn css_length(raw: &str) -> Option<&str> {
+pub(crate) fn css_length(raw: &str) -> Option<&str> {
     let text = raw.trim();
     if text.is_empty() || text.len() > 24 {
         return None;

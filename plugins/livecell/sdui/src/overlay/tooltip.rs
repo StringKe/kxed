@@ -1,0 +1,157 @@
+//! Tooltip：悬停或键盘聚焦时显示的一段说明，对标 `title` 属性但键盘可达、可被读屏关联。
+//! `aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
+
+use super::{overlay_style, state_key, OverlayPlacement};
+use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
+use crate::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
+
+/// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，
+/// 否则一个包着按钮的容器会在 Tab 序列里多出一站。
+const FOCUSABLE_TAGS: [&str; 5] = ["a", "button", "input", "select", "textarea"];
+
+pub struct Tooltip {
+    text: Closure<String>,
+    target: SchemaNode,
+    key: Option<Closure<String>>,
+    placement: OverlayPlacement,
+    focusable: bool,
+    open_delay: u16,
+}
+
+impl Tooltip {
+    /// `target` 是被说明的 schema 组件，说明关联到它渲染出的根元素上。
+    pub fn make(text: impl IntoClosure<String>, target: impl SchemaComponent) -> Self {
+        Self::node(text, SchemaNode::component(target))
+    }
+
+    /// 目标是一段现成的 `Html`，例如图标。
+    pub fn html(text: impl IntoClosure<String>, target: impl Into<Html>) -> Self {
+        Self::node(text, SchemaNode::html(target))
+    }
+
+    fn node(text: impl IntoClosure<String>, target: SchemaNode) -> Self {
+        Self {
+            text: text.into_closure(),
+            target,
+            key: None,
+            placement: OverlayPlacement::Top,
+            focusable: false,
+            open_delay: 300,
+        }
+    }
+
+    /// 页面上的唯一标识，决定说明元素的 id。默认由说明文字导出，同一文字的多个 tooltip 共用同一份说明内容。
+    pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
+        self.key = Some(key.into_closure());
+        self
+    }
+
+    pub fn placement(mut self, placement: OverlayPlacement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// 目标根元素本身不可聚焦（图标、文本）时给它补 `tabindex="0"`，键盘用户才能触发说明。
+    pub fn focusable(mut self) -> Self {
+        self.focusable = true;
+        self
+    }
+
+    pub fn open_delay(mut self, milliseconds: u16) -> Self {
+        self.open_delay = milliseconds;
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_schema(&ClosureCtx::empty())
+    }
+}
+
+impl SchemaComponent for Tooltip {
+    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+        let text = self.text.get(context);
+        let target = self.target.render(context);
+        if text.is_empty() {
+            return target;
+        }
+        let key = self
+            .key
+            .as_ref()
+            .map_or_else(|| text_key(&text), |key| key.get(context));
+        let id = format!("kxed-tooltip-{}", state_key(&key, "tooltip"));
+        let delay = self.open_delay;
+        HtmlDiv::new()
+            .class("kxed-overlay-anchor kxed-tooltip")
+            .attr("x-data", "{open:false, timer:null}")
+            .attr(
+                "x-on:mouseenter",
+                format!("clearTimeout(timer); timer=setTimeout(() => open=true, {delay})"),
+            )
+            .attr("x-on:mouseleave", "clearTimeout(timer); open=false")
+            .attr("x-on:focusin", "clearTimeout(timer); open=true")
+            .attr(
+                "x-on:focusout",
+                "if (!$el.contains($event.relatedTarget)) open=false",
+            )
+            .attr(
+                "x-on:keydown.escape",
+                "if (open) { $event.stopPropagation(); open=false }",
+            )
+            .child(describe(target, &id, self.focusable))
+            .child(
+                HtmlSpan::new()
+                    .id(&id)
+                    .class("kxed-tooltip-panel")
+                    .data("placement", self.placement.token())
+                    .role("tooltip")
+                    .attr("x-show", "open")
+                    .attr("x-cloak", "")
+                    .child(Html::text(&text)),
+            )
+            .to_html()
+            .style(overlay_style())
+    }
+}
+
+/// 同一文字导出同一个 id，不同文字导出不同 id。FNV-1a 足够区分页面上的几段说明，不需要密码学强度。
+fn text_key(text: &str) -> String {
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
+/// 在目标根元素的开始标签里补 `aria-describedby`。目标是服务端渲染出的受信 HTML，第一个字符就是
+/// 根元素的 `<`；不是元素（纯文本或空）时包一层 span 承载关联。
+fn describe(target: Html, id: &str, focusable: bool) -> Html {
+    let markup = target.as_str();
+    let tag_end = markup
+        .strip_prefix('<')
+        .and_then(|rest| {
+            rest.find(|character: char| {
+                character.is_ascii_whitespace() || character == '>' || character == '/'
+            })
+        })
+        .map(|index| index + 1);
+    let tag = tag_end
+        .map(|end| &markup[1..end])
+        .filter(|tag| !tag.is_empty() && tag.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    let (Some(end), Some(tag)) = (tag_end, tag) else {
+        let mut span = HtmlSpan::new()
+            .class("kxed-tooltip-target")
+            .aria("describedby", id);
+        if focusable {
+            span = span.tabindex(0);
+        }
+        return span.child(target).to_html();
+    };
+    let mut injected = format!(" aria-describedby=\"{}\"", escape_attribute(id));
+    if focusable && !FOCUSABLE_TAGS.contains(&tag.to_ascii_lowercase().as_str()) {
+        injected.push_str(" tabindex=\"0\"");
+    }
+    let mut output = String::with_capacity(markup.len() + injected.len());
+    output.push_str(&markup[..end]);
+    output.push_str(&injected);
+    output.push_str(&markup[end..]);
+    Html::trusted(output).with_assets(target.assets())
+}

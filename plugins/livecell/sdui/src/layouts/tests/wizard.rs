@@ -1,6 +1,6 @@
 use super::render_ctx;
-use crate::layouts::{Step, Wizard};
-use crate::schema::SchemaComponent;
+use crate::layouts::{Step, StepStatus, StepsVariant, Wizard};
+use crate::schema::{SchemaComponent, Size};
 use crate::{Schema, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -91,4 +91,78 @@ fn a_skippable_wizard_never_blocks_on_its_own_rules() {
         .into_string();
     assert!(html.contains("name=\"role\""));
     assert!(!html.contains("class=\"kxed-wizard-errors\""));
+}
+
+fn step_classes(html: &str) -> Vec<&str> {
+    html.split("class=\"kxed-wizard-step kxed-wizard-step-")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn step_status_follows_progress_and_marks_a_blocked_step_as_error() {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let three = || onboarding().steps([Step::make("Done")]);
+
+    let passed = json!({"onboarding": 1, "title": "Ada"});
+    let html = three()
+        .render_schema(&render_ctx(&errors, &passed, &viewer))
+        .into_string();
+    assert_eq!(step_classes(&html), vec!["finish", "process", "wait"]);
+    assert!(html.contains("<span class=\"kxed-sr-only\">Completed</span>"));
+    assert!(html.contains("<span class=\"kxed-sr-only\">In progress</span>"));
+    assert!(html.contains("<span class=\"kxed-sr-only\">Waiting</span>"));
+
+    let blocked = json!({"onboarding": 2});
+    let html = three()
+        .status_label(StepStatus::Error, "Needs attention")
+        .render_schema(&render_ctx(&errors, &blocked, &viewer))
+        .into_string();
+    assert_eq!(step_classes(&html), vec!["error", "wait", "wait"]);
+    assert!(html.contains("<span class=\"kxed-sr-only\">Needs attention</span>"));
+}
+
+#[test]
+fn an_explicit_step_status_overrides_progress() {
+    let html = Wizard::make("import")
+        .steps([
+            Step::make("Upload").status(StepStatus::Finish),
+            Step::make("Parse").status(|_: &crate::ClosureCtx<'_>| StepStatus::Error),
+        ])
+        .render()
+        .into_string();
+    assert_eq!(step_classes(&html), vec!["finish", "error"]);
+}
+
+#[test]
+fn steps_number_themselves_and_expose_layout_variants() {
+    let plain = Wizard::make("setup")
+        .steps([Step::make("One"), Step::make("Two")])
+        .render()
+        .into_string();
+    assert!(plain.contains("<span class=\"kxed-wizard-step-icon\" aria-hidden=\"true\">2</span>"));
+    assert!(!plain.contains("aria-orientation"));
+
+    let styled = Wizard::make("setup")
+        .vertical()
+        .size(Size::Small)
+        .variant(StepsVariant::Dot)
+        .steps([Step::make("One").icon(crate::Html::text("*"))])
+        .render()
+        .into_string();
+    assert!(styled
+        .contains("class=\"kxed-wizard kxed-wizard-vertical kxed-wizard-small kxed-wizard-dot\""));
+    assert!(styled.contains("aria-orientation=\"vertical\""));
+    assert!(styled.contains("<span class=\"kxed-wizard-step-dot\" aria-hidden=\"true\"></span>"));
+    assert!(!styled.contains("kxed-wizard-step-icon"));
+
+    let nav = Wizard::make("setup")
+        .variant(StepsVariant::Navigation)
+        .size(Size::Large)
+        .steps([Step::make("One")])
+        .render()
+        .into_string();
+    assert!(nav.contains("class=\"kxed-wizard kxed-wizard-navigation\""));
 }

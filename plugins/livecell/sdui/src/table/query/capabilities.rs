@@ -13,6 +13,7 @@ pub struct TableCapabilities {
     searchable: BTreeSet<String>,
     filters: BTreeSet<String>,
     groups: BTreeSet<String>,
+    columns: Vec<String>,
 }
 
 impl TableCapabilities {
@@ -50,6 +51,17 @@ impl TableCapabilities {
         self
     }
 
+    /// 表格声明的列名，按声明顺序。列设置的顺序与 URL 上的 `<表>_order` 只能排列这些列，
+    /// 未声明的名字被丢弃。
+    pub fn columns(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for name in names.into_iter().map(Into::into) {
+            if !self.columns.contains(&name) {
+                self.columns.push(name);
+            }
+        }
+        self
+    }
+
     /// 合并另一份声明，自定义筛选控件的键可以这样并入 `Table::capabilities` 的结果。
     pub fn merge(mut self, other: Self) -> Self {
         self.global_search |= other.global_search;
@@ -57,7 +69,30 @@ impl TableCapabilities {
         self.searchable.extend(other.searchable);
         self.filters.extend(other.filters);
         self.groups.extend(other.groups);
-        self
+        self.columns(other.columns)
+    }
+
+    pub fn declared_columns(&self) -> &[String] {
+        &self.columns
+    }
+
+    /// 把一份列顺序收敛到声明过的列：先按给定顺序保留声明过的列，再把没提到的列按声明顺序补齐。
+    /// 没有声明任何列时原样保留，服务端直接构造的查询不受影响。
+    pub fn order_columns(&self, order: &[String]) -> Vec<String> {
+        if self.columns.is_empty() {
+            return order.to_vec();
+        }
+        let mut result: Vec<String> = order
+            .iter()
+            .filter(|name| self.columns.contains(name))
+            .cloned()
+            .collect();
+        for name in &self.columns {
+            if !result.contains(name) {
+                result.push(name.clone());
+            }
+        }
+        result
     }
 
     pub const fn allows_global_search(&self) -> bool {

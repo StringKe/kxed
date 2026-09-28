@@ -1,0 +1,130 @@
+/* 统计块的扩展形态（前后缀、趋势、骨架、倒计时）与行内小组件（Kbd、Highlight、Spoiler）。
+   颜色只取主题变量，趋势方向由 CSS 三角表达，文字说明在 .kxed-sr-only 里。 */
+
+.kxed-stat-value-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.kxed-stat-prefix,
+.kxed-stat-suffix {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.kxed-stat-trend {
+  display: inline-block;
+  align-self: center;
+  width: 0;
+  height: 0;
+  border-inline: 0.35rem solid transparent;
+}
+
+.kxed-stat-trend-up {
+  border-block-end: 0.5rem solid currentcolor;
+}
+
+.kxed-stat-trend-down {
+  border-block-start: 0.5rem solid currentcolor;
+}
+
+.kxed-stat-trend-flat {
+  width: 0.6rem;
+  height: 2px;
+  border: 0;
+  background: currentcolor;
+}
+
+.kxed-stat-skeleton {
+  display: block;
+  width: 6rem;
+  max-width: 100%;
+  height: 1.75rem;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  animation: kxed-display-pulse 1.4s ease-in-out infinite;
+}
+
+.kxed-stat-countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes kxed-display-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-stat-skeleton {
+    animation: none;
+  }
+}
+
+.kxed-kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  border: 1px solid var(--kxed-border);
+  border-block-end-width: 2px;
+  border-radius: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.kxed-kbd-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-family: inherit;
+  font-size: 0.75rem;
+}
+
+.kxed-highlight {
+  border-radius: 0.2rem;
+  padding-inline: 0.1rem;
+  background: color-mix(in srgb, var(--kxed-warning) 30%, transparent);
+  color: inherit;
+}
+
+.kxed-spoiler {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+
+.kxed-spoiler-body {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.kxed-spoiler-clipped {
+  max-height: var(--kxed-spoiler-max, 6rem);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.kxed-spoiler-toggle {
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.15rem 0.35rem;
+  background: transparent;
+  color: var(--kxed-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kxed-spoiler-toggle:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}

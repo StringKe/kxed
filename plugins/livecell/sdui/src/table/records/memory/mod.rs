@@ -3,6 +3,7 @@
 
 mod cursor;
 mod order;
+mod tree;
 
 use super::group::RecordGroup;
 use super::page::{Record, RecordPage};
@@ -67,6 +68,7 @@ impl MemoryRecords {
             .take(take)
             .enumerate()
             .map(|(index, row)| Record::keyed((*row).clone(), &self.key_field, offset + index))
+            .map(|record| self.mark_tree(record, query))
             .collect();
         let has_more = (offset + records.len()) < total as usize;
         let groups = self.groups(query, &rows, offset, records.len());
@@ -132,11 +134,12 @@ impl MemoryRecords {
     /// 未声明的筛选与单列搜索直接跳过，隐藏字段因此不能被逐字符筛选出取值。
     fn matches(&self, row: &Value, query: &TableQuery) -> bool {
         let declared = query.capabilities();
-        query
-            .filters()
-            .iter()
-            .filter(|(name, _)| declared.is_none_or(|allowed| allowed.allows_filter(name)))
-            .all(|(name, expected)| filter_matches(value_at(row, name), expected))
+        self.is_tree_root(row, query)
+            && query
+                .filters()
+                .iter()
+                .filter(|(name, _)| declared.is_none_or(|allowed| allowed.allows_filter(name)))
+                .all(|(name, expected)| filter_matches(value_at(row, name), expected))
             && query
                 .column_searches()
                 .iter()
@@ -197,6 +200,11 @@ impl RecordSource for MemoryRecords {
             Ok(self.select(query))
         };
         Box::pin(async move { page })
+    }
+
+    fn children<'a>(&'a self, query: &'a TableQuery, parent: &'a str) -> RecordFuture<'a> {
+        let page = self.select_children(query, parent);
+        Box::pin(async move { Ok(page) })
     }
 }
 

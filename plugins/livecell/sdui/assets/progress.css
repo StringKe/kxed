@@ -1,0 +1,215 @@
+/* 度量与加载指示：Progress、RingProgress、Spin、LoadingOverlay。
+   百分比由服务端夹好后写进 --kxed-progress 与 SVG 属性，这里只负责画。 */
+
+.kxed-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--kxed-text);
+}
+
+.kxed-progress-track {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--kxed-subtle);
+}
+
+.kxed-progress[data-size="sm"] .kxed-progress-track {
+  height: 0.375rem;
+}
+
+.kxed-progress[data-size="lg"] .kxed-progress-track {
+  height: 0.75rem;
+}
+
+.kxed-progress-bar {
+  flex: none;
+  width: var(--kxed-progress, 0%);
+  background: var(--kxed-role, var(--kxed-primary));
+  transition: width 0.3s ease;
+}
+
+.kxed-progress[data-status="active"] .kxed-progress-bar {
+  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 35%), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: kxed-progress-flow 1.6s ease infinite;
+}
+
+@keyframes kxed-progress-flow {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.kxed-progress-steps {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+.kxed-progress-step {
+  flex: 1;
+  background: var(--kxed-subtle);
+}
+
+.kxed-progress-step[data-filled] {
+  background: var(--kxed-role, var(--kxed-primary));
+}
+
+.kxed-progress-info {
+  flex: none;
+  min-width: 2.75rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.kxed-progress[data-kind="circle"],
+.kxed-progress[data-kind="dashboard"],
+.kxed-ring-progress {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 7.5rem;
+}
+
+.kxed-progress[data-kind="circle"][data-size="sm"],
+.kxed-progress[data-kind="dashboard"][data-size="sm"],
+.kxed-ring-progress[data-size="sm"] {
+  width: 5rem;
+}
+
+.kxed-progress[data-kind="circle"][data-size="lg"],
+.kxed-progress[data-kind="dashboard"][data-size="lg"],
+.kxed-ring-progress[data-size="lg"] {
+  width: 10rem;
+}
+
+.kxed-progress-dial,
+.kxed-ring-progress-svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+
+.kxed-progress-dial {
+  stroke-linecap: round;
+}
+
+.kxed-progress:not([data-kind="line"]) .kxed-progress-info,
+.kxed-ring-progress-center {
+  grid-area: 1 / 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.kxed-progress-rail {
+  stroke: var(--kxed-subtle);
+}
+
+.kxed-progress-arc {
+  stroke: var(--kxed-role, var(--kxed-primary));
+  transition: stroke-dasharray 0.3s ease;
+}
+
+.kxed-spin-host {
+  display: inline-flex;
+}
+
+.kxed-spin {
+  display: inline-grid;
+  justify-items: center;
+  gap: 0.5rem;
+  color: var(--kxed-primary);
+}
+
+.kxed-spin-dot {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid color-mix(in srgb, currentcolor 20%, transparent);
+  border-top-color: currentcolor;
+  border-radius: 50%;
+  animation: kxed-spin-rotate 0.8s linear infinite;
+}
+
+.kxed-spin[data-size="sm"] .kxed-spin-dot {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+}
+
+.kxed-spin[data-size="lg"] .kxed-spin-dot {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.kxed-spin-tip {
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+}
+
+@keyframes kxed-spin-rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.kxed-spin-container,
+.kxed-loading-container {
+  position: relative;
+}
+
+.kxed-spin-container[data-spinning] > .kxed-spin-content {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.kxed-spin-overlay,
+.kxed-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+}
+
+.kxed-spin-host[hidden],
+.kxed-spin-overlay[hidden],
+.kxed-loading-overlay[hidden] {
+  display: none;
+}
+
+.kxed-loading-overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--kxed-surface) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.kxed-loading-overlay > .kxed-spin {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-progress-bar,
+  .kxed-progress-arc,
+  .kxed-spin-dot {
+    animation: none;
+    transition: none;
+  }
+
+  .kxed-spin-dot {
+    border-color: currentcolor;
+    opacity: 0.6;
+  }
+}

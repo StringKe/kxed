@@ -149,14 +149,14 @@ impl TableState {
         self.current_selection(crate::store::get_path(field_store, &self.selected_path()))
     }
 
-    /// store 里的数组由浏览器勾选或 `handle` 写回全选解析出的 key，本进程里的全选结果优先。只保留当前页记录的 key，
-    /// 去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到别页或别的租户的记录。选中集合作废之后
-    /// 一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
+    /// store 里的数组由浏览器勾选或 `handle` 写回意图解析出的 key，本进程里的解析结果优先。只保留当前页
+    /// 已取回记录（树形表格含已取回的子行）的 key，去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到
+    /// 别页或别的租户的记录。选中集合作废之后一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
     fn current_selection(&self, stored: Option<&Value>) -> Vec<String> {
         if self.selection_is_stale() {
             return Vec::new();
         }
-        let page: BTreeSet<&str> = self.records().iter().map(Record::key).collect();
+        let page: BTreeSet<&str> = self.loaded_records().into_iter().map(Record::key).collect();
         let mut seen = BTreeSet::new();
         let keys = match self.selected_page() {
             Some(keys) => keys.to_vec(),

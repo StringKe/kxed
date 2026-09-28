@@ -19,7 +19,10 @@ pub use builders::{
     column_builders, column_common_builders, column_edit_builders, column_link_builders,
     column_text_builders,
 };
-pub use chrome::{escape_segment, unescape_segment, Column, ColumnAlign, EDIT_SEGMENT};
+pub(crate) use chrome::css_length;
+pub use chrome::{
+    escape_segment, unescape_segment, Column, ColumnAlign, ColumnFixed, EDIT_SEGMENT,
+};
 pub use date::DateColumn;
 pub use decorate::column_style;
 pub use display::{ColorColumn, IconColumn, ImageColumn, TextColumn};

@@ -1,0 +1,266 @@
+/* 反馈组件：Result、EmptyState、Skeleton、Alert。
+   颜色一律取语义色的 --kxed-role* 变量，换主题只需改语义色。 */
+
+.kxed-result {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+
+.kxed-result-icon {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  color: var(--kxed-role, var(--kxed-muted));
+}
+
+.kxed-result-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.kxed-result-code {
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.kxed-result-title {
+  margin: 0.5rem 0 0;
+  font-size: 1.375rem;
+  color: var(--kxed-text);
+}
+
+.kxed-result-subtitle {
+  max-width: 36rem;
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-result-extra {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.kxed-result-content {
+  width: min(40rem, 100%);
+  margin-top: 1rem;
+  border-radius: var(--kxed-radius);
+  padding: 1rem;
+  background: var(--kxed-subtle);
+  text-align: start;
+}
+
+.kxed-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  padding: 2rem 1rem;
+  color: var(--kxed-muted);
+  text-align: center;
+}
+
+.kxed-empty-icon {
+  width: 4rem;
+  color: var(--kxed-border);
+}
+
+.kxed-empty-icon > svg {
+  display: block;
+  width: 100%;
+}
+
+.kxed-empty-title {
+  margin: 0.25rem 0 0;
+  color: var(--kxed-text);
+  font-weight: 600;
+}
+
+.kxed-empty-description {
+  margin: 0;
+}
+
+.kxed-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.kxed-empty-simple {
+  padding: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.kxed-empty-simple .kxed-empty-icon {
+  width: 2.5rem;
+}
+
+.kxed-skeleton-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.kxed-skeleton-paragraph {
+  display: grid;
+  flex: 1;
+  gap: 0.75rem;
+  min-width: 8rem;
+}
+
+.kxed-skeleton-block {
+  display: block;
+  border-radius: calc(var(--kxed-radius) / 2);
+  background: var(--kxed-subtle);
+}
+
+.kxed-skeleton-round .kxed-skeleton-block {
+  border-radius: 999px;
+}
+
+.kxed-skeleton-title {
+  width: 38%;
+  height: 1.25rem;
+}
+
+.kxed-skeleton-line {
+  width: var(--kxed-skeleton-width, 100%);
+  height: 0.875rem;
+}
+
+.kxed-skeleton-avatar {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.kxed-skeleton-circle,
+.kxed-skeleton-round .kxed-skeleton-circle {
+  border-radius: 50%;
+}
+
+.kxed-skeleton-button {
+  width: 5rem;
+  height: 2.25rem;
+}
+
+.kxed-skeleton-input {
+  width: 100%;
+  height: 2.25rem;
+}
+
+.kxed-skeleton-image {
+  width: 6rem;
+  height: 6rem;
+}
+
+.kxed-skeleton-active .kxed-skeleton-block {
+  background: linear-gradient(90deg, var(--kxed-subtle) 25%, color-mix(in srgb, var(--kxed-border) 60%, var(--kxed-subtle)) 37%, var(--kxed-subtle) 63%);
+  background-size: 400% 100%;
+  animation: kxed-skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes kxed-skeleton-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+  to {
+    background-position: 0 50%;
+  }
+}
+
+.kxed-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--kxed-role, var(--kxed-info)) 35%, transparent);
+  border-radius: var(--kxed-radius);
+  padding: 0.75rem 1rem;
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-text);
+}
+
+.kxed-alert-banner {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.kxed-alert-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.1rem;
+}
+
+.kxed-alert-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kxed-alert-glyph-disc {
+  fill: var(--kxed-role, var(--kxed-info));
+}
+
+.kxed-alert-glyph-mark {
+  fill: none;
+  stroke: var(--kxed-role-fg, var(--kxed-surface));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kxed-alert-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-alert-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.kxed-alert-description {
+  margin: 0.25rem 0 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-alert-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+.kxed-alert-close {
+  flex: none;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 0.35rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.kxed-alert-close:hover {
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-skeleton-active .kxed-skeleton-block {
+    animation: none;
+  }
+}

@@ -2,17 +2,25 @@
 //! 页码、排序与筛选因此在浏览器回退与换进程重挂之后仍然成立。
 
 mod events;
+mod expansion;
+mod links;
 mod pagination;
+mod selection;
 mod status;
 
-pub use events::TableEvent;
+pub use events::{TableEvent, COLUMN_MOVE};
+pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
+pub use selection::CheckState;
 pub use status::LoadStatus;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use super::records::{Record, RecordError, RecordPage, RecordSource};
 use super::url::{
-    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_GROUP, KEY_GROUP_DIRECTION, SEARCH_PREFIX,
+    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
+    SEARCH_PREFIX,
 };
+use expansion::Expansion;
+use serde_json::Value;
 use std::sync::Arc;
 
 /// 表格状态在 field store 里的顶层命名空间。编辑值与表格控件共用一份 store，
@@ -45,8 +53,13 @@ pub struct TableState {
     location_query: String,
     deselect_on_reload: bool,
     selection_stale: bool,
-    /// 全选意图在应用时解析出的 key；选中路径上的下一次更新清掉它。
+    /// 全选或勾选意图在应用时解析出的 key；选中路径上的下一次数组更新清掉它。
     selected_page: Option<Vec<String>>,
+    /// 最近一次应用到选中路径上的集合，树形勾选意图以它为基准联动父子。
+    selection_base: Vec<String>,
+    check_strictly: bool,
+    expansion: Expansion,
+    pending_writes: Vec<(String, Value)>,
 }
 
 impl TableState {
@@ -63,7 +76,31 @@ impl TableState {
             deselect_on_reload: true,
             selection_stale: false,
             selected_page: None,
+            selection_base: Vec::new(),
+            check_strictly: false,
+            expansion: Expansion::default(),
+            pending_writes: Vec::new(),
         }
+    }
+
+    /// 用一页已经取回的记录建状态，嵌套在展开行里的子表用它：数据在 mount 或 event 里预取，
+    /// 渲染不再取数。
+    pub fn preloaded(table: impl Into<String>, page: RecordPage) -> Self {
+        let mut state = Self::new(table, Arc::new(super::records::MemoryRecords::new([])));
+        state.snapshot = page;
+        state.status = LoadStatus::Ready;
+        state
+    }
+
+    /// 树形勾选时父子互不联动，对应 Ant Table 的 `checkStrictly`。默认联动：勾选父行带上全部已取回的后代，
+    /// 子行全部勾中时父行随之勾中。
+    pub fn check_strictly(mut self) -> Self {
+        self.check_strictly = true;
+        self
+    }
+
+    pub const fn is_check_strictly(&self) -> bool {
+        self.check_strictly
     }
 
     /// 数据源切换可能改变可见范围，旧记录与选中集合不能继续展示或执行动作。
@@ -72,6 +109,7 @@ impl TableState {
         self.snapshot = RecordPage::default();
         self.status = LoadStatus::Idle;
         self.selection_stale = true;
+        self.expansion.forget_details();
     }
 
     /// 查询的初始值，同时是 URL 与 wire 上筛选值的 JSON 形状来源：两条路径都只有字符串，
@@ -181,67 +219,6 @@ impl TableState {
         self.from_query_string(query);
     }
 
-    /// 把一个查询写成本页地址。其他表与未知键原样保留，浏览器 Navigate 回来后
-    /// `from_query_string` 能重建出同一个查询。
-    pub fn url_for(&self, query: &TableQuery) -> String {
-        let encoded = self.url.encode(&self.location_query, query, &self.defaults);
-        if encoded.is_empty() {
-            self.path.clone()
-        } else {
-            format!("{}?{}", self.path, encoded)
-        }
-    }
-
-    pub fn page_url(&self, page: u32) -> String {
-        let mut query = self.query.clone();
-        query.set_page(page);
-        self.url_for(&query)
-    }
-
-    /// 列头链接：点一次走一格升序 -> 降序 -> 清除。
-    pub fn sort_url(&self, column: &str) -> String {
-        let mut query = self.query.clone();
-        query.toggle_sort(column);
-        self.url_for(&query)
-    }
-
-    /// 清掉这几维筛选之后的地址。指示条上的每一颗都是一个可分享、可回退的链接，
-    /// 浏览器回退因此能把刚清掉的筛选原样带回来。
-    pub fn clear_filters_url<S: AsRef<str>>(&self, names: &[S]) -> String {
-        let mut query = self.query.clone();
-        for name in names {
-            query.clear_filter(name.as_ref());
-        }
-        self.url_for(&query)
-    }
-
-    /// 清掉全部筛选、全局搜索与单列搜索之后的地址。
-    pub fn clear_all_filters_url(&self) -> String {
-        let mut query = self.query.clone();
-        query.clear_filters();
-        query.set_search("");
-        for column in self
-            .query
-            .column_searches()
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>()
-        {
-            query.set_column_search(column, "");
-        }
-        self.url_for(&query)
-    }
-
-    /// 切换分组列的链接。传入当前分组列等于取消分组。
-    pub fn group_url(&self, column: &str) -> String {
-        let mut query = self.query.clone();
-        let same = query.group().is_some_and(|group| group.column() == column);
-        let next = (!same && !column.is_empty())
-            .then(|| TableGroup::new(column, SortDirection::Ascending));
-        query.set_group(next);
-        self.url_for(&query)
-    }
-
     /// 表格控件的 field 路径，例如 `$table.users.page`。排序、页码与筛选都显式
     /// 写在这里，浏览器的 restore 回放因此带着表格状态一起回来。
     pub fn field_path(&self, key: &str) -> String {
@@ -288,6 +265,14 @@ impl TableState {
         self.field_target(KEY_COLUMNS)
     }
 
+    pub fn order_target(&self) -> String {
+        self.field_target(KEY_ORDER)
+    }
+
+    pub fn density_target(&self) -> String {
+        self.field_target(KEY_DENSITY)
+    }
+
     pub fn group_target(&self) -> String {
         self.field_target(KEY_GROUP)
     }
@@ -300,8 +285,7 @@ impl TableState {
     /// 带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。
     pub async fn load(&mut self) {
         let source = Arc::clone(&self.source);
-        let capabilities = self.capabilities().including(&self.defaults);
-        let query = self.query.clone().with_capabilities(capabilities);
+        let query = self.source_query();
         self.status = LoadStatus::Loading;
         let loaded = source.load(&query).await.and_then(|page| {
             if query.uses_cursor() != page.cursors().is_some() {
@@ -315,14 +299,31 @@ impl TableState {
             Ok(page) => {
                 self.snapshot = page;
                 self.status = LoadStatus::Ready;
+                self.expansion.forget_details();
+                self.load_expansion().await;
             }
-            Err(error) => {
-                if !error.is_retryable() {
-                    self.snapshot = RecordPage::default();
-                    self.clear_selection();
-                }
-                self.status = LoadStatus::Failed(error);
-            }
+            Err(error) => self.fail(error),
         }
+    }
+
+    fn source_query(&self) -> TableQuery {
+        let capabilities = self.capabilities().including(&self.defaults);
+        self.query.clone().with_capabilities(capabilities)
+    }
+
+    /// 意图在应用时解析出的结果，由 `handle` 经 `EventContext::write_field` 写回 store。
+    fn write_back(&mut self, path: String, keys: impl IntoIterator<Item = String>) {
+        let array = keys.into_iter().map(Value::from).collect();
+        self.pending_writes.push((path, Value::Array(array)));
+    }
+
+    /// 临时失败保留快照供重试；永久失败（含无权限）清掉记录、展开数据与选中集合。
+    fn fail(&mut self, error: RecordError) {
+        if !error.is_retryable() {
+            self.snapshot = RecordPage::default();
+            self.expansion.forget_details();
+            self.clear_selection();
+        }
+        self.status = LoadStatus::Failed(error);
     }
 }

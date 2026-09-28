@@ -7,11 +7,14 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// 一行记录。key 是行的稳定身份，morph 复用 DOM 与行选择都按它对齐。
+/// 一行记录。key 是行的稳定身份，morph 复用 DOM 与行选择都按它对齐。树形表格里 key 在整棵树内唯一，
+/// `children` 为 None 且 `lazy` 为真表示子行尚未取回，展开时经 `RecordSource::children` 懒加载。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
     key: String,
     value: Value,
+    children: Option<Vec<Record>>,
+    lazy: bool,
 }
 
 impl Record {
@@ -19,7 +22,50 @@ impl Record {
         Self {
             key: key.into(),
             value,
+            children: None,
+            lazy: false,
         }
+    }
+
+    /// 已经取回的子行。空集合表示叶子。
+    pub fn with_children(mut self, children: impl IntoIterator<Item = Record>) -> Self {
+        self.children = Some(children.into_iter().collect());
+        self.lazy = false;
+        self
+    }
+
+    /// 标记这一行有子行但尚未取回，首列因此渲染展开按钮。
+    pub fn with_lazy_children(mut self) -> Self {
+        self.children = None;
+        self.lazy = true;
+        self
+    }
+
+    pub fn children(&self) -> Option<&[Record]> {
+        self.children.as_deref()
+    }
+
+    /// 这一行能否展开：有已取回的子行，或声明了懒加载子行。
+    pub fn has_children(&self) -> bool {
+        self.lazy
+            || self
+                .children
+                .as_ref()
+                .is_some_and(|children| !children.is_empty())
+    }
+
+    /// 子行已声明懒加载但还没取回。
+    pub const fn awaits_children(&self) -> bool {
+        self.lazy && self.children.is_none()
+    }
+
+    pub(crate) fn attach_children(&mut self, children: Vec<Record>) {
+        self.children = Some(children);
+        self.lazy = false;
+    }
+
+    pub(crate) fn children_mut(&mut self) -> Option<&mut Vec<Record>> {
+        self.children.as_mut()
     }
 
     /// 按 key_field 从记录里取身份。字段缺席或不是标量时回落到行序号，
@@ -31,7 +77,7 @@ impl Record {
             Some(Value::Bool(flag)) => flag.to_string(),
             _ => index.to_string(),
         };
-        Self { key, value }
+        Self::new(key, value)
     }
 
     pub fn key(&self) -> &str {
@@ -117,6 +163,10 @@ impl RecordPage {
         &self.records
     }
 
+    pub(crate) fn records_mut(&mut self) -> &mut Vec<Record> {
+        &mut self.records
+    }
+
     pub fn len(&self) -> usize {
         self.records.len()
     }
@@ -171,6 +221,7 @@ impl RecordPage {
 pub struct RecordError {
     message: String,
     retryable: bool,
+    denied: bool,
 }
 
 impl RecordError {
@@ -178,6 +229,7 @@ impl RecordError {
         Self {
             message: message.into(),
             retryable: true,
+            denied: false,
         }
     }
 
@@ -186,6 +238,17 @@ impl RecordError {
         Self {
             message: message.into(),
             retryable: false,
+            denied: false,
+        }
+    }
+
+    /// 当前 viewer 无权读这张表。它是永久失败，表格另外渲染无权限态而不是空态，
+    /// 用户因此不会把「看不到」误读成「没有数据」。
+    pub fn denied(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            retryable: false,
+            denied: true,
         }
     }
 
@@ -195,6 +258,10 @@ impl RecordError {
 
     pub const fn is_retryable(&self) -> bool {
         self.retryable
+    }
+
+    pub const fn is_denied(&self) -> bool {
+        self.denied
     }
 }
 

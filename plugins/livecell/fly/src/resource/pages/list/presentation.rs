@@ -1,8 +1,16 @@
 use super::{ListPage, RecordTarget};
 use crate::resource::{ResourceContract, ResourceOperation, ResourcePage, ACTION_DELETE};
 use kxed_livecell_sdui::actions::{Action, DeleteAction, Link};
-use kxed_livecell_sdui::{cell_text, ClosureCtx, Color, Table};
+use kxed_livecell_sdui::{cell_text, ClosureCtx, Color, Table, TableQuery};
 use serde_json::Value;
+
+/// 树形 Resource 的父字段是服务端声明，随默认查询交给数据源，不经过 URL。
+pub(super) fn tree_defaults<R: ResourceContract>(defaults: TableQuery) -> TableQuery {
+    match R::tree_parent() {
+        Some(parent) => defaults.with_tree(parent),
+        None => defaults,
+    }
+}
 
 impl<R: ResourceContract> ListPage<R> {
     pub(super) fn table(&self) -> Table {

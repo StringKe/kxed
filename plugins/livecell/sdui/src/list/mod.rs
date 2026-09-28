@@ -1,0 +1,223 @@
+//! List：后台列表的非表格形态。每条记录渲染成带头像、标题、描述、附加区与操作的列表项，
+//! 或按断点铺成卡片网格；取数、翻页与选择沿用表格同一套数据源与 URL 规则，
+//! 加载中、空、取数失败与无权限四种状态各有独立的 DOM 与文案。
+
+mod paging;
+mod render;
+mod state;
+mod status;
+#[cfg(test)]
+mod tests;
+
+pub use state::{ListPaging, ListState, KEY_MORE, LIST_FIELD_ROOT, MAX_MORE_PAGES};
+
+use crate::layouts::GridColumns;
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema,
+    SchemaComponent, SchemaSource,
+};
+use crate::{Assets, Html};
+
+/// 一个列表组件。它渲染 `ListState` 已经取回的记录，render 不取数；
+/// 项级闭包的求值根是整条记录，批量动作的求值根是 `{"selected": [...], "count": n}`。
+pub struct List {
+    state: ListState,
+    label: Closure<String>,
+    avatar: Option<Closure<Html>>,
+    title: Option<Closure<String>>,
+    url: Option<Closure<String>>,
+    description: Option<Closure<String>>,
+    content: Option<Closure<Html>>,
+    extra: Option<Closure<Html>>,
+    actions: Option<SchemaSource>,
+    bulk_actions: Option<SchemaSource>,
+    selectable: bool,
+    grid: GridColumns,
+    bordered: bool,
+    texts: ListTexts,
+    empty_actions: Option<SchemaSource>,
+    assets: Assets,
+}
+
+/// 列表的全部界面文案。缺省是英文，产品按自己的语言整组替换。
+pub struct ListTexts {
+    pub loading: Closure<String>,
+    pub empty: Closure<String>,
+    pub empty_description: Option<Closure<String>>,
+    pub error: Closure<String>,
+    pub retry: Closure<String>,
+    pub denied: Closure<String>,
+    pub select_item: Closure<String>,
+    pub select_all: Closure<String>,
+    pub clear_selection: Closure<String>,
+    pub selected_count: Closure<String>,
+    pub pagination: Closure<String>,
+    pub previous: Closure<String>,
+    pub next: Closure<String>,
+    pub more: Closure<String>,
+}
+
+impl Default for ListTexts {
+    fn default() -> Self {
+        let text = |value: &str| Closure::value(value.to_string());
+        Self {
+            loading: text("Loading"),
+            empty: text("No records"),
+            empty_description: None,
+            error: text("The list could not be loaded"),
+            retry: text("Retry"),
+            denied: text("You do not have permission to view this list"),
+            select_item: text("Select"),
+            select_all: text("Select all"),
+            clear_selection: text("Clear selection"),
+            selected_count: text("selected"),
+            pagination: text("Pagination"),
+            previous: text("Previous"),
+            next: text("Next"),
+            more: text("Load more"),
+        }
+    }
+}
+
+impl List {
+    /// 按当前状态建列表。`SchemaComponent` 要求 'static，这里克隆一份状态；数据源是 `Arc`。
+    pub fn make(state: &ListState) -> Self {
+        Self {
+            state: state.clone(),
+            label: Closure::value(state.name().to_string()),
+            avatar: None,
+            title: None,
+            url: None,
+            description: None,
+            content: None,
+            extra: None,
+            actions: None,
+            bulk_actions: None,
+            selectable: false,
+            grid: GridColumns::default(),
+            bordered: false,
+            texts: ListTexts::default(),
+            empty_actions: None,
+            assets: Assets::default(),
+        }
+    }
+
+    component_asset_builders!(assets);
+
+    /// 列表的可访问名称，缺省是列表名。同页有多个列表时要给出能区分它们的名字。
+    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.label = label.into_closure();
+        self
+    }
+
+    pub fn avatar(mut self, avatar: impl IntoClosure<Html>) -> Self {
+        self.avatar = Some(avatar.into_closure());
+        self
+    }
+
+    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
+        self.title = Some(title.into_closure());
+        self
+    }
+
+    /// 标题链接。地址过 `safe_href` 白名单，被拒时标题渲染成纯文本。
+    pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.url = Some(url.into_closure());
+        self
+    }
+
+    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
+        self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 描述下方的自由内容，例如标签、进度或多行正文。
+    pub fn content(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.content = Some(content.into_closure());
+        self
+    }
+
+    /// 项右侧的附加区，例如金额、状态或缩略图。
+    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
+        self.extra = Some(extra.into_closure());
+        self
+    }
+
+    /// 项级操作，求值根是整条记录。
+    pub fn actions(mut self, actions: impl IntoSchema) -> Self {
+        self.actions = Some(actions.into_schema());
+        self
+    }
+
+    /// 选中集合非空时出现的批量操作。handler 用 `ListState::selection` 取应用时的集合。
+    pub fn bulk_actions(mut self, actions: impl IntoSchema) -> Self {
+        self.bulk_actions = Some(actions.into_schema());
+        self.selectable = true;
+        self
+    }
+
+    pub fn selectable(mut self) -> Self {
+        self.selectable = true;
+        self
+    }
+
+    /// 卡片网格：基础列数，缺省的更宽断点沿用这一档。
+    pub fn grid(mut self, columns: impl IntoClosure<u8>) -> Self {
+        self.grid.base = Some(columns.into_closure());
+        self
+    }
+
+    pub fn grid_sm(mut self, columns: impl IntoClosure<u8>) -> Self {
+        self.grid.small = Some(columns.into_closure());
+        self
+    }
+
+    pub fn grid_md(mut self, columns: impl IntoClosure<u8>) -> Self {
+        self.grid.medium = Some(columns.into_closure());
+        self
+    }
+
+    pub fn grid_lg(mut self, columns: impl IntoClosure<u8>) -> Self {
+        self.grid.large = Some(columns.into_closure());
+        self
+    }
+
+    /// 列表外框与项之间的分隔线。卡片网格本身带边框，不受它影响。
+    pub fn bordered(mut self) -> Self {
+        self.bordered = true;
+        self
+    }
+
+    /// 整组替换界面文案。
+    pub fn texts(mut self, texts: ListTexts) -> Self {
+        self.texts = texts;
+        self
+    }
+
+    /// 空状态里的引导操作，例如「新建」。
+    pub fn empty_actions(mut self, actions: impl IntoSchema) -> Self {
+        self.empty_actions = Some(actions.into_schema());
+        self
+    }
+
+    fn is_grid(&self) -> bool {
+        self.grid.base.is_some()
+            || self.grid.small.is_some()
+            || self.grid.medium.is_some()
+            || self.grid.large.is_some()
+    }
+
+    pub fn render(&self) -> Html {
+        render::render(self, &ClosureCtx::empty())
+    }
+}
+
+impl SchemaComponent for List {
+    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+        render::render(self, context)
+    }
+}
+
+pub(crate) fn list_style() -> crate::Style {
+    crate::style!(file: "assets/list.css")
+}

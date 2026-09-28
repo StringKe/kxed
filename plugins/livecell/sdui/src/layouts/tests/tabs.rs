@@ -1,5 +1,5 @@
-use crate::layouts::{tab_url_key, Tab, Tabs};
-use crate::{Schema, TextInput};
+use crate::layouts::{tab_url_key, Tab, TabPlacement, Tabs};
+use crate::{Html, Schema, TextInput};
 
 fn account_tabs() -> Tabs {
     Tabs::make("account tabs").tabs([
@@ -69,4 +69,79 @@ fn unknown_or_disabled_tabs_fall_back_without_dropping_other_query_keys() {
     assert!(html.contains("id=\"filters-tab-0\" class=\"kxed-tab kxed-tab-link\""));
     assert!(html.contains("<button id=\"filters-tab-1\" class=\"kxed-tab\""));
     assert!(html.contains(" disabled"));
+}
+
+#[test]
+fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
+    let top = account_tabs().render().into_string();
+    assert!(top.contains("x-on:keydown=\"const tabs = [...$el.querySelectorAll("));
+    assert!(!top.contains("aria-orientation="));
+    assert!(!top.contains("kxed-tabs-start"));
+
+    let start = account_tabs()
+        .placement(TabPlacement::Start)
+        .render()
+        .into_string();
+    assert!(start.starts_with("<div class=\"kxed-tabs kxed-tabs-start\""));
+    assert!(start.contains("aria-orientation=\"vertical\""));
+    let bottom = account_tabs()
+        .placement(TabPlacement::Bottom)
+        .render()
+        .into_string();
+    assert!(bottom.contains("kxed-tabs-bottom"));
+    assert!(!bottom.contains("aria-orientation="));
+    assert!(account_tabs()
+        .placement(TabPlacement::End)
+        .render()
+        .into_string()
+        .contains("kxed-tabs-end"));
+}
+
+#[test]
+fn card_tabs_and_the_extra_area_sit_outside_the_tablist() {
+    let html = account_tabs()
+        .card()
+        .extra(Html::text("Help"))
+        .render()
+        .into_string();
+    assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card\""));
+    assert!(html.contains("<div class=\"kxed-tab-bar\"><div class=\"kxed-tab-list\""));
+    assert!(html.contains("</div><div class=\"kxed-tab-extra\">Help</div></div>"));
+    assert!(!html.contains("kxed-tab-close"));
+    assert!(!html.contains("kxed-tabs-editable"));
+}
+
+#[test]
+fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
+    let tabs = Tabs::make("docs")
+        .editable_card("close_doc")
+        .add_action("add_doc")
+        .close_label("Close tab")
+        .tabs([
+            Tab::make("Readme").slug("readme").closable(false),
+            Tab::make("Notes").slug("notes"),
+            Tab::make("Locked").slug("locked").disabled(),
+        ]);
+    let html = tabs.render().into_string();
+
+    assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card kxed-tabs-editable\""));
+    assert_eq!(html.matches("class=\"kxed-tab-close\"").count(), 1);
+    assert!(html
+        .contains("<span class=\"kxed-tab-item\" role=\"presentation\"><button id=\"docs-tab-1\""));
+    assert!(html.contains("aria-label=\"Close tab Notes\""));
+    assert!(html.contains(
+        "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""
+    ));
+    assert!(html.contains("aria-keyshortcuts=\"Delete\""));
+    assert!(html.contains("x-on:keydown.delete.prevent=\"$el.nextElementSibling?.click()\""));
+    assert!(html.contains("class=\"kxed-tab-add\" aria-label=\"Add tab\" data-livecell-click=\"add_doc\" type=\"button\""));
+
+    let card = Tabs::make("docs")
+        .card()
+        .add_action("add_doc")
+        .tabs([Tab::make("A")])
+        .render()
+        .into_string();
+    assert!(!card.contains("kxed-tab-add"));
+    assert!(!card.contains("kxed-tab-bar"));
 }

@@ -88,7 +88,8 @@ impl MemoryRecords {
             slice
                 .iter()
                 .enumerate()
-                .map(|(index, row)| Record::keyed((*row).clone(), &self.key_field, start + index)),
+                .map(|(index, row)| Record::keyed((*row).clone(), &self.key_field, start + index))
+                .map(|record| self.mark_tree(record, query)),
         )
         .with_cursors(previous, next)
         .with_groups(self.groups(query, &rows, start, slice.len()))

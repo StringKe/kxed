@@ -6,8 +6,14 @@ mod chart;
 mod chrome;
 mod color;
 mod container;
+mod countdown;
 mod geometry;
+mod inline;
+mod length;
+mod sparkline;
+mod spoiler;
 mod stat;
+mod stat_value;
 mod svg;
 #[cfg(test)]
 mod tests;
@@ -15,9 +21,20 @@ mod tests;
 pub use chart::{ChartKind, ChartSeries, ChartWidget};
 pub use chrome::{widget_chrome_builders, WidgetChrome};
 pub use container::Widgets;
+pub use countdown::{format_remaining, iso_utc};
 pub use geometry::{Bounds, Plot};
+pub use inline::{highlight, Highlight, Kbd};
+pub use length::css_length;
+pub use spoiler::Spoiler;
 pub use stat::{Stat, StatWidget};
+pub use stat_value::StatTrend;
 pub use svg::{svg_number, tick_label};
+
+/// 统计块扩展形态与行内小组件的样式表。只有用到这些形态时才随 `Html` 上浮，
+/// 普通统计卡片的资产集合不变。
+pub(crate) fn display_style() -> crate::Style {
+    crate::style!(file: "assets/display.css")
+}
 
 use crate::schema::{ClosureCtx, SchemaComponent};
 use crate::Html;

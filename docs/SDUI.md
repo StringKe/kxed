@@ -193,7 +193,9 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志；数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志；数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
+
+表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），可重试错误渲染错误行（`error`），无权限渲染 `denied`。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩。
 
 每张表以表名为前缀独占一组 URL 键：
 
@@ -210,10 +212,12 @@ impl RecordSource for Users {
 | `<表>_group` | 分组列，空串表示不分组 |
 | `<表>_group_dir` | 分组方向，`asc` 或 `desc` |
 | `<表>_cols` | 可见列名，逗号分隔 |
+| `<表>_order` | 用户排过的列顺序，逗号分隔；只保留声明过的列名，未列出的列按声明顺序接在后面 |
+| `<表>_density` | `default`、`middle` 或 `small` |
 
 分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
-表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
+表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols`、`order`、`density`、`selected`、`expanded` 与 `details`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
 
 `selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，它是渲染时的集合，只用于决定按钮是否出现；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
@@ -222,6 +226,16 @@ impl RecordSource for Users {
 筛选器是 `TableFilter` 实现。内置四种：`SelectFilter`（单选或多选）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（一维展开成 `<键>_from` 与 `<键>_to` 两个键）与 `CustomFilter`（任意 `Schema`）。它们渲染进折叠的筛选面板，已生效的维度另外渲染一条指示带与清除链接。同一个筛选值经 URL 与经 wire 回传解出同一种 JSON 形状，回解规则以 `TableState::defaults` 里该维的默认值为准。
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
+
+列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。`density(TableDensity::Middle)` 设默认密度，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素带 `data-density`，单元格内边距随之收紧。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
+
+`fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
+
+树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染成 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
+
+`expandable(|row| ...)` 给每行加展开按钮，展开区是跨整行的单元格，闭包收到 `ExpandedRow { ctx, record, detail }`，可以放嵌套 `Table` 或 `Infolist`。`detail` 是事件里经 `RecordSource::detail(query, key)` 预取的值（默认 `null`），闭包本身不取数。单行按钮发 `{"$toggle": key}`，表头的全部展开按钮发 `{"$all": true}` 或空数组，目标都是 `$table.<表>.details`，解析后的 key 数组写回 store；重新取数会丢弃已取回的展开数据，下一次事件或重挂回放时按展开集合重新预取。
+
+虚拟滚动与窗口化不在合同内，大数据集依靠服务端分页：一页上限 `MAX_PER_PAGE`，morph 按行 key 复用 DOM，勾选框的数组收集要求整页行都在 DOM 里，`content-visibility` 对表格行不生效。超过一页上限的连续浏览需求在当前架构下为 `UNKNOWN`。
 
 `MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。查询带能力声明时，它只按声明过的路径筛选、单列搜索、排序和分组，其余条件直接跳过；全局搜索比对 `MemoryRecords::searchable` 指定的路径，未指定时只比对声明了单列搜索的键。不带声明的查询来自服务端代码，全局搜索比对全部顶层标量。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
 
@@ -236,10 +250,10 @@ impl RecordSource for Users {
 三条边界对两者同时成立：
 
 1. 不取数。记录与数值由调用方在 `mount` 或 `event` 里取好后传进来，`render` 是同步的，组件内没有 `RecordSource` 这类取数入口。
-2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不注册定时器，也不产生自己的事件。
+2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不向服务端轮询，也不产生自己的事件。唯一的浏览器定时器是 `Stat::countdown`：服务端只交截止时刻，浏览器每秒改写显示文字，到点时才可选地发一次声明过的 action。
 3. 图表在服务端渲染成 inline SVG。坐标全部由 `Bounds` 与 `Plot` 算好写进属性，浏览器不参与绘制，页面因此不需要第二套 JS bundle，morph 能直接替换整段 SVG。
 
-`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `safe_href` 白名单，被拒的取值退回纯文本或占位。
+`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `safe_href` 白名单，被拒的取值退回纯文本或占位。
 
 ```rust,ignore
 use kxed_livecell_sdui::{Infolist, ListEntry, RepeatableEntry, TextEntry};
@@ -258,9 +272,11 @@ Infolist::make(record.clone())
 
 entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`size`、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位。
 
+Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Small | Size::Large)` 调整密度，`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
+
 自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::trusted_html` 是唯一的 raw HTML 逃生口，调用方必须自己清洗，且它不与 `limit`、`prefix`、`suffix` 组合。
 
-`Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、footer、跨度与可见性，所有卡片共用同一套外壳。`StatWidget` 铺一组 `Stat` 数字块，每块可带描述、图标、语义色与一条 sparkline；`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），`legend(false)` 关掉图例，没有任何有限取值时渲染 `empty_message` 而不是一张空 SVG。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
+`Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、footer、跨度与可见性，所有卡片共用同一套外壳。`StatWidget` 铺一组 `Stat` 数字块，每块可带描述、图标、语义色与一条 sparkline。`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字，`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，浏览器按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action；`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），`legend(false)` 关掉图例，没有任何有限取值时渲染 `empty_message` 而不是一张空 SVG。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
 ```rust,ignore
 use kxed_livecell_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
@@ -283,6 +299,92 @@ Widgets::new()
 自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
 
 `examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，刷新按钮换一段取值后由 morph 替换 SVG。tooltip、`column_span` 与 `default` 也在这一页上。
+
+## 数据展示组件
+
+以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
+
+`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `from_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
+
+`Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
+
+`JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），`copy_paths` 打开时旁边有复制路径按钮。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
+
+`Kbd::make("K")` 与 `Kbd::keys(["Ctrl", "K"])` 渲染键位，组合键是嵌套 `<kbd>`。`Highlight::make(text).terms(...)` 与 `highlight(text, terms)` 按不区分大小写的匹配把命中片段包进 `<mark>`，匹配在转义之前按字符完成，不会切开实体。`Spoiler::make(key)` 把超过 `max_height` 的内容折起，只有内容真的溢出时才显示展开按钮，按钮带 `aria-expanded` 与 `aria-controls`。
+
+### 折叠、页签与步骤
+
+`Collapse::make(name)` 是一组 `<details>` 面板，每个 `CollapsePanel` 有标题、`schema` 或 `content`、标题行末端的 `extra` 与 `disabled`。展开状态写在 field store 的 `$collapse.<name>.<panel>`，因此随 page 状态保存与重挂；`open(keys)` 给出 store 里还没有记录时的默认值，应用把用户偏好存进自己的数据后从这里交回。`accordion()` 让同组面板互斥：浏览器用同名 `<details name>` 与切换脚本保证只开一个，服务端 `open_panels` 也只取第一个。`live()` 让每次开合回传组件，`change(event)` 把事件解析成 `CollapseChange`；`ghost()` 与 `borderless()` 是两种无外框外观。禁用面板不读 store，标题带 `aria-disabled` 且不能切换。
+
+`Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`。可编辑卡片的关闭按钮与页签是兄弟节点，点击或在页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。
+
+`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size::Small)` 是紧凑尺寸，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。
+
+## 树与 TreeSelect
+
+`Tree` 是通用树组件，`TreeSelect` 是以树为下拉面板的选择字段。两者的数据与交互状态都在服务端 `TreeState` 里，浏览器只移动键盘焦点和报告拖拽手势。
+
+`TreeNode` 是服务端给出的节点：`id`、`label`、可选 `icon`（`Html`）、`disabled`、`leaf()` 与 `children(...)`。`lazy()` 声明子节点尚未取回。`TreeState::new(name, nodes)` 建状态，树名是 store 命名空间 `$tree.<名>` 与动作前缀，纯数字树名写成 `$tree._<名>`。重复 id 只保留第一次出现的节点。
+
+```rust,ignore
+let files = TreeState::new("files", roots)
+    .checkable()
+    .draggable()
+    .default_expanded(["docs"])
+    .loader(tree_loader(|parent, viewer| async move { service.children(&parent, &viewer).await }));
+
+fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
+    Box::pin(async move {
+        if let TreeEvent::Move(proposal) = self.files.handle(&event, context).await {
+            if self.service.move_node(&proposal).await.is_ok() && self.files.apply_move(&proposal) {
+                self.files.sync(context);
+            }
+        }
+        Ok(())
+    })
+}
+
+fn render(&self, context: RenderContext<'_>) -> Html {
+    context.render(Tree::make(&self.files).label("Files").searchable().show_line())
+}
+```
+
+交互是结构化 call，目标是 `$tree.<名>.$toggle`、`$expand`、`$collapse`、`$select`、`$check` 与 `$move`。前五个的参数是 `[id]`，`$move` 的参数是 `[被拖 id, 目标 id, "before"|"after"|"inside"]`。它们不是 `$field.*`，runtime 原样交给组件。`TreeState::handle` 在应用时对当前状态求值：节点不存在、被禁用或能力未开启时返回 `TreeEvent::Unchanged`，目标不属于本树时返回 `Ignored`。
+
+展开状态由服务端持有。`default_expand_all` 展开已取回的全部父节点，`default_expanded` 指定展开项。展开一个 `lazy()` 节点时，`handle` 在 event 里等待 `TreeLoader::load(parent, viewer)`，render 只读已取回的节点，仍是同步的。`viewer` 是本次事件的可信身份，loader 据此表达租户与行级条件。取数失败时 `TreeError` 的文案显示在该节点下方的 `role="alert"` 里，节点保持折叠，再次展开即重试。已取回的子节点不重复取数。
+
+选择默认单选，`multiple()` 改为多选切换，`selectable(false)` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `CheckState { checked, half }`。
+
+搜索框写 `field:$tree.<名>.search`，过滤在服务端按已取回的节点做，大小写不敏感。命中节点与它的祖先保留，祖先在渲染时自动展开，不改动用户的展开集合。命中节点之下的子树按用户的展开状态显示，命中片段包进 `<mark class="kxed-tree-mark">`。搜索词上限 256 个字符。
+
+拖拽由 `draggable()` 打开。浏览器报告落点，`TreeState::validate_move` 复核两个节点都存在、被拖节点可用、目标不在被拖节点的子树里。`inside` 还要求目标不是声明的叶子，且子节点已取回。复核通过时 `handle` 返回 `TreeEvent::Move(TreeMove)`，状态不变。应用经 service 持久化成功后调用 `apply_move`，它按当前树再复核一次，然后调用 `sync(context)` 写回 store。
+
+每次被本树接下的事件之后，展开、选择与勾选集合写回 `$tree.<名>.expanded|selected|checked`，顺序按树的先序。浏览器直接写这些路径时，只保留树里存在的 id，再按单选、多选与勾选规则规范化，然后写回规范后的集合。重挂后的新实例在第一次渲染或处理事件时从 store 读回这些集合与搜索词。懒加载取回的子节点只在持有 page 的进程内存里；换进程重挂后，这类节点显示为折叠，展开时重新取数。
+
+渲染只输出已展开节点的子树，DOM 规模随展开范围增长，不随节点总数增长。无障碍结构如下：
+
+- 列表是 `role="tree"`，多选或勾选时带 `aria-multiselectable`，`label(...)` 写 `aria-label`。
+- 节点是 `role="treeitem"`，带 `aria-level`、`aria-setsize`、`aria-posinset`。
+- 可展开节点带 `aria-expanded`，可选择时带 `aria-selected`，可勾选时带 `aria-checked`（半选为 `mixed`），禁用节点带 `aria-disabled`。
+- 子节点在 `role="group"` 里。
+- 只有一个 treeitem 的 `tabindex` 是 0：最近操作的节点，其次第一个已选或已勾选且在页面上的节点，否则第一个根节点。
+
+展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`show_line()` 画连接线，`show_icon(false)` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
+
+`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy` 决定值里放哪些节点：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有子节点的节点。
+
+```rust,ignore
+fn regions(state: &TreeState) -> TreeSelect {
+    TreeSelect::make("region", state).label("Region").searchable().show_checked_strategy(ShowChecked::Parent)
+}
+
+// event 里：
+regions(&self.tree).handle(&mut self.tree, &event, context).await;
+```
+
+字段值只由服务端写入。`TreeSelect::handle` 先按字段的 `visible`、`disabled` 与 `readonly` 复核可编辑性，不可编辑时本字段与所属树的全部事件都不改变状态。可编辑时，选择与勾选经 `TreeState` 计算，只接受树里存在的 id，再写回字段路径。浏览器直接写 `field:<字段名>` 的值同样被过滤成存在的 id 后写回。`make` 另外登记一条 key 为 `tree_select` 的规则：值里含有树里不存在的 id、非 id 形状的元素，或单选字段收到数组时，`Validator` 报错。规则按构造时的树判定，懒加载取回的节点在下一次构造时进入可接受集合。
+
+触发器是 `role="combobox"`，带 `aria-haspopup="tree"` 与 `aria-controls`。面板的开合是 Alpine 本地状态，Escape 与点击外部关闭，单选选中后收起。多选与勾选的已选项渲染成标签，标签上的移除按钮发 `$select` 或 `$check`。disabled 与 readonly 时不渲染面板，也不输出任何动作。
 
 ## 校验与提交面
 
@@ -369,6 +471,36 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 
 两条使用约束：`RichText` 不要配 `.live()`，服务端 patch 触发的 morph 会重建 `<trix-editor>` 的内容；Trix 的附件上传不在合同内，产品侧不要暴露拖拽或粘贴图片入口。
 
+## 选择器字段
+
+`Transfer`、`Cascader`、`Mentions` 与 `AutoComplete` 的候选全部由服务端求值和过滤，浏览器只做键盘导航、浮层开合与把渲染时算好的新值写回。四者共用 `assets/pickers.css` 与 `.kxed-picker-root` 容器，外观只读 `--kxed-*` 主题变量，`size(Size)` 输出 `data-kxed-size`，`disabled` 与 `readonly` 下不渲染浮层也不挂浏览器插件属性。
+
+| 字段 | 字段值 | 辅助 store 键 | 服务端校验 |
+| --- | --- | --- | --- |
+| `Transfer` | 目标侧 id 数组 | `{name}:search`、`{name}:page` | 只接受数据源里存在的 id；远程源用 `contains_with` |
+| `Cascader` | 单选是路径数组，多选是路径数组的数组 | `{name}:active`、`{name}:search` | 路径必须沿当前树存在且未禁用；懒加载树用 `validate_path_with` |
+| `Mentions` | 纯文本 | `{name}:mention` | 无额外规则 |
+| `AutoComplete` | 自由文本 | 无 | 无额外规则 |
+
+```rust,ignore
+use kxed_livecell_sdui::{AutoComplete, Cascader, CascaderOption, Mentions, ShowCheckedStrategy, Transfer, TransferItem};
+
+Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true)
+Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowCheckedStrategy::Child)
+Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx))
+AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize)
+```
+
+`Transfer` 两侧是带原生 checkbox 的列表，表头的全选框在部分选中时显示 indeterminate。静态 `items` 在服务端按 `{name}:search` 过滤、按 `page_size` 与 `{name}:page` 分页；大数据源用 `items_with` 自己按这两个键取一页，`has_more` 决定是否渲染“加载更多”。移动按钮经 `$field.select` 写回整个目标数组。`one_way` 下目标侧没有勾选框，每行只有移除按钮。禁用条目不能被勾选或移动。
+
+`Cascader` 的展开写 `{name}:active`，这是普通 `field:` 更新，会到达组件 `event`，应用在那里取回下一级，`options_with` 在下一次渲染交回。`CascaderOption::lazy()` 标记尚未加载子级的节点，展开时显示加载状态。单选默认只有末级可选，`change_on_select` 允许选中任意一级。多选时 `ShowCheckedStrategy::Parent` 把全选的子树折叠成父路径，`Child` 只保留末端路径，禁用子树不参与勾选。搜索按完整路径标签匹配，`display_last_level` 让触发器只显示末级标签。
+
+`Mentions` 在输入前缀字符（默认 `@`）后把前缀和查询词写入 `{name}:mention`，服务端据此求值候选；选中后浏览器在光标处替换查询词并清空查询。`MentionQuery::read` 供 `options_with` 解析当前前缀与查询词。
+
+`AutoComplete` 与 `TextInput::datalist` 的区别是候选由服务端渲染成自定义 listbox，支持键盘导航、加载与空状态。静态候选按标签大小写不敏感过滤，`options_with` 的结果原样使用。
+
+无障碍：输入控件与触发器是 `role="combobox"`，带 `aria-controls`、`aria-haspopup="listbox"` 与 `aria-expanded`；候选列表是 `role="listbox"`，选项是 `role="option"` 并带 `aria-selected`，Cascader 多选另带 `aria-checked`（含 `mixed`）。`extensions/combobox.ts` 处理方向键、Home、End、Enter、Escape 与 `aria-activedescendant`，morph 后恢复当前项。加载与空状态用 `role="status"` 播报。
+
 
 ## 面板与导航
 
@@ -441,6 +573,59 @@ TOTP 分三个表单。
 ## 表单和动作状态
 
 `FormState::scoped(modal_scope(key))` 只捕获和提交对应 modal 的字段，校验错误保留完整命名域。普通表单不提交 `$table`、`$modal` 等框架状态。行内与批量动作的 modal 从页面 store 恢复输入，不从记录或页面的同名字段补值。`Table::row_action` 与 `bulk_action` 追加单个动作，复数形式 `row_actions` 与 `bulk_actions` 替换整组。browser 的 `message.completed` hook 带 `valid`，Modal 只在目标匹配且校验通过时关闭；应用可以向 `modal_scope(key)` 写入校验错误，显示整个动作的失败原因并保留弹窗。
+
+## 反馈
+
+反馈组件只呈现调用方在 `mount` 或 `event` 里得出的状态，不取数、不轮询。它们都是普通 `SchemaComponent`，样式由 `assets/feedback.css` 与 `assets/progress.css` 随 `Html` 上浮。
+
+`ResultView` 对标 Ant Result，`ResultStatus` 取 `Success`、`Error`、`Info`、`Warning`、`Forbidden`（403）、`NotFound`（404）与 `ServerError`（500）。状态写进 `data-status`，颜色取对应语义色。403、404、500 以状态码本身作图形，不画装饰插图。`Error` 与 `ServerError` 带 `role="alert"`，其余带 `role="status"`。标题缺省取 `ResultStatus::default_title`，`extra` 放操作，`content` 放补充内容。
+
+`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的扫光动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
+
+`Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
+
+加载指示有两个可见性来源。`Spin::spinning(bool)` 与 `LoadingOverlay::visible(bool)` 由服务端求值，适合 `mount` 里已知的加载状态。`while_loading(targets)` 挂上 runtime 已实现的 `data-livecell-loading` 与 `data-livecell-target`，命令在途即显示、响应到达即隐藏，不需要往返。`Spin::content` 与 `LoadingOverlay::content` 自带定位容器，服务端判定加载中时容器带 `aria-busy="true"`。不带 `content` 的 `LoadingOverlay` 覆盖最近的定位祖先。
+
+`Alert` 取 `Success`、`Info`、`Warning` 与 `Error` 四种类型。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是 Alpine 局部状态，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
+
+`StatusView` 把一块内容区的加载、空态、读取失败与权限拒绝分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView` 与 403 `ResultView`，`loading`、`empty`、`error`、`forbidden` 可以各自替换。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
+
+```rust,ignore
+use kxed_livecell_sdui::{Schema, StatusView, ViewState};
+
+StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table)))
+```
+
+## 浮层
+
+浮层内容全部由服务端预先渲染，浏览器只用 Alpine 管开合与焦点，不需要 browser runtime 改动。样式由 `assets/overlay.css` 随 `Html` 上浮。
+
+`Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`DrawerSize` 取 `Small`、`Medium`、`Large`、`ExtraLarge`、`Full`。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
+
+Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下（`DRAWER_FIELD_ROOT`、`drawer_field(key)`）。key 规整成只含字母、数字、`-` 与 `_` 的段，纯数字 key 补 `_` 前缀，否则 store 会把 `$drawer` 建成数组。面板里的隐藏 input 承载这个值，`$set` 与服务端 morph 都改它，`$get` 先读它，因此批次发出后到响应回来之前开合不会回弹。浏览器改动的开合随下一次批次或重挂回到服务端；`live()` 让每次开合立即以 `field:$drawer.<key>` 更新送到组件 `event`，`DrawerToggle::from_event` 解出 key 与开合，handler 可以在打开时取数。handler 用 `Drawer::open_in(context, key)` 与 `Drawer::close_in(context, key)` 在 event 中开合，写入随本次响应落进 store。store 没有记录时取 `open(...)` 的默认值。开合状态在 store 与快照里，重挂与跨节点重挂后原样恢复。
+
+模态 Drawer 的面板带 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、可选 `aria-describedby`、`tabindex="-1"`、遮罩与 Tab 焦点陷阱；`non_modal()` 去掉遮罩、陷阱与 `aria-modal`。打开时焦点移进面板，关闭时还给打开前的焦点元素，该元素已被 morph 摘掉时还给触发按钮；开合跟踪以服务端开合初始化，页面载入与 morph 不会被当成一次打开而抢走焦点。Escape、遮罩与关闭按钮分别由 `close_on_escape`、`close_on_backdrop` 与 `without_close_button` 控制。嵌套浮层的按键会冒泡，Drawer 只处理起点最近对话框就是自己的 Tab 与 Escape，内层 Drawer、Modal 或 Popconfirm 的 Escape 不会连带关掉外层。
+
+`Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape、取消与点击外部收起并把焦点还给触发按钮。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
+
+`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，`open_delay` 与 `close_delay` 调整悬停延迟，聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
+
+`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件。
+
+```rust,ignore
+use kxed_livecell_sdui::{Button, Drawer, DrawerPlacement, Popconfirm, Schema, TextInput};
+
+Drawer::make("edit-order")
+    .heading("Edit order")
+    .placement(DrawerPlacement::End)
+    .trigger("Edit")
+    .live()
+    .schema(Schema::new().component(TextInput::make("note")))
+    .footer(Schema::new().component(Button::make("Save").action("saveOrder")))
+    .close_after("saveOrder")
+
+Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?")
+```
 
 ## 样式与资产
 

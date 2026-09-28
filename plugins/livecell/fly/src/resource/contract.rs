@@ -50,6 +50,13 @@ pub trait ResourceContract: Send + Sync + 'static {
         TableQuery::new()
     }
 
+    /// 树形列表：返回指向父记录的字段名时，列表按 parent_id 关系渲染成树形表格，只对根行分页，
+    /// 展开时经 `RecordSource::children` 懒加载子行。`records` 返回的数据源负责按 `TableQuery::tree_parent`
+    /// 只取根行并实现 `children`，子行同样必须应用 viewer 的租户与行级条件。
+    fn tree_parent() -> Option<&'static str> {
+        None
+    }
+
     /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`。
     fn form() -> Schema;
 

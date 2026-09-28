@@ -1,56 +1,101 @@
-//! 一行的渲染：拖拽把手、行选择、单元格与行动作。
+//! 一行的渲染：拖拽把手、展开按钮、行选择、单元格与行动作。树形子行的 `index` 为 None：
+//! 拖拽重排只作用于根行，子行的把手列留空。
 
 use super::Frame;
 use crate::schema::{ClosureCtx, Color, ElementKind, Size, Variant};
-use crate::table::column::{PreparedColumn, RecordLink, TableColumn};
+use crate::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
 use crate::table::records::Record;
-use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlTd, HtmlTr, ToHtml};
+use crate::table::state::{CheckState, SET_TOGGLE};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 use serde_json::{json, Value};
 
-pub(super) fn render(frame: &Frame<'_>, record: &Record, index: usize) -> Html {
-    let selected = frame.selected.iter().any(|key| key == record.key());
+pub(super) fn render(
+    frame: &Frame<'_>,
+    record: &Record,
+    index: Option<usize>,
+    depth: usize,
+) -> Html {
+    let check = frame.state.check_state(record.key(), &frame.selected);
     let row_ctx = frame.ctx.for_record(record.value());
     let link = record_link(frame, &row_ctx, record);
     let mut row = HtmlTr::new()
         .class(ElementKind::TABLE_ROW.default_classes())
         .data("livecell-key", format!("row:{}", record.key()));
-    if selected {
+    if frame.tree {
+        row = row.data("depth", depth.to_string());
+    }
+    if check == CheckState::Checked {
         row = row.aria("selected", "true");
     }
+    let mut lead = 0;
     if frame.table.rows.reorderable {
-        row = draggable(row, index, record.key()).child(reorder_cell(frame, index, record.key()));
+        row = match index {
+            Some(index) => draggable(row, index, record.key()).child(reorder_cell(
+                frame,
+                lead,
+                index,
+                record.key(),
+            )),
+            None => row.child(
+                HtmlTd::new().with_attributes(frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE)),
+            ),
+        };
+        lead += 1;
+    }
+    if frame.expandable() {
+        row = row.child(expand_cell(frame, lead, record));
+        lead += 1;
     }
     if frame.table.rows.selectable {
-        row = row.child(select_cell(frame, record, selected));
+        row = row.child(select_cell(frame, lead, record, check));
     }
-    for column in &frame.columns {
-        row = row.child(cell(frame, *column, &row_ctx, record, &link));
+    for (position, column) in frame.columns.iter().enumerate() {
+        let tree = (frame.tree && position == 0).then_some(depth);
+        row = row.child(cell(
+            frame, position, *column, &row_ctx, record, &link, tree,
+        ));
     }
     if let Some(source) = &frame.table.rows.actions {
+        let attributes = frame
+            .actions_sticky()
+            .styled(crate::HtmlAttributes::new().class(ElementKind::TABLE_CELL.default_classes()));
         row = row.child(
-            HtmlTd::new()
-                .class(ElementKind::TABLE_CELL.default_classes())
-                .child(
-                    HtmlDiv::new()
-                        .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
-                        .child(source.get(&row_ctx).render(&row_ctx)),
-                ),
+            HtmlTd::new().with_attributes(attributes).child(
+                HtmlDiv::new()
+                    .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
+                    .child(source.get(&row_ctx).render(&row_ctx)),
+            ),
         );
     }
     row.to_html()
 }
 
+/// `tree` 是首列在树里的深度：首列按深度缩进，并在内容前放展开按钮或等宽占位。
 fn cell(
     frame: &Frame<'_>,
+    position: usize,
     column: &dyn TableColumn,
     ctx: &ClosureCtx<'_>,
     record: &Record,
     link: &RecordLink,
+    tree: Option<usize>,
 ) -> Html {
     let chrome = column.column();
     let prepared =
         PreparedColumn::new(chrome, *ctx, record, &frame.field_root).with_record_link(link);
-    let mut cell = HtmlTd::new().with_attributes(chrome.cell_attributes(ctx));
+    let sticky = frame.sticky(position);
+    let mut style = sticky.style.clone();
+    if let Some(depth) = tree {
+        let indent = css_length(&frame.table.view.tree_indent).unwrap_or("1.25rem");
+        style.push(format!(
+            "padding-inline-start:calc(var(--kxed-table-cell-x) + {depth} * {indent})"
+        ));
+    }
+    let mut cell =
+        HtmlTd::new().with_attributes(sticky.apply(chrome.cell_attributes_with(ctx, &style)));
+    if tree.is_some() {
+        cell = cell.child(tree_toggle(frame, record));
+    }
     if let Some(text) = &chrome.description_above {
         cell = with_description(cell, &text.get(ctx));
     }
@@ -70,6 +115,51 @@ fn with_description(cell: HtmlTd, text: &str) -> HtmlTd {
             .class(ElementKind::TABLE_DESCRIPTION.default_classes())
             .child(Html::text(text)),
     )
+}
+
+/// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
+fn toggle_button(frame: &Frame<'_>, target: String, key: &str, open: bool) -> Html {
+    let label = if open {
+        frame.table.view.collapse_label.get(&frame.ctx)
+    } else {
+        frame.table.view.expand_label.get(&frame.ctx)
+    };
+    let params = json!([target, { SET_TOGGLE: key }]);
+    HtmlButton::new()
+        .class(ElementKind::TABLE_TREE_TOGGLE.default_classes())
+        .r#type("button")
+        .aria("expanded", if open { "true" } else { "false" })
+        .aria("label", label)
+        .attr("x-data", "{}")
+        .attr(
+            "x-on:click",
+            format!("window.$kxed.request.update(...{params})"),
+        )
+        .to_html()
+}
+
+fn tree_toggle(frame: &Frame<'_>, record: &Record) -> Html {
+    if !record.has_children() {
+        return HtmlSpan::new()
+            .class(ElementKind::TABLE_TREE_TOGGLE.default_classes())
+            .aria("hidden", "true")
+            .to_html();
+    }
+    let open = frame.state.is_expanded(record.key());
+    toggle_button(frame, frame.state.expanded_target(), record.key(), open)
+}
+
+fn expand_cell(frame: &Frame<'_>, lead: u32, record: &Record) -> Html {
+    let open = frame.state.is_detail_open(record.key());
+    HtmlTd::new()
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_CELL))
+        .child(toggle_button(
+            frame,
+            frame.state.details_target(),
+            record.key(),
+            open,
+        ))
+        .to_html()
 }
 
 /// 整行点击行为：URL 优先于动作，能写成地址的行为要保持可分享、可回退。
@@ -110,13 +200,13 @@ fn draggable(row: HtmlTr, index: usize, key: &str) -> HtmlTr {
 }
 
 /// 拖拽之外还给一对上移下移按钮：只能拖的重排对键盘用户等于没有。
-fn reorder_cell(frame: &Frame<'_>, index: usize, key: &str) -> Html {
+fn reorder_cell(frame: &Frame<'_>, lead: u32, index: usize, key: &str) -> Html {
     let last = frame.state.records().len().saturating_sub(1);
     let up = frame.table.rows.move_up_label.get(&frame.ctx);
     let down = frame.table.rows.move_down_label.get(&frame.ctx);
     let moves = |to: usize| json!([index, to, key]);
     HtmlTd::new()
-        .class(ElementKind::TABLE_REORDER_HANDLE.default_classes())
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE))
         .child(step(frame, &up, moves(index.saturating_sub(1)), index > 0))
         .child(step(
             frame,
@@ -145,22 +235,38 @@ fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool) -> Html {
     button.to_html()
 }
 
-/// 行选择框按 array 形状回传：浏览器在 `data-livecell-field` 范围内收集同一条
-/// model 上全部勾中的 value，一次更新写回当前页选中的全部 key。
-fn select_cell(frame: &Frame<'_>, record: &Record, selected: bool) -> Html {
+/// 普通表格的选择框按 array 形状回传：浏览器在 `data-livecell-field` 范围内收集同一条 model 上
+/// 全部勾中的 value。树形表格改发切换意图，父子联动由服务端按应用时的树计算，半选渲染成 indeterminate。
+fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: CheckState) -> Html {
     let mut control = HtmlInput::new()
         .class(ElementKind::CHECKBOX.default_classes())
         .r#type("checkbox")
         .value(record.key())
-        .aria("label", frame.table.rows.select_row_label.get(&frame.ctx))
-        .data("livecell-model", frame.state.selected_target())
-        .data("livecell-value", "array")
-        .data("livecell-events", "change");
-    if selected {
+        .aria("label", frame.table.rows.select_row_label.get(&frame.ctx));
+    if frame.tree {
+        let params = json!([frame.state.selected_target(), { SET_TOGGLE: record.key() }]);
+        let mixed = check == CheckState::Mixed;
+        control = control
+            .attr("x-data", "{}")
+            .attr("x-init", format!("$el.indeterminate = {mixed}"))
+            .attr(
+                "x-on:change",
+                format!("window.$kxed.request.update(...{params})"),
+            );
+        if mixed {
+            control = control.aria("checked", "mixed");
+        }
+    } else {
+        control = control
+            .data("livecell-model", frame.state.selected_target())
+            .data("livecell-value", "array")
+            .data("livecell-events", "change");
+    }
+    if check == CheckState::Checked {
         control = control.checked();
     }
     HtmlTd::new()
-        .class(ElementKind::TABLE_CELL.default_classes())
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_CELL))
         .child(control)
         .to_html()
 }

@@ -3,6 +3,8 @@
 
 mod presentation;
 
+use presentation::tree_defaults;
+
 use crate::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::resource::{
     actions::ActionState, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
@@ -51,7 +53,7 @@ impl<R: ResourceContract> ListPage<R> {
     /// 取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
-            .with_defaults(R::table_defaults());
+            .with_defaults(tree_defaults::<R>(R::table_defaults()));
         let capabilities = R::table(&table).capabilities();
         let table = table.declare(capabilities);
         let page = ResourcePage::new(R::plural_label()).title(R::plural_label());
@@ -72,7 +74,7 @@ impl<R: ResourceContract> ListPage<R> {
 
     /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
     pub fn defaults(mut self, defaults: TableQuery) -> Self {
-        self.table = self.table.with_defaults(defaults);
+        self.table = self.table.with_defaults(tree_defaults::<R>(defaults));
         self
     }
 
@@ -191,8 +193,8 @@ impl<R: ResourceContract> ListPage<R> {
         // 拒权只由 authorize_list 判定。
         let rows = self
             .table
-            .records()
-            .iter()
+            .loaded_records()
+            .into_iter()
             .map(|row| {
                 let key = cell_text(row.value().get(R::key_field()));
                 let id = key
@@ -308,8 +310,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 Ok(())
             } else {
                 match self.table.handle(&event, context).await {
-                    // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页。
+                    // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度
+                    // 不重新取数，但同样要进 URL。
                     TableEvent::Reload => {
+                        self.table.sync_url(context);
+                        Ok(())
+                    }
+                    TableEvent::Unchanged if !self.table.location_matches() => {
                         self.table.sync_url(context);
                         Ok(())
                     }

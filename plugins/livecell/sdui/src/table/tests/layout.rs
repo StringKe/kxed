@@ -1,0 +1,246 @@
+use super::support::{rows, update, Render};
+use crate::table::query::{TableDensity, TableQuery};
+use crate::table::records::{
+    record_loader, DetailFuture, MemoryRecords, RecordError, RecordFuture, RecordPage, RecordSource,
+};
+use crate::table::state::{TableEvent, TableState};
+use crate::table::{Table, TextColumn};
+use crate::{Html, SchemaComponent};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn columns(state: &TableState) -> Table {
+    Table::make(state)
+        .column(TextColumn::make("id"))
+        .column(TextColumn::make("name").toggleable())
+        .column(TextColumn::make("status"))
+        .reorderable_columns()
+        .density_select()
+}
+
+async fn located(query: Option<&str>) -> TableState {
+    let state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
+        .with_defaults(TableQuery::new().with_per_page(2));
+    let capabilities = columns(&state).capabilities();
+    let mut state = state.declare(capabilities);
+    state.from_location("/users", query);
+    state.load().await;
+    state
+}
+
+fn html(table: Table) -> String {
+    table.render_schema(&Render::empty().ctx()).into_string()
+}
+
+/// 表头里直接写文字的单元格，按渲染顺序；前导列的表头只有控件，不计入。
+fn header_order(html: &str) -> Vec<String> {
+    let head = html.split("</thead>").next().unwrap_or_default();
+    head.split("</th>")
+        .filter_map(|cell| cell.rsplit('>').next())
+        .filter(|text| !text.is_empty() && !text.contains('<'))
+        .map(str::to_string)
+        .collect()
+}
+
+#[tokio::test]
+async fn every_density_renders_and_round_trips_through_the_url() {
+    for density in TableDensity::ALL {
+        let query = format!("users_density={}", density.as_str());
+        let state = located(Some(&query)).await;
+        assert_eq!(state.query().density(), Some(density));
+        let page = html(columns(&state));
+        if density == TableDensity::Default {
+            assert!(!page.contains("data-density="));
+        } else {
+            assert!(page.contains(&format!("data-density=\"{}\"", density.as_str())));
+        }
+        assert!(page.contains(&format!("selected value=\"{}\"", density.as_str())));
+        assert!(page.contains("data-livecell-model=\"field:$table.users.density\""));
+    }
+
+    let mut state = located(None).await;
+    assert!(!html(Table::make(&state).column(TextColumn::make("id"))).contains("data-density"));
+    let small = html(
+        Table::make(&state)
+            .column(TextColumn::make("id"))
+            .density(TableDensity::Small),
+    );
+    assert!(small.contains("data-density=\"small\""));
+
+    let outcome = state.apply_event(&update(&state.density_target(), json!("middle")));
+    assert_eq!(outcome, TableEvent::Unchanged);
+    assert!(!state.location_matches());
+    assert_eq!(state.url_for(state.query()), "/users?users_density=middle");
+}
+
+#[tokio::test]
+async fn column_settings_move_columns_and_persist_the_order_in_the_url() {
+    let mut state = located(None).await;
+    assert_eq!(
+        header_order(&html(columns(&state))),
+        ["Id", "Name", "Status"]
+    );
+
+    let target = state.order_target();
+    let outcome = state.apply_event(&update(&target, json!({"$move": "status", "by": -1})));
+    assert_eq!(outcome, TableEvent::Unchanged);
+    state.apply_event(&update(&target, json!({"$move": "status", "by": -1})));
+    assert_eq!(
+        header_order(&html(columns(&state))),
+        ["Status", "Id", "Name"]
+    );
+    assert!(!state.location_matches());
+    let url = state.url_for(state.query());
+    assert_eq!(url, "/users?users_order=status%2Cid%2Cname");
+
+    let (path, query) = url.split_once('?').unwrap_or_default();
+    let mut reopened = located(None).await;
+    reopened.from_location(path, Some(query));
+    assert!(reopened.location_matches());
+    assert_eq!(
+        header_order(&html(columns(&reopened))),
+        ["Status", "Id", "Name"]
+    );
+
+    let mut hidden = located(Some("users_order=name%2Csecret%2Cid")).await;
+    assert_eq!(
+        hidden.query().column_order(),
+        Some(&["name".to_string(), "id".to_string()][..])
+    );
+    hidden.apply_event(&update(&hidden.columns_target(), json!(["id"])));
+    assert_eq!(
+        hidden.url_for(hidden.query()),
+        "/users?users_cols=id&users_order=name%2Cid"
+    );
+    let page = html(columns(&hidden));
+    assert_eq!(header_order(&page), ["Id", "Status"]);
+    assert!(page.contains("{&quot;$move&quot;:&quot;id&quot;,&quot;by&quot;:-1}"));
+}
+
+#[tokio::test]
+async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region() {
+    let state = located(None).await;
+    let page = html(
+        Table::make(&state)
+            .column(TextColumn::make("status"))
+            .column(TextColumn::make("name").width("8rem").fixed_start())
+            .column(TextColumn::make("id").width("4rem").fixed_start())
+            .column(TextColumn::make("team.name").fixed_end())
+            .selectable()
+            .max_height("20rem")
+            .scroll_x("60rem"),
+    );
+    assert_eq!(header_order(&page), ["Name", "Id", "Status", "Team name"]);
+    assert!(page.contains("data-overflow=\"auto\""));
+    assert!(page.contains("style=\"max-height:20rem\""));
+    assert!(page.contains("data-sticky-head"));
+    assert!(page.contains("style=\"min-width:60rem\""));
+    assert!(page.contains("x-bind:data-shadow-start=\"start\""));
+    assert!(page.contains("inset-inline-start:calc(var(--kxed-table-lead) * 1)"));
+    assert!(page.contains("inset-inline-start:calc(var(--kxed-table-lead) * 1 + 8rem)"));
+    assert!(page.contains("inset-inline-end:calc(0px)"));
+    assert!(page.contains("kxed-table-fixed-start kxed-table-fixed-start-edge"));
+    assert!(page.contains("kxed-table-lead kxed-table-fixed-start"));
+}
+
+#[tokio::test]
+async fn a_denied_load_renders_its_own_state_instead_of_the_empty_state() {
+    let source = record_loader(|_| async {
+        Err::<RecordPage, _>(RecordError::denied("Ask an owner for access"))
+    });
+    let mut state = TableState::new("users", source);
+    state.load().await;
+    let page = html(
+        Table::make(&state)
+            .column(TextColumn::make("name"))
+            .empty_message("No users yet")
+            .denied_heading("Restricted"),
+    );
+    assert!(page.contains("data-state=\"denied\""));
+    assert!(page.contains(">Restricted</p>"));
+    assert!(page.contains("Ask an owner for access"));
+    assert!(!page.contains("No users yet"));
+    assert!(!page.contains("data-state=\"empty\""));
+    assert!(!page.contains("data-state=\"error\""));
+
+    let mut empty = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())));
+    empty.load().await;
+    let page = html(Table::make(&empty).column(TextColumn::make("name")));
+    assert!(page.contains("data-state=\"empty\""));
+    assert!(!page.contains("data-state=\"denied\""));
+}
+
+#[tokio::test]
+async fn an_unloaded_table_renders_a_skeleton_instead_of_an_empty_state() {
+    let state = TableState::new("users", Arc::new(MemoryRecords::new(rows())));
+    let page = html(
+        Table::make(&state)
+            .column(TextColumn::make("name"))
+            .skeleton_rows(3)
+            .loading_label("Loading users"),
+    );
+    assert_eq!(page.matches("data-state=\"loading\"").count(), 3);
+    assert!(page.contains("role=\"status\">Loading users</span>"));
+    assert!(!page.contains("data-state=\"empty\""));
+}
+
+/// 展开行的数据源：每行的展开数据在 event 里取回，渲染闭包只读结果。
+struct Orders(MemoryRecords);
+
+impl RecordSource for Orders {
+    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
+        self.0.load(query)
+    }
+
+    fn detail<'a>(&'a self, _query: &'a TableQuery, key: &'a str) -> DetailFuture<'a> {
+        Box::pin(async move { Ok(json!({"orders": [format!("order of {key}")]})) })
+    }
+}
+
+#[tokio::test]
+async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
+    let mut state = TableState::new("users", Arc::new(Orders(MemoryRecords::new(rows()))))
+        .with_defaults(TableQuery::new().with_per_page(2));
+    state.from_location("/users", None);
+    state.load().await;
+    let table = |state: &TableState| {
+        html(
+            Table::make(state)
+                .column(TextColumn::make("name"))
+                .expandable(|row| {
+                    let text = row.detail["orders"][0]
+                        .as_str()
+                        .unwrap_or("none")
+                        .to_string();
+                    Html::text(&format!("{} / {text}", row.record.key()))
+                }),
+        )
+    };
+    let closed = table(&state);
+    assert!(closed.contains("aria-expanded=\"false\""));
+    assert!(!closed.contains("kxed-table-expanded-row"));
+
+    let target = state.details_target();
+    state
+        .handle_event(&update(&target, json!({"$toggle": "2"})))
+        .await;
+    assert_eq!(state.detail("2"), Some(&json!({"orders": ["order of 2"]})));
+    let open = table(&state);
+    assert!(open.contains("data-livecell-key=\"detail:2\""));
+    assert!(open.contains(">2 / order of 2</td>"));
+    assert!(!open.contains("order of 1"));
+
+    state
+        .handle_event(&update(&target, json!({"$all": true})))
+        .await;
+    assert!(state.is_detail_open("1") && state.is_detail_open("2"));
+    let all = table(&state);
+    assert!(all.contains(">1 / order of 1</td>"));
+    assert!(all.contains("aria-pressed=\"true\""));
+
+    state.handle_event(&update(&target, json!([]))).await;
+    assert!(!table(&state).contains("kxed-table-expanded-row"));
+    let replayed: Value = json!(["1"]);
+    state.handle_event(&update(&target, replayed)).await;
+    assert!(table(&state).contains(">1 / order of 1</td>"));
+}

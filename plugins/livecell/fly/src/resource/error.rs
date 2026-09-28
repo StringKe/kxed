@@ -83,11 +83,12 @@ impl fmt::Display for ResourceError {
 impl std::error::Error for ResourceError {}
 
 /// 列表页的数据源与 Resource 操作共用同一批实现，两个错误类型因此互相可转。
-/// 只有 `Failed` 值得重试，其余三类转成 permanent。
+/// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余两类转成 permanent。
 impl From<ResourceError> for RecordError {
     fn from(error: ResourceError) -> Self {
         match error.kind {
             ResourceErrorKind::Failed => Self::new(error.message),
+            ResourceErrorKind::Denied => Self::denied(error.message),
             _ => Self::permanent(error.message),
         }
     }

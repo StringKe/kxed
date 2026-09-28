@@ -1,7 +1,7 @@
 //! 向导的四段 HTML：步骤条、当前面板、阻挡提示与前后动作。
 //! 步骤条与动作都走 `$field.*`，runtime 直接消费，不惊动组件。
 
-use super::{Progress, Wizard};
+use super::{Progress, StepsVariant, Wizard};
 use crate::schema::{Color, ElementKind, Size, Variant};
 use crate::{ClosureCtx, Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
@@ -16,12 +16,20 @@ impl Wizard {
         let mut list = HtmlDiv::new()
             .class(ElementKind::WIZARD_LIST.default_classes())
             .role("tablist");
+        if self.vertical {
+            list = list.aria("orientation", "vertical");
+        }
         let target = ctx.item_path(name);
         for (index, step) in self.steps.iter().enumerate() {
             let selected = index == progress.active;
+            let status = step
+                .status
+                .as_ref()
+                .map_or_else(|| progress.status_of(index), |status| status.get(ctx));
             let mut button = HtmlButton::new()
                 .id(format!("{dom}-step-{index}"))
                 .class(ElementKind::WIZARD_STEP.default_classes())
+                .class(status.class())
                 .r#type("button")
                 .role("tab")
                 .aria("selected", selected.to_string())
@@ -29,15 +37,15 @@ impl Wizard {
             if selected {
                 button = button.aria("current", "step");
             }
-            if let Some(icon) = &step.icon {
-                button = button.child(
+            button = button.child(self.indicator(ctx, index));
+            let label = self.status_labels.get(status, ctx);
+            button = button.child(
+                self.step_text(ctx, index).child(
                     HtmlSpan::new()
-                        .class(ElementKind::WIZARD_STEP_ICON.default_classes())
-                        .aria("hidden", "true")
-                        .child(icon.get(ctx)),
-                );
-            }
-            button = button.child(self.step_text(ctx, index));
+                        .class("kxed-sr-only")
+                        .child(Html::text(&label)),
+                ),
+            );
             list = list.child(button.data("livecell-click", crate::FIELD_SELECT).data(
                 "livecell-params",
                 params(&[target.as_str().into(), index.into()]),
@@ -46,7 +54,26 @@ impl Wizard {
         list.to_html()
     }
 
-    fn step_text(&self, ctx: &ClosureCtx<'_>, index: usize) -> Html {
+    /// 点状外观只画圆点；否则用声明的图标，没有图标时用步骤序号。
+    fn indicator(&self, ctx: &ClosureCtx<'_>, index: usize) -> Html {
+        if self.variant == StepsVariant::Dot {
+            return HtmlSpan::new()
+                .class("kxed-wizard-step-dot")
+                .aria("hidden", "true")
+                .to_html();
+        }
+        let content = match &self.steps[index].icon {
+            Some(icon) => icon.get(ctx),
+            None => Html::text(&(index + 1).to_string()),
+        };
+        HtmlSpan::new()
+            .class(ElementKind::WIZARD_STEP_ICON.default_classes())
+            .aria("hidden", "true")
+            .child(content)
+            .to_html()
+    }
+
+    fn step_text(&self, ctx: &ClosureCtx<'_>, index: usize) -> HtmlSpan {
         let step = &self.steps[index];
         let mut text = HtmlSpan::new()
             .class(ElementKind::WIZARD_STEP_TEXT.default_classes())
@@ -62,7 +89,7 @@ impl Wizard {
                     .child(Html::text(&description.get(ctx))),
             );
         }
-        text.to_html()
+        text
     }
 
     /// 只渲染当前步的 schema。其余步的字段不进 DOM，因此也不会被浏览器脏值回传灌进 store。

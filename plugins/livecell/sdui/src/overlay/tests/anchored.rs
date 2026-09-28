@@ -1,0 +1,150 @@
+use super::attribute;
+use crate::overlay::{Affix, AffixPosition, HoverCard, OverlayPlacement, Popover, Tooltip};
+use crate::{Button, Html, Link, Schema, TextInput};
+
+#[test]
+fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
+    let html = Popover::make("Filters")
+        .heading("Filter orders")
+        .placement(OverlayPlacement::End)
+        .schema(Schema::new().component(TextInput::make("status")))
+        .render()
+        .into_string();
+    assert!(html.contains("data-livecell-key=\"popover:Filters\""));
+    assert!(html.contains("aria-haspopup=\"dialog\""));
+    assert!(html.contains("aria-controls=\"kxed-popover-Filters\""));
+    assert!(html.contains("id=\"kxed-popover-Filters\""));
+    assert!(html.contains("role=\"dialog\""));
+    assert!(!html.contains("aria-modal"));
+    assert_eq!(
+        attribute(&html, "aria-labelledby"),
+        Some("kxed-popover-Filters-heading")
+    );
+    assert!(html.contains("data-placement=\"end\""));
+    assert!(
+        html.contains("name=\"status\""),
+        "content is rendered on the server: {html}"
+    );
+    assert!(html.contains("x-on:click.outside=\"open=false\""));
+    assert!(html.contains("x-on:focusout="));
+    assert!(html.contains("$refs.kxedPopoverTrigger?.focus()"));
+    assert!(html.contains("$refs.kxedPopoverPanel"));
+    let unnamed = Popover::make("More").render().into_string();
+    assert_eq!(
+        attribute(
+            &unnamed[unnamed.find("role=\"dialog\"").unwrap()..],
+            "aria-label"
+        ),
+        Some("More")
+    );
+}
+
+#[test]
+fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
+    let html = HoverCard::make("author-7", Link::make("Ada", "/users/7").render())
+        .label("Ada Lovelace")
+        .open_delay(400)
+        .close_delay(100)
+        .schema(Schema::new().html(Html::text("Mathematician")))
+        .render()
+        .into_string();
+    assert!(html.contains("data-livecell-key=\"hover-card:author-7\""));
+    assert!(html.contains("x-on:mouseenter=\"show(400)\""));
+    assert!(html.contains("x-on:mouseleave=\"hide(100)\""));
+    assert!(html.contains("x-on:focusin=\"show(0)\""));
+    assert!(html.contains("x-on:keydown.escape="));
+    assert!(html.contains("id=\"kxed-hover-card-author-7\""));
+    assert!(html.contains("aria-label=\"Ada Lovelace\""));
+    assert!(html.contains("Mathematician"));
+    assert!(html.contains("href=\"/users/7\""));
+}
+
+#[test]
+fn tooltip_describes_the_target_root_element_on_the_server() {
+    let html = Tooltip::make(
+        "Delete permanently",
+        Button::make("Delete").action("delete"),
+    )
+    .render()
+    .into_string();
+    let id = attribute(&html, "aria-describedby")
+        .expect("described target")
+        .to_string();
+    assert!(id.starts_with("kxed-tooltip-"));
+    assert!(
+        html.contains(&format!(
+            "<span id=\"{id}\" class=\"kxed-tooltip-panel\" role=\"tooltip\""
+        )),
+        "{html}"
+    );
+    let button = html.find("<button").unwrap();
+    assert!(
+        html[button..].starts_with("<button aria-describedby="),
+        "{html}"
+    );
+    assert!(html.contains("data-livecell-click=\"delete\""));
+    assert!(html.contains("x-on:focusin="));
+    assert!(html.contains("x-on:mouseenter="));
+    assert!(html.contains("x-on:keydown.escape="));
+    assert!(html.contains(">Delete permanently</span>"));
+
+    let same = Tooltip::make("Delete permanently", Button::make("Other"))
+        .render()
+        .into_string();
+    assert_eq!(attribute(&same, "aria-describedby"), Some(id.as_str()));
+    let other = Tooltip::make("Archive", Button::make("Other"))
+        .render()
+        .into_string();
+    assert_ne!(attribute(&other, "aria-describedby"), Some(id.as_str()));
+}
+
+#[test]
+fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
+    let icon = Tooltip::html(
+        "<b>Help</b>",
+        Html::trusted("<span class=\"icon\">?</span>"),
+    )
+    .key("help")
+    .focusable()
+    .render()
+    .into_string();
+    assert!(
+        icon.contains(
+            "<span aria-describedby=\"kxed-tooltip-help\" tabindex=\"0\" class=\"icon\">?</span>"
+        ),
+        "{icon}"
+    );
+    assert!(icon.contains("&lt;b&gt;Help&lt;/b&gt;"));
+    let text = Tooltip::html("Hint", Html::text("plain"))
+        .key("hint")
+        .render()
+        .into_string();
+    assert!(text.contains("<span class=\"kxed-tooltip-target\" aria-describedby=\"kxed-tooltip-hint\">plain</span>"), "{text}");
+    let button = Tooltip::make("Save", Button::make("Save"))
+        .focusable()
+        .render()
+        .into_string();
+    assert!(
+        !button.contains("tabindex=\"0\""),
+        "native controls are already focusable"
+    );
+    let silent = Tooltip::make("", Button::make("Save"))
+        .render()
+        .into_string();
+    assert!(!silent.contains("kxed-tooltip"));
+}
+
+#[test]
+fn affix_writes_only_a_numeric_offset() {
+    let sticky = Affix::make(Schema::new().html(Html::text("toolbar")))
+        .render()
+        .into_string();
+    assert!(sticky.contains("data-affix=\"sticky-top\""));
+    assert!(sticky.contains("style=\"--kxed-affix-offset:0px\""));
+    let fixed = Affix::make(Schema::new().html(Html::text("help")))
+        .position(AffixPosition::FixedEnd(24))
+        .render()
+        .into_string();
+    assert!(fixed.contains("data-affix=\"fixed-end\""));
+    assert!(fixed.contains("--kxed-affix-offset:24px"));
+}

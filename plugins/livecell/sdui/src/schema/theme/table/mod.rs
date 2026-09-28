@@ -35,3 +35,12 @@ impl ElementKind {
     pub const TABLE_REORDER_HANDLE: Self = Self::new("kxed-table-reorder-handle");
     pub const TABLE_DESCRIPTION: Self = Self::new("kxed-table-description");
 }
+
+/// 表格视图槽位：树形展开按钮、展开区、加载骨架与无权限态。
+impl ElementKind {
+    pub const TABLE_TREE_TOGGLE: Self = Self::new("kxed-table-tree-toggle");
+    pub const TABLE_EXPANDED_ROW: Self = Self::new("kxed-table-expanded-row");
+    pub const TABLE_EXPANDED_CELL: Self = Self::new("kxed-table-expanded-cell");
+    pub const TABLE_SKELETON: Self = Self::new("kxed-table-skeleton");
+    pub const TABLE_DENIED: Self = Self::new("kxed-table-denied");
+}

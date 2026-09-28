@@ -56,6 +56,16 @@ macro_rules! column_common_builders {
                 self.column.wrap = true;
                 self
             }
+            /// 横向滚动时本列贴在起始侧。多列固定按 `width` 累加偏移。
+            pub fn fixed_start(mut self) -> Self {
+                self.column.fixed = Some($crate::ColumnFixed::Start);
+                self
+            }
+            /// 横向滚动时本列贴在末尾侧。
+            pub fn fixed_end(mut self) -> Self {
+                self.column.fixed = Some($crate::ColumnFixed::End);
+                self
+            }
             /// 本列是否出现。求值上下文是表级而不是行级，闭包里读不到任何一条记录。
             pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {
                 self.column.visible = visible.into_closure();

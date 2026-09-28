@@ -1,8 +1,9 @@
-//! 工具条：全局搜索、列显隐、筛选面板、分组与每页条数，以及选中之后出现的批量动作。
+//! 工具条：全局搜索、列设置、筛选面板、分组、每页条数与密度，以及选中之后出现的批量动作。
 //! 「已生效筛选」指示条是工具条的兄弟节点，它整行铺开，塞进工具条会挤掉控件。
 
 mod controls;
 mod filters;
+mod settings;
 
 use super::Frame;
 use crate::schema::ElementKind;
@@ -18,13 +19,16 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     if let Some(panel) = filters::panel(frame) {
         children.push(panel);
     }
-    if let Some(panel) = controls::column_toggle(frame) {
+    if let Some(panel) = settings::panel(frame) {
         children.push(panel);
     }
     if let Some(control) = controls::group_select(frame) {
         children.push(control);
     }
     if let Some(control) = controls::per_page_select(frame) {
+        children.push(control);
+    }
+    if let Some(control) = controls::density_select(frame) {
         children.push(control);
     }
     if let Some(source) = &table.toolbar.extra {

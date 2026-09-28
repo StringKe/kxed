@@ -1,0 +1,83 @@
+/* Infolist 的 Descriptions 形态。基础排版在 engine 的 infolist.css；这里只写边框、横排、
+   尺寸与按断点的列数，列数复用 --kxed-cols* 与 layout.css 同一套 30rem / 48rem / 64rem。 */
+
+.kxed-infolist.kxed-infolist-columns {
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+@media (min-width: 30rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 48rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+}
+
+.kxed-infolist-horizontal > .kxed-infolist-entry {
+  grid-template-columns: var(--kxed-infolist-label-width, 8rem) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+/* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。 */
+.kxed-infolist-bordered {
+  gap: 0;
+  border-block-start: 1px solid var(--kxed-border);
+  border-inline-start: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  overflow: hidden;
+}
+
+.kxed-infolist-bordered > .kxed-infolist-entry {
+  border-block-end: 1px solid var(--kxed-border);
+  border-inline-end: 1px solid var(--kxed-border);
+  padding: 0.7rem 0.9rem;
+}
+
+.kxed-infolist-bordered.kxed-infolist-horizontal > .kxed-infolist-entry {
+  padding: 0;
+  column-gap: 0;
+  align-items: stretch;
+}
+
+.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
+.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
+  padding: 0.7rem 0.9rem;
+}
+
+.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label {
+  border-inline-end: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+}
+
+.kxed-infolist-sm {
+  gap: 0.5rem 1rem;
+  font-size: 0.8125rem;
+}
+
+.kxed-infolist-sm.kxed-infolist-bordered:not(.kxed-infolist-horizontal) > .kxed-infolist-entry,
+.kxed-infolist-sm.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
+.kxed-infolist-sm.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
+  padding: 0.4rem 0.6rem;
+}
+
+.kxed-infolist-lg {
+  gap: 1.2rem 2rem;
+  font-size: 0.9375rem;
+}
+
+.kxed-infolist-lg.kxed-infolist-bordered:not(.kxed-infolist-horizontal) > .kxed-infolist-entry,
+.kxed-infolist-lg.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
+.kxed-infolist-lg.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
+  padding: 1rem 1.25rem;
+}

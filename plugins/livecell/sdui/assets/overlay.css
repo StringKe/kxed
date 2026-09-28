@@ -1,0 +1,299 @@
+/* 浮层：Drawer、Popconfirm、Popover、HoverCard、Tooltip 与 Affix。
+   开合由 Alpine 的 x-show 控制，这里只定位；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。 */
+
+.kxed-drawer-scope {
+  display: contents;
+}
+
+.kxed-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.kxed-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 23 42 / 45%);
+  pointer-events: auto;
+}
+
+.kxed-drawer-panel {
+  --kxed-drawer-size: 28rem;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: 0 1.5rem 4rem rgb(15 23 42 / 24%);
+  pointer-events: auto;
+  outline: none;
+}
+
+.kxed-drawer[data-size="sm"] .kxed-drawer-panel {
+  --kxed-drawer-size: 20rem;
+}
+
+.kxed-drawer[data-size="lg"] .kxed-drawer-panel {
+  --kxed-drawer-size: 40rem;
+}
+
+.kxed-drawer[data-size="xl"] .kxed-drawer-panel {
+  --kxed-drawer-size: 56rem;
+}
+
+.kxed-drawer[data-size="full"] .kxed-drawer-panel {
+  --kxed-drawer-size: 100%;
+}
+
+.kxed-drawer[data-placement="start"] .kxed-drawer-panel,
+.kxed-drawer[data-placement="end"] .kxed-drawer-panel {
+  inset-block: 0;
+  width: var(--kxed-drawer-size);
+}
+
+.kxed-drawer[data-placement="start"] .kxed-drawer-panel {
+  inset-inline-start: 0;
+  animation: kxed-drawer-from-start 0.2s ease-out;
+}
+
+.kxed-drawer[data-placement="end"] .kxed-drawer-panel {
+  inset-inline-end: 0;
+  animation: kxed-drawer-from-end 0.2s ease-out;
+}
+
+.kxed-drawer[data-placement="top"] .kxed-drawer-panel,
+.kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
+  inset-inline: 0;
+  height: var(--kxed-drawer-size);
+}
+
+.kxed-drawer[data-placement="top"] .kxed-drawer-panel {
+  inset-block-start: 0;
+  animation: kxed-drawer-from-top 0.2s ease-out;
+}
+
+.kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
+  inset-block-end: 0;
+  animation: kxed-drawer-from-bottom 0.2s ease-out;
+}
+
+@keyframes kxed-drawer-from-start {
+  from {
+    translate: -100% 0;
+  }
+}
+
+@keyframes kxed-drawer-from-end {
+  from {
+    translate: 100% 0;
+  }
+}
+
+@keyframes kxed-drawer-from-top {
+  from {
+    translate: 0 -100%;
+  }
+}
+
+@keyframes kxed-drawer-from-bottom {
+  from {
+    translate: 0 100%;
+  }
+}
+
+[dir="rtl"] .kxed-drawer[data-placement="start"] .kxed-drawer-panel {
+  animation-name: kxed-drawer-from-end;
+}
+
+[dir="rtl"] .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
+  animation-name: kxed-drawer-from-start;
+}
+
+.kxed-drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--kxed-border);
+  padding: 0.875rem 1rem;
+}
+
+.kxed-drawer-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.kxed-drawer-close {
+  flex: none;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.1rem 0.45rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.kxed-drawer-close:hover {
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+}
+
+.kxed-drawer-description {
+  margin: 0;
+  padding: 0.75rem 1rem 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.kxed-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  border-top: 1px solid var(--kxed-border);
+  padding: 0.75rem 1rem;
+}
+
+.kxed-overlay-anchor {
+  position: relative;
+  display: inline-block;
+}
+
+.kxed-overlay-panel,
+.kxed-tooltip-panel {
+  position: absolute;
+  z-index: 1100;
+}
+
+/* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。 */
+.kxed-overlay-panel[data-placement="bottom"],
+.kxed-tooltip-panel[data-placement="bottom"] {
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.kxed-overlay-panel[data-placement="top"],
+.kxed-tooltip-panel[data-placement="top"] {
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.kxed-overlay-panel[data-placement="start"],
+.kxed-overlay-panel[data-placement="end"],
+.kxed-tooltip-panel[data-placement="start"],
+.kxed-tooltip-panel[data-placement="end"] {
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.kxed-overlay-panel[data-placement="start"],
+.kxed-tooltip-panel[data-placement="start"] {
+  inset-inline-end: calc(100% + 0.5rem);
+}
+
+.kxed-overlay-panel[data-placement="end"],
+.kxed-tooltip-panel[data-placement="end"] {
+  inset-inline-start: calc(100% + 0.5rem);
+}
+
+.kxed-overlay-panel {
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 2rem));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.75rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow);
+  text-align: start;
+  outline: none;
+}
+
+.kxed-popover-heading,
+.kxed-popconfirm-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.kxed-popover-heading + .kxed-popover-body {
+  margin-top: 0.5rem;
+}
+
+.kxed-popconfirm-description {
+  margin: 0.25rem 0 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-popconfirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.kxed-hover-card-target {
+  display: inline-block;
+}
+
+.kxed-tooltip-panel {
+  width: max-content;
+  max-width: 18rem;
+  border-radius: calc(var(--kxed-radius) / 1.5);
+  padding: 0.3rem 0.55rem;
+  background: var(--kxed-text);
+  color: var(--kxed-surface);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.kxed-tooltip-target {
+  display: inline-block;
+}
+
+.kxed-affix[data-affix="sticky-top"] {
+  position: sticky;
+  top: var(--kxed-affix-offset, 0);
+  z-index: 50;
+}
+
+.kxed-affix[data-affix="sticky-bottom"] {
+  position: sticky;
+  bottom: var(--kxed-affix-offset, 0);
+  z-index: 50;
+}
+
+.kxed-affix[data-affix="fixed-end"],
+.kxed-affix[data-affix="fixed-start"] {
+  position: fixed;
+  bottom: var(--kxed-affix-offset, 0);
+  z-index: 900;
+}
+
+.kxed-affix[data-affix="fixed-end"] {
+  inset-inline-end: var(--kxed-affix-offset, 0);
+}
+
+.kxed-affix[data-affix="fixed-start"] {
+  inset-inline-start: var(--kxed-affix-offset, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-drawer-panel {
+    animation: none;
+  }
+}

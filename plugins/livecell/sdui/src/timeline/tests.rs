@@ -1,0 +1,103 @@
+//! 时间线合同：有序列表语义、时间标签、左右与交替布局、pending 与倒序。
+
+use super::{Timeline, TimelineItem, TimelineMode, TimelineSide};
+use crate::{Color, Html};
+
+fn deploys() -> Timeline {
+    Timeline::make().label("Deploys").items([
+        TimelineItem::make("Build passed")
+            .title("Build")
+            .time("09:00")
+            .datetime("2026-09-27T09:00:00Z")
+            .color(Color::Success),
+        TimelineItem::make("Rolled out to 10%").time("09:05"),
+        TimelineItem::make("<b>alert</b>")
+            .dot(Html::text("!"))
+            .color(Color::Danger),
+    ])
+}
+
+#[test]
+fn items_render_as_an_ordered_list_with_time_labels_and_colored_dots() {
+    let html = deploys().render().into_string();
+
+    assert!(
+        html.starts_with("<ol class=\"kxed-timeline kxed-timeline-left\" aria-label=\"Deploys\">")
+    );
+    assert_eq!(html.matches("<li class=\"kxed-timeline-item").count(), 3);
+    assert!(html.contains("<time datetime=\"2026-09-27T09:00:00Z\">09:00</time>"));
+    assert!(html.contains("<time>09:05</time>"));
+    assert!(html.contains("class=\"kxed-timeline-dot kxed-color-success\""));
+    assert!(html.contains("class=\"kxed-timeline-dot kxed-color-danger kxed-timeline-dot-custom\""));
+    assert!(html.contains("<span class=\"kxed-timeline-title\">Build</span>"));
+    assert!(html.contains("class=\"kxed-timeline-rail\" aria-hidden=\"true\""));
+    assert!(html.contains("&lt;b&gt;alert&lt;/b&gt;"));
+    assert!(!html.contains("<b>alert"));
+}
+
+#[test]
+fn modes_place_content_on_one_side_or_alternate() {
+    let left = deploys().render().into_string();
+    assert_eq!(left.matches("kxed-timeline-item-end").count(), 3);
+
+    let right = deploys().mode(TimelineMode::Right).render().into_string();
+    assert_eq!(right.matches("kxed-timeline-item-start").count(), 3);
+
+    let alternate = deploys()
+        .mode(TimelineMode::Alternate)
+        .render()
+        .into_string();
+    assert!(alternate.contains("kxed-timeline-alternate"));
+    assert_eq!(alternate.matches("kxed-timeline-item-end").count(), 2);
+    assert_eq!(alternate.matches("kxed-timeline-item-start").count(), 1);
+
+    let pinned = Timeline::make()
+        .mode(TimelineMode::Alternate)
+        .items([
+            TimelineItem::make("a").side(TimelineSide::Start),
+            TimelineItem::make("b").side(TimelineSide::Start),
+        ])
+        .render()
+        .into_string();
+    assert_eq!(pinned.matches("kxed-timeline-item-start").count(), 2);
+}
+
+#[test]
+fn pending_is_a_busy_status_item_that_moves_first_when_reversed() {
+    let html = deploys()
+        .pending("Waiting for canary")
+        .render()
+        .into_string();
+    let pending = html.find("kxed-timeline-pending").expect("pending item");
+    assert!(pending > html.find("Rolled out").expect("second item"));
+    assert!(html.contains("aria-busy=\"true\""));
+    assert!(html.contains("role=\"status\">Waiting for canary</div>"));
+    assert!(html.contains("kxed-timeline-spinner"));
+
+    let reversed = deploys()
+        .pending("Waiting")
+        .reverse()
+        .render()
+        .into_string();
+    let pending = reversed
+        .find("kxed-timeline-pending")
+        .expect("pending item");
+    assert!(pending < reversed.find("Build passed").expect("first item"));
+}
+
+#[test]
+fn hidden_items_are_skipped_and_alternation_counts_only_visible_items() {
+    let html = Timeline::make()
+        .mode(TimelineMode::Alternate)
+        .items([
+            TimelineItem::make("a"),
+            TimelineItem::make("gone").visible(false),
+            TimelineItem::make("b"),
+        ])
+        .render()
+        .into_string();
+
+    assert!(!html.contains("gone"));
+    assert_eq!(html.matches("kxed-timeline-item-end").count(), 1);
+    assert_eq!(html.matches("kxed-timeline-item-start").count(), 1);
+}

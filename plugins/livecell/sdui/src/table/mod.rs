@@ -15,29 +15,29 @@ pub mod wire;
 
 pub use column::{
     cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, CheckboxColumn,
-    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnOption, DateColumn, IconColumn,
-    ImageColumn, PreparedColumn, ProgressColumn, RatingColumn, RecordLink, SelectColumn,
-    TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
+    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, DateColumn,
+    IconColumn, ImageColumn, PreparedColumn, ProgressColumn, RatingColumn, RecordLink,
+    SelectColumn, TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
 };
-pub use component::Table;
+pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{
     CustomFilter, DateRangeFilter, FilterOption, PreparedFilter, SelectFilter, TableFilter,
     TernaryFilter,
 };
 pub use query::{
-    SortDirection, TableCapabilities, TableGroup, TablePagination, TableQuery, TableSort,
-    DEFAULT_PER_PAGE, MAX_PER_PAGE,
+    SortDirection, TableCapabilities, TableDensity, TableGroup, TablePagination, TableQuery,
+    TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE,
 };
 pub use records::{
-    record_loader, MemoryRecords, PageCursors, Record, RecordError, RecordFuture, RecordGroup,
-    RecordLoader, RecordPage, RecordSource,
+    record_loader, tree_records, DetailFuture, MemoryRecords, PageCursors, Record, RecordError,
+    RecordFuture, RecordGroup, RecordLoader, RecordPage, RecordSource,
 };
 pub use state::{
-    LoadStatus, TableEvent, TableState, KEY_SELECTED, REORDER_SEGMENT, SELECT_PAGE,
-    TABLE_FIELD_ROOT,
+    CheckState, LoadStatus, TableEvent, TableState, COLUMN_MOVE, KEY_DETAILS, KEY_EXPANDED,
+    KEY_SELECTED, REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
 };
 pub use url::{
-    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE,
-    KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
+    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_DIRECTION, KEY_GROUP,
+    KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
 };
 pub use wire::{selected_keys, TableEdit, TableReorder};

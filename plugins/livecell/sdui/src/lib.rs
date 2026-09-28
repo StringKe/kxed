@@ -4,16 +4,22 @@
 
 pub mod account;
 pub mod actions;
+pub mod feedback;
 pub mod fields;
 pub mod infolist;
+pub mod json_view;
 pub mod layouts;
+pub mod list;
 pub mod markdown;
 pub mod notification;
+pub mod overlay;
 pub mod panel;
 mod render;
 pub mod resource;
 pub mod schema;
 pub mod table;
+pub mod timeline;
+pub mod tree;
 pub mod value;
 pub mod widget;
 
@@ -32,27 +38,47 @@ pub use actions::{
     CreateAction, DeleteAction, EditAction, Link, Modal, ReplicateAction, ViewAction,
     MODAL_FIELD_ROOT,
 };
+pub use feedback::{
+    Alert, AlertKind, EmptyState, LoadingOverlay, Progress, ProgressKind, ProgressStatus,
+    ResultStatus, ResultView, RingProgress, RingSection, Skeleton, SkeletonBlock, Spin, StatusView,
+    ViewState,
+};
+pub use fields::{
+    AutoComplete, AutoCompleteOption, Cascader, CascaderOption, MentionOption, MentionQuery,
+    Mentions, ShowCheckedStrategy, Transfer, TransferItem,
+};
 pub use fields::{
     Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
     CodeLanguage, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
     GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, NumberInput,
     Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
     RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
-    TimePicker, Toggle, ToggleButtonOption, ToggleButtons,
+    TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
 };
+pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntrySize, EntryWeight,
     IconEntry, ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, PreparedEntry,
     RepeatableEntry, Split, TextEntry, UrlEntry,
 };
+pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
 pub use layouts::{
     tab_url_key, Fieldset, FusedGroup, Grid, GridColumns, Group, Section, Step, Tab, Tabs, Wizard,
     SECTION_FIELD_ROOT, TAB_KEY,
 };
+pub use layouts::{
+    Collapse, CollapseChange, CollapsePanel, StepStatus, StepsVariant, TabPlacement, TabsType,
+    COLLAPSE_FIELD_ROOT,
+};
+pub use list::{List, ListPaging, ListState, ListTexts};
 pub use markdown::{markdown_body, markdown_to_html};
 pub use notification::{
     notification_renderer, Notification, NotificationDuration, NotificationTheme, LEVEL_DANGER,
     LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING,
+};
+pub use overlay::{
+    drawer_field, Affix, AffixPosition, Drawer, DrawerPlacement, DrawerSize, DrawerToggle,
+    HoverCard, OverlayPlacement, Popconfirm, Popover, Tooltip, DRAWER_FIELD_ROOT,
 };
 pub use panel::{
     navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation, Brand,
@@ -73,19 +99,25 @@ pub use schema::{
 };
 pub use table::{
     column_style, record_loader, selected_keys, BadgeColumn, CheckboxColumn, ColorColumn, Column,
-    ColumnAlign, ColumnEdit, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
-    IconColumn, ImageColumn, LoadStatus, MemoryRecords, PageCursors, PreparedColumn,
+    ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, CustomFilter, DateColumn, DateRangeFilter,
+    FilterOption, IconColumn, ImageColumn, LoadStatus, MemoryRecords, PageCursors, PreparedColumn,
     PreparedFilter, ProgressColumn, RatingColumn, Record, RecordError, RecordFuture, RecordGroup,
     RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter, SortDirection,
-    Table, TableCapabilities, TableColumn, TableEdit, TableEvent, TableFilter, TableGroup,
-    TablePagination, TableQuery, TableReorder, TableSort, TableState, TableUrl, TernaryFilter,
-    TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, KEY_COLUMNS, KEY_GROUP,
-    KEY_GROUP_DIRECTION, MAX_PER_PAGE, REORDER_SEGMENT, SEARCH_PREFIX,
+    Table, TableCapabilities, TableColumn, TableDensity, TableEdit, TableEvent, TableFilter,
+    TableGroup, TablePagination, TableQuery, TableReorder, TableSort, TableState, TableUrl,
+    TernaryFilter, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, KEY_COLUMNS,
+    KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE, REORDER_SEGMENT, SEARCH_PREFIX,
+};
+pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
+pub use tree::{
+    conduct, tree_loader, CheckState, DropPosition, ShowChecked, Tree, TreeError, TreeEvent,
+    TreeFuture, TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
 };
 pub use value::{cell_text, css_color, truncate, truthy};
 pub use widget::{
     render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, Plot, Stat,
     StatWidget, Widget, WidgetChrome, Widgets,
 };
+pub use widget::{Highlight, Kbd, Spoiler, StatTrend};
 
 use kxed_livecell::elements::*;

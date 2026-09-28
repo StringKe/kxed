@@ -1,15 +1,20 @@
 //! 表格控件事件到查询的映射。表名不完全相同一律 Ignored：一页多表时，`users` 的翻页
 //! 绝不能落到 `users_archive` 上。
 
-use super::{TableState, KEY_SELECTED, SELECT_PAGE, TABLE_FIELD_ROOT};
-use crate::table::query::{SortDirection, TableGroup, TableSort, DEFAULT_PER_PAGE};
+use super::expansion::{KEY_DETAILS, KEY_EXPANDED};
+use super::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
+use crate::table::query::{SortDirection, TableDensity, TableGroup, TableSort, DEFAULT_PER_PAGE};
 use crate::table::url::{
-    decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DIRECTION,
-    KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
+    decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DENSITY,
+    KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH,
+    KEY_SORT, SEARCH_PREFIX,
 };
 use crate::{ComponentEvent, ComponentOperation, EventContext};
 use serde_json::Value;
 use std::collections::BTreeSet;
+
+/// 列设置里上下移按钮的意图键：`{"$move": "<列名>", "by": -1}`。
+pub const COLUMN_MOVE: &str = "$move";
 
 /// 一条事件对这张表的意义。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,27 +58,29 @@ impl TableState {
         TableEvent::Reload
     }
 
-    /// 应用事件，需要时顺带取数。组件的 `event` 直接把事件转发到这里即可。
+    /// 应用事件，需要时顺带取数；展开集合变了时取回懒加载子行与展开行数据。
+    /// 组件的 `event` 直接把事件转发到这里即可。
     pub async fn handle_event(&mut self, event: &ComponentEvent) -> TableEvent {
         let outcome = self.apply_event(event);
-        if outcome == TableEvent::Reload {
-            self.load().await;
+        match outcome {
+            TableEvent::Reload => self.load().await,
+            TableEvent::Unchanged => self.load_expansion().await,
+            TableEvent::Ignored => {}
         }
         outcome
     }
 
-    /// 组件 `event` 的入口：在 `handle_event` 之外把全选意图在应用时解析出的 key 经 `EventContext::write_field`
-    /// 写回选中路径。store 与快照里因此只有 key，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合。
+    /// 组件 `event` 的入口：在 `handle_event` 之外把意图在应用时解析出的结果（整页选择、树形勾选、
+    /// 展开集合与列顺序）经 `EventContext::write_field` 写回。store 与快照里因此只有解析后的值，
+    /// 重挂回放不会把同一个切换意图再执行一次。
     pub async fn handle(
         &mut self,
         event: &ComponentEvent,
         context: &mut EventContext<'_>,
     ) -> TableEvent {
         let outcome = self.handle_event(event).await;
-        if outcome.is_applied() && event.target == self.selected_target() {
-            if let Some(keys) = self.selected_page() {
-                context.write_field(self.selected_path(), Value::from(keys.to_vec()));
-            }
+        for (path, value) in self.pending_writes.drain(..) {
+            context.write_field(path, value);
         }
         outcome
     }
@@ -120,7 +127,13 @@ impl TableState {
             KEY_GROUP => self.apply_group(value),
             KEY_GROUP_DIRECTION => self.apply_group_direction(value),
             KEY_COLUMNS => self.query.set_visible_columns(Some(strings(value))),
+            KEY_ORDER => self.apply_order(value),
+            KEY_DENSITY => self
+                .query
+                .set_density(TableDensity::parse(&text(value)).or(self.query.density())),
             KEY_SELECTED => self.apply_selection(value),
+            KEY_EXPANDED => self.apply_expanded(value),
+            KEY_DETAILS => self.apply_details(value),
             _ => return false,
         }
         true
@@ -145,18 +158,33 @@ impl TableState {
         }
     }
 
-    /// 选中路径上的更新重新启用选中集合。全选意图在这里取应用那一刻这一页的 key，勾选框写回的数组清掉它。
-    fn apply_selection(&mut self, value: &Value) {
-        self.selection_stale = false;
-        let page = value
-            .get(SELECT_PAGE)
-            .is_some_and(|all| *all == Value::Bool(true));
-        self.selected_page = page.then(|| {
-            self.records()
-                .iter()
-                .map(|record| record.key().to_string())
-                .collect()
-        });
+    /// 列设置的上下移按钮只发意图 `{"$move": 列名, "by": -1 或 1}`，在应用时相对当前顺序挪一格，
+    /// 解析出的完整顺序写回 store；数组与 null 分别表示整份顺序与恢复声明顺序。
+    fn apply_order(&mut self, value: &Value) {
+        let declared = self.capabilities().clone();
+        let current = self.query.column_order().unwrap_or_default().to_vec();
+        match value {
+            Value::Object(intent) => {
+                let mut order = declared.order_columns(&current);
+                let name = intent.get(COLUMN_MOVE).map(text).unwrap_or_default();
+                let by = intent.get("by").and_then(Value::as_i64).unwrap_or(0);
+                let Some(from) = order.iter().position(|column| *column == name) else {
+                    return;
+                };
+                let to = from as i64 + by.signum();
+                if to < 0 || to as usize >= order.len() || by == 0 {
+                    return;
+                }
+                order.swap(from, to as usize);
+                self.write_back(self.field_path(KEY_ORDER), order.clone());
+                self.query.set_column_order(Some(order));
+            }
+            Value::Array(_) => {
+                let order = declared.order_columns(&strings_in_order(value));
+                self.query.set_column_order(Some(order));
+            }
+            _ => self.query.set_column_order(None),
+        }
     }
 
     /// 列头只回传列名，三态循环在服务端算：浏览器不持有排序状态。
@@ -234,6 +262,17 @@ fn strings(value: &Value) -> BTreeSet<String> {
                 BTreeSet::from([single])
             }
         }
+    }
+}
+
+fn strings_in_order(value: &Value) -> Vec<String> {
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(text)
+            .filter(|item| !item.is_empty())
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

@@ -1,6 +1,7 @@
 //! Infolist 组件：把一条记录写成 `<dl>` 只读详情。它不取数、不写状态、不发事件，
 //! 记录由调用方在 mount 或 event 里取回后交进来，render 因此保持同步。
 
+use super::descriptions::{descriptions_style, Descriptions};
 use super::render::render_entry;
 use super::InfolistEntry;
 use crate::schema::{
@@ -15,6 +16,7 @@ use serde_json::Value;
 pub struct Infolist {
     record: Closure<Value>,
     entries: Vec<Box<dyn InfolistEntry>>,
+    pub(super) descriptions: Descriptions,
     assets: Assets,
 }
 
@@ -23,6 +25,7 @@ impl Infolist {
         Self {
             record: record.into_closure(),
             entries: Vec::new(),
+            descriptions: Descriptions::default(),
             assets: Assets::default(),
         }
     }
@@ -53,11 +56,18 @@ impl Infolist {
     fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let record = self.record.get(context);
         let record_ctx = context.for_record(&record);
-        let mut list = HtmlDl::new().class(ElementKind::INFOLIST.default_classes());
+        let list = HtmlDl::new().class(ElementKind::INFOLIST.default_classes());
+        let (mut list, styled) = self.descriptions.apply(list, context);
         for entry in &self.entries {
             list = list.child(render_entry(entry.as_ref(), &record_ctx));
         }
-        list.to_html().with_assets(&self.assets)
+        let html = list.to_html();
+        let html = if styled {
+            html.style(descriptions_style())
+        } else {
+            html
+        };
+        html.with_assets(&self.assets)
     }
 }
 

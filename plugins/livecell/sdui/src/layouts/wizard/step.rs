@@ -1,6 +1,7 @@
 //! 向导的一步：自己的 schema、可选的图标与描述，以及进入下一步之前要满足的规则。
 //! 规则复用字段旁边声明的同一份 `Rule`，HTML 约束与服务端判定因此不会各自漂移。
 
+use super::StepStatus;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::{AsField, Html, Validator};
 
@@ -11,6 +12,7 @@ pub struct Step {
     pub(super) schema: SchemaSource,
     pub(super) validator: Validator,
     pub(super) skippable: Closure<bool>,
+    pub(super) status: Option<Closure<StepStatus>>,
 }
 
 impl Step {
@@ -22,7 +24,14 @@ impl Step {
             schema: Schema::new().into_schema(),
             validator: Validator::new(),
             skippable: Closure::value(false),
+            status: None,
         }
+    }
+
+    /// 覆盖从步进进度推出的状态，例如服务端判定这一步的异步处理失败。
+    pub fn status(mut self, status: impl IntoClosure<StepStatus>) -> Self {
+        self.status = Some(status.into_closure());
+        self
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {

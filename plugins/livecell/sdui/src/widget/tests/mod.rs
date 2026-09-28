@@ -1,6 +1,7 @@
 //! widget 合同测试：断言渲染出的 HTML 与 SVG，不断言实现细节。
 
 mod chart;
+mod display;
 mod geometry;
 mod stat;
 

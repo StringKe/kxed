@@ -1,0 +1,261 @@
+/* 列表与卡片网格。网格列数复用 --kxed-cols* 变量与 layout.css 同一套 30rem / 48rem / 64rem
+   断点，视口断点与容器断点同时生效。四种状态面板各有自己的 class，视觉上互不混淆。 */
+
+.kxed-list-wrap {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.kxed-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-list-bordered {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+}
+
+.kxed-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.75rem 0;
+}
+
+.kxed-list:not(.kxed-list-grid) > .kxed-list-item + .kxed-list-item {
+  border-block-start: 1px solid var(--kxed-border);
+}
+
+.kxed-list-bordered > .kxed-list-item {
+  padding-inline: 1rem;
+}
+
+.kxed-list-select {
+  flex: none;
+  margin-block-start: 0.2rem;
+}
+
+.kxed-list-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--kxed-subtle);
+}
+
+.kxed-list-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kxed-list-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.kxed-list-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kxed-list-description {
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.kxed-list-extra {
+  flex: none;
+  color: var(--kxed-text);
+}
+
+.kxed-list-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.kxed-list-grid {
+  container-name: kxed;
+  container-type: var(--kxed-query, normal);
+  gap: 1rem;
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+.kxed-list-card {
+  flex-wrap: wrap;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 1rem;
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-list-card > .kxed-list-actions {
+  flex-basis: 100%;
+  border-block-start: 1px solid var(--kxed-border);
+  padding-block-start: 0.6rem;
+}
+
+@media (min-width: 30rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 48rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+}
+
+@container kxed (min-width: 30rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}
+
+@container kxed (min-width: 48rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+}
+
+@container kxed (min-width: 64rem) {
+  .kxed-list-grid {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+}
+
+.kxed-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kxed-list-count {
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+}
+
+.kxed-list-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.kxed-list-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  border-radius: var(--kxed-radius);
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+
+.kxed-list-state p {
+  margin: 0;
+}
+
+.kxed-list-state-title {
+  font-weight: 600;
+}
+
+.kxed-list-empty {
+  border: 1px dashed var(--kxed-border);
+  color: var(--kxed-muted);
+}
+
+.kxed-list-error {
+  border: 1px solid var(--kxed-danger);
+  background: color-mix(in srgb, var(--kxed-danger) 8%, transparent);
+}
+
+.kxed-list-denied {
+  border: 1px solid var(--kxed-warning);
+  background: color-mix(in srgb, var(--kxed-warning) 8%, transparent);
+}
+
+.kxed-list-loading {
+  justify-items: stretch;
+  padding: 0;
+}
+
+.kxed-list-skeleton {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.kxed-list-skeleton-row {
+  height: 3rem;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  animation: kxed-list-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes kxed-list-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-list-skeleton-row {
+    animation: none;
+  }
+}
+
+.kxed-list-more {
+  display: flex;
+  justify-content: center;
+}
+
+.kxed-list-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.kxed-list-page-link {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.3rem 0.65rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  text-decoration: none;
+}
+
+.kxed-list-page-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.kxed-list-page-link:focus-visible,
+.kxed-list-title a:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}

@@ -2,6 +2,7 @@
 
 mod collection;
 mod decoration;
+mod descriptions;
 mod entries;
 mod media;
 mod split;

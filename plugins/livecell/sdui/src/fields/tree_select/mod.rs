@@ -1,0 +1,296 @@
+//! TreeSelect 字段：已选值显示在触发器里，下拉面板里是一棵 `Tree`。选择、勾选、展开与搜索都是
+//! `TreeState` 的服务端动作，字段值只由服务端按树里存在的 id 写回，浏览器不拼整组新值。
+
+#[cfg(test)]
+mod tests;
+mod value;
+
+use crate::schema::{
+    field::{Field, FieldChrome},
+    field_api::field_builders,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
+};
+use crate::tree::{
+    render_tree, tree_style, ShowChecked, TreeIndex, TreeMarkup, TreeState, TreeView, ValueBinding,
+    ValueMode,
+};
+use crate::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+
+pub struct TreeSelect {
+    pub(super) field: Field,
+    state: TreeState,
+    strategy: ShowChecked,
+    searchable: Closure<bool>,
+    search_placeholder: Closure<String>,
+    show_line: Closure<bool>,
+    empty_message: Closure<String>,
+    no_match_message: Closure<String>,
+}
+
+impl TreeSelect {
+    /// 单选、多选还是勾选多选由 `TreeState` 的 `multiple` 与 `checkable` 决定；字段值缺席时取状态里的默认选择。
+    /// 构造时登记一条 `tree_select` 规则，只接受当前树里存在的 id。
+    pub fn make(name: impl IntoClosure<String>, state: &TreeState) -> Self {
+        let mut field = Field::new(name, ElementKind::TREE_SELECT);
+        field.assets = std::mem::take(&mut field.assets).styles([tree_style()]);
+        field.rules.push(value::known_ids_rule(state));
+        Self {
+            field,
+            state: state.clone(),
+            strategy: ShowChecked::default(),
+            searchable: Closure::value(false),
+            search_placeholder: Closure::value("Search".to_string()),
+            show_line: Closure::value(false),
+            empty_message: Closure::value("No items".to_string()),
+            no_match_message: Closure::value("No matching items".to_string()),
+        }
+    }
+
+    /// 勾选多选时值里放哪些节点，只影响勾选模式。
+    pub fn show_checked_strategy(mut self, strategy: ShowChecked) -> Self {
+        self.strategy = strategy;
+        self
+    }
+
+    pub fn searchable(self) -> Self {
+        self.searchable_if(true)
+    }
+
+    pub fn searchable_if(mut self, searchable: impl IntoClosure<bool>) -> Self {
+        self.searchable = searchable.into_closure();
+        self
+    }
+
+    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.search_placeholder = placeholder.into_closure();
+        self
+    }
+
+    pub fn show_line(self) -> Self {
+        self.show_line_if(true)
+    }
+
+    pub fn show_line_if(mut self, show: impl IntoClosure<bool>) -> Self {
+        self.show_line = show.into_closure();
+        self
+    }
+
+    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
+        self.empty_message = message.into_closure();
+        self
+    }
+
+    pub fn no_match_message(mut self, message: impl IntoClosure<String>) -> Self {
+        self.no_match_message = message.into_closure();
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    fn mode(&self) -> ValueMode {
+        if self.state.is_checkable() {
+            ValueMode::Checked(self.strategy)
+        } else if self.state.is_multiple() {
+            ValueMode::Multiple
+        } else {
+            ValueMode::Single
+        }
+    }
+
+    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(context);
+        let binding = ValueBinding {
+            path: prepared.name.clone(),
+            mode: self.mode(),
+        };
+        let view = {
+            let ctx = prepared.ctx();
+            self.state.view(|path| ctx.get(path), Some(&binding))
+        };
+        let index = TreeIndex::new(self.state.nodes());
+        let values = shown_values(&index, &view, binding.mode);
+        let prepared = prepared.with_state(values.join(","));
+        let ctx = prepared.ctx();
+        let editable = !self.field.disabled.get(&ctx) && !self.field.readonly.get(&ctx);
+        let panel_id = format!("{}-tree", prepared.name);
+        let mut hidden = prepared.control_attributes();
+        if binding.mode != ValueMode::Single {
+            hidden = hidden.data("livecell-value", "array");
+        }
+        let mut root = HtmlDiv::new()
+            .class(ElementKind::TREE_SELECT.default_classes())
+            .attr("x-data", "{open:false}")
+            .attr("x-on:keydown.escape", "open=false")
+            .attr("x-on:click.outside", "open=false")
+            .child(
+                HtmlInput::new()
+                    .with_attributes(hidden)
+                    .r#type("hidden")
+                    .name(&prepared.name)
+                    .value(values.join(",")),
+            )
+            .child(self.trigger(
+                &Shown {
+                    name: &prepared.name,
+                    panel_id: &panel_id,
+                    index: &index,
+                    values: &values,
+                    mode: binding.mode,
+                    editable,
+                },
+                &ctx,
+            ));
+        if editable {
+            root = root.child(self.panel(&panel_id, view, binding.mode, &ctx));
+        }
+        prepared.wrap(root.to_html(), FieldChrome::Group, None)
+    }
+
+    fn trigger(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
+        let Shown {
+            name,
+            panel_id,
+            index,
+            values,
+            mode,
+            editable,
+        } = *shown;
+        let mut trigger = HtmlDiv::new()
+            .id(name)
+            .class(ElementKind::INPUT.default_classes())
+            .class(ElementKind::TREE_SELECT_TRIGGER.default_classes())
+            .role("combobox")
+            .aria("label", self.field.attribute_name(ctx))
+            .aria("haspopup", "tree")
+            .aria("expanded", "false")
+            .aria("controls", panel_id);
+        if ctx.validation_error(name).is_some() || self.field.error.is_some() {
+            trigger = trigger
+                .aria("invalid", "true")
+                .aria("describedby", format!("{name}-error"));
+        }
+        if self.field.disabled.get(ctx) {
+            trigger = trigger.aria("disabled", "true").tabindex(-1);
+        } else if self.field.readonly.get(ctx) {
+            trigger = trigger.aria("readonly", "true").tabindex(0);
+        } else {
+            trigger = trigger
+                .tabindex(0)
+                .attr("x-bind:aria-expanded", "open")
+                .attr(
+                    "x-on:click",
+                    "if (!$event.target.closest('[data-livecell-click]')) open = !open",
+                )
+                .attr("x-on:keydown.enter.prevent", "open = !open")
+                .attr("x-on:keydown.space.prevent", "open = !open")
+                .attr("x-on:keydown.arrow-down.prevent", "open = true");
+        }
+        if values.is_empty() {
+            let placeholder = self
+                .field
+                .placeholder
+                .as_ref()
+                .map_or_else(|| "Select".to_string(), |text| text.get(ctx));
+            return trigger
+                .child(
+                    HtmlSpan::new()
+                        .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
+                        .child(Html::text(&placeholder)),
+                )
+                .to_html();
+        }
+        if mode == ValueMode::Single {
+            return trigger
+                .child(Html::text(index.label(&values[0]).unwrap_or(&values[0])))
+                .to_html();
+        }
+        let operation = if matches!(mode, ValueMode::Checked(_)) {
+            "check"
+        } else {
+            "select"
+        };
+        for value in values {
+            let label = index.label(value).unwrap_or(value);
+            let mut tag = HtmlSpan::new()
+                .class(ElementKind::TREE_SELECT_TAG.default_classes())
+                .child(Html::text(label));
+            if editable && index.contains(value) && !index.is_disabled(value) {
+                let params =
+                    serde_json::to_string(&[value.as_str()]).expect("tree select value serializes");
+                tag = tag.child(
+                    HtmlSpan::new()
+                        .class(ElementKind::TREE_SELECT_REMOVE.default_classes())
+                        .role("button")
+                        .aria("label", format!("Remove {label}"))
+                        .data("livecell-click", self.state.action(operation))
+                        .data("livecell-params", params)
+                        .child(Html::text("×")),
+                );
+            }
+            trigger = trigger.child(tag);
+        }
+        trigger.to_html()
+    }
+
+    fn panel(&self, panel_id: &str, view: TreeView, mode: ValueMode, ctx: &ClosureCtx<'_>) -> Html {
+        let placeholder = self.search_placeholder.get(ctx);
+        let searchable = self.searchable.get(ctx);
+        let search = searchable
+            .then(|| crate::tree::search_input(&self.state, &view.search, &placeholder, ctx));
+        let markup = TreeMarkup {
+            state: &self.state,
+            view,
+            label: Some(self.field.attribute_name(ctx)),
+            show_line: self.show_line.get(ctx),
+            show_icon: true,
+            interactive: true,
+            close_on_select: mode == ValueMode::Single,
+            empty_message: self.empty_message.get(ctx),
+            no_match_message: self.no_match_message.get(ctx),
+        };
+        let mut tree = HtmlDiv::new().class(ElementKind::TREE.default_classes());
+        if markup.show_line {
+            tree = tree.class(ElementKind::TREE_SHOW_LINE.default_classes());
+        }
+        if let Some(search) = search {
+            tree = tree.child(search);
+        }
+        HtmlDiv::new()
+            .id(panel_id)
+            .class(ElementKind::TREE_SELECT_PANEL.default_classes())
+            .attr("x-show", "open")
+            .attr("x-cloak", "")
+            .child(tree.child(render_tree(&markup)))
+            .to_html()
+    }
+}
+
+/// 触发器一次渲染需要的已求值状态。
+#[derive(Clone, Copy)]
+struct Shown<'a> {
+    name: &'a str,
+    panel_id: &'a str,
+    index: &'a TreeIndex,
+    values: &'a [String],
+    mode: ValueMode,
+    editable: bool,
+}
+
+/// 触发器与 hidden input 上的值：单选一个 id，多选按先序，勾选按回显策略折叠。
+fn shown_values(index: &TreeIndex, view: &TreeView, mode: ValueMode) -> Vec<String> {
+    match mode {
+        ValueMode::Single => index
+            .known(view.selected.iter().cloned())
+            .into_iter()
+            .take(1)
+            .collect(),
+        ValueMode::Multiple => index.known(view.selected.iter().cloned()),
+        ValueMode::Checked(strategy) => {
+            crate::tree::strategy_values(index, &view.check.checked, strategy)
+        }
+    }
+}
+
+field_builders!(TreeSelect);

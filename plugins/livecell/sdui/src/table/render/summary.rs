@@ -18,12 +18,18 @@ pub(super) fn footer(frame: &Frame<'_>) -> Option<Html> {
 pub(in crate::table::render) fn row(frame: &Frame<'_>, values: &Value) -> Html {
     let ctx = frame.ctx.for_record(values);
     let mut line = HtmlTr::new().class(ElementKind::TABLE_SUMMARY.default_classes());
-    for _ in 0..frame.leading() {
-        line = line.child(blank());
+    for index in 0..frame.leading() {
+        line = line.child(
+            HtmlTd::new()
+                .with_attributes(frame.lead(index, ElementKind::TABLE_SUMMARY_CELL))
+                .to_html(),
+        );
     }
-    for column in &frame.columns {
+    for (position, column) in frame.columns.iter().enumerate() {
         let chrome = column.column();
-        let mut cell = HtmlTd::new().with_attributes(chrome.summary_attributes(&ctx));
+        let sticky = frame.sticky(position);
+        let mut cell = HtmlTd::new()
+            .with_attributes(sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style)));
         if let Some(summary) = &chrome.summary {
             if let Some(label) = &chrome.summary_label {
                 cell = cell.child(
@@ -37,13 +43,10 @@ pub(in crate::table::render) fn row(frame: &Frame<'_>, values: &Value) -> Html {
         line = line.child(cell);
     }
     if frame.table.rows.actions.is_some() {
-        line = line.child(blank());
+        let attributes = frame.actions_sticky().styled(
+            crate::HtmlAttributes::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes()),
+        );
+        line = line.child(HtmlTd::new().with_attributes(attributes).to_html());
     }
     line.to_html()
-}
-
-fn blank() -> Html {
-    HtmlTd::new()
-        .class(ElementKind::TABLE_SUMMARY_CELL.default_classes())
-        .to_html()
 }

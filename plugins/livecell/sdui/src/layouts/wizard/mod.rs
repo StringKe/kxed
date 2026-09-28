@@ -3,17 +3,21 @@
 //! 时向导停在那一步并显示错误，改好之后下一次渲染自动前进。Next 与 Back 从展示的这一步起算。
 
 mod render;
+mod status;
 mod step;
 
+pub use status::{StepStatus, StepsVariant};
 pub use step::Step;
 
 use super::span::{layouts_style, span_declarations, style_attribute, token};
 use crate::schema::nested::register_rendered;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
+    Size,
 };
 use crate::store::rendered::RenderedCollection;
 use crate::{Assets, Html, HtmlDiv, ToHtml};
+use status::StatusLabels;
 
 pub struct Wizard {
     name: Closure<String>,
@@ -22,6 +26,10 @@ pub struct Wizard {
     skippable: Closure<bool>,
     next_label: Closure<String>,
     previous_label: Closure<String>,
+    vertical: bool,
+    size: Size,
+    variant: StepsVariant,
+    status_labels: StatusLabels,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -44,6 +52,10 @@ impl Wizard {
             skippable: Closure::value(false),
             next_label: Closure::value("Next".to_string()),
             previous_label: Closure::value("Back".to_string()),
+            vertical: false,
+            size: Size::Medium,
+            variant: StepsVariant::Default,
+            status_labels: StatusLabels::default(),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -83,6 +95,29 @@ impl Wizard {
         self
     }
 
+    /// 步骤条竖排在面板一侧，窄容器下回到横排。
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
+        self
+    }
+
+    /// 步骤条尺寸，只有 `Size::Small` 改变外观。
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn variant(mut self, variant: StepsVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// 某个状态读给读屏软件的文字。
+    pub fn status_label(mut self, status: StepStatus, label: impl IntoClosure<String>) -> Self {
+        self.status_labels.set(status, label.into_closure());
+        self
+    }
+
     pub fn render(&self) -> Html {
         self.render_with_context(&ClosureCtx::empty())
     }
@@ -100,6 +135,15 @@ impl Wizard {
         let mut wizard = HtmlDiv::new()
             .class(ElementKind::WIZARD.default_classes())
             .data("livecell-wizard", &name);
+        if self.vertical {
+            wizard = wizard.class("kxed-wizard-vertical");
+        }
+        if self.size == Size::Small {
+            wizard = wizard.class("kxed-wizard-small");
+        }
+        if let Some(class) = self.variant.class() {
+            wizard = wizard.class(class);
+        }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             wizard = wizard.attr("style", style);
         }

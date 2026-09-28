@@ -1,5 +1,6 @@
 //! 布局组件的合同验证。断言只看渲染出的 HTML 与状态来源，不看源码文本。
 
+mod collapse;
 mod containers;
 mod tabs;
 mod wizard;
