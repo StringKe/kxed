@@ -5,6 +5,7 @@ use kxed_core::plugin::{
 use kxed_core::{ConfigLoader, ProcessTopology};
 use std::sync::{Arc, Mutex};
 
+mod limits;
 mod scope;
 
 struct FailAfterCache(Arc<Mutex<Option<Arc<LocalCache>>>>);
