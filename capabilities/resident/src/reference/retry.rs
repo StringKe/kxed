@@ -154,6 +154,41 @@ mod tests {
     }
 
     #[test]
+    fn the_largest_schedule_waits_at_most_its_ceiling_and_stops_at_the_attempt_limit() {
+        use crate::settings::{
+            MAX_RESIDENT_CALL_ATTEMPTS, MAX_RESIDENT_CALL_INITIAL_BACKOFF,
+            MAX_RESIDENT_CALL_MAX_BACKOFF,
+        };
+        let settings = ResidentCallRetry {
+            attempts: MAX_RESIDENT_CALL_ATTEMPTS,
+            initial_backoff: MAX_RESIDENT_CALL_INITIAL_BACKOFF,
+            max_backoff: MAX_RESIDENT_CALL_MAX_BACKOFF,
+        };
+        for entropy in [0, 7, u64::MAX] {
+            let mut schedule = Schedule {
+                settings,
+                entropy,
+                deadline: Instant::now() + Duration::from_secs(24 * 60 * 60),
+                attempt: 1,
+            };
+            let mut retries = 0;
+            while let Some(waited) = schedule.next() {
+                retries += 1;
+                assert!(
+                    waited <= MAX_RESIDENT_CALL_MAX_BACKOFF,
+                    "{retries}: {waited:?}"
+                );
+                assert!(
+                    waited >= MAX_RESIDENT_CALL_INITIAL_BACKOFF / 2,
+                    "{retries}: {waited:?}"
+                );
+            }
+            assert_eq!(retries, MAX_RESIDENT_CALL_ATTEMPTS - 1);
+            assert_eq!(schedule.next(), None);
+        }
+    }
+
+    #[test]
     fn only_unavailable_and_busy_are_retryable() {
         assert!(is_retryable(&ResidentCallError::<u8>::Unavailable));
         assert!(is_retryable(&ResidentCallError::<u8>::Busy));

@@ -57,6 +57,44 @@ async fn an_expired_call_deadline_never_cold_activates() {
     assert_eq!(service.active(), 1);
 }
 
+/// 次数取编译期上限时恰好发出这么多次真实 ask，之后以 `Unavailable` 收尾，不再多试一次。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_maximum_retry_budget_makes_exactly_that_many_attempts() {
+    use crate::settings::MAX_RESIDENT_CALL_ATTEMPTS;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler = Arc::new(AlwaysNotOwner {
+        calls: calls.clone(),
+    });
+    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler).await.expect("tcp_pair");
+    let settings = retrying_settings(
+        MAX_RESIDENT_CALL_ATTEMPTS,
+        Duration::from_secs(10),
+        Duration::from_millis(1),
+    );
+    let service = Arc::new(ResidentService::with_fixed_foreign(
+        settings,
+        AppState::default(),
+        fabric_a.clone(),
+        fabric_b.local_id(),
+    ));
+    let counter = service.of::<Counter>(ResidentId::new("room-max-retry").unwrap());
+
+    assert_eq!(
+        counter.call(Call::Increment).await,
+        Err(ResidentCallError::Unavailable)
+    );
+    assert_eq!(
+        calls.load(Ordering::Relaxed),
+        MAX_RESIDENT_CALL_ATTEMPTS as usize
+    );
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(
+        snapshot.call_retried_total,
+        u64::from(MAX_RESIDENT_CALL_ATTEMPTS - 1)
+    );
+    assert_eq!(snapshot.call_unavailable, 1);
+}
+
 /// 停用请求排在积压的调用之后：`stop` 最多等 `call_timeout` 就返回 `Timeout`，请求仍在邮箱里按序生效。
 #[tokio::test(start_paused = true)]
 async fn stop_behind_a_backlog_times_out_and_still_takes_effect() {
