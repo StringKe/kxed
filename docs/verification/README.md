@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-28 AWS 224ea0d](2026-09-28-aws-224ea0d.md) | `224ea0d2624d27b23d5248a536c945a4a532743d`，另列 binary 摘要 | AWS 10 台完整 release 矩阵与 `3f4f601e` 对比、单实例首轮 FAIL 与排查实验、同一 revision 的完整本地门禁 |
 | [2026-09-28 AWS 3f4f601](2026-09-28-aws-3f4f601.md) | `3f4f601e600537a29a46ba93d7d30a2008bd2692`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `4ce8a5ab` 逐项对比、同一 revision 的完整本地门禁与依赖 advisory |
 | [2026-09-27 AWS 4ce8a5a](2026-09-27-aws-4ce8a5a.md) | `4ce8a5abc3cc09f9df7be3cdecc23f9e4672854a`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `0bcf2b0d` 逐项对比、MySQL 领取分段聚合（B589）后 3 次矩阵、SQLite F3 恢复、Resident、dispatch 与 HTTP 复测 |
 | [2026-09-27 AWS 0bcf2b0](2026-09-27-aws-0bcf2b0.md) | `1ce46acfc5f27bc4e969cc2ddefd668aafff76a4`，binary 在 `0bcf2b0d` 构建且逐字节一致，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `ef4629c9` 逐项对比、MySQL 领取错误复现与 `1d3c0249` 归因、PostgreSQL 20 次矩阵、Resident R7 复测、`272b04a` 同机 A/B 与二分、dispatch、HTTP 与 Presence drain 复测 |
