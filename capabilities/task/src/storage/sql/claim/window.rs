@@ -1,4 +1,4 @@
-use super::super::schema::LEASED;
+use super::super::schema::{LEASED, PENDING};
 use super::super::{SqlTaskStore, TaskStoreError, TABLE};
 use sea_orm::sea_query::{
     Alias, Asterisk, Cond, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
@@ -78,6 +78,7 @@ impl SqlTaskStore {
             .from(TABLE)
             .cond_where(self.scope())
             .and_where(Expr::col("state").eq(state))
+            .and_where(Expr::cust(PENDING))
             .and_where(Expr::col("due_unix_millis").lte(self.now()))
             .and_where(Expr::col("lease_until").lte(self.now()))
             .cond_where(declarations.clone())

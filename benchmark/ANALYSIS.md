@@ -368,6 +368,8 @@ PostgreSQL MapReduce 的扩容随 N 不单调，例如一次矩阵的稳态 N=8 
 
 每个 N 使用新 namespace。上一次 ANALYZE 后 `pg_stats` 只记录上一个 namespace，新 namespace 被估计为 1 行。按主键读取 child 状态的 `namespace = $1 AND id IN (…)` 在这种统计下，PostgreSQL 18 给 `kxed_task_due`（namespace, state, due_unix_millis, id）的 skip scan 估价 6.21，低于主键的 81.80，因此选择 due 索引。AWS 上在测量间隙用回滚事务复现：同样 96 个 id，due 索引 6.7ms、757 个 buffer，主键 0.5ms、457 个 buffer。`state` 是索引列，状态更新都不是 HOT，每次更新都在每个索引留下死条目，due 索引路径的成本随两次 autovacuum 之间积累的死条目增长。autovacuum 每分钟唤醒一次，autoanalyze 是否落在某个 N 的窗口内，决定这个 N 走哪条计划。Normal 同样受影响：下表 10 次运行中，N=4 的 Normal 有 4 次为 353 至 443 Task/s，其余为 503 至 522 Task/s。
 
+新建的表把 `kxed_task_due` 建为只含未结束状态的部分索引（`WHERE state < 6`，PostgreSQL 与 SQLite；MySQL 不支持部分索引，仍为完整索引）。领取窗口带同一条字面谓词继续使用它；不带状态谓词的按主键读取无法选用部分索引，只能走主键。本地 PostgreSQL 18.6 上在 100 万行的新 namespace、统计过期的条件下，96 个 id 的读取走主键，0.088ms。已有部署的表保留原完整索引，启动时不做 DDL；要消除双峰，在维护窗口执行 `CREATE INDEX CONCURRENTLY kxed_task_due_pending ON kxed_task_records (namespace, state, due_unix_millis, id) WHERE state < 6`、`DROP INDEX CONCURRENTLY kxed_task_due`、`ALTER INDEX kxed_task_due_pending RENAME TO kxed_task_due`。
+
 另一项成本是 root 锁。协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。两者现在在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。
 
 AWS 上改动前后的 release binary 交替各运行 5 次完整矩阵，锁统计来自 `pg_stat_statements` 中阻塞的 root 锁语句：

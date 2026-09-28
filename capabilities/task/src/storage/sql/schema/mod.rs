@@ -15,6 +15,10 @@ pub(super) const RETAINED: &str = "expires > 0";
 /// 接管过期租约的领取分段带上这条字面谓词，才能只读过期的行而不逐行回表检查仍在执行的任务。
 pub(super) const LEASED: &str = "lease_until > 0";
 
+/// 状态码 6 起为终态。due 索引只收录未结束的行，不带这条字面谓词的按主键读取就无法选用它；
+/// PostgreSQL 在新 namespace 统计过期时曾把 `namespace AND id IN (…)` 规划成 due 索引 skip scan。
+pub(super) const PENDING: &str = "state < 6";
+
 const LEASE_INDEX: Index = Index {
     only: Some(LEASED),
     ..Index::new("kxed_task_lease", "namespace, state, lease_until, id")
@@ -93,7 +97,10 @@ async fn migrate(
                 only: Some("idempotency IS NOT NULL"),
                 ..Index::new("kxed_task_idempotency", "namespace, idempotency")
             },
-            Index::new("kxed_task_due", "namespace, state, due_unix_millis, id"),
+            Index {
+                only: Some(PENDING),
+                ..Index::new("kxed_task_due", "namespace, state, due_unix_millis, id")
+            },
             Index {
                 only: Some(RETAINED),
                 ..Index::new("kxed_task_retention", "namespace, expires, id")
