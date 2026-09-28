@@ -1,4 +1,4 @@
-use super::{audit_path, is_source_file, validate_args};
+use super::{audit_path, is_owned, is_source_file, validate_args};
 use crate::code_shape::comments;
 use std::path::Path;
 use tempfile::tempdir;
@@ -69,6 +69,13 @@ fn package_manager_lockfiles_are_generated_data() {
     for name in ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml"] {
         assert!(!is_source_file(Path::new(name)));
     }
+}
+
+#[test]
+fn patched_upstream_crates_are_not_audited() {
+    assert!(!is_owned("third_party/fred/src/modules/inner.rs"));
+    assert!(is_owned("plugins/redis/src/config.rs"));
+    assert!(is_owned("docs/third_party/example.rs"));
 }
 
 #[test]

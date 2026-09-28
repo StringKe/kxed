@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 struct Behaviour {
     failing_ping: AtomicBool,
     silent: AtomicBool,
+    holding_reads: AtomicBool,
     accepted: AtomicUsize,
     open: AtomicUsize,
 }
@@ -41,6 +42,11 @@ impl FakeRedis {
 
     pub fn fail_ping(&self, failing: bool) {
         self.behaviour.failing_ping.store(failing, Ordering::SeqCst);
+    }
+
+    /// 暂停读取 socket：客户端写满发送缓冲后，它的写入方停在 socket 上，command channel 随之积满。
+    pub fn hold_reads(&self, holding: bool) {
+        self.behaviour.holding_reads.store(holding, Ordering::SeqCst);
     }
 
     pub fn go_silent(&self) {
@@ -102,7 +108,13 @@ async fn serve(stream: TcpStream, connection: OpenConnection) {
     let behaviour = connection.0.clone();
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
-    while let Some(command) = read_command(&mut reader).await {
+    loop {
+        while behaviour.holding_reads.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let Some(command) = read_command(&mut reader).await else {
+            return;
+        };
         if behaviour.silent.load(Ordering::SeqCst) {
             continue;
         }

@@ -23,6 +23,8 @@ const SOURCE_NAMES: &[&str] = &[
     "Makefile",
 ];
 const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml"];
+/// 打过补丁的上游 crate 保持上游原样，形状由上游维护。
+const THIRD_PARTY: &str = "third_party/";
 
 pub fn run(args: Vec<String>) -> Result<()> {
     validate_args(&args)?;
@@ -69,11 +71,15 @@ fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
     for name in names.filter(|name| !name.is_empty()) {
         let name = std::str::from_utf8(name).context("git returned a non-UTF-8 path")?;
         let path = root.join(Path::new(name));
-        if path.is_file() && is_source_file(&path) {
+        if is_owned(name) && path.is_file() && is_source_file(&path) {
             files.push(path);
         }
     }
     Ok(files)
+}
+
+fn is_owned(name: &str) -> bool {
+    !name.starts_with(THIRD_PARTY)
 }
 
 fn is_source_file(path: &Path) -> bool {

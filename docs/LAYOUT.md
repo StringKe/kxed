@@ -123,6 +123,7 @@ tests/                     workspace 级公开行为与 example QA
   repo/                    package、文档链接和仓库形状说明
 
 tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动与 compose/EC2/Kustomize 契约校验
+third_party/               `[patch.crates-io]` 引用的打补丁上游 crate，不是 workspace 成员
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 ```
 
