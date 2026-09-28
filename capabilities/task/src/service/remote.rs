@@ -159,7 +159,8 @@ fn run_isolated(
             Ok(Ok(Some(Err(_)))) => RemoteExecuteReply::Panic,
             Ok(Err(_)) | Ok(Ok(None)) => RemoteExecuteReply::Aborted,
             Err(error) if error.is_panic() => RemoteExecuteReply::Panic,
-            Err(_) => RemoteExecuteReply::Aborted,
+            // handler task 只在停机或调度器退出时被 abort。
+            Err(_) => RemoteExecuteReply::Interrupted,
         }
     })
 }

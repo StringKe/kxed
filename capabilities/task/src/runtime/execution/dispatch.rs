@@ -1,7 +1,7 @@
 use crate::metrics::{RemoteExecuteOutcome, TaskMetrics};
 use crate::registry::ErasedRunner;
 use crate::runtime::Execution;
-use crate::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest};
+use crate::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use crate::{TaskAffinity, TaskContext, TaskRoute, TaskRouteAdapter};
 use bytes::Bytes;
 use std::sync::Arc;
@@ -16,6 +16,9 @@ pub(in crate::runtime) enum Dispatched {
     /// 请求已经交给传输层但结果未知：按 attempt 超时收尾，交给 `RetryPolicy`，
     /// 不折成终态 `Lost`。
     Indeterminate,
+    /// 亲和目标停机或不可达，handler 没跑或被接收端停机打断：不是任务自己的失败，
+    /// 持久任务不计 attempt、放回存储交给其他进程；内存任务仍按 attempt 超时收尾。
+    Unreachable,
     /// 本机无 execution 资格且远端没接手：配置性失败，重试不会自愈。
     NoExecutor,
 }
@@ -87,7 +90,9 @@ impl RemoteAttempt {
         let outcome = match dispatched {
             Dispatched::Execution(_) => RemoteExecuteOutcome::Executed,
             Dispatched::Panic => RemoteExecuteOutcome::Panic,
-            Dispatched::Indeterminate => RemoteExecuteOutcome::Indeterminate,
+            Dispatched::Indeterminate | Dispatched::Unreachable => {
+                RemoteExecuteOutcome::Indeterminate
+            }
             Dispatched::NoExecutor => RemoteExecuteOutcome::NoExecutor,
         };
         Self {
@@ -96,9 +101,14 @@ impl RemoteAttempt {
         }
     }
 
-    fn affinity_unavailable() -> Self {
+    /// 目标拒绝（容量、schema、runner 缺失）可能长期存在，仍消耗 attempt；只有停机与不可达交给其他进程。
+    fn affinity_unavailable(unreachable: bool) -> Self {
         Self {
-            dispatched: Dispatched::Indeterminate,
+            dispatched: if unreachable {
+                Dispatched::Unreachable
+            } else {
+                Dispatched::Indeterminate
+            },
             outcome: RemoteExecuteOutcome::AffinityUnavailable,
         }
     }
@@ -106,9 +116,9 @@ impl RemoteAttempt {
 
 /// 「远端确定没有跑过 handler」的唯一出口：本机有 execution 资格时返回 `None`
 /// 让调用方在同一 attempt 内本机执行；没有资格时不回落，直接终局 `NoExecutor`。
-fn fallback(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
+fn fallback(dispatch: &Dispatch, affine: bool, unreachable: bool) -> Option<RemoteAttempt> {
     if affine {
-        Some(RemoteAttempt::affinity_unavailable())
+        Some(RemoteAttempt::affinity_unavailable(unreachable))
     } else if dispatch.adapter.local_execution_allowed() {
         None
     } else {
@@ -134,7 +144,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         actor: Some(context.actor().clone()),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
-        return fallback(dispatch, affine);
+        return fallback(dispatch, affine, false);
     };
     let reply = match dispatch
         .adapter
@@ -142,7 +152,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         .await
     {
         Ok(reply) => reply,
-        Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch, affine),
+        Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch, affine, true),
         Err(RemoteExecuteError::Indeterminate) => {
             return Some(RemoteAttempt::new(Dispatched::Indeterminate))
         }
@@ -153,7 +163,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         // 亲和目标打不通不回落本机：本机多半没有这个 key 的实体，
         // 在这里跑 handler 等于把亲和当成不存在。
         Err(RemoteExecuteError::AffinityUnavailable) => {
-            return Some(RemoteAttempt::affinity_unavailable())
+            return Some(RemoteAttempt::affinity_unavailable(true))
         }
     };
     // 收到应答本身就证明远端 handler 已经跑过：解不开只说明两侧 wire 分叉，
@@ -169,7 +179,10 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Codec => Dispatched::Execution(Execution::Codec),
         RemoteExecuteReply::Panic => Dispatched::Panic,
         RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
-        RemoteExecuteReply::Rejected(_) => return fallback(dispatch, affine),
+        RemoteExecuteReply::Interrupted => Dispatched::Unreachable,
+        RemoteExecuteReply::Rejected(rejection) => {
+            return fallback(dispatch, affine, rejection == RemoteRejection::Closed)
+        }
     }))
 }
 

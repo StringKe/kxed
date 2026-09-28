@@ -56,6 +56,43 @@ fn probe(wait: bool) -> Probe {
     Probe { wait, failures: 0 }
 }
 
+/// dispatcher 因非暂时错误停止时放弃本机在途执行，并发交还它们的租约，其他进程不必等 30 秒租期。
+#[tokio::test]
+async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurrently() {
+    use kxed_task::storage::TaskStore;
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.slow_release_millis.store(200, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let mut tasks = Vec::new();
+    for _ in 0..3 {
+        tasks.push(
+            host.service
+                .submit(probe(true), InstanceTrigger::Now, options())
+                .await
+                .unwrap(),
+        );
+    }
+    until(|| host.state.attempts.lock().unwrap().len() == 3).await;
+    store.corrupt_claim.store(true, Ordering::Release);
+    assert_eq!(
+        first_rejection(&host.service).await,
+        TaskSubmitError::Closed
+    );
+    for task in &tasks {
+        let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+        assert!(!record.status.is_terminal(), "{:?}", record.status);
+        assert!(record.lease.is_none(), "the lease outlived the dispatcher");
+    }
+    assert!(store.max_releases_in_flight.load(Ordering::Acquire) > 1);
+    assert_eq!(
+        host.service.shutdown().await,
+        Err(TaskControlError::OwnerUnavailable)
+    );
+}
+
 /// 扫描损坏定位不到单条计划，只暂停本机 Cron 一个租期；普通领取照常，扫描恢复后 Cron 继续触发。
 #[tokio::test]
 async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {

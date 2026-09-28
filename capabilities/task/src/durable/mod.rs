@@ -11,6 +11,7 @@ pub(crate) mod cron;
 mod dispatch;
 pub(crate) mod envelope;
 pub(crate) mod graph;
+mod held;
 mod job;
 mod lease;
 pub(crate) mod linked;

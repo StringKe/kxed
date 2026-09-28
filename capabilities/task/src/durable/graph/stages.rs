@@ -84,11 +84,18 @@ impl GraphExecution {
             if remaining == 0 {
                 break;
             }
+            // drain 后本机不再领取 child，继续等只会等到退出窗口超时：放回 root，由恢复后的本机或其他进程接着等。
             let interval = self.shared.settings.storage_poll_interval;
-            if let Some(hints) = &mut hints {
-                hints.wait(remaining, interval).await;
-            } else {
-                tokio::time::sleep(interval).await;
+            let wait = async {
+                match &mut hints {
+                    Some(hints) => hints.wait(remaining, interval).await,
+                    None => tokio::time::sleep(interval).await,
+                }
+            };
+            tokio::select! {
+                biased;
+                () = self.shared.drain_started.cancelled() => return Err(TaskStoreError::Unavailable),
+                () = wait => {},
             }
         }
         drop(hints);

@@ -488,7 +488,7 @@ resume fence 由主循环 1 秒心跳驱动，检测排在本轮触发之前。�
 
 每条schedule的Seen window固定最多8项，catch-up、pending transfer和每轮scan各最多32项，同时accepted occurrence最多1024项。owner迁移使用单调revision和acknowledged handoff；旧target的late Ack不能删除新snapshot。capacity满时cursor停在最后一个accepted/Seen occurrence，不静默跳过。归属判定返回 `Unavailable` 时主循环以 250ms 退避等待而不是热自旋，occurrence 槽位改用非阻塞获取，一个满载的 occurrence 预算不会冻住整个 cron 循环。crash、wall-clock变化和owner收敛仍可能重复或丢失 occurrence：接管发生时若接任者cursor落后于已触发位置，最多重复`tasks.cron.catch_up_limit`（默认32、上限32）个occurrence，超出部分由catch-up直接跳过；默认occurrence idempotency key由schedule identity与occurrence id组成，但ledger是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个occurrence id做durable条件写。只断 session 的 scheduler 被静默排除后，它名下的 schedule 由接任者从自己按 Foreign 推进过的 cursor 起触发：被隔离进程失去 agreement（至少早于排除生效 12 秒）后既不触发也不推进，从那时到排除生效之间的 occurrence 被跳过，不会重复；接管侧不需要 Resident 那样的前任等待，occurrence 是时间点事件，没有需要隔离的实例状态。
 
-`TaskOptions::with_affinity(TaskAffinity)` 声明放置亲和。`FabricTaskAdapter::route(Some(affinity))` 使用 Resident 的 `placement::key_digest(namespace, key)` 和 `resident_hosts()` 做 HRW；赢家在本机时返回 `Local`，在远端时返回 `Affine`。亲和发送只向该目标，传输层拒绝时最多重试 3 轮并从共同剩余预算分配退避。重试耗尽或远端 admission 拒绝均按 `AffinityUnavailable` 处理，交给 `RetryPolicy`，不回落本机。
+`TaskOptions::with_affinity(TaskAffinity)` 声明放置亲和。`FabricTaskAdapter::route(Some(affinity))` 使用 Resident 的 `placement::key_digest(namespace, key)` 和 `resident_hosts()` 做 HRW；赢家在本机时返回 `Local`，在远端时返回 `Affine`。亲和发送只向该目标，传输层拒绝时最多重试 3 轮并从共同剩余预算分配退避。重试耗尽或远端 admission 拒绝均按 `AffinityUnavailable` 处理，不回落本机。目标停机与不可达只说明执行面在变化：持久任务据此把同一 attempt 放回存储交给其他进程，不消耗 `RetryPolicy`；容量或声明不符的拒绝可能长期存在，仍交给 `RetryPolicy` 收敛。
 
 放置面 degraded 或候选集为空时无法判定亲和目标：本机有 execution 资格则返回 `Local`，否则返回 `Remote` 并按负载选择执行者。亲和是 best-effort 提示；Task SQL 租约保护任务执行记录，不替代 Resident 的实体串行化与外部写入 fence。
 

@@ -17,6 +17,7 @@ mod cron;
 mod cron_claim;
 mod cron_store;
 mod dispatcher;
+mod drain;
 mod graph;
 mod isolation;
 mod linked;
@@ -55,6 +56,8 @@ struct FaultStore {
     delay_claim_reply_millis: AtomicU64,
     slow_claim_millis: AtomicU64,
     slow_release_millis: AtomicU64,
+    releases_in_flight: AtomicUsize,
+    max_releases_in_flight: AtomicUsize,
     fail_renewals: AtomicUsize,
     fail_claims: AtomicUsize,
     fail_cron_scans: AtomicUsize,
@@ -112,6 +115,8 @@ impl FaultStore {
             delay_claim_reply_millis: AtomicU64::new(0),
             slow_claim_millis: AtomicU64::new(0),
             slow_release_millis: AtomicU64::new(0),
+            releases_in_flight: AtomicUsize::new(0),
+            max_releases_in_flight: AtomicUsize::new(0),
             fail_renewals: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
             fail_cron_scans: AtomicUsize::new(0),
@@ -284,8 +289,13 @@ impl TaskStore for FaultStore {
     }
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
+            let in_flight = self.releases_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
+            self.max_releases_in_flight
+                .fetch_max(in_flight, Ordering::AcqRel);
+            let counted = ClaimInFlight(&self.releases_in_flight);
             let slow = self.slow_release_millis.load(Ordering::Acquire);
             tokio::time::sleep(Duration::from_millis(slow)).await;
+            drop(counted);
             self.inner.release(lease).await
         })
     }

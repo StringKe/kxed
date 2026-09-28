@@ -331,7 +331,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 `TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回 `TaskSettingsError`，其中 `field` 是违规的 `TaskSettings` 字段，`rule` 是 `TaskSettingRule`（自身范围，或不超过、不低于、不超过另一字段三分之一），不启动 scheduler。`validate` 只检查运行期自洽；`validate_durable` 再要求 `control_deadline` 不超过 `storage_lease_duration` 的三分之一，带持久存储的构造路径都用它。facade 的 typed config 继续执行其公开上限，并把两者的错误映射为 `tasks.*` 配置键。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
 
-`TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间 scheduler 退出会立即唤醒检查，持久 dispatcher 每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。持久 dispatcher 在领取或清理遇到非暂时存储错误、或 panic 时即永久停止并写 error 日志（Cron 扫描中可按 `(id, incarnation)` 定位的损坏行只排除该行一个存储租期，其余计划照常推进；定位不到单行的扫描错误暂停本机 Cron 一个存储租期，见 `capabilities/task/STORAGE.md`），health failure 写明是存储错误（附错误文本）、panic 还是无错误退出；此后 `submit` 与 Cron 注册返回 `Closed`，不返回可重试的 `Storage(Unavailable)`。`TaskService::with_storage` 直接 assembly 没有 supervisor，调用方据 `Closed` 与这条日志判定服务已不可用，需要重建 TaskService。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
+`TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间 scheduler 退出会立即唤醒检查，持久 dispatcher 每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。持久 dispatcher 在领取或清理遇到非暂时存储错误、或 panic 时即永久停止并写 error 日志；停止前放弃本机在飞执行，并发 release 其领到的租约，每次 release 受 `control_deadline` 约束，其他进程不必等租约到期（Cron 扫描中可按 `(id, incarnation)` 定位的损坏行只排除该行一个存储租期，其余计划照常推进；定位不到单行的扫描错误暂停本机 Cron 一个存储租期，见 `capabilities/task/STORAGE.md`），health failure 写明是存储错误（附错误文本）、panic 还是无错误退出；此后 `submit` 与 Cron 注册返回 `Closed`，不返回可重试的 `Storage(Unavailable)`。`TaskService::with_storage` 直接 assembly 没有 supervisor，调用方据 `Closed` 与这条日志判定服务已不可用，需要重建 TaskService。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
 
 TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回、panic 或首次 poll 前被取消时，都关闭 root、Cron、child 和 remote admission，并发布 owner 完成通知。持久任务未提交的终态继续由存储租约保护，后续进程可接管，不因本机执行器退出写成 `Lost`。显式内存模式在非 shutdown 退出时把未完成任务结算为 `Lost`，已发布结果保留到 TTL，并由 janitor 释放配额。shutdown 等待实际 JoinHandle、janitor 和远端 owned future，超时返回 `Timeout`，scheduler 异常退出返回 `OwnerUnavailable`。
 
@@ -437,7 +437,7 @@ N=1 与 N>1 使用同一 Task API、TaskId 和状态机。默认持久模式由�
 
 `namespace` 必须是非空 ASCII 且不超过 256 字节，`key` 必须非空、是合法 UTF-8 且不超过 256 字节；构造与跨进程解码使用相同判据。key 的 UTF-8 要求来自放置 digest 的文本输入合同。错误不回显 namespace 或 key 内容。输入声明上限扣除完整的 `REQUEST_ENVELOPE_OVERHEAD`，包括 identity、上下文、幂等 key、亲和 key、最长审计操作者（`ACTOR_ENVELOPE_OVERHEAD`）与持久租约；满额请求仍能装入一帧。
 
-亲和目标可判定时只向该目标发送。传输层发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，交给 `RetryPolicy`，不回落本机。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
+亲和目标可判定时只向该目标发送。传输层发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，不回落本机。容量、声明或 runner 不符的拒绝交给 `RetryPolicy`；目标停机（`Rejected(Closed)`）、传输重试耗尽或 handler 被接收端停机打断（应答 `Interrupted`）不是任务自己的失败：持久任务不计这次 attempt、不写终态，把同一 attempt 写回未开始、延后一个存储重试间隔后 release，由其他进程接管；内存任务仍按 attempt 超时交给 `RetryPolicy`。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
 
 `TaskAffinity` 与边界常量 `MAX_AFFINITY_NAMESPACE_BYTES`、`MAX_AFFINITY_KEY_BYTES` 由 facade `kxed` re-export，`TaskAffinity` 同时进 `kxed::prelude`，只依赖 facade 的应用不需要额外声明 `kxed-task` 依赖。
 

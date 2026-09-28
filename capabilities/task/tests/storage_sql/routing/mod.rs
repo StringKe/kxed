@@ -1,4 +1,5 @@
 mod fencing;
+mod handoff;
 
 use super::service_support::{options, settings, settled, until, Probe, ProbeState};
 use super::support::DatabaseFixture;

@@ -23,6 +23,7 @@ enum WorkerResult {
     AbsoluteDeadline,
     AttemptTimeout,
     NoExecutor,
+    Handoff,
 }
 
 pub(in crate::runtime) fn run_worker(
@@ -31,6 +32,7 @@ pub(in crate::runtime) fn run_worker(
     adapter: Arc<dyn TaskRouteAdapter>,
     metrics: Arc<crate::metrics::TaskMetrics>,
     default_remote_deadline: Duration,
+    handoff_delay: Duration,
     app: kxed_core::AppCtx,
 ) -> TaskFuture<'static, WorkerDone> {
     Box::pin(async move {
@@ -69,6 +71,7 @@ pub(in crate::runtime) fn run_worker(
             default_remote_deadline,
         );
         let observer = metrics.clone();
+        let durable = lease.is_some();
         let invocation = async move {
             match super::dispatch::run(Dispatch {
                 adapter,
@@ -86,7 +89,8 @@ pub(in crate::runtime) fn run_worker(
             {
                 Dispatched::Execution(execution) => WorkerResult::Execution(execution),
                 Dispatched::Panic => WorkerResult::Panic,
-                Dispatched::Indeterminate => WorkerResult::AttemptTimeout,
+                Dispatched::Unreachable if durable => WorkerResult::Handoff,
+                Dispatched::Indeterminate | Dispatched::Unreachable => WorkerResult::AttemptTimeout,
                 Dispatched::NoExecutor => WorkerResult::NoExecutor,
             }
         };
@@ -134,6 +138,13 @@ pub(in crate::runtime) fn run_worker(
                 entry.kind,
                 entry.identity,
             );
+        }
+        if matches!(result, WorkerResult::Handoff) {
+            // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
+            if let Some(lease) = &work.durable {
+                lease.retry(work.attempt, handoff_delay).await;
+            }
+            result = WorkerResult::Cancelled;
         }
         if let Some(lease) = &work.durable {
             if let Some(failure) = retryable(&result) {
@@ -189,7 +200,7 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
         return;
     }
     match done.result {
-        WorkerResult::Cancelled => {
+        WorkerResult::Cancelled | WorkerResult::Handoff => {
             shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         }
         WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
@@ -244,7 +255,7 @@ fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
         WorkerResult::Panic => AttemptOutcome::Panic,
         WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
         WorkerResult::NoExecutor => AttemptOutcome::Lost,
-        WorkerResult::Cancelled => return None,
+        WorkerResult::Cancelled | WorkerResult::Handoff => return None,
     })
 }
 

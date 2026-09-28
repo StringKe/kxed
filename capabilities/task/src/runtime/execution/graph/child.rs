@@ -58,7 +58,9 @@ pub(in crate::runtime) fn run_child(
         let result = match run_stage(&root, future, root.retry.attempt_timeout()).await {
             StageResult::Value(Dispatched::Execution(execution)) => StageResult::Value(execution),
             StageResult::Value(Dispatched::Panic) => StageResult::Panic,
-            StageResult::Value(Dispatched::Indeterminate) => StageResult::AttemptTimeout,
+            StageResult::Value(Dispatched::Indeterminate | Dispatched::Unreachable) => {
+                StageResult::AttemptTimeout
+            }
             StageResult::Value(Dispatched::NoExecutor) => StageResult::NoExecutor,
             StageResult::Cancelled => StageResult::Cancelled,
             StageResult::Deadline => StageResult::Deadline,

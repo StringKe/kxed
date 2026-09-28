@@ -1,8 +1,11 @@
+use super::held::Held;
 use super::{claim, cron, job, signals};
 use crate::metrics::StorageOperation;
 use crate::registry::Registry;
 use crate::runtime::{InflightGuard, RuntimeShared};
-use crate::storage::{StoredTask, TaskClaim, TaskStore, TaskStoreError, MAX_STORE_CLAIM_BATCH};
+use crate::storage::{
+    StoredTask, TaskClaim, TaskLease, TaskStore, TaskStoreError, MAX_STORE_CLAIM_BATCH,
+};
 use crate::TaskFuture;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::sync::atomic::Ordering;
@@ -22,9 +25,10 @@ enum Completed {
     Settled {
         id: crate::TaskId,
         graph: bool,
+        lease: Option<TaskLease>,
         result: Result<(), TaskStoreError>,
     },
-    Released,
+    Released(Vec<TaskLease>),
     Pruned(Result<u64, TaskStoreError>),
     Cron(Result<(), TaskStoreError>),
 }
@@ -38,6 +42,8 @@ pub(super) async fn run(
     signals: Arc<signals::Signals>,
 ) -> Result<(), TaskStoreError> {
     let owner = *uuid::Uuid::new_v4().as_bytes();
+    // 先于 `pending` 声明：被丢弃时 `pending` 先析构撤销在飞执行，`held` 再交还租约。
+    let mut held = Held::new(shared.clone(), store.clone());
     let mut pending: FuturesUnordered<TaskFuture<'static, Completed>> = FuturesUnordered::new();
     let mut active = [0; 2];
     let mut claiming = [false; 2];
@@ -178,23 +184,24 @@ pub(super) async fn run(
                         let lane = usize::from(graph);
                         claiming[lane] = false;
                         match result {
-                            Ok(records) if stopping => pending.push(release_claimed(shared.clone(), store.clone(), records)),
+                            Ok(records) if stopping => pending.push(release_claimed(&mut held, records)),
                             Ok(mut records) => {
                                 // 第三方 store 多给的行没有执行槽与图内存额度，立即释放租约交还其他进程。
                                 if records.len() > limit {
                                     let excess = records.split_off(limit);
                                     shared.metrics.record_storage_error(StorageOperation::Claim);
                                     tracing::error!(limit, returned = limit + excess.len(), "Task store claim returned more records than the requested limit; the excess leases are released");
-                                    pending.push(release_claimed(shared.clone(), store.clone(), excess));
+                                    pending.push(release_claimed(&mut held, excess));
                                 }
                                 // 图配额和跨进程竞争允许部分领取，空闲执行槽仍需立即补满。
                                 if !records.is_empty() {
                                     next_claim[lane] = Instant::now();
                                 }
                                 for record in records {
-                                    let id = record.admission.id;
+                                    let (id, lease) = (record.admission.id, record.lease);
+                                    held.hold(lease);
                                     let task = job::run(shared.clone(), registry.clone(), store.clone(), signals.clone(), record, started, memory.pop());
-                                    pending.push(Box::pin(async move { Completed::Settled { id, graph, result: task.await } }));
+                                    pending.push(Box::pin(async move { Completed::Settled { id, graph, lease, result: task.await } }));
                                     active[lane] += 1;
                                 }
                             },
@@ -202,6 +209,8 @@ pub(super) async fn run(
                                 shared.metrics.record_storage_error(StorageOperation::Claim);
                                 if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
                                     tracing::error!(%error, graph, "durable Task claim failed on a non-transient storage error; the dispatcher stops");
+                                    drop(pending);
+                                    held.release().await;
                                     return Err(error);
                                 }
                                 tracing::warn!(%error, graph, "durable Task claim failed; this lane retries after the storage backoff");
@@ -209,7 +218,8 @@ pub(super) async fn run(
                             },
                         }
                     },
-                    Some(Completed::Settled { id, graph, result }) => {
+                    Some(Completed::Settled { id, graph, lease, result }) => {
+                        held.forget(lease);
                         active[usize::from(graph)] -= 1;
                         next_claim[usize::from(graph)] = Instant::now();
                         match result {
@@ -232,7 +242,10 @@ pub(super) async fn run(
                         }
                         if let Err(error) = &result {
                             if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
-                                return Err(*error);
+                                let error = *error;
+                                drop(pending);
+                                held.release().await;
+                                return Err(error);
                             }
                         }
                         pruning = false;
@@ -256,7 +269,12 @@ pub(super) async fn run(
                             };
                         }
                     },
-                    Some(Completed::Released) | None => {},
+                    Some(Completed::Released(leases)) => {
+                        for lease in leases {
+                            held.forget(Some(lease));
+                        }
+                    },
+                    None => {},
                 }
             },
             () = signals.admitted[0].notified() => next_claim[0] = Instant::now(),
@@ -266,15 +284,12 @@ pub(super) async fn run(
     }
 }
 
-fn release_claimed(
-    shared: Arc<RuntimeShared>,
-    store: Arc<dyn TaskStore>,
-    records: Vec<StoredTask>,
-) -> TaskFuture<'static, Completed> {
-    Box::pin(async move {
-        for token in records.into_iter().filter_map(|record| record.lease) {
-            job::release(&shared, &*store, token).await;
-        }
-        Completed::Released
-    })
+fn release_claimed(held: &mut Held, records: Vec<StoredTask>) -> TaskFuture<'static, Completed> {
+    let release = held.release_later(
+        records
+            .into_iter()
+            .filter_map(|record| record.lease)
+            .collect(),
+    );
+    Box::pin(async move { Completed::Released(release.await) })
 }
