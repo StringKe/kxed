@@ -27,10 +27,11 @@
   }
 }
 
+/* 控件同为 2.25rem 高，按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
 .kxed-table-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
@@ -39,7 +40,7 @@
 .kxed-table-toolbar-options {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--kxed-space-2);
   min-width: 0;
 }
