@@ -190,8 +190,13 @@ impl<R: ResourceContract> EditPage<R> {
 
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
-        if self.auto_heading && !self.record.is_null() {
-            page = page.heading(format!("Edit {}", R::record_label(&self.record)));
+        if self.auto_heading {
+            if !self.record.is_null() {
+                page = page.heading(format!("Edit {}", R::record_label(&self.record)));
+            } else if let Some(error) = &self.error {
+                // 没有记录时不退回资源名：那正是列表页面包屑段用的文案，退回会和它相邻重复。
+                page = page.heading(error.status_heading());
+            }
         }
         if self.error.is_some() {
             return page;

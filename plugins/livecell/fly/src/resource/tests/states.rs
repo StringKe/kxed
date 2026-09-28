@@ -97,6 +97,11 @@ async fn a_missing_record_renders_not_found_with_a_way_back() {
             html.contains("Record not found") && html.contains("Note not found"),
             "{path}: {html}"
         );
+        // 页头不退回资源名（"Note"/"Edit Note"）：那正是列表页面包屑段的文案，退回会相邻重复。
+        assert!(
+            html.contains("<h1 class=\"kxed-resource-page-heading\">Record not found</h1>"),
+            "{path}: {html}"
+        );
         let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
         assert!(
             extra.contains("href=\"/notes\"") && extra.contains("Back to Notes"),

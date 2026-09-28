@@ -72,6 +72,16 @@ impl ResourceError {
             ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "danger",
         }
     }
+
+    /// 页头在没有记录可展示时的退回文案，与正文失败提示的标题对应；不退回资源名，
+    /// 避免和面包屑里同名的列表段相邻重复。
+    pub(crate) const fn status_heading(&self) -> &'static str {
+        match self.kind {
+            ResourceErrorKind::NotFound => "Record not found",
+            ResourceErrorKind::Denied => "Access denied",
+            ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "Unable to load",
+        }
+    }
 }
 
 impl fmt::Display for ResourceError {
