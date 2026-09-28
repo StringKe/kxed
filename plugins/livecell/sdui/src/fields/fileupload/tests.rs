@@ -224,6 +224,10 @@ fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
         FileUpload::make("avatar"),
     );
     assert!(html.contains(&attribute(&json!(["avatar", null]))));
+    assert!(
+        html.contains("class=\"kxed-file-action kxed-file-delete\""),
+        "{html}"
+    );
 }
 
 #[test]

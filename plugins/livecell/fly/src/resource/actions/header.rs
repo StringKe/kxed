@@ -1,5 +1,5 @@
-//! 页头操作：主入口链接、已授权的页面与记录动作、删除合成一组。总数超过上限时主入口保持平铺，
-//! 其余动作按顺序补满名额，剩下的与删除收进「More」菜单；删除在菜单末尾用分隔线隔开，仍就地确认。
+//! 页头操作按「主入口、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。总数超过上限时
+//! 主入口保持平铺，其余动作补满名额，剩下的与删除收进「More」菜单；删除在菜单末尾用分隔线隔开。
 
 use super::{ActionScope, ActionState};
 use kxed_livecell_sdui::{
@@ -32,10 +32,11 @@ impl ActionState {
             if let Some(primary) = header.primary {
                 page = page.action(primary);
             }
+            page = page.actions(actions);
             if let Some(delete) = header.delete {
                 page = page.action(delete);
             }
-            return page.actions(actions);
+            return page;
         }
         let mut slots = HEADER_ACTION_LIMIT - 1;
         if let Some(primary) = header.primary {
@@ -46,7 +47,7 @@ impl ActionState {
         page = page.actions(actions.by_ref().take(slots));
         let mut menu = Menu::make("More")
             .key("resource-page-header")
-            .color(Color::Gray)
+            .color(Color::Default)
             .outlined()
             .items(actions.map(MenuItem::action));
         if let Some(delete) = header.delete {

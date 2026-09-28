@@ -26,22 +26,26 @@
 .kxed-infolist-horizontal > .kxed-infolist-entry {
   grid-template-columns: var(--kxed-infolist-label-width, 8rem) minmax(0, 1fr);
   align-items: baseline;
-  column-gap: 0.75rem;
+  column-gap: var(--kxed-space-3);
 }
 
-/* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。 */
+/* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。
+   线色取 Mantine Table 的 gray-3 / dark-4，内边距取 Ant Descriptions 的 16/24、12/24、8/16。 */
 .kxed-infolist-bordered {
+  --kxed-infolist-line: var(--kxed-gray-3);
+  --kxed-infolist-line: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-infolist-pad: var(--kxed-space-3) var(--kxed-space-5);
   gap: 0;
-  border-block-start: 1px solid var(--kxed-border);
-  border-inline-start: 1px solid var(--kxed-border);
+  border-block-start: 1px solid var(--kxed-infolist-line);
+  border-inline-start: 1px solid var(--kxed-infolist-line);
   border-radius: var(--kxed-radius);
   overflow: hidden;
 }
 
 .kxed-infolist-bordered > .kxed-infolist-entry {
-  border-block-end: 1px solid var(--kxed-border);
-  border-inline-end: 1px solid var(--kxed-border);
-  padding: 0.7rem 0.9rem;
+  border-block-end: 1px solid var(--kxed-infolist-line);
+  border-inline-end: 1px solid var(--kxed-infolist-line);
+  padding: var(--kxed-infolist-pad);
 }
 
 .kxed-infolist-bordered.kxed-infolist-horizontal > .kxed-infolist-entry {
@@ -52,32 +56,26 @@
 
 .kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
 .kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
-  padding: 0.7rem 0.9rem;
+  padding: var(--kxed-infolist-pad);
 }
 
 .kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label {
-  border-inline-end: 1px solid var(--kxed-border);
+  border-inline-end: 1px solid var(--kxed-infolist-line);
   background: var(--kxed-subtle);
 }
 
 .kxed-infolist-sm {
-  gap: 0.5rem 1rem;
-  font-size: 0.8125rem;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 
-.kxed-infolist-sm.kxed-infolist-bordered:not(.kxed-infolist-horizontal) > .kxed-infolist-entry,
-.kxed-infolist-sm.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
-.kxed-infolist-sm.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
-  padding: 0.4rem 0.6rem;
+.kxed-infolist-sm.kxed-infolist-bordered {
+  --kxed-infolist-pad: var(--kxed-space-2) var(--kxed-space-4);
 }
 
 .kxed-infolist-lg {
-  gap: 1.2rem 2rem;
-  font-size: 0.9375rem;
+  gap: var(--kxed-space-5) var(--kxed-space-6);
 }
 
-.kxed-infolist-lg.kxed-infolist-bordered:not(.kxed-infolist-horizontal) > .kxed-infolist-entry,
-.kxed-infolist-lg.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label,
-.kxed-infolist-lg.kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-value {
-  padding: 1rem 1.25rem;
+.kxed-infolist-lg.kxed-infolist-bordered {
+  --kxed-infolist-pad: var(--kxed-space-4) var(--kxed-space-5);
 }

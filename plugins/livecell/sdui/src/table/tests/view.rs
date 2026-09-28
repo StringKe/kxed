@@ -126,4 +126,35 @@ async fn per_page_options_render_a_bound_select_with_the_current_value() {
     assert!(html.contains("selected value=\"2\">2</option>"));
     assert!(html.contains("value=\"5\">5</option>"));
     assert!(!html.contains(">500</option>"), "超出上限的选项被丢弃");
+    let pagination = html
+        .split("kxed-table-pagination")
+        .nth(1)
+        .expect("pagination bar");
+    assert!(
+        pagination.contains("field:$table.users.per_page"),
+        "每页条数随分页条渲染在页码之后"
+    );
+}
+
+/// Ant 列表工具栏：搜寻在起始侧，产品动作、密度与列设置在末尾侧。
+#[tokio::test]
+async fn the_toolbar_puts_search_first_and_settings_last() {
+    let html = render(|table| {
+        table
+            .searchable()
+            .density_select()
+            .column(TextColumn::make("name").toggleable())
+    })
+    .await;
+    let search = html
+        .find("kxed-table-toolbar-search")
+        .expect("search group");
+    let options = html
+        .find("kxed-table-toolbar-options")
+        .expect("options group");
+    assert!(search < options, "{html}");
+    let (_, settings) = html.split_at(options);
+    assert!(settings.contains("field:$table.users.density"), "{html}");
+    assert!(settings.contains("field:$table.users.cols"), "{html}");
+    assert!(!html[search..options].contains("field:$table.users.density"));
 }

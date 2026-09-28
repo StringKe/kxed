@@ -307,5 +307,5 @@ async fn a_page_selection_survives_a_remount_on_a_fresh_incarnation() {
     let remounted = runtime().remount(remount, &viewer, None).await.unwrap();
     let html = morph_html(&remounted.response);
     assert_eq!(html.matches(" checked").count(), 3, "{html}");
-    assert!(html.contains("aria-pressed=\"true\""), "{html}");
+    assert!(html.contains("aria-checked=\"true\""), "{html}");
 }

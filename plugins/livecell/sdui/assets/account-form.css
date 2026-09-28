@@ -1,62 +1,81 @@
+/* 原生账户表单：标签在上、36px 输入框、错误就近在输入框下方；每个表单是一个带标题的分组，
+   分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
+
 .kxed-account-form {
   display: grid;
-  gap: 1rem;
+  gap: var(--kxed-space-4);
   margin: 0;
-  padding-block: 1.5rem;
+  padding-block: var(--kxed-space-5);
   border-top: 1px solid var(--kxed-border);
 }
 
-.kxed-account-field {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.kxed-account-field input {
-  min-height: 2.75rem;
-  padding: 0.625rem 0.75rem;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--kxed-border);
-  border-radius: 0.375rem;
-  font: inherit;
-  color: inherit;
-  background: var(--kxed-surface);
-}
-
-.kxed-account-field input[aria-invalid="true"] {
-  border-color: var(--kxed-danger);
-}
-
-.kxed-account-field-error {
-  color: var(--kxed-danger);
-  font-size: 0.875rem;
-}
-
-.kxed-account-field input:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 3px;
-}
-
-.kxed-account-form button {
-  justify-self: start;
-  min-height: 2.75rem;
+.kxed-account-form:first-of-type {
+  border-top: 0;
+  padding-block-start: 0;
 }
 
 .kxed-account-form h2 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-account-field {
+  display: grid;
+  gap: var(--kxed-space-1);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-account-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-weight: var(--kxed-font-weight-regular);
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-account-field input:focus {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-account-field input[aria-invalid="true"] {
+  border-color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
+}
+
+.kxed-account-field-error {
+  color: var(--kxed-danger-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-account-form button[type="submit"] {
+  justify-self: start;
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-account-form:only-of-type button[type="submit"].kxed-color-primary {
+  justify-self: stretch;
 }
 
 .kxed-account-page {
+  min-height: 100dvh;
   background: var(--kxed-subtle);
-}
-
-.kxed-account-page .kxed-simple-page-panel {
-  box-sizing: border-box;
-  width: min(32rem, 100%);
-  padding: 1.5rem;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-account-page .kxed-simple-page {
@@ -64,22 +83,30 @@
   min-height: 100dvh;
 }
 
+.kxed-account-page .kxed-simple-page-panel {
+  box-sizing: border-box;
+  width: min(28rem, 100%);
+  padding: var(--kxed-space-6) var(--kxed-space-5);
+}
+
 .kxed-account-page .kxed-simple-page-heading {
+  font-weight: var(--kxed-font-weight-semibold);
   text-align: start;
-  font-weight: 600;
 }
 
 .kxed-account-error,
 .kxed-account-notice {
   margin: 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--kxed-primary);
   border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
   overflow-wrap: anywhere;
 }
 
 .kxed-account-error {
-  border-color: var(--kxed-danger);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
 }
 
 .kxed-account-page pre {

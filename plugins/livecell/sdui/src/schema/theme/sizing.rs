@@ -23,6 +23,7 @@ pub enum Variant {
     Filled,
     Outlined,
     Ghost,
+    Light,
 }
 
 impl Variant {
@@ -31,6 +32,7 @@ impl Variant {
             Self::Filled => None,
             Self::Outlined => Some("kxed-button-outlined"),
             Self::Ghost => Some("kxed-button-ghost"),
+            Self::Light => Some("kxed-button-light"),
         }
     }
 }

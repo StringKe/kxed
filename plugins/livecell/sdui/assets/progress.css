@@ -1,10 +1,17 @@
-/* 度量与加载指示：Progress、RingProgress、Spin、LoadingOverlay。
+/* 度量与加载指示：Progress、RingProgress、Spin、LoadingOverlay。外观取 Mantine Progress 与 oval Loader。
    百分比由服务端夹好后写进 --kxed-progress 与 SVG 属性，这里只负责画。 */
+
+.kxed-progress,
+.kxed-ring-progress,
+.kxed-semi-circle-progress {
+  --kxed-progress-track: var(--kxed-gray-2);
+  --kxed-progress-track: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+}
 
 .kxed-progress {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   color: var(--kxed-text);
 }
 
@@ -14,12 +21,12 @@
   gap: 2px;
   height: 0.5rem;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--kxed-subtle);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-progress-track);
 }
 
 .kxed-progress[data-size="sm"] .kxed-progress-track {
-  height: 0.375rem;
+  height: 0.3125rem;
 }
 
 .kxed-progress[data-size="lg"] .kxed-progress-track {
@@ -29,23 +36,23 @@
 .kxed-progress-bar {
   flex: none;
   width: var(--kxed-progress, 0%);
-  background: var(--kxed-role, var(--kxed-primary));
-  transition: width 0.3s ease;
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  transition: width var(--kxed-duration-slow) var(--kxed-ease-in-out);
 }
 
+/* 进行中用 Mantine 的斜纹流动表示「还在推进」，而不是再加一个旋转指示。 */
 .kxed-progress[data-status="active"] .kxed-progress-bar {
-  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 35%), transparent);
-  background-size: 50% 100%;
-  background-repeat: no-repeat;
-  animation: kxed-progress-flow 1.6s ease infinite;
+  background-image: linear-gradient(45deg, color-mix(in srgb, var(--kxed-white) 15%, transparent) 25%, transparent 25%, transparent 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 75%, transparent 75%, transparent);
+  background-size: 1.25rem 1.25rem;
+  animation: kxed-progress-stripes 1s linear infinite;
 }
 
-@keyframes kxed-progress-flow {
+@keyframes kxed-progress-stripes {
   from {
-    background-position: -100% 0;
+    background-position: 0 0;
   }
   to {
-    background-position: 200% 0;
+    background-position: 2.5rem 0;
   }
 }
 
@@ -57,17 +64,19 @@
 
 .kxed-progress-step {
   flex: 1;
-  background: var(--kxed-subtle);
+  border-radius: var(--kxed-radius-xs);
+  background: var(--kxed-progress-track);
 }
 
 .kxed-progress-step[data-filled] {
-  background: var(--kxed-role, var(--kxed-primary));
+  background: var(--kxed-role-bg, var(--kxed-primary));
 }
 
 .kxed-progress-info {
   flex: none;
   min-width: 2.75rem;
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -108,17 +117,18 @@
 .kxed-ring-progress-center {
   grid-area: 1 / 1;
   min-width: 0;
-  font-size: 1.25rem;
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
   text-align: center;
 }
 
 .kxed-progress-rail {
-  stroke: var(--kxed-subtle);
+  stroke: var(--kxed-progress-track);
 }
 
 .kxed-progress-arc {
-  stroke: var(--kxed-role, var(--kxed-primary));
-  transition: stroke-dasharray 0.3s ease;
+  stroke: var(--kxed-role-bg, var(--kxed-primary));
+  transition: stroke-dasharray var(--kxed-duration-slow) var(--kxed-ease-in-out);
 }
 
 /* SemiCircleProgress 的主题入口；变量只在 var() 回退里给默认值，主题在祖先上声明即可覆盖。 */
@@ -127,7 +137,7 @@
 }
 
 .kxed-semi-circle-progress .kxed-progress-rail {
-  stroke: var(--kxed-semi-circle-rail, var(--kxed-subtle));
+  stroke: var(--kxed-semi-circle-rail, var(--kxed-progress-track));
 }
 
 .kxed-semi-circle-progress .kxed-progress-arc {
@@ -135,7 +145,7 @@
 }
 
 .kxed-semi-circle-progress-label {
-  font-weight: var(--kxed-semi-circle-label-weight, 600);
+  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-semibold));
   font-variant-numeric: tabular-nums;
 }
 
@@ -144,35 +154,35 @@
 }
 
 .kxed-spin {
+  --kxed-spin-size: 2.25rem;
   display: inline-grid;
   justify-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   color: var(--kxed-primary);
 }
 
+.kxed-spin[data-size="sm"] {
+  --kxed-spin-size: 1.375rem;
+}
+
+.kxed-spin[data-size="lg"] {
+  --kxed-spin-size: 2.75rem;
+}
+
+/* Mantine oval loader：环宽取尺寸的 1/8，缺口是透明的一段边。 */
 .kxed-spin-dot {
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 3px solid color-mix(in srgb, currentcolor 20%, transparent);
-  border-top-color: currentcolor;
+  width: var(--kxed-spin-size);
+  height: var(--kxed-spin-size);
+  border: calc(var(--kxed-spin-size) / 8) solid currentcolor;
+  border-inline-start-color: transparent;
   border-radius: 50%;
-  animation: kxed-spin-rotate 0.8s linear infinite;
-}
-
-.kxed-spin[data-size="sm"] .kxed-spin-dot {
-  width: 1rem;
-  height: 1rem;
-  border-width: 2px;
-}
-
-.kxed-spin[data-size="lg"] .kxed-spin-dot {
-  width: 2.5rem;
-  height: 2.5rem;
+  animation: kxed-spin-rotate 1.2s linear infinite;
 }
 
 .kxed-spin-tip {
   color: var(--kxed-muted);
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 @keyframes kxed-spin-rotate {
@@ -184,6 +194,10 @@
 .kxed-spin-container,
 .kxed-loading-container {
   position: relative;
+}
+
+.kxed-spin-content {
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-spin-container[data-spinning] > .kxed-spin-content {
@@ -199,6 +213,7 @@
   z-index: 10;
   display: grid;
   place-items: center;
+  animation: kxed-loading-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-spin-host[hidden],
@@ -210,24 +225,23 @@
 .kxed-loading-overlay-backdrop {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--kxed-surface) 70%, transparent);
-  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, var(--kxed-body) 75%, transparent);
 }
 
 .kxed-loading-overlay > .kxed-spin {
   position: relative;
 }
 
+@keyframes kxed-loading-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 无限循环的动画不能靠时长 token 归零关闭，时长为 0 的循环反而会闪烁，这里显式停掉。 */
 @media (prefers-reduced-motion: reduce) {
-  .kxed-progress-bar,
-  .kxed-progress-arc,
+  .kxed-progress[data-status="active"] .kxed-progress-bar,
   .kxed-spin-dot {
     animation: none;
-    transition: none;
-  }
-
-  .kxed-spin-dot {
-    border-color: currentcolor;
-    opacity: 0.6;
   }
 }

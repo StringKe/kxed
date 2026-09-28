@@ -1,119 +1,135 @@
+/* Fly 后台结构层：颜色、阴影、圆角与明暗切换全部继承 tokens.css 的 Mantine 取值，
+   这里只定页面模板的摆放、宽度、密度与字阶，取值一律引用 token。 */
 :where(.kxed-fly) {
-  --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  --kxed-radius: 0.375rem;
-  --kxed-brand: #1677ff;
-  --kxed-primary: #0958d9; --kxed-primary: light-dark(#0958d9, #69b1ff);
-  --kxed-primary-fg: #fff; --kxed-primary-fg: light-dark(#fff, #111);
-  --kxed-danger: #b42318; --kxed-danger: light-dark(#b42318, #ff7875);
-  --kxed-success: #237804; --kxed-success: light-dark(#237804, #95de64);
-  --kxed-warning: #875600; --kxed-warning: light-dark(#875600, #ffd666);
-  --kxed-info: #0958d9; --kxed-info: light-dark(#0958d9, #69b1ff);
-  --kxed-border: #d9d9d9; --kxed-border: light-dark(#d9d9d9, #434343);
-  --kxed-muted: #595959; --kxed-muted: light-dark(#595959, #bfbfbf);
-  --kxed-surface: #fff; --kxed-surface: light-dark(#fff, #1f1f1f);
-  --kxed-subtle: #f5f5f5; --kxed-subtle: light-dark(#f5f5f5, #141414);
-  --kxed-text: #1f1f1f; --kxed-text: light-dark(#1f1f1f, #f5f5f5);
-  --kxed-ring: rgb(22 119 255 / 25%);
-  --kxed-shadow: none;
-  --kxed-meter-rail: rgb(0 0 0 / 6%); --kxed-meter-rail: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 12%));
-  --kxed-gauge-rail: var(--kxed-meter-rail);
+  --kxed-fly-form-width: 45rem;
+  --kxed-gauge-rail: var(--kxed-gray-2); --kxed-gauge-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-gauge-ink: var(--kxed-text);
   --kxed-gauge-axis: var(--kxed-muted);
   --kxed-gauge-linecap: round;
-  --kxed-gauge-value-weight: 600;
-  --kxed-semi-circle-rail: var(--kxed-meter-rail);
+  --kxed-gauge-value-weight: var(--kxed-font-weight-semibold);
+  --kxed-semi-circle-rail: var(--kxed-gauge-rail);
   --kxed-semi-circle-label: var(--kxed-text);
   --kxed-semi-circle-linecap: round;
   font-family: var(--kxed-font);
-  font-size: 0.875rem;
-  line-height: 1.5714286;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   color: var(--kxed-text);
   font-variant-numeric: tabular-nums;
 }
 
 .kxed-fly :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-fly :is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-radio-group label, .kxed-checkbox-list label) {
-  font-size: 0.875rem;
-  line-height: 1.5714286;
-}
-
-.kxed-fly :is(.kxed-resource-page, .kxed-resource-form, .kxed-resource-dashboard) {
-  gap: 1.5rem;
-}
-
-.kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 600;
-}
-
-.kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
-  font-size: 0.875rem;
-}
-
-.kxed-fly :is(.kxed-label, .kxed-button, .kxed-link) {
-  font-weight: 500;
-}
-
-.kxed-fly :is(.kxed-section, .kxed-fieldset) {
-  padding: 1.5rem;
-  border-radius: var(--kxed-radius);
+.kxed-fly .kxed-panel {
+  background: var(--kxed-body);
 }
 
 .kxed-fly .kxed-panel-content-inner {
   min-width: 0;
 }
 
-.kxed-fly :is(.kxed-modal-panel, .kxed-action-group-panel, .kxed-menu-panel, .kxed-overlay-panel, .kxed-action-bar-bottom, .kxed-user-menu-panel, .kxed-tenant-switcher-panel, .kxed-global-search-panel) {
-  box-shadow: 0 6px 16px rgb(0 0 0 / 8%), 0 3px 6px rgb(0 0 0 / 12%);
+/* 后台页只用四档字阶：页面标题 20、区块标题 16、正文 14、辅助 12。 */
+.kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
-.kxed-fly .kxed-menu-panel .kxed-menu-item {
-  padding: 0.3125rem 0.75rem;
-  line-height: 1.5714286;
+.kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-fly .kxed-action-bar {
-  gap: 0.5rem 1rem;
-  border-color: color-mix(in srgb, var(--kxed-brand) 40%, var(--kxed-border));
-  padding: 0.5rem 1rem;
-  background: color-mix(in srgb, var(--kxed-brand) 8%, var(--kxed-surface));
+.kxed-fly :is(.kxed-section-header, .kxed-fieldset legend, .kxed-account-form h2) {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
-.kxed-fly .kxed-action-bar-count {
-  font-weight: 500;
+.kxed-fly :is(.kxed-section, .kxed-fieldset) {
+  gap: var(--kxed-space-4);
+  padding: var(--kxed-space-5);
 }
 
-.kxed-fly .kxed-action-bar-bottom {
+/* 页头与表单底部的导航动作是按钮区的一员：主入口按 filled，其余按 default variant，
+   与同区的 Button 高度、内边距一致，避免同一按钮区混出文字链。 */
+.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.25rem;
+  padding-inline: var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-semibold);
+  text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link):hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link)[class*="kxed-color-"]:not(.kxed-color-default) {
+  border-color: transparent;
+  background: var(--kxed-role-bg);
+  color: var(--kxed-role-fg);
+}
+
+.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link)[class*="kxed-color-"]:not(.kxed-color-default):hover {
+  background: var(--kxed-role-hover);
+}
+
+/* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，长表单靠分组而不是加列。 */
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form {
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+}
+
+/* 基础详情把平铺的条目放进一张有边框的纸面，分组仍由应用声明的 section 表达。 */
+.kxed-fly .kxed-resource-page-body > .kxed-infolist {
+  padding: var(--kxed-space-5);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
 }
 
+.kxed-fly .kxed-action-bar {
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+.kxed-fly .kxed-action-bar-count {
+  font-weight: var(--kxed-font-weight-medium);
+}
+
 .kxed-fly .kxed-result-title {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
-.kxed-fly :is(.kxed-result-subtitle, .kxed-empty-description) {
-  color: var(--kxed-muted);
+/* 登录与二次验证页只有一个表单：去掉与标题之间的分隔线，提交按钮占满宽度作为唯一去向。 */
+.kxed-fly .kxed-account-form:only-of-type {
+  padding-top: 0;
+  border-top: 0;
 }
 
-.kxed-fly a:not(.kxed-button):not([class]) {
-  color: var(--kxed-primary);
-  text-underline-offset: 0.15em;
+.kxed-fly .kxed-account-form:only-of-type button[type="submit"] {
+  justify-self: stretch;
 }
 
 @media (max-width: 48rem) {
   .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea) {
-    font-size: 1rem;
+    font-size: var(--kxed-font-size-md);
   }
 
   .kxed-fly .kxed-panel {
-    --kxed-panel-gap: 1rem;
+    --kxed-panel-gap: var(--kxed-space-4);
   }
 
   .kxed-fly .kxed-panel-topbar {
@@ -128,6 +144,10 @@
   .kxed-fly .kxed-global-search {
     min-width: 0;
     width: min(100%, 18rem);
+  }
+
+  .kxed-fly .kxed-resource-page-body > .kxed-infolist {
+    padding: var(--kxed-space-4);
   }
 }
 

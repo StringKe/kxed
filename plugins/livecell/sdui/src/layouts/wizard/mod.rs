@@ -9,7 +9,7 @@ mod step;
 pub use status::{StepStatus, StepsVariant};
 pub use step::Step;
 
-use super::span::{layouts_style, span_declarations, style_attribute, token};
+use super::span::{span_declarations, style_attribute, token};
 use crate::schema::nested::register_rendered;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
@@ -156,7 +156,7 @@ impl Wizard {
         wizard
             .child(self.actions(ctx, &name, &dom, &progress))
             .to_html()
-            .style(layouts_style())
+            .style(crate::style!(file: "assets/wizard.css"))
             .with_assets(&self.assets)
     }
 

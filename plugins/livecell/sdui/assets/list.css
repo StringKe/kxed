@@ -2,8 +2,10 @@
    断点，视口断点与容器断点同时生效。四种状态面板各有自己的 class，视觉上互不混淆。 */
 
 .kxed-list-wrap {
+  --kxed-list-border: var(--kxed-gray-3);
+  --kxed-list-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   display: grid;
-  gap: 0.75rem;
+  gap: var(--kxed-space-4);
   min-width: 0;
 }
 
@@ -20,25 +22,26 @@
   background: var(--kxed-surface);
 }
 
+/* 列表项取 Ant List：12px 上下留白，头像、标题与描述、附加内容、操作自起始侧排开。 */
 .kxed-list-item {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--kxed-space-4);
   min-width: 0;
-  padding: 0.75rem 0;
+  padding: var(--kxed-space-3) 0;
 }
 
 .kxed-list:not(.kxed-list-grid) > .kxed-list-item + .kxed-list-item {
-  border-block-start: 1px solid var(--kxed-border);
+  border-block-start: 1px solid var(--kxed-list-border);
 }
 
 .kxed-list-bordered > .kxed-list-item {
-  padding-inline: 1rem;
+  padding-inline: var(--kxed-space-5);
 }
 
 .kxed-list-select {
   flex: none;
-  margin-block-start: 0.2rem;
+  margin-block-start: 0.1875rem;
 }
 
 .kxed-list-avatar {
@@ -62,53 +65,61 @@
 .kxed-list-main {
   display: grid;
   flex: 1 1 auto;
-  gap: 0.2rem;
+  gap: var(--kxed-space-1);
   min-width: 0;
 }
 
 .kxed-list-title {
-  font-weight: 600;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
   overflow-wrap: anywhere;
 }
 
 .kxed-list-description {
   color: var(--kxed-muted);
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   overflow-wrap: anywhere;
 }
 
 .kxed-list-extra {
   flex: none;
   color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .kxed-list-actions {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  align-items: center;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-list-grid {
   container-name: kxed;
   container-type: var(--kxed-query, normal);
-  gap: 1rem;
+  gap: var(--kxed-space-4);
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 
+/* 卡片取 Mantine Card：白底、描边、xs 阴影、md 圆角，内边距 16px。 */
 .kxed-list-card {
   flex-wrap: wrap;
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 1rem;
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-list-card > .kxed-list-actions {
   flex-basis: 100%;
-  border-block-start: 1px solid var(--kxed-border);
-  padding-block-start: 0.6rem;
+  justify-content: flex-end;
+  border-block-start: 1px solid var(--kxed-list-border);
+  padding-block-start: var(--kxed-space-3);
 }
 
 @media (min-width: 30rem) {
@@ -151,15 +162,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
 }
 
+/* 状态面板：空态只是中性说明；错误与无权限取 Mantine Alert 的 light variant。 */
 .kxed-list-state {
   display: grid;
   justify-items: center;
-  gap: 0.35rem;
+  gap: var(--kxed-space-1);
   border-radius: var(--kxed-radius);
-  padding: 1.5rem 1rem;
+  padding: var(--kxed-space-6) var(--kxed-space-4);
   text-align: center;
 }
 
@@ -168,22 +180,29 @@
 }
 
 .kxed-list-state-title {
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-list-empty {
-  border: 1px dashed var(--kxed-border);
   color: var(--kxed-muted);
 }
 
+.kxed-list-empty .kxed-list-state-title {
+  color: var(--kxed-text);
+}
+
+.kxed-list-empty > .kxed-list-actions {
+  margin-block-start: var(--kxed-space-3);
+}
+
 .kxed-list-error {
-  border: 1px solid var(--kxed-danger);
-  background: color-mix(in srgb, var(--kxed-danger) 8%, transparent);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
 }
 
 .kxed-list-denied {
-  border: 1px solid var(--kxed-warning);
-  background: color-mix(in srgb, var(--kxed-warning) 8%, transparent);
+  background: var(--kxed-warning-light);
+  color: var(--kxed-warning-light-color);
 }
 
 .kxed-list-loading {
@@ -193,19 +212,19 @@
 
 .kxed-list-skeleton {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--kxed-space-3);
 }
 
 .kxed-list-skeleton-row {
   height: 3rem;
   border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
-  animation: kxed-list-pulse 1.4s ease-in-out infinite;
+  background: var(--kxed-list-border);
+  animation: kxed-list-pulse 1.5s var(--kxed-ease-in-out) infinite;
 }
 
 @keyframes kxed-list-pulse {
   50% {
-    opacity: 0.5;
+    opacity: 0.4;
   }
 }
 
@@ -224,27 +243,39 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
-  font-size: 0.875rem;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .kxed-list-page-link {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.3rem 0.65rem;
+  padding: 0 var(--kxed-space-3);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
   text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-list-page-link:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
 }
 
 .kxed-list-page-link:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .kxed-list-page-link:focus-visible,
 .kxed-list-title a:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }

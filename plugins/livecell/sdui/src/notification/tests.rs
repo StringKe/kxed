@@ -104,10 +104,20 @@ fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
 
 #[test]
 fn a_persistent_notification_never_starts_a_timer() {
-    let html = render_one(&Notification::danger("Deploy failed").persistent());
+    let html = render_one(&Notification::warning("Deploy delayed").persistent());
     assert!(!html.contains("x-data="));
     assert!(!html.contains("x-on:mouseenter"));
     assert!(html.contains("aria-label=\"Close notification\""));
+}
+
+/// 失败通知默认常驻，显式给出时长后才自动消失。
+#[test]
+fn danger_stays_until_closed_unless_a_duration_is_given() {
+    let html = render_one(&Notification::danger("Deploy failed"));
+    assert!(!html.contains("x-data="), "{html}");
+    assert!(html.contains("aria-label=\"Close notification\""));
+    let timed = render_one(&Notification::danger("Deploy failed").seconds(8));
+    assert!(timed.contains("x-data=\"{left:8000,"), "{timed}");
 }
 
 #[test]

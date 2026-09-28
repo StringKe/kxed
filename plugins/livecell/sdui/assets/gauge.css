@@ -15,13 +15,13 @@
 }
 
 .kxed-gauge-value {
-  font-weight: var(--kxed-gauge-value-weight, 600);
+  font-weight: var(--kxed-gauge-value-weight, var(--kxed-font-weight-semibold));
   font-variant-numeric: tabular-nums;
 }
 
 .kxed-gauge-value tspan {
   fill: var(--kxed-gauge-unit, var(--kxed-muted));
-  font-weight: 400;
+  font-weight: var(--kxed-font-weight-regular);
 }
 
 .kxed-gauge .kxed-chart-axis {

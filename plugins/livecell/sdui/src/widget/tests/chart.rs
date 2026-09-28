@@ -69,6 +69,17 @@ fn doughnut_slices_split_the_ring_by_share() {
 }
 
 #[test]
+fn the_top_tick_carries_a_dashed_grid_line_under_the_baseline() {
+    let markup = one(ChartKind::Line, [1.0, 3.0]);
+
+    let grid = markup
+        .find("<line class=\"kxed-chart-grid\" x1=\"46\" x2=\"628\" y1=\"14\" y2=\"14\">")
+        .expect("grid line at the top tick");
+    let baseline = markup.find("<line x1=\"46\"").expect("baseline");
+    assert!(grid < baseline);
+}
+
+#[test]
 fn zero_values_still_ground_a_bar_instead_of_dividing_by_zero() {
     let markup = one(ChartKind::Bar, [0.0, 0.0]);
 
@@ -116,9 +127,9 @@ fn empty_data_renders_a_message_rather_than_an_empty_svg() {
         ChartWidget::make(ChartKind::Doughnut).series(ChartSeries::new("Paid", [0.0, -4.0])),
     );
 
-    assert!(blank.contains("<p class=\"kxed-widget-description\">Nothing yet</p>"));
+    assert!(blank.contains("<p class=\"kxed-chart-empty\">Nothing yet</p>"));
     assert!(!blank.contains("<svg"));
-    assert!(unusable.contains("<p class=\"kxed-widget-description\">No data</p>"));
+    assert!(unusable.contains("<p class=\"kxed-chart-empty\">No data</p>"));
     assert!(!unusable.contains("<svg"));
     assert!(hollow.contains("No data"));
     assert!(!hollow.contains("<circle"));
@@ -127,7 +138,7 @@ fn empty_data_renders_a_message_rather_than_an_empty_svg() {
 #[test]
 fn series_colors_come_from_the_palette_index_or_a_whitelisted_value() {
     let markup = render(
-        ChartWidget::make(ChartKind::Line).all_series((0..7).map(|index| {
+        ChartWidget::make(ChartKind::Line).all_series((0..14).map(|index| {
             ChartSeries::new(
                 format!("s{index}"),
                 [f64::from(index), f64::from(index) + 1.0],
@@ -141,8 +152,8 @@ fn series_colors_come_from_the_palette_index_or_a_whitelisted_value() {
             .series(ChartSeries::new("Rejected", [3.0, 4.0]).css_color("red;position:fixed")),
     );
 
-    assert!(markup.contains("data-series=\"4\""));
-    assert!(!markup.contains("data-series=\"5\""));
+    assert!(markup.contains("data-series=\"11\""));
+    assert!(!markup.contains("data-series=\"12\""));
     assert_eq!(markup.matches("data-series=\"0\"").count(), 4);
     assert!(picked.contains("style=\"color:var(--kxed-danger)\""));
     assert!(picked.contains("style=\"color:#0f0\""));
@@ -164,10 +175,8 @@ fn the_legend_lists_named_series_and_can_be_switched_off() {
     let unnamed = render(ChartWidget::make(ChartKind::Bar).series(ChartSeries::new("", [1.0])));
 
     assert!(with_legend.contains("<ul class=\"kxed-chart-legend\">"));
-    assert!(with_legend.contains("<li class=\"kxed-chart-legend-item\" data-series=\"0\" style=\"color:var(--kxed-primary)\">Paid</li>"));
-    assert!(
-        with_legend.contains("<li class=\"kxed-chart-legend-item\" data-series=\"1\">Free</li>")
-    );
+    assert!(with_legend.contains("<li class=\"kxed-chart-legend-item\" data-series=\"0\" style=\"color:var(--kxed-primary)\"><span class=\"kxed-chart-legend-label\">Paid</span></li>"));
+    assert!(with_legend.contains("<li class=\"kxed-chart-legend-item\" data-series=\"1\"><span class=\"kxed-chart-legend-label\">Free</span></li>"));
     assert!(!without.contains("kxed-chart-legend"));
     assert!(!unnamed.contains("kxed-chart-legend"));
 }
@@ -225,6 +234,6 @@ fn the_legend_and_the_figure_label_carry_one_entry_per_named_series() {
     );
     assert_eq!(markup.matches("<polyline ").count(), 3);
     assert!(markup.contains("aria-label=\"Line chart: &lt;s0&gt;, &lt;s1&gt;, &lt;s2&gt;\""));
-    assert!(markup.contains(">&lt;s0&gt;</li>"));
+    assert!(markup.contains(">&lt;s0&gt;</span></li>"));
     assert!(!markup.contains("<s0>"));
 }

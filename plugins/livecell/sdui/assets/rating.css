@@ -1,12 +1,15 @@
 /* Rating 字段：星形是文本字符，靠倒序 flex 让 DOM 顺序与视觉顺序相反，
-   因此某颗星被选中时，它自己与它之后的全部兄弟（视觉上分值更低的星）
-   都能被一条 `:checked ~ label` 通用兄弟选择器一次点亮，不依赖 JS。 */
+   因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）
+   都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
 .kxed-rating {
+  --kxed-rating-empty: var(--kxed-gray-3);
+  --kxed-rating-empty: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  --kxed-rating-fill: var(--kxed-rating-color, var(--kxed-yellow-6));
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
-  gap: 0.15rem;
+  gap: 0.125rem;
 }
 
 .kxed-rating-star,
@@ -14,10 +17,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  color: var(--kxed-border);
-  font-size: 1.25rem;
+  color: var(--kxed-rating-empty);
+  font-size: var(--kxed-font-size-lg);
   line-height: 1;
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-rating-star::before {
@@ -31,12 +35,26 @@
 
 .kxed-rating-clear::before {
   content: "\2715";
-  font-size: 0.75rem;
   color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-rating-input:checked ~ .kxed-rating-star {
-  color: var(--kxed-rating-color, var(--kxed-warning));
+  color: var(--kxed-rating-fill);
+}
+
+/* 悬停预览：先把全部星退回空色，再点亮悬停星及其视觉左侧的星，松开鼠标恢复已选分值。 */
+.kxed-rating:not(:has(:disabled)):hover .kxed-rating-star {
+  color: var(--kxed-rating-empty);
+}
+
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover,
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover ~ .kxed-rating-star {
+  color: var(--kxed-rating-fill);
+}
+
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover {
+  transform: scale(1.15);
 }
 
 .kxed-rating-input:disabled + .kxed-rating-star,
@@ -47,17 +65,18 @@
 
 .kxed-rating-input:focus-visible + .kxed-rating-star,
 .kxed-rating-input:focus-visible + .kxed-rating-clear {
-  outline: 2px solid var(--kxed-ring);
-  outline-offset: 2px;
-  border-radius: 0.2rem;
+  border-radius: var(--kxed-radius-xs);
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-rating-display {
   display: inline-flex;
   align-items: center;
-  gap: 0.15rem;
-  color: var(--kxed-border);
-  font-size: 1.25rem;
+  gap: 0.125rem;
+  color: var(--kxed-gray-3);
+  color: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  font-size: var(--kxed-font-size-lg);
   line-height: 1;
 }
 
@@ -66,5 +85,5 @@
 }
 
 .kxed-rating-display-star[data-filled] {
-  color: var(--kxed-rating-color, var(--kxed-warning));
+  color: var(--kxed-rating-color, var(--kxed-yellow-6));
 }

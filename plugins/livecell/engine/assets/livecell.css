@@ -1,21 +1,15 @@
 :root {
-  color-scheme: light dark;
-  --kxed-font: system-ui, sans-serif;
-  --kxed-radius: 0.5rem;
-  --kxed-primary: #4f46e5; --kxed-primary: light-dark(#4f46e5, #818cf8);
-  --kxed-primary-fg: #fff; --kxed-primary-fg: light-dark(#fff, #0b1020);
-  --kxed-danger: #dc2626; --kxed-danger: light-dark(#dc2626, #f87171);
-  --kxed-success: #16a34a; --kxed-success: light-dark(#16a34a, #4ade80);
-  --kxed-warning: #d97706; --kxed-warning: light-dark(#d97706, #fbbf24);
-  --kxed-border: #d1d5db; --kxed-border: light-dark(#d1d5db, #3f3f46);
-  --kxed-muted: #6b7280; --kxed-muted: light-dark(#6b7280, #a1a1aa);
-  --kxed-surface: #fff; --kxed-surface: light-dark(#fff, #18181b);
-  --kxed-subtle: #f4f4f5; --kxed-subtle: light-dark(#f4f4f5, #27272a);
-  --kxed-text: #111827; --kxed-text: light-dark(#111827, #f4f4f5);
-  --kxed-ring: rgba(79, 70, 229, 0.28); --kxed-ring: color-mix(in srgb, var(--kxed-primary) 28%, transparent);
-  --kxed-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); --kxed-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.35));
   font-family: var(--kxed-font);
   color: var(--kxed-text);
+  background-color: var(--kxed-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
+body {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 [x-cloak] {
@@ -44,9 +38,9 @@
 }
 
 .kxed-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-required {
@@ -58,14 +52,15 @@
 .kxed-helper {
   margin: 0;
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-error {
   margin: 0;
   color: var(--kxed-danger);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-input-wrap {
@@ -75,29 +70,26 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+/* Mantine 输入框聚焦只换边框色，不叠光晕。 */
 .kxed-input-wrap:focus-within {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
-.kxed-field-invalid .kxed-input-wrap {
-  border-color: var(--kxed-danger);
-}
-
+.kxed-field-invalid .kxed-input-wrap,
 .kxed-field-invalid .kxed-input-wrap:focus-within {
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
+  border-color: var(--kxed-danger);
 }
 
 .kxed-affix {
   display: inline-flex;
   align-items: center;
-  padding: 0 0.75rem;
+  padding: 0 var(--kxed-space-3);
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
   white-space: nowrap;
 }
 
@@ -109,10 +101,10 @@
   min-width: 0;
   margin: 0;
   border: 0;
-  padding: 0.55rem 0.75rem;
+  padding: 0.375rem var(--kxed-space-3);
   font: inherit;
-  font-size: 0.9375rem;
-  line-height: 1.4;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   background: transparent;
   color: inherit;
   outline: none;
@@ -146,7 +138,7 @@
 .kxed-select-status {
   margin: 0;
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-select-more {
@@ -186,7 +178,7 @@
   position: relative;
   flex: none;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-toggle::after {
@@ -199,7 +191,7 @@
   border-radius: 50%;
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow);
-  transition: transform 0.15s ease;
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-toggle:checked {
@@ -228,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.9375rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-options-search {
@@ -245,7 +237,6 @@
 
 .kxed-options-search:focus {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
 .kxed-expired {
@@ -254,8 +245,8 @@
   z-index: 2147483000;
   display: grid;
   place-items: center;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.45);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-overlay);
 }
 
 .kxed-expired-panel {
@@ -265,40 +256,48 @@
   width: 100%;
   max-width: 26rem;
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 1.25rem 1.5rem;
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-5);
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--kxed-shadow-xl);
 }
 
 .kxed-expired-title {
   margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-expired-message {
   margin: 0;
   color: var(--kxed-muted);
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-expired-reload {
   justify-self: end;
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.5rem 1rem;
+  padding: 0 1.125rem;
+  min-height: 2.25rem;
   background: var(--kxed-primary);
   color: var(--kxed-primary-fg);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-semibold);
   cursor: pointer;
+  transition: background var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-expired-reload:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--kxed-ring);
+.kxed-expired-reload:hover {
+  background: var(--kxed-primary-hover);
+}
+
+.kxed-expired-reload:focus-visible,
+.kxed-select-more:focus-visible,
+.kxed-toggle:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }

@@ -9,6 +9,10 @@ use crate::{Html, HtmlA, HtmlLi, HtmlNav, HtmlOl, HtmlSpan, ToHtml};
 /// 列表结构本身已经表达了层级。
 const SEPARATOR: &str = "/";
 
+/// 超过五段时只留首段与末尾三段，中间折成一个省略号，面包屑不会撑宽顶栏。
+const MAX_VISIBLE: usize = 5;
+const TAIL: usize = 3;
+
 #[derive(Clone)]
 pub struct BreadcrumbItem {
     label: Closure<String>,
@@ -98,11 +102,16 @@ impl Breadcrumb {
             return Html::default();
         }
         let last = self.items.len() - 1;
-        let entries = self
-            .items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| self.entry(item, ctx, index == last));
+        let entry = |index: usize| self.entry(&self.items[index], ctx, index == last);
+        let entries: Vec<Html> = if self.items.len() > MAX_VISIBLE {
+            let tail = self.items.len() - TAIL;
+            std::iter::once(entry(0))
+                .chain(std::iter::once(Self::ellipsis(&self.items[1..tail], ctx)))
+                .chain((tail..=last).map(entry))
+                .collect()
+        } else {
+            (0..=last).map(entry).collect()
+        };
         let label = self
             .label
             .as_ref()
@@ -117,6 +126,35 @@ impl Breadcrumb {
             )
             .to_html()
             .style(crate::style!(file: "assets/panel-navigation.css"))
+    }
+
+    /// 折叠段在视觉上是省略号，读屏仍然读到被折叠的层级名。
+    fn ellipsis(hidden: &[BreadcrumbItem], ctx: &ClosureCtx<'_>) -> Html {
+        let names = hidden
+            .iter()
+            .map(|item| item.label.get(ctx))
+            .collect::<Vec<_>>()
+            .join(&format!(" {SEPARATOR} "));
+        HtmlLi::new()
+            .class(ElementKind::BREADCRUMB_ITEM.default_classes())
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-breadcrumb-ellipsis")
+                    .attr("title", &names)
+                    .child(
+                        HtmlSpan::new()
+                            .aria("hidden", "true")
+                            .child(Html::text("...")),
+                    )
+                    .child(
+                        HtmlSpan::new()
+                            .class("kxed-sr-only")
+                            .child(Html::text(&names)),
+                    )
+                    .to_html(),
+            )
+            .child(separator())
+            .to_html()
     }
 
     fn entry(&self, item: &BreadcrumbItem, ctx: &ClosureCtx<'_>, current: bool) -> Html {
@@ -142,14 +180,16 @@ impl Breadcrumb {
             .class(ElementKind::BREADCRUMB_ITEM.default_classes())
             .child(body);
         if !current {
-            entry = entry.child(
-                HtmlSpan::new()
-                    .class(ElementKind::BREADCRUMB_SEPARATOR.default_classes())
-                    .aria("hidden", "true")
-                    .child(Html::text(SEPARATOR))
-                    .to_html(),
-            );
+            entry = entry.child(separator());
         }
         entry.to_html()
     }
+}
+
+fn separator() -> Html {
+    HtmlSpan::new()
+        .class(ElementKind::BREADCRUMB_SEPARATOR.default_classes())
+        .aria("hidden", "true")
+        .child(Html::text(SEPARATOR))
+        .to_html()
 }

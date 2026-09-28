@@ -10,7 +10,7 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
+    Color, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
 use serde_json::Value;
@@ -154,10 +154,10 @@ impl<R: ResourceContract> ViewPage<R> {
         }
         let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
-            header.primary = Some(Link::make(
-                self.edit_label.clone(),
-                self.routes.edit(&id.to_string()),
-            ));
+            header.primary = Some(
+                Link::make(self.edit_label.clone(), self.routes.edit(&id.to_string()))
+                    .color(Color::Primary),
+            );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
             header.delete = Some(header_delete(&R::label()));

@@ -1,23 +1,26 @@
 .kxed-upload-progress {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   width: 100%;
   color: var(--kxed-muted);
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-upload-progress progress {
   flex: 1;
   min-width: 4rem;
+  height: 0.375rem;
   accent-color: var(--kxed-primary);
 }
 
 .kxed-upload-progress[data-failed="true"],
 .kxed-upload-error {
-  color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
 }
 
 .kxed-upload-error {
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
 }

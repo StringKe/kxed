@@ -9,7 +9,7 @@ use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::{Html, HtmlTime, ToHtml};
 
 /// 日期列。`format_state_using` 给人读文本，`datetime_using` 给机器读值；
-/// 两者都不设置时取值原样进 `datetime`，展示文本走列的通用装饰。
+/// 两者都不设置时取值原样进 `datetime`，ISO 8601 取值的展示文本改写成 `YYYY-MM-DD HH:mm:ss`。
 pub struct DateColumn {
     column: Column,
     text: Option<Closure<String>>,
@@ -60,7 +60,7 @@ impl TableColumn for DateColumn {
         let raw = match &self.text {
             Some(text) => text.get(cell.ctx()),
             None if self.date_only => split_date(&state).to_string(),
-            None => state.clone(),
+            None => standard_date_time(&state),
         };
         let machine = match &self.datetime {
             Some(datetime) => datetime.get(cell.ctx()),
@@ -83,6 +83,25 @@ fn split_date(state: &str) -> &str {
     match state.split_once(['T', ' ']) {
         Some((date, _)) => date,
         None => state,
+    }
+}
+
+/// ISO 8601 日期时间改写成 Ant 数据格式的 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒。
+/// 不换算时区，时区标记原样跟在后面，`Z` 写成 `UTC`；不是这种形状的取值原样返回。
+fn standard_date_time(state: &str) -> String {
+    let Some((date, rest)) = state.split_once('T') else {
+        return state.to_string();
+    };
+    let bytes = date.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' || rest.is_empty() {
+        return state.to_string();
+    }
+    let (time, zone) = rest.split_at(rest.find(['Z', 'z', '+', '-']).unwrap_or(rest.len()));
+    let time = time.split_once('.').map_or(time, |(whole, _)| whole);
+    match zone {
+        "" => format!("{date} {time}"),
+        "Z" | "z" => format!("{date} {time} UTC"),
+        offset => format!("{date} {time} {offset}"),
     }
 }
 

@@ -136,9 +136,12 @@ fn users_table(state: &TableState) -> Table {
         .columns_label("Visible columns")
         .selectable()
         .bulk_actions([Button::make("Archive selected").action(ARCHIVE_SELECTED)])
-        .row_actions([Button::make("Archive").action("archive").arguments_with(
-            |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
-        )])
+        .row_actions([Button::make("Archive")
+            .ghost()
+            .action("archive")
+            .arguments_with(|ctx: &ClosureCtx| {
+                vec![ctx.get("id").cloned().unwrap_or(Value::Null)]
+            })])
 }
 
 impl LiveComponent for UsersPage {

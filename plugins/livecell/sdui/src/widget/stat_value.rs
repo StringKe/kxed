@@ -24,7 +24,7 @@ impl StatTrend {
         match (self, inverse) {
             (Self::Up, false) | (Self::Down, true) => Color::Success,
             (Self::Down, false) | (Self::Up, true) => Color::Danger,
-            (Self::Flat, _) => Color::Gray,
+            (Self::Flat, _) => Color::Default,
         }
     }
 

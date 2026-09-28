@@ -55,7 +55,7 @@ pub struct Repeater {
 impl Repeater {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::REPEATER),
+            field: super::collection_field(name, ElementKind::REPEATER),
             items: Vec::new(),
             items_resolver: Closure::value(Vec::new()),
             item_schema: Schema::new().into_schema(),

@@ -7,7 +7,7 @@ use crate::schema::{ClosureCtx, ElementKind};
 use crate::widget::color::with_color;
 use crate::widget::geometry::{Bounds, Plot};
 use crate::widget::svg;
-use crate::{Html, HtmlDiv, HtmlElement, HtmlLi, HtmlP, HtmlUl, ToHtml};
+use crate::{Html, HtmlDiv, HtmlElement, HtmlLi, HtmlP, HtmlSpan, HtmlUl, ToHtml};
 
 const VIEW_WIDTH: f64 = 640.0;
 const VIEW_HEIGHT: f64 = 240.0;
@@ -48,10 +48,10 @@ pub(super) fn render(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
     wrap.to_html()
 }
 
-/// 空数据落到一句说明上。空 SVG 在卡片里只是一块没有解释的留白。
+/// 空数据落到一句说明上。空 SVG 在卡片里只是一块没有解释的留白，说明占住图形的高度。
 fn empty(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
     HtmlP::new()
-        .class(ElementKind::WIDGET_DESCRIPTION.default_classes())
+        .class("kxed-chart-empty")
         .child(Html::text(&chart.empty_message.get(context)))
         .to_html()
 }
@@ -120,9 +120,13 @@ fn aria_label(chart: &ChartWidget) -> String {
     format!("{}: {}", chart.kind.label(), labels.join(", "))
 }
 
+/// 顶部刻度带一条虚线网格，读者不必目测最大值落在哪一高度；基线画在网格之后，重合时压在上面。
 fn axis(chart: &ChartWidget, plot: &Plot, count: usize) -> Html {
     let mut axis = svg::group()
         .class(ElementKind::CHART_AXIS.default_classes())
+        .child(
+            svg::line(plot.left(), plot.top(), plot.right(), plot.top()).class("kxed-chart-grid"),
+        )
         .child(svg::line(
             plot.left(),
             plot.baseline(),
@@ -189,7 +193,10 @@ fn legend(chart: &ChartWidget) -> Option<Html> {
         if let Some(style) = with_color("", series.color_value()) {
             item = item.attr("style", style);
         }
-        list = list.child(item.child(Html::text(series.label())));
+        let label = HtmlSpan::new()
+            .class("kxed-chart-legend-label")
+            .child(Html::text(series.label()));
+        list = list.child(item.child(label));
     }
     labelled.then(|| list.to_html())
 }

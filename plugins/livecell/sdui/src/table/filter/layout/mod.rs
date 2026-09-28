@@ -8,7 +8,7 @@ pub(crate) use light::render as render_light;
 pub(crate) use query::render as render_query;
 
 use super::{PreparedFilter, TableFilter};
-use crate::schema::{Closure, ClosureCtx, Color, ElementKind, Variant};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind};
 use crate::table::state::{TableState, FILTER_SUBMIT};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, Style, ToHtml};
 
@@ -109,23 +109,21 @@ fn field(label: &str, control: Html) -> HtmlDiv {
 }
 
 /// 发一次提交或重置动作的按钮。动作走 delegated click，浏览器在发出之前先把还在静默期的草稿送出。
+/// 主次对比只靠颜色：提交是主色 filled，重置是中性 default，两者同为 filled 外形。
 fn action_button(area: &FilterArea<'_>, label: &str, param: &str, primary: bool) -> Html {
-    let (color, variant) = if primary {
-        (Color::Primary, Variant::Filled)
+    let color = if primary {
+        Color::Primary
     } else {
-        (Color::Gray, Variant::Outlined)
+        Color::Default
     };
-    let mut button = HtmlButton::new()
+    HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(color.class())
         .r#type("button")
         .data("livecell-click", area.state.filters_action())
         .data("livecell-params", serde_json::json!([param]).to_string())
-        .child(Html::text(label));
-    if let Some(class) = variant.class() {
-        button = button.class(class);
-    }
-    button.to_html()
+        .child(Html::text(label))
+        .to_html()
 }
 
 fn submit_button(area: &FilterArea<'_>, label: &str) -> Html {

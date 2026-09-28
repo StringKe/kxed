@@ -1,14 +1,13 @@
-//! 统计卡片：一组 label/value 数字块，可选前后缀、精度、趋势、描述、图标、语义色、
-//! sparkline、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
+//! 指标卡：label/value 数字块，可选前后缀、精度、趋势、描述、图标、语义色、
+//! sparkline、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
 
-use super::chrome::WidgetChrome;
 use super::color::color_variable;
 use super::countdown::Countdown;
+use super::display_style;
 use super::sparkline::sparkline;
 use super::stat_value::{NumberFormat, StatTrend, StatValue};
-use super::{display_style, Widget};
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::{Html, HtmlA, HtmlDiv, HtmlSpan, ToHtml};
 
 /// 一块统计数字。`chart` 是已经算好的 sparkline 取值，非有限点在绘制时被跳过。
 pub struct Stat {
@@ -26,6 +25,7 @@ pub struct Stat {
     loading: Closure<bool>,
     loading_label: Closure<String>,
     chart: Vec<f64>,
+    url: Option<Closure<String>>,
 }
 
 impl Stat {
@@ -66,7 +66,14 @@ impl Stat {
             loading: Closure::value(false),
             loading_label: Closure::value("Loading".to_string()),
             chart: Vec::new(),
+            url: None,
         }
+    }
+
+    /// 下钻地址：整块卡片可点，走站内导航。地址过 `safe_href` 白名单，被拒时卡片不可点。
+    pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.url = Some(url.into_closure());
+        self
     }
 
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
@@ -182,13 +189,16 @@ impl Stat {
         stat = stat.child(
             HtmlSpan::new()
                 .class(ElementKind::STAT_LABEL.default_classes())
-                .child(Html::text(&self.label.get(context))),
+                .child(self.label(context)),
         );
         stat = stat.child(if loading {
             self.skeleton(context)
         } else {
             self.value_row(context, trend)
         });
+        if let Some(chart) = sparkline(&self.chart).filter(|_| !loading) {
+            stat = stat.child(chart);
+        }
         if let Some(description) = &self.description {
             stat = stat.child(
                 HtmlSpan::new()
@@ -204,10 +214,22 @@ impl Stat {
                     .child(icon.get(context)),
             );
         }
-        if let Some(chart) = sparkline(&self.chart).filter(|_| !loading) {
-            stat = stat.child(chart);
-        }
         stat.to_html()
+    }
+
+    /// 标签文字是下钻链接的可访问名，CSS 再把链接的点击区铺满卡片。
+    fn label(&self, context: &ClosureCtx<'_>) -> Html {
+        let label = Html::text(&self.label.get(context));
+        let url = self.url.as_ref().map(|url| url.get(context));
+        let Some(url) = url.filter(|url| !url.is_empty() && crate::url::safe_href(url)) else {
+            return label;
+        };
+        HtmlA::new()
+            .class("kxed-stat-link")
+            .href(url)
+            .data("livecell-navigate", "")
+            .child(label)
+            .to_html()
     }
 
     /// 只有数值本身时保持单个 `.kxed-stat-value`，前后缀与趋势出现时才包一层横排容器。
@@ -275,53 +297,3 @@ impl Stat {
             .style(display_style())
     }
 }
-
-/// 统计概览 widget：一张卡片里铺一组统计数字。
-pub struct StatWidget {
-    chrome: WidgetChrome,
-    stats: Vec<Stat>,
-}
-
-impl StatWidget {
-    pub fn make() -> Self {
-        Self {
-            chrome: WidgetChrome::new(),
-            stats: Vec::new(),
-        }
-    }
-
-    pub fn stat(mut self, stat: Stat) -> Self {
-        self.stats.push(stat);
-        self
-    }
-
-    pub fn stats(mut self, stats: impl IntoIterator<Item = Stat>) -> Self {
-        self.stats.extend(stats);
-        self
-    }
-
-    pub fn render(&self) -> Html {
-        super::render_widget(self, &ClosureCtx::empty())
-    }
-}
-
-impl Default for StatWidget {
-    fn default() -> Self {
-        Self::make()
-    }
-}
-
-impl Widget for StatWidget {
-    fn chrome(&self) -> &WidgetChrome {
-        &self.chrome
-    }
-
-    fn body(&self, context: &ClosureCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .class(ElementKind::STAT_GRID.default_classes())
-            .children(self.stats.iter().map(|stat| stat.render(context)))
-            .to_html()
-    }
-}
-
-crate::widget_chrome_builders!(StatWidget);

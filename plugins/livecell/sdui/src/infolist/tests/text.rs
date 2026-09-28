@@ -54,13 +54,17 @@ fn null_and_blank_reach_the_placeholder_while_false_and_zero_stay_visible() {
 }
 
 #[test]
-fn an_entry_without_a_placeholder_leaves_the_value_cell_empty() {
+fn an_empty_value_shows_a_dash_unless_the_placeholder_is_cleared() {
     let html = render(json!({"nickname": null}), |infolist| {
         infolist.entry(TextEntry::make("nickname"))
     });
+    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">-</span>"));
 
-    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\"></dd>"));
-    assert!(!html.contains("kxed-infolist-placeholder"));
+    let cleared = render(json!({"nickname": null}), |infolist| {
+        infolist.entry(TextEntry::make("nickname").placeholder(""))
+    });
+    assert!(cleared.contains("<dd class=\"kxed-infolist-entry-value\"></dd>"));
+    assert!(!cleared.contains("kxed-infolist-placeholder"));
 }
 
 #[test]

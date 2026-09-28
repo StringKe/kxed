@@ -52,4 +52,19 @@ impl Color {
     pub const Warning: Self = Self::custom("kxed-color-warning").with_var("var(--kxed-warning)");
     pub const Danger: Self = Self::custom("kxed-color-danger").with_var("var(--kxed-danger)");
     pub const Info: Self = Self::custom("kxed-color-info").with_var("var(--kxed-info)");
+    /// 中性外观（Mantine default variant）：次要按钮、取消与表头操作用它，`Gray` 是有色阶的灰。
+    pub const Default: Self = Self::custom("kxed-color-default").with_var("var(--kxed-text)");
+    pub const Dark: Self = Self::custom("kxed-color-dark").with_var("var(--kxed-dark-6)");
+    pub const Red: Self = Self::custom("kxed-color-red").with_var("var(--kxed-red-6)");
+    pub const Pink: Self = Self::custom("kxed-color-pink").with_var("var(--kxed-pink-6)");
+    pub const Grape: Self = Self::custom("kxed-color-grape").with_var("var(--kxed-grape-6)");
+    pub const Violet: Self = Self::custom("kxed-color-violet").with_var("var(--kxed-violet-6)");
+    pub const Indigo: Self = Self::custom("kxed-color-indigo").with_var("var(--kxed-indigo-6)");
+    pub const Blue: Self = Self::custom("kxed-color-blue").with_var("var(--kxed-blue-6)");
+    pub const Cyan: Self = Self::custom("kxed-color-cyan").with_var("var(--kxed-cyan-6)");
+    pub const Teal: Self = Self::custom("kxed-color-teal").with_var("var(--kxed-teal-6)");
+    pub const Green: Self = Self::custom("kxed-color-green").with_var("var(--kxed-green-6)");
+    pub const Lime: Self = Self::custom("kxed-color-lime").with_var("var(--kxed-lime-6)");
+    pub const Yellow: Self = Self::custom("kxed-color-yellow").with_var("var(--kxed-yellow-6)");
+    pub const Orange: Self = Self::custom("kxed-color-orange").with_var("var(--kxed-orange-6)");
 }

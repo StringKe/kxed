@@ -73,6 +73,17 @@ pub use toggle_buttons::{ToggleButtonOption, ToggleButtons};
 pub use transfer::{Transfer, TransferItem};
 pub use tree_select::TreeSelect;
 
+/// Repeater 与 KeyValue 的字段通用层：可编辑列表样式随字段 HTML 一起收集，页面不必手动引入。
+fn collection_field(
+    name: impl crate::schema::IntoClosure<String>,
+    kind: crate::schema::ElementKind,
+) -> crate::schema::field::Field {
+    let mut field = crate::schema::field::Field::new(name, kind);
+    field.assets =
+        std::mem::take(&mut field.assets).styles([crate::style!(file: "assets/collection.css")]);
+    field
+}
+
 macro_rules! schema_field {
     ($($field:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $field {

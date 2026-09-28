@@ -222,6 +222,17 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     assert!(!few.contains("menu:resource-page-header"), "{few}");
 }
 
+#[tokio::test]
+async fn inline_header_operations_keep_delete_after_the_other_actions() {
+    let notes = Notes::seed();
+    notes.allow_action("rename", Some(1), true);
+    let edit = header(&mount(&notes, "/notes/1/edit", None).await);
+    assert!(!edit.contains("menu:resource-page-header"), "{edit}");
+    let rename = edit.find("rename").expect("record action");
+    let delete = edit.find("Delete this Note?").expect("delete confirmation");
+    assert!(rename < delete, "{edit}");
+}
+
 fn header(html: &str) -> String {
     let start = html
         .find("kxed-resource-page-actions")

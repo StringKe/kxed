@@ -2,109 +2,155 @@
   display: inline-block;
 }
 
+/* 对话框：遮罩与面板在 x-show 显示时各自播放一次淡入，面板从上方 8px 落位；按钮区靠右，主按钮在最右。 */
 .kxed-modal {
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: var(--kxed-space-4);
 }
 
 .kxed-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgb(15 23 42 / 55%);
+  background: var(--kxed-overlay);
+  animation: kxed-modal-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-modal-panel {
   position: relative;
   z-index: 1;
-  width: min(36rem, 100%);
+  box-sizing: border-box;
+  width: min(32rem, 100%);
   max-height: calc(100vh - 2rem);
   overflow: auto;
-  border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 1rem;
+  padding: var(--kxed-space-5);
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  box-shadow: 0 1.5rem 4rem rgb(15 23 42 / 24%);
+  box-shadow: var(--kxed-shadow-xl);
+  animation: kxed-modal-enter var(--kxed-duration-mid) var(--kxed-ease-out-circ);
 }
 
-.kxed-modal-heading {
-  margin: 0;
-  font-size: 1.125rem;
+.kxed-modal-panel:focus-visible {
+  outline: none;
 }
 
-.kxed-modal-description {
-  margin: 0.5rem 0 0;
-  color: var(--kxed-muted);
+@keyframes kxed-modal-fade {
+  from { opacity: 0; }
 }
 
-.kxed-modal-body {
-  margin-top: 1rem;
+@keyframes kxed-modal-enter {
+  from { opacity: 0; transform: translateY(-0.5rem); }
 }
 
 .kxed-modal-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
 }
 
-.kxed-modal-header > .kxed-modal-heading {
+.kxed-modal-heading {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-modal-description {
+  margin: var(--kxed-space-2) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-error {
+  margin: var(--kxed-space-3) 0 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-body {
+  margin-top: var(--kxed-space-4);
+}
+
+.kxed-modal-body:empty {
+  display: none;
 }
 
 .kxed-modal-close {
+  display: inline-grid;
   flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.1rem 0.45rem;
+  padding: 0;
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
-  font-size: 1.125rem;
-  line-height: 1.2;
+  font-size: var(--kxed-font-size-lg);
+  line-height: 1;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-modal-close:hover {
-  background: var(--kxed-subtle);
+  background: var(--kxed-default-hover);
   color: var(--kxed-text);
+}
+
+.kxed-modal-close:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-modal-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-5);
 }
 
-/* 分组的触发器与面板共用一个定位上下文，面板贴着触发器展开。 */
+/* 分组的触发器与面板共用一个定位上下文，面板贴着触发器右缘展开，溢出操作因此始终在最右。 */
 .kxed-action-group {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-action-group-panel {
   position: absolute;
-  top: calc(100% + 0.25rem);
+  top: calc(100% + var(--kxed-space-1));
   right: 0;
   z-index: 20;
   display: grid;
-  gap: 0.2rem;
+  gap: 0.125rem;
   min-width: 10rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.3rem;
+  padding: var(--kxed-space-1);
   background: var(--kxed-surface);
-  box-shadow: 0 0.75rem 2rem rgb(15 23 42 / 18%);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-action-group-panel > * {
   display: block;
   width: 100%;
+}
+
+.kxed-action-group-panel .kxed-button {
+  width: 100%;
+  justify-content: flex-start;
 }

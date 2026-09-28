@@ -172,7 +172,7 @@ fn header(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
             HtmlButton::new()
                 .r#type("button")
                 .class("kxed-drawer-close")
-                .class(Color::Gray.class())
+                .class(Color::Default.class())
                 .aria("label", drawer.close_label.get(context))
                 .attr("x-on:click", "kxedSet(false)")
                 .child(Html::text("\u{d7}")),

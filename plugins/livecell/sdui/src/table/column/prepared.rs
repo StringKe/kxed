@@ -59,7 +59,7 @@ impl RecordLink {
         };
         HtmlButton::new()
             .class(ElementKind::BUTTON.default_classes())
-            .class(Color::Gray.class())
+            .class(Color::Default.class())
             .class(Size::Small.class())
             .class(Variant::Ghost.class().unwrap_or_default())
             .r#type("button")

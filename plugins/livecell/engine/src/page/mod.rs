@@ -6,6 +6,7 @@ use std::sync::Arc;
 pub const ALPINE_VERSION: &str = "3.14.1";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
 pub const STYLE_CSS: &str = concat!(
+    include_str!("../../assets/tokens.css"),
     include_str!("../../assets/livecell.css"),
     include_str!("../../assets/components.css"),
     include_str!("../../assets/collections.css"),

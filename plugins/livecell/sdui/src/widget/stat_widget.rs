@@ -1,0 +1,57 @@
+//! 统计卡片组：一组指标卡铺成自适应栅格。每块 `Stat` 自己是一张卡片，
+//! 外壳只承担标题、说明与页脚，默认样式因此不会出现卡片套卡片。
+
+use super::chrome::WidgetChrome;
+use super::stat::Stat;
+use super::Widget;
+use crate::schema::{ClosureCtx, ElementKind};
+use crate::{Html, HtmlDiv, ToHtml};
+
+pub struct StatWidget {
+    chrome: WidgetChrome,
+    stats: Vec<Stat>,
+}
+
+impl StatWidget {
+    pub fn make() -> Self {
+        Self {
+            chrome: WidgetChrome::new(),
+            stats: Vec::new(),
+        }
+    }
+
+    pub fn stat(mut self, stat: Stat) -> Self {
+        self.stats.push(stat);
+        self
+    }
+
+    pub fn stats(mut self, stats: impl IntoIterator<Item = Stat>) -> Self {
+        self.stats.extend(stats);
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        super::render_widget(self, &ClosureCtx::empty())
+    }
+}
+
+impl Default for StatWidget {
+    fn default() -> Self {
+        Self::make()
+    }
+}
+
+impl Widget for StatWidget {
+    fn chrome(&self) -> &WidgetChrome {
+        &self.chrome
+    }
+
+    fn body(&self, context: &ClosureCtx<'_>) -> Html {
+        HtmlDiv::new()
+            .class(ElementKind::STAT_GRID.default_classes())
+            .children(self.stats.iter().map(|stat| stat.render(context)))
+            .to_html()
+    }
+}
+
+crate::widget_chrome_builders!(StatWidget);

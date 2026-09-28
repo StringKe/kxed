@@ -135,7 +135,7 @@ impl Popconfirm {
             );
         }
         let cancel = Button::make(self.cancel_label.get(context))
-            .color(Color::Gray)
+            .color(Color::Default)
             .outlined()
             .size(crate::Size::Small)
             .alpine("x-ref", CANCEL_REF)

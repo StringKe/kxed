@@ -1,27 +1,29 @@
-/* Card：内容卡片容器。默认靠阴影区分边界，bordered 换成描边；加载态复用 Skeleton 自己的
-   样式，这里只负责外壳、分区与 hover 抬升。 */
+/* Card：内容卡片容器，外观取 Mantine Card：白底、默认描边、xs 阴影、md 圆角、16px 内边距。
+   bordered 去掉阴影只留描边；加载态复用 Skeleton 自己的样式，这里只负责外壳、分区与 hover 抬升。 */
 
 .kxed-card {
+  --kxed-card-pad: var(--kxed-space-4);
+  --kxed-card-line: var(--kxed-gray-3);
+  --kxed-card-line: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   display: grid;
   overflow: hidden;
-  border-radius: var(--kxed-radius);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-xs);
   color: var(--kxed-text);
 }
 
 .kxed-card-bordered {
-  border: 1px solid var(--kxed-border);
   box-shadow: none;
 }
 
 .kxed-card-hoverable {
-  transition: box-shadow 150ms ease, transform 150ms ease;
+  transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-card-hoverable:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  transform: translateY(-2px);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-card-cover {
@@ -37,42 +39,44 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  border-block-end: 1px solid var(--kxed-border);
-  padding: 0.85rem 1.1rem;
+  gap: var(--kxed-space-3);
+  min-height: 3rem;
+  border-block-end: 1px solid var(--kxed-card-line);
+  padding: var(--kxed-space-2) var(--kxed-card-pad);
 }
 
 .kxed-card-title {
   margin: 0;
   color: var(--kxed-text);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-card-extra {
   flex: none;
   color: var(--kxed-muted);
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-card-body {
   display: grid;
-  gap: 0.75rem;
-  padding: 1.1rem;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-card-pad);
 }
 
 .kxed-card-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  border-block-start: 1px solid var(--kxed-border);
-  padding: 0.75rem 1.1rem;
+  gap: var(--kxed-space-2);
+  border-block-start: 1px solid var(--kxed-card-line);
+  padding: var(--kxed-space-3) var(--kxed-card-pad);
 }
 
 /* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；inherit_padding 取消这层抵消。 */
 .kxed-card-section {
-  margin-inline: -1.1rem;
-  padding-inline: 1.1rem;
+  margin-inline: calc(-1 * var(--kxed-card-pad));
+  padding-inline: var(--kxed-card-pad);
 }
 
 .kxed-card-section-inset {
@@ -81,6 +85,6 @@
 }
 
 .kxed-card-section-bordered {
-  border-block: 1px solid var(--kxed-border);
-  padding-block: 0.85rem;
+  border-block: 1px solid var(--kxed-card-line);
+  padding-block: var(--kxed-space-3);
 }

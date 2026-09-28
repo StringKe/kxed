@@ -100,7 +100,7 @@ fn zero_and_negative_slices_take_no_room_and_all_zero_data_is_empty() {
     assert_eq!(partial.matches("<circle ").count(), 1);
     assert!(partial.contains("stroke-dasharray=\"282.12 0\""));
     assert!(!partial.contains("<title>Refunded"));
-    assert!(zero.contains("<p class=\"kxed-widget-description\">Nothing sold</p>"));
+    assert!(zero.contains("<p class=\"kxed-chart-empty\">Nothing sold</p>"));
     assert!(!zero.contains("<svg"));
 }
 
@@ -148,6 +148,6 @@ fn slice_colors_follow_the_palette_or_a_whitelisted_value_and_text_is_escaped() 
     assert!(!markup.contains("position:fixed"));
     assert!(markup.contains("<title>&lt;Paid&gt;: 1 (50%)</title>"));
     assert!(markup.contains("aria-label=\"Pie chart: &lt;Paid&gt;, Free\""));
-    assert!(markup.contains(">&lt;Paid&gt;</li>"));
+    assert!(markup.contains("<span class=\"kxed-chart-legend-label\">&lt;Paid&gt;</span></li>"));
     assert!(!markup.contains("<Paid>"));
 }

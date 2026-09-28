@@ -61,7 +61,7 @@ fn intent_button(target: &str, value: &Value, label: &str) -> Html {
     let params = json!([target, value]);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
+        .class(Color::Default.class())
         .class(Size::Small.class())
         .r#type("button")
         .attr("x-data", "{}")

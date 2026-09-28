@@ -117,22 +117,50 @@ fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
     entry.to_html()
 }
 
+/// 自己或某个可见后代处于激活态。被 `visible` 藏起来的后代不算，否则父条目会把当前页标记让给一个看不见的子项。
+fn shows_active(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> bool {
+    item.is_visible(ctx)
+        && (item.is_active() || item.children().iter().any(|child| shows_active(child, ctx)))
+}
+
+/// 前缀匹配会让父子条目同时激活。当前页只标最深的那一个，祖先改标所在分支，
+/// 侧栏里因此只有一个高亮块。
+fn marking(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Marking {
+    let below = item.children().iter().any(|child| shows_active(child, ctx));
+    match (item.is_active(), below) {
+        (true, false) => Marking::Current,
+        (_, true) => Marking::Trail,
+        (false, false) => Marking::Plain,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Marking {
+    Current,
+    Trail,
+    Plain,
+}
+
 /// 有目标的条目是链接，纯容器条目退回文本块：一个指向 `#` 的假链接会进 tab 序，
 /// 按回车却什么都不发生。
 fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
     let content = item_content(item, ctx);
+    let mark = marking(item, ctx);
     if item.url_path().is_empty() || !crate::url::safe_href(item.url_path()) {
-        return HtmlSpan::new()
-            .class(ElementKind::NAV_ITEM.default_classes())
-            .child(content)
-            .to_html();
+        let mut text = HtmlSpan::new().class(ElementKind::NAV_ITEM.default_classes());
+        if mark == Marking::Trail {
+            text = text.data("kxed-trail", "true");
+        }
+        return text.child(content).to_html();
     }
     let mut link = HtmlA::new()
         .class(ElementKind::NAV_ITEM.default_classes())
         .href(item.url_path())
         .child(content);
-    if item.is_active() {
-        link = link.aria("current", "page").data("kxed-active", "true");
+    match mark {
+        Marking::Current => link = link.aria("current", "page").data("kxed-active", "true"),
+        Marking::Trail => link = link.data("kxed-trail", "true"),
+        Marking::Plain => {}
     }
     if item.new_tab {
         link = link.target("_blank").rel("noopener noreferrer");

@@ -41,14 +41,15 @@ impl ResultStatus {
             Self::Error | Self::ServerError => Color::Danger,
             Self::Info => Color::Info,
             Self::Warning | Self::Forbidden => Color::Warning,
-            Self::NotFound => Color::Gray,
+            Self::NotFound => Color::Default,
         }
     }
 
+    /// 缺省标题按「动作 + 结果」组织；失败类用「无法完成」陈述客观结果，不写冷冰冰的 failed。
     pub const fn default_title(self) -> &'static str {
         match self {
             Self::Success => "Operation succeeded",
-            Self::Error => "Operation failed",
+            Self::Error => "Operation could not be completed",
             Self::Info => "Information",
             Self::Warning => "Attention required",
             Self::Forbidden => "Access denied",
@@ -137,7 +138,7 @@ impl ResultView {
         self
     }
 
-    /// 结论下方的操作，例如返回列表、重试或联系管理员。
+    /// 结论下方的操作，例如返回列表、重试或联系管理员。按 Ant 结果页规范不超过 2 个，主操作放在最前。
     pub fn extra(mut self, schema: impl IntoSchema) -> Self {
         self.extra = Some(schema.into_schema());
         self

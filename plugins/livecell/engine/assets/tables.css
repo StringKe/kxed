@@ -1,8 +1,10 @@
+/* 表格外观取 Mantine Table：无外框、表头无底色、分隔线 gray-3 / dark-4、行悬停 default-hover。
+   摆放取 Ant 列表页：查询区、工具条、批量操作条、表格、分页条自上而下，分页条贴末尾侧。 */
 .kxed-table-wrap {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--kxed-space-4);
 }
 
 .kxed-table-scroll {
@@ -11,8 +13,8 @@
 }
 
 .kxed-table-scroll:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 @media (max-width: 48rem) {
@@ -29,81 +31,104 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+.kxed-table-toolbar-search,
+.kxed-table-toolbar-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-table-toolbar-search {
+  flex: 1 1 18rem;
+}
+
+.kxed-table-toolbar-options {
+  margin-inline-start: auto;
 }
 
 .kxed-table-search {
   flex: 1 1 14rem;
   min-width: 0;
   max-width: 22rem;
+  height: 2.25rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.45rem 0.7rem;
+  padding: 0 var(--kxed-space-3);
   background: var(--kxed-surface);
-  color: inherit;
+  color: var(--kxed-text);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-table-search::placeholder {
+  color: var(--kxed-placeholder);
 }
 
 .kxed-table-search:focus-visible {
   outline: none;
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
-/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。 */
+/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。 */
 .kxed-table {
+  --kxed-table-border: var(--kxed-gray-3);
+  --kxed-table-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   width: 100%;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
   border-collapse: separate;
   border-spacing: 0;
   background: var(--kxed-surface);
-  font-size: 0.875rem;
-  text-align: left;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
 }
 
-.kxed-table-head {
-  background: var(--kxed-subtle);
+.kxed-table > caption {
+  padding-block-end: var(--kxed-space-2);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+  text-align: start;
 }
 
 .kxed-table-header-cell {
-  padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid var(--kxed-border);
-  color: var(--kxed-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  border-bottom: 1px solid var(--kxed-table-border);
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-semibold);
   text-align: inherit;
   white-space: nowrap;
-}
-
-.kxed-table-header-cell:first-child {
-  border-top-left-radius: var(--kxed-radius);
-}
-
-.kxed-table-header-cell:last-child {
-  border-top-right-radius: var(--kxed-radius);
 }
 
 .kxed-table-sort {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border: 0;
-  padding: 0;
-  background: transparent;
+  gap: var(--kxed-space-1);
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.kxed-table-sort:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
+.kxed-table-sort:hover {
+  color: var(--kxed-bright);
 }
 
-/* 排序方向用 CSS 三角表示，不依赖字体里的箭头字形。 */
+.kxed-table-sort:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 排序方向用 CSS 三角表示，不依赖字体里的箭头字形。未排序时只露淡色提示。 */
 .kxed-table-sort::after {
   content: "";
   width: 0;
@@ -111,55 +136,60 @@
   border-right: 0.25rem solid transparent;
   border-bottom: 0.3rem solid currentcolor;
   border-left: 0.25rem solid transparent;
-  opacity: 0.35;
-}
-
-.kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort,
-.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort {
-  color: var(--kxed-text);
+  color: var(--kxed-placeholder);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,
 .kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
-  opacity: 1;
+  color: var(--kxed-primary-text);
 }
 
 .kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
   transform: rotate(180deg);
 }
 
-.kxed-table-body .kxed-table-row:hover .kxed-table-cell {
-  background: var(--kxed-subtle);
-}
-
-.kxed-table-row[aria-selected="true"] .kxed-table-cell {
-  background: var(--kxed-subtle);
-  background: color-mix(in srgb, var(--kxed-primary) 10%, var(--kxed-surface));
-}
-
-.kxed-table-row + .kxed-table-row .kxed-table-cell {
-  border-top: 1px solid var(--kxed-border);
-}
-
 .kxed-table-cell {
-  padding: 0.55rem 0.75rem;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
+.kxed-table-row + .kxed-table-row .kxed-table-cell {
+  border-top: 1px solid var(--kxed-table-border);
+}
+
+.kxed-table-body .kxed-table-row .kxed-table-cell {
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-table-body .kxed-table-row:hover .kxed-table-cell {
+  background: var(--kxed-default-hover);
+}
+
+/* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容。 */
+.kxed-table-row[aria-selected="true"] .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
+}
+
+/* Ant 数据展示：时间、状态与操作栏保持词语完整，不折行。 */
+.kxed-table-cell > time,
+.kxed-table-cell > .kxed-tag {
+  white-space: nowrap;
+}
+
 .kxed-table-row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.35rem;
+  gap: var(--kxed-space-2);
   white-space: nowrap;
 }
 
 .kxed-table-empty,
 .kxed-table-error {
-  padding: 1.75rem 0.75rem;
-  font-size: 0.875rem;
+  padding: var(--kxed-space-6) var(--kxed-space-4);
   text-align: center;
 }
 
@@ -168,55 +198,78 @@
 }
 
 .kxed-table-error {
-  color: var(--kxed-danger);
-  font-weight: 600;
+  color: var(--kxed-danger-text);
 }
 
 .kxed-table-pagination {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
+/* 工具条与分页条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */
+.kxed-table-toolbar-options > .kxed-field,
+.kxed-table-pagination > .kxed-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-table-toolbar-options > .kxed-field > .kxed-label,
+.kxed-table-pagination > .kxed-field > .kxed-label {
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+  white-space: nowrap;
+}
+
+.kxed-table-pagination > .kxed-field {
+  margin-inline-start: var(--kxed-space-2);
+}
+
+/* 页码按钮取 Mantine Pagination control：32px 高、默认描边，当前页是主色 filled。 */
 .kxed-table-page-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 2rem;
+  height: 2rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.3rem 0.55rem;
+  padding: 0 var(--kxed-space-2);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
-  font-size: 0.8125rem;
-  line-height: 1.2;
+  font-size: var(--kxed-font-size-sm);
+  line-height: 1;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-table-page-link:hover {
-  border-color: var(--kxed-primary);
+.kxed-table-page-link:hover:not(:disabled, [aria-current="page"]) {
+  background: var(--kxed-default-hover);
 }
 
 .kxed-table-page-link:focus-visible {
-  outline: none;
-  border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-table-page-link[aria-current="page"] {
-  border-color: var(--kxed-primary);
+  border-color: transparent;
   background: var(--kxed-primary);
   color: var(--kxed-primary-fg);
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-table-page-link:disabled,
 .kxed-table-page-link[aria-disabled="true"] {
-  opacity: 0.55;
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }

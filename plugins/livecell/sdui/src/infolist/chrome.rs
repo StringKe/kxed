@@ -25,7 +25,7 @@ pub struct Entry {
     /// label 只做视觉隐藏而不删节点：`<dl>` 要求每个 dd 都有配对的 dt。
     pub hidden_label: Closure<bool>,
     pub helper_text: Option<Closure<String>>,
-    /// 取值为空时显示的文字，默认是空串。
+    /// 取值为空时显示的文字，默认是 Ant 数据格式的 `-`；设成空串时 `<dd>` 留空。
     pub placeholder: Closure<String>,
     /// 取值缺席时的回退值。与 placeholder 不同，它继续参与格式化、截断与 badge。
     pub default: Option<Closure<EntryDefault>>,
@@ -63,7 +63,7 @@ impl Entry {
             label: None,
             hidden_label: Closure::value(false),
             helper_text: None,
-            placeholder: Closure::value(String::new()),
+            placeholder: Closure::value("-".to_string()),
             default: None,
             tooltip: None,
             url: None,
@@ -147,7 +147,7 @@ impl<'a> PreparedEntry<'a> {
         cell_text(self.resolved().as_deref())
     }
 
-    /// 空值占位。没有设置 placeholder 时返回空 `Html`，`<dd>` 因此留空而不是造一个假值。
+    /// 空值占位。placeholder 设成空串时返回空 `Html`，`<dd>` 因此留空。
     pub fn placeholder(&self) -> Html {
         let text = self.entry.placeholder.get(&self.ctx);
         if text.is_empty() {

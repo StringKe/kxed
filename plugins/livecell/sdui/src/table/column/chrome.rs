@@ -88,6 +88,7 @@ pub struct Column {
     /// 没有自己的 `url` 时是否跟随整行点击行为。可编辑列关掉它，
     /// 否则控件会被套进一个链接里，点一下先跳走。
     pub record_link: bool,
+    /// 空值占位，默认是 Ant 数据格式的 `-`，空单元格因此不会被误读成渲染缺失。
     pub placeholder: Closure<String>,
     pub prefix: Option<Closure<String>>,
     pub suffix: Option<Closure<String>>,
@@ -135,7 +136,7 @@ impl Column {
             url: None,
             open_in_new_tab: false,
             record_link: true,
-            placeholder: Closure::value(String::new()),
+            placeholder: Closure::value("-".to_string()),
             prefix: None,
             suffix: None,
             limit: None,

@@ -124,6 +124,9 @@ macro_rules! action_control_builders {
             pub fn ghost(self) -> Self {
                 self.variant($crate::Variant::Ghost)
             }
+            pub fn light(self) -> Self {
+                self.variant($crate::Variant::Light)
+            }
             pub fn disabled(mut self) -> Self {
                 self.chrome.disabled = $crate::Closure::value(true);
                 self

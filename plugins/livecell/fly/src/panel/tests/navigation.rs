@@ -46,6 +46,35 @@ async fn a_failed_resource_visibility_check_still_fails_the_mount() {
     ));
 }
 
+#[tokio::test]
+async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
+    let notes = Notes::seed();
+    let runtime = workbench_with_notes(&notes);
+    let alice = Viewer::authenticated("alice");
+    let list = runtime
+        .mount("/admin/notes", None, alice.clone())
+        .await
+        .unwrap();
+    let list = list.html.as_str();
+    assert!(!list.contains("class=\"kxed-breadcrumbs\""), "{list}");
+    for (path, current) in [
+        ("/admin/notes/1", "First note"),
+        ("/admin/notes/1/edit", "Edit First note"),
+        ("/admin/notes/create", "New Note"),
+    ] {
+        let page = runtime.mount(path, None, alice.clone()).await.unwrap();
+        let html = page.html.as_str();
+        let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
+        let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
+        let owner = trail.find("href=\"/admin/notes\"").expect("list link");
+        let here = trail.find("aria-current=\"page\"").expect("current page");
+        assert!(
+            owner < here && trail[here..].contains(current),
+            "{path}: {trail}"
+        );
+    }
+}
+
 /// 当前页被拒时导航条目按拒绝处理，Resource 的异步可见性不会再发查询；
 /// 否则这次注入的查询失败会把 Forbidden 变成组件错误。
 #[tokio::test]

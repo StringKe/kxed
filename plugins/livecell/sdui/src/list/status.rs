@@ -3,7 +3,7 @@
 
 use super::state::{ListPaging, ListState};
 use super::List;
-use crate::schema::{ClosureCtx, ElementKind, Size, Variant};
+use crate::schema::{ClosureCtx, ElementKind, Size};
 use crate::table::LoadStatus;
 use crate::{Color, Html, HtmlA, HtmlButton, HtmlDiv, HtmlNav, HtmlP, HtmlSpan, ToHtml};
 
@@ -131,16 +131,13 @@ pub(super) fn pagination(list: &List, ctx: &ClosureCtx<'_>) -> Option<Html> {
     let texts = &list.texts;
     if state.paging() == ListPaging::LoadMore && !state.query().uses_cursor() {
         let url = state.more_url()?;
-        let mut link = HtmlA::new()
+        let link = HtmlA::new()
             .class(ElementKind::BUTTON.default_classes())
-            .class(Color::Gray.class())
+            .class(Color::Default.class())
             .class(Size::Medium.class())
             .href(url)
             .data("livecell-navigate", "")
             .child(Html::text(&texts.more.get(ctx)));
-        if let Some(variant) = Variant::Outlined.class() {
-            link = link.class(variant);
-        }
         return Some(HtmlDiv::new().class("kxed-list-more").child(link).to_html());
     }
     let previous = state.previous_url();

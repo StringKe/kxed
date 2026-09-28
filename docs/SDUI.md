@@ -54,7 +54,7 @@ Action::make("deleteUser")
 
 `Action` 没有 modal 时直接 render 为结构化 call。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 是 Alpine local state，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
 
-action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`ActionGroup` 把一组 action 收进下拉面板或并排渲染；下拉面板是 disclosure，不声明 menu 语义，组内按钮按 Tab 顺序可达，Escape 关闭面板并把焦点还给触发按钮。`overflow(n)` 与 `menu()` 改用 [Menu](#menu) 折叠，见该节。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。
+action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`ActionGroup` 把一组 action 收进下拉面板或并排渲染；下拉面板是 disclosure，不声明 menu 语义，组内按钮按 Tab 顺序可达，Escape 关闭面板并把焦点还给触发按钮。`overflow(n)` 与 `menu()` 改用 [Menu](#menu) 折叠，见该节。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。按钮主次按 Ant 规范，每个区域只留一个主按钮：`EditAction`、`ViewAction` 与 `ReplicateAction` 是中性的 `Color::Default` 描边按钮，`DeleteAction` 的触发按钮是 `Color::Danger` 描边按钮，确认框里的提交按钮才是 danger 实心按钮，`CreateAction` 保持主色实心。`Color::Default` 对应 Mantine default variant，需要中性按钮时用它，不用 `Color::Gray`。
 
 `arguments(...)` 接静态 `Value` 序列，`arguments_with(...)` 接 `Closure<Vec<Value>>`，`metadata(...)` 接 `Closure<Value>`，其中 metadata 只有求值为非空 JSON object 时才输出。Button render 为经过 attribute escape 的 `data-livecell-params` 和 `data-livecell-metadata`；browser 委托层解析后写入 `calls[].params/metadata`。handler 以 `ComponentOperation::Call { params, metadata }` 读取规范结构，事件参数始终视为不可信输入。
 
@@ -185,7 +185,9 @@ impl RecordSource for Users {
 }
 ```
 
-`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。页码条与独立 `Pagination` 共用 `page_items` 折叠：首尾各留一页、当前页两侧各留一页，总页数超过 7 时其余页码写成 `aria-hidden` 的省略号（`TABLE_PAGE_GAP` 槽位，与页码按钮等宽），省略号至少代表两页，翻页时按钮位置不移动。
+`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
+
+表格区自上而下是查询表单（`FiltersLayout::Query`）、工具条、已生效筛选条、批量操作条、表格与分页条，对应 Ant 列表页的布局。工具条起始侧（`kxed-table-toolbar-search`）放全局搜索与筛选入口，末尾侧（`kxed-table-toolbar-options`）依次放 `toolbar` 里的产品动作、分组、密度与列设置。分页条贴在表格下方末尾侧，`per_page_options` 的条数下拉排在页码之后；内容不足一页时不渲染分页条，声明了条数选项且有记录时仍保留，用户才能改回条数。页码条与独立 `Pagination` 共用 `page_items` 折叠：首尾各留一页、当前页两侧各留一页，总页数超过 7 时其余页码写成 `aria-hidden` 的省略号（`TABLE_PAGE_GAP` 槽位，与页码按钮等宽），省略号至少代表两页，翻页时按钮位置不移动。
 
 `TableQuery::new().cursor_pagination()` 选择游标分页，标准页码分页仍为默认模式。数据源从 `query.cursor()` 读取不透明边界，并用 `RecordPage::with_cursors(previous, next)` 返回前后游标；第一页也必须返回此标记，即使两端都为空。`TableState` 拒绝查询模式与返回模式不一致的数据源，避免把游标误当成 offset。游标模式只显示上一页与下一页，不显示页码和总页数。`previous_url`、`next_url` 可直接用于自定义导航。
 
@@ -262,7 +264,14 @@ QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
 
 `MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。查询带能力声明时，它只按声明过的路径筛选、单列搜索、排序和分组，其余条件直接跳过；全局搜索比对 `MemoryRecords::searchable` 指定的路径，未指定时只比对声明了单列搜索的键。不带声明的查询来自服务端代码，全局搜索比对全部顶层标量。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
 
-列是普通类型。内置列覆盖文本、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
+列是普通类型。内置列覆盖文本、数值、日期、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
+
+列的展示按 Ant 数据格式规范：
+
+- 空值（缺失、`null`、空串）显示列的 `placeholder`，缺省是 `-`；要留空时写 `placeholder("")`。
+- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY")` 固定两位小数并把货币符号作前缀，负号在前缀之后。计量单位写进列标题。取值不是有限数时原样显示。
+- `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文。相对时间与本地时区由产品在 `format_state_using` 里给出。
+- 时间、状态药丸与行操作不折行。行内操作超过 3 个时，用 `ActionGroup::overflow(2)` 露出两个，其余收进「更多」菜单。
 
 `examples/livecell-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选面板、列显隐、分组、汇总行、行选择、批量归档与行动作。
 
@@ -275,7 +284,7 @@ QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
 - 清除选择向同一目标写空数组。全选与清除都经 `$kxed.request.update` 发出，`field:` 目标同时写 store 与送到组件 `event`。
 - `actions(schema)` 直接复用 `Action`、`Button` 与 `ActionGroup`。数量相关的禁用写在动作上，例如 `disabled_if(|ctx| count < 2)`；危险动作用 `color(Color::Danger)` 与 `requires_confirmation()` 先弹确认。handler 仍按应用时的选中集合执行，不按按钮参数里的 key。
 - 全部文案经 `ActionBarTexts`（`label`、`selected`、`clear`、`select_all`）替换，求值根与动作相同：`{"selected": [...], "count": n, "available": m}`，产品据此写出自己语言的复数形式。
-- `position(ActionBarPosition::Top)` 内联在数据区上方，是缺省值；`ActionBarPosition::Bottom` 或 `sticky()` 用 `position: sticky` 贴在视口底边浮动，数据区整体滚出视口时随之离开。样式在 `assets/action-bar.css`，槽位是 `kxed-action-bar`、`kxed-action-bar-count`、`kxed-action-bar-actions`，位置 class 是 `kxed-action-bar-top` 与 `kxed-action-bar-bottom`。
+- `position(ActionBarPosition::Top)` 内联在数据区上方，是缺省值；`ActionBarPosition::Bottom` 或 `sticky()` 用 `position: sticky` 贴在视口底边浮动，数据区整体滚出视口时随之离开。样式在 `assets/action-bar.css`，槽位是 `kxed-action-bar`、`kxed-action-bar-count`、`kxed-action-bar-actions`，位置 class 是 `kxed-action-bar-top` 与 `kxed-action-bar-bottom`。「全选」与「清除选择」是小号 `Color::Default` subtle 按钮，主次留给批量动作。
 
 Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行）；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，选中非空时整条换成 `ActionBar`，数量文案是 `ListTexts::selected_count` 前缀数量，位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
 
@@ -306,13 +315,13 @@ Infolist::make(record.clone())
     )
 ```
 
-entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`size`、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位。
+entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`size`、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位，缺省是 Ant 数据格式的 `-`，`placeholder("")` 让 `<dd>` 留空。
 
 Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Small | Size::Large)` 调整密度，`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
 
 自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::trusted_html` 是唯一的 raw HTML 逃生口，调用方必须自己清洗，且它不与 `limit`、`prefix`、`suffix` 组合。
 
-`Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、footer、跨度与可见性，所有卡片共用同一套外壳。`StatWidget` 铺一组 `Stat` 数字块，每块可带描述、图标、语义色与一条 sparkline。`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字，`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，浏览器按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action；`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），`legend(false)` 关掉图例，没有任何有限取值时渲染 `empty_message` 而不是一张空 SVG。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
+`Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、extra、footer、跨度与可见性，所有卡片共用同一套外壳。卡片外观对标 Mantine Card：`--kxed-border` 边框、`--kxed-radius-md` 圆角、`--kxed-shadow-xs` 阴影与 `--kxed-space-4` 内边距。标题行左侧是标题与说明，右侧 `extra` 放「查看详情」这类下钻入口或时间范围切换；`footer` 画在通栏分割线下，放数据来源与更新时间这类注释。`StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `safe_href` 白名单，被拒时卡片不可点。`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，浏览器按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action；`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`legend(false)` 关掉图例；没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
 ```rust,ignore
 use kxed_livecell_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
@@ -332,7 +341,7 @@ Widgets::new()
     )
 ```
 
-自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
+自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色缺省按序号循环取 12 个 Mantine 命名色：blue、cyan、teal、green、lime、yellow、orange、red、pink、grape、violet、indigo，light 方案取 6 级，dark 方案取 8 级。显式颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
 
 `examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，刷新按钮换一段取值后由 morph 替换 SVG。tooltip、`column_span` 与 `default` 也在这一页上。
 
@@ -374,7 +383,7 @@ Widgets::new()
 
 ### Card
 
-`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认靠阴影区分边界，`bordered()` 换成描边，`hoverable()` 悬停时抬升阴影。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
+`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
 
 ```rust,ignore
 use kxed_livecell_sdui::{Card, CardSection, Schema, TextInput};
@@ -448,9 +457,9 @@ context.render(Pagination::make(&self.pager).with_edges().show_total())
 
 `Collapse::make(name)` 是一组 `<details>` 面板，每个 `CollapsePanel` 有标题、`schema` 或 `content`、标题行末端的 `extra` 与 `disabled`。展开状态写在 field store 的 `$collapse.<name>.<panel>`，因此随 page 状态保存与重挂；`open(keys)` 给出 store 里还没有记录时的默认值，应用把用户偏好存进自己的数据后从这里交回。`accordion()` 让同组面板互斥：浏览器用同名 `<details name>` 与切换脚本保证只开一个，服务端 `open_panels` 也只取第一个。`live()` 让每次开合回传组件，`change(event)` 把事件解析成 `CollapseChange`；`ghost()` 与 `borderless()` 是两种无外框外观。禁用面板不读 store，标题带 `aria-disabled` 且不能切换。
 
-`Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`。可编辑卡片的关闭按钮与页签是兄弟节点，点击或在页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。
+`Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`。可编辑卡片的关闭按钮与页签是兄弟节点，点击或在页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。外观对齐 Mantine Tabs：默认形态是 2px 底线，当前页签换成主色线；`card()` 对应 outline variant，选中页签三边描框并与下方内容相连。样式在 `assets/tabs.css`，任何形态都随组件交付。
 
-`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size::Small)` 是紧凑尺寸，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。
+`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size::Small)` 是紧凑尺寸，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `assets/wizard.css`。
 
 ## 树与 TreeSelect
 
@@ -714,7 +723,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `Document` 除了必需的 `main`，它接受 `sidebar`、`topbar` 与 `breadcrumb` 三个可选具名 slot。`set_body_attribute` 往 `<body>` 写属性，属性名经同一套校验挡住能撑破标签的取值。重名 slot 直接报 `DocumentError::DuplicateSlot`：两个 `main` 会渲染出两份 `data-livecell-page`，browser runtime 只会挂到其中一个上。
 
-深色模式的首屏属性由 `<head>` 末尾的内联脚本写入，早于首次绘制，因此不闪白。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。
+深色模式的首屏属性由 `<head>` 末尾的内联脚本写入，早于首次绘制，因此不闪白。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。`ThemeSwitch` 与 Mantine 的配色切换一致，默认三档依次是 Light、Dark、Auto，Auto 写入 `system`；它是一组 `aria-pressed` 按钮，服务端首帧按 Auto 选中，Alpine 接管后换成本地偏好。
 
 `Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表由宿主通过 `ViewerProfile` SPI 提供，使用 `install_viewer_profile_source` 注入，`Viewer::profile()` 是取值入口。未注入时返回全空的 `ViewerProfile`，页面照常渲染。注入是进程级的，一个进程只能装一次。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限。
 
@@ -722,7 +731,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
-sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，Alpine 接管后改同一个属性，首帧因此不闪。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`。
+sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，Alpine 接管后改同一个属性，首帧因此不闪。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`。
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
@@ -745,7 +754,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，闭包返回 `Result<bool, String>`，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
-`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部。
+`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。
@@ -756,7 +765,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。
 
-原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。
+原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。页面自带 runtime 的 `tokens.css`，因此不经 Livecell 渲染也能读到 `--kxed-*` 主题变量。版式按 Ant 表单页：标签在输入框上方，错误文案紧贴输入框下方；多个表单之间用分隔线隔开，每个表单末尾的提交按钮左对齐；页面只有一个表单时，主色提交按钮撑满宽度。非主色提交按钮渲染成 `Color::Default` 描边按钮。
 
 TOTP 分三个表单。
 
@@ -774,33 +783,43 @@ TOTP 分三个表单。
 
 ## 表单和动作状态
 
-`FormState::scoped(modal_scope(key))` 只捕获和提交对应 modal 的字段，校验错误保留完整命名域。普通表单不提交 `$table`、`$modal` 等框架状态。行内与批量动作的 modal 从页面 store 恢复输入，不从记录或页面的同名字段补值。`Table::row_action` 与 `bulk_action` 追加单个动作，复数形式 `row_actions` 与 `bulk_actions` 替换整组。browser 的 `message.completed` hook 带 `valid`，Modal 只在目标匹配且校验通过时关闭；应用可以向 `modal_scope(key)` 写入校验错误，显示整个动作的失败原因并保留弹窗。
+`FormState::scoped(modal_scope(key))` 只捕获和提交对应 modal 的字段，校验错误保留完整命名域。普通表单不提交 `$table`、`$modal` 等框架状态。行内与批量动作的 modal 从页面 store 恢复输入，不从记录或页面的同名字段补值。`Table::row_action` 与 `bulk_action` 追加单个动作，复数形式 `row_actions` 与 `bulk_actions` 替换整组。browser 的 `message.completed` hook 带 `valid`，Modal 只在目标匹配且校验通过时关闭；应用可以向 `modal_scope(key)` 写入校验错误，显示整个动作的失败原因并保留弹窗。这条原因渲染成带 `role="alert"` 的 `.kxed-modal-error`。弹窗页脚右对齐，取消按钮是 `Color::Default` 描边按钮，提交按钮沿用动作自己的颜色。
 
 ## 反馈
 
-反馈组件只呈现调用方在 `mount` 或 `event` 里得出的状态，不取数、不轮询。它们都是普通 `SchemaComponent`，样式由 `assets/feedback.css` 与 `assets/progress.css` 随 `Html` 上浮。
+反馈组件只呈现调用方在 `mount` 或 `event` 里得出的状态，不取数、不轮询。它们都是普通 `SchemaComponent`，样式由 `assets/feedback.css` 与 `assets/progress.css` 随 `Html` 上浮。摆放与交互按 Ant 反馈规范，外观取 Mantine 默认主题。
 
-`ResultView` 对标 Ant Result，`ResultStatus` 取 `Success`、`Error`、`Info`、`Warning`、`Forbidden`（403）、`NotFound`（404）与 `ServerError`（500）。状态写进 `data-status`，颜色取对应语义色。403、404、500 以状态码本身作图形，不画装饰插图。`Error` 与 `ServerError` 带 `role="alert"`，其余带 `role="status"`。标题缺省取 `ResultStatus::default_title`，`extra` 放操作，`content` 放补充内容。
+按操作阶段选组件：
 
-`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的扫光动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
+- 操作前：`Tooltip` 只解释图标、图形或链接，不放操作；需要链接或按钮的说明用 `Popover`。`Popconfirm` 只用于删除、撤销发布这类不可逆操作，可撤回的操作直接执行，再在成功通知里给出撤销动作。
+- 操作中：命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading`，首屏或整块内容未到用 `Skeleton`；预计超过 2 秒的操作用 `Progress` 告知进度，长时间操作同时提供取消。
+- 操作后：成功用 `Notification::success` 轻提示并自动消失；失败就地说明，字段错误走校验信息，整块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`。`ResultView` 只用于长流程最后一步或需要展示大量结论信息的场景，轻量反馈不跳结果页。
 
-`Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
+`ResultView` 对标 Ant Result，`ResultStatus` 取 `Success`、`Error`、`Info`、`Warning`、`Forbidden`（403）、`NotFound`（404）与 `ServerError`（500）。状态写进 `data-status`，颜色取对应语义色，404 取中性的 `Color::Default`。403、404、500 以状态码本身作图形，不画装饰插图。`Error` 与 `ServerError` 带 `role="alert"`，其余带 `role="status"`。版式自上而下是 72px 图形、24px 标题、14px 弱化说明、操作区与补充内容，补充内容放在浅底块里。标题缺省取 `ResultStatus::default_title`，自定义标题按「对象 + 动作 + 结果」组织，失败类写「无法完成」而不是笼统的失败；`extra` 放操作，按 Ant 建议不超过 2 个且主操作在前，`content` 放补充内容，例如失败明细。结果页插入时淡入，时长取 `--kxed-duration-slow`。
 
-加载指示有两个可见性来源。`Spin::spinning(bool)` 与 `LoadingOverlay::visible(bool)` 由服务端求值，适合 `mount` 里已知的加载状态。`while_loading(targets)` 挂上 runtime 已实现的 `data-livecell-loading` 与 `data-livecell-target`，命令在途即显示、响应到达即隐藏，不需要往返。`Spin::content` 与 `LoadingOverlay::content` 自带定位容器，服务端判定加载中时容器带 `aria-busy="true"`。不带 `content` 的 `LoadingOverlay` 覆盖最近的定位祖先。
+`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。说明要写清为什么为空，无数据与首次使用的空态在 `actions` 里给出下一步，例如新建第一条记录或清除筛选；用户清空后的完成态只给说明。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。占位块取 Mantine 的 gray-3（深色 dark-4）。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的透明度呼吸动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
 
-`Alert` 取 `Success`、`Info`、`Warning` 与 `Error` 四种类型。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是 Alpine 局部状态，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
+`Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。线形条取 Mantine Progress 的取值：高度 5/8/12px、sm 圆角、gray-2（深色 dark-4）底轨、实色填充，进行中状态画流动斜纹。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
 
-`StatusView` 把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`、`NotFound`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView`、403 `ResultView` 与 404 `ResultView`，`loading`、`empty`、`error`、`forbidden`、`not_found` 可以各自替换。`NotFound` 表示要看的记录或页面不存在，与空列表和读取失败区分：它是 `role="status"` 的结论，不重试。`ViewState::result_status()` 给出结论类状态对应的 `ResultStatus`（`Error`、`Forbidden`、`NotFound`），就绪、加载与空态返回 `None`。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
+加载指示有两个可见性来源。`Spin::spinning(bool)` 与 `LoadingOverlay::visible(bool)` 由服务端求值，适合 `mount` 里已知的加载状态。`while_loading(targets)` 挂上 runtime 已实现的 `data-livecell-loading` 与 `data-livecell-target`，命令在途即显示、响应到达即隐藏，不需要往返。`Spin::content` 与 `LoadingOverlay::content` 自带定位容器，服务端判定加载中时容器带 `aria-busy="true"`。不带 `content` 的 `LoadingOverlay` 覆盖最近的定位祖先。指示器是 Mantine oval loader，`Size::Small`、`Medium`、`Large` 对应 22、36、44px；`LoadingOverlay` 的遮罩是 75% 不透明的页面底色，出现时淡入。
+
+`Alert` 是不打断操作、不自动消失的就地提示，优先放在所属区块顶部。它取 `Success`、`Info`、`Warning` 与 `Error` 四种类型，外观是 Mantine light variant：语义色浅底、标题与图标取语义色、正文保持正文色。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是 Alpine 局部状态，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
+
+`StatusView` 把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`、`NotFound`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView`、403 `ResultView` 与 404 `ResultView`，`loading`、`empty`、`error`、`forbidden`、`not_found` 可以各自替换。`retry(action)` 在默认读取失败呈现的操作区放一个重试按钮，点击发出该动作，`retry_label` 改按钮文字；替换了 `error` 后由替换组件自己给出出路。`NotFound` 表示要看的记录或页面不存在，与空列表和读取失败区分：它是 `role="status"` 的结论，不重试。`ViewState::result_status()` 给出结论类状态对应的 `ResultStatus`（`Error`、`Forbidden`、`NotFound`），就绪、加载与空态返回 `None`。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
 
 ```rust,ignore
 use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 
-StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table)))
+StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
+
+`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 注册渲染器。通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。
 
 ## 浮层
 
 浮层内容全部由服务端预先渲染，浏览器只用 Alpine 管开合与焦点；只有 Menu 的同层方向键漫游用到 browser runtime 扩展。样式由 `assets/overlay.css` 随 `Html` 上浮，Menu 另用 `assets/menu.css`。
+
+外观取 Mantine：Drawer 遮罩是 `--kxed-overlay`，面板是页面底色加 shadow-xl，尺寸 `Small`、`Medium`、`Large`、`ExtraLarge` 对应 380、440、620、780px；Popover、Popconfirm 与 HoverCard 是白底、默认边框、sm 圆角与 shadow-md；Tooltip 在浅色方案是 gray-9 底白字，深色方案是 gray-2 底黑字。进场动效只动透明度、位移与缩放：Drawer 面板从所在一侧滑入（`--kxed-duration-slow`），遮罩淡入，锚点面板淡入并从 96% 放大（`--kxed-duration-mid`），Tooltip 用 `--kxed-duration-fast`。退场不做动画，整块直接消失。系统开启减少动态效果时时长 token 为 0，动效随之关闭。
 
 `Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`DrawerSize` 取 `Small`、`Medium`、`Large`、`ExtraLarge`、`Full`。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
 
@@ -808,7 +827,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 模态 Drawer 的面板带 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、可选 `aria-describedby`、`tabindex="-1"`、遮罩与 Tab 焦点陷阱；`non_modal()` 去掉遮罩、陷阱与 `aria-modal`。打开时焦点移进面板，关闭时还给打开前的焦点元素，该元素已被 morph 摘掉时还给触发按钮；开合跟踪以服务端开合初始化，页面载入与 morph 不会被当成一次打开而抢走焦点。Escape、遮罩与关闭按钮分别由 `close_on_escape`、`close_on_backdrop` 与 `without_close_button` 控制。嵌套浮层的按键会冒泡，Drawer 只处理起点最近对话框就是自己的 Tab 与 Escape，内层 Drawer、Modal 或 Popconfirm 的 Escape 不会连带关掉外层。
 
-`Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape、取消与点击外部收起并把焦点还给触发按钮。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
+`Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape、取消与点击外部收起并把焦点还给触发按钮。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
 `Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，`open_delay` 与 `close_delay` 调整悬停延迟，聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
 
@@ -889,3 +908,5 @@ Anchor::make("On this page")
 ## 样式与资产
 
 组件使用普通 CSS 文件、语义 class 或 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。`Style` 与 `Script` 随 `Html` 交给 runtime 去重和安装，详见 [资产交付](LIVECELL.md#资产交付)。
+
+只有部分字段用到的样式随字段 HTML 一起交付，页面不必手动引入：`Slider` 带 `assets/slider.css`，`Repeater` 与 `KeyValue` 带 `assets/collection.css`。`KeyValue` 每行的上移、下移与删除按钮收在同一个 `kxed-key-value-actions` 格子里，行首与行尾的列数因此一致。`FileUpload` 的删除按钮另带 `kxed-file-delete`，以危险色与其他文件操作区分。

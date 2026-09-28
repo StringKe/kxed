@@ -9,30 +9,26 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-markdown-wrap:focus-within {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
-.kxed-field-invalid .kxed-markdown-wrap {
-  border-color: var(--kxed-danger);
-}
-
+.kxed-field-invalid .kxed-markdown-wrap,
 .kxed-field-invalid .kxed-markdown-wrap:focus-within {
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
+  border-color: var(--kxed-danger);
 }
 
 .kxed-markdown-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem;
+  gap: var(--kxed-space-1);
+  padding: var(--kxed-space-2);
   border-bottom: 1px solid var(--kxed-border);
-  background: var(--kxed-subtle);
+  background: var(--kxed-surface);
 }
 
 /* 工具栏允许直接放 .kxed-button，这里只补裸 button 的外观，避免和既有按钮样式互相覆盖。 */
@@ -40,27 +36,33 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 1.9rem;
-  padding: 0 0.5rem;
-  border: 0;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 var(--kxed-space-2);
+  border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-markdown-toolbar button:not(.kxed-button):hover:not([disabled]) {
-  background: #eef2ff; background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+  background: var(--kxed-default-hover);
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-markdown-toolbar button[aria-pressed="true"] {
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
 }
 
 textarea.kxed-markdown-editor {
@@ -70,20 +72,20 @@ textarea.kxed-markdown-editor {
   min-height: 10rem;
   max-height: 32rem;
   margin: 0;
-  padding: 0.65rem 0.75rem;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
   background: transparent;
   color: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   tab-size: 2;
   resize: vertical;
   outline: none;
 }
 
 .kxed-markdown-preview {
-  padding: 0.75rem;
+  padding: var(--kxed-space-3);
   border-top: 1px solid var(--kxed-border);
   background: var(--kxed-subtle);
 }
@@ -94,8 +96,8 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body {
   color: var(--kxed-text);
-  font-size: 0.9375rem;
-  line-height: 1.7;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   overflow-wrap: break-word;
 }
 
@@ -107,57 +109,52 @@ textarea.kxed-markdown-editor {
   margin-bottom: 0;
 }
 
-.kxed-markdown-body h1,
-.kxed-markdown-body h2,
-.kxed-markdown-body h3,
-.kxed-markdown-body h4,
-.kxed-markdown-body h5,
-.kxed-markdown-body h6 {
-  margin: 1.2rem 0 0.6rem;
-  font-weight: 700;
-  line-height: 1.3;
+.kxed-markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--kxed-space-5) 0 var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-markdown-body h1 {
-  padding-bottom: 0.3rem;
+  padding-bottom: var(--kxed-space-1);
   border-bottom: 1px solid var(--kxed-border);
-  font-size: 1.5rem;
+  font-size: var(--kxed-font-size-xl);
+  line-height: var(--kxed-line-height-xl);
 }
 
 .kxed-markdown-body h2 {
-  padding-bottom: 0.25rem;
+  padding-bottom: var(--kxed-space-1);
   border-bottom: 1px solid var(--kxed-border);
-  font-size: 1.25rem;
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
 }
 
 .kxed-markdown-body h3 {
-  font-size: 1.0625rem;
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
-.kxed-markdown-body h4 {
-  font-size: 1rem;
+.kxed-markdown-body :is(h4, h5, h6) {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-markdown-body h5,
-.kxed-markdown-body h6 {
-  font-size: 0.9375rem;
+.kxed-markdown-body :is(h5, h6) {
   color: var(--kxed-muted);
 }
 
 .kxed-markdown-body p {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--kxed-space-3);
 }
 
 .kxed-markdown-body a {
-  color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-.kxed-markdown-body ul,
-.kxed-markdown-body ol {
-  margin: 0 0 0.75rem;
-  padding-left: 1.5rem;
+.kxed-markdown-body :is(ul, ol) {
+  margin: 0 0 var(--kxed-space-3);
+  padding-left: var(--kxed-space-5);
 }
 
 .kxed-markdown-body ul {
@@ -169,42 +166,40 @@ textarea.kxed-markdown-editor {
 }
 
 .kxed-markdown-body li {
-  margin: 0.2rem 0;
+  margin: var(--kxed-space-1) 0;
 }
 
-.kxed-markdown-body li > ul,
-.kxed-markdown-body li > ol {
+.kxed-markdown-body li > :is(ul, ol) {
   margin-bottom: 0;
 }
 
 .kxed-markdown-body li > input[type="checkbox"] {
-  margin-right: 0.35rem;
+  margin-right: var(--kxed-space-2);
   accent-color: var(--kxed-primary);
 }
 
 .kxed-markdown-body blockquote {
-  margin: 0 0 0.75rem;
-  padding: 0.2rem 0 0.2rem 0.9rem;
+  margin: 0 0 var(--kxed-space-3);
+  padding: var(--kxed-space-1) 0 var(--kxed-space-1) var(--kxed-space-4);
   border-left: 3px solid var(--kxed-border);
   color: var(--kxed-muted);
 }
 
 .kxed-markdown-body code {
-  padding: 0.1rem 0.3rem;
+  padding: 0.0625rem var(--kxed-space-1);
   border-radius: var(--kxed-radius);
-  background: #e4e4e7; background: color-mix(in srgb, var(--kxed-border) 45%, transparent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  background: var(--kxed-subtle);
+  font-family: var(--kxed-font-mono);
   font-size: 0.85em;
 }
 
 .kxed-markdown-body pre {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--kxed-space-3);
   overflow-x: auto;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--kxed-border);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  line-height: 1.55;
+  background: var(--kxed-subtle);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-markdown-body pre code {
@@ -212,20 +207,19 @@ textarea.kxed-markdown-editor {
   padding: 0;
   border-radius: 0;
   background: none;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
   white-space: pre;
 }
 
 .kxed-markdown-body table {
   width: 100%;
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--kxed-space-3);
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
-.kxed-markdown-body th,
-.kxed-markdown-body td {
-  padding: 0.4rem 0.6rem;
+.kxed-markdown-body :is(th, td) {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   text-align: left;
   vertical-align: top;
@@ -233,11 +227,11 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body th {
   background: var(--kxed-subtle);
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-markdown-body hr {
-  margin: 1rem 0;
+  margin: var(--kxed-space-4) 0;
   border: 0;
   border-top: 1px solid var(--kxed-border);
 }
@@ -252,8 +246,7 @@ textarea.kxed-markdown-editor {
   color: var(--kxed-muted);
 }
 
-.kxed-markdown-body sup.footnote-reference,
-.kxed-markdown-body .footnote-definition {
-  font-size: 0.8125rem;
+.kxed-markdown-body :is(sup.footnote-reference, .footnote-definition) {
   color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
 }

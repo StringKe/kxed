@@ -1,4 +1,5 @@
-/* 折叠面板：每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+/* 折叠面板：外观取 Mantine Accordion contained variant，折角按 Ant Collapse 放在标题行首。
+   每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
 .kxed-collapse {
   display: grid;
   border: 1px solid var(--kxed-border);
@@ -6,8 +7,19 @@
   background: var(--kxed-surface);
 }
 
+/* 不用 overflow: hidden 裁圆角：面板正文里的下拉与浮层会被一起裁掉，改由首尾标题行自己带圆角。 */
 .kxed-collapse-item {
   position: relative;
+}
+
+.kxed-collapse-item:first-child .kxed-collapse-header {
+  border-start-start-radius: var(--kxed-radius);
+  border-start-end-radius: var(--kxed-radius);
+}
+
+.kxed-collapse-item:last-child .kxed-collapse-panel:not([open]) > .kxed-collapse-header {
+  border-end-start-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
 }
 
 .kxed-collapse-item + .kxed-collapse-item {
@@ -21,15 +33,22 @@ details.kxed-collapse-panel {
 .kxed-collapse-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.7rem 0.9rem;
+  gap: var(--kxed-space-3);
+  min-height: 3rem;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
   list-style: none;
-  font-weight: 600;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-collapse-header::-webkit-details-marker {
   display: none;
+}
+
+.kxed-collapse-panel:not(.kxed-collapse-disabled) > .kxed-collapse-header:hover {
+  background: var(--kxed-default-hover);
 }
 
 .kxed-collapse-has-extra .kxed-collapse-header {
@@ -37,47 +56,57 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-header:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: -2px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: calc(var(--kxed-focus-offset) * -1);
 }
 
+/* 折角：收起朝行尾，展开朝下，转动时长与 Mantine Accordion 的 200ms 一致。 */
 .kxed-collapse-icon {
   display: inline-block;
   flex: 0 0 auto;
-  width: 0;
-  height: 0;
-  border: 0.3rem solid transparent;
-  border-inline-start-color: currentcolor;
-  opacity: 0.55;
-  transition: transform 120ms ease;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-inline: 0.125rem;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  color: var(--kxed-muted);
+  rotate: -45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+[dir="rtl"] .kxed-collapse-icon {
+  rotate: 135deg;
 }
 
 .kxed-collapse-panel[open] > .kxed-collapse-header .kxed-collapse-icon {
-  transform: rotate(90deg);
+  rotate: 45deg;
 }
 
 .kxed-collapse-body {
   display: grid;
-  gap: 0.75rem;
-  padding: 0 0.9rem 0.9rem;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-1) var(--kxed-space-4) var(--kxed-space-4);
 }
 
 .kxed-collapse-extra {
   position: absolute;
-  inset-block-start: 0.45rem;
-  inset-inline-end: 0.9rem;
+  inset-block-start: var(--kxed-space-2);
+  inset-inline-end: var(--kxed-space-4);
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: 2rem;
 }
 
 .kxed-collapse-disabled > .kxed-collapse-header {
-  color: var(--kxed-muted);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 
 .kxed-collapse-ghost,
 .kxed-collapse-borderless {
   border: 0;
+  border-radius: 0;
   background: transparent;
 }
 
@@ -85,6 +114,11 @@ details.kxed-collapse-panel {
   border-block-start: 0;
 }
 
+/* 无外框形态对应 Mantine Accordion default variant：每个条目下方一条分隔线。 */
 .kxed-collapse-borderless .kxed-collapse-item {
-  background: var(--kxed-subtle);
+  border-block-end: 1px solid var(--kxed-border);
+}
+
+.kxed-collapse-borderless .kxed-collapse-item + .kxed-collapse-item {
+  border-block-start: 0;
 }

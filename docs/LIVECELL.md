@@ -71,6 +71,25 @@ browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bund
 
 浏览器不使用 WASM、React、Vue、Leptos hydration 或 Dioxus VDOM。Layout 集中注入 Alpine、CSS 和 Livecell runtime，component 不拥有独立 JS 工程。
 
+### 主题 token
+
+基础主题 token 在 `assets/tokens.css`，是 `Assets::livecell()` 与 `STYLE_CSS` 的第一份样式，SDUI、Fly 与第三方 CSS 只读这些 `--kxed-*` 变量，不写死色值。视觉取值对齐 Mantine 8 默认主题（`packages/@mantine/core/src/core/MantineProvider` 的 `default-colors.ts`、`default-theme.ts` 与 `default-css-variables-resolver.ts`）；字阶、行高、间距与动效取 Ant Design spec（`docs/spec/font`、`layout`、`motion` 与 `theme/themes/seed.ts`）。
+
+| 组 | 变量 | 取值 |
+| --- | --- | --- |
+| 色阶 | `--kxed-<color>-0` .. `-9`，color 为 `dark gray red pink grape violet indigo blue cyan teal green lime yellow orange`；`--kxed-white`、`--kxed-black` | Mantine 默认色阶，不随配色方案变化 |
+| 语义色 | `--kxed-<role>`、`-fg`、`-hover`、`-light`、`-light-hover`、`-light-color`、`-text`、`-outline-hover`，role 为 `primary`（blue）、`danger`（red）、`success`（green）、`warning`（orange）、`info`（cyan） | Mantine variant 算法：filled 取 6 档（dark 8 档），hover 再深一档，前景白；light 底是 6 档 10%（dark 15%），hover 12%（dark 20%），文字 6 档（dark 3 档）；text 与 outline 取 6 档（dark 4 档） |
+| 中性色 | `--kxed-body`、`--kxed-surface`、`--kxed-subtle`、`--kxed-text`、`--kxed-bright`、`--kxed-muted`、`--kxed-placeholder`、`--kxed-border`、`--kxed-default-hover`、`--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border`、`--kxed-overlay` | 对应 Mantine `color-body`、`color-default`、`color-text`、`color-dimmed`、`color-default-border`、`color-default-hover` 等；`subtle` 取 gray-1 / dark-5 |
+| 焦点 | `--kxed-ring`、`--kxed-focus-outline`、`--kxed-focus-offset` | 主色 2px 实线 outline，偏移 2px；输入框聚焦只换边框色 |
+| 阴影与圆角 | `--kxed-shadow-xs` .. `-xl`（`--kxed-shadow` 即 xs），`--kxed-radius-xs` .. `-xl`（`--kxed-radius` 即 sm，4px） | Mantine 默认值 |
+| 字体 | `--kxed-font`、`--kxed-font-mono`，`--kxed-font-size-xs/sm/md/lg/xl/h2/h1` 为 12/14/16/20/24/30/38px，`--kxed-line-height-*` 为字号加 8px，`--kxed-font-weight-regular/medium/semibold` | 字体栈取 Mantine；字阶是 Ant 的 14 × e^(i/5) 取偶数，正文 14/22 写在 `body` 上，rem 基准保持浏览器默认 |
+| 间距 | `--kxed-space-1` .. `-8` 为 4/8/12/16/24/32/48/64px | Ant 8px 网格 |
+| 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-ease-out`、`--kxed-ease-in`、`--kxed-ease-in-out`、`--kxed-ease-out-circ`、`--kxed-ease-out-back` | Ant motion token；`prefers-reduced-motion: reduce` 下三档时长为 0 |
+
+随配色方案变化的 token 先写纯 light 值，再写 `light-dark(light, dark)`。`:root` 声明 `color-scheme: light dark`，`color.css` 的 `:root[data-kxed-theme]` 把它改成单一方案，整页随之换档，组件不写第二套 class。
+
+`color.css` 为每个 `.kxed-color-<name>` 设置角色变量：`--kxed-role`（文字色）、`--kxed-role-bg`、`--kxed-role-hover`、`--kxed-role-fg`（filled），`--kxed-role-light`、`--kxed-role-light-hover`、`--kxed-role-light-color`（light），`--kxed-role-outline`、`--kxed-role-outline-hover`（outline），以及兼容名 `--kxed-role-border`（等于 outline）与 `--kxed-role-soft`（等于 light）。语义名 `primary`、`danger`、`success`、`warning`、`info` 读对应语义 token，应用在 `:root` 覆盖语义 token 即可换主色；Mantine 的 14 个命名色按同一算法从色阶派生；`default` 对应 Mantine default variant，即中性底加默认边框。角色变量不在 `:root` 声明，消费处以 `var(--kxed-role-*, fallback)` 取值。
+
 
 ### 资产交付
 

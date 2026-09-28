@@ -48,6 +48,26 @@ fn a_single_column_card_carries_no_span_style_and_renders_its_footer() {
 }
 
 #[test]
+fn the_extra_slot_sits_in_the_header_after_the_title_block() {
+    let markup = ChartWidget::make(ChartKind::Line)
+        .heading("Revenue")
+        .extra(crate::Html::text("View details"))
+        .render()
+        .into_string();
+    let bare = ChartWidget::make(ChartKind::Line)
+        .extra(crate::Html::text("Drill down"))
+        .render()
+        .into_string();
+
+    assert!(markup.contains("<h3 class=\"kxed-widget-heading\">Revenue</h3><div class=\"kxed-widget-extra\">View details</div></div>"));
+    assert!(bare.contains(
+        "<div class=\"kxed-widget-header\"><div class=\"kxed-widget-extra\">Drill down</div></div>"
+    ));
+    let plain = ChartWidget::make(ChartKind::Line).render().into_string();
+    assert!(!plain.contains("kxed-widget-header"));
+}
+
+#[test]
 fn headings_and_labels_are_escaped_before_they_reach_the_card() {
     let markup = StatWidget::make()
         .heading("<b>ops</b>")

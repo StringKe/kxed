@@ -81,6 +81,30 @@ fn not_found_is_a_404_result_distinct_from_empty_and_error() {
     assert_eq!(ViewState::Empty.result_status(), None);
 }
 
+/// 读取失败给出重试出路：按钮在错误结论的操作区里，点击发出声明的动作；未声明时不渲染按钮。
+#[test]
+fn load_failure_offers_a_retry_action_only_when_declared() {
+    let html = StatusView::make(ViewState::Error("Network unavailable".to_string()))
+        .retry("reloadOrders")
+        .retry_label("Try again")
+        .render()
+        .into_string();
+    let extra = html.find("kxed-result-extra").expect("action area");
+    let call = html
+        .find("data-livecell-click=\"reloadOrders\"")
+        .expect("retry call");
+    assert!(extra < call, "{html}");
+    assert!(html.contains(">Try again</button>"), "{html}");
+    assert!(
+        !view(ViewState::Error("Network unavailable".to_string())).contains("kxed-result-extra")
+    );
+    assert!(!StatusView::make(ViewState::Empty)
+        .retry("reloadOrders")
+        .render()
+        .as_str()
+        .contains("reloadOrders"));
+}
+
 #[test]
 fn replacements_take_over_and_state_is_evaluated_at_render_time() {
     let custom = StatusView::make(ViewState::Empty)

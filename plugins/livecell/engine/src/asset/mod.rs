@@ -139,6 +139,7 @@ impl Assets {
     pub fn livecell() -> Self {
         Self {
             styles: vec![
+                crate::style!(file: "assets/tokens.css"),
                 crate::style!(file: "assets/livecell.css"),
                 crate::style!(file: "assets/components.css"),
                 crate::style!(file: "assets/collections.css"),

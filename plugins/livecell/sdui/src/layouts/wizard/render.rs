@@ -145,7 +145,7 @@ impl Wizard {
                 step_button(
                     &self.previous_label.get(ctx),
                     Variant::Outlined,
-                    Color::Gray,
+                    Color::Default,
                 )
                 .data("livecell-click", crate::FIELD_PREV)
                 .data("livecell-params", &step),

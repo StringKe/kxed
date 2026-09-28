@@ -105,7 +105,7 @@ fn move_button(frame: &Frame<'_>, column: &Column, by: i64, enabled: bool) -> Ht
     let label = if by < 0 { earlier } else { later }.get(&frame.ctx);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
+        .class(Color::Default.class())
         .class(Size::Small.class())
         .class(Variant::Ghost.class().unwrap_or_default())
         .r#type("button")

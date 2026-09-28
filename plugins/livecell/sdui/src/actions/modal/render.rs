@@ -39,7 +39,12 @@ pub(super) fn render(
     }
     panel = panel.child(header(modal, context, &heading_id));
     if let Some(error) = context.validation_error(&super::modal_scope(key)) {
-        panel = panel.child(HtmlP::new().role("alert").child(Html::text(error)));
+        panel = panel.child(
+            HtmlP::new()
+                .class("kxed-modal-error")
+                .role("alert")
+                .child(Html::text(error)),
+        );
     }
     if let Some(description) = description {
         panel = panel.child(
@@ -102,7 +107,7 @@ fn footer(
     metadata: Value,
 ) -> HtmlDiv {
     let cancel = Button::make(modal.cancel_label.get(context))
-        .color(Color::Gray)
+        .color(Color::Default)
         .outlined()
         .alpine("x-on:click", CLOSE_EXPRESSION);
     let submit = Button::make(modal.submit_label.get(context))

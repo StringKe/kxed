@@ -14,7 +14,9 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏。Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它在同一范围内给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Ant Design 进度条的浅轨色 `--kxed-meter-rail`，弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
+`brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
+
+Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 的 Mantine 默认主题；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，页头与表单底部按钮区里的 `Link` 按按钮呈现（带语义色的是 filled，其余是 default variant），表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
 ## 账户与会话
 
@@ -75,9 +77,9 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示在列表选中记录后出现的 SDUI `ActionBar` 里，操作条同时给出已选数量、全选当前页与清除选择。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。
 
-列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内删除不进菜单。
+列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内与页头的 `More` 触发按钮都是 `Color::Default` 的描边按钮，不带色相。行内删除不进菜单。
 
-页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接）、删除、已授权的 `Page` 与 `Record` 动作；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
+页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接，两者都是 `Color::Primary`）、已授权的 `Page` 与 `Record` 动作、删除，风险操作始终在最后；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
 
 列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
 

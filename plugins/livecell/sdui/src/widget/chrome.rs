@@ -11,6 +11,7 @@ const MAX_COLUMN_SPAN: u8 = 12;
 pub struct WidgetChrome {
     heading: Option<Closure<String>>,
     description: Option<Closure<String>>,
+    extra: Option<Closure<Html>>,
     footer: Option<Closure<Html>>,
     column_span: Closure<u8>,
     visible: Closure<bool>,
@@ -21,6 +22,7 @@ impl WidgetChrome {
         Self {
             heading: None,
             description: None,
+            extra: None,
             footer: None,
             column_span: Closure::value(1),
             visible: Closure::value(true),
@@ -34,6 +36,12 @@ impl WidgetChrome {
 
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 标题行右侧的操作区，放「查看详情」这类下钻入口或时间范围切换，由调用方组装。
+    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
+        self.extra = Some(extra.into_closure());
         self
     }
 
@@ -92,7 +100,8 @@ impl WidgetChrome {
             .description
             .as_ref()
             .map(|description| description.get(context));
-        if heading.is_none() && description.is_none() {
+        let extra = self.extra.as_ref().map(|extra| extra.get(context));
+        if heading.is_none() && description.is_none() && extra.is_none() {
             return None;
         }
         let mut header = HtmlDiv::new().class(ElementKind::WIDGET_HEADER.default_classes());
@@ -109,6 +118,9 @@ impl WidgetChrome {
                     .class(ElementKind::WIDGET_DESCRIPTION.default_classes())
                     .child(Html::text(&description)),
             );
+        }
+        if let Some(extra) = extra {
+            header = header.child(HtmlDiv::new().class("kxed-widget-extra").child(extra));
         }
         Some(header.to_html())
     }
@@ -132,6 +144,10 @@ macro_rules! widget_chrome_builders {
             }
             pub fn description(mut self, description: impl $crate::IntoClosure<String>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).description(description);
+                self
+            }
+            pub fn extra(mut self, extra: impl $crate::IntoClosure<$crate::Html>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).extra(extra);
                 self
             }
             pub fn footer(mut self, footer: impl $crate::IntoClosure<$crate::Html>) -> Self {

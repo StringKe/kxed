@@ -61,10 +61,11 @@
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 
+/* 栅格间距是定值：列宽随容器伸缩，gutter 固定 16px，落在 8px 网格上。 */
 .kxed-split,
 .kxed-infolist-split {
   display: grid;
-  gap: 1rem;
+  gap: var(--kxed-space-4);
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 

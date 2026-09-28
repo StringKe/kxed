@@ -1,5 +1,7 @@
-//! 游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口。
+//! 分页条贴在表格下方末尾侧：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，
+//! 不从页码推算；只有页码模式且总数已知时才显示页码窗口。
 
+use super::toolbar::per_page_select;
 use super::Frame;
 use crate::pagination::{page_items, PageItem};
 use crate::schema::ElementKind;
@@ -9,10 +11,12 @@ use crate::{Html, HtmlA, HtmlButton, HtmlNav, HtmlSpan, ToHtml};
 const EDGE: u32 = 1;
 const AROUND: u32 = 1;
 
+/// 内容不足一页时不渲染分页条；声明了每页条数时只要有记录就保留，用户才能把条数改回去。
 pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     let previous = frame.state.has_previous_page();
     let next = frame.state.has_next_page();
-    if !previous && !next {
+    let size = per_page_select(frame).filter(|_| !frame.state.records().is_empty());
+    if !previous && !next && size.is_none() {
         return None;
     }
     let mut nav = HtmlNav::new()
@@ -37,6 +41,9 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         frame.state.next_url(),
         "next",
     ));
+    if let Some(size) = size {
+        nav = nav.child(size);
+    }
     Some(nav.to_html())
 }
 

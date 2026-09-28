@@ -9,6 +9,7 @@ use crate::schema::Color;
 use crate::Viewer;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod breadcrumb;
 mod navigation;
 
 /// 拒绝一段路径前缀的裁剪器。真实宿主接自己的 authz，这里只要证明 `resolve` 尊重结果。
@@ -187,8 +188,12 @@ fn the_active_branch_is_marked_and_its_ancestors_expand() {
     let html = super::navigation::render_navigation(&tree, &crate::ClosureCtx::empty(), "Main");
     let html = html.into_string();
     assert!(html.contains("aria-label=\"Main\""));
-    assert!(html.contains("data-kxed-active=\"true\""));
-    assert!(html.contains("aria-current=\"page\""));
+    // 父子条目都按前缀命中，当前页只落在最深的一个上，父条目改标所在分支。
+    assert_eq!(html.matches("aria-current=\"page\"").count(), 1);
+    assert_eq!(html.matches("data-kxed-active=\"true\"").count(), 1);
+    assert!(
+        html.contains("data-kxed-trail=\"true\" data-livecell-navigate=\"\" href=\"/admin/users\"")
+    );
 }
 
 #[test]
@@ -222,30 +227,6 @@ fn deferred_badges_leave_a_morph_target_for_the_push_side() {
 }
 
 #[test]
-fn breadcrumb_last_segment_is_never_a_link() {
-    let html = Breadcrumb::new()
-        .item("Shop", "/shop")
-        .item("Orders", "/shop/orders")
-        .render()
-        .into_string();
-    assert!(html.contains("class=\"kxed-breadcrumb-link\""));
-    assert!(html.contains("href=\"/shop\""));
-    assert!(!html.contains("href=\"/shop/orders\""));
-    assert!(html.contains("aria-current=\"page\""));
-    assert!(Breadcrumb::new().render().as_str().is_empty());
-}
-
-#[test]
-fn breadcrumb_can_follow_the_resolved_active_trail() {
-    let tree = admin_navigation().resolve_public("/admin/users/roles");
-    let breadcrumb = Breadcrumb::from_navigation(&tree);
-    assert_eq!(breadcrumb.len(), 2);
-    let html = breadcrumb.render().into_string();
-    assert!(html.contains("href=\"/admin/users\""));
-    assert!(html.contains(">Roles</span>"));
-}
-
-#[test]
 fn sub_navigation_marks_the_current_page_only() {
     let html = SubNavigation::make("/settings/profile")
         .label("Settings")
@@ -262,7 +243,11 @@ fn sub_navigation_marks_the_current_page_only() {
 #[test]
 fn theme_switch_only_touches_browser_state() {
     let html = ThemeSwitch::new().render().into_string();
-    assert!(html.contains("data-kxed-theme-option=\"dark\""));
+    let light = html.find(">Light<").expect("light option");
+    let dark = html.find(">Dark<").expect("dark option");
+    let auto = html.find(">Auto<").expect("auto option");
+    assert!(light < dark && dark < auto);
+    assert!(html.contains("aria-pressed=\"true\" data-kxed-theme-option=\"system\""));
     assert!(html.contains("x-bind:aria-pressed"));
     assert!(!html.contains("data-livecell-click"));
     assert!(!html.contains("data-livecell-model"));
@@ -290,7 +275,7 @@ fn container_items_render_without_a_dead_link() {
         .resolve_public("/reports/sales");
     let html = super::navigation::render_navigation(&tree, &crate::ClosureCtx::empty(), "Main")
         .into_string();
-    assert!(html.contains("<span class=\"kxed-nav-item\">"));
+    assert!(html.contains("<span class=\"kxed-nav-item\" data-kxed-trail=\"true\">"));
     assert!(html.contains("class=\"kxed-nav-children\""));
 }
 

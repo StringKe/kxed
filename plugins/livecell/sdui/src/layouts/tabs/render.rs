@@ -1,8 +1,8 @@
 //! 页签的 DOM：页签条（可选的额外区与新增按钮）、每个页签的触发器与关闭按钮、全部面板。
 
-use super::{Tab, TabPlacement, Tabs, TabsType};
+use super::{Tab, Tabs, TabsType};
 use crate::layouts::query;
-use crate::layouts::span::{layouts_style, span_declarations, style_attribute, token};
+use crate::layouts::span::{span_declarations, style_attribute, token};
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
@@ -31,9 +31,6 @@ impl Tabs {
             panels.push(self.panel(tab, index, active, &ids, ctx));
         }
         let mut wrapper = HtmlDiv::new().class(ElementKind::TABS.default_classes());
-        let styled = self.kind != TabsType::Line
-            || self.placement != TabPlacement::Top
-            || self.extra.is_some();
         match self.kind {
             TabsType::Line => {}
             TabsType::Card => wrapper = wrapper.class("kxed-tabs-card"),
@@ -50,18 +47,12 @@ impl Tabs {
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             wrapper = wrapper.attr("style", style);
         }
-        let html = wrapper
+        wrapper
             .child(self.bar(list, ctx))
             .children(panels)
-            .to_html();
-        // 页签链接与各种变体的样式只有用到时才带上，默认 Alpine 形态的资产集合不变。
-        let html = if self.persist || styled {
-            html.style(layouts_style())
-                .style(crate::style!(file: "assets/tabs.css"))
-        } else {
-            html
-        };
-        html.with_assets(&self.assets)
+            .to_html()
+            .style(crate::style!(file: "assets/tabs.css"))
+            .with_assets(&self.assets)
     }
 
     /// 没有额外区与新增按钮时页签条就是 tablist 本身；否则包一层横排容器，

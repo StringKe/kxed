@@ -1,42 +1,189 @@
+/* 字段控件、按钮与表单分组的外观，取 Mantine Input/Checkbox/Radio/Switch/Button 的尺寸与配色；Slider 样式随字段在 sdui/assets/slider.css。
+   基础输入框在 livecell.css；这里用 input.kxed-* 或双 class 选择器提高特异度，不依赖加载顺序。 */
+
 .kxed-placeholder {
   margin: 0;
-  padding: 0.75rem 0.9rem;
   border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
 }
 
-.kxed-slider {
-  width: 100%;
-  accent-color: var(--kxed-primary);
+:is(.kxed-input, .kxed-textarea)::placeholder {
+  color: var(--kxed-placeholder);
 }
 
-.kxed-tags-input {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.4rem;
-  padding: 0.35rem;
+.kxed-field-invalid :is(.kxed-input, .kxed-select, .kxed-textarea),
+.kxed-field-invalid :is(.kxed-input, .kxed-textarea)::placeholder {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+:is(.kxed-input, .kxed-select, .kxed-textarea):disabled {
+  cursor: not-allowed;
+}
+
+/* 复选框与单选框：20px 方框或圆，选中后整块填主色，勾与圆点是伪元素，开合用缩放过渡。 */
+input.kxed-checkbox,
+input.kxed-radio {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-tags-input:focus-within {
+input.kxed-radio {
+  border-radius: 50%;
+}
+
+input.kxed-checkbox::before {
+  content: "";
+  width: 0.3125rem;
+  height: 0.625rem;
+  margin-top: -0.125rem;
+  border: solid var(--kxed-primary-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+}
+
+input.kxed-radio::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--kxed-primary-fg);
+  transform: scale(0);
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio):checked {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
+  background: var(--kxed-primary);
 }
 
-.kxed-tags-input input {
-  flex: 1 1 8rem;
-  min-width: 6rem;
-  border: 0;
-  padding: 0.25rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  outline: none;
+input.kxed-checkbox:checked::before {
+  transform: rotate(45deg) scale(1);
+}
+
+input.kxed-radio:checked::before {
+  transform: scale(1);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio):disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  cursor: not-allowed;
+}
+
+input.kxed-checkbox:disabled::before {
+  border-color: var(--kxed-disabled-color);
+}
+
+input.kxed-radio:disabled::before {
+  background: var(--kxed-disabled-color);
+}
+
+.kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio):not(:checked) {
+  border-color: var(--kxed-danger);
+}
+
+/* Switch：38×20 轨道、14px 拇指，关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
+input.kxed-toggle {
+  --kxed-switch-off: var(--kxed-gray-2);
+  --kxed-switch-off: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+  box-sizing: border-box;
+  width: 2.375rem;
+  height: 1.25rem;
+  border: 1px solid var(--kxed-disabled-border);
+  background: var(--kxed-toggle-off, var(--kxed-switch-off));
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+input.kxed-toggle::after {
+  box-sizing: border-box;
+  top: 50%;
+  left: 0.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--kxed-disabled-border);
+  background: var(--kxed-white);
+  box-shadow: none;
+  transform: translateY(-50%);
+}
+
+input.kxed-toggle:checked {
+  border-color: var(--kxed-toggle-on, var(--kxed-primary));
+  background: var(--kxed-toggle-on, var(--kxed-primary));
+}
+
+input.kxed-toggle:checked::after {
+  border-color: transparent;
+  transform: translate(1.125rem, -50%);
+}
+
+input.kxed-toggle:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  cursor: not-allowed;
+}
+
+input.kxed-toggle:disabled::after {
+  background: var(--kxed-disabled-color);
+}
+
+/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。 */
+.kxed-checkbox-field,
+.kxed-toggle-field {
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1) var(--kxed-space-3);
+}
+
+:is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
+  font-weight: var(--kxed-font-weight-regular);
+  cursor: pointer;
+}
+
+.kxed-checkbox-field > :is(.kxed-helper, .kxed-error) {
+  flex-basis: 100%;
+  padding-inline-start: calc(1.25rem + var(--kxed-space-3));
+}
+
+.kxed-toggle-field > :is(.kxed-helper, .kxed-error) {
+  flex-basis: 100%;
+  padding-inline-start: calc(2.375rem + var(--kxed-space-3));
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list) {
+  gap: var(--kxed-space-3);
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list).kxed-options-inline {
+  gap: var(--kxed-space-3) var(--kxed-space-5);
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list) label {
+  gap: var(--kxed-space-3);
+  cursor: pointer;
 }
 
 .kxed-tag {
@@ -46,181 +193,59 @@
   font-size: 0.8125rem;
 }
 
-.kxed-toggle-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.kxed-toggle-button {
-  position: relative;
-  cursor: pointer;
-}
-
-.kxed-toggle-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.kxed-toggle-button span {
-  display: inline-flex;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0.45rem 0.7rem;
-  background: var(--kxed-surface);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.kxed-toggle-button input:checked + span {
-  border-color: var(--kxed-primary);
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
-}
-
-.kxed-toggle-button input:focus-visible + span {
-  box-shadow: 0 0 0 3px var(--kxed-ring);
-}
-
-.kxed-toggle-button input:disabled + span {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.kxed-key-value {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.kxed-key-value-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 0.5rem;
-}
-
-.kxed-key-value-row input {
-  min-width: 0;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0.45rem 0.65rem;
-  background: var(--kxed-surface);
-  color: inherit;
-  font: inherit;
-}
-
-.kxed-key-value-add,
-.kxed-key-value-delete {
-  justify-self: start;
-  border: 0;
-  padding: 0.35rem 0.5rem;
-  background: transparent;
-  color: var(--kxed-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.kxed-key-value-delete {
-  color: var(--kxed-danger);
-}
-
-.kxed-repeater {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.kxed-repeater-item {
-  display: grid;
-  gap: 0.75rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0.8rem;
-  background: var(--kxed-surface);
-}
-
-.kxed-repeater-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-weight: 600;
-}
-
-.kxed-repeater-actions {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.kxed-repeater-actions button,
-.kxed-repeater-add {
-  border: 0;
-  padding: 0.3rem 0.45rem;
-  background: transparent;
-  color: var(--kxed-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.kxed-repeater-add {
-  justify-self: start;
-}
-
+/* 表单分组：区域内分组与卡片分组都是带标题的边框容器，组内字段间距 24px，标题与首个字段间距 16px。 */
 .kxed-section,
 .kxed-fieldset {
   display: grid;
-  gap: 1rem;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: calc(var(--kxed-radius) + 0.15rem);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
-}
-
-.kxed-fieldset {
+  gap: var(--kxed-space-4);
   min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-5);
+  background: var(--kxed-surface);
 }
 
 .kxed-section-header,
 .kxed-fieldset legend {
+  float: inline-start;
   display: grid;
-  gap: 0.2rem;
+  gap: var(--kxed-space-1);
+  width: 100%;
   padding: 0;
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-section-description {
   margin: 0;
   color: var(--kxed-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-section-body,
 .kxed-fieldset-body {
   display: grid;
-  gap: 0.9rem;
+  gap: var(--kxed-space-5);
 }
 
 .kxed-grid {
   display: grid;
-  gap: 1rem;
+  gap: var(--kxed-space-5) var(--kxed-space-4);
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 
-.kxed-group,
-.kxed-tabs,
-.kxed-tab-panel {
+:is(.kxed-group, .kxed-tabs, .kxed-tab-panel) {
   display: grid;
-  gap: 0.9rem;
+  gap: var(--kxed-space-4);
 }
 
 .kxed-tab-list {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--kxed-space-1);
   overflow-x: auto;
   border-bottom: 1px solid var(--kxed-border);
 }
@@ -228,69 +253,92 @@
 .kxed-tab {
   border: 0;
   border-bottom: 2px solid transparent;
-  padding: 0.55rem 0.75rem;
+  padding: var(--kxed-space-2) var(--kxed-space-4);
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
 }
 
 .kxed-tab[aria-selected="true"] {
   border-bottom-color: var(--kxed-primary);
-  color: var(--kxed-primary);
+  color: var(--kxed-text);
 }
 
 .kxed-tab:disabled {
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.55;
 }
 
+/* 按钮五种 Mantine variant：filled 与 outline、subtle 的配色在 color.css，这里补 default 边框、light 与状态。 */
 .kxed-button {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: var(--kxed-space-2);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
   font: inherit;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
   text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kxed-button-sm { min-height: 1.875rem; padding: 0 var(--kxed-space-3); font-size: var(--kxed-font-size-xs); }
+.kxed-button-md { min-height: 2.25rem; padding: 0 1.125rem; font-size: var(--kxed-font-size-sm); }
+.kxed-button-lg { min-height: 2.625rem; padding: 0 1.375rem; font-size: var(--kxed-font-size-md); }
+
+.kxed-button.kxed-color-default:not(.kxed-button-ghost):not(:disabled) {
+  border-color: var(--kxed-border);
+}
+
+.kxed-button.kxed-button-light {
+  background: var(--kxed-role-light, var(--kxed-primary-light));
+  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-button.kxed-button-light:hover:not(:disabled) {
+  background: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+}
+
+.kxed-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.kxed-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-button:disabled {
+  border-color: transparent;
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.kxed-button-sm {
-  padding: 0.35rem 0.65rem;
-  font-size: 0.8125rem;
-}
-
-.kxed-button-md {
-  padding: 0.5rem 0.85rem;
-  font-size: 0.875rem;
-}
-
-.kxed-button-lg {
-  padding: 0.65rem 1.05rem;
-  font-size: 1rem;
 }
 
 .kxed-link {
-  color: var(--kxed-primary);
-  font-weight: 600;
-  text-decoration: underline;
+  font-weight: inherit;
+  text-decoration: none;
   text-underline-offset: 0.15em;
 }
 
+.kxed-link:hover {
+  text-decoration: underline;
+}
+
 .kxed-color-input {
-  width: 2.5rem;
-  height: 2.25rem;
-  padding: 0.2rem;
+  box-sizing: border-box;
+  width: 3rem;
+  height: 2.125rem;
+  border: 0;
+  padding: var(--kxed-space-1);
+  background: transparent;
   cursor: pointer;
 }
 

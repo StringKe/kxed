@@ -105,7 +105,7 @@ impl SchemaComponent for RowActions {
         if !actions.is_empty() {
             let group = ActionGroup::make(actions)
                 .label("More")
-                .color(Color::Gray)
+                .color(Color::Default)
                 .outlined()
                 .key(format!("row-{id}"))
                 .overflow(inline);

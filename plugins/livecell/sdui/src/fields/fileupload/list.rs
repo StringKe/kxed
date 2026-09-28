@@ -7,6 +7,8 @@ use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlImg, HtmlLi, HtmlSpan, HtmlUl, ToHtml};
 use serde_json::Value;
 
+const FILE_DELETE: &str = "kxed-file-delete";
+
 /// 面板排布。`Grid` 与 `Compact` 只换列表的 class，条目结构三者一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FilePanelLayout {
@@ -180,19 +182,22 @@ impl FileList {
         )
     }
 
-    /// 被拒条目不外泄 token，删除按钮只能按位置删。
+    /// 被拒条目不外泄 token，删除按钮只能按位置删。删除带 danger 修饰 class，与下载等中性操作区分。
     fn delete(&self, index: usize, identity: Option<Value>) -> HtmlButton {
         let label = &self.labels.delete;
         if !self.listed {
-            return self.wire(
-                label,
-                crate::FIELD_SELECT,
-                serde_json::json!([self.target, null]),
-            );
+            return self
+                .wire(
+                    label,
+                    crate::FIELD_SELECT,
+                    serde_json::json!([self.target, null]),
+                )
+                .class(FILE_DELETE);
         }
         let mut params = vec![Value::from(self.target.as_str()), Value::from(index)];
         params.extend(identity);
         self.wire(label, crate::FIELD_REMOVE, Value::Array(params))
+            .class(FILE_DELETE)
     }
 
     fn wire(&self, label: &str, action: &str, params: Value) -> HtmlButton {

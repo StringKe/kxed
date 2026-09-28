@@ -44,7 +44,7 @@ pub struct KeyValue {
 impl KeyValue {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::KEY_VALUE),
+            field: super::collection_field(name, ElementKind::KEY_VALUE),
             entries: Vec::new(),
             entries_resolver: Closure::value(Vec::new()),
             key_placeholder: Closure::value("Key".to_string()),

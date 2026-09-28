@@ -9,46 +9,45 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-rich-text-editor:focus-within {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
-.kxed-field-invalid .kxed-rich-text-editor {
+.kxed-field-invalid .kxed-rich-text-editor,
+.kxed-field-invalid .kxed-rich-text-editor:focus-within {
   border-color: var(--kxed-danger);
 }
 
-.kxed-field-invalid .kxed-rich-text-editor:focus-within {
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
-}
-
-/* custom element 默认是 inline，不显式声明 display 会让工具栏与编辑区退化成行内盒。 */
+/* custom element 默认是 inline，不显式声明 display 会让工具栏与编辑区退化成行内盒。
+   工具栏取 Mantine RichTextEditor：白底、底边框、控件分组各自带边框。 */
 .kxed-rich-text-toolbar {
   display: block;
-  padding: 0.35rem;
+  padding: var(--kxed-space-2);
   border-bottom: 1px solid var(--kxed-border);
-  background: var(--kxed-subtle);
+  background: var(--kxed-surface);
 }
 
 .kxed-rich-text-toolbar .trix-button-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-rich-text-toolbar .trix-button-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.15rem;
   overflow: hidden;
-  padding: 0.15rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
+}
+
+.kxed-rich-text-toolbar .trix-button-group > .kxed-rich-text-button + .kxed-rich-text-button {
+  border-inline-start: 1px solid var(--kxed-border);
 }
 
 .kxed-rich-text-toolbar .trix-button-group-spacer {
@@ -59,38 +58,39 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 1.9rem;
-  padding: 0 0.5rem;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 var(--kxed-space-2);
   border: 0;
-  border-radius: var(--kxed-radius);
+  border-radius: 0;
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-rich-text-button:hover:not([disabled]) {
-  background: #eef2ff; background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+  background: var(--kxed-default-hover);
 }
 
 .kxed-rich-text-button:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 1px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: -2px;
 }
 
 /* Trix 用 .trix-active 标记当前光标处已生效的属性，用 [disabled] 标记当前上下文不可用的动作。 */
 .kxed-rich-text-button.trix-active {
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
 }
 
 .kxed-rich-text-button[disabled] {
-  opacity: 0.45;
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 
@@ -106,45 +106,57 @@
 .kxed-rich-text-toolbar .trix-dialog {
   position: absolute;
   z-index: 5;
-  top: 0.4rem;
+  top: var(--kxed-space-2);
   left: 0;
   right: 0;
-  padding: 0.6rem;
+  padding: var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-rich-text-toolbar .trix-dialog__link-fields {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   align-items: center;
 }
 
 .kxed-rich-text-toolbar .trix-input--dialog {
+  box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0.4rem 0.6rem;
+  min-height: 1.875rem;
+  padding: 0 var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: inherit;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  outline: none;
+}
+
+.kxed-rich-text-toolbar .trix-input--dialog:focus {
+  border-color: var(--kxed-primary);
 }
 
 .kxed-rich-text-toolbar .trix-button--dialog {
   min-width: auto;
-  height: 1.9rem;
-  padding: 0 0.7rem;
+  height: 1.875rem;
+  padding: 0 var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
-  color: inherit;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
   cursor: pointer;
+}
+
+.kxed-rich-text-toolbar .trix-button--dialog:hover {
+  background: var(--kxed-default-hover);
 }
 
 trix-editor.kxed-rich-text {
@@ -152,19 +164,19 @@ trix-editor.kxed-rich-text {
   min-height: 9rem;
   max-height: 30rem;
   overflow-y: auto;
-  padding: 0.65rem 0.75rem;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 0.9375rem;
-  line-height: 1.65;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   outline: none;
 }
 
 /* placeholder 由 trix.css 提供，这里补上同等规则，避免空编辑区完全没有提示。 */
 trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
   content: attr(placeholder);
-  color: var(--kxed-muted);
+  color: var(--kxed-placeholder);
 }
 
 .kxed-rich-text > *:first-child {
@@ -176,23 +188,23 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 }
 
 .kxed-rich-text h1 {
-  margin: 1rem 0 0.5rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
+  margin: var(--kxed-space-4) 0 var(--kxed-space-2);
+  font-size: var(--kxed-font-size-lg);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-lg);
 }
 
 .kxed-rich-text div,
 .kxed-rich-text p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--kxed-space-2);
 }
 
 .kxed-rich-text strong {
-  font-weight: 700;
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-rich-text a {
-  color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -233,9 +245,9 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
   padding: 0.6rem 0.75rem;
   border-radius: var(--kxed-radius);
   background: var(--kxed-subtle);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -252,7 +264,7 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 
 .kxed-rich-text figcaption {
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
 }
 
 /* Trix 在上传期间用 .attachment__progress 渲染进度条，没有默认样式表时它会占满整行。 */

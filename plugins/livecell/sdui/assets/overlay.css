@@ -1,5 +1,6 @@
-/* 浮层：Drawer、Popconfirm、Popover、HoverCard、Tooltip 与 Affix。
-   开合由 Alpine 的 x-show 控制，这里只定位；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。 */
+/* 浮层：Drawer、Popconfirm、Popover、HoverCard、Tooltip 与 Affix。外观取 Mantine：Drawer 用 overlay 遮罩与 shadow-xl，
+   锚点面板白底描边加 shadow-md，Tooltip 深色底。开合由 Alpine 的 x-show 控制，display 从 none 变回时进场动画重播；
+   退场不做动画，按 Ant「高效」原则整块直接消失。锚点型浮层以 .kxed-overlay-anchor 为定位上下文。 */
 
 .kxed-drawer-scope {
   display: contents;
@@ -15,34 +16,37 @@
 .kxed-drawer-backdrop {
   position: absolute;
   inset: 0;
-  background: rgb(15 23 42 / 45%);
+  background: var(--kxed-overlay);
   pointer-events: auto;
+  animation: kxed-overlay-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-drawer-panel {
-  --kxed-drawer-size: 28rem;
+  --kxed-drawer-size: 27.5rem;
   position: absolute;
   display: flex;
   flex-direction: column;
   max-width: 100%;
   max-height: 100%;
-  background: var(--kxed-surface);
+  background: var(--kxed-body);
   color: var(--kxed-text);
-  box-shadow: 0 1.5rem 4rem rgb(15 23 42 / 24%);
+  box-shadow: var(--kxed-shadow-xl);
   pointer-events: auto;
   outline: none;
+  animation-duration: var(--kxed-duration-slow);
+  animation-timing-function: var(--kxed-ease-out);
 }
 
 .kxed-drawer[data-size="sm"] .kxed-drawer-panel {
-  --kxed-drawer-size: 20rem;
+  --kxed-drawer-size: 23.75rem;
 }
 
 .kxed-drawer[data-size="lg"] .kxed-drawer-panel {
-  --kxed-drawer-size: 40rem;
+  --kxed-drawer-size: 38.75rem;
 }
 
 .kxed-drawer[data-size="xl"] .kxed-drawer-panel {
-  --kxed-drawer-size: 56rem;
+  --kxed-drawer-size: 48.75rem;
 }
 
 .kxed-drawer[data-size="full"] .kxed-drawer-panel {
@@ -57,12 +61,12 @@
 
 .kxed-drawer[data-placement="start"] .kxed-drawer-panel {
   inset-inline-start: 0;
-  animation: kxed-drawer-from-start 0.2s ease-out;
+  animation-name: kxed-drawer-from-start;
 }
 
 .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
   inset-inline-end: 0;
-  animation: kxed-drawer-from-end 0.2s ease-out;
+  animation-name: kxed-drawer-from-end;
 }
 
 .kxed-drawer[data-placement="top"] .kxed-drawer-panel,
@@ -73,12 +77,12 @@
 
 .kxed-drawer[data-placement="top"] .kxed-drawer-panel {
   inset-block-start: 0;
-  animation: kxed-drawer-from-top 0.2s ease-out;
+  animation-name: kxed-drawer-from-top;
 }
 
 .kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
   inset-block-end: 0;
-  animation: kxed-drawer-from-bottom 0.2s ease-out;
+  animation-name: kxed-drawer-from-bottom;
 }
 
 @keyframes kxed-drawer-from-start {
@@ -116,54 +120,69 @@
 .kxed-drawer-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--kxed-border);
-  padding: 0.875rem 1rem;
+  gap: var(--kxed-space-2);
+  min-height: 3.75rem;
+  padding: var(--kxed-space-4) var(--kxed-space-5);
 }
 
 .kxed-drawer-heading {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 1.125rem;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-drawer-close {
+  display: inline-grid;
   flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.1rem 0.45rem;
+  padding: 0;
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
-  font-size: 1.125rem;
-  line-height: 1.2;
+  font-size: var(--kxed-font-size-lg);
+  line-height: 1;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-drawer-close:hover {
-  background: var(--kxed-subtle);
+  background: var(--kxed-default-hover);
   color: var(--kxed-text);
+}
+
+.kxed-drawer-close:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-drawer-description {
   margin: 0;
-  padding: 0.75rem 1rem 0;
+  padding: 0 var(--kxed-space-5);
   color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-drawer-body {
   flex: 1;
   overflow: auto;
-  padding: 1rem;
+  padding: var(--kxed-space-4) var(--kxed-space-5) var(--kxed-space-5);
 }
 
+/* 操作区与内容分隔，内容滚动时按钮始终在视口内。 */
 .kxed-drawer-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-border);
-  padding: 0.75rem 1rem;
+  padding: var(--kxed-space-3) var(--kxed-space-5);
 }
 
 .kxed-overlay-anchor {
@@ -180,16 +199,18 @@
 /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。 */
 .kxed-overlay-panel[data-placement="bottom"],
 .kxed-tooltip-panel[data-placement="bottom"] {
-  top: calc(100% + 0.5rem);
+  top: calc(100% + var(--kxed-space-2));
   left: 50%;
   translate: -50% 0;
+  transform-origin: top center;
 }
 
 .kxed-overlay-panel[data-placement="top"],
 .kxed-tooltip-panel[data-placement="top"] {
-  bottom: calc(100% + 0.5rem);
+  bottom: calc(100% + var(--kxed-space-2));
   left: 50%;
   translate: -50% 0;
+  transform-origin: bottom center;
 }
 
 .kxed-overlay-panel[data-placement="start"],
@@ -202,12 +223,14 @@
 
 .kxed-overlay-panel[data-placement="start"],
 .kxed-tooltip-panel[data-placement="start"] {
-  inset-inline-end: calc(100% + 0.5rem);
+  inset-inline-end: calc(100% + var(--kxed-space-2));
+  transform-origin: center right;
 }
 
 .kxed-overlay-panel[data-placement="end"],
 .kxed-tooltip-panel[data-placement="end"] {
-  inset-inline-start: calc(100% + 0.5rem);
+  inset-inline-start: calc(100% + var(--kxed-space-2));
+  transform-origin: center left;
 }
 
 .kxed-overlay-panel {
@@ -215,54 +238,75 @@
   max-width: min(22rem, calc(100vw - 2rem));
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.75rem;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-md);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   text-align: start;
   outline: none;
+  animation: kxed-overlay-pop var(--kxed-duration-mid) var(--kxed-ease-out-circ);
 }
 
 .kxed-popover-heading,
 .kxed-popconfirm-title {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-popover-heading + .kxed-popover-body {
-  margin-top: 0.5rem;
+  margin-top: var(--kxed-space-2);
 }
 
 .kxed-popconfirm-description {
-  margin: 0.25rem 0 0;
+  margin: var(--kxed-space-1) 0 0;
   color: var(--kxed-muted);
 }
 
 .kxed-popconfirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-3);
 }
 
 .kxed-hover-card-target {
   display: inline-block;
 }
 
+/* Mantine Tooltip：浅色方案 gray-9 底白字，深色方案反过来 gray-2 底黑字，保证与页面底色的对比。 */
 .kxed-tooltip-panel {
   width: max-content;
   max-width: 18rem;
-  border-radius: calc(var(--kxed-radius) / 1.5);
-  padding: 0.3rem 0.55rem;
-  background: var(--kxed-text);
-  color: var(--kxed-surface);
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  background: var(--kxed-gray-9);
+  background: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
+  color: var(--kxed-white);
+  color: light-dark(var(--kxed-white), var(--kxed-black));
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   pointer-events: none;
+  animation: kxed-overlay-pop var(--kxed-duration-fast) var(--kxed-ease-out-circ);
 }
 
 .kxed-tooltip-target {
   display: inline-block;
+}
+
+@keyframes kxed-overlay-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 只动 scale 与 opacity：定位用的是独立的 translate 属性，两者互不覆盖。 */
+@keyframes kxed-overlay-pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
 }
 
 .kxed-affix[data-affix="sticky-top"] {
@@ -290,10 +334,4 @@
 
 .kxed-affix[data-affix="fixed-start"] {
   inset-inline-start: var(--kxed-affix-offset, 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-drawer-panel {
-    animation: none;
-  }
 }

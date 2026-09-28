@@ -14,6 +14,8 @@ fn account_tabs() -> Tabs {
 
 #[test]
 fn tabs_render_accessible_alpine_local_state_without_server_binding() {
+    let bare = Tabs::make("bare").tabs([Tab::make("A")]).render();
+    assert_ne!(bare.assets(), &crate::Assets::default());
     let html = account_tabs().active(1).render().into_string();
     assert!(html.contains("x-data=\"{active:1}\""));
     assert!(html.contains("role=\"tablist\""));

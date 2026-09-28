@@ -72,6 +72,16 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     assert!(html.contains("$refs.kxedPopconfirmCancel?.focus()"));
     assert!(html.contains("x-ref=\"kxedPopconfirmCancel\""));
     assert!(html.contains(">Keep</button>"));
+    let cancel = html
+        .find("x-ref=\"kxedPopconfirmCancel\"")
+        .expect("cancel button");
+    let tag_start = html[..cancel].rfind("<button").expect("cancel tag");
+    let tag_end = tag_start + html[tag_start..].find('>').expect("cancel tag end");
+    let cancel_tag = &html[tag_start..tag_end];
+    assert!(
+        cancel_tag.contains("kxed-color-default") && cancel_tag.contains("kxed-button-outlined"),
+        "neutral cancel: {cancel_tag}"
+    );
 }
 
 /// 面板在匹配动作的校验通过的完成事件上才收起，失败时保留，与 Modal 一致。

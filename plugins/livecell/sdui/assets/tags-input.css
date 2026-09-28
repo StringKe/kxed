@@ -1,22 +1,101 @@
-/* TagsInput 的清空按钮。容器与 chip 的基础样式属于 runtime 的 components.css，这里只补清空按钮。 */
+/* TagsInput：外壳沿用输入框的 36px 高度、默认边框与聚焦换主色边框，tag 是 Mantine Pill 形态。
+   外壳与内部 input 同带 kxed-tags-input，因此外壳规则限定在 div 上。 */
 
+div.kxed-tags-input {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  min-height: 2.25rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.1875rem var(--kxed-space-2);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+div.kxed-tags-input:focus-within {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-field-invalid div.kxed-tags-input {
+  border-color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
+}
+
+div.kxed-tags-input:has(> input:disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-tags-input input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  min-height: 1.75rem;
+  border: 0;
+  padding: 0 var(--kxed-space-1);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  outline: none;
+}
+
+.kxed-tags-input input::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-tags-input .kxed-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  min-height: 1.375rem;
+  border-radius: 999px;
+  padding: 0 var(--kxed-space-1) 0 var(--kxed-space-2);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xs);
+  line-height: 1;
+}
+
+.kxed-tags-input .kxed-tag button,
 .kxed-tags-clear {
   flex: none;
-  margin-inline-start: auto;
+  display: inline-grid;
+  place-items: center;
   border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0.15rem 0.45rem;
+  border-radius: 50%;
+  padding: 0;
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
+  line-height: 1;
   cursor: pointer;
 }
 
+.kxed-tags-input .kxed-tag button {
+  width: 1rem;
+  height: 1rem;
+}
+
+.kxed-tags-clear {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: auto;
+  font-size: var(--kxed-font-size-md);
+}
+
+.kxed-tags-input .kxed-tag button:hover,
 .kxed-tags-clear:hover {
+  background: var(--kxed-default-hover);
   color: var(--kxed-text);
 }
 
+.kxed-tags-input .kxed-tag button:focus-visible,
 .kxed-tags-clear:focus-visible {
-  outline: 2px solid var(--kxed-primary);
+  outline: var(--kxed-focus-outline);
   outline-offset: 1px;
 }

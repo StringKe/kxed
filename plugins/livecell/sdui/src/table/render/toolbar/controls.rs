@@ -1,4 +1,4 @@
-//! 工具条上的三个下拉：分组、每页条数与密度。
+//! 表格的三个下拉：分组与密度在工具条上，每页条数在分页条上。
 
 use super::super::Frame;
 use super::{labelled_select, wired_select};
@@ -50,7 +50,8 @@ pub(super) fn group_select(frame: &Frame<'_>) -> Option<Html> {
     Some(labelled_select(&label, control))
 }
 
-pub(super) fn per_page_select(frame: &Frame<'_>) -> Option<Html> {
+/// 每页条数是分页器的一部分（Ant Pagination 的 sizeChanger），由分页条放在页码之后。
+pub(in crate::table::render) fn per_page_select(frame: &Frame<'_>) -> Option<Html> {
     let options = &frame.table.toolbar.per_page_options;
     if options.is_empty() {
         return None;

@@ -2,22 +2,29 @@
    不会盖住页面上其他区域。窄屏下动作区换到独立一行，数量与清除始终在首行。 */
 
 .kxed-action-bar {
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   min-width: 0;
-  border: 1px solid color-mix(in srgb, var(--kxed-primary) 35%, var(--kxed-border));
+  min-height: 2.75rem;
   border-radius: var(--kxed-radius);
-  padding: 0.45rem 0.75rem;
-  background: color-mix(in srgb, var(--kxed-primary) 6%, var(--kxed-surface));
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: var(--kxed-primary-light);
   color: var(--kxed-text);
+  animation: kxed-action-bar-enter var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+@keyframes kxed-action-bar-enter {
+  from { opacity: 0; }
 }
 
 .kxed-action-bar-count {
-  font-size: 0.875rem;
+  margin-inline-end: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
   white-space: nowrap;
 }
 
@@ -25,16 +32,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--kxed-space-2);
   margin-inline-start: auto;
 }
 
 .kxed-action-bar-bottom {
   position: sticky;
   z-index: 5;
-  inset-block-end: 0.75rem;
+  inset-block-end: var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 @media (max-width: 30rem) {

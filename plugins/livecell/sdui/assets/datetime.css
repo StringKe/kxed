@@ -14,91 +14,82 @@
 .kxed-date-trigger {
   flex: none;
   border: 0;
-  border-inline-start: 1px solid var(--kxed-border);
-  padding: 0 0.75rem;
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
+  padding: 0 var(--kxed-space-3);
+  background: transparent;
+  color: var(--kxed-muted);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-date-trigger:hover {
-  background: color-mix(in srgb, var(--kxed-primary) 12%, var(--kxed-subtle));
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
 }
 
-.kxed-date-trigger:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: -2px;
-}
-
+/* 面板取 Mantine DatePicker：md 阴影、36px 日格、hover 取 default-hover、选中日整格填主色。 */
 .kxed-calendar {
   position: absolute;
   z-index: 30;
   inset-inline-start: 0;
-  inset-block-start: calc(100% + 0.25rem);
-  min-width: 17rem;
-  padding: 0.6rem;
+  inset-block-start: calc(100% + var(--kxed-space-1));
+  box-sizing: border-box;
+  min-width: 17.5rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-calendar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
-  margin-block-end: 0.5rem;
+  gap: var(--kxed-space-1);
+  margin-block-end: var(--kxed-space-2);
 }
 
 .kxed-calendar-title {
   flex: 1;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
   text-align: center;
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
-button.kxed-calendar-title {
+button.kxed-calendar-title,
+.kxed-calendar-nav {
+  min-height: 2.25rem;
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.2rem 0.45rem;
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-button.kxed-calendar-title:hover {
-  background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
-}
-
-button.kxed-calendar-title:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 1px;
+button.kxed-calendar-title {
+  padding: 0 var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-calendar-nav {
   max-width: 6rem;
   overflow: hidden;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0.2rem 0.45rem;
-  background: var(--kxed-subtle);
+  padding: 0 var(--kxed-space-2);
   color: var(--kxed-muted);
-  font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--kxed-font-size-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
-  cursor: pointer;
 }
 
+button.kxed-calendar-title:hover,
 .kxed-calendar-nav:hover {
+  background: var(--kxed-default-hover);
   color: var(--kxed-text);
-  background: color-mix(in srgb, var(--kxed-primary) 12%, var(--kxed-subtle));
 }
 
 .kxed-calendar-grid {
@@ -108,10 +99,10 @@ button.kxed-calendar-title:focus-visible {
 }
 
 .kxed-calendar-weekday {
-  padding-block-end: 0.3rem;
+  padding-block-end: var(--kxed-space-1);
   color: var(--kxed-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-regular);
 }
 
 .kxed-calendar-cell {
@@ -122,45 +113,44 @@ button.kxed-calendar-title:focus-visible {
 .kxed-calendar-day {
   display: block;
   width: 100%;
-  border: 1px solid transparent;
+  min-height: 2.25rem;
+  border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.3rem 0;
+  padding: 0;
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-calendar-day:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--kxed-primary) 14%, transparent);
-}
-
-.kxed-calendar-day:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 1px;
+.kxed-calendar-day:hover:not(:disabled):not([aria-selected="true"]) {
+  background: var(--kxed-default-hover);
 }
 
 .kxed-calendar-day[aria-selected="true"] {
-  border-color: var(--kxed-primary);
   background: var(--kxed-primary);
   color: var(--kxed-primary-fg);
-  font-weight: 600;
 }
 
 .kxed-calendar-day:disabled {
-  color: var(--kxed-muted);
-  opacity: 0.45;
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 
 .kxed-calendar-period {
-  padding: 0.6rem 0;
+  padding: var(--kxed-space-3) 0;
 }
 
 .kxed-calendar-period[data-kxed-outside="true"]:not([aria-selected="true"]) {
   color: var(--kxed-muted);
+}
+
+:is(.kxed-date-trigger, button.kxed-calendar-title, .kxed-calendar-nav, .kxed-calendar-day, .kxed-date-range-clear):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: -2px;
 }
 
 /* RangePicker：两个原生日期控件共用一个 .kxed-input-wrap 边框，控件自身不再画边框。 */
@@ -180,15 +170,15 @@ button.kxed-calendar-title:focus-visible {
 
 .kxed-date-range-separator {
   flex: none;
-  padding: 0 0.4rem;
+  padding: 0 var(--kxed-space-1);
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-date-range-clear {
   flex: none;
   border: 0;
-  padding: 0 0.6rem;
+  padding: 0 var(--kxed-space-3);
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
@@ -197,9 +187,4 @@ button.kxed-calendar-title:focus-visible {
 
 .kxed-date-range-clear:hover {
   color: var(--kxed-text);
-}
-
-.kxed-date-range-clear:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: -2px;
 }

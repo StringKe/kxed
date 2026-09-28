@@ -5,16 +5,9 @@
 /* --kxed-role-* 有意不在 :root 声明。自定义属性一旦在 :root 有值，
    消费处 var(--kxed-role, fallback) 的回退分支就永远不会命中，
    没有语义色 class 的元素会被角色值污染。 */
-:root {
-  --kxed-info: #0284c7; --kxed-info: light-dark(#0284c7, #38bdf8);
-  --kxed-info-fg: #f0f9ff; --kxed-info-fg: light-dark(#f0f9ff, #04141f);
-  --kxed-danger-fg: #fff5f5; --kxed-danger-fg: light-dark(#fff5f5, #1b0707);
-  --kxed-success-fg: #f0fdf4; --kxed-success-fg: light-dark(#f0fdf4, #052e16);
-  --kxed-warning-fg: #fffbeb; --kxed-warning-fg: light-dark(#fffbeb, #1c1003);
-}
 
 /* data-kxed-theme 覆盖 color-scheme，light-dark() 因此整页换档，不必为组件写第二套 class。
-   属性缺席时 :root 的 color-scheme 生效，跟随操作系统。 */
+   属性缺席时 tokens.css 在 :root 声明的 color-scheme 生效，跟随操作系统。 */
 :root[data-kxed-theme="light"] {
   color-scheme: light;
 }
@@ -27,73 +20,188 @@
   color-scheme: light dark;
 }
 
+/* 角色变量与 Mantine variant 一一对应：role-bg/hover/fg 是 filled，role-light* 是 light，
+   role-outline* 是 outline，role 是文字色。border 与 soft 保留给既有消费处。 */
+.kxed-color-primary,
+.kxed-color-danger,
+.kxed-color-success,
+.kxed-color-warning,
+.kxed-color-info,
+.kxed-color-default,
+.kxed-color-dark,
+.kxed-color-gray,
+.kxed-color-red,
+.kxed-color-pink,
+.kxed-color-grape,
+.kxed-color-violet,
+.kxed-color-indigo,
+.kxed-color-blue,
+.kxed-color-cyan,
+.kxed-color-teal,
+.kxed-color-green,
+.kxed-color-lime,
+.kxed-color-yellow,
+.kxed-color-orange {
+  --kxed-role-border: var(--kxed-role-outline);
+  --kxed-role-soft: var(--kxed-role-light);
+}
+
 .kxed-color-primary {
-  --kxed-role: var(--kxed-primary);
+  --kxed-role: var(--kxed-primary-text);
   --kxed-role-bg: var(--kxed-primary);
+  --kxed-role-hover: var(--kxed-primary-hover);
   --kxed-role-fg: var(--kxed-primary-fg);
-  --kxed-role-border: var(--kxed-primary);
-  --kxed-role-soft: color-mix(in srgb, var(--kxed-primary) 14%, transparent);
-}
-
-.kxed-color-gray {
-  --kxed-role: var(--kxed-muted);
-  --kxed-role-bg: var(--kxed-subtle);
-  --kxed-role-fg: var(--kxed-text);
-  --kxed-role-border: var(--kxed-border);
-  --kxed-role-soft: var(--kxed-subtle);
-}
-
-.kxed-color-success {
-  --kxed-role: var(--kxed-success);
-  --kxed-role-bg: var(--kxed-success);
-  --kxed-role-fg: var(--kxed-success-fg);
-  --kxed-role-border: var(--kxed-success);
-  --kxed-role-soft: color-mix(in srgb, var(--kxed-success) 14%, transparent);
-}
-
-.kxed-color-warning {
-  --kxed-role: var(--kxed-warning);
-  --kxed-role-bg: var(--kxed-warning);
-  --kxed-role-fg: var(--kxed-warning-fg);
-  --kxed-role-border: var(--kxed-warning);
-  --kxed-role-soft: color-mix(in srgb, var(--kxed-warning) 14%, transparent);
+  --kxed-role-light: var(--kxed-primary-light);
+  --kxed-role-light-hover: var(--kxed-primary-light-hover);
+  --kxed-role-light-color: var(--kxed-primary-light-color);
+  --kxed-role-outline: var(--kxed-primary-text);
+  --kxed-role-outline-hover: var(--kxed-primary-outline-hover);
 }
 
 .kxed-color-danger {
-  --kxed-role: var(--kxed-danger);
+  --kxed-role: var(--kxed-danger-text);
   --kxed-role-bg: var(--kxed-danger);
+  --kxed-role-hover: var(--kxed-danger-hover);
   --kxed-role-fg: var(--kxed-danger-fg);
-  --kxed-role-border: var(--kxed-danger);
-  --kxed-role-soft: color-mix(in srgb, var(--kxed-danger) 14%, transparent);
+  --kxed-role-light: var(--kxed-danger-light);
+  --kxed-role-light-hover: var(--kxed-danger-light-hover);
+  --kxed-role-light-color: var(--kxed-danger-light-color);
+  --kxed-role-outline: var(--kxed-danger-text);
+  --kxed-role-outline-hover: var(--kxed-danger-outline-hover);
+}
+
+.kxed-color-success {
+  --kxed-role: var(--kxed-success-text);
+  --kxed-role-bg: var(--kxed-success);
+  --kxed-role-hover: var(--kxed-success-hover);
+  --kxed-role-fg: var(--kxed-success-fg);
+  --kxed-role-light: var(--kxed-success-light);
+  --kxed-role-light-hover: var(--kxed-success-light-hover);
+  --kxed-role-light-color: var(--kxed-success-light-color);
+  --kxed-role-outline: var(--kxed-success-text);
+  --kxed-role-outline-hover: var(--kxed-success-outline-hover);
+}
+
+.kxed-color-warning {
+  --kxed-role: var(--kxed-warning-text);
+  --kxed-role-bg: var(--kxed-warning);
+  --kxed-role-hover: var(--kxed-warning-hover);
+  --kxed-role-fg: var(--kxed-warning-fg);
+  --kxed-role-light: var(--kxed-warning-light);
+  --kxed-role-light-hover: var(--kxed-warning-light-hover);
+  --kxed-role-light-color: var(--kxed-warning-light-color);
+  --kxed-role-outline: var(--kxed-warning-text);
+  --kxed-role-outline-hover: var(--kxed-warning-outline-hover);
 }
 
 .kxed-color-info {
-  --kxed-role: var(--kxed-info);
+  --kxed-role: var(--kxed-info-text);
   --kxed-role-bg: var(--kxed-info);
+  --kxed-role-hover: var(--kxed-info-hover);
   --kxed-role-fg: var(--kxed-info-fg);
-  --kxed-role-border: var(--kxed-info);
-  --kxed-role-soft: color-mix(in srgb, var(--kxed-info) 14%, transparent);
+  --kxed-role-light: var(--kxed-info-light);
+  --kxed-role-light-hover: var(--kxed-info-light-hover);
+  --kxed-role-light-color: var(--kxed-info-light-color);
+  --kxed-role-outline: var(--kxed-info-text);
+  --kxed-role-outline-hover: var(--kxed-info-outline-hover);
+}
+
+/* Mantine default variant：中性底、默认边框，三种外观都不带色相。 */
+.kxed-color-default {
+  --kxed-role: var(--kxed-text);
+  --kxed-role-bg: var(--kxed-surface);
+  --kxed-role-hover: var(--kxed-default-hover);
+  --kxed-role-fg: var(--kxed-text);
+  --kxed-role-light: var(--kxed-subtle);
+  --kxed-role-light-hover: var(--kxed-default-hover);
+  --kxed-role-light-color: var(--kxed-text);
+  --kxed-role-outline: var(--kxed-border);
+  --kxed-role-outline-hover: var(--kxed-default-hover);
+}
+
+/* 命名色只登记色阶档位，角色值由下面同一条规则按 Mantine 算法派生。 */
+.kxed-color-dark { --kxed-tone-3: var(--kxed-dark-3); --kxed-tone-4: var(--kxed-dark-4); --kxed-tone-6: var(--kxed-dark-6); --kxed-tone-7: var(--kxed-dark-7); --kxed-tone-8: var(--kxed-dark-8); --kxed-tone-9: var(--kxed-dark-9); }
+.kxed-color-gray { --kxed-tone-3: var(--kxed-gray-3); --kxed-tone-4: var(--kxed-gray-4); --kxed-tone-6: var(--kxed-gray-6); --kxed-tone-7: var(--kxed-gray-7); --kxed-tone-8: var(--kxed-gray-8); --kxed-tone-9: var(--kxed-gray-9); }
+.kxed-color-red { --kxed-tone-3: var(--kxed-red-3); --kxed-tone-4: var(--kxed-red-4); --kxed-tone-6: var(--kxed-red-6); --kxed-tone-7: var(--kxed-red-7); --kxed-tone-8: var(--kxed-red-8); --kxed-tone-9: var(--kxed-red-9); }
+.kxed-color-pink { --kxed-tone-3: var(--kxed-pink-3); --kxed-tone-4: var(--kxed-pink-4); --kxed-tone-6: var(--kxed-pink-6); --kxed-tone-7: var(--kxed-pink-7); --kxed-tone-8: var(--kxed-pink-8); --kxed-tone-9: var(--kxed-pink-9); }
+.kxed-color-grape { --kxed-tone-3: var(--kxed-grape-3); --kxed-tone-4: var(--kxed-grape-4); --kxed-tone-6: var(--kxed-grape-6); --kxed-tone-7: var(--kxed-grape-7); --kxed-tone-8: var(--kxed-grape-8); --kxed-tone-9: var(--kxed-grape-9); }
+.kxed-color-violet { --kxed-tone-3: var(--kxed-violet-3); --kxed-tone-4: var(--kxed-violet-4); --kxed-tone-6: var(--kxed-violet-6); --kxed-tone-7: var(--kxed-violet-7); --kxed-tone-8: var(--kxed-violet-8); --kxed-tone-9: var(--kxed-violet-9); }
+.kxed-color-indigo { --kxed-tone-3: var(--kxed-indigo-3); --kxed-tone-4: var(--kxed-indigo-4); --kxed-tone-6: var(--kxed-indigo-6); --kxed-tone-7: var(--kxed-indigo-7); --kxed-tone-8: var(--kxed-indigo-8); --kxed-tone-9: var(--kxed-indigo-9); }
+.kxed-color-blue { --kxed-tone-3: var(--kxed-blue-3); --kxed-tone-4: var(--kxed-blue-4); --kxed-tone-6: var(--kxed-blue-6); --kxed-tone-7: var(--kxed-blue-7); --kxed-tone-8: var(--kxed-blue-8); --kxed-tone-9: var(--kxed-blue-9); }
+.kxed-color-cyan { --kxed-tone-3: var(--kxed-cyan-3); --kxed-tone-4: var(--kxed-cyan-4); --kxed-tone-6: var(--kxed-cyan-6); --kxed-tone-7: var(--kxed-cyan-7); --kxed-tone-8: var(--kxed-cyan-8); --kxed-tone-9: var(--kxed-cyan-9); }
+.kxed-color-teal { --kxed-tone-3: var(--kxed-teal-3); --kxed-tone-4: var(--kxed-teal-4); --kxed-tone-6: var(--kxed-teal-6); --kxed-tone-7: var(--kxed-teal-7); --kxed-tone-8: var(--kxed-teal-8); --kxed-tone-9: var(--kxed-teal-9); }
+.kxed-color-green { --kxed-tone-3: var(--kxed-green-3); --kxed-tone-4: var(--kxed-green-4); --kxed-tone-6: var(--kxed-green-6); --kxed-tone-7: var(--kxed-green-7); --kxed-tone-8: var(--kxed-green-8); --kxed-tone-9: var(--kxed-green-9); }
+.kxed-color-lime { --kxed-tone-3: var(--kxed-lime-3); --kxed-tone-4: var(--kxed-lime-4); --kxed-tone-6: var(--kxed-lime-6); --kxed-tone-7: var(--kxed-lime-7); --kxed-tone-8: var(--kxed-lime-8); --kxed-tone-9: var(--kxed-lime-9); }
+.kxed-color-yellow { --kxed-tone-3: var(--kxed-yellow-3); --kxed-tone-4: var(--kxed-yellow-4); --kxed-tone-6: var(--kxed-yellow-6); --kxed-tone-7: var(--kxed-yellow-7); --kxed-tone-8: var(--kxed-yellow-8); --kxed-tone-9: var(--kxed-yellow-9); }
+.kxed-color-orange { --kxed-tone-3: var(--kxed-orange-3); --kxed-tone-4: var(--kxed-orange-4); --kxed-tone-6: var(--kxed-orange-6); --kxed-tone-7: var(--kxed-orange-7); --kxed-tone-8: var(--kxed-orange-8); --kxed-tone-9: var(--kxed-orange-9); }
+
+.kxed-color-dark,
+.kxed-color-gray,
+.kxed-color-red,
+.kxed-color-pink,
+.kxed-color-grape,
+.kxed-color-violet,
+.kxed-color-indigo,
+.kxed-color-blue,
+.kxed-color-cyan,
+.kxed-color-teal,
+.kxed-color-green,
+.kxed-color-lime,
+.kxed-color-yellow,
+.kxed-color-orange {
+  --kxed-role: var(--kxed-tone-6); --kxed-role: light-dark(var(--kxed-tone-6), var(--kxed-tone-4));
+  --kxed-role-bg: var(--kxed-tone-6); --kxed-role-bg: light-dark(var(--kxed-tone-6), var(--kxed-tone-8));
+  --kxed-role-hover: var(--kxed-tone-7); --kxed-role-hover: light-dark(var(--kxed-tone-7), var(--kxed-tone-9));
+  --kxed-role-fg: var(--kxed-white);
+  --kxed-role-light: color-mix(in srgb, var(--kxed-tone-6) 10%, transparent); --kxed-role-light: light-dark(color-mix(in srgb, var(--kxed-tone-6) 10%, transparent), color-mix(in srgb, var(--kxed-tone-6) 15%, transparent));
+  --kxed-role-light-hover: color-mix(in srgb, var(--kxed-tone-6) 12%, transparent); --kxed-role-light-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 12%, transparent), color-mix(in srgb, var(--kxed-tone-6) 20%, transparent));
+  --kxed-role-light-color: var(--kxed-tone-6); --kxed-role-light-color: light-dark(var(--kxed-tone-6), var(--kxed-tone-3));
+  --kxed-role-outline: var(--kxed-tone-6); --kxed-role-outline: light-dark(var(--kxed-tone-6), var(--kxed-tone-4));
+  --kxed-role-outline-hover: color-mix(in srgb, var(--kxed-tone-6) 5%, transparent); --kxed-role-outline-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 5%, transparent), color-mix(in srgb, var(--kxed-tone-4) 5%, transparent));
 }
 
 .kxed-button {
   background: var(--kxed-role-bg, var(--kxed-subtle));
   color: var(--kxed-role-fg, var(--kxed-text));
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-/* 描边与幽灵按钮只取角色前景色，底色留空。两条选择器与上面的填充规则特指度相同，
-   靠先后顺序决定，因此必须写在它之后。 */
+.kxed-button:hover:not(:disabled) {
+  background: var(--kxed-role-hover, var(--kxed-subtle));
+}
+
+/* 描边与幽灵按钮只取角色前景色，底色留空。选择器与上面的填充规则特指度相同，
+   靠先后顺序决定，因此必须写在它之后。幽灵按钮对应 Mantine subtle variant。 */
 .kxed-button-outlined,
 .kxed-button-ghost {
   background: transparent;
-  color: var(--kxed-role, var(--kxed-text));
 }
 
 .kxed-button-outlined {
-  border-color: var(--kxed-role-border, var(--kxed-border));
+  border-color: var(--kxed-role-outline, var(--kxed-border));
+  color: var(--kxed-role-outline, var(--kxed-text));
+}
+
+.kxed-button-ghost {
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-button-outlined:hover:not(:disabled) {
+  background: var(--kxed-role-outline-hover, var(--kxed-default-hover));
+}
+
+.kxed-button-ghost:hover:not(:disabled) {
+  background: var(--kxed-role-light-hover, var(--kxed-default-hover));
+}
+
+/* default 的 outline 色是边框灰，不能兼作文字色；实心 default 也要带边框才是 Mantine 外观。 */
+.kxed-button.kxed-color-default:not(.kxed-button-ghost) {
+  border-color: var(--kxed-border);
+  color: var(--kxed-text);
 }
 
 .kxed-link {
-  color: var(--kxed-role, var(--kxed-primary));
+  color: var(--kxed-role, var(--kxed-primary-text));
 }
 
 .kxed-action-badge {
@@ -101,16 +209,16 @@
   align-items: center;
   border-radius: 999px;
   padding: 0.05rem 0.45rem;
-  background: var(--kxed-role-soft, var(--kxed-subtle));
-  color: var(--kxed-role, var(--kxed-text));
-  font-size: 0.75rem;
-  font-weight: 700;
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
   line-height: 1.5;
 }
 
 .kxed-infolist-badge {
-  background: var(--kxed-role-soft, var(--kxed-subtle));
-  color: var(--kxed-role, var(--kxed-text));
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
 }
 
 .kxed-action-icon,

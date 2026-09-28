@@ -31,8 +31,11 @@ pub struct Slider {
 
 impl Slider {
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::SLIDER);
+        field.assets =
+            std::mem::take(&mut field.assets).styles([crate::style!(file: "assets/slider.css")]);
         Self {
-            field: Field::new(name, ElementKind::SLIDER),
+            field,
             value: Closure::value("0".to_string()),
             min: Closure::value("0".to_string()),
             max: Closure::value("100".to_string()),

@@ -16,19 +16,26 @@
   vertical-align: middle;
 }
 
-/* 药丸只借圆角形状，不挂 .kxed-button：它不是可点击控件。
-   底色与前景走 --kxed-role-*，没有语义色 class 时回退到中性色。 */
+/* 数值与金额列：右对齐由列声明写进 style，这里保证等宽数字与整段不折行。 */
+.kxed-table-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 药丸取 Mantine Badge 的 light variant，只借外形不挂 .kxed-button：它不是可点击控件。
+   没有语义色 class 时回退到中性 default。 */
 .kxed-table-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  border-radius: 999px;
-  padding: 0.1rem 0.5rem;
-  background: var(--kxed-role-soft, var(--kxed-subtle));
-  color: var(--kxed-role, var(--kxed-text));
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.5;
+  gap: var(--kxed-space-1);
+  height: 1.375rem;
+  border-radius: var(--kxed-radius-xl);
+  padding: 0 var(--kxed-space-2);
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -40,8 +47,9 @@
   max-width: 12rem;
   height: 0.5rem;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--kxed-subtle);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-gray-2);
+  background: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   vertical-align: middle;
 }
 
@@ -50,48 +58,40 @@
   width: var(--kxed-progress, 0%);
   height: 100%;
   border-radius: inherit;
-  background: var(--kxed-role, var(--kxed-primary));
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  transition: width var(--kxed-duration-slow) var(--kxed-ease-out);
 }
 
 .kxed-table-progress-value {
-  margin-inline-start: 0.5rem;
+  margin-inline-start: var(--kxed-space-2);
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .kxed-table-rating {
   display: inline-flex;
   align-items: center;
-  gap: 0.1rem;
+  gap: 0.125rem;
   vertical-align: middle;
 }
 
-/* 星形用 clip-path 画，因此不依赖任何图标集，也不会因为字体缺字变成豆腐块。 */
+/* 星形用 clip-path 画，因此不依赖任何图标集，也不会因为字体缺字变成豆腐块。
+   空星与亮星取 Mantine Rating：gray-3 / dark-3 与 yellow。 */
 .kxed-table-rating-star {
-  width: 0.9em;
-  height: 0.9em;
-  background: var(--kxed-border);
-  clip-path: polygon(
-    50% 0%,
-    61% 35%,
-    98% 35%,
-    68% 57%,
-    79% 91%,
-    50% 70%,
-    21% 91%,
-    32% 57%,
-    2% 35%,
-    39% 35%
-  );
+  width: 1em;
+  height: 1em;
+  background: var(--kxed-gray-3);
+  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 
 .kxed-table-rating-star[data-filled] {
-  background: var(--kxed-role, var(--kxed-warning));
+  background: var(--kxed-role-bg, var(--kxed-yellow-6));
 }
 
 /* 单元格里的复制按钮跟着取值走，不占满整格。 */
 .kxed-table-cell > .kxed-copy-button {
-  margin-inline-start: 0.4rem;
+  margin-inline-start: var(--kxed-space-2);
   vertical-align: middle;
 }

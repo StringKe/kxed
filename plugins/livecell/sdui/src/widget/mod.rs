@@ -14,6 +14,7 @@ mod sparkline;
 mod spoiler;
 mod stat;
 mod stat_value;
+mod stat_widget;
 mod svg;
 #[cfg(test)]
 mod tests;
@@ -28,8 +29,9 @@ pub use geometry::{Bounds, Plot};
 pub use inline::{highlight, Highlight, Kbd};
 pub use length::css_length;
 pub use spoiler::Spoiler;
-pub use stat::{Stat, StatWidget};
+pub use stat::Stat;
 pub use stat_value::StatTrend;
+pub use stat_widget::StatWidget;
 pub use svg::{svg_number, tick_label};
 
 /// 统计块扩展形态与行内小组件的样式表。只有用到这些形态时才随 `Html` 上浮，

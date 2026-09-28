@@ -186,10 +186,38 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
         frame.table.rows.select_all_label.get(&frame.ctx)
     };
     let params = json!([frame.state.selected_target(), next]);
+    let partial = !all_selected
+        && records
+            .iter()
+            .any(|record| frame.selected.iter().any(|key| key == record.key()));
+    let state = if all_selected {
+        "true"
+    } else if partial {
+        "mixed"
+    } else {
+        "false"
+    };
+    let control = HtmlButton::new()
+        .class("kxed-table-select-all")
+        .r#type("button")
+        .attr("role", "checkbox")
+        .aria("checked", state)
+        .aria("label", label.as_str())
+        .attr("title", label.as_str())
+        .attr("x-data", "{}")
+        .attr(
+            "x-on:click",
+            format!("window.$kxed.request.update(...{params})"),
+        )
+        .child(
+            HtmlSpan::new()
+                .class("kxed-sr-only")
+                .child(Html::text(&label)),
+        );
     HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
-        .child(intent_button(&label, all_selected, &params))
+        .child(control)
         .to_html()
 }
 
@@ -197,7 +225,7 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
 pub(super) fn intent_button(label: &str, pressed: bool, params: &serde_json::Value) -> Html {
     HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
+        .class(Color::Default.class())
         .class(Size::Small.class())
         .class(Variant::Ghost.class().unwrap_or_default())
         .r#type("button")

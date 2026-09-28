@@ -128,6 +128,7 @@ impl LiveComponent for DetailPage {
             .child(context.render(dashboard::widgets(&self.record, &self.trend)))
             .child(
                 HtmlButton::new()
+                    .class("kxed-button kxed-button-sm kxed-color-default")
                     .r#type("button")
                     .data("livecell-click", "refresh")
                     .child(Html::text("Refresh dashboard")),

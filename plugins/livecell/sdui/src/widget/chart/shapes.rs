@@ -8,8 +8,8 @@ use crate::widget::geometry::Plot;
 use crate::widget::svg;
 use crate::{Html, HtmlElement, ToHtml};
 
-/// 调色板容量。CSS 只定义了 5 组序号颜色，超出后循环取色。
-pub(super) const PALETTE: usize = 5;
+/// 调色板容量，与 `widget.css` 的 12 个 Mantine 命名色序号一致，超出后循环取色。
+pub(super) const PALETTE: usize = 12;
 
 /// 同一刻度带宽里留给柱体的比例，剩下的是相邻刻度之间的间隙。
 const BAR_FILL: f64 = 0.72;

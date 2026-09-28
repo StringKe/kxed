@@ -15,7 +15,7 @@
 .kxed-slot-after-content {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--kxed-space-2);
   min-width: 0;
 }
 
@@ -24,39 +24,49 @@
 .kxed-slot-after-label,
 .kxed-slot-below-label {
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
-/* 复制按钮由字段外壳渲染，取值来自自己的 data-copy，不依赖相邻节点。 */
+/* 复制按钮由字段外壳渲染，取值来自自己的 data-copy，不依赖相邻节点。
+   外观是 Mantine default variant：surface 底、默认边框，悬停 default-hover。 */
 .kxed-field-copy,
 .kxed-copy-button,
 .kxed-infolist-copy {
   justify-self: start;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.15rem 0.5rem;
-  background: transparent;
-  color: var(--kxed-role, var(--kxed-muted));
+  padding: 0.125rem var(--kxed-space-2);
+  background: var(--kxed-surface);
+  color: var(--kxed-role, var(--kxed-text));
   font: inherit;
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-field-copy:hover,
 .kxed-copy-button:hover,
 .kxed-infolist-copy:hover {
-  background: var(--kxed-subtle);
+  background: var(--kxed-default-hover);
+}
+
+.kxed-field-copy:focus-visible,
+.kxed-copy-button:focus-visible,
+.kxed-infolist-copy:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 /* runtime 每帧用 hidden 属性收起指示器，因此 display 必须让位给 hidden。 */
 .kxed-loading-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--kxed-space-2);
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-loading-indicator[hidden] {
@@ -93,11 +103,12 @@
 .kxed-toggle-on,
 .kxed-toggle-off {
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-toggle:checked ~ .kxed-toggle-on,
 .kxed-toggle:not(:checked) ~ .kxed-toggle-off {
   color: var(--kxed-text);
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
 }

@@ -1,26 +1,28 @@
 /* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与
-   slots.css 里；这里只写分节的紧凑与侧栏形态、<details> 折叠壳、折叠面板、页签链接与变体、
-   向导步骤条与熔接控件组的控件层选择器。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+   slots.css 里；这里只写分节的紧凑与侧栏形态、<details> 折叠壳与熔接控件组的控件层选择器。
+   页签在 tabs.css，向导在 wizard.css。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
 
 .kxed-section.kxed-section-compact {
-  gap: 0.65rem;
-  padding: 0.75rem 0.85rem;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
 }
 
 .kxed-section-compact > .kxed-section-header,
 .kxed-section-compact > .kxed-section-toggle {
-  font-size: 0.9375rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-section-compact > .kxed-section-body {
-  gap: 0.6rem;
+  gap: var(--kxed-space-3);
 }
 
-/* 侧栏形态：标题与说明占左列，正文占右列。窄容器放不下两列时回到上下堆叠。 */
+/* 侧栏形态：标题与说明占左列，正文占右列，两列间距 24px。窄容器放不下两列时回到上下堆叠。 */
 @media (min-width: 48rem) {
   .kxed-section-aside {
     align-items: start;
     grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    column-gap: var(--kxed-space-5);
   }
 }
 
@@ -33,8 +35,13 @@ details.kxed-section-collapsible {
 
 .kxed-section-collapsible > .kxed-section-body {
   display: grid;
-  gap: 0.9rem;
-  margin-block-start: 1rem;
+  gap: var(--kxed-space-4);
+  margin-block-start: var(--kxed-space-4);
+}
+
+.kxed-section-compact.kxed-section-collapsible > .kxed-section-body {
+  gap: var(--kxed-space-3);
+  margin-block-start: var(--kxed-space-3);
 }
 
 .kxed-section-toggle {
@@ -46,183 +53,35 @@ details.kxed-section-collapsible {
   display: none;
 }
 
-/* 自绘三角：原生 marker 在 grid 布局的 summary 上位置不可控。 */
+/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，只随状态转动。 */
 .kxed-section-toggle::after {
   content: "";
   position: absolute;
-  inset-block-start: 0.4rem;
-  inset-inline-end: 0;
-  border: 0.3rem solid transparent;
-  border-block-start-color: currentcolor;
-  opacity: 0.55;
-  transition: transform 120ms ease;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.125rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  color: var(--kxed-muted);
+  rotate: 45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-section-collapsible > .kxed-section-toggle {
   position: relative;
-  padding-inline-end: 1.25rem;
+  padding-inline-end: var(--kxed-space-5);
 }
 
 .kxed-section-collapsible[open] > .kxed-section-toggle::after {
-  transform: rotate(180deg);
+  inset-block-start: 0.625rem;
+  rotate: 225deg;
 }
 
 .kxed-section-toggle:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
-}
-
-/* 页签链接与页签按钮共用 .kxed-tab，链接另需去掉下划线并对齐按钮的行内盒。 */
-a.kxed-tab-link {
-  display: inline-block;
-  color: var(--kxed-muted);
-  text-decoration: none;
-}
-
-a.kxed-tab-link[aria-selected="true"] {
-  color: var(--kxed-primary);
-}
-
-.kxed-wizard-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 0;
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
   border-radius: var(--kxed-radius);
-  padding: 0.45rem 0.65rem;
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.kxed-wizard-step[aria-current="step"] {
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
-}
-
-.kxed-wizard-step-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  background: var(--kxed-subtle);
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-
-.kxed-wizard-step[aria-current="step"] .kxed-wizard-step-icon {
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
-}
-
-.kxed-wizard-step-text {
-  display: grid;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.kxed-wizard-step-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.kxed-wizard-step-description {
-  color: var(--kxed-muted);
-  font-size: 0.75rem;
-}
-
-.kxed-wizard-errors {
-  display: grid;
-  gap: 0.25rem;
-  border: 1px solid var(--kxed-danger);
-  border-radius: var(--kxed-radius);
-  padding: 0.6rem 0.75rem;
-}
-
-.kxed-wizard-actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-}
-
-/* 步骤状态：完成与错误改变序号圆点的颜色，状态文字在 .kxed-sr-only 里。 */
-.kxed-wizard-step-finish .kxed-wizard-step-icon {
-  box-shadow: inset 0 0 0 1px var(--kxed-primary);
-  background: transparent;
-  color: var(--kxed-primary);
-}
-
-.kxed-wizard-step-error,
-.kxed-wizard-step-error .kxed-wizard-step-label {
-  color: var(--kxed-danger);
-}
-
-.kxed-wizard-step.kxed-wizard-step-error .kxed-wizard-step-icon {
-  background: var(--kxed-danger);
-  color: var(--kxed-surface);
-}
-
-.kxed-wizard-small .kxed-wizard-step {
-  padding: 0.3rem 0.5rem;
-}
-
-.kxed-wizard-small .kxed-wizard-step-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  font-size: 0.75rem;
-}
-
-.kxed-wizard-small .kxed-wizard-step-label {
-  font-size: 0.8125rem;
-}
-
-.kxed-wizard-step-dot {
-  flex: 0 0 auto;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--kxed-border);
-}
-
-.kxed-wizard-step-finish .kxed-wizard-step-dot,
-.kxed-wizard-step[aria-current="step"] .kxed-wizard-step-dot {
-  background: var(--kxed-primary);
-}
-
-.kxed-wizard-step-error .kxed-wizard-step-dot {
-  background: var(--kxed-danger);
-}
-
-.kxed-wizard-navigation .kxed-wizard-step {
-  border-radius: 0;
-  border-block-end: 2px solid transparent;
-}
-
-.kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
-  background: transparent;
-  border-block-end-color: var(--kxed-primary);
-}
-
-/* 竖排：步骤条占左列，面板与动作占右列；窄容器放不下时回到横排。 */
-@media (min-width: 48rem) {
-  .kxed-wizard-vertical {
-    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .kxed-wizard-vertical > .kxed-wizard-list {
-    grid-row: 1 / span 3;
-    grid-auto-flow: row;
-  }
-
-  .kxed-wizard-vertical > :not(.kxed-wizard-list) {
-    grid-column: 2;
-  }
 }
 
 /* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，

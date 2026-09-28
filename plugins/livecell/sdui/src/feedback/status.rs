@@ -3,9 +3,9 @@
 
 use super::{EmptyState, ResultStatus, ResultView, Skeleton};
 use crate::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaNode, SchemaSource,
+    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::Html;
+use crate::{Button, Html};
 
 /// 内容区此刻的状态。`Error` 携带给最终用户看的文案，不能带 SQL、连接串或堆栈。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +37,8 @@ pub struct StatusView {
     loading: SchemaNode,
     empty: SchemaNode,
     error: Option<SchemaNode>,
+    retry: Option<Closure<String>>,
+    retry_label: Closure<String>,
     forbidden: SchemaNode,
     not_found: SchemaNode,
 }
@@ -49,6 +51,8 @@ impl StatusView {
             loading: SchemaNode::component(Skeleton::make().active()),
             empty: SchemaNode::component(EmptyState::make()),
             error: None,
+            retry: None,
+            retry_label: Closure::value("Retry".to_string()),
             forbidden: SchemaNode::component(
                 ResultView::forbidden()
                     .subtitle("You do not have permission to view this content."),
@@ -81,6 +85,18 @@ impl StatusView {
         self
     }
 
+    /// 默认读取失败呈现下方的重试按钮，点击发出 `action`。加载失败按 Ant 异常页规范要给出重试这条出路。
+    pub fn retry(mut self, action: impl IntoClosure<String>) -> Self {
+        self.retry = Some(action.into_closure());
+        self
+    }
+
+    /// 重试按钮文字，默认 `Retry`。
+    pub fn retry_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.retry_label = label.into_closure();
+        self
+    }
+
     pub fn forbidden(mut self, forbidden: impl SchemaComponent) -> Self {
         self.forbidden = SchemaNode::component(forbidden);
         self
@@ -93,6 +109,17 @@ impl StatusView {
 
     pub fn render(&self) -> Html {
         self.render_schema(&ClosureCtx::empty())
+    }
+
+    fn default_error(&self, message: String, context: &ClosureCtx<'_>) -> Html {
+        let mut result = ResultView::make(ResultStatus::Error)
+            .title("Unable to load")
+            .subtitle(message);
+        if let Some(action) = &self.retry {
+            let retry = Button::make(self.retry_label.get(context)).action(action.get(context));
+            result = result.extra(Schema::new().component(retry));
+        }
+        result.render_schema(context)
     }
 }
 
@@ -110,10 +137,7 @@ impl SchemaComponent for StatusView {
             ViewState::NotFound => self.not_found.render(context),
             ViewState::Error(message) => match &self.error {
                 Some(error) => error.render(context),
-                None => ResultView::make(ResultStatus::Error)
-                    .title("Unable to load")
-                    .subtitle(message)
-                    .render_schema(context),
+                None => self.default_error(message, context),
             },
         }
     }

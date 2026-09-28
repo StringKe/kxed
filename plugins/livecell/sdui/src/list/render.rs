@@ -197,7 +197,7 @@ fn toolbar(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
     let params = json!([list.state.selected_target(), keys]);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
+        .class(Color::Default.class())
         .class(Size::Small.class())
         .r#type("button")
         .attr("x-data", "{}")

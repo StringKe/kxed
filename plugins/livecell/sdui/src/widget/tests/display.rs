@@ -62,6 +62,10 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
             .color(Color::Info),
     );
     assert!(pinned.contains("color:var(--kxed-info)"));
+
+    let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
+    assert!(flat.contains("style=\"color:var(--kxed-text)\""));
+    assert!(flat.contains("<span class=\"kxed-sr-only\">No change</span>"));
 }
 
 #[test]

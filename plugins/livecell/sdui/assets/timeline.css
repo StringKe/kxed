@@ -1,25 +1,31 @@
 /* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧
    （start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
 
+/* 圆点与轴线取 Mantine Timeline：20px 圆点、4px 描边与 gray-3 / dark-4 轴线。 */
 .kxed-timeline {
+  --kxed-timeline-bullet: 1.25rem;
+  --kxed-timeline-line: 0.25rem;
+  --kxed-timeline-rail: var(--kxed-gray-3);
+  --kxed-timeline-rail: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-timeline-item {
   display: grid;
   grid-template-areas: "label rail content";
-  grid-template-columns: auto 1.25rem minmax(0, 1fr);
-  column-gap: 0.75rem;
+  grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
+  column-gap: var(--kxed-space-3);
   min-height: 2.5rem;
 }
 
 .kxed-timeline-item-start {
   grid-template-areas: "content rail label";
-  grid-template-columns: minmax(0, 1fr) 1.25rem auto;
+  grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) auto;
 }
 
 .kxed-timeline-item-start > .kxed-timeline-content {
@@ -27,7 +33,7 @@
 }
 
 .kxed-timeline-alternate > .kxed-timeline-item {
-  grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) minmax(0, 1fr);
 }
 
 .kxed-timeline-alternate > .kxed-timeline-item-end > .kxed-timeline-label {
@@ -36,9 +42,10 @@
 
 .kxed-timeline-label {
   grid-area: label;
-  padding-block-start: 0.05rem;
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -53,9 +60,10 @@
 .kxed-timeline-rail::after {
   content: "";
   flex: 1 1 auto;
-  width: 2px;
-  margin-block: 0.25rem;
-  background: var(--kxed-border);
+  width: var(--kxed-timeline-line);
+  margin-block: var(--kxed-space-1);
+  border-radius: var(--kxed-radius-xl);
+  background: var(--kxed-timeline-rail);
 }
 
 .kxed-timeline-item:last-child > .kxed-timeline-rail::after {
@@ -68,26 +76,23 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-block-start: 0.3rem;
-  border: 2px solid var(--kxed-role, var(--kxed-primary));
+  width: var(--kxed-timeline-bullet);
+  height: var(--kxed-timeline-bullet);
+  margin-block-start: 0.0625rem;
+  border: var(--kxed-timeline-line) solid var(--kxed-role-bg, var(--kxed-primary));
   border-radius: 50%;
   background: var(--kxed-surface);
-  color: var(--kxed-role, var(--kxed-primary));
+  color: var(--kxed-role-bg, var(--kxed-primary));
 }
 
 .kxed-timeline-dot-custom {
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-block-start: 0;
   border: 0;
   background: transparent;
   line-height: 1;
 }
 
 .kxed-timeline-spinner {
-  border-color: var(--kxed-border);
+  border-color: var(--kxed-timeline-rail);
   border-block-start-color: var(--kxed-primary);
   animation: kxed-timeline-spin 0.9s linear infinite;
 }
@@ -108,14 +113,14 @@
   grid-area: content;
   display: grid;
   align-content: start;
-  gap: 0.15rem;
+  gap: var(--kxed-space-1);
   min-width: 0;
-  padding-block-end: 1rem;
+  padding-block-end: var(--kxed-space-5);
   overflow-wrap: anywhere;
 }
 
 .kxed-timeline-title {
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-timeline-pending > .kxed-timeline-content {
@@ -126,7 +131,7 @@
 @media (max-width: 30rem) {
   .kxed-timeline-alternate > .kxed-timeline-item {
     grid-template-areas: "label rail content";
-    grid-template-columns: auto 1.25rem minmax(0, 1fr);
+    grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
   }
 
   .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content {

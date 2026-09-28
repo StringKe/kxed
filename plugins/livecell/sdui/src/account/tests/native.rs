@@ -42,6 +42,15 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
     assert!(!password.contains("value="));
     assert!(!html.contains("data-livecell-model"));
     assert!(!html.contains("--kxed-brand"));
+    assert!(
+        html.contains("--kxed-primary:"),
+        "theme tokens ship with the page"
+    );
+    let submit = html
+        .split("<button")
+        .find(|button| button.contains(">Save<"))
+        .expect("submit button");
+    assert!(submit.contains("kxed-color-default") && submit.contains("kxed-button-outlined"));
 }
 
 #[test]

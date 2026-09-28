@@ -42,10 +42,15 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 ## 2. assets/app.css
 
 ```css
-/* 覆盖内置主题变量。深浅两档共用同一条声明，light-dark() 按 color-scheme 选值。 */
+/* 主色换成 Mantine 的 teal 色阶：filled、hover、文字与 light 底一起换，焦点环跟随主色。
+   深浅两档共用同一条声明，light-dark() 按 color-scheme 选值。 */
 .kxed-fly {
-  --kxed-primary: light-dark(#0f766e, #2dd4bf);
-  --kxed-radius: 0.375rem;
+  --kxed-primary: light-dark(var(--kxed-teal-6), var(--kxed-teal-8));
+  --kxed-primary-hover: light-dark(var(--kxed-teal-7), var(--kxed-teal-9));
+  --kxed-primary-text: light-dark(var(--kxed-teal-6), var(--kxed-teal-4));
+  --kxed-primary-light: color-mix(in srgb, var(--kxed-teal-6) 10%, transparent);
+  --kxed-primary-light-color: light-dark(var(--kxed-teal-6), var(--kxed-teal-3));
+  --kxed-ring: var(--kxed-primary);
 }
 
 /* 应用自有的语义 class，只在本工程的页面里使用。 */
@@ -55,6 +60,8 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
   font-size: 0.875rem;
 }
 ```
+
+`tokens.css` 在 `:root` 由基础色派生出语义色，只改 `--kxed-primary` 一个变量时 hover、light 底与焦点环仍是原来的蓝色，因此换主色要把整组一起换。色阶、阴影与圆角的取值见 [Livecell 主题 token](LIVECELL.md#主题-token)。
 
 样式使用普通 CSS 文件与语义 class。不使用 Tailwind CSS、utility CSS framework 或 PostCSS。
 
@@ -342,14 +349,14 @@ cargo run --locked
 打开 `http://127.0.0.1:18083/`，页面上是：
 
 - 左侧固定侧栏：品牌名 `Newsroom`，`Dashboard` 与 `Articles` 两个入口，当前页处于激活态；
-- 顶栏：侧栏折叠按钮和主题开关。存在多层导航时显示面包屑，桌面折叠偏好与主题选择保存在浏览器 localStorage；
+- 顶栏：侧栏折叠按钮和主题开关。存在多层导航，或进入详情、编辑与新建页时显示面包屑，桌面折叠偏好与主题选择保存在浏览器 localStorage；
 - 内容区：`Newsroom` 标题与一行说明。
 
-点侧栏的 `Articles`：地址变成 `/articles`，页面不整页刷新，只有内容区被 morph 成文章列表。列表里有 `Title`、`Status`、`Body` 三列，`Title` 与 `Status` 表头可排序，工具条上有搜索框，每行末尾一个删除按钮，右上角是 `New Article` 链接。
+点侧栏的 `Articles`：地址变成 `/articles`，页面不整页刷新，只有内容区被 morph 成文章列表。列表里有 `Title`、`Status`、`Body` 三列，`Title` 与 `Status` 表头可排序，工具条上有搜索框，每行末尾一个删除按钮，页头右侧是 `New Article` 主按钮。
 
 在搜索框里输入：搜索词写进地址栏的 query，刷新与浏览器回退都停在同一份结果上。表格状态不从进程内存恢复，换进程重挂后仍是同一页。
 
-点某一行：进入 `/articles/{id}/edit`，改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 展示只读字段，并提供 `Edit` 入口。
+点某一行：进入 `/articles/{id}/edit`，顶栏面包屑是 `Articles / Edit <标题>`，点 `Articles` 回到列表。表单单列限宽，底部依次是 `Save` 主按钮与 `Cancel`。改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 在带边框的纸面上平铺只读字段，页头右侧是 `Edit` 主按钮。
 
 点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先在旁边弹出 `Delete this Article?` 确认，焦点落在 `Cancel` 上，点 `Delete` 才落到 `delete()`。
 

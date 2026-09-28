@@ -1,15 +1,17 @@
 /* 查询表单与浮层筛选。查询表单按列宽自动铺开，操作区贴在最后一行末尾；
    折叠的筛选项带 hidden 留在 DOM 里，这里保证语义 class 的 display 不会把它们重新显示出来。 */
 
+/* 查询区是 Ant 列表页最上方的独占区域，外观取 Mantine Card：白底、描边、xs 阴影、md 圆角。 */
 .kxed-query-filter {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
-  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--kxed-space-4) var(--kxed-space-5);
   align-items: end;
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 1rem;
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-5);
   background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-query-filter > [hidden] {
@@ -22,15 +24,15 @@
   grid-column-end: -1;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-light-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.875rem;
+  gap: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-light-filter-item {
@@ -39,37 +41,39 @@
   align-items: center;
 }
 
+/* 触发器是 Mantine subtle 按钮；已生效时换成主色 light variant，与未生效项形成状态对比。 */
 .kxed-light-filter-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--kxed-space-1);
+  height: 2rem;
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
-  padding: 0.25rem 0.5rem;
+  padding: 0 var(--kxed-space-2);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-light-filter-trigger:hover {
-  background: var(--kxed-subtle);
+  background: var(--kxed-default-hover);
 }
 
 .kxed-light-filter-trigger[data-active="true"] {
-  border-color: color-mix(in srgb, var(--kxed-primary) 35%, transparent);
-  background: color-mix(in srgb, var(--kxed-primary) 8%, transparent);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-light-filter-trigger[data-active="true"]:hover {
+  background: var(--kxed-primary-light-hover);
 }
 
 .kxed-light-filter-trigger:focus-visible,
 .kxed-light-filter-clear:focus-visible {
-  border-color: var(--kxed-primary);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--kxed-ring);
-}
-
-.kxed-light-filter-trigger[data-active="true"] .kxed-light-filter-label {
-  color: var(--kxed-muted);
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-light-filter-trigger[data-active="true"] .kxed-light-filter-label::after {
@@ -79,7 +83,7 @@
 .kxed-light-filter-value {
   max-width: 12rem;
   overflow: hidden;
-  font-weight: 600;
+  font-weight: var(--kxed-font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -88,12 +92,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-inline-start: -0.25rem;
-  border: 1px solid transparent;
+  margin-inline-start: calc(-1 * var(--kxed-space-1));
   border-radius: var(--kxed-radius);
-  padding: 0 0.35rem;
+  padding: 0 var(--kxed-space-1);
   color: var(--kxed-muted);
-  line-height: 1.6;
+  line-height: var(--kxed-line-height-sm);
   text-decoration: none;
 }
 
@@ -101,22 +104,23 @@
   color: var(--kxed-text);
 }
 
+/* 浮层取 Mantine Popover dropdown：描边、sm 圆角、md 阴影。 */
 .kxed-light-filter-panel {
   position: absolute;
-  top: calc(100% + 0.35rem);
+  top: calc(100% + var(--kxed-space-1));
   inset-inline-start: 0;
   z-index: 1100;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--kxed-space-3);
   width: max-content;
   min-width: 14rem;
   max-width: min(22rem, calc(100vw - 2rem));
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.75rem;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow);
+  box-shadow: var(--kxed-shadow-md);
   outline: none;
 }
 
@@ -124,7 +128,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  border-top: 1px solid var(--kxed-border);
-  padding-top: 0.6rem;
+  gap: var(--kxed-space-2);
+  border-top: 1px solid var(--kxed-gray-3);
+  border-top: 1px solid light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  padding-top: var(--kxed-space-3);
 }

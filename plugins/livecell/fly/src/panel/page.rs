@@ -39,6 +39,17 @@ impl PanelPage {
                 .is_some_and(|tenant| viewer.tenant() == Some(tenant))
     }
 
+    /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页标题，
+    /// 所属列表那一段因此成为可点的返回路径。
+    fn nested_heading(&self) -> Option<String> {
+        let trail = self.navigation.active_trail();
+        let owner = trail.last()?;
+        if owner.url_path().trim_end_matches('/') == self.path.trim_end_matches('/') {
+            return None;
+        }
+        self.inner.as_ref().and_then(|inner| inner.heading())
+    }
+
     async fn clear(&mut self) -> Result<(), String> {
         self.navigation = ResolvedNavigation::default();
         if let Some(mut inner) = self.inner.take() {
@@ -157,10 +168,14 @@ impl LiveComponent for PanelPage {
             || context.render(ResultView::forbidden().subtitle("Panel access denied")),
             |inner| inner.render(context),
         );
-        let breadcrumb = Breadcrumb::from_navigation(&self.navigation);
+        let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
+        if let Some(current) = self.nested_heading() {
+            breadcrumb = breadcrumb.text(current);
+        }
         let mut layout = PanelLayout::make()
             .brand(self.shared.brand.clone())
             .navigation(self.navigation.clone())
+            .wide()
             .child(content);
         if breadcrumb.len() > 1 {
             layout = layout.breadcrumb(breadcrumb);

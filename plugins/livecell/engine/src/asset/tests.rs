@@ -10,6 +10,73 @@ fn file_macro_bundles_content_and_preserves_logical_path() {
 }
 
 #[test]
+fn default_assets_publish_the_theme_token_contract() {
+    let assets = Assets::livecell();
+    let tokens = assets
+        .file("tokens.css")
+        .expect("tokens.css is a default style");
+    let descriptors = serde_json::to_value(assets.descriptors()).unwrap();
+    let first_url = descriptors[0]["source"]["url"].as_str().unwrap_or_default();
+    assert!(first_url.ends_with("/tokens.css"), "{first_url}");
+    assert!(crate::STYLE_CSS.contains(tokens));
+
+    let mut names = Vec::new();
+    for color in [
+        "blue", "gray", "dark", "red", "green", "yellow", "orange", "cyan", "teal", "violet",
+        "grape", "pink", "indigo", "lime",
+    ] {
+        names.extend((0..10).map(|shade| format!("--kxed-{color}-{shade}")));
+    }
+    for role in ["primary", "danger", "success", "warning", "info"] {
+        for suffix in [
+            "",
+            "-fg",
+            "-hover",
+            "-light",
+            "-light-hover",
+            "-light-color",
+        ] {
+            names.push(format!("--kxed-{role}{suffix}"));
+        }
+    }
+    for size in ["xs", "sm", "md", "lg", "xl"] {
+        names.push(format!("--kxed-shadow-{size}"));
+        names.push(format!("--kxed-radius-{size}"));
+    }
+    for size in ["xs", "sm", "md", "lg", "xl", "h2", "h1"] {
+        names.push(format!("--kxed-font-size-{size}"));
+        names.push(format!("--kxed-line-height-{size}"));
+    }
+    names.extend((1..=8).map(|step| format!("--kxed-space-{step}")));
+    for name in [
+        "body",
+        "surface",
+        "subtle",
+        "text",
+        "muted",
+        "border",
+        "default-hover",
+        "ring",
+        "shadow",
+        "radius",
+        "font",
+        "font-mono",
+        "duration-fast",
+        "duration-mid",
+        "duration-slow",
+        "ease-out",
+        "ease-in",
+        "ease-in-out",
+    ] {
+        names.push(format!("--kxed-{name}"));
+    }
+    for name in &names {
+        assert!(tokens.contains(&format!("{name}:")), "missing {name}");
+    }
+    assert!(tokens.contains("@media (prefers-reduced-motion: reduce)"));
+}
+
+#[test]
 fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
     let plugin = crate::script!(inline: "plugin").before_alpine();
     let alpine = crate::script!(remote: "https://example.test/alpine.js").alpine_core();

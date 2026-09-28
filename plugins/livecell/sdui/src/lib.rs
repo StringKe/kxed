@@ -124,7 +124,7 @@ pub use table::{
     column_style, filter_layout_style, record_loader, selected_keys, BadgeColumn, CheckboxColumn,
     ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, CustomFilter,
     DateColumn, DateRangeFilter, FilterOption, FilterState, FilterTexts, FiltersLayout, IconColumn,
-    ImageColumn, LightFilter, LoadStatus, MemoryRecords, PageCursors, PreparedColumn,
+    ImageColumn, LightFilter, LoadStatus, MemoryRecords, NumberColumn, PageCursors, PreparedColumn,
     PreparedFilter, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError, RecordFuture,
     RecordGroup, RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter,
     SortDirection, Table, TableCapabilities, TableColumn, TableDensity, TableEdit, TableEvent,

@@ -25,6 +25,33 @@ fn stat_renders_label_value_description_icon_and_semantic_color() {
 }
 
 #[test]
+fn the_sparkline_sits_between_the_value_and_the_description() {
+    let rendered = markup(
+        Stat::make("Signups", "3")
+            .description("vs last week")
+            .chart([1.0, 2.0]),
+    );
+
+    let value = rendered.find("kxed-stat-value").expect("value");
+    let chart = rendered.find("kxed-stat-chart").expect("chart");
+    let note = rendered.find("kxed-stat-description").expect("note");
+    assert!(value < chart && chart < note);
+}
+
+#[test]
+fn a_drill_down_url_links_the_label_and_unsafe_urls_stay_plain_text() {
+    let linked = markup(Stat::make("Orders", "12").url("/orders?status=open"));
+    let rejected = markup(Stat::make("Orders", "12").url("javascript:alert(1)"));
+
+    assert!(linked.contains("<span class=\"kxed-stat-label\"><a class=\"kxed-stat-link\""));
+    assert!(linked.contains("href=\"/orders?status=open\""));
+    assert!(linked.contains("data-livecell-navigate"));
+    assert!(linked.contains(">Orders</a></span>"));
+    assert!(rejected.contains("<span class=\"kxed-stat-label\">Orders</span>"));
+    assert!(!rejected.contains("javascript:"));
+}
+
+#[test]
 fn a_stat_without_a_color_leaves_the_card_style_alone() {
     let rendered = markup(Stat::make("Signups", "0"));
 

@@ -1,0 +1,200 @@
+/* Repeater 与 KeyValue：可编辑列表。条目卡片用默认边框与 sm 圆角，行内按钮是 subtle 形态，
+   新增入口是撑满列表宽度的虚线按钮，删除类按钮取 danger 文字色。 */
+
+.kxed-repeater {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-repeater-item {
+  display: grid;
+  gap: var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+}
+
+.kxed-repeater-header {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: 1.75rem;
+}
+
+.kxed-repeater-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--kxed-font-weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kxed-repeater-body {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-repeater-actions,
+.kxed-key-value-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  margin-inline-start: auto;
+}
+
+.kxed-repeater-actions button,
+.kxed-repeater-toggle,
+.kxed-key-value-reorder,
+.kxed-key-value-delete {
+  min-height: 1.75rem;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-2);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-repeater-actions button:hover,
+.kxed-repeater-toggle:hover,
+.kxed-key-value-reorder:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-repeater-actions button[aria-label="Remove"],
+.kxed-key-value-delete {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-repeater-actions button[aria-label="Remove"]:hover,
+.kxed-key-value-delete:hover {
+  background: var(--kxed-danger-light-hover);
+}
+
+.kxed-repeater-add,
+.kxed-key-value-add {
+  justify-self: stretch;
+  min-height: 2.25rem;
+  border: 1px dashed var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-4);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-repeater-add:hover,
+.kxed-key-value-add:hover {
+  border-color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
+}
+
+:is(.kxed-repeater-actions button, .kxed-repeater-toggle, .kxed-key-value-reorder, .kxed-key-value-delete, .kxed-repeater-add, .kxed-key-value-add):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 一维数组：条目控件与按钮同一行，按钮与输入框首行对齐。 */
+.kxed-repeater-simple-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-repeater-simple-item > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-repeater-simple-item > .kxed-repeater-actions {
+  min-height: 2.25rem;
+}
+
+.kxed-repeater-table > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-repeater-table th {
+  border-bottom: 1px solid var(--kxed-border);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  font-weight: var(--kxed-font-weight-semibold);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.kxed-repeater-table td {
+  border-bottom: 1px solid var(--kxed-border);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  vertical-align: top;
+}
+
+.kxed-repeater-table-head {
+  width: 1%;
+}
+
+/* 表头与每行都是 display: contents，三格统一落在容器的网格列上，列宽因此逐行一致。 */
+.kxed-key-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-key-value-head,
+.kxed-key-value-row {
+  display: contents;
+}
+
+.kxed-key-value-heading {
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-key-value-row input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.25rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: var(--kxed-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-key-value-row input::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-key-value-row input:focus {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-key-value-row input:read-only {
+  background: var(--kxed-subtle);
+}
+
+.kxed-field-invalid .kxed-key-value-row input {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-key-value > .kxed-key-value-add {
+  grid-column: 1 / -1;
+}

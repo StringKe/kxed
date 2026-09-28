@@ -9,6 +9,7 @@ mod decorate;
 mod display;
 mod editable;
 mod measure;
+mod number;
 mod prepared;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,7 @@ pub use editable::{
     CheckboxColumn, ColumnEdit, ColumnOption, SelectColumn, TextInputColumn, ToggleColumn,
 };
 pub use measure::{ProgressColumn, RatingColumn};
+pub use number::NumberColumn;
 pub use prepared::{PreparedColumn, RecordLink};
 
 use crate::Html;

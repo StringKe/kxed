@@ -1,35 +1,51 @@
 /* Chip 字段：`.kxed-chip-field` 同时是单个 Chip 的字段外壳类与 ChipGroup 每一项的
    `<label>` 类，两者内部都是「隐藏的原生控件 + 紧随其后的文案」，因此共用同一套
-   药丸外观与 `:has()` 选中态规则。 */
+   Mantine outline Chip 外观（32px 高、pill 圆角）与 `:has()` 选中态规则。 */
 
 .kxed-chip-field {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--kxed-space-1);
   width: fit-content;
+  min-height: 2rem;
   border: 1px solid var(--kxed-border);
   border-radius: 999px;
-  padding: 0.3rem 0.85rem;
-  cursor: pointer;
+  padding: 0 var(--kxed-space-4);
+  background: var(--kxed-surface);
   color: var(--kxed-text);
-  font-size: 0.875rem;
-  line-height: 1.2;
+  font-size: var(--kxed-font-size-sm);
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-chip-field:hover:not(:has(input:checked, input:disabled)) {
+  background: var(--kxed-default-hover);
 }
 
 .kxed-chip-field:has(input:checked) {
   border-color: var(--kxed-primary);
-  background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
-  color: var(--kxed-primary);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
 }
 
 .kxed-chip-field:has(input:disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .kxed-chip-field:has(input:focus-visible) {
-  outline: 2px solid var(--kxed-ring);
-  outline-offset: 2px;
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-chip-field > .kxed-label {
+  font-weight: var(--kxed-font-weight-regular);
+  cursor: inherit;
 }
 
 /* 对勾字形只在选中态出现，紧跟在原生控件之后的文案元素前插入。 */
@@ -41,5 +57,5 @@
 .kxed-chip-group {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--kxed-space-2);
 }

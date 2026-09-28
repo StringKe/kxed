@@ -5,7 +5,7 @@
 use super::Action;
 use crate::schema::{Color, IntoClosure};
 
-/// 删除动作：danger 配色并默认带确认框。真正的删除由 handler 在收到调用后执行。
+/// 删除动作：danger 描边触发，确认框里的实心 danger 按钮才执行。真正的删除由 handler 在收到调用后执行。
 pub struct DeleteAction;
 
 impl DeleteAction {
@@ -18,6 +18,7 @@ impl DeleteAction {
         Action::make(name)
             .label("Delete")
             .color(Color::Danger)
+            .outlined()
             .modal_heading("Delete record")
             .modal_description("This cannot be undone.")
             .modal_submit_label("Delete")
@@ -25,7 +26,7 @@ impl DeleteAction {
     }
 }
 
-/// 编辑动作：不带确认框，通常在 handler 里打开表单或跳转。
+/// 编辑动作：不带确认框，通常在 handler 里打开表单或跳转。次要操作，用中性描边。
 pub struct EditAction;
 
 impl EditAction {
@@ -37,12 +38,12 @@ impl EditAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label("Edit")
-            .color(Color::Primary)
+            .color(Color::Default)
             .outlined()
     }
 }
 
-/// 查看动作：只读入口，默认中性配色。
+/// 查看动作：只读入口，中性描边。
 pub struct ViewAction;
 
 impl ViewAction {
@@ -54,7 +55,7 @@ impl ViewAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label("View")
-            .color(Color::Gray)
+            .color(Color::Default)
             .outlined()
     }
 }
@@ -85,7 +86,7 @@ impl ReplicateAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label("Replicate")
-            .color(Color::Gray)
+            .color(Color::Default)
             .outlined()
             .modal_heading("Replicate record")
             .modal_description("A copy will be created.")

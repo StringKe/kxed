@@ -2,36 +2,53 @@
    Alpine 接管后改同一个属性，首帧因此不会闪一下宽侧栏。 */
 
 /* 这里不写 container-type：Action 的模态框渲染在内容区子树里，
-   开 containment 会让它的 position: fixed 改以内容区为包含块。 */
+   开 containment 会让它的 position: fixed 改以内容区为包含块。
+   侧栏宽 256px、折叠 64px、顶栏 56px、内容边距 24px，都落在 8px 网格上。 */
 .kxed-panel {
   --kxed-sidebar-width: 16rem;
-  --kxed-sidebar-collapsed: 3.5rem;
-  --kxed-panel-gap: 1.5rem;
+  --kxed-sidebar-collapsed: 4rem;
+  --kxed-topbar-height: 3.5rem;
+  --kxed-panel-gap: var(--kxed-space-5);
   display: grid;
   grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--kxed-subtle);
+  background: var(--kxed-body);
   color: var(--kxed-text);
   font-family: var(--kxed-font);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
 .kxed-panel[data-kxed-sidebar='collapsed'] {
   grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
 }
 
+/* 过渡只在 Alpine 接管之后生效，没有脚本的首帧直接落在服务端给的宽度上。 */
+.kxed-panel[data-kxed-sidebar-ready='true'] {
+  transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
 .kxed-panel-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
+  gap: var(--kxed-space-4);
+  padding: var(--kxed-space-3);
   overflow: hidden auto;
   border-inline-end: 1px solid var(--kxed-border);
-  background: var(--kxed-surface);
+  background: var(--kxed-body);
   position: sticky;
   top: 0;
   max-height: 100vh;
   max-height: 100dvh;
+}
+
+.kxed-panel-sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: 2.5rem;
+  min-width: 0;
 }
 
 .kxed-panel-sidebar-body {
@@ -40,7 +57,7 @@
 }
 
 .kxed-panel-sidebar-footer {
-  padding-top: 0.75rem;
+  padding-top: var(--kxed-space-3);
   border-top: 1px solid var(--kxed-border);
 }
 
@@ -54,10 +71,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.625rem 1rem;
+  gap: var(--kxed-space-4);
+  min-height: var(--kxed-topbar-height);
+  padding: var(--kxed-space-2) var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-border);
-  background: var(--kxed-surface);
+  background: var(--kxed-body);
   position: sticky;
   top: 0;
   z-index: 5;
@@ -67,27 +85,35 @@
 .kxed-panel-topbar-end {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--kxed-space-3);
   min-width: 0;
 }
 
+/* 折叠按钮是 Mantine subtle ActionIcon：无边框，悬停才出底色。 */
 .kxed-panel-toggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
   padding: 0;
-  border: 1px solid var(--kxed-border);
+  border: 0;
   border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  color: inherit;
+  background: transparent;
+  color: var(--kxed-text);
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-panel-toggle:focus-visible {
-  outline: 2px solid var(--kxed-primary);
-  outline-offset: 2px;
+.kxed-panel-toggle:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-panel-toggle:focus-visible,
+.kxed-panel-sidebar-close:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-panel-backdrop,
@@ -97,8 +123,8 @@
 
 /* 汉堡图标用 currentcolor 的三条边画，不引图标字体也不塞 inline SVG。 */
 .kxed-panel-toggle-icon {
-  width: 1rem;
-  height: 0.75rem;
+  width: 1.125rem;
+  height: 0.875rem;
   border-top: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   position: relative;
@@ -129,53 +155,73 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--kxed-space-4);
   flex-wrap: wrap;
 }
 
 .kxed-panel-header-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
   flex-wrap: wrap;
 }
 
 .kxed-panel-heading {
   margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.25;
-  font-weight: 700;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-panel-subheading {
-  margin: 0.25rem 0 0;
+  margin: var(--kxed-space-1) 0 0;
   color: var(--kxed-muted);
-  font-size: 0.9375rem;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
 }
 
+/* Mantine SegmentedControl：灰底轨道里一块白色指示块，深色方案轨道取 dark-8、指示块取 dark-5。 */
 .kxed-theme-switch {
   display: inline-flex;
-  padding: 0.125rem;
-  border: 1px solid var(--kxed-border);
+  flex: none;
+  gap: 0;
+  padding: var(--kxed-space-1);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
+  background: var(--kxed-gray-1);
+  background: light-dark(var(--kxed-gray-1), var(--kxed-dark-8));
 }
 
 .kxed-theme-switch-option {
-  padding: 0.25rem 0.5rem;
+  padding: 0.1875rem 0.625rem;
   border: 0;
-  border-radius: calc(var(--kxed-radius) - 0.125rem);
-  background: none;
-  color: var(--kxed-muted);
+  border-radius: var(--kxed-radius-xs);
+  background: transparent;
+  color: var(--kxed-gray-7);
+  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+  white-space: nowrap;
   cursor: pointer;
+  transition: color var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-theme-switch-option:hover {
+  color: var(--kxed-bright);
+}
+
+.kxed-theme-switch-option:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: 0;
 }
 
 .kxed-theme-switch-option[aria-pressed='true'] {
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
-  font-weight: 600;
+  background: var(--kxed-white);
+  background: light-dark(var(--kxed-white), var(--kxed-dark-5));
+  color: var(--kxed-bright);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
@@ -185,25 +231,33 @@
     position: fixed;
     inset: 0;
     z-index: 19;
-    background: rgb(0 0 0 / 40%);
+    background: var(--kxed-overlay);
   }
 
   .kxed-panel-sidebar-close {
     display: block;
     align-self: flex-end;
     min-height: 2.75rem;
-    padding: 0.5rem;
+    padding: var(--kxed-space-2) var(--kxed-space-3);
     border: 1px solid var(--kxed-border);
     border-radius: var(--kxed-radius);
     background: var(--kxed-surface);
-    color: inherit;
+    color: var(--kxed-text);
     font: inherit;
     cursor: pointer;
+  }
+
+  .kxed-panel-sidebar-close:hover {
+    background: var(--kxed-default-hover);
   }
 
   .kxed-panel,
   .kxed-panel[data-kxed-sidebar='collapsed'] {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-panel {
+    --kxed-panel-gap: var(--kxed-space-4);
   }
 
   .kxed-panel-sidebar {
@@ -212,12 +266,21 @@
     inset-inline-start: 0;
     width: min(80vw, var(--kxed-sidebar-width));
     z-index: 20;
-    box-shadow: var(--kxed-shadow);
+    box-shadow: var(--kxed-shadow-md);
+  }
+
+  /* 滑入滑出保留侧栏与内容的空间关系；visibility 随 transform 一起延后，收起动画才看得见。 */
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar {
+    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), visibility var(--kxed-duration-mid);
   }
 
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar {
     transform: translateX(-100%);
     visibility: hidden;
+  }
+
+  [dir='rtl'] .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar {
+    transform: translateX(100%);
   }
 
   .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-sidebar-ready='true']) .kxed-panel-sidebar {

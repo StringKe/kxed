@@ -12,14 +12,14 @@ pub struct ThemeSwitch {
 }
 
 impl ThemeSwitch {
-    /// 默认三档：跟随系统、浅色、深色。
+    /// 默认三档与 Mantine 的配色切换一致：Light、Dark、Auto，Auto 即跟随系统的 `system` 档位。
     pub fn new() -> Self {
         Self {
             label: None,
             options: vec![
-                (ThemeMode::System, Closure::value("System".to_string())),
                 (ThemeMode::Light, Closure::value("Light".to_string())),
                 (ThemeMode::Dark, Closure::value("Dark".to_string())),
+                (ThemeMode::System, Closure::value("Auto".to_string())),
             ],
         }
     }
@@ -101,7 +101,7 @@ fn option(mode: ThemeMode, label: &str) -> Html {
         .class(ElementKind::THEME_SWITCH_OPTION.default_classes())
         .r#type("button")
         .data("kxed-theme-option", value)
-        .aria("pressed", "false")
+        .aria("pressed", (mode == ThemeMode::System).to_string())
         .attr("x-bind:aria-pressed", format!("mode === '{value}'"))
         .attr("x-on:click", click)
         .child(Html::text(label))

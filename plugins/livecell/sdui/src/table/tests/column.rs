@@ -3,8 +3,9 @@ use crate::table::column::cell_text;
 use crate::table::records::{MemoryRecords, Record};
 use crate::table::state::TableState;
 use crate::table::{
-    CheckboxColumn, ColorColumn, Column, ColumnOption, IconColumn, ImageColumn, PreparedColumn,
-    SelectColumn, Table, TableColumn, TableEvent, TextColumn, TextInputColumn, ToggleColumn,
+    CheckboxColumn, ColorColumn, Column, ColumnOption, DateColumn, IconColumn, ImageColumn,
+    NumberColumn, PreparedColumn, SelectColumn, Table, TableColumn, TableEvent, TextColumn,
+    TextInputColumn, ToggleColumn,
 };
 use crate::{ClosureCtx, ElementKind, Html, SchemaComponent};
 use serde_json::json;
@@ -38,6 +39,41 @@ async fn text_cells_escape_record_content_and_fall_back_to_a_placeholder() {
         "<span class=\"{}\">&lt;scrip...</span>",
         ElementKind::TAG.default_classes()
     )));
+}
+
+/// Ant 数据格式：数值右对齐带千分位，金额是「货币符号 + 数字」，日期时间是 `YYYY-MM-DD HH:mm:ss`，
+/// 空值显示 `-`。
+#[tokio::test]
+async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
+    let rows = vec![
+        json!({"id": 1, "amount": 1234.5, "count": "12000", "at": "2026-09-05T11:22:33.120+08:00", "note": null}),
+        json!({"id": 2, "amount": -3, "count": "n/a", "at": "2026-09-05T11:22:33Z"}),
+    ];
+    let mut state = TableState::new("ledger", Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let html = Table::make(&state)
+        .column(NumberColumn::make("amount").currency("¥"))
+        .column(NumberColumn::make("count"))
+        .column(DateColumn::make("at"))
+        .column(TextColumn::make("note"))
+        .render_schema(&Render::empty().ctx())
+        .into_string();
+
+    let number = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
+    assert!(html.contains(&format!("{number}¥1,234.50</td>")), "{html}");
+    assert!(html.contains(&format!("{number}¥-3.00</td>")), "{html}");
+    assert!(html.contains(&format!("{number}12,000</td>")), "{html}");
+    assert!(html.contains(&format!("{number}n/a</td>")), "{html}");
+    let header = html
+        .split("<th")
+        .find(|th| th.contains(">Amount</th>"))
+        .expect("amount header");
+    assert!(header.contains("text-align:end"), "{header}");
+    assert!(html.contains(
+        "<time datetime=\"2026-09-05T11:22:33.120+08:00\">2026-09-05 11:22:33 +08:00</time>"
+    ));
+    assert!(html.contains(">2026-09-05 11:22:33 UTC</time>"), "{html}");
+    assert_eq!(html.matches(">-</td>").count(), 2, "{html}");
 }
 
 #[tokio::test]

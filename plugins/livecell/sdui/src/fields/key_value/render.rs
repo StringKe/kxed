@@ -117,7 +117,7 @@ impl KeyValue {
         if !plan.editable_keys {
             key_input = key_input.readonly();
         }
-        let mut element = HtmlDiv::new()
+        let element = HtmlDiv::new()
             .class(ElementKind::KEY_VALUE_ROW.default_classes())
             .data("livecell-key", format!("key-value:{name}:{}", row.morph))
             .child(key_input)
@@ -132,20 +132,23 @@ impl KeyValue {
                     .placeholder(&plan.value_placeholder),
             );
         let target = ctx.item_path(name);
+        let mut actions = HtmlDiv::new().class(KEY_VALUE_ACTIONS);
         if plan.reorderable {
             let reorder = self.reorder_name(ctx);
             if index > 0 {
-                element = element.child(step(&reorder, "Move up", &target, row, -1));
+                actions = actions.child(step(&reorder, "Move up", &target, row, -1));
             }
             if index + 1 < plan.count {
-                element = element.child(step(&reorder, "Move down", &target, row, 1));
+                actions = actions.child(step(&reorder, "Move down", &target, row, 1));
             }
         }
-        element
-            .child(delete_button(&self.delete_name(ctx), &target, row))
-            .to_html()
+        let delete = delete_button(&self.delete_name(ctx), &target, row);
+        element.child(actions.child(delete)).to_html()
     }
 }
+
+/// 行内按钮收进一格：每行恰好三格，与表头三格落在同一组网格列上，上下移按钮的有无不会让输入框错位。
+const KEY_VALUE_ACTIONS: &str = "kxed-key-value-actions";
 
 /// 一行的渲染输入：展示的键值、位置、morph key，以及随 `$field.*` 按钮发出的条目身份。
 struct Row<'a> {

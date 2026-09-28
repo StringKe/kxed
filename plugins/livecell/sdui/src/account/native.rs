@@ -176,7 +176,7 @@ impl AccountForm {
             .class(if self.primary {
                 "kxed-button kxed-button-md kxed-color-primary"
             } else {
-                "kxed-button kxed-button-md kxed-button-outlined"
+                "kxed-button kxed-button-md kxed-color-default kxed-button-outlined"
             })
             .child(Html::text(&self.label));
         form.children(self.inputs.into_iter().map(|input| input.render(&prefix)))
@@ -280,6 +280,7 @@ impl AccountPage {
             )
             .child(HtmlTitle::new().child(Html::text(&self.title)));
         for css in [
+            Assets::livecell().file("tokens.css"),
             Assets::livecell().file("livecell.css"),
             Assets::livecell().file("components.css"),
             Assets::livecell().file("color.css"),

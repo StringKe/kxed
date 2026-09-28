@@ -1,5 +1,6 @@
-//! 工具条：全局搜索、列设置、筛选面板、分组、每页条数与密度。选中之后的批量动作在独立的 `ActionBar` 里。
-//! 「已生效筛选」指示条与查询表单是工具条的兄弟节点，它们整行铺开，塞进工具条会挤掉控件。
+//! 工具条：起始侧是全局搜索与筛选入口，末尾侧是产品动作、分组、密度与列设置，对应 Ant 列表页
+//! 「搜寻在左、操作与设置在右」的工具栏。每页条数随分页条渲染。选中之后的批量动作在独立的
+//! `ActionBar` 里；「已生效筛选」指示条与查询表单是工具条的兄弟节点，它们整行铺开。
 
 mod controls;
 mod filters;
@@ -10,39 +11,45 @@ use crate::schema::ElementKind;
 use crate::table::url::KEY_SEARCH;
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSelect, HtmlSpan, ToHtml};
 
+pub(super) use controls::per_page_select;
+
 pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     let table = frame.table;
-    let mut children = Vec::new();
+    let mut search_group = Vec::new();
     if table.toolbar.searchable {
-        children.push(search(frame));
+        search_group.push(search(frame));
     }
     if let Some(panel) = filters::panel(frame) {
-        children.push(panel);
+        search_group.push(panel);
     }
-    if let Some(panel) = settings::panel(frame) {
-        children.push(panel);
+    let mut options = Vec::new();
+    if let Some(source) = &table.toolbar.extra {
+        options.push(source.get(&frame.ctx).render(&frame.ctx));
     }
     if let Some(control) = controls::group_select(frame) {
-        children.push(control);
-    }
-    if let Some(control) = controls::per_page_select(frame) {
-        children.push(control);
+        options.push(control);
     }
     if let Some(control) = controls::density_select(frame) {
-        children.push(control);
+        options.push(control);
     }
-    if let Some(source) = &table.toolbar.extra {
-        children.push(source.get(&frame.ctx).render(&frame.ctx));
+    if let Some(panel) = settings::panel(frame) {
+        options.push(panel);
     }
-    if children.is_empty() {
+    if search_group.is_empty() && options.is_empty() {
         return None;
     }
-    Some(
-        HtmlDiv::new()
-            .class(ElementKind::TABLE_TOOLBAR.default_classes())
-            .children(children)
-            .to_html(),
-    )
+    let mut bar = HtmlDiv::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
+    if !search_group.is_empty() {
+        bar = bar.child(group("kxed-table-toolbar-search", search_group));
+    }
+    if !options.is_empty() {
+        bar = bar.child(group("kxed-table-toolbar-options", options));
+    }
+    Some(bar.to_html())
+}
+
+fn group(class: &str, children: Vec<Html>) -> Html {
+    HtmlDiv::new().class(class).children(children).to_html()
 }
 
 pub(super) fn indicators(frame: &Frame<'_>) -> Option<Html> {

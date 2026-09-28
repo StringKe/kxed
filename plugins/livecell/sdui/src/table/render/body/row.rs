@@ -220,7 +220,7 @@ fn reorder_cell(frame: &Frame<'_>, lead: u32, index: usize, key: &str) -> Html {
 fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool) -> Html {
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
+        .class(Color::Default.class())
         .class(Size::Small.class())
         .class(Variant::Ghost.class().unwrap_or_default())
         .r#type("button")

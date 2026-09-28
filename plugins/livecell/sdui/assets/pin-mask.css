@@ -1,38 +1,45 @@
-/* PinInput 与 MaskInput。颜色、圆角与焦点环取主题槽位变量，格子尺寸随字号缩放。 */
+/* PinInput 与 MaskInput。格子取 Mantine PinInput：36px 方格、默认边框、聚焦只换主色边框。 */
 
 .kxed-pin-input {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-pin-input > .kxed-pin-cell {
-  width: 2.75em;
-  height: 2.75em;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: inherit;
-  font-size: 1rem;
+  font-size: var(--kxed-font-size-sm);
   font-variant-numeric: tabular-nums;
   text-align: center;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-pin-input > .kxed-pin-cell::placeholder {
+  color: var(--kxed-placeholder);
 }
 
 .kxed-pin-input > .kxed-pin-cell:focus {
   border-color: var(--kxed-primary);
-  box-shadow: 0 0 0 3px var(--kxed-ring);
   outline: none;
 }
 
 .kxed-pin-input > .kxed-pin-cell:disabled {
-  background: var(--kxed-subtle);
-  color: var(--kxed-muted);
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 
 .kxed-field-invalid .kxed-pin-input > .kxed-pin-cell {
   border-color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
 }
 
 input[data-kxed-carrier] {

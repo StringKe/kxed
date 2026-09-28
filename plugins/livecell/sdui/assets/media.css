@@ -1,15 +1,16 @@
 /* Avatar、AvatarGroup 与 Image 共用的展示样式。主内容与占位叠在同一个 grid 单元格里，
    图片加载失败时 onerror 只隐藏 <img>，占位自然露出，不需要额外脚本参与。 */
 
+/* Avatar 取 Mantine Avatar 的 light variant 与尺寸：sm 26px、md 38px、lg 56px。 */
 .kxed-avatar {
   position: relative;
   display: inline-grid;
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--kxed-role-soft, var(--kxed-subtle));
-  color: var(--kxed-role, var(--kxed-text));
-  font-weight: 600;
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
   vertical-align: middle;
   user-select: none;
@@ -20,21 +21,21 @@
 }
 
 .kxed-avatar[data-kxed-size="sm"] {
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: 0.6875rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-avatar[data-kxed-size="md"] {
-  width: 2.5rem;
-  height: 2.5rem;
-  font-size: 0.875rem;
+  width: 2.375rem;
+  height: 2.375rem;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-avatar[data-kxed-size="lg"] {
   width: 3.5rem;
   height: 3.5rem;
-  font-size: 1.125rem;
+  font-size: var(--kxed-font-size-lg);
 }
 
 .kxed-avatar-fallback,
@@ -54,7 +55,7 @@
 }
 
 .kxed-avatar-group > * {
-  margin-inline-start: -0.5rem;
+  margin-inline-start: calc(-1 * var(--kxed-space-2));
   border: 2px solid var(--kxed-surface);
 }
 
@@ -68,13 +69,14 @@
   cursor: default;
 }
 
+/* Image 占位取 Mantine Image placeholder：subtle 底、placeholder 色图形。 */
 .kxed-image {
   position: relative;
   display: inline-grid;
   place-items: center;
   overflow: hidden;
   background: var(--kxed-subtle);
-  color: var(--kxed-border);
+  color: var(--kxed-placeholder);
 }
 
 .kxed-image-fallback,
@@ -101,12 +103,13 @@
 .kxed-image-figure {
   margin: 0;
   display: grid;
-  gap: 0.375rem;
+  gap: var(--kxed-space-2);
 }
 
 .kxed-image-caption {
   margin: 0;
   color: var(--kxed-muted);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
   text-align: center;
 }
