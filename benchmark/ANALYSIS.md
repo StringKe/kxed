@@ -368,7 +368,23 @@ PostgreSQL MapReduce 的扩容随 N 不单调，例如一次矩阵的稳态 N=8 
 
 每个 N 使用新 namespace。上一次 ANALYZE 后 `pg_stats` 只记录上一个 namespace，新 namespace 被估计为 1 行。按主键读取 child 状态的 `namespace = $1 AND id IN (…)` 在这种统计下，PostgreSQL 18 给 `kxed_task_due`（namespace, state, due_unix_millis, id）的 skip scan 估价 6.21，低于主键的 81.80，因此选择 due 索引。AWS 上在测量间隙用回滚事务复现：同样 96 个 id，due 索引 6.7ms、757 个 buffer，主键 0.5ms、457 个 buffer。`state` 是索引列，状态更新都不是 HOT，每次更新都在每个索引留下死条目，due 索引路径的成本随两次 autovacuum 之间积累的死条目增长。autovacuum 每分钟唤醒一次，autoanalyze 是否落在某个 N 的窗口内，决定这个 N 走哪条计划。Normal 同样受影响：下表 10 次运行中，N=4 的 Normal 有 4 次为 353 至 443 Task/s，其余为 503 至 522 Task/s。
 
-新建的表把 `kxed_task_due` 建为只含未结束状态的部分索引（`WHERE state < 6`，PostgreSQL 与 SQLite；MySQL 不支持部分索引，仍为完整索引）。领取窗口带同一条字面谓词继续使用它；不带状态谓词的按主键读取无法选用部分索引，只能走主键。本地 PostgreSQL 18.6 上在 100 万行的新 namespace、统计过期的条件下，96 个 id 的读取走主键，0.088ms。已有部署的表保留原完整索引，启动时不做 DDL；要消除双峰，在维护窗口执行 `CREATE INDEX CONCURRENTLY kxed_task_due_pending ON kxed_task_records (namespace, state, due_unix_millis, id) WHERE state < 6`、`DROP INDEX CONCURRENTLY kxed_task_due`、`ALTER INDEX kxed_task_due_pending RENAME TO kxed_task_due`。
+新建的表把 `kxed_task_due` 建为只含未结束状态的部分索引（`WHERE state < 6`，PostgreSQL 与 SQLite；MySQL 不支持部分索引，仍为完整索引）。领取窗口带同一条字面谓词继续使用它；不带状态谓词的按主键读取无法选用部分索引，只能走主键。本地 PostgreSQL 18.6 上在 100 万行的新 namespace、统计过期的条件下，96 个 id 的读取走主键，0.088ms。
+
+部分索引只解决了按主键读取，领取反过来会误选主键。新 namespace 被估为 1 行时，主键 `(namespace, id)` 以 namespace 为索引条件的方案估价 6.20，due 部分索引方案 6.19。两者之间的选择随统计变化翻转，走主键时领取的 6 个状态分支都逐行扫描整个 namespace。AWS 上开启 `auto_explain` 后，低档窗口有 27 条超过 100ms 的领取计划，高档窗口为 0 条；低档窗口数据库活动会话的 CPU 采样是高档的 2.4 倍。
+
+新建的 `kxed_task_records` 与 `kxed_cron_schedules` 因此把主键改为 `(id, namespace)`。唯一性不变，按 id 读取仍走主键；只给 namespace 的条件无法再用主键，同一复现中主键方案估价约 3,410，领取固定走 due 索引。AWS 上同一 PostgreSQL 实例连续 20 次矩阵，修复前 N=8 有 11 次低于 400 child/s，修复后 N=8 为 457 至 566 child/s，N=10 为 457 至 623 child/s，没有低档，记录见 [2026-09-29 B633](../docs/verification/2026-09-29-aws-b633-6d3ac394.md)。
+
+已有部署的表保留原索引与主键，启动时不做 DDL。PostgreSQL 上要消除双峰，在维护窗口依次执行：
+
+```sql
+CREATE INDEX CONCURRENTLY kxed_task_due_pending ON kxed_task_records (namespace, state, due_unix_millis, id) WHERE state < 6;
+DROP INDEX CONCURRENTLY kxed_task_due;
+ALTER INDEX kxed_task_due_pending RENAME TO kxed_task_due;
+CREATE UNIQUE INDEX CONCURRENTLY kxed_task_records_id_key ON kxed_task_records (id, namespace);
+ALTER TABLE kxed_task_records DROP CONSTRAINT kxed_task_records_pkey, ADD CONSTRAINT kxed_task_records_pkey PRIMARY KEY USING INDEX kxed_task_records_id_key;
+```
+
+最后一条短暂持有 ACCESS EXCLUSIVE 锁。`kxed_cron_schedules` 按同样方式替换主键。MySQL 与 TiDB 的旧表没有观测到这个双峰，不需要迁移。
 
 另一项成本是 root 锁。协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。两者现在在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。
 
