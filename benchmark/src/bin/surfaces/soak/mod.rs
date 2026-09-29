@@ -2,6 +2,7 @@
 //! 每个窗口报告吞吐、错误、p99、RSS、描述符与线程数，结束后停服并检查描述符与线程回到建服前。
 
 mod judge;
+mod logs;
 pub(crate) mod worker;
 
 use crate::targets;
@@ -68,10 +69,14 @@ pub(crate) async fn run(launcher: &Launcher) -> Result<Vec<String>, String> {
                 .launch(host, &executable)
                 .env(SOAK_ENV, encoded)
                 .env(HOST_ENV, launcher.host(host)?.to_string())
-                .stdio(Stdio::null(), Stdio::piped(), Stdio::inherit())
+                .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())
                 .spawn()?;
             let stdout = child.stdout().ok_or("soak worker stdout was not piped")?;
             let label = format!("host{host}/{id}");
+            let logs = logs::count(
+                label.clone(),
+                child.stderr().ok_or("soak worker stderr was not piped")?,
+            );
             let missed_bound =
                 surface.clients as u64 + (rate * MISSED_GRACE.as_secs_f64()).ceil() as u64;
             workers.push(async move {
@@ -106,6 +111,15 @@ pub(crate) async fn run(launcher: &Launcher) -> Result<Vec<String>, String> {
                     Ok(Ok(status)) => failures.push(format!("{label}: exited with {status}")),
                     Ok(Err(error)) => failures.push(format!("{label}: wait {error}")),
                     Err(_) => failures.push(format!("{label}: did not exit after SOAK_END")),
+                }
+                match tokio::time::timeout(SETTLE, logs).await {
+                    Ok(Ok((0, _))) => {}
+                    Ok(Ok((flagged, first))) => failures.push(format!(
+                        "{label}: {flagged} WARN or ERROR log lines, first: {}",
+                        first.unwrap_or_default()
+                    )),
+                    Ok(Err(error)) => failures.push(format!("{label}: log reader {error}")),
+                    Err(_) => failures.push(format!("{label}: stderr stayed open after exit")),
                 }
                 failures.extend(judge::judge(
                     &label,
