@@ -2,6 +2,7 @@
 //! Resident，状态经 `KXED_RESIDENT_STORE` 目录里的文件「存储」重建，接管后计数
 //! 必须从存储值延续；写入按 fence 做 CAS，旧 owner 的迟到写入因此被拒绝。
 
+mod account;
 mod routes;
 mod store;
 
@@ -110,6 +111,13 @@ async fn main() -> kxed::Result<()> {
         .map(PathBuf::from)
         .expect("KXED_RESIDENT_STORE must point at a shared directory");
     store::install(root)?;
+    if let Some(upstream) = std::env::var_os("KXED_ACCOUNT_UPSTREAM") {
+        let upstream = upstream
+            .to_str()
+            .and_then(|text| text.parse().ok())
+            .expect("KXED_ACCOUNT_UPSTREAM must be a socket address");
+        account::install(upstream);
+    }
     App::new()
         .runtime_config(RuntimeConfig::load()?)
         .routes(|router| {
@@ -117,6 +125,7 @@ async fn main() -> kxed::Result<()> {
             router.route("/block/{id}", post(routes::block));
             router.route("/release/{id}", post(routes::release));
             router.route("/read/{id}", post(routes::read));
+            router.route("/account/{id}", post(routes::account));
             router.route("/stored/{id}", get(routes::stored));
             router.route("/probe", get(routes::probe));
         })

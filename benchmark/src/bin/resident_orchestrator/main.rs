@@ -2,6 +2,7 @@
 //! 冻结、quorum 收缩、crash、同 NodeId 重启与优雅交接下始终只有一个执行者。双
 //! owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
 
+mod account;
 mod fence_cas;
 mod handover;
 mod http;
@@ -34,7 +35,14 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    match run(&launcher, &temp).await {
+    let account = std::env::args().nth(1).as_deref() == Some("account");
+    let result = if account {
+        account::run(&launcher, &temp).await
+    } else {
+        run(&launcher, &temp).await
+    };
+    match result {
+        Ok(()) if account => println!("ACCOUNT PASS"),
         Ok(()) => println!("RESIDENT PASS"),
         Err(error) => {
             // 失败时保留工作目录：node-*.log 是唯一的进程侧证据。
@@ -105,8 +113,9 @@ async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), S
         store: temp.path(),
         cluster_id: &cluster_id,
         quorum: NODES / 2 + 1,
+        upstream: None,
     };
-    let mut nodes = launch(&settings).await?;
+    let mut nodes = launch(&settings, NODES).await?;
     let mut ledger = Ledger::new();
     let owner = phases::steady_state(&nodes, &mut ledger).await?;
     phases::freeze_and_resume(&mut nodes, &mut ledger, owner).await?;
@@ -133,14 +142,14 @@ async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), S
     Ok(())
 }
 
-/// R0：预留端口、互指 seeds、拉起 3 个进程并等 mesh 汇合。
-async fn launch(settings: &Settings<'_>) -> Result<Vec<Node>, String> {
-    let ports: Vec<Ports> = (0..NODES)
+/// R0：预留端口、互指 seeds、拉起 `count` 个进程并等 mesh 汇合；`count` 为 1 时 seeds 为空，即单进程部署。
+async fn launch(settings: &Settings<'_>, count: usize) -> Result<Vec<Node>, String> {
+    let ports: Vec<Ports> = (0..count)
         .map(|index| Ports::reserve(settings.launcher, index))
         .collect::<Result<_, _>>()?;
     let gossip: Vec<String> = ports.iter().map(|port| port.gossip.to_string()).collect();
     let started = Instant::now();
-    let mut nodes = Vec::with_capacity(NODES);
+    let mut nodes = Vec::with_capacity(count);
     for (index, port) in ports.into_iter().enumerate() {
         let seeds: Vec<&str> = gossip
             .iter()
@@ -151,7 +160,7 @@ async fn launch(settings: &Settings<'_>) -> Result<Vec<Node>, String> {
         nodes.push(spawn(settings, index, port, &seeds.join(","))?);
     }
     let startup = Duration::from_secs(15) + settings.launcher.startup_allowance();
-    wait_converged(&nodes, NODES, startup).await?;
+    wait_converged(&nodes, count, startup).await?;
     println!("R0 converge={}ms", started.elapsed().as_millis());
     identify(&mut nodes).await?;
     Ok(nodes)

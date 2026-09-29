@@ -401,6 +401,7 @@ cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
+./target/release/kxed-resident-orchestrator account
 ./target/release/kxed-event-orchestrator
 ```
 

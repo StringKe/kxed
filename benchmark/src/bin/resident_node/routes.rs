@@ -1,5 +1,6 @@
-//! orchestrator 用得到的六条端点。全部只看状态码与 JSON，不解析错误文本。
+//! orchestrator 用得到的七条端点。全部只看状态码与 JSON，不解析错误文本。
 
+use super::account::{Account, AccountReply, Ping};
 use super::store;
 use super::{Counter, CounterCall, CounterReply};
 use kxed::axum::http::StatusCode;
@@ -30,6 +31,22 @@ pub(super) async fn block(
         millis: query.millis,
     };
     dispatch(id, call).await
+}
+
+/// C1：激活或命中 `Account`，应答里的 pid 与 fence 标识当前持有账号连接的激活。
+pub(super) async fn account(Path(id): Path<String>) -> Result<Json<AccountReply>, AppErr> {
+    let id = ResidentId::new(id)
+        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let account = kxed::resident::<Account>(id)
+        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+    match account.call(Ping).await {
+        Ok(reply) => Ok(Json(reply)),
+        Err(ResidentCallError::Timeout) => Err(AppErr::new(StatusCode::GATEWAY_TIMEOUT, "timeout")),
+        Err(ResidentCallError::Interrupted) => {
+            Err(AppErr::new(StatusCode::BAD_GATEWAY, "interrupted"))
+        }
+        Err(_) => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable")),
+    }
 }
 
 /// 不经过 Resident：放行时旧 owner 还卡在 teardown 里，actor 不可达。

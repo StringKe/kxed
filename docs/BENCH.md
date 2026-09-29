@@ -217,6 +217,18 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 R10 只在 docker 放置且设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行：辅助容器共享实例的网络命名空间，用 `iptables-restore` 丢弃来自对侧的 7900/tcp 或 7901/udp 入站包，发送方看到的是静默丢包；双向分区由两侧各自丢弃对方的入站包组成。local 放置共用一个网络命名空间，ssh 放置不管理主机防火墙，两者打印 `R10 partition=SKIP`。只切 session 或只切 owner 入站时被隔离进程的 gossip 仍到达多数派，多数派要等它被静默排除后才接管，机制见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节与第 7 节。只丢 owner 发出的 gossip 时多数派按 gossip 判死，owner 仍收得到多数派的推送与 session，要到多数派改视图后最后一批旧指纹探针过期才失去 agreement；多数派在判死之前与 owner 看到的是同一份集群，两侧同时成立 agreement 不算分裂，这个场景只断言接管之后 owner 不再执行调用。
 
+C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 local 放置。node 的 `Account` 实体在 `activate` 里连上 orchestrator 内置的假账号服务，发送带 fence 与 pid 的 HELLO，再在后台每 20ms 发一次心跳。心跳循环按 [`RESIDENT.md`](RESIDENT.md) 第 3.3 节的写法编写：与 `lost()` 竞争，每次写之前先调用 `is_lost()`。假账号服务只记录，不踢连接。N=1 依次执行冻结 2s 后恢复、SIGKILL、跨过秒边界后同身份重启。N=3 依次执行 owner SIGSTOP、其余进程接管、500ms 后 SIGCONT、对当前 owner 执行 SIGKILL、SIGTERM 清退。
+
+判定按同一账号前后两次激活的交接逐对计算：
+
+- fence 必须严格递增。
+- 后继 HELLO 之后，前任的心跳数必须为 0。
+- 旧 owner 恢复运行后，旧连接须在 1s 内关闭。
+- SIGKILL 后旧连接须在 2s 内关闭。
+- 进程退出后不得残留打开的连接。
+
+冻结期间内核仍保持旧连接打开，这段重叠（`overlap_ms`）与后继连上的时刻（`connect_after_signal`）只报告，不参与判定。
+
 ### 3.6 共享数据源的持久 Task 门禁
 
 `kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。

@@ -93,6 +93,11 @@ pub(super) async fn read(addr: SocketAddr, id: &str) -> Outcome {
     outcome(request(addr, "POST", &format!("/read/{id}")).await)
 }
 
+/// C1：激活或命中 `Account`，应答的 `value` 恒为 0。
+pub(super) async fn account(addr: SocketAddr, id: &str) -> Outcome {
+    outcome(request(addr, "POST", &format!("/account/{id}")).await)
+}
+
 /// 慢调用：读超时必须留在 `millis` 之外，否则 orchestrator 自己先放弃，
 /// 看不到 handler 迟到完成时的应答。
 pub(super) async fn block(addr: SocketAddr, id: &str, millis: u64, read: Duration) -> Outcome {

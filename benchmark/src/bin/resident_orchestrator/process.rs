@@ -89,6 +89,8 @@ pub(super) struct Settings<'a> {
     pub store: &'a Path,
     pub cluster_id: &'a str,
     pub quorum: usize,
+    /// C1 假账号服务的地址；只有 account 场景设置，写进 `KXED_ACCOUNT_UPSTREAM`。
+    pub upstream: Option<String>,
 }
 
 /// 全部多进程门禁里唯一一组开着 `fabric.psk` 的进程：PSK 改变握手 transcript 与
@@ -213,6 +215,9 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
     }
     for (key, value) in RESIDENT_ENV {
         launch = launch.env(key, *value);
+    }
+    if let Some(upstream) = &settings.upstream {
+        launch = launch.env("KXED_ACCOUNT_UPSTREAM", upstream);
     }
     node.child = Some(launch.spawn()?);
     Ok(())
