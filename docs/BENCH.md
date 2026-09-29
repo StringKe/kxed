@@ -229,6 +229,16 @@ C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 lo
 
 冻结期间内核仍保持旧连接打开，这段重叠（`overlap_ms`）与后继连上的时刻（`connect_after_signal`）只报告，不参与判定。
 
+C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-backend 进程上的 `GameRoom`，多个进程共用同一个 SQLite Task 库。N=1 依次执行冻结 2s 后恢复、SIGKILL 后同端口重启。N=3 依次执行：逐个冷激活 12 个房间并记录 owner，对最忙进程 SIGSTOP，恢复后等激活稳定，再对最忙进程 SIGKILL。每个窗口经存活进程投递计分，等全部房间封盘落账。判定如下：
+
+- 同一 fence 内，`settled` 恰好等于上次落账、上窗口末尾残留计分与本窗口计分之和。
+- fence 变了，`settled` 只等于新激活收下的计分。旧激活的迟到回执不入账。
+- 任何时刻 `settled` 超过期望即判重复入账。
+- 冷激活时每个房间只在一个进程上增加 `kxed_resident_active`。
+- 共享库里的持久结算 Task 由任一进程领取，`kxed_task_started_total` 记在领取方，领取者按亲和转发回 owner。首个窗口里全集群新开始的 Normal Task 数等于房间数。
+- 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
+- SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
+
 ### 3.6 共享数据源的持久 Task 门禁
 
 `kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
@@ -363,6 +373,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 | 真实进程产品表面 | 单个零环境 full-backend 进程的协议、Task、Event、Presence、Resident tick 与 `TaskAffinity` 结算回写、placement primed 和 SIGTERM 退出，完整判据见 [`tests/runtime/README.md`](../tests/runtime/README.md) | `cargo xtask default-process-smoke` |
 | Livecell 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livecell-cluster-smoke` |
 | Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
+| 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |

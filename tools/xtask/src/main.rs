@@ -7,6 +7,7 @@ mod kustomize;
 mod livecell_cluster_smoke;
 mod package;
 mod protocol;
+mod rooms_cluster;
 mod support;
 mod task_cluster_smoke;
 
@@ -36,6 +37,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "default-process-smoke" => no_arguments(&command, args, default_smoke::run),
         "livecell-cluster-smoke" => no_arguments(&command, args, livecell_cluster_smoke::run),
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
+        "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -79,6 +81,7 @@ fn print_help() {
            default-process-smoke\n\
            livecell-cluster-smoke\n\
            task-cluster-smoke\n\
+           rooms-cluster\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\
