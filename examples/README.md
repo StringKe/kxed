@@ -12,6 +12,7 @@
 | [livecell-foundation](livecell-foundation/README.md) | 字段事件、分页、Fly CRUD 与动作、编辑器、详情和面板组件 | `cargo run --locked -p kxed-example-livecell-foundation` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | `cargo xtask livecell-cluster-smoke` |
+| [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、跨节点重挂 | `cargo xtask fly-cluster` |
 
 ## 数据与资源
 
@@ -20,6 +21,8 @@
 `livecell-foundation` 的便签使用进程内集合，适合演示自定义 service，重启后不保留修改。真实 SQL CRUD、关联和租户条件由 [Fly SeaORM consumer](../tests/repo/fixtures/fly-seaorm-consumer) 验证。
 
 `livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录。自动 smoke 负责创建和清理自己的 fixture。
+
+`fly-tenant` 的账户、cookie session、认证记录与订单都在 `FLY_TENANT_DATABASE_URL` 指向的同一个 SQLite 文件里，种子账户密码只从 `FLY_TENANT_SEED_PASSWORD` 读取。
 
 ## 学习入口
 

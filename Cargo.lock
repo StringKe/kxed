@@ -2080,6 +2080,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-fly-tenant"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "const-hex",
+ "data-encoding",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "kxed",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "subtle",
+ "tracing",
+]
+
+[[package]]
 name = "kxed-example-full-backend"
 version = "0.1.0"
 dependencies = [
@@ -5260,6 +5277,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "tar",
  "tempfile",

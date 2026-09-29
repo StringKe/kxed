@@ -101,6 +101,7 @@ examples/                  可运行普通 backend
   livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
+  fly-tenant/              Fly 多租户后台：SQLite 账户 service、TOTP 与恢复码、租户与行级授权的订单 Resource
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令

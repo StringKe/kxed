@@ -136,6 +136,8 @@ pub fn all() -> Vec<Step> {
                 "kxed-example-livecell-custom-field",
                 "-p",
                 "kxed-example-livecell-foundation",
+                "-p",
+                "kxed-example-fly-tenant",
             ],
             None,
             DEFAULT_FEATURES,
