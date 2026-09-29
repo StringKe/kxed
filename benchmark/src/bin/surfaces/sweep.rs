@@ -90,6 +90,9 @@ pub(crate) async fn surface(
             json!({"surface": surface.id, "n": n, "mode": mode, "median_ops_per_second": value, "ratio_vs_n1": versus_n1, "ratio_vs_kxed": versus_kxed})
         );
     }
+    if launcher.kind() == "ssh" {
+        failures.extend(crate::thresholds::check(surface.id, &medians));
+    }
     if let Some(capacity) = baseline {
         failures.extend(overload(launcher, surface, settings, capacity).await?);
     }

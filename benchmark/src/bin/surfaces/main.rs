@@ -5,6 +5,7 @@ mod cost;
 mod load;
 mod sweep;
 mod targets;
+mod thresholds;
 mod worker;
 
 use kxed_bench::launch::Launcher;
