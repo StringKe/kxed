@@ -83,6 +83,25 @@ impl RedisTaskStore {
             result => result.map_err(error),
         }
     }
+
+    /// 按 id 读取的脚本回显请求 id：裸 nil 或别的 id 说明这条回复不属于本次读取，不能当作记录不存在。
+    pub(super) async fn read(
+        &self,
+        script: &Script,
+        operation: &str,
+        id: String,
+    ) -> Result<Value, TaskStoreError> {
+        let value = self
+            .eval(script, operation, serde_json::json!({"id": id}), &[])
+            .await?;
+        match value.convert::<(String, Value)>() {
+            Ok((echoed, reply)) if echoed == id => Ok(reply),
+            _ => {
+                tracing::error!(id, operation, "Redis reply does not belong to this read");
+                Err(TaskStoreError::Unavailable)
+            }
+        }
+    }
 }
 
 pub(super) fn error(error: fred::error::Error) -> TaskStoreError {

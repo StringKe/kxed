@@ -40,8 +40,8 @@ end
 
 if op == 'get' then
     local record = load(cron_key(request.id))
-    if not record or (record.state ~= 0 and not less(now_text, record.expires)) then return false end
-    return cron_reply(record)
+    if not record or (record.state ~= 0 and not less(now_text, record.expires)) then return {request.id, false} end
+    return {request.id, cron_reply(record)}
 end
 
 if op == 'scan' then

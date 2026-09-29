@@ -77,6 +77,17 @@ sea-orm 2.0.2 使用 sqlx 0.9。sqlx 的 MySQL 与 PostgreSQL `begin` 在服务�
 
 harness 已在结算失败时抓取服务器 `TIME`、Task 记录和过期索引分数，再次出现时即可区分这三种情况。Valkey 的存储测试在冻结期间取消读取、批量查询与 `finish` 后读回新旧记录，串行套件 PASS，没有复现。
 
+`994b7807` 上又连续跑 `cargo xtask db-outage valkey` 30 次，30/30 PASS，仍未复现。加上 B644 修复后的 20 次，Valkey 格子已连续 50 次 PASS。
+
+复查 fred 10.1.0 的路由后，没有找到回复错位的路径：
+- 在途命令按先进先出匹配回复。
+- 超时命令不写出，或者在队列中照常占位。
+- `max_command_attempts=1` 保证断线后不重发。
+
+脚本按 id 读取时，记录不存在与其他脚本的否定回复都是 nil，客户端无法区分，所以回复错位会被误报成 404。
+
+处置：Task 的 `get`、`inspect` 与 Cron 的 `get` 脚本改为回显请求 id，返回 `{id, 回复}`，记录不存在时回复为 nil。客户端收到裸 nil 或别的 id 时，记错误日志并返回 `Unavailable`（HTTP 503，可重试），不再当作不存在。
+
 ## 回归
 
 - `1472e8c3` 上 `cargo xtask db-outage mysql valkey` 20/20 PASS。

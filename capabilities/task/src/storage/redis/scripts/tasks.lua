@@ -44,8 +44,8 @@ end
 
 if op == 'get' or op == 'inspect' then
     local record = load(task_key(request.id))
-    if not record or not visible(record) then return false end
-    return task_reply(record, op == 'get')
+    if not record or not visible(record) then return {request.id, false} end
+    return {request.id, task_reply(record, op == 'get')}
 end
 
 if op == 'cancel' then

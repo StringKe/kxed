@@ -40,9 +40,7 @@ impl CronStore for RedisTaskStore {
         id: CronScheduleId,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let value = self
-                .eval(&scripts::CRON, "get", json!({"id": id.to_string()}), &[])
-                .await?;
+            let value = self.read(&scripts::CRON, "get", id.to_string()).await?;
             if value.is_null() {
                 Ok(None)
             } else {

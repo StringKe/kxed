@@ -36,9 +36,7 @@ impl TaskStore for RedisTaskStore {
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         Box::pin(async move {
-            let value = self
-                .eval(&scripts::TASKS, "get", json!({"id": id.to_string()}), &[])
-                .await?;
+            let value = self.read(&scripts::TASKS, "get", id.to_string()).await?;
             if value.is_null() {
                 Ok(None)
             } else {
@@ -50,12 +48,7 @@ impl TaskStore for RedisTaskStore {
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
         Box::pin(async move {
             let value = self
-                .eval(
-                    &scripts::TASKS,
-                    "inspect",
-                    json!({"id": id.to_string()}),
-                    &[],
-                )
+                .read(&scripts::TASKS, "inspect", id.to_string())
                 .await?;
             if value.is_null() {
                 Ok(None)
