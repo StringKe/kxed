@@ -435,6 +435,7 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用 | 诊断入口；不替代 B/F/O/D/E 门禁 |
 | `kxed-saturate` | 有界资源在超限负载下持续 60s 的拒绝、内存、描述符与恢复 | [有界资源](../docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
+| `kxed-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
 
 `kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。`KXED_SURFACES_N`（默认 `1,10`）、`KXED_SURFACES_SECS`（默认 3）与 `KXED_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择。S18 需要把 `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey。S20 测进程启动、空闲与每连接成本，逐模式输出 `SURFACE_COST`，只接受本机放置。
 

@@ -42,6 +42,10 @@ name = "kxed-surfaces"
 path = "src/bin/surfaces/main.rs"
 
 [[bin]]
+name = "kxed-browser"
+path = "src/bin/browser/main.rs"
+
+[[bin]]
 name = "kxed-dispatch-orchestrator"
 path = "src/bin/dispatch_orchestrator/main.rs"
 
@@ -55,6 +59,7 @@ kxed-presence = { path = "../capabilities/presence" }
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
+tokio-tungstenite = "0.29"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
 uuid = { version = "1", features = ["v4"] }
 

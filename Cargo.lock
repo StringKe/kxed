@@ -2019,6 +2019,7 @@ dependencies = [
  "sea-orm",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tracing-subscriber",
  "uuid",
 ]
