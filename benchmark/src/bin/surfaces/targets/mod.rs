@@ -35,6 +35,13 @@ pub(crate) const ALL: &[Surface] = &[
         setup: |mode| Box::pin(fabric::setup(mode)),
     },
     Surface {
+        id: "S2",
+        name: "Fabric ask over a loopback TCP session",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(fabric::setup_session(mode)),
+    },
+    Surface {
         id: "S3",
         name: "HTTP GET 2B keep-alive",
         modes: &["kxed", "axum"],

@@ -1,11 +1,13 @@
+use super::support::payload;
 use crate::load::{CallFuture, Client, Outcome, Target};
 use bytes::Bytes;
-use kxed_fabric::{AskErr, Dest, EchoHandler, FabricHandle};
+use kxed_fabric::{tcp_pair, AskErr, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 const ASK_KIND: u16 = 40;
+const SESSION_PAYLOAD_BYTES: usize = 64;
 const ASK_DEADLINE: Duration = Duration::from_secs(1);
 
 type Echo = (Bytes, oneshot::Sender<Bytes>);
@@ -20,10 +22,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 move || {
                     let handle = handle.clone();
                     Box::pin(async move {
-                        Ok(Box::new(Ask {
-                            handle,
-                            sequence: 0,
-                        }) as Box<dyn Client>)
+                        Ok(Box::new(Ask::new(handle, Dest::Local, 8)) as Box<dyn Client>)
                     })
                 },
                 Box::pin(async move {
@@ -59,6 +58,35 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     }
 }
 
+/// kxed 模式经两个 Fabric 之间的回环 TCP session 做 64B ask（与 O3 同一条 Reply lane）；tokio 模式是 S7 的裸 `TcpListener` 长度前缀 echo。
+pub(super) async fn setup_session(mode: String) -> Result<Target, String> {
+    match mode.as_str() {
+        "kxed" => {
+            let (caller, peer) = tcp_pair(Arc::new(EchoHandler), Arc::new(EchoHandler))
+                .await
+                .map_err(|error| error.to_string())?;
+            let dest = Dest::Node(peer.local_id());
+            let stop = caller.clone();
+            Ok(Target::new(
+                move || {
+                    let (caller, dest) = (caller.clone(), dest.clone());
+                    Box::pin(async move {
+                        Ok(Box::new(Ask::new(caller, dest, SESSION_PAYLOAD_BYTES))
+                            as Box<dyn Client>)
+                    })
+                },
+                Box::pin(async move {
+                    stop.shutdown().await;
+                    peer.shutdown().await;
+                    Ok(())
+                }),
+            ))
+        }
+        "tokio" => super::tcp::setup(mode).await,
+        other => Err(format!("S2 has no mode {other}")),
+    }
+}
+
 fn check(sent: &Bytes, reply: &[u8]) -> Result<(), String> {
     if reply != sent.as_ref() {
         return Err("echo reply does not match the request".into());
@@ -68,22 +96,35 @@ fn check(sent: &Bytes, reply: &[u8]) -> Result<(), String> {
 
 struct Ask {
     handle: FabricHandle,
+    dest: Dest,
+    size: usize,
     sequence: u64,
+}
+
+impl Ask {
+    fn new(handle: FabricHandle, dest: Dest, size: usize) -> Self {
+        Self {
+            handle,
+            dest,
+            size,
+            sequence: 0,
+        }
+    }
 }
 
 impl Client for Ask {
     fn call(&mut self) -> CallFuture<'_> {
         Box::pin(async move {
             self.sequence += 1;
-            let payload = Bytes::copy_from_slice(&self.sequence.to_le_bytes());
+            let payload = Bytes::from(payload(self.sequence, self.size));
             match self
                 .handle
-                .ask(Dest::Local, ASK_KIND, payload.clone(), ASK_DEADLINE)
+                .ask(self.dest.clone(), ASK_KIND, payload.clone(), ASK_DEADLINE)
                 .await
             {
                 Ok(reply) => check(&payload, &reply).map(|()| Outcome::Accepted),
                 Err(AskErr::Busy | AskErr::Overloaded) => Ok(Outcome::Rejected),
-                Err(error) => Err(format!("local ask: {error:?}")),
+                Err(error) => Err(format!("ask: {error:?}")),
             }
         })
     }
