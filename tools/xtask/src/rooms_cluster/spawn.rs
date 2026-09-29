@@ -8,8 +8,8 @@ use std::process::{Command, Stdio};
 pub struct Node {
     pub index: usize,
     pub http: u16,
-    tcp: u16,
-    udp: u16,
+    pub tcp: u16,
+    pub udp: u16,
     cluster: u16,
     gossip: u16,
     generation: u32,

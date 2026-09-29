@@ -1,0 +1,190 @@
+use crate::protocol::ws_client::WsClient;
+use crate::rooms_cluster::client::{series, Client};
+use crate::rooms_cluster::spawn::Cluster;
+use crate::support::jwt::Signer;
+use anyhow::{bail, ensure, Context, Result};
+use std::io::{Read, Write};
+use std::net::{TcpStream, UdpSocket};
+use std::time::{Duration, Instant};
+
+pub fn push_uid(index: usize) -> String {
+    (2001 + index).to_string()
+}
+
+/// 每个存活进程上建一条 WebSocket，经另一个进程 push 到它的 uid：验证成员变化后 presence 路由重新可达。
+pub fn websocket_push(
+    client: &Client,
+    signer: &Signer,
+    cluster: &Cluster,
+    round: &str,
+) -> Result<()> {
+    let ports: Vec<(usize, u16)> = cluster
+        .nodes
+        .iter()
+        .filter(|node| node.serving())
+        .map(|node| (node.index, node.http))
+        .collect();
+    for (turn, (index, port)) in ports.iter().enumerate() {
+        let uid = push_uid(*index);
+        let mut socket = WsClient::connect_with_bearer(
+            "127.0.0.1",
+            *port,
+            "127.0.0.1",
+            "/ws",
+            Some(&signer.user(&uid)?),
+            Duration::from_secs(3),
+        )
+        .with_context(|| format!("node {index} WebSocket"))?;
+        ensure!(
+            socket.recv()?.bytes() == b"bound to uid and joined lobby",
+            "node {index} WebSocket bind"
+        );
+        socket.set_read_timeout(Duration::from_millis(500))?;
+        let via = ports[(turn + 1) % ports.len()].1;
+        let text = format!("probe-{round}-{index}");
+        let body = format!(r#"{{"text":"{text}"}}"#);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        'deliver: loop {
+            ensure!(
+                Instant::now() < deadline,
+                "push to node {index} via {via} was not delivered within 30s"
+            );
+            let response =
+                client.request(via, "POST", &format!("/push/{uid}"), Some(body.as_bytes()))?;
+            ensure!(
+                matches!(response.status, 200 | 503),
+                "push via {via} returned {}",
+                response.status
+            );
+            let window = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < window {
+                match socket.recv() {
+                    Ok(frame) => {
+                        let event: serde_json::Value =
+                            serde_json::from_slice(frame.bytes()).unwrap_or_default();
+                        if event["body"]["message_type"] == "http.push"
+                            && event["body"]["text"] == text.as_str()
+                        {
+                            break 'deliver;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        let _ = socket.close_normally();
+    }
+    Ok(())
+}
+
+pub fn tcp_and_udp_echo(cluster: &Cluster) -> Result<()> {
+    for node in cluster.nodes.iter().filter(|node| node.serving()) {
+        let mut stream = TcpStream::connect(("127.0.0.1", node.tcp))
+            .with_context(|| format!("node {} TCP", node.index))?;
+        stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+        for payload in [b"mixed-user".as_slice(), b"mixed-payload".as_slice()] {
+            stream.write_all(&(payload.len() as u32).to_le_bytes())?;
+            stream.write_all(payload)?;
+        }
+        let mut length = [0_u8; 4];
+        stream.read_exact(&mut length)?;
+        let mut echo = vec![0; u32::from_le_bytes(length) as usize];
+        stream.read_exact(&mut echo)?;
+        ensure!(
+            echo == b"mixed-payload",
+            "node {} TCP echo mismatch",
+            node.index
+        );
+
+        let socket = UdpSocket::bind("127.0.0.1:0")?;
+        socket.connect(("127.0.0.1", node.udp))?;
+        socket.set_read_timeout(Some(Duration::from_millis(500)))?;
+        let mut buffer = [0_u8; 256];
+        let echoed = (0..20).any(|_| {
+            socket.send(b"mixed-udp").is_ok()
+                && socket
+                    .recv(&mut buffer)
+                    .is_ok_and(|length| &buffer[..length] == b"mixed-udp")
+        });
+        ensure!(echoed, "node {} UDP echo not received", node.index);
+    }
+    Ok(())
+}
+
+/// 每秒一次的 Cron 在全集群只由一个进程触发：6s 内至少 3 次，至多 8 次。
+pub fn cron_ticks(client: &Client, cluster: &Cluster) -> Result<u64> {
+    let before = cron_total(client, cluster)?;
+    std::thread::sleep(Duration::from_secs(6));
+    let ticks = cron_total(client, cluster)? - before;
+    ensure!(
+        (3..=8).contains(&ticks),
+        "Cron fired {ticks} times in 6s across the cluster"
+    );
+    Ok(ticks)
+}
+
+fn cron_total(client: &Client, cluster: &Cluster) -> Result<u64> {
+    let mut total = 0.0;
+    for node in cluster.nodes.iter().filter(|node| node.serving()) {
+        total += series(&client.metrics(node.http)?, "full_backend_cron_ticks_total")?;
+    }
+    Ok(total as u64)
+}
+
+pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<()> {
+    let port = cluster.nodes[0].http;
+    crate::protocol::retry("Cron schedule", Duration::from_secs(30), || {
+        let response = client.request(port, "POST", "/cron/tick", None)?;
+        ensure!(
+            response.status == 200,
+            "cron schedule returned {}",
+            response.status
+        );
+        Ok(())
+    })
+}
+
+/// 接纳过的持久 Task 必须在共享库里终止于 succeeded；lost、failed 等终态或超时都判失败。
+pub fn tasks_succeeded(client: &Client, cluster: &Cluster, ids: &[String]) -> Result<()> {
+    let ports: Vec<u16> = cluster
+        .nodes
+        .iter()
+        .filter(|node| node.serving())
+        .map(|node| node.http)
+        .collect();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    for (turn, id) in ids.iter().enumerate() {
+        let mut attempt = turn;
+        loop {
+            let port = ports[attempt % ports.len()];
+            if let Ok(response) = client.request(port, "GET", &format!("/tasks/{id}"), None) {
+                let status: serde_json::Value =
+                    serde_json::from_slice(&response.body).unwrap_or_default();
+                match (response.status, status["status"].as_str()) {
+                    (200, Some("succeeded")) => break,
+                    (200, Some("scheduled" | "queued" | "running")) | (503, _) => {}
+                    (code, state) => bail!("task {id} on {port}: HTTP {code} status {state:?}"),
+                }
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "task {id} did not succeed within 60s"
+            );
+            attempt += 1;
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    Ok(())
+}
+
+pub fn no_panics(cluster: &Cluster) -> Result<()> {
+    for log in cluster.logs() {
+        let text = std::fs::read_to_string(&log)?;
+        ensure!(
+            !text.contains("panicked"),
+            "{} contains a panic",
+            log.display()
+        );
+    }
+    Ok(())
+}

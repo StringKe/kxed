@@ -4,7 +4,7 @@
 
 pub(crate) mod client;
 pub(crate) mod spawn;
-mod window;
+pub(crate) mod window;
 
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
 use anyhow::{bail, ensure, Result};
@@ -241,11 +241,11 @@ fn freeze(cluster: &mut Cluster, index: usize, duration: Duration) -> Result<()>
     signal(pid, "-CONT")
 }
 
-fn signal(pid: u32, name: &str) -> Result<()> {
+pub(crate) fn signal(pid: u32, name: &str) -> Result<()> {
     support::run(Command::new("kill").args([name, &pid.to_string()]))
 }
 
-fn shutdown(cluster: &mut Cluster) -> Result<()> {
+pub(crate) fn shutdown(cluster: &mut Cluster) -> Result<()> {
     for node in &mut cluster.nodes {
         if let Some(child) = node.child() {
             stop_cleanly(child, Duration::from_secs(20))?;

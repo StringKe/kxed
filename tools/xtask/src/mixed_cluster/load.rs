@@ -1,0 +1,230 @@
+use crate::rooms_cluster::client::Client;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// 负载线程只投递到这里列出的 HTTP 端口；冻结或杀掉进程之前先把它移出，恢复后再加回。
+#[derive(Clone, Default)]
+pub struct Serving(Arc<RwLock<Vec<u16>>>);
+
+impl Serving {
+    pub fn set(&self, ports: Vec<u16>) {
+        *self.0.write().expect("serving lock") = ports;
+    }
+
+    fn pick(&self, turn: usize) -> Option<u16> {
+        let ports = self.0.read().expect("serving lock");
+        (!ports.is_empty()).then(|| ports[turn % ports.len()])
+    }
+}
+
+#[derive(Default)]
+pub struct Stats {
+    ok: AtomicU64,
+    unavailable: AtomicU64,
+    offline: AtomicU64,
+    slowest_ms: AtomicU64,
+    unexpected: Mutex<Vec<String>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub ok: u64,
+    pub unavailable: u64,
+    pub offline: u64,
+    pub slowest_ms: u64,
+}
+
+impl Stats {
+    pub fn counts(&self) -> Counts {
+        Counts {
+            ok: self.ok.load(Ordering::Relaxed),
+            unavailable: self.unavailable.load(Ordering::Relaxed),
+            offline: self.offline.load(Ordering::Relaxed),
+            slowest_ms: self.slowest_ms.swap(0, Ordering::Relaxed),
+        }
+    }
+
+    pub fn unexpected(&self) -> Vec<String> {
+        self.unexpected.lock().expect("stats lock").clone()
+    }
+
+    /// 200 计成功；503 与连接失败是故障窗口内允许的「暂不可用」；push 到当前没有连接的 uid
+    /// 按合同返回 404 `NoRoute`，计为离线；其余状态都是缺陷线索。
+    fn record(
+        &self,
+        label: &str,
+        port: u16,
+        started: Instant,
+        outcome: anyhow::Result<(u16, Vec<u8>)>,
+    ) -> Option<Vec<u8>> {
+        let elapsed = started.elapsed().as_millis() as u64;
+        self.slowest_ms.fetch_max(elapsed, Ordering::Relaxed);
+        match outcome {
+            Ok((200, body)) => {
+                self.ok.fetch_add(1, Ordering::Relaxed);
+                Some(body)
+            }
+            Ok((503, _)) | Err(_) => {
+                self.unavailable.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            Ok((404, body)) if label == "push" && body == b"NoRoute" => {
+                self.offline.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            Ok((status, body)) => {
+                let mut unexpected = self.unexpected.lock().expect("stats lock");
+                if unexpected.len() < 8 {
+                    unexpected.push(format!(
+                        "{label} on {port} returned {status} after {elapsed}ms: {}",
+                        String::from_utf8_lossy(&body)
+                    ));
+                }
+                None
+            }
+        }
+    }
+}
+
+/// 已被接纳的持久 Task：提交返回 200 就必须在共享库里走到 succeeded。
+#[derive(Default)]
+pub struct Accepted(Mutex<Vec<String>>);
+
+impl Accepted {
+    pub fn drain(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().expect("accepted lock"))
+    }
+}
+
+pub struct Load {
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<()>>,
+    pub tasks: Arc<Stats>,
+    pub audit: Arc<Stats>,
+    pub push: Arc<Stats>,
+    pub accepted: Arc<Accepted>,
+}
+
+const PAUSE: Duration = Duration::from_millis(20);
+
+impl Load {
+    /// 每类负载两个线程，按轮转挑选存活进程：持久 Task 提交、Event 发射、跨进程 push 与 Topic 广播。
+    pub fn start(operator: &str, serving: &Serving, push_uids: Vec<String>) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let tasks = Arc::new(Stats::default());
+        let audit = Arc::new(Stats::default());
+        let push = Arc::new(Stats::default());
+        let accepted = Arc::new(Accepted::default());
+        let mut threads = Vec::new();
+        for lane in 0..2 {
+            let context = Lane {
+                client: Client::new(operator),
+                serving: serving.clone(),
+                stop: stop.clone(),
+                lane,
+            };
+            let (stats, accepted) = (tasks.clone(), accepted.clone());
+            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
+                let path = format!("/tasks/sleep?ms={}", 20 + turn % 60);
+                let started = Instant::now();
+                let outcome = lane.call(port, "POST", &path, None);
+                if let Some(body) = stats.record("task submit", port, started, outcome) {
+                    if let Some(id) = task_id(&body) {
+                        accepted.0.lock().expect("accepted lock").push(id);
+                    }
+                }
+            }));
+            let stats = audit.clone();
+            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
+                let body = format!(r#"{{"text":"mixed-{turn}"}}"#);
+                let started = Instant::now();
+                let outcome = lane.call(port, "POST", "/audit", Some(body.as_bytes()));
+                stats.record("audit emit", port, started, outcome);
+            }));
+            let (stats, uids) = (push.clone(), push_uids.clone());
+            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
+                let body = format!(r#"{{"text":"mixed-{turn}"}}"#);
+                let path = if turn % 2 == 0 && !uids.is_empty() {
+                    format!("/push/{}", uids[turn / 2 % uids.len()])
+                } else {
+                    "/broadcast/lobby".to_owned()
+                };
+                let started = Instant::now();
+                let outcome = lane.call(port, "POST", &path, Some(body.as_bytes()));
+                stats.record("push", port, started, outcome);
+            }));
+        }
+        Self {
+            stop,
+            threads,
+            tasks,
+            audit,
+            push,
+            accepted,
+        }
+    }
+
+    pub fn unexpected(&self) -> Vec<String> {
+        [&self.tasks, &self.audit, &self.push]
+            .iter()
+            .flat_map(|stats| stats.unexpected())
+            .collect()
+    }
+
+    pub fn stop(self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for thread in self.threads {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Lane {
+    client: Client,
+    serving: Serving,
+    stop: Arc<AtomicBool>,
+    lane: usize,
+}
+
+impl Lane {
+    fn clone_lane(&self) -> Self {
+        Self {
+            client: self.client.clone(),
+            serving: self.serving.clone(),
+            stop: self.stop.clone(),
+            lane: self.lane,
+        }
+    }
+
+    fn call(
+        &self,
+        port: u16,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+    ) -> anyhow::Result<(u16, Vec<u8>)> {
+        self.client
+            .request(port, method, path, body)
+            .map(|response| (response.status, response.body))
+    }
+
+    fn spawn(self, step: impl Fn(&Lane, u16, usize) + Send + 'static) -> JoinHandle<()> {
+        std::thread::spawn(move || {
+            let mut turn = self.lane;
+            while !self.stop.load(Ordering::Relaxed) {
+                if let Some(port) = self.serving.pick(turn) {
+                    step(&self, port, turn);
+                }
+                turn += 1;
+                std::thread::sleep(PAUSE);
+            }
+        })
+    }
+}
+
+fn task_id(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    value["id"].as_str().map(str::to_owned)
+}

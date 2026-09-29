@@ -9,6 +9,7 @@ pub struct Snapshot {
     pub fence: u64,
 }
 
+#[derive(Clone)]
 pub struct Client {
     authorization: String,
 }
@@ -20,7 +21,7 @@ impl Client {
         }
     }
 
-    fn request(
+    pub fn request(
         &self,
         port: u16,
         method: &str,

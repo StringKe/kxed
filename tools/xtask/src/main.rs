@@ -7,6 +7,7 @@ mod fly_cluster;
 mod gate;
 mod kustomize;
 mod livecell_cluster_smoke;
+mod mixed_cluster;
 mod package;
 mod protocol;
 mod rooms_cluster;
@@ -40,6 +41,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "livecell-cluster-smoke" => no_arguments(&command, args, livecell_cluster_smoke::run),
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
         "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
+        "mixed-cluster" => no_arguments(&command, args, mixed_cluster::run),
         "fly-cluster" => no_arguments(&command, args, fly_cluster::run),
         "db-outage" => db_outage::run(&args),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
@@ -86,6 +88,7 @@ fn print_help() {
            livecell-cluster-smoke\n\
            task-cluster-smoke\n\
            rooms-cluster\n\
+           mixed-cluster\n\
            fly-cluster\n\
            db-outage [postgres|mysql|tidb|redis|valkey]...\n\
            ec2-env-contract\n\

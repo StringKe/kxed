@@ -6,6 +6,8 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-29 本机 C6 全能力混合负载](2026-09-29-mixed-cluster-local.md) | `6b873ecf` 加同一 commit 的 `mixed_cluster` | N=1 与 N=3 真实 full-backend 进程在 Task、Event、push、房间与 Cron 混合负载下逐一 SIGSTOP 与 SIGKILL，10/10 PASS |
+| [2026-09-29 本机 C5 慢盘](2026-09-29-slow-disk-local.md) | `f202cdd0`，另列 binary 摘要 | fsfreeze 周期冻结下 Task 提交与领取的有界失败与恢复，N=3 同盘与 SIGSTOP、SIGKILL，Q13 错误类别复现 |
 | [2026-09-29 本机 C4 数据源断连与恢复](2026-09-29-db-outage-local.md) | `04d89cc9`，修复后 `1472e8c3` | 四种数据源停机与冻结下的有界失败、readiness 翻转、无重启恢复；`04d89cc9` 上 9/10，MySQL 冻结后读旧快照（B644）修复后 mysql 与 valkey 格子 20/20，Valkey 1 次未定位失败 |
 | [2026-09-29 本机 C3 Fly 多租户后台](2026-09-29-fly-tenant-local.md) | `2b6b5984` | N=1 与 N=3 真实进程下 Fly 登录、TOTP、行级授权、租户隔离、限流，SIGSTOP 与 SIGKILL 后的重挂与幂等 |
 | [2026-09-29 本机 C2 游戏房间](2026-09-29-rooms-local.md) | `f9cdc52c` | N=1 与 N=3 真实 full-backend 进程下房间冻结、crash 后每分只落账一次，亲和结算的判据说明 |
