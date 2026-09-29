@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
+pub(crate) use response::parse;
 pub use response::Response;
 
 const MAX_HTTP_RESPONSE_BYTES: u64 = 2 * 1_024 * 1_024;

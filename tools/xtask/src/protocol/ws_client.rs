@@ -65,7 +65,22 @@ impl WsClient {
         bearer: Option<&str>,
         timeout: Duration,
     ) -> Result<Self> {
-        match handshake(host, port, host_header, path, bearer, timeout)? {
+        let header = bearer.map(|token| ("Authorization", format!("Bearer {token}")));
+        match handshake(host, port, host_header, path, header, timeout)? {
+            Ok(socket) => Ok(Self { socket }),
+            Err(status) => bail!("WebSocket upgrade failed with HTTP {status}"),
+        }
+    }
+
+    /// cookie session 认证的页面只接受带 `Cookie` 头的握手。
+    pub(crate) fn connect_with_cookie(
+        port: u16,
+        path: &str,
+        cookie: &str,
+        timeout: Duration,
+    ) -> Result<Self> {
+        let header = Some(("Cookie", cookie.to_owned()));
+        match handshake("127.0.0.1", port, "127.0.0.1", path, header, timeout)? {
             Ok(socket) => Ok(Self { socket }),
             Err(status) => bail!("WebSocket upgrade failed with HTTP {status}"),
         }
@@ -80,7 +95,8 @@ impl WsClient {
         bearer: Option<&str>,
         timeout: Duration,
     ) -> Result<u16> {
-        match handshake(host, port, host_header, path, bearer, timeout)? {
+        let header = bearer.map(|token| ("Authorization", format!("Bearer {token}")));
+        match handshake(host, port, host_header, path, header, timeout)? {
             Ok(_) => bail!("WebSocket upgrade to {path} was accepted"),
             Err(status) => Ok(status),
         }
@@ -129,7 +145,7 @@ fn handshake(
     port: u16,
     host_header: &str,
     path: &str,
-    bearer: Option<&str>,
+    header: Option<(&str, String)>,
     timeout: Duration,
 ) -> Result<std::result::Result<WebSocket<TcpStream>, u16>> {
     let stream = TcpStream::connect((host, port))?;
@@ -143,8 +159,8 @@ fn handshake(
         .header("Upgrade", "websocket")
         .header("Sec-WebSocket-Version", "13")
         .header("Sec-WebSocket-Key", generate_key());
-    if let Some(token) = bearer {
-        request = request.header("Authorization", format!("Bearer {token}"));
+    if let Some((name, value)) = header {
+        request = request.header(name, value);
     }
     let request = request
         .body(())

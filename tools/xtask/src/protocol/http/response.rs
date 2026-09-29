@@ -4,10 +4,12 @@ use std::collections::BTreeMap;
 pub struct Response {
     pub status: u16,
     pub headers: BTreeMap<String, String>,
+    /// `headers` 按名字去重只留最后一条，同一响应可以设置多个 cookie，这里保留全部原文。
+    pub set_cookies: Vec<String>,
     pub body: Vec<u8>,
 }
 
-pub(super) fn parse(raw: &[u8]) -> Result<Response> {
+pub(crate) fn parse(raw: &[u8]) -> Result<Response> {
     let split = find(raw, b"\r\n\r\n").context("HTTP response omitted header terminator")?;
     let head = std::str::from_utf8(&raw[..split]).context("HTTP headers were not UTF-8")?;
     let mut lines = head.split("\r\n");
@@ -20,6 +22,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Response> {
     let mut chunked = false;
     let mut content_length = None;
     let mut headers = BTreeMap::new();
+    let mut set_cookies = Vec::new();
     for line in lines {
         let (name, value) = line
             .split_once(':')
@@ -31,6 +34,9 @@ pub(super) fn parse(raw: &[u8]) -> Result<Response> {
         }
         if name.eq_ignore_ascii_case("content-length") {
             content_length = Some(value.trim().parse::<usize>()?);
+        }
+        if name.eq_ignore_ascii_case("set-cookie") {
+            set_cookies.push(value.trim().to_owned());
         }
         headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_owned());
     }
@@ -46,6 +52,7 @@ pub(super) fn parse(raw: &[u8]) -> Result<Response> {
     Ok(Response {
         status,
         headers,
+        set_cookies,
         body,
     })
 }

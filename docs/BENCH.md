@@ -239,6 +239,35 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
 - SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
 
+C3 Fly 多租户后台由 `cargo xtask fly-cluster` 运行，对象是真实 `examples/fly-tenant` 进程。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `FLY_TENANT_SEED_PASSWORD` 传给进程。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
+
+1. alice、bob、carol 用真实表单登录，每一步都先取 CSRF。
+2. dave 用 TOTP 完成二次验证。
+3. 三人各经 Livecell 事件新建一条订单。
+4. bob 保存 alice 的订单，然后执行租户隔离检查与总数检查。
+5. 最后 bob 连续输错 5 次密码。
+
+N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 在列表检查之后依次执行：
+
+1. 在另一进程 GET 同一 session 的页面。
+2. 对 bob 页面所在进程 SIGSTOP，在存活进程重新登录并重提同一订单，然后 SIGCONT。
+3. alice 的 WebSocket 连在进程 2，页面属于进程 0，对进程 0 执行 SIGKILL。
+
+判定如下：
+
+- 登录、二次验证与切换租户都返回 303，并跳到预期位置。同一个 TOTP 码在另一进程上重放返回 401。
+- bob 打开 alice 订单的编辑页只看到 `Access denied`。bob 带新值发出的保存事件不改变 alice 的订单。
+- carol 的列表里没有 acme 的行。carol 打开 `/t/acme/orders` 返回 403 或 404。carol 在 globex 下按 id 打开 acme 订单的详情或编辑页，只看到 `Record not found`。carol 切换到 acme 返回 403。
+- 每个租户列表页汇总的 `Orders in tenant: N` 等于本轮在该租户创建的订单数。
+- 连续 5 次错误密码都返回 401。第 6 次返回 429，此时正确密码也返回 429。
+- SIGKILL 之后原 cookie 仍能打开列表，session 没有随进程丢失。
+- 旧 page 拿到 remount 信号。N=1 重启后也可以直接返回 404 或 410。
+- 带表单快照的重挂返回新 page，快照里的 reference 回到页面上。同一 `(page, event_id)` 重挂两次返回同一个 token。N=3 下新 page 的 tag 不再是被杀进程的 tag。
+- 同一次保存重放两次，列表里该 reference 只有一行。
+- 另一进程上 GET 首屏得到的 page tag 是 session owner 的 tag。
+- 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
+- SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
+
 ### 3.6 共享数据源的持久 Task 门禁
 
 `kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
@@ -374,6 +403,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 | Livecell 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livecell-cluster-smoke` |
 | Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
+| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |

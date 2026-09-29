@@ -1,0 +1,193 @@
+use crate::support;
+use crate::support::process::{force_cleanup, stop_cleanly, ChildGuard};
+use anyhow::{ensure, Context, Result};
+use std::fs::File;
+use std::net::{TcpListener, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+pub struct Node {
+    pub http: u16,
+    tcp: u16,
+    udp: u16,
+    cluster: u16,
+    gossip: u16,
+    generation: u32,
+    child: Option<ChildGuard>,
+}
+
+impl Node {
+    pub fn running(&self) -> bool {
+        self.child.is_some()
+    }
+}
+
+/// 每个进程打开同一个 SQLite 文件：账户、限流计数、cookie session、认证记录与订单全集群共享。
+pub struct Cluster {
+    pub nodes: Vec<Node>,
+    binary: PathBuf,
+    directory: PathBuf,
+    env: Vec<(String, String)>,
+}
+
+impl Cluster {
+    pub fn start(
+        binary: &Path,
+        directory: &Path,
+        count: usize,
+        env: Vec<(String, String)>,
+    ) -> Result<Self> {
+        let nodes = (0..count)
+            .map(|_| {
+                Ok(Node {
+                    http: free_tcp()?,
+                    tcp: free_tcp()?,
+                    udp: free_udp()?,
+                    cluster: free_tcp()?,
+                    gossip: free_udp()?,
+                    generation: 0,
+                    child: None,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut cluster = Self {
+            nodes,
+            binary: binary.to_path_buf(),
+            directory: directory.to_path_buf(),
+            env,
+        };
+        for index in 0..count {
+            cluster.launch(index)?;
+        }
+        Ok(cluster)
+    }
+
+    pub fn pid(&self, index: usize) -> Result<u32> {
+        self.nodes[index]
+            .child
+            .as_ref()
+            .map(|child| child.id())
+            .with_context(|| format!("node {index} is not running"))
+    }
+
+    pub fn signal(&self, index: usize, name: &str) -> Result<()> {
+        support::run(Command::new("kill").args([name, &self.pid(index)?.to_string()]))
+    }
+
+    /// SIGKILL 之后回收子进程，端口与 SQLite 文件锁随之释放。
+    pub fn kill(&mut self, index: usize) -> Result<()> {
+        self.signal(index, "-KILL")?;
+        if let Some(mut child) = self.nodes[index].child.take() {
+            let _ = child.wait();
+        }
+        Ok(())
+    }
+
+    pub fn relaunch(&mut self, index: usize) -> Result<()> {
+        ensure!(
+            self.nodes[index].child.is_none(),
+            "node {index} is still running"
+        );
+        self.nodes[index].generation += 1;
+        self.launch(index)
+    }
+
+    fn launch(&mut self, index: usize) -> Result<()> {
+        ensure!(
+            self.binary.is_file(),
+            "missing fly-tenant binary: {}",
+            self.binary.display()
+        );
+        let node = &self.nodes[index];
+        let seeds: Vec<String> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, other)| format!("127.0.0.1:{}", other.gossip))
+            .collect();
+        let log = self
+            .directory
+            .join(format!("node-{index}-{}.log", node.generation));
+        let stdout = File::create(&log)?;
+        let database = format!(
+            "sqlite://{}?mode=rwc",
+            self.directory.join("fly-tenant.sqlite").display()
+        );
+        let mut command = Command::new(&self.binary);
+        command
+            .current_dir(&self.directory)
+            .env_clear()
+            .env("KXED_ENV", "testing")
+            .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
+            .env("FLY_TENANT_DATABASE_URL", database)
+            .env(
+                "KXED__SERVER__HTTP__BIND",
+                format!("127.0.0.1:{}", node.http),
+            )
+            .env("KXED__SERVER__TCP__BIND", format!("127.0.0.1:{}", node.tcp))
+            .env("KXED__SERVER__UDP__BIND", format!("127.0.0.1:{}", node.udp))
+            .env(
+                "KXED__FABRIC__CLUSTER__BIND",
+                format!("127.0.0.1:{}", node.cluster),
+            )
+            .env(
+                "KXED__FABRIC__GOSSIP__BIND",
+                format!("127.0.0.1:{}", node.gossip),
+            )
+            .env("KXED__FABRIC__SEEDS", seeds.join(","))
+            .env(
+                "KXED__FABRIC__PLACEMENT__QUORUM",
+                (self.nodes.len() / 2 + 1).to_string(),
+            )
+            .stdout(Stdio::from(stdout.try_clone()?))
+            .stderr(Stdio::from(stdout));
+        for (key, value) in &self.env {
+            command.env(key, value);
+        }
+        let child = command
+            .spawn()
+            .with_context(|| format!("could not launch {}", self.binary.display()))?;
+        self.nodes[index].child = Some(ChildGuard::new(child));
+        Ok(())
+    }
+
+    pub fn logs(&self) -> Vec<PathBuf> {
+        let mut logs: Vec<PathBuf> = std::fs::read_dir(&self.directory)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                    .filter(|path| path.extension().is_some_and(|extension| extension == "log"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        logs.sort();
+        logs
+    }
+
+    pub fn shutdown(&mut self) -> Result<()> {
+        for node in &mut self.nodes {
+            if let Some(child) = node.child.as_mut() {
+                stop_cleanly(child, Duration::from_secs(20))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn cleanup(&mut self) {
+        for node in &mut self.nodes {
+            if let Some(child) = node.child.as_mut() {
+                force_cleanup(child);
+            }
+        }
+    }
+}
+
+fn free_tcp() -> Result<u16> {
+    Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
+}
+
+fn free_udp() -> Result<u16> {
+    Ok(UdpSocket::bind(("127.0.0.1", 0))?.local_addr()?.port())
+}
