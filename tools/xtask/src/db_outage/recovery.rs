@@ -4,6 +4,8 @@ use super::run::{Run, Task, POLL};
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
+const READS_AFTER_RECOVERY: usize = 20;
+
 impl Run<'_> {
     /// 全部进程 ready、带同一 cookie 的 `/plugins` 逐个成功、每个进程都能提交新任务，才算恢复。
     pub fn recover(
@@ -98,10 +100,12 @@ impl Run<'_> {
                 std::thread::sleep(POLL);
             }
         }
-        // 终态只提交一次：每个进程读到的必须是同一个成功结果。
-        for task in tasks {
-            for &(_, port) in &ports {
-                self.verify(port, task)?;
+        // 终态只提交一次：每个进程反复读到的必须是同一个成功结果，恢复后任何一次读丢记录都算失败。
+        for _ in 0..READS_AFTER_RECOVERY {
+            for task in tasks {
+                for &(_, port) in &ports {
+                    self.verify(port, task)?;
+                }
             }
         }
         Ok(())
