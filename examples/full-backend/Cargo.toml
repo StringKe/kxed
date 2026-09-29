@@ -14,11 +14,12 @@ kxed = { path = "../../crates/kxed", features = [
     "auth",
     "cache",
     "redis",
+    "seaorm-mysql",
     "seaorm-postgres",
     "seaorm-sqlite",
     "security",
     "session-memory",
     "session-redis",
-    "task-mysql",
+    "task-redis",
 ] }
 tracing = "0.1"

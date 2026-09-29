@@ -23,7 +23,7 @@
 
 `access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__ACCESS__JWT_KEY_BASE64`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `access.toml`、`session.toml` 提供。
 
-`KXED_ENV=external` 切换到 Redis session 和外部 database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
+`KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
 ```bash
 KXED_ENV=external \
@@ -35,6 +35,8 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 ```
 
 这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载 local overlay，因此两把密钥都必须由部署注入。
+
+`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止与暂停，验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
 ## 运行
 
@@ -133,7 +135,7 @@ curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alp
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 `TaskService` API 提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL 或 MySQL。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 `TaskService` API 提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、Redis 或 Valkey。
 
 ```bash
 auth="authorization: Bearer $(cargo xtask full-backend-token)"

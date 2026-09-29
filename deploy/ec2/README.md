@@ -83,7 +83,7 @@ sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/confi
 
 跨实例执行时，部署方必须向全部实例提供同一共享数据库 URL 和 namespace；数据库不能是每台机器各自的 SQLite 文件。overlay `tasks.toml` 的 `[storage]` 必须设置实际 `url`，建议显式设置 `namespace = "kxed-production"`。URL 由 secret manager 提供，文件以 `root:kxed`、`0640` 安装，不能提交凭据。连接池与超时字段见 [Task 存储合同](../../capabilities/task/STORAGE.md)。
 
-full-backend image 和 binary 已启用 SQLite、PostgreSQL 与 MySQL Task 驱动。自行组合 facade 的应用按数据源选择 `task-sqlite`、`task-postgres` 或 `task-mysql` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
+full-backend image 和 binary 已启用 SQLite、PostgreSQL、MySQL、Redis 与 Valkey Task 驱动。自行组合 facade 的应用按数据源选择 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
 
 distributed preset 的 Fabric 预共享密钥也由运维放进 production overlay，env 文件本身不承载密钥：
 
