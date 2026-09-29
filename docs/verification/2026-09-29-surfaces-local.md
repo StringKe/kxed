@@ -177,6 +177,18 @@ PostgreSQL 2 倍过载：容量 484，goodput 605，恢复 569，missed 1071，p
 
 诊断：把存储连接数从默认 4 临时改为 16 并只跑 N=1 一次，PostgreSQL 吞吐升到 923、p50 降到 16.5ms，MySQL 升到 621，Valkey 基本不变。默认 4 条连接的排队约占 PostgreSQL 延迟的一半，其余来自每次提交、领取、完成与结果读取的多次落盘往返。这些绝对值受容器端口转发与虚拟磁盘影响，多机数值以 AWS 记录为准。
 
+## S14 Resident 接管耗时分布
+
+`target/release/kxed-resident-orchestrator` 在 `6042a7a0` 上连续运行 20 次，20 次都输出 `RESIDENT PASS`，退出码 0；每次约 58s。接管耗时取各次运行的 R2（SIGSTOP owner）、R4（SIGKILL owner）与 R7（长 handler 中 SIGSTOP）输出，单位 ms。样本只有 20 个，p99 与 p999 都等于最大值。
+
+| 场景 | 最小 | p50 | 最大（p99、p999） | 门槛 |
+| --- | --- | --- | --- | --- |
+| R2 冻结接管 | 5764 | 5972 | 6563 | 20000 |
+| R4 崩溃接管 | 5344 | 5850 | 6498 | 20000 |
+| R7 长 handler 冻结接管 | 5865 | 6100 | 8964 | 无单独门槛 |
+
+接管耗时集中在 5.8 到 6.1s，由 phi 判定与探针 TTL 决定。R7 的最大值 8964ms 出现在第 7 次，该次 `handlers=1 cas_rejected=1`，fence 合同成立。
+
 ## S15 dispatch 调用
 
 S15 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。命令为 `target/release/kxed-surfaces S15`。
