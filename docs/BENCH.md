@@ -268,6 +268,31 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 - 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
 - SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
 
+C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_ENV=external` 的真实 full-backend 进程。harness 为每个格子和每个进程数新建专用容器：名字带 `kxed-c4-` 前缀，宿主端口由 harness 选定，密码每轮随机，结束或失败时连同匿名卷删除，不操作其他容器。Redis 与 Valkey 使用 AOF `always` 和 `noeviction`。四个格子如下，每格 N=1 与 N=3 各跑一次：
+
+| 格子 | SeaORM | Task 存储 | Redis plugin 与 session | 故障主体 |
+|---|---|---|---|---|
+| postgres | PostgreSQL | 同一 PostgreSQL | Redis | PostgreSQL |
+| mysql | MySQL | 同一 MySQL | Redis | MySQL |
+| redis | PostgreSQL | Redis | 同一 Redis | Redis |
+| valkey | PostgreSQL | Valkey | 同一 Valkey | Valkey |
+
+进程配置取 external overlay 与各 plugin 默认值，只覆盖四项：`security.request_timeout_ms = 10000`（默认 30000，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`tasks.storage.lease_duration = 6s`。流程：
+
+1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
+2. 对故障主体依次注入 `docker stop -t 0` 与 `docker pause`。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中每个进程并行发两轮 `/plugins` 与 Task 提交，随后等 `/readyz` 转为 503。
+3. `docker start` 或 `docker unpause`，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
+4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复；这时故障中的 Task 提交必须照常成功。
+
+判定如下，括号里是上限的推导：
+
+- 故障中 `/plugins` 返回 5xx，Task 存储故障时提交返回 503，每次耗时不超过 12s（request timeout 10s 加 2s）。pause 下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条请求由 request timeout 取消并返回 503；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
+- `/readyz` 对全部进程转为 503。合同见 [`PLUGIN.md`](PLUGIN.md) 的 `not_ready_soft`：SeaORM 与 Redis plugin 连续 `health_failure_threshold`（3）次探测失败才降级，只摘 readiness，不关 admission；Task 存储故障本身不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。上限是 `(3 + 1) × 一轮探测 + 5s`，SQL 一轮为 `interval + 2 × health_check_timeout_ms`（业务池 ping 超时后再用独立探测池复查），Redis 一轮为 `interval + health_check_timeout_ms`，即 SQL 25s、Redis 17s。
+- 故障中与恢复后所有进程都存活。
+- 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 43s。
+- Task 上限为恢复上限加租期 6s、最长 sleep 10s 与 5s，即 SQL 36s、Redis 64s。故障前后提交的每个 Task 终态都是 `succeeded`，结果等于提交的毫秒数，每个进程读回同一结果。全集群 `kxed_task_started_total{mode="normal",trigger="now"}` 的增量不小于 Task 数；多出的执行来自租约丢失后的重新领取，或确认丢失但已经接纳的提交，只报告。
+- session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
+
 ### 3.6 共享数据源的持久 Task 门禁
 
 `kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
@@ -404,6 +429,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 | Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
+| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、Redis、Valkey 四个格子与 N=1、N=3 下经历数据源 stop 与 pause：请求在 12s 内以 5xx 失败，`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |

@@ -42,7 +42,8 @@ impl Node {
     }
 }
 
-/// 一组 full-backend 进程共用的启动参数：同一份 JWT 与 cookie 密钥、同一个 SQLite Task 库。
+/// 一组 full-backend 进程共用的启动参数：同一份 JWT 与 cookie 密钥，默认共用一个 SQLite Task 库；
+/// `env` 最后写入，同名键覆盖这里的默认值。
 pub struct Cluster {
     pub nodes: Vec<Node>,
     binary: PathBuf,

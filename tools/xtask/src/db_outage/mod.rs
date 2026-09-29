@@ -1,0 +1,171 @@
+//! C4 数据源断连与恢复：真实 full-backend 进程以 external 模式连接本轮专用的数据源容器，
+//! 在 stop 与 pause 两种故障下判定请求有界失败、readiness 按合同翻转、进程存活，
+//! 数据源回来后无需重启即恢复，故障前提交的持久 Task 各自恰好成功一次，session 计数不丢不重。
+
+mod bounds;
+mod client;
+mod docker;
+mod outage;
+mod recovery;
+mod run;
+
+use crate::rooms_cluster::{session_key, spawn::Cluster};
+use crate::support::{self, jwt::Signer, process::stop_cleanly};
+use anyhow::{bail, Result};
+use client::{Client, Visits};
+use docker::{Container, Kind};
+use outage::Fault;
+use run::Run;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+/// N=3 要等放置面收敛后 `/readyz` 才返回 200。
+const STARTUP: Duration = Duration::from_secs(90);
+
+/// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 只承载 session；
+/// KV 格子里 Task 与 session 共用 Redis/Valkey，SeaORM 连 PostgreSQL。
+struct Cell {
+    name: &'static str,
+    sql: Kind,
+    kv: Kind,
+    tasks_on_sql: bool,
+}
+
+const CELLS: [Cell; 4] = [
+    Cell {
+        name: "postgres",
+        sql: Kind::Postgres,
+        kv: Kind::Redis,
+        tasks_on_sql: true,
+    },
+    Cell {
+        name: "mysql",
+        sql: Kind::Mysql,
+        kv: Kind::Redis,
+        tasks_on_sql: true,
+    },
+    Cell {
+        name: "redis",
+        sql: Kind::Postgres,
+        kv: Kind::Redis,
+        tasks_on_sql: false,
+    },
+    Cell {
+        name: "valkey",
+        sql: Kind::Postgres,
+        kv: Kind::Valkey,
+        tasks_on_sql: false,
+    },
+];
+
+/// 不带参数时跑全部格子；带格子名时只跑这些，用于单独复现某个后端。
+pub fn run(names: &[String]) -> Result<()> {
+    if !cfg!(unix) {
+        bail!("db-outage requires POSIX signals");
+    }
+    for name in names {
+        if !CELLS.iter().any(|cell| cell.name == name) {
+            bail!("unknown db-outage cell {name}");
+        }
+    }
+    let selected: Vec<&Cell> = CELLS
+        .iter()
+        .filter(|cell| names.is_empty() || names.iter().any(|name| name == cell.name))
+        .collect();
+    let root = support::workspace_root();
+    support::run(Command::new("cargo").current_dir(&root).args([
+        "build",
+        "--locked",
+        "-p",
+        "kxed-example-full-backend",
+    ]))?;
+    let binary = support::target_directory(&root)?
+        .join("debug")
+        .join("kxed-full-backend");
+    for cell in selected {
+        for count in [1, 3] {
+            run_cell(&binary, cell, count)?;
+        }
+    }
+    println!("PASS: db-outage");
+    Ok(())
+}
+
+/// 每个格子与进程数都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
+fn run_cell(binary: &Path, cell: &Cell, count: usize) -> Result<()> {
+    let mut sql = Container::start(cell.sql)?;
+    let mut kv = Container::start(cell.kv)?;
+    let tasks = if cell.tasks_on_sql {
+        sql.url()
+    } else {
+        kv.url()
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("kxed-db-outage-")
+        .tempdir()?;
+    let (signer, key) = Signer::random()?;
+    let mut env = vec![
+        ("KXED_ENV".to_owned(), "external".to_owned()),
+        ("KXED__ACCESS__JWT_KEY_BASE64".to_owned(), key),
+        (
+            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
+            session_key()?,
+        ),
+        ("KXED__DATABASE__URL".to_owned(), sql.url()),
+        ("KXED__REDIS__URL".to_owned(), kv.plugin_url()),
+        ("KXED__TASKS__STORAGE__URL".to_owned(), tasks),
+    ];
+    env.extend(bounds::overrides());
+    let mut cluster = Cluster::start(binary, temporary.path(), count, env)?;
+    let label = format!("{} N={count}", cell.name);
+    let result = scenario(cell, &label, &signer, &mut cluster, &sql, &kv)
+        .and_then(|()| shutdown(&mut cluster));
+    if let Err(error) = result {
+        cluster.cleanup();
+        for log in cluster.logs() {
+            eprintln!(
+                "=== {} ===\n{}",
+                log.display(),
+                support::failure_log_tail(&log)
+            );
+        }
+        return Err(error.context(format!("C4 {label}")));
+    }
+    sql.remove()?;
+    kv.remove()
+}
+
+fn scenario(
+    cell: &Cell,
+    label: &str,
+    signer: &Signer,
+    cluster: &mut Cluster,
+    sql: &Container,
+    kv: &Container,
+) -> Result<()> {
+    let mut run = Run {
+        label: label.to_owned(),
+        client: Client::new(&signer.operator()?),
+        visits: Visits::default(),
+        cluster,
+    };
+    run.wait_readiness(200, Instant::now(), STARTUP)?;
+    run.baseline()?;
+    let primary = if cell.tasks_on_sql { sql } else { kv };
+    run.outage(primary, Fault::Stop, true)?;
+    run.outage(primary, Fault::Pause, true)?;
+    if cell.tasks_on_sql {
+        run.outage(kv, Fault::Stop, false)?;
+    }
+    Ok(())
+}
+
+fn shutdown(cluster: &mut Cluster) -> Result<()> {
+    for node in &mut cluster.nodes {
+        if let Some(child) = node.child() {
+            stop_cleanly(child, Duration::from_secs(20))?;
+        }
+    }
+    Ok(())
+}

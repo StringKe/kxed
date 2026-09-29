@@ -54,6 +54,12 @@ pub fn output(command: &mut Command) -> Result<Output> {
     Ok(output)
 }
 
+pub fn random_hex(bytes: usize) -> Result<String> {
+    let mut buffer = vec![0; bytes];
+    getrandom::fill(&mut buffer).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
+    Ok(buffer.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 const MAX_FAILURE_LOG_BYTES: u64 = 1_048_576;
 
 /// 失败原因通常在日志末尾，所以超限时保留尾部并标明截断。

@@ -1,5 +1,6 @@
 mod code_shape;
 mod compose;
+mod db_outage;
 mod default_smoke;
 mod ec2_env;
 mod fly_cluster;
@@ -40,6 +41,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
         "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
         "fly-cluster" => no_arguments(&command, args, fly_cluster::run),
+        "db-outage" => db_outage::run(&args),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -85,6 +87,7 @@ fn print_help() {
            task-cluster-smoke\n\
            rooms-cluster\n\
            fly-cluster\n\
+           db-outage [postgres|mysql|redis|valkey]...\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\

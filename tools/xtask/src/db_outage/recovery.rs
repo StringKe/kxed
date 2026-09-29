@@ -1,0 +1,123 @@
+use super::client::task_id;
+use super::outage::PROBE_MS;
+use super::run::{Run, Task, POLL};
+use anyhow::{bail, ensure, Result};
+use std::time::{Duration, Instant};
+
+impl Run<'_> {
+    /// 全部进程 ready、带同一 cookie 的 `/plugins` 逐个成功、每个进程都能提交新任务，才算恢复。
+    pub fn recover(
+        &mut self,
+        since: Instant,
+        bound: Duration,
+        tasks: &mut Vec<Task>,
+    ) -> Result<()> {
+        let ports = self.ports();
+        let mut last = String::new();
+        let mut pending: Option<Vec<(usize, u16)>> = None;
+        loop {
+            ensure!(
+                since.elapsed() <= bound,
+                "not recovered within {}ms: {last}",
+                bound.as_millis()
+            );
+            if pending.is_none() && self.resources_back(&ports, &mut last)? {
+                pending = Some(ports.clone());
+            }
+            if let Some(nodes) = pending.as_mut() {
+                nodes.retain(|&(node, port)| {
+                    let probe = self.client.submit(port, PROBE_MS);
+                    match task_id(&probe) {
+                        Ok(id) => {
+                            tasks.push(Task {
+                                id,
+                                millis: PROBE_MS,
+                            });
+                            false
+                        }
+                        Err(_) => {
+                            last = format!("submission on node {node}: {}", probe.describe());
+                            true
+                        }
+                    }
+                });
+                if nodes.is_empty() {
+                    return Ok(());
+                }
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    fn resources_back(&mut self, ports: &[(usize, u16)], last: &mut String) -> Result<bool> {
+        for &(node, port) in ports {
+            let state = self.client.ready(port);
+            if state != Some(200) {
+                *last = format!("node {node} readyz={state:?}");
+                return Ok(false);
+            }
+        }
+        for &(node, port) in ports {
+            let probe = self.client.plugins(port);
+            if !self.visits.record(&probe, node)? {
+                *last = format!("node {node} /plugins {}", probe.describe());
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// 轮流经各进程查询状态直到终态；终态必须是成功且结果等于提交的毫秒数。
+    pub fn settle(&self, tasks: &[Task], since: Instant, bound: Duration) -> Result<()> {
+        let ports = self.ports();
+        let mut pending: Vec<&Task> = tasks.iter().collect();
+        let mut turn = 0;
+        while !pending.is_empty() {
+            if since.elapsed() > bound {
+                let ids: Vec<&str> = pending.iter().map(|task| task.id.as_str()).collect();
+                bail!(
+                    "{} tasks not terminal within {}ms: {ids:?}",
+                    ids.len(),
+                    bound.as_millis()
+                );
+            }
+            let mut waiting = Vec::new();
+            for task in pending {
+                let port = ports[turn % ports.len()].1;
+                turn += 1;
+                match self.client.status(port, &task.id).as_deref() {
+                    Some("succeeded") => self.verify(port, task)?,
+                    Some(status @ ("failed" | "cancelled" | "deadline_exceeded" | "lost")) => {
+                        bail!("task {} ({}ms) ended {status}", task.id, task.millis)
+                    }
+                    _ => waiting.push(task),
+                }
+            }
+            pending = waiting;
+            if !pending.is_empty() {
+                std::thread::sleep(POLL);
+            }
+        }
+        // 终态只提交一次：每个进程读到的必须是同一个成功结果。
+        for task in tasks {
+            for &(_, port) in &ports {
+                self.verify(port, task)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn verify(&self, port: u16, task: &Task) -> Result<()> {
+        let body = self.client.result(port, &task.id).map_err(|error| {
+            let status = self.client.status(port, &task.id);
+            error.context(format!("status re-read right after: {status:?}"))
+        })?;
+        ensure!(
+            body["outcome"] == "succeeded" && body["value"].as_u64() == Some(task.millis),
+            "task {} ({}ms) on {port}: {body}",
+            task.id,
+            task.millis
+        );
+        Ok(())
+    }
+}

@@ -2,8 +2,8 @@
 //! 判据只看房间快照与 `/metrics`：同一激活内每分恰好落账一次，换了激活只计新激活收下的分，
 //! 旧激活的迟到回执不入账；每个回合只有一个结算 Task，亲和转发全部执行成功。
 
-mod client;
-mod spawn;
+pub(crate) mod client;
+pub(crate) mod spawn;
 mod window;
 
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
@@ -254,7 +254,7 @@ fn shutdown(cluster: &mut Cluster) -> Result<()> {
     Ok(())
 }
 
-fn session_key() -> Result<String> {
+pub(crate) fn session_key() -> Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let mut key = vec![0; 64];
     getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;

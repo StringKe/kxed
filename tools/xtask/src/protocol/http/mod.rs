@@ -1,3 +1,4 @@
+mod local;
 mod response;
 
 use super::{retry, Options};
@@ -6,6 +7,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
+pub(crate) use local::request_within;
 pub(crate) use response::parse;
 pub use response::Response;
 
@@ -252,10 +254,27 @@ pub fn request_with_headers_to(
     headers: &[(&str, &str)],
     body: Option<&[u8]>,
 ) -> Result<Response> {
-    let mut stream = TcpStream::connect((host, port))
+    let stream = connect(host, port, Duration::from_secs(3))?;
+    exchange(stream, host_header, method, path, headers, body)
+}
+
+fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
+    let stream = TcpStream::connect((host, port))
         .with_context(|| format!("could not connect to {host}:{port}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
+    Ok(stream)
+}
+
+fn exchange(
+    mut stream: TcpStream,
+    host_header: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    let peer = stream.peer_addr()?;
     let body = body.unwrap_or_default();
     write!(
         stream,
@@ -281,7 +300,7 @@ pub fn request_with_headers_to(
     stream
         .take(MAX_HTTP_RESPONSE_BYTES + 1)
         .read_to_end(&mut raw)
-        .with_context(|| format!("reading {method} {path} response from {host}:{port}"))?;
+        .with_context(|| format!("reading {method} {path} response from {peer}"))?;
     ensure!(
         raw.len() as u64 <= MAX_HTTP_RESPONSE_BYTES,
         "HTTP response exceeded 2 MiB"
