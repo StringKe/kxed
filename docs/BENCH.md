@@ -331,6 +331,8 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
+S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定预算：未压缩 `assets/runtime.js` 不超过 102,400 B，计数页 200 次点击的 morph p99 不超过 4ms。基线是 2026-09-29 本机 S22 的 95,218 B 与 morph p99 0.4ms（[记录](verification/2026-09-29-browser-local.md)）。体积预算留约 7% 余量；morph 预算覆盖 debug 构建与 CI 机器的抖动，远低于一帧 16.7ms。
+
 ## 4. 功能门禁
 
 性能数字不能替代以下行为证明：
@@ -352,6 +354,7 @@ S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome�
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |
+| Livecell 真实浏览器回归 | foundation example 全部页面在亮色、暗色与 375px 移动视口下无脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规；morph、导航、表格搜索、Resource 保存、主题切换、移动侧栏与匿名 403；runtime 体积与 morph p99 预算 | `cargo xtask gate --only browser-regression` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
 

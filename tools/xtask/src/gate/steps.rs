@@ -161,6 +161,7 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
+        in_process("browser-regression", super::browser::run),
         spawn(
             "compose",
             "deploy/compose/validate.sh",

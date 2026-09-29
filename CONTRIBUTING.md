@@ -48,7 +48,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 20 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部 21 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -68,6 +68,7 @@ cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
 cargo xtask package
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
+cargo build --locked -p kxed-example-livecell-foundation && KXED_EXAMPLE_HTTP_BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
@@ -76,7 +77,7 @@ tests/deploy/static.sh
 
 example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git status --porcelain --untracked-files=all -- assets/` 非空表示提交里少了 bundle 产物，改动的已跟踪文件与新产出的未跟踪文件都算。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git status --porcelain --untracked-files=all -- assets/` 非空表示提交里少了 bundle 产物，改动的已跟踪文件与新产出的未跟踪文件都算。`browser-regression` 步由 xtask 在空闲端口启动 `examples/livecell-foundation`，用 playwright-core 驱动本机 Chrome（`KXED_BROWSER_CHROME` 可指定可执行文件）跑 `e2e/`：每个页面在亮色、暗色与 375px 移动视口下不得有脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规，另外覆盖 morph、导航、表格搜索、Resource 保存、主题切换与 runtime 体积和 morph 耗时预算。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
 
 `test` 步用 nextest（`cargo install cargo-nextest --locked`）：`cargo test` 逐个串行运行四百多个测试 binary，nextest 跨 binary 并行，并在 `--no-fail-fast` 下一次给出全部失败清单。nextest 不执行 doctest，rustdoc 示例由紧随其后的 `doctest` 步验证，单独诊断时用 `cargo xtask gate --only doctest`。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
