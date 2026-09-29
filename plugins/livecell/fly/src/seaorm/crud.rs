@@ -3,8 +3,7 @@ use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::IntoValueTuple, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait,
-    EntityTrait, IntoActiveModel, Iterable, PrimaryKeyToColumn, QueryFilter, TransactionTrait,
-    TryIntoModel,
+    EntityTrait, IntoActiveModel, Iterable, PrimaryKeyToColumn, QueryFilter, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
@@ -101,7 +100,7 @@ where
         data: &Value,
     ) -> StoreResult<RecordKey<EntityKey<E>>> {
         let scope = self.resolve(viewer).await?;
-        let transaction = self.db.begin().await?;
+        let transaction = self.begin().await?;
         let id = self
             .insert_scoped(&transaction, viewer, &scope, data)
             .await?;
@@ -136,7 +135,7 @@ where
 
     pub async fn update(&self, viewer: &Viewer, id: EntityKey<E>, data: &Value) -> StoreResult<()> {
         let scope = self.resolve(viewer).await?;
-        let transaction = self.db.begin().await?;
+        let transaction = self.begin().await?;
         self.update_scoped(&transaction, viewer, &scope, id, data)
             .await?;
         transaction.commit().await?;

@@ -10,7 +10,7 @@ use crate::{RecordAudit, ResourceError};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::LockType, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, ModelTrait,
-    QueryFilter, QuerySelect, TransactionTrait,
+    QueryFilter, QuerySelect,
 };
 use std::{future::Future, sync::Arc};
 
@@ -81,7 +81,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         let owner_scope = self.links.owner.resolve(viewer).await?;
         let related_scope = self.related.resolve(viewer).await?;
         let mut pivot_scope = self.links.related.resolve(viewer).await?;
-        let db = self.links.owner.db.begin().await?;
+        let db = self.links.owner.begin().await?;
         let owner = O::find_by_id(owner)
             .filter(owner_scope.condition)
             .lock(lock)

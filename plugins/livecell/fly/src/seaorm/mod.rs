@@ -23,7 +23,10 @@ pub use sea_orm;
 use crate::{ResourceError, ResourceFuture};
 use audit::Audit;
 use kxed_livecell_sdui::{record_loader, RecordSource, TableQuery, Viewer};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PrimaryKeyToColumn, PrimaryKeyTrait};
+use sea_orm::{
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
+    PrimaryKeyTrait, TransactionTrait,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -81,6 +84,17 @@ impl<E: EntityTrait> SeaOrmStore<E> {
     pub fn key_field(mut self, field: impl Into<String>) -> Self {
         self.key_field = field.into();
         self
+    }
+
+    /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
+    /// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+    async fn begin(&self) -> Result<DatabaseTransaction, DbErr> {
+        let db = self.db.clone();
+        match tokio::spawn(async move { db.begin().await }).await {
+            Ok(begun) => begun,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(error) => Err(DbErr::Custom(error.to_string())),
+        }
     }
 
     pub fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource>
