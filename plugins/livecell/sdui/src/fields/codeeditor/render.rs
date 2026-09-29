@@ -54,10 +54,12 @@ fn line_numbers(value: &str) -> String {
 
 /// 首屏高亮服务端给不了：Prism 是浏览器库，这里只能给转义后的纯文本。
 /// 浏览器随后改的是 `<code>` 的 textContent，代码里的标记因此始终是文本节点。
+/// Prism 给没有 tabindex 的 `<pre>` 补 `tabindex="0"`，显式写 -1 才能让这层镜像不进 Tab 序。
 fn highlight(language: CodeLanguage, value: &str) -> Html {
     HtmlPre::new()
         .class(ElementKind::CODE_EDITOR_HIGHLIGHT.default_classes())
         .aria("hidden", "true")
+        .tabindex(-1)
         .attr("x-ref", "highlight")
         .child(
             HtmlCode::new()

@@ -44,7 +44,7 @@ body {
 }
 
 .kxed-required {
-  color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
   font-weight: 700;
 }
 
@@ -58,7 +58,7 @@ body {
 
 .kxed-error {
   margin: 0;
-  color: var(--kxed-danger);
+  color: var(--kxed-danger-text);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
 }
@@ -146,7 +146,7 @@ body {
   border: 0;
   padding: 0.25rem 0;
   background: transparent;
-  color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

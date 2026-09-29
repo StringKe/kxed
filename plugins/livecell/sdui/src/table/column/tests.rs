@@ -99,7 +99,7 @@ fn typography_and_semantic_colour_land_on_the_cell_element() {
         "{html}"
     );
     assert!(html.contains("font-weight:700"), "{html}");
-    assert!(html.contains("color:var(--kxed-danger)"), "{html}");
+    assert!(html.contains("color:var(--kxed-danger-text)"), "{html}");
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         .into_string();
     assert!(
         cell.contains(
-            "style=\"text-align:end;width:12rem;white-space:normal;font-size:0.8125rem;color:var(--kxed-danger)\""
+            "style=\"text-align:end;width:12rem;white-space:normal;font-size:0.8125rem;color:var(--kxed-danger-text)\""
         ),
         "{cell}"
     );

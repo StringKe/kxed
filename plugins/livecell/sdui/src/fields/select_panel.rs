@@ -14,6 +14,8 @@ use serde_json::Value;
 pub(super) struct ComboboxState<'a> {
     pub name: &'a str,
     pub control: HtmlAttributes,
+    /// listbox 的可访问名称。它是 div 而不是 labelable 控件，`<label for>` 管不到。
+    pub list_name: HtmlAttributes,
     pub selected_values: &'a [String],
     pub configured_options: &'a [SelectOption],
     pub searchable: bool,
@@ -41,6 +43,7 @@ pub(super) fn render_combobox(
     }
     let search = search_input(field, ctx, &state);
     let mut list = HtmlDiv::new()
+        .with_attributes(state.list_name.clone())
         .class(ElementKind::SELECT_LIST.default_classes())
         .role("listbox");
     for child in render_options(ctx, &state) {

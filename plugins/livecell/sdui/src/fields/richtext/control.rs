@@ -25,7 +25,7 @@ pub(super) const SYNC_ON_CHANGE: &str = concat!(
 );
 
 /// 一次渲染里三个元素的 id。Trix 用 `input` 与 `toolbar` 属性按 id 查找，
-/// 编辑区自己用字段名做 id，`<label for>` 因此指向真正可聚焦的控件。
+/// 编辑区自己用字段名做 id，点击 label 时浏览器按 `for` 找到这个可聚焦的控件。
 pub(super) struct Ids {
     pub editor: String,
     pub value: String,
@@ -66,7 +66,7 @@ pub(super) fn value_input(prepared: &PreparedField<'_>, ids: &Ids, value: &str) 
 /// 因为 runtime 的读值与表单态恢复只认 input、select、textarea 三种元素。
 pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
     let field = prepared.field();
-    let mut attributes = prepared
+    let control = prepared
         .control_attributes()
         .without("data-livecell-model")
         .without("data-livecell-events")
@@ -75,6 +75,8 @@ pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &I
         .without("required")
         .without("disabled")
         .without("readonly");
+    // `<trix-editor>` 不是 labelable 元素，`<label for>` 指过来也不会成为它的名称。
+    let mut attributes = prepared.labelled(control);
     // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住。
     if field.readonly.get(ctx) || field.disabled.get(ctx) {
         attributes = attributes.attr("contenteditable", "false");

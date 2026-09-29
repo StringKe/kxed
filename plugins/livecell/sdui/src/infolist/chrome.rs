@@ -2,6 +2,7 @@
 //! 已解析态。值的 HTML 由持有 chrome 的 entry 自己产出，外壳与装饰在 `render` 里组装。
 
 use super::decorate::{EntryAlign, EntrySize, EntryWeight};
+use crate::schema::field::humanize;
 use crate::schema::IconPosition;
 use crate::schema::{Closure, ClosureCtx, Color, ColumnSpan, ElementKind, FieldSlots};
 use crate::value::cell_text;
@@ -94,15 +95,6 @@ impl Entry {
             Some(label) => label.get(ctx),
             None => humanize(&self.name),
         }
-    }
-}
-
-fn humanize(name: &str) -> String {
-    let words = name.replace(['_', '-', '.'], " ");
-    let mut characters = words.chars();
-    match characters.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + characters.as_str(),
-        None => String::new(),
     }
 }
 

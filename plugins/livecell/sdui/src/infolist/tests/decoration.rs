@@ -97,7 +97,7 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
             "<span class=\"kxed-infolist-badge\">pro</span></dd>"
         ),
         Color::Success.class(),
-        Color::Success.css_var(),
+        Color::Success.text_var(),
     )));
 }
 

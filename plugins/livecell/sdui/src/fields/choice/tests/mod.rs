@@ -82,6 +82,30 @@ fn searchable_select_renders_group_sections_that_hide_with_their_options() {
 }
 
 #[test]
+fn searchable_select_names_its_listbox_after_the_field_label() {
+    let options = || [SelectOption::new("open", "Open")];
+    let labelled = render(
+        json!({}),
+        Select::make("status")
+            .label("Status")
+            .options(options())
+            .searchable(),
+    );
+    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\">Status</label>";
+    assert!(labelled.contains(label), "{labelled}");
+    let list = "class=\"kxed-select-list\" role=\"listbox\" aria-labelledby=\"status-label\"";
+    assert!(labelled.contains(list), "{labelled}");
+
+    let derived = render(
+        json!({}),
+        Select::make("status").options(options()).searchable(),
+    );
+    let hidden = "<label id=\"status-label\" class=\"kxed-label kxed-sr-only\" for=\"status\">";
+    assert!(derived.contains(hidden), "{derived}");
+    assert!(derived.contains(list), "{derived}");
+}
+
+#[test]
 fn option_labels_stay_escaped_until_trusted_html_is_asked_for() {
     let escaped = render(
         json!({}),

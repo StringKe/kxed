@@ -20,8 +20,11 @@ impl Placeholder {
     field_asset_builders!();
 
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::PLACEHOLDER);
+        // 只读展示不是控件，不需要由字段名推导的默认 label。
+        field.label = Some(Closure::value(String::new()));
         Self {
-            field: Field::new(name, ElementKind::PLACEHOLDER),
+            field,
             content: Closure::value(Html::default()),
         }
     }

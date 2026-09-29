@@ -571,6 +571,8 @@ if !contact::validator().report(&self.form, context) {
 
 `required` 与星号是两件事：`required` 决定 HTML `required` 与判定，`mark_as_required` 只决定 label 星号。`mark_as_required` 未显式设置时跟随解析后的必填状态，全员必填的表单因此可以整体关掉星号。
 
+字段外壳总是渲染 `<label id="{name}-label" for="{name}">`，控件因此总有可访问名称。未声明 `label` 时文字由字段名推导（`first_name` -> `First name`，与 infolist entry、表格列同一规则）并带 `kxed-sr-only` 视觉隐藏；`label("")` 表示不要 label，`Placeholder` 默认如此。`<label for>` 管不到的控件改用 `aria-labelledby` 指向该 id：可搜索 `Select` 的 `role="listbox"` 面板与 `RichText` 的 `<trix-editor>`；没有 label 时退回字段称呼作 `aria-label`。`CodeEditor` 的高亮层带 `aria-hidden="true"` 与 `tabindex="-1"`，Prism 不会再给它补 `tabindex="0"`。
+
 服务端边界必须记住：
 
 - disabled 字段不带 `data-livecell-restore`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
@@ -910,3 +912,15 @@ Anchor::make("On this page")
 组件使用普通 CSS 文件、语义 class 或 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。`Style` 与 `Script` 随 `Html` 交给 runtime 去重和安装，详见 [资产交付](LIVECELL.md#资产交付)。
 
 只有部分字段用到的样式随字段 HTML 一起交付，页面不必手动引入：`Slider` 带 `assets/slider.css`，`Repeater` 与 `KeyValue` 带 `assets/collection.css`。`KeyValue` 每行的上移、下移与删除按钮收在同一个 `kxed-key-value-actions` 格子里，行首与行尾的列数因此一致。`FileUpload` 的删除按钮另带 `kxed-file-delete`，以危险色与其他文件操作区分。
+
+### 配色与对比度
+
+默认主题的文字与实心配色在亮暗两套方案下都满足 WCAG 2.1 AA。取档规则沿用 Mantine autoContrast：
+
+- 文字色是 `tokens.css` 的 `--kxed-<色>-text` 与 `--kxed-<语义>-text`。亮色取在白底和 10% 浅底上对比度都不低于 4.6 的最浅一档，9 档仍不够时在 9 档上混黑（teal、green、lime、yellow、orange）。暗色取 3 或 4 档。
+- 实心底取白字对比度不低于 4.5 的最浅一档：primary 为 blue-8，danger 为 red-8，info 为 cyan-9。green、lime、yellow、orange 没有这样的档，保留 6 档并改用 gray-9 深色字。
+- 弱化文字 `--kxed-muted` 是 gray-6 与 gray-7 按 40:60 混合，暗色取 dark-1。
+
+`Color::text_var()` 返回写作文字色时用的值，`Color::css_var()` 返回图形色。统计卡、infolist entry 与表格列的 inline `color` 用前者；SVG stroke、图表序列与开关轨道用后者，适用非文字 3:1 的要求。`Color::custom(..).with_var(..)` 注册的颜色默认把同一个值当文字色，需要单独的文字档位时调用 `with_text`。`css_color` 白名单里的自定义 hex 只有一个值，无法同时满足亮暗两套底色上 4.5 的文字对比度，应画在图标等图形上，状态文字用语义色。
+
+这些要求由 `browser-regression` 门禁在真实 Chrome 里用 axe-core 逐页检查，见[贡献指南的本地门禁](../CONTRIBUTING.md#本地门禁)。

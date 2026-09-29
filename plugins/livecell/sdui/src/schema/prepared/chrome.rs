@@ -1,9 +1,9 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper、error 与复制按钮。
 
 use super::{resolved, PreparedField};
-use crate::schema::field::FieldChrome;
+use crate::schema::field::{humanize, FieldChrome};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
-use crate::{Html, HtmlButton, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
+use crate::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
 
 /// 复制按钮读自己的 data-copy。morph 会重排兄弟节点，按相邻节点取文本在下一次 patch 之后就会错位。
 const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
@@ -137,13 +137,39 @@ impl PreparedField<'_> {
         }
     }
 
+    /// label 文字与是否只对辅助技术可见。未声明 label 时按字段名推导一个视觉隐藏的称呼，
+    /// 控件因此总有可访问名称；显式写空串表示作者不要 label。
+    fn label_text(&self, ctx: &ClosureCtx<'_>) -> Option<(String, bool)> {
+        if self.field.label.is_some() {
+            return resolved(&self.field.label, ctx)
+                .map(|label| (label, self.field.hidden_label.get(ctx)));
+        }
+        let derived = humanize(&self.field.name.get(ctx));
+        (!derived.is_empty()).then_some((derived, true))
+    }
+
+    /// 渲染出的 label 元素 id。`<label for>` 管不到的控件（自定义元素、listbox）用它做 `aria-labelledby`。
+    fn label_id(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.label_text(ctx).map(|_| format!("{}-label", self.name))
+    }
+
+    /// 给非 labelable 控件挂可访问名称：有 label 时指向它，否则退回字段称呼。
+    pub(crate) fn labelled(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+        let ctx = self.ctx();
+        match self.label_id(&ctx) {
+            Some(id) => attributes.aria("labelledby", id),
+            None => attributes.aria("label", self.field.attribute_name(&ctx)),
+        }
+    }
+
     fn label_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        resolved(&self.field.label, ctx).map(|label| {
+        self.label_text(ctx).map(|(label, hidden)| {
             let mut element = HtmlLabel::new()
+                .id(format!("{}-label", self.name))
                 .r#for(&self.name)
                 .class(ElementKind::LABEL.default_classes())
                 .child(Html::text(&label));
-            if self.field.hidden_label.get(ctx) {
+            if hidden {
                 element = element.class("kxed-sr-only");
             }
             if self.field.is_marked_required(ctx) {

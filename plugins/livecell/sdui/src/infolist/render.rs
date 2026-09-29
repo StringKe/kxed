@@ -156,7 +156,7 @@ fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
     if let Some(color) = color {
         attributes = attributes.class(color.class());
     }
-    let color = color.map(|color| format!("color:{}", color.css_var()));
+    let color = color.map(|color| format!("color:{}", color.text_var()));
     let declarations: Vec<&str> = [entry.size.style(), entry.weight.style(), color.as_deref()]
         .into_iter()
         .flatten()

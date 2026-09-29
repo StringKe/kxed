@@ -27,6 +27,26 @@ fn code_editor_stacks_the_highlight_layer_under_the_textarea() {
 }
 
 #[test]
+fn the_hidden_highlight_layer_stays_out_of_the_tab_order() {
+    let markup = CodeEditor::make("snippet").render().into_string();
+    let start = markup.find("<pre").expect("highlight layer");
+    let tag = &markup[start..start + markup[start..].find('>').expect("pre tag end")];
+    assert!(tag.contains("aria-hidden=\"true\""), "{tag}");
+    assert!(tag.contains("tabindex=\"-1\""), "{tag}");
+}
+
+#[test]
+fn the_textarea_is_named_by_a_label_even_without_an_explicit_one() {
+    let markup = CodeEditor::make("snippet").render().into_string();
+    assert!(
+        markup.contains("<label id=\"snippet-label\" class=\"kxed-label kxed-sr-only\" for=\"snippet\">Snippet</label>"),
+        "{markup}"
+    );
+    assert!(markup.contains("<textarea"), "{markup}");
+    assert!(markup.contains("id=\"snippet\""), "{markup}");
+}
+
+#[test]
 fn only_the_selected_language_component_is_loaded() {
     let rust = descriptors(
         &CodeEditor::make("snippet")

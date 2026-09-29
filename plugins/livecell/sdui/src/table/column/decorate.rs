@@ -65,7 +65,7 @@ impl Column {
         let color = self
             .color
             .as_ref()
-            .map(|color| format!("color:{}", color.get(ctx).css_var()));
+            .map(|color| format!("color:{}", color.get(ctx).text_var()));
         [self.size.style(), self.weight.style()]
             .into_iter()
             .flatten()

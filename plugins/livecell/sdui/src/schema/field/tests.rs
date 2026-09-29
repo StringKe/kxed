@@ -68,6 +68,21 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
 }
 
 #[test]
+fn an_unlabelled_control_still_gets_a_label_derived_from_its_name() {
+    let derived = render_with(json!({}), |_| TextInput::make("first_name"));
+    let hidden = "<label id=\"first_name-label\" class=\"kxed-label kxed-sr-only\" for=\"first_name\">First name</label>";
+    assert!(derived.contains(hidden), "{derived}");
+    assert!(derived.contains("id=\"first_name\""), "{derived}");
+
+    let visible = render(|field| field.label("Motto"));
+    let label = "<label id=\"motto-label\" class=\"kxed-label\" for=\"motto\">Motto</label>";
+    assert!(visible.contains(label), "{visible}");
+
+    let opted_out = render(|field| field.label(""));
+    assert!(!opted_out.contains("<label"), "{opted_out}");
+}
+
+#[test]
 fn a_field_without_slots_renders_no_slot_wrappers_at_all() {
     let html = render(|field| field.label("Motto"));
     assert!(!html.contains("kxed-slot-"), "{html}");

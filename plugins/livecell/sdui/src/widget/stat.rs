@@ -1,7 +1,6 @@
 //! 指标卡：label/value 数字块，可选前后缀、精度、趋势、描述、图标、语义色、
 //! sparkline、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
 
-use super::color::color_variable;
 use super::countdown::Countdown;
 use super::display_style;
 use super::sparkline::sparkline;
@@ -181,7 +180,7 @@ impl Stat {
         let mut stat = HtmlDiv::new().class(ElementKind::STAT.default_classes());
         if let Some(color) = color {
             // 颜色写在卡片上，数字与 sparkline 走 currentcolor 继承，标签与描述在 CSS 里已固定为 muted。
-            stat = stat.attr("style", format!("color:{}", color_variable(color)));
+            stat = stat.attr("style", format!("color:{}", color.text_var()));
         }
         if loading {
             stat = stat.aria("busy", "true");

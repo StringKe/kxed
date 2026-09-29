@@ -8,14 +8,35 @@ fn renders_the_trix_dom_contract() {
     assert!(html.contains("data-livecell-key=\"rich-text:body\""));
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
     assert!(html.contains(
-        "<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" input=\"body-value\" toolbar=\"body-toolbar\"></trix-editor>"
+        "<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" aria-labelledby=\"body-label\" input=\"body-value\" toolbar=\"body-toolbar\"></trix-editor>"
     ));
     assert!(html.contains(
         "<input id=\"body-value\" name=\"body\" type=\"hidden\" value=\"\" x-ref=\"richTextValue\">"
     ));
-    // label 指向 <trix-editor> 而不是 hidden input：form-associated custom element 可聚焦，
-    // 点击 label 落到真正的编辑区。
-    assert!(html.contains("<label class=\"kxed-label\" for=\"body\">"));
+    // label 的 for 指向 <trix-editor> 让点击落到编辑区；可访问名称另走 aria-labelledby。
+    assert!(html.contains("<label id=\"body-label\" class=\"kxed-label\" for=\"body\">"));
+}
+
+#[test]
+fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
+    let html = RichText::make("body").render().into_string();
+    assert!(
+        html.contains(
+            "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\">Body</label>"
+        ),
+        "{html}"
+    );
+    assert!(
+        html.contains("aria-labelledby=\"body-label\" input=\"body-value\""),
+        "{html}"
+    );
+
+    let unlabelled = RichText::make("body").label("").render().into_string();
+    assert!(!unlabelled.contains("<label"), "{unlabelled}");
+    assert!(
+        unlabelled.contains("aria-label=\"body\" input=\"body-value\""),
+        "{unlabelled}"
+    );
 }
 
 #[test]

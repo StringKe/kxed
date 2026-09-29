@@ -2,6 +2,7 @@
 //! 说明文字与可见性这类状态，单元格 HTML 由持有它的列自己渲染。
 
 use crate::infolist::{EntrySize, EntryWeight};
+use crate::schema::field::humanize;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition};
 use crate::{Assets, Html, HtmlAttributes};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
@@ -288,13 +289,4 @@ pub(crate) fn css_length(raw: &str) -> Option<&str> {
         }
     }
     (digits > 0 && unit <= 4).then_some(text)
-}
-
-fn humanize(name: &str) -> String {
-    let words = name.replace(['_', '-', '.'], " ");
-    let mut characters = words.chars();
-    match characters.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + characters.as_str(),
-        None => String::new(),
-    }
 }

@@ -10,6 +10,13 @@ use kxed::plugins::livecell::sdui::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+/// 自定义色画在图形上而不是文字上：单一色值无法在亮暗两套底色上都达到文字 4.5 的对比度。
+const SHIPPED_ICON: &str = concat!(
+    "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\">",
+    "<path d=\"M3 8.5l3 3 7-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>",
+    "<span class=\"kxed-sr-only\">shipped</span>"
+);
+
 /// 进程内共享的订单快照。`prewarm_assets` 会额外调用一次页面工厂且不 mount，
 /// 工厂里因此只克隆这个句柄，不做任何取数。
 #[derive(Clone)]
@@ -65,7 +72,7 @@ impl DetailPage {
             )
             .entry(
                 IconEntry::make("status")
-                    .icon("shipped", Html::text("shipped"))
+                    .icon("shipped", Html::trusted(SHIPPED_ICON))
                     .color("shipped", "#16a34a")
                     .fallback(Html::text("pending"))
                     .inline(),

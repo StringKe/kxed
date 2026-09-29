@@ -17,7 +17,7 @@ fn stat_renders_label_value_description_icon_and_semantic_color() {
     );
 
     assert!(rendered.contains("class=\"kxed-stat-grid\""));
-    assert!(rendered.contains("style=\"color:var(--kxed-success)\""));
+    assert!(rendered.contains("style=\"color:var(--kxed-success-text)\""));
     assert!(rendered.contains("<span class=\"kxed-stat-label\">Signups</span>"));
     assert!(rendered.contains("<span class=\"kxed-stat-value\">1,204</span>"));
     assert!(rendered.contains("<span class=\"kxed-stat-description\">+12% vs last week</span>"));
@@ -115,8 +115,8 @@ fn stats_stack_inside_one_card_and_keep_their_own_colors() {
         .into_string();
 
     assert_eq!(rendered.matches("class=\"kxed-stat\"").count(), 2);
-    assert!(rendered.contains("color:var(--kxed-warning)"));
-    assert!(rendered.contains("color:var(--kxed-danger)"));
+    assert!(rendered.contains("color:var(--kxed-warning-text)"));
+    assert!(rendered.contains("color:var(--kxed-danger-text)"));
 }
 
 #[test]

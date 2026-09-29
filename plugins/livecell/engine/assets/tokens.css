@@ -36,57 +36,74 @@
   --kxed-orange-0: #fff4e6; --kxed-orange-1: #ffe8cc; --kxed-orange-2: #ffd8a8; --kxed-orange-3: #ffc078; --kxed-orange-4: #ffa94d;
   --kxed-orange-5: #ff922b; --kxed-orange-6: #fd7e14; --kxed-orange-7: #f76707; --kxed-orange-8: #e8590c; --kxed-orange-9: #d9480f;
 
-  --kxed-primary: var(--kxed-blue-6); --kxed-primary: light-dark(var(--kxed-blue-6), var(--kxed-blue-8));
-  --kxed-primary-hover: var(--kxed-blue-7); --kxed-primary-hover: light-dark(var(--kxed-blue-7), var(--kxed-blue-9));
+  /* 语义色的档位规则与 color.css 命名色相同：文字与实心都取满足 WCAG AA 的最浅档，成功与警告按 autoContrast 用深色字。 */
+  --kxed-primary: var(--kxed-blue-8);
+  --kxed-primary-hover: var(--kxed-blue-9);
   --kxed-primary-fg: var(--kxed-white);
   --kxed-primary-light: color-mix(in srgb, var(--kxed-blue-6) 10%, transparent); --kxed-primary-light: light-dark(color-mix(in srgb, var(--kxed-blue-6) 10%, transparent), color-mix(in srgb, var(--kxed-blue-6) 15%, transparent));
   --kxed-primary-light-hover: color-mix(in srgb, var(--kxed-blue-6) 12%, transparent); --kxed-primary-light-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 12%, transparent), color-mix(in srgb, var(--kxed-blue-6) 20%, transparent));
-  --kxed-primary-light-color: var(--kxed-blue-6); --kxed-primary-light-color: light-dark(var(--kxed-blue-6), var(--kxed-blue-3));
-  --kxed-primary-text: var(--kxed-blue-6); --kxed-primary-text: light-dark(var(--kxed-blue-6), var(--kxed-blue-4));
+  --kxed-primary-light-color: var(--kxed-blue-9); --kxed-primary-light-color: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  --kxed-primary-text: var(--kxed-blue-9); --kxed-primary-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
   --kxed-primary-outline-hover: color-mix(in srgb, var(--kxed-blue-6) 5%, transparent); --kxed-primary-outline-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 5%, transparent), color-mix(in srgb, var(--kxed-blue-4) 5%, transparent));
 
-  --kxed-danger: var(--kxed-red-6); --kxed-danger: light-dark(var(--kxed-red-6), var(--kxed-red-8));
-  --kxed-danger-hover: var(--kxed-red-7); --kxed-danger-hover: light-dark(var(--kxed-red-7), var(--kxed-red-9));
+  --kxed-danger: var(--kxed-red-8);
+  --kxed-danger-hover: var(--kxed-red-9);
   --kxed-danger-fg: var(--kxed-white);
   --kxed-danger-light: color-mix(in srgb, var(--kxed-red-6) 10%, transparent); --kxed-danger-light: light-dark(color-mix(in srgb, var(--kxed-red-6) 10%, transparent), color-mix(in srgb, var(--kxed-red-6) 15%, transparent));
   --kxed-danger-light-hover: color-mix(in srgb, var(--kxed-red-6) 12%, transparent); --kxed-danger-light-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 12%, transparent), color-mix(in srgb, var(--kxed-red-6) 20%, transparent));
-  --kxed-danger-light-color: var(--kxed-red-6); --kxed-danger-light-color: light-dark(var(--kxed-red-6), var(--kxed-red-3));
-  --kxed-danger-text: var(--kxed-red-6); --kxed-danger-text: light-dark(var(--kxed-red-6), var(--kxed-red-4));
+  --kxed-danger-light-color: var(--kxed-red-9); --kxed-danger-light-color: light-dark(var(--kxed-red-9), var(--kxed-red-3));
+  --kxed-danger-text: var(--kxed-red-9); --kxed-danger-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
   --kxed-danger-outline-hover: color-mix(in srgb, var(--kxed-red-6) 5%, transparent); --kxed-danger-outline-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 5%, transparent), color-mix(in srgb, var(--kxed-red-4) 5%, transparent));
 
-  --kxed-success: var(--kxed-green-6); --kxed-success: light-dark(var(--kxed-green-6), var(--kxed-green-8));
-  --kxed-success-hover: var(--kxed-green-7); --kxed-success-hover: light-dark(var(--kxed-green-7), var(--kxed-green-9));
-  --kxed-success-fg: var(--kxed-white);
+  --kxed-success: var(--kxed-green-6);
+  --kxed-success-hover: var(--kxed-green-7);
+  --kxed-success-fg: var(--kxed-gray-9);
   --kxed-success-light: color-mix(in srgb, var(--kxed-green-6) 10%, transparent); --kxed-success-light: light-dark(color-mix(in srgb, var(--kxed-green-6) 10%, transparent), color-mix(in srgb, var(--kxed-green-6) 15%, transparent));
   --kxed-success-light-hover: color-mix(in srgb, var(--kxed-green-6) 12%, transparent); --kxed-success-light-hover: light-dark(color-mix(in srgb, var(--kxed-green-6) 12%, transparent), color-mix(in srgb, var(--kxed-green-6) 20%, transparent));
-  --kxed-success-light-color: var(--kxed-green-6); --kxed-success-light-color: light-dark(var(--kxed-green-6), var(--kxed-green-3));
-  --kxed-success-text: var(--kxed-green-6); --kxed-success-text: light-dark(var(--kxed-green-6), var(--kxed-green-4));
+  --kxed-success-light-color: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-success-light-color: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-3));
+  --kxed-success-text: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-success-text: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-4));
   --kxed-success-outline-hover: color-mix(in srgb, var(--kxed-green-6) 5%, transparent); --kxed-success-outline-hover: light-dark(color-mix(in srgb, var(--kxed-green-6) 5%, transparent), color-mix(in srgb, var(--kxed-green-4) 5%, transparent));
 
-  --kxed-warning: var(--kxed-orange-6); --kxed-warning: light-dark(var(--kxed-orange-6), var(--kxed-orange-8));
-  --kxed-warning-hover: var(--kxed-orange-7); --kxed-warning-hover: light-dark(var(--kxed-orange-7), var(--kxed-orange-9));
-  --kxed-warning-fg: var(--kxed-white);
+  --kxed-warning: var(--kxed-orange-6);
+  --kxed-warning-hover: var(--kxed-orange-7);
+  --kxed-warning-fg: var(--kxed-gray-9);
   --kxed-warning-light: color-mix(in srgb, var(--kxed-orange-6) 10%, transparent); --kxed-warning-light: light-dark(color-mix(in srgb, var(--kxed-orange-6) 10%, transparent), color-mix(in srgb, var(--kxed-orange-6) 15%, transparent));
   --kxed-warning-light-hover: color-mix(in srgb, var(--kxed-orange-6) 12%, transparent); --kxed-warning-light-hover: light-dark(color-mix(in srgb, var(--kxed-orange-6) 12%, transparent), color-mix(in srgb, var(--kxed-orange-6) 20%, transparent));
-  --kxed-warning-light-color: var(--kxed-orange-6); --kxed-warning-light-color: light-dark(var(--kxed-orange-6), var(--kxed-orange-3));
-  --kxed-warning-text: var(--kxed-orange-6); --kxed-warning-text: light-dark(var(--kxed-orange-6), var(--kxed-orange-4));
+  --kxed-warning-light-color: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-warning-light-color: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-3));
+  --kxed-warning-text: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-warning-text: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-4));
   --kxed-warning-outline-hover: color-mix(in srgb, var(--kxed-orange-6) 5%, transparent); --kxed-warning-outline-hover: light-dark(color-mix(in srgb, var(--kxed-orange-6) 5%, transparent), color-mix(in srgb, var(--kxed-orange-4) 5%, transparent));
 
-  --kxed-info: var(--kxed-cyan-6); --kxed-info: light-dark(var(--kxed-cyan-6), var(--kxed-cyan-8));
-  --kxed-info-hover: var(--kxed-cyan-7); --kxed-info-hover: light-dark(var(--kxed-cyan-7), var(--kxed-cyan-9));
+  --kxed-info: var(--kxed-cyan-9);
+  --kxed-info-hover: color-mix(in srgb, var(--kxed-cyan-9) 88%, black);
   --kxed-info-fg: var(--kxed-white);
   --kxed-info-light: color-mix(in srgb, var(--kxed-cyan-6) 10%, transparent); --kxed-info-light: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 10%, transparent), color-mix(in srgb, var(--kxed-cyan-6) 15%, transparent));
   --kxed-info-light-hover: color-mix(in srgb, var(--kxed-cyan-6) 12%, transparent); --kxed-info-light-hover: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 12%, transparent), color-mix(in srgb, var(--kxed-cyan-6) 20%, transparent));
-  --kxed-info-light-color: var(--kxed-cyan-6); --kxed-info-light-color: light-dark(var(--kxed-cyan-6), var(--kxed-cyan-3));
-  --kxed-info-text: var(--kxed-cyan-6); --kxed-info-text: light-dark(var(--kxed-cyan-6), var(--kxed-cyan-4));
+  --kxed-info-light-color: var(--kxed-cyan-9); --kxed-info-light-color: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-3));
+  --kxed-info-text: var(--kxed-cyan-9); --kxed-info-text: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-4));
   --kxed-info-outline-hover: color-mix(in srgb, var(--kxed-cyan-6) 5%, transparent); --kxed-info-outline-hover: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 5%, transparent), color-mix(in srgb, var(--kxed-cyan-4) 5%, transparent));
+
+  /* 命名色的文字档位：亮色取在白底与 10% 浅底上都不低于 4.6 的最浅一档，缺档时在 9 档上混黑；暗色取 3 或 4 档。 */
+  --kxed-dark-text: var(--kxed-dark-6); --kxed-dark-text: light-dark(var(--kxed-dark-6), var(--kxed-dark-0));
+  --kxed-gray-text: var(--kxed-gray-7); --kxed-gray-text: light-dark(var(--kxed-gray-7), var(--kxed-gray-4));
+  --kxed-red-text: var(--kxed-red-9); --kxed-red-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
+  --kxed-pink-text: var(--kxed-pink-8); --kxed-pink-text: light-dark(var(--kxed-pink-8), var(--kxed-pink-4));
+  --kxed-grape-text: var(--kxed-grape-8); --kxed-grape-text: light-dark(var(--kxed-grape-8), var(--kxed-grape-3));
+  --kxed-violet-text: var(--kxed-violet-7); --kxed-violet-text: light-dark(var(--kxed-violet-7), var(--kxed-violet-3));
+  --kxed-indigo-text: var(--kxed-indigo-8); --kxed-indigo-text: light-dark(var(--kxed-indigo-8), var(--kxed-indigo-3));
+  --kxed-blue-text: var(--kxed-blue-9); --kxed-blue-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  --kxed-cyan-text: var(--kxed-cyan-9); --kxed-cyan-text: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-4));
+  --kxed-teal-text: color-mix(in srgb, var(--kxed-teal-9) 95%, black); --kxed-teal-text: light-dark(color-mix(in srgb, var(--kxed-teal-9) 95%, black), var(--kxed-teal-4));
+  --kxed-green-text: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-green-text: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-4));
+  --kxed-lime-text: color-mix(in srgb, var(--kxed-lime-9) 80%, black); --kxed-lime-text: light-dark(color-mix(in srgb, var(--kxed-lime-9) 80%, black), var(--kxed-lime-4));
+  --kxed-yellow-text: color-mix(in srgb, var(--kxed-yellow-9) 75%, black); --kxed-yellow-text: light-dark(color-mix(in srgb, var(--kxed-yellow-9) 75%, black), var(--kxed-yellow-4));
+  --kxed-orange-text: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-orange-text: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-4));
 
   --kxed-body: var(--kxed-white); --kxed-body: light-dark(var(--kxed-white), var(--kxed-dark-7));
   --kxed-surface: var(--kxed-white); --kxed-surface: light-dark(var(--kxed-white), var(--kxed-dark-6));
   --kxed-subtle: var(--kxed-gray-1); --kxed-subtle: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
   --kxed-text: var(--kxed-black); --kxed-text: light-dark(var(--kxed-black), var(--kxed-dark-0));
   --kxed-bright: var(--kxed-black); --kxed-bright: light-dark(var(--kxed-black), var(--kxed-white));
-  --kxed-muted: var(--kxed-gray-6); --kxed-muted: light-dark(var(--kxed-gray-6), var(--kxed-dark-2));
+  --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
   --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-default-hover: var(--kxed-gray-0); --kxed-default-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-5));

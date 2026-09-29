@@ -164,3 +164,13 @@ impl Field {
         }
     }
 }
+
+/// 未声明 label 时由名字推导的默认称呼，字段、infolist entry 与表格列共用同一种拼法。
+pub(crate) fn humanize(name: &str) -> String {
+    let words = name.replace(['_', '-', '.'], " ");
+    let mut characters = words.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + characters.as_str(),
+        None => String::new(),
+    }
+}

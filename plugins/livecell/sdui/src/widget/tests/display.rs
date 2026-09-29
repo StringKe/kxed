@@ -43,7 +43,7 @@ fn numbers_use_precision_grouping_and_custom_separators() {
 #[test]
 fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
     let up = markup(Stat::make("Signups", "12").trend(StatTrend::Up));
-    assert!(up.contains("style=\"color:var(--kxed-success)\""));
+    assert!(up.contains("style=\"color:var(--kxed-success-text)\""));
     assert!(up.contains("class=\"kxed-stat-trend kxed-stat-trend-up\""));
     assert!(up.contains("<span class=\"kxed-sr-only\">Up</span>"));
 
@@ -53,7 +53,7 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
             .trend_inverse()
             .trend_label("Slower"),
     );
-    assert!(latency.contains("color:var(--kxed-danger)"));
+    assert!(latency.contains("color:var(--kxed-danger-text)"));
     assert!(latency.contains(">Slower</span>"));
 
     let pinned = markup(
@@ -61,7 +61,7 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
             .trend(StatTrend::Down)
             .color(Color::Info),
     );
-    assert!(pinned.contains("color:var(--kxed-info)"));
+    assert!(pinned.contains("color:var(--kxed-info-text)"));
 
     let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
     assert!(flat.contains("style=\"color:var(--kxed-text)\""));

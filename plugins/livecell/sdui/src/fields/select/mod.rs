@@ -12,7 +12,7 @@ use crate::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::Html;
+use crate::{Html, HtmlAttributes};
 
 pub struct Select {
     pub(super) field: Field,
@@ -193,6 +193,7 @@ impl Select {
                 super::select_panel::ComboboxState {
                     name: &prepared.name,
                     control: prepared.control_attributes(),
+                    list_name: prepared.labelled(HtmlAttributes::new()),
                     selected_values: &selected_values,
                     configured_options: &options,
                     searchable,
