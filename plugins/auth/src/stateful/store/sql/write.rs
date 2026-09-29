@@ -1,6 +1,6 @@
 use super::{
-    active, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore,
-    StoredAuthSession, SUBJECTS, TABLE,
+    active, begin_detached, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope,
+    SqlAuthStore, StoredAuthSession, SUBJECTS, TABLE,
 };
 use crate::{AuthAudit, UnavailableCause};
 use sea_orm::sea_query::{
@@ -8,7 +8,7 @@ use sea_orm::sea_query::{
 };
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait,
+    TransactionOptions,
 };
 use std::collections::BTreeSet;
 
@@ -27,10 +27,7 @@ impl SqlAuthStore {
             },
             _ => TransactionOptions::default(),
         };
-        self.database
-            .begin_with_options(options)
-            .await
-            .map_err(unavailable)
+        begin_detached(&self.database, options).await
     }
 
     async fn lock_account(

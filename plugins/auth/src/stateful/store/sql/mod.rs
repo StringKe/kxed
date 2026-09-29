@@ -6,7 +6,8 @@ use crate::{
 use kxed_core::audit::{ActorIdKind, SqlDialect};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, QueryResult,
+    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction, DbBackend,
+    QueryResult, TransactionOptions, TransactionTrait,
 };
 
 mod audit;
@@ -174,6 +175,23 @@ fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
 
 fn unavailable(error: sea_orm::DbErr) -> AuthError {
     AuthError::unavailable_by(UnavailableCause::StoreQuery, error)
+}
+
+/// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
+/// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+async fn begin_detached(
+    database: &DatabaseConnection,
+    options: TransactionOptions,
+) -> Result<DatabaseTransaction, AuthError> {
+    let database = database.clone();
+    match tokio::spawn(async move { database.begin_with_options(options).await }).await {
+        Ok(begun) => begun.map_err(unavailable),
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => Err(AuthError::unavailable_by(
+            UnavailableCause::StoreQuery,
+            error,
+        )),
+    }
 }
 
 // 记录体里有 token 摘要与主体信息，只记录损坏的类别，不输出内容。

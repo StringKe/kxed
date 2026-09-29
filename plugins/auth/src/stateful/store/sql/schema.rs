@@ -1,13 +1,13 @@
-use super::{dialect, unavailable, AuthError};
+use super::{begin_detached, dialect, unavailable, AuthError};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionOptions};
 
 pub(super) async fn migrate(
     database: &DatabaseConnection,
     kind: ActorIdKind,
 ) -> Result<(), AuthError> {
     if database.get_database_backend() == DbBackend::Postgres {
-        let transaction = database.begin().await.map_err(unavailable)?;
+        let transaction = begin_detached(database, TransactionOptions::default()).await?;
         transaction
             .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1635087464)")
             .await
