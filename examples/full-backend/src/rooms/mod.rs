@@ -39,10 +39,12 @@ pub(super) enum RoomCall {
 #[serde(crate = "kxed::serde")]
 pub(super) enum RoomReply {
     Accepted,
+    /// `fence` 标识当前激活：归属迁移后新激活从空账本开始，调用方据此区分两次激活的计数。
     Snapshot {
         round: u64,
         pending: u64,
         settled: u64,
+        fence: u64,
     },
 }
 
@@ -58,7 +60,7 @@ pub(super) enum RoomReply {
     idle = "10m",
     tick = "1s",
     kind = 6110,
-    version = 2,
+    version = 3,
 )]
 impl Resident for GameRoom {
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
@@ -73,7 +75,7 @@ impl Resident for GameRoom {
     fn handle<'a>(
         &'a mut self,
         call: RoomCall,
-        _ctx: &'a ResidentCtx,
+        ctx: &'a ResidentCtx,
     ) -> ResidentFuture<'a, Result<RoomReply, String>> {
         Box::pin(async move {
             match call {
@@ -85,6 +87,7 @@ impl Resident for GameRoom {
                         round,
                         pending,
                         settled,
+                        fence: ctx.fence(),
                     });
                 }
             }
@@ -205,8 +208,9 @@ pub(super) async fn snapshot(
             round,
             pending,
             settled,
+            fence,
         } => Ok(format!(
-            "round={round} pending={pending} settled={settled}\n"
+            "round={round} pending={pending} settled={settled} fence={fence}\n"
         )),
         RoomReply::Accepted => Err(AppErr::message("room returned an unexpected reply")),
     }

@@ -23,7 +23,7 @@ pub(super) fn check(signer: &Signer) -> Result<()> {
     retry("room settlement", Duration::from_secs(20), || {
         let body = request("GET", ROOM, None)?;
         ensure!(
-            body == b"round=1 pending=0 settled=7\n",
+            body.starts_with(b"round=1 pending=0 settled=7 fence="),
             "room snapshot is {}",
             String::from_utf8_lossy(&body)
         );

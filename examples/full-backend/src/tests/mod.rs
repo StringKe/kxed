@@ -102,7 +102,7 @@ fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
         let address = running.http_addr();
         let operator = token::operator();
-        for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12\n")] {
+        for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12 fence=")] {
             let body = format!(r#"{{"points":{points}}}"#);
             let accepted = post_json(address, "/rooms/alpha/score", &body, Some(&operator)).await;
             assert_eq!(accepted.status, 200, "{}", accepted.body);

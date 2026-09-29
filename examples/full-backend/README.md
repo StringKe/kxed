@@ -115,7 +115,7 @@ curl --fail -H "authorization: Bearer $operator" -H 'content-type: application/j
 curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alpha
 ```
 
-`POST /rooms/{room}/score` 累计本回合得分，`GET /rooms/{room}` 返回 `round=已封盘回合 pending=本回合待结算 settled=已落账` 三个计数。
+`POST /rooms/{room}/score` 累计本回合得分，`GET /rooms/{room}` 返回 `round=已封盘回合 pending=本回合待结算 settled=已落账 fence=当前激活`。房间状态只在内存里，归属迁到别的进程后新激活从空账本开始，`fence` 变化即表示换了一次激活；真实业务在 `activate` 里从存储读回当前回合。
 
 `GameRoom` 声明 `tick = "1s"`：owner 进程每秒调用一次 `Resident::tick`，它与 `handle` 走同一条 actor loop，因此独占 `&mut self`、不与调用并发，也只在当前 owner 上触发。`pending` 非零时 tick 把回合号加一、把 `pending` 封进这一回合，并提交一个 `SettleRoom` Task。
 
