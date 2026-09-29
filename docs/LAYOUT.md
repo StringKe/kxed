@@ -36,6 +36,7 @@ kxed-macros <- kxed-task / kxed-event / kxed-resident
 capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-plugin-seaorm-macros <- kxed-plugin-seaorm
+kxed-core + kxed-plugin-seaorm <- kxed-plugin-search
 kxed-livecell <- kxed-livecell-sdui
 kxed-livecell-sdui <- kxed-livecell-fly
 kxed-core + kxed-livecell <- kxed-plugin-livecell
@@ -84,6 +85,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   redis/                   Fred Redis/Valkey client
   seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列
     macros/                `#[audit]` 实体属性宏
+  search/                  SeaORM 业务数据的检索、分析与索引写入同步，内存引擎与数据库引擎
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store
   livecell/                Server-Driven UI framework 与它的 kxed integration plugin
@@ -313,6 +315,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
+| `plugins/search` | `search`，驱动由 `seaorm-*` 选择 | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，`MemoryEngine` 与 `DatabaseEngine` |
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
@@ -325,6 +328,8 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 `engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
+
+`plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。
 
 `plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
 

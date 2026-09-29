@@ -1,0 +1,40 @@
+//! SeaORM 业务数据的检索与分析层：检索返回有序 key 再回表，分析直接返回聚合行，
+//! 引擎按能力 trait 实现，写入同步只对实现 `IndexWriter` 的引擎开放。
+
+mod analytics;
+mod backend;
+mod condition;
+mod config;
+mod database;
+mod engine;
+mod error;
+mod handle;
+mod hydrate;
+mod memory;
+mod plugin;
+mod request;
+mod schema;
+mod searchable;
+
+pub use analytics::{
+    AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,
+    Having, Interval, Metric, RawQuery, DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
+};
+pub use backend::SearchBackend;
+pub use condition::scope_condition;
+pub use config::{AnalyticsConfig, EngineKind, SearchConfig};
+pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
+pub use engine::{
+    AnalyticsEngine, Engine, EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchEngine,
+};
+pub use error::SearchError;
+pub use handle::{Search, SearchLimits, SearchPage};
+pub use hydrate::{hydrate, Hydrated};
+pub use memory::MemoryEngine;
+pub use plugin::{SearchCapability, SearchPlugin};
+pub use request::{
+    Filter, FilterValue, Scope, SearchHits, SearchRequest, Sort, SortOrder, Total, DEFAULT_LIMIT,
+    MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+};
+pub use schema::IndexSchema;
+pub use searchable::Searchable;

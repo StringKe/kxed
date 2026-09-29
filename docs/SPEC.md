@@ -159,6 +159,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `cache` | `CachePlugin` | `cache` | Moka byte 与 entry 双维有界 local cache、TTL/TTI 与 shutdown cleanup |
 | `redis*` | `RedisPlugin` | `redis` | Fred URL parser、pool、startup/command/health timeout、bounded command buffer、reconnect 与可选 TLS/Sentinel/replica/unix socket |
 | `seaorm-postgres/mysql/sqlite` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close |
+| `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供 `Search` 句柄：必填 scope 的检索与回表、分组聚合与 UTC 时间分桶、只读原生 SQL、带版本的索引写入；外部引擎与分析库不可达不影响 readiness |
 
 HTTP plugin 只在启动时向固定 pipeline stage 注册 transform：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。Security、Session、Authentication 和 Authorization 每个 stage 最多一个 provider；同一 custom plugin 的 ApplicationHooks 也只能注册一次。PluginManager 按 stage 和依赖 rank 生成 Axum/Tower graph；一个 ApplicationHooks plugin 的 layer 只在路由所在 plugin 依赖它时覆盖这些路由。seal 后拒绝新增 transform，因此请求热路径不取得 plugin registry lock。
 

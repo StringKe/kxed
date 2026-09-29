@@ -40,6 +40,7 @@ seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysq
 seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
 seaorm-rust_decimal = ["kxed-plugin-seaorm?/with-rust_decimal"]
 seaorm-time = ["kxed-plugin-seaorm?/with-time"]
+search = ["dep:kxed-plugin-search"]
 
 [dependencies]
 arc-swap = "1"
@@ -62,6 +63,7 @@ kxed-livecell-fly = { version = "0.1.0", path = "../../plugins/livecell/fly", op
 kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
 kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", optional = true }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }
+kxed-plugin-search = { version = "0.1.0", path = "../../plugins/search", optional = true }
 kxed-plugin-session = { version = "0.1.0", path = "../../plugins/session", optional = true, default-features = false }
 futures-util = "0.3"
 http-body = "1"

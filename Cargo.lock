@@ -1981,6 +1981,7 @@ dependencies = [
  "kxed-plugin-livecell",
  "kxed-plugin-redis",
  "kxed-plugin-seaorm",
+ "kxed-plugin-search",
  "kxed-plugin-security",
  "kxed-plugin-session",
  "kxed-presence",
@@ -2357,6 +2358,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "kxed-plugin-search"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kxed-core",
+ "kxed-plugin-seaorm",
+ "metrics",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

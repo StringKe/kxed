@@ -11,6 +11,7 @@
 | [kxed-plugin-cache](cache/README.md) | `cache` | Moka 有界本地 cache |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查 |
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | SeaORM 连接池与生命周期 |
+| [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security` | 请求限制、CORS、安全 header 与 rate limit |
 | [kxed-plugin-session](session/README.md) | `session-memory`、`session-redis` | Tower Sessions 与 cookie |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell` | 页面 HTTP/WebSocket、身份、mesh 和资产路由 |

@@ -15,7 +15,7 @@ cargo xtask default-process-smoke
 
 发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata（`documentation` 指向 `docs.rs`、`readme` 字段指向的文件存在）与 README，再解包到仓库外临时目录，用 `[patch.crates-io]` 把解包路径接回九个 fixture consumer，逐个执行 `cargo generate-lockfile`、`cargo check --locked` 和 `cargo run --locked`：
 
-- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livecell-fly-seaorm`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]`、`TaskService` 与 Fly 数据服务类型导出。
+- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livecell-fly-seaorm`、`redis-*`、`seaorm-*`、`search`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]`、`TaskService` 与 Fly 数据服务类型导出。
 - [`plugin-consumer`](fixtures/plugin-consumer) 只依赖 `kxed-core` 与官方 `kxed-plugin-cache`，直接用 `PluginManager` 组合第三方 `Plugin` 实现，验证不经 facade 也能完成 boot、readiness、state 注入与 shutdown。
 - [`official-plugin-consumer`](fixtures/official-plugin-consumer) 直接依赖全部官方 plugin（`auth`、`authz`、`cache`、`redis`、`seaorm`、`security`、`session`），既用 `PluginHarness` 验证 HTTP 鉴权、授权、session 与 cache 协作，也验证缺少 `redis`、`database` 配置段时 `RedisPlugin`、`SeaOrmPlugin` 按 fail-closed 语义在 start 阶段拒绝 boot。
 - [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) 直接依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugin-cache`（不经 facade），验证 Livecell `LiveComponent` mount、事件分发与 morph 响应。

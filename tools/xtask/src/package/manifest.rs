@@ -73,6 +73,15 @@ pub(super) const PACKAGES: &[Package] = &[
         dependencies: &["kxed-core", "kxed-plugin-seaorm-macros"],
     },
     Package {
+        name: "kxed-plugin-search",
+        path: "plugins/search",
+        dependencies: &[
+            "kxed-core",
+            "kxed-plugin-seaorm",
+            "kxed-plugin-seaorm-macros",
+        ],
+    },
+    Package {
         name: "kxed-plugin-security",
         path: "plugins/security",
         dependencies: &["kxed-core"],
@@ -128,6 +137,7 @@ pub(super) const PACKAGES: &[Package] = &[
             "kxed-plugin-redis",
             "kxed-plugin-seaorm",
             "kxed-plugin-seaorm-macros",
+            "kxed-plugin-search",
             "kxed-plugin-security",
             "kxed-plugin-session",
             "kxed-livecell",

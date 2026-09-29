@@ -28,6 +28,11 @@ pub mod redis {
     pub use kxed_plugin_redis::*;
 }
 
+#[cfg(feature = "search")]
+pub mod search {
+    pub use kxed_plugin_search::*;
+}
+
 #[cfg(feature = "security")]
 pub mod security {
     pub use kxed_plugin_security::*;
