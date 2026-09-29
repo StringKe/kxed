@@ -296,7 +296,11 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
-持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
+持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
+
+冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。冻结会让同库其他用例超时，不与完整测试并行运行。
+
+共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 
 远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key、审计操作者与租约，验证完整请求仍符合 frame 上限；版本 `1` 帧解码为没有操作者的请求。
 

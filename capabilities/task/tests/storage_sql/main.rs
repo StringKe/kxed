@@ -19,6 +19,8 @@ mod limits;
 mod linked;
 mod metrics;
 mod notifications;
+mod pause_consistency;
+mod pause_scenario;
 #[cfg(unix)]
 mod process;
 mod routing;

@@ -9,6 +9,7 @@ mod graph;
 mod graph_service;
 mod integrity;
 mod lifecycle;
+mod pause_consistency;
 mod persistence;
 mod process;
 mod store;
@@ -16,6 +17,8 @@ mod support;
 
 #[path = "../storage_sql/cron_model/mod.rs"]
 mod cron_model;
+#[path = "../storage_sql/pause_scenario.rs"]
+mod pause_scenario;
 #[path = "../storage_sql/service_support.rs"]
 mod service_support;
 #[path = "../storage_sql/store_contract/mod.rs"]

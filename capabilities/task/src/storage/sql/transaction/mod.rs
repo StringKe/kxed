@@ -61,13 +61,8 @@ impl SqlTaskStore {
         if self.driver.row_locks() {
             return self.begin_snapshot().await;
         }
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(crate::storage::backend::unavailable)?;
         Ok(SqlTransaction {
-            transaction,
+            transaction: begin_detached(&self.database, None, None).await?,
             _writer: None,
         })
     }
@@ -78,11 +73,7 @@ impl SqlTaskStore {
         access: Option<AccessMode>,
     ) -> Result<SqlTransaction, TaskStoreError> {
         let writer = self.writer().await;
-        let transaction = self
-            .database
-            .begin_with_config(isolation, access)
-            .await
-            .map_err(crate::storage::backend::unavailable)?;
+        let transaction = begin_detached(&self.database, isolation, access).await?;
         let limits = self
             .driver
             .session_limits()
@@ -98,11 +89,23 @@ pub(super) async fn begin(
     database: &DatabaseConnection,
     driver: &dyn Driver,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
-    let transaction = database
-        .begin()
-        .await
-        .map_err(crate::storage::backend::unavailable)?;
+    let transaction = begin_detached(database, None, None).await?;
     limit_waits(transaction, driver.session_limits()).await
+}
+
+/// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
+/// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+async fn begin_detached(
+    database: &DatabaseConnection,
+    isolation: Option<IsolationLevel>,
+    access: Option<AccessMode>,
+) -> Result<DatabaseTransaction, TaskStoreError> {
+    let database = database.clone();
+    match tokio::spawn(async move { database.begin_with_config(isolation, access).await }).await {
+        Ok(begun) => begun.map_err(crate::storage::backend::unavailable),
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => Err(TaskStoreError::Unavailable),
+    }
 }
 
 async fn limit_waits(
