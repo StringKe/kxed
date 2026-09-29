@@ -1,5 +1,6 @@
 mod auth;
 mod cache;
+mod fabric;
 mod fanout;
 mod http;
 mod livecell;
@@ -24,6 +25,13 @@ pub(crate) struct Surface {
 }
 
 pub(crate) const ALL: &[Surface] = &[
+    Surface {
+        id: "S1",
+        name: "Fabric local ask",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(fabric::setup(mode)),
+    },
     Surface {
         id: "S3",
         name: "HTTP GET 2B keep-alive",
