@@ -1,8 +1,9 @@
 //! 性能面测量：每个面在 N 个独立进程里各自运行服务端与客户端，报告聚合吞吐、p50/p99/p999、外部对照倍率与 2 倍过载行为。
-//! 用法 `kxed-surfaces <S编号>...`、`kxed-surfaces all` 或 `--list`；`KXED_SURFACES_N`、`KXED_SURFACES_SECS`、`KXED_SURFACES_REPS` 覆盖档位、窗口与重复次数。
+//! 用法 `kxed-surfaces <S编号>...`、`kxed-surfaces all`、`kxed-surfaces soak` 或 `--list`；`KXED_SURFACES_N`、`KXED_SURFACES_SECS`、`KXED_SURFACES_REPS` 覆盖档位、窗口与重复次数。
 
 mod cost;
 mod load;
+mod soak;
 mod sweep;
 mod targets;
 mod thresholds;
@@ -12,6 +13,7 @@ use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
 
 const COST_SURFACE: &str = "S20";
+const SOAK_SURFACE: &str = "S21";
 
 fn main() {
     let entered = Instant::now();
@@ -42,6 +44,15 @@ fn main() {
         }
         return;
     }
+    if let Ok(encoded) = std::env::var(soak::worker::SOAK_ENV) {
+        let result = kxed::serde_json::from_str::<soak::worker::SoakJob>(&encoded)
+            .map_err(|error| error.to_string());
+        if let Err(error) = result.and_then(|job| runtime.block_on(soak::worker::run(job))) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Ok(mode) = std::env::var(cost::serve::SERVE_ENV) {
         if let Err(error) = runtime.block_on(cost::serve::serve(&mode, entered)) {
             eprintln!("{error}");
@@ -60,6 +71,24 @@ fn main() {
             );
         }
         println!("{COST_SURFACE} startup, idle and per-connection cost modes=kxed,axum");
+        println!("{SOAK_SURFACE} mixed-load soak (argument `soak`) modes=kxed");
+        return;
+    }
+    if args.iter().any(|arg| arg == "soak") {
+        let result = runtime.block_on(async { soak::run(&Launcher::from_env()?).await });
+        match result {
+            Ok(failures) if failures.is_empty() => println!("SURFACES PASS"),
+            Ok(failures) => {
+                for failure in &failures {
+                    println!("SURFACE_FAIL {SOAK_SURFACE} {failure}");
+                }
+                std::process::exit(1);
+            }
+            Err(error) => {
+                eprintln!("kxed-surfaces soak: {error}");
+                std::process::exit(2);
+            }
+        }
         return;
     }
     let all = args.iter().any(|arg| arg == "all");

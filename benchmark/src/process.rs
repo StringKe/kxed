@@ -3,13 +3,46 @@
 pub struct Usage {
     pub memory_bytes: u64,
     pub fds: u64,
+    pub threads: u64,
 }
 
 pub fn usage() -> Result<Usage, String> {
     Ok(Usage {
         memory_bytes: memory_bytes()?,
         fds: open_fds()?,
+        threads: threads()?,
     })
+}
+
+#[cfg(target_os = "linux")]
+fn threads() -> Result<u64, String> {
+    let status =
+        std::fs::read_to_string("/proc/self/status").map_err(|error| format!("status: {error}"))?;
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("Threads:"))
+        .and_then(|value| value.trim().parse().ok())
+        .ok_or_else(|| "status omitted Threads".into())
+}
+
+#[cfg(target_os = "macos")]
+fn threads() -> Result<u64, String> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+    let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // 返回值等于 size 时内核已写满 info。
+    let written = unsafe {
+        libc::proc_pidinfo(
+            std::process::id() as libc::c_int,
+            libc::PROC_PIDTASKINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return Err(format!("proc_pidinfo: {}", std::io::Error::last_os_error()));
+    }
+    Ok(unsafe { info.assume_init() }.pti_threadnum as u64)
 }
 
 #[cfg(target_os = "linux")]

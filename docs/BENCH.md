@@ -468,6 +468,17 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 - 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。
 - 空闲 CPU 上限取基线的约 2.5 倍。`f7bec0c8` 上是 0.55%，本基线已翻倍，比例低的量在轮次与主机之间波动更大。
 
+S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` 台主机中的每一台都为 S4、S5、S6、S7、S8、S9、S10、S11、S13、S16、S17 各起一个 worker 进程，同时以开环速率施压。每个面的总速率约为 AWS N=1 容量的 5%，写在 `benchmark/src/bin/surfaces/soak/mod.rs` 的 `MIX` 表里，1 vCPU 主机上合计约占一半 CPU。`KXED_SOAK_SECS` 是总时长，默认 7200s。`KXED_SOAK_WINDOW_SECS` 是采样窗口，默认 60s。每个窗口报告完成数、有界拒绝、错误、missed、p99、RSS、描述符数与线程数。最后一个窗口后，worker 丢弃客户端并停服，静置 15s 后再采样一次。
+
+每个 worker 同时满足以下条件判定 PASS：
+
+- 报告的窗口数等于预期，进程退出码为 0。
+- 每个窗口都有完成，没有错误和有界拒绝。missed 不超过客户端数加 50ms 的计划量，即截止时每条客户端最多一个在途计划，加上一次调度延迟。
+- 最后四分之一窗口的 RSS 峰值不超过第二个四分之一窗口峰值的 110% 加 4 MiB。第一个四分之一是预热，不参与比较。
+- 第一个四分之一之后，描述符峰值不超过第一个四分之一的峰值，线程峰值最多高 4 个。
+- 最后四分之一窗口 p99 的中位数不超过第二个四分之一的 2 倍。
+- 停服后描述符数不超过建服前，线程数最多高 4 个。4 个线程的余量对应 tokio blocking pool 空闲线程 10s 后才退出。
+
 构建成本不属于该命令：在独立的 `CARGO_TARGET_DIR` 中冷编译 `kxed-example-hello` 的 release，再 touch 入口重编一次，报告两次墙钟耗时与二进制大小。
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
