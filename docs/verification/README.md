@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-29 本机 C1 账号长连接](2026-09-29-account-local.md) | `26229f7b`，另列 binary 摘要 | N=1 与 N=3 真实进程下账号长连接在冻结、恢复与 crash 后的交接，修复前后对照与接管时刻 |
 | [2026-09-29 本机 browser runtime](2026-09-29-browser-local.md) | `2ea088fd`，另列 binary 摘要 | headless Chrome 中 S22 的首连、runtime.js 体积与压缩体积、点击到 DOM 延迟、morph 耗时与 WebSocket echo 对照，帧对齐等待的拆分 |
 | [2026-09-29 本机进程成本](2026-09-29-cost-local.md) | `f7bec0c8`，另列 binary 摘要 | 本机 S20 启动就绪、空闲内存与 CPU、每连接内存、10 进程同时启动与 axum 对照，启动 200ms 的 quanta 校准定位，`kxed-example-hello` 冷编译与大小 |
 | [2026-09-29 本机性能面](2026-09-29-surfaces-local.md) | `2e7ba4c5`，另列 binary 摘要 | 本机 `kxed-surfaces` 10 个面的 N=1/10 吞吐、分位延迟、外部对照与 2 倍过载，S17 N=10 在 moka 写日志通道上的超时排查 |
