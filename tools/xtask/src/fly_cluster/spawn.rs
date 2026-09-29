@@ -1,8 +1,8 @@
 use crate::support;
+use crate::support::ports::Ports;
 use crate::support::process::{force_cleanup, stop_cleanly, ChildGuard};
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
-use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -38,19 +38,21 @@ impl Cluster {
         count: usize,
         env: Vec<(String, String)>,
     ) -> Result<Self> {
+        let mut ports = Ports::new()?;
         let nodes = (0..count)
             .map(|_| {
                 Ok(Node {
-                    http: free_tcp()?,
-                    tcp: free_tcp()?,
-                    udp: free_udp()?,
-                    cluster: free_tcp()?,
-                    gossip: free_udp()?,
+                    http: ports.tcp()?,
+                    tcp: ports.tcp()?,
+                    udp: ports.udp()?,
+                    cluster: ports.tcp()?,
+                    gossip: ports.udp()?,
                     generation: 0,
                     child: None,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        drop(ports);
         let mut cluster = Self {
             nodes,
             binary: binary.to_path_buf(),
@@ -182,12 +184,4 @@ impl Cluster {
             }
         }
     }
-}
-
-fn free_tcp() -> Result<u16> {
-    Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
-}
-
-fn free_udp() -> Result<u16> {
-    Ok(UdpSocket::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }

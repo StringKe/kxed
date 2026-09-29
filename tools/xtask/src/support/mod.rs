@@ -1,5 +1,6 @@
 pub mod config_layer;
 pub mod jwt;
+pub mod ports;
 pub mod process;
 
 use anyhow::{bail, Context, Result};

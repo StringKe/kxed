@@ -5,7 +5,6 @@ use crate::support::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::fs::File;
-use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -27,7 +26,7 @@ pub fn run() -> Result<()> {
     let binary = support::target_directory(&root)?
         .join("debug")
         .join(EXAMPLE);
-    let port = free_port()?;
+    let port = support::ports::Ports::new()?.tcp()?;
     let temporary = tempfile::Builder::new()
         .prefix("kxed-browser-regression-")
         .tempdir()?;
@@ -64,8 +63,4 @@ pub fn run() -> Result<()> {
     }
     println!("PASS: browser regression against {EXAMPLE}");
     Ok(())
-}
-
-fn free_port() -> Result<u16> {
-    Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }

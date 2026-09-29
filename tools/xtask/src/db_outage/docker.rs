@@ -2,8 +2,9 @@
 //! 不按镜像或前缀批量操作，因此不会碰到主机上的其他容器。
 
 use crate::support;
+use crate::support::ports::Ports;
 use anyhow::{bail, ensure, Context, Result};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
@@ -65,7 +66,7 @@ impl Container {
         let container = Self {
             kind,
             name: format!("{PREFIX}{}-{}", kind.name(), support::random_hex(4)?),
-            port: TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port(),
+            port: Ports::new()?.tcp()?,
             password: support::random_hex(16)?,
             removed: false,
         };
