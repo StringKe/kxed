@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-29 本机 C3 Fly 多租户后台](2026-09-29-fly-tenant-local.md) | `2b6b5984` | N=1 与 N=3 真实进程下 Fly 登录、TOTP、行级授权、租户隔离、限流，SIGSTOP 与 SIGKILL 后的重挂与幂等 |
 | [2026-09-29 本机 C2 游戏房间](2026-09-29-rooms-local.md) | `f9cdc52c` | N=1 与 N=3 真实 full-backend 进程下房间冻结、crash 后每分只落账一次，亲和结算的判据说明 |
 | [2026-09-29 本机 C1 账号长连接](2026-09-29-account-local.md) | `26229f7b`，另列 binary 摘要 | N=1 与 N=3 真实进程下账号长连接在冻结、恢复与 crash 后的交接，修复前后对照与接管时刻 |
 | [2026-09-29 本机 browser runtime](2026-09-29-browser-local.md) | `2ea088fd`，另列 binary 摘要 | headless Chrome 中 S22 的首连、runtime.js 体积与压缩体积、点击到 DOM 延迟、morph 耗时与 WebSocket echo 对照，帧对齐等待的拆分 |
