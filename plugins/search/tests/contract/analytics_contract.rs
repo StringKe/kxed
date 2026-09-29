@@ -202,11 +202,7 @@ pub async fn raw_sql_is_read_only(fixture: &Fixture) {
     if !fixture.search.caps().raw_sql {
         return;
     }
-    let sql = format!(
-        "SELECT status, COUNT(*) AS total FROM {TABLE} WHERE tenant_id = {} \
-         AND deleted_at IS NULL GROUP BY status ORDER BY status",
-        fixture.placeholder(1)
-    );
+    let sql = fixture.raw_status_sql();
     let result = fixture
         .search
         .raw(RawQuery::new(sql).bind(1_i64).limit(1))

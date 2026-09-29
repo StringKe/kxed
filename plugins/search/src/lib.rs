@@ -3,6 +3,8 @@
 
 mod analytics;
 mod backend;
+#[cfg(feature = "clickhouse")]
+mod clickhouse;
 mod condition;
 mod config;
 mod database;
@@ -25,6 +27,8 @@ pub use analytics::{
     Having, Interval, Metric, RawQuery, DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
 };
 pub use backend::SearchBackend;
+#[cfg(feature = "clickhouse")]
+pub use clickhouse::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
 pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, EngineKind, SearchConfig};
 pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
@@ -46,5 +50,5 @@ pub use request::{
     Filter, FilterValue, Scope, SearchHits, SearchRequest, Sort, SortOrder, Total, DEFAULT_LIMIT,
     MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
 };
-pub use schema::IndexSchema;
+pub use schema::{FieldType, IndexSchema};
 pub use searchable::Searchable;

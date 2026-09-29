@@ -13,6 +13,18 @@ pub struct IndexSchema {
     filterable: Vec<String>,
     sortable: Vec<String>,
     aggregatable: Vec<String>,
+    types: Vec<(String, FieldType)>,
+}
+
+/// 外部引擎建表与建 mapping 使用的字段类型；数据库引擎直接读业务表，不需要声明。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FieldType {
+    Text,
+    Int,
+    Float,
+    Bool,
+    /// 文档中为 RFC 3339 文本。
+    Timestamp,
 }
 
 impl IndexSchema {
@@ -26,7 +38,27 @@ impl IndexSchema {
             filterable: Vec::new(),
             sortable: Vec::new(),
             aggregatable: Vec::new(),
+            types: Vec::new(),
         }
+    }
+
+    pub fn types<I, S>(mut self, fields: I) -> Self
+    where
+        I: IntoIterator<Item = (S, FieldType)>,
+        S: Into<String>,
+    {
+        self.types = fields
+            .into_iter()
+            .map(|(field, kind)| (field.into(), kind))
+            .collect();
+        self
+    }
+
+    pub fn field_type(&self, field: &str) -> Option<FieldType> {
+        self.types
+            .iter()
+            .find(|(known, _)| known == field)
+            .map(|(_, kind)| *kind)
     }
 
     /// 表名与主键列取自实体；复合主键只取第一列，回表时再按 `Unsupported` 拒绝。

@@ -5,7 +5,8 @@ use kxed_plugin_seaorm::sea_orm::{
 };
 use kxed_plugin_seaorm::SqlDialect;
 use kxed_plugin_search::{
-    DatabaseEngine, IndexSchema, MemoryEngine, OpOutcome, Scope, Search, SearchBackend, Searchable,
+    DatabaseEngine, FieldType, IndexSchema, MemoryEngine, OpOutcome, Scope, Search, SearchBackend,
+    Searchable,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -64,6 +65,14 @@ impl Searchable for Article {
             .filterable(["tenant_id", "status", "views"])
             .sortable(["views", "published_at"])
             .aggregatable(["tenant_id", "status", "views", "published_at"])
+            .types([
+                ("tenant_id", FieldType::Int),
+                ("title", FieldType::Text),
+                ("body", FieldType::Text),
+                ("status", FieldType::Text),
+                ("views", FieldType::Int),
+                ("published_at", FieldType::Timestamp),
+            ])
     }
 
     fn visible() -> Select<Article> {
@@ -125,19 +134,34 @@ const ROWS: [(i64, i64, &str, &str, &str, i64, &str); 5] = [
 pub enum Kind {
     Memory,
     Database(SqlDialect),
+    /// 保存文档副本的外部引擎，只由外部引擎的测试二进制构造。
+    #[allow(dead_code)]
+    External,
 }
 
 pub struct Fixture {
     pub db: Arc<DatabaseConnection>,
     pub search: Search,
     pub kind: Kind,
+    /// 外部引擎各自的原生 SQL 方言与物理表名，由其测试二进制给出按 status 计数的语句。
+    pub external_status_sql: Option<String>,
 }
 
 impl Fixture {
-    /// 内存引擎保存文档副本，业务行变化后未重新同步的 key 会在回表时计为 stale；
+    /// 内存与外部引擎保存文档副本，业务行变化后未重新同步的 key 会在回表时计为 stale；
     /// 数据库引擎直接读业务表，不会产生 stale。
     pub fn keeps_copies(&self) -> bool {
-        self.kind == Kind::Memory
+        matches!(self.kind, Kind::Memory | Kind::External)
+    }
+
+    /// 按 tenant 计数各 status 的只读语句，唯一绑定参数是 tenant id。
+    pub fn raw_status_sql(&self) -> String {
+        self.external_status_sql.clone().unwrap_or_else(|| {
+            format!(
+                "SELECT status, COUNT(*) AS total FROM {TABLE} WHERE tenant_id = {} AND deleted_at IS NULL GROUP BY status ORDER BY status",
+                self.placeholder(1)
+            )
+        })
     }
 
     /// PostgreSQL `simple` 配置与未用 ngram parser 的 MySQL 索引不切分中文。
@@ -190,11 +214,11 @@ pub async fn shared() -> Fixture {
     fill(db, SearchBackend::Database(engine), Kind::Database(dialect)).await
 }
 
-async fn sqlite() -> Arc<DatabaseConnection> {
+pub async fn sqlite() -> Arc<DatabaseConnection> {
     Arc::new(Database::connect("sqlite::memory:").await.unwrap())
 }
 
-async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kind) -> Fixture {
+pub async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kind) -> Fixture {
     let dialect = kxed_plugin_seaorm::dialect(&*db).await.unwrap();
     create_table(&db, dialect).await;
     let search = Search::new(backend, db.clone());
@@ -214,7 +238,12 @@ async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kind) -
         let outcome = search.sync::<Article>(&model, 1).await.unwrap();
         assert_eq!(outcome, OpOutcome::Applied);
     }
-    Fixture { db, search, kind }
+    Fixture {
+        db,
+        search,
+        kind,
+        external_status_sql: None,
+    }
 }
 
 async fn create_table(db: &DatabaseConnection, dialect: SqlDialect) {

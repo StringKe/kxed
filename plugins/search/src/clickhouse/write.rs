@@ -1,0 +1,136 @@
+use super::client::{text_cell, Failure, Params};
+use super::columns::{self, KEY, VERSION};
+use super::ClickHouseEngine;
+use crate::{IndexOp, OpOutcome, SearchError};
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// 版本预查按主键分块，控制 URL 中 `param_*` 的总长度。
+const LOOKUP_CHUNK: usize = 1_000;
+
+impl ClickHouseEngine {
+    /// 先按主键查出已存最高版本，不高于它的操作记为 `Ignored` 且不写入；其余行合成一条 `INSERT`。
+    /// 单条 INSERT 在单个分区内原子提交，所以被接受的操作要么全部 `Applied`，要么整批 `Retryable`/`Failed`。
+    /// 并发写入者之间的预查结果可能过期，最终状态仍由 ReplacingMergeTree 按 `_version` 取最大值决定。
+    pub(super) async fn write(
+        &self,
+        index: &str,
+        ops: Vec<IndexOp>,
+    ) -> Result<Vec<OpOutcome>, SearchError> {
+        if ops.len() > self.max_batch_docs as usize {
+            return Err(SearchError::invalid(format!(
+                "a clickhouse batch takes at most {} operations",
+                self.max_batch_docs
+            )));
+        }
+        if ops.is_empty() {
+            return Ok(Vec::new());
+        }
+        let columns = self.columns_of(index).await?;
+        let table = self.table(index)?;
+        let mut latest = self.stored_versions(index, &table, &ops).await?;
+        let mut outcomes = Vec::with_capacity(ops.len());
+        let mut accepted = Vec::new();
+        let mut body = String::new();
+        for (position, op) in ops.iter().enumerate() {
+            let (key, version, document) = match op {
+                IndexOp::Upsert {
+                    key,
+                    version,
+                    document,
+                } => (key, *version, Some(document)),
+                IndexOp::Delete { key, version } => (key, *version, None),
+            };
+            if latest.get(key).is_some_and(|stored| *stored >= version) {
+                outcomes.push(OpOutcome::Ignored);
+                continue;
+            }
+            let object = match document {
+                Some(Value::Object(object)) => Some(object),
+                Some(_) => {
+                    outcomes.push(OpOutcome::Failed("a document must be a JSON object".into()));
+                    continue;
+                }
+                None => None,
+            };
+            let line = columns::row(&columns, key, version, object).and_then(|row| {
+                serde_json::to_string(&row).map_err(|_| "document could not be encoded".to_owned())
+            });
+            match line {
+                Ok(line) => {
+                    body.push_str(&line);
+                    body.push('\n');
+                    latest.insert(key.clone(), version);
+                    accepted.push(position);
+                    outcomes.push(OpOutcome::Applied);
+                }
+                Err(message) => outcomes.push(OpOutcome::Failed(message)),
+            }
+        }
+        if accepted.is_empty() {
+            return Ok(outcomes);
+        }
+        if body.len() as u64 > self.max_batch_bytes {
+            return Err(SearchError::invalid(format!(
+                "a clickhouse batch takes at most {} bytes",
+                self.max_batch_bytes
+            )));
+        }
+        let mut pairs = vec![(
+            "query".to_owned(),
+            format!("INSERT INTO {table} FORMAT JSONEachRow"),
+        )];
+        if self.async_insert {
+            pairs.push(("async_insert".into(), "1".into()));
+            pairs.push(("wait_for_async_insert".into(), "1".into()));
+        }
+        let failed = match self.send(pairs, body, "insert").await {
+            Ok(_) => return Ok(outcomes),
+            Err(Failure::Unreachable) => return Err(SearchError::Unavailable),
+            Err(Failure::Retryable) => {
+                OpOutcome::Retryable("clickhouse is temporarily unavailable".to_owned())
+            }
+            Err(Failure::Rejected(_, error)) => OpOutcome::Failed(error.to_string()),
+        };
+        for position in accepted {
+            outcomes[position] = failed.clone();
+        }
+        Ok(outcomes)
+    }
+
+    /// 包含墓碑在内的最高版本；不需要 `FINAL`，`max` 本身就跨所有未合并的行。
+    async fn stored_versions(
+        &self,
+        index: &str,
+        table: &str,
+        ops: &[IndexOp],
+    ) -> Result<HashMap<String, u64>, SearchError> {
+        let mut keys: Vec<&str> = ops
+            .iter()
+            .map(|op| match op {
+                IndexOp::Upsert { key, .. } | IndexOp::Delete { key, .. } => key.as_str(),
+            })
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let mut stored = HashMap::with_capacity(keys.len());
+        for chunk in keys.chunks(LOOKUP_CHUNK) {
+            let mut params = Params::default();
+            let placeholders: Vec<String> =
+                chunk.iter().map(|key| params.bind("String", key)).collect();
+            let sql = format!(
+                "SELECT `{KEY}`, max(`{VERSION}`) FROM {table} WHERE `{KEY}` IN ({}) GROUP BY `{KEY}`",
+                placeholders.join(", ")
+            );
+            let rows = self.select(index, sql, params, "version lookup").await?;
+            for row in rows.rows {
+                let key = row.first().and_then(text_cell);
+                let version = row.get(1).and_then(Value::as_u64);
+                if let (Some(key), Some(version)) = (key, version) {
+                    stored.insert(key, version);
+                }
+            }
+        }
+        Ok(stored)
+    }
+}

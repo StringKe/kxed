@@ -13,6 +13,8 @@ pub enum SearchBackend {
     Elasticsearch(crate::ElasticsearchEngine),
     #[cfg(feature = "opensearch")]
     OpenSearch(crate::OpenSearchEngine),
+    #[cfg(feature = "clickhouse")]
+    ClickHouse(crate::ClickHouseEngine),
 }
 
 /// 对每个可写引擎展开同一段调用；只读引擎在 `readonly` 分支里单独给出结果。
@@ -25,6 +27,8 @@ macro_rules! each {
             SearchBackend::Elasticsearch($engine) => $body,
             #[cfg(feature = "opensearch")]
             SearchBackend::OpenSearch($engine) => $body,
+            #[cfg(feature = "clickhouse")]
+            SearchBackend::ClickHouse($engine) => $body,
         }
     };
 }
