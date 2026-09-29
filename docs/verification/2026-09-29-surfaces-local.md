@@ -127,6 +127,24 @@ S10 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES P
 
 N=10 倍率超过 10，N=1 的 16 条客户端没有占满该进程的全部 worker 线程。
 
+## S11 Task 提交与结果
+
+S11 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。命令为 `target/release/kxed-surfaces S11`。
+
+| 项 | kxed（SQLite 文件） | memory 对照 |
+| --- | --- | --- |
+| N=1 吞吐中位数 | 6262 | 203917，对照比 32.56 |
+| N=10 吞吐中位数 | 15708，倍率 2.51 | 1012094，对照比 64.43 |
+| N=1 p50 us | 2456 | 76 到 80 |
+| N=1 p99 us | 5106 | 131 |
+| N=1 p999 us | 5629 到 6843 | 152 到 224 |
+
+2 倍过载：容量 6262，goodput 5482，恢复 5303，missed 21111，p99 1.70s，错误 0，拒绝 0，内存前后 15.2/21.1 MiB。
+
+kxed 模式每次提交与结果都经 SQLite `synchronous=FULL` 落盘，p50 约 2.5ms 由 fsync 决定。N=10 是 10 个进程各写自己的 SQLite 文件，倍率受同一块磁盘约束。
+
+内存模式把终态结果保留到 `tasks.results.ttl`，持续吞吐上限是 `results.items / results.ttl`。按 F1 的 16384 条与默认 5m，16 条客户端在约 0.2s 内占满保留容量，之后每次提交都在 1s admission 期限后返回 `AdmissionTimeout`。这符合 SPEC 的保留合同，对照模式因此改为 `result_ttl=1s`、`result_items=262144`。
+
 ## S3 HTTP
 
 S3 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。主机与放置同上，命令为 `target/release/kxed-surfaces S3`。

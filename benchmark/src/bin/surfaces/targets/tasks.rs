@@ -1,0 +1,113 @@
+use super::support::{runtime_config_values, text, IO_LIMIT};
+use crate::load::{CallFuture, Client, Outcome, Target};
+use kxed::prelude::*;
+use kxed::serde_json::json;
+use kxed::{task, TaskSettings, TaskSubmitError};
+use std::sync::Arc;
+
+#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64, kind = 61_100)]
+struct S11Echo {
+    sequence: u64,
+}
+
+impl NormalTask for S11Echo {
+    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<u64, String>> {
+        Box::pin(async move { Ok(self.sequence) })
+    }
+}
+
+/// kxed 模式是默认 assembly 的 SQLite 文件持久化（WAL、synchronous=FULL，与 F1d 相同）；memory 模式是显式内存 TaskService（F1），差值是一次持久提交与结果落盘的开销。
+pub(super) async fn setup(mode: String) -> Result<Target, String> {
+    let (service, stop): (Arc<TaskService>, crate::load::StopFuture) = match mode.as_str() {
+        "kxed" => {
+            let storage = tempfile::tempdir().map_err(text)?;
+            let url = format!(
+                "sqlite://{}?mode=rwc",
+                storage.path().join("tasks.sqlite").display()
+            );
+            let overrides = [
+                ("tasks.storage.url", json!(url)),
+                ("tasks.concurrency", json!(16)),
+                ("tasks.map.per_root_in_flight", json!(8)),
+                ("tasks.results.items", json!(16_384)),
+            ];
+            let running = App::new()
+                .runtime_config(runtime_config_values(&overrides)?)
+                .task_concurrency(16)
+                .start()
+                .await
+                .map_err(text)?;
+            let service = running
+                .state::<TaskService>()
+                .ok_or("TaskService missing from default assembly")?;
+            (
+                service,
+                Box::pin(async move {
+                    let stopped = running.shutdown().await.map_err(text);
+                    drop(storage);
+                    stopped
+                }),
+            )
+        }
+        "memory" => {
+            // 内存模式把终态结果留到 result_ttl，持续吞吐上限是 result_items / result_ttl；按 F1 的 16384 条与默认 5m 会在约 0.2s 后全部 AdmissionTimeout。
+            let mut settings = TaskSettings::default();
+            settings.running_concurrency = 16;
+            settings.graph_per_root_in_flight = 8;
+            settings.result_items = 262_144;
+            settings.result_ttl = std::time::Duration::from_secs(1);
+            let service = Arc::new(TaskService::new(settings).map_err(text)?);
+            let stop = service.clone();
+            (
+                service,
+                Box::pin(async move { stop.shutdown().await.map_err(text) }),
+            )
+        }
+        other => return Err(format!("S11 has no mode {other}")),
+    };
+    let options = TaskOptions::new(64).map_err(text)?;
+    Ok(Target::new(
+        move || {
+            let (service, options) = (service.clone(), options.clone());
+            Box::pin(async move {
+                Ok(Box::new(Submit {
+                    service,
+                    options,
+                    sequence: 0,
+                }) as Box<dyn Client>)
+            })
+        },
+        stop,
+    ))
+}
+
+struct Submit {
+    service: Arc<TaskService>,
+    options: TaskOptions,
+    sequence: u64,
+}
+
+impl Client for Submit {
+    fn call(&mut self) -> CallFuture<'_> {
+        Box::pin(async move {
+            self.sequence += 1;
+            let sequence = self.sequence;
+            let handle = match (S11Echo { sequence })
+                .submit(&self.service, self.options.clone())
+                .await
+            {
+                Ok(handle) => handle,
+                Err(TaskSubmitError::AdmissionTimeout) => return Ok(Outcome::Rejected),
+                Err(error) => return Err(format!("submit {sequence}: {error}")),
+            };
+            let outcome = tokio::time::timeout(IO_LIMIT, handle.result())
+                .await
+                .map_err(|_| format!("Task {sequence} result timed out"))?
+                .map_err(|error| format!("Task {sequence} result: {error}"))?;
+            match outcome.as_ref() {
+                TaskOutcome::Succeeded(value) if *value == sequence => Ok(Outcome::Accepted),
+                other => Err(format!("Task {sequence} finished as {other:?}")),
+            }
+        })
+    }
+}

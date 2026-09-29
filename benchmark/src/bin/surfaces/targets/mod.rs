@@ -10,6 +10,7 @@ mod redis;
 mod resident;
 mod seaorm;
 pub(crate) mod support;
+mod tasks;
 mod tcp;
 mod udp;
 mod ws;
@@ -88,6 +89,13 @@ pub(crate) const ALL: &[Surface] = &[
         modes: &["kxed", "tokio"],
         clients: 16,
         setup: |mode| Box::pin(events::setup(mode)),
+    },
+    Surface {
+        id: "S11",
+        name: "Task submit and result",
+        modes: &["kxed", "memory"],
+        clients: 16,
+        setup: |mode| Box::pin(tasks::setup(mode)),
     },
     Surface {
         id: "S13",
