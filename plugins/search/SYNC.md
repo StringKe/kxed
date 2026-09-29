@@ -104,10 +104,14 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 | `MemoryEngine` | 进程内别名表 | 切换时移除 | 原别名指向 |
 | Elasticsearch、OpenSearch | 一次 `_aliases` 请求内 remove 与 add | 同一请求内 `remove_index` | 原别名指向 |
 | ClickHouse | `EXCHANGE TABLES` 互换表名，需要 Atomic 数据库引擎 | 互换到新物理索引名下 | 新物理索引名，此时它持有旧数据 |
+| Meilisearch | `/swap-indexes` 互换两个索引的内容；别名不存在时先建空索引 | 互换到新物理索引名下 | 新物理索引名，此时它持有旧数据 |
+| Typesense | `PUT /aliases/{alias}` 原生别名 | 切换前删除 | 原别名指向 |
 
-返回值等于别名本身时旧索引已被移除，不再删除。ClickHouse 建表时把表名写入表注释，注释随数据互换；别名表已带新物理索引的注释时说明互换已完成，重复调用直接返回，不会换回旧数据。
+返回值等于别名本身时旧索引已被移除，不再删除。互换内容的引擎要识别已完成的互换，否则重复调用会把旧数据换回别名：ClickHouse 建表时把表名写入表注释，注释随数据互换，别名表已带新物理索引的注释即说明互换已完成；Meilisearch 在 task 历史里查找同一对索引未失败的 `indexSwap`，找到时等待它结束，不再提交新的互换。
 
-续传不再调用 `ensure_index`：索引在首次运行时已建好。ClickHouse 在互换完成、进度改为 `done` 之前崩溃时，新物理索引名下已是旧表，续传只把断点之后的少量行写进它，随后的切换按注释识别为已完成，并删除这张旧表。
+续传不再调用 `ensure_index`：索引在首次运行时已建好。ClickHouse 与 Meilisearch 在互换完成、进度改为 `done` 之前崩溃时，新物理索引名下已是旧数据，续传只把断点之后的少量行写进它，随后的切换识别为已完成，并删除这份旧数据。Meilisearch 超过 100 万条 task 后会自动清理最早的记录，识别依赖该互换仍在最近的 1000 条 `indexSwap` 记录中。
+
+Typesense 首次重建时先删除与别名同名的 collection 再建别名，两步之间的检索返回索引不存在。
 
 ## dead letter
 
@@ -147,5 +151,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 ## 测试
 
 `cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、导入断点续传、导入与旧变更、重建期间写入与别名切换、积压指标与 plugin 托管。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+
+`tests/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 
 `--features elasticsearch --test sync_processes -- --ignored` 用真实进程验证租约接管：三个 relay 子进程共享业务库与 Elasticsearch，父进程持续提交变更，期间 SIGKILL 一个子进程、SIGSTOP 另一个超过三倍租约再恢复。排空后没有 dead letter，索引文档数等于可见行数，每个可见行按 (id, rev) 精确命中当前版本。需要同时设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`。网络分区下的行为未验证，记为 UNKNOWN。

@@ -28,10 +28,44 @@ kxed-plugin-search = "0.1"
 | `MemoryEngine` | 分词匹配全部词，按出现次数排相关度；中文按单字切分 | 进程内聚合 | 不开放 | 版本化写入，删除保留墓碑 |
 | `DatabaseEngine` + PostgreSQL | `to_tsvector` 与 `plainto_tsquery`，`ts_rank` 排相关度 | `GROUP BY` | 只读事务 | no-op，索引就是业务表 |
 | `DatabaseEngine` + MySQL | `MATCH ... AGAINST` 自然语言模式 | `GROUP BY` | 只读事务 | 同上 |
-| `DatabaseEngine` + TiDB | `LIKE` 子串匹配，不区分大小写，无相关度 | `GROUP BY` | 语句白名单 | 同上 |
-| `DatabaseEngine` + SQLite | 同 TiDB | `GROUP BY` | 语句白名单 | 同上 |
+| `DatabaseEngine` + TiDB | 可搜索列都有全文索引时用 `fts_match_word` 并排相关度，否则 `LIKE` 子串匹配，不区分大小写，无相关度 | `GROUP BY` | 语句白名单 | 同上 |
+| `DatabaseEngine` + SQLite | `LIKE` 子串匹配，不区分大小写，无相关度 | `GROUP BY` | 语句白名单 | 同上 |
+| `ElasticsearchEngine`、`OpenSearchEngine` | 全文进 `must` 参与打分，scope 与过滤进 `filter`；analyzer 可配置 | `composite` 分组（`terms`、`date_histogram`）与指标聚合，`cardinality` 计数为近似值 | ES `_sql`、OpenSearch SQL plugin，先过词法只读检查 | 外部版本，旧版本返回 `Ignored`；`_aliases` 原子切换 |
+| `ClickHouseEngine` | `lowerUTF8(col) LIKE` 配 n-gram 跳数索引，无相关度 | `GROUP BY` | `readonly=1` 会话，先过词法只读检查 | `_version` 版本化写入与删除墓碑；`EXCHANGE TABLES` 切换 |
+| `MeilisearchEngine` | Meilisearch 相关度与分词，中文可按词匹配 | 单字段分组 `Count` | 不开放 | 无外部版本；`/swap-indexes` 切换 |
+| `TypesenseEngine` | Typesense 相关度；中文需要 `locale = "zh"` | 单字段分组 `Count`，或不分组的 `Count`、`Sum`、`Avg`、`Min`、`Max` | 不开放 | 无外部版本；原生别名切换 |
+| `LakeEngine`（只读） | `text_match = "inverted_index"` 用 `MATCH` 并按 `SCORE()` 排相关度，`substring` 为子串匹配 | `GROUP BY` | 词法只读检查，连接应使用只读角色 | 无，数据由用户自己的管道导入 |
 
-MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。
+MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。TiDB 的全文索引只在部分云部署可用，引擎按索引探测并缓存结果，`caps()` 如实声明是否有相关度。
+
+外部引擎各自由 crate feature 选入：`elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense`、`lake`；facade 对应 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake`。`search.engine` 只接受已编译的引擎名，其余值启动失败。
+
+没有外部版本的引擎（Meilisearch、Typesense）在并发 relay 下可能短暂写入旧值，乱序窗口与缓解方式见 SYNC.md「版本与乱序」。
+
+### Elasticsearch 与 OpenSearch
+
+两者共用一套 REST 实现，只有原生 SQL 的端点与回包不同。支持 Elasticsearch 8.x、9.x 与 OpenSearch 2.x、3.x。物理索引名为 `index_prefix + index`。`standard` analyzer 把中文按单字切分；`ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。索引不存在返回 `InvalidRequest`，不以空结果掩盖漏建索引。
+
+### ClickHouse
+
+表是 `ReplacingMergeTree(_version, _deleted)`，不分区，只按 `_key` 排序；读取一律带 `FINAL`，取每个 key 的最高版本并跳过墓碑。租户列不进排序键，租户变更不会在旧租户下留下副本。取舍如下：
+
+- `FINAL` 保证读到最新版本，代价是查询时合并；读取正确性不依赖后台合并。
+- 文本检索按 `lowerUTF8(col) LIKE` 匹配，n-gram 跳数索引按 3 字节切分以覆盖一个 CJK 字符；短于 3 字节的词不能用索引，退回扫描。没有相关度。
+- 排序、过滤与聚合字段必须用 `IndexSchema::types` 声明类型；只作检索的字段未声明时按文本处理。
+- 已有表补齐缺失列，类型不符时拒绝；新列与新索引只作用于之后写入的数据。
+- 数据库必须是 Atomic 引擎，重建依赖 `EXCHANGE TABLES`。
+- `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
+
+### Meilisearch 与 Typesense
+
+Meilisearch 用分页模式取精确总数，`ensure_index` 把 `pagination.maxTotalHits` 设为 `MAX_WINDOW`；过滤与聚合字段都登记为 filterable。数值主键保持原类型。
+
+Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexSchema::types` 声明类型；可搜索字段按字符串建并带 `locale`。保留字段 `id` 不能排序。facet 的取值个数受引擎自身上限约束。
+
+### TiDB Cloud Lake
+
+业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout_ms` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
 `MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。
 
@@ -60,7 +94,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 
 | key | default | contract |
 |---|---:|---|
-| `search.engine` | `database` | `database` 或 `memory` |
+| `search.engine` | `database` | `database`、`memory`，或已编译的 `elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense` |
 | `search.default_limit` | `20` | `1..=max_limit` |
 | `search.max_limit` | `1000` | `1..=1000` |
 | `search.postgres_text_search_config` | `simple` | 1 到 63 字节的 `[a-z0-9_.]` |
@@ -69,8 +103,34 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 | `search.analytics.max_connections` | `5` | `1..=256` |
 | `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000` |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
+| `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
+| `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password |
+| `.index_prefix` | `""` | 至多 64 字节的 `[a-z0-9_.-]`，不以 `-`、`_`、`+`、`.` 开头 |
+| `.analyzer`、`.search_analyzer` | `standard`、`""` | `search_analyzer` 为空时检索用 `analyzer` |
+| `.refresh` | `none` | `none`、`wait_for` 或 `immediate` |
+| `.timeout_ms` | `10000` | `1..=300000` |
+| `.max_batch_docs`、`.max_batch_bytes` | `1000`、`10485760` | `1..=100000`、`1024..=268435456` |
+| `search.clickhouse.url` | `""` | 被选中时必填，http 或 https |
+| `search.clickhouse.user`、`.password` | `""` | 与 URL 里的 `user:password` 二选一，以 Basic 认证发送 |
+| `search.clickhouse.database` | `default` | `[A-Za-z0-9_]` 标识符，必须是 Atomic 引擎 |
+| `search.clickhouse.table_prefix` | `""` | 空或 `[A-Za-z0-9_]` 标识符 |
+| `search.clickhouse.timeout_ms` | `10000` | `1..=300000` |
+| `search.clickhouse.max_batch_docs`、`.max_batch_bytes` | `10000`、`33554432` | `1..=100000`、`1024..=268435456` |
+| `search.clickhouse.async_insert` | `false` | 布尔 |
+| `search.meilisearch.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
+| `search.meilisearch.timeout_ms` | `10000` | `1..=300000` |
+| `search.meilisearch.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
+| `search.typesense.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
+| `search.typesense.timeout_ms` | `10000` | `1..=300000` |
+| `search.typesense.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
+| `search.typesense.locale` | `""` | 至多 16 字节的 `[A-Za-z-]`，只在建 collection 时生效 |
+| `search.lake.url` | `""` | 为空时不发布 Lake；非空时为 `lake://` 连接串 |
+| `search.lake.query_timeout_ms` | `30000` | `1..=300000` |
+| `search.lake.text_match` | `inverted_index` | `inverted_index` 或 `substring` |
 
-`search.analytics.url` 是 secret，诊断与错误不回显它。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
+表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。
+
+`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
 
 ## 错误
 
@@ -79,5 +139,18 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 ## 测试
 
 `cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
+
+外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引：
+
+| 测试 | features | 环境变量 |
+|---|---|---|
+| `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
+| `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
+| `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，例如 `http://user:pass@127.0.0.1:8123` |
+| `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |
+| `lake` | `lake` | 本地 stub 不需要；真实 Lake 用 `KXED_TEST_SEARCH_LAKE_URL` |
+| `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |
+
+`clickhouse` 与 `external_contract` 复用 `tests/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test <name> -- --include-ignored`。
 
 API 文档：https://docs.rs/kxed-plugin-search
