@@ -1,0 +1,274 @@
+//! Elasticsearch 8.x/9.x 与 OpenSearch 2.x/3.x 的 REST 实现。两者的索引、检索、bulk、
+//! 聚合与别名接口一致，只有原生 SQL 的端点与回包不同，由 `Flavor` 区分。
+
+mod aggregate;
+mod bulk;
+mod mapping;
+#[cfg(feature = "opensearch")]
+mod opensearch;
+mod options;
+mod query;
+mod rows;
+mod sql;
+
+#[cfg(feature = "opensearch")]
+pub use opensearch::OpenSearchEngine;
+pub use options::{ClusterAuth, ElasticsearchOptions, OpenSearchOptions, Refresh};
+
+use crate::http::{HttpClient, Reply};
+use crate::{EngineCaps, SearchError};
+use options::name_byte;
+use reqwest::Method;
+use serde_json::Value;
+use std::collections::HashSet;
+use std::sync::{PoisonError, RwLock};
+
+const MAX_INDEX_BYTES: usize = 255;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(all(feature = "elasticsearch", feature = "opensearch")),
+    allow(dead_code)
+)]
+pub(crate) enum Flavor {
+    Elasticsearch,
+    OpenSearch,
+}
+
+/// 两个公开引擎共用的实现。`known` 记录本进程已确认存在的物理索引，
+/// 写入前据此拒绝未 `ensure_index` 的索引，避免集群按动态 mapping 自动建错索引。
+pub(crate) struct Cluster {
+    http: HttpClient,
+    flavor: Flavor,
+    options: ElasticsearchOptions,
+    known: RwLock<HashSet<String>>,
+}
+
+impl Cluster {
+    pub(crate) fn new(
+        flavor: Flavor,
+        url: &str,
+        options: ElasticsearchOptions,
+    ) -> Result<Self, SearchError> {
+        let engine = match flavor {
+            Flavor::Elasticsearch => "elasticsearch",
+            Flavor::OpenSearch => "opensearch",
+        };
+        options.validate(engine)?;
+        let http = HttpClient::new(engine, url, options.http_auth(), options.timeout)?;
+        Ok(Self {
+            http,
+            flavor,
+            options,
+            known: RwLock::new(HashSet::new()),
+        })
+    }
+
+    /// CountDistinct 用 cardinality 聚合，基数超过 40000 时是近似值。
+    pub(crate) fn caps(&self) -> EngineCaps {
+        EngineCaps {
+            relevance: true,
+            full_text: true,
+            filters: true,
+            external_versions: true,
+            raw_sql: true,
+            max_batch_docs: self.options.max_batch_docs,
+            max_batch_bytes: self.options.max_batch_bytes,
+        }
+    }
+
+    /// 逻辑索引名加前缀后按集群的索引命名规则校验。
+    pub(crate) fn physical(&self, index: &str) -> Result<String, SearchError> {
+        let name = format!("{}{index}", self.options.index_prefix);
+        let valid = !index.is_empty()
+            && name.len() <= MAX_INDEX_BYTES
+            && name.bytes().all(name_byte)
+            && !name.starts_with(['-', '_', '+', '.']);
+        if valid {
+            Ok(name)
+        } else {
+            Err(SearchError::invalid(format!(
+                "index name {index} must be lowercase [a-z0-9_.-] and at most {MAX_INDEX_BYTES} bytes with the prefix"
+            )))
+        }
+    }
+
+    fn logical(&self, physical: &str) -> String {
+        physical
+            .strip_prefix(&self.options.index_prefix)
+            .unwrap_or(physical)
+            .to_owned()
+    }
+
+    fn remember(&self, physical: &str) {
+        let mut known = self.known.write().unwrap_or_else(PoisonError::into_inner);
+        known.insert(physical.to_owned());
+    }
+
+    fn forget(&self, physical: &str) {
+        let mut known = self.known.write().unwrap_or_else(PoisonError::into_inner);
+        known.remove(physical);
+    }
+
+    fn is_known(&self, physical: &str) -> bool {
+        let known = self.known.read().unwrap_or_else(PoisonError::into_inner);
+        known.contains(physical)
+    }
+
+    /// 索引或别名存在时记入 `known`；不存在返回 `InvalidRequest`。
+    async fn require(&self, index: &str, physical: &str) -> Result<(), SearchError> {
+        if self.is_known(physical) {
+            return Ok(());
+        }
+        let reply = self
+            .http
+            .json::<Value, Value>(Method::HEAD, physical, None, "index exists")
+            .await?;
+        match reply {
+            Reply::Ok(_) => {
+                self.remember(physical);
+                Ok(())
+            }
+            Reply::NotFound => Err(missing_index(index)),
+            other => other.ok(&self.http, "index exists").map(drop),
+        }
+    }
+
+    /// 删除物理索引，供别名切换后清理旧索引与测试收尾；索引不存在时视为成功。
+    pub(crate) async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        let physical = self.physical(index)?;
+        self.forget(&physical);
+        let reply = self
+            .http
+            .json::<Value, Value>(Method::DELETE, &physical, None, "delete index")
+            .await?;
+        match reply {
+            Reply::NotFound => Ok(()),
+            other => other.ok(&self.http, "delete index").map(drop),
+        }
+    }
+}
+
+/// 只取错误回包的 `error.type` 做分类，回包原文不进入返回值。
+pub(crate) fn error_type(text: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(text).ok()?;
+    body.get("error")?.get("type")?.as_str().map(str::to_owned)
+}
+
+pub(crate) fn missing_index(index: &str) -> SearchError {
+    SearchError::invalid(format!(
+        "index {index} does not exist; call ensure_index first"
+    ))
+}
+
+/// 两个公开引擎的 trait 实现只是转发到 `Cluster`。
+macro_rules! delegate_engine {
+    ($engine:ident) => {
+        impl $crate::Engine for $engine {
+            fn caps(&self) -> $crate::EngineCaps {
+                self.0.caps()
+            }
+        }
+
+        impl $crate::SearchEngine for $engine {
+            async fn search(
+                &self,
+                schema: &$crate::IndexSchema,
+                request: &$crate::SearchRequest,
+            ) -> Result<$crate::SearchHits, $crate::SearchError> {
+                self.0.search(schema, request).await
+            }
+        }
+
+        impl $crate::AnalyticsEngine for $engine {
+            async fn analyze(
+                &self,
+                query: &$crate::AnalyticsQuery,
+            ) -> Result<$crate::AnalyticsRows, $crate::SearchError> {
+                self.0.analyze(query).await
+            }
+
+            async fn raw(
+                &self,
+                query: &$crate::RawQuery,
+            ) -> Result<$crate::AnalyticsRows, $crate::SearchError> {
+                self.0.raw(query).await
+            }
+        }
+
+        impl $crate::IndexWriter for $engine {
+            async fn ensure_index(
+                &self,
+                schema: &$crate::IndexSchema,
+            ) -> Result<(), $crate::SearchError> {
+                self.0.ensure_index(schema).await
+            }
+
+            async fn upsert(
+                &self,
+                index: &str,
+                key: &str,
+                version: u64,
+                document: serde_json::Value,
+            ) -> Result<$crate::OpOutcome, $crate::SearchError> {
+                self.0.upsert(index, key, version, document).await
+            }
+
+            async fn delete(
+                &self,
+                index: &str,
+                key: &str,
+                version: u64,
+            ) -> Result<$crate::OpOutcome, $crate::SearchError> {
+                self.0.delete(index, key, version).await
+            }
+
+            async fn upsert_batch(
+                &self,
+                index: &str,
+                ops: Vec<$crate::IndexOp>,
+            ) -> Result<Vec<$crate::OpOutcome>, $crate::SearchError> {
+                self.0.write_batch(index, ops).await
+            }
+
+            async fn flush(&self, index: &str) -> Result<(), $crate::SearchError> {
+                self.0.flush(index).await
+            }
+        }
+
+        impl $engine {
+            /// 把别名 `alias` 原子地移到索引 `new_physical`，返回被替换的旧索引名；
+            /// 三个名字都是不含前缀的逻辑名，旧索引由调用方在确认后 `drop_index`。
+            pub async fn swap_alias(
+                &self,
+                alias: &str,
+                new_physical: &str,
+            ) -> Result<Option<String>, $crate::SearchError> {
+                self.0.swap_alias(alias, new_physical).await
+            }
+
+            /// 删除索引；不存在时视为成功。
+            pub async fn drop_index(&self, index: &str) -> Result<(), $crate::SearchError> {
+                self.0.drop_index(index).await
+            }
+        }
+    };
+}
+
+#[cfg(feature = "opensearch")]
+pub(crate) use delegate_engine;
+
+/// Elasticsearch 8.x/9.x。原生 SQL 走 `_sql`。
+#[cfg(feature = "elasticsearch")]
+pub struct ElasticsearchEngine(Cluster);
+
+#[cfg(feature = "elasticsearch")]
+impl ElasticsearchEngine {
+    /// `url` 可带 `user:password@`，会被移到 Basic 认证头；`options.auth` 优先。
+    pub fn new(url: &str, options: ElasticsearchOptions) -> Result<Self, SearchError> {
+        Cluster::new(Flavor::Elasticsearch, url, options).map(Self)
+    }
+}
+
+#[cfg(feature = "elasticsearch")]
+delegate_engine!(ElasticsearchEngine);

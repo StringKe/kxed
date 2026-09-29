@@ -1,0 +1,235 @@
+use super::{missing_index, Cluster};
+use crate::http::Reply;
+use crate::{IndexOp, OpOutcome, SearchError};
+use reqwest::{header, Method};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+#[derive(Deserialize)]
+struct BulkResponse {
+    items: Vec<HashMap<String, BulkItem>>,
+}
+
+#[derive(Deserialize)]
+struct BulkItem {
+    status: u16,
+    #[serde(default)]
+    result: Option<String>,
+    #[serde(default)]
+    error: Option<ItemError>,
+}
+
+#[derive(Deserialize)]
+struct ItemError {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+impl Cluster {
+    pub(crate) async fn upsert(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+        document: Value,
+    ) -> Result<OpOutcome, SearchError> {
+        if !document.is_object() {
+            return Err(SearchError::invalid("a document must be a JSON object"));
+        }
+        let op = IndexOp::Upsert {
+            key: key.to_owned(),
+            version,
+            document,
+        };
+        self.single(index, op).await
+    }
+
+    pub(crate) async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OpOutcome, SearchError> {
+        let op = IndexOp::Delete {
+            key: key.to_owned(),
+            version,
+        };
+        self.single(index, op).await
+    }
+
+    async fn single(&self, index: &str, op: IndexOp) -> Result<OpOutcome, SearchError> {
+        let physical = self.physical(index)?;
+        self.require(index, &physical).await?;
+        let mut outcomes = self.bulk(&physical, vec![op]).await?;
+        outcomes
+            .pop()
+            .ok_or_else(|| self.malformed("bulk returned no item"))
+    }
+
+    /// 索引不存在时逐条 `Failed`，与 trait 默认实现对单条错误的处理一致；超出批次上限整批拒绝。
+    pub(crate) async fn write_batch(
+        &self,
+        index: &str,
+        ops: Vec<IndexOp>,
+    ) -> Result<Vec<OpOutcome>, SearchError> {
+        if ops.is_empty() {
+            return Ok(Vec::new());
+        }
+        if ops.len() as u64 > u64::from(self.options.max_batch_docs) {
+            return Err(SearchError::invalid(format!(
+                "a batch takes at most {} operations",
+                self.options.max_batch_docs
+            )));
+        }
+        let physical = self.physical(index)?;
+        match self.require(index, &physical).await {
+            Ok(()) => self.bulk(&physical, ops).await,
+            Err(SearchError::InvalidRequest(message)) => {
+                Ok(vec![OpOutcome::Failed(message); ops.len()])
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// 版本号按 `version_type=external` 写入：集群只接受严格更大的版本，其余返回 409 并计为 `Ignored`。
+    /// 删除后的版本墓碑只保留 `index.gc_deletes`（默认 60 秒），更晚到达的旧版本 upsert 不再能被识别。
+    async fn bulk(&self, physical: &str, ops: Vec<IndexOp>) -> Result<Vec<OpOutcome>, SearchError> {
+        let mut outcomes: Vec<Option<OpOutcome>> = Vec::with_capacity(ops.len());
+        let mut body = String::new();
+        let mut sent = 0_usize;
+        for op in &ops {
+            match encode(op, &mut body) {
+                Ok(()) => {
+                    outcomes.push(None);
+                    sent += 1;
+                }
+                Err(message) => outcomes.push(Some(OpOutcome::Failed(message))),
+            }
+        }
+        if body.len() as u64 > self.options.max_batch_bytes {
+            return Err(SearchError::invalid(format!(
+                "a batch must not exceed {} bytes",
+                self.options.max_batch_bytes
+            )));
+        }
+        if sent > 0 {
+            let path = format!("{physical}/_bulk{}", self.options.refresh.query());
+            let builder = self
+                .http
+                .request(Method::POST, &path)?
+                .header(header::CONTENT_TYPE, "application/x-ndjson")
+                .body(body);
+            let reply = self.http.raw::<BulkResponse>(builder, "bulk").await?;
+            let response = match reply {
+                Reply::NotFound => return Err(missing_index(&self.logical(physical))),
+                other => other.ok(&self.http, "bulk")?,
+            };
+            if response.items.len() != sent {
+                return Err(self.malformed("bulk returned a different number of items"));
+            }
+            let mut items = response.items.into_iter();
+            for slot in outcomes.iter_mut().filter(|slot| slot.is_none()) {
+                let item = items.next().and_then(|item| item.into_values().next());
+                *slot = Some(match item {
+                    Some(item) => self.outcome(item),
+                    None => OpOutcome::Failed(format!("{} bulk item is empty", self.http.engine())),
+                });
+            }
+        }
+        Ok(outcomes.into_iter().flatten().collect())
+    }
+
+    fn outcome(&self, item: BulkItem) -> OpOutcome {
+        let kind = item.error.map(|error| error.kind);
+        match (item.status, kind.as_deref()) {
+            (200 | 201, None) => OpOutcome::Applied,
+            (404, None) if item.result.as_deref() == Some("not_found") => OpOutcome::Applied,
+            (409, Some("version_conflict_engine_exception")) => OpOutcome::Ignored,
+            (429 | 500..=599, kind) => OpOutcome::Retryable(self.item_message(item.status, kind)),
+            (status, kind) => OpOutcome::Failed(self.item_message(status, kind)),
+        }
+    }
+
+    /// 只保留状态码与错误类型；`reason` 可能带字段值，不向上返回。
+    fn item_message(&self, status: u16, kind: Option<&str>) -> String {
+        format!(
+            "{} bulk item returned {status} {}",
+            self.http.engine(),
+            kind.unwrap_or("without error type")
+        )
+    }
+
+    fn malformed(&self, message: &str) -> SearchError {
+        SearchError::Engine(format!("{} {message}", self.http.engine()))
+    }
+
+    pub(crate) async fn flush(&self, index: &str) -> Result<(), SearchError> {
+        let physical = self.physical(index)?;
+        let path = format!("{physical}/_refresh");
+        let reply = self
+            .http
+            .json::<Value, Value>(Method::POST, &path, None, "refresh")
+            .await?;
+        self.read_reply(reply, index, "refresh").map(drop)
+    }
+
+    /// 读取别名当前指向后用一次 `_aliases` 同时 remove 与 add；读取与切换之间别名若被他人改动，
+    /// remove 失败使整次切换回滚。别名名已是具体索引时集群拒绝，返回 `Engine`。
+    pub(crate) async fn swap_alias(
+        &self,
+        alias: &str,
+        new_physical: &str,
+    ) -> Result<Option<String>, SearchError> {
+        let alias_name = self.physical(alias)?;
+        let target = self.physical(new_physical)?;
+        self.require(new_physical, &target).await?;
+        let path = format!("_alias/{alias_name}");
+        let reply = self
+            .http
+            .json::<Value, HashMap<String, Value>>(Method::GET, &path, None, "get alias")
+            .await?;
+        let mut current: Vec<String> = match reply {
+            Reply::NotFound => Vec::new(),
+            other => other.ok(&self.http, "get alias")?.into_keys().collect(),
+        };
+        current.sort();
+        current.retain(|index| *index != target);
+        let mut actions: Vec<Value> = current
+            .iter()
+            .map(|index| json!({"remove": {"index": index, "alias": alias_name}}))
+            .collect();
+        actions.push(json!({"add": {"index": target, "alias": alias_name}}));
+        let body = json!({ "actions": actions });
+        let reply = self
+            .http
+            .json::<Value, Value>(Method::POST, "_aliases", Some(&body), "swap alias")
+            .await?;
+        reply.ok(&self.http, "swap alias")?;
+        self.remember(&alias_name);
+        Ok(current.first().map(|index| self.logical(index)))
+    }
+}
+
+/// 在本地拒绝集群必然拒绝的写入：非对象文档与超出 long 范围的版本号。
+fn encode(op: &IndexOp, body: &mut String) -> Result<(), String> {
+    let (key, version) = match op {
+        IndexOp::Upsert { key, version, .. } | IndexOp::Delete { key, version } => (key, *version),
+    };
+    let version = i64::try_from(version)
+        .map_err(|_| "version must not exceed i64::MAX for external versioning".to_owned())?;
+    let meta = json!({"_id": key, "version": version, "version_type": "external"});
+    match op {
+        IndexOp::Upsert { document, .. } => {
+            if !document.is_object() {
+                return Err("a document must be a JSON object".to_owned());
+            }
+            body.push_str(&json!({ "index": meta }).to_string());
+            body.push('\n');
+            body.push_str(&document.to_string());
+        }
+        IndexOp::Delete { .. } => body.push_str(&json!({ "delete": meta }).to_string()),
+    }
+    body.push('\n');
+    Ok(())
+}

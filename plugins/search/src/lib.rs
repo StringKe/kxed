@@ -6,6 +6,8 @@ mod backend;
 mod condition;
 mod config;
 mod database;
+#[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
+mod elasticsearch;
 mod engine;
 mod error;
 mod handle;
@@ -26,6 +28,12 @@ pub use backend::SearchBackend;
 pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, EngineKind, SearchConfig};
 pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
+#[cfg(feature = "elasticsearch")]
+pub use elasticsearch::ElasticsearchEngine;
+#[cfg(feature = "opensearch")]
+pub use elasticsearch::OpenSearchEngine;
+#[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
+pub use elasticsearch::{ClusterAuth, ElasticsearchOptions, OpenSearchOptions, Refresh};
 pub use engine::{
     AnalyticsEngine, Engine, EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchEngine,
 };
