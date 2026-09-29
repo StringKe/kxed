@@ -48,7 +48,16 @@ impl KeepAlive {
     }
 
     pub async fn round_trip(&mut self, request: &[u8]) -> Result<(), String> {
-        round_trip(&mut self.stream, &mut self.line, request).await
+        round_trip(&mut self.stream, &mut self.line, request)
+            .await
+            .map(drop)
+    }
+
+    /// 返回响应最后一个 `Set-Cookie` 的 `name=value`，供登录后在请求头里带上 cookie。
+    pub async fn round_trip_cookie(&mut self, request: &[u8]) -> Result<String, String> {
+        round_trip(&mut self.stream, &mut self.line, request)
+            .await?
+            .ok_or_else(|| "HTTP response omitted Set-Cookie".to_owned())
     }
 }
 
@@ -56,7 +65,7 @@ async fn round_trip(
     stream: &mut BufReader<TcpStream>,
     line: &mut String,
     request: &[u8],
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     stream
         .get_mut()
         .write_all(request)
@@ -75,6 +84,7 @@ async fn round_trip(
     }
 
     let mut content_length = None;
+    let mut cookie = None;
     loop {
         line.clear();
         read_line(stream, line).await?;
@@ -91,6 +101,8 @@ async fn round_trip(
                     .parse::<usize>()
                     .map_err(|error| format!("invalid Content-Length: {error}"))?,
             );
+        } else if name.eq_ignore_ascii_case("set-cookie") {
+            cookie = value.split(';').next().map(|pair| pair.trim().to_owned());
         }
     }
 
@@ -106,7 +118,7 @@ async fn round_trip(
     if body != *b"ok" {
         return Err("unexpected HTTP response body".into());
     }
-    Ok(())
+    Ok(cookie)
 }
 
 async fn read_line(stream: &mut BufReader<TcpStream>, line: &mut String) -> Result<(), String> {

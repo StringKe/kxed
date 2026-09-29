@@ -1,31 +1,10 @@
 use super::Sample;
 use futures_util::future::try_join_all;
 use kxed::axum::{routing::get, Router};
-use kxed::plugins::auth::jsonwebtoken::{
-    encode, get_current_timestamp, Algorithm, EncodingKey, Header,
-};
-use kxed::serde::Serialize;
 use kxed::{App, ConfigLoader, RuntimeConfig};
-use kxed_bench::{http, resources};
+use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
-
-/// 与 `framework::plugins` 使用同一组 HS256 测试密钥，避免额外引入未经验证的密钥材料。
-const AUTHZ_JWT_KEY_BASE64: &str =
-    "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
-const AUTHZ_JWT_KEY: &[u8] = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-const AUTHZ_ISSUER: &str = "https://issuer.example";
-const AUTHZ_AUDIENCE: &str = "kxed-bench";
-const AUTHZ_SUBJECT: &str = "1001";
-
-#[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
-struct AuthzClaims<'a> {
-    sub: &'a str,
-    iss: &'a str,
-    aud: &'a str,
-    exp: u64,
-}
 
 pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     let connections: usize = std::env::var("KXED_HTTP_CONTROL_CONNECTIONS")
@@ -102,7 +81,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                 .start()
                 .await
                 .map_err(|error| error.to_string())?;
-            let request = authorized_capacity_request()?;
+            let request = authz::bearer_capacity_request()?;
             let result = measure(running.http_addr(), connections, start, &request).await;
             running
                 .shutdown()
@@ -116,63 +95,28 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
 
 /// 与 `kxed` 模式共用基础配置与路由，只多出认证、授权中间件和 Authorization 请求头，同轮两者之差即鉴权开销。
 fn authz_runtime_config() -> Result<RuntimeConfig, String> {
-    let repository = ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(|loader| loader.with_override("auth.default_policy", "required"))
-        .and_then(|loader| loader.with_override("auth.jwt.enabled", true))
-        .and_then(|loader| loader.with_override("auth.jwt.issuers", [AUTHZ_ISSUER]))
-        .and_then(|loader| loader.with_override("auth.jwt.audiences", [AUTHZ_AUDIENCE]))
-        .and_then(|loader| {
-            loader.with_override(
-                "auth.jwt.keys",
-                [kxed::serde_json::json!({
-                    "kid": "bench",
-                    "algorithm": "HS256",
-                    "material": { "format": "hmac_base64", "value": AUTHZ_JWT_KEY_BASE64 }
-                })],
-            )
-        })
-        .and_then(|loader| loader.with_override("authorization.protected_paths", ["/capacity"]))
-        .and_then(|loader| {
-            loader.with_override(
-                "authorization.policies",
-                [kxed::serde_json::json!({
-                    "principal": { "kind": "identity", "name": AUTHZ_SUBJECT },
-                    "domain": "*",
-                    "object": "/capacity",
-                    "action": "GET",
-                    "effect": "allow"
-                })],
-            )
-        })
-        .and_then(ConfigLoader::load)
+    let mut loader = ConfigLoader::testing();
+    for key in [
+        "fabric.cluster.bind",
+        "fabric.gossip.bind",
+        "server.http.bind",
+        "server.tcp.bind",
+        "server.udp.bind",
+    ] {
+        loader = loader
+            .with_override(key, "127.0.0.1:0")
+            .map_err(|error| error.to_string())?;
+    }
+    loader = loader
+        .with_override("tasks.storage.url", "sqlite::memory:")
         .map_err(|error| error.to_string())?;
+    for (key, value) in authz::overrides(true) {
+        loader = loader
+            .with_override(key, value)
+            .map_err(|error| error.to_string())?;
+    }
+    let repository = loader.load().map_err(|error| error.to_string())?;
     RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
-}
-
-fn authorized_capacity_request() -> Result<Vec<u8>, String> {
-    let mut header = Header::new(Algorithm::HS256);
-    header.kid = Some("bench".into());
-    let token = encode(
-        &header,
-        &AuthzClaims {
-            sub: AUTHZ_SUBJECT,
-            iss: AUTHZ_ISSUER,
-            aud: AUTHZ_AUDIENCE,
-            exp: get_current_timestamp() + 300,
-        },
-        &EncodingKey::from_secret(AUTHZ_JWT_KEY),
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(format!(
-        "GET /capacity HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\nAuthorization: Bearer {token}\r\n\r\n"
-    )
-    .into_bytes())
 }
 
 async fn measure(

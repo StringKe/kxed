@@ -374,6 +374,7 @@ ssh 模式的前提：
 | ID | 面 | 一次操作 | 每进程客户端 | 外部对照 |
 |---|---|---|---|---|
 | S3 | HTTP GET | keep-alive 连接上一次 GET，校验 200、`Content-Length: 2` 与 body `ok` | 16 | 同一 Router 的裸 `axum::serve` |
+| S4 | HTTP 鉴权链 | 带登录 cookie 的 GET，经 session 读取、认证记录复查与路径授权；每条连接建立时先 `POST /login` 一次 | 16 | 同一授权策略下的 JWT bearer（`jwt`）与不装鉴权的 kxed（`plain`） |
 | S5 | WebSocket echo | 64B 二进制帧往返 | 16 | axum `WebSocketUpgrade` |
 | S6 | WebSocket topic 扇出 | 发布一条 64B 消息，16 个订阅连接全部收到 | 4 组 | axum 加 `tokio::sync::broadcast` |
 | S7 | 业务 TCP echo | 64B 长度前缀帧往返 | 16 | 裸 `TcpListener` |

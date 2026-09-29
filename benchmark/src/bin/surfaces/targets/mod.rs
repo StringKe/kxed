@@ -1,3 +1,4 @@
+mod auth;
 mod cache;
 mod fanout;
 mod http;
@@ -29,6 +30,13 @@ pub(crate) const ALL: &[Surface] = &[
         modes: &["kxed", "axum"],
         clients: 16,
         setup: |mode| Box::pin(http::setup(mode)),
+    },
+    Surface {
+        id: "S4",
+        name: "HTTP GET with session, auth and authz",
+        modes: &["kxed", "jwt", "plain"],
+        clients: 16,
+        setup: |mode| Box::pin(auth::setup(mode)),
     },
     Surface {
         id: "S5",

@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod authz;
 pub mod cpu;
 pub mod histogram;
 pub mod http;

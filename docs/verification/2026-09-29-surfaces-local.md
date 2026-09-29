@@ -111,6 +111,22 @@ S3 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PA
 
 kxed 与裸 axum 的差值来自完整 HTTP pipeline 的中间件，N=1 吞吐低约 10%，p99 高约 30us。N=10 两者都受 macOS 回环上限约束。
 
+## S4 HTTP 鉴权链
+
+S4 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。命令为 `target/release/kxed-surfaces S4`。kxed 模式是 `SessionPlugin` 内存 store、带 `MemoryAuthStore` 的 cookie 登录与 `AuthorizationPlugin`；`jwt` 是同一授权策略下的 HS256 bearer；`plain` 不装鉴权。
+
+| 项 | kxed（session） | jwt | plain |
+| --- | --- | --- | --- |
+| N=1 吞吐中位数 | 128822 | 129276，对照比 1.00 | 143699，对照比 1.12 |
+| N=10 吞吐中位数 | 109086，倍率 0.85 | 113664，对照比 1.04 | 122025，对照比 1.12 |
+| N=1 p50 us | 125 | 119 到 125 | 113 |
+| N=1 p99 us | 204 到 214 | 194 到 214 | 176 到 204 |
+| N=1 p999 us | 236 到 316 | 224 到 301 | 204 到 260 |
+
+2 倍过载：容量 128822，goodput 129713，恢复 128280，missed 383779，p99 1.54s，错误 0，拒绝 0，内存前后 10.8/15.1 MiB。
+
+有状态 cookie 会话与无状态 JWT 的吞吐和延迟相同。完整鉴权链比不装鉴权的 kxed 吞吐低约 10%，p99 高约 30us。
+
 ## 限制
 
 - 本机 N=10 的网络类面倍率受 macOS 回环上限约束。
