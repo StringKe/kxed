@@ -122,7 +122,7 @@ impl ResidentService {
             ownership: ownership.clone(),
             // 谓词绑定本次冷激活的租约代次：这一代结束之后本机再拿到的归属是新
             // 一次激活，不能让上一代的 actor 继续用陈旧内存状态服务。
-            guard: ActivationGuard::new(ownership.token(), self.placement.clone(), generation),
+            guard: ActivationGuard::new(ownership.leased_token(self.placement.clone(), generation)),
             abort: abort.clone(),
             activate_timeout: self.settings.activate_timeout,
             call_timeout: self.settings.call_timeout,

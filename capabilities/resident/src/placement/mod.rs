@@ -10,6 +10,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 pub(crate) mod claim;
+mod lease;
 mod metrics;
 mod subscribe;
 #[cfg(test)]
@@ -17,41 +18,11 @@ mod tests;
 mod view;
 pub(crate) mod watch;
 
+use lease::PlacementLease;
 pub use metrics::PlacementMetricsSnapshot;
 pub(crate) use metrics::{ClaimOutcome, PlacementMetrics};
 pub use subscribe::PlacementWatch;
 pub(crate) use view::PlacementView;
-
-/// 进程级放置租约：冻结的进程收不到撤销信号，但租约会在 `lease_ttl` 后自然
-/// 过期，`admit()` 无条件拒绝——这是「恢复后到重新验证视图之间零服务」承诺
-/// 的唯一来源。相对固定参考点存成 `AtomicU64`，校验是一次无锁原子读。
-struct PlacementLease {
-    reference: Instant,
-    deadline_nanos: AtomicU64,
-}
-
-impl PlacementLease {
-    fn new(now: Instant) -> Self {
-        Self {
-            reference: now,
-            deadline_nanos: AtomicU64::new(0),
-        }
-    }
-
-    fn refresh(&self, now: Instant, ttl: Duration) {
-        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
-        let deadline = elapsed
-            .saturating_add(ttl.as_nanos())
-            .min(u128::from(u64::MAX));
-        self.deadline_nanos
-            .store(deadline as u64, Ordering::Release);
-    }
-
-    fn valid(&self, now: Instant) -> bool {
-        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
-        elapsed < u128::from(self.deadline_nanos.load(Ordering::Acquire))
-    }
-}
 
 /// 一次放置判定的结果：本机是否是 owner，不是则直接给出当前视图认为的
 /// owner——「判定」与「选目标」在同一次 `view()` 读取里一次性做完，不拆成
@@ -227,6 +198,11 @@ impl PlacementState {
         !self.clustering_enabled
             || (self.lease.valid(now)
                 && self.lease_generation.load(Ordering::Acquire) == generation)
+    }
+
+    /// 当前租约的到期时刻；未启用集群时没有租约，返回 `None`。续约会把它往后推，等待方到点后须重新判定。
+    pub(crate) fn lease_deadline(&self) -> Option<Instant> {
+        self.clustering_enabled.then(|| self.lease.deadline())
     }
 
     /// 租约曾经有效、现在已过期：失效期间其他进程可能已经接管本机的实体，

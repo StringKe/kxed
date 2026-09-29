@@ -119,7 +119,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         R::NAMESPACE,
         fence,
         exit.clone(),
-        ownership.token(),
+        guard.token(),
         state.clone(),
         metrics.clone(),
     );
@@ -146,7 +146,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         R::NAMESPACE,
         fence,
         exit,
-        ownership.token(),
+        guard.token(),
         state,
         metrics.clone(),
     );
