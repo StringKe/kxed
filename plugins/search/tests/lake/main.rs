@@ -1,115 +1,19 @@
 //! LakeEngine 的协议合同：本地 HTTP stub 回放 `tests/fixtures/lake` 中按官方协议构造的响应，
 //! 断言提交的 SQL、会话与请求头、翻页与释放、类型解码和错误映射。真实服务用例需要 `KXED_TEST_SEARCH_LAKE_URL`。
-#![cfg(feature = "lake")]
 
-use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::Router;
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Database, EntityTrait, Select};
+mod hydrate;
+mod stub;
+
 use kxed_plugin_search::{
     AnalyticsEngine, AnalyticsQuery, ColumnRole, Comparison, Dimension, Engine, Filter,
-    FilterValue, IndexSchema, Interval, LakeEngine, LakeTable, Metric, RawQuery, Scope, Search,
-    SearchEngine, SearchError, SearchRequest, Searchable, SortOrder, TextMatch, Total,
+    FilterValue, Interval, LakeEngine, LakeTable, Metric, RawQuery, Scope, SearchEngine,
+    SearchError, SearchRequest, SortOrder, TextMatch, Total,
 };
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
 use std::ops::Bound;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-
-const SEARCH_FIRST: &str = include_str!("fixtures/lake/search_first.json");
-const SEARCH_PAGE1: &str = include_str!("fixtures/lake/search_page1.json");
-const FINAL: &str = include_str!("fixtures/lake/final.json");
-const COUNT: &str = include_str!("fixtures/lake/count.json");
-const ANALYTICS: &str = include_str!("fixtures/lake/analytics.json");
-const RAW: &str = include_str!("fixtures/lake/raw.json");
-const FAILED: &str = include_str!("fixtures/lake/failed.json");
-const RUNNING: &str = include_str!("fixtures/lake/running.json");
-const SQL_INVERTED: &str = include_str!("fixtures/lake/search_inverted.sql");
-const SQL_SUBSTRING: &str = include_str!("fixtures/lake/search_substring.sql");
-const SQL_ANALYTICS: &str = include_str!("fixtures/lake/analytics.sql");
-
-#[derive(Default)]
-struct Stub {
-    posts: Mutex<VecDeque<(u16, String)>>,
-    gets: Mutex<HashMap<String, (u16, String)>>,
-    seen: Mutex<Vec<(Method, String, HeaderMap, Value)>>,
-    delay: Duration,
-}
-
-impl Stub {
-    fn post(&self, status: u16, body: &str) {
-        self.posts
-            .lock()
-            .unwrap()
-            .push_back((status, body.to_owned()));
-    }
-
-    fn get(&self, path: &str, body: &str) {
-        let reply = (200, body.to_owned());
-        self.gets.lock().unwrap().insert(path.to_owned(), reply);
-    }
-
-    fn paths(&self) -> String {
-        let seen = self.seen.lock().unwrap();
-        seen.iter()
-            .map(|seen| seen.1.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    fn body(&self, index: usize) -> Value {
-        self.seen.lock().unwrap()[index].3.clone()
-    }
-
-    /// 每条提交的 SQL 占一行，与 `fixtures/lake/*.sql` 快照逐字比较。
-    fn statements(&self) -> String {
-        let seen = self.seen.lock().unwrap();
-        let posts = seen.iter().filter(|seen| seen.0 == Method::POST);
-        posts
-            .map(|seen| format!("{}\n", seen.3["sql"].as_str().unwrap()))
-            .collect()
-    }
-}
-
-async fn handle(
-    State(stub): State<Arc<Stub>>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: String,
-) -> (StatusCode, [(&'static str, &'static str); 1], String) {
-    tokio::time::sleep(stub.delay).await;
-    let path = uri.path().to_owned();
-    let parsed = serde_json::from_str(&body).unwrap_or(Value::Null);
-    let seen = (method.clone(), path.clone(), headers, parsed);
-    stub.seen.lock().unwrap().push(seen);
-    let reply = if method == Method::POST {
-        stub.posts.lock().unwrap().pop_front()
-    } else {
-        stub.gets.lock().unwrap().get(&path).cloned()
-    };
-    let (status, body) = reply.unwrap_or((404, String::new()));
-    let status = StatusCode::from_u16(status).unwrap();
-    (status, [("content-type", "application/json")], body)
-}
-
-async fn serve(stub: &Arc<Stub>) -> LakeEngine {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let app = Router::new().fallback(handle).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let dsn = format!("lake://reader:p%40ss@{address}/sales?warehouse=wh&sslmode=disable");
-    LakeEngine::new(&dsn).unwrap()
-}
-
-fn schema() -> IndexSchema {
-    IndexSchema::new("orders", "orders", "id")
-        .searchable(["title", "body"])
-        .filterable(["tenant_id", "status", "views"])
-        .sortable(["views"])
-        .aggregatable(["status", "views", "published_at"])
-}
+use stub::*;
 
 #[tokio::test]
 async fn search_follows_pages_counts_and_releases() {
@@ -316,64 +220,6 @@ async fn deadline_kills_a_running_query() {
         stub.body(0)["session"]["settings"]["max_execute_time_in_seconds"],
         "1"
     );
-}
-
-mod order {
-    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
-
-    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-    #[sea_orm(table_name = "orders")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub id: i64,
-        pub tenant_id: i64,
-        pub title: String,
-    }
-
-    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-    pub enum Relation {}
-
-    impl ActiveModelBehavior for ActiveModel {}
-}
-
-impl Searchable for order::Entity {
-    const INDEX: &'static str = "orders";
-    type Doc = Value;
-
-    fn key(model: &order::Model) -> String {
-        model.id.to_string()
-    }
-
-    fn document(_: &order::Model) -> Option<Value> {
-        None
-    }
-
-    fn schema() -> IndexSchema {
-        schema()
-    }
-
-    fn visible() -> Select<Self> {
-        Self::find()
-    }
-}
-
-/// 业务行在 TiDB（这里用 SQLite 代替），Lake 只给出有序 key；不在业务库或不在 scope 内的 key 计入 stale。
-#[tokio::test]
-async fn lake_keys_hydrate_from_the_business_database() {
-    let stub = Arc::new(Stub::default());
-    stub.post(200, SEARCH_FIRST);
-    stub.get("/v1/query/q-search/page/1", SEARCH_PAGE1);
-    stub.get("/v1/query/q-search/final", FINAL);
-    let db = Arc::new(Database::connect("sqlite::memory:").await.unwrap());
-    let ddl = "CREATE TABLE orders (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, title TEXT NOT NULL)";
-    db.execute_unprepared(ddl).await.unwrap();
-    let rows = "INSERT INTO orders VALUES (1, 8, 'other tenant'), (3, 7, 'Rust order')";
-    db.execute_unprepared(rows).await.unwrap();
-    let search = Search::new(serve(&stub).await, db);
-    let request = SearchRequest::new(Scope::tenant("tenant_id", 7)).text("rust");
-    let page = search.search::<order::Entity>(request).await.unwrap();
-    let ids: Vec<i64> = page.models.iter().map(|model| model.id).collect();
-    assert_eq!((ids, page.stale), (vec![3], 1));
 }
 
 /// 真实 TiDB Cloud Lake：连接串形如 `lake://user:password@host:443/database?warehouse=name`。
