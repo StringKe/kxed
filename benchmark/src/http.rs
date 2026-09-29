@@ -17,23 +17,39 @@ pub async fn run_request(
     duration: Duration,
     request: &[u8],
 ) -> Result<u64, String> {
-    let stream = TcpStream::connect(addr)
-        .await
-        .map_err(|error| format!("HTTP connect: {error}"))?;
-    let mut stream = BufReader::new(stream);
-    let mut line = String::with_capacity(256);
+    let mut connection = KeepAlive::connect(addr).await?;
     let started = Instant::now();
     let mut count = 0u64;
     while started.elapsed() < duration {
-        tokio::time::timeout(
-            Duration::from_secs(1),
-            round_trip(&mut stream, &mut line, request),
-        )
-        .await
-        .map_err(|_| "HTTP response exceeded 1s".to_owned())??;
+        tokio::time::timeout(Duration::from_secs(1), connection.round_trip(request))
+            .await
+            .map_err(|_| "HTTP response exceeded 1s".to_owned())??;
         count += 1;
     }
     Ok(count)
+}
+
+/// 一条 keep-alive 连接上逐次往返，供按单次请求计延迟的负载复用同一响应校验。
+pub struct KeepAlive {
+    stream: BufReader<TcpStream>,
+    line: String,
+}
+
+impl KeepAlive {
+    pub async fn connect(addr: SocketAddr) -> Result<Self, String> {
+        let stream = TcpStream::connect(addr)
+            .await
+            .map_err(|error| format!("HTTP connect: {error}"))?;
+        let _ = stream.set_nodelay(true);
+        Ok(Self {
+            stream: BufReader::new(stream),
+            line: String::with_capacity(256),
+        })
+    }
+
+    pub async fn round_trip(&mut self, request: &[u8]) -> Result<(), String> {
+        round_trip(&mut self.stream, &mut self.line, request).await
+    }
 }
 
 async fn round_trip(

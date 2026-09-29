@@ -1,5 +1,6 @@
 mod cache;
 mod fanout;
+mod http;
 mod livecell;
 mod presence;
 mod redis;
@@ -22,6 +23,13 @@ pub(crate) struct Surface {
 }
 
 pub(crate) const ALL: &[Surface] = &[
+    Surface {
+        id: "S3",
+        name: "HTTP GET 2B keep-alive",
+        modes: &["kxed", "axum"],
+        clients: 16,
+        setup: |mode| Box::pin(http::setup(mode)),
+    },
     Surface {
         id: "S5",
         name: "WebSocket echo 64B",
