@@ -18,10 +18,16 @@ async fn a_pause_toggle_while_the_ack_queue_is_full_keeps_the_ack_pending() {
         session.pause_app(pause);
         tokio::task::yield_now().await;
     }
-    assert!(!blocked.is_finished(), "a pause toggle settled the pending ack");
+    assert!(
+        !blocked.is_finished(),
+        "a pause toggle settled the pending ack"
+    );
 
     ack_rx.recv_async().await.expect("drain one ack");
-    blocked.await.unwrap().expect("the ack is queued once room frees up");
+    blocked
+        .await
+        .unwrap()
+        .expect("the ack is queued once room frees up");
     assert!(!session.is_closed());
 }
 
@@ -39,6 +45,8 @@ async fn closing_the_session_releases_a_reader_blocked_on_the_ack_queue() {
     };
     tokio::task::yield_now().await;
     session.close(CloseReason::Shutdown);
-    let result = tokio::time::timeout(Duration::from_secs(1), blocked).await.expect("close woke the blocked ack");
+    let result = tokio::time::timeout(Duration::from_secs(1), blocked)
+        .await
+        .expect("close woke the blocked ack");
     assert_eq!(result.unwrap(), Err(()));
 }

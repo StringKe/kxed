@@ -46,7 +46,9 @@ impl FakeRedis {
 
     /// 暂停读取 socket：客户端写满发送缓冲后，它的写入方停在 socket 上，command channel 随之积满。
     pub fn hold_reads(&self, holding: bool) {
-        self.behaviour.holding_reads.store(holding, Ordering::SeqCst);
+        self.behaviour
+            .holding_reads
+            .store(holding, Ordering::SeqCst);
     }
 
     pub fn go_silent(&self) {

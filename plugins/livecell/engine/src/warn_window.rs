@@ -65,9 +65,14 @@ mod tests {
         let window = std::sync::Arc::new(WarnWindow::default());
         let admitted = std::thread::scope(|scope| {
             let handles = (0..8)
-                .map(|_| scope.spawn(|| (0..10_000).filter(|_| window.admit_at(5).is_some()).count()))
+                .map(|_| {
+                    scope.spawn(|| (0..10_000).filter(|_| window.admit_at(5).is_some()).count())
+                })
                 .collect::<Vec<_>>();
-            handles.into_iter().map(|handle| handle.join().expect("thread")).sum::<usize>()
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("thread"))
+                .sum::<usize>()
         });
         assert_eq!(admitted, 1);
         assert_eq!(window.admit_at(60_005), Some(79_999));
