@@ -385,6 +385,7 @@ ssh 模式的前提：
 | S10 | Event 本机投递 | `emit` 一个带客户端 id 与序号的事件，本进程 `#[on]` listener 把序号交回该客户端并校验；`Busy` 记为有界拒绝 | 16 | 单个消费任务的 bounded `mpsc` 代替 Event 分发，回送路径相同 |
 | S11 | Task 提交与结果 | 提交一个 Normal Task 并等待结果，结果等于输入序号；`AdmissionTimeout` 记为有界拒绝。kxed 是默认 SQLite 文件持久化（WAL、FULL），配置与 F1d 相同 | 16 | 显式内存 TaskService，`result_ttl=1s`、`result_items=262144` |
 | S13 | Resident 调用 | 对本客户端独占 id 的一次 call，回复值严格递增 | 16 | 无 |
+| S15 | dispatch 调用 | 调用一个 `#[dispatch]` 回显函数，回复序号等于请求；503 记为有界拒绝 | 16 | `tokio::spawn` 后等待 JoinHandle |
 | S16 | Livecell 事件往返 | 一次 click event 到 morph 回执，校验计数值；附报每事件回执字节与每 page 内存 | 16 | 无 |
 | S17 | cache 插件 | 自有 key 的 64B insert 后 get | 16 | 直接使用 moka |
 | S18 | redis 插件 | 自有 key 的 64B SET 后 GET | 16 | 直接使用 fred，池大小相同 |

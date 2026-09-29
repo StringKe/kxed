@@ -1,5 +1,6 @@
 mod auth;
 mod cache;
+mod dispatch;
 mod events;
 mod fabric;
 mod fanout;
@@ -110,6 +111,13 @@ pub(crate) const ALL: &[Surface] = &[
         modes: &["kxed"],
         clients: 16,
         setup: |mode| Box::pin(resident::setup(mode)),
+    },
+    Surface {
+        id: "S15",
+        name: "dispatch call",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(dispatch::setup(mode)),
     },
     Surface {
         id: "S16",

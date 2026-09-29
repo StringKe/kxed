@@ -161,6 +161,22 @@ kxed 模式每次提交与结果都经 SQLite `synchronous=FULL` 落盘，p50 �
 
 内存模式把终态结果保留到 `tasks.results.ttl`，持续吞吐上限是 `results.items / results.ttl`。按 F1 的 16384 条与默认 5m，16 条客户端在约 0.2s 内占满保留容量，之后每次提交都在 1s admission 期限后返回 `AdmissionTimeout`。这符合 SPEC 的保留合同，对照模式因此改为 `result_ttl=1s`、`result_items=262144`。
 
+## S15 dispatch 调用
+
+S15 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。命令为 `target/release/kxed-surfaces S15`。
+
+| 项 | kxed | tokio 对照 |
+| --- | --- | --- |
+| N=1 吞吐中位数 | 3970931 | 7658559，对照比 1.93 |
+| N=10 吞吐中位数 | 27958121，倍率 7.04 | 23549596，对照比 0.84 |
+| N=1 p50 us | 1 | 1 |
+| N=1 p99 us | 63 到 66 | 4 到 8 |
+| N=1 p999 us | 125 | 22 到 30 |
+
+2 倍过载：容量 3970931，goodput 3692888，恢复 3811861，missed 12748420，p99 526ms，错误 0，拒绝 0，内存前后 7.4/7.9 MiB。
+
+单进程下 dispatch 走本机执行，吞吐是 `tokio::spawn` 往返的一半，p99 高约 60us。
+
 ## S3 HTTP
 
 S3 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。主机与放置同上，命令为 `target/release/kxed-surfaces S3`。
