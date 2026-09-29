@@ -445,14 +445,30 @@ ssh 模式的前提：
 
 本机与 docker 放置的倍率受回环与核数约束，这些门槛只在 ssh 放置下判定，其余吞吐、倍率与 p99 按验收记录中的实测值报告。
 
-S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App，对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
+S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App。同一 binary 里 S11 声明了一个持久 Task kind，所以这个 App 装配了默认 SQLite 存储的 TaskService 和它的空闲扫描。对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
 
 - 启动 5 次，报告从 `main` 入口到监听就绪的中位数，以及从 spawn 到就绪的中位数。
 - 静置 5s 后，报告空闲 RSS 与描述符数，并报告随后 10s 窗口内的 CPU 占比。
 - 建立 1000 条空闲 WebSocket 连接，静置 2s，以 RSS 增量除以连接数作为每连接内存。
 - 同时启动 10 个进程，报告就绪中位数、静置后的 RSS 总和，以及总和与 10 倍单进程空闲 RSS 之比。
 
-子进程都能就绪、正常退出且测量请求成功，判定 PASS。其余数值只报告，不参与判定。构建成本不属于该命令：在独立的 `CARGO_TARGET_DIR` 中冷编译 `kxed-example-hello` 的 release，再 touch 入口重编一次，报告两次墙钟耗时与二进制大小。
+判定 PASS 的条件是：子进程都能就绪、正常退出、测量请求成功，并且 kxed 模式不超过下表上限。axum 对照与描述符数只报告。
+
+| 项 | kxed 上限 | 基线（3 次） |
+|---|---|---|
+| `main` 到就绪中位数 | 400ms | 202.9-203.0ms |
+| 空闲 RSS | 10 MiB | 7,143,976-7,258,664 B |
+| 空闲 10s CPU 占比 | 3% | 1.10%-1.19% |
+| 每条空闲 WebSocket 的 RSS 增量 | 192 KiB | 142,508-142,557 B |
+| 10 进程 RSS 总和与 10 倍单进程之比 | 1.2 | 0.983-1.003 |
+
+基线是 2026-09-29 本机 macOS（Apple M5 Max）在 `77b504c7` 上的 3 次运行（[记录](verification/2026-09-29-cost-local.md)）。
+
+- 就绪约 200ms 来自 Prometheus recorder 构造时的 `quanta` 时钟校准（B639），它在 Apple Silicon 上跑满 200ms 上限，上限取约 2 倍。
+- 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。
+- 空闲 CPU 上限取基线的约 2.5 倍。`f7bec0c8` 上是 0.55%，本基线已翻倍，比例低的量在轮次与主机之间波动更大。
+
+构建成本不属于该命令：在独立的 `CARGO_TARGET_DIR` 中冷编译 `kxed-example-hello` 的 release，再 touch 入口重编一次，报告两次墙钟耗时与二进制大小。
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 

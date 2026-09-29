@@ -33,11 +33,35 @@ pub(crate) async fn run() -> Result<Vec<String>, String> {
     let mut failures = Vec::new();
     for mode in MODES {
         match measure(mode).await {
-            Ok(report) => println!("SURFACE_COST {report}"),
+            Ok(report) => {
+                println!("SURFACE_COST {report}");
+                if mode == "kxed" {
+                    failures.extend(over_budget(&report));
+                }
+            }
             Err(error) => failures.push(format!("S20 mode={mode}: {error}")),
         }
     }
     Ok(failures)
+}
+
+/// kxed 模式的成本上限，取值与依据见 `docs/BENCH.md` 第 3.9 节 S20。
+const BUDGETS: [(&str, f64); 5] = [
+    ("ready_ms_median", 400.0),
+    ("idle_memory_bytes", 10_485_760.0),
+    ("idle_cpu_fraction", 0.03),
+    ("memory_per_connection_bytes", 196_608.0),
+    ("fleet_memory_ratio", 1.2),
+];
+
+fn over_budget(report: &Value) -> Vec<String> {
+    BUDGETS
+        .iter()
+        .filter_map(|(key, limit)| {
+            let value = report[*key].as_f64().unwrap_or(f64::INFINITY);
+            (value > *limit).then(|| format!("S20 kxed {key} {value} exceeds {limit}"))
+        })
+        .collect()
 }
 
 async fn measure(mode: &str) -> Result<Value, String> {
