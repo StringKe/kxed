@@ -8,7 +8,19 @@ description = "Search and analytics layer over SeaORM business data for kxed"
 documentation = "https://docs.rs/kxed-plugin-search"
 readme = "README.md"
 
+[features]
+default = []
+http = ["dep:reqwest", "dep:base64"]
+elasticsearch = ["http"]
+opensearch = ["http"]
+clickhouse = ["http"]
+meilisearch = ["http"]
+typesense = ["http"]
+lake = ["http"]
+
 [dependencies]
+base64 = { version = "0.22", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false }

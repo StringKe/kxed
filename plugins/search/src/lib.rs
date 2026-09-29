@@ -9,6 +9,8 @@ mod database;
 mod engine;
 mod error;
 mod handle;
+#[cfg(feature = "http")]
+mod http;
 mod hydrate;
 mod memory;
 mod plugin;
