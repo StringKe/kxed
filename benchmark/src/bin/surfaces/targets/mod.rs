@@ -1,5 +1,6 @@
 mod auth;
 mod cache;
+mod events;
 mod fabric;
 mod fanout;
 mod http;
@@ -80,6 +81,13 @@ pub(crate) const ALL: &[Surface] = &[
         modes: &["kxed"],
         clients: 16,
         setup: |mode| Box::pin(presence::setup(mode)),
+    },
+    Surface {
+        id: "S10",
+        name: "Event emit to local listener",
+        modes: &["kxed", "tokio"],
+        clients: 16,
+        setup: |mode| Box::pin(events::setup(mode)),
     },
     Surface {
         id: "S13",

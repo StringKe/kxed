@@ -381,6 +381,7 @@ ssh 模式的前提：
 | S7 | 业务 TCP echo | 64B 长度前缀帧往返 | 16 | 裸 `TcpListener` |
 | S8 | 业务 UDP echo | 64B 数据报往返，1s 未回即错误 | 16 | 裸 `UdpSocket` |
 | S9 | Presence push 与 route | 经一条连接触发向另一条连接的 uid push，目标连接收到 | 16 | 无 |
+| S10 | Event 本机投递 | `emit` 一个带客户端 id 与序号的事件，本进程 `#[on]` listener 把序号交回该客户端并校验；`Busy` 记为有界拒绝 | 16 | 单个消费任务的 bounded `mpsc` 代替 Event 分发，回送路径相同 |
 | S13 | Resident 调用 | 对本客户端独占 id 的一次 call，回复值严格递增 | 16 | 无 |
 | S16 | Livecell 事件往返 | 一次 click event 到 morph 回执，校验计数值；附报每事件回执字节与每 page 内存 | 16 | 无 |
 | S17 | cache 插件 | 自有 key 的 64B insert 后 get | 16 | 直接使用 moka |
