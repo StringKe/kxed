@@ -1,4 +1,4 @@
-//! 混合负载 soak：每台主机为 `MIX` 中每个面各起一个 worker，按 AWS N=1 容量约 5% 的开环速率持续施压，
+//! 混合负载 soak：每台主机为 `MIX` 中每个面各起一个 worker，以固定开环速率持续施压，
 //! 每个窗口报告吞吐、错误、p99、RSS、描述符与线程数，结束后停服并检查描述符与线程回到建服前。
 
 mod judge;
@@ -14,45 +14,44 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use worker::{SoakJob, SOAK_ENV};
 
-/// 各面的开环总速率（次/秒），约为 `docs/verification/2026-09-29-surfaces-aws.md` 中 N=1 容量的 5%。
+/// 各面的开环总速率（次/秒），约为 AWS N=1 容量的 1.5%；开环逐次定时的开销高于闭环，11 个面合计约占 1 vCPU 的 70%。
 const MIX: &[(&str, f64)] = &[
-    ("S4", 2_000.0),
-    ("S5", 3_700.0),
-    ("S6", 200.0),
-    ("S7", 5_500.0),
-    ("S8", 8_000.0),
-    ("S9", 3_000.0),
-    ("S10", 5_000.0),
-    ("S11", 150.0),
-    ("S13", 18_000.0),
-    ("S16", 1_300.0),
-    ("S17", 20_000.0),
+    ("S4", 600.0),
+    ("S5", 1_100.0),
+    ("S6", 60.0),
+    ("S7", 1_700.0),
+    ("S8", 2_500.0),
+    ("S9", 900.0),
+    ("S10", 1_500.0),
+    ("S11", 50.0),
+    ("S13", 5_500.0),
+    ("S16", 400.0),
+    ("S17", 6_000.0),
 ];
 const SETTLE: Duration = Duration::from_secs(15);
 /// 窗口截止时每条客户端可有一个在途计划，另允许 50ms 的调度积压；持续落后会远超这个量。
 const MISSED_GRACE: Duration = Duration::from_millis(50);
 const SETUP: Duration = Duration::from_secs(10);
+/// 同一主机上同时握手的 ssh 连接超过 sshd `MaxStartups` 会被丢弃，按面轮转主机并错开拉起。
+const SPAWN_GAP: Duration = Duration::from_millis(50);
 
 pub(crate) async fn run(launcher: &Launcher) -> Result<Vec<String>, String> {
     let hosts = integer("KXED_SOAK_HOSTS", 1)? as usize;
     let seconds = integer("KXED_SOAK_SECS", 7_200)?;
     let window = integer("KXED_SOAK_WINDOW_SECS", 60)?;
     let windows = (seconds / window).max(4);
-    let start_ms =
-        kxed_bench::epoch_ms() + (SETUP + launcher.startup_allowance()).as_millis() as u64;
-    let limit = SETUP
-        + launcher.startup_allowance()
-        + Duration::from_secs(windows * window)
-        + SETTLE
-        + Duration::from_secs(120);
+    let setup = SETUP + SPAWN_GAP * (hosts * MIX.len()) as u32 + launcher.startup_allowance();
+    let start_ms = kxed_bench::epoch_ms() + setup.as_millis() as u64;
+    let limit = setup + Duration::from_secs(windows * window) + SETTLE + Duration::from_secs(120);
     println!(
         "SOAK_CONFIG {}",
         json!({"hosts": hosts, "windows": windows, "window_secs": window, "mix": MIX, "launcher": launcher.kind()})
     );
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
     let mut workers = Vec::new();
-    for host in 0..hosts {
-        for &(id, rate) in MIX {
+    for &(id, rate) in MIX {
+        for host in 0..hosts {
+            tokio::time::sleep(SPAWN_GAP).await;
             let surface =
                 targets::find(id).ok_or_else(|| format!("soak mix names unknown surface {id}"))?;
             let job = SoakJob {

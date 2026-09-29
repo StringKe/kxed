@@ -468,7 +468,7 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 - 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。
 - 空闲 CPU 上限取基线的约 2.5 倍。`f7bec0c8` 上是 0.55%，本基线已翻倍，比例低的量在轮次与主机之间波动更大。
 
-S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` 台主机中的每一台都为 S4、S5、S6、S7、S8、S9、S10、S11、S13、S16、S17 各起一个 worker 进程，同时以开环速率施压。每个面的总速率约为 AWS N=1 容量的 5%，写在 `benchmark/src/bin/surfaces/soak/mod.rs` 的 `MIX` 表里，1 vCPU 主机上合计约占一半 CPU。`KXED_SOAK_SECS` 是总时长，默认 7200s。`KXED_SOAK_WINDOW_SECS` 是采样窗口，默认 60s。每个窗口报告完成数、有界拒绝、错误、missed、p99、RSS、描述符数与线程数。最后一个窗口后，worker 丢弃客户端并停服，静置 15s 后再采样一次。
+S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` 台主机中的每一台都为 S4、S5、S6、S7、S8、S9、S10、S11、S13、S16、S17 各起一个 worker 进程，同时以开环速率施压。每个面的总速率约为 AWS N=1 容量的 1.5%，写在 `benchmark/src/bin/surfaces/soak/mod.rs` 的 `MIX` 表里。开环发送每次都要等定时器，单次开销高于闭环，11 个面在 c7gd.medium 上合计约占 70% CPU。每个 worker 的拉起间隔 50ms，并按面轮转主机，避免同一主机上的 ssh 握手超过 sshd `MaxStartups`。`KXED_SOAK_SECS` 是总时长，默认 7200s。`KXED_SOAK_WINDOW_SECS` 是采样窗口，默认 60s。每个窗口报告完成数、有界拒绝、错误、missed、p99、RSS、描述符数与线程数。最后一个窗口后，worker 丢弃客户端并停服，静置 15s 后再采样一次。
 
 每个 worker 同时满足以下条件判定 PASS：
 

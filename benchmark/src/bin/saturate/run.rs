@@ -245,6 +245,10 @@ fn peak(samples: &[Usage]) -> Usage {
             .max()
             .unwrap_or(0),
         fds: samples.iter().map(|sample| sample.fds).max().unwrap_or(0),
-        threads: samples.iter().map(|sample| sample.threads).max().unwrap_or(0),
+        threads: samples
+            .iter()
+            .map(|sample| sample.threads)
+            .max()
+            .unwrap_or(0),
     }
 }
