@@ -1,5 +1,5 @@
 use super::support::{runtime_config_values, text, IO_LIMIT};
-use crate::load::{CallFuture, Client, Outcome, Target};
+use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::{task, TaskSettings, TaskSubmitError};
@@ -18,36 +18,14 @@ impl NormalTask for S11Echo {
 
 /// kxed 模式是默认 assembly 的 SQLite 文件持久化（WAL、synchronous=FULL，与 F1d 相同）；memory 模式是显式内存 TaskService（F1），差值是一次持久提交与结果落盘的开销。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
-    let (service, stop): (Arc<TaskService>, crate::load::StopFuture) = match mode.as_str() {
+    match mode.as_str() {
         "kxed" => {
             let storage = tempfile::tempdir().map_err(text)?;
             let url = format!(
                 "sqlite://{}?mode=rwc",
                 storage.path().join("tasks.sqlite").display()
             );
-            let overrides = [
-                ("tasks.storage.url", json!(url)),
-                ("tasks.concurrency", json!(16)),
-                ("tasks.map.per_root_in_flight", json!(8)),
-                ("tasks.results.items", json!(16_384)),
-            ];
-            let running = App::new()
-                .runtime_config(runtime_config_values(&overrides)?)
-                .task_concurrency(16)
-                .start()
-                .await
-                .map_err(text)?;
-            let service = running
-                .state::<TaskService>()
-                .ok_or("TaskService missing from default assembly")?;
-            (
-                service,
-                Box::pin(async move {
-                    let stopped = running.shutdown().await.map_err(text);
-                    drop(storage);
-                    stopped
-                }),
-            )
+            start_app(&url, None, Some(storage)).await
         }
         "memory" => {
             // 内存模式把终态结果留到 result_ttl，持续吞吐上限是 result_items / result_ttl；按 F1 的 16384 条与默认 5m 会在约 0.2s 后全部 AdmissionTimeout。
@@ -58,13 +36,61 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             settings.result_ttl = std::time::Duration::from_secs(1);
             let service = Arc::new(TaskService::new(settings).map_err(text)?);
             let stop = service.clone();
-            (
+            target(
                 service,
                 Box::pin(async move { stop.shutdown().await.map_err(text) }),
             )
         }
-        other => return Err(format!("S11 has no mode {other}")),
+        other => Err(format!("S11 has no mode {other}")),
+    }
+}
+
+/// 共享存储面：kxed 是 PostgreSQL，mysql 与 valkey 为另两种后端；每个 worker 用自己的 namespace，N 个进程只共享数据库实例，不互相领取。
+pub(super) async fn setup_shared(mode: String) -> Result<Target, String> {
+    let variable = match mode.as_str() {
+        "kxed" => "KXED_SURFACES_TASK_PG_URL",
+        "mysql" => "KXED_SURFACES_TASK_MYSQL_URL",
+        "valkey" => "KXED_SURFACES_TASK_VALKEY_URL",
+        other => return Err(format!("S12 has no mode {other}")),
     };
+    let url = std::env::var(variable).map_err(|_| format!("{variable} is not set"))?;
+    start_app(&url, Some(format!("s12-{}", std::process::id())), None).await
+}
+
+async fn start_app(
+    url: &str,
+    namespace: Option<String>,
+    storage: Option<tempfile::TempDir>,
+) -> Result<Target, String> {
+    let mut overrides = vec![
+        ("tasks.storage.url", json!(url)),
+        ("tasks.concurrency", json!(16)),
+        ("tasks.map.per_root_in_flight", json!(8)),
+        ("tasks.results.items", json!(16_384)),
+    ];
+    if let Some(namespace) = namespace {
+        overrides.push(("tasks.storage.namespace", json!(namespace)));
+    }
+    let running = App::new()
+        .runtime_config(runtime_config_values(&overrides)?)
+        .task_concurrency(16)
+        .start()
+        .await
+        .map_err(text)?;
+    let service = running
+        .state::<TaskService>()
+        .ok_or("TaskService missing from default assembly")?;
+    target(
+        service,
+        Box::pin(async move {
+            let stopped = running.shutdown().await.map_err(text);
+            drop(storage);
+            stopped
+        }),
+    )
+}
+
+fn target(service: Arc<TaskService>, stop: StopFuture) -> Result<Target, String> {
     let options = TaskOptions::new(64).map_err(text)?;
     Ok(Target::new(
         move || {

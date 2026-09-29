@@ -18,7 +18,12 @@ pub(crate) struct Settings {
 const OVERLOAD_GOODPUT_FLOOR: f64 = 0.5;
 const RECOVERY_FLOOR: f64 = 0.8;
 /// launcher 不继承父进程环境（ssh 与 docker 放置也一样），外部服务地址逐项转发。
-const REDIS_URL_ENV: &str = "KXED_SURFACES_REDIS_URL";
+const FORWARDED_ENV: [&str; 4] = [
+    "KXED_SURFACES_REDIS_URL",
+    "KXED_SURFACES_TASK_PG_URL",
+    "KXED_SURFACES_TASK_MYSQL_URL",
+    "KXED_SURFACES_TASK_VALKEY_URL",
+];
 
 struct Aggregate {
     ops_per_second: f64,
@@ -181,8 +186,10 @@ async fn trial(launcher: &Launcher, n: usize, job: &Job) -> Result<Vec<Sample>, 
             .launch(index, &executable)
             .env(JOB_ENV, encoded.clone())
             .env(HOST_ENV, launcher.host(index)?.to_string());
-        if let Some(url) = std::env::var_os(REDIS_URL_ENV) {
-            launch = launch.env(REDIS_URL_ENV, url);
+        for name in FORWARDED_ENV {
+            if let Some(url) = std::env::var_os(name) {
+                launch = launch.env(name, url);
+            }
         }
         let mut child = launch
             .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())

@@ -106,6 +106,13 @@ pub(crate) const ALL: &[Surface] = &[
         setup: |mode| Box::pin(tasks::setup(mode)),
     },
     Surface {
+        id: "S12",
+        name: "Task submit and result on shared storage",
+        modes: &["kxed", "mysql", "valkey"],
+        clients: 16,
+        setup: |mode| Box::pin(tasks::setup_shared(mode)),
+    },
+    Surface {
         id: "S13",
         name: "Resident call throughput and latency",
         modes: &["kxed"],

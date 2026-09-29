@@ -161,6 +161,22 @@ kxed 模式每次提交与结果都经 SQLite `synchronous=FULL` 落盘，p50 �
 
 内存模式把终态结果保留到 `tasks.results.ttl`，持续吞吐上限是 `results.items / results.ttl`。按 F1 的 16384 条与默认 5m，16 条客户端在约 0.2s 内占满保留容量，之后每次提交都在 1s admission 期限后返回 `AdmissionTimeout`。这符合 SPEC 的保留合同，对照模式因此改为 `result_ttl=1s`、`result_items=262144`。
 
+## S12 Task 共享存储
+
+S12 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。后端是本轮新建的专用 OrbStack 容器：`postgres:18.6-alpine`、`mysql:8.4`、`valkey/valkey:8.1.10-alpine`（AOF `always`、`noeviction`），经本机端口转发访问。命令为 `KXED_SURFACES_TASK_PG_URL=… KXED_SURFACES_TASK_MYSQL_URL=… KXED_SURFACES_TASK_VALKEY_URL=… target/release/kxed-surfaces S12`。
+
+| 项 | PostgreSQL | MySQL | Valkey |
+| --- | --- | --- | --- |
+| N=1 吞吐中位数 | 484 | 333，比 0.69 | 1518，比 3.13 |
+| N=10 吞吐中位数 | 1933，倍率 3.99 | 1212，比 0.63 | 4075，比 2.11 |
+| N=1 p50 ms | 31.1 到 32.6 | 45.9 到 78.5 | 10.6 到 11.1 |
+| N=1 p99 ms | 78.5 到 115.9 | 67.8 到 339.2 | 15.7 到 17.3 |
+| N=1 p999 ms | 86.5 到 127.8 | 74.7 到 373.9 | 17.3 到 21.0 |
+
+PostgreSQL 2 倍过载：容量 484，goodput 605，恢复 569，missed 1071，p99 1.15s，错误 0，拒绝 0，内存前后 11.7/13.2 MiB。
+
+诊断：把存储连接数从默认 4 临时改为 16 并只跑 N=1 一次，PostgreSQL 吞吐升到 923、p50 降到 16.5ms，MySQL 升到 621，Valkey 基本不变。默认 4 条连接的排队约占 PostgreSQL 延迟的一半，其余来自每次提交、领取、完成与结果读取的多次落盘往返。这些绝对值受容器端口转发与虚拟磁盘影响，多机数值以 AWS 记录为准。
+
 ## S15 dispatch 调用
 
 S15 在加入该面的 commit 上单独运行，退出码 0，输出 `SURFACES PASS`。命令为 `target/release/kxed-surfaces S15`。
