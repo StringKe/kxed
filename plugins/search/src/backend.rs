@@ -15,6 +15,10 @@ pub enum SearchBackend {
     OpenSearch(crate::OpenSearchEngine),
     #[cfg(feature = "clickhouse")]
     ClickHouse(crate::ClickHouseEngine),
+    #[cfg(feature = "meilisearch")]
+    Meilisearch(crate::MeilisearchEngine),
+    #[cfg(feature = "typesense")]
+    Typesense(crate::TypesenseEngine),
 }
 
 /// 对每个可写引擎展开同一段调用；只读引擎在 `readonly` 分支里单独给出结果。
@@ -29,6 +33,10 @@ macro_rules! each {
             SearchBackend::OpenSearch($engine) => $body,
             #[cfg(feature = "clickhouse")]
             SearchBackend::ClickHouse($engine) => $body,
+            #[cfg(feature = "meilisearch")]
+            SearchBackend::Meilisearch($engine) => $body,
+            #[cfg(feature = "typesense")]
+            SearchBackend::Typesense($engine) => $body,
         }
     };
 }

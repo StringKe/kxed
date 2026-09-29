@@ -81,6 +81,13 @@ fn engine_sections_fail_closed_without_echoing_secrets() {
         )],
         vec![("search.lake.query_timeout_ms", 300_001.into())],
         vec![("search.lake.text_match", "fuzzy".into())],
+        vec![("search.engine", "meilisearch".into())],
+        vec![("search.engine", "typesense".into())],
+        vec![(
+            "search.meilisearch.url",
+            "tcp://kxed:hunter2@127.0.0.1:7700".into(),
+        )],
+        vec![("search.typesense.timeout_ms", 0.into())],
     ];
     for overrides in cases {
         let message = load(&overrides).expect_err(overrides[0].0);
@@ -96,6 +103,8 @@ async fn plugin_builds_the_selected_engine_without_connecting() {
         ("elasticsearch", "search.elasticsearch.url"),
         ("opensearch", "search.opensearch.url"),
         ("clickhouse", "search.clickhouse.url"),
+        ("meilisearch", "search.meilisearch.url"),
+        ("typesense", "search.typesense.url"),
     ] {
         let mut running = harness()
             .config_override("search.engine", engine)
@@ -110,6 +119,8 @@ async fn plugin_builds_the_selected_engine_without_connecting() {
             SearchBackend::Elasticsearch(_) => "elasticsearch",
             SearchBackend::OpenSearch(_) => "opensearch",
             SearchBackend::ClickHouse(_) => "clickhouse",
+            SearchBackend::Meilisearch(_) => "meilisearch",
+            SearchBackend::Typesense(_) => "typesense",
             _ => "other",
         };
         assert_eq!(expected, engine);

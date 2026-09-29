@@ -21,7 +21,7 @@ lake = ["http", "dep:percent-encoding"]
 [dependencies]
 base64 = { version = "0.22", optional = true }
 percent-encoding = { version = "2", optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2", "query"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false }
@@ -48,9 +48,25 @@ name = "lake"
 required-features = ["lake"]
 
 [[test]]
+name = "meilisearch"
+required-features = ["meilisearch"]
+
+[[test]]
+name = "typesense"
+required-features = ["typesense"]
+
+[[test]]
+name = "external_contract"
+required-features = ["meilisearch", "typesense"]
+
+[[test]]
+name = "reindex_engines"
+required-features = ["elasticsearch", "opensearch", "clickhouse", "meilisearch", "typesense"]
+
+[[test]]
 name = "sync_processes"
 required-features = ["elasticsearch"]
 
 [[test]]
 name = "engines"
-required-features = ["elasticsearch", "opensearch", "clickhouse", "lake"]
+required-features = ["elasticsearch", "opensearch", "clickhouse", "meilisearch", "typesense", "lake"]

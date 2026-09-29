@@ -18,12 +18,16 @@ mod http;
 mod hydrate;
 #[cfg(feature = "lake")]
 mod lake;
+#[cfg(feature = "meilisearch")]
+mod meilisearch;
 mod memory;
 mod plugin;
 mod request;
 mod schema;
 mod searchable;
 pub mod sync;
+#[cfg(feature = "typesense")]
+mod typesense;
 
 pub use analytics::{
     AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,
@@ -54,6 +58,8 @@ pub use lake::{
     LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
     MAX_LAKE_QUERY_TIMEOUT,
 };
+#[cfg(feature = "meilisearch")]
+pub use meilisearch::{MeilisearchConfig, MeilisearchEngine};
 pub use memory::MemoryEngine;
 pub use plugin::{SearchCapability, SearchPlugin};
 pub use request::{
@@ -62,3 +68,5 @@ pub use request::{
 };
 pub use schema::{FieldType, IndexSchema};
 pub use searchable::Searchable;
+#[cfg(feature = "typesense")]
+pub use typesense::{TypesenseConfig, TypesenseEngine};

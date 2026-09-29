@@ -24,6 +24,10 @@ pub enum EngineKind {
     OpenSearch,
     #[cfg(feature = "clickhouse")]
     ClickHouse,
+    #[cfg(feature = "meilisearch")]
+    Meilisearch,
+    #[cfg(feature = "typesense")]
+    Typesense,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +44,10 @@ pub struct SearchConfig {
     pub opensearch: crate::ClusterConfig,
     #[cfg(feature = "clickhouse")]
     pub clickhouse: crate::ClickHouseConfig,
+    #[cfg(feature = "meilisearch")]
+    pub meilisearch: crate::MeilisearchConfig,
+    #[cfg(feature = "typesense")]
+    pub typesense: crate::TypesenseConfig,
     #[cfg(feature = "lake")]
     pub lake: crate::LakeConfig,
 }
@@ -70,6 +78,14 @@ impl ConfigSection for SearchConfig {
         #[cfg(feature = "clickhouse")]
         {
             defaults["clickhouse"] = crate::ClickHouseConfig::defaults();
+        }
+        #[cfg(feature = "meilisearch")]
+        {
+            defaults["meilisearch"] = crate::MeilisearchConfig::defaults();
+        }
+        #[cfg(feature = "typesense")]
+        {
+            defaults["typesense"] = crate::TypesenseConfig::defaults();
         }
         #[cfg(feature = "lake")]
         {
@@ -118,6 +134,12 @@ impl SearchConfig {
         #[cfg(feature = "clickhouse")]
         self.clickhouse
             .validate(Self::NAMESPACE, self.engine == EngineKind::ClickHouse)?;
+        #[cfg(feature = "meilisearch")]
+        self.meilisearch
+            .validate(Self::NAMESPACE, self.engine == EngineKind::Meilisearch)?;
+        #[cfg(feature = "typesense")]
+        self.typesense
+            .validate(Self::NAMESPACE, self.engine == EngineKind::Typesense)?;
         #[cfg(feature = "lake")]
         self.lake.validate(Self::NAMESPACE)?;
         Ok(())

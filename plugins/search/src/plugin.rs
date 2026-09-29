@@ -105,6 +105,14 @@ impl Plugin for SearchPlugin {
                 EngineKind::ClickHouse => {
                     SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
                 }
+                #[cfg(feature = "meilisearch")]
+                EngineKind::Meilisearch => {
+                    SearchBackend::Meilisearch(config.meilisearch.engine().map_err(engine_error)?)
+                }
+                #[cfg(feature = "typesense")]
+                EngineKind::Typesense => {
+                    SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
+                }
             };
             #[cfg(feature = "lake")]
             if let Some(lake) = config.lake.engine().map_err(engine_error)? {
@@ -150,6 +158,8 @@ impl Plugin for SearchPlugin {
     feature = "elasticsearch",
     feature = "opensearch",
     feature = "clickhouse",
+    feature = "meilisearch",
+    feature = "typesense",
     feature = "lake"
 ))]
 fn engine_error(error: crate::SearchError) -> PluginError {

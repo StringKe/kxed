@@ -45,6 +45,8 @@ search-elasticsearch = ["search", "kxed-plugin-search/elasticsearch"]
 search-opensearch = ["search", "kxed-plugin-search/opensearch"]
 search-clickhouse = ["search", "kxed-plugin-search/clickhouse"]
 search-lake = ["search", "kxed-plugin-search/lake"]
+search-meilisearch = ["search", "kxed-plugin-search/meilisearch"]
+search-typesense = ["search", "kxed-plugin-search/typesense"]
 
 [dependencies]
 arc-swap = "1"

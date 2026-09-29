@@ -1,8 +1,20 @@
 use crate::SearchError;
-use reqwest::{header, Method, RequestBuilder, StatusCode};
-use serde::de::DeserializeOwned;
+use reqwest::{header, Method, RequestBuilder};
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "meilisearch"
+))]
 use serde::Serialize;
 use std::time::Duration;
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "meilisearch",
+    feature = "typesense",
+    feature = "lake"
+))]
+use {reqwest::StatusCode, serde::de::DeserializeOwned};
 
 /// 外部引擎的 HTTP 接入。连接串与凭据只在构造时解析，错误与日志只保留操作名和状态码。
 #[derive(Clone)]
@@ -13,13 +25,23 @@ pub(crate) struct HttpClient {
     engine: &'static str,
 }
 
-/// 引擎回包的状态分类，调用方据此区分可重试、版本冲突与永久失败。
+/// 引擎回包的状态分类，调用方据此区分可重试、版本冲突与永久失败。回包原文只有 ES 与 Lake 用来区分错误种类。
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "meilisearch",
+    feature = "typesense",
+    feature = "lake"
+))]
 #[derive(Debug)]
 pub(crate) enum Reply<T> {
     Ok(T),
     NotFound,
     Conflict,
-    Status(StatusCode, String),
+    Status(
+        StatusCode,
+        #[cfg(any(feature = "elasticsearch", feature = "opensearch", feature = "lake"))] String,
+    ),
 }
 
 impl HttpClient {
@@ -67,6 +89,11 @@ impl HttpClient {
         })
     }
 
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "clickhouse"
+    ))]
     pub(crate) fn engine(&self) -> &'static str {
         self.engine
     }
@@ -87,6 +114,11 @@ impl HttpClient {
         Ok(builder)
     }
 
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch"
+    ))]
     pub(crate) async fn json<B: Serialize + ?Sized, T: DeserializeOwned>(
         &self,
         method: Method,
@@ -101,7 +133,13 @@ impl HttpClient {
         self.send(builder, operation).await
     }
 
-    /// 以已编码的正文发送，供 NDJSON bulk 与 ClickHouse 行格式使用。
+    /// 以调用方构造好的请求发送，供 NDJSON bulk、带专用认证头与查询参数的请求使用。
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
     pub(crate) async fn raw<T: DeserializeOwned>(
         &self,
         builder: RequestBuilder,
@@ -110,6 +148,13 @@ impl HttpClient {
         self.send(builder, operation).await
     }
 
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
     async fn send<T: DeserializeOwned>(
         &self,
         builder: RequestBuilder,
@@ -141,14 +186,25 @@ impl HttpClient {
             status = status.as_u16(),
             "search engine rejected a request"
         );
+        #[cfg(any(feature = "elasticsearch", feature = "opensearch", feature = "lake"))]
+        let other = Reply::Status(status, text);
+        #[cfg(not(any(feature = "elasticsearch", feature = "opensearch", feature = "lake")))]
+        let other = Reply::Status(status);
         Ok(match status {
             StatusCode::NOT_FOUND => Reply::NotFound,
             StatusCode::CONFLICT => Reply::Conflict,
-            _ => Reply::Status(status, text),
+            _ => other,
         })
     }
 
     /// 5xx、429 与 408 可重试，映射为 `Unavailable`；其余状态按引擎错误返回，不附回包原文。
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
     pub(crate) fn status_error(&self, operation: &'static str, status: StatusCode) -> SearchError {
         if status.is_server_error()
             || status == StatusCode::TOO_MANY_REQUESTS
@@ -160,6 +216,13 @@ impl HttpClient {
         }
     }
 
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
     fn failure(&self, operation: &'static str, status: StatusCode) -> SearchError {
         SearchError::Engine(format!(
             "{} {operation} returned {}",
@@ -169,6 +232,12 @@ impl HttpClient {
     }
 }
 
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "meilisearch",
+    feature = "typesense"
+))]
 impl<T> Reply<T> {
     /// 只接受成功回包；`NotFound`、`Conflict` 与其他状态都按 `status_error` 归类。
     pub(crate) fn ok(self, client: &HttpClient, operation: &'static str) -> Result<T, SearchError> {
@@ -176,8 +245,24 @@ impl<T> Reply<T> {
             Self::Ok(value) => Ok(value),
             Self::NotFound => Err(client.status_error(operation, StatusCode::NOT_FOUND)),
             Self::Conflict => Err(client.status_error(operation, StatusCode::CONFLICT)),
-            Self::Status(status, _) => Err(client.status_error(operation, status)),
+            Self::Status(status, ..) => Err(client.status_error(operation, status)),
         }
+    }
+}
+
+/// 索引名前缀只允许 ASCII 字母、数字、`-` 与 `_`，Meilisearch uid 与 Typesense collection 名都接受。
+#[cfg(any(feature = "meilisearch", feature = "typesense"))]
+pub(crate) fn index_prefix(engine: &str, prefix: String) -> Result<String, SearchError> {
+    let valid = prefix.len() <= 64
+        && prefix
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+    if valid {
+        Ok(prefix)
+    } else {
+        Err(SearchError::invalid(format!(
+            "{engine} index_prefix must be at most 64 bytes of [A-Za-z0-9_-]"
+        )))
     }
 }
 
@@ -187,8 +272,15 @@ pub(crate) enum Auth {
         user: String,
         password: String,
     },
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "lake"
+    ))]
     Bearer(String),
-    /// 以原样的头值发送，例如 Elasticsearch 的 `ApiKey <base64>` 与 Typesense 的专用头之外的方案。
+    /// 以原样的头值发送，例如 Elasticsearch 的 `ApiKey <base64>`。
+    #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
     Header(String),
 }
 
@@ -201,7 +293,14 @@ impl Auth {
                     base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"));
                 format!("Basic {token}")
             }
+            #[cfg(any(
+                feature = "elasticsearch",
+                feature = "opensearch",
+                feature = "meilisearch",
+                feature = "lake"
+            ))]
             Self::Bearer(token) => format!("Bearer {token}"),
+            #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
             Self::Header(value) => value,
         };
         let mut value = header::HeaderValue::from_str(&value)?;
