@@ -78,6 +78,9 @@ impl Ws {
                 Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => continue,
                 Some(Err(error)) => {
                     self.sink.terminate();
+                    if peer_departed(&error) {
+                        return Ok(None);
+                    }
                     return Err(AppErr::message(error.to_string()));
                 }
             }
@@ -133,6 +136,24 @@ impl WsFrame {
             Self::Binary(bytes) => serde_json::from_slice(bytes),
         }
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
+    }
+}
+
+/// 客户端进程被杀或网络中断时不会发 close 帧，这与正常关闭同属对端离开，不是 handler 错误。
+fn peer_departed(error: &axum::Error) -> bool {
+    use tungstenite::error::ProtocolError;
+    use tungstenite::Error;
+    match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
+        Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
+        Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,
+        Some(Error::Io(error)) => matches!(
+            error.kind(),
+            std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::ConnectionAborted
+                | std::io::ErrorKind::BrokenPipe
+                | std::io::ErrorKind::UnexpectedEof
+        ),
+        _ => false,
     }
 }
 

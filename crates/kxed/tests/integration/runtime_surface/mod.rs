@@ -7,6 +7,7 @@ mod helpers;
 mod http_pipeline;
 mod lifecycle;
 mod management;
+mod peer_departure;
 mod protocols;
 mod udp;
 

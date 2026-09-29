@@ -241,7 +241,7 @@ upgrade 请求的 `RequestContext` 在 101 response body drop 时取消。升级
 
 handler 签名是 `async fn(Ws, ConnCtx) -> Result<(), AppErr>`。`Ws` 提供：
 
-- `recv()`：读取下一条文本或二进制 frame，正常关闭返回 `None`。
+- `recv()`：读取下一条文本或二进制 frame。对端发 close 帧、不发 close 帧直接断开或发 RST 都返回 `None`；协议违规与其他 I/O 错误返回 `Err`。
 - `send(event)`：发送 typed Event。
 - `send_bytes(bytes)`：发送二进制 frame。
 - `send_text(text)`：发送 `impl Into<Utf8Bytes>` 文本 frame，UTF-8 由类型保证，只判 65536 bytes 帧长上限，非 WebSocket wire 返回 `NoRoute`。`ConnectionSink` 的两个文本方法同样接收 `Utf8Bytes`；typed Event 的 `WsExt::send` 在 JSON 编码后只做一次 UTF-8 校验。
@@ -278,7 +278,7 @@ typed Event 在 WebSocket 上编码为 JSON text：
 u32 little-endian payload length | payload
 ```
 
-payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该业务连接，超长出站返回 `Reject::TooLarge`。`Tcp::recv()` 返回一帧 `Bytes`；`send(event)` 使用 postcard；`send_bytes` 原样成帧。默认 writer 以 4-byte header 加原始 `Bytes` 分段发送，不复制 payload；最多 32 帧组成一次固定大小 vectored-write batch，并正确延续跨 header、payload 和 frame 的 partial write。bind、topic、每连接 256 items 加 1MiB queued wire bytes 和 close 语义与 WebSocket 相同。
+payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该业务连接，超长出站返回 `Reject::TooLarge`。`Tcp::recv()` 返回一帧 `Bytes`，对端 FIN 或 RST 且缓冲区没有残留半帧时返回 `None`；`send(event)` 使用 postcard；`send_bytes` 原样成帧。默认 writer 以 4-byte header 加原始 `Bytes` 分段发送，不复制 payload；最多 32 帧组成一次固定大小 vectored-write batch，并正确延续跨 header、payload 和 frame 的 partial write。bind、topic、每连接 256 items 加 1MiB queued wire bytes 和 close 语义与 WebSocket 相同。
 
 应用可通过 `App::tcp_framer(F)` 安装 `TcpFramer`。`max_frame_len()` 限制 incomplete wire frame；`decoder()` 在每条连接建立时调用一次，返回该连接独占的 `Box<dyn TcpDecoder>`；`decoder()` panic 时只关闭这条连接并计入 `kxed_handler_panic_total`，accept 循环继续接纳新连接；其 `decode(&mut self, &mut BytesMut)` 必须消费至多一个完整 frame，返回 `Ok(None)` 之后缓冲区只在尾部追加，解码器可以保存扫描进度而不必从头重扫；`encode(payload, &mut BytesMut)` 必须追加一个完整 wire frame。自定义 framer 保持连续 `BytesMut` encode 和逐帧完整写入语义。partial read、一次 read 中的多个 frame、codec error、超长 payload、wire buffer 到达上限、socket read error、EOF 半帧和 shutdown 都由运行时统一处理；fatal receive result 在返回 `Err` 前先触发连接 termination，因此业务即使捕获错误也不能继续持有活动连接。无论 wire codec 如何，解码后的 payload 仍不得超过 65536 bytes。默认实现是 `LengthPrefixTcpFramer`。
 

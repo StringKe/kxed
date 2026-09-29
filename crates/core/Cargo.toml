@@ -33,6 +33,7 @@ tokio-util = "0.7"
 toml = "1"
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
+tungstenite = { version = "0.29", default-features = false }
 uuid = "1"
 walkdir = "2"
 

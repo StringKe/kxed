@@ -116,6 +116,10 @@ impl Tcp {
                 Ok(read) => read,
                 Err(error) => {
                     self.ctx.inner.terminate();
+                    // 对端 RST 与 FIN 同属对端离开；缓冲区里的残帧仍按不完整帧报错。
+                    if self.buffer.is_empty() && peer_departed(error.kind()) {
+                        return Ok(None);
+                    }
                     return Err(AppErr::message(error.to_string()));
                 }
             };
@@ -160,6 +164,15 @@ impl Tcp {
     pub fn close(&self) -> std::result::Result<(), Reject> {
         self.ctx.close()
     }
+}
+
+fn peer_departed(kind: std::io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::BrokenPipe
+    )
 }
 use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
 use axum::http::StatusCode;
