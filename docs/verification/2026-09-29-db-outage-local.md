@@ -91,6 +91,7 @@ harness 已在结算失败时抓取服务器 `TIME`、Task 记录和过期索引
 ## 回归
 
 - `1472e8c3` 上 `cargo xtask db-outage mysql valkey` 20/20 PASS。
+- `bc7ff488` 上 `cargo xtask db-outage valkey` 20/20 PASS，没有错位日志；`storage_redis` 串行套件在专用 Valkey 与 Redis 容器上各 62/62 PASS。
 - 同一 revision 上 `cargo xtask rooms-cluster` PASS，覆盖共享的集群启动代码。
 - `cargo test --locked -p xtask` 115/115 PASS。
 - `cargo test --locked -p kxed-example-full-backend` 20/20 PASS。
