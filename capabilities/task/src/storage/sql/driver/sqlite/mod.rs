@@ -104,6 +104,42 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
     });
 }
 
+/// sqlx 的内存库在最后一条连接关闭时销毁，而池按 idle_timeout 与 max_lifetime 回收连接时不看 min_connections；
+/// store 在池外持有一条连接，库的生命周期因此与 store 一致。
+#[cfg(feature = "storage-sqlite")]
+pub(in crate::storage::sql) type Keepalive = sea_orm::sqlx::SqliteConnection;
+#[cfg(not(feature = "storage-sqlite"))]
+pub(in crate::storage::sql) type Keepalive = std::convert::Infallible;
+
+/// 与 sqlx 解析规则一致：库名为 `:memory:` 或带 `mode=memory` 参数。
+pub(in crate::storage::sql) fn is_memory(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("sqlite:") else {
+        return false;
+    };
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
+    database == ":memory:" || params.split('&').any(|pair| pair == "mode=memory")
+}
+
+/// 用池自己的连接参数打开，连到同一个共享缓存内存库。
+#[cfg(feature = "storage-sqlite")]
+pub(in crate::storage::sql) async fn hold(
+    database: &sea_orm::DatabaseConnection,
+) -> Result<Keepalive, TaskStoreError> {
+    use sea_orm::sqlx::Connection;
+    let options = database.get_sqlite_connection_pool().connect_options();
+    Keepalive::connect_with(&options)
+        .await
+        .map_err(crate::storage::backend::unavailable)
+}
+
+#[cfg(not(feature = "storage-sqlite"))]
+pub(in crate::storage::sql) async fn hold(
+    _: &sea_orm::DatabaseConnection,
+) -> Result<Keepalive, TaskStoreError> {
+    Err(TaskStoreError::UnsupportedBackend)
+}
+
 pub(in crate::storage::sql) fn busy(error: &DbErr) -> bool {
     match error {
         DbErr::Conn(RuntimeErr::SqlxError(error)) => error

@@ -61,6 +61,13 @@ impl SqlTaskStoreConfig {
 
 impl SqlTaskStore {
     pub async fn connect(config: &SqlTaskStoreConfig) -> Result<Self, TaskStoreError> {
+        Self::connect_tuned(config, |_| {}).await
+    }
+
+    async fn connect_tuned(
+        config: &SqlTaskStoreConfig,
+        tune: impl FnOnce(&mut ConnectOptions),
+    ) -> Result<Self, TaskStoreError> {
         config.validate()?;
         let deadline = tokio::time::Instant::now() + config.startup_timeout;
         let mut options = ConnectOptions::new(config.url.expose_secret().to_owned());
@@ -78,6 +85,7 @@ impl SqlTaskStore {
         if mysql {
             super::driver::mysql::connect_options(&mut options);
         }
+        tune(&mut options);
         let database = tokio::time::timeout_at(deadline, async {
             loop {
                 match Database::connect(options.clone()).await {
@@ -100,6 +108,10 @@ impl SqlTaskStore {
         .map_err(crate::storage::backend::unavailable)??;
         store.sessions_limited = mysql;
         let initialized = tokio::time::timeout_at(deadline, async {
+            if super::driver::sqlite::is_memory(config.url.expose_secret()) {
+                let keepalive = super::driver::sqlite::hold(&store.database).await?;
+                store.keepalive = Some(std::sync::Arc::new(std::sync::Mutex::new(Some(keepalive))));
+            }
             Self::migrate(&store.database, config.actor_id).await?;
             store.check_health().await
         })
@@ -115,9 +127,45 @@ impl SqlTaskStore {
     }
 
     pub async fn close(&self) -> Result<(), TaskStoreError> {
+        if let Some(keepalive) = &self.keepalive {
+            keepalive
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
+        }
         self.database
             .close_by_ref()
             .await
             .map_err(crate::storage::backend::unavailable)
+    }
+}
+
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests {
+    use super::*;
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+    #[tokio::test]
+    async fn memory_database_outlives_every_pooled_connection() {
+        let config = SqlTaskStoreConfig {
+            url: "sqlite::memory:".to_owned().into(),
+            ..SqlTaskStoreConfig::default()
+        };
+        let store = SqlTaskStore::connect_tuned(&config, |options| {
+            options
+                .idle_timeout(Duration::from_secs(1))
+                .max_lifetime(Duration::from_secs(1));
+        })
+        .await
+        .expect("connect");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let count =
+            Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) FROM kxed_task_records");
+        store
+            .database
+            .query_one_raw(count)
+            .await
+            .expect("task table survives pool recycling");
+        store.close().await.expect("close store");
     }
 }

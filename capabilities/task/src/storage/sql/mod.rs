@@ -39,6 +39,7 @@ pub struct SqlTaskStore {
     settled_prefixes: graph::frontier::SettledPrefixes,
     /// 连接池由 `connect` 创建并在建立连接时设置了会话上限；应用传入的连接池仍逐事务设置。
     sessions_limited: bool,
+    keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
 }
 
 impl SqlTaskStore {
@@ -66,6 +67,7 @@ impl SqlTaskStore {
             audit,
             settled_prefixes: Default::default(),
             sessions_limited: false,
+            keepalive: None,
         })
     }
 
