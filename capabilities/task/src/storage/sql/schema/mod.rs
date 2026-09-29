@@ -89,6 +89,7 @@ async fn migrate(
     let options = dialect.table_options;
     let audit = audit_column_definitions(dialect.audit, kind);
     // 部分索引让无幂等键的接纳不写幂等与保留索引；同步提交每多改一棵 B-tree 就多写一页。
+    // 主键以 id 开头：以 namespace 开头时，新 namespace 统计过期下主键与 due 索引估价相同，领取会扫整个 namespace。
     let (indexes, statements) = driver.indexes(
         "kxed_task_records",
         &[
@@ -129,7 +130,7 @@ async fn migrate(
             result {binary},
             expires BIGINT NOT NULL,
             {audit},
-            PRIMARY KEY (namespace, id){indexes}
+            PRIMARY KEY (id, namespace){indexes}
         ){options}"
     );
     database

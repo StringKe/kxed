@@ -36,7 +36,7 @@ pub(in crate::storage::sql) async fn migrate(
             state BIGINT NOT NULL,
             expires BIGINT NOT NULL,
             {audit},
-            PRIMARY KEY (namespace, id){indexes}
+            PRIMARY KEY (id, namespace){indexes}
         ){options}"
         ))
         .await
