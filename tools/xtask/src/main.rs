@@ -87,7 +87,7 @@ fn print_help() {
            task-cluster-smoke\n\
            rooms-cluster\n\
            fly-cluster\n\
-           db-outage [postgres|mysql|redis|valkey]...\n\
+           db-outage [postgres|mysql|tidb|redis|valkey]...\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\

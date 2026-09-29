@@ -4,6 +4,7 @@
 use crate::support;
 use crate::support::ports::Ports;
 use anyhow::{bail, ensure, Context, Result};
+use std::io::Read;
 use std::net::TcpStream;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(180);
 pub enum Kind {
     Postgres,
     Mysql,
+    Tidb,
     Redis,
     Valkey,
 }
@@ -25,19 +27,21 @@ impl Kind {
         match self {
             Self::Postgres => "postgres",
             Self::Mysql => "mysql",
+            Self::Tidb => "tidb",
             Self::Redis => "redis",
             Self::Valkey => "valkey",
         }
     }
 
     pub fn is_sql(self) -> bool {
-        matches!(self, Self::Postgres | Self::Mysql)
+        matches!(self, Self::Postgres | Self::Mysql | Self::Tidb)
     }
 
     fn image(self) -> &'static str {
         match self {
             Self::Postgres => "postgres:18.6-alpine",
             Self::Mysql => "pkg.sup-any.com/dockerhub/library/mysql:8.4",
+            Self::Tidb => "pkg.sup-any.com/dockerhub/pingcap/tidb:v8.5.6",
             Self::Redis => "redis:8.10.1-alpine",
             Self::Valkey => "valkey/valkey:8.1.10-alpine",
         }
@@ -47,6 +51,7 @@ impl Kind {
         match self {
             Self::Postgres => 5432,
             Self::Mysql => 3306,
+            Self::Tidb => 4000,
             Self::Redis | Self::Valkey => 6379,
         }
     }
@@ -74,14 +79,14 @@ impl Container {
         let credential = match kind {
             Kind::Postgres => format!("POSTGRES_PASSWORD={}", container.password),
             Kind::Mysql => format!("MYSQL_ROOT_PASSWORD={}", container.password),
-            Kind::Redis | Kind::Valkey => String::new(),
+            Kind::Tidb | Kind::Redis | Kind::Valkey => String::new(),
         };
         let name = container.name.as_str();
         let mut args = vec!["run", "-d", "--name", name, "-p", publish.as_str()];
         match kind {
             Kind::Postgres => args.extend(["-e", credential.as_str(), "-e", "POSTGRES_DB=kxed"]),
             Kind::Mysql => args.extend(["-e", credential.as_str(), "-e", "MYSQL_DATABASE=kxed"]),
-            Kind::Redis | Kind::Valkey => {}
+            Kind::Tidb | Kind::Redis | Kind::Valkey => {}
         }
         args.push(kind.image());
         if !kind.is_sql() {
@@ -123,6 +128,8 @@ impl Container {
         match self.kind {
             Kind::Postgres => format!("postgres://postgres:{password}@127.0.0.1:{port}/kxed"),
             Kind::Mysql => format!("mysql://root:{password}@127.0.0.1:{port}/kxed"),
+            // 镜像单进程 unistore 只有无密码 root 与自带的 `test` 库，数据留在容器文件系统里，stop 后仍在。
+            Kind::Tidb => format!("mysql://root@127.0.0.1:{port}/test"),
             Kind::Redis => format!("redis://:{password}@127.0.0.1:{port}/0"),
             Kind::Valkey => format!("valkey://:{password}@127.0.0.1:{port}/0"),
         }
@@ -156,7 +163,9 @@ impl Container {
         let cli = match self.kind {
             Kind::Redis => "redis-cli",
             Kind::Valkey => "valkey-cli",
-            Kind::Postgres | Kind::Mysql => return format!("{} holds no Task keys", self.name),
+            Kind::Postgres | Kind::Mysql | Kind::Tidb => {
+                return format!("{} holds no Task keys", self.name)
+            }
         };
         let run = |command: &[&str]| -> String {
             let mut args = vec![
@@ -222,16 +231,24 @@ impl Container {
     fn probe(&self) -> bool {
         let password_env = format!("MYSQL_PWD={}", self.password);
         let (name, password) = (self.name.as_str(), self.password.as_str());
-        let args = match self.kind {
-            Kind::Postgres => vec!["exec", name, "pg_isready", "-h", "127.0.0.1"],
-            Kind::Mysql => vec!["exec", "-e", password_env.as_str(), name, "mysql"],
-            Kind::Redis => vec!["exec", name, "redis-cli", "-a", password],
-            Kind::Valkey => vec!["exec", name, "valkey-cli", "-a", password],
-        };
-        let tail: &[&str] = match self.kind {
-            Kind::Postgres => &["-U", "postgres", "-d", "kxed"],
-            Kind::Mysql => &["-h127.0.0.1", "-uroot", "-e", "SELECT 1", "kxed"],
-            Kind::Redis | Kind::Valkey => &["--no-auth-warning", "ping"],
+        let (args, tail): (Vec<&str>, &[&str]) = match self.kind {
+            Kind::Postgres => (
+                vec!["exec", name, "pg_isready", "-h", "127.0.0.1"],
+                &["-U", "postgres", "-d", "kxed"],
+            ),
+            Kind::Mysql => (
+                vec!["exec", "-e", password_env.as_str(), name, "mysql"],
+                &["-h127.0.0.1", "-uroot", "-e", "SELECT 1", "kxed"],
+            ),
+            Kind::Tidb => return self.greets(),
+            Kind::Redis => (
+                vec!["exec", name, "redis-cli", "-a", password],
+                &["--no-auth-warning", "ping"],
+            ),
+            Kind::Valkey => (
+                vec!["exec", name, "valkey-cli", "-a", password],
+                &["--no-auth-warning", "ping"],
+            ),
         };
         let args: Vec<&str> = args.into_iter().chain(tail.iter().copied()).collect();
         match self.docker_quiet(&args) {
@@ -239,6 +256,18 @@ impl Container {
             Ok(output) => String::from_utf8_lossy(&output.stdout).trim() == "PONG",
             Err(_) => false,
         }
+    }
+
+    /// 镜像不带客户端；宿主端口由 docker 代理，服务未监听时也能连上，收到服务端先发的握手包才算就绪。
+    fn greets(&self) -> bool {
+        let Ok(mut stream) = TcpStream::connect(("127.0.0.1", self.port)) else {
+            return false;
+        };
+        let mut header = [0_u8; 4];
+        stream
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .is_ok()
+            && stream.read_exact(&mut header).is_ok()
     }
 
     fn docker(&self, args: &[&str]) -> Result<()> {

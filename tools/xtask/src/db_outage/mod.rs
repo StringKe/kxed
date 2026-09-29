@@ -32,7 +32,7 @@ struct Cell {
     tasks_on_sql: bool,
 }
 
-const CELLS: [Cell; 4] = [
+const CELLS: [Cell; 5] = [
     Cell {
         name: "postgres",
         sql: Kind::Postgres,
@@ -42,6 +42,12 @@ const CELLS: [Cell; 4] = [
     Cell {
         name: "mysql",
         sql: Kind::Mysql,
+        kv: Kind::Redis,
+        tasks_on_sql: true,
+    },
+    Cell {
+        name: "tidb",
+        sql: Kind::Tidb,
         kv: Kind::Redis,
         tasks_on_sql: true,
     },
