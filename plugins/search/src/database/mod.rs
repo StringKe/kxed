@@ -5,6 +5,7 @@ mod analytics;
 mod decode;
 mod raw;
 mod sql;
+mod tidb_fts;
 
 use crate::{
     AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexSchema, IndexWriter,
@@ -20,13 +21,14 @@ use std::time::Instant;
 
 pub const DEFAULT_TEXT_SEARCH_CONFIG: &str = "simple";
 
-/// PostgreSQL 与 MySQL 走各自的全文检索；TiDB 与 SQLite 退化为 `LIKE` 子串匹配且没有相关度，
-/// 由 `caps()` 如实声明。分析查询可以指向单独的连接（只读副本、TiDB 分析集群）。
+/// PostgreSQL 与 MySQL 走各自的全文检索；TiDB 按索引探测 `fts_match_word`，不支持时与 SQLite
+/// 一样退化为 `LIKE` 子串匹配且没有相关度，由 `caps()` 如实声明。分析查询可以指向单独的连接。
 pub struct DatabaseEngine {
     db: Arc<DatabaseConnection>,
     dialect: SqlDialect,
     text_search_config: String,
     analytics: Option<AnalyticsTarget>,
+    full_text: tidb_fts::FullTextProbes,
 }
 
 /// 分析连接可能在启动时不可达，方言在第一次分析调用时探测并缓存。
@@ -42,6 +44,16 @@ impl DatabaseEngine {
             dialect,
             text_search_config: DEFAULT_TEXT_SEARCH_CONFIG.to_owned(),
             analytics: None,
+            full_text: tidb_fts::FullTextProbes::default(),
+        }
+    }
+
+    /// TiDB 只有部分云部署支持全文索引，按索引探测并缓存。
+    pub async fn full_text_available(&self, schema: &IndexSchema) -> Result<bool, SearchError> {
+        match self.dialect {
+            SqlDialect::Postgres | SqlDialect::MySql => Ok(true),
+            SqlDialect::TiDb => self.full_text.available(&self.db, schema).await,
+            SqlDialect::Sqlite => Ok(false),
         }
     }
 
@@ -91,7 +103,16 @@ impl DatabaseEngine {
     ) -> Result<SearchHits, SearchError> {
         let started = Instant::now();
         request.validate(schema, MAX_LIMIT)?;
-        let statements = sql::build(self.dialect, &self.text_search_config, schema, request)?;
+        let tidb_full_text = self.dialect == SqlDialect::TiDb
+            && !request.query_text().is_empty()
+            && self.full_text_available(schema).await?;
+        let statements = sql::build(
+            self.dialect,
+            &self.text_search_config,
+            tidb_full_text,
+            schema,
+            request,
+        )?;
         let rows = self
             .db
             .query_all(&statements.page)
@@ -156,7 +177,11 @@ impl DatabaseEngine {
 
 impl Engine for DatabaseEngine {
     fn caps(&self) -> EngineCaps {
-        let full_text = matches!(self.dialect, SqlDialect::Postgres | SqlDialect::MySql);
+        let full_text = match self.dialect {
+            SqlDialect::Postgres | SqlDialect::MySql => true,
+            SqlDialect::TiDb => self.full_text.all_available(),
+            SqlDialect::Sqlite => false,
+        };
         EngineCaps {
             relevance: full_text,
             full_text,

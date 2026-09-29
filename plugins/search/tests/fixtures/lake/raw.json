@@ -1,0 +1,19 @@
+{
+  "_source": "Hand-built after https://docs.databend.com/developer/apis/http; Boolean renders as true/false",
+  "id": "q-raw",
+  "node_id": "node-a",
+  "schema": [
+    { "name": "id", "type": "Int64" },
+    { "name": "name", "type": "Nullable(String)" },
+    { "name": "ok", "type": "Boolean" }
+  ],
+  "data": [
+    ["1", "O'Re\\illy", "true"],
+    ["2", null, "false"]
+  ],
+  "state": "Succeeded",
+  "error": null,
+  "final_uri": "/v1/query/q-raw/final",
+  "next_uri": null,
+  "kill_uri": "/v1/query/q-raw/kill"
+}

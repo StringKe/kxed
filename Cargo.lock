@@ -2481,11 +2481,13 @@ dependencies = [
 name = "kxed-plugin-search"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "chrono",
  "kxed-core",
  "kxed-plugin-seaorm",
  "metrics",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

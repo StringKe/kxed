@@ -18,6 +18,7 @@ pub(super) struct Statements {
 pub(super) fn build(
     dialect: SqlDialect,
     text_search_config: &str,
+    tidb_full_text: bool,
     schema: &IndexSchema,
     request: &SearchRequest,
 ) -> Result<Statements, SearchError> {
@@ -39,6 +40,7 @@ pub(super) fn build(
         let (matched, rank) = match dialect {
             SqlDialect::Postgres => postgres(table, fields, text_search_config, text),
             SqlDialect::MySql => mysql(table, fields, text),
+            SqlDialect::TiDb if tidb_full_text => super::tidb_fts::matching(table, fields, text),
             SqlDialect::TiDb | SqlDialect::Sqlite => (like(table, fields, text), None),
         };
         condition = condition.add(matched);

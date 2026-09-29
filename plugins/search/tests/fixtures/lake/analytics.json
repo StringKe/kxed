@@ -1,0 +1,27 @@
+{
+  "_source": "Hand-built after https://docs.databend.com/developer/apis/http; values are display strings and NULL is JSON null (format_null_as_str = 0, https://docs.pingcap.com/tidbcloudlake/system-settings/)",
+  "id": "q-analytics",
+  "node_id": "node-a",
+  "schema": [
+    { "name": "status", "type": "String" },
+    { "name": "published_at_day", "type": "Timestamp" },
+    { "name": "count", "type": "UInt64" },
+    { "name": "avg_views", "type": "Nullable(Float64)" }
+  ],
+  "data": [
+    ["draft", "2026-09-28 00:00:00.000000", "1", "20.0"],
+    ["published", "2026-09-27 00:00:00.000000", "2", null],
+    ["sent", "2026-09-28 00:00:00.000000", "1", "5.5"]
+  ],
+  "state": "Succeeded",
+  "error": null,
+  "stats": {
+    "scan_progress": { "rows": 4, "bytes": 128 },
+    "write_progress": { "rows": 0, "bytes": 0 },
+    "result_progress": { "rows": 3, "bytes": 96 },
+    "running_time_ms": 9.5
+  },
+  "final_uri": "/v1/query/q-analytics/final",
+  "next_uri": null,
+  "kill_uri": "/v1/query/q-analytics/kill"
+}

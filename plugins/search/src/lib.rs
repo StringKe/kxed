@@ -16,6 +16,8 @@ mod handle;
 #[cfg(feature = "http")]
 mod http;
 mod hydrate;
+#[cfg(feature = "lake")]
+mod lake;
 mod memory;
 mod plugin;
 mod request;
@@ -44,6 +46,10 @@ pub use engine::{
 pub use error::SearchError;
 pub use handle::{Search, SearchLimits, SearchPage};
 pub use hydrate::{hydrate, Hydrated};
+#[cfg(feature = "lake")]
+pub use lake::{
+    LakeEngine, LakeTable, TextMatch, DEFAULT_LAKE_QUERY_TIMEOUT, MAX_LAKE_QUERY_TIMEOUT,
+};
 pub use memory::MemoryEngine;
 pub use plugin::{SearchCapability, SearchPlugin};
 pub use request::{
