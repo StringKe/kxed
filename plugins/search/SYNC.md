@@ -147,3 +147,5 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 ## 测试
 
 `cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、导入断点续传、导入与旧变更、重建期间写入与别名切换、积压指标与 plugin 托管。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+
+`--features elasticsearch --test sync_processes -- --ignored` 用真实进程验证租约接管：三个 relay 子进程共享业务库与 Elasticsearch，父进程持续提交变更，期间 SIGKILL 一个子进程、SIGSTOP 另一个超过三倍租约再恢复。排空后没有 dead letter，索引文档数等于可见行数，每个可见行按 (id, rev) 精确命中当前版本。需要同时设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`。网络分区下的行为未验证，记为 UNKNOWN。

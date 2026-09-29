@@ -48,5 +48,9 @@ name = "lake"
 required-features = ["lake"]
 
 [[test]]
+name = "sync_processes"
+required-features = ["elasticsearch"]
+
+[[test]]
 name = "engines"
 required-features = ["elasticsearch", "opensearch", "clickhouse", "lake"]
