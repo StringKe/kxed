@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-pub(super) const IO_LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const IO_LIMIT: Duration = Duration::from_secs(5);
 const LOOPBACK_BINDS: [&str; 5] = [
     "fabric.cluster.bind",
     "fabric.gossip.bind",
@@ -14,7 +14,7 @@ const LOOPBACK_BINDS: [&str; 5] = [
     "server.udp.bind",
 ];
 
-pub(super) fn text(error: impl std::fmt::Display) -> String {
+pub(crate) fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
@@ -29,7 +29,7 @@ fn base_loader() -> Result<ConfigLoader, String> {
     Ok(loader)
 }
 
-pub(super) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig, String> {
+pub(crate) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig, String> {
     let mut loader = base_loader()?;
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).map_err(text)?;
@@ -38,7 +38,7 @@ pub(super) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig
 }
 
 /// redis/seaorm 插件的池大小、超时这类数值或枚举配置不能塞进字符串 override，用带类型 Value 的版本。
-pub(super) fn runtime_config_values(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
+pub(crate) fn runtime_config_values(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
     let mut loader = base_loader()?;
     for (key, value) in overrides {
         loader = loader.with_override(key, value).map_err(text)?;
@@ -46,7 +46,7 @@ pub(super) fn runtime_config_values(overrides: &[(&str, Value)]) -> Result<Runti
     RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)
 }
 
-pub(super) async fn connect(addr: std::net::SocketAddr) -> Result<TcpStream, String> {
+pub(crate) async fn connect(addr: std::net::SocketAddr) -> Result<TcpStream, String> {
     let stream = TcpStream::connect(addr)
         .await
         .map_err(|error| format!("connect {addr}: {error}"))?;
@@ -55,14 +55,14 @@ pub(super) async fn connect(addr: std::net::SocketAddr) -> Result<TcpStream, Str
 }
 
 /// 4 字节小端长度前缀帧，与 `LengthPrefixTcpFramer` 相同。
-pub(super) async fn write_frame(stream: &mut TcpStream, payload: &[u8]) -> std::io::Result<()> {
+pub(crate) async fn write_frame(stream: &mut TcpStream, payload: &[u8]) -> std::io::Result<()> {
     let mut frame = Vec::with_capacity(4 + payload.len());
     frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
     frame.extend_from_slice(payload);
     stream.write_all(&frame).await
 }
 
-pub(super) async fn read_frame(
+pub(crate) async fn read_frame(
     stream: &mut TcpStream,
     buffer: &mut Vec<u8>,
 ) -> std::io::Result<()> {
@@ -74,7 +74,7 @@ pub(super) async fn read_frame(
 }
 
 /// 请求携带递增序号，应答必须原样回显，防止把错位或截断的帧计为完成。
-pub(super) fn payload(sequence: u64, size: usize) -> Vec<u8> {
+pub(crate) fn payload(sequence: u64, size: usize) -> Vec<u8> {
     let mut payload = vec![0x5a_u8; size.max(8)];
     payload[..8].copy_from_slice(&sequence.to_le_bytes());
     payload
@@ -87,19 +87,19 @@ const WS_OP_PING: u8 = 0x9;
 const WS_OP_PONG: u8 = 0xa;
 const WS_MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-pub(super) enum WsMessage {
+pub(crate) enum WsMessage {
     Text(String),
     Binary(Vec<u8>),
 }
 
 /// 最小 RFC 6455 客户端：S5/S6 共用，只发二进制帧、收文本或二进制帧，ping 就地应答。
-pub(super) struct WsSocket {
+pub(crate) struct WsSocket {
     stream: TcpStream,
     mask: u32,
 }
 
 impl WsSocket {
-    pub(super) async fn connect(addr: SocketAddr, path: &str) -> Result<Self, String> {
+    pub(crate) async fn connect(addr: SocketAddr, path: &str) -> Result<Self, String> {
         let mut stream = connect(addr).await?;
         let request = format!(
             "GET {path} HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
@@ -112,7 +112,7 @@ impl WsSocket {
         })
     }
 
-    pub(super) async fn send_binary(&mut self, payload: &[u8]) -> Result<(), String> {
+    pub(crate) async fn send_binary(&mut self, payload: &[u8]) -> Result<(), String> {
         self.send(WS_OP_BINARY, payload).await
     }
 
@@ -144,7 +144,7 @@ impl WsSocket {
     }
 
     /// 读出一条完整消息；控制帧可能插在分片之间，ping 就地应答，close 视为连接失败。
-    pub(super) async fn recv(&mut self) -> Result<WsMessage, String> {
+    pub(crate) async fn recv(&mut self) -> Result<WsMessage, String> {
         let mut message = Vec::new();
         let mut kind = WS_OP_BINARY;
         loop {

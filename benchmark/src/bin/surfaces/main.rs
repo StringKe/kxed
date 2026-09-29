@@ -1,15 +1,19 @@
 //! 性能面测量：每个面在 N 个独立进程里各自运行服务端与客户端，报告聚合吞吐、p50/p99/p999、外部对照倍率与 2 倍过载行为。
 //! 用法 `kxed-surfaces <S编号>...`、`kxed-surfaces all` 或 `--list`；`KXED_SURFACES_N`、`KXED_SURFACES_SECS`、`KXED_SURFACES_REPS` 覆盖档位、窗口与重复次数。
 
+mod cost;
 mod load;
 mod sweep;
 mod targets;
 mod worker;
 
 use kxed_bench::launch::Launcher;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+const COST_SURFACE: &str = "S20";
 
 fn main() {
+    let entered = Instant::now();
     kxed_bench::require_release_build();
     kxed_bench::init_app_logging();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -37,6 +41,13 @@ fn main() {
         }
         return;
     }
+    if let Ok(mode) = std::env::var(cost::serve::SERVE_ENV) {
+        if let Err(error) = runtime.block_on(cost::serve::serve(&mode, entered)) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args.iter().any(|arg| arg == "--list") {
         for surface in targets::ALL {
@@ -47,13 +58,20 @@ fn main() {
                 surface.modes.join(",")
             );
         }
+        println!("{COST_SURFACE} startup, idle and per-connection cost modes=kxed,axum");
         return;
     }
-    let selected: Vec<&targets::Surface> = if args.iter().any(|arg| arg == "all") {
+    let all = args.iter().any(|arg| arg == "all");
+    let with_cost = all
+        || args
+            .iter()
+            .any(|arg| arg.eq_ignore_ascii_case(COST_SURFACE));
+    let selected: Vec<&targets::Surface> = if all {
         targets::ALL.iter().collect()
     } else {
         match args
             .iter()
+            .filter(|arg| !arg.eq_ignore_ascii_case(COST_SURFACE))
             .map(|arg| targets::find(arg).ok_or(arg))
             .collect()
         {
@@ -96,6 +114,16 @@ fn main() {
                     failed = true;
                 }
             }
+        }
+        if with_cost {
+            if launcher.kind() != "local" {
+                return Err(format!("{COST_SURFACE} measures child processes on this host and needs KXED_BENCH_LAUNCHER=local"));
+            }
+            let failures = cost::run().await?;
+            for failure in &failures {
+                println!("SURFACE_FAIL {failure}");
+            }
+            failed |= !failures.is_empty();
         }
         Ok::<_, String>(failed)
     });

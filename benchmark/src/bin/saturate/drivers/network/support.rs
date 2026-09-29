@@ -31,38 +31,7 @@ pub(super) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig
     RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)
 }
 
-/// 客户端与服务端同进程，每条连接占两个描述符；macOS 默认软上限只有 256。
-pub(super) fn raise_fd_limit(needed: u64) -> Result<(), String> {
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    // getrlimit 只写入 limit。
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
-        return Err(format!("getrlimit: {}", std::io::Error::last_os_error()));
-    }
-    if limit.rlim_cur >= needed {
-        return Ok(());
-    }
-    if limit.rlim_max < needed {
-        return Err(format!(
-            "RLIMIT_NOFILE hard limit {} is below the {needed} descriptors this boundary needs",
-            limit.rlim_max
-        ));
-    }
-    let raised = libc::rlimit {
-        rlim_cur: needed,
-        rlim_max: limit.rlim_max,
-    };
-    // setrlimit 只读取 raised。
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } != 0 {
-        return Err(format!(
-            "raising RLIMIT_NOFILE to {needed} failed (kern.maxfilesperproc may be lower): {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    Ok(())
-}
+pub(super) use kxed_bench::process::raise_fd_limit;
 
 pub(super) fn reject_outcome(result: Result<(), Reject>) -> Result<Outcome, String> {
     match result {

@@ -5,7 +5,7 @@ mod presence;
 mod redis;
 mod resident;
 mod seaorm;
-mod support;
+pub(crate) mod support;
 mod tcp;
 mod udp;
 mod ws;
