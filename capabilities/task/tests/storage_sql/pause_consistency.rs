@@ -51,6 +51,7 @@ async fn begin_cancelled_during_pause_leaves_no_transaction_on_the_connection() 
         &fixture.namespace,
         ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let old = finished(&fixture.store, &admission, &claim(1)).await[0];
     assert!(single.inspect(old.id).await.unwrap().is_some());

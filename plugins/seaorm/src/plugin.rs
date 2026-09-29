@@ -1,8 +1,9 @@
 use crate::audit::check_entities;
+use crate::dialect::dialect;
 use crate::health::probe;
 use crate::memory::{self, is_sqlite_memory, Keepalive};
 use crate::DatabaseConfig;
-use kxed_core::audit::AuditConfig;
+use kxed_core::audit::{AuditConfig, SqlDialect};
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDependencies, PluginError,
     PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
@@ -18,7 +19,16 @@ use tokio::time::{sleep, timeout};
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 
-pub struct DatabaseCapability;
+/// 启动时从连接检测出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
+pub struct DatabaseCapability {
+    dialect: SqlDialect,
+}
+
+impl DatabaseCapability {
+    pub fn dialect(&self) -> SqlDialect {
+        self.dialect
+    }
+}
 
 impl PluginCapability for DatabaseCapability {}
 
@@ -66,7 +76,29 @@ impl Plugin for SeaOrmPlugin {
                     }
                 }
             }
-            let connection = match ctx.provide(connection.clone()) {
+            let remaining = startup_timeout.saturating_sub(started.elapsed());
+            let detected = match timeout(remaining, dialect(&connection)).await {
+                Ok(Ok(dialect)) => dialect,
+                failed => {
+                    let error = match failed {
+                        Ok(Err(error)) => {
+                            crate::cause::warn("database dialect detection failed", &error);
+                            database_error("database dialect detection failed")
+                        }
+                        _ => {
+                            tracing::warn!(kind = "timeout", "database startup timed out");
+                            database_error("database startup timed out")
+                        }
+                    };
+                    self.keepalive = None;
+                    let remaining = startup_timeout.saturating_sub(started.elapsed());
+                    return Err(abandon_start(&connection, remaining, error).await);
+                }
+            };
+            let provided = ctx
+                .provide(DatabaseCapability { dialect: detected })
+                .and_then(|_| ctx.provide(connection.clone()));
+            let connection = match provided {
                 Ok(connection) => connection,
                 Err(error) => {
                     self.keepalive = None;

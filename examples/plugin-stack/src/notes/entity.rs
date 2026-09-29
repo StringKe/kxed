@@ -1,6 +1,6 @@
-use kxed_plugin_seaorm::audit::{self, Audited};
+use kxed_plugin_seaorm::audit::{self, Audited, SqlDialect};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table, TableCreateStatement};
-use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, DbBackend};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
 
 pub const MAX_TITLE_BYTES: u32 = 200;
 
@@ -17,7 +17,7 @@ pub struct Model {
 pub enum Relation {}
 
 /// 审计列取 `audit::columns`，时刻类型、actor id 类型与默认值和框架内部表一致。
-pub(crate) fn create_table(backend: DbBackend) -> TableCreateStatement {
+pub(crate) fn create_table(dialect: SqlDialect) -> TableCreateStatement {
     let mut statement = Table::create();
     statement
         .table(Entity.table_name())
@@ -34,7 +34,7 @@ pub(crate) fn create_table(backend: DbBackend) -> TableCreateStatement {
                 .string_len(MAX_TITLE_BYTES)
                 .not_null(),
         );
-    for column in audit::columns(backend, <Entity as Audited>::ID.actor_id_kind()) {
+    for column in audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind()) {
         statement.col(column);
     }
     statement

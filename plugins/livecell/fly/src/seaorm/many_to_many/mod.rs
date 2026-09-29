@@ -42,7 +42,7 @@ impl<O: EntityTrait, J: EntityTrait> HasMany<O, J> {
                 "A many-to-many relation needs a separate pivot table",
             ));
         }
-        let related = SeaOrmStore::new(self.owner.db.clone(), columns, scope, project)?;
+        let related = self.owner.related(columns, scope, project)?;
         Ok(ManyToMany {
             links: self,
             related,
@@ -81,6 +81,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         let owner_scope = self.links.owner.resolve(viewer).await?;
         let related_scope = self.related.resolve(viewer).await?;
         let mut pivot_scope = self.links.related.resolve(viewer).await?;
+        let lock = self.links.owner.row_lock(lock).await?;
         let db = self.links.owner.begin().await?;
         let owner = O::find_by_id(owner)
             .filter(owner_scope.condition)
@@ -110,6 +111,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         id: EntityKey<R>,
         lock: LockType,
     ) -> StoreResult<R::Model> {
+        let lock = self.links.owner.row_lock(lock).await?;
         Ok(R::find_by_id(id)
             .filter(context.related_scope.condition.clone())
             .lock(lock)
@@ -127,6 +129,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
     }
 
     async fn link(&self, context: &Context<R, J>, lock: LockType) -> StoreResult<Option<J::Model>> {
+        let lock = self.links.owner.row_lock(lock).await?;
         let mut found = J::find()
             .filter(context.pivot_scope.condition.clone())
             .lock(lock)

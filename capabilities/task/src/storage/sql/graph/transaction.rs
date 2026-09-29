@@ -1,7 +1,7 @@
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
 use crate::storage::sql::transaction::SqlTransaction;
 use crate::TaskId;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockBehavior, LockType, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::collections::HashSet;
 
@@ -116,14 +116,16 @@ impl SqlTaskStore {
                 .await
                 .map_err(crate::storage::backend::unavailable)?;
         }
-        let query = Query::select()
+        let base = Query::select()
             .columns(["id", "incarnation"])
             .from(super::super::TABLE)
-            .cond_where(condition)
-            .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
             .to_owned();
-        transaction
-            .query_all(&query)
+        let rows = roots
+            .iter()
+            .map(|root| self.claim_roots(std::slice::from_ref(root)))
+            .collect();
+        self.driver
+            .lock_skipping(transaction, base, condition, rows)
             .await
             .map_err(crate::storage::backend::unavailable)?
             .into_iter()

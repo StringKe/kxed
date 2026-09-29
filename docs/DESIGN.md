@@ -397,7 +397,7 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 ## 10. Task 实现
 
-默认 assembly 按 `tasks.storage` 初始化所选持久存储，支持 SQLite、PostgreSQL、MySQL、Redis 和 Valkey，也可接受 `App::task_store` 注入的存储。连接初始化、健康检查、任务执行与自建连接关闭均归 TaskPlugin lifecycle 管理。三种 Task mode 的 Now、At、After 及 Cron occurrence 由 `durable` 模块领取持久记录；NormalTask 和图内子任务复用本机 worker、retry 和 route adapter。图协调器领取前预留内存，保存 mapper 完成态并按 ordinal 读取子结果，等待 child 时释放执行槽。公开查询与取消以数据库确认值为准，Cron 原子接纳 Task、保存 occurrence 并推进游标。持久 envelope、租约及恢复协议见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+默认 assembly 按 `tasks.storage` 初始化所选持久存储，支持 SQLite、PostgreSQL、MySQL、TiDB、Redis 和 Valkey，也可接受 `App::task_store` 注入的存储。连接初始化、健康检查、任务执行与自建连接关闭均归 TaskPlugin lifecycle 管理。三种 Task mode 的 Now、At、After 及 Cron occurrence 由 `durable` 模块领取持久记录；NormalTask 和图内子任务复用本机 worker、retry 和 route adapter。图协调器领取前预留内存，保存 mapper 完成态并按 ordinal 读取子结果，等待 child 时释放执行槽。公开查询与取消以数据库确认值为准，Cron 原子接纳 Task、保存 occurrence 并推进游标。持久 envelope、租约及恢复协议见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
 下面的进程内 queue、ledger、owner 控制及 Seen handoff 描述执行缓存和显式内存服务。未安装 TaskStore 的独立 TaskPlugin 或 TaskService 使用该内存服务；其 Lost、result retention 与 timer 停机规则不替代持久存储的公开状态。
 

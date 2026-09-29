@@ -4,7 +4,10 @@ mod crud;
 use super::{foreign_keys, ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
 use crate::{RecordAudit, ResourceError};
 use kxed_livecell_sdui::Viewer;
-use sea_orm::{DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect, Value};
+use sea_orm::{
+    sea_query::LockType, DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect,
+    Value,
+};
 use std::{future::Future, sync::Arc};
 
 #[derive(Clone)]
@@ -31,7 +34,7 @@ impl<O: EntityTrait> SeaOrmStore<O> {
         let keys = foreign_keys::validate::<O, R>(keys)?;
         Ok(HasMany {
             owner: self.clone(),
-            related: SeaOrmStore::new(self.db.clone(), columns, scope, project)?,
+            related: self.related(columns, scope, project)?,
             keys,
         })
     }
@@ -51,11 +54,12 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
     async fn context(&self, viewer: &Viewer, owner_id: EntityKey<O>) -> StoreResult<Context<R>> {
         let owner_scope = self.owner.resolve(viewer).await?;
         let related_scope = self.related.resolve(viewer).await?;
+        let lock = self.owner.row_lock(LockType::Share).await?;
         let db = self.owner.begin().await?;
         // 共享锁阻止父记录归属变化，同时允许不同子记录并行操作。
         let owner = O::find_by_id(owner_id)
             .filter(owner_scope.condition)
-            .lock_shared()
+            .lock(lock)
             .one(&db)
             .await?
             .ok_or_else(|| ResourceError::not_found("Owner record not found"))?;

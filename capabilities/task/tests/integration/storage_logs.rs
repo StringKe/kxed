@@ -92,7 +92,9 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
     SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
         .await
         .unwrap();
-    let store = SqlTaskStore::new(database.clone(), "logs", ActorIdKind::BigInt).unwrap();
+    let store = SqlTaskStore::new(database.clone(), "logs", ActorIdKind::BigInt)
+        .await
+        .unwrap();
     let id = store.admit(admission()).await.unwrap();
     let corrupt = Query::update()
         .table("kxed_task_records")

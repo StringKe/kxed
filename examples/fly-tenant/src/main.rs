@@ -36,7 +36,7 @@ async fn main() -> kxed::Result<()> {
     seed::seed(&database, &seed_password).await?;
     drop(seed_password);
     SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
-    let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant")?;
+    let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant").await?;
 
     let service = Arc::new(TenantAccounts::new(database.clone())?);
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/orders", service)?);

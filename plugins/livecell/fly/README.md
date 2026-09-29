@@ -15,7 +15,7 @@ kxed-livecell-fly = "0.1"
 
 账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。
 
-可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联，以及审计列与软删除。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
+可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联，以及审计列与软删除。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql`（MySQL 与 TiDB）或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
 
 ## 文档与示例
 
@@ -33,7 +33,7 @@ cargo test --locked -p kxed-livecell-fly
 CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features
 ```
 
-共享数据库验证使用专用 fixture。`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上名为 `kxed_task_test` 的 PostgreSQL 或 MySQL 数据库。测试创建并清理 `kxed_fly_test_*` 表，包含失败后的清理。
+共享数据库验证使用专用 fixture。`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上名为 `kxed_task_test` 的 PostgreSQL、MySQL 或 TiDB 数据库。测试创建并清理 `kxed_fly_test_*` 表，包含失败后的清理。
 
 ```bash
 CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture

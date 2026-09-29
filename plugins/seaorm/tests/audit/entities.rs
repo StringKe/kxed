@@ -140,20 +140,25 @@ pub async fn shared() -> DatabaseConnection {
             || url.starts_with("postgresql://")
             || url.starts_with("mysql://")
     );
-    Database::connect(url).await.unwrap()
+    let db = Database::connect(url).await.unwrap();
+    if let Ok(expected) = std::env::var("KXED_SEAORM_TEST_DIALECT") {
+        let dialect = kxed_plugin_seaorm::dialect(&db).await.unwrap();
+        assert_eq!(format!("{dialect:?}"), expected);
+    }
+    db
 }
 
 /// 审计列只用 `audit::columns` 建，时刻、id 类型与默认值都来自它。
 pub async fn create(db: &DatabaseConnection) {
     drop_tables(db).await;
-    let backend = db.get_database_backend();
+    let dialect = kxed_plugin_seaorm::dialect(db).await.unwrap();
     for (table, kind) in TABLES {
         let mut statement = Table::create();
         statement
             .table(table)
             .col(ColumnDef::new("id").big_integer().not_null().primary_key())
             .col(ColumnDef::new("title").string_len(64).not_null());
-        for column in audit::columns(backend, kind) {
+        for column in audit::columns(dialect, kind) {
             statement.col(column);
         }
         db.execute(&statement).await.unwrap();

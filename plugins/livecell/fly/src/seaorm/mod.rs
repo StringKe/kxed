@@ -6,6 +6,7 @@ mod error;
 mod foreign_keys;
 mod has_many;
 mod key;
+mod lock;
 mod many_to_many;
 mod query;
 mod scope;
@@ -30,6 +31,7 @@ use sea_orm::{
 use serde::Serialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
+use tokio::sync::OnceCell;
 
 pub type EntityKey<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
 type ScopeResolver<E> = Arc<dyn Fn(Viewer) -> ResourceFuture<'static, DataScope<E>> + Send + Sync>;
@@ -43,6 +45,7 @@ pub struct SeaOrmStore<E: EntityTrait> {
     project: Projection<E>,
     key_field: String,
     audit: Audit<E>,
+    tidb: Arc<OnceCell<bool>>,
 }
 
 impl<E: EntityTrait> SeaOrmStore<E> {
@@ -78,7 +81,26 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             project: Arc::new(project),
             key_field: "id".to_string(),
             audit: Audit::detect(),
+            tidb: Arc::new(OnceCell::new()),
         })
+    }
+
+    /// 关联 store 与所属 store 共用连接，也共用一次后端检测。
+    fn related<R, F, Fut, P>(
+        &self,
+        columns: impl IntoIterator<Item = ColumnRule<R::Column>>,
+        scope: F,
+        project: P,
+    ) -> Result<SeaOrmStore<R>, ResourceError>
+    where
+        R: EntityTrait,
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<DataScope<R>, ResourceError>> + Send + 'static,
+        P: Fn(&R::Model) -> Value + Send + Sync + 'static,
+    {
+        let mut related = SeaOrmStore::new(self.db.clone(), columns, scope, project)?;
+        related.tidb = self.tidb.clone();
+        Ok(related)
     }
 
     pub fn key_field(mut self, field: impl Into<String>) -> Self {

@@ -67,6 +67,7 @@ async fn worker_entry() {
         std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE").unwrap(),
         kxed_core::audit::ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let mut manager = PluginManager::new();
     manager

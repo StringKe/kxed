@@ -42,8 +42,8 @@ pub struct SqlTaskStore {
 }
 
 impl SqlTaskStore {
-    /// `actor_id` 必须与建表时的类型一致，审计列按它编码写入与读回。
-    pub fn new(
+    /// `actor_id` 必须与建表时的类型一致，审计列按它编码写入与读回。MySQL 协议连接会查询一次服务器版本以区分 TiDB。
+    pub async fn new(
         database: DatabaseConnection,
         namespace: impl Into<String>,
         actor_id: ActorIdKind,
@@ -54,7 +54,7 @@ impl SqlTaskStore {
                 super::connection_rules::NAMESPACE_RULE,
             ));
         }
-        let driver = driver::of(backend(&database)?)?;
+        let driver = driver::detect(&database).await?;
         let audit = audit::Audit {
             dialect: driver.dialect().audit,
             kind: actor_id,
@@ -74,7 +74,7 @@ impl SqlTaskStore {
         database: &DatabaseConnection,
         actor_id: ActorIdKind,
     ) -> Result<(), TaskStoreError> {
-        let driver = driver::of(backend(database)?)?;
+        let driver = driver::detect(database).await?;
         schema::initialize(database, driver.as_ref(), actor_id).await
     }
 

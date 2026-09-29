@@ -1,6 +1,6 @@
 # Task 存储协议
 
-`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL 和 MySQL；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
+`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（含 TiDB Cloud）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
 自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的 Cron 与 Graph 合同用例，它们是自定义实现的行为参照。
 
@@ -34,8 +34,8 @@ use kxed_task::{TaskPlugin, TaskSettings};
 use kxed_task::storage::SqlTaskStore;
 use std::sync::Arc;
 
-fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed_task::storage::TaskStoreError> {
-    let store = Arc::new(SqlTaskStore::new(database, "backend", ActorIdKind::BigInt)?);
+async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed_task::storage::TaskStoreError> {
+    let store = Arc::new(SqlTaskStore::new(database, "backend", ActorIdKind::BigInt).await?);
     Ok(TaskPlugin::new(TaskSettings::default()).with_storage(store))
 }
 ```
@@ -81,6 +81,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 - SQLite 的领取并入 group commit 的 IMMEDIATE 写事务，读取候选与写入租约之间没有其他写者。窗口是一条复合查询，顶层 `ORDER BY` 带字面 LIMIT，SQLite 归并各状态分段并在读满后停止。随后按主键取回候选整行。
 - PostgreSQL 的每个状态分段各带 `ORDER BY ... LIMIT`，以走索引有序扫描。随后在候选键集合内执行 `ORDER BY due_unix_millis, id LIMIT n FOR UPDATE SKIP LOCKED`。锁在满足 LIMIT 后停止，被其他事务持有的行直接跳过。
 - MySQL 的窗口分段与 PostgreSQL 相同。MySQL 的排序加锁会锁住 filesort 读到的全部行，因此按候选主键分批 `FOR UPDATE SKIP LOCKED`，最多 4 批。
+- TiDB 接受 `SKIP LOCKED` 语法，但会等待被持有的行而不是跳过。TiDB 的批次与 MySQL 相同，每批先整批 `FOR UPDATE NOWAIT`。遇到错误 3572（锁已被持有）时，TiDB 只回滚这一条语句，事务和已取得的锁都保留，随后逐个主键重试 `NOWAIT`，跳过仍返回 3572 的行。图 root 锁用同样的方式跳过被持有的 root。
 
 一条 UPDATE 写入整批租约，租期使用数据库时钟。每行比较 TaskId、incarnation、generation 与 format_version，不重复可领取条件，因为候选行从读取起就由行锁或 SQLite 写锁持有到提交。UPDATE 全部命中时直接由已读记录构造结果；否则按 TaskId 读回，只返回租约与本次写入一致的记录。同 owner 的并发领取也不会重复返回租约。
 
@@ -158,7 +159,16 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以使用已有的 SeaORM 驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
-SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。三种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs` 和 `mysql.rs`。
+SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。四种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs`、`mysql.rs` 和 `tidb.rs`。
+
+TiDB 使用 MySQL 协议、`storage-mysql` feature 和 `mysql://` URL。SeaORM 把它报告为 MySQL，因此 `new`、`migrate` 与 `connect` 会在 MySQL 协议连接上执行一次 `VERSION()`，版本含 `-TiDB-` 时选用 TiDB `Driver`。TiDB `Driver` 与 MySQL 共用列类型、索引声明、目录查询和 READ COMMITTED 领取隔离，只有四处不同：
+
+- 领取和 root 锁用上述 `NOWAIT` 路径。
+- 审计列默认值写 `CURRENT_TIMESTAMP(6)`，因为 TiDB 不接受 `DEFAULT (UTC_TIMESTAMP(6))`。SQLx 连接的会话时区是 `+00:00`，所以该值就是 UTC。
+- 快照读事务不声明 `READ ONLY`，因为 TiDB 对它返回 1235。REPEATABLE READ 本身已是一致快照。
+- 会话上限额外设置 `tidb_idle_transaction_timeout`，因为 TiDB 的 `wait_timeout` 不终止事务内的空闲连接。
+
+`FOR UPDATE` 只在悲观事务模式下读取时加锁，所以 `tidb_txn_mode` 不是 `pessimistic` 时，存储返回 `InvalidConfig`。TiDB 默认使用悲观模式。领取租期使用 TiDB server 的时钟，多个 TiDB server 须由 NTP 同步。TiDB Cloud 使用同一个 URL 形式，加 `ssl-mode=VERIFY_IDENTITY` 校验服务端证书；Dedicated 集群另加 `ssl-ca=<CA 文件路径>`。单行受 TiDB `txn-entry-size-limit`（默认 6 MiB）限制。Task 输入信封上限是 131072 字节，编码结果上限低于 `MAX_REMOTE_ENCODED_BYTES`（63 KiB），一行记录远低于这个限制。
 
 SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
 
@@ -187,7 +197,7 @@ SQLite 同一时刻只有一个写者，同一进程的接纳、执行检查点�
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
 
-Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`，这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的连接池仍在每个事务开始时设置。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
+Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`（TiDB 另加 `tidb_idle_transaction_timeout`），这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的连接池仍在每个事务开始时设置。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 

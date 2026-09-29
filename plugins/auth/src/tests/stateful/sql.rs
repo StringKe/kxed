@@ -1,7 +1,7 @@
 use crate::{
     AuthPrincipal, AuthStore, LoginOptions, RevokeScope, SqlAuthStore, StatefulAuthConfig,
 };
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{as_actor, now_expr, Actor, SqlDialect};
 use kxed_core::ExposeSecret;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{
@@ -41,18 +41,21 @@ async fn contract(url: &str) {
             .unwrap()
             .as_nanos()
     );
-    let one = Arc::new(SqlAuthStore::new(first.clone(), &namespace).unwrap());
-    let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).unwrap());
+    let one = Arc::new(SqlAuthStore::new(first.clone(), &namespace).await.unwrap());
+    let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).await.unwrap());
     super::store::contract(one.clone(), two.clone()).await;
     concurrent_writers(one.clone(), two.clone()).await;
     same_second_activity(&first, one.clone(), &namespace).await;
     soft_deletion(&first, &namespace).await;
+    audit_defaults(&first, &namespace).await;
     let auth = super::sessions(one, StatefulAuthConfig::default());
     let token = auth
         .issue_token(AuthPrincipal::new("restart-user"), LoginOptions::default())
         .await
         .unwrap();
-    let isolated = SqlAuthStore::new(second.clone(), format!("{namespace}_other")).unwrap();
+    let isolated = SqlAuthStore::new(second.clone(), format!("{namespace}_other"))
+        .await
+        .unwrap();
     assert!(isolated
         .load(&token.session.id, token.session.created_at, false)
         .await
@@ -62,7 +65,11 @@ async fn contract(url: &str) {
     first.close().await.unwrap();
     let reopened = Database::connect(options(url)).await.unwrap();
     let auth = super::sessions(
-        Arc::new(SqlAuthStore::new(reopened.clone(), &namespace).unwrap()),
+        Arc::new(
+            SqlAuthStore::new(reopened.clone(), &namespace)
+                .await
+                .unwrap(),
+        ),
         StatefulAuthConfig::default(),
     );
     let identity = auth
@@ -190,7 +197,11 @@ async fn same_second_activity(
 
 async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
     let namespace = format!("{namespace}_kept");
-    let store = Arc::new(SqlAuthStore::new(database.clone(), &namespace).unwrap());
+    let store = Arc::new(
+        SqlAuthStore::new(database.clone(), &namespace)
+            .await
+            .unwrap(),
+    );
     let config = StatefulAuthConfig {
         revoked_retention_seconds: 60,
         ..StatefulAuthConfig::default()
@@ -241,6 +252,47 @@ async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
     cleanup(database, &namespace).await;
 }
 
+/// 迁移建出的审计列默认值必须是 UTC 当前时刻；TiDB 的默认值走会话时区，上界改用与会话时区无关的 `UTC_TIMESTAMP`。
+async fn audit_defaults(database: &DatabaseConnection, namespace: &str) {
+    let namespace = format!("{namespace}_defaults");
+    let store = Arc::new(
+        SqlAuthStore::new(database.clone(), &namespace)
+            .await
+            .unwrap(),
+    );
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
+    let principal = AuthPrincipal::new("stamped-user");
+    auth.issue_token(principal, LoginOptions::default())
+        .await
+        .unwrap();
+    let query = Query::insert()
+        .into_table("kxed_auth_subjects")
+        .columns(["namespace", "account"])
+        .values_panic([namespace.as_str().into(), "defaulted".into()])
+        .to_owned();
+    database.execute(&query).await.unwrap();
+    let upper = match store.dialect() {
+        SqlDialect::TiDb => "UTC_TIMESTAMP(6)",
+        dialect => now_expr(dialect),
+    };
+    let query = Query::select()
+        .expr_as(Expr::cust("COUNT(*)"), "count")
+        .from_as("kxed_auth_subjects", "a")
+        .from_as("kxed_auth_subjects", "b")
+        .and_where(Expr::col(("a", "namespace")).eq(namespace.as_str()))
+        .and_where(Expr::col(("a", "account")).ne("defaulted"))
+        .and_where(Expr::col(("b", "namespace")).eq(namespace.as_str()))
+        .and_where(Expr::col(("b", "account")).eq("defaulted"))
+        .and_where(Expr::col(("b", "created_at")).gte(Expr::col(("a", "created_at"))))
+        .and_where(Expr::col(("b", "created_at")).lte(Expr::cust(upper)))
+        .and_where(Expr::col(("b", "updated_at")).is_not_null())
+        .and_where(Expr::col(("b", "created_by_id")).eq(""))
+        .to_owned();
+    let row = database.query_one(&query).await.unwrap().unwrap();
+    assert_eq!(row.try_get::<i64>("", "count").unwrap(), 1);
+    cleanup(database, &namespace).await;
+}
+
 async fn cleanup(database: &DatabaseConnection, namespace: &str) {
     for table in ["kxed_auth_records", "kxed_auth_subjects"] {
         let query = Query::delete()
@@ -268,7 +320,7 @@ async fn sqlite_connections_share_revocation_and_survive_reopen() {
 }
 
 #[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL or MySQL test database"]
+#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_auth_contract() {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
@@ -276,7 +328,11 @@ async fn shared_database_auth_contract() {
         let token = std::env::var("KXED_AUTH_CHILD_TOKEN").unwrap();
         let database = Database::connect(options(&url)).await.unwrap();
         let auth = super::sessions(
-            Arc::new(SqlAuthStore::new(database.clone(), namespace).unwrap()),
+            Arc::new(
+                SqlAuthStore::new(database.clone(), namespace)
+                    .await
+                    .unwrap(),
+            ),
             StatefulAuthConfig::default(),
         );
         let identity = auth.authenticate_token(&token).await.unwrap();

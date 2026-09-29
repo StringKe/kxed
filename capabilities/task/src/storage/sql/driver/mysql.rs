@@ -1,10 +1,10 @@
 use super::{quoted, Dialect, Driver, Index};
-use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey, WINDOW};
+use crate::storage::sql::claim::{decode_rows, window_keys, ClaimCandidate, WindowKey, WINDOW};
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::TaskStoreError;
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
-use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
+use sea_orm::sea_query::{Cond, SelectStatement};
 use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, IsolationLevel, Statement};
 use std::time::Duration;
 
@@ -18,7 +18,15 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
     options.map_sqlx_mysql_pool_opts(|pool| {
         pool.after_connect(|connection, _| {
             Box::pin(async move {
-                sea_orm::sqlx::raw_sql(SESSION_LIMITS)
+                let version: String =
+                    sea_orm::sqlx::query_scalar(kxed_core::audit::MYSQL_VERSION_QUERY)
+                        .fetch_one(&mut *connection)
+                        .await?;
+                let limits = match SqlDialect::from_mysql_version(&version) {
+                    SqlDialect::TiDb => super::tidb::SESSION_LIMITS,
+                    _ => SESSION_LIMITS,
+                };
+                sea_orm::sqlx::raw_sql(limits)
                     .execute(connection)
                     .await
                     .map(drop)
@@ -27,7 +35,7 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
     });
 }
 
-const DIALECT: Dialect = Dialect {
+pub(super) const DIALECT: Dialect = Dialect {
     clock: "(SELECT CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED))",
     integer: "SIGNED",
     binary: "LONGBLOB",
@@ -103,7 +111,6 @@ impl Driver for MySql {
         )
     }
 
-    /// MySQL 的排序加锁会锁住 filesort 读到的全部行，只能按候选主键逐批加锁。
     fn candidates<'a>(
         &'a self,
         store: &'a SqlTaskStore,
@@ -112,25 +119,44 @@ impl Driver for MySql {
         keys: &'a [WindowKey],
         limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
-        Box::pin(async move {
-            let mut locked = Vec::with_capacity(limit);
-            let mut remaining = keys;
-            for _ in 0..WINDOW {
-                let wanted = (limit - locked.len()).min(remaining.len());
-                if wanted == 0 {
-                    break;
-                }
-                let (chunk, rest) = remaining.split_at(wanted);
-                remaining = rest;
-                let query = store
-                    .select()
-                    .cond_where(eligible.clone())
-                    .cond_where(window_keys(chunk))
-                    .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
-                    .to_owned();
-                locked.extend(decode_all(transaction, &query, store.audit).await?);
-            }
-            Ok(locked)
-        })
+        Box::pin(lock_by_keys(
+            self,
+            store,
+            transaction,
+            eligible,
+            keys,
+            limit,
+        ))
     }
+}
+
+/// MySQL 的排序加锁会锁住 filesort 读到的全部行，只能按候选主键逐批加锁。
+pub(super) async fn lock_by_keys(
+    driver: &dyn Driver,
+    store: &SqlTaskStore,
+    transaction: &DatabaseTransaction,
+    eligible: Cond,
+    keys: &[WindowKey],
+    limit: usize,
+) -> Result<Vec<ClaimCandidate>, TaskStoreError> {
+    let mut locked = Vec::with_capacity(limit);
+    let mut remaining = keys;
+    for _ in 0..WINDOW {
+        let wanted = (limit - locked.len()).min(remaining.len());
+        if wanted == 0 {
+            break;
+        }
+        let (chunk, rest) = remaining.split_at(wanted);
+        remaining = rest;
+        let base = store.select().cond_where(eligible.clone()).to_owned();
+        let rows = chunk
+            .iter()
+            .map(|key| window_keys(std::slice::from_ref(key)))
+            .collect();
+        let found = driver
+            .lock_skipping(transaction, base, window_keys(chunk), rows)
+            .await;
+        locked.extend(decode_rows(found, store.audit)?);
+    }
+    Ok(locked)
 }

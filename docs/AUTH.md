@@ -138,15 +138,15 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 ## 存储与生命周期
 
-`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL，分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。
+`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（含 TiDB Cloud），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
 
 数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
-`SqlAuthStore::migrate(&database, actor_id)` 幂等创建 `kxed_auth_subjects` 与 `kxed_auth_records`。`actor_id` 取 `AuditConfig::actor_id_kind()`，决定审计列的 id 类型。`SqlAuthStore::new(database, namespace)` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
+`SqlAuthStore::migrate(&database, actor_id)` 幂等创建 `kxed_auth_subjects` 与 `kxed_auth_records`。`actor_id` 取 `AuditConfig::actor_id_kind()`，决定审计列的 id 类型。`SqlAuthStore::new(database, namespace).await` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SeaORM 对 TiDB 也报告 MySQL 后端，`migrate` 与 `new` 在 MySQL 协议连接上查询一次 `VERSION()` 区分二者：TiDB 的审计时刻列默认值用 `CURRENT_TIMESTAMP(6)`，写入按 SQLx 设定的 UTC 会话时区取值；查询失败时 `new` 返回 `AuthError::Unavailable`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 
 `kxed_auth_accounts`、`kxed_auth_sessions` 两张表与 `kxt1_` token 不再读取。换用这两张新表后，原有 token 与 cookie 登录全部失效，旧表可以删除。
 
-SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。`expires_at` 列保存绝对到期与闲置到期中较早者，写入和续期时维护，清理沿 `(namespace, expires_at)` 索引范围扫描，不遍历仍有效的记录；绝对到期以记录 body 为准。MySQL 写事务使用 READ COMMITTED，不同 subject 的并发登录不会因间隙锁互相死锁；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
+SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。`expires_at` 列保存绝对到期与闲置到期中较早者，写入和续期时维护，清理沿 `(namespace, expires_at)` 索引范围扫描，不遍历仍有效的记录；绝对到期以记录 body 为准。MySQL 与 TiDB 写事务使用 READ COMMITTED：MySQL 下不同 subject 的并发登录不会因间隙锁互相死锁，TiDB 下锁住账户行后的容量计数读到已提交的最新写入。SQL 路径只使用 `FOR UPDATE` 行锁，不使用共享锁、只读事务或 `SKIP LOCKED`；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
 
 两张 SQL 表都带 [审计列](AUDIT.md)。签发写 `created_*` 与 `updated_*`，撤销写 `deleted_*` 并更新 `updated_*`；活动续期与 cookie 迁移不改审计列。没有登录用户时，签发的操作者是被签发的 principal 本身，即 guard 名与 subject；其余写入记录 `current_actor()`。
 

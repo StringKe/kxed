@@ -9,10 +9,10 @@ use kxed::task_storage::TaskStoreError;
 use kxed::{ResultReadError, TaskSpec, TaskSubmitError};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbBackend, DbErr,
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
     TransactionTrait,
 };
-use kxed_plugin_seaorm::SeaOrmPlugin;
+use kxed_plugin_seaorm::{SeaOrmPlugin, SqlDialect};
 use std::sync::Arc;
 use touch::TouchNote;
 
@@ -41,13 +41,13 @@ impl Plugin for NotesPlugin {
 /// PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，多副本同时首启时
 /// 后到者会撞上 catalog 唯一约束，因此先在事务里取 advisory lock 串行化。
 pub async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    if backend != DbBackend::Postgres {
-        return db.execute(&entity::create_table(backend)).await.map(drop);
+    let dialect = kxed_plugin_seaorm::dialect(db).await?;
+    if dialect != SqlDialect::Postgres {
+        return db.execute(&entity::create_table(dialect)).await.map(drop);
     }
     let transaction = db.begin().await?;
     transaction.execute_unprepared(SCHEMA_LOCK).await?;
-    transaction.execute(&entity::create_table(backend)).await?;
+    transaction.execute(&entity::create_table(dialect)).await?;
     transaction.commit().await
 }
 

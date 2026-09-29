@@ -1,28 +1,32 @@
 use super::{begin_detached, dialect, unavailable, AuthError};
-use kxed_core::audit::{audit_column_definitions, ActorIdKind};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionOptions};
+use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
 
 pub(super) async fn migrate(
     database: &DatabaseConnection,
     kind: ActorIdKind,
 ) -> Result<(), AuthError> {
-    if database.get_database_backend() == DbBackend::Postgres {
+    let dialect = dialect(database).await?;
+    if dialect == SqlDialect::Postgres {
         let transaction = begin_detached(database, TransactionOptions::default()).await?;
         transaction
             .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1635087464)")
             .await
             .map_err(unavailable)?;
-        create(&transaction, kind).await?;
+        create(&transaction, dialect, kind).await?;
         transaction.commit().await.map_err(unavailable)
     } else {
-        create(database, kind).await
+        create(database, dialect, kind).await
     }
 }
 
-async fn create(database: &impl ConnectionTrait, kind: ActorIdKind) -> Result<(), AuthError> {
-    let backend = database.get_database_backend();
-    let mysql = backend == DbBackend::MySql;
-    let audit = audit_column_definitions(dialect(backend)?, kind);
+async fn create(
+    database: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    kind: ActorIdKind,
+) -> Result<(), AuthError> {
+    let mysql = dialect.mysql_family();
+    let audit = audit_column_definitions(dialect, kind);
     let options = if mysql {
         " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
     } else {

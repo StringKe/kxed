@@ -237,6 +237,7 @@ async fn task_plugin_types_the_actor_id_columns_from_the_audit_config() {
         PLUGIN_NAMESPACE,
         ActorIdKind::Varchar(64),
     )
+    .await
     .unwrap();
     let stored = reader.get(id).await.unwrap().unwrap();
     assert_eq!(stored.admission.actor, alice);

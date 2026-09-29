@@ -49,6 +49,7 @@ async fn namespaces_isolate_identifiers_and_idempotency_keys() {
         format!("{}.other", fixture.namespace),
         ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let mut task = admission();
     task.idempotency = Some([3; 32]);
@@ -115,6 +116,7 @@ async fn invalid_input_is_rejected_before_writing() {
         "untrusted' namespace",
         ActorIdKind::BigInt
     )
+    .await
     .is_err());
 }
 
@@ -189,12 +191,14 @@ async fn namespace_and_declaration_comparisons_are_case_sensitive() {
         format!("case-{}", fixture.namespace),
         ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let upper = SqlTaskStore::new(
         fixture.database.clone(),
         format!("CASE-{}", fixture.namespace),
         ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let task = admission();
     lower.admit(task.clone()).await.unwrap();
@@ -224,7 +228,7 @@ async fn unavailable_connections_return_redacted_errors() {
     );
     let disconnected = sea_orm::DatabaseConnection::default();
     assert!(matches!(
-        SqlTaskStore::new(disconnected.clone(), "test", ActorIdKind::BigInt),
+        SqlTaskStore::new(disconnected.clone(), "test", ActorIdKind::BigInt).await,
         Err(TaskStoreError::Unavailable)
     ));
     assert_eq!(

@@ -49,7 +49,9 @@ impl Audit {
             ActorIdValue::Text(id) => Expr::val(id.to_string()),
             ActorIdValue::Uuid(id) => match self.dialect {
                 SqlDialect::Postgres => Expr::val(id.to_string()).cast_as("uuid"),
-                SqlDialect::MySql | SqlDialect::Sqlite => Expr::val(id.as_bytes().to_vec()),
+                SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite => {
+                    Expr::val(id.as_bytes().to_vec())
+                }
             },
         }
     }
@@ -123,7 +125,7 @@ impl Audit {
             (ActorIdKind::Uuid, SqlDialect::Postgres) => {
                 ActorIdValue::Uuid(row.try_get("", "created_by_id").map_err(corrupt)?)
             }
-            (ActorIdKind::Uuid, SqlDialect::MySql | SqlDialect::Sqlite) => {
+            (ActorIdKind::Uuid, SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite) => {
                 let bytes = row
                     .try_get::<Vec<u8>>("", "created_by_id")
                     .map_err(corrupt)?;

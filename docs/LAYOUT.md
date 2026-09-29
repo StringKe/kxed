@@ -82,7 +82,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   authz/                   domain RBAC authorization
   cache/                   Moka bounded cache
   redis/                   Fred Redis/Valkey client
-  seaorm/                  SeaORM PostgreSQL、MySQL、SQLite 连接池与业务实体审计列
+  seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列
     macros/                `#[audit]` 实体属性宏
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store

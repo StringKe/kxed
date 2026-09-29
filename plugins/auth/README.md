@@ -12,7 +12,7 @@ kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"]
 
 ## 接入业务认证
 
-调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQLite 与 MySQL 分别开启 `storage-sqlite`、`storage-mysql`。
+调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQL 存储支持 PostgreSQL、MySQL、TiDB（含 TiDB Cloud）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
 
 ```rust
 use kxed_core::audit::AuditConfig;
@@ -25,7 +25,7 @@ async fn authentication(
     audit: &AuditConfig,
 ) -> Result<AuthPlugin, AuthError> {
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
-    let store = Arc::new(SqlAuthStore::new(database, "business")?);
+    let store = Arc::new(SqlAuthStore::new(database, "business").await?);
     Ok(AuthPlugin::new().with_store(store).with_sessions())
 }
 ```

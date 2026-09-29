@@ -10,6 +10,26 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `with-rust_decimal` 或 `with-time`，facade 对应 `seaorm-rust_decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。
 
+## 后端
+
+一级后端是 PostgreSQL、MySQL 与 TiDB（自建与 TiDB Cloud），SQLite 用于单机与测试。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.state::<DatabaseCapability>()?.dialect()` 读取。
+
+TiDB Cloud 连接串：
+
+- 端口是 `4000`，用户名带集群前缀，形如 `<prefix>.root`。
+- 必须开启 TLS 并校验证书与主机名：`mysql://<prefix>.root:<password>@<host>:4000/<db>?ssl-mode=VERIFY_IDENTITY`。
+- Dedicated 集群使用控制台下载的 CA，另加 `ssl-ca=<path>`；Starter 集群的证书由公共 CA 签发，用系统根证书校验，不需要 `ssl-ca`。
+
+TiDB 下有三类在 MySQL 上可用的写法不能使用：
+
+| 写法 | TiDB 行为 | 替代 |
+|---|---|---|
+| 共享锁：`LockType::Share`、`lock_shared()`（生成 `LOCK IN SHARE MODE`） | 默认报错 1235 | 用 `LockType::Update` / `lock_exclusive()` 排他锁 |
+| `FOR UPDATE SKIP LOCKED` | 语句成功但不跳过已锁行，领取类并发会重复处理 | 不使用；改用 `FOR UPDATE` 或 `NOWAIT` 加重试 |
+| 只读事务：`SET TRANSACTION READ ONLY`、`AccessMode::ReadOnly` | 报错 1235 | 用普通事务 |
+
+TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），此时 `FOR UPDATE` 与 `NOWAIT` 语义与 MySQL 相同。审计列的时刻默认值在 TiDB 上是 `CURRENT_TIMESTAMP(6)`：TiDB 不接受 `DEFAULT (UTC_TIMESTAMP(6))`，SQLx 连接把会话时区设为 `+00:00`，默认值仍是 UTC。
+
 ## Config
 
 `database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。数据库拒绝连接（例如端口未监听）时 SQLx 在 acquire 期限内退避重试，期满记为 `pool_timeout`，不带 `code` 与 `detail`；`io` 只来自拒绝连接以外的 IO 错误。探测日志里的 `timeout` 与 `pool_timeout` 都表示独立探测池在 `database.health_check_timeout_ms` 内没有从数据库得到应答（拒绝连接、网络不可达或数据库过慢），业务池占满本身不产生探测失败日志。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind` 与 `code` 字段。
@@ -40,7 +60,7 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 ## State 与 lifecycle
 
-Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout_ms` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
+Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability` 与 `DatabaseConnection`；方言检测失败或超时时关闭新 pool 并启动失败，state 冲突时在剩余 startup 预算内关闭新 pool；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout_ms` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
 shutdown 调用 SeaORM close，只等待 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline）。连接池关闭要等全部借出的连接归还，泄漏的连接会让它一直等下去，到期后记 `database close timed out`，其后 plugin 的 shutdown 共用剩下的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
 
@@ -95,14 +115,14 @@ pub enum Relation {}
 
 ### 建表与启动检查
 
-`audit::columns(backend, kind)` 返回九列 `sea_query::ColumnDef`：时刻列默认数据库当前时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
+`audit::columns(dialect, kind)` 返回九列 `sea_query::ColumnDef`，`dialect` 取自 `kxed_plugin_seaorm::dialect(db).await?` 或 `DatabaseCapability::dialect()`：时刻列默认数据库当前 UTC 时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
 
-已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在三种 backend 上都整体生效或整体失败：PostgreSQL 与 MySQL 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite 与 MySQL 的 `ADD COLUMN` 只接受常量默认值，`audit::columns` 的时刻默认值在这两个 backend 上会被拒绝；`add_columns` 在这两个 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`columns` 与 `add_columns` 只支持 PostgreSQL、MySQL 与 SQLite，其他 backend 会 panic。
+已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在每种 backend 上都整体生效或整体失败：PostgreSQL、MySQL 与 TiDB 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite、MySQL 与 TiDB 的 `ADD COLUMN` 只接受常量默认值，`add_columns` 在这些 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`dialect` 与 `add_columns` 在 SeaORM 的其他 backend 上返回 `DbErr::BackendNotSupported`。
 
 `SeaOrmPlugin::start` 在连接数据库之前检查链接进二进制的全部审计实体。任一实体的 `id` 与 `audit.actor_id_type` 不同族时启动失败，错误列出表名与声明的 id 类型。
 
 ### 本地验证
 
-SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL 与 MySQL 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库，运行 `cargo test --locked -p kxed-plugin-seaorm --features mysql --test audit -- --ignored`。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库，运行 `cargo test --locked -p kxed-plugin-seaorm --features mysql --test audit -- --ignored`（PostgreSQL 用 `--features postgres`）。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
 
 API 文档：https://docs.rs/kxed-plugin-seaorm

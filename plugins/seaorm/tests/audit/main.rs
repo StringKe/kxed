@@ -1,4 +1,4 @@
-//! 审计实体的写入、软删除与查询合同。SQLite 内存库默认运行；PostgreSQL 与 MySQL 在
+//! 审计实体的写入、软删除与查询合同。SQLite 内存库默认运行；PostgreSQL、MySQL 与 TiDB 在
 //! `KXED_SEAORM_TEST_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
 #![cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
 
@@ -19,7 +19,7 @@ macro_rules! scenarios {
 
         #[cfg(any(feature = "postgres", feature = "mysql"))]
         #[tokio::test]
-        #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL or MySQL test database"]
+        #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
         async fn shared_database_audit_contract() {
             let db = entities::shared().await;
             $(

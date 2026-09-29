@@ -3,11 +3,14 @@
 pub mod audit;
 mod cause;
 mod config;
+mod dialect;
 mod health;
 mod memory;
 mod plugin;
 
 pub use config::{DatabaseConfig, SqliteJournalMode};
+pub use dialect::dialect;
+pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 pub use plugin::{DatabaseCapability, SeaOrmPlugin};
 pub use sea_orm;

@@ -3,29 +3,30 @@ use super::{
     SqlAuthStore, StoredAuthSession, SUBJECTS, TABLE,
 };
 use crate::{AuthAudit, UnavailableCause};
+use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{
     Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
 };
 use sea_orm::{
-    ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, SqliteTransactionMode,
-    TransactionOptions,
+    ConnectionTrait, DatabaseTransaction, IsolationLevel, SqliteTransactionMode, TransactionOptions,
 };
 use std::collections::BTreeSet;
 
 impl SqlAuthStore {
     async fn begin(&self) -> Result<DatabaseTransaction, AuthError> {
         // MySQL 默认 REPEATABLE READ 在无匹配的删除上留间隙锁，不同账户并发登录会互相死锁；同账户写入已由账户行串行化。
+        // TiDB 悲观事务在 REPEATABLE READ 下普通 SELECT 读事务开始时的快照，锁住账户行后的计数必须用 READ COMMITTED 读到已提交写入。
         // SQLite 先读后写的延迟事务在快照过期时直接 BUSY，写事务开始即取写锁。
-        let options = match self.database.get_database_backend() {
-            DbBackend::MySql => TransactionOptions {
+        let options = match self.dialect {
+            SqlDialect::MySql | SqlDialect::TiDb => TransactionOptions {
                 isolation_level: Some(IsolationLevel::ReadCommitted),
                 ..TransactionOptions::default()
             },
-            DbBackend::Sqlite => TransactionOptions {
+            SqlDialect::Sqlite => TransactionOptions {
                 sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
                 ..TransactionOptions::default()
             },
-            _ => TransactionOptions::default(),
+            SqlDialect::Postgres => TransactionOptions::default(),
         };
         begin_detached(&self.database, options).await
     }

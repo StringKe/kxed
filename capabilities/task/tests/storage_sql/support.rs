@@ -37,7 +37,9 @@ impl DatabaseFixture {
                 .unwrap();
         }
         let namespace = uuid::Uuid::new_v4().to_string();
-        let store = SqlTaskStore::new(database.clone(), &namespace, ActorIdKind::BigInt).unwrap();
+        let store = SqlTaskStore::new(database.clone(), &namespace, ActorIdKind::BigInt)
+            .await
+            .unwrap();
         Self {
             database,
             store,
@@ -54,6 +56,7 @@ impl DatabaseFixture {
             &self.namespace,
             ActorIdKind::BigInt,
         )
+        .await
         .unwrap()
     }
 }

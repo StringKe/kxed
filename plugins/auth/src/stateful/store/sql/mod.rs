@@ -3,11 +3,11 @@ use crate::{
     AuthAudit, AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
     UnavailableCause,
 };
-use kxed_core::audit::{ActorIdKind, SqlDialect};
+use kxed_core::audit::{ActorIdKind, SqlDialect, MYSQL_VERSION_QUERY};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction, DbBackend,
-    QueryResult, TransactionOptions, TransactionTrait,
+    QueryResult, Statement, TransactionOptions, TransactionTrait,
 };
 
 mod audit;
@@ -25,7 +25,8 @@ pub struct SqlAuthStore {
 }
 
 impl SqlAuthStore {
-    pub fn new(
+    /// MySQL 协议连接会查询一次服务端版本，以区分 MySQL 与 TiDB 的建表和写入方言。
+    pub async fn new(
         database: DatabaseConnection,
         namespace: impl Into<String>,
     ) -> Result<Self, AuthError> {
@@ -39,7 +40,7 @@ impl SqlAuthStore {
         {
             return Err(AuthError::Invalid);
         }
-        let dialect = dialect(database.get_database_backend())?;
+        let dialect = dialect(&database).await?;
         Ok(Self {
             database,
             namespace,
@@ -53,6 +54,11 @@ impl SqlAuthStore {
         kind: ActorIdKind,
     ) -> Result<(), AuthError> {
         schema::migrate(database, kind).await
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dialect(&self) -> SqlDialect {
+        self.dialect
     }
 
     fn scope(&self) -> Cond {
@@ -118,11 +124,26 @@ impl SqlAuthStore {
     }
 }
 
-pub(super) fn dialect(backend: DbBackend) -> Result<SqlDialect, AuthError> {
-    match backend {
+/// SeaORM 对 TiDB 也报告 `DbBackend::MySql`，只能从服务端版本串区分。
+async fn dialect(database: &impl ConnectionTrait) -> Result<SqlDialect, AuthError> {
+    match database.get_database_backend() {
         DbBackend::Postgres => Ok(SqlDialect::Postgres),
-        DbBackend::MySql => Ok(SqlDialect::MySql),
         DbBackend::Sqlite => Ok(SqlDialect::Sqlite),
+        DbBackend::MySql => {
+            let statement = Statement::from_string(DbBackend::MySql, MYSQL_VERSION_QUERY);
+            let row = database
+                .query_one_raw(statement)
+                .await
+                .map_err(unavailable)?
+                .ok_or_else(|| {
+                    AuthError::unavailable_by(
+                        UnavailableCause::StoreQuery,
+                        "version returned no row",
+                    )
+                })?;
+            let version: String = row.try_get("", "version").map_err(unavailable)?;
+            Ok(SqlDialect::from_mysql_version(&version))
+        }
         _ => Err(AuthError::Invalid),
     }
 }

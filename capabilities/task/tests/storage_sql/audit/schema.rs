@@ -20,7 +20,9 @@ async fn legacy_tables_gain_audit_columns_and_existing_rows_read_back_as_system(
     SqlTaskStore::migrate(database, ActorIdKind::BigInt)
         .await
         .unwrap();
-    let store = SqlTaskStore::new(database.clone(), "legacy", ActorIdKind::BigInt).unwrap();
+    let store = SqlTaskStore::new(database.clone(), "legacy", ActorIdKind::BigInt)
+        .await
+        .unwrap();
     let mut task = admission();
     task.actor = user("42");
     store.admit(task.clone()).await.unwrap();

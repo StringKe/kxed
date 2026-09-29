@@ -2,14 +2,18 @@ use super::claim::{ClaimCandidate, WindowKey};
 use super::{SqlTaskStore, TaskStoreError};
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
-use sea_orm::sea_query::{Cond, SelectStatement};
-use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
+use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, IsolationLevel,
+    QueryResult, Statement,
+};
 use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
 pub(in crate::storage::sql) mod mysql;
 mod pgsql;
 pub(in crate::storage::sql) mod sqlite;
+mod tidb;
 
 pub(in crate::storage::sql) use sqlite::GroupCommit;
 
@@ -55,6 +59,11 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
 
     fn claim_isolation(&self) -> Option<IsolationLevel> {
         None
+    }
+
+    /// 快照读事务能否声明 `READ ONLY`。
+    fn read_only_transactions(&self) -> bool {
+        true
     }
 
     /// 事务开始时执行的会话设置；`SqlTaskStore::connect` 已在建立连接时设置过的，事务开始时跳过。
@@ -128,6 +137,25 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         None
     }
 
+    /// 对 `base` 加 `whole` 条件的行取 `FOR UPDATE` 并读回，已被其他事务持有的行不返回；
+    /// `rows` 逐行覆盖 `whole`，供不支持 `SKIP LOCKED` 的数据库逐行加锁。
+    fn lock_skipping<'a>(
+        &'a self,
+        transaction: &'a DatabaseTransaction,
+        base: SelectStatement,
+        whole: Cond,
+        _rows: Vec<Cond>,
+    ) -> TaskFuture<'a, Result<Vec<QueryResult>, DbErr>> {
+        Box::pin(async move {
+            let query = base
+                .to_owned()
+                .cond_where(whole)
+                .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
+                .to_owned();
+            transaction.query_all(&query).await
+        })
+    }
+
     /// 在领取事务中按 `keys` 的顺序取回至多 `limit` 条可领取记录，已被其他事务持有的行不返回。
     fn candidates<'a>(
         &'a self,
@@ -154,6 +182,34 @@ pub(in crate::storage::sql) fn of(backend: DbBackend) -> Result<Arc<dyn Driver>,
         DbBackend::Postgres => Ok(Arc::new(pgsql::Postgres)),
         DbBackend::MySql => Ok(Arc::new(mysql::MySql)),
         _ => Err(TaskStoreError::UnsupportedBackend),
+    }
+}
+
+/// TiDB 走 MySQL 协议，SeaORM 报告为 MySQL，只能从服务器版本区分。
+pub(in crate::storage::sql) async fn detect(
+    database: &DatabaseConnection,
+) -> Result<Arc<dyn Driver>, TaskStoreError> {
+    let backend = super::backend(database)?;
+    if backend != DbBackend::MySql {
+        return of(backend);
+    }
+    let row = database
+        .query_one_raw(Statement::from_string(
+            backend,
+            kxed_core::audit::MYSQL_VERSION_QUERY,
+        ))
+        .await
+        .map_err(crate::storage::backend::unavailable)?
+        .ok_or(TaskStoreError::UnsupportedBackend)?;
+    let version: String = row
+        .try_get("", "version")
+        .map_err(|_| TaskStoreError::UnsupportedBackend)?;
+    match SqlDialect::from_mysql_version(&version) {
+        SqlDialect::TiDb => {
+            tidb::check(database).await?;
+            Ok(Arc::new(tidb::TiDb))
+        }
+        _ => of(backend),
     }
 }
 

@@ -11,7 +11,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     options.max_connections(1).sqlx_logging(false);
     let database = Database::connect(options).await?;
     SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
-    let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer")?);
+    let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer").await?);
     let cookies = MokaStore::new(16, 16);
     let mut running = PluginHarness::new()
         .plugin(SessionPlugin::with_backend(cookies.clone()))

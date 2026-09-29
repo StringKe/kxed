@@ -92,7 +92,12 @@ impl SqlTaskStore {
         })
         .await
         .map_err(crate::storage::backend::unavailable)??;
-        let mut store = Self::new(database, &config.namespace, config.actor_id)?;
+        let mut store = tokio::time::timeout_at(
+            deadline,
+            Self::new(database, &config.namespace, config.actor_id),
+        )
+        .await
+        .map_err(crate::storage::backend::unavailable)??;
         store.sessions_limited = mysql;
         let initialized = tokio::time::timeout_at(deadline, async {
             Self::migrate(&store.database, config.actor_id).await?;

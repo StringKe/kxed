@@ -28,6 +28,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
         uuid::Uuid::new_v4().to_string(),
         ActorIdKind::BigInt,
     )
+    .await
     .unwrap();
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
     store

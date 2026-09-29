@@ -5,7 +5,28 @@ use super::{ActorIdKind, MAX_ACTOR_TYPE_BYTES};
 pub enum SqlDialect {
     Postgres,
     MySql,
+    /// 走 MySQL 协议，列类型与 MySQL 相同；列默认值不接受 `UTC_TIMESTAMP`。
+    TiDb,
     Sqlite,
+}
+
+/// 在 MySQL 协议连接上区分 MySQL 与 TiDB 的语句，结果列名为 `version`。
+pub const MYSQL_VERSION_QUERY: &str = "SELECT CAST(VERSION() AS CHAR) AS version";
+
+impl SqlDialect {
+    /// MySQL 与 TiDB 共用列类型和值编码。
+    pub fn mysql_family(self) -> bool {
+        matches!(self, Self::MySql | Self::TiDb)
+    }
+
+    /// TiDB 的 `VERSION()` 形如 `8.0.11-TiDB-v8.5.6`。
+    pub fn from_mysql_version(version: &str) -> Self {
+        if version.contains("-TiDB-") {
+            Self::TiDb
+        } else {
+            Self::MySql
+        }
+    }
 }
 
 pub const AUDIT_COLUMNS: [&str; 9] = [
@@ -26,6 +47,8 @@ pub fn now_expr(dialect: SqlDialect) -> &'static str {
     match dialect {
         SqlDialect::Postgres => "CURRENT_TIMESTAMP",
         SqlDialect::MySql => "UTC_TIMESTAMP(6)",
+        // SQLx 连接默认 `time_zone='+00:00'`，会话时刻即 UTC。
+        SqlDialect::TiDb => "CURRENT_TIMESTAMP(6)",
         SqlDialect::Sqlite => "replace(strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'), '.000+', '+')",
     }
 }
@@ -33,7 +56,7 @@ pub fn now_expr(dialect: SqlDialect) -> &'static str {
 pub fn timestamp_type(dialect: SqlDialect) -> &'static str {
     match dialect {
         SqlDialect::Postgres => "TIMESTAMPTZ(6)",
-        SqlDialect::MySql => "DATETIME(6)",
+        SqlDialect::MySql | SqlDialect::TiDb => "DATETIME(6)",
         SqlDialect::Sqlite => "TEXT",
     }
 }
@@ -43,7 +66,7 @@ pub fn actor_id_type(dialect: SqlDialect, kind: ActorIdKind) -> String {
         (ActorIdKind::BigInt, SqlDialect::Sqlite) => "INTEGER".to_owned(),
         (ActorIdKind::BigInt, _) => "BIGINT".to_owned(),
         (ActorIdKind::Uuid, SqlDialect::Postgres) => "UUID".to_owned(),
-        (ActorIdKind::Uuid, SqlDialect::MySql) => "BINARY(16)".to_owned(),
+        (ActorIdKind::Uuid, SqlDialect::MySql | SqlDialect::TiDb) => "BINARY(16)".to_owned(),
         (ActorIdKind::Uuid, SqlDialect::Sqlite) => "BLOB".to_owned(),
         (ActorIdKind::Varchar(_), SqlDialect::Sqlite) => "TEXT".to_owned(),
         (ActorIdKind::Varchar(length), _) => format!("VARCHAR({length})"),
@@ -55,7 +78,9 @@ pub fn actor_id_zero(dialect: SqlDialect, kind: ActorIdKind) -> &'static str {
     match (kind, dialect) {
         (ActorIdKind::BigInt, _) => "0",
         (ActorIdKind::Uuid, SqlDialect::Postgres) => "'00000000-0000-0000-0000-000000000000'",
-        (ActorIdKind::Uuid, SqlDialect::MySql) => "0x00000000000000000000000000000000",
+        (ActorIdKind::Uuid, SqlDialect::MySql | SqlDialect::TiDb) => {
+            "0x00000000000000000000000000000000"
+        }
         (ActorIdKind::Uuid, SqlDialect::Sqlite) => "X'00000000000000000000000000000000'",
         (ActorIdKind::Varchar(_), _) => "''",
     }
@@ -68,7 +93,8 @@ pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> Strin
     let zero = actor_id_zero(dialect, kind);
     let now = match dialect {
         SqlDialect::Postgres => "CURRENT_TIMESTAMP".to_owned(),
-        _ => format!("({})", now_expr(dialect)),
+        SqlDialect::TiDb => now_expr(dialect).to_owned(),
+        SqlDialect::MySql | SqlDialect::Sqlite => format!("({})", now_expr(dialect)),
     };
     let mut columns = Vec::with_capacity(AUDIT_COLUMNS.len());
     for prefix in ["created", "updated"] {
@@ -92,7 +118,12 @@ mod tests {
 
     #[test]
     fn column_definitions_cover_every_audit_column_once_per_dialect() {
-        for dialect in [SqlDialect::Postgres, SqlDialect::MySql, SqlDialect::Sqlite] {
+        for dialect in [
+            SqlDialect::Postgres,
+            SqlDialect::MySql,
+            SqlDialect::TiDb,
+            SqlDialect::Sqlite,
+        ] {
             for kind in [
                 ActorIdKind::BigInt,
                 ActorIdKind::Uuid,
@@ -109,6 +140,10 @@ mod tests {
         assert!(
             audit_column_definitions(SqlDialect::MySql, ActorIdKind::Varchar(40))
                 .contains("created_by_id VARCHAR(40) NOT NULL DEFAULT ''")
+        );
+        assert!(
+            audit_column_definitions(SqlDialect::TiDb, ActorIdKind::BigInt)
+                .contains("created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)")
         );
     }
 }

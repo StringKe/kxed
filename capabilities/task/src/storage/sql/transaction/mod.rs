@@ -48,11 +48,12 @@ impl SqlTaskStore {
 
     /// 多条语句读同一提交点，不取行锁。
     pub(super) async fn begin_snapshot(&self) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_config(
-            Some(IsolationLevel::RepeatableRead),
-            Some(AccessMode::ReadOnly),
-        )
-        .await
+        let access = self
+            .driver
+            .read_only_transactions()
+            .then_some(AccessMode::ReadOnly);
+        self.begin_config(Some(IsolationLevel::RepeatableRead), access)
+            .await
     }
 
     /// 没有行锁的 SQLite 用 WAL 读事务取快照，不进进程内写闸、不写行也不 fsync，

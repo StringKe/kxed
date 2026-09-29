@@ -6,14 +6,23 @@ use kxed_core::audit::{
 };
 use sea_orm::sea_query::value::prelude::chrono::SecondsFormat;
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, TransactionSession, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbErr, TransactionSession, TransactionTrait};
 
 /// 九个审计列的 `sea_query::ColumnDef`，类型与默认值同框架内部表的 `audit_column_definitions`；
 /// `Schema::create_table_from_entity` 推断的时刻与 uuid 列类型与之不同，审计实体建表用这里的定义。
-/// 只支持 PostgreSQL、MySQL 与 SQLite，其他 `DbBackend` 会 panic。
-pub fn columns(backend: DbBackend, kind: ActorIdKind) -> [ColumnDef; 9] {
-    let dialect = dialect(backend);
+/// `dialect` 取自 `crate::dialect`，MySQL 协议连接要靠它区分 TiDB。
+pub fn columns(dialect: SqlDialect, kind: ActorIdKind) -> [ColumnDef; 9] {
     definitions(dialect, kind, |column, fill| {
+        // sea-query 给表达式默认值加括号，TiDB 只接受少数函数的括号默认值，时刻与零值都要写成字面形式。
+        if dialect == SqlDialect::TiDb {
+            let literal = match fill {
+                Fill::Now => now_expr(dialect),
+                Fill::Zero => actor_id_zero(dialect, kind),
+                Fill::Blank => "''",
+            };
+            column.extra(format!("DEFAULT {literal}"));
+            return;
+        }
         column.default(match fill {
             Fill::Now => Expr::cust(now_expr(dialect)),
             Fill::Zero => Expr::cust(actor_id_zero(dialect, kind)),
@@ -22,7 +31,7 @@ pub fn columns(backend: DbBackend, kind: ActorIdKind) -> [ColumnDef; 9] {
     })
 }
 
-/// 给已有业务表补九个审计列，整体生效或整体失败。SQLite 与 MySQL 的 ADD COLUMN 只接受常量默认值，
+/// 给已有业务表补九个审计列，整体生效或整体失败。SQLite、MySQL 与 TiDB 的 ADD COLUMN 只接受常量默认值，
 /// 时刻列的默认值因此固定为迁移时刻；PostgreSQL 沿用 `columns` 的定义。
 pub async fn add_columns(
     db: &(impl ConnectionTrait + TransactionTrait),
@@ -38,11 +47,10 @@ async fn backfill(
     kind: ActorIdKind,
     at: DateTimeUtc,
 ) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    let dialect = dialect(backend);
+    let dialect = crate::dialect(db).await?;
     let columns = match dialect {
-        SqlDialect::Postgres => columns(backend, kind),
-        SqlDialect::MySql | SqlDialect::Sqlite => {
+        SqlDialect::Postgres => columns(dialect, kind),
+        SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite => {
             let migrated = migrated_at(dialect, at);
             definitions(dialect, kind, |column, fill| {
                 let literal = match fill {
@@ -126,19 +134,12 @@ fn definitions(
 /// 字面量必须与 SQLx 绑定 `DateTimeUtc` 的 `AutoSi` 编码逐字一致，读回值才能用于等值与 keyset 条件。
 fn migrated_at(dialect: SqlDialect, at: DateTimeUtc) -> String {
     match dialect {
-        SqlDialect::MySql => format!("'{}'", at.format("%Y-%m-%d %H:%M:%S%.6f")),
+        SqlDialect::MySql | SqlDialect::TiDb => {
+            format!("'{}'", at.format("%Y-%m-%d %H:%M:%S%.6f"))
+        }
         SqlDialect::Postgres | SqlDialect::Sqlite => {
             format!("'{}'", at.to_rfc3339_opts(SecondsFormat::AutoSi, false))
         }
-    }
-}
-
-fn dialect(backend: DbBackend) -> SqlDialect {
-    match backend {
-        DbBackend::Postgres => SqlDialect::Postgres,
-        DbBackend::MySql => SqlDialect::MySql,
-        DbBackend::Sqlite => SqlDialect::Sqlite,
-        other => panic!("audit columns support PostgreSQL, MySQL and SQLite, not {other:?}"),
     }
 }
 

@@ -25,7 +25,9 @@ async fn uuid_and_varchar_actor_ids_round_trip_through_every_write_path() {
         let database = &isolated.database;
         SqlTaskStore::migrate(database, kind).await.unwrap();
         SqlTaskStore::migrate(database, kind).await.unwrap();
-        let store = SqlTaskStore::new(database.clone(), "kinds", kind).unwrap();
+        let store = SqlTaskStore::new(database.clone(), "kinds", kind)
+            .await
+            .unwrap();
         let actor = user(&subject);
 
         let mut task = admission();

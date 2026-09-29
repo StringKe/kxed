@@ -111,7 +111,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 ## 可选 SeaORM 数据服务
 
-独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。
+独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（自建与 TiDB Cloud，走 `seaorm-mysql`）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
 
 `SeaOrmStore<Entity>::new(connection, columns, scope_resolver, projection)` 返回数据服务。`ColumnRule` 显式选择可新建、修改、搜索、筛选、排序与分组的列。`writable` 允许新建和修改，`create_only` 与 `update_only` 只允许对应操作；主键禁止修改。未允许的写入字段会被丢弃，非法查询列会被拒绝。键名遵循 SeaORM 的 `Column::json_key()`，支持模型的 serde 重命名。表单、校验与显示列仍由 Resource 显式声明。
 
@@ -153,7 +153,7 @@ Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类�
 
 `associate` 处理可变外键：只接纳未归属记录，重复关联到同一父记录成功；已属于另一父记录时返回 `Conflict`，必须先在原归属下解除关联。`dissociate` 只清空可空外键，不删除子记录；scope 固定的 tenant 等共享列保留。外键属于子主键或归属完全由 scope 固定时，不允许关联或解除关联；外键不可空时不允许解除关联。
 
-关联操作在同一数据库事务内完成。PostgreSQL 与 MySQL 对父记录使用共享锁，阻止操作期间变更父归属，同时允许不同子记录并行操作；竞争同一子记录时由行锁和写入条件约束。SQLite 使用数据库事务隔离。数据库冲突返回错误，失败事务回滚。Resource 或关联动作的 service 仍须检查父、子记录的业务操作权限，数据 scope 不替代动作授权。
+关联操作在同一数据库事务内完成。PostgreSQL 与 MySQL 对父记录使用共享锁，阻止操作期间变更父归属，同时允许不同子记录并行操作；竞争同一子记录时由行锁和写入条件约束。TiDB 默认拒绝共享锁（`LOCK IN SHARE MODE`），`SeaOrmStore` 在首次取行锁前查询 `VERSION()` 识别 TiDB，此后把所有共享锁改为排他锁：写入互斥与归属保护不变，同一父记录下的操作改为排队。SQLite 使用数据库事务隔离。数据库冲突返回错误，失败事务回滚。Resource 或关联动作的 service 仍须检查父、子记录的业务操作权限，数据 scope 不替代动作授权。
 
 ### 多对多关联
 
@@ -165,7 +165,7 @@ Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类�
 
 `list` 与 `records` 使用 SQL join，将中间表投影放进结果的 `pivot` 对象，并保留两端数据服务各自的记录键。`pivot_field` 可以更换此字段及查询前缀，不能与目标记录键字段同名。`TableQuery` 的全局搜索覆盖两组允许搜索的列；单列搜索、筛选、排序和分组用 `pivot.rank` 这样的前缀选择中间表列，其他名称选择目标列。所有列仍受各自 `ColumnRule` 限制。分页和总数使用父归属、中间表 scope 与目标 scope 的同一组 SQL 条件。
 
-PostgreSQL 与 MySQL 的 `attach` 和 `create` 对父记录使用写锁，使同一父记录的关联接纳串行。其他操作对父记录使用共享锁；读取单条关联及修改既有关联时也锁住目标记录与中间表行，防止检查后转移归属。读取用共享锁；随后要写的行直接取排他锁（`update` 与 `delete` 的目标记录，`update`、`update_pivot`、`detach` 与 `delete` 的中间表行），并发写者因此排队，而不是在锁升级时被数据库判为死锁。SQLite 使用事务隔离，数据库竞争错误由调用方处理。每次操作和 source 加载都重新解析三方 scope；隐藏的既有关联不能通过再次 attach 覆盖或复制。
+PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁，使同一父记录的关联接纳串行。其他操作对父记录使用共享锁；读取单条关联及修改既有关联时也锁住目标记录与中间表行，防止检查后转移归属。读取用共享锁；随后要写的行直接取排他锁（`update` 与 `delete` 的目标记录，`update`、`update_pivot`、`detach` 与 `delete` 的中间表行），并发写者因此排队，而不是在锁升级时被数据库判为死锁。TiDB 上这些共享锁同样是排他锁。SQLite 使用事务隔离，数据库竞争错误由调用方处理。每次操作和 source 加载都重新解析三方 scope；隐藏的既有关联不能通过再次 attach 覆盖或复制。
 
 
 ## 租户与页面恢复
