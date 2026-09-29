@@ -1,0 +1,197 @@
+use crate::engine::FaultEngine;
+use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
+use kxed_plugin_seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
+    DatabaseConnection, EntityTrait, Select, TransactionTrait,
+};
+use kxed_plugin_search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
+use kxed_plugin_search::{IndexSchema, Search, Searchable};
+use serde_json::{json, Value};
+use std::sync::Arc;
+use std::time::Duration;
+use tempfile::TempDir;
+
+pub const TABLE: &str = "kxed_search_sync_items";
+
+pub mod item {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "kxed_search_sync_items")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: i64,
+        pub title: String,
+        pub hidden: bool,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub use item::Entity as Item;
+
+impl Searchable for Item {
+    const INDEX: &'static str = "sync_items";
+    type Doc = Value;
+
+    fn key(model: &item::Model) -> String {
+        model.id.to_string()
+    }
+
+    /// `hidden` 的行不应出现在索引里，同步为删除。
+    fn document(model: &item::Model) -> Option<Value> {
+        (!model.hidden).then(|| json!({"id": model.id, "title": model.title}))
+    }
+
+    fn schema() -> IndexSchema {
+        IndexSchema::of::<Item>(Self::INDEX)
+            .searchable(["title"])
+            .filterable(["id"])
+    }
+
+    fn visible() -> Select<Item> {
+        Item::find()
+    }
+}
+
+/// 场景间只共享数据库；每个 relay 有自己的租约令牌，引擎状态经 `FaultEngine` 克隆共享。
+pub struct Fixture {
+    pub db: Arc<DatabaseConnection>,
+    pub engine: FaultEngine,
+    pub search: Arc<Search<FaultEngine>>,
+    pub registry: Arc<SyncRegistry>,
+    _dir: Option<TempDir>,
+}
+
+pub fn settings() -> SyncSettings {
+    SyncSettings {
+        batch_size: 100,
+        lease: Duration::from_secs(5),
+        poll_interval: Duration::from_millis(10),
+        max_backoff: Duration::from_millis(40),
+        max_attempts: 3,
+        import_page_size: 2,
+    }
+}
+
+impl Fixture {
+    pub fn relay(&self) -> SyncRelay<FaultEngine> {
+        SyncRelay::new(self.search.clone(), self.registry.clone())
+    }
+
+    /// 同一数据库与引擎上换一组运行参数，模拟另一个进程。
+    pub fn handle(&self, settings: SyncSettings) -> Arc<Search<FaultEngine>> {
+        let search = Search::new(self.engine.clone(), self.db.clone()).with_sync_settings(settings);
+        Arc::new(search)
+    }
+
+    pub async fn insert(&self, id: i64, title: &str) {
+        let transaction = self.db.begin().await.unwrap();
+        let model = item::ActiveModel {
+            id: Set(id),
+            title: Set(title.to_owned()),
+            hidden: Set(false),
+        }
+        .insert(&transaction)
+        .await
+        .unwrap();
+        self.search
+            .record::<Item, _>(&transaction, &model)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+    }
+
+    pub async fn update(&self, id: i64, title: &str, hidden: bool) {
+        let transaction = self.db.begin().await.unwrap();
+        item::ActiveModel {
+            id: Set(id),
+            title: Set(title.to_owned()),
+            hidden: Set(hidden),
+        }
+        .update(&transaction)
+        .await
+        .unwrap();
+        let key = id.to_string();
+        self.search
+            .record_change(&transaction, Item::INDEX, &key)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+    }
+
+    pub async fn remove(&self, id: i64) {
+        let transaction = self.db.begin().await.unwrap();
+        Item::delete_by_id(id).exec(&transaction).await.unwrap();
+        let key = id.to_string();
+        self.search
+            .record_change(&transaction, Item::INDEX, &key)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+    }
+
+    pub async fn keys(&self) -> Vec<String> {
+        self.engine.keys(&Item::schema()).await
+    }
+}
+
+pub async fn sqlite() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}?mode=rwc", dir.path().join("sync.db").display());
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(4).sqlx_logging(false);
+    let db = Database::connect(options).await.unwrap();
+    db.execute_unprepared("PRAGMA journal_mode=WAL")
+        .await
+        .unwrap();
+    build(Arc::new(db), Some(dir)).await
+}
+
+/// 指向隔离测试库的 PostgreSQL、MySQL 或 TiDB；每个场景前重建全部同步表与业务表。
+pub async fn shared() -> Fixture {
+    let url =
+        std::env::var("KXED_TEST_SEARCH_DATABASE_URL").expect("set KXED_TEST_SEARCH_DATABASE_URL");
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(8).sqlx_logging(false);
+    let db = Arc::new(Database::connect(options).await.unwrap());
+    drop_tables(&db).await;
+    build(db, None).await
+}
+
+async fn build(db: Arc<DatabaseConnection>, dir: Option<TempDir>) -> Fixture {
+    sync::migrate(&db).await.unwrap();
+    sync::migrate(&db).await.unwrap();
+    let statement = Table::create()
+        .table(TABLE)
+        .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+        .col(ColumnDef::new("title").string_len(128).not_null())
+        .col(ColumnDef::new("hidden").boolean().not_null())
+        .to_owned();
+    db.execute(&statement).await.unwrap();
+    let engine = FaultEngine::default();
+    let search = Arc::new(Search::new(engine.clone(), db.clone()).with_sync_settings(settings()));
+    let registry = Arc::new(SyncRegistry::new().register::<Item>());
+    Fixture {
+        db,
+        engine,
+        search,
+        registry,
+        _dir: dir,
+    }
+}
+
+pub async fn drop_tables(db: &DatabaseConnection) {
+    for table in [
+        TABLE,
+        sync::OUTBOX_TABLE,
+        sync::DEAD_LETTER_TABLE,
+        sync::PROGRESS_TABLE,
+    ] {
+        let statement = Table::drop().table(table).if_exists().to_owned();
+        db.execute(&statement).await.unwrap();
+    }
+}

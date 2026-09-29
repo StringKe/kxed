@@ -77,6 +77,12 @@ impl IndexSchema {
         schema
     }
 
+    /// 同一字段合同指向另一个物理索引，重建时写入新索引。
+    pub fn with_index(mut self, index: impl Into<String>) -> Self {
+        self.index = index.into();
+        self
+    }
+
     pub fn searchable<I, S>(mut self, fields: I) -> Self
     where
         I: IntoIterator<Item = S>,

@@ -175,7 +175,7 @@ impl Cluster {
     }
 
     /// 读取别名当前指向后用一次 `_aliases` 同时 remove 与 add；读取与切换之间别名若被他人改动，
-    /// remove 失败使整次切换回滚。别名名已是具体索引时集群拒绝，返回 `Engine`。
+    /// remove 失败使整次切换回滚。别名名原是具体索引时同一请求用 `remove_index` 删除它并返回该名字。
     pub(crate) async fn swap_alias(
         &self,
         alias: &str,
@@ -194,11 +194,16 @@ impl Cluster {
             other => other.ok(&self.http, "get alias")?.into_keys().collect(),
         };
         current.sort();
+        let aliased = !current.is_empty();
         current.retain(|index| *index != target);
         let mut actions: Vec<Value> = current
             .iter()
             .map(|index| json!({"remove": {"index": index, "alias": alias_name}}))
             .collect();
+        if !aliased && self.concrete(&alias_name).await? {
+            actions.push(json!({"remove_index": {"index": alias_name}}));
+            current.push(alias_name.clone());
+        }
         actions.push(json!({"add": {"index": target, "alias": alias_name}}));
         let body = json!({ "actions": actions });
         let reply = self
@@ -208,6 +213,18 @@ impl Cluster {
         reply.ok(&self.http, "swap alias")?;
         self.remember(&alias_name);
         Ok(current.first().map(|index| self.logical(index)))
+    }
+
+    /// 名字没有被任何别名占用时，`HEAD` 成功说明它是具体索引。
+    async fn concrete(&self, physical: &str) -> Result<bool, SearchError> {
+        let reply = self
+            .http
+            .json::<Value, Value>(Method::HEAD, physical, None, "index exists")
+            .await?;
+        match reply {
+            Reply::NotFound => Ok(false),
+            other => other.ok(&self.http, "index exists").map(|_| true),
+        }
     }
 }
 

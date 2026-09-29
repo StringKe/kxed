@@ -1,3 +1,4 @@
+use crate::sync::SyncConfig;
 use crate::{SearchLimits, MAX_ANALYTICS_ROWS, MAX_LIMIT};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use kxed_plugin_seaorm::sea_orm::ConnectOptions;
@@ -25,6 +26,7 @@ pub struct SearchConfig {
     pub max_limit: u32,
     pub postgres_text_search_config: String,
     pub analytics: AnalyticsConfig,
+    pub sync: SyncConfig,
 }
 
 #[derive(Deserialize)]
@@ -50,7 +52,8 @@ impl ConfigSection for SearchConfig {
                 "max_rows": 10_000,
                 "max_connections": 5,
                 "acquire_timeout_ms": 5_000
-            }
+            },
+            "sync": SyncConfig::defaults()
         })
     }
 
@@ -101,6 +104,7 @@ impl ConfigSection for SearchConfig {
             1,
             MAX_TIMEOUT_MS,
         )?;
+        self.sync.validate(Self::NAMESPACE)?;
         let url = self.analytics.url.expose_secret();
         if url.is_empty() {
             return Ok(());

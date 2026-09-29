@@ -25,8 +25,9 @@ impl ClickHouseEngine {
             }
         }
         let create = format!(
-            "CREATE TABLE IF NOT EXISTS {table} ({}) ENGINE = ReplacingMergeTree(`{VERSION}`, `{DELETED}`) ORDER BY `{KEY}`",
-            definitions.join(", ")
+            "CREATE TABLE IF NOT EXISTS {table} ({}) ENGINE = ReplacingMergeTree(`{VERSION}`, `{DELETED}`) ORDER BY `{KEY}` COMMENT '{}'",
+            definitions.join(", "),
+            self.physical(schema.index())?
         );
         self.execute(create, "create index").await?;
         let existing = self.load_columns(schema.index()).await?;
@@ -119,6 +120,21 @@ impl ClickHouseEngine {
         };
     }
 
+    async fn comment(&self, index: &str) -> Result<String, SearchError> {
+        let mut params = Params::default();
+        let database = params.bind("String", &self.database);
+        let table = params.bind("String", &self.physical(index)?);
+        let sql = format!(
+            "SELECT comment FROM system.tables WHERE database = {database} AND name = {table}"
+        );
+        let rows = self.select(index, sql, params, "table comment").await?;
+        Ok(rows
+            .rows
+            .first()
+            .and_then(|row| text_cell(row.first()?))
+            .unwrap_or_default())
+    }
+
     pub(super) async fn require_table(&self, index: &str) -> Result<(), SearchError> {
         let sql = format!("EXISTS TABLE {}", self.table(index)?);
         let rows = self.select(index, sql, Params::default(), "flush").await?;
@@ -137,7 +153,7 @@ impl ClickHouseEngine {
     /// 用 `EXCHANGE TABLES` 原子互换两张表的名字：之后 `alias` 提供新数据，`new_physical` 这个名字
     /// 持有旧数据并作为 `Some` 返回，由调用方在确认后 `drop_index`；`alias` 原本不存在时改为重命名并返回 `None`。
     /// 要求数据库是 Atomic 引擎，否则返回 `Unsupported`。两个名字都会加上 `table_prefix`。
-    pub async fn swap_alias(
+    pub(super) async fn exchange(
         &self,
         alias: &str,
         new_physical: &str,
@@ -147,6 +163,10 @@ impl ClickHouseEngine {
         }
         let alias_table = self.table(alias)?;
         let physical = self.table(new_physical)?;
+        // 建表注释记录建表时的名字并随数据一起互换；别名表已带新表注释说明上次互换已经完成，重复调用不再换回。
+        if self.comment(alias).await? == self.physical(new_physical)? {
+            return Ok(Some(new_physical.to_owned()));
+        }
         let exchange = format!("EXCHANGE TABLES {alias_table} AND {physical}");
         let previous = match self.execute(exchange, "swap alias").await {
             Ok(()) => Some(new_physical.to_owned()),
@@ -170,7 +190,7 @@ impl ClickHouseEngine {
     }
 
     /// 删除一个索引表，用于回收 `swap_alias` 换下的旧数据。
-    pub async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+    pub(super) async fn drop_table(&self, index: &str) -> Result<(), SearchError> {
         let drop = format!("DROP TABLE IF EXISTS {}", self.table(index)?);
         self.execute(drop, "drop index").await?;
         self.cache(index, None);

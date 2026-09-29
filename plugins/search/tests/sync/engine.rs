@@ -1,0 +1,205 @@
+//! 包装 `MemoryEngine` 的故障注入引擎：按脚本对指定 key 返回 Retryable 或 Failed，
+//! 对整批返回 Unavailable 或永久挂起，并记录每个到达内存引擎的写入。
+
+use kxed_plugin_search::{
+    Engine, EngineCaps, IndexOp, IndexSchema, IndexWriter, MemoryEngine, OpOutcome, Scope,
+    SearchEngine, SearchError, SearchHits, SearchRequest,
+};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFault {
+    Retryable,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchFault {
+    Unavailable,
+    Hang,
+}
+
+/// 到达内存引擎的一次写入。`version` 即 relay 或导入给出的版本号。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Write {
+    pub index: String,
+    pub key: String,
+    pub version: u64,
+    pub delete: bool,
+    pub outcome: OpOutcome,
+}
+
+#[derive(Default)]
+struct Inner {
+    memory: MemoryEngine,
+    key_faults: Mutex<HashMap<String, (KeyFault, u32)>>,
+    batch_faults: Mutex<VecDeque<BatchFault>>,
+    writes: Mutex<Vec<Write>>,
+    batch_sizes: Mutex<Vec<usize>>,
+    max_batch_docs: Mutex<Option<u32>>,
+}
+
+#[derive(Clone, Default)]
+pub struct FaultEngine {
+    inner: Arc<Inner>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl FaultEngine {
+    pub fn fail_key(&self, key: &str, fault: KeyFault, times: u32) {
+        lock(&self.inner.key_faults).insert(key.to_owned(), (fault, times));
+    }
+
+    pub fn fail_batches(&self, fault: BatchFault, times: usize) {
+        let mut faults = lock(&self.inner.batch_faults);
+        faults.extend(std::iter::repeat_n(fault, times));
+    }
+
+    pub fn limit_batch_docs(&self, docs: u32) {
+        *lock(&self.inner.max_batch_docs) = Some(docs);
+    }
+
+    pub fn batch_sizes(&self) -> Vec<usize> {
+        lock(&self.inner.batch_sizes).clone()
+    }
+
+    pub fn writes(&self) -> Vec<Write> {
+        lock(&self.inner.writes).clone()
+    }
+
+    pub fn applied(&self, key: &str) -> Vec<Write> {
+        self.writes()
+            .into_iter()
+            .filter(|write| write.key == key && write.outcome == OpOutcome::Applied)
+            .collect()
+    }
+
+    /// 通过别名或物理名检索全部 key，按 key 排序。
+    pub async fn keys(&self, schema: &IndexSchema) -> Vec<String> {
+        let request = SearchRequest::new(Scope::global()).page(0, 1_000);
+        let mut keys = self
+            .inner
+            .memory
+            .search(schema, &request)
+            .await
+            .unwrap()
+            .keys;
+        keys.sort();
+        keys
+    }
+
+    fn key_fault(&self, key: &str) -> Option<KeyFault> {
+        let mut faults = lock(&self.inner.key_faults);
+        let (fault, remaining) = faults.get_mut(key)?;
+        if *remaining == 0 {
+            return None;
+        }
+        *remaining -= 1;
+        Some(*fault)
+    }
+}
+
+impl Engine for FaultEngine {
+    fn caps(&self) -> EngineCaps {
+        let mut caps = self.inner.memory.caps();
+        if let Some(docs) = *lock(&self.inner.max_batch_docs) {
+            caps.max_batch_docs = docs;
+        }
+        caps
+    }
+}
+
+impl SearchEngine for FaultEngine {
+    async fn search(
+        &self,
+        schema: &IndexSchema,
+        request: &SearchRequest,
+    ) -> Result<SearchHits, SearchError> {
+        self.inner.memory.search(schema, request).await
+    }
+}
+
+impl IndexWriter for FaultEngine {
+    async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
+        self.inner.memory.ensure_index(schema).await
+    }
+
+    async fn upsert(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+        document: Value,
+    ) -> Result<OpOutcome, SearchError> {
+        let op = IndexOp::Upsert {
+            key: key.to_owned(),
+            version,
+            document,
+        };
+        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
+    }
+
+    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
+        let op = IndexOp::Delete {
+            key: key.to_owned(),
+            version,
+        };
+        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
+    }
+
+    async fn upsert_batch(
+        &self,
+        index: &str,
+        ops: Vec<IndexOp>,
+    ) -> Result<Vec<OpOutcome>, SearchError> {
+        let fault = lock(&self.inner.batch_faults).pop_front();
+        match fault {
+            Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
+            Some(BatchFault::Hang) => std::future::pending::<()>().await,
+            None => {}
+        }
+        lock(&self.inner.batch_sizes).push(ops.len());
+        let mut outcomes = Vec::with_capacity(ops.len());
+        for op in ops {
+            let (key, version, delete) = match &op {
+                IndexOp::Upsert { key, version, .. } => (key.clone(), *version, false),
+                IndexOp::Delete { key, version } => (key.clone(), *version, true),
+            };
+            let outcome = match self.key_fault(&key) {
+                Some(KeyFault::Retryable) => OpOutcome::Retryable("scripted retryable".to_owned()),
+                Some(KeyFault::Failed) => OpOutcome::Failed("scripted failure".to_owned()),
+                None => {
+                    let written = self.inner.memory.upsert_batch(index, vec![op]).await?;
+                    let outcome = written.into_iter().next().expect("one outcome per op");
+                    lock(&self.inner.writes).push(Write {
+                        index: index.to_owned(),
+                        key,
+                        version,
+                        delete,
+                        outcome: outcome.clone(),
+                    });
+                    outcome
+                }
+            };
+            outcomes.push(outcome);
+        }
+        Ok(outcomes)
+    }
+
+    async fn flush(&self, index: &str) -> Result<(), SearchError> {
+        self.inner.memory.flush(index).await
+    }
+
+    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
+        self.inner.memory.swap_alias(alias, physical).await
+    }
+
+    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        self.inner.memory.drop_index(index).await
+    }
+}

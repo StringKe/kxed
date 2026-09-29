@@ -52,6 +52,10 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 
 框架按 `limit` 截断已取回的行并置 `truncated`，不改写语句；限制扫描量要在 SQL 里写 `LIMIT`。
 
+## 同步
+
+`kxed_plugin_search::sync` 把业务库变更同步到实现 `IndexWriter` 的引擎。业务事务内用 `Search::record_change` 写 outbox；`SyncRelay` 以租约领取变更，按 key 合并，回读业务行后批量写入，版本号即 outbox 序号。`Search::import` 按主键分页全量导入并可断点续传；`SyncRelay::reindex` 导入新物理索引后原子切换别名。投递至少一次，最终一致。`SearchPlugin::with_sync(registry)` 配合 `search.sync.enabled = true` 由 plugin 托管 relay。机制、状态机、保证、指标与配置见 [SYNC.md](SYNC.md)。
+
 ## Config
 
 | key | default | contract |
@@ -64,6 +68,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
 | `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000` |
+| `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 
 `search.analytics.url` 是 secret，诊断与错误不回显它。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
 
@@ -73,6 +78,6 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。
+`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
 
 API 文档：https://docs.rs/kxed-plugin-search

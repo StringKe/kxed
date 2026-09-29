@@ -234,12 +234,8 @@ macro_rules! delegate_engine {
             async fn flush(&self, index: &str) -> Result<(), $crate::SearchError> {
                 self.0.flush(index).await
             }
-        }
 
-        impl $engine {
-            /// 把别名 `alias` 原子地移到索引 `new_physical`，返回被替换的旧索引名；
-            /// 三个名字都是不含前缀的逻辑名，旧索引由调用方在确认后 `drop_index`。
-            pub async fn swap_alias(
+            async fn swap_alias(
                 &self,
                 alias: &str,
                 new_physical: &str,
@@ -247,8 +243,7 @@ macro_rules! delegate_engine {
                 self.0.swap_alias(alias, new_physical).await
             }
 
-            /// 删除索引；不存在时视为成功。
-            pub async fn drop_index(&self, index: &str) -> Result<(), $crate::SearchError> {
+            async fn drop_index(&self, index: &str) -> Result<(), $crate::SearchError> {
                 self.0.drop_index(index).await
             }
         }

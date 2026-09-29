@@ -20,6 +20,8 @@ const MAX_BATCH_BYTES: u64 = 64 * 1024 * 1024;
 #[derive(Default)]
 pub struct MemoryEngine {
     indexes: RwLock<HashMap<String, MemoryIndex>>,
+    /// 别名到物理索引名，读写前先解析；物理索引与别名不能同名。
+    aliases: RwLock<HashMap<String, String>>,
 }
 
 struct MemoryIndex {
@@ -38,6 +40,14 @@ impl MemoryEngine {
         Self::default()
     }
 
+    fn resolve(&self, name: &str) -> String {
+        let aliases = self.aliases.read().unwrap_or_else(PoisonError::into_inner);
+        aliases
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| name.to_owned())
+    }
+
     fn write(
         &self,
         index: &str,
@@ -45,8 +55,9 @@ impl MemoryEngine {
         version: u64,
         document: Option<Value>,
     ) -> Result<OpOutcome, SearchError> {
+        let name = self.resolve(index);
         let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
-        let index = indexes.get_mut(index).ok_or_else(|| missing_index(index))?;
+        let index = indexes.get_mut(&name).ok_or_else(|| missing_index(&name))?;
         let outdated = index
             .entries
             .get(key)
@@ -67,10 +78,9 @@ impl MemoryEngine {
     ) -> Result<SearchHits, SearchError> {
         let started = Instant::now();
         request.validate(schema, MAX_LIMIT)?;
+        let name = self.resolve(schema.index());
         let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
-        let index = indexes
-            .get(schema.index())
-            .ok_or_else(|| missing_index(schema.index()))?;
+        let index = indexes.get(&name).ok_or_else(|| missing_index(&name))?;
         let terms = text::tokenize(request.query_text());
         let mut matched: Vec<(&str, u32, &Value)> = index
             .entries
@@ -112,10 +122,9 @@ impl MemoryEngine {
 
     fn analyze_now(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         query.validate(MAX_ANALYTICS_ROWS)?;
+        let name = self.resolve(query.source().index());
         let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
-        let index = indexes
-            .get(query.source().index())
-            .ok_or_else(|| missing_index(query.source().index()))?;
+        let index = indexes.get(&name).ok_or_else(|| missing_index(&name))?;
         let documents = index
             .entries
             .values()
@@ -156,12 +165,13 @@ impl AnalyticsEngine for MemoryEngine {
 
 impl IndexWriter for MemoryEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
+        let name = self.resolve(schema.index());
         let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
-        match indexes.get_mut(schema.index()) {
+        match indexes.get_mut(&name) {
             Some(index) => index.schema = schema.clone(),
             None => {
                 indexes.insert(
-                    schema.index().to_owned(),
+                    name,
                     MemoryIndex {
                         schema: schema.clone(),
                         entries: HashMap::new(),
@@ -190,12 +200,46 @@ impl IndexWriter for MemoryEngine {
     }
 
     async fn flush(&self, index: &str) -> Result<(), SearchError> {
+        let name = self.resolve(index);
         let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
-        if indexes.contains_key(index) {
+        if indexes.contains_key(&name) {
             Ok(())
         } else {
-            Err(missing_index(index))
+            Err(missing_index(&name))
         }
+    }
+
+    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
+        let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
+        if !indexes.contains_key(physical) {
+            return Err(missing_index(physical));
+        }
+        let mut aliases = self.aliases.write().unwrap_or_else(PoisonError::into_inner);
+        let previous = aliases.insert(alias.to_owned(), physical.to_owned());
+        if previous.is_some() {
+            return Ok(previous.filter(|previous| previous != physical));
+        }
+        // 进程内 map 不能让同名的物理索引与别名并存，原索引在切换时移除。
+        Ok(indexes.remove(alias).map(|_| alias.to_owned()))
+    }
+
+    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        let aliased = self
+            .aliases
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|target| target == index);
+        if aliased {
+            return Err(SearchError::invalid(format!(
+                "index {index} is the target of an alias"
+            )));
+        }
+        self.indexes
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(index);
+        Ok(())
     }
 }
 

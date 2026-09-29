@@ -1,0 +1,168 @@
+use super::outbox;
+use super::sql::{begin, bounded, failed, int, now_ms, placeholders, statement, text, DEAD_LETTER};
+use crate::SearchError;
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Value};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const MAX_REASON_BYTES: usize = 512;
+const REPLAY_CHUNK: u64 = 500;
+
+/// 放弃自动重试的变更。`seq` 是进入 dead letter 时该 key 的最大序号。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadLetter {
+    pub id: u64,
+    pub index: String,
+    pub key: String,
+    pub seq: u64,
+    pub reason: String,
+    pub attempts: u32,
+    pub failed_at: SystemTime,
+}
+
+pub(crate) struct Entry {
+    pub index: String,
+    pub key: String,
+    pub seq: i64,
+    pub reason: String,
+    pub attempts: i64,
+}
+
+pub(crate) async fn insert<C: ConnectionTrait>(
+    db: &C,
+    entries: &[Entry],
+) -> Result<(), SearchError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let backend = db.get_database_backend();
+    let failed_at = now_ms();
+    for chunk in entries.chunks(100) {
+        let rows = vec!["(?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
+        let sql = format!(
+            "INSERT INTO {DEAD_LETTER} (index_name, item_key, seq, reason, attempts, failed_at) VALUES {rows}"
+        );
+        let mut values = Vec::with_capacity(chunk.len() * 6);
+        for entry in chunk {
+            values.push(Value::from(entry.index.clone()));
+            values.push(Value::from(entry.key.clone()));
+            values.push(Value::from(entry.seq));
+            values.push(Value::from(bounded(&entry.reason, MAX_REASON_BYTES)));
+            values.push(Value::from(
+                i32::try_from(entry.attempts).unwrap_or(i32::MAX),
+            ));
+            values.push(Value::from(failed_at));
+        }
+        db.execute_raw(statement(backend, &sql, values))
+            .await
+            .map_err(failed("search dead letter write"))?;
+    }
+    for entry in entries {
+        metrics::counter!("kxed_search_dead_letters_total", "index" => entry.index.clone())
+            .increment(1);
+    }
+    Ok(())
+}
+
+/// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。
+pub(crate) async fn move_claimed(
+    db: &DatabaseConnection,
+    token: &str,
+    entries: &[Entry],
+    ids: &[i64],
+) -> Result<(), SearchError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let transaction = begin(db).await?;
+    outbox::delete(&transaction, token, ids).await?;
+    insert(&transaction, entries).await?;
+    transaction
+        .commit()
+        .await
+        .map_err(failed("search dead letter commit"))
+}
+
+pub(crate) async fn list<C: ConnectionTrait>(
+    db: &C,
+    index: &str,
+    limit: u64,
+) -> Result<Vec<DeadLetter>, SearchError> {
+    let backend = db.get_database_backend();
+    let sql = format!(
+        "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {DEAD_LETTER} \
+         WHERE index_name = ? ORDER BY id LIMIT ?"
+    );
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = db
+        .query_all_raw(statement(backend, &sql, vec![index.into(), limit.into()]))
+        .await
+        .map_err(failed("search dead letter read"))?;
+    rows.iter()
+        .map(|row| {
+            let attempts = row
+                .try_get_by_index::<i32>(5)
+                .map_err(|error| SearchError::database("search dead letter read", &error))?;
+            let failed_at = u64::try_from(int(row, 6)?).unwrap_or_default();
+            Ok(DeadLetter {
+                id: u64::try_from(int(row, 0)?).unwrap_or_default(),
+                index: text(row, 1)?,
+                key: text(row, 2)?,
+                seq: u64::try_from(int(row, 3)?).unwrap_or_default(),
+                reason: text(row, 4)?,
+                attempts: u32::try_from(attempts).unwrap_or_default(),
+                failed_at: UNIX_EPOCH + Duration::from_millis(failed_at),
+            })
+        })
+        .collect()
+}
+
+pub(crate) async fn count<C: ConnectionTrait>(db: &C, index: &str) -> Result<u64, SearchError> {
+    let backend = db.get_database_backend();
+    let sql = format!("SELECT COUNT(*) FROM {DEAD_LETTER} WHERE index_name = ?");
+    let row = db
+        .query_one_raw(statement(backend, &sql, vec![index.into()]))
+        .await
+        .map_err(failed("search dead letter count"))?;
+    let count = match row {
+        Some(row) => int(&row, 0)?,
+        None => 0,
+    };
+    Ok(u64::try_from(count).unwrap_or_default())
+}
+
+/// 重放按新序号重新入队：relay 回读当前业务行，所以重放的是最新状态而不是失败时的快照。
+pub(crate) async fn replay(db: &DatabaseConnection, index: &str) -> Result<u64, SearchError> {
+    let backend = db.get_database_backend();
+    let mut replayed = 0_u64;
+    loop {
+        let batch = list(db, index, REPLAY_CHUNK).await?;
+        if batch.is_empty() {
+            return Ok(replayed);
+        }
+        let mut changes: Vec<(String, String)> = Vec::with_capacity(batch.len());
+        for letter in &batch {
+            if !changes.iter().any(|(_, key)| key == &letter.key) {
+                changes.push((letter.index.clone(), letter.key.clone()));
+            }
+        }
+        let ids: Vec<Value> = batch
+            .iter()
+            .map(|letter| Value::from(i64::try_from(letter.id).unwrap_or(i64::MAX)))
+            .collect();
+        let sql = format!(
+            "DELETE FROM {DEAD_LETTER} WHERE id IN ({})",
+            placeholders(ids.len())
+        );
+        let transaction = begin(db).await?;
+        outbox::record(&transaction, &changes).await?;
+        transaction
+            .execute_raw(statement(backend, &sql, ids))
+            .await
+            .map_err(failed("search dead letter replay"))?;
+        transaction
+            .commit()
+            .await
+            .map_err(failed("search dead letter replay"))?;
+        replayed += changes.len() as u64;
+    }
+}

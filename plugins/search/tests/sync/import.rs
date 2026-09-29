@@ -1,0 +1,152 @@
+use crate::changes::max_seq;
+use crate::fixture::{item, Fixture, Item};
+use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
+use kxed_plugin_search::sync::{ImportOptions, ImportState, ReindexOptions};
+use kxed_plugin_search::{Scope, SearchRequest, Searchable};
+use std::time::Duration;
+
+/// 直接写业务表、不登记变更，模拟接入同步之前就存在的数据。
+async fn seed(fixture: &Fixture, ids: std::ops::RangeInclusive<i64>) {
+    for id in ids {
+        item::ActiveModel {
+            id: Set(id),
+            title: Set(format!("item {id}")),
+            hidden: Set(false),
+        }
+        .insert(&*fixture.db)
+        .await
+        .unwrap();
+    }
+}
+
+async fn db_keys(fixture: &Fixture) -> Vec<String> {
+    let mut keys: Vec<String> = Item::find()
+        .all(&*fixture.db)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|model| !model.hidden)
+        .map(Item::key)
+        .collect();
+    keys.sort();
+    keys
+}
+
+pub async fn import_resumes_from_its_checkpoint(fixture: &Fixture) {
+    seed(fixture, 1..=5).await;
+    let first = ImportOptions {
+        max_pages: Some(1),
+        ..ImportOptions::default()
+    };
+    let partial = fixture.search.import::<Item>(first).await.unwrap();
+    assert!(!partial.completed);
+    assert_eq!(partial.rows, 2);
+    let progress = fixture
+        .search
+        .sync_status(Item::INDEX)
+        .await
+        .unwrap()
+        .import
+        .unwrap();
+    assert_eq!(progress.state, ImportState::Running);
+    assert_eq!(progress.last_key.as_deref(), Some("2"));
+
+    let rest = fixture
+        .search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap();
+    assert!(rest.completed);
+    assert_eq!(rest.rows, 5);
+    assert_eq!(rest.started_seq, partial.started_seq);
+    assert_eq!(fixture.keys().await, db_keys(fixture).await);
+    for key in ["1", "2", "3", "4", "5"] {
+        let writes = fixture.engine.applied(key);
+        assert_eq!(writes.len(), 1, "{key} must be imported once: {writes:?}");
+        assert_eq!(writes[0].version, partial.started_seq);
+    }
+    let progress = fixture
+        .search
+        .sync_status(Item::INDEX)
+        .await
+        .unwrap()
+        .import
+        .unwrap();
+    assert_eq!((progress.state, progress.rows), (ImportState::Done, 5));
+}
+
+/// 导入前已登记、导入后才处理的变更换发新序号，最终写入的是业务库的最新状态而不是被导入版本压住。
+pub async fn changes_older_than_an_import_are_reissued(fixture: &Fixture) {
+    fixture.insert(1, "before import").await;
+    fixture.update(1, "latest", false).await;
+    let report = fixture
+        .search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap();
+    assert!(report.started_seq > max_seq(fixture).await);
+
+    let relay = fixture.relay();
+    let first = relay.run_once().await.unwrap();
+    assert_eq!((first.claimed, first.reissued), (2, 1));
+    let second = relay.run_once().await.unwrap();
+    assert_eq!(second.applied, 1);
+    let last = fixture.engine.applied("1").pop().unwrap();
+    assert!(last.version > report.started_seq);
+    let request = SearchRequest::new(Scope::global()).text("latest");
+    assert_eq!(
+        fixture.search.keys::<Item>(request).await.unwrap().keys,
+        ["1"]
+    );
+}
+
+pub async fn reindex_switches_the_alias_without_losing_writes(fixture: &Fixture) {
+    for id in 1..=4 {
+        fixture.insert(id, "original").await;
+    }
+    fixture
+        .relay()
+        .drain(Duration::from_secs(10))
+        .await
+        .unwrap();
+    fixture.update(2, "renamed", false).await;
+
+    let relay = fixture.relay();
+    let writer = async {
+        for id in 10..=15 {
+            fixture.insert(id, "concurrent").await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        fixture.update(3, "hidden", true).await;
+    };
+    let options = ReindexOptions {
+        page_size: Some(1),
+        ..ReindexOptions::default()
+    };
+    let (report, ()) = tokio::join!(relay.reindex::<Item>(options), writer);
+    let report = report.unwrap();
+    assert!(report.physical.starts_with("sync_items__"), "{report:?}");
+    assert_eq!(report.previous.as_deref(), Some(Item::INDEX));
+    assert!(report.caught_up);
+
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    assert_eq!(fixture.keys().await, db_keys(fixture).await);
+    let renamed = SearchRequest::new(Scope::global()).text("renamed");
+    assert_eq!(
+        fixture.search.keys::<Item>(renamed).await.unwrap().keys,
+        ["2"]
+    );
+    let progress = fixture
+        .search
+        .sync_status(Item::INDEX)
+        .await
+        .unwrap()
+        .import
+        .unwrap();
+    assert_eq!(progress.target, report.physical);
+    assert_eq!(progress.state, ImportState::Done);
+    let imported = fixture.engine.writes();
+    assert!(imported.iter().any(|write| write.index == report.physical));
+    let physical = Item::schema().with_index(report.physical.clone());
+    assert_eq!(fixture.engine.keys(&physical).await, db_keys(fixture).await);
+}

@@ -1,0 +1,126 @@
+//! `search.sync` 配置 fail-closed，以及 plugin 托管 relay 的启动、送达与关闭。
+
+use crate::fixture::{item, Item, TABLE};
+use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
+use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
+use kxed_plugin_seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, TransactionTrait,
+};
+use kxed_plugin_seaorm::SeaOrmPlugin;
+use kxed_plugin_search::sync::{SyncRegistry, SyncRelay};
+use kxed_plugin_search::{Scope, Search, SearchConfig, SearchPlugin, SearchRequest, Searchable};
+use std::time::{Duration, Instant};
+
+fn harness(url: &str, plugin: SearchPlugin) -> PluginHarness {
+    PluginHarness::new()
+        .config_override("database.url", url)
+        .config_override("search.engine", "memory")
+        .config_override("search.sync.enabled", true)
+        .config_override("search.sync.poll_interval_ms", 10)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(plugin)
+}
+
+#[test]
+fn invalid_sync_config_fails_closed() {
+    let cases: [(&str, serde_json::Value); 8] = [
+        ("search.sync.batch_size", 0.into()),
+        ("search.sync.batch_size", 5_001.into()),
+        ("search.sync.lease_ms", 999.into()),
+        ("search.sync.poll_interval_ms", 5.into()),
+        ("search.sync.max_backoff_ms", 1.into()),
+        ("search.sync.max_attempts", 0.into()),
+        ("search.sync.import_page_size", 10_001.into()),
+        ("search.sync.unknown", true.into()),
+    ];
+    for (path, value) in cases {
+        let error = ConfigLoader::testing()
+            .with_override(path, value)
+            .and_then(|loader| loader.load())
+            .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()))
+            .expect_err(path);
+        assert!(error.to_string().contains("search"), "{path}: {error}");
+    }
+    let config = ConfigLoader::testing()
+        .load()
+        .unwrap()
+        .section::<SearchConfig>()
+        .unwrap();
+    assert!(!config.sync.enabled);
+    assert_eq!(
+        config.sync.settings(),
+        kxed_plugin_search::sync::SyncSettings::default()
+    );
+}
+
+#[tokio::test]
+async fn enabled_sync_requires_a_registry() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("plugin.db").display()
+    );
+    match harness(&url, SearchPlugin::new()).boot().await {
+        Ok(mut running) => {
+            running.shutdown().await.unwrap();
+            panic!("boot must fail closed without a sync registry");
+        }
+        Err(error) => assert!(error.to_string().contains("search.sync"), "{error}"),
+    }
+}
+
+#[tokio::test]
+async fn plugin_relay_delivers_changes_until_shutdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("plugin.db").display()
+    );
+    let plugin = SearchPlugin::new().with_sync(SyncRegistry::new().register::<Item>());
+    let mut running = harness(&url, plugin).boot().await.unwrap();
+    assert!(running.readiness().is_ready());
+    let relay = running.require_state::<SyncRelay>().unwrap();
+    assert!(!relay.owner().is_empty());
+    let db = running.require_state::<DatabaseConnection>().unwrap();
+    let table = Table::create()
+        .table(TABLE)
+        .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+        .col(ColumnDef::new("title").string_len(128).not_null())
+        .col(ColumnDef::new("hidden").boolean().not_null())
+        .to_owned();
+    db.execute(&table).await.unwrap();
+
+    let search = running.require_state::<Search>().unwrap();
+    let transaction = db.begin().await.unwrap();
+    let model = item::ActiveModel {
+        id: Set(7),
+        title: Set("delivered".to_owned()),
+        hidden: Set(false),
+    }
+    .insert(&transaction)
+    .await
+    .unwrap();
+    search
+        .record::<Item, _>(&transaction, &model)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+
+    let started = Instant::now();
+    loop {
+        let status = search.sync_status(Item::INDEX).await.unwrap();
+        if status.pending == 0 {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "relay did not drain: {status:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let request = SearchRequest::new(Scope::global()).text("delivered");
+    assert_eq!(search.keys::<Item>(request).await.unwrap().keys, ["7"]);
+    running.shutdown().await.unwrap();
+    assert!(running.is_shutdown());
+}

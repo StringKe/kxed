@@ -244,6 +244,14 @@ impl IndexWriter for ClickHouseEngine {
     async fn flush(&self, index: &str) -> Result<(), SearchError> {
         self.require_table(index).await
     }
+
+    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
+        self.exchange(alias, physical).await
+    }
+
+    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        self.drop_table(index).await
+    }
 }
 
 impl ClickHouseEngine {

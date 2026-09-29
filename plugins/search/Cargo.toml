@@ -28,13 +28,14 @@ kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features =
 metrics = "0.24"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, features = ["sqlite", "postgres", "mysql"] }
 axum = "0.8"
+metrics-exporter-prometheus = { version = "0.18", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
 

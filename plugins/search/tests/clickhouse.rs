@@ -234,6 +234,9 @@ async fn exchange_tables_swaps_the_alias() {
         assert_eq!(previous.as_deref(), Some("next"));
         assert_eq!(keys(&engine, "live", "new").await, ["2"]);
         assert_eq!(keys(&engine, "next", "old").await, ["1"]);
+        let again = engine.swap_alias("live", "next").await.unwrap();
+        assert_eq!(again.as_deref(), Some("next"));
+        assert_eq!(keys(&engine, "live", "new").await, ["2"]);
         let written = write(&engine, "live", vec![op("3", 1, "new")]).await;
         assert_eq!(written, [OpOutcome::Applied]);
         engine.drop_index("next").await.unwrap();

@@ -1,0 +1,208 @@
+use super::config::MAX_IMPORT_PAGE_SIZE;
+use super::dead_letter::{self, Entry};
+use super::progress::{self, ImportState};
+use super::{batch, SyncSettings};
+use crate::hydrate::key_value;
+use crate::{IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
+use kxed_plugin_seaorm::sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
+
+const MAX_TARGET_BYTES: usize = 160;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportOptions {
+    /// 写入的物理索引；为空时写入 `M::INDEX`。
+    pub target: Option<String>,
+    /// 为空时使用 `SyncSettings::import_page_size`。
+    pub page_size: Option<u32>,
+    /// 本次调用最多处理的页数，达到后返回并保留断点，下一次调用从断点继续。
+    pub max_pages: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportReport {
+    pub index: String,
+    pub target: String,
+    /// 本次导入写入引擎的版本号，高于导入开始前分配的全部 outbox 序号。
+    pub started_seq: u64,
+    /// 累计扫描的业务行，包含此前中断的调用。
+    pub rows: u64,
+    /// 本次调用移入 dead letter 的 key。
+    pub failed: u64,
+    pub completed: bool,
+}
+
+/// `finish` 为 false 时扫描完成也保持 running：重建在切换别名前仍需要 relay 双写。
+pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
+    search: &Search<E>,
+    options: ImportOptions,
+    finish: bool,
+) -> Result<ImportReport, SearchError> {
+    let db = search.database().clone();
+    let settings = *search.sync_settings();
+    let target = options
+        .target
+        .clone()
+        .unwrap_or_else(|| M::INDEX.to_owned());
+    if target.is_empty() || target.len() > MAX_TARGET_BYTES {
+        return Err(SearchError::invalid(format!(
+            "import target must be 1 to {MAX_TARGET_BYTES} bytes"
+        )));
+    }
+    let column = super::registry::single_key::<M>("import")?;
+    let column_type = column.def().get_column_type().clone();
+    let schema = if target == M::INDEX {
+        M::schema()
+    } else {
+        M::schema().with_index(target.clone())
+    };
+    // 续传时索引已在首次运行时建好；ClickHouse 重建若在互换表名后崩溃，这个名字已持有旧表，不能再按新 schema 校验。
+    let progress = match progress::load(&*db, &target).await? {
+        Some(progress) if progress.state == ImportState::Running && progress.index == M::INDEX => {
+            progress
+        }
+        _ => {
+            search.engine().ensure_index(&schema).await?;
+            progress::start(&db, M::INDEX, &target).await?
+        }
+    };
+    let version = progress.started_seq;
+    let page_size = options
+        .page_size
+        .unwrap_or(settings.import_page_size)
+        .clamp(1, MAX_IMPORT_PAGE_SIZE);
+    let mut report = ImportReport {
+        index: M::INDEX.to_owned(),
+        target: target.clone(),
+        started_seq: version,
+        rows: progress.rows,
+        failed: 0,
+        completed: false,
+    };
+    let mut last_key = progress.last_key;
+    let mut pages = 0_u64;
+    loop {
+        if options.max_pages.is_some_and(|max| pages >= max) {
+            return Ok(report);
+        }
+        let mut select = M::find().order_by_asc(column).limit(u64::from(page_size));
+        if let Some(last) = &last_key {
+            let Some(value) = key_value(&column_type, last)? else {
+                return Err(SearchError::invalid(
+                    "stored import position does not match the primary key type",
+                ));
+            };
+            select = select.filter(column.gt(value));
+        }
+        let models = select
+            .all(&*db)
+            .await
+            .map_err(|error| SearchError::database("search import page", &error))?;
+        let Some(last) = models.last() else {
+            if finish {
+                progress::finish(&*db, &target, ImportState::Done).await?;
+            }
+            report.completed = true;
+            return Ok(report);
+        };
+        let next_key = M::key(last);
+        let mut ops = Vec::with_capacity(models.len());
+        let mut dead = Vec::new();
+        for model in &models {
+            let key = M::key(model);
+            match M::document(model).map(serde_json::to_value) {
+                Some(Ok(document)) => ops.push(IndexOp::Upsert {
+                    key,
+                    version,
+                    document,
+                }),
+                None => ops.push(IndexOp::Delete { key, version }),
+                Some(Err(_)) => {
+                    dead.push(entry::<M>(key, version, "document is not serializable", 1))
+                }
+            }
+        }
+        write_page::<E, M>(search, &target, ops, &settings, version, &mut dead).await?;
+        dead_letter::insert(&*db, &dead).await?;
+        report.failed += dead.len() as u64;
+        report.rows += models.len() as u64;
+        progress::advance(&*db, &target, &next_key, report.rows).await?;
+        metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
+            .increment(models.len() as u64);
+        last_key = Some(next_key);
+        pages += 1;
+    }
+}
+
+/// 重试一页里的可重试项直到 `max_attempts`；整批不可达用尽次数时返回错误，断点停在上一页。
+async fn write_page<E: IndexWriter, M: Searchable>(
+    search: &Search<E>,
+    target: &str,
+    ops: Vec<IndexOp>,
+    settings: &SyncSettings,
+    version: u64,
+    dead: &mut Vec<Entry>,
+) -> Result<(), SearchError> {
+    let caps = search.engine().caps();
+    let mut items = Vec::with_capacity(ops.len());
+    for op in ops {
+        let size = batch::size(&op);
+        if size > caps.max_batch_bytes {
+            let key = batch::key(&op).to_owned();
+            dead.push(entry::<M>(
+                key,
+                version,
+                "document exceeds the engine batch limit",
+                1,
+            ));
+        } else {
+            items.push((op, size));
+        }
+    }
+    for chunk in batch::split(items, caps) {
+        let mut pending = chunk;
+        let mut attempt = 0_u32;
+        while !pending.is_empty() {
+            attempt += 1;
+            let expected = pending.len();
+            let outcomes = match search.engine().upsert_batch(target, pending.clone()).await {
+                Ok(outcomes) if outcomes.len() == expected => outcomes,
+                Ok(_) => {
+                    return Err(SearchError::Engine(
+                        "engine returned a mismatched batch result".to_owned(),
+                    ))
+                }
+                Err(error) if attempt >= settings.max_attempts => return Err(error),
+                Err(_) => {
+                    tokio::time::sleep(settings.backoff(attempt)).await;
+                    continue;
+                }
+            };
+            let mut retry = Vec::new();
+            for (op, outcome) in pending.into_iter().zip(outcomes) {
+                match outcome {
+                    OpOutcome::Applied | OpOutcome::Ignored => {}
+                    OpOutcome::Retryable(_) if attempt < settings.max_attempts => retry.push(op),
+                    OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => {
+                        let key = batch::key(&op).to_owned();
+                        dead.push(entry::<M>(key, version, &reason, attempt));
+                    }
+                }
+            }
+            if !retry.is_empty() {
+                tokio::time::sleep(settings.backoff(attempt)).await;
+            }
+            pending = retry;
+        }
+    }
+    Ok(())
+}
+
+fn entry<M: Searchable>(key: String, version: u64, reason: &str, attempts: u32) -> Entry {
+    Entry {
+        index: M::INDEX.to_owned(),
+        key,
+        seq: i64::try_from(version).unwrap_or(i64::MAX),
+        reason: format!("import: {reason}"),
+        attempts: i64::from(attempts),
+    }
+}

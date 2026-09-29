@@ -2487,6 +2487,7 @@ dependencies = [
  "kxed-core",
  "kxed-plugin-seaorm",
  "metrics",
+ "metrics-exporter-prometheus",
  "percent-encoding",
  "reqwest",
  "serde",

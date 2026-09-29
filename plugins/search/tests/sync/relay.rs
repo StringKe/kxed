@@ -1,0 +1,105 @@
+use crate::engine::BatchFault;
+use crate::fixture::{item, settings, Fixture, Item};
+use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, TransactionTrait};
+use kxed_plugin_search::sync::{SyncRelay, SyncSettings};
+use kxed_plugin_search::Searchable;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+const ROWS: i64 = 60;
+
+async fn insert_many(fixture: &Fixture) {
+    let transaction = fixture.db.begin().await.unwrap();
+    let mut keys = Vec::new();
+    for id in 1..=ROWS {
+        item::ActiveModel {
+            id: Set(id),
+            title: Set(format!("item {id}")),
+            hidden: Set(false),
+        }
+        .insert(&transaction)
+        .await
+        .unwrap();
+        keys.push(id.to_string());
+    }
+    fixture
+        .search
+        .record_changes(&transaction, Item::INDEX, &keys)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+}
+
+/// 同一数据库上的两个 relay 同时排空：租约让每一行只被一个 relay 处理。
+pub async fn concurrent_relays_process_each_row_once(fixture: &Fixture) {
+    insert_many(fixture).await;
+    let small = SyncSettings {
+        batch_size: 7,
+        ..settings()
+    };
+    let first = SyncRelay::new(fixture.handle(small), fixture.registry.clone());
+    let second = SyncRelay::new(fixture.handle(small), fixture.registry.clone());
+    assert_ne!(first.owner(), second.owner());
+    let timeout = Duration::from_secs(30);
+    let (left, right) = tokio::join!(first.drain(timeout), second.drain(timeout));
+    let (left, right) = (left.unwrap(), right.unwrap());
+    assert_eq!(left.claimed + right.claimed, ROWS as u64);
+    assert_eq!(left.applied + right.applied, ROWS as u64);
+
+    let mut per_key: HashMap<String, usize> = HashMap::new();
+    for write in fixture.engine.writes() {
+        *per_key.entry(write.key).or_default() += 1;
+    }
+    assert_eq!(per_key.len(), ROWS as usize);
+    assert!(per_key.values().all(|count| *count == 1), "{per_key:?}");
+    assert_eq!(
+        fixture
+            .search
+            .sync_status(Item::INDEX)
+            .await
+            .unwrap()
+            .pending,
+        0
+    );
+}
+
+/// 持有租约的 relay 卡死在引擎调用里（等同 SIGSTOP 或崩溃）：租约期内别人领不到，过期后被接手。
+pub async fn expired_leases_are_taken_over(fixture: &Fixture) {
+    let short = SyncSettings {
+        lease: Duration::from_millis(400),
+        ..settings()
+    };
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+
+    let stuck = Arc::new(SyncRelay::new(
+        fixture.handle(short),
+        fixture.registry.clone(),
+    ));
+    let task = tokio::spawn({
+        let stuck = stuck.clone();
+        async move { stuck.run_once().await }
+    });
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!task.is_finished());
+
+    let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    let early = rescuer.run_once().await.unwrap();
+    assert_eq!(early.claimed, 0, "the lease is still held");
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+    assert_eq!(
+        fixture
+            .search
+            .sync_status(Item::INDEX)
+            .await
+            .unwrap()
+            .pending,
+        0
+    );
+    task.abort();
+}

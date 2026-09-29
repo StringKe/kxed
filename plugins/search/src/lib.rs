@@ -23,6 +23,7 @@ mod plugin;
 mod request;
 mod schema;
 mod searchable;
+pub mod sync;
 
 pub use analytics::{
     AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,

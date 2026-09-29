@@ -1,0 +1,251 @@
+use super::sql::{begin, failed, int, now_ms, optional_text, statement, text, OUTBOX, PROGRESS};
+use crate::SearchError;
+use kxed_plugin_seaorm::sea_orm::{
+    ConnectionTrait, DatabaseConnection, DbBackend, QueryResult, Value,
+};
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportState {
+    Running,
+    Done,
+    Failed,
+}
+
+impl ImportState {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "running" => Self::Running,
+            "done" => Self::Done,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// 一次导入的断点。`started_seq` 是导入写入引擎时使用的版本号。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportProgress {
+    pub index: String,
+    pub target: String,
+    pub last_key: Option<String>,
+    pub started_seq: u64,
+    pub rows: u64,
+    pub state: ImportState,
+    pub updated_at: SystemTime,
+}
+
+/// relay 每轮读取的导入状态：`seq` 是该索引导入版本的最大值，不超过它的变更要换发新序号；
+/// `targets` 是进行中的重建目标，relay 对它们双写。
+#[derive(Default)]
+pub(crate) struct Fence {
+    pub seq: i64,
+    pub targets: Vec<String>,
+}
+
+const COLUMNS: &str =
+    "index_name, target_index, last_key, started_seq, rows_done, state, updated_at";
+
+fn decode(row: &QueryResult) -> Result<ImportProgress, SearchError> {
+    let updated_at = u64::try_from(int(row, 6)?).unwrap_or_default();
+    Ok(ImportProgress {
+        index: text(row, 0)?,
+        target: text(row, 1)?,
+        last_key: optional_text(row, 2)?,
+        started_seq: u64::try_from(int(row, 3)?).unwrap_or_default(),
+        rows: u64::try_from(int(row, 4)?).unwrap_or_default(),
+        state: ImportState::parse(&text(row, 5)?),
+        updated_at: UNIX_EPOCH + Duration::from_millis(updated_at),
+    })
+}
+
+async fn select<C: ConnectionTrait>(
+    db: &C,
+    filter: &str,
+    values: Vec<Value>,
+) -> Result<Vec<ImportProgress>, SearchError> {
+    let sql = format!("SELECT {COLUMNS} FROM {PROGRESS} {filter}");
+    let rows = db
+        .query_all_raw(statement(db.get_database_backend(), &sql, values))
+        .await
+        .map_err(failed("search import progress read"))?;
+    rows.iter().map(decode).collect()
+}
+
+pub(crate) async fn fences<C: ConnectionTrait>(
+    db: &C,
+) -> Result<HashMap<String, Fence>, SearchError> {
+    let mut fences: HashMap<String, Fence> = HashMap::new();
+    for progress in select(db, "", Vec::new()).await? {
+        let fence = fences.entry(progress.index.clone()).or_default();
+        fence.seq = fence
+            .seq
+            .max(i64::try_from(progress.started_seq).unwrap_or(i64::MAX));
+        if progress.state == ImportState::Running && progress.target != progress.index {
+            fence.targets.push(progress.target);
+        }
+    }
+    Ok(fences)
+}
+
+pub(crate) async fn load<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+) -> Result<Option<ImportProgress>, SearchError> {
+    let rows = select(db, "WHERE target_index = ?", vec![target.into()]).await?;
+    Ok(rows.into_iter().next())
+}
+
+/// 进行中的导入优先，其次是最近更新的一条。
+pub(crate) async fn latest<C: ConnectionTrait>(
+    db: &C,
+    index: &str,
+) -> Result<Option<ImportProgress>, SearchError> {
+    let mut rows = select(db, "WHERE index_name = ?", vec![index.into()]).await?;
+    rows.sort_by_key(|progress| (progress.state == ImportState::Running, progress.updated_at));
+    Ok(rows.pop())
+}
+
+pub(crate) async fn running_rebuild<C: ConnectionTrait>(
+    db: &C,
+    index: &str,
+) -> Result<Option<ImportProgress>, SearchError> {
+    let rows = select(
+        db,
+        "WHERE index_name = ? AND state = ? AND target_index <> index_name",
+        vec![index.into(), ImportState::Running.as_str().into()],
+    )
+    .await?;
+    Ok(rows.into_iter().next())
+}
+
+/// 取一个高于此前全部 outbox 行的序号：插入再删除一行占位，id 被消耗但不留下行。
+/// 用 `MAX(id)` 不行，已处理的行被删除后最大值会回退。
+async fn allocate<C: ConnectionTrait>(db: &C) -> Result<i64, SearchError> {
+    let backend = db.get_database_backend();
+    let insert = format!(
+        "INSERT INTO {OUTBOX} (index_name, item_key, created_at, lease_owner, lease_until) \
+         VALUES ('', 'fence', ?, 'fence', ?)"
+    );
+    let values = vec![now_ms().into(), i64::MAX.into()];
+    let id = if backend == DbBackend::Postgres {
+        let row = db
+            .query_one_raw(statement(
+                backend,
+                &format!("{insert} RETURNING id"),
+                values,
+            ))
+            .await
+            .map_err(failed("search sync sequence"))?
+            .ok_or_else(|| SearchError::Engine("sequence allocation returned no row".to_owned()))?;
+        int(&row, 0)?
+    } else {
+        let result = db
+            .execute_raw(statement(backend, &insert, values))
+            .await
+            .map_err(failed("search sync sequence"))?;
+        i64::try_from(result.last_insert_id()).unwrap_or(i64::MAX)
+    };
+    let delete = format!("DELETE FROM {OUTBOX} WHERE id = ?");
+    db.execute_raw(statement(backend, &delete, vec![id.into()]))
+        .await
+        .map_err(failed("search sync sequence"))?;
+    Ok(id)
+}
+
+pub(crate) async fn allocate_seq(db: &DatabaseConnection) -> Result<i64, SearchError> {
+    let transaction = begin(db).await?;
+    let seq = allocate(&transaction).await?;
+    transaction
+        .commit()
+        .await
+        .map_err(failed("search sync sequence"))?;
+    Ok(seq)
+}
+
+/// 新导入：序号分配与进度行写入同一事务，relay 看到进度行时序号已经确定。
+pub(crate) async fn start(
+    db: &DatabaseConnection,
+    index: &str,
+    target: &str,
+) -> Result<ImportProgress, SearchError> {
+    let transaction = begin(db).await?;
+    let seq = allocate(&transaction).await?;
+    let backend = transaction.get_database_backend();
+    let now = now_ms();
+    let remove = format!("DELETE FROM {PROGRESS} WHERE target_index = ?");
+    transaction
+        .execute_raw(statement(backend, &remove, vec![target.into()]))
+        .await
+        .map_err(failed("search import progress write"))?;
+    let insert = format!(
+        "INSERT INTO {PROGRESS} (target_index, index_name, last_key, started_seq, rows_done, state, updated_at) \
+         VALUES (?, ?, NULL, ?, 0, ?, ?)"
+    );
+    let values = vec![
+        target.into(),
+        index.into(),
+        seq.into(),
+        ImportState::Running.as_str().into(),
+        now.into(),
+    ];
+    transaction
+        .execute_raw(statement(backend, &insert, values))
+        .await
+        .map_err(failed("search import progress write"))?;
+    transaction
+        .commit()
+        .await
+        .map_err(failed("search import progress write"))?;
+    Ok(ImportProgress {
+        index: index.to_owned(),
+        target: target.to_owned(),
+        last_key: None,
+        started_seq: u64::try_from(seq).unwrap_or_default(),
+        rows: 0,
+        state: ImportState::Running,
+        updated_at: UNIX_EPOCH + Duration::from_millis(u64::try_from(now).unwrap_or_default()),
+    })
+}
+
+pub(crate) async fn advance<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+    last_key: &str,
+    rows: u64,
+) -> Result<(), SearchError> {
+    let sql = format!(
+        "UPDATE {PROGRESS} SET last_key = ?, rows_done = ?, updated_at = ? WHERE target_index = ?"
+    );
+    let values = vec![
+        last_key.into(),
+        i64::try_from(rows).unwrap_or(i64::MAX).into(),
+        now_ms().into(),
+        target.into(),
+    ];
+    db.execute_raw(statement(db.get_database_backend(), &sql, values))
+        .await
+        .map_err(failed("search import progress write"))?;
+    Ok(())
+}
+
+pub(crate) async fn finish<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+    state: ImportState,
+) -> Result<(), SearchError> {
+    let sql = format!("UPDATE {PROGRESS} SET state = ?, updated_at = ? WHERE target_index = ?");
+    let values = vec![state.as_str().into(), now_ms().into(), target.into()];
+    db.execute_raw(statement(db.get_database_backend(), &sql, values))
+        .await
+        .map_err(failed("search import progress write"))?;
+    Ok(())
+}

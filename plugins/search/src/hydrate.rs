@@ -61,7 +61,7 @@ pub async fn hydrate<E: Searchable>(
 }
 
 /// 无法解析成主键类型的 key 不可能存在于表中，按 stale 计数而不是报错。
-fn key_value(column_type: &ColumnType, key: &str) -> Result<Option<Value>, SearchError> {
+pub(crate) fn key_value(column_type: &ColumnType, key: &str) -> Result<Option<Value>, SearchError> {
     Ok(match column_type {
         ColumnType::TinyInteger
         | ColumnType::SmallInteger

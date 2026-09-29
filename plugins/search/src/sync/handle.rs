@@ -1,0 +1,72 @@
+use super::dead_letter::{self, DeadLetter};
+use super::import::{self, ImportOptions, ImportReport};
+use super::{outbox, status, SyncStatus};
+use crate::{IndexWriter, Search, SearchError, Searchable};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+
+impl<E: IndexWriter> Search<E> {
+    /// 在调用方的事务里登记一次变更，必须写在业务行之后：业务行的行锁让同一 key 的序号按提交顺序分配。
+    /// relay 事后回读当前业务行，所以这里只记录 key，不记录内容。
+    pub async fn record_change<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        index: &str,
+        key: &str,
+    ) -> Result<(), SearchError> {
+        outbox::record(db, &[(index.to_owned(), key.to_owned())]).await
+    }
+
+    pub async fn record_changes<C, I, K>(
+        &self,
+        db: &C,
+        index: &str,
+        keys: I,
+    ) -> Result<(), SearchError>
+    where
+        C: ConnectionTrait,
+        I: IntoIterator<Item = K>,
+        K: AsRef<str>,
+    {
+        let changes: Vec<(String, String)> = keys
+            .into_iter()
+            .map(|key| (index.to_owned(), key.as_ref().to_owned()))
+            .collect();
+        outbox::record(db, &changes).await
+    }
+
+    /// `record_change` 的类型化写法，索引名与 key 取自 `Searchable`。
+    pub async fn record<M: Searchable, C: ConnectionTrait>(
+        &self,
+        db: &C,
+        model: &M::Model,
+    ) -> Result<(), SearchError> {
+        let key = M::key(model);
+        self.record_change(db, M::INDEX, &key).await
+    }
+
+    pub async fn sync_status(&self, index: &str) -> Result<SyncStatus, SearchError> {
+        status::status(&**self.database(), index).await
+    }
+
+    pub async fn dead_letters(
+        &self,
+        index: &str,
+        limit: u64,
+    ) -> Result<Vec<DeadLetter>, SearchError> {
+        dead_letter::list(&**self.database(), index, limit).await
+    }
+
+    /// 把 `index` 的全部 dead letter 以新序号放回 outbox，返回重新入队的 key 数。
+    pub async fn replay_dead_letters(&self, index: &str) -> Result<u64, SearchError> {
+        dead_letter::replay(self.database(), index).await
+    }
+
+    /// 按主键 keyset 分页全量导入，版本号高于导入开始前的全部 outbox 序号；
+    /// 进度逐页落库，中断后再次调用从断点继续。
+    pub async fn import<M: Searchable + 'static>(
+        &self,
+        options: ImportOptions,
+    ) -> Result<ImportReport, SearchError> {
+        import::run::<E, M>(self, options, true).await
+    }
+}

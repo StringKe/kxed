@@ -205,6 +205,24 @@ macro_rules! cluster_tests {
                 engine.drop_index("docs_v1").await.unwrap();
                 engine.drop_index("docs_v2").await.unwrap();
             }
+
+            /// 首次重建时别名名已是 `ensure_index` 建出的具体索引，切换在同一请求里删除它。
+            #[tokio::test]
+            #[ignore = "requires a test cluster URL, see the module docs"]
+            async fn alias_replaces_a_concrete_index() {
+                let engine = engine();
+                for (index, key) in [(INDEX, "old"), ("docs_v1", "new")] {
+                    engine.ensure_index(&schema(index)).await.unwrap();
+                    let document = json!({"tenant_id": 1, "title": key, "rank": 1});
+                    engine.upsert(index, key, 1, document).await.unwrap();
+                }
+                let previous = engine.swap_alias(INDEX, "docs_v1").await.unwrap();
+                assert_eq!(previous.as_deref(), Some(INDEX));
+                assert_eq!(keys(&engine, INDEX, "").await, ["new"]);
+                assert_eq!(engine.swap_alias(INDEX, "docs_v1").await.unwrap(), None);
+                assert_eq!(keys(&engine, INDEX, "").await, ["new"]);
+                engine.drop_index("docs_v1").await.unwrap();
+            }
         }
     };
 }

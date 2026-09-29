@@ -1,3 +1,4 @@
+use crate::sync::{self, SyncRegistry, SyncRelay};
 use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, SearchConfig};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginShutdown,
@@ -23,11 +24,18 @@ impl PluginCapability for SearchCapability {}
 #[derive(Default)]
 pub struct SearchPlugin {
     analytics: Option<Arc<DatabaseConnection>>,
+    registry: Option<Arc<SyncRegistry>>,
 }
 
 impl SearchPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// relay 据此把 outbox 里的索引名映射到实体；`search.sync.enabled` 为 true 时必需。
+    pub fn with_sync(mut self, registry: SyncRegistry) -> Self {
+        self.registry = Some(Arc::new(registry));
+        self
     }
 }
 
@@ -42,6 +50,15 @@ impl Plugin for SearchPlugin {
         Box::pin(async move {
             let config = ctx.config::<SearchConfig>()?;
             let db = ctx.state::<DatabaseConnection>()?;
+            let registry = match (config.sync.enabled, self.registry.clone()) {
+                (false, _) => None,
+                (true, Some(registry)) => Some(registry),
+                (true, None) => {
+                    return Err(PluginError::message(
+                        "search.sync.enabled requires SearchPlugin::with_sync(registry)",
+                    ))
+                }
+            };
             let backend = match config.engine {
                 EngineKind::Memory => {
                     let topology = ctx.state::<ProcessTopology>()?;
@@ -69,7 +86,18 @@ impl Plugin for SearchPlugin {
                     SearchBackend::Database(engine)
                 }
             };
-            ctx.provide(Search::new(backend, db).with_limits(config.limits()))?;
+            let search = ctx.provide(
+                Search::new(backend, db.clone())
+                    .with_limits(config.limits())
+                    .with_sync_settings(config.sync.settings()),
+            )?;
+            if let Some(registry) = registry {
+                sync::migrate(&db).await.map_err(|error| {
+                    PluginError::message(format!("search sync migration failed: {error}"))
+                })?;
+                let relay = ctx.provide(SyncRelay::new(search, registry))?;
+                ctx.spawn("search-sync-relay", relay.run(ctx.stop_token()))?;
+            }
             Ok(())
         })
     }

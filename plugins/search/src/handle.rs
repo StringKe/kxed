@@ -1,3 +1,4 @@
+use crate::sync::SyncSettings;
 use crate::{
     hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexWriter,
     OpOutcome, RawQuery, SearchBackend, SearchEngine, SearchError, SearchHits, SearchRequest,
@@ -39,6 +40,7 @@ pub struct Search<E = SearchBackend> {
     engine: E,
     db: Arc<DatabaseConnection>,
     limits: SearchLimits,
+    sync: SyncSettings,
 }
 
 impl<E: Engine> Search<E> {
@@ -47,7 +49,21 @@ impl<E: Engine> Search<E> {
             engine,
             db,
             limits: SearchLimits::default(),
+            sync: SyncSettings::default(),
         }
+    }
+
+    pub fn with_sync_settings(mut self, settings: SyncSettings) -> Self {
+        self.sync = settings;
+        self
+    }
+
+    pub fn sync_settings(&self) -> &SyncSettings {
+        &self.sync
+    }
+
+    pub(crate) fn database(&self) -> &Arc<DatabaseConnection> {
+        &self.db
     }
 
     pub fn with_limits(mut self, limits: SearchLimits) -> Self {

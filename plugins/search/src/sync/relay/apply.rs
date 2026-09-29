@@ -1,0 +1,251 @@
+use super::settle::Settle;
+use super::{Pending, RelayReport, SyncRelay};
+use crate::sync::progress::Fence;
+use crate::sync::registry::Loaded;
+use crate::sync::{batch, outbox};
+use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchError};
+use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// 一轮领取共用的上下文。`deadline` 比租约到期早四分之一租约，过了它不再向引擎提交，
+/// 缩小进程暂停后与接手者并发写入的窗口。
+pub(in crate::sync) struct Round<'a> {
+    pub db: &'a Arc<DatabaseConnection>,
+    pub token: &'a str,
+    pub deadline: Instant,
+    pub report: &'a mut RelayReport,
+}
+
+type Chunk = Vec<(String, IndexOp)>;
+
+impl<E: IndexWriter> SyncRelay<E> {
+    pub(super) async fn process(
+        &self,
+        round: &mut Round<'_>,
+        index: &str,
+        mut keys: BTreeMap<String, Pending>,
+        fence: Option<&Fence>,
+    ) -> Result<(), SearchError> {
+        let max_attempts = self.settings().max_attempts;
+        let mut settle = Settle::default();
+        if let Some(fence) = fence {
+            self.reissue(round, index, &mut keys, fence.seq).await?;
+        }
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let Some(entry) = self.registry.get(index) else {
+            let error = SearchError::invalid(format!("index {index} is not registered for sync"));
+            fail_all(&mut settle, index, &keys, &error, max_attempts);
+            return self.finish(round, index, settle).await;
+        };
+        if let Err(error) = self.prepare(&entry.schema).await {
+            fail_all(&mut settle, index, &keys, &error, max_attempts);
+            return self.finish(round, index, settle).await;
+        }
+        let loaded = match (entry.load)(round.db.clone(), keys.keys().cloned().collect()).await {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                fail_all(&mut settle, index, &keys, &error, max_attempts);
+                return self.finish(round, index, settle).await;
+            }
+        };
+        let caps = self.search.engine().caps();
+        let targets = fence.map_or(&[][..], |fence| fence.targets.as_slice());
+        for chunk in chunks(index, loaded, &keys, caps, &mut settle) {
+            if Instant::now() >= round.deadline {
+                round.report.abandoned += chunk.len() as u64;
+                continue;
+            }
+            let ops: Vec<IndexOp> = chunk.iter().map(|(_, op)| op.clone()).collect();
+            let mut outcome = self.write(index, ops.clone()).await;
+            for target in targets {
+                outcome = merge(outcome, self.write(target, ops.clone()).await);
+            }
+            metrics::counter!("kxed_search_sync_batches_total").increment(1);
+            let outcomes = match outcome {
+                Ok(outcomes) => outcomes,
+                Err(error) => {
+                    for (key, _) in &chunk {
+                        fail_one(&mut settle, index, key, &keys[key], &error, max_attempts);
+                    }
+                    continue;
+                }
+            };
+            self.reachable();
+            for ((key, _), outcome) in chunk.iter().zip(outcomes) {
+                let pending = &keys[key];
+                match outcome {
+                    OpOutcome::Applied => settle.applied(pending),
+                    OpOutcome::Ignored => settle.ignored(pending),
+                    OpOutcome::Retryable(error) => {
+                        settle.retry(index, key, pending, error, max_attempts);
+                    }
+                    OpOutcome::Failed(reason) => settle.dead(index, key, pending, reason),
+                }
+            }
+        }
+        self.finish(round, index, settle).await
+    }
+
+    /// 序号不高于导入版本的变更可能在导入读页之后才提交，按原序号写入会被导入版本压住；
+    /// 换发新序号后按正常路径处理。
+    async fn reissue(
+        &self,
+        round: &mut Round<'_>,
+        index: &str,
+        keys: &mut BTreeMap<String, Pending>,
+        fence: i64,
+    ) -> Result<(), SearchError> {
+        let stale: Vec<String> = keys
+            .iter()
+            .filter(|(_, pending)| pending.seq <= fence)
+            .map(|(key, _)| key.clone())
+            .collect();
+        if stale.is_empty() {
+            return Ok(());
+        }
+        let mut ids = Vec::new();
+        for key in &stale {
+            if let Some(pending) = keys.remove(key) {
+                ids.extend(pending.ids);
+            }
+        }
+        outbox::reissue(&**round.db, round.token, index, &stale, &ids).await?;
+        round.report.reissued += stale.len() as u64;
+        metrics::counter!(
+            "kxed_search_sync_ops_total",
+            "index" => index.to_owned(),
+            "outcome" => "reissued"
+        )
+        .increment(stale.len() as u64);
+        Ok(())
+    }
+
+    async fn write(&self, index: &str, ops: Vec<IndexOp>) -> Result<Vec<OpOutcome>, SearchError> {
+        let expected = ops.len();
+        let outcomes = self.search.engine().upsert_batch(index, ops).await?;
+        if outcomes.len() == expected {
+            Ok(outcomes)
+        } else {
+            Err(SearchError::Engine(format!(
+                "engine returned {} outcomes for {expected} operations",
+                outcomes.len()
+            )))
+        }
+    }
+
+    async fn finish(
+        &self,
+        round: &mut Round<'_>,
+        index: &str,
+        settle: Settle,
+    ) -> Result<(), SearchError> {
+        settle.report(index, round.report);
+        let backoff = if settle.has_unavailable() {
+            self.unavailable_backoff()
+        } else {
+            Duration::ZERO
+        };
+        settle
+            .commit(round.db, round.token, &self.settings(), backoff)
+            .await
+    }
+}
+
+fn fail_one(
+    settle: &mut Settle,
+    index: &str,
+    key: &str,
+    pending: &Pending,
+    error: &SearchError,
+    max_attempts: u32,
+) {
+    if *error == SearchError::Unavailable {
+        settle.unavailable(pending);
+    } else {
+        settle.retry(index, key, pending, error.to_string(), max_attempts);
+    }
+}
+
+fn fail_all(
+    settle: &mut Settle,
+    index: &str,
+    keys: &BTreeMap<String, Pending>,
+    error: &SearchError,
+    max_attempts: u32,
+) {
+    for (key, pending) in keys {
+        fail_one(settle, index, key, pending, error, max_attempts);
+    }
+}
+
+/// 单个文档超过引擎单批字节上限永远无法提交，直接进 dead letter。
+fn chunks(
+    index: &str,
+    loaded: Vec<(String, Loaded)>,
+    keys: &BTreeMap<String, Pending>,
+    caps: EngineCaps,
+    settle: &mut Settle,
+) -> Vec<Chunk> {
+    let mut items = Vec::with_capacity(loaded.len());
+    for (key, loaded) in loaded {
+        let Some(pending) = keys.get(&key) else {
+            continue;
+        };
+        let version = u64::try_from(pending.seq).unwrap_or_default();
+        let op = match loaded {
+            Loaded::Document(document) => IndexOp::Upsert {
+                key: key.clone(),
+                version,
+                document,
+            },
+            Loaded::Missing => IndexOp::Delete {
+                key: key.clone(),
+                version,
+            },
+            Loaded::Broken(reason) => {
+                settle.dead(index, &key, pending, reason);
+                continue;
+            }
+        };
+        let size = batch::size(&op);
+        if size > caps.max_batch_bytes {
+            let reason = format!("document of {size} bytes exceeds the engine batch limit");
+            settle.dead(index, &key, pending, reason);
+            continue;
+        }
+        items.push(((key, op), size));
+    }
+    batch::split(items, caps)
+}
+
+/// 双写到重建目标时取两边更差的结果：任一边需要重试，这个 key 就整体重试。
+fn merge(
+    primary: Result<Vec<OpOutcome>, SearchError>,
+    secondary: Result<Vec<OpOutcome>, SearchError>,
+) -> Result<Vec<OpOutcome>, SearchError> {
+    let primary = primary?;
+    let secondary = secondary?;
+    Ok(primary
+        .into_iter()
+        .zip(secondary)
+        .map(|(left, right)| {
+            if rank(&right) > rank(&left) {
+                right
+            } else {
+                left
+            }
+        })
+        .collect())
+}
+
+fn rank(outcome: &OpOutcome) -> u8 {
+    match outcome {
+        OpOutcome::Applied | OpOutcome::Ignored => 0,
+        OpOutcome::Retryable(_) => 1,
+        OpOutcome::Failed(_) => 2,
+    }
+}

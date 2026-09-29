@@ -89,4 +89,12 @@ impl IndexWriter for SearchBackend {
     async fn flush(&self, index: &str) -> Result<(), SearchError> {
         each!(self, engine => engine.flush(index).await)
     }
+
+    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
+        each!(self, engine => engine.swap_alias(alias, physical).await)
+    }
+
+    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        each!(self, engine => engine.drop_index(index).await)
+    }
 }
