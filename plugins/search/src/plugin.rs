@@ -85,7 +85,31 @@ impl Plugin for SearchPlugin {
                     }
                     SearchBackend::Database(engine)
                 }
+                #[cfg(feature = "elasticsearch")]
+                EngineKind::Elasticsearch => {
+                    let section = &config.elasticsearch;
+                    SearchBackend::Elasticsearch(
+                        crate::ElasticsearchEngine::new(section.url(), section.options())
+                            .map_err(engine_error)?,
+                    )
+                }
+                #[cfg(feature = "opensearch")]
+                EngineKind::OpenSearch => {
+                    let section = &config.opensearch;
+                    SearchBackend::OpenSearch(
+                        crate::OpenSearchEngine::new(section.url(), section.options())
+                            .map_err(engine_error)?,
+                    )
+                }
+                #[cfg(feature = "clickhouse")]
+                EngineKind::ClickHouse => {
+                    SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
+                }
             };
+            #[cfg(feature = "lake")]
+            if let Some(lake) = config.lake.engine().map_err(engine_error)? {
+                ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
+            }
             let search = ctx.provide(
                 Search::new(backend, db.clone())
                     .with_limits(config.limits())
@@ -119,6 +143,17 @@ impl Plugin for SearchPlugin {
             }
         })
     }
+}
+
+/// 引擎构造只解析参数；`SearchError` 的消息不含 URL 与凭据。
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "clickhouse",
+    feature = "lake"
+))]
+fn engine_error(error: crate::SearchError) -> PluginError {
+    PluginError::message(format!("search engine setup failed: {error}"))
 }
 
 fn warn_memory_in_cluster() {

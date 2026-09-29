@@ -3,6 +3,7 @@
 
 mod aggregate;
 mod bulk;
+mod config;
 mod mapping;
 #[cfg(feature = "opensearch")]
 mod opensearch;
@@ -11,6 +12,7 @@ mod query;
 mod rows;
 mod sql;
 
+pub use config::{ClusterConfig, RefreshSetting};
 #[cfg(feature = "opensearch")]
 pub use opensearch::OpenSearchEngine;
 pub use options::{ClusterAuth, ElasticsearchOptions, OpenSearchOptions, Refresh};

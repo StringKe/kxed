@@ -40,7 +40,9 @@ pub use elasticsearch::ElasticsearchEngine;
 #[cfg(feature = "opensearch")]
 pub use elasticsearch::OpenSearchEngine;
 #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
-pub use elasticsearch::{ClusterAuth, ElasticsearchOptions, OpenSearchOptions, Refresh};
+pub use elasticsearch::{
+    ClusterAuth, ClusterConfig, ElasticsearchOptions, OpenSearchOptions, Refresh, RefreshSetting,
+};
 pub use engine::{
     AnalyticsEngine, Engine, EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchEngine,
 };
@@ -49,7 +51,8 @@ pub use handle::{Search, SearchLimits, SearchPage};
 pub use hydrate::{hydrate, Hydrated};
 #[cfg(feature = "lake")]
 pub use lake::{
-    LakeEngine, LakeTable, TextMatch, DEFAULT_LAKE_QUERY_TIMEOUT, MAX_LAKE_QUERY_TIMEOUT,
+    LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
+    MAX_LAKE_QUERY_TIMEOUT,
 };
 pub use memory::MemoryEngine;
 pub use plugin::{SearchCapability, SearchPlugin};

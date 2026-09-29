@@ -41,6 +41,10 @@ seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
 seaorm-rust_decimal = ["kxed-plugin-seaorm?/with-rust_decimal"]
 seaorm-time = ["kxed-plugin-seaorm?/with-time"]
 search = ["dep:kxed-plugin-search"]
+search-elasticsearch = ["search", "kxed-plugin-search/elasticsearch"]
+search-opensearch = ["search", "kxed-plugin-search/opensearch"]
+search-clickhouse = ["search", "kxed-plugin-search/clickhouse"]
+search-lake = ["search", "kxed-plugin-search/lake"]
 
 [dependencies]
 arc-swap = "1"

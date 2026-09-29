@@ -46,3 +46,7 @@ required-features = ["clickhouse"]
 [[test]]
 name = "lake"
 required-features = ["lake"]
+
+[[test]]
+name = "engines"
+required-features = ["elasticsearch", "opensearch", "clickhouse", "lake"]

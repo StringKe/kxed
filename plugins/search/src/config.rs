@@ -11,12 +11,19 @@ const MAX_CONNECTIONS: u64 = 256;
 const MAX_TIMEOUT_MS: u64 = 300_000;
 const MAX_TEXT_SEARCH_CONFIG_BYTES: usize = 63;
 
+/// 外部引擎的取值只在对应 feature 启用时存在，未启用时配置反序列化失败。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineKind {
     Database,
     /// 进程内索引，只用于单进程开发与测试；N>1 时启动失败。
     Memory,
+    #[cfg(feature = "elasticsearch")]
+    Elasticsearch,
+    #[cfg(feature = "opensearch")]
+    OpenSearch,
+    #[cfg(feature = "clickhouse")]
+    ClickHouse,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +34,14 @@ pub struct SearchConfig {
     pub postgres_text_search_config: String,
     pub analytics: AnalyticsConfig,
     pub sync: SyncConfig,
+    #[cfg(feature = "elasticsearch")]
+    pub elasticsearch: crate::ClusterConfig,
+    #[cfg(feature = "opensearch")]
+    pub opensearch: crate::ClusterConfig,
+    #[cfg(feature = "clickhouse")]
+    pub clickhouse: crate::ClickHouseConfig,
+    #[cfg(feature = "lake")]
+    pub lake: crate::LakeConfig,
 }
 
 #[derive(Deserialize)]
@@ -42,22 +57,73 @@ impl ConfigSection for SearchConfig {
     const NAMESPACE: &'static str = "search";
 
     fn defaults() -> Value {
-        json!({
-            "engine": "database",
-            "default_limit": 20,
-            "max_limit": MAX_LIMIT,
-            "postgres_text_search_config": "simple",
-            "analytics": {
-                "url": "",
-                "max_rows": 10_000,
-                "max_connections": 5,
-                "acquire_timeout_ms": 5_000
-            },
-            "sync": SyncConfig::defaults()
-        })
+        #[allow(unused_mut)]
+        let mut defaults = base_defaults();
+        #[cfg(feature = "elasticsearch")]
+        {
+            defaults["elasticsearch"] = crate::ClusterConfig::defaults();
+        }
+        #[cfg(feature = "opensearch")]
+        {
+            defaults["opensearch"] = crate::ClusterConfig::defaults();
+        }
+        #[cfg(feature = "clickhouse")]
+        {
+            defaults["clickhouse"] = crate::ClickHouseConfig::defaults();
+        }
+        #[cfg(feature = "lake")]
+        {
+            defaults["lake"] = crate::LakeConfig::defaults();
+        }
+        defaults
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
+        self.validate_engines()?;
+        self.validate_core()
+    }
+}
+
+fn base_defaults() -> Value {
+    json!({
+        "engine": "database",
+        "default_limit": 20,
+        "max_limit": MAX_LIMIT,
+        "postgres_text_search_config": "simple",
+        "analytics": {
+            "url": "",
+            "max_rows": 10_000,
+            "max_connections": 5,
+            "acquire_timeout_ms": 5_000
+        },
+        "sync": SyncConfig::defaults()
+    })
+}
+
+impl SearchConfig {
+    /// 每个已编译的外部引擎段都校验；被 `engine` 选中的段还要求 `url` 非空。
+    fn validate_engines(&self) -> Result<(), ConfigError> {
+        #[cfg(feature = "elasticsearch")]
+        self.elasticsearch.validate(
+            Self::NAMESPACE,
+            "elasticsearch",
+            self.engine == EngineKind::Elasticsearch,
+        )?;
+        #[cfg(feature = "opensearch")]
+        self.opensearch.validate(
+            Self::NAMESPACE,
+            "opensearch",
+            self.engine == EngineKind::OpenSearch,
+        )?;
+        #[cfg(feature = "clickhouse")]
+        self.clickhouse
+            .validate(Self::NAMESPACE, self.engine == EngineKind::ClickHouse)?;
+        #[cfg(feature = "lake")]
+        self.lake.validate(Self::NAMESPACE)?;
+        Ok(())
+    }
+
+    fn validate_core(&self) -> Result<(), ConfigError> {
         ConfigError::ensure_range(
             Self::NAMESPACE,
             "max_limit",

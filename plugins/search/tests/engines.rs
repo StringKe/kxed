@@ -1,0 +1,147 @@
+//! 外部引擎配置段的来源优先级、fail-closed、脱敏，以及 plugin 按 `search.engine` 装配引擎。
+
+use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
+use kxed_plugin_seaorm::SeaOrmPlugin;
+use kxed_plugin_search::{
+    EngineKind, IndexSchema, LakeEngine, RefreshSetting, Scope, Search, SearchBackend,
+    SearchConfig, SearchEngine, SearchError, SearchPlugin, SearchRequest, TextMatchSetting,
+};
+use std::fs;
+
+/// 端口 1 上没有服务：引擎构造不建连，调用时返回 `Unavailable`。
+const CLOSED: &str = "http://kxed:hunter2@127.0.0.1:1";
+
+fn harness() -> PluginHarness {
+    PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new())
+}
+
+fn load(overrides: &[(&str, serde_json::Value)]) -> Result<(), String> {
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in overrides {
+        loader = loader.with_override(path, value.clone()).unwrap();
+    }
+    let repository = loader.load().map_err(|error| error.to_string())?;
+    repository
+        .section::<SearchConfig>()
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn engine_sections_follow_source_precedence() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("config")).unwrap();
+    let file = "engine = \"clickhouse\"\n[clickhouse]\nurl = \"http://file:8123\"\ntimeout_ms = 1000\n\
+                [elasticsearch]\nrefresh = \"wait_for\"\ntimeout_ms = 1000\n[lake]\ntext_match = \"substring\"\n";
+    fs::write(root.path().join("config/search.toml"), file).unwrap();
+    let dotenv =
+        "KXED__SEARCH__CLICKHOUSE__TIMEOUT_MS=2000\nKXED__SEARCH__ELASTICSEARCH__TIMEOUT_MS=2000\n";
+    fs::write(root.path().join(".env"), dotenv).unwrap();
+    let repository = ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .read_dotenv(true)
+        .with_override("search.clickhouse.timeout_ms", 3_000)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<SearchConfig>().unwrap();
+    assert_eq!(config.engine, EngineKind::ClickHouse);
+    assert_eq!(config.clickhouse.timeout_ms, 3_000);
+    assert_eq!(config.elasticsearch.timeout_ms, 2_000);
+    assert_eq!(config.elasticsearch.refresh, RefreshSetting::WaitFor);
+    assert_eq!(config.opensearch.refresh, RefreshSetting::None);
+    assert_eq!(config.lake.text_match, TextMatchSetting::Substring);
+}
+
+#[test]
+fn engine_sections_fail_closed_without_echoing_secrets() {
+    let cases: Vec<Vec<(&str, serde_json::Value)>> = vec![
+        vec![("search.engine", "elasticsearch".into())],
+        vec![("search.engine", "opensearch".into())],
+        vec![("search.engine", "clickhouse".into())],
+        vec![(
+            "search.elasticsearch.url",
+            "ftp://kxed:hunter2@127.0.0.1".into(),
+        )],
+        vec![("search.opensearch.analyzer", "ik smart".into())],
+        vec![("search.elasticsearch.refresh", "sometimes".into())],
+        vec![(
+            "search.clickhouse.url",
+            "tcp://kxed:hunter2@127.0.0.1:9000".into(),
+        )],
+        vec![("search.clickhouse.table_prefix", "a-b".into())],
+        vec![(
+            "search.lake.url",
+            "mysql://kxed:hunter2@127.0.0.1/db".into(),
+        )],
+        vec![("search.lake.query_timeout_ms", 300_001.into())],
+        vec![("search.lake.text_match", "fuzzy".into())],
+    ];
+    for overrides in cases {
+        let message = load(&overrides).expect_err(overrides[0].0);
+        assert!(message.contains("search"), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+    load(&[]).unwrap();
+}
+
+#[tokio::test]
+async fn plugin_builds_the_selected_engine_without_connecting() {
+    for (engine, url) in [
+        ("elasticsearch", "search.elasticsearch.url"),
+        ("opensearch", "search.opensearch.url"),
+        ("clickhouse", "search.clickhouse.url"),
+    ] {
+        let mut running = harness()
+            .config_override("search.engine", engine)
+            .config_override(url, CLOSED)
+            .config_override(&format!("search.{engine}.timeout_ms"), 500)
+            .boot()
+            .await
+            .unwrap();
+        assert!(running.readiness().is_ready(), "{engine}");
+        let search = running.require_state::<Search>().unwrap();
+        let expected = match search.engine() {
+            SearchBackend::Elasticsearch(_) => "elasticsearch",
+            SearchBackend::OpenSearch(_) => "opensearch",
+            SearchBackend::ClickHouse(_) => "clickhouse",
+            _ => "other",
+        };
+        assert_eq!(expected, engine);
+        let schema = IndexSchema::new("orders", "orders", "id").searchable(["title"]);
+        let error = search
+            .engine()
+            .search(&schema, &SearchRequest::new(Scope::global()).text("x"))
+            .await
+            .unwrap_err();
+        assert_eq!(error, SearchError::Unavailable, "{engine}");
+        running.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn lake_is_published_beside_the_main_engine() {
+    let mut running = harness()
+        .config_override(
+            "search.lake.url",
+            "lake://kxed:hunter2@127.0.0.1:1/sales?sslmode=disable",
+        )
+        .config_override("search.lake.query_timeout_ms", 1_000)
+        .boot()
+        .await
+        .unwrap();
+    let main = running.require_state::<Search>().unwrap();
+    assert!(matches!(main.engine(), SearchBackend::Database(_)));
+    let lake = running.require_state::<Search<LakeEngine>>().unwrap();
+    assert!(lake.caps().raw_sql);
+    running.shutdown().await.unwrap();
+
+    let mut without = harness().boot().await.unwrap();
+    assert!(without.require_state::<Search<LakeEngine>>().is_err());
+    without.shutdown().await.unwrap();
+}

@@ -3,10 +3,13 @@
 
 mod analytics;
 mod client;
+mod config;
 mod decode;
 mod dsn;
 mod literal;
 mod sql;
+
+pub use config::{LakeConfig, TextMatchSetting};
 
 use crate::analytics::guard::read_only_statement;
 use crate::{
