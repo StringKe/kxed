@@ -13,6 +13,7 @@ impl LivecellRuntime {
         message: ClientMessage,
         state: &mut PageState,
         viewer: &Viewer,
+        deadline: tokio::time::Instant,
     ) -> Result<ServerMessage, RuntimeError> {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
@@ -133,7 +134,13 @@ impl LivecellRuntime {
                 let session = state.session.clone();
                 let page_viewer = state.viewer.clone();
                 match self
-                    .mount_navigation(&navigation.url, page_viewer.clone(), &session, &old_page)
+                    .mount_navigation(
+                        &navigation.url,
+                        page_viewer.clone(),
+                        &session,
+                        &old_page,
+                        deadline,
+                    )
                     .await
                 {
                     Ok(None) => effects.push(Effect::Redirect {

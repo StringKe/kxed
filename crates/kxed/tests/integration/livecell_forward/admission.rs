@@ -96,8 +96,9 @@ async fn the_upload_endpoint_is_admitted_through_the_same_gate() {
                 .status,
         );
     }
-    // 凭据不匹配的上传本身会被拒，但第三次必须在读 body 之前就以 429 收口。
-    assert_eq!(statuses[2], 429, "{statuses:?}");
-    assert!(statuses[0] != 429 && statuses[1] != 429, "{statuses:?}");
+    // burst = 2：首屏 GET 与第一次上传各取一个令牌。凭据不匹配的上传本身会被拒，
+    // 但之后的上传必须在读 body 之前就以 429 收口。
+    assert_ne!(statuses[0], 429, "{statuses:?}");
+    assert_eq!(statuses[1..], [429, 429], "{statuses:?}");
     running.shutdown().await.unwrap();
 }

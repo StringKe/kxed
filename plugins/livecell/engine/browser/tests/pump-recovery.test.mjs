@@ -150,12 +150,12 @@ for (const [status, headers, expected] of [
   })
 }
 
-// 服务端声明的 Retry-After 是重试间隔的下限；本地退避更长时按本地退避，过长的声明封顶在命令超时之内。
+// 服务端声明的 Retry-After 是重试间隔的下限；本地退避更长时按本地退避，过长的声明单次封顶，累计等待不越过命令期限。
 for (const [retryAfter, expected] of [
   [null, [250, 750]],
   ['2', [2000, 2000]],
   ['0', [250, 750]],
-  ['600', [5000, 5000]],
+  ['600', [5000]],
 ]) {
   test(`a 503 with Retry-After ${retryAfter} waits ${expected.join(' then ')} ms between attempts`, async () => {
     bootWindow([])
@@ -167,6 +167,7 @@ for (const [retryAfter, expected] of [
       close() {}
     }
     const waits = []
+    let clock = 0
     globalThis.fetch = async () => {
       const headers = retryAfter === null ? new Headers() : new Headers({ 'retry-after': retryAfter })
       return { ok: false, status: retryAfter === null ? 429 : 503, headers, json: async () => ({ error: 'busy' }) }
@@ -181,7 +182,9 @@ for (const [retryAfter, expected] of [
       () => 0.5,
       async (ms) => {
         waits.push(ms)
+        clock += ms
       },
+      () => clock,
     )
 
     await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })

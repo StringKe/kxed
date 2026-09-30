@@ -99,6 +99,16 @@ async fn render_page(
         };
         return local_render(runtime, layout, path, query, viewer, headers).await;
     };
+    // 本机首屏同样在 mount 之前准入：cookie 由客户端决定，缺省或伪造成 Gone/Unsettled 都落到本机建 page。
+    let caller = Caller {
+        headers,
+        viewer,
+        peer: ingress.peer,
+    };
+    let _admission = match admit(&forward, caller).await {
+        Ok(admission) => admission,
+        Err(rejected) => return rejection_response(&rejected),
+    };
     let cookie = session_cookie::requested_session(headers);
     match forward.locate(cookie.unwrap_or_default()) {
         Locality::Local | Locality::Gone | Locality::Unsettled => {
@@ -107,15 +117,6 @@ async fn render_page(
             local_render(runtime, layout, path, query, viewer, headers).await
         }
         Locality::Foreign(node) => {
-            let caller = Caller {
-                headers,
-                viewer,
-                peer: ingress.peer,
-            };
-            let _admission = match admit(&forward, caller).await {
-                Ok(admission) => admission,
-                Err(rejected) => return rejection_response(&rejected),
-            };
             let target = RenderTarget {
                 path,
                 query,

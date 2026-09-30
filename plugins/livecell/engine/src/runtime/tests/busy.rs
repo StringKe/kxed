@@ -108,3 +108,40 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
         .expect("released queue slots admit the next command");
     assert!(next.is_ok(), "{next:?}");
 }
+
+#[tokio::test]
+async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apart() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: Duration::from_millis(50),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime
+        .page("/slow", || Slow {
+            entered: Arc::new(Notify::new()),
+            release: Arc::new(Semaphore::new(0)),
+        })
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let held = cell.lock().await;
+
+    let answered = runtime.handle(event(&mounted, "waiting"), &viewer).await;
+    assert_eq!(
+        answered,
+        Err(RuntimeError::Busy {
+            resource: "page command deadline"
+        })
+    );
+    let stats = runtime.stats();
+    assert_eq!(
+        (stats.command_lock_timeouts, stats.command_timeouts),
+        (1, 0)
+    );
+    assert_eq!(
+        stats.pages, 1,
+        "waiting for the lock does not retire the page"
+    );
+    drop(held);
+}

@@ -216,6 +216,8 @@ async fn a_mount_past_its_deadline_fails_as_a_retryable_timeout() {
     let stats = runtime.stats();
     assert_eq!(stats.mount_timeouts, 1);
     assert_eq!(stats.pages, 0);
+    assert_eq!(stats.retiring_components, 1);
+    runtime.sweep_expired().await;
     assert_eq!(stuck.drops.load(Ordering::SeqCst), 1);
 }
 

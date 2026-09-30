@@ -3,6 +3,7 @@
 //! 依赖方向因此由能否编译并跑通来证明，而不是由声明来证明。
 
 mod document;
+mod first_screen;
 mod recovery;
 mod scripted;
 

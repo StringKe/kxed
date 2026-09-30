@@ -34,15 +34,21 @@ impl LivecellRuntime {
         } else {
             self.retire_locked(page, state).await
         };
-        self.record_command_timeout(page, Some(kind), dropped.err());
+        self.record_command_timeout(page, kind, dropped.err());
         RuntimeError::Busy {
             resource: "page command deadline",
         }
     }
 
-    /// 页锁在期限内没有拿到：持锁的命令仍在跑，由它自己的期限收尾，这里只拒绝排队者。
+    /// 页锁在期限内没有拿到：持锁的命令仍在跑，由它自己的期限收尾，这里只拒绝排队者，page 不摘除。
     pub(super) fn command_lock_timed_out(&self, page: &str) -> RuntimeError {
-        self.record_command_timeout(page, None, None);
+        let counters = &self.inner.counters;
+        counters
+            .command_lock_timeouts
+            .fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = counters.timeout_warnings.admit() {
+            tracing::warn!(target: "kxed::livecell", page = %page, limit = ?self.inner.config.command_timeout, suppressed, "livecell command waited past its deadline for the page lock");
+        }
         RuntimeError::Busy {
             resource: "page command deadline",
         }
@@ -51,7 +57,7 @@ impl LivecellRuntime {
     fn record_command_timeout(
         &self,
         page: &str,
-        kind: Option<ClientKind>,
+        kind: ClientKind,
         drop_error: Option<RuntimeError>,
     ) {
         let counters = &self.inner.counters;

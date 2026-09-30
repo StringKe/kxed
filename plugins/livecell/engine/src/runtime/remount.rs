@@ -1,3 +1,4 @@
+use super::mount::MountTurn;
 use super::{navigation_target, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError};
 use crate::{
     ClientKind, ClientMessage, ComponentEvent, ComponentOperation, Effect, MountReason,
@@ -59,6 +60,7 @@ impl LivecellRuntime {
         // 旧页锁从这里一直持有到摘除，并发重挂拿不到锁就不能再用同一份容量豁免。
         let replacing = self.replaceable_page(&message.page, viewer, session);
         let replacing_page = replacing.as_ref().map(|_| message.page.as_str());
+        let limit = self.inner.config.command_timeout;
         let mounted = match self
             .mount_internal(
                 path,
@@ -66,7 +68,7 @@ impl LivecellRuntime {
                 viewer.clone(),
                 session,
                 replacing_page,
-                MountReason::Remount,
+                MountTurn::fresh(MountReason::Remount, limit),
             )
             .await
         {
@@ -83,7 +85,7 @@ impl LivecellRuntime {
                     viewer.clone(),
                     None,
                     replacing_page,
-                    MountReason::Remount,
+                    MountTurn::fresh(MountReason::Remount, limit),
                 )
                 .await
                 .map_err(RuntimeError::Navigation)?

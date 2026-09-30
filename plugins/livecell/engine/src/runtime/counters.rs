@@ -22,6 +22,7 @@ pub(super) struct RuntimeCounters {
     pub(super) retiring_overflow: AtomicU64,
     pub(super) drop_timeouts: AtomicU64,
     pub(super) command_timeouts: AtomicU64,
+    pub(super) command_lock_timeouts: AtomicU64,
     pub(super) mount_timeouts: AtomicU64,
     pub(super) navigation_unavailable: AtomicU64,
     /// 删除失败按存储故障的速率出现：每个窗口只放行一条 warn，逐次计数由 metrics 承担。
@@ -68,6 +69,7 @@ impl RuntimeCounters {
         stats.retiring_overflow = self.retiring_overflow.load(Ordering::Relaxed);
         stats.drop_timeouts = self.drop_timeouts.load(Ordering::Relaxed);
         stats.command_timeouts = self.command_timeouts.load(Ordering::Relaxed);
+        stats.command_lock_timeouts = self.command_lock_timeouts.load(Ordering::Relaxed);
         stats.mount_timeouts = self.mount_timeouts.load(Ordering::Relaxed);
         stats.navigation_unavailable = self.navigation_unavailable.load(Ordering::Relaxed);
     }

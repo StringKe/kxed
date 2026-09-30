@@ -1,4 +1,6 @@
 use super::delivery::EffectDelivery;
+use super::mount::MountTurn;
+use super::retiring::{Requeue, Tombstone};
 use super::{
     navigation_target, LivecellRuntime, MountReason, MountedPage, NavigationDecision, PageState,
 };
@@ -6,6 +8,7 @@ use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::Value;
+use tokio::time::Instant;
 
 #[derive(Clone, Default)]
 pub(super) struct NavigationPayload {
@@ -24,11 +27,12 @@ impl LivecellRuntime {
         old_state: &mut PageState,
         event_id: &str,
         url: &str,
+        deadline: Instant,
     ) -> Result<Option<ServerMessage>, RuntimeError> {
         let viewer = old_state.viewer.clone();
         let session = old_state.session.clone();
         let Some(mounted) = self
-            .mount_navigation(url, viewer, &session, old_page)
+            .mount_navigation(url, viewer, &session, old_page, deadline)
             .await?
         else {
             return Ok(None);
@@ -65,13 +69,14 @@ impl LivecellRuntime {
             .map(Some)
     }
 
-    /// `None` 表示宿主裁决为整页加载，没有 mount 任何页面。
+    /// `None` 表示宿主裁决为整页加载，没有 mount 任何页面。`deadline` 是所在命令的截止时刻。
     pub(super) async fn mount_navigation(
         &self,
         url: &str,
         viewer: Viewer,
         session: &str,
         old_page: &str,
+        deadline: Instant,
     ) -> Result<Option<MountedPage>, RuntimeError> {
         let (path, query) = navigation_target(url)?;
         if self
@@ -87,7 +92,10 @@ impl LivecellRuntime {
             viewer,
             Some(session),
             Some(old_page),
-            MountReason::Navigate,
+            MountTurn {
+                reason: MountReason::Navigate,
+                deadline,
+            },
         )
         .await
         .map(Some)
@@ -154,7 +162,8 @@ impl LivecellRuntime {
         self.retire_locked(page, &mut state).await
     }
 
-    /// 在已持有页锁时摘除 page：先移出 page 表与 topic 索引并标记退役，再释放组件。
+    /// 在已持有页锁时摘除 page：page 表、topic 索引与 session 登记同步摘除，组件换出后再释放；
+    /// 释放途中被取消（命令期限、调用方断开）时组件回到释放队列，不会留下半摘除的 page。
     pub(super) async fn retire_locked(
         &self,
         page: &str,
@@ -163,14 +172,14 @@ impl LivecellRuntime {
         self.inner.forget_page(page);
         state.retired = true;
         self.retire_processed(page, state);
-        let drop_result = self
-            .inner
-            .release(state.component.as_mut())
-            .await
-            .map_err(RuntimeError::Component);
         self.inner.remove_page(&state.session, page);
         let topics = std::mem::take(&mut state.topics);
-        drop_result.map(|()| topics)
+        let component = std::mem::replace(&mut state.component, Box::new(Tombstone));
+        Requeue::new(&self.inner, page.to_string(), component)
+            .release()
+            .await
+            .map_err(RuntimeError::Component)?;
+        Ok(topics)
     }
 }
 

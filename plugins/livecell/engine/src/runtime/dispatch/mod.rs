@@ -6,6 +6,12 @@ mod query;
 use super::*;
 use crate::runtime::unwind;
 use crate::{ClientMessage, PROTOCOL_VERSION};
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// 命令内的导航 mount 以命令截止时刻为期限，超时后的收尾是同步的；外层期限多留这一段，
+/// 保证 mount 超时先判定，组件交给释放队列并计入 `mount_timeouts`，旧 page 保持原状。
+const MOUNT_VERDICT_GRACE: Duration = Duration::from_millis(100);
 
 impl LivecellRuntime {
     pub async fn handle(
@@ -56,10 +62,11 @@ impl LivecellRuntime {
         }
         let page_token = message.page.clone();
         let kind = message.kind;
+        let deadline = Instant::now() + limit;
         // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
-        let outcome = tokio::time::timeout(
-            limit,
-            unwind::guarded(self.dispatch_live(message, &mut state, viewer)),
+        let outcome = tokio::time::timeout_at(
+            deadline + MOUNT_VERDICT_GRACE,
+            unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline)),
         )
         .await;
         match outcome {
@@ -74,6 +81,7 @@ impl LivecellRuntime {
         message: ClientMessage,
         state: &mut PageState,
         viewer: &Viewer,
+        deadline: Instant,
     ) -> Result<ServerMessage, RuntimeError> {
         if message.kind == ClientKind::Query
             && !state
@@ -103,7 +111,13 @@ impl LivecellRuntime {
         if message.kind == ClientKind::Navigate {
             let revision = state.revision;
             let Some(response) = self
-                .navigate(&message.page, state, &message.event_id, &message.target)
+                .navigate(
+                    &message.page,
+                    state,
+                    &message.event_id,
+                    &message.target,
+                    deadline,
+                )
                 .await?
             else {
                 return self.reload_response(
@@ -138,7 +152,7 @@ impl LivecellRuntime {
             return self.handle_query(message, state, viewer).await;
         }
         if message.kind == ClientKind::Event {
-            return self.handle_event(message, state, viewer).await;
+            return self.handle_event(message, state, viewer, deadline).await;
         }
         Err(RuntimeError::UnsupportedKind)
     }

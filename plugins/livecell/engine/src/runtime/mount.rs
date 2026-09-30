@@ -1,4 +1,23 @@
+use super::retiring::Requeue;
 use super::*;
+use tokio::time::Instant;
+
+/// mount 的来由与截止时刻。命令内的导航 mount 沿用所在命令的截止时刻，
+/// mount 自己的超时因此先于命令期限判定，组件经释放队列拿到 `drop_component`。
+#[derive(Clone, Copy)]
+pub(super) struct MountTurn {
+    pub(super) reason: MountReason,
+    pub(super) deadline: Instant,
+}
+
+impl MountTurn {
+    pub(super) fn fresh(reason: MountReason, limit: std::time::Duration) -> Self {
+        Self {
+            reason,
+            deadline: Instant::now() + limit,
+        }
+    }
+}
 
 impl LivecellRuntime {
     pub async fn mount(
@@ -7,8 +26,7 @@ impl LivecellRuntime {
         query: Option<&str>,
         viewer: Viewer,
     ) -> Result<MountedPage, MountError> {
-        self.mount_internal(path, query, viewer, None, None, MountReason::Initial)
-            .await
+        self.mount_in_session(path, query, viewer, None).await
     }
 
     pub async fn mount_in_session(
@@ -18,10 +36,13 @@ impl LivecellRuntime {
         viewer: Viewer,
         session: Option<&str>,
     ) -> Result<MountedPage, MountError> {
-        self.mount_internal(path, query, viewer, session, None, MountReason::Initial)
+        let turn = MountTurn::fresh(MountReason::Initial, self.inner.config.command_timeout);
+        self.mount_internal(path, query, viewer, session, None, turn)
             .await
     }
 
+    /// 组件在 mount 或拒绝后的释放途中被取消（首屏 GET 断开、转发方撤回）时交给释放队列，
+    /// 不会不经 `drop_component` 就被丢弃。
     pub(super) async fn mount_internal(
         &self,
         path: &str,
@@ -29,7 +50,7 @@ impl LivecellRuntime {
         viewer: Viewer,
         session: Option<&str>,
         replacing_page: Option<&str>,
-        reason: MountReason,
+        turn: MountTurn,
     ) -> Result<MountedPage, MountError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(MountError::Draining);
@@ -56,7 +77,7 @@ impl LivecellRuntime {
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
-        let mut component = unwind::guarded_sync(|| (matched.factory)())
+        let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
         let mut context = MountContext::new(
             path,
@@ -64,30 +85,33 @@ impl LivecellRuntime {
             matched.params,
             query,
             &viewer,
-            reason,
+            turn.reason,
         );
-        let mounted = tokio::time::timeout(
-            self.inner.config.command_timeout,
-            unwind::guarded(async { component.mount(&mut context).await }),
+        let mut pending = Requeue::new(&self.inner, page.clone(), component);
+        let mounted = tokio::time::timeout_at(
+            turn.deadline,
+            unwind::guarded(async { pending.component().mount(&mut context).await }),
         )
         .await;
+        let component = pending.into_component();
+        // 超时的组件多半也卡在 drop：同步交给释放队列，所在命令的期限不会在这之后先把它截断。
         let Ok(mounted) = mounted else {
             self.inner.record_mount_timeout(path);
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.queue_retiring(page, component);
             return Err(MountError::Timeout);
         };
         let mounted = mounted.unwrap_or_else(|_| Err(mount_panic(path, "mount")));
         if let Err(error) = mounted {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(error));
         }
         if context.access_denied() {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Forbidden);
         }
         let topics = context.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::TooManyTopics);
         }
         let authorizer = self
@@ -100,7 +124,7 @@ impl LivecellRuntime {
             .iter()
             .any(|topic| !authorizer.authorize(&viewer, topic))
         {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::PrivateTopicUnauthorized);
         }
         let mut sensitive = BTreeSet::new();
@@ -126,7 +150,7 @@ impl LivecellRuntime {
             (html, chrome, assets)
         });
         let Ok((html, chrome, mut assets)) = rendered else {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(mount_panic(path, "render")));
         };
         assets.extend(html.assets());
@@ -144,7 +168,7 @@ impl LivecellRuntime {
             .check_html(html.as_str())
             .and_then(|()| self.inner.check_assets(&descriptors))
         {
-            self.inner.discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(&page, component, path).await;
             return Err(budget::mount_limit(error));
         }
         {
@@ -204,10 +228,10 @@ impl LivecellRuntime {
             Ok(session) => session,
             Err(error) => {
                 let state = state
-                    .as_mut()
+                    .take()
                     .expect("failed registration retains page state");
                 self.inner
-                    .discard_rejected(state.component.as_mut(), path)
+                    .discard_rejected(&page, state.component, path)
                     .await;
                 return Err(error);
             }
@@ -260,8 +284,9 @@ impl RuntimeInner {
     }
 
     /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
-    async fn discard_rejected(&self, component: &mut dyn LiveComponent, path: &str) {
-        if let Err(error) = self.release(component).await {
+    async fn discard_rejected(&self, page: &str, component: Box<dyn LiveComponent>, path: &str) {
+        let pending = Requeue::new(self, page.to_string(), component);
+        if let Err(error) = pending.release().await {
             if let Some(suppressed) = self.counters.retiring_warnings.admit() {
                 tracing::warn!(path, error = %error, suppressed, "Livecell component drop failed after rejected mount");
             }

@@ -82,10 +82,43 @@ impl LivecellRuntime {
     }
 }
 
-/// 执行中被取消的释放放回队列，下一次 sweep 或 shutdown 从头再调一次 `drop_component`。
-struct Requeue<'a> {
+/// 持有尚未释放的组件：调用方在组件调用途中被取消时，组件放回队列，
+/// 下一次 sweep 或 shutdown 从头再调一次 `drop_component`，不会不经释放就被丢弃。
+pub(super) struct Requeue<'a> {
     inner: &'a RuntimeInner,
     job: Option<Retiring>,
+}
+
+impl<'a> Requeue<'a> {
+    pub(super) fn new(
+        inner: &'a RuntimeInner,
+        page: String,
+        component: Box<dyn LiveComponent>,
+    ) -> Self {
+        Self {
+            inner,
+            job: Some(Retiring { page, component }),
+        }
+    }
+
+    pub(super) fn component(&mut self) -> &mut dyn LiveComponent {
+        self.job
+            .as_mut()
+            .expect("guarded component")
+            .component
+            .as_mut()
+    }
+
+    pub(super) fn into_component(mut self) -> Box<dyn LiveComponent> {
+        self.job.take().expect("guarded component").component
+    }
+
+    pub(super) async fn release(mut self) -> Result<(), String> {
+        let inner = self.inner;
+        let result = inner.release(self.component()).await;
+        self.job = None;
+        result
+    }
 }
 
 impl Drop for Requeue<'_> {
@@ -97,20 +130,10 @@ impl Drop for Requeue<'_> {
 }
 
 async fn drop_one(inner: &RuntimeInner, job: Retiring) {
-    let mut guard = Requeue {
-        inner,
-        job: Some(job),
-    };
-    let result = match guard.job.as_mut() {
-        Some(job) => inner.release(job.component.as_mut()).await,
-        None => Ok(()),
-    };
-    let Some(job) = guard.job.take() else {
-        return;
-    };
-    if let Err(error) = result {
+    let page = job.page.clone();
+    if let Err(error) = Requeue::new(inner, job.page, job.component).release().await {
         if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
-            tracing::warn!(page = %job.page, error = %error, suppressed, "Livecell component drop failed after expiry");
+            tracing::warn!(page = %page, error = %error, suppressed, "Livecell component drop failed after expiry");
         }
     }
 }

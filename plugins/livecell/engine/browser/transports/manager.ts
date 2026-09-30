@@ -1,3 +1,4 @@
+import { COMMAND_TIMEOUT_MS } from '../client/command-deadline'
 import type { KxedCapabilities, WireMessage } from '../protocol'
 import { GetTransport } from './get'
 import { HttpChannel, LivecellHttpError, LivecellResponseFormatError } from './http'
@@ -10,7 +11,7 @@ import { WebSocketTransport, type WebSocketLifecycle } from './websocket'
 // 其他 5xx 与 408 可能发生在 handler 写出副作用之后，重发会重复执行。
 const MAX_POST_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
-// 服务端给的 Retry-After 是下限，但等待不超过命令 8s 超时的一部分：更长的等待只会让命令先超时。
+// 服务端给的 Retry-After 是下限，单次封顶且累计等待不越过命令 8s 期限：更长的等待只会让命令先超时。
 const MAX_RETRY_AFTER_MS = 5000
 
 export class TransportManager {
@@ -18,6 +19,7 @@ export class TransportManager {
   private readonly postTransport: PostTransport
   private readonly queryTransport: QueryTransport
   private readonly websocket: WebSocketTransport
+  private readonly backoffs = new Map<string, () => void>()
 
   constructor(
     endpoint: () => string,
@@ -26,6 +28,7 @@ export class TransportManager {
     lifecycle: WebSocketLifecycle,
     private readonly jitter: () => number = Math.random,
     private readonly sleep: (ms: number) => Promise<void> = delay,
+    private readonly now: () => number = () => Date.now(),
   ) {
     const http = new HttpChannel(endpoint)
     this.get = new GetTransport(http)
@@ -39,6 +42,7 @@ export class TransportManager {
   }
 
   stop() {
+    for (const cancel of [...this.backoffs.values()]) cancel()
     this.postTransport.stop()
     this.queryTransport.stop()
     this.websocket.stop()
@@ -53,10 +57,12 @@ export class TransportManager {
   }
 
   replayPost(message: WireMessage) {
+    this.backoffs.get(message.event_id)?.()
     return this.deliverPost(message, this.postTransport.replay(message))
   }
 
   cancelPost(eventId: string) {
+    this.backoffs.get(eventId)?.()
     this.postTransport.cancel(eventId)
   }
 
@@ -93,27 +99,47 @@ export class TransportManager {
   }
 
   private async deliverPost(message: WireMessage, response: Promise<unknown>) {
+    const deadline = this.now() + COMMAND_TIMEOUT_MS
     for (let attempt = 0; ; attempt += 1) {
       try {
         await this.receive(await response)
         return
       } catch (error) {
-        if (await this.settlePostFailure(message, error, attempt)) return
+        const wait = this.retryDelay(error, attempt, deadline)
+        if (wait === null) {
+          // 重试已经用尽、等不进命令期限或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，
+          // 静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与网络断开交给 commandTimeout 或重挂路径。
+          if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError) this.fail(message.event_id, error)
+          return
+        }
+        if (!(await this.backoff(message.event_id, wait))) return
         response = this.postTransport.replay(message)
       }
     }
   }
 
-  private async settlePostFailure(message: WireMessage, error: unknown, attempt: number): Promise<boolean> {
-    if (error instanceof LivecellHttpError && rejectedBeforeExecution(error) && attempt < MAX_POST_RETRIES) {
-      const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2))
-      await this.sleep(Math.max(backoff, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS)))
-      return false
-    }
-    // 走到这里说明重试已经用尽或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，
-    // 静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与网络断开交给 commandTimeout 或重挂路径。
-    if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError) this.fail(message.event_id, error)
-    return true
+  private retryDelay(error: unknown, attempt: number, deadline: number): number | null {
+    if (!(error instanceof LivecellHttpError) || !rejectedBeforeExecution(error) || attempt >= MAX_POST_RETRIES) return null
+    const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2))
+    const wait = Math.max(backoff, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS))
+    return this.now() + wait < deadline ? wait : null
+  }
+
+  // 等待中的命令可能已被 commandTimeout 判失败或随 transport 重启作废：取消后醒来不再重发。
+  private backoff(eventId: string, ms: number): Promise<boolean> {
+    this.backoffs.get(eventId)?.()
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (proceed: boolean) => {
+        if (settled) return
+        settled = true
+        if (this.backoffs.get(eventId) === cancel) this.backoffs.delete(eventId)
+        resolve(proceed)
+      }
+      const cancel = () => finish(false)
+      this.backoffs.set(eventId, cancel)
+      void this.sleep(ms).then(() => finish(true))
+    })
   }
 }
 
