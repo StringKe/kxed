@@ -47,6 +47,8 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 
 所有内置或 custom backend 都经过 `SessionRecords`。create 与 save 把 record 编码成 JSON，写入缓冲超过 `session.max_record_bytes` 时立即停止，返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie；写入 backend 的字节就是被计量的字节。load 把上限交给 backend，backend 只按原始字节长度判断超限，超限时返回 `Oversized` 而不返回内容；`Encoded` 结果超过上限同样按超限处理，超限记录从不进入解码。adapter 从 backend 删除超限记录并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。`RedisStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
 
+Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler 可能在返回 5xx 前已经调用 `cycle_id` 并保存了新 id，此时旧 id 已从 store 删除。这种情况下 plugin 仍按原状态码返回，同时照常下发新 id 的 cookie。浏览器因此不会停在已删除的旧 id 上，同一 cookie 上其他 guard 的登录不受这次失败影响。
+
 `RedisStore` 的 key 是 `kxed:session:<id>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
 
 ## 已登录与匿名 record

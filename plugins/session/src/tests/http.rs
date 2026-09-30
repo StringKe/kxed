@@ -1,6 +1,7 @@
 use super::support::{body, counter, oversized_record, request};
-use crate::SessionPlugin;
+use crate::{Session, SessionPlugin};
 use axum::http::header::SET_COOKIE;
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::{HttpStage, Plugin, PluginFuture, PluginStart};
@@ -75,6 +76,70 @@ async fn oversized_session_record_fails_the_request_without_a_cookie() {
         axum::http::StatusCode::INTERNAL_SERVER_ERROR
     );
     assert!(response.headers().get(SET_COOKIE).is_none());
+    running.shutdown().await.unwrap();
+}
+
+async fn rotate_then_fail(session: Session) -> StatusCode {
+    session.cycle_id().await.unwrap();
+    session.save().await.unwrap();
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+async fn modify_then_fail(session: Session) -> StatusCode {
+    session.insert("counter", 100_u64).await.unwrap();
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+fn at(path: &str, cookie: &str) -> axum::extract::Request {
+    axum::extract::Request::builder()
+        .uri(path)
+        .header(axum::http::header::COOKIE, cookie)
+        .body(axum::body::Body::empty())
+        .unwrap()
+}
+
+fn session_cookie(response: &axum::response::Response) -> Option<String> {
+    let value = response.headers().get(SET_COOKIE)?.to_str().unwrap();
+    Some(value.split(';').next().unwrap().to_owned())
+}
+
+/// 旧 ID 在轮换时已从存储删除，失败响应仍须带回新 ID，否则浏览器停在失效的 cookie 上。
+#[tokio::test]
+async fn a_failed_response_still_delivers_an_id_the_handler_already_rotated() {
+    let router = Router::new()
+        .route("/", get(counter))
+        .route("/rotate", get(rotate_then_fail))
+        .route("/modify", get(modify_then_fail));
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .boot_http(router, None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let original = session_cookie(&first).unwrap();
+
+    let unrotated = router
+        .clone()
+        .oneshot(at("/modify", &original))
+        .await
+        .unwrap();
+    assert_eq!(unrotated.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(session_cookie(&unrotated), None);
+
+    let rotated = router
+        .clone()
+        .oneshot(at("/rotate", &original))
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let replacement = session_cookie(&rotated).expect("the rotated id must reach the client");
+    assert_ne!(replacement, original);
+
+    let kept = router.clone().oneshot(at("/", &replacement)).await.unwrap();
+    assert_eq!(body(kept.into_body()).await, "1");
+    let stale = router.oneshot(at("/", &original)).await.unwrap();
+    assert_eq!(body(stale.into_body()).await, "0");
     running.shutdown().await.unwrap();
 }
 

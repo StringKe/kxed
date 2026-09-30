@@ -1,4 +1,5 @@
 use crate::metrics::EvictionCounters;
+use crate::rotation;
 use crate::{CookieProtection, SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -43,14 +44,14 @@ pub(crate) fn build_transform(
     }
 
     let transform: HttpTransform = match &config.cookie.protection {
-        CookieProtection::Plaintext => Box::new(move |graphs| graphs.layer_all(layer)),
+        CookieProtection::Plaintext => Box::new(move |graphs| rotation::around(graphs, layer)),
         CookieProtection::Signed { key_base64 } => {
             let layer = layer.with_signed(decode_key(key_base64)?);
-            Box::new(move |graphs| graphs.layer_all(layer))
+            Box::new(move |graphs| rotation::around(graphs, layer))
         }
         CookieProtection::Private { key_base64 } => {
             let layer = layer.with_private(decode_key(key_base64)?);
-            Box::new(move |graphs| graphs.layer_all(layer))
+            Box::new(move |graphs| rotation::around(graphs, layer))
         }
     };
     Ok(InstalledStore {

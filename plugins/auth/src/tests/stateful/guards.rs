@@ -69,6 +69,13 @@ fn routes() -> Router {
                 "ok"
             }),
         )
+        .route(
+            "/login/admin/then-fail",
+            get(|c: RequestContext, s: Session| async move {
+                login(c, s, "admin", "root").await;
+                StatusCode::SERVICE_UNAVAILABLE
+            }),
+        )
         .route("/who", get(who))
         .route("/admin/who", get(who))
         .route(
@@ -251,6 +258,32 @@ async fn cycling_the_cookie_id_keeps_every_guard_signed_in_on_the_new_id_only() 
     assert_eq!(send(&router, "/who", Some(&both), None).await.body, "|");
     let stale = send(&router, "/admin/only", Some(&both), None).await;
     assert_eq!(stale.status, StatusCode::UNAUTHORIZED);
+    running.shutdown().await.unwrap();
+}
+
+/// 登录轮换后旧 cookie ID 已删除；请求随后以 5xx 结束时新 ID 仍要送达，否则已登录的其他 guard 被连带登出。
+#[tokio::test]
+async fn a_failed_response_after_a_login_keeps_the_other_guard_signed_in() {
+    let mut running = super::harness()
+        .plugin(SessionPlugin::new())
+        .plugin(plugin())
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let user = send(&router, "/login/user", None, None)
+        .await
+        .cookie
+        .unwrap();
+    let failed = send(&router, "/login/admin/then-fail", Some(&user), None).await;
+    assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
+    let rotated = failed.cookie.expect("rotated id delivered");
+    assert_ne!(rotated, user);
+    assert_eq!(
+        send(&router, "/who", Some(&rotated), None).await.body,
+        "user:alice|admin,user"
+    );
+    assert_eq!(send(&router, "/who", Some(&user), None).await.body, "|");
     running.shutdown().await.unwrap();
 }
 

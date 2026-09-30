@@ -11,6 +11,7 @@ mod plugin;
 mod reader;
 #[cfg(feature = "redis")]
 mod redis;
+mod rotation;
 mod store;
 mod topology;
 
