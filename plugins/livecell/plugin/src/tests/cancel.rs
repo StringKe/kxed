@@ -1,4 +1,4 @@
-use crate::{handle_detached, CommandTasks};
+use crate::{handle_detached, remount_detached, CommandTasks};
 use kxed_core::plugin::{Plugin, PluginFuture, PluginStart, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
@@ -163,5 +163,75 @@ async fn a_dropped_query_is_cancelled_with_its_caller_and_frees_the_page_lock() 
     .expect("the cancelled query no longer holds the page lock")
     .unwrap();
     assert_eq!(response.error, None);
+    running.shutdown().await.unwrap();
+}
+
+#[derive(Clone, Default)]
+struct SlowDrop {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+    finished: Arc<AtomicUsize>,
+}
+
+impl LiveComponent for SlowDrop {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release.notified().await;
+            self.finished.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("slow")
+    }
+}
+
+/// 调用方在重挂摘除旧 page 的 `drop_component` 中途断开：释放照常跑完，同一 event_id 重放拿到原结果。
+#[tokio::test]
+async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_drop() {
+    let (mut running, commands) = managed().await;
+    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    runtime.recovery(true);
+    let component = SlowDrop::default();
+    let factory = component.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::anonymous();
+    let origin = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    let mut message = command(&origin, ClientKind::Remount, "again");
+    message.target = "/slow".to_string();
+    message.revision = 0;
+    message.calls.clear();
+    let session = Some(origin.session.as_str());
+
+    let first = remount_detached(&runtime, &commands, message.clone(), &viewer, session);
+    tokio::select! {
+        result = first => panic!("the old component's drop must stay parked: {result:?}"),
+        () = component.entered.notified() => {}
+    }
+    component.release.notify_one();
+    let finished = async {
+        while component.finished.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), finished)
+        .await
+        .expect("the retiring drop runs to completion without its caller");
+    let replay = remount_detached(&runtime, &commands, message, &viewer, session)
+        .await
+        .unwrap();
+
+    assert_eq!(replay.response.error, None);
+    assert_eq!(component.finished.load(Ordering::SeqCst), 1);
     running.shutdown().await.unwrap();
 }

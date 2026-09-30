@@ -203,13 +203,14 @@ impl LivecellInbound {
                     return Ok((LcReply::Missing, Bytes::new()));
                 }
             }
-            let remounted = self
-                .runtime
-                .remount(message, &viewer, request.session.as_deref())
-                .await
-                .inspect_err(|error| {
-                    self.metrics.record_remount(RemountOutcome::of_error(error))
-                })?;
+            let commands = self.attach.commands();
+            let session = request.session.as_deref();
+            let remounted =
+                crate::remount_detached(&self.runtime, commands, message, &viewer, session)
+                    .await
+                    .inspect_err(|error| {
+                        self.metrics.record_remount(RemountOutcome::of_error(error))
+                    })?;
             self.metrics.record_remount(RemountOutcome::Ok);
             let session = remounted.session_changed.then_some(remounted.session);
             let body = self

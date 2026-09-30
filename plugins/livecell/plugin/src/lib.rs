@@ -77,7 +77,7 @@ use assembly::{
     guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
     validate_endpoint,
 };
-pub(crate) use commands::{handle_detached, CommandTasks};
+pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
 const DEFAULT_ENDPOINT: &str = "/_livecell";

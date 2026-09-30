@@ -1,7 +1,7 @@
 use super::forward::{LcOp, LcReply, LivecellForward, RemountOutcome};
 use super::http::{json_bytes, protocol_error_response};
 use super::placement::Locality;
-use super::{as_viewer, guard_viewer, runtime_error_response};
+use super::{as_viewer, guard_viewer, remount_detached, runtime_error_response, CommandTasks};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -106,6 +106,7 @@ fn session_token(header: &str) -> Option<&str> {
 /// 已死，按它路由会形成 404 死循环；转发失败宁可 session 分叉也不让页面死亡。
 pub(super) async fn remount_command(
     runtime: Arc<LivecellRuntime>,
+    commands: &CommandTasks,
     forward: Arc<LivecellForward>,
     ctx: AppCtx,
     body: Vec<u8>,
@@ -172,6 +173,7 @@ pub(super) async fn remount_command(
     let retire = cookie.map(|session| (&forward, session));
     local_remount(
         runtime,
+        commands,
         ctx,
         body,
         session_for_remount,
@@ -185,17 +187,19 @@ pub(super) async fn remount_command(
 /// Remount POST 会再次被翻成一条 Remount 信号，浏览器原地打转直到 fatal。
 pub(super) async fn local_remount_command(
     runtime: Arc<LivecellRuntime>,
+    commands: &CommandTasks,
     ctx: AppCtx,
     body: Vec<u8>,
     headers: &HeaderMap,
 ) -> Response {
     let session = requested_session(headers);
-    local_remount(runtime, ctx, body, session, None, None).await
+    local_remount(runtime, commands, ctx, body, session, None, None).await
 }
 
 /// `retire` 是作废广播的收件凭据：旧 page 所在 session 的 cookie，没有它就不广播。
 async fn local_remount(
     runtime: Arc<LivecellRuntime>,
+    commands: &CommandTasks,
     ctx: AppCtx,
     body: Vec<u8>,
     session: Option<&str>,
@@ -208,8 +212,8 @@ async fn local_remount(
     };
     let retired = message.page.clone();
     let request_viewer = guard_viewer(ctx.request_context(), message.guard.as_deref());
-    let remounted = runtime.remount(message, &request_viewer, session);
-    match as_viewer(&request_viewer, remounted).await {
+    let remounted = remount_detached(&runtime, commands, message, &request_viewer, session);
+    match remounted.await {
         Ok(remounted) => {
             let body = match runtime.encode_response(&remounted.response) {
                 Ok(body) => body,

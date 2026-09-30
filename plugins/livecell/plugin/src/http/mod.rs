@@ -158,7 +158,9 @@ async fn command(
         // forward 关闭时归址不存在，但 recovery 仍会把死 page 翻成 Remount 信号：
         // Remount POST 必须走真正的重挂，否则浏览器只会收到又一条同样的信号。
         if recovery && !require_query && local_remount_probe(&body) {
-            return session_cookie::local_remount_command(runtime, ctx, body, &headers).await;
+            let commands = &target.commands;
+            return session_cookie::local_remount_command(runtime, commands, ctx, body, &headers)
+                .await;
         }
         return target.local(ctx, body).await;
     };
@@ -170,8 +172,11 @@ async fn command(
     }
     let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
     if probe.kind == ClientKind::Remount {
-        return session_cookie::remount_command(runtime, forward, ctx, body, &headers, &viewer)
-            .await;
+        let commands = &target.commands;
+        return session_cookie::remount_command(
+            runtime, commands, forward, ctx, body, &headers, &viewer,
+        )
+        .await;
     }
     message_command(&target, forward, ctx, probe, body).await
 }

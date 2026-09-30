@@ -4,8 +4,9 @@ use crate::{as_viewer, assembly::log_command_error};
 use futures_util::FutureExt;
 use kxed_core::plugin::{PluginResult, PluginTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, LivecellRuntime, RuntimeError, ServerMessage, Viewer,
+    ClientKind, ClientMessage, LivecellRuntime, Remounted, RuntimeError, ServerMessage, Viewer,
 };
+use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument;
@@ -56,18 +57,49 @@ pub(crate) async fn handle_detached(
     response
 }
 
+/// 重挂同样会登记新 page 并摘除旧 page：调用方中途断开会截断旧组件的 `drop_component`，
+/// 新 page 的 token 也到不了浏览器，所以与其他写命令一样在 task group 里跑完。
+pub(crate) async fn remount_detached(
+    runtime: &LivecellRuntime,
+    commands: &CommandTasks,
+    message: ClientMessage,
+    viewer: &Viewer,
+    session: Option<&str>,
+) -> Result<Remounted, RuntimeError> {
+    let Some(tasks) = commands.tasks.get() else {
+        return as_viewer(viewer, runtime.remount(message, viewer, session)).await;
+    };
+    let runtime = runtime.clone();
+    let viewer = viewer.clone();
+    let session = session.map(str::to_owned);
+    spawn_tracked(tasks, async move {
+        let remounted = runtime.remount(message, &viewer, session.as_deref());
+        as_viewer(&viewer, remounted).await
+    })
+    .await
+}
+
 async fn run_tracked(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
     message: ClientMessage,
     viewer: &Viewer,
 ) -> Result<ServerMessage, RuntimeError> {
-    let (sender, receiver) = tokio::sync::oneshot::channel();
     let runtime = runtime.clone();
     let viewer = viewer.clone();
+    spawn_tracked(tasks, async move {
+        as_viewer(&viewer, runtime.handle(message, &viewer)).await
+    })
+    .await
+}
+
+async fn spawn_tracked<T: Send + 'static>(
+    tasks: &PluginTasks,
+    work: impl Future<Output = Result<T, RuntimeError>> + Send + 'static,
+) -> Result<T, RuntimeError> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
     let command = async move {
-        let handled = as_viewer(&viewer, runtime.handle(message, &viewer));
-        let outcome = AssertUnwindSafe(handled).catch_unwind().await;
+        let outcome = AssertUnwindSafe(work).catch_unwind().await;
         let _ = sender.send(outcome);
         let finished: PluginResult = Ok(());
         finished
