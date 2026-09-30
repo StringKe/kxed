@@ -104,6 +104,7 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 | `AppErr::new(status, m)` | 由 `status` 指定 |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503，`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500 |
 | `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志 |
+| `AppErr::from(config_error)` | 500，同上；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
 
 `AppErr::message` 与 `AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本。
 
@@ -153,9 +154,7 @@ pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr>
     let repository = ctx
         .state::<ConfigRepository>()
         .ok_or_else(|| AppErr::message("config repository is unavailable"))?;
-    let chat = ctx
-        .config::<ChatConfig>()
-        .map_err(|error| AppErr::message(error.to_string()))?;
+    let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
         max_text_bytes: chat.max_text_bytes,
@@ -179,9 +178,7 @@ pub(crate) async fn echo(
     ctx: AppCtx,
     Json(request): Json<EchoRequest>,
 ) -> Result<Json<EchoResponse>, AppErr> {
-    let chat = ctx
-        .config::<ChatConfig>()
-        .map_err(|error| AppErr::message(error.to_string()))?;
+    let chat = ctx.config::<ChatConfig>()?;
     if request.text.len() > chat.max_text_bytes {
         return Err(AppErr::new(
             StatusCode::BAD_REQUEST,

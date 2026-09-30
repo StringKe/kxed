@@ -81,6 +81,14 @@ impl From<std::io::Error> for AppErr {
     }
 }
 
+impl From<crate::ConfigError> for AppErr {
+    fn from(value: crate::ConfigError) -> Self {
+        // 配置诊断带来源文件路径与键名，只写日志，不进入响应体。
+        tracing::error!(error = %value, "handler configuration error");
+        Self::message("internal error")
+    }
+}
+
 impl From<Reject> for AppErr {
     fn from(value: Reject) -> Self {
         let status = match value {
