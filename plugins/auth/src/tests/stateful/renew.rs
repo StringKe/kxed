@@ -57,3 +57,52 @@ async fn a_failed_renewal_after_a_valid_read_still_authenticates() {
     assert_eq!(renewed.info.last_seen_at, later);
     database.close().await.unwrap();
 }
+
+/// 写锁被占住时，超时的续期不能把连接池占满：认证读取仍在 1 秒内拿到连接。
+#[tokio::test]
+async fn stalled_renewals_leave_pool_connections_for_reads() {
+    let name = format!("kxed-auth-renew-{}.sqlite", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut options = ConnectOptions::new(url.clone());
+    options.max_connections(6).sqlx_logging(false);
+    let database = Database::connect(options).await.unwrap();
+    SqlAuthStore::migrate(&database, super::TEXT_IDS)
+        .await
+        .unwrap();
+    let store = Arc::new(SqlAuthStore::new(database.clone(), "stall").await.unwrap());
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
+    let mut ids = Vec::new();
+    for index in 0..20 {
+        let principal = AuthPrincipal::new(format!("user-{index}"));
+        let token = auth
+            .issue_token(principal, LoginOptions::default())
+            .await
+            .unwrap();
+        ids.push((token.session.id, token.session.last_seen_at));
+    }
+    let mut writer = ConnectOptions::new(url);
+    writer.max_connections(1).sqlx_logging(false);
+    let writer = Database::connect(writer).await.unwrap();
+    writer.execute_unprepared("BEGIN IMMEDIATE").await.unwrap();
+
+    let mut wave = tokio::task::JoinSet::new();
+    for (id, issued) in ids.clone() {
+        let store = store.clone();
+        wave.spawn(async move { store.load(&id, issued + 10, true).await });
+    }
+    let loaded = tokio::time::timeout(Duration::from_secs(3), wave.join_all())
+        .await
+        .expect("renewals give up within their budget");
+    assert!(loaded.iter().all(|record| matches!(record, Ok(Some(_)))));
+    let (id, issued) = &ids[0];
+    let read = tokio::time::timeout(Duration::from_secs(1), store.load(id, issued + 20, false))
+        .await
+        .expect("a read still gets a pool connection while renewals are stalled");
+    assert!(matches!(read, Ok(Some(_))));
+
+    writer.execute_unprepared("ROLLBACK").await.unwrap();
+    writer.close().await.unwrap();
+    database.close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}

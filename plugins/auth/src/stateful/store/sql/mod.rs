@@ -18,12 +18,14 @@ const TABLE: &str = "kxed_auth_records";
 const SUBJECTS: &str = "kxed_auth_subjects";
 /// 续期写入的预算，小于 `operation_timeout_seconds` 的下限 1 秒：写入变慢时读已确认的认证不被拖成超时。
 const RENEW_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+const RENEW_CONCURRENCY: usize = 4;
 
 #[derive(Clone)]
 pub struct SqlAuthStore {
     database: DatabaseConnection,
     namespace: String,
     dialect: SqlDialect,
+    renewals: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
 impl SqlAuthStore {
@@ -47,6 +49,7 @@ impl SqlAuthStore {
             database,
             namespace,
             dialect,
+            renewals: std::sync::Arc::new(tokio::sync::Semaphore::new(RENEW_CONCURRENCY)),
         })
     }
 
@@ -101,8 +104,20 @@ impl SqlAuthStore {
                 .cond_where(condition)
                 .and_where(Expr::col("last_seen_at").lt(now))
                 .to_owned();
-            match tokio::time::timeout(RENEW_BUDGET, self.database.execute(&query)).await {
-                Ok(Ok(_)) => record.info.last_seen_at = now,
+            // 超时被丢弃的写入仍占着连接直到归还探测结束；写入在独立 task 里跑完并持有名额，
+            // 慢写时至多 RENEW_CONCURRENCY 个连接被续期占住，认证读取仍有连接可用。
+            let Ok(permit) = self.renewals.clone().try_acquire_owned() else {
+                super::renew::failed("renewal concurrency exhausted");
+                return Ok(Some(record));
+            };
+            let database = self.database.clone();
+            let write = tokio::spawn(async move {
+                let _permit = permit;
+                database.execute(&query).await.map(drop)
+            });
+            match tokio::time::timeout(RENEW_BUDGET, write).await {
+                Ok(Ok(Ok(()))) => record.info.last_seen_at = now,
+                Ok(Ok(Err(error))) => super::renew::failed(error),
                 Ok(Err(error)) => super::renew::failed(error),
                 Err(_) => super::renew::failed(format_args!("exceeded {RENEW_BUDGET:?}")),
             }
