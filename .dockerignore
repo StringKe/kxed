@@ -18,6 +18,8 @@
 !benchmark/**
 !tools/
 !tools/**
+!third_party/
+!third_party/**
 **/target
 **/node_modules
 **/kxed-tasks.sqlite*
