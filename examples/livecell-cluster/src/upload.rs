@@ -2,13 +2,15 @@ use kxed::plugins::livecell::{UploadHandler, UploadRequest, UploadedFile};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(crate) const MAX_UPLOAD_BYTES: usize = 5 * 1024 * 1024;
 pub(crate) const MAX_FILES_PER_PAGE: usize = 4;
 pub(crate) const MAX_STORED_FILES: usize = 256;
 pub(crate) const MAX_STORED_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SEGMENT_BYTES: usize = 128;
+/// 远超一次 `MAX_UPLOAD_BYTES` 同步写入在共享卷上的耗时。
+const STAGING_TTL: Duration = Duration::from_secs(600);
 
 /// 共享卷（NFS/EFS）上的同步写可能阻塞数百毫秒，放到阻塞线程池，
 /// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。
@@ -59,7 +61,15 @@ struct StoredFile {
     modified: SystemTime,
 }
 
-/// 以 `.` 开头的是写入中的临时文件，不计入预算，也不会与 `checked` 放行的名字重名。
+impl StoredFile {
+    /// 以 `.` 开头的是 `publish` 的临时文件，`checked` 放行的名字不会与它重名。
+    fn staging(&self) -> bool {
+        self.name.starts_with('.')
+    }
+}
+
+/// 临时文件同样占共享卷，计入预算。写入中的临时文件不能删，超过期限仍在的只能是
+/// 进程被强制结束时留下的，由下一次上传回收。
 fn listing(dir: &Path) -> Result<Vec<StoredFile>, String> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(|err| err.to_string())? {
@@ -70,7 +80,7 @@ fn listing(dir: &Path) -> Result<Vec<StoredFile>, String> {
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if name.starts_with('.') || !metadata.is_file() {
+        if !metadata.is_file() {
             continue;
         }
         let modified = metadata.modified().unwrap_or(UNIX_EPOCH);
@@ -83,28 +93,44 @@ fn listing(dir: &Path) -> Result<Vec<StoredFile>, String> {
     Ok(files)
 }
 
-fn evict(dir: &Path, mut stored: Vec<StoredFile>, incoming: u64) -> Result<(), String> {
-    stored.sort_by(|left, right| {
+fn evict(dir: &Path, stored: Vec<StoredFile>, incoming: u64) -> Result<(), String> {
+    let now = SystemTime::now();
+    let mut kept = Vec::with_capacity(stored.len());
+    for file in stored {
+        let stale = now
+            .duration_since(file.modified)
+            .is_ok_and(|age| age > STAGING_TTL);
+        if file.staging() && stale {
+            remove(dir, &file.name)?;
+        } else {
+            kept.push(file);
+        }
+    }
+    kept.sort_by(|left, right| {
         left.modified
             .cmp(&right.modified)
             .then_with(|| left.name.cmp(&right.name))
     });
-    let mut count = stored.len();
-    let mut bytes: u64 = stored.iter().map(|file| file.bytes).sum();
-    for oldest in stored {
+    let mut count = kept.len();
+    let mut bytes: u64 = kept.iter().map(|file| file.bytes).sum();
+    for oldest in kept.into_iter().filter(|file| !file.staging()) {
         if count < MAX_STORED_FILES && bytes.saturating_add(incoming) <= MAX_STORED_BYTES {
             break;
         }
-        match std::fs::remove_file(dir.join(&oldest.name)) {
-            Ok(()) => {}
-            // 另一节点可能同时淘汰了同一个文件。
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err.to_string()),
-        }
+        remove(dir, &oldest.name)?;
         count -= 1;
         bytes = bytes.saturating_sub(oldest.bytes);
     }
     Ok(())
+}
+
+fn remove(dir: &Path, name: &str) -> Result<(), String> {
+    match std::fs::remove_file(dir.join(name)) {
+        Ok(()) => Ok(()),
+        // 另一节点可能同时淘汰了同一个文件。
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.to_string()),
+    }
 }
 
 /// 先写独占创建的临时文件再 rename，读方不会看到半写的文件。
@@ -259,5 +285,35 @@ mod tests {
         }
         let newest = format!("page{}-{}.png", pages - 1, MAX_FILES_PER_PAGE - 1);
         assert_eq!(std::fs::read(scratch.0.join(newest)).unwrap(), PNG);
+    }
+
+    /// 强制退出留下的临时文件：写入中的计入预算且不被删，超过期限的由下一次上传回收。
+    #[test]
+    fn staging_files_left_by_a_killed_process_count_and_are_reclaimed() {
+        let scratch = Scratch::new();
+        store(&scratch.0, request("p", "old.png", PNG)).unwrap();
+        let writing = scratch.0.join(".q-live.png.1.2.0");
+        let orphan = scratch.0.join(".q-dead.png.1.1.0");
+        std::fs::File::create(&writing)
+            .unwrap()
+            .set_len(MAX_STORED_BYTES)
+            .unwrap();
+        let file = std::fs::File::create(&orphan).unwrap();
+        file.set_len(MAX_STORED_BYTES).unwrap();
+        file.set_modified(SystemTime::now() - STAGING_TTL * 2)
+            .unwrap();
+
+        store(&scratch.0, request("r", "new.png", PNG)).unwrap();
+
+        assert!(!orphan.exists(), "an expired staging file is reclaimed");
+        assert!(
+            writing.exists(),
+            "an in-flight staging file is never removed"
+        );
+        assert!(
+            !scratch.0.join("p-old.png").exists(),
+            "in-flight staging bytes count toward the directory budget"
+        );
+        assert_eq!(std::fs::read(scratch.0.join("r-new.png")).unwrap(), PNG);
     }
 }
