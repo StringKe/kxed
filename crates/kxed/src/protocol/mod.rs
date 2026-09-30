@@ -3,6 +3,8 @@ mod connection;
 pub(crate) mod http;
 mod router;
 mod tcp;
+#[cfg(test)]
+mod test_support;
 mod udp;
 mod ws;
 

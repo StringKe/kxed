@@ -18,7 +18,8 @@ pub(crate) const PEER_UNRESPONSIVE_TIMEOUT: Duration = Duration::from_secs(60);
 /// 只推送不读取的 handler 看不到对端离开，探活失败只记在 socket 上；writer 空闲这么久就主动检查一次。
 pub(crate) const IDLE_LIVENESS_CHECK: Duration = Duration::from_secs(15);
 
-/// keepalive 超时或收到 RST 后 socket 带着待取错误；只收到 FIN 不算离开，半关闭的对端仍可读取输出。
+/// keepalive 超时或收到 RST 后 socket 带着待取错误；只收到 FIN 时没有待取错误。FIN 被 `Tcp::recv` 读到即结束连接，
+/// 只有从不调用 `recv` 的只推送 handler 才会继续向半关闭的对端输出。
 pub(crate) fn peer_failed(stream: &TcpStream) -> bool {
     !matches!(SockRef::from(stream).take_error(), Ok(None))
 }

@@ -202,41 +202,17 @@ pub(super) fn log_tcp_writer_result(result: std::result::Result<(), AppErr>) {
 mod tests {
     use super::*;
     use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
+    use crate::protocol::test_support::EventCount;
     use crate::{ClientFrameSender, ConnectionTermination};
     use kxed_presence::ClientFrame;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use tracing::span::{Attributes, Id, Record};
-    use tracing::{Event, Level, Metadata, Subscriber};
-
-    struct ErrorCount(Arc<AtomicUsize>);
-
-    impl Subscriber for ErrorCount {
-        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-            *metadata.level() == Level::ERROR
-        }
-
-        fn new_span(&self, _: &Attributes<'_>) -> Id {
-            Id::from_u64(1)
-        }
-
-        fn record(&self, _: &Id, _: &Record<'_>) {}
-
-        fn record_follows_from(&self, _: &Id, _: &Id) {}
-
-        fn event(&self, _: &Event<'_>) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-
-        fn enter(&self, _: &Id) {}
-
-        fn exit(&self, _: &Id) {}
-    }
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tracing::Level;
 
     /// 对端断开属于对端问题：写失败结束 writer，但不按 handler 内部错误记 ERROR。
     #[tokio::test]
     async fn a_departed_peer_ends_the_writer_without_an_error_log() {
-        let errors = Arc::new(AtomicUsize::new(0));
-        let _subscriber = tracing::subscriber::set_default(ErrorCount(errors.clone()));
+        let (subscriber, errors) = EventCount::at(Level::ERROR);
+        let _subscriber = tracing::subscriber::set_default(subscriber);
         let termination = ConnectionTermination::new();
         let (sender, receiver) = ClientFrameSender::channel(
             Arc::new(tokio::sync::Semaphore::new(1 << 20)),
@@ -257,8 +233,8 @@ mod tests {
 
     #[test]
     fn a_writer_frame_reject_is_an_error_only_for_server_failures() {
-        let errors = Arc::new(AtomicUsize::new(0));
-        let _subscriber = tracing::subscriber::set_default(ErrorCount(errors.clone()));
+        let (subscriber, errors) = EventCount::at(Level::ERROR);
+        let _subscriber = tracing::subscriber::set_default(subscriber);
         crate::protocol::connection::log_writer_reject("websocket", Reject::TooLarge);
         assert_eq!(errors.load(Ordering::SeqCst), 0);
         crate::protocol::connection::log_writer_reject("websocket", Reject::Encode);

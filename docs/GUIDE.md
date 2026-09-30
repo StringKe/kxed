@@ -241,7 +241,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开与 RST，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开、RST，以及探活超时（`TimedOut`）或路由不可达，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
@@ -255,7 +255,8 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 连接存活上限对 WebSocket 与业务 TCP 相同，handler 是否在 `recv` 都成立：
 
 - 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
-- handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现。writer 空闲满 15 秒就检查一次：WebSocket 发送 Ping，对端已关闭时第二次写失败，约 30 秒内断开；业务 TCP 读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。只收到 FIN 的半关闭连接不断开，对端仍可读取输出。
+- handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现。writer 空闲满 15 秒就检查一次：WebSocket 发送 Ping，对端已关闭或 close 握手已完成时写失败，约 30 秒内断开；业务 TCP 读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。
+- 半关闭只对从不 `recv` 的只推送 handler 存在。`Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃，协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。只推送的业务 TCP 连接在客户端正常关闭（FIN）后仍占着连接槽：handler 继续推送时，客户端已关闭的 socket 以 RST 回应，下一次写或空闲检查即结束连接；一直不推送时，要等客户端 FIN_WAIT_2 socket 被回收（Linux `tcp_fin_timeout` 默认 60 秒）后，下一次 keepalive 探测换来 RST，再经最多 15 秒空闲检查，Linux 客户端合计约 75 到 90 秒。客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
 - 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
 - 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
 

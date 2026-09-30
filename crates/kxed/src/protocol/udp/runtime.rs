@@ -18,25 +18,74 @@ pub(crate) fn spawn_udp_writer(
     mut receiver: DatagramReceiver,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
+        let mut failures = SendFailures::default();
         while let Some(queued) = receiver.recv().await {
             let QueuedDatagram {
                 src,
                 bytes,
                 _permits: permits,
             } = queued;
-            if socket.send_to(&bytes, src).await.is_err() {
-                tracing::warn!(
-                    category = "io",
-                    status = "failed",
-                    handler = "writer",
-                    protocol = "udp",
-                    lifecycle = "send",
-                    "protocol writer failed"
-                );
+            if let Err(error) = socket.send_to(&bytes, src).await {
+                failures.record(error.kind(), tokio::time::Instant::now());
             }
             drop(permits);
         }
     })
+}
+
+/// 本端资源错误（ENOBUFS、EMFILE 一类）随流量放大，WARN 每个窗口至多一条，其余计入下一条的 `suppressed`。
+const SEND_FAILURE_WARN_INTERVAL: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+struct SendFailures {
+    last_warn: Option<tokio::time::Instant>,
+    suppressed: u64,
+}
+
+impl SendFailures {
+    fn record(&mut self, kind: std::io::ErrorKind, now: tokio::time::Instant) {
+        if peer_unreachable(kind) {
+            tracing::debug!(
+                category = "io",
+                status = "failed",
+                handler = "writer",
+                protocol = "udp",
+                lifecycle = "send",
+                kind = ?kind,
+                "peer is unreachable; datagram dropped"
+            );
+            return;
+        }
+        let quiet = self
+            .last_warn
+            .is_some_and(|last| now.duration_since(last) < SEND_FAILURE_WARN_INTERVAL);
+        if quiet {
+            self.suppressed += 1;
+            return;
+        }
+        tracing::warn!(
+            category = "io",
+            status = "failed",
+            handler = "writer",
+            protocol = "udp",
+            lifecycle = "send",
+            kind = ?kind,
+            suppressed = self.suppressed,
+            "protocol writer failed"
+        );
+        self.last_warn = Some(now);
+        self.suppressed = 0;
+    }
+}
+
+/// UDP 无连接，对端端口关闭或路由失效时内核把 ICMP 报告成下一次 `send_to` 的错误，只属于那一个对端。
+fn peer_unreachable(kind: std::io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::HostUnreachable
+            | std::io::ErrorKind::NetworkUnreachable
+    )
 }
 
 struct UdpCleanup(Arc<Runtime>);
@@ -184,5 +233,32 @@ mod tests {
     fn inbound_udp_payload_uses_the_public_wire_limit() {
         assert!(udp_payload_allowed(MAX_UDP_PAYLOAD));
         assert!(!udp_payload_allowed(MAX_UDP_PAYLOAD + 1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn send_failures_warn_only_for_local_errors_and_at_most_once_per_window() {
+        use crate::protocol::test_support::EventCount;
+        use std::io::ErrorKind;
+        let (subscriber, warnings) = EventCount::at(tracing::Level::WARN);
+        let _subscriber = tracing::subscriber::set_default(subscriber);
+        let warned = || warnings.load(Ordering::SeqCst);
+        let mut failures = SendFailures::default();
+        let start = tokio::time::Instant::now();
+        for kind in [
+            ErrorKind::ConnectionRefused,
+            ErrorKind::HostUnreachable,
+            ErrorKind::NetworkUnreachable,
+        ] {
+            failures.record(kind, start);
+        }
+        assert_eq!(warned(), 0, "peer and route failures stay at DEBUG");
+        for _ in 0..5 {
+            failures.record(ErrorKind::OutOfMemory, start);
+        }
+        assert_eq!(warned(), 1);
+        assert_eq!(failures.suppressed, 4);
+        failures.record(ErrorKind::OutOfMemory, start + SEND_FAILURE_WARN_INTERVAL);
+        assert_eq!(warned(), 2);
+        assert_eq!(failures.suppressed, 0);
     }
 }

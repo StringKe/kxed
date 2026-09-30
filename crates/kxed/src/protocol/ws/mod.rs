@@ -1,4 +1,5 @@
 mod runtime;
+mod writer;
 
 pub(crate) use runtime::mount_ws_routes;
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;

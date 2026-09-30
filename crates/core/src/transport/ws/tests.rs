@@ -1,0 +1,152 @@
+use super::*;
+use futures_util::future::BoxFuture;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Default)]
+struct RecordingSink {
+    terminated: AtomicBool,
+}
+
+impl ConnectionSink for RecordingSink {
+    fn request_context(&self) -> Option<&RequestContext> {
+        None
+    }
+
+    fn send_bytes(&self, _: Bytes) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn send_text(&self, _: Utf8Bytes) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn send_text_wait(&self, _: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn bind(&self, _: Uid) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn unbind(&self) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn join(&self, _: &str) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn leave(&self, _: &str) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn close(&self) -> Result<(), Reject> {
+        self.terminate();
+        Ok(())
+    }
+
+    fn terminate(&self) {
+        self.terminated.store(true, Ordering::SeqCst);
+    }
+
+    fn is_terminated(&self) -> bool {
+        self.terminated.load(Ordering::SeqCst)
+    }
+}
+
+fn io_failure(kind: std::io::ErrorKind) -> axum::Error {
+    axum::Error::new(tungstenite::Error::Io(kind.into()))
+}
+
+/// 用给定的 socket 事件序列驱动读泵，返回 handler 依次看到的 `recv` 结果与 sink 是否被终止。
+async fn receive_through_pump(
+    events: Vec<Result<Message, axum::Error>>,
+) -> (Vec<Result<Option<String>, StatusCode>>, bool) {
+    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events));
+    let sink = Arc::new(RecordingSink::default());
+    let (_stop, shutdown) = watch::channel(false);
+    let mut ws = Ws {
+        inbound: Inbound::Pumped(receiver),
+        sink: sink.clone(),
+        shutdown,
+    };
+    let handler = async {
+        let mut seen = Vec::new();
+        loop {
+            let received = ws.recv().await;
+            let done = !matches!(received, Ok(Some(_)));
+            seen.push(received.map_err(|error| error.status()).map(|frame| {
+                frame.map(|frame| match frame {
+                    WsFrame::Text(text) => text.as_str().to_owned(),
+                    WsFrame::Binary(_) => "binary".to_owned(),
+                })
+            }));
+            if done {
+                return seen;
+            }
+        }
+    };
+    let (seen, ()) = tokio::join!(handler, pump.run());
+    (seen, sink.is_terminated())
+}
+
+#[tokio::test]
+async fn a_vanished_peer_ends_recv_as_a_departure_for_every_timeout_and_route_error() {
+    use std::io::ErrorKind;
+    for kind in [
+        ErrorKind::TimedOut,
+        ErrorKind::HostUnreachable,
+        ErrorKind::NetworkUnreachable,
+        ErrorKind::NetworkDown,
+        ErrorKind::NotConnected,
+        ErrorKind::ConnectionReset,
+        ErrorKind::ConnectionAborted,
+        ErrorKind::BrokenPipe,
+        ErrorKind::UnexpectedEof,
+    ] {
+        let events = vec![Ok(Message::Text("hello".into())), Err(io_failure(kind))];
+        let (seen, terminated) = receive_through_pump(events).await;
+        assert_eq!(seen, [Ok(Some("hello".to_owned())), Ok(None)], "{kind:?}");
+        assert!(terminated, "{kind:?} terminates the connection");
+    }
+}
+
+#[tokio::test]
+async fn a_local_io_failure_and_a_protocol_violation_keep_their_statuses() {
+    let local = io_failure(std::io::ErrorKind::OutOfMemory);
+    let (seen, terminated) = receive_through_pump(vec![Err(local)]).await;
+    assert_eq!(seen, [Err(StatusCode::INTERNAL_SERVER_ERROR)]);
+    assert!(terminated);
+    let violation = tungstenite::error::ProtocolError::NonZeroReservedBits;
+    let violation = axum::Error::new(tungstenite::Error::Protocol(violation));
+    let (seen, _) = receive_through_pump(vec![Err(violation)]).await;
+    assert_eq!(seen, [Err(StatusCode::BAD_REQUEST)]);
+}
+
+#[tokio::test]
+async fn control_frames_are_consumed_by_the_pump_and_close_ends_recv() {
+    let events = vec![
+        Ok(Message::Ping(Bytes::from_static(b"p"))),
+        Ok(Message::Binary(Bytes::from_static(b"b"))),
+        Ok(Message::Pong(Bytes::new())),
+        Ok(Message::Close(None)),
+        Ok(Message::Text("after close".into())),
+    ];
+    let (seen, terminated) = receive_through_pump(events).await;
+    assert_eq!(seen, [Ok(Some("binary".to_owned())), Ok(None)]);
+    assert!(terminated);
+}
+
+#[tokio::test]
+async fn a_dropped_ws_does_not_stop_the_pump_from_reading() {
+    let events: Vec<Result<Message, axum::Error>> = vec![
+        Ok(Message::Text("unread".into())),
+        Ok(Message::Ping(Bytes::new())),
+        Ok(Message::Text("unread".into())),
+    ];
+    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events));
+    drop(receiver);
+    tokio::time::timeout(std::time::Duration::from_secs(5), pump.run())
+        .await
+        .expect("the pump reads to the end of the stream without a receiver");
+}

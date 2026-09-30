@@ -81,6 +81,57 @@ async fn abrupt_client_departure_ends_recv_without_error() {
     running.shutdown().await.expect("shutdown");
 }
 
+async fn push_only(socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+    socket.send_text("ready").expect("push");
+    std::future::pending::<()>().await;
+    Ok(())
+}
+
+type Client =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn next_within_a_second(socket: &mut Client) -> Message {
+    tokio::time::timeout(Duration::from_secs(1), socket.next())
+        .await
+        .expect("server answers within 1s")
+        .expect("open stream")
+        .expect("valid frame")
+}
+
+/// handler 从不调用 recv，客户端心跳 ping 与 close 仍由框架应答，客户端不会按 1011 超时断开。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_only_handler_still_answers_ping_and_close() {
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .ws("/socket", push_only)
+        .start()
+        .await
+        .expect("start push-only app");
+    let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}/socket", running.http))
+        .await
+        .expect("WebSocket connect");
+    assert_eq!(
+        next_within_a_second(&mut socket).await,
+        Message::text("ready")
+    );
+    let heartbeat = bytes::Bytes::from_static(b"heartbeat");
+    socket
+        .send(Message::Ping(heartbeat.clone()))
+        .await
+        .expect("send ping");
+    assert_eq!(
+        next_within_a_second(&mut socket).await,
+        Message::Pong(heartbeat)
+    );
+    socket.send(Message::Close(None)).await.expect("send close");
+    assert!(matches!(
+        next_within_a_second(&mut socket).await,
+        Message::Close(_)
+    ));
+    running.shutdown().await.expect("shutdown");
+}
+
 struct Released(mpsc::UnboundedSender<&'static str>, &'static str);
 
 impl Drop for Released {

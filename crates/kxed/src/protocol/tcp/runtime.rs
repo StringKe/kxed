@@ -81,7 +81,7 @@ pub(crate) fn spawn_tcp_accept(
                 );
                 tokio::pin!(writer);
                 let socket = Tcp {
-                    read,
+                    read: Box::new(read),
                     buffer: BytesMut::new(),
                     decoder,
                     max_frame_len,

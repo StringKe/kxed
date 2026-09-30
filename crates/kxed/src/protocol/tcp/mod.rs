@@ -1,5 +1,7 @@
 mod codec;
 mod runtime;
+#[cfg(test)]
+mod tests;
 mod writer;
 
 pub(crate) use runtime::spawn_tcp_accept;
@@ -55,7 +57,7 @@ impl TcpFramer for LengthPrefixTcpFramer {
 }
 
 pub struct Tcp {
-    pub(crate) read: tokio::net::tcp::OwnedReadHalf,
+    pub(crate) read: Box<dyn AsyncRead + Send + Unpin>,
     pub(crate) buffer: BytesMut,
     pub(crate) decoder: Box<dyn TcpDecoder>,
     pub(crate) max_frame_len: usize,
@@ -100,28 +102,29 @@ impl Tcp {
                 }
                 read = limited.read_buf(&mut self.buffer) => read,
             };
-            let read = match read {
-                Ok(read) => read,
+            match read {
+                Ok(0) => return self.peer_left(),
+                Ok(_) => {}
+                Err(error) if peer_departed(error.kind()) => return self.peer_left(),
                 Err(error) => {
                     self.ctx.inner.terminate();
-                    // 对端 RST 与 FIN 同属对端离开；缓冲区里的残帧仍按不完整帧报错。
-                    if self.buffer.is_empty() && peer_departed(error.kind()) {
-                        return Ok(None);
-                    }
                     return Err(AppErr::message(error.to_string()));
                 }
-            };
-            if read == 0 {
-                if self.buffer.is_empty() {
-                    self.ctx.inner.terminate();
-                    return Ok(None);
-                }
-                return Err(self.reject_input(AppErr::new(
-                    StatusCode::BAD_REQUEST,
-                    "TCP connection ended with an incomplete frame",
-                )));
             }
         }
+    }
+
+    /// FIN、RST、探活超时与路由不可达同属对端离开：停在帧边界返回 `None`，
+    /// 缓冲区里的残帧无论哪种离开都按不完整输入拒绝。
+    fn peer_left(&self) -> std::result::Result<Option<Bytes>, AppErr> {
+        if self.buffer.is_empty() {
+            self.ctx.inner.terminate();
+            return Ok(None);
+        }
+        Err(self.reject_input(AppErr::new(
+            StatusCode::BAD_REQUEST,
+            "TCP connection ended with an incomplete frame",
+        )))
     }
 
     /// 超限、解码失败与残帧都在返回 `Err` 前终止连接，并按状态码分级记录，业务是否传出错误都留痕。
@@ -160,16 +163,26 @@ impl Tcp {
     }
 }
 
+/// keepalive 或 `TCP_USER_TIMEOUT` 断开静默消失的客户端时读到 `TimedOut`，路由失效时读到不可达，
+/// 与 RST 一样只说明对端已不在，不是本端故障。
 fn peer_departed(kind: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind;
     matches!(
         kind,
-        std::io::ErrorKind::ConnectionReset
-            | std::io::ErrorKind::ConnectionAborted
-            | std::io::ErrorKind::BrokenPipe
+        ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof
+            | ErrorKind::NotConnected
+            | ErrorKind::TimedOut
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NetworkDown
     )
 }
+
 use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::watch;

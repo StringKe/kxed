@@ -1,3 +1,7 @@
+mod pump;
+#[cfg(test)]
+mod tests;
+
 use crate::handler::AppErr;
 use crate::transport::ConnectionSink;
 use crate::{Identity, Reject, RequestContext, Uid};
@@ -6,30 +10,53 @@ use axum::http::StatusCode;
 use bytes::Bytes;
 use futures_util::stream::SplitStream;
 use futures_util::StreamExt;
+use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::watch;
 
-/// WebSocket handler 的读写句柄。读侧持有拆分后的 stream，写侧走 `ConnectionSink`，
+/// WebSocket handler 的读写句柄。读侧是拆分后的 stream 或 host 驱动的读泵，写侧走 `ConnectionSink`，
 /// 因此 kernel 不需要认识 facade 的连接实现。
 pub struct Ws {
-    stream: SplitStream<WebSocket>,
+    inbound: Inbound,
     sink: Arc<dyn ConnectionSink>,
     shutdown: watch::Receiver<bool>,
+}
+
+enum Inbound {
+    Direct(SplitStream<WebSocket>),
+    Pumped(pump::PumpReceiver),
 }
 
 impl Ws {
     /// host 为每条已升级的连接构造句柄。`shutdown` 变为 true 与其 sender 被丢弃同样视为关停：
     /// `recv` 返回 `None` 并 terminate sink，所以 host 必须在连接存活期间持有 sender。
+    /// 这里由 `recv` 直接读 socket，ping 与 close 只在 handler 位于 `recv` 期间得到应答。
     pub fn new(
         stream: SplitStream<WebSocket>,
         sink: Arc<dyn ConnectionSink>,
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         Self {
-            stream,
+            inbound: Inbound::Direct(stream),
             sink,
             shutdown,
         }
+    }
+
+    /// 与 `new` 相同，但读 socket 的是返回的读泵：host 在连接存活期间持续驱动它，
+    /// 只推送不读取的 handler 也能应答 ping 与 close。读泵在对端离开、close 握手完成或接收错误后结束。
+    pub fn with_read_pump(
+        stream: SplitStream<WebSocket>,
+        sink: Arc<dyn ConnectionSink>,
+        shutdown: watch::Receiver<bool>,
+    ) -> (Self, impl Future<Output = ()> + Send + 'static) {
+        let (pump, receiver) = pump::ReadPump::new(stream);
+        let ws = Self {
+            inbound: Inbound::Pumped(receiver),
+            sink,
+            shutdown,
+        };
+        (ws, pump.run())
     }
 
     pub fn sink(&self) -> &Arc<dyn ConnectionSink> {
@@ -60,31 +87,14 @@ impl Ws {
             tokio::task::yield_now().await;
             return Ok(None);
         }
-        loop {
-            let message = tokio::select! {
-                _ = wait_for_watch(&mut self.shutdown) => {
-                    self.sink.terminate();
-                    return Ok(None);
-                }
-                message = self.stream.next() => message,
-            };
-            match message {
-                Some(Ok(Message::Text(text))) => return Ok(Some(WsFrame::Text(text))),
-                Some(Ok(Message::Binary(bytes))) => return Ok(Some(WsFrame::Binary(bytes))),
-                Some(Ok(Message::Close(_))) | None => {
-                    self.sink.terminate();
-                    return Ok(None);
-                }
-                Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => continue,
-                Some(Err(error)) => {
-                    self.sink.terminate();
-                    if peer_departed(&error) {
-                        return Ok(None);
-                    }
-                    return Err(AppErr::new(receive_status(&error), error.to_string()));
-                }
-            }
+        let received = tokio::select! {
+            _ = wait_for_watch(&mut self.shutdown) => Ok(None),
+            received = self.inbound.next() => received,
+        };
+        if !matches!(received, Ok(Some(_))) {
+            self.sink.terminate();
         }
+        received
     }
 
     pub fn send_bytes(&self, bytes: Bytes) -> std::result::Result<(), Reject> {
@@ -124,6 +134,23 @@ impl Ws {
     }
 }
 
+impl Inbound {
+    /// `Ok(None)` 表示对端正常关闭或已离开；两种来源都可安全取消，供 `recv` 与关停信号 select。
+    async fn next(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
+        match self {
+            Self::Direct(stream) => loop {
+                match classify(stream.next().await) {
+                    Received::Frame(frame) => return Ok(Some(frame)),
+                    Received::Control => {}
+                    Received::Closed => return Ok(None),
+                    Received::Failed(error) => return Err(error),
+                }
+            },
+            Self::Pumped(receiver) => receiver.recv().await.unwrap_or(Ok(None)),
+        }
+    }
+}
+
 pub enum WsFrame {
     Text(Utf8Bytes),
     Binary(Bytes),
@@ -139,22 +166,53 @@ impl WsFrame {
     }
 }
 
-/// 客户端进程被杀或网络中断时不会发 close 帧，这与正常关闭同属对端离开，不是 handler 错误。
+enum Received {
+    Frame(WsFrame),
+    Control,
+    Closed,
+    Failed(AppErr),
+}
+
+fn classify(message: Option<Result<Message, axum::Error>>) -> Received {
+    match message {
+        Some(Ok(Message::Text(text))) => Received::Frame(WsFrame::Text(text)),
+        Some(Ok(Message::Binary(bytes))) => Received::Frame(WsFrame::Binary(bytes)),
+        Some(Ok(Message::Ping(_) | Message::Pong(_))) => Received::Control,
+        Some(Ok(Message::Close(_))) | None => Received::Closed,
+        Some(Err(error)) if peer_departed(&error) => Received::Closed,
+        Some(Err(error)) => {
+            Received::Failed(AppErr::new(receive_status(&error), error.to_string()))
+        }
+    }
+}
+
+/// 客户端进程被杀或网络中断时不会发 close 帧；RST、keepalive 或 `TCP_USER_TIMEOUT` 超时与路由不可达
+/// 都与正常关闭同属对端离开，不是 handler 错误。
 fn peer_departed(error: &axum::Error) -> bool {
     use tungstenite::error::ProtocolError;
     use tungstenite::Error;
     match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
         Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
         Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,
-        Some(Error::Io(error)) => matches!(
-            error.kind(),
-            std::io::ErrorKind::ConnectionReset
-                | std::io::ErrorKind::ConnectionAborted
-                | std::io::ErrorKind::BrokenPipe
-                | std::io::ErrorKind::UnexpectedEof
-        ),
+        Some(Error::Io(error)) => peer_departed_io(error.kind()),
         _ => false,
     }
+}
+
+fn peer_departed_io(kind: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind;
+    matches!(
+        kind,
+        ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof
+            | ErrorKind::NotConnected
+            | ErrorKind::TimedOut
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NetworkDown
+    )
 }
 
 /// 超限、协议违规与非法 UTF-8 是对端的错误，与 HTTP 的 4xx 同类；只有本端 I/O 故障才是 500。

@@ -1,23 +1,21 @@
+use super::writer::ws_writer;
 use super::MAX_WEBSOCKET_PAYLOAD;
-use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::connection::{
-    log_connection_drain_timeout, log_protocol_error, log_writer_reject, new_admitted_connection,
+    log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
 use crate::{
-    event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AxumRouter,
-    ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard, ConnectionProtocol,
+    wait_for_watch, AxumRouter, ConnInner, ConnectionOwnerGuard, ConnectionProtocol,
     ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
-use axum::extract::ws::Message;
 use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
-use futures_util::{Sink, SinkExt, StreamExt};
+use futures_util::{FutureExt, StreamExt};
 use kxed_core::ConnectionSink;
-use kxed_presence::ClientFrame;
+use std::future::Future;
 use std::sync::Arc;
-use tokio::sync::watch;
+use std::task::Poll;
 
 pub(crate) fn mount_ws_routes(
     mut router: AxumRouter,
@@ -81,7 +79,8 @@ pub(crate) fn mount_ws_routes(
                                     let writer = ws_writer(sink, receiver, writer_close);
                                     tokio::pin!(writer);
                                     let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
-                                    let ws = Ws::new(stream, socket_sink, shutdown);
+                                    let (ws, read_pump) =
+                                        Ws::with_read_pump(stream, socket_sink, shutdown);
                                     let invocation = match handler {
                                         WsHandler::App(handler) => handler(ws, ctx.clone()),
                                         WsHandler::Plugin(handler) => handler(ws),
@@ -93,7 +92,7 @@ pub(crate) fn mount_ws_routes(
                                         biased;
                                         _ = wait_for_watch(&mut connection_close) => false,
                                         _ = wait_for_watch(&mut task_shutdown) => false,
-                                        result = invocation => {
+                                        result = alongside(invocation, read_pump) => {
                                             if let Err(error) = result {
                                                 log_protocol_error(
                                                     "websocket",
@@ -134,6 +133,21 @@ pub(crate) fn mount_ws_routes(
     router
 }
 
+/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答。读泵先结束不结束连接：
+/// 已预读的帧与离开信号仍留给 handler 取，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
+async fn alongside<F: Future>(handler: F, read_pump: impl Future<Output = ()>) -> F::Output {
+    let mut handler = std::pin::pin!(handler);
+    let mut read_pump = std::pin::pin!(read_pump.fuse());
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(output) = handler.as_mut().poll(cx) {
+            return Poll::Ready(output);
+        }
+        let _ = read_pump.as_mut().poll(cx);
+        Poll::Pending
+    })
+    .await
+}
+
 /// upgrade 请求的 context 随 101 响应写完就被取消；连接沿用它的 request id、state 与身份，
 /// 另起一个在连接清理时才取消的 cancellation。
 fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
@@ -160,173 +174,4 @@ fn websocket_admission_rejection(reject: Reject) -> Response {
         _ => "application is not accepting traffic",
     };
     (StatusCode::SERVICE_UNAVAILABLE, message).into_response()
-}
-
-async fn ws_writer<S: Sink<Message> + Unpin>(
-    mut sink: S,
-    mut receiver: ClientFrameReceiver,
-    mut termination: watch::Receiver<bool>,
-) {
-    loop {
-        let queued = match tokio::time::timeout(
-            IDLE_LIVENESS_CHECK,
-            receiver.recv_or_terminate(&mut termination),
-        )
-        .await
-        {
-            Ok(Some(queued)) => queued,
-            Ok(None) => break,
-            // 对端已关闭时第一次写换来 RST，下一次写失败，writer 结束后 owner 终止连接。
-            Err(_) => {
-                let ping = sink.send(Message::Ping(Default::default()));
-                if !matches!(write_before_deadline(ping, "websocket").await, Some(Ok(()))) {
-                    return;
-                }
-                continue;
-            }
-        };
-        let (frame, _permits) = queued.into_parts();
-        let message = match frame {
-            ConnectionFrame::Shared(frame @ ClientFrame::Event { .. }) => {
-                let text = match event_websocket_text(&frame) {
-                    Ok(text) => text,
-                    Err(error) => {
-                        tracing::error!(
-                            category = event_json_category(error),
-                            status = "rejected",
-                            handler = "writer",
-                            protocol = "websocket",
-                            lifecycle = "encode",
-                            "protocol writer could not encode an event"
-                        );
-                        continue;
-                    }
-                };
-                Message::Text(text)
-            }
-            ConnectionFrame::Shared(frame @ ClientFrame::Bytes(_)) => {
-                if let Err(reject) = validate_binary_frame(&frame) {
-                    log_writer_reject("websocket", reject);
-                    continue;
-                }
-                let ClientFrame::Bytes(bytes) = frame else {
-                    unreachable!();
-                };
-                Message::Binary(bytes)
-            }
-            ConnectionFrame::LocalWebSocketText(text) => Message::Text(text),
-        };
-        if !matches!(
-            write_before_deadline(sink.send(message), "websocket").await,
-            Some(Ok(()))
-        ) {
-            return;
-        }
-    }
-    let _ = write_before_deadline(sink.send(Message::Close(None)), "websocket").await;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
-    use crate::{ClientFrameSender, ConnectionTermination};
-    use axum::extract::ws::Utf8Bytes;
-    use std::pin::Pin;
-    use std::task::{Context, Poll};
-
-    struct StalledPeer;
-
-    impl Sink<Message> for StalledPeer {
-        type Error = std::convert::Infallible;
-
-        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Pending
-        }
-
-        fn start_send(self: Pin<&mut Self>, _: Message) -> Result<(), Self::Error> {
-            Ok(())
-        }
-
-        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Pending
-        }
-
-        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Pending
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_peer_that_stops_reading_releases_the_writer_at_the_deadline() {
-        let termination = ConnectionTermination::new();
-        let (sender, receiver) = ClientFrameSender::channel(
-            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
-            termination.clone(),
-        );
-        sender
-            .try_send_local_websocket_text(Utf8Bytes::from_static("pending"))
-            .unwrap();
-        let started = tokio::time::Instant::now();
-        let finished = tokio::time::timeout(
-            PEER_UNRESPONSIVE_TIMEOUT * 3,
-            ws_writer(StalledPeer, receiver, termination.subscribe()),
-        )
-        .await;
-        assert!(
-            finished.is_ok(),
-            "a stalled send must not hold the connection slot forever"
-        );
-        assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
-    }
-
-    /// 对端已关闭的 socket 接受第一次写，第二次写才报错，与内核收到 RST 后的行为一致。
-    struct DepartedPeer {
-        pings: usize,
-    }
-
-    impl Sink<Message> for DepartedPeer {
-        type Error = std::io::Error;
-
-        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Ready(Ok(()))
-        }
-
-        fn start_send(mut self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
-            assert!(
-                matches!(message, Message::Ping(_)),
-                "only liveness pings are written"
-            );
-            self.pings += 1;
-            if self.pings > 1 {
-                return Err(std::io::ErrorKind::BrokenPipe.into());
-            }
-            Ok(())
-        }
-
-        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Ready(Ok(()))
-        }
-
-        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Ready(Ok(()))
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_idle_writer_pings_and_ends_once_the_departed_peer_fails_a_write() {
-        let termination = ConnectionTermination::new();
-        let (_sender, receiver) = ClientFrameSender::channel(
-            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
-            termination.clone(),
-        );
-        let started = tokio::time::Instant::now();
-        tokio::time::timeout(
-            IDLE_LIVENESS_CHECK * 3,
-            ws_writer(DepartedPeer { pings: 0 }, receiver, termination.subscribe()),
-        )
-        .await
-        .expect("a push-only connection must not outlive its departed peer");
-        assert!(started.elapsed() >= IDLE_LIVENESS_CHECK * 2);
-    }
 }
