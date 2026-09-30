@@ -49,7 +49,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 - 宽限内本轮结束：按正常结算落库。
 - 宽限到期：放弃这一轮，已结算的索引保持结算结果，其余仍由本轮令牌持有的行被交还，`run` 以 `warn` 记录后返回。
 
-交还执行一条 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner IN (tokens)`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。`tokens` 是本轮令牌，加上本 relay 近一个租约内因租约将尽、写入超时或数据库错误而留下租约的轮次。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还以 `release` 为期限，失败或超时只记 `warn`，`run` 照常返回，这些行在租约到期后被重领；慢库不会把退出拖到托管任务超时。
+交还执行一条 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner IN (tokens)`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。`tokens` 是本轮令牌，加上本 relay 近一个租约内因租约将尽、写入超时或数据库错误而留下租约的轮次。一轮因数据库错误（领取后的回读、导入进度、重新入队或结算失败）返回错误时，relay 不等停机，立即以四分之一租约为期限交还本轮令牌；数据库抖动不是这些变更的失败，反复抖动不会消耗 attempts，也不会把正常变更推向 dead letter。这次交还同样失败时，这些行在租约到期后回到 pending，本次领取计入 attempts。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还以 `release` 为期限，失败或超时只记 `warn`，`run` 照常返回，这些行在租约到期后被重领；慢库不会把退出拖到托管任务超时。
 
 ### 状态机
 
@@ -63,6 +63,7 @@ leased --引擎整批 Unavailable--> backoff，本次领取不计入 attempts
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽、引擎写入超过本轮截止时间--> 租约到期后回到 pending
 leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
+leased --本轮数据库错误--> 交还：立即回到 pending，本次领取不计入 attempts；交还失败时租约到期后回到 pending，计入 attempts
 backoff --lease_until 到期--> pending
 dead letter --replay_dead_letters--> pending（新序号）
 ```

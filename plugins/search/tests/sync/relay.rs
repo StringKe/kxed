@@ -4,7 +4,7 @@ use kxed_core::plugin::PluginStopSignal;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
 };
-use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
+use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE, PROGRESS_TABLE};
 use kxed_plugin_search::Searchable;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -180,6 +180,36 @@ pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fi
     tokio::time::sleep(Duration::from_millis(400)).await;
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+}
+
+/// 领取之后数据库出错的一轮立即交还本轮行并退还尝试次数：反复抖动不会把正常变更推向 dead letter，
+/// 恢复后不必等租约到期即可写入。
+pub async fn a_database_error_round_refunds_its_claim(fixture: &Fixture) {
+    fixture.insert(1, "one").await;
+    let backend = fixture.db.get_database_backend();
+    let rename = |from: &str, to: &str| {
+        Statement::from_string(backend, format!("ALTER TABLE {from} RENAME TO {to}"))
+    };
+    let hidden = format!("{PROGRESS_TABLE}_hidden");
+    fixture
+        .db
+        .execute_raw(rename(PROGRESS_TABLE, &hidden))
+        .await
+        .unwrap();
+    let relay = fixture.relay();
+    for _ in 0..3 {
+        relay.run_once().await.unwrap_err();
+    }
+    assert_eq!(attempts(fixture).await, [0]);
+
+    fixture
+        .db
+        .execute_raw(rename(&hidden, PROGRESS_TABLE))
+        .await
+        .unwrap();
+    let taken = relay.run_once().await.unwrap();
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
 }

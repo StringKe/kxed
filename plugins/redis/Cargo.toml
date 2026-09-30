@@ -23,7 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # fred 的 tcp-user-timeouts 在 Linux 上调用 socket2 的 set_tcp_user_timeout，它只在 socket2 的 all feature 下存在。
 socket2 = { version = "0.5", features = ["all"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]

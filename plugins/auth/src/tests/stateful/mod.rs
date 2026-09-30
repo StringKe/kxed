@@ -4,6 +4,8 @@ mod guards;
 mod lifecycle;
 #[cfg(feature = "session")]
 mod login;
+#[cfg(feature = "session")]
+mod outage;
 mod plugin;
 #[cfg(feature = "session")]
 mod pools;

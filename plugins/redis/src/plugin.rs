@@ -5,6 +5,7 @@ use crate::connections::{
 use crate::health::{probe, HealthWatch, ProbeClient};
 use crate::RedisConfig;
 use fred::clients::Pool;
+use fred::interfaces::EventInterface;
 use fred::prelude::ClientLike;
 use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
@@ -91,6 +92,12 @@ impl Plugin for RedisPlugin {
             let watch = HealthWatch {
                 probe: probe_client,
                 connections: self.connections.clone(),
+                pool_errors: self
+                    .pool
+                    .iter()
+                    .flat_map(|pool| pool.clients())
+                    .map(|client| client.error_rx())
+                    .collect(),
                 health: ctx.health(),
                 stop: ctx.stop_token(),
                 interval: config.health_check_interval(),

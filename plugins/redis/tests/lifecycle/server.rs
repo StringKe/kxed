@@ -11,6 +11,7 @@ struct Behaviour {
     silent: AtomicBool,
     holding_reads: AtomicBool,
     replica: AtomicBool,
+    replica_below: AtomicUsize,
     hold_first: AtomicUsize,
     accepted: AtomicUsize,
     open: AtomicUsize,
@@ -61,6 +62,14 @@ impl FakeRedis {
     /// 模拟 REPLICAOF 降级：PING 照常成功，INFO replication 报告 `role:slave`。
     pub fn become_replica(&self, replica: bool) {
         self.behaviour.replica.store(replica, Ordering::SeqCst);
+    }
+
+    /// 模拟 DNS 故障转移：已建连接留在降级的旧主节点上报告 `role:slave`，此后新建的连接落到新主节点。
+    pub fn fail_over_to_new_primary(&self) {
+        let accepted = self.behaviour.accepted.load(Ordering::SeqCst);
+        self.behaviour
+            .replica_below
+            .store(accepted, Ordering::SeqCst);
     }
 
     pub fn go_silent(&self) {
@@ -151,7 +160,10 @@ async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
             {
                 b":1\r\n".to_vec()
             }
-            Some("INFO") if behaviour.replica.load(Ordering::SeqCst) => {
+            Some("INFO")
+                if behaviour.replica.load(Ordering::SeqCst)
+                    || index < behaviour.replica_below.load(Ordering::SeqCst) =>
+            {
                 bulk("redis_version:7.2.4\r\nrole:slave\r\n")
             }
             Some("INFO") => bulk("redis_version:7.2.4\r\nrole:master\r\n"),

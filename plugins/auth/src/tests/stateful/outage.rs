@@ -1,0 +1,141 @@
+use crate::{
+    AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    LoginOptions, MemoryAuthStore, StoredAuthSession,
+};
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use axum::routing::get;
+use axum::Router;
+use kxed_core::RequestContext;
+use kxed_plugin_session::{Session, SessionPlugin};
+use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+#[derive(Default)]
+struct Outage(AtomicBool);
+
+impl AuthSessionValidator for Outage {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            if self.0.load(Ordering::SeqCst) {
+                Err(AuthError::Unavailable)
+            } else {
+                Ok(true)
+            }
+        })
+    }
+}
+
+async fn login(context: RequestContext, session: Session, guard: &str, subject: &str) -> String {
+    let guards = context.state::<AuthGuards>().unwrap();
+    let sessions = guards.get(guard).unwrap().clone();
+    sessions
+        .login(
+            &session,
+            AuthPrincipal::new(subject),
+            LoginOptions::default(),
+        )
+        .await
+        .unwrap();
+    "ok".into()
+}
+
+async fn who(context: RequestContext) -> String {
+    context.identities().map_or_else(String::new, |set| {
+        let guards: Vec<_> = set
+            .iter()
+            .map(|identity| identity.guard().to_string())
+            .collect();
+        guards.join(",")
+    })
+}
+
+fn routes() -> Router {
+    Router::new()
+        .route(
+            "/login/user",
+            get(|c: RequestContext, s: Session| login(c, s, "user", "alice")),
+        )
+        .route(
+            "/login/admin",
+            get(|c: RequestContext, s: Session| login(c, s, "admin", "root")),
+        )
+        .route("/who", get(who))
+        .route("/admin/who", get(who))
+}
+
+async fn send(
+    router: &Router,
+    path: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, String, Option<String>) {
+    let mut request = Request::builder().uri(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let cookie = response.headers().get(header::SET_COOKIE).map(|value| {
+        value
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    });
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 1024)
+        .await
+        .unwrap();
+    (status, String::from_utf8(body.to_vec()).unwrap(), cookie)
+}
+
+/// admin 的认证存储故障时，同一 cookie 访问匿名路径只缺 admin 身份，要求身份的 admin 路径仍 fail-closed 返回 503。
+#[tokio::test]
+async fn one_guard_outage_does_not_fail_anonymous_paths_of_the_shared_cookie() {
+    let outage = Arc::new(Outage::default());
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_validator(outage.clone())
+        .with_sessions();
+    let plugin = AuthPlugin::new()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_sessions()
+        .guard(admin);
+    let mut running = super::harness()
+        .config_override(
+            "auth.guard_paths",
+            json!([{"prefix": "/admin", "guard": "admin"}]),
+        )
+        .config_override("auth.required_paths", ["/admin"])
+        .plugin(SessionPlugin::new())
+        .plugin(plugin)
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let user = send(&router, "/login/user", None).await.2.unwrap();
+    let both = send(&router, "/login/admin", Some(&user)).await.2.unwrap();
+    assert_eq!(send(&router, "/who", Some(&both)).await.1, "admin,user");
+
+    outage.0.store(true, Ordering::SeqCst);
+    let anonymous = send(&router, "/who", Some(&both)).await;
+    assert_eq!(anonymous.0, StatusCode::OK);
+    assert_eq!(anonymous.1, "user");
+    let required = send(&router, "/admin/who", Some(&both)).await;
+    assert_eq!(required.0, StatusCode::SERVICE_UNAVAILABLE);
+
+    outage.0.store(false, Ordering::SeqCst);
+    assert_eq!(
+        send(&router, "/admin/who", Some(&both)).await.1,
+        "admin,user"
+    );
+    running.shutdown().await.unwrap();
+}

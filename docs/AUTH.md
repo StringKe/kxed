@@ -50,6 +50,8 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
+认证层逐个认证 cookie session 上登录的每个 guard。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+
 ### 身份合同
 
 身份按 issuer -> guard -> `Identity` 归属：
@@ -158,7 +160,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出；不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503，后台清理与健康探测的超时只经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval_seconds` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理与 `AuthStore::health`）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长告警，不必等 readiness 转红。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503，后台清理与健康探测的超时只经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval_seconds` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理与 `AuthStore::health`）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
 | `cause` | 含义 |
 | --- | --- |

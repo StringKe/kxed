@@ -5,7 +5,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::OnceLock;
+use std::time::Instant;
 use tower_sessions::session_store::Error;
 
 tokio::task_local! {
@@ -14,7 +15,8 @@ tokio::task_local! {
 }
 
 const LOG_EVERY_SECS: u64 = 10;
-static LAST_LOG: AtomicU64 = AtomicU64::new(0);
+static ANCHOR: OnceLock<Instant> = OnceLock::new();
+static NEXT_LOG: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,21 +44,16 @@ impl BackendOp {
 /// 错误文本可能带 backend 地址，日志只写类别。
 pub(crate) fn note(op: BackendOp, kind: &'static str) {
     let _ = FAILED.try_with(|failed| failed.set(true));
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let due = || {
-        now >= LAST_LOG
-            .load(Ordering::Acquire)
-            .saturating_add(LOG_EVERY_SECS)
-    };
+    // 单调时钟：墙钟回拨时按墙钟计的窗口会把故障日志压住回拨的时长。
+    let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
+    let due = || now >= NEXT_LOG.load(Ordering::Acquire);
     if due() {
         // 先取走计数再推进时刻：推进之后的失败只进入下一条日志的计数。
         static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if due() {
             let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
-            LAST_LOG.store(now, Ordering::Release);
+            NEXT_LOG.store(now + LOG_EVERY_SECS, Ordering::Release);
             tracing::warn!(
                 op = op.as_str(),
                 kind,

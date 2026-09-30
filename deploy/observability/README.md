@@ -1,6 +1,6 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十一条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；[`prometheus-overload.yaml`](prometheus-overload.yaml) 是同一 `rule_files` 列表里的第二个规则文件，共八条持续限载与饱和告警，与前者一起加载：admission 拒绝、UDP handler 满、Resident 邮箱拒绝、限流拒绝、数据库连接池占满、search 同步滞后、search dead letter 与 Livecell 有界资源拒绝。安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十二条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；[`prometheus-overload.yaml`](prometheus-overload.yaml) 是同一 `rule_files` 列表里的第二个规则文件，共十条持续限载、饱和与依赖存储故障告警，与前者一起加载：admission 拒绝、UDP handler 满、Resident 邮箱拒绝、限流拒绝、数据库连接池占满、search 同步滞后、search 同步 relay 停滞、search dead letter、认证与 session 存储持续失败和 Livecell 有界资源拒绝。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml deploy/observability/prometheus-overload.yaml
@@ -12,7 +12,7 @@ promtool test rules deploy/observability/prometheus-rules.test.yaml \
   deploy/observability/prometheus-availability.test.yaml
 ```
 
-单测按告警面分成六个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储错误、mesh 与 Livecell，[`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) 覆盖持续限载与饱和告警，[`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) 覆盖 Task 存储变慢，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
+单测按告警面分成六个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储错误、mesh 与 Livecell，[`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) 覆盖持续限载、饱和与依赖存储故障告警，[`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) 覆盖 Task 存储变慢，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
@@ -44,7 +44,7 @@ receivers:
 
 0. `KxedTargetDown` 或 `KxedTargetAbsent`：前者看进程状态、loopback 或 Pod 的 metrics 端口与 `journalctl` 或 Pod 日志，卡死的进程需要重启；后者看 scrape 配置、服务发现与 job 名。
 1. `KxedNotReady`：确认入口已摘除实例，查看 runtime task failure 与退出状态。节点上限不进入 readiness，超限时这条不会成立。
-2. `KxedMeshSessionMismatch` 或 `KxedLiveNodesDeclined`：检查 `KXED__FABRIC__CLUSTER__ADVERTISE`、`KXED__FABRIC__GOSSIP__ADVERTISE`、seed DNS、Security Group 和 NetworkPolicy。
+2. `KxedMeshSessionMismatch` 或 `KxedLiveNodesDeclined`：检查 `KXED__FABRIC__CLUSTER__ADVERTISE`、`KXED__FABRIC__GOSSIP__ADVERTISE`、seed DNS、Security Group 和 NetworkPolicy。`KxedFabricSeedResolveFailed` 表示 seed 连续 10 分钟解析失败、超时或解析为空，孤立进程停在 1 个活节点、`/readyz` 返回 503，这时上面两条都不会成立；进程日志的 `fabric seed resolution failed` 写明 seed 与 resolver 错误，检查 `fabric.seeds`、headless Service 名与集群 DNS。
 3. `KxedFabricOverCapacity`：活节点超过 32，allowed projection 被截断，HRW 结果不再跨进程一致。放置面已 fail-closed，连接面仍在服务，因此 readiness 与业务 5xx 都看不到它。把集群缩回 32 个进程以内。
 4. `KxedPlacementSilentPeers`、`KxedFabricSilentSessionReaped` 或 `KxedFabricDialFailed`：gossip 认为存活的 peer 在 TCP 面不可达。第一条是 3 秒以上收不到它的放置探针，在被 quorum 个成员报告静默满 15 秒之前它仍在 HRW 候选集里，名下实体从本进程不可用，而本进程放置面不 degraded，之后 `kxed_fabric_placement_excluded_peers` 上升、实体迁到其余成员；第二条是已建立的 session 停止应答放置探针后被拆掉，第三条是重新 dial 失败。检查中间设备的空闲超时、NAT 表、Fabric cluster 端口的 Security Group 与 NetworkPolicy，以及 PSK 一致性。
 5. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。

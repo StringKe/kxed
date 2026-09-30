@@ -120,6 +120,9 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
             Err(_) => {
                 metrics::counter!("kxed_search_sync_relay_round_failures_total").increment(1);
+                // 数据库错误不是这些变更的失败：立即交还并退还本次尝试，反复抖动不能把正常变更推向 dead letter。
+                let until = Instant::now() + self.settings().lease / 4;
+                self.surrender(&[token.to_owned()], until).await;
             }
         }
         result

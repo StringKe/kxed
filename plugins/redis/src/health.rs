@@ -2,10 +2,14 @@ use crate::config::{fred_error, redis_error};
 use crate::connections::ConnectionTasks;
 use crate::RedisConfig;
 use fred::clients::Client;
+use fred::error::Error;
 use fred::prelude::ClientLike;
+use fred::types::config::Server;
 use fred::types::{ConnectHandle, InfoKind};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
 use std::time::Duration;
+use tokio::sync::broadcast::error::TryRecvError;
+use tokio::sync::broadcast::Receiver;
 use tokio::time::{sleep, timeout};
 
 /// 探测独占的连接。业务命令排满 pool 的队列时，共用 pool 的探测会先超时，把繁忙误报为不可用。
@@ -58,9 +62,18 @@ async fn check(client: &Client) -> PluginResult {
     }
     // 主节点被 REPLICAOF 降级后 PING 照常成功而写入全部 READONLY；INFO 被禁用时只能退回 PING。
     match client.info::<String>(Some(InfoKind::Replication)).await {
-        Ok(info) if replica_role(&info) => Err(redis_error(
-            "redis endpoint is a replica; writes fail with READONLY",
-        )),
+        Ok(info) if replica_role(&info) => {
+            // 旧主节点降级后不断开普通连接，探测只发 PING/INFO 收不到 READONLY；只有重连才会重新解析 DNS 找到新主节点。
+            client.force_reconnection().await.map_err(|error| {
+                fred_error(
+                    "redis endpoint is a replica; probe reconnect failed",
+                    &error,
+                )
+            })?;
+            Err(redis_error(
+                "redis endpoint is a replica; writes fail with READONLY",
+            ))
+        }
         _ => Ok(()),
     }
 }
@@ -73,6 +86,7 @@ fn replica_role(info: &str) -> bool {
 pub(crate) struct HealthWatch {
     pub(crate) probe: ProbeClient,
     pub(crate) connections: ConnectionTasks,
+    pub(crate) pool_errors: Vec<Receiver<(Error, Option<Server>)>>,
     pub(crate) health: PluginHealth,
     pub(crate) stop: PluginStopToken,
     pub(crate) interval: Duration,
@@ -95,6 +109,7 @@ impl HealthWatch {
                 outcome = probe(&self.probe, self.probe_timeout) => outcome,
             };
             self.apply(outcome);
+            self.report_pool_errors();
             tokio::select! {
                 _ = self.stop.cancelled() => return Ok(()),
                 _ = sleep(self.interval) => {}
@@ -118,6 +133,29 @@ impl HealthWatch {
             }
             (None, Err(error)) => tracing::warn!(error = %error, "redis health check failed"),
             (_, Ok(())) => {}
+        }
+    }
+
+    /// 业务 client 重连失败（WRONGPASS、max clients）时 Fred 只广播错误并继续重连，readiness 看的是探测连接；
+    /// 每轮汇总一条 warn，频率受 health_check_interval 约束。
+    fn report_pool_errors(&mut self) {
+        let mut failures = 0u64;
+        let mut last = None;
+        for errors in &mut self.pool_errors {
+            loop {
+                match errors.try_recv() {
+                    Ok((error, _)) => {
+                        failures += 1;
+                        last = Some(fred_error("redis pool connection failed", &error));
+                    }
+                    Err(TryRecvError::Lagged(missed)) => failures += missed,
+                    Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+                }
+            }
+        }
+        if failures > 0 {
+            let error = last.map(|error| error.to_string()).unwrap_or_default();
+            tracing::warn!(failures, error = %error, "redis pool connections failed since the last health check");
         }
     }
 }

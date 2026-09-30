@@ -77,6 +77,16 @@ groups:
           summary: kxed search sync moved rows to the dead letter table
           description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, rejected credentials), then replay the dead letters.
 
+      # 认证、授权来源与 session 存储故障让请求 503，但 readiness 可能仍为绿（custom session backend 没有探测，auth 要等一次清理）；零值序列恒在，rate 不会误报。
+      - alert: KxedAuthSessionStoreFailing
+        expr: (sum without (cause) (rate(kxed_auth_unavailable_total[5m])) > 0) or (sum without (guard, outcome) (rate(kxed_authz_decisions_total{outcome="unavailable"}[5m])) > 0) or (sum without (op) (rate(kxed_session_backend_errors_total[5m])) > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed authentication or session storage keeps failing
+          description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeouts_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_errors_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
+
       # 三个计数都是 Livecell 的有界资源拒绝：page 容量、命令排队与上传字节预算，任一持续拒绝都影响用户操作。
       - alert: KxedLivecellRejecting
         expr: (rate(kxed_livecell_mount_capacity_rejected_total[5m]) > 0) or (rate(kxed_livecell_command_busy_rejected_total[5m]) > 0) or (rate(kxed_livecell_upload_budget_rejected_total[5m]) > 0)

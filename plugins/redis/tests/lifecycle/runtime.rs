@@ -144,6 +144,61 @@ async fn a_primary_demoted_to_replica_degrades_readiness_although_ping_succeeds(
     manager.shutdown().await.unwrap();
 }
 
+/// DNS 故障转移后旧主节点不断开探测连接：探测读到 replica 角色要重连，落到新主节点后 readiness 恢复。
+#[tokio::test]
+async fn a_dns_failover_moves_the_probe_to_the_new_primary() {
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.health_check_interval_secs", 1),
+            ("redis.health_failure_threshold", 1),
+        ],
+    );
+    manager.boot().await.unwrap();
+    let accepted = server.accepted_connections();
+
+    server.fail_over_to_new_primary();
+    eventually("the demoted endpoint to degrade readiness", || {
+        !redis_status(&manager).ready
+    })
+    .await;
+    eventually("the probe reconnect to reach the new primary", || {
+        redis_status(&manager).ready
+    })
+    .await;
+    assert!(server.accepted_connections() > accepted);
+    manager.shutdown().await.unwrap();
+}
+
+/// 业务 client 重连失败时 Fred 不结束 router task，health task 要把这些错误写进日志。
+#[tokio::test]
+async fn failed_pool_reconnects_are_logged() {
+    let logs = Logs::default();
+    let _logs = tracing::subscriber::set_default(logs.clone());
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.health_check_interval_secs", 1),
+            ("redis.reconnect_min_delay_ms", 1),
+            ("redis.reconnect_max_delay_ms", 50),
+        ],
+    );
+    manager.boot().await.unwrap();
+
+    server.kill();
+    eventually("a pool reconnect failure to be logged", || {
+        logs.contains(
+            Level::WARN,
+            "message",
+            "redis pool connections failed since the last health check",
+        )
+    })
+    .await;
+    let _ = manager.shutdown().await;
+}
+
 /// 重连握手中的 client 收不到 QUIT，shutdown 不能等满剩余期限，否则其后 plugin 的 shutdown 拿不到预算。
 #[tokio::test]
 async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {

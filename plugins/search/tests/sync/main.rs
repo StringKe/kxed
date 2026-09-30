@@ -53,6 +53,7 @@ scenarios!(
     relay::stopped_relay_surrenders_its_round,
     relay::a_hung_engine_write_is_abandoned_at_the_round_deadline,
     relay::surrender_is_bounded_by_the_release_deadline,
+    relay::a_database_error_round_refunds_its_claim,
     schema::migrate_skips_ddl_while_writers_hold_the_outbox,
     schema::blocked_migration_fails_closed,
     rebuild::a_rejecting_rebuild_target_is_abandoned_without_failing_the_index,

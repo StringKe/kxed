@@ -110,11 +110,12 @@ async fn authenticate(
         },
         Err(rejection) => return rejection.record(metrics, guard),
     };
-    if let Err(rejection) = resolve(&runtime, credentials, context, path).await {
+    let required = runtime.policy.requires_identity(path);
+    if let Err(rejection) = resolve(&runtime, credentials, context, path, required).await {
         return rejection.record(metrics, guard);
     }
     let authenticated = context.identity().is_some();
-    if runtime.policy.requires_identity(path) && !authenticated {
+    if required && !authenticated {
         return Rejection::Unauthorized.record(metrics, guard);
     }
     let outcome = if authenticated {
@@ -138,6 +139,7 @@ async fn resolve(
     credentials: Credentials<'_>,
     context: &RequestContext,
     path: &str,
+    #[cfg_attr(not(feature = "session"), allow(unused_variables))] required: bool,
 ) -> Result<(), Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg(feature = "session")]
@@ -149,10 +151,14 @@ async fn resolve(
         let session = credentials
             .session
             .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
-        if let Some(identity) = sessions.authenticate_session(session).await? {
-            identities
+        match sessions.authenticate_session(session).await {
+            Ok(Some(identity)) => identities
                 .insert(Arc::new(identity))
-                .map_err(|_| Rejection::Conflict)?;
+                .map_err(|_| Rejection::Conflict)?,
+            Ok(None) => {}
+            // 匿名路径不依赖 cookie 身份：某个 guard 的存储故障只让该身份缺席，不把整条请求拖成 503。
+            Err(AuthError::Unavailable | AuthError::Capacity) if !required => {}
+            Err(error) => return Err(error.into()),
         }
     }
     if let Some(token) = credentials.token {

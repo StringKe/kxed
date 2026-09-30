@@ -69,7 +69,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         }
         let tokens: Vec<String> = held.into_iter().map(|(token, _)| token).collect();
-        self.surrender(&tokens).await;
+        let budget = *self.stop_deadline.borrow();
+        let until = budget.map_or_else(
+            || Instant::now() + self.settings().lease / 4,
+            |budget| budget.release,
+        );
+        self.surrender(&tokens, until).await;
         Ok(())
     }
 
@@ -88,25 +93,21 @@ impl<E: IndexWriter> SyncRelay<E> {
         tokio::time::sleep_until(until.into()).await;
     }
 
-    /// 一条语句交还全部令牌，并受 `release` 期限约束：慢库不能把退出拖到托管任务超时。
-    async fn surrender(&self, tokens: &[String]) {
+    /// 一条语句交还全部令牌，并受 `until` 期限约束：慢库不能把退出拖到托管任务超时。
+    /// 交还失败的行在租约到期后被重领，本次尝试不再退还。
+    pub(super) async fn surrender(&self, tokens: &[String], until: Instant) {
         if tokens.is_empty() {
             return;
         }
-        let budget = *self.stop_deadline.borrow();
-        let until = budget.map_or_else(
-            || Instant::now() + self.settings().lease / 4,
-            |budget| budget.release,
-        );
         let db = self.search.database().clone();
         let release = outbox::surrender(&*db, tokens, now_ms());
         match tokio::time::timeout_at(until.into(), release).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
-                tracing::warn!(error = %error, "search sync relay could not release its leases on stop");
+                tracing::warn!(error = %error, "search sync relay could not release its leases");
             }
             Err(_) => {
-                tracing::warn!("search sync relay ran out of time releasing its leases on stop");
+                tracing::warn!("search sync relay ran out of time releasing its leases");
             }
         }
     }
