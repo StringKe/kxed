@@ -131,15 +131,16 @@ container_ip() {
 
 # app 单独重建后换了 IP，未重启的 nginx 仍要把全部协议转到新容器。
 assert_proxy_follows_recreated_app() {
-  local proxy_before proxy_after old_app new_app old_ip new_ip
+  local proxy_before proxy_after old_app new_app old_ip new_ip placeholder
   proxy_before="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet nginx)")"
   old_app="$(compose ps --quiet app)"
   old_ip="$(container_ip "$old_app")"
   compose stop --timeout 20 app
   compose rm --force app
   # 占位容器先拿走空出的地址，新 app 必然分到别的 IP。
-  compose run --detach --no-deps --entrypoint sleep app 600 >/dev/null
+  placeholder="$(compose run --detach --no-deps --entrypoint sleep app 600)"
   compose up --detach --wait --no-deps --no-build app
+  docker container rm --force "$placeholder" >/dev/null
   new_app="$(compose ps --quiet app)"
   new_ip="$(container_ip "$new_app")"
   if [[ "$new_ip" == "$old_ip" ]]; then
