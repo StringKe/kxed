@@ -4,10 +4,12 @@ use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
+
+mod retry;
+use retry::{finish_attempt_timeout, finish_business, finish_retryable};
 
 pub(in crate::runtime) struct WorkerDone {
     entry: Arc<Entry>,
@@ -258,85 +260,12 @@ fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
     })
 }
 
-fn finish_retryable(
-    shared: &RuntimeShared,
-    entry: Arc<Entry>,
-    work: WorkItem,
-    failure: RetryableFailure,
-    outcome: StoredOutcome,
-) {
-    if retry(shared, entry.clone(), work, failure).is_none() {
-        finish_failed(shared, entry, outcome);
-    }
-}
-
-fn finish_business(shared: &RuntimeShared, entry: Arc<Entry>, work: WorkItem, error: bytes::Bytes) {
-    let attempt = work.attempt;
-    if retry(shared, entry.clone(), work, RetryableFailure::Business).is_some() {
-        return;
-    }
-    let attempts = attempt.saturating_add(1);
-    let outcome = if attempts > 1 {
-        StoredOutcome::RetryExhausted {
-            attempts,
-            last: error,
-        }
-    } else {
-        StoredOutcome::FailedBusiness(error)
-    };
-    finish_failed(shared, entry, outcome);
-}
-
-fn finish_attempt_timeout(shared: &RuntimeShared, entry: Arc<Entry>, work: WorkItem) {
-    let attempt = work.attempt;
-    if retry(
-        shared,
-        entry.clone(),
-        work,
-        RetryableFailure::AttemptTimeout,
-    )
-    .is_none()
-    {
-        finish_failed(
-            shared,
-            entry,
-            StoredOutcome::FailedAttemptTimeout { attempt },
-        );
-    }
-}
-
-fn retry(
-    shared: &RuntimeShared,
-    entry: Arc<Entry>,
-    mut work: WorkItem,
-    failure: RetryableFailure,
-) -> Option<()> {
-    // drain 期间 internal gate 继续接纳 retry：只有 stopping 才真的停手，
-    // 否则滚动重启窗口内带 retry 的 Task 会被整批判成不可重试。
-    if shared.stopping.load(Ordering::Acquire)
-        || !work.retry.retries(failure)
-        || work.attempt.saturating_add(1) >= work.retry.max_attempts()
-    {
-        return None;
-    }
-    let due = work
-        .retry_due
-        .take()
-        .unwrap_or_else(|| Instant::now() + work.retry.delay(entry.id, work.attempt + 1));
-    if work.deadline.is_some_and(|deadline| due >= deadline) {
-        finish_deadline(shared, entry);
-        return Some(());
-    }
-    work.attempt += 1;
-    if entry.put_retry(work) {
-        shared.push_retry(due, entry);
-    }
-    Some(())
-}
-
 fn finish_failed(shared: &RuntimeShared, entry: Arc<Entry>, outcome: StoredOutcome) {
     shared.finish(entry, TaskStatus::Failed, outcome);
 }
+
+#[cfg(test)]
+mod tests;
 
 fn finish_deadline(shared: &RuntimeShared, entry: Arc<Entry>) {
     shared.finish(
