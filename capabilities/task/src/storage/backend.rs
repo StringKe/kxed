@@ -14,23 +14,20 @@ static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 /// 驱动错误在这里折叠为可重试的 `Unavailable`，认证、DNS、库不存在、只读副本或 OOM 只能从日志原文分辨。
 pub(super) fn unavailable(error: impl Display) -> TaskStoreError {
     let now = millis(EPOCH.get_or_init(Instant::now).elapsed());
-    let next = NEXT_WARN_MILLIS.load(Ordering::Acquire);
-    let claimed = now >= next
-        && NEXT_WARN_MILLIS
-            .compare_exchange(
-                next,
-                now.saturating_add(millis(WARN_INTERVAL)),
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            )
-            .is_ok();
-    if claimed {
-        let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
-        tracing::warn!(%error, suppressed, "Task storage backend call failed; treated as transient Unavailable");
-    } else {
-        SUPPRESSED.fetch_add(1, Ordering::AcqRel);
-        tracing::debug!(%error, "Task storage backend call failed");
+    let due = || now >= NEXT_WARN_MILLIS.load(Ordering::Acquire);
+    if due() {
+        // 先取走计数再推进时刻：推进之后的失败只进入下一条日志的计数。
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if due() {
+            let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
+            NEXT_WARN_MILLIS.store(now.saturating_add(millis(WARN_INTERVAL)), Ordering::Release);
+            tracing::warn!(%error, suppressed, "Task storage backend call failed; treated as transient Unavailable");
+            return TaskStoreError::Unavailable;
+        }
     }
+    SUPPRESSED.fetch_add(1, Ordering::AcqRel);
+    tracing::debug!(%error, "Task storage backend call failed");
     TaskStoreError::Unavailable
 }
 

@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(60);
@@ -10,6 +11,7 @@ pub struct WarnWindow {
     started: Instant,
     next_ms: AtomicU64,
     suppressed: AtomicU64,
+    turn: Mutex<()>,
 }
 
 impl Default for WarnWindow {
@@ -18,6 +20,7 @@ impl Default for WarnWindow {
             started: Instant::now(),
             next_ms: AtomicU64::new(0),
             suppressed: AtomicU64::new(0),
+            turn: Mutex::new(()),
         }
     }
 }
@@ -29,17 +32,20 @@ impl WarnWindow {
     }
 
     fn admit_at(&self, now_ms: u64) -> Option<u64> {
-        let next = self.next_ms.load(Ordering::Relaxed);
-        let window = WINDOW.as_millis() as u64;
-        if now_ms >= next
-            && self
-                .next_ms
-                .compare_exchange(next, now_ms + window, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-        {
-            return Some(self.suppressed.swap(0, Ordering::Relaxed));
+        if now_ms >= self.next_ms.load(Ordering::Acquire) {
+            // 先取走计数再推进窗口：推进之后的拒绝只会进入下一窗口的计数，不被本条日志吞掉。
+            let _turn = self
+                .turn
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if now_ms >= self.next_ms.load(Ordering::Acquire) {
+                let merged = self.suppressed.swap(0, Ordering::AcqRel);
+                self.next_ms
+                    .store(now_ms + WINDOW.as_millis() as u64, Ordering::Release);
+                return Some(merged);
+            }
         }
-        self.suppressed.fetch_add(1, Ordering::Relaxed);
+        self.suppressed.fetch_add(1, Ordering::AcqRel);
         None
     }
 }

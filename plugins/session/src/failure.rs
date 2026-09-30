@@ -45,23 +45,28 @@ pub(crate) fn note(op: BackendOp, kind: &'static str) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
-    let last = LAST_LOG.load(Ordering::Relaxed);
-    let due = now >= last.saturating_add(LOG_EVERY_SECS);
-    if due
-        && LAST_LOG
-            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok()
-    {
-        let suppressed = SUPPRESSED.swap(0, Ordering::Relaxed);
-        tracing::warn!(
-            op = op.as_str(),
-            kind,
-            suppressed,
-            "session backend call failed"
-        );
-    } else {
-        SUPPRESSED.fetch_add(1, Ordering::Relaxed);
+    let due = || {
+        now >= LAST_LOG
+            .load(Ordering::Acquire)
+            .saturating_add(LOG_EVERY_SECS)
+    };
+    if due() {
+        // 先取走计数再推进时刻：推进之后的失败只进入下一条日志的计数。
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if due() {
+            let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
+            LAST_LOG.store(now, Ordering::Release);
+            tracing::warn!(
+                op = op.as_str(),
+                kind,
+                suppressed,
+                "session backend call failed"
+            );
+            return;
+        }
     }
+    SUPPRESSED.fetch_add(1, Ordering::AcqRel);
 }
 
 pub(crate) fn kind(error: &Error) -> &'static str {
