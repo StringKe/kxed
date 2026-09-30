@@ -5,7 +5,8 @@ use crate::storage::TaskStoreError;
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, Order, SelectStatement};
-use sea_orm::{DatabaseTransaction, DbBackend, Statement};
+use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, Statement};
+use std::time::Duration;
 
 const DIALECT: Dialect = Dialect {
     // clock_timestamp() 是 VOLATILE，直接比较会逐行求值且不能作为索引范围边界，到期与租约扫描会读完整个状态分区。
@@ -16,6 +17,24 @@ const DIALECT: Dialect = Dialect {
     table_options: "",
     audit: SqlDialect::Postgres,
 };
+
+/// simple query 协议下事务外语句自成事务，两个时刻相同；不同说明被取消的 BEGIN 已开了事务，
+/// sqlx 不计这层深度也不会回滚，连接必须关闭。扩展协议的语句时刻取 Execute，事务外也不相等。
+#[cfg_attr(not(feature = "storage-postgres"), allow(unused_variables))]
+pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, release: Duration) {
+    #[cfg(feature = "storage-postgres")]
+    options.map_sqlx_postgres_pool_opts(move |pool| {
+        pool.after_release(move |connection, _| {
+            Box::pin(super::release::bounded(release, async move {
+                use sea_orm::sqlx::Row;
+                sea_orm::sqlx::raw_sql("SELECT now() = statement_timestamp()")
+                    .fetch_one(connection)
+                    .await?
+                    .try_get::<bool, _>(0)
+            }))
+        })
+    });
+}
 
 pub(in crate::storage::sql) struct Postgres;
 

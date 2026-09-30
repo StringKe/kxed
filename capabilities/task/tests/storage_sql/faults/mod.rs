@@ -61,6 +61,7 @@ struct FaultStore {
     max_releases_in_flight: AtomicUsize,
     fail_renewals: AtomicUsize,
     fail_observations: AtomicUsize,
+    corrupt_observations: AtomicBool,
     fail_claims: AtomicUsize,
     fail_cron_scans: AtomicUsize,
     corrupt_cron_scan: AtomicBool,
@@ -75,6 +76,7 @@ struct FaultStore {
     lose_first_begin_replies: AtomicBool,
     first_begin_lease: std::sync::Mutex<Option<TaskLease>>,
     fail_finishes: AtomicUsize,
+    lose_finish_replies: AtomicUsize,
     claimed: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
@@ -123,6 +125,7 @@ impl FaultStore {
             max_releases_in_flight: AtomicUsize::new(0),
             fail_renewals: AtomicUsize::new(0),
             fail_observations: AtomicUsize::new(0),
+            corrupt_observations: AtomicBool::new(false),
             fail_claims: AtomicUsize::new(0),
             fail_cron_scans: AtomicUsize::new(0),
             corrupt_cron_scan: AtomicBool::new(false),
@@ -137,6 +140,7 @@ impl FaultStore {
             lose_first_begin_replies: AtomicBool::new(false),
             first_begin_lease: std::sync::Mutex::new(None),
             fail_finishes: AtomicUsize::new(0),
+            lose_finish_replies: AtomicUsize::new(0),
             claimed: AtomicUsize::new(0),
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
@@ -184,6 +188,9 @@ impl TaskStore for FaultStore {
     ) -> TaskFuture<'_, Result<Option<kxed_task::storage::TaskLeaseSnapshot>, TaskStoreError>> {
         if take(&self.fail_observations) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
+        if self.corrupt_observations.load(Ordering::Acquire) {
+            return Box::pin(async { Err(TaskStoreError::CorruptRecord) });
         }
         self.inner.observe_lease(lease)
     }
@@ -281,7 +288,11 @@ impl TaskStore for FaultStore {
             if take(&self.fail_finishes) {
                 return Err(TaskStoreError::Unavailable);
             }
-            self.inner.finish(lease, status, result, retention).await
+            let won = self.inner.finish(lease, status, result, retention).await?;
+            if take(&self.lose_finish_replies) {
+                return Err(TaskStoreError::CommitUnknown(lease.id));
+            }
+            Ok(won)
         })
     }
 

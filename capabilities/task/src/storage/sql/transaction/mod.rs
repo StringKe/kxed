@@ -5,6 +5,7 @@ use sea_orm::{
     TransactionTrait,
 };
 use std::ops::Deref;
+use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
 
 #[cfg(test)]
@@ -63,7 +64,7 @@ impl SqlTaskStore {
             return self.begin_snapshot().await;
         }
         Ok(SqlTransaction {
-            transaction: begin_detached(&self.database, None, None).await?,
+            transaction: begin_detached(&self.database, None, None, self.begin_limit).await?,
             _writer: None,
         })
     }
@@ -74,7 +75,8 @@ impl SqlTaskStore {
         access: Option<AccessMode>,
     ) -> Result<SqlTransaction, TaskStoreError> {
         let writer = self.writer().await;
-        let transaction = begin_detached(&self.database, isolation, access).await?;
+        let transaction =
+            begin_detached(&self.database, isolation, access, self.begin_limit).await?;
         let limits = self
             .driver
             .session_limits()
@@ -90,23 +92,41 @@ pub(super) async fn begin(
     database: &DatabaseConnection,
     driver: &dyn Driver,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
-    let transaction = begin_detached(database, None, None).await?;
+    let transaction = begin_detached(database, None, None, None).await?;
     limit_waits(transaction, driver.session_limits()).await
 }
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
-/// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+/// 独立任务让调用方离开后 BEGIN 仍能完成并排队回滚；`limit` 只给回池时会关掉这类连接的自建池，
+/// 黑洞连接上的 BEGIN 因此在期限后交还名额，而不是等内核重传耗尽。
 async fn begin_detached(
     database: &DatabaseConnection,
     isolation: Option<IsolationLevel>,
     access: Option<AccessMode>,
+    limit: Option<Duration>,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
-    let database = database.clone();
-    match tokio::spawn(async move { database.begin_with_config(isolation, access).await }).await {
-        Ok(begun) => begun.map_err(crate::storage::backend::unavailable),
+    let begin = begin_within(database.clone(), isolation, access, limit);
+    match tokio::spawn(begin).await {
+        Ok(begun) => begun,
         Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
         Err(_) => Err(TaskStoreError::Unavailable),
     }
+}
+
+async fn begin_within(
+    database: DatabaseConnection,
+    isolation: Option<IsolationLevel>,
+    access: Option<AccessMode>,
+    limit: Option<Duration>,
+) -> Result<DatabaseTransaction, TaskStoreError> {
+    let begin = database.begin_with_config(isolation, access);
+    let begun = match limit {
+        Some(limit) => tokio::time::timeout(limit, begin)
+            .await
+            .map_err(crate::storage::backend::unavailable)?,
+        None => begin.await,
+    };
+    begun.map_err(crate::storage::backend::unavailable)
 }
 
 async fn limit_waits(

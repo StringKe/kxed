@@ -18,6 +18,32 @@ fn config_builds_the_requested_bounded_pool() {
     assert_eq!(pool.size(), 11);
 }
 
+#[test]
+fn pool_detects_black_holed_connections_within_the_command_timeout() {
+    use fred::interfaces::ClientLike;
+    let repository = ConfigLoader::testing()
+        .with_override("redis.url", "redis://localhost:6379")
+        .unwrap()
+        .with_override("redis.command_timeout_ms", 1_500)
+        .unwrap()
+        .load()
+        .unwrap();
+    let pool = repository
+        .section::<RedisConfig>()
+        .unwrap()
+        .build_pool()
+        .unwrap();
+    for client in pool.clients() {
+        let connection = client.connection_config();
+        let timeout = std::time::Duration::from_millis(1_500);
+        assert_eq!(connection.unresponsive.max_timeout, Some(timeout));
+        assert_eq!(connection.unresponsive.interval, timeout / 3);
+        assert!(connection.tcp.keepalive.is_some());
+        #[cfg(target_os = "linux")]
+        assert_eq!(connection.tcp.user_timeout, Some(timeout));
+    }
+}
+
 fn bounded(url: &str, pool: u64, buffer: u64) -> Result<std::sync::Arc<RedisConfig>, String> {
     ConfigLoader::testing()
         .with_override("redis.url", url)

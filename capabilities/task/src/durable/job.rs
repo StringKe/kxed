@@ -1,4 +1,5 @@
 use super::envelope::{due_instant, system_instant, Envelope, MAX_TAKEOVERS};
+use super::finish::FinishAttempts;
 use super::{ExecutionLease, Renewal};
 use crate::codec::encode_bounded;
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
@@ -62,6 +63,7 @@ pub(super) fn run(
         if takeover {
             envelope.attempt += 1;
             envelope.started = false;
+            envelope.handoffs = 0;
         }
         let lease = ExecutionLease::new(
             store.clone(),
@@ -156,6 +158,7 @@ async fn settle(
     // 别处提交的取消经完成提示唤醒查询；提示丢失时由续租返回 Lost 兜底，执行期间不逐任务轮询存储。
     let mut hinted = signals.subscribe(owned.entry.id);
     let mut inspect = true;
+    let mut finishes = FinishAttempts::default();
     loop {
         if !owned.lease.is_live() || owned.shared.stopping.load(Ordering::Acquire) {
             break;
@@ -194,12 +197,21 @@ async fn settle(
             );
             match tokio::time::timeout(settings.control_deadline, finish).await {
                 Ok(Ok(won)) => {
-                    if won {
+                    let store = &*owned.lease.store;
+                    let committed = (*status, wire);
+                    let limit = settings.control_deadline;
+                    if finishes
+                        .won(won, store, owned.entry.id, committed, limit)
+                        .await
+                    {
                         owned.shared.record_settled(&owned.entry, *status);
                     }
                     return Ok(());
                 }
-                error => storage_error(owned, StorageOperation::Finish, error)?,
+                error => {
+                    finishes.observe(&error);
+                    storage_error(owned, StorageOperation::Finish, error)?
+                }
             }
         } else if std::mem::take(&mut inspect) {
             let snapshot = owned.lease.store.inspect(owned.entry.id);
@@ -239,14 +251,13 @@ async fn settle(
         // 结果已在手时停机先提交终态：写回未开始会让下一个 owner 重跑一次已经完成的 handler。
         if let Some((status, wire)) = result.or_else(|| owned.lease.outcome()) {
             if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
+                let store = &*owned.lease.store;
                 let finish =
-                    owned
-                        .lease
-                        .store
-                        .finish(owned.lease.token, status, wire, settings.result_ttl);
+                    store.finish(owned.lease.token, status, wire.clone(), settings.result_ttl);
                 match tokio::time::timeout(settings.control_deadline, finish).await {
                     Ok(Ok(won)) => {
-                        if won {
+                        let (id, limit) = (owned.entry.id, settings.control_deadline);
+                        if finishes.won(won, store, id, (status, &wire), limit).await {
                             owned.shared.record_settled(&owned.entry, status);
                         }
                         return Ok(());

@@ -4,8 +4,8 @@ use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskOutcome,
-    TaskPlugin, TaskRoute, TaskRouteAdapter, TaskService,
+    InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskFailure,
+    TaskOutcome, TaskPlugin, TaskRoute, TaskRouteAdapter, TaskService,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -134,4 +134,86 @@ async fn run_with_failed_observations(during_execution: bool) {
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
     source.shutdown().await.unwrap();
     destination.shutdown().await.unwrap();
+}
+
+/// 接收端始终读不到租约：同一 attempt 至多交还 8 次，之后按 attempt 超时交给 `RetryPolicy`，不会无限改投同一个接收端。
+#[tokio::test]
+async fn a_receiver_that_never_reads_the_lease_exhausts_the_handoff_budget() {
+    let (outcome, handler_runs, metrics) = run_against_unreadable_lease(false).await;
+    assert_eq!(
+        outcome,
+        TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 })
+    );
+    assert_eq!(handler_runs, 0);
+    assert!(
+        metrics.contains("kxed_task_handoff_total{outcome=\"released\"} 8\n"),
+        "{metrics}"
+    );
+    assert!(
+        metrics.contains("kxed_task_handoff_total{outcome=\"exhausted\"} 1\n"),
+        "{metrics}"
+    );
+}
+
+/// 损坏的记录重读也不会恢复：接收端当作租约已失，不交还同一 attempt，直接计入这次 attempt。
+#[tokio::test]
+async fn a_corrupt_lease_record_counts_the_attempt_instead_of_handing_it_back() {
+    let (outcome, handler_runs, metrics) = run_against_unreadable_lease(true).await;
+    assert_eq!(
+        outcome,
+        TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 })
+    );
+    assert_eq!(handler_runs, 0);
+    assert!(
+        metrics.contains("kxed_task_handoff_total{outcome=\"released\"} 0\n"),
+        "{metrics}"
+    );
+    assert!(
+        metrics.contains("kxed_task_handoff_total{outcome=\"exhausted\"} 0\n"),
+        "{metrics}"
+    );
+}
+
+async fn run_against_unreadable_lease(
+    corrupt: bool,
+) -> (TaskOutcome<(u32, u32), String>, usize, String) {
+    let fixture = DatabaseFixture::new().await;
+    let faulty = FaultStore::new(fixture.store.clone());
+    if corrupt {
+        faulty.corrupt_observations.store(true, Ordering::Release);
+    } else {
+        faulty
+            .fail_observations
+            .store(usize::MAX, Ordering::Release);
+    }
+    let mut destination = host(faulty.clone(), 2, Arc::new(ReceiverOnly)).await;
+    let state = destination.require_state::<ProbeState>().unwrap();
+    let forward = Arc::new(Forward(OnceLock::new()));
+    forward
+        .0
+        .set(destination.require_state::<TaskService>().unwrap())
+        .ok();
+    let mut source = host(Arc::new(fixture.store.clone()), 1, forward).await;
+    let service = source.require_state::<TaskService>().unwrap();
+    let task = service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
+        )
+        .await
+        .unwrap();
+    // 8 次交还按 20ms 倍增共延后约 5.1s。
+    let outcome = tokio::time::timeout(Duration::from_secs(20), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    let handler_runs = state.attempts.lock().unwrap().len();
+    let metrics = service.render_metrics();
+    source.shutdown().await.unwrap();
+    destination.shutdown().await.unwrap();
+    (outcome.as_ref().clone(), handler_runs, metrics)
 }

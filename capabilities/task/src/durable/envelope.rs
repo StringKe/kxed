@@ -12,6 +12,10 @@ pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
 /// 已开始的 attempt 因 owner 消失被接管时，允许在 `max_attempts` 之外再执行的次数。
 pub(crate) const MAX_TAKEOVERS: u32 = 2;
 
+/// 同一 attempt 因目标停机或不可达连续交还的上限，延后倍增时合计约 255 个存储重试间隔，覆盖滚动重启窗口；
+/// 再次不可达时按 attempt 超时交给 `RetryPolicy`。
+pub(crate) const MAX_HANDOFFS: u8 = 8;
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Envelope {
     format: u8,
@@ -25,6 +29,8 @@ pub(crate) struct Envelope {
     pub result_limit: usize,
     pub attempt: u32,
     pub started: bool,
+    /// 尾部追加字段：旧进程解码时忽略它，旧记录缺它时按 0 补齐。
+    pub handoffs: u8,
 }
 
 impl Envelope {
@@ -47,6 +53,7 @@ impl Envelope {
             result_limit: options.max_encoded_result_bytes(),
             attempt: 0,
             started: false,
+            handoffs: 0,
         }
     }
 
@@ -63,7 +70,7 @@ impl Envelope {
             return Err(TaskStoreError::CorruptRecord);
         }
         let envelope: Self =
-            postcard::from_bytes(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
+            crate::codec::decode_optional_tail(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
         if envelope.format != 2 || envelope.attempt >= envelope.retry.max_attempts() + MAX_TAKEOVERS
         {
             return Err(TaskStoreError::CorruptRecord);
@@ -112,4 +119,27 @@ pub(crate) fn system_instant(time: SystemTime) -> Result<Instant, TaskStoreError
     Instant::now()
         .checked_add(time.duration_since(SystemTime::now()).unwrap_or_default())
         .ok_or(TaskStoreError::CorruptRecord)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_written_before_the_handoff_count_decode_with_zero_handoffs() {
+        let mut envelope = Envelope::new(
+            TaskMode::Normal,
+            Bytes::from_static(b"payload"),
+            TaskOrigin::Instance(crate::InstanceTrigger::Now),
+            None,
+            &TaskOptions::new(1024).unwrap(),
+        );
+        envelope.handoffs = MAX_HANDOFFS;
+        let current = envelope.encode().unwrap();
+        assert_eq!(current.last(), Some(&MAX_HANDOFFS));
+        assert_eq!(Envelope::decode(&current).unwrap().handoffs, MAX_HANDOFFS);
+        let before = Envelope::decode(&current[..current.len() - 1]).unwrap();
+        assert_eq!(before.handoffs, 0);
+        assert_eq!(before.payload, envelope.payload);
+    }
 }

@@ -4,7 +4,7 @@ use crate::{TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
 use sea_orm::sea_query::Query;
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
 use std::time::Duration;
 
 #[tokio::test]
@@ -77,4 +77,38 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
         .to_owned();
     database.execute(&cleanup).await.unwrap();
     database.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn released_connection_never_carries_an_uncounted_transaction() {
+    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
+        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL");
+        return;
+    };
+    if !url.starts_with("postgres") {
+        eprintln!("SKIP: only PostgreSQL separates transaction start from statement start");
+        return;
+    }
+    let config = super::super::SqlTaskStoreConfig {
+        url: url.into(),
+        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    let backend = || async {
+        let pid = Statement::from_string(DbBackend::Postgres, "SELECT pg_backend_pid() AS pid");
+        let row = store.database.query_one_raw(pid).await.unwrap().unwrap();
+        row.try_get::<i32>("", "pid").unwrap()
+    };
+    let clean = backend().await;
+    assert_eq!(
+        backend().await,
+        clean,
+        "a clean connection must return to the pool"
+    );
+    // 绕过 sqlx 的 BEGIN 与回复前被取消的 BEGIN 一样不计深度，唯一的连接回池时必须被关闭。
+    store.database.execute_unprepared("BEGIN").await.unwrap();
+    assert_ne!(backend().await, clean);
+    store.close().await.unwrap();
 }

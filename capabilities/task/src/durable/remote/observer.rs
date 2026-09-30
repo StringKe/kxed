@@ -1,7 +1,7 @@
 use crate::durable::envelope::Envelope;
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore};
+use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError};
 use crate::{RemoteExecuteRequest, TaskMode, TaskStatus};
 use std::future::{poll_fn, Future};
 use std::sync::{Arc, Mutex};
@@ -45,11 +45,18 @@ impl RemoteLease {
         let snapshot = match tokio::time::timeout_at(limit, read).await {
             Ok(Ok(Some(snapshot))) => snapshot,
             Ok(Ok(None)) => return Observed::Lost,
-            _ => {
+            response => {
                 self.shared
                     .metrics
                     .record_storage_error(StorageOperation::Inspect);
-                return Observed::Unknown;
+                // 记录损坏或配置错误重读也不会变：当作租约已失，交还同一 attempt 只会让同一接收端反复失败。
+                return match response {
+                    Err(_)
+                    | Ok(Err(TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_))) => {
+                        Observed::Unknown
+                    }
+                    _ => Observed::Lost,
+                };
             }
         };
         self.validate(start, snapshot)

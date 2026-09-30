@@ -23,3 +23,7 @@ tests/deploy/static.sh
 限流按来源分桶的前提是入口覆盖写入 `X-Forwarded-For`。Compose 的 `nginx`、`caddy`、`full-stack` 和 EC2 的 NGINX、Caddy preset 由同机代理用对端地址覆盖该 header，因此设 `security.trusted_proxy.policy = "forwarded_headers"`，每个客户端地址占一个限流桶；EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。直连拓扑（Compose `n1`、`split`）与 Kubernetes Ingress、Gateway API 保持 `disabled`：前者的 header 由客户端控制，后者的 controller（如 Envoy Gateway 默认行为）会把对端地址追加到客户端带来的该 header 之后，而限流取最左一项，仍可伪造；确认 controller 已改为覆盖写入后才能切换。`disabled` 下 `security.rate_limit` 是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值。
 
 安全约束：运维端口只走私网；`fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
+
+## 内核参数
+
+Task 的 SQL 存储经 sqlx 连接 PostgreSQL 与 MySQL，sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT`。数据库主机不回 RST 地失联时，已经发出的请求要等内核 TCP 重传耗尽才失败；Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟。建议在运行 kxed 的主机或 Pod 上设为 8（约 100 秒）：EC2 写入 `/etc/sysctl.d/`；Kubernetes 中该参数属于 network namespace，可通过 Pod `securityContext.sysctls` 设置，需要 kubelet 放行 unsafe sysctl。Redis/Valkey 客户端自带 unresponsive 检查与 TCP keepalive，Linux 上另设 `TCP_USER_TIMEOUT`，不依赖这个参数，见 [Redis Task 存储](../capabilities/task/REDIS.md) 与 [Redis plugin](../plugins/redis/README.md)。

@@ -11,7 +11,9 @@ use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
 pub(in crate::storage::sql) mod mysql;
-mod pgsql;
+pub(in crate::storage::sql) mod pgsql;
+#[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
+mod release;
 pub(in crate::storage::sql) mod sqlite;
 mod tidb;
 

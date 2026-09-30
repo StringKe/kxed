@@ -1,11 +1,11 @@
-use super::envelope::{unix_millis, Envelope};
+use super::envelope::{unix_millis, Envelope, MAX_HANDOFFS};
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
 use bytes::Bytes;
 use std::future::{poll_fn, Future};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
@@ -173,6 +173,23 @@ impl ExecutionLease {
             .await
     }
 
+    /// 目标停机或不可达时同一 attempt 写回未开始，延后时间随连续交还次数倍增；次数随记录保存，换 attempt 时清零。
+    /// 到达上限时不再写回并返回 false，调用方改按 attempt 超时交给 `RetryPolicy`。
+    pub async fn hand_off(&self, attempt: u32, delay: Duration) -> bool {
+        let delay = {
+            let mut envelope = locked(&self.envelope);
+            let released = envelope.handoffs < MAX_HANDOFFS;
+            self.metrics.record_handoff(released);
+            if !released {
+                return false;
+            }
+            envelope.handoffs += 1;
+            delay.saturating_mul(1 << (envelope.handoffs - 1))
+        };
+        self.retry(attempt, delay).await;
+        true
+    }
+
     pub async fn retry(&self, attempt: u32, delay: Duration) -> Option<Instant> {
         let due = Instant::now().checked_add(delay)?;
         let system_due = SystemTime::now().checked_add(delay)?;
@@ -189,12 +206,7 @@ impl ExecutionLease {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let mut next = unconfirmed.unwrap_or_else(|| {
-            self.envelope
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .clone()
-        });
+        let mut next = unconfirmed.unwrap_or_else(|| locked(&self.envelope).clone());
         if !next.started {
             return;
         }
@@ -229,11 +241,10 @@ impl ExecutionLease {
             self.revoke();
             return false;
         }
-        let mut next = self
-            .envelope
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone();
+        let mut next = locked(&self.envelope).clone();
+        if next.attempt != attempt {
+            next.handoffs = 0;
+        }
         next.attempt = attempt;
         next.started = started;
         let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
@@ -261,10 +272,7 @@ impl ExecutionLease {
                     .record_storage_error(StorageOperation::Checkpoint);
             }
             if matches!(response, Ok(Ok(true))) && self.is_live() {
-                *self
-                    .envelope
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = next;
+                *locked(&self.envelope) = next;
                 return true;
             }
             let transient = matches!(
@@ -326,4 +334,8 @@ impl ExecutionLease {
             value = guarded => value,
         }
     }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

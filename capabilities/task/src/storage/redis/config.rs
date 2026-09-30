@@ -1,5 +1,7 @@
 use super::super::{connection_rules, TaskStoreError};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
+use fred::socket2::TcpKeepalive;
+use fred::types::config::UnresponsiveConfig;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
 use std::time::Duration;
@@ -59,6 +61,14 @@ impl RedisTaskStoreConfig {
                 connection.max_command_attempts = 1;
                 connection.max_command_buffer_len = 1024;
                 connection.tcp.nodelay = Some(true);
+                // 命令超时不会断开连接；只有 unresponsive 检查会强制重连，黑洞主节点才不必等内核重传耗尽。
+                connection.unresponsive = unresponsive(self.connect_timeout);
+                connection.tcp.keepalive = Some(tcp_keepalive());
+                // unresponsive 按最近一次写入计时，持续写入的连接靠内核在未确认数据超时后断开。
+                #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+                {
+                    connection.tcp.user_timeout = Some(self.connect_timeout);
+                }
             })
             .with_performance_config(|performance| {
                 performance.default_command_timeout = self.connect_timeout
@@ -80,5 +90,51 @@ impl RedisTaskStoreConfig {
             _ => return Err(TaskStoreError::UnsupportedBackend),
         };
         Config::from_url(&format!("{scheme}://{rest}")).map_err(|_| invalid_url)
+    }
+}
+
+const KEEPALIVE_IDLE: Duration = Duration::from_secs(15);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
+
+fn unresponsive(command_timeout: Duration) -> UnresponsiveConfig {
+    UnresponsiveConfig {
+        max_timeout: Some(command_timeout),
+        interval: (command_timeout / 3).max(Duration::from_millis(10)),
+    }
+}
+
+fn tcp_keepalive() -> TcpKeepalive {
+    TcpKeepalive::new()
+        .with_time(KEEPALIVE_IDLE)
+        .with_interval(KEEPALIVE_INTERVAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fred::interfaces::ClientLike;
+
+    #[test]
+    fn pool_detects_black_holed_connections_within_the_command_timeout() {
+        let config = RedisTaskStoreConfig {
+            connect_timeout: Duration::from_millis(900),
+            ..RedisTaskStoreConfig::default()
+        };
+        let pool = config.pool().unwrap();
+        for client in pool.clients() {
+            let connection = client.connection_config();
+            assert_eq!(
+                connection.unresponsive.max_timeout,
+                Some(Duration::from_millis(900))
+            );
+            assert_eq!(connection.unresponsive.interval, Duration::from_millis(300));
+            assert_eq!(connection.max_command_attempts, 1);
+            assert!(connection.tcp.keepalive.is_some());
+            #[cfg(target_os = "linux")]
+            assert_eq!(
+                connection.tcp.user_timeout,
+                Some(Duration::from_millis(900))
+            );
+        }
     }
 }

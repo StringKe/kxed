@@ -1,0 +1,38 @@
+use crate::storage::{TaskStore, TaskStoreError};
+use crate::{TaskId, TaskStatus};
+use bytes::Bytes;
+use std::time::Duration;
+use tokio::time::error::Elapsed;
+
+/// 终态提交的重试记录：结果不明的一次可能已经生效，租约随之消耗，之后的重试只会回 false。
+#[derive(Default)]
+pub(super) struct FinishAttempts {
+    unknown: bool,
+}
+
+impl FinishAttempts {
+    pub fn observe<T>(&mut self, response: &Result<Result<T, TaskStoreError>, Elapsed>) {
+        self.unknown |= matches!(response, Err(_) | Ok(Err(TaskStoreError::CommitUnknown(_))));
+    }
+
+    /// 重试回 false 且此前有结果不明的提交时读回记录：终态与结果都等于本机提交的内容，胜出的就是那一次。
+    /// 租约过期后另一进程重跑并写入逐字节相同的结果时两边都会计数，这一窗口不做区分。
+    pub async fn won(
+        &self,
+        won: bool,
+        store: &dyn TaskStore,
+        id: TaskId,
+        committed: (TaskStatus, &Bytes),
+        limit: Duration,
+    ) -> bool {
+        if won || !self.unknown {
+            return won;
+        }
+        match tokio::time::timeout(limit, store.inspect(id)).await {
+            Ok(Ok(Some(snapshot))) => {
+                snapshot.status == committed.0 && snapshot.result.as_ref() == Some(committed.1)
+            }
+            _ => false,
+        }
+    }
+}

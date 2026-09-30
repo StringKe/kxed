@@ -50,7 +50,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 普通持久任务由取得存储租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
 
-`observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效或 attempt 改变会立即停止远端 future；执行中查询失败时沿用上次确认的截止时间，到期仍未确认才停止。首次核对就查询失败时 handler 一次也不运行，接收端应答 `Interrupted`，持久任务按目标停机交还记录、不计 attempt。SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
+`observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效或 attempt 改变会立即停止远端 future；执行中查询失败时沿用上次确认的截止时间，到期仍未确认才停止。首次核对遇到超时或 `Unavailable` 时 handler 一次也不运行，接收端应答 `Interrupted`，持久任务按目标停机交还记录、不计 attempt。查询返回 `CorruptRecord` 等确定性错误时，重读也不会得到有效租约，接收端按租约已失处理：首次核对时应答 `Aborted`，执行中立即停止，协调端按 attempt 超时交给 `RetryPolicy`，不把同一 attempt 交还给同一个接收端。同一 attempt 连续交还的次数写在记录信封末尾，换 attempt 时清零；第 n 次交还延后 2^(n-1) 个存储重试间隔，至多 8 次（默认合计约 25.5s），之后再不可达按 attempt 超时交给 `RetryPolicy`。旧版本进程读取时忽略这个尾字段，改写记录时把次数清零。SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
 
 持久执行 frame 使用前缀 `0, 2`，后接含审计操作者字段的执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `1` 的帧，这种帧的执行请求没有操作者，按 `Actor::system()` 执行；只认识版本 `1` 的旧接收端拒绝版本 `2` 帧，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者和租约的最大编码长度。
 
@@ -199,6 +199,8 @@ namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`
 
 Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`（TiDB 另加 `tidb_idle_transaction_timeout`），这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的连接池仍在每个事务开始时设置。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
+调用方超时丢弃的查询会把连接交回 sqlx 连接池，sqlx 在回池时 ping 一次且不设期限。数据库主机不回 RST 地失联时，这次 ping 要等内核 TCP 重传耗尽才失败，期间一直占着一个池名额，默认 4 个名额很快耗尽。`connect` 创建的 PostgreSQL 与 MySQL 连接池因此在回池时先做一次以 `connect_timeout` 为期限的探测：超时直接断开 socket，不走同样会阻塞的优雅关闭。PostgreSQL 的探测比较 `now()` 与 `statement_timestamp()`，两者不同说明连接上还开着事务，连接关闭而不回池；MySQL 的探测执行 `ROLLBACK`，结束同类残留事务，事务外执行是空操作。这次探测在 sqlx 自带的 ping 之前执行，每次回池因此多一次往返。事务的 BEGIN 仍在独立任务中执行，并以 `connect_timeout` 为期限；超时后连接经上述探测关闭或清理，不会带着服务器端事务回池。SQLite 与注入的连接池不设这个期限，因为回池时没有同样的清理，BEGIN 只能等它完成。sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请求在黑洞连接上的失败时间仍由内核决定：Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟，部署时建议调为 8（约 100 秒），见 [deploy/README.md](../../deploy/README.md)。
+
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 审计列
@@ -308,7 +310,7 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
 
-冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。冻结会让同库其他用例超时，不与完整测试并行运行。
+冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
 
 共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 

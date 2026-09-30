@@ -123,6 +123,15 @@ pub(in crate::runtime) fn run_worker(
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };
+        if matches!(result, WorkerResult::Handoff) {
+            // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
+            result = WorkerResult::Cancelled;
+            if let Some(lease) = &work.durable {
+                if !lease.hand_off(work.attempt, handoff_delay).await {
+                    result = WorkerResult::AttemptTimeout;
+                }
+            }
+        }
         if let Some(outcome) = attempt_outcome(&result) {
             observer.record_attempt(outcome);
         }
@@ -135,13 +144,6 @@ pub(in crate::runtime) fn run_worker(
                 entry.identity,
                 panic,
             );
-        }
-        if matches!(result, WorkerResult::Handoff) {
-            // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
-            if let Some(lease) = &work.durable {
-                lease.retry(work.attempt, handoff_delay).await;
-            }
-            result = WorkerResult::Cancelled;
         }
         if let Some(lease) = &work.durable {
             if let Some(failure) = retryable(&result) {

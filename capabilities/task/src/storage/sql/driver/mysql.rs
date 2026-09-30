@@ -12,11 +12,21 @@ const SESSION_LIMITS: &str = "SET SESSION wait_timeout = 5, SESSION innodb_lock_
 
 /// 自建连接池在每条连接建立时设置一次会话上限，事务开始不再为它多一次往返；
 /// `wait_timeout` 会断开空闲连接，所以只对空闲过的连接在取出前探活，不再每次取出都 ping。
-pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
+/// 回池时的 ROLLBACK 结束被取消的 BEGIN 在服务器上留下、sqlx 未计深度的事务，事务外执行是空操作。
+#[cfg_attr(not(feature = "storage-mysql"), allow(unused_variables))]
+pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, release: Duration) {
     options.test_before_acquire_if_idle_for(Duration::from_secs(1));
     #[cfg(feature = "storage-mysql")]
-    options.map_sqlx_mysql_pool_opts(|pool| {
-        pool.after_connect(|connection, _| {
+    options.map_sqlx_mysql_pool_opts(move |pool| {
+        pool.after_release(move |connection, _| {
+            Box::pin(super::release::bounded(release, async move {
+                sea_orm::sqlx::raw_sql("ROLLBACK")
+                    .execute(connection)
+                    .await
+                    .map(|_| true)
+            }))
+        })
+        .after_connect(|connection, _| {
             Box::pin(async move {
                 let version: String =
                     sea_orm::sqlx::query_scalar(kxed_core::audit::MYSQL_VERSION_QUERY)

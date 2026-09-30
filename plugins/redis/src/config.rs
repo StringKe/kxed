@@ -1,6 +1,8 @@
 use fred::clients::Pool;
 use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
+use fred::socket2::TcpKeepalive;
+use fred::types::config::UnresponsiveConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -16,6 +18,8 @@ const MAX_TOTAL_COMMAND_BUFFER_LEN: usize = 1_048_576;
 const MAX_RECONNECT_DELAY_MS: u32 = 300_000;
 const MAX_RECONNECT_BACKOFF_BASE: u32 = 16;
 const MAX_URL_BYTES: usize = 8_192;
+const KEEPALIVE_IDLE: Duration = Duration::from_secs(15);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Deserialize)]
 pub struct RedisConfig {
@@ -250,6 +254,14 @@ impl RedisConfig {
         Duration::from_millis(self.health_check_timeout_ms)
     }
 
+    fn unresponsive(&self) -> UnresponsiveConfig {
+        let command_timeout = Duration::from_millis(self.command_timeout_ms);
+        UnresponsiveConfig {
+            max_timeout: Some(command_timeout),
+            interval: (command_timeout / 3).max(Duration::from_millis(10)),
+        }
+    }
+
     pub(crate) fn build_pool(&self) -> PluginResult<Pool> {
         let mut config = Config::from_url(self.url.expose_secret())
             .map_err(|_| redis_error("redis URL is invalid or unsupported"))?;
@@ -262,6 +274,19 @@ impl RedisConfig {
                     Duration::from_millis(self.command_timeout_ms);
                 connection.max_command_buffer_len = self.max_command_buffer_len;
                 connection.tcp.nodelay = Some(true);
+                // 命令超时不会断开连接；只有 unresponsive 检查会强制重连，黑洞主节点才不必等内核重传耗尽。
+                connection.unresponsive = self.unresponsive();
+                connection.tcp.keepalive = Some(
+                    TcpKeepalive::new()
+                        .with_time(KEEPALIVE_IDLE)
+                        .with_interval(KEEPALIVE_INTERVAL),
+                );
+                // unresponsive 按最近一次写入计时，持续写入的连接靠内核在未确认数据超时后断开。
+                #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+                {
+                    connection.tcp.user_timeout =
+                        Some(Duration::from_millis(self.command_timeout_ms));
+                }
                 #[cfg(feature = "replicas")]
                 {
                     connection.replica.lazy_connections = self.replica.lazy_connections;

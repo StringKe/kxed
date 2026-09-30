@@ -23,6 +23,7 @@ pub(crate) struct TaskMetrics {
     read: [AtomicU64; 4],
     occurrence: [AtomicU64; 4],
     remote: [AtomicU64; 6],
+    handoff: [AtomicU64; 2],
     migration: AtomicU64,
     placement_unavailable: AtomicU64,
     seen_transfer: [AtomicU64; 4],
@@ -165,6 +166,11 @@ impl TaskMetrics {
 
     pub fn record_remote_execute(&self, outcome: RemoteExecuteOutcome) {
         self.remote[render::remote_execute_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 持久任务因目标停机或不可达交还同一 attempt 时计 `released`；连续交还到上限、改按 attempt 超时处理时计 `exhausted`。
+    pub fn record_handoff(&self, released: bool) {
+        self.handoff[usize::from(!released)].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn record_attempt(&self, outcome: AttemptOutcome) {

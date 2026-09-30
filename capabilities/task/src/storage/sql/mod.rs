@@ -40,6 +40,8 @@ pub struct SqlTaskStore {
     quarantine: claim::Quarantine,
     /// 连接池由 `connect` 创建并在建立连接时设置了会话上限；应用传入的连接池仍逐事务设置。
     sessions_limited: bool,
+    /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
+    begin_limit: Option<Duration>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
 }
 
@@ -69,6 +71,7 @@ impl SqlTaskStore {
             settled_prefixes: Default::default(),
             quarantine: Default::default(),
             sessions_limited: false,
+            begin_limit: None,
             keepalive: None,
         })
     }

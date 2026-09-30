@@ -2,6 +2,7 @@ use super::{
     options, until, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome,
 };
 use crate::service_support::{settings, settled};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,4 +62,35 @@ async fn result_waiters_on_one_instance_share_one_storage_poll() {
     }
     observer.service.shutdown().await.unwrap();
     executor.service.shutdown().await.unwrap();
+}
+
+/// 终态提交已生效但回复丢失：重试因租约已消耗回 false，读回同一终态与结果后仍计一次，不漏计也不重复计。
+#[tokio::test]
+async fn a_finish_committed_behind_an_unknown_reply_is_counted_once() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.lose_finish_replies.store(1, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    let counted = "kxed_task_terminal_total{mode=\"normal\",status=\"succeeded\"} 1\n";
+    until(|| host.service.render_metrics().contains(counted)).await;
+    assert_eq!(store.finish_calls.load(Ordering::Acquire), 2);
+    assert_eq!(store.lose_finish_replies.load(Ordering::Acquire), 0);
+    host.service.shutdown().await.unwrap();
 }

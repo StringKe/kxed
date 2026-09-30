@@ -37,6 +37,8 @@ Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第�
 
 图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。`:expires` 中无法解释的到期条目（种类未知、记录缺失或损坏）移入 `:quarantine` 并写 error 日志，不再挡住其后条目的清理。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
 
+命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。不回 RST 的黑洞主端点因此由 Fred 的 unresponsive 检查处理：有命令在途超过 `connect_timeout` 仍收不到任何回复时，强制断开该连接并按重连策略重连，检查间隔为 `connect_timeout` 的三分之一（至少 10ms）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值，空闲连接也能在下次使用前被内核判死。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `connect_timeout`，已发出的数据超过该时长未被确认时由内核断开连接，不依赖 `net.ipv4.tcp_retries2`。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。
+
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 
 ## 审计字段

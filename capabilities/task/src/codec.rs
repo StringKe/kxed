@@ -36,7 +36,7 @@ pub(crate) fn decode_optional_tail<T: DeserializeOwned>(
 }
 
 /// 当前 wire 类型最多一次性追加两个零字节可还原的尾字段（`CronAdmitRequest` 的 `incarnation` 与 `probe`，
-/// `RemoteExecuteRequest` 的 `affinity` 与 `actor`）。再多就必须换 wire kind，而不是继续加补零。
+/// `RemoteExecuteRequest` 的 `affinity` 与 `actor`，持久 `Envelope` 的 `handoffs`）。再多就必须换 wire kind，而不是继续加补零。
 const MAX_ZERO_TAIL_PADDING: usize = 2;
 
 struct CappedBytes {

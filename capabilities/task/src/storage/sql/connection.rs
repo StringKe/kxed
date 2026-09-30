@@ -81,9 +81,10 @@ impl SqlTaskStore {
         let mysql = config.url.expose_secret().starts_with("mysql:");
         if sqlite {
             super::driver::sqlite::connect_options(&mut options);
-        }
-        if mysql {
-            super::driver::mysql::connect_options(&mut options);
+        } else if mysql {
+            super::driver::mysql::connect_options(&mut options, config.connect_timeout);
+        } else {
+            super::driver::pgsql::connect_options(&mut options, config.connect_timeout);
         }
         tune(&mut options);
         let database = tokio::time::timeout_at(deadline, async {
@@ -107,6 +108,7 @@ impl SqlTaskStore {
         .await
         .map_err(crate::storage::backend::unavailable)??;
         store.sessions_limited = mysql;
+        store.begin_limit = (!sqlite).then_some(config.connect_timeout);
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;

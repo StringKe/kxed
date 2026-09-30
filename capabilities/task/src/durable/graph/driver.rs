@@ -1,5 +1,6 @@
 use super::GraphExecution;
 use crate::durable::envelope::system_instant;
+use crate::durable::finish::FinishAttempts;
 use crate::durable::Renewal;
 use crate::entry::StoredOutcome;
 use crate::metrics::{GraphPhase, StorageOperation};
@@ -31,6 +32,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     if let Some((status, outcome)) = execute(&root).await? {
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let (status, wire) = encode(&root, status, outcome);
+        let mut finishes = FinishAttempts::default();
         loop {
             // 停机时结果已在手仍提交一次：写回未开始会让下一个 owner 重跑整张图的 reduce。
             let last = renew_if_due(&root).await == Renewal::Lost;
@@ -45,7 +47,9 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
             );
             match tokio::time::timeout(settings.control_deadline, finish).await {
                 Ok(Ok(won)) => {
-                    if won {
+                    let (store, id) = (&*root.lease.store, root.lease.token.id);
+                    let limit = settings.control_deadline;
+                    if finishes.won(won, store, id, (status, &wire), limit).await {
                         root.shared.metrics.record_settled(
                             root.envelope.mode,
                             status,
@@ -54,7 +58,10 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
                     }
                     return Ok(());
                 }
-                error => storage_error(&root, StorageOperation::Finish, error)?,
+                error => {
+                    finishes.observe(&error);
+                    storage_error(&root, StorageOperation::Finish, error)?
+                }
             }
             if last {
                 break;

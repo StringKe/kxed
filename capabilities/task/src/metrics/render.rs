@@ -35,6 +35,7 @@ const CANCELS: [&str; 2] = ["cancelled", "too_late"];
 const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
 const OCCURRENCES: [&str; 4] = ["accepted", "skipped", "cancelled", "deferred"];
 const SEEN_TRANSFERS: [&str; 4] = ["applied", "stale", "unknown", "failed"];
+const HANDOFFS: [&str; 2] = ["released", "exhausted"];
 const REMOTE_OUTCOMES: [&str; 6] = [
     "executed",
     "fallback",
@@ -161,6 +162,13 @@ impl TaskMetrics {
             "outcome",
             &REMOTE_OUTCOMES,
             &self.remote,
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_task_handoff_total",
+            "outcome",
+            &HANDOFFS,
+            &self.handoff,
         );
         write_single_labeled(
             &mut output,
