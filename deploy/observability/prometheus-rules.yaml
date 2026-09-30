@@ -291,3 +291,34 @@ groups:
         annotations:
           summary: kxed rejected a session record over session.max_record_bytes
           description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record (op=load) that kxed deleted, so that user continues with a new empty session and loses the stored session data including the sign-in. Load rejections usually follow a lowered session.max_record_bytes or a rolling upgrade with mixed limits; decide whether to restore the previous limit. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
+
+  - name: kxed-availability
+    rules:
+      # 卡死的进程不再应答抓取，只有 up 能看见；kxed_* 指标在失败抓取后立即过期，其他规则都不会成立。
+      - alert: KxedTargetDown
+        expr: up{job="kxed"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed scrape target is down
+          description: Prometheus could not scrape this kxed target for one minute, so the process is hung, exited, or unreachable, and every kxed_* rule for it is blind. At N=1 there is no peer to notice. Check the process state, the loopback or Pod metrics port, and journalctl or Pod logs; a hung process needs a restart.
+
+      # 整个 job 消失时没有 up 序列，KxedTargetDown 不会成立。
+      - alert: KxedTargetAbsent
+        expr: absent(up{job="kxed"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: no kxed scrape target exists
+          description: Prometheus has had no up series with job="kxed" for five minutes, so service discovery lost every target or the scrape job was renamed or removed. Every other kxed alert is silent in this state. Verify scrape configuration, service discovery, and that the job label is kxed.
+
+      # 永远成立；Alertmanager 把它路由到外部心跳接收方，接收方停止收到才说明告警链路本身断了。
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: alerting pipeline heartbeat
+          description: This alert always fires. Route it to an external dead-man's-switch receiver with a short repeat_interval; the receiver alerting on its absence is the only signal that Prometheus, Alertmanager, or their network path has stopped delivering.

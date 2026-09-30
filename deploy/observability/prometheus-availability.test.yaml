@@ -1,0 +1,78 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kxed",instance="app-1"}'
+        values: '1 1 1 0 0 0 1 1'
+      - series: 'up{job="kxed",instance="app-2"}'
+        values: '1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KxedTargetDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KxedTargetDown
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed scrape target is down
+              description: Prometheus could not scrape this kxed target for one minute, so the process is hung, exited, or unreachable, and every kxed_* rule for it is blind. At N=1 there is no peer to notice. Check the process state, the loopback or Pod metrics port, and journalctl or Pod logs; a hung process needs a restart.
+      - eval_time: 7m
+        alertname: KxedTargetDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KxedTargetAbsent
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node",instance="host-1"}'
+        values: '1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedTargetAbsent
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: KxedTargetAbsent
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: no kxed scrape target exists
+              description: Prometheus has had no up series with job="kxed" for five minutes, so service discovery lost every target or the scrape job was renamed or removed. Every other kxed alert is silent in this state. Verify scrape configuration, service discovery, and that the job label is kxed.
+      - eval_time: 6m
+        alertname: KxedTargetDown
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kxed",instance="app-1"}'
+        values: '1 1 1 1'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+            exp_annotations:
+              summary: alerting pipeline heartbeat
+              description: This alert always fires. Route it to an external dead-man's-switch receiver with a short repeat_interval; the receiver alerting on its absence is the only signal that Prometheus, Alertmanager, or their network path has stopped delivering.
+      - eval_time: 3m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+            exp_annotations:
+              summary: alerting pipeline heartbeat
+              description: This alert always fires. Route it to an external dead-man's-switch receiver with a short repeat_interval; the receiver alerting on its absence is the only signal that Prometheus, Alertmanager, or their network path has stopped delivering.
+      - eval_time: 3m
+        alertname: KxedTargetAbsent
+        exp_alerts: []

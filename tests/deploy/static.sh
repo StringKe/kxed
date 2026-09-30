@@ -44,7 +44,7 @@ require_command kubectl
 require_command cargo
 require_command rg
 
-shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh)
+shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh)
 bash -n "${shell_files[@]}"
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "${shell_files[@]}"
@@ -89,7 +89,8 @@ if promtool --version >/dev/null 2>&1; then
   promtool check rules deploy/observability/prometheus-rules.yaml
   promtool test rules deploy/observability/prometheus-rules.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
-    deploy/observability/prometheus-session.test.yaml
+    deploy/observability/prometheus-session.test.yaml \
+    deploy/observability/prometheus-availability.test.yaml
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
@@ -104,7 +105,8 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     "$prometheus_image" \
     test rules deploy/observability/prometheus-rules.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
-    deploy/observability/prometheus-session.test.yaml
+    deploy/observability/prometheus-session.test.yaml \
+    deploy/observability/prometheus-availability.test.yaml
 else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
@@ -146,6 +148,15 @@ require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments
 require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/access\.toml$' deploy/ec2/kxed.service
 require_match '^NoNewPrivileges=true$' deploy/ec2/kxed.service
 require_match '^ProtectSystem=strict$' deploy/ec2/kxed.service
+require_match '^Type=oneshot$' deploy/ec2/kxed-liveness.service
+require_match '^ExecStart=/opt/kxed/bin/kxed-liveness\.sh$' deploy/ec2/kxed-liveness.service
+require_match '^OnUnitInactiveSec=15s$' deploy/ec2/kxed-liveness.timer
+require_match 'http://\$\{bind\}/healthz' deploy/ec2/kxed-liveness.sh
+require_match 'systemctl restart' deploy/ec2/kxed-liveness.sh
+if rg -n '^WatchdogSec=' deploy/ec2/kxed.service; then
+  echo "FAIL: kxed.service must not set WatchdogSec: the application does not send sd_notify watchdog pings" >&2
+  exit 1
+fi
 if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   systemd_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-systemd.XXXXXX")"
   systemd_unit="$systemd_dir/kxed.service"
@@ -155,18 +166,25 @@ if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" =
     -e 's|^EnvironmentFile=|EnvironmentFile=-|' \
     -e 's|^ExecStart=.*|ExecStart=/bin/true|' \
     deploy/ec2/kxed.service >"$systemd_unit"
+  sed \
+    -e 's|^EnvironmentFile=|EnvironmentFile=-|' \
+    -e 's|^ExecStart=.*|ExecStart=/bin/true|' \
+    deploy/ec2/kxed-liveness.service >"$systemd_dir/kxed-liveness.service"
+  cp deploy/ec2/kxed-liveness.timer "$systemd_dir/kxed-liveness.timer"
   if command -v systemd-analyze >/dev/null 2>&1; then
-    systemd-analyze verify "$systemd_unit"
-    echo "PASS: systemd parsed the EC2 unit"
+    systemd-analyze verify "$systemd_unit" "$systemd_dir/kxed-liveness.service" "$systemd_dir/kxed-liveness.timer"
+    echo "PASS: systemd parsed the EC2 units"
   else
     require_command docker
     docker run --rm \
       --volume "$systemd_dir:/etc/kxed-systemd:ro" \
       "$systemd_image" \
-      systemd-analyze verify /etc/kxed-systemd/kxed.service
-    echo "PASS: systemd parsed the EC2 unit container"
+      systemd-analyze verify /etc/kxed-systemd/kxed.service /etc/kxed-systemd/kxed-liveness.service /etc/kxed-systemd/kxed-liveness.timer
+    echo "PASS: systemd parsed the EC2 units container"
   fi
   unlink "$systemd_unit"
+  unlink "$systemd_dir/kxed-liveness.service"
+  unlink "$systemd_dir/kxed-liveness.timer"
   rmdir "$systemd_dir"
 else
   echo "SKIP: systemd-analyze validation requires systemd-analyze or KXED_DEPLOY_DOCKER=1"

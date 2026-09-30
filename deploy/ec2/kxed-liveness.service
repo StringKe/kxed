@@ -1,0 +1,11 @@
+[Unit]
+Description=kxed liveness probe and restart
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/kxed/kxed.env
+ExecStart=/opt/kxed/bin/kxed-liveness.sh
+TimeoutStartSec=60s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true

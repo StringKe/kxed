@@ -202,6 +202,28 @@ NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19
 curl --fail http://127.0.0.1/readyz
 ```
 
+## 存活探测与自动重启
+
+`Restart=on-failure` 只处理进程退出。进程卡死但不退出时，systemd 看不到异常，N=1 也没有其他节点接管。应用不实现 sd_notify，`WatchdogSec` 无从收到心跳，设置后 systemd 会在超时后杀掉健康的进程，所以 `kxed.service` 不设它。存活探测改由独立的 `kxed-liveness.timer` 与 `kxed-liveness.service` 承担：
+
+- timer 开机 90s 后首次触发，之后每次探测结束 15s 再触发。
+- [`kxed-liveness.sh`](kxed-liveness.sh) 在 `kxed.service` 处于 active 且已运行满 60s 时，向 `/healthz` 请求，单次超时 3s，共 3 次尝试。3 次都失败就执行 `systemctl restart kxed.service`。启动后的 60s 内不探测，避免慢启动被反复重启。
+- 探测地址取 `KXED__SERVER__MANAGEMENT__BIND`，未设置时取 `KXED__SERVER__HTTP__BIND`，因此 split public 与 background 走 `9090`，其余 preset 走 `8080`。两个变量来自同一个 `/etc/kxed/kxed.env`。
+- 只探测 `/healthz`，不探测 `/readyz`：依赖故障或放置面降级会让 readiness 变 503，重启进程不能修复它们。
+
+从故障到重启的上限约为 15s 探测间隔加 3 次尝试的 12s，再加 `TimeoutStopSec=20s`。脚本本身不在 `kxed.sha256` 的覆盖范围内，与 unit 一起作为 release artifact 安装：
+
+```bash
+sudo install -o root -g root -m 0755 deploy/ec2/kxed-liveness.sh /opt/kxed/bin/
+sudo install -o root -g root -m 0644 deploy/ec2/kxed-liveness.service deploy/ec2/kxed-liveness.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now kxed-liveness.timer
+systemctl list-timers kxed-liveness.timer
+journalctl -u kxed-liveness --since "10 minutes ago"
+```
+
+验证重启路径时，用 `sudo kill -STOP $(systemctl show kxed -p MainPID --value)` 冻结进程，约 30s 内 `journalctl -u kxed-liveness` 出现 `restarting kxed.service`，`systemctl show kxed -p NRestarts` 不变（手动 restart 不计入 `Restart=` 的次数），新 MainPID 与冻结前不同。主机层面的 `up{job="kxed"} == 0` 告警见 [`deploy/observability/README.md`](../observability/README.md)，它覆盖重启失败或主机整体不可达。
+
 ## 发布和退出
 
 发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；未到期的定时项不做跨进程 handoff，越窗才到期的会被结算为 `Cancelled`。`TimeoutStopSec=20s` 比内部最坏 deadline 多 5 秒余量。只有进程正常退出后才能终止EC2：

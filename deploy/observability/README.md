@@ -1,15 +1,16 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十七条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
 promtool test rules deploy/observability/prometheus-rules.test.yaml \
   deploy/observability/prometheus-placement.test.yaml \
-  deploy/observability/prometheus-session.test.yaml
+  deploy/observability/prometheus-session.test.yaml \
+  deploy/observability/prometheus-availability.test.yaml
 ```
 
-单测按告警面分成三个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储、mesh 与 Livecell，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
+单测按告警面分成四个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储、mesh 与 Livecell，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
@@ -19,8 +20,27 @@ Kubernetes workload 为每个 Pod 声明 `prometheus.io/scrape=true` 和 `promet
 
 Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一部署共享 `job`。`KxedFabricBusyRatioHigh` 按 `job` 聚合；Task 存储告警只合并同一 target 的 `operation`，保留其他抓取标签。计划内缩容会满足 live-node decline 表达式，发布系统必须在 drain 窗口 silence `KxedLiveNodesDeclined`，但不能 silence readiness、drop 或 panic。
 
+`kxed-availability` 组的三条规则不依赖 kxed 指标本身：`KxedTargetDown`（`up{job="kxed"} == 0` 持续 1m）与 `KxedTargetAbsent`（`absent(up{job="kxed"})` 持续 5m）要求 scrape job 名为 `kxed`，job 名不同时替换这两条规则里的 `job="kxed"`。卡死的进程不再应答抓取，失败抓取会立即让它的 `kxed_*` 序列过期，其余规则都不成立，N=1 也没有对端发现它；这两条是这种状态下唯一的告警。`Watchdog` 永远成立，Alertmanager 必须把它单独路由到外部 dead-man's-switch 接收方，接收方在一个 `repeat_interval` 内收不到它就说明 Prometheus、Alertmanager 或它们之间的网络已经不能送出告警：
+
+```yaml
+route:
+  routes:
+    - matchers: [alertname="Watchdog"]
+      receiver: heartbeat
+      group_wait: 0s
+      repeat_interval: 1m
+receivers:
+  - name: heartbeat
+    webhook_configs:
+      - url: https://heartbeat.example.com/kxed   # 换成外部心跳服务的地址
+        send_resolved: false
+```
+
+`Watchdog` 不能被 silence 或 inhibit，也不能路由到普通值班接收方。EC2 主机上的进程卡死由 [`kxed-liveness.timer`](../ec2/README.md) 自动重启，`KxedTargetDown` 覆盖重启失败或主机整体不可达。
+
 告警处理顺序：
 
+0. `KxedTargetDown` 或 `KxedTargetAbsent`：前者看进程状态、loopback 或 Pod 的 metrics 端口与 `journalctl` 或 Pod 日志，卡死的进程需要重启；后者看 scrape 配置、服务发现与 job 名。
 1. `KxedNotReady`：确认入口已摘除实例，查看 runtime task failure 与退出状态。节点上限不进入 readiness，超限时这条不会成立。
 2. `KxedMeshSessionMismatch` 或 `KxedLiveNodesDeclined`：检查 `KXED__FABRIC__CLUSTER__ADVERTISE`、`KXED__FABRIC__GOSSIP__ADVERTISE`、seed DNS、Security Group 和 NetworkPolicy。
 3. `KxedFabricOverCapacity`：活节点超过 32，allowed projection 被截断，HRW 结果不再跨进程一致。放置面已 fail-closed，连接面仍在服务，因此 readiness 与业务 5xx 都看不到它。把集群缩回 32 个进程以内。
