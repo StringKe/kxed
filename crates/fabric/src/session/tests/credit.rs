@@ -1,14 +1,18 @@
 use super::*;
 
-/// 扇出类应用帧必须给点对点控制面留地板：一次 topic/event 广播对每个活成员各占
-/// 一条信用，耗尽 256 条后连 Presence 控制帧和 Resident 调用都会 Busy。
+/// 洪泛类应用帧必须给控制面与 Resident call 留地板：扇出类对每个活成员各占一条信用，
+/// 用户、会话与 Resident notify 由业务流量直接驱动，耗尽 256 条后 Presence 控制帧和 Resident 调用都会 Busy。
 #[tokio::test]
-async fn bulk_fanout_cannot_starve_point_to_point_credit() {
+async fn flood_prone_kinds_cannot_starve_control_and_call_credit() {
     for kind in [
         crate::types::KIND_BROADCAST,
         crate::types::KIND_BROADCAST_EVENT,
         crate::types::KIND_EVENT,
         crate::types::KIND_TASK_SETTLE,
+        crate::types::KIND_CONNECTION_PUSH,
+        crate::types::KIND_CONNECTION_EVENT,
+        crate::types::KIND_PLUGIN_SESSION,
+        crate::types::KIND_RESIDENT_NOTIFY,
     ] {
         assert_reserved_credit(kind);
     }
@@ -27,12 +31,15 @@ fn assert_reserved_credit(kind: u16) {
         );
     }
     assert_eq!(held.len(), (INITIAL_CREDIT - BULK_CREDIT_FLOOR) as usize);
-    assert!(
-        session
-            .reserve_app(crate::types::KIND_RESIDENT_CALL, 16)
-            .is_ok(),
-        "点对点调用仍然拿得到地板内的信用"
-    );
+    for control in [
+        crate::types::KIND_RESIDENT_CALL,
+        crate::types::KIND_PRESENCE_PUT,
+    ] {
+        assert!(
+            session.reserve_app(control, 16).is_ok(),
+            "控制面与调用仍然拿得到地板内的信用"
+        );
+    }
     drop(held);
 }
 
@@ -126,7 +133,8 @@ async fn only_well_formed_placement_probes_skip_a_full_inbound_byte_budget() {
         *handler.0.lock(),
         vec![(KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD)]
     );
-    assert_eq!(session.metrics.inbound_drop.load(Ordering::Acquire), 2);
+    assert_eq!(session.metrics.inbound_drop_count(InboundDrop::Busy), 2);
+    assert_eq!(session.metrics.inbound_drop_total(), 2);
     drop(input);
     task.await.unwrap();
     session.shutdown().await;

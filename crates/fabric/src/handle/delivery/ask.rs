@@ -14,7 +14,26 @@ impl FabricHandle {
         )
     }
 
+    /// 按 reason 统计本机发出的 ask 被拒：发送前的准入失败与对端回来的 Reject 走同一处，
+    /// session 级 Busy 与表满 Overloaded 因此都可见。
     pub(in crate::handle) async fn ask_parts_inner(
+        &self,
+        dest: Dest,
+        kind: u16,
+        metadata: Bytes,
+        payload: Bytes,
+        deadline: Duration,
+    ) -> Result<ReplyParts, AskErr> {
+        let result = self
+            .ask_parts_uncounted(dest, kind, metadata, payload, deadline)
+            .await;
+        if let Err(error) = &result {
+            self.inner.metrics.record_ask_reject(error);
+        }
+        result
+    }
+
+    async fn ask_parts_uncounted(
         &self,
         dest: Dest,
         kind: u16,

@@ -38,6 +38,35 @@ async fn local_ask_uses_the_shared_deadline_table() {
     h.shutdown().await;
 }
 
+/// 被拒的 ask 按 reason 计数；超时不是拒绝，不进入这组序列。
+#[tokio::test]
+async fn rejected_asks_are_counted_by_reason() {
+    let h = FabricHandle::local_only(Arc::new(SlowEcho)).await;
+    let deadline = Duration::from_secs(1);
+    assert_eq!(
+        h.ask(
+            Dest::Topic(crate::types::TopicId(Bytes::new())),
+            40,
+            Bytes::new(),
+            deadline,
+        )
+        .await,
+        Err(crate::AskErr::NoRoute)
+    );
+    assert_eq!(
+        h.ask(Dest::Local, 40, Bytes::new(), Duration::from_millis(1))
+            .await,
+        Err(crate::AskErr::Timeout)
+    );
+    let metrics = h.metrics();
+    assert_eq!(metrics.ask_reject_count(&crate::AskErr::NoRoute), 1);
+    assert_eq!(metrics.ask_reject_count(&crate::AskErr::Busy), 0);
+    assert!(h
+        .render_metrics()
+        .contains("kxed_fabric_ask_reject_total{reason=\"no_route\"} 1"));
+    h.shutdown().await;
+}
+
 #[derive(Default)]
 struct OversizedReply(Arc<std::sync::atomic::AtomicUsize>);
 

@@ -23,7 +23,7 @@ async fn inbound_desync_drop_is_counted() {
                 Err(error) => panic!("unexpected send error: {error:?}"),
             }
         }
-        while b.inner.metrics.inbound_drop.load(Ordering::Relaxed) == 0 {
+        while b.inner.metrics.inbound_drop_total() == 0 {
             tokio::task::yield_now().await;
         }
     })
@@ -31,7 +31,7 @@ async fn inbound_desync_drop_is_counted() {
     .expect("reader never observed the over-credit inbound frames");
     assert!(b
         .render_metrics()
-        .contains("kxed_fabric_inbound_drop_total "));
+        .contains("kxed_fabric_inbound_drop_total{reason=\"drop_oldest\"} "));
 
     b.pause_all_peers(false);
     a.shutdown().await;

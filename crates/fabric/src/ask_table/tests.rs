@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::{AckErr, ACK_SLOTS};
+use crate::types::{AckErr, ACK_SLOTS, PEER_ACK_SLOTS, PEER_ASK_SLOTS};
 
 fn session(peer: u128, route: u64) -> AskOwner {
     AskOwner::Session {
@@ -171,7 +171,76 @@ fn ack_slots_are_bounded() {
     let table = AckTable::new(metrics.clone());
     let mut receivers = Vec::new();
     for id in 0..ACK_SLOTS as u128 {
-        receivers.push(
+        let peer = NodeId(1 + id / PEER_ACK_SLOTS as u128);
+        receivers.push(table.insert(peer, 1, id, Duration::from_secs(60)).unwrap());
+    }
+    assert!(matches!(
+        table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
+        Err(AckErr::Overloaded)
+    ));
+    assert!(metrics
+        .render(&[])
+        .contains("kxed_fabric_ack_table_full_total 1"));
+    drop(receivers);
+}
+
+/// 一个慢 owner 只能耗尽自己的份额，发往其他 peer 与本机的请求仍有槽位。
+#[test]
+fn one_peer_cannot_fill_the_ask_table() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics.clone());
+    let slow = NodeId(1);
+    let mut held = Vec::new();
+    for corr in 0..PEER_ASK_SLOTS as u128 {
+        held.push(
+            table
+                .insert(corr, session(1, 7), Duration::from_secs(60))
+                .unwrap(),
+        );
+    }
+    assert!(matches!(
+        table.insert(u128::MAX, session(1, 7), Duration::from_secs(60)),
+        Err(AskErr::Overloaded)
+    ));
+    assert!(matches!(
+        table.insert(u128::MAX, session(1, 8), Duration::from_secs(60)),
+        Err(AskErr::Overloaded)
+    ));
+    assert!(metrics
+        .render(&[])
+        .contains("kxed_fabric_ask_peer_quota_full_total 2"));
+    assert!(metrics
+        .render(&[])
+        .contains("kxed_fabric_ask_table_full_total 0"));
+    held.push(
+        table
+            .insert(u128::MAX - 1, session(2, 1), Duration::from_secs(60))
+            .unwrap(),
+    );
+    held.push(
+        table
+            .insert(u128::MAX - 2, AskOwner::Local, Duration::from_secs(60))
+            .unwrap(),
+    );
+    assert_eq!(table.quota.used(slow), PEER_ASK_SLOTS);
+    table.cancel(0);
+    assert_eq!(table.quota.used(slow), PEER_ASK_SLOTS - 1);
+    held.push(
+        table
+            .insert(u128::MAX, session(1, 7), Duration::from_secs(60))
+            .unwrap(),
+    );
+    table.fail_session(slow, 7, AskErr::PeerDead);
+    assert_eq!(table.quota.used(slow), 0);
+}
+
+#[test]
+fn one_peer_cannot_fill_the_ack_table() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AckTable::new(metrics.clone());
+    let mut held = Vec::new();
+    for id in 0..PEER_ACK_SLOTS as u128 {
+        held.push(
             table
                 .insert(NodeId(1), 1, id, Duration::from_secs(60))
                 .unwrap(),
@@ -183,6 +252,16 @@ fn ack_slots_are_bounded() {
     ));
     assert!(metrics
         .render(&[])
-        .contains("kxed_fabric_ack_table_full_total 1"));
-    drop(receivers);
+        .contains("kxed_fabric_ack_peer_quota_full_total 1"));
+    held.push(
+        table
+            .insert(NodeId(2), 1, 0, Duration::from_secs(60))
+            .unwrap(),
+    );
+    table.remove(NodeId(1), 0, AckErr::PeerDead);
+    held.push(
+        table
+            .insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60))
+            .unwrap(),
+    );
 }

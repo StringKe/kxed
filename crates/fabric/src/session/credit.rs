@@ -115,13 +115,13 @@ impl Session {
     }
 }
 
-/// 扇出类 kind 只能用地板以上的信用，耗尽后连 Presence 控制帧和 Resident 调用都会 Busy。
+/// 洪泛类 kind 只能用地板以上的信用，耗尽后连 Presence 控制帧和 Resident 调用都会 Busy。
 /// 最后一条信用留给放置探针且探针不计字节：它每 tick 一帧、固定 24 字节，与长 ask 或大帧
 /// 争同一份额度而连续 Busy 时，对端 15 秒后会把这条 session 当作沉默拆掉。
 pub(super) fn outbound_charge(kind: u16, bytes: usize) -> (u32, usize) {
     match kind {
         KIND_PLACEMENT_VIEW => (0, 0),
-        kind if is_bulk_fanout_kind(kind) => (BULK_CREDIT_FLOOR, bytes),
+        kind if is_credit_floor_kind(kind) => (BULK_CREDIT_FLOOR, bytes),
         _ => (PROBE_CREDIT_RESERVE, bytes),
     }
 }

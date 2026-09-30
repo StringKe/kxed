@@ -1,6 +1,6 @@
 //! Prometheus 文本渲染：固定低基数序列，只有 credit 带 peer 标签。
 
-use super::{CloseReason, Metrics, DESTS, REASONS};
+use super::{CloseReason, Metrics, ASK_REASONS, DESTS, DROP_REASONS, REASONS};
 use crate::types::NodeId;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -115,9 +115,27 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
-            "kxed_fabric_inbound_drop_total",
+            "kxed_fabric_ask_peer_quota_full_total",
             "counter",
-            &self.inbound_drop,
+            &self.ask_peer_quota_full,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_ack_peer_quota_full_total",
+            "counter",
+            &self.ack_peer_quota_full,
+        );
+        render_labeled(
+            &mut out,
+            "kxed_fabric_inbound_drop_total",
+            &DROP_REASONS,
+            &self.inbound_drop_by_reason,
+        );
+        render_labeled(
+            &mut out,
+            "kxed_fabric_ask_reject_total",
+            &ASK_REASONS,
+            &self.ask_reject_by_reason,
         );
         render_scalar(&mut out, "kxed_fabric_sessions", "gauge", &self.sessions);
         render_scalar(
@@ -225,6 +243,18 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_user_convergence_suppressed_total",
+            "counter",
+            &self.user_convergence_suppressed,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_user_convergence_acked_full_total",
+            "counter",
+            &self.user_convergence_acked_full,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_task_reject_total",
             "counter",
             &self.task_reject,
@@ -244,6 +274,17 @@ impl Metrics {
             );
         }
         out
+    }
+}
+
+fn render_labeled(out: &mut String, name: &str, labels: &[&str], values: &[AtomicU64]) {
+    let _ = writeln!(out, "# TYPE {name} counter");
+    for (label, value) in labels.iter().zip(values) {
+        let _ = writeln!(
+            out,
+            "{name}{{reason=\"{label}\"}} {}",
+            value.load(Ordering::Relaxed)
+        );
     }
 }
 
@@ -267,7 +308,12 @@ mod tests {
         assert!(text.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
         assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
         assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"encode\"} 0"));
-        assert!(text.contains("kxed_fabric_inbound_drop_total 0"));
+        assert!(text.contains("kxed_fabric_inbound_drop_total{reason=\"drop_oldest\"} 0"));
+        assert!(text.contains("kxed_fabric_ask_reject_total{reason=\"busy\"} 0"));
+        assert!(text.contains("kxed_fabric_ask_peer_quota_full_total 0"));
+        assert!(text.contains("kxed_fabric_ack_peer_quota_full_total 0"));
+        assert!(text.contains("kxed_fabric_user_convergence_suppressed_total 0"));
+        assert!(text.contains("kxed_fabric_user_convergence_acked_full_total 0"));
         assert!(text.contains("kxed_fabric_remote_ask_inflight 0"));
         assert!(text.contains("kxed_fabric_ask_cancel_sent_total 0"));
         assert!(text.contains("kxed_fabric_ask_cancel_received_total 0"));

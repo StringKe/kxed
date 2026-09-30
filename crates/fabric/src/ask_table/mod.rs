@@ -1,10 +1,12 @@
 mod ack;
 mod deadline;
+mod quota;
 
 use crate::metrics::Metrics;
-use crate::types::{AskErr, NodeId, ReplyParts, ASK_SLOTS};
+use crate::types::{AskErr, NodeId, ReplyParts, ASK_SLOTS, PEER_ASK_SLOTS};
 use deadline::{deadline_after, DeadlineMap, HasDeadline};
 use parking_lot::Mutex;
+use quota::{PeerQuota, QuotaLease};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -43,6 +45,7 @@ struct Slot {
     owner: AskOwner,
     /// 本机 handler 开始执行时才创建；调用方超时或放弃时取消它，与远端 CancelAsk 对称。
     local_handler: Option<CancellationToken>,
+    _quota: Option<QuotaLease>,
 }
 
 impl Slot {
@@ -62,6 +65,7 @@ impl HasDeadline for Slot {
 pub struct AskTable {
     inner: Mutex<DeadlineMap<u128, Slot>>,
     metrics: Arc<Metrics>,
+    quota: PeerQuota,
 }
 
 impl AskTable {
@@ -69,6 +73,7 @@ impl AskTable {
         Self {
             inner: Mutex::new(DeadlineMap::new(ASK_SLOTS)),
             metrics,
+            quota: PeerQuota::new(PEER_ASK_SLOTS),
         }
     }
 
@@ -83,6 +88,18 @@ impl AskTable {
             self.metrics.ask_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AskErr::Overloaded);
         }
+        let quota = match owner {
+            AskOwner::Local => None,
+            AskOwner::Session { peer, .. } => {
+                let Some(lease) = self.quota.try_acquire(peer) else {
+                    self.metrics
+                        .ask_peer_quota_full
+                        .fetch_add(1, Ordering::Relaxed);
+                    return Err(AskErr::Overloaded);
+                };
+                Some(lease)
+            }
+        };
         let (tx, rx) = oneshot::channel();
         g.insert(
             corr,
@@ -91,6 +108,7 @@ impl AskTable {
                 deadline: deadline_after(deadline),
                 owner,
                 local_handler: None,
+                _quota: quota,
             },
         );
         self.metrics.set_ask_inflight(g.len());

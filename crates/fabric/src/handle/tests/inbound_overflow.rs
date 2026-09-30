@@ -162,7 +162,7 @@ async fn tell_when_ready(sender: &FabricHandle, peer: NodeId, sequence: u64) {
 // yield_now 自旋会打满一个 worker 并与被测的 reader、handler 抢同一组线程；
 // 通过的运行仍在毫秒级完成，长超时只在真失败时才等满。
 async fn wait_for_drop(handle: &FabricHandle, expected: u64) {
-    while handle.metrics().inbound_drop.load(Ordering::Acquire) < expected {
+    while handle.metrics().inbound_drop_total() < expected {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
@@ -204,7 +204,13 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
     .await
     .expect("inbound Tell overflow");
 
-    assert_eq!(receiver.metrics().inbound_drop.load(Ordering::Acquire), 1);
+    assert_eq!(
+        receiver
+            .metrics()
+            .inbound_drop_count(crate::metrics::InboundDrop::DropOldest),
+        1
+    );
+    assert_eq!(receiver.metrics().inbound_drop_total(), 1);
     assert_eq!(sender.session_count(), 1);
     assert_eq!(receiver.session_count(), 1);
     receiver.pause_all_peers(false);
@@ -281,7 +287,14 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         Err(AskErr::Busy)
     );
     assert_eq!(handler.executed_asks.load(Ordering::Acquire), 0);
-    assert_eq!(receiver.metrics().inbound_drop.load(Ordering::Acquire), 1);
+    assert_eq!(
+        receiver
+            .metrics()
+            .inbound_drop_count(crate::metrics::InboundDrop::DropOldest),
+        1
+    );
+    assert_eq!(receiver.metrics().inbound_drop_total(), 1);
+    assert_eq!(sender.metrics().ask_reject_count(&AskErr::Busy), 1);
     assert_eq!(receiver.session_count(), 1);
 
     receiver.pause_all_peers(false);

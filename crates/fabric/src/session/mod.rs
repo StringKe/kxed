@@ -5,9 +5,9 @@ use crate::codec::{
     MAX_REPLY_FRAME, WIRE_SEGMENTS,
 };
 use crate::inbound::{InboundLease, InboundTracker};
-use crate::metrics::Metrics;
+use crate::metrics::{InboundDrop, Metrics};
 use crate::types::{
-    is_bulk_fanout_kind, AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
+    is_credit_floor_kind, AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
     MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND,
     BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT,
     KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD, PROBE_CREDIT_RESERVE, REPLY_Q, SESSION_APP_BYTES,
@@ -31,7 +31,7 @@ use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::{AbortHandle, JoinHandle};
 
 const CREDIT_FLUSH: Duration = Duration::from_millis(1);
-/// 扇出类应用帧不得触碰的信用地板，224/32 的划分。
+/// 洪泛类应用帧不得触碰的信用地板，224/32 的划分。
 const BULK_CREDIT_FLOOR: u32 = 32;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
 const HELLO_VERSION: u8 = 5;

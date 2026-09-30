@@ -4,7 +4,11 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
+mod credit_floor;
 mod delivery;
+
+#[doc(hidden)]
+pub use credit_floor::is_credit_floor_kind;
 
 pub const MAX_PAYLOAD: usize = 64 * 1024;
 pub const MAX_METADATA: usize = 2 * 1024;
@@ -14,6 +18,10 @@ pub(crate) const LOCAL_MAILBOX_ITEMS: usize = 4096;
 pub(crate) const LOCAL_MAILBOX_BYTES: usize = 16 * 1024 * 1024;
 pub const ASK_SLOTS: usize = 1024;
 pub const ACK_SLOTS: usize = 1024;
+/// 单个 peer 占用 ask 与 ack 槽位表的上限，等于信用窗口：守信用的对端不会触及，
+/// 慢 owner 至少要有 4 个才能占满 1024 个槽位。
+pub const PEER_ASK_SLOTS: usize = INITIAL_CREDIT as usize;
+pub const PEER_ACK_SLOTS: usize = INITIAL_CREDIT as usize;
 pub(crate) const FABRIC_TASK_SLOTS: usize = 1024;
 pub(crate) const HANDSHAKE_SLOTS: usize = 256;
 /// 每 session 的 ask handler 并发上限。31 个远端 peer × 24 = 744 < ASK_SLOTS，
@@ -314,16 +322,6 @@ pub const fn is_resident_kind(kind: u16) -> bool {
     matches!(
         kind,
         KIND_RESIDENT_CALL | KIND_RESIDENT_NOTIFY | KIND_RESIDENT_RELEASE
-    )
-}
-
-/// 扇出类应用帧：一次调用对每个活成员各占一条 session 出站信用，
-/// 必须给点对点的控制面与业务调用留下不被它们耗尽的地板。
-#[doc(hidden)]
-pub const fn is_bulk_fanout_kind(kind: u16) -> bool {
-    matches!(
-        kind,
-        KIND_BROADCAST | KIND_BROADCAST_EVENT | KIND_EVENT | KIND_TASK_SETTLE
     )
 }
 

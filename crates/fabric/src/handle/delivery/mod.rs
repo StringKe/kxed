@@ -2,6 +2,7 @@ mod ask;
 mod node;
 mod topic;
 mod user;
+pub(super) mod user_fanout;
 
 use super::*;
 use crate::TaskLoadSnapshot;

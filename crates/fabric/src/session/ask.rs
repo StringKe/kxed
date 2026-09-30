@@ -182,7 +182,27 @@ pub(super) fn reject_inbound(
     reply: Option<ReplyPermit>,
     credit: CreditLease,
 ) -> Result<(), ()> {
-    session.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
+    reject_counted(
+        session,
+        envelope,
+        ask,
+        reason,
+        InboundDrop::from_reject(reason),
+        reply,
+        credit,
+    )
+}
+
+fn reject_counted(
+    session: &Session,
+    envelope: &Envelope,
+    ask: bool,
+    reason: Reject,
+    counted: InboundDrop,
+    reply: Option<ReplyPermit>,
+    credit: CreditLease,
+) -> Result<(), ()> {
+    session.metrics.record_inbound_drop(counted);
     if !ask && !envelope.want_ack {
         return Ok(());
     }
@@ -217,9 +237,17 @@ pub(super) fn drop_oldest_inbound(
         ..
     } = dropped.release();
     if is_ask {
-        reject_inbound(session, &envelope, true, Reject::Busy, reply, credit)
+        reject_counted(
+            session,
+            &envelope,
+            true,
+            Reject::Busy,
+            InboundDrop::DropOldest,
+            reply,
+            credit,
+        )
     } else {
-        session.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
+        session.metrics.record_inbound_drop(InboundDrop::DropOldest);
         Ok(())
     }
 }

@@ -1,8 +1,7 @@
-use crate::metrics::Metrics;
+use crate::metrics::{InboundDrop, Metrics};
 use crate::types::{EnvelopeParts, MailboxHandler, NodeId};
 use futures_util::FutureExt;
 use std::future::Future;
-use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -18,14 +17,24 @@ pub(crate) fn route_tell_contained(
     let routed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         handler.route_tell_parts(parts)
     }));
-    match routed {
+    let dropped = match routed {
         Ok(Ok(())) => return,
         Ok(Err(reason)) => {
-            tracing::warn!(?peer, kind, ?reason, "fabric Tell route rejected");
+            // Busy 与 NoRoute 是容量与路由的常态结果，只计数；其余拒绝按 kind 限频，洪泛不会逐帧写日志。
+            let dropped = InboundDrop::from_reject(reason);
+            if dropped == InboundDrop::Rejected && metrics.warn_permit(kind) {
+                tracing::warn!(?peer, kind, ?reason, "fabric Tell route rejected");
+            }
+            dropped
         }
-        Err(_) => tracing::error!(?peer, kind, "fabric Tell route panicked"),
-    }
-    metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
+        Err(_) => {
+            if metrics.warn_permit(kind) {
+                tracing::error!(?peer, kind, "fabric Tell route panicked");
+            }
+            InboundDrop::Panic
+        }
+    };
+    metrics.record_inbound_drop(dropped);
 }
 
 #[derive(Default)]

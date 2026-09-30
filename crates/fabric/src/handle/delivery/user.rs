@@ -17,14 +17,24 @@ impl FabricHandle {
         let Some(owner) = self.inner.presence.get(uid) else {
             // 没有 canonical route 时退化成对全部活成员各发一帧，扇出从 1 变 N-1；
             // 这个放大窗口只有计数器能看见，否则容量规划会按 1 帧/推送估算。
-            self.inner
-                .metrics
-                .user_convergence_fanout
-                .fetch_add(1, Ordering::Relaxed);
+            // 离线用户会让它变成稳态，所以同一 uid 在窗口内的扇出次数受限。
+            let peers = if self.inner.user_fanout.allow_fanout(uid) {
+                self.inner
+                    .metrics
+                    .user_convergence_fanout
+                    .fetch_add(1, Ordering::Relaxed);
+                self.live_delivery_peers(kind)
+            } else {
+                self.inner
+                    .metrics
+                    .user_convergence_suppressed
+                    .fetch_add(1, Ordering::Relaxed);
+                NodeTargets::new()
+            };
             return UserRoutes {
                 convergence: true,
                 local: capabilities_allow_kind(self.inner.capabilities, kind),
-                peers: self.live_delivery_peers(kind),
+                peers,
             };
         };
         let mut peers = NodeTargets::new();
@@ -83,6 +93,19 @@ impl FabricHandle {
         deadline: Duration,
     ) -> Result<(), AckErr> {
         let routes = self.user_routes(&uid, envelope.kind);
+        let _acked_fanout = if routes.convergence && !routes.peers().is_empty() {
+            let Some(lease) = self.inner.user_fanout.try_acked() else {
+                self.inner
+                    .metrics
+                    .user_convergence_acked_full
+                    .fetch_add(1, Ordering::Relaxed);
+                self.inner.metrics.record_tell_busy(&Dest::User(uid));
+                return Err(AckErr::Overloaded);
+            };
+            Some(lease)
+        } else {
+            None
+        };
         let mut enqueue_results = RejectSummary::default();
         let mut final_results = AckSummary::default();
         let mut receivers = Vec::with_capacity(routes.peers().len());

@@ -85,7 +85,12 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
             source
                 .inner
                 .acks
-                .insert(NodeId(u128::MAX), 0, id, Duration::from_secs(60))
+                .insert(
+                    NodeId(u128::MAX - id / crate::types::PEER_ACK_SLOTS as u128),
+                    0,
+                    id,
+                    Duration::from_secs(60),
+                )
                 .unwrap()
         })
         .collect();

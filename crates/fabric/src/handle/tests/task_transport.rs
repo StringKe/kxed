@@ -263,7 +263,7 @@ async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
         .enqueue_wire(KIND_TASK_EXECUTE, encode_wire(Frame::Tell(parts)))
         .expect("injected frame enqueued");
     tokio::time::timeout(Duration::from_secs(2), async {
-        while receiver.inner.metrics.inbound_drop.load(Ordering::Acquire) == 0 {
+        while receiver.inner.metrics.inbound_drop_total() == 0 {
             tokio::task::yield_now().await;
         }
     })

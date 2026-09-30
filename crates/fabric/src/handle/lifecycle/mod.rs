@@ -99,6 +99,7 @@ where
         listener: Mutex::new(None),
         gossip_addr: Mutex::new(None),
         local_push: OnceLock::new(),
+        user_fanout: super::delivery::user_fanout::UserFanout::new(),
         dialing: Mutex::new(HashSet::new()),
         #[cfg(test)]
         accepted_connections: AtomicU64::new(0),

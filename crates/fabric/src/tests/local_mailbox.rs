@@ -2,7 +2,6 @@ use super::*;
 use crate::codec::encoded_envelope_len;
 use crate::types::{LOCAL_MAILBOX_BYTES, LOCAL_MAILBOX_ITEMS};
 use parking_lot::Mutex;
-use std::sync::atomic::Ordering;
 
 /// 远超单批上限的消息数，确保 worker 需要多轮唤醒才能排空。
 const TELLS: u32 = 600;
@@ -66,7 +65,7 @@ async fn local_worker_keeps_fifo_while_the_producer_races_the_drain() {
     .await
     .expect("local worker did not drain every accepted Tell");
     assert_eq!(*handler.0.lock(), (0..seq).collect::<Vec<_>>());
-    assert_eq!(handle.metrics().inbound_drop.load(Ordering::Acquire), 0);
+    assert_eq!(handle.metrics().inbound_drop_total(), 0);
     handle.shutdown().await;
 }
 
@@ -104,7 +103,7 @@ async fn local_mailbox_admits_exactly_its_item_limit_and_recovers_after_drain() 
     drained(&handler, first).await;
     assert_eq!(fill(&handle, first, 4), first);
     drained(&handler, 2 * first).await;
-    assert_eq!(handle.metrics().inbound_drop.load(Ordering::Acquire), 0);
+    assert_eq!(handle.metrics().inbound_drop_total(), 0);
     handle.shutdown().await;
 }
 

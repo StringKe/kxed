@@ -1,8 +1,40 @@
 use crate::session::CloseReason;
-use crate::types::{Dest, Reject};
+use crate::types::{AskErr, Dest, Reject};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 const DESTS: [&str; 4] = ["local", "node", "user", "topic"];
+const DROP_REASONS: [&str; 5] = ["busy", "drop_oldest", "no_route", "rejected", "panic"];
+const ASK_REASONS: [&str; 6] = [
+    "busy",
+    "closed",
+    "peer_dead",
+    "no_route",
+    "too_large",
+    "overloaded",
+];
+const WARN_SLOTS: usize = 64;
+const WARN_INTERVAL_MS: u64 = 5_000;
+
+/// 入站帧在 handler 之前或之中被丢弃的原因；`Rejected` 是 handler 自己的拒绝，其余是容量、路由与 panic。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InboundDrop {
+    Busy,
+    DropOldest,
+    NoRoute,
+    Rejected,
+    Panic,
+}
+
+impl InboundDrop {
+    pub(crate) fn from_reject(reject: Reject) -> Self {
+        match reject {
+            Reject::Busy => Self::Busy,
+            Reject::NoRoute => Self::NoRoute,
+            _ => Self::Rejected,
+        }
+    }
+}
 const REASONS: [&str; 6] = [
     "busy",
     "closed",
@@ -29,7 +61,9 @@ pub struct Metrics {
     /// ask 表满而被拒绝的 ask 数：inflight gauge 停在上限时只有它能说明拒绝了多少。
     pub(crate) ask_table_full: AtomicU64,
     pub(crate) ack_table_full: AtomicU64,
-    pub(crate) inbound_drop: AtomicU64,
+    /// 单个 peer 用满 ask 份额而被拒绝的 ask 数，与全表满区分：慢 owner 只会触发这一个。
+    pub(crate) ask_peer_quota_full: AtomicU64,
+    pub(crate) ack_peer_quota_full: AtomicU64,
     pub(crate) sessions: AtomicU64,
     pub(crate) live_nodes: AtomicU64,
     pub(crate) connections: AtomicU64,
@@ -60,12 +94,20 @@ pub struct Metrics {
     pub(crate) silent_session_reaped: AtomicU64,
     /// `Dest::User` 没有 canonical route 时退化成向全部活成员扇出的次数。
     pub(crate) user_convergence_fanout: AtomicU64,
+    /// 同一 uid 在窗口内超出扇出次数上限而被短路成 NoRoute 的推送数。
+    pub(crate) user_convergence_suppressed: AtomicU64,
+    /// acked 收敛扇出在途数已满而被拒绝的推送数。
+    pub(crate) user_convergence_acked_full: AtomicU64,
     pub(crate) task_reject: AtomicU64,
     pub(crate) task_failure: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
     tell_busy_by_dest: [AtomicU64; 4],
     tell_reject_by_reason: [AtomicU64; REASONS.len()],
     session_closed_by_reason: [AtomicU64; CloseReason::ALL.len()],
+    inbound_drop_by_reason: [AtomicU64; DROP_REASONS.len()],
+    ask_reject_by_reason: [AtomicU64; ASK_REASONS.len()],
+    started: Instant,
+    tell_warn_at: [AtomicU64; WARN_SLOTS],
 }
 
 impl Default for Metrics {
@@ -86,7 +128,8 @@ impl Default for Metrics {
             ack_inflight: AtomicU64::new(0),
             ask_table_full: AtomicU64::new(0),
             ack_table_full: AtomicU64::new(0),
-            inbound_drop: AtomicU64::new(0),
+            ask_peer_quota_full: AtomicU64::new(0),
+            ack_peer_quota_full: AtomicU64::new(0),
             sessions: AtomicU64::new(0),
             live_nodes: AtomicU64::new(1),
             connections: AtomicU64::new(0),
@@ -106,12 +149,18 @@ impl Default for Metrics {
             accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),
+            user_convergence_suppressed: AtomicU64::new(0),
+            user_convergence_acked_full: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
             task_failure: AtomicU64::new(0),
             tell_ok_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
             tell_busy_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
             tell_reject_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
             session_closed_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
+            inbound_drop_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
+            ask_reject_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
+            started: Instant::now(),
+            tell_warn_at: std::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
 }
@@ -144,6 +193,49 @@ impl Metrics {
     pub(crate) fn record_reject(&self, reject: Reject) {
         self.tell_reject.fetch_add(1, Ordering::Relaxed);
         self.tell_reject_by_reason[reject_index(reject)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_inbound_drop(&self, reason: InboundDrop) {
+        self.inbound_drop_by_reason[reason as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inbound_drop_count(&self, reason: InboundDrop) -> u64 {
+        self.inbound_drop_by_reason[reason as usize].load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inbound_drop_total(&self) -> u64 {
+        self.inbound_drop_by_reason
+            .iter()
+            .map(|count| count.load(Ordering::Acquire))
+            .sum()
+    }
+
+    /// 只统计请求被拒或应答超限的结局，Timeout、Handler 与 Interrupted 不属于拒绝。
+    pub(crate) fn record_ask_reject(&self, error: &AskErr) {
+        if let Some(index) = ask_reject_index(error) {
+            self.ask_reject_by_reason[index].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ask_reject_count(&self, error: &AskErr) -> u64 {
+        ask_reject_index(error).map_or(0, |index| {
+            self.ask_reject_by_reason[index].load(Ordering::Acquire)
+        })
+    }
+
+    /// 同一 kind 的 handler 拒绝与 panic 日志按固定间隔放行一条；kind 按槽位取模共享，冲突只会更保守。
+    pub(crate) fn warn_permit(&self, kind: u16) -> bool {
+        let now = self.started.elapsed().as_millis() as u64 + 1;
+        let slot = &self.tell_warn_at[kind as usize % WARN_SLOTS];
+        let last = slot.load(Ordering::Relaxed);
+        if last != 0 && now - last < WARN_INTERVAL_MS {
+            return false;
+        }
+        slot.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
     }
 
     pub(crate) fn record_session_closed(&self, reason: CloseReason) {
@@ -179,6 +271,18 @@ fn dest_index(dest: &Dest) -> usize {
     }
 }
 
+fn ask_reject_index(error: &AskErr) -> Option<usize> {
+    match error {
+        AskErr::Busy => Some(0),
+        AskErr::Closed => Some(1),
+        AskErr::PeerDead => Some(2),
+        AskErr::NoRoute => Some(3),
+        AskErr::TooLarge => Some(4),
+        AskErr::Overloaded => Some(5),
+        AskErr::Timeout | AskErr::Handler(_) | AskErr::Interrupted => None,
+    }
+}
+
 fn reject_index(reject: Reject) -> usize {
     match reject {
         Reject::Busy => 0,
@@ -187,5 +291,31 @@ fn reject_index(reject: Reject) -> usize {
         Reject::NoRoute => 3,
         Reject::TooLarge => 4,
         Reject::Encode => 5,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handler_rejection_warnings_are_limited_per_kind() {
+        let metrics = Metrics::default();
+        assert!(metrics.warn_permit(40));
+        assert!(!metrics.warn_permit(40));
+        assert!(metrics.warn_permit(41));
+    }
+
+    #[test]
+    fn only_capacity_and_routing_rejects_get_their_own_drop_reason() {
+        assert_eq!(InboundDrop::from_reject(Reject::Busy), InboundDrop::Busy);
+        assert_eq!(
+            InboundDrop::from_reject(Reject::NoRoute),
+            InboundDrop::NoRoute
+        );
+        assert_eq!(
+            InboundDrop::from_reject(Reject::Closed),
+            InboundDrop::Rejected
+        );
     }
 }

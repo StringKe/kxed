@@ -188,6 +188,7 @@ struct Inner {
     listener: Mutex<Option<SocketAddr>>,
     gossip_addr: Mutex<Option<SocketAddr>>,
     local_push: OnceLock<LocalPushFn>,
+    user_fanout: delivery::user_fanout::UserFanout,
     dialing: Mutex<HashSet<NodeId>>,
     #[cfg(test)]
     accepted_connections: AtomicU64,

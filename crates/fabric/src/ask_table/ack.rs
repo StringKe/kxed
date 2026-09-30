@@ -1,7 +1,8 @@
 use super::deadline::{deadline_after, DeadlineMap, HasDeadline};
+use super::quota::{PeerQuota, QuotaLease};
 use super::Settle;
 use crate::metrics::Metrics;
-use crate::types::{AckErr, NodeId, ACK_SLOTS};
+use crate::types::{AckErr, NodeId, ACK_SLOTS, PEER_ACK_SLOTS};
 use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,6 +18,7 @@ struct AckSlot {
     /// 登记这条 ack 的 session route token：同 peer 的另一条 session 关闭或
     /// 在另一条 session 上回来的 AckBatch 都不得结算它。
     route: u64,
+    _quota: QuotaLease,
 }
 
 impl HasDeadline for AckSlot {
@@ -57,6 +59,7 @@ impl Drop for PendingAck {
 pub struct AckTable {
     inner: Mutex<DeadlineMap<(NodeId, u128), AckSlot>>,
     metrics: Arc<Metrics>,
+    quota: PeerQuota,
 }
 
 impl AckTable {
@@ -64,6 +67,7 @@ impl AckTable {
         Self {
             inner: Mutex::new(DeadlineMap::new(ACK_SLOTS)),
             metrics,
+            quota: PeerQuota::new(PEER_ACK_SLOTS),
         }
     }
 
@@ -79,6 +83,12 @@ impl AckTable {
             self.metrics.ack_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AckErr::Overloaded);
         }
+        let Some(quota) = self.quota.try_acquire(peer) else {
+            self.metrics
+                .ack_peer_quota_full
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(AckErr::Overloaded);
+        };
         let (tx, rx) = oneshot::channel();
         g.insert(
             (peer, id),
@@ -86,6 +96,7 @@ impl AckTable {
                 tx,
                 deadline: deadline_after(deadline),
                 route,
+                _quota: quota,
             },
         );
         self.metrics.set_ack_inflight(g.len());
