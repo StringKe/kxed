@@ -28,7 +28,7 @@ impl SqlTaskStore {
     ) -> Result<(Vec<ClaimCandidate>, Vec<GraphKey>, bool), TaskStoreError> {
         let roots = graphs.keys().copied().collect::<Vec<_>>();
         let locked = self.lock_claim_roots(transaction, &roots).await?;
-        let skipped = roots
+        let mut skipped = roots
             .iter()
             .filter(|root| !locked.contains(root))
             .copied()
@@ -44,15 +44,22 @@ impl SqlTaskStore {
             if !locked.contains(&key) {
                 continue;
             }
-            let state = states.get_mut(&key).ok_or(TaskStoreError::CorruptRecord)?;
+            // 损坏的图只隔离自身，按未拿到锁的 root 交还调用方，其余图与独立任务照常领取。
+            let state = states.get_mut(&key).filter(|state| {
+                children
+                    .iter()
+                    .all(|(ordinal, _)| *ordinal < state.graph.emitted)
+            });
+            let Some(state) = state else {
+                self.quarantine.hold_root(key);
+                skipped.push(key);
+                continue;
+            };
             children.sort_by_key(|(_, candidate)| {
                 let admission = &candidate.record.admission;
                 (admission.due_unix_millis, admission.id)
             });
             for (ordinal, candidate) in children {
-                if ordinal >= state.graph.emitted {
-                    return Err(TaskStoreError::CorruptRecord);
-                }
                 if state.active >= state.graph.definition.max_in_flight
                     || u64::from(ordinal)
                         >= u64::from(state.first_pending)
@@ -82,10 +89,16 @@ impl SqlTaskStore {
             .query_all(&query)
             .await
             .map_err(crate::storage::backend::unavailable)?;
-        let decoded = rows
-            .into_iter()
-            .map(|row| Ok((graph_key(&row)?, record::decode(row)?)))
-            .collect::<Result<Vec<_>, TaskStoreError>>()?;
+        let mut decoded = Vec::with_capacity(rows.len());
+        for row in rows {
+            let key = graph_key(&row)?;
+            match record::decode(row) {
+                Ok(graph) => decoded.push((key, graph)),
+                // 损坏的图不放进结果，由调用方按缺失的图隔离。
+                Err(TaskStoreError::CorruptRecord) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let windows = decoded
             .iter()
             .map(|(key, graph)| (*key, graph.definition.reorder_window))
@@ -95,8 +108,10 @@ impl SqlTaskStore {
         for (key, graph) in decoded {
             let summary = summaries
                 .remove(&key)
-                .ok_or(TaskStoreError::CorruptRecord)?;
-            summary.verify(graph.emitted)?;
+                .filter(|summary| summary.verify(graph.emitted).is_ok());
+            let Some(summary) = summary else {
+                continue;
+            };
             graphs.insert(
                 key,
                 ClaimGraph {

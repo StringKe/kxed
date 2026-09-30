@@ -12,6 +12,8 @@ pub enum Pause {
     Map,
     Sealed,
     Reduce,
+    /// 每个进程上的 mapper 都停住不返回，测试据此在 mapper 运行中杀掉任意 owner。
+    Hang,
 }
 
 impl Pause {
@@ -21,6 +23,7 @@ impl Pause {
             Self::Map => "map",
             Self::Sealed => "sealed",
             Self::Reduce => "reduce",
+            Self::Hang => "hang",
         }
     }
 }
@@ -59,6 +62,9 @@ impl MapReduceTask for ProcessFold {
         Box::pin(async move {
             let state = context.task().app().state::<HostState>().unwrap();
             append(&state.log, &format!("map:{}", context.task().id()));
+            if matches!(self.pause, Pause::Hang) {
+                std::future::pending::<()>().await;
+            }
             for child in 0..self.children {
                 context
                     .emit(

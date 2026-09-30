@@ -49,7 +49,7 @@ pub(super) fn snapshot(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError
     snapshot_row(row).inspect_err(|_| corrupt_row(row))
 }
 
-/// 损坏记录会让整批领取失败并停掉 dispatcher，错误值本身不带 TaskId，只有这条日志能指出要修复哪一行。
+/// 错误值本身不带 TaskId，只有这条日志能指出要修复哪一行。
 pub(super) fn corrupt_row(row: &QueryResult) {
     let task_id = row.try_get::<String>("", "id").unwrap_or_default();
     tracing::error!(

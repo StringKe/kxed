@@ -72,6 +72,10 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     match failure.or(root.lease.failure()) {
         Some(error) => Err(error),
         None => {
+            // 停机打断的 mapper 或 reducer、确认丢失的 started 检查点都不是进程崩溃，交还前写回未开始。
+            if root.shared.stopping.load(Ordering::Acquire) || root.lease.begin_unconfirmed() {
+                root.lease.interrupt().await;
+            }
             super::super::job::release(&root.shared, &*root.lease.store, root.lease.token).await;
             Ok(())
         }

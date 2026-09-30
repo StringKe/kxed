@@ -156,7 +156,7 @@ pub(super) async fn lock_by_keys(
         let found = driver
             .lock_skipping(transaction, base, window_keys(chunk), rows)
             .await;
-        locked.extend(decode_rows(found, store.audit)?);
+        locked.extend(decode_rows(found, store)?);
     }
     Ok(locked)
 }

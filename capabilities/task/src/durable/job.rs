@@ -46,7 +46,7 @@ pub(super) fn run(
         let target = registry
             .cron_target(declaration.kind, &declaration.identity, declaration.version)
             .ok_or(TaskStoreError::CorruptRecord)?;
-        let envelope = Envelope::decode(&admission.input)?;
+        let mut envelope = Envelope::decode(&admission.input)?;
         if target.runner.mode() != envelope.mode
             || envelope.payload.len() > target.max_input_bytes
             || envelope.result_limit > target.max_result_bytes
@@ -56,6 +56,13 @@ pub(super) fn run(
         let options = envelope.options()?;
         let due = due_instant(admission.due_unix_millis)?;
         let deadline = envelope.deadline.map(system_instant).transpose()?;
+        // 上一个 owner 开始了用户代码却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt。
+        // 本地信封记成未开始的新 attempt，本机没有运行就交还时存储仍保留 started，由下一个 owner 计这次接管。
+        let takeover = envelope.started;
+        if takeover {
+            envelope.attempt += 1;
+            envelope.started = false;
+        }
         let lease = ExecutionLease::new(
             store.clone(),
             token,
@@ -67,6 +74,30 @@ pub(super) fn run(
             shared.lease_stop.child_token(),
         );
         if !lease.is_live() {
+            return Ok(());
+        }
+        // 接管次数有界，否则每次都让进程崩溃的 handler、mapper 或 reducer 会被无限重领；图 root 不重试，只有一次 attempt。
+        let attempts = match envelope.mode {
+            TaskMode::Normal => envelope.retry.max_attempts(),
+            TaskMode::Map | TaskMode::MapReduce => 1,
+        };
+        if takeover && envelope.attempt >= attempts + MAX_TAKEOVERS {
+            let lost = StoredResult {
+                kind: declaration.kind,
+                version: declaration.version,
+                outcome: StoredOutcome::Lost,
+            };
+            let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
+            let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
+            lease.revoke();
+            if !matches!(
+                tokio::time::timeout(shared.settings.control_deadline, finish).await,
+                Ok(Ok(_))
+            ) {
+                shared
+                    .metrics
+                    .record_storage_error(StorageOperation::Finish);
+            }
             return Ok(());
         }
         if envelope.mode != TaskMode::Normal {
@@ -81,32 +112,7 @@ pub(super) fn run(
             )
             .await;
         }
-        let mut attempt = envelope.attempt;
-        if envelope.started {
-            // 上一个 owner 开始了这次 attempt 却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt，
-            // 次数有界，否则每次都让进程崩溃的任务会被无限重领。
-            if attempt + 1 >= envelope.retry.max_attempts() + MAX_TAKEOVERS {
-                let lost = StoredResult {
-                    kind: declaration.kind,
-                    version: declaration.version,
-                    outcome: StoredOutcome::Lost,
-                };
-                let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
-                let finish =
-                    store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
-                lease.revoke();
-                if !matches!(
-                    tokio::time::timeout(shared.settings.control_deadline, finish).await,
-                    Ok(Ok(_))
-                ) {
-                    shared
-                        .metrics
-                        .record_storage_error(StorageOperation::Finish);
-                }
-                return Ok(());
-            }
-            attempt += 1;
-        }
+        let attempt = envelope.attempt;
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
             kind: declaration.kind,
@@ -249,6 +255,9 @@ async fn settle(
                 }
             }
         }
+        owned.lease.interrupt().await;
+    } else if owned.lease.begin_unconfirmed() {
+        // begin 可能已提交而确认丢失，handler 没有运行：交还前写回未开始，否则下一个 owner 把它计为接管。
         owned.lease.interrupt().await;
     }
     if let Some(error) = owned.lease.failure() {

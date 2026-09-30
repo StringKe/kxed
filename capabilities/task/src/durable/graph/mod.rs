@@ -74,7 +74,7 @@ impl GraphExecution {
     fn context(&self) -> TaskContext {
         TaskContext {
             id: self.lease.token.id,
-            attempt: 0,
+            attempt: self.envelope.attempt,
             mode: self.envelope.mode,
             origin: self.envelope.origin.clone(),
             deadline: self.envelope.deadline,

@@ -10,9 +10,11 @@ use std::time::Duration;
 
 mod candidate;
 mod lease;
+mod quarantine;
 mod window;
 
 pub(in crate::storage::sql) use candidate::{decode_all, decode_rows};
+pub(in crate::storage::sql) use quarantine::Quarantine;
 pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 
 /// root 锁只在 emit、seal 与结算的短事务里持有；被它跳过的图在本次调用内短退避重领，
@@ -71,7 +73,10 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         request.validate()?;
         let duration = lease_millis(request.lease_for)?;
-        let declarations = super::condition::declared(request.declarations);
+        let declarations = self.without_quarantined(
+            super::condition::declared(request.declarations),
+            request.lease_for,
+        );
         // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
         if !self.has_candidate(&declarations).await? {
             return Ok(Vec::new());
@@ -146,12 +151,16 @@ impl SqlTaskStore {
                     .candidates(self, transaction, eligible.clone(), &keys, remaining)
                     .await?;
                 let picked = candidates.iter().map(task_key).collect::<HashSet<_>>();
+                // 本次读取中被隔离的损坏行与被拒绝的候选一样让出名额，同页后面的键继续尝试。
+                let isolated = keys
+                    .iter()
+                    .any(|key| self.quarantine.holds_task(&window_task(key)));
                 let admitted = self
                     .admit_candidates(transaction, candidates, &placements, &mut blocked)
                     .await?;
                 pass.contended |= admitted.contended;
                 rooted |= admitted.rooted;
-                let rejected = admitted.candidates.len() < picked.len();
+                let rejected = isolated || admitted.candidates.len() < picked.len();
                 let skipped = admitted.skipped;
                 leased.extend(
                     self.lease_candidates(
@@ -166,8 +175,9 @@ impl SqlTaskStore {
                     break;
                 }
                 keys.retain(|key| {
-                    let task = (key.id.clone(), key.incarnation.clone());
+                    let task = window_task(key);
                     !picked.contains(&task)
+                        && !self.quarantine.holds_task(&task)
                         && placements.get(&task).is_none_or(|placement| {
                             !skipped.contains(&(placement.root, placement.incarnation))
                         })
@@ -292,6 +302,10 @@ impl SqlTaskStore {
             rooted,
         })
     }
+}
+
+fn window_task(key: &WindowKey) -> TaskKey {
+    (key.id.clone(), key.incarnation.clone())
 }
 
 fn task_key(candidate: &ClaimCandidate) -> TaskKey {

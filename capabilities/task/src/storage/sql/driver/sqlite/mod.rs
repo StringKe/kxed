@@ -87,7 +87,7 @@ impl Driver for Sqlite {
                 transaction
                     .query_all_raw(store.limited(&query, limit as u64))
                     .await,
-                store.audit,
+                store,
             )
         })
     }

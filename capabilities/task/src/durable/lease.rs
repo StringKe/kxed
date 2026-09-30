@@ -30,6 +30,8 @@ pub(crate) struct ExecutionLease {
     failure: Mutex<Option<TaskStoreError>>,
     stalled: AtomicBool,
     outcome: Mutex<Option<(TaskStatus, Bytes)>>,
+    /// 写入 started 的检查点没得到确认：它可能已提交，但本机没有运行 handler。
+    unconfirmed: Mutex<Option<Envelope>>,
 }
 
 impl ExecutionLease {
@@ -56,7 +58,15 @@ impl ExecutionLease {
             failure: Mutex::new(None),
             stalled: AtomicBool::new(false),
             outcome: Mutex::new(None),
+            unconfirmed: Mutex::new(None),
         })
+    }
+
+    pub fn begin_unconfirmed(&self) -> bool {
+        self.unconfirmed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
     }
 
     /// 检查点在租期内一直只得到瞬时失败：记录释放后领取方要退避，否则立即重领又立即失败。
@@ -153,26 +163,38 @@ impl ExecutionLease {
     }
 
     pub async fn begin(&self, attempt: u32) -> bool {
-        self.checkpoint(attempt, SystemTime::now(), TaskStatus::Running)
+        self.checkpoint(attempt, SystemTime::now(), TaskStatus::Running, true)
+            .await
+    }
+
+    /// 图 root 的 mapper 与 reducer 同样先记下 started 再运行，`status` 保持 root 当前的图阶段。
+    pub async fn mark(&self, attempt: u32, status: TaskStatus, started: bool) -> bool {
+        self.checkpoint(attempt, SystemTime::now(), status, started)
             .await
     }
 
     pub async fn retry(&self, attempt: u32, delay: Duration) -> Option<Instant> {
         let due = Instant::now().checked_add(delay)?;
         let system_due = SystemTime::now().checked_add(delay)?;
-        self.checkpoint(attempt, system_due, TaskStatus::Scheduled)
+        self.checkpoint(attempt, system_due, TaskStatus::Scheduled, false)
             .await
             .then_some(due)
     }
 
-    /// 停机打断的 attempt 不是任务自己的失败：清掉 started，下一个 owner 以同一 attempt 重跑而不计次。
+    /// 停机打断的 attempt 与确认丢失的 begin 都不是任务自己的失败：清掉 started，下一个 owner 以同一 attempt 重跑而不计接管。
     /// 停机先撤销本地租约，这里不看本地租期：记录是否仍归本 token 由存储的租约条件判定。
     pub async fn interrupt(&self) {
-        let mut next = self
-            .envelope
+        let unconfirmed = self
+            .unconfirmed
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .clone();
+            .take();
+        let mut next = unconfirmed.unwrap_or_else(|| {
+            self.envelope
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        });
         if !next.started {
             return;
         }
@@ -196,7 +218,13 @@ impl ExecutionLease {
         }
     }
 
-    async fn checkpoint(&self, attempt: u32, due: SystemTime, status: TaskStatus) -> bool {
+    async fn checkpoint(
+        &self,
+        attempt: u32,
+        due: SystemTime,
+        status: TaskStatus,
+        started: bool,
+    ) -> bool {
         if !self.is_live() {
             self.revoke();
             return false;
@@ -207,7 +235,7 @@ impl ExecutionLease {
             .unwrap_or_else(|error| error.into_inner())
             .clone();
         next.attempt = attempt;
-        next.started = status == TaskStatus::Running;
+        next.started = started;
         let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
@@ -221,6 +249,7 @@ impl ExecutionLease {
         };
         // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
         let limit = self.valid_until();
+        let mut uncertain = false;
         loop {
             let write = self.store.checkpoint(self.token, checkpoint.clone());
             let response = tokio::time::timeout(self.timeout, write).await;
@@ -245,6 +274,7 @@ impl ExecutionLease {
                         TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
                     ))
             );
+            uncertain |= transient || matches!(response, Ok(Ok(true)));
             if !transient || self.revoked.is_cancelled() {
                 break;
             }
@@ -257,6 +287,12 @@ impl ExecutionLease {
                 () = self.revoked.cancelled() => break,
                 () = tokio::time::sleep(self.backoff) => {}
             }
+        }
+        if started && uncertain {
+            *self
+                .unconfirmed
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(next);
         }
         self.revoke();
         false

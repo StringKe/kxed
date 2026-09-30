@@ -114,6 +114,36 @@ async fn resumed_mapper_and_reducer_are_fenced_before_their_next_business_poll()
     }
 }
 
+/// mapper 每次运行都让 owner 进程崩溃时，root 与 Normal 任务一样至多接管 2 次，随后结算为 `Lost`，不再有进程运行 mapper。
+#[tokio::test]
+async fn a_mapper_that_keeps_killing_its_owner_settles_lost_after_bounded_takeovers() {
+    let fixture = DatabaseFixture::new().await;
+    let directory = tempfile::tempdir().unwrap();
+    let task = submit(&fixture, Pause::Hang, 1).await;
+    let mapped = format!("map:{}", task.id());
+    for host in 1..=3 {
+        let mut owner = Worker::start(&fixture, directory.path(), host).await;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !owner.log().contains(&mapped) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        owner.signal("-KILL");
+    }
+    let last = Worker::start(&fixture, directory.path(), 4).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(outcome.as_ref(), TaskOutcome::Lost), "{outcome:?}");
+    assert!(
+        !last.log().contains(&mapped),
+        "takeovers beyond the bound kept running the mapper"
+    );
+}
+
 #[tokio::test]
 async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot() {
     let fixture = DatabaseFixture::new().await;

@@ -81,7 +81,7 @@ impl Driver for Postgres {
                 .limit(limit as u64)
                 .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                 .to_owned();
-            decode_all(transaction, &query, store.audit).await
+            decode_all(transaction, &query, store).await
         })
     }
 }

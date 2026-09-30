@@ -95,8 +95,41 @@ async fn unsupported_format_fails_closed() {
         fixture.store.get(task.id).await,
         Err(TaskStoreError::CorruptRecord)
     ));
+    assert!(fixture
+        .store
+        .claim(super::support::claim(1))
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+/// 领取读到无法解码的行时只跳过这一行；limit 为 1 时同一次领取也要越过它领到后面的记录。
+#[tokio::test]
+async fn a_corrupt_row_is_skipped_and_the_next_row_is_claimed() {
+    let fixture = DatabaseFixture::new().await;
+    let corrupt = admission();
+    let mut valid = admission();
+    valid.due_unix_millis = 1;
+    fixture.store.admit(corrupt.clone()).await.unwrap();
+    fixture.store.admit(valid.clone()).await.unwrap();
+    let damage = Query::update()
+        .table("kxed_task_records")
+        .value("fingerprint", "not-hex")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(corrupt.id.to_string()))
+        .to_owned();
+    fixture.database.execute(&damage).await.unwrap();
+    let mut request = super::support::claim(1);
+    request.limit = 1;
+    let claimed = fixture.store.claim(request.clone()).await.unwrap();
+    let claimed = claimed
+        .iter()
+        .map(|task| task.admission.id)
+        .collect::<Vec<_>>();
+    assert_eq!(claimed, vec![valid.id]);
+    assert!(fixture.store.claim(request).await.unwrap().is_empty());
     assert!(matches!(
-        fixture.store.claim(super::support::claim(1)).await,
+        fixture.store.get(corrupt.id).await,
         Err(TaskStoreError::CorruptRecord)
     ));
 }

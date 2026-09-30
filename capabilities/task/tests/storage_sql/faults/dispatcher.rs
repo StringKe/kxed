@@ -123,6 +123,53 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
     assert_eq!(host.service.shutdown().await, Ok(()));
 }
 
+/// 排在队头的一条损坏记录只隔离它自己：dispatcher 不停止，其后的任务照常执行，损坏行保持未领取。
+#[tokio::test]
+async fn a_corrupt_queued_row_is_isolated_while_later_tasks_still_run() {
+    use kxed_task::storage::{StoredTaskType, TaskStore};
+    use kxed_task::TaskSpec;
+    use sea_orm::sea_query::{Expr, ExprTrait, Query};
+    use sea_orm::ConnectionTrait;
+    let fixture = DatabaseFixture::new().await;
+    let mut corrupt = super::super::support::admission();
+    corrupt.task_type = StoredTaskType {
+        kind: Probe::KIND,
+        identity: Probe::IDENTITY.into(),
+        version: Probe::VERSION,
+    };
+    fixture.store.admit(corrupt.clone()).await.unwrap();
+    let damage = Query::update()
+        .table("kxed_task_records")
+        .value("fingerprint", "not-hex")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(corrupt.id.to_string()))
+        .to_owned();
+    fixture.database.execute(&damage).await.unwrap();
+    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    for _ in 0..2 {
+        let task = host
+            .service
+            .submit(probe(false), InstanceTrigger::Now, options())
+            .await
+            .unwrap();
+        let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    }
+    let state = Query::select()
+        .columns(["state", "owner"])
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(corrupt.id.to_string()))
+        .to_owned();
+    let row = fixture.database.query_one(&state).await.unwrap().unwrap();
+    assert_eq!(row.try_get::<i64>("", "state").unwrap(), 1);
+    assert_eq!(row.try_get::<Option<String>>("", "owner").unwrap(), None);
+    assert_eq!(host.service.shutdown().await, Ok(()));
+}
+
 /// 第三方 store 返回超过 `limit` 的行：多出的租约立即释放，执行槽计数不越过容量，所有任务最终各执行一次。
 #[tokio::test]
 async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lane() {

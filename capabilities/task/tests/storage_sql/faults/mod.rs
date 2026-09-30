@@ -72,6 +72,8 @@ struct FaultStore {
     graph_appends: std::sync::Mutex<Vec<usize>>,
     graph_pending_reads: AtomicUsize,
     fail_checkpoints: AtomicUsize,
+    lose_first_begin_replies: AtomicBool,
+    first_begin_lease: std::sync::Mutex<Option<TaskLease>>,
     fail_finishes: AtomicUsize,
     claimed: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
@@ -132,6 +134,8 @@ impl FaultStore {
             graph_appends: std::sync::Mutex::new(Vec::new()),
             graph_pending_reads: AtomicUsize::new(0),
             fail_checkpoints: AtomicUsize::new(0),
+            lose_first_begin_replies: AtomicBool::new(false),
+            first_begin_lease: std::sync::Mutex::new(None),
             fail_finishes: AtomicUsize::new(0),
             claimed: AtomicUsize::new(0),
             fail_first_cron_schedule: AtomicBool::new(false),
@@ -245,6 +249,16 @@ impl TaskStore for FaultStore {
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         if take(&self.fail_checkpoints) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
+        // 第一个租约的 begin 照常提交，但每次确认都丢失，直到本机放弃；其余检查点与后续租约不受影响。
+        if self.lose_first_begin_replies.load(Ordering::Acquire)
+            && checkpoint.status == TaskStatus::Running
+            && *self.first_begin_lease.lock().unwrap().get_or_insert(lease) == lease
+        {
+            return Box::pin(async move {
+                self.inner.checkpoint(lease, checkpoint).await?;
+                Err(TaskStoreError::CommitUnknown(lease.id))
+            });
         }
         self.inner.checkpoint(lease, checkpoint)
     }

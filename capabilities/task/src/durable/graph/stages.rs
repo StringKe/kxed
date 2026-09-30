@@ -127,6 +127,8 @@ impl GraphExecution {
             .execution()
             .await
             .ok_or(TaskStoreError::Unavailable)?;
+        // 与 Normal 的 begin 相同：mapper 运行期间记录 started，让进程崩溃的 mapper 按接管次数收敛到 Lost。
+        self.mark(TaskStatus::Mapping, true).await?;
         let future = self.target.runner.execute_mapper(
             self.envelope.payload.clone(),
             self.context(),
@@ -184,7 +186,20 @@ impl GraphExecution {
             self.lease.revoke();
             return Err(TaskStoreError::Unavailable);
         }
+        // 等待 child 期间没有用户代码运行，这段时间的进程失效不计接管。
+        self.mark(TaskStatus::WaitingChildren, false).await?;
         Ok(None)
+    }
+
+    async fn mark(&self, status: TaskStatus, started: bool) -> Result<(), TaskStoreError> {
+        if self
+            .lease
+            .mark(self.envelope.attempt, status, started)
+            .await
+        {
+            return Ok(());
+        }
+        Err(self.lease.failure().unwrap_or(TaskStoreError::Unavailable))
     }
 
     async fn reduce(self: &Arc<Self>, graph: StoredGraph) -> Result<Outcome, TaskStoreError> {
@@ -196,6 +211,7 @@ impl GraphExecution {
             self.lease.revoke();
             return Err(TaskStoreError::Unavailable);
         }
+        self.mark(TaskStatus::Reducing, true).await?;
         let state = graph.mapper_state.ok_or(TaskStoreError::CorruptRecord)?;
         if state.len() > self.target.max_input_bytes {
             return Err(TaskStoreError::CorruptRecord);
