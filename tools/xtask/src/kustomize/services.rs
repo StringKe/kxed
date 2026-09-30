@@ -70,11 +70,16 @@ pub(crate) fn validate_pdbs(
         resource_names(documents, "PodDisruptionBudget")? == expected_deployments,
         format!("{overlay} must have one PodDisruptionBudget per workload"),
     )?;
+    let deployments = resources(documents, "Deployment");
+    let required = match deployments.as_slice() {
+        [only] => super::rollout::quorum_of(only, display_name(only))?,
+        _ => 1,
+    };
     for pdb in resources(documents, "PodDisruptionBudget") {
         contract(
-            integer(pdb, &["spec", "minAvailable"]) == Some(1),
+            integer(pdb, &["spec", "minAvailable"]) == Some(required),
             format!(
-                "PodDisruptionBudget/{} must retain one replica",
+                "PodDisruptionBudget/{} must retain {required} replica(s): the placement quorum for a single-workload overlay, one per workload otherwise",
                 display_name(pdb)
             ),
         )?;

@@ -6,12 +6,12 @@ metadata:
     app.kubernetes.io/name: kxed-full-backend
     app.kubernetes.io/component: app
 spec:
-  replicas: 2
+  replicas: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: kxed-full-backend
@@ -85,7 +85,7 @@ spec:
               value: "500"
             - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS
               value: "3600"
-            # 退休 session 的清理上界必须小于 terminationGracePeriodSeconds。
+            # 被替换 session 的 drain 上界只约束运行期，不参与关停。
             - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS
               value: "3000"
             # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。

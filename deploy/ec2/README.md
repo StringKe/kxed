@@ -114,7 +114,7 @@ systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kx
 
 普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Task executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接，并已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Task 和 Cron。两组仍运行同一个二进制和同一份业务代码。若要把声明了 `#[resident]` 的应用部署为 public preset 并让 Resident 落在该进程，必须同时打开 `tasks.execution`（否则该进程启动即失败），此时应重新评估是否还需要这套拆分。
 
-N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL_MS` 与 `__DEAD_NODE_GRACE_SECS` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` 是退休 mesh session 的清理上界，必须小于本拓扑的停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
+N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL_MS` 与 `__DEAD_NODE_GRACE_SECS` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
 
@@ -226,7 +226,7 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 ## 发布和退出
 
-发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；未到期的定时项不做跨进程 handoff，越窗才到期的会被结算为 `Cancelled`。`TimeoutStopSec=20s` 比内部最坏 deadline 多 5 秒余量。只有进程正常退出后才能终止EC2：
+发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 比内部最坏 deadline 多 5 秒余量。只有进程正常退出后才能终止EC2：
 
 ```bash
 sudo systemctl stop kxed
@@ -234,6 +234,8 @@ systemctl is-active kxed || true
 systemctl show kxed -p Result -p ExecMainStatus
 journalctl -u kxed --since "10 minutes ago"
 ```
+
+app 部署建议 3 个实例、quorum 2：停一个实例后剩余 2 个仍达到 quorum，Resident 放置面不 degraded。只有 2 个实例且 quorum 2 时，停一个实例会使剩余实例的放置面低于 quorum，超过 30 秒后它的 `/readyz` 返回 503。这段窗口持续到被停的实例重新加入，期间该进程的 Resident 调用返回 `Unavailable`，target group 会把它摘除。只能用 2 个实例时，先接受这个窗口并在低峰执行，或临时把保留实例切到 N=1 preset。split 是 4 个实例、quorum 3，一次只能停一个实例，等它重新加入后再停下一个。
 
 ## 回到 N=1
 
@@ -251,7 +253,7 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_live_nodes 1$'
 curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 ```
 
-扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（2 到 3 个 app 实例），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。
+扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（3 个 app 实例可容忍停一个，2 个实例没有余量），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 

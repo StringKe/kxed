@@ -278,7 +278,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 
 越界或跨字段矛盾由 `ResidentSettings::validate` fail-closed 拒绝，错误只含字段名不回显配置值。`ResidentPlugin::build` 与直接构造运行期的 `ResidentService::new` 都执行这项校验，后者返回 `Result<ResidentService, ResidentSettingsError>`。
 
-部署资产中的 quorum：compose `split` 两进程为 `2`；k8s `app` 两副本为 `2`，`split` 四副本为 `3`；EC2 `public` 与 `background` 各 env 文件按实例数写死；rollback overlay 单副本清空 seeds 并设为 `1`。`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 校验这些值与 seeds 的配对。
+部署资产中的 quorum：compose `split` 两进程为 `2`；k8s `app` 三副本为 `2`，`split` 四副本为 `3`；EC2 `public` 与 `background` 各 env 文件按实例数写死；rollback overlay 单副本清空 seeds 并设为 `1`。`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 校验这些值与 seeds 的配对。
 
 ## 9. 指标
 

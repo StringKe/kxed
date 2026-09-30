@@ -103,7 +103,7 @@ spec:
               value: "500"
             - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS
               value: "3600"
-            # 退休 session 的清理上界必须小于 terminationGracePeriodSeconds。
+            # 被替换 session 的 drain 上界只约束运行期，不参与关停。
             - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS
               value: "3000"
             # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。

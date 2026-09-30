@@ -82,7 +82,7 @@ fn step(deployment: &Value, key: &str, name: &str) -> Result<i64> {
     })
 }
 
-fn quorum_of(deployment: &Value, name: &str) -> Result<i64> {
+pub(crate) fn quorum_of(deployment: &Value, name: &str) -> Result<i64> {
     let containers = super::helpers::first(
         deployment,
         &["spec", "template", "spec", "containers"],

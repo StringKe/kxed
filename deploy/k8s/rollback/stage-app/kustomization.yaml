@@ -28,3 +28,13 @@ patches:
                     value: ""
                   - name: KXED__FABRIC__PLACEMENT__QUORUM
                     value: "1"
+  - target:
+      kind: PodDisruptionBudget
+      name: kxed
+    patch: |-
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: kxed
+      spec:
+        minAvailable: 1
