@@ -80,6 +80,35 @@ async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
     .await;
 }
 
+#[tokio::test]
+async fn a_primary_demoted_to_replica_degrades_readiness_although_ping_succeeds() {
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.health_check_interval_secs", 1),
+            ("redis.health_failure_threshold", 1),
+        ],
+    );
+    manager.boot().await.unwrap();
+    assert!(redis_status(&manager).ready);
+
+    server.become_replica(true);
+    eventually("the replica role to degrade readiness", || {
+        !redis_status(&manager).ready
+    })
+    .await;
+    let reason = redis_status(&manager).transient_reason.unwrap_or_default();
+    assert!(reason.contains("replica"), "{reason}");
+
+    server.become_replica(false);
+    eventually("promotion back to primary to restore readiness", || {
+        redis_status(&manager).ready
+    })
+    .await;
+    manager.shutdown().await.unwrap();
+}
+
 /// 重连握手中的 client 收不到 QUIT，shutdown 不能等满剩余期限，否则其后 plugin 的 shutdown 拿不到预算。
 #[tokio::test]
 async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {

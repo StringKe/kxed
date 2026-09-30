@@ -2,23 +2,43 @@ use crate::config::{fred_error, redis_error};
 use crate::connections::ConnectionTasks;
 use fred::clients::Pool;
 use fred::prelude::ClientLike;
+use fred::types::InfoKind;
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
 pub(crate) async fn probe(pool: &Pool, duration: Duration) -> PluginResult {
-    let pong = timeout(duration, pool.ping::<String>(None))
+    timeout(duration, check(pool))
         .await
         .map_err(|_| redis_error("redis health check timed out"))?
+}
+
+async fn check(pool: &Pool) -> PluginResult {
+    let pong = pool
+        .ping::<String>(None)
+        .await
         .map_err(|error| fred_error("redis health check failed", &error))?;
-    if pong == "PONG" {
-        Ok(())
-    } else {
-        Err(redis_error(
+    if pong != "PONG" {
+        return Err(redis_error(
             "redis health check returned an invalid response",
-        ))
+        ));
     }
+    if pool.client_config().server.is_clustered() {
+        return Ok(());
+    }
+    // 主节点被 REPLICAOF 降级后 PING 照常成功而写入全部 READONLY；INFO 被禁用时只能退回 PING。
+    match pool.info::<String>(Some(InfoKind::Replication)).await {
+        Ok(info) if replica_role(&info) => Err(redis_error(
+            "redis endpoint is a replica; writes fail with READONLY",
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn replica_role(info: &str) -> bool {
+    info.lines()
+        .any(|line| matches!(line.trim(), "role:slave" | "role:replica"))
 }
 
 pub(crate) struct HealthWatch {

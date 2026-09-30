@@ -10,6 +10,7 @@ struct Behaviour {
     failing_ping: AtomicBool,
     silent: AtomicBool,
     holding_reads: AtomicBool,
+    replica: AtomicBool,
     accepted: AtomicUsize,
     open: AtomicUsize,
 }
@@ -49,6 +50,11 @@ impl FakeRedis {
         self.behaviour
             .holding_reads
             .store(holding, Ordering::SeqCst);
+    }
+
+    /// 模拟 REPLICAOF 降级：PING 照常成功，INFO replication 报告 `role:slave`。
+    pub fn become_replica(&self, replica: bool) {
+        self.behaviour.replica.store(replica, Ordering::SeqCst);
     }
 
     pub fn go_silent(&self) {
@@ -137,7 +143,10 @@ async fn serve(stream: TcpStream, connection: OpenConnection) {
             {
                 b":1\r\n".to_vec()
             }
-            Some("INFO") => bulk("redis_version:7.2.4\r\n"),
+            Some("INFO") if behaviour.replica.load(Ordering::SeqCst) => {
+                bulk("redis_version:7.2.4\r\nrole:slave\r\n")
+            }
+            Some("INFO") => bulk("redis_version:7.2.4\r\nrole:master\r\n"),
             _ => b"+OK\r\n".to_vec(),
         };
         if write.write_all(&reply).await.is_err() {
