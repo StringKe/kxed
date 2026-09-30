@@ -185,7 +185,8 @@ async fn a_session_that_never_hears_a_probe_is_reaped_after_the_silence_window()
     receiver.shutdown().await;
 }
 
-/// 握手成功但不在 membership 里的对端被拒绝时必须计数，gossip 未收敛期间的重拨只留 debug 日志。
+/// 握手成功但不在 membership 里的对端被拒绝时必须计数，gossip 未收敛期间的重拨只留 debug 日志；
+/// 发起方要收到明确的拒绝，不能先装上一条对端从不读取的 session。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
     let handle = FabricHandle::boot(
@@ -206,6 +207,10 @@ async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
     )
     .await
     .expect("handshake without PSK");
+    let refused = confirm_admission(&mut stream, HandshakeRole::Initiator, true)
+        .await
+        .expect_err("the responder must refuse a peer outside its membership");
+    assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
     tokio::time::timeout(Duration::from_secs(5), async {
         while !handle
             .render_metrics()

@@ -151,6 +151,9 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
     )
     .await
     .expect("duplicate hello");
+    confirm_admission(&mut duplicate, HandshakeRole::Initiator, true)
+        .await
+        .expect("a current member passes admission and reaches session install");
 
     assert!(
         tokio::time::timeout(Duration::from_millis(500), ask)

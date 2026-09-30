@@ -47,6 +47,43 @@ async fn exchange_hello_plain(
     decode_hello(remote_bytes)
 }
 
+const ADMITTED: u8 = 1;
+const REFUSED: u8 = 0;
+
+/// hello 只交换身份，双方还要确认对方在自己的成员视图里：发起方先答，响应方收到后才答。
+/// 被拒的一方不会装上对端从不读取的 session，发出的 ask 也不会被误结算成 Interrupted。
+pub async fn confirm_admission(
+    stream: &mut TcpStream,
+    role: HandshakeRole,
+    admitted: bool,
+) -> std::io::Result<()> {
+    if role == HandshakeRole::Responder {
+        read_admission(stream).await?;
+    }
+    let answer = if admitted { ADMITTED } else { REFUSED };
+    stream.write_all(&[answer]).await?;
+    if role == HandshakeRole::Initiator && admitted {
+        read_admission(stream).await?;
+    }
+    Ok(())
+}
+
+async fn read_admission(stream: &mut TcpStream) -> std::io::Result<()> {
+    let mut answer = [0u8; 1];
+    stream.read_exact(&mut answer).await?;
+    match answer[0] {
+        ADMITTED => Ok(()),
+        REFUSED => Err(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "Fabric peer did not admit this session",
+        )),
+        _ => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid Fabric admission answer",
+        )),
+    }
+}
+
 /// PSK transcript：角色前缀 + 连接绑定 + 按角色而不是按本端排序的 hello/nonce。
 /// 两侧对同一条连接算出的字节序列一致，跨连接搬运则不一致。
 struct AuthTranscript {

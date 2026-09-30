@@ -31,7 +31,7 @@ pub(super) async fn boot_inner_with_seed_lookup<Lookup, LookupFuture>(
 ) -> Result<FabricHandle, ConfigError>
 where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
-    LookupFuture: Future<Output = Vec<SocketAddr>> + Send + 'static,
+    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
 {
     config.validate_for_boot()?;
     let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(crate::types::LOCAL_MAILBOX_ITEMS);

@@ -48,18 +48,31 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
         let child_handle = handle.clone();
         let task = async move {
             let _handshake = handshake;
-            let remote = match tokio::time::timeout(
-                Duration::from_secs(2),
-                exchange_hello(
+            let outcome = tokio::time::timeout(Duration::from_secs(2), async {
+                let remote = exchange_hello(
                     &mut stream,
                     local_hello(&child_handle.inner),
                     child_handle.inner.auth_key.as_ref(),
                     HandshakeRole::Responder,
-                ),
-            )
-            .await
-            {
-                Ok(Ok(remote)) => remote,
+                )
+                .await?;
+                let admitted = peer_is_current_and_allowed(&child_handle.inner, remote);
+                confirm_admission(&mut stream, HandshakeRole::Responder, admitted).await?;
+                Ok::<_, std::io::Error>((remote, admitted))
+            })
+            .await;
+            let remote = match outcome {
+                Ok(Ok((remote, true))) => remote,
+                Ok(Ok((remote, false))) => {
+                    // 成员刚加入或刚换代时 gossip 尚未收敛，对端每次重拨都会走到这里，按次计数，日志降为 debug。
+                    child_handle
+                        .inner
+                        .metrics
+                        .accept_peer_reject
+                        .fetch_add(1, Ordering::Relaxed);
+                    tracing::debug!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
+                    return;
+                }
                 Ok(Err(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {
                     child_handle
                         .inner
@@ -80,16 +93,6 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     return;
                 }
             };
-            if !peer_is_current_and_allowed(&child_handle.inner, remote) {
-                // 成员刚加入或刚换代时 gossip 尚未收敛，对端每次重拨都会走到这里，按次计数，日志降为 debug。
-                child_handle
-                    .inner
-                    .metrics
-                    .accept_peer_reject
-                    .fetch_add(1, Ordering::Relaxed);
-                tracing::debug!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
-                return;
-            }
             let session = Session::start(
                 remote,
                 stream,

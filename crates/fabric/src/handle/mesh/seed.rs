@@ -2,12 +2,13 @@ use crate::handle::*;
 
 /// 集群形成后 hostname seed 的重解析周期，沿用 chitchat 自带 DNS 刷新的 60 秒节奏。
 const FORMED_SEED_REFRESH: Duration = Duration::from_secs(60);
+/// 系统 resolver 挂起可达 30 秒；限时后本轮放弃这个 seed，下一轮再试。
+const SEED_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub(in crate::handle) async fn system_seed_lookup(seed: String) -> Vec<SocketAddr> {
-    tokio::net::lookup_host(seed)
-        .await
-        .map(Iterator::collect)
-        .unwrap_or_default()
+pub(in crate::handle) async fn system_seed_lookup(
+    seed: String,
+) -> std::io::Result<Vec<SocketAddr>> {
+    tokio::net::lookup_host(seed).await.map(Iterator::collect)
 }
 
 /// hostname seed 只由这条受 shutdown 管理的循环解析：交给 chitchat 会让 boot 在绑定 UDP 前等一次系统 DNS，
@@ -21,7 +22,7 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
     seed_lookup: Lookup,
 ) where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
-    LookupFuture: Future<Output = Vec<SocketAddr>> + Send + 'static,
+    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
 {
     let hostnames: Vec<String> = seeds
         .iter()
@@ -32,6 +33,7 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut cursor = 0usize;
     let mut last_round = tokio::time::Instant::now();
+    let mut failing = HashSet::<String>::new();
     loop {
         tokio::select! {
             _ = interval.tick() => {}
@@ -47,8 +49,27 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
         };
         last_round = tokio::time::Instant::now();
         let local = *handle.inner.gossip_addr.lock();
-        for seed in round {
-            let mut addresses = seed_lookup(seed.clone()).await;
+        // 并发解析：一个 seed 的 resolver 挂起不能拖住其余 seed 的 Syn。
+        let mut lookups: FuturesUnordered<_> = round
+            .iter()
+            .map(|seed| {
+                let lookup = tokio::time::timeout(SEED_LOOKUP_TIMEOUT, seed_lookup(seed.clone()));
+                async move { (seed, lookup.await) }
+            })
+            .collect();
+        while let Some((seed, resolved)) = lookups.next().await {
+            let mut addresses = match resolved {
+                Ok(Ok(addresses)) if !addresses.is_empty() => {
+                    if failing.remove(seed) {
+                        tracing::info!(%seed, "fabric seed resolved again");
+                    }
+                    addresses
+                }
+                failure => {
+                    record_seed_failure(&handle, &mut failing, seed, failure);
+                    continue;
+                }
+            };
             addresses.retain(|address| {
                 Some(*address) != local
                     && !members.values().any(|peer| peer.gossip_addr == *address)
@@ -69,4 +90,27 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
         }
         cursor = cursor.wrapping_add(1);
     }
+}
+
+/// 每次失败都计数，warn 只在 seed 从可解析转为失败时写一次，孤立期按 gossip 间隔重试不会刷屏。
+fn record_seed_failure(
+    handle: &FabricHandle,
+    failing: &mut HashSet<String>,
+    seed: &str,
+    failure: Result<std::io::Result<Vec<SocketAddr>>, tokio::time::error::Elapsed>,
+) {
+    handle
+        .inner
+        .metrics
+        .seed_resolve_failed
+        .fetch_add(1, Ordering::Relaxed);
+    if !failing.insert(seed.to_string()) {
+        return;
+    }
+    let reason = match failure {
+        Ok(Ok(_)) => "resolved to no address".to_string(),
+        Ok(Err(error)) => error.to_string(),
+        Err(_) => format!("timed out after {SEED_LOOKUP_TIMEOUT:?}"),
+    };
+    tracing::warn!(%seed, %reason, "fabric seed resolution failed");
 }

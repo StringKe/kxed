@@ -225,19 +225,32 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
                 std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
             })??;
     enable_liveness_bounds(&stream);
-    let hello = tokio::time::timeout(
-        Duration::from_secs(2),
-        exchange_hello(
+    let hello = tokio::time::timeout(Duration::from_secs(2), async {
+        let remote = exchange_hello(
             &mut stream,
             local_hello(&handle.inner),
             handle.inner.auth_key.as_ref(),
             HandshakeRole::Initiator,
-        ),
-    )
+        )
+        .await?;
+        let admitted = remote.node == peer.id
+            && remote.generation == peer.generation
+            && remote.capabilities == peer.capabilities
+            && peer_is_current_and_allowed(&handle.inner, remote);
+        confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
+        Ok::<_, std::io::Error>((remote, admitted))
+    })
     .await
     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
     let remote = match hello {
-        Ok(remote) => remote,
+        Ok((remote, true)) => remote,
+        Ok((_, false)) => {
+            tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed unknown or stale Fabric peer");
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "unknown or stale Fabric peer",
+            ));
+        }
         Err(error) => {
             if error.kind() == std::io::ErrorKind::PermissionDenied {
                 handle
@@ -255,17 +268,6 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
             return Err(error);
         }
     };
-    if remote.node != peer.id
-        || remote.generation != peer.generation
-        || remote.capabilities != peer.capabilities
-        || !peer_is_current_and_allowed(&handle.inner, remote)
-    {
-        tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed unknown or stale Fabric peer");
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "unknown or stale Fabric peer",
-        ));
-    }
     let session = Session::start(
         remote,
         stream,

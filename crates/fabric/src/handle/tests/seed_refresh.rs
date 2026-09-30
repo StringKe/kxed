@@ -2,13 +2,13 @@ use super::*;
 
 use std::sync::atomic::AtomicUsize;
 
-async fn boot_with_counted_lookup(
-    seed: &'static str,
-    addresses: Vec<SocketAddr>,
-    attempts: Arc<AtomicUsize>,
-) -> FabricHandle {
+async fn boot_with_lookup<Lookup, LookupFuture>(seeds: &[&str], lookup: Lookup) -> FabricHandle
+where
+    Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
+    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
+{
     let mut config = FabricConfig::with_ephemeral_ports().unwrap();
-    config.seeds = vec![seed.to_string()];
+    config.seeds = seeds.iter().map(ToString::to_string).collect();
     config.placement_quorum = 2;
     boot_inner_with_seed_lookup(
         config,
@@ -16,14 +16,84 @@ async fn boot_with_counted_lookup(
         true,
         Arc::new(|| true),
         Duration::from_millis(10),
-        move |_seed| {
-            attempts.fetch_add(1, Ordering::SeqCst);
-            let addresses = addresses.clone();
-            async move { addresses }
-        },
+        lookup,
     )
     .await
     .unwrap()
+}
+
+async fn boot_with_counted_lookup(
+    seed: &'static str,
+    addresses: Vec<SocketAddr>,
+    attempts: Arc<AtomicUsize>,
+) -> FabricHandle {
+    boot_with_lookup(&[seed], move |_seed| {
+        attempts.fetch_add(1, Ordering::SeqCst);
+        let addresses = addresses.clone();
+        async move { Ok(addresses) }
+    })
+    .await
+}
+
+async fn counting_decoy() -> (SocketAddr, Arc<AtomicUsize>) {
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let address = socket.local_addr().unwrap();
+    let received = Arc::new(AtomicUsize::new(0));
+    let count = received.clone();
+    tokio::spawn(async move {
+        let mut buffer = vec![0u8; 65536];
+        while socket.recv_from(&mut buffer).await.is_ok() {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    (address, received)
+}
+
+/// NXDOMAIN 或 CoreDNS 不可用时孤立节点只剩 /readyz 503，必须有计数能定位到 seed 解析。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn failed_seed_lookups_are_counted() {
+    let isolated = boot_with_lookup(&["missing.invalid:7901"], |_seed| async {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "NXDOMAIN",
+        ))
+    })
+    .await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while isolated
+            .inner
+            .metrics
+            .seed_resolve_failed
+            .load(Ordering::Relaxed)
+            < 3
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("failed seed lookups were not counted");
+    isolated.shutdown().await;
+}
+
+/// 一个 seed 的 resolver 挂起时，其余 seed 仍要在同一轮里收到 Syn。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hung_seed_lookup_does_not_hold_back_other_seeds() {
+    let (address, received) = counting_decoy().await;
+    let lookup = move |seed: String| async move {
+        if seed.starts_with("hung") {
+            std::future::pending::<()>().await;
+        }
+        Ok(vec![address])
+    };
+    let isolated = boot_with_lookup(&["hung.invalid:7901", "pods.invalid:7901"], lookup).await;
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while received.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the resolvable seed waited behind the hung one");
+    isolated.shutdown().await;
 }
 
 /// 集群形成后 hostname seed 降到 60 秒一轮；继续按 gossip 节奏跑就是每个进程

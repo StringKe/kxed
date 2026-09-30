@@ -74,6 +74,15 @@ groups:
           summary: kxed Fabric could not dial a mesh peer
           description: This process failed to establish a mesh session with a peer that gossip still reports as live for five minutes. Placement keeps that peer in the candidate set, so roughly one Nth of the entities are assigned to a node this process cannot reach. Inspect advertise addresses, the Fabric cluster port, and PSK agreement.
 
+      - alert: KxedFabricSeedResolveFailed
+        expr: increase(kxed_fabric_seed_resolve_failed_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric cannot resolve its seeds
+          description: Seed lookups have kept failing, timing out, or resolving to no address for ten minutes. An isolated process stays at one live node and is not ready; a formed cluster cannot merge partitions through its hostname seeds. The process log names the seed and the resolver error. Inspect fabric.seeds, the headless Service name, and cluster DNS.
+
       - alert: KxedFabricBusyRatioHigh
         expr: |
           sum by (job) (rate(kxed_fabric_tell_busy_total[1m]))

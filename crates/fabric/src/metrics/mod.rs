@@ -84,6 +84,8 @@ pub struct Metrics {
     pub(crate) over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
     pub(crate) dial_failed: AtomicU64,
+    /// seed 解析失败、超时或解析为空的次数：孤立节点定位 DNS 问题只有这个计数器可见。
+    pub(crate) seed_resolve_failed: AtomicU64,
     /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`。
     pub(crate) accept_handshake_failed: AtomicU64,
     /// 入站握手成功但对端不在当前 membership 或代数过期而被拒的次数。
@@ -144,6 +146,7 @@ impl Default for Metrics {
             peak_live_nodes: AtomicU64::new(1),
             over_capacity: AtomicU64::new(0),
             dial_failed: AtomicU64::new(0),
+            seed_resolve_failed: AtomicU64::new(0),
             accept_handshake_failed: AtomicU64::new(0),
             accept_peer_reject: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),

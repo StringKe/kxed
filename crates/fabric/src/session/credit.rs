@@ -115,6 +115,41 @@ impl Session {
             }
         }
     }
+
+    pub(super) fn try_take_credit(&self, floor: u32) -> bool {
+        let mut current = self.outbound_credit.load(Ordering::Acquire);
+        loop {
+            if current <= floor {
+                return false;
+            }
+            match self.outbound_credit.compare_exchange_weak(
+                current,
+                current - 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(value) => current = value,
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn grant_test_credit(&self, count: u32) {
+        self.outbound_credit.fetch_add(count, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_test_credit(&self) -> bool {
+        self.try_take_credit(0)
+    }
+}
+
+/// 在途 ask 的信用要到对端 Reply 离开队列才归还，对端 handler 挂起时会一直占到调用方 deadline；
+/// 因此 ask 帧另有地板，地板以下留给 Presence、Task 与 Resident release 等 tell 控制帧。
+pub(super) fn ask_charge(kind: u16, bytes: usize) -> (u32, usize) {
+    let (floor, bytes) = outbound_charge(kind, bytes);
+    (floor.max(ASK_CREDIT_FLOOR), bytes)
 }
 
 /// 洪泛类 kind 只能用地板以上的信用，耗尽后连 Presence 控制帧和 Resident 调用都会 Busy。

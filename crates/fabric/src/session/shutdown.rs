@@ -17,6 +17,13 @@ impl Session {
         self.control_notify.notify_waiters();
     }
 
+    /// Fabric 停机时 plugin 已全部停止，排队中尚未开始的远端 ask 不会再执行：关掉本 session 的执行额度，
+    /// 让它们立即回 `Reject::Closed`，对端按 never-delivered 改投；拖到 session 关闭只剩 EOF，
+    /// 对端只能结算成 Interrupted。已在执行的 handler 不受影响。
+    pub(crate) fn refuse_queued_asks(&self) {
+        self.session_ask_handlers.close();
+    }
+
     pub(super) fn take_pending_departure(&self) -> bool {
         self.departure_pending.swap(false, Ordering::AcqRel)
     }

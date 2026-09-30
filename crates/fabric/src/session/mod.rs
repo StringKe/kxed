@@ -33,8 +33,10 @@ use tokio::task::{AbortHandle, JoinHandle};
 const CREDIT_FLUSH: Duration = Duration::from_millis(1);
 /// 洪泛类应用帧不得触碰的信用地板，224/32 的划分。
 const BULK_CREDIT_FLOOR: u32 = 32;
+/// ask 帧不得触碰的信用地板，低于洪泛类地板：洪泛压满后 ask 仍有 16 条，ask 挂满后控制 tell 仍有 15 条。
+const ASK_CREDIT_FLOOR: u32 = 16;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
-const HELLO_VERSION: u8 = 5;
+const HELLO_VERSION: u8 = 6;
 const HELLO_LEN: usize = 33;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
 pub(crate) type SessionDepartureHook = Arc<dyn Fn(NodeId, u64) + Send + Sync>;
@@ -196,14 +198,14 @@ mod task;
 mod write;
 
 pub(crate) use close::CloseReason;
-pub use hello::exchange_hello;
+pub use hello::{confirm_admission, exchange_hello};
 pub use presence::{PresenceEntry, PresenceTable};
 
 use ask::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound,
     try_spawn_remote_ask,
 };
-use credit::{inbound_charge, outbound_charge, CreditLease, CreditReturn};
+use credit::{ask_charge, inbound_charge, outbound_charge, CreditLease, CreditReturn};
 use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound};
 use read::{reader, RemoteInbound};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};

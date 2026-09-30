@@ -9,8 +9,8 @@ use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::{LivePeer, LivePeerSnapshot, Membership};
 use crate::metrics::Metrics;
 use crate::session::{
-    exchange_hello, CloseReason, PeerHello, PresenceTable, Session, SessionDepartureHook,
-    SessionFailureHook,
+    confirm_admission, exchange_hello, CloseReason, PeerHello, PresenceTable, Session,
+    SessionDepartureHook, SessionFailureHook,
 };
 use crate::types::{
     allows_tell_tag, is_presence_control_kind, is_task_transport_kind, AckErr, AskErr,

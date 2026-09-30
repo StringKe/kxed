@@ -91,10 +91,12 @@ impl FabricHandle {
         for session in self.inner.sessions.lock().values() {
             session.announce_departure();
             session.close_outbound();
+            session.refuse_queued_asks();
             session.pause_app(false);
         }
         for session in self.inner.retired_sessions.lock().iter() {
             session.close_outbound();
+            session.refuse_queued_asks();
             session.pause_app(false);
         }
     }

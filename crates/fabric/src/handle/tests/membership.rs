@@ -88,11 +88,11 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
                 async move {
                     assert_eq!(seed, "late-seed.invalid:7901");
                     lookup_attempts.fetch_add(1, Ordering::SeqCst);
-                    lookup_available
+                    Ok(lookup_available
                         .load(Ordering::SeqCst)
                         .then_some(seed_address)
                         .into_iter()
-                        .collect()
+                        .collect())
                 }
             },
         ),

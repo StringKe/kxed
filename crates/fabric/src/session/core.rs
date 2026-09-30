@@ -101,10 +101,17 @@ impl Session {
     }
 
     pub(crate) fn reserve_app(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
+        self.reserve_charged(outbound_charge(kind, bytes))
+    }
+
+    pub(crate) fn reserve_ask(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
+        self.reserve_charged(ask_charge(kind, bytes))
+    }
+
+    fn reserve_charged(&self, (floor, bytes): (u32, usize)) -> Result<AppPermit<'_>, Reject> {
         if self.is_closed() {
             return Err(Reject::Closed);
         }
-        let (floor, bytes) = outbound_charge(kind, bytes);
         if !self.try_take_credit(floor) {
             return Err(Reject::Busy);
         }
@@ -227,34 +234,6 @@ impl Session {
                     .fetch_add(1, Ordering::Relaxed);
             }
         }
-    }
-
-    fn try_take_credit(&self, floor: u32) -> bool {
-        let mut current = self.outbound_credit.load(Ordering::Acquire);
-        loop {
-            if current <= floor {
-                return false;
-            }
-            match self.outbound_credit.compare_exchange_weak(
-                current,
-                current - 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => return true,
-                Err(value) => current = value,
-            }
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn grant_test_credit(&self, count: u32) {
-        self.outbound_credit.fetch_add(count, Ordering::Release);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn take_test_credit(&self) -> bool {
-        self.try_take_credit(0)
     }
 
     pub(super) fn release_credit(&self, count: u32) {

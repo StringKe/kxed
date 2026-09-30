@@ -31,13 +31,43 @@ fn assert_reserved_credit(kind: u16) {
         );
     }
     assert_eq!(held.len(), (INITIAL_CREDIT - BULK_CREDIT_FLOOR) as usize);
+    assert!(
+        session
+            .reserve_ask(crate::types::KIND_RESIDENT_CALL, 16)
+            .is_ok(),
+        "Resident call 仍然拿得到地板内的信用"
+    );
+    assert!(
+        session
+            .reserve_app(crate::types::KIND_PRESENCE_PUT, 16)
+            .is_ok(),
+        "控制面仍然拿得到地板内的信用"
+    );
+    drop(held);
+}
+
+/// 对端 handler 挂起时在途 ask 一直占着信用，Presence、Task 与 Resident release 控制帧仍要发得出去。
+#[test]
+fn hung_remote_asks_leave_credit_for_control_tells() {
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    let mut held = Vec::new();
+    while let Ok(permit) = session.reserve_ask(crate::types::KIND_RESIDENT_CALL, 16) {
+        held.push(permit);
+    }
+    assert_eq!(held.len(), (INITIAL_CREDIT - ASK_CREDIT_FLOOR) as usize);
     for control in [
-        crate::types::KIND_RESIDENT_CALL,
         crate::types::KIND_PRESENCE_PUT,
+        crate::types::KIND_PRESENCE_EVICT,
+        crate::types::KIND_PRESENCE_SYNC,
+        crate::types::KIND_TASK_EXECUTE,
+        crate::types::KIND_TASK_CANCEL,
+        crate::types::KIND_RESIDENT_RELEASE,
     ] {
-        assert!(
-            session.reserve_app(control, 16).is_ok(),
-            "控制面与调用仍然拿得到地板内的信用"
+        held.push(
+            session
+                .reserve_app(control, 16)
+                .expect("ask 占满自己的份额后控制帧仍拿得到地板内的信用"),
         );
     }
     drop(held);
