@@ -143,7 +143,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
 }
 
 /// full-backend 只在 local overlay 带演示 cookie 密钥，testing 环境必须像部署一样注入。
-fn random_session_key() -> Result<String> {
+pub(crate) fn random_session_key() -> Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let mut key = vec![0; 64];
     getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;

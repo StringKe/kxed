@@ -2,6 +2,8 @@ mod code_shape;
 mod compose;
 mod db_outage;
 mod default_smoke;
+#[cfg(unix)]
+mod disk_full;
 mod ec2_env;
 mod fly_cluster;
 mod gate;
@@ -44,6 +46,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "mixed-cluster" => no_arguments(&command, args, mixed_cluster::run),
         "fly-cluster" => no_arguments(&command, args, fly_cluster::run),
         "db-outage" => db_outage::run(&args),
+        #[cfg(unix)]
+        "disk-full" => no_arguments(&command, args, disk_full::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -91,6 +95,7 @@ fn print_help() {
            mixed-cluster\n\
            fly-cluster\n\
            db-outage [postgres|mysql|tidb|redis|valkey]...\n\
+           disk-full\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\

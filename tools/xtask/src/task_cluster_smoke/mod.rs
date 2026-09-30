@@ -1,5 +1,5 @@
 mod cron;
-mod spawn;
+pub(crate) mod spawn;
 mod tasks;
 
 use crate::protocol::http::{self, Response};
