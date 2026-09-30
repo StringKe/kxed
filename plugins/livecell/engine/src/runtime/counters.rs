@@ -19,8 +19,18 @@ pub(super) struct RuntimeCounters {
     upload_discard_ok: AtomicU64,
     upload_discard_failed: AtomicU64,
     pub(super) upload_cleanup_fallback: AtomicU64,
+    pub(super) retiring_overflow: AtomicU64,
+    pub(super) drop_timeouts: AtomicU64,
+    pub(super) command_timeouts: AtomicU64,
+    pub(super) mount_timeouts: AtomicU64,
+    pub(super) navigation_unavailable: AtomicU64,
     /// 删除失败按存储故障的速率出现：每个窗口只放行一条 warn，逐次计数由 metrics 承担。
     pub(super) discard_warnings: crate::WarnWindow,
+    /// 释放队列溢出与释放超时都随卡住的组件数量增长，与上面同理按窗口合并。
+    pub(super) retiring_warnings: crate::WarnWindow,
+    pub(super) timeout_warnings: crate::WarnWindow,
+    /// 重挂快照回放的逐字段告警随浏览器重发的快照大小增长。
+    pub(super) remount_warnings: crate::WarnWindow,
 }
 
 impl RuntimeCounters {
@@ -55,5 +65,10 @@ impl RuntimeCounters {
         stats.upload_discard_ok = self.upload_discard_ok.load(Ordering::Relaxed);
         stats.upload_discard_failed = self.upload_discard_failed.load(Ordering::Relaxed);
         stats.upload_cleanup_fallback = self.upload_cleanup_fallback.load(Ordering::Relaxed);
+        stats.retiring_overflow = self.retiring_overflow.load(Ordering::Relaxed);
+        stats.drop_timeouts = self.drop_timeouts.load(Ordering::Relaxed);
+        stats.command_timeouts = self.command_timeouts.load(Ordering::Relaxed);
+        stats.mount_timeouts = self.mount_timeouts.load(Ordering::Relaxed);
+        stats.navigation_unavailable = self.navigation_unavailable.load(Ordering::Relaxed);
     }
 }

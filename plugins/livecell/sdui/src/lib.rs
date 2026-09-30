@@ -131,8 +131,8 @@ pub use table::{
     TableFilter, TableGroup, TablePagination, TableQuery, TableReorder, TableSort, TableState,
     TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE,
     DEFAULT_VISIBLE_FILTERS, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT,
-    KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE, REORDER_SEGMENT,
-    SEARCH_PREFIX,
+    KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    REORDER_SEGMENT, SEARCH_PREFIX,
 };
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{

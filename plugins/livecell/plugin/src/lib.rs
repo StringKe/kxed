@@ -58,8 +58,11 @@ mod placement;
 mod route_authz;
 mod session_cookie;
 mod socket;
+mod sweep;
 #[cfg(all(test, feature = "fly"))]
 mod tests;
+#[cfg(test)]
+mod warn_count;
 
 pub use config::{
     AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SessionCookieSettings,
@@ -285,6 +288,9 @@ impl Plugin for LivecellPlugin {
                 fanout::spawn_cluster_guard(&ctx, mesh.clone())?;
                 None
             };
+            let local_gate = forward
+                .is_none()
+                .then(|| Arc::new(http::LocalGate::new(&forward_section)));
             let endpoint = self.endpoint.clone();
             let layout = self.layout.clone();
             let secure_cookie = section.session_cookie().secure;
@@ -292,16 +298,13 @@ impl Plugin for LivecellPlugin {
             let sweep_interval = runtime.sweep_interval();
             let stop = ctx.stop_token();
             ctx.spawn("livecell-page-sweep", async move {
-                loop {
-                    tokio::select! {
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = tokio::time::sleep(sweep_interval) => {}
-                    }
-                    sweep_runtime.sweep_expired().await;
-                }
+                sweep::run(sweep_runtime, sweep_interval, stop).await;
+                Ok(())
             })?;
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let router = http::router(&endpoint, runtime, layout, forward, recovery, tasks);
+                let router = http::router(
+                    &endpoint, runtime, layout, forward, local_gate, recovery, tasks,
+                );
                 graphs.merge_main(session_cookie::finalize(router, secure_cookie))
             })
         })

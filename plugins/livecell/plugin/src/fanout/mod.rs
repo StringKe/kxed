@@ -11,14 +11,15 @@ pub(crate) use ingress::spawn_relay_ingress;
 
 use super::forward::{
     LcHeader, LcOp, LcRelay, LcRelayBody, LcRelayDelivery, LcRelayTarget, LivecellForward,
-    RelaySequencer, StreamStage, LC_INLINE_BYTES,
+    RelayInbound, RelaySequencer, StreamStage, LC_INLINE_BYTES,
 };
-use crate::mesh::{LivecellMesh, MeshInbound};
+use crate::mesh::{LivecellMesh, MeshInbound, OwnerId};
 use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{ClusterRelay, RelayFrame, RelayTarget, Viewer};
 use std::sync::Arc;
+use tokio::sync::mpsc;
 
 tokio::task_local! {
     /// 入站 Relay 引发的本地投递正在本 task 内执行：一跳封顶，本机投递绝不再
@@ -138,22 +139,45 @@ pub(crate) fn on_relay_tell(
     let Some(source) = inbound.source() else {
         return Ok(());
     };
-    // 无法解码的帧没有可归类的 target，统一记进 topic 桶供告警。
-    let Ok(body) = serde_json::from_slice::<LcRelayBody>(inbound.payload().as_ref()) else {
-        forward.metrics().record_relay("topic", "rejected");
-        return Ok(());
-    };
-    if forward
-        .relay_tx()
-        .try_send((source, header.epoch, body))
-        .is_err()
-    {
-        if let Some(suppressed) = forward.relay_warnings().admit() {
-            tracing::warn!(target: "kxed::livecell", %source, suppressed, "livecell relay ingress queue is full");
+    let tx = forward.relay_tx();
+    match enqueue_relay(&tx, source, header.epoch, inbound.payload().as_ref()) {
+        RelayEnqueue::Queued => {}
+        RelayEnqueue::Full => {
+            if let Some(suppressed) = forward.relay_warnings().admit() {
+                tracing::warn!(target: "kxed::livecell", %source, suppressed, "livecell relay ingress queue is full");
+            }
+            forward.metrics().record_relay("topic", "rejected");
         }
-        forward.metrics().record_relay("topic", "rejected");
+        // 无法解码的帧没有可归类的 target，统一记进 topic 桶供告警。
+        RelayEnqueue::Malformed => forward.metrics().record_relay("topic", "rejected"),
     }
     Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RelayEnqueue {
+    Queued,
+    Full,
+    Malformed,
+}
+
+/// 先占队列位再解析：队列满时整帧丢弃，满载下不为注定丢弃的帧付反序列化代价。
+fn enqueue_relay(
+    tx: &mpsc::Sender<RelayInbound>,
+    source: OwnerId,
+    epoch: [u8; 8],
+    payload: &[u8],
+) -> RelayEnqueue {
+    let Ok(permit) = tx.try_reserve() else {
+        return RelayEnqueue::Full;
+    };
+    match serde_json::from_slice::<LcRelayBody>(payload) {
+        Ok(body) => {
+            permit.send((source, epoch, body));
+            RelayEnqueue::Queued
+        }
+        Err(_) => RelayEnqueue::Malformed,
+    }
 }
 
 /// 重挂成功后的 page 作废广播。Gone 只是活性超时而不是「对端已死」的证明，

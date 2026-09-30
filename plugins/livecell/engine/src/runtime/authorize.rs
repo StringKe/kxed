@@ -47,6 +47,8 @@ pub enum NavigationDecision {
     /// 目标页不能沿用当前 viewer（例如属于另一个 guard）：navigate 改为整页加载，
     /// 由 HTTP 首屏按目标路径重新确定 viewer；remount 没有整页加载的出口，按拒绝处理。
     Reload,
+    /// 授权后端暂时不可用：不是拒绝，按可重试的 Busy 回复，调用方稍后重试即可。
+    Unavailable,
 }
 
 impl super::LivecellRuntime {
@@ -73,6 +75,15 @@ impl super::LivecellRuntime {
             NavigationDecision::Deny => Err(super::RuntimeError::Forbidden),
             NavigationDecision::Reload if reason != MountReason::Navigate => {
                 Err(super::RuntimeError::Forbidden)
+            }
+            NavigationDecision::Unavailable => {
+                self.inner
+                    .counters
+                    .navigation_unavailable
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Err(super::RuntimeError::Busy {
+                    resource: "navigation authorization",
+                })
             }
             decision => Ok(decision),
         }

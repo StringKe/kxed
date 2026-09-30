@@ -111,6 +111,36 @@ async fn a_terminal_component_error_logs_its_detail_on_the_host() {
     assert!(logged.contains("component_error"), "{logged}");
 }
 
+#[tokio::test]
+async fn repeated_component_errors_are_logged_once_per_window() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    runtime.page("/failing", || Failing).unwrap();
+    let viewer = Viewer::anonymous();
+    let commands = CommandTasks::default();
+    let warnings = crate::warn_count::WarnCount::default();
+    let guard = tracing::subscriber::set_default(warnings.clone());
+    for index in 0..3 {
+        let mounted = runtime
+            .mount("/failing", None, viewer.clone())
+            .await
+            .unwrap();
+        let failing = ClientMessage {
+            event_id: format!("log-{index}"),
+            calls: vec![ComponentCall {
+                method: "save".to_string(),
+                params: Vec::new(),
+                metadata: json!({}),
+            }],
+            ..message(&mounted)
+        };
+        handle_detached(&runtime, &commands, failing, &viewer)
+            .await
+            .unwrap();
+    }
+    drop(guard);
+    assert_eq!(warnings.count(), 1);
+}
+
 /// 已落地的字段写入不因组件 `Err` 撤销，命令也不失败；原因只能靠日志找回。
 #[tokio::test]
 async fn a_component_error_after_a_written_field_update_is_logged() {

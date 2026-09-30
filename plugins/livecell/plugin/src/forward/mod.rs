@@ -9,7 +9,7 @@ mod stream;
 mod wire;
 
 pub(crate) use attach::LivecellAttachments;
-pub(crate) use budget::{Admission, AdmissionRejected};
+pub(crate) use budget::{Admission, AdmissionGate, AdmissionRejected};
 pub(crate) use failure::{ForwardFailure, InboundFailure};
 pub use inbound::{InboxFuture, LivecellInbound};
 pub(crate) use socket::{RelaySequencer, SeqVerdict};
@@ -29,7 +29,6 @@ use super::mesh::{LivecellMesh, OwnerId};
 use super::metrics::{ForwardOp, ForwardOutcome, LivecellMetrics};
 use super::placement::{Locality, MeshAddressing, MeshPlacement};
 use super::socket::LivecellChannels;
-use budget::AdmissionGate;
 use bytes::Bytes;
 use kxed_livecell::{Layout, LivecellRuntime, Viewer};
 use std::sync::{Arc, Mutex};

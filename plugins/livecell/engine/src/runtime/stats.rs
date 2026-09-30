@@ -28,6 +28,16 @@ pub struct LivecellStats {
     pub upload_discard_failed: u64,
     /// 清理任务没能登记进宿主 task group、改为直接 spawn 的次数。
     pub upload_cleanup_fallback: u64,
+    /// 释放队列已满、组件被直接放弃（未执行 `drop_component`）的累计次数。
+    pub retiring_overflow: u64,
+    /// `drop_component` 超过 `drop_timeout` 被放弃的累计次数。
+    pub drop_timeouts: u64,
+    /// 命令或只读 query 超过 `command_timeout`、page 被摘除的累计次数。
+    pub command_timeouts: u64,
+    /// 组件 mount 超过 `command_timeout` 的累计次数。
+    pub mount_timeouts: u64,
+    /// 导航授权后端不可用、按可重试 Busy 拒绝的累计次数。
+    pub navigation_unavailable: u64,
 }
 
 impl LivecellRuntime {

@@ -27,7 +27,7 @@ pub use filter::{
 };
 pub use query::{
     SortDirection, TableCapabilities, TableDensity, TableGroup, TablePagination, TableQuery,
-    TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE,
+    TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use records::{
     record_loader, tree_records, DetailFuture, MemoryRecords, PageCursors, Record, RecordError,

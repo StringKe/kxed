@@ -33,23 +33,30 @@ pub(in crate::runtime) struct PendingUploads {
 }
 
 impl PendingUploads {
+    /// 表满与单 page 超额都是暂时状态：票据随上传结束归还，回可重试的 Busy 而不是终局的 413。
     pub(in crate::runtime) fn issue(
         &mut self,
         page: &Arc<PageCell>,
         credentials: UploadCredentials,
         limit: usize,
+        per_page: usize,
     ) -> Result<u64, RuntimeError> {
         let now = std::time::Instant::now();
-        if self.entries.len() >= limit {
+        let owner = Arc::downgrade(page);
+        if self.entries.len() >= limit || self.tickets_of(&owner) >= per_page {
             self.entries.retain(|_, entry| {
                 entry.page.strong_count() > 0
                     && now.duration_since(entry.created_at) < PENDING_UPLOAD_TTL
             });
         }
         if self.entries.len() >= limit {
-            return Err(RuntimeError::ResourceLimit {
+            return Err(RuntimeError::Busy {
                 resource: "pending uploads",
-                limit,
+            });
+        }
+        if self.tickets_of(&owner) >= per_page {
+            return Err(RuntimeError::Busy {
+                resource: "pending uploads per page",
             });
         }
         self.next_ticket = self.next_ticket.wrapping_add(1);
@@ -57,12 +64,19 @@ impl PendingUploads {
         self.entries.insert(
             ticket,
             PendingUpload {
-                page: Arc::downgrade(page),
+                page: owner,
                 credentials,
                 created_at: now,
             },
         );
         Ok(ticket)
+    }
+
+    fn tickets_of(&self, page: &Weak<PageCell>) -> usize {
+        self.entries
+            .values()
+            .filter(|entry| entry.page.ptr_eq(page))
+            .count()
     }
 
     pub(in crate::runtime) fn take(&mut self, ticket: u64) -> Option<PendingUpload> {

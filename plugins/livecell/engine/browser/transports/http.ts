@@ -5,6 +5,7 @@ export class LivecellHttpError extends Error {
     readonly status: number,
     readonly retryAfter = false,
     readonly code = '',
+    readonly retryAfterMs = 0,
   ) {
     super('Livecell HTTP ' + status)
     this.name = 'LivecellHttpError'
@@ -35,7 +36,10 @@ export class HttpChannel {
 
   private async request(init: RequestInit) {
     const response = await fetch(this.endpoint(), init)
-    if (!response.ok) throw new LivecellHttpError(response.status, response.headers.has('retry-after'), await errorCode(response))
+    if (!response.ok) {
+      const retryAfter = response.headers.get('retry-after')
+      throw new LivecellHttpError(response.status, retryAfter !== null, await errorCode(response), retryAfterMs(retryAfter))
+    }
     try {
       return (await response.json()) as unknown
     } catch (error) {
@@ -44,6 +48,15 @@ export class HttpChannel {
       throw error
     }
   }
+}
+
+// Retry-After 可以是秒数或 HTTP 日期；解析不了按 0，退回客户端自己的退避。
+function retryAfterMs(value: string | null): number {
+  if (value === null || value.trim() === '') return 0
+  const seconds = Number(value)
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  const date = Date.parse(value)
+  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now())
 }
 
 // 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code。

@@ -128,6 +128,7 @@ async fn backend(url: &str) {
         cases::write_scope_rollback(&working).await;
         cursor::pagination(&working).await;
         cursor::composite_keys(&working).await;
+        cursor::pages_past_the_total(&working).await;
         time::non_audited_columns(&working).await;
         relations::crud_and_association(&working).await;
         relations::composite_owner(&working).await;

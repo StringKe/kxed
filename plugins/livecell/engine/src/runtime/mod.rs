@@ -4,7 +4,7 @@ use crate::{
     RenderOperation, ServerMessage, Viewer,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
@@ -17,6 +17,7 @@ mod counters;
 mod delivery;
 mod dispatch;
 mod lifecycle;
+mod limits;
 mod model;
 mod mount;
 mod navigation;
@@ -41,9 +42,10 @@ pub use authorize::{
     NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, NavigationDecisionFuture,
 };
 pub use delivery::EffectDelivery;
+pub use limits::LivecellLimits;
 use model::navigation_target;
 pub(crate) use model::opaque_token;
-pub use model::{LivecellLimits, MountError, MountedPage, RuntimeError};
+pub use model::{MountError, MountedPage, RuntimeError};
 use page_cell::PageCell;
 use page_render::{render_page, HostLimits, Snapshot};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
@@ -80,6 +82,8 @@ struct RuntimeInner {
     prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<PageCell>>>,
+    /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 锁时递增，与 `pages.len()` 一并对照 `max_pages`。
+    mounting: AtomicUsize,
     /// 已摘除、等待 `drop_component` 的组件，由周期 sweep 与 shutdown 执行。
     retiring: Mutex<Vec<retiring::Retiring>>,
     counters: counters::RuntimeCounters,

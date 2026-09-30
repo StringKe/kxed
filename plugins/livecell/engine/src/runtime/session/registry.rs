@@ -33,11 +33,7 @@ impl RuntimeInner {
             }
             state.pages.insert(
                 page.to_string(),
-                PageLease {
-                    last_seen: Instant::now(),
-                    active_connections: 0,
-                    connection_seen: Instant::now(),
-                },
+                PageLease::new(self.config.unconnected_ttl),
             );
             return Ok(session.to_string());
         }
@@ -52,11 +48,7 @@ impl RuntimeInner {
         let mut pages = HashMap::new();
         pages.insert(
             page.to_string(),
-            PageLease {
-                last_seen: Instant::now(),
-                active_connections: 0,
-                connection_seen: Instant::now(),
-            },
+            PageLease::new(self.config.unconnected_ttl),
         );
         let previous = sessions.insert(
             session.clone(),

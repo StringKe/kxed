@@ -20,6 +20,9 @@ pub const DEFAULT_PER_PAGE: u32 = 25;
 /// 每页记录数上限。行选择用当前页数组形状，一次能选中的规模因此有确定上界。
 pub const MAX_PER_PAGE: u32 = 100;
 
+/// 搜索词的字符上限：它按每个可搜索列拼进 LIKE 条件，更长的输入只放大数据库的比对开销。
+pub const MAX_SEARCH_CHARS: usize = 256;
+
 /// 分页模式与查询条件一起进入 URL；列可见性不改变结果集，不参与重新取数的判定。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableQuery {
@@ -165,15 +168,16 @@ impl TableQuery {
         self.reset_pagination();
     }
 
+    /// 超过 `MAX_SEARCH_CHARS` 的部分被截掉。
     pub fn set_search(&mut self, search: impl Into<String>) {
-        self.search = search.into();
+        self.search = bounded_search(search.into());
         self.reset_pagination();
     }
 
-    /// 空串即清除这一列的搜索词。
+    /// 空串即清除这一列的搜索词；超过 `MAX_SEARCH_CHARS` 的部分被截掉。
     pub fn set_column_search(&mut self, column: impl Into<String>, search: impl Into<String>) {
         let column = column.into();
-        let search = search.into();
+        let search = bounded_search(search.into());
         if search.is_empty() {
             self.column_searches.remove(&column);
         } else {
@@ -260,6 +264,13 @@ impl TableQuery {
         self.set_per_page(per_page);
         self
     }
+}
+
+fn bounded_search(mut search: String) -> String {
+    if let Some((end, _)) = search.char_indices().nth(MAX_SEARCH_CHARS) {
+        search.truncate(end);
+    }
+    search
 }
 
 fn is_blank(value: &Value) -> bool {

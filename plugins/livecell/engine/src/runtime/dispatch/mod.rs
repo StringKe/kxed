@@ -41,7 +41,11 @@ impl LivecellRuntime {
                     .command_busy
                     .fetch_add(1, Ordering::Relaxed);
             })?;
-        let mut state = page.lock().await;
+        // 页锁被一条卡住的命令占着时，排队者按期限回 Busy，而不是无限挂在锁队列里。
+        let limit = self.inner.config.command_timeout;
+        let Ok(mut state) = tokio::time::timeout(limit, page.lock()).await else {
+            return Err(self.command_lock_timed_out(&message.page));
+        };
         // 排在摘除它的命令后面：原命令已在释放锁前写入 retired，同一 event_id 的重放据此拿回原结果。
         if state.retired {
             drop(state);
@@ -53,10 +57,15 @@ impl LivecellRuntime {
         let page_token = message.page.clone();
         let kind = message.kind;
         // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
-        let outcome = unwind::guarded(self.dispatch_live(message, &mut state, viewer)).await;
+        let outcome = tokio::time::timeout(
+            limit,
+            unwind::guarded(self.dispatch_live(message, &mut state, viewer)),
+        )
+        .await;
         match outcome {
-            Ok(outcome) => outcome,
-            Err(_) => Err(self.retire_panicked(&page_token, &mut state, kind).await),
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(_)) => Err(self.retire_panicked(&page_token, &mut state, kind).await),
+            Err(_) => Err(self.retire_timed_out(&page_token, &mut state, kind).await),
         }
     }
 

@@ -15,6 +15,8 @@ pub(super) fn install(runtime: &LivecellRuntime, state: &AppState) {
         guards: state.get::<kxed_plugin_auth::AuthGuards>(),
         #[cfg(feature = "authz")]
         service: state.get::<kxed_plugin_authz::AuthorizationService>(),
+        #[cfg(feature = "authz")]
+        warnings: Default::default(),
     };
     let _ = state;
     if authorizer.is_active() {
@@ -27,6 +29,9 @@ struct RouteAuthorizer {
     guards: Option<Arc<kxed_plugin_auth::AuthGuards>>,
     #[cfg(feature = "authz")]
     service: Option<Arc<kxed_plugin_authz::AuthorizationService>>,
+    /// 授权后端故障时每个导航都会失败，告警按窗口合并，逐次计数在 engine 的 stats。
+    #[cfg(feature = "authz")]
+    warnings: kxed_livecell::WarnWindow,
 }
 
 impl NavigationAuthorizer for RouteAuthorizer {
@@ -65,7 +70,7 @@ impl RouteAuthorizer {
         }
         #[cfg(feature = "authz")]
         if let Some(service) = &self.service {
-            return authorize(service, path, viewer).await;
+            return authorize(service, &self.warnings, path, viewer).await;
         }
         let _ = (path, viewer);
         NavigationDecision::Allow
@@ -76,6 +81,7 @@ impl RouteAuthorizer {
 #[cfg(feature = "authz")]
 async fn authorize(
     service: &kxed_plugin_authz::AuthorizationService,
+    warnings: &kxed_livecell::WarnWindow,
     path: &str,
     viewer: &Viewer,
 ) -> NavigationDecision {
@@ -96,11 +102,12 @@ async fn authorize(
     match service.authorize(&identity, path, "GET").await {
         Ok(true) => NavigationDecision::Allow,
         Ok(false) => NavigationDecision::Deny,
-        // NavigationDecision 没有「暂不可用」出口，只能 fail-closed；日志是区分
-        // 基础设施故障与真实拒绝的唯一信号。
+        // 后端故障不是拒绝：回可重试的 Unavailable，永久 403 会让浏览器停止重试并提示刷新。
         Err(error) => {
-            tracing::warn!(target: "kxed::livecell", %path, error = ?error, "livecell navigation authorization unavailable");
-            NavigationDecision::Deny
+            if let Some(suppressed) = warnings.admit() {
+                tracing::warn!(target: "kxed::livecell", %path, error = ?error, suppressed, "livecell navigation authorization unavailable");
+            }
+            NavigationDecision::Unavailable
         }
     }
 }

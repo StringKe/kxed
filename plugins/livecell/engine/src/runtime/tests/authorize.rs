@@ -113,6 +113,55 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
     assert_ne!(response.page, mounted.page);
 }
 
+struct FailingBackend;
+
+impl NavigationAuthorizer for FailingBackend {
+    fn authorize<'a>(
+        &'a self,
+        _request: NavigationAuthorizeRequest<'a>,
+    ) -> NavigationDecisionFuture<'a> {
+        Box::pin(async { NavigationDecision::Unavailable })
+    }
+}
+
+#[tokio::test]
+async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial() {
+    let runtime = LivecellRuntime::default();
+    runtime.recovery(true);
+    let mounts = Arc::new(AtomicUsize::new(0));
+    let probe = mounts.clone();
+    runtime
+        .page("/public", move || MountProbe {
+            mounts: probe.clone(),
+        })
+        .unwrap();
+    runtime.navigation_authorizer(Arc::new(FailingBackend));
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime
+        .mount("/public", None, viewer.clone())
+        .await
+        .unwrap();
+
+    let mut navigate = message(&mounted);
+    navigate.kind = ClientKind::Navigate;
+    navigate.target = "/public".to_string();
+    navigate.calls.clear();
+    let busy = RuntimeError::Busy {
+        resource: "navigation authorization",
+    };
+    assert_eq!(runtime.handle(navigate, &viewer).await.unwrap_err(), busy);
+    let mut remount = message(&mounted);
+    remount.kind = ClientKind::Remount;
+    remount.target = "/public".to_string();
+    remount.calls.clear();
+    assert_eq!(
+        runtime.remount(remount, &viewer, None).await.unwrap_err(),
+        busy
+    );
+    assert_eq!(runtime.stats().navigation_unavailable, 2);
+    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn navigation_without_an_authorizer_keeps_every_registered_path_reachable() {
     let runtime = LivecellRuntime::default();

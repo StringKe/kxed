@@ -2,7 +2,8 @@ use super::super::forward::{LcOp, LcRender, LcReply, LivecellForward};
 use super::super::placement::Locality;
 use super::super::{guard_viewer, page_guard, session_cookie};
 use super::{
-    admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie, Caller,
+    admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie,
+    Caller, LocalGate,
 };
 use crate::mesh::OwnerId;
 use axum::extract::OriginalUri;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 pub(super) struct Ingress {
     headers: HeaderMap,
     peer: Option<SocketAddr>,
+    local_gate: Option<Arc<LocalGate>>,
 }
 
 pub(super) fn page_route(
@@ -28,6 +30,7 @@ pub(super) fn page_route(
     runtime: Arc<LivecellRuntime>,
     layout: Layout,
     forward: Option<Arc<LivecellForward>>,
+    local_gate: Option<Arc<LocalGate>>,
 ) -> Router {
     let route = path.clone();
     let endpoint = endpoint.to_string();
@@ -41,6 +44,7 @@ pub(super) fn page_route(
                 let runtime = runtime.clone();
                 let layout = layout.clone().endpoint(endpoint.clone());
                 let forward = forward.clone();
+                let local_gate = local_gate.clone();
                 async move {
                     let guard = match page_guard(&ctx.app_state(), uri.path()) {
                         Ok(guard) => guard,
@@ -50,6 +54,7 @@ pub(super) fn page_route(
                     let ingress = Ingress {
                         peer: peer_addr(&extensions),
                         headers,
+                        local_gate,
                     };
                     render_page(
                         runtime,
@@ -78,6 +83,20 @@ async fn render_page(
 ) -> Response {
     let headers = &ingress.headers;
     let Some(forward) = forward else {
+        let _admission = match &ingress.local_gate {
+            Some(gate) => {
+                let caller = Caller {
+                    headers,
+                    viewer,
+                    peer: ingress.peer,
+                };
+                match gate.admit(caller).await {
+                    Ok(admission) => Some(admission),
+                    Err(rejected) => return rejection_response(&rejected),
+                }
+            }
+            None => None,
+        };
         return local_render(runtime, layout, path, query, viewer, headers).await;
     };
     let cookie = session_cookie::requested_session(headers);

@@ -10,6 +10,8 @@ import { WebSocketTransport, type WebSocketLifecycle } from './websocket'
 // 其他 5xx 与 408 可能发生在 handler 写出副作用之后，重发会重复执行。
 const MAX_POST_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
+// 服务端给的 Retry-After 是下限，但等待不超过命令 8s 超时的一部分：更长的等待只会让命令先超时。
+const MAX_RETRY_AFTER_MS = 5000
 
 export class TransportManager {
   private readonly get: GetTransport
@@ -23,6 +25,7 @@ export class TransportManager {
     private readonly fail: TransportFailure,
     lifecycle: WebSocketLifecycle,
     private readonly jitter: () => number = Math.random,
+    private readonly sleep: (ms: number) => Promise<void> = delay,
   ) {
     const http = new HttpChannel(endpoint)
     this.get = new GetTransport(http)
@@ -103,7 +106,8 @@ export class TransportManager {
 
   private async settlePostFailure(message: WireMessage, error: unknown, attempt: number): Promise<boolean> {
     if (error instanceof LivecellHttpError && rejectedBeforeExecution(error) && attempt < MAX_POST_RETRIES) {
-      await delay(Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2)))
+      const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2))
+      await this.sleep(Math.max(backoff, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS)))
       return false
     }
     // 走到这里说明重试已经用尽或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，

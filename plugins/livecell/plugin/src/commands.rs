@@ -11,8 +11,12 @@ use std::sync::{Arc, OnceLock};
 use tracing::Instrument;
 
 /// build 期挂上的 WS 路由与转发器都早于 task group 存在，start 期再装入同一份 PluginTasks。
+/// 各克隆共用同一个告警窗口：组件错误的日志随命令速率增长，按窗口合并。
 #[derive(Clone, Default)]
-pub(crate) struct CommandTasks(Arc<OnceLock<PluginTasks>>);
+pub(crate) struct CommandTasks {
+    tasks: Arc<OnceLock<PluginTasks>>,
+    warnings: Arc<kxed_livecell::WarnWindow>,
+}
 
 impl CommandTasks {
     pub(crate) fn installed(tasks: PluginTasks) -> Self {
@@ -22,7 +26,7 @@ impl CommandTasks {
     }
 
     pub(crate) fn install(&self, tasks: PluginTasks) {
-        let _ = self.0.set(tasks);
+        let _ = self.tasks.set(tasks);
     }
 }
 
@@ -37,7 +41,7 @@ pub(crate) async fn handle_detached(
 ) -> Result<ServerMessage, RuntimeError> {
     // 只读 QUERY 没有要保全的副作用：调用方断开时一起取消，不再占着慢 page 的锁队列。
     // 未装入 task group 只发生在 start 之前直接构造的转发器上，此时没有可登记的宿主。
-    let response = match (message.kind, commands.0.get()) {
+    let response = match (message.kind, commands.tasks.get()) {
         (ClientKind::Query, _) | (_, None) => {
             as_viewer(viewer, runtime.handle(message, viewer)).await
         }
@@ -47,7 +51,7 @@ pub(crate) async fn handle_detached(
         error: Some(error), ..
     }) = &response
     {
-        log_command_error(error);
+        log_command_error(&commands.warnings, error);
     }
     response
 }

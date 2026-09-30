@@ -1,7 +1,8 @@
 //! 转发准入的 key 推导与拒绝响应：只有不可伪造的来源才参与分桶。
 
-use super::super::forward::{Admission, AdmissionRejected, LivecellForward};
+use super::super::forward::{Admission, AdmissionGate, AdmissionRejected, LivecellForward};
 use super::retry_after;
+use crate::ForwardSettings;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use kxed_livecell::Viewer;
@@ -24,6 +25,30 @@ pub(crate) async fn admit(
 ) -> Result<Admission, AdmissionRejected> {
     let source = admission_source(forward.trusts_forwarded(), &caller);
     forward.admit(source.as_deref()).await
+}
+
+/// forward 关闭时首屏 mount 的来源准入：参数沿用 `forward.max_inflight` 与 `forward.source_rps`。
+/// 没有它，不带 cookie 的 GET 不限速地各占一个 page 名额。
+pub(crate) struct LocalGate {
+    gate: Arc<AdmissionGate>,
+    trusts_forwarded: bool,
+}
+
+impl LocalGate {
+    pub(crate) fn new(settings: &ForwardSettings) -> Self {
+        Self {
+            gate: Arc::new(AdmissionGate::new(
+                settings.max_inflight,
+                settings.source_rps,
+            )),
+            trusts_forwarded: settings.trusted_proxy.trusts_forwarded(),
+        }
+    }
+
+    pub(crate) async fn admit(&self, caller: Caller<'_>) -> Result<Admission, AdmissionRejected> {
+        let source = admission_source(self.trusts_forwarded, &caller);
+        self.gate.admit(source.as_deref()).await
+    }
 }
 
 /// 同名 subject 在不同 guard 下是不同身份，key 带 guard；地址与身份分属不同前缀，subject 不能冒用某个 IP 的桶。

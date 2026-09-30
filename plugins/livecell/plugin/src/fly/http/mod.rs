@@ -103,9 +103,28 @@ impl Failure {
         )
         .class("kxed-fly")
         .style(kxed_livecell_fly::ADMIN_STYLE);
-        protected((self.status(), axum::response::Html(page.document(""))).into_response())
+        let mut response = protected(axum::response::Html(page.document("")).into_response());
+        self.apply(&mut response);
+        response
+    }
+
+    /// 结论页与表单页共用：状态码与 Retry-After 一起写入。限流与存储暂不可用都是暂时状态，
+    /// 带 Retry-After 脚本与代理才不会立即重放；限流窗口由应用的 AccountService 决定，这里只给保守下限。
+    fn apply(&self, response: &mut Response) {
+        *response.status_mut() = self.status();
+        let seconds = match self.0 {
+            AccountError::RateLimited => RATE_LIMITED_RETRY_AFTER,
+            AccountError::Unavailable => crate::forward::RETRY_AFTER,
+            _ => return,
+        };
+        response.headers_mut().insert(
+            axum::http::header::RETRY_AFTER,
+            axum::http::HeaderValue::from_static(seconds),
+        );
     }
 }
+
+const RATE_LIMITED_RETRY_AFTER: &str = "30";
 
 /// Failure 在 handler 里没有账户路由前缀可用：先标记，再由路由层按错误种类补上恢复入口。
 #[derive(Clone, Copy)]
@@ -146,4 +165,24 @@ pub(super) async fn authenticated(
         .current(session)
         .await?
         .ok_or(Failure(AccountError::InvalidCredentials))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::header::RETRY_AFTER;
+
+    #[test]
+    fn only_transient_account_failures_carry_retry_after() {
+        for (error, expected) in [
+            (AccountError::RateLimited, Some("30")),
+            (AccountError::Unavailable, Some("1")),
+            (AccountError::Denied, None),
+            (AccountError::InvalidCredentials, None),
+        ] {
+            let response = Failure(error).page(None);
+            let header = response.headers().get(RETRY_AFTER);
+            assert_eq!(header.map(|value| value.to_str().unwrap()), expected);
+        }
+    }
 }

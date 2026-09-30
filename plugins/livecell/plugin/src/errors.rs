@@ -14,14 +14,34 @@ pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Res
         body["code"] = serde_json::Value::from(PAGE_GONE_CODE);
     }
     let mut response = (status, Json(body)).into_response();
-    // 满载是暂时状态：带 Retry-After 的 503 让浏览器按退避重发，而不是当成终局失败。
-    if matches!(error, RuntimeError::Busy { .. }) {
-        response.headers_mut().insert(
-            axum::http::header::RETRY_AFTER,
-            axum::http::HeaderValue::from_static(crate::forward::RETRY_AFTER),
-        );
+    if runtime_retryable(&error) {
+        retry_after_header(&mut response);
     }
     response
+}
+
+/// 满载、drain、归址不可用与后端暂不可用都是暂时状态：带 Retry-After 的 503 让浏览器按退避重发，
+/// 而不是当成终局失败。`UploadUnavailable` 是部署缺 handler，重试不会好转。
+fn runtime_retryable(error: &RuntimeError) -> bool {
+    match error {
+        RuntimeError::Busy { .. } | RuntimeError::Addressing => true,
+        RuntimeError::Navigation(mount) => mount_retryable(mount),
+        _ => false,
+    }
+}
+
+fn mount_retryable(error: &MountError) -> bool {
+    matches!(
+        error,
+        MountError::Capacity | MountError::Draining | MountError::Addressing | MountError::Timeout
+    )
+}
+
+fn retry_after_header(response: &mut axum::response::Response) {
+    response.headers_mut().insert(
+        axum::http::header::RETRY_AFTER,
+        axum::http::HeaderValue::from_static(crate::forward::RETRY_AFTER),
+    );
 }
 
 pub(crate) const PAGE_GONE_CODE: &str = "page_gone";
@@ -42,11 +62,15 @@ pub(crate) fn public_document_message(error: &DocumentError) -> String {
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
     let status = mount_status(&error);
-    http::json_bytes(
+    let mut response = http::json_bytes(
         status,
         serde_json::to_vec(&serde_json::json!({ "error": public_mount_message(&error) }))
             .expect("Livecell mount error JSON"),
-    )
+    );
+    if mount_retryable(&error) {
+        retry_after_header(&mut response);
+    }
+    response
 }
 
 /// 组件、上传 handler 与序列化失败携带的是业务方的原始错误串，里面常见连接串、
@@ -72,15 +96,30 @@ pub(crate) fn public_mount_message(error: &MountError) -> String {
     }
 }
 
+/// 业务错误按请求速率出现，原文进日志但按窗口合并，逐次的失败由各出口的计数承担。
 fn redact(public: &str, detail: &impl std::fmt::Display) -> String {
-    tracing::warn!(target: "kxed::livecell", detail = %detail, "{public}");
+    static WARNINGS: std::sync::LazyLock<kxed_livecell::WarnWindow> =
+        std::sync::LazyLock::new(Default::default);
+    redact_in(&WARNINGS, public, detail)
+}
+
+fn redact_in(
+    warnings: &kxed_livecell::WarnWindow,
+    public: &str,
+    detail: &impl std::fmt::Display,
+) -> String {
+    if let Some(suppressed) = warnings.admit() {
+        tracing::warn!(target: "kxed::livecell", detail = %detail, suppressed, "{public}");
+    }
     public.to_string()
 }
 
 pub(super) fn mount_status(error: &MountError) -> StatusCode {
     match error {
         MountError::NotFound => StatusCode::NOT_FOUND,
-        MountError::Capacity | MountError::Draining => StatusCode::SERVICE_UNAVAILABLE,
+        MountError::Capacity | MountError::Draining | MountError::Timeout => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         MountError::Component(_) => StatusCode::UNPROCESSABLE_ENTITY,
         MountError::Forbidden
@@ -124,7 +163,10 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         // 满载、drain 与归址不可用是本进程的暂时状态：给可重试的 503，浏览器的
         // POST 重试与重挂退避才不会把它记成一次结构性失败。
         RuntimeError::Navigation(
-            MountError::Capacity | MountError::Draining | MountError::Addressing,
+            MountError::Capacity
+            | MountError::Draining
+            | MountError::Addressing
+            | MountError::Timeout,
         ) => StatusCode::SERVICE_UNAVAILABLE,
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
@@ -170,6 +212,61 @@ mod tests {
         assert!(!rendered.contains(SECRET), "{rendered}");
         assert!(!rendered.contains("hunter2"), "{rendered}");
         assert_eq!(app.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
+    fn every_transient_unavailable_carries_retry_after() {
+        use axum::http::header::RETRY_AFTER;
+        let runtime = [
+            RuntimeError::Busy { resource: "queue" },
+            RuntimeError::Addressing,
+            RuntimeError::Navigation(MountError::Capacity),
+            RuntimeError::Navigation(MountError::Draining),
+            RuntimeError::Navigation(MountError::Addressing),
+            RuntimeError::Navigation(MountError::Timeout),
+        ];
+        for error in runtime {
+            let label = format!("{error:?}");
+            let response = runtime_error_response(error);
+            assert_eq!(
+                response.status(),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "{label}"
+            );
+            assert!(response.headers().contains_key(RETRY_AFTER), "{label}");
+        }
+        for error in [
+            MountError::Capacity,
+            MountError::Draining,
+            MountError::Addressing,
+            MountError::Timeout,
+        ] {
+            let label = format!("{error:?}");
+            let response = mount_error_response(error);
+            assert_eq!(
+                response.status(),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "{label}"
+            );
+            assert!(response.headers().contains_key(RETRY_AFTER), "{label}");
+        }
+        let missing_handler = runtime_error_response(RuntimeError::UploadUnavailable);
+        assert!(!missing_handler.headers().contains_key(RETRY_AFTER));
+    }
+
+    #[test]
+    fn redaction_warnings_are_merged_into_one_per_window() {
+        let warnings = crate::warn_count::WarnCount::default();
+        let window = kxed_livecell::WarnWindow::default();
+        let guard = tracing::subscriber::set_default(warnings.clone());
+        for _ in 0..50 {
+            assert_eq!(
+                redact_in(&window, "livecell component failed", &SECRET),
+                "livecell component failed"
+            );
+        }
+        drop(guard);
+        assert_eq!(warnings.count(), 1);
     }
 
     #[test]

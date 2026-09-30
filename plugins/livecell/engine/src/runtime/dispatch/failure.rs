@@ -20,6 +20,48 @@ impl LivecellRuntime {
     }
 }
 
+impl LivecellRuntime {
+    /// 超时时组件可能停在任意一步，store 与内部状态都不可信：与 panic 同样摘除 page，
+    /// 重发得到 page 已回收；当前命令回可重试的 Busy。
+    pub(super) async fn retire_timed_out(
+        &self,
+        page: &str,
+        state: &mut PageState,
+        kind: ClientKind,
+    ) -> RuntimeError {
+        let dropped = if state.retired {
+            Ok(Vec::new())
+        } else {
+            self.retire_locked(page, state).await
+        };
+        self.record_command_timeout(page, Some(kind), dropped.err());
+        RuntimeError::Busy {
+            resource: "page command deadline",
+        }
+    }
+
+    /// 页锁在期限内没有拿到：持锁的命令仍在跑，由它自己的期限收尾，这里只拒绝排队者。
+    pub(super) fn command_lock_timed_out(&self, page: &str) -> RuntimeError {
+        self.record_command_timeout(page, None, None);
+        RuntimeError::Busy {
+            resource: "page command deadline",
+        }
+    }
+
+    fn record_command_timeout(
+        &self,
+        page: &str,
+        kind: Option<ClientKind>,
+        drop_error: Option<RuntimeError>,
+    ) {
+        let counters = &self.inner.counters;
+        counters.command_timeouts.fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = counters.timeout_warnings.admit() {
+            tracing::warn!(target: "kxed::livecell", page = %page, kind = ?kind, limit = ?self.inner.config.command_timeout, drop_error = ?drop_error, suppressed, "livecell command exceeded its deadline");
+        }
+    }
+}
+
 pub(super) fn field_limit_error(
     limit: crate::store::FieldLimit,
     operation_index: usize,

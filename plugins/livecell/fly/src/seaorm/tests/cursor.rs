@@ -141,6 +141,33 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
         .is_empty());
 }
 
+pub(super) async fn pages_past_the_total(db: &DatabaseConnection) {
+    let statements = Arc::new(Mutex::new(Vec::new()));
+    let captured = statements.clone();
+    let mut measured = db.clone();
+    measured.set_metric_callback(move |info| {
+        captured.lock().unwrap().push(info.statement.sql.clone());
+    });
+    let store = notes(measured, Arc::new(AtomicBool::new(true)));
+    let member = viewer("offset");
+    for name in ["A", "B"] {
+        store
+            .create(&member, &json!({"displayName":name,"score":1}))
+            .await
+            .unwrap();
+    }
+    statements.lock().unwrap().clear();
+    let beyond = TableQuery::new().with_per_page(1).with_page(u32::MAX);
+    let page = store.list(&member, &beyond).await.unwrap();
+    assert!(page.records().is_empty());
+    assert_eq!(page.total(), Some(2));
+    let executed = statements.lock().unwrap().clone();
+    assert_eq!(executed.len(), 1, "only the count runs: {executed:?}");
+    assert!(executed[0].to_uppercase().contains("COUNT("));
+    let last = TableQuery::new().with_per_page(1).with_page(2);
+    assert_eq!(store.list(&member, &last).await.unwrap().records().len(), 1);
+}
+
 pub(super) async fn composite_keys(db: &DatabaseConnection) {
     let store = SeaOrmStore::<entry::Entity>::new(
         db.clone(),

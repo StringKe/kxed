@@ -1,3 +1,4 @@
+use super::super::warnings::WarnCount;
 use super::super::*;
 use super::support::*;
 use serde_json::json;
@@ -50,6 +51,42 @@ async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores
     let replayed = runtime.remount(message, &viewer, None).await.unwrap();
     assert_eq!(replayed.response.page, remounted.response.page);
     assert_eq!(replayed.restored, 2);
+}
+
+#[tokio::test]
+async fn snapshot_entry_warnings_are_merged_into_one_per_window() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_field_store_bytes: 64,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let reasons = Arc::new(Mutex::new(Vec::new()));
+    runtime
+        .page("/form", move || FormPage {
+            reasons: reasons.clone(),
+        })
+        .unwrap();
+    let oversize = "x".repeat(200);
+    let message = remount_message(
+        "dead-page-token",
+        0,
+        "r1",
+        "/form",
+        ["field:a", "field:b", "field:c"]
+            .into_iter()
+            .map(|path| field_update(path, json!(oversize)))
+            .collect(),
+    );
+    let warnings = WarnCount::default();
+    let guard = tracing::subscriber::set_default(warnings.clone());
+    let remounted = runtime
+        .remount(message, &Viewer::anonymous(), None)
+        .await
+        .unwrap();
+    drop(guard);
+    assert_eq!(remounted.restored, 0);
+    assert_eq!(warnings.count(), 1);
 }
 
 #[tokio::test]

@@ -21,7 +21,7 @@ mod page;
 mod reply;
 mod upload;
 
-pub(super) use admit::{admit, peer_addr, rejection_response, Caller};
+pub(super) use admit::{admit, peer_addr, rejection_response, Caller, LocalGate};
 use reply::{decode_error_response, remount_reply};
 pub(super) use reply::{
     failure_response, json_bytes, protocol_error_response, retry_after, status_with_cookie,
@@ -32,6 +32,7 @@ pub(super) fn router(
     runtime: Arc<LivecellRuntime>,
     layout: Layout,
     forward: Option<Arc<LivecellForward>>,
+    local_gate: Option<Arc<LocalGate>>,
     recovery: bool,
     tasks: PluginTasks,
 ) -> Router {
@@ -98,6 +99,7 @@ pub(super) fn router(
             runtime.clone(),
             layout.clone(),
             forward.clone(),
+            local_gate.clone(),
         );
     }
     router
@@ -127,6 +129,23 @@ async fn command(
     let recovery = target.recovery;
     let headers = request.headers().clone();
     let peer = peer_addr(request.extensions());
+    // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
+    // 此时还没有消息里的 guard，来源取请求的 primary 身份。
+    let _admission = match &forward {
+        Some(forward) => {
+            let viewer = guard_viewer(ctx.request_context(), None);
+            let caller = Caller {
+                headers: &headers,
+                viewer: &viewer,
+                peer,
+            };
+            match admit(forward, caller).await {
+                Ok(admission) => Some(admission),
+                Err(rejected) => return rejection_response(&rejected),
+            }
+        }
+        None => None,
+    };
     let limit = runtime.config().max_request_bytes;
     let body = match axum::body::to_bytes(request.into_body(), limit).await {
         Ok(body) => Vec::from(body),
@@ -150,15 +169,6 @@ async fn command(
         return decode_error_response(runtime.as_ref(), &body);
     }
     let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
-    let caller = Caller {
-        headers: &headers,
-        viewer: &viewer,
-        peer,
-    };
-    let _admission = match admit(&forward, caller).await {
-        Ok(admission) => admission,
-        Err(rejected) => return rejection_response(&rejected),
-    };
     if probe.kind == ClientKind::Remount {
         return session_cookie::remount_command(runtime, forward, ctx, body, &headers, &viewer)
             .await;

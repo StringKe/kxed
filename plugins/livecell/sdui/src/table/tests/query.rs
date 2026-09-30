@@ -1,5 +1,23 @@
-use crate::table::query::{SortDirection, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE};
+use crate::table::query::{
+    SortDirection, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+};
 use serde_json::json;
+
+#[test]
+fn search_terms_are_cut_to_the_character_limit() {
+    let long = "搜".repeat(MAX_SEARCH_CHARS + 50);
+    let query = TableQuery::new()
+        .with_search(long.clone())
+        .with_column_search("email", long);
+    assert_eq!(query.search().chars().count(), MAX_SEARCH_CHARS);
+    assert_eq!(
+        query
+            .column_search("email")
+            .map(|text| text.chars().count()),
+        Some(MAX_SEARCH_CHARS)
+    );
+    assert_eq!(TableQuery::new().with_search("short").search(), "short");
+}
 
 #[test]
 fn offset_counts_from_zero_while_pages_count_from_one() {

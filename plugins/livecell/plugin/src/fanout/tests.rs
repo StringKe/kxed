@@ -1,4 +1,4 @@
-use super::fan_out;
+use super::{enqueue_relay, fan_out, RelayEnqueue};
 use crate::forward::{LcRelayBody, RelaySequencer, StreamStage, LC_INLINE_BYTES};
 use crate::mesh::{LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag};
 use crate::metrics::LivecellMetrics;
@@ -152,4 +152,32 @@ fn a_refused_peer_does_not_pin_the_staged_fanout() {
         }
     }
     assert_eq!(stage.staged_entries(), 0, "送达的 peer 全部取完即释放");
+}
+
+#[test]
+fn a_full_relay_queue_drops_frames_before_parsing_them() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let source = OwnerId::new(3);
+    let retire = serde_json::to_vec(&LcRelayBody::Retire {
+        page: "p".to_string(),
+        session: "s".to_string(),
+    })
+    .unwrap();
+    assert_eq!(
+        enqueue_relay(&tx, source, [1; 8], b"not json"),
+        RelayEnqueue::Malformed
+    );
+    assert_eq!(
+        enqueue_relay(&tx, source, [1; 8], &retire),
+        RelayEnqueue::Queued,
+        "a malformed frame does not keep the slot it reserved"
+    );
+    assert_eq!(
+        enqueue_relay(&tx, source, [1; 8], b"not json"),
+        RelayEnqueue::Full,
+        "the full queue answers before the payload is parsed"
+    );
+    let (from, epoch, body) = rx.try_recv().unwrap();
+    assert_eq!((from, epoch), (source, [1; 8]));
+    assert!(matches!(body, LcRelayBody::Retire { .. }));
 }

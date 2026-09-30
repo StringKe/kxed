@@ -34,7 +34,6 @@ impl LivecellRuntime {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(MountError::Draining);
         }
-        self.expire_idle_pages();
         let matched = self
             .inner
             .routes
@@ -43,10 +42,17 @@ impl LivecellRuntime {
             .resolve(path)
             .ok_or(MountError::NotFound)?;
         // 满载时不执行组件 mount：它常带业务取数，拒绝已成定局就不该再付这份开销。
-        // 登记时的复核仍保留，两次之间并发的 mount 可能先占满名额。
-        if self.inner.pages_full(replacing_page) {
-            return Err(self.inner.reject_capacity());
-        }
+        // 名额在 mount 之前原子预留，并发的 mount 不会各自通过检查后一起占满。满载时才全量扫描
+        // lease 回收过期 page，常态 mount 不付 O(pages) 的扫描代价，其余由周期 sweep 回收。
+        let slot = match self.inner.reserve_mount(replacing_page) {
+            Some(slot) => slot,
+            None => {
+                self.expire_idle_pages();
+                self.inner
+                    .reserve_mount(replacing_page)
+                    .ok_or_else(|| self.inner.reject_capacity())?
+            }
+        };
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
@@ -60,20 +66,28 @@ impl LivecellRuntime {
             &viewer,
             reason,
         );
-        let mounted = unwind::guarded(async { component.mount(&mut context).await })
-            .await
-            .unwrap_or_else(|_| Err(mount_panic(path, "mount")));
+        let mounted = tokio::time::timeout(
+            self.inner.config.command_timeout,
+            unwind::guarded(async { component.mount(&mut context).await }),
+        )
+        .await;
+        let Ok(mounted) = mounted else {
+            self.inner.record_mount_timeout(path);
+            self.inner.discard_rejected(component.as_mut(), path).await;
+            return Err(MountError::Timeout);
+        };
+        let mounted = mounted.unwrap_or_else(|_| Err(mount_panic(path, "mount")));
         if let Err(error) = mounted {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Component(error));
         }
         if context.access_denied() {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Forbidden);
         }
         let topics = context.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(MountError::TooManyTopics);
         }
         let authorizer = self
@@ -86,7 +100,7 @@ impl LivecellRuntime {
             .iter()
             .any(|topic| !authorizer.authorize(&viewer, topic))
         {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(MountError::PrivateTopicUnauthorized);
         }
         let mut sensitive = BTreeSet::new();
@@ -112,7 +126,7 @@ impl LivecellRuntime {
             (html, chrome, assets)
         });
         let Ok((html, chrome, mut assets)) = rendered else {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Component(mount_panic(path, "render")));
         };
         assets.extend(html.assets());
@@ -130,7 +144,7 @@ impl LivecellRuntime {
             .check_html(html.as_str())
             .and_then(|()| self.inner.check_assets(&descriptors))
         {
-            discard_rejected(component.as_mut(), path).await;
+            self.inner.discard_rejected(component.as_mut(), path).await;
             return Err(budget::mount_limit(error));
         }
         {
@@ -185,13 +199,16 @@ impl LivecellRuntime {
                 }
             }
         };
+        drop(slot);
         let session = match registration {
             Ok(session) => session,
             Err(error) => {
                 let state = state
                     .as_mut()
                     .expect("failed registration retains page state");
-                discard_rejected(state.component.as_mut(), path).await;
+                self.inner
+                    .discard_rejected(state.component.as_mut(), path)
+                    .await;
                 return Err(error);
             }
         };
@@ -210,10 +227,45 @@ impl LivecellRuntime {
     }
 }
 
+/// 在途 mount 占用的名额，登记完成或 mount 失败时归还。
+struct MountSlot<'a>(Option<&'a AtomicUsize>);
+
+impl Drop for MountSlot<'_> {
+    fn drop(&mut self) {
+        if let Some(mounting) = self.0 {
+            mounting.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+}
+
 impl RuntimeInner {
-    fn pages_full(&self, replacing_page: Option<&str>) -> bool {
+    /// 检查与预留在同一把 `pages` 锁下完成；替换本进程仍在册旧 page 的重挂不改变名额，不占预留。
+    fn reserve_mount(&self, replacing_page: Option<&str>) -> Option<MountSlot<'_>> {
         let pages = self.pages.lock().expect("Livecell pages");
-        at_capacity(&pages, self.config.max_pages, replacing_page)
+        if replacing_page.is_some_and(|old| pages.contains_key(old)) {
+            return Some(MountSlot(None));
+        }
+        if pages.len() + self.mounting.load(Ordering::Acquire) >= self.config.max_pages {
+            return None;
+        }
+        self.mounting.fetch_add(1, Ordering::AcqRel);
+        Some(MountSlot(Some(&self.mounting)))
+    }
+
+    fn record_mount_timeout(&self, path: &str) {
+        self.counters.mount_timeouts.fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = self.counters.timeout_warnings.admit() {
+            tracing::warn!(target: "kxed::livecell", path, limit = ?self.config.command_timeout, suppressed, "livecell component mount exceeded its deadline");
+        }
+    }
+
+    /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
+    async fn discard_rejected(&self, component: &mut dyn LiveComponent, path: &str) {
+        if let Err(error) = self.release(component).await {
+            if let Some(suppressed) = self.counters.retiring_warnings.admit() {
+                tracing::warn!(path, error = %error, suppressed, "Livecell component drop failed after rejected mount");
+            }
+        }
     }
 
     fn reject_capacity(&self) -> MountError {
@@ -237,13 +289,6 @@ fn at_capacity(
     replacing_page: Option<&str>,
 ) -> bool {
     pages.len() >= max_pages && !replacing_page.is_some_and(|old| pages.contains_key(old))
-}
-
-/// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
-async fn discard_rejected(component: &mut dyn LiveComponent, path: &str) {
-    if let Err(error) = unwind::drop_component(component).await {
-        tracing::warn!(path, error = %error, "Livecell component drop failed after rejected mount");
-    }
 }
 
 fn mount_panic(path: &str, stage: &'static str) -> String {

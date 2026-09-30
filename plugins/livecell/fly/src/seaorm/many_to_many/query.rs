@@ -46,12 +46,17 @@ where
             (page.models, None, Some((page.previous, page.next)))
         } else {
             let total = select.clone().count(&context.db).await?;
-            let rows = select
-                .offset(query.offset())
-                .limit(u64::from(query.per_page()))
-                .select_two_required(J::default())
-                .all(&context.db)
-                .await?;
+            // 越过总数的页必然为空：不为 URL 里任意大的页码执行 OFFSET 扫描。
+            let rows = if query.offset() >= total {
+                Vec::new()
+            } else {
+                select
+                    .offset(query.offset())
+                    .limit(u64::from(query.per_page()))
+                    .select_two_required(J::default())
+                    .all(&context.db)
+                    .await?
+            };
             (rows, Some(total), None)
         };
         let (models, pivots): (Vec<_>, Vec<_>) = rows.into_iter().unzip();

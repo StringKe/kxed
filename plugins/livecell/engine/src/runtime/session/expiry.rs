@@ -80,7 +80,7 @@ impl RuntimeInner {
 
 impl LivecellRuntime {
     /// 宿主按 `sweep_interval` 周期调用：全量摘除过期 page，并执行排队中的组件释放。
-    /// mount 前的全量摘除、connect 与命令前对所涉 page 的复核、topic push 前对订阅 page
+    /// 满载 mount 的全量摘除、connect 与命令前对所涉 page 的复核、topic push 前对订阅 page
     /// 的复核都只做同步摘除，`drop_component` 统一留给这里与 shutdown。
     pub async fn sweep_expired(&self) -> usize {
         let expired = self.expire_idle_pages();

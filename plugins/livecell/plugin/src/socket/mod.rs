@@ -171,11 +171,13 @@ async fn connected_loop(
     let period = (runtime.config().connection_ttl / 3).max(std::time::Duration::from_millis(10));
     let mut keepalive = tokio::time::interval(period);
     keepalive.tick().await;
+    let mut push_gate = access::PushGate::default();
     loop {
         tokio::select! {
             _ = keepalive.tick() => {
                 let echo = Echo::new(&page, revision, &event_id);
                 access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
+                push_gate.mark();
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -215,7 +217,7 @@ async fn connected_loop(
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
                     let echo = Echo::new(&page, revision, &event_id);
-                    access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
+                    access::authorize_push(&socket, runtime.as_ref(), &viewer, echo, &mut push_gate).await?;
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
@@ -229,7 +231,7 @@ async fn connected_loop(
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     let echo = Echo::new(&page, revision, &event_id);
-                    access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
+                    access::authorize_push(&socket, runtime.as_ref(), &viewer, echo, &mut push_gate).await?;
                     let response = runtime
                         .effect_response(&session, &page, &viewer, Effect::Event {
                         name: "livecell:realtime-lagged".to_string(),

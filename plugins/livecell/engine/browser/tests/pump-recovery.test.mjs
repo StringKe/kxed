@@ -140,12 +140,52 @@ for (const [status, headers, expected] of [
       (eventId, error) => failures.push({ eventId, error }),
       { opened() {}, disconnected() {}, malformed() {}, exhausted() {} },
       () => 0,
+      async () => {},
     )
 
     await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
     assert.equal(attempts, expected)
     assert.equal(failures.length, 1)
     assert.equal(failures[0].error.status, status)
+  })
+}
+
+// 服务端声明的 Retry-After 是重试间隔的下限；本地退避更长时按本地退避，过长的声明封顶在命令超时之内。
+for (const [retryAfter, expected] of [
+  [null, [250, 750]],
+  ['2', [2000, 2000]],
+  ['0', [250, 750]],
+  ['600', [5000, 5000]],
+]) {
+  test(`a 503 with Retry-After ${retryAfter} waits ${expected.join(' then ')} ms between attempts`, async () => {
+    bootWindow([])
+    globalThis.WebSocket = class {
+      constructor() {
+        this.readyState = 0
+      }
+      addEventListener() {}
+      close() {}
+    }
+    const waits = []
+    globalThis.fetch = async () => {
+      const headers = retryAfter === null ? new Headers() : new Headers({ 'retry-after': retryAfter })
+      return { ok: false, status: retryAfter === null ? 429 : 503, headers, json: async () => ({ error: 'busy' }) }
+    }
+    const manager = new TransportManager(
+      () => '/_livecell',
+      () => {
+        throw new Error('unreachable')
+      },
+      () => {},
+      { opened() {}, disconnected() {}, malformed() {}, exhausted() {} },
+      () => 0.5,
+      async (ms) => {
+        waits.push(ms)
+      },
+    )
+
+    await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
+    assert.deepEqual(waits, expected)
   })
 }
 

@@ -100,7 +100,7 @@ pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
 
 fn mount_reply(error: &MountError) -> LcReply {
     match error {
-        MountError::Capacity | MountError::Addressing => LcReply::Busy,
+        MountError::Capacity | MountError::Addressing | MountError::Timeout => LcReply::Busy,
         MountError::Draining => LcReply::Draining,
         _ => LcReply::Inline {
             http_status: errors::mount_status(error).as_u16(),
@@ -116,7 +116,10 @@ fn runtime_reply(error: &RuntimeError) -> LcReply {
             LcReply::Busy
         }
         RuntimeError::Navigation(
-            mount @ (MountError::Capacity | MountError::Draining | MountError::Addressing),
+            mount @ (MountError::Capacity
+            | MountError::Draining
+            | MountError::Addressing
+            | MountError::Timeout),
         ) => mount_reply(mount),
         _ => LcReply::Inline {
             http_status: errors::runtime_status(error).as_u16(),

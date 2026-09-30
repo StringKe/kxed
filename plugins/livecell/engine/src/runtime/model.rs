@@ -1,199 +1,5 @@
 use crate::{Assets, Html};
-use std::time::Duration;
 use thiserror::Error;
-
-#[derive(Clone, Copy, Debug)]
-pub struct LivecellLimits {
-    pub max_pages: usize,
-    pub max_pages_per_session: usize,
-    pub max_topics_per_page: usize,
-    pub max_request_bytes: usize,
-    pub max_upload_bytes: usize,
-    pub max_response_bytes: usize,
-    pub max_html_bytes: usize,
-    pub max_operations_per_message: usize,
-    pub max_returns_per_response: usize,
-    pub max_effects_per_response: usize,
-    pub max_assets_per_response: usize,
-    pub max_dispatches_per_response: usize,
-    pub max_websocket_chunks: usize,
-    pub max_dedup_events: usize,
-    /// 单 page processed 环的请求加响应序列化字节上限。去重只需覆盖浏览器重放窗口内的最近几条，
-    /// 它乘以 `max_pages` 约为进程为去重常驻的内存上界；超出时淘汰最旧条目，最新一条总保留。
-    pub max_processed_bytes: usize,
-    pub max_retired_events: usize,
-    /// 全局 retired 与 remount 回放环各自保存的请求加响应序列化字节上限，淘汰规则同上。
-    pub max_replay_bytes: usize,
-    pub max_notifications_per_session: usize,
-    pub notification_channel_capacity: usize,
-    pub resume_ttl: Duration,
-    pub sweep_interval: Duration,
-    /// 活跃连接被视为存活的窗口；本地连接每帧刷新，远端连接由宿主 keepalive 刷新。
-    pub connection_ttl: Duration,
-    /// 每个 page 的 field store 序列化字节上限；会越过它的写入整条拒绝，store 不变。
-    pub max_field_store_bytes: usize,
-    /// 单 page 同时在途的命令数（含持锁执行的一条），超出直接回 Busy，慢 page 的锁队列因此有界。
-    pub max_queued_commands_per_page: usize,
-    /// 全进程已申报、尚未交还的上传 body 字节，读 body 之前预留，handler 结束后释放。
-    pub max_inflight_upload_bytes: usize,
-}
-
-impl Default for LivecellLimits {
-    fn default() -> Self {
-        Self {
-            max_pages: 4096,
-            max_pages_per_session: 32,
-            max_topics_per_page: 64,
-            max_request_bytes: crate::MAX_CLIENT_MESSAGE_BYTES,
-            max_upload_bytes: 32 * 1024 * 1024,
-            max_response_bytes: crate::DEFAULT_MAX_RESPONSE_BYTES,
-            max_html_bytes: crate::DEFAULT_MAX_HTML_BYTES,
-            max_operations_per_message: crate::DEFAULT_MAX_OPERATIONS,
-            max_returns_per_response: crate::MAX_BROWSER_RETURNS,
-            max_effects_per_response: crate::MAX_BROWSER_EFFECTS,
-            max_assets_per_response: crate::MAX_BROWSER_ASSETS,
-            max_dispatches_per_response: crate::MAX_BROWSER_DISPATCHES,
-            max_websocket_chunks: crate::MAX_BROWSER_RESPONSE_CHUNKS,
-            max_dedup_events: 128,
-            max_processed_bytes: 1024 * 1024,
-            max_retired_events: 4096,
-            max_replay_bytes: 64 * 1024 * 1024,
-            max_notifications_per_session: 128,
-            notification_channel_capacity: 128,
-            resume_ttl: Duration::from_secs(300),
-            sweep_interval: Duration::from_secs(30),
-            connection_ttl: Duration::from_secs(30),
-            max_field_store_bytes: 1024 * 1024,
-            max_queued_commands_per_page: 8,
-            max_inflight_upload_bytes: 256 * 1024 * 1024,
-        }
-    }
-}
-
-impl LivecellLimits {
-    pub fn validate(&self) -> Result<(), String> {
-        for (name, value) in [
-            ("max_pages", self.max_pages),
-            ("max_pages_per_session", self.max_pages_per_session),
-            ("max_topics_per_page", self.max_topics_per_page),
-            ("max_request_bytes", self.max_request_bytes),
-            ("max_upload_bytes", self.max_upload_bytes),
-            ("max_response_bytes", self.max_response_bytes),
-            ("max_html_bytes", self.max_html_bytes),
-            (
-                "max_operations_per_message",
-                self.max_operations_per_message,
-            ),
-            ("max_returns_per_response", self.max_returns_per_response),
-            ("max_effects_per_response", self.max_effects_per_response),
-            ("max_assets_per_response", self.max_assets_per_response),
-            (
-                "max_dispatches_per_response",
-                self.max_dispatches_per_response,
-            ),
-            ("max_websocket_chunks", self.max_websocket_chunks),
-            ("max_dedup_events", self.max_dedup_events),
-            ("max_processed_bytes", self.max_processed_bytes),
-            ("max_retired_events", self.max_retired_events),
-            ("max_replay_bytes", self.max_replay_bytes),
-            (
-                "max_notifications_per_session",
-                self.max_notifications_per_session,
-            ),
-            (
-                "notification_channel_capacity",
-                self.notification_channel_capacity,
-            ),
-            ("max_field_store_bytes", self.max_field_store_bytes),
-            (
-                "max_queued_commands_per_page",
-                self.max_queued_commands_per_page,
-            ),
-        ] {
-            if value == 0 {
-                return Err(format!("Livecell {name} must be greater than zero"));
-            }
-        }
-        if self.max_request_bytes > crate::MAX_CLIENT_MESSAGE_BYTES {
-            return Err(format!(
-                "Livecell max_request_bytes must not exceed {}",
-                crate::MAX_CLIENT_MESSAGE_BYTES
-            ));
-        }
-        if self.max_upload_bytes > 64 * 1024 * 1024 {
-            return Err("Livecell max_upload_bytes must not exceed 67108864".to_string());
-        }
-        if self.max_inflight_upload_bytes < self.max_upload_bytes {
-            return Err(
-                "Livecell max_inflight_upload_bytes must be >= max_upload_bytes".to_string(),
-            );
-        }
-        if self.max_response_bytes > crate::MAX_BROWSER_RESPONSE_BYTES {
-            return Err(format!(
-                "Livecell max_response_bytes must not exceed {}",
-                crate::MAX_BROWSER_RESPONSE_BYTES
-            ));
-        }
-        if self.max_response_bytes < 8 * 1024 {
-            return Err("Livecell max_response_bytes must be at least 8192".to_string());
-        }
-        for (name, value, limit) in [
-            (
-                "max_html_bytes",
-                self.max_html_bytes,
-                crate::MAX_BROWSER_HTML_BYTES,
-            ),
-            (
-                "max_operations_per_message",
-                self.max_operations_per_message,
-                crate::MAX_BROWSER_OPERATIONS,
-            ),
-            (
-                "max_returns_per_response",
-                self.max_returns_per_response,
-                crate::MAX_BROWSER_RETURNS,
-            ),
-            (
-                "max_effects_per_response",
-                self.max_effects_per_response,
-                crate::MAX_BROWSER_EFFECTS,
-            ),
-            (
-                "max_assets_per_response",
-                self.max_assets_per_response,
-                crate::MAX_BROWSER_ASSETS,
-            ),
-            (
-                "max_dispatches_per_response",
-                self.max_dispatches_per_response,
-                crate::MAX_BROWSER_DISPATCHES,
-            ),
-        ] {
-            if value > limit {
-                return Err(format!("Livecell {name} must not exceed {limit}"));
-            }
-        }
-        if self.max_html_bytes > self.max_response_bytes {
-            return Err("Livecell max_html_bytes must not exceed max_response_bytes".to_string());
-        }
-        if self.max_websocket_chunks > crate::MAX_BROWSER_RESPONSE_CHUNKS {
-            return Err(format!(
-                "Livecell max_websocket_chunks must not exceed {}",
-                crate::MAX_BROWSER_RESPONSE_CHUNKS
-            ));
-        }
-        for (name, value) in [
-            ("resume_ttl", self.resume_ttl),
-            ("sweep_interval", self.sweep_interval),
-            ("connection_ttl", self.connection_ttl),
-        ] {
-            if value.is_zero() {
-                return Err(format!("Livecell {name} must be greater than zero"));
-            }
-        }
-        Ok(())
-    }
-}
 
 pub struct MountedPage {
     pub page: String,
@@ -229,6 +35,9 @@ pub enum MountError {
     /// 宿主归址不可用：宁可不创建 page，也不创建无法被集群归址的 page。
     #[error("livecell page addressing is unavailable")]
     Addressing,
+    /// 组件 mount 超过 `command_timeout`：暂时性失败，重试可能成功。
+    #[error("the livecell page did not mount within the configured deadline")]
+    Timeout,
     #[error("the livecell page subscribes to more topics than the configured limit")]
     TooManyTopics,
     #[error("the livecell page is not authorized for the requested private topic")]
@@ -306,7 +115,8 @@ pub enum RuntimeError {
     Navigation(#[source] MountError),
     #[error("livecell component failed: {0}")]
     Component(String),
-    /// 本进程暂时满载：page 命令队列或上传字节预算已满，稍后重试即可。
+    /// 本进程暂时满载或依赖暂不可用：page 命令队列、上传预算与票据表已满、命令超时、
+    /// 导航授权后端不可用，稍后重试即可。
     #[error("livecell {resource} is full")]
     Busy { resource: &'static str },
 }

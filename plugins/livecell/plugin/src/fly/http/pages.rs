@@ -254,6 +254,6 @@ pub(super) async fn render_error(
     error: AccountError,
 ) -> Result<Response, Failure> {
     let mut response = render(page, session).await?;
-    *response.status_mut() = Failure(error).status();
+    Failure(error).apply(&mut response);
     Ok(response)
 }

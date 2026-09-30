@@ -82,6 +82,7 @@ async fn a_rate_limited_challenge_shows_a_warning_above_the_code_form() {
         .post("/account/challenge", &csrf, &[("code", "wrong-code")])
         .await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.retry_after.as_deref(), Some("30"));
     assert_alert(
         &limited,
         "warning",
@@ -166,6 +167,7 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
         ),
     ] {
         assert_eq!(reply.status, status);
+        assert_eq!(reply.retry_after, None, "terminal failures are not retried");
         let result = tag(reply, "kxed-result");
         assert!(
             result.contains(&format!("data-status=\"{token}\"")),

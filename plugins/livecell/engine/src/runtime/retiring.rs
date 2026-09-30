@@ -4,6 +4,7 @@
 use super::{unwind, LivecellRuntime, RuntimeInner};
 use crate::{ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext};
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use std::sync::atomic::Ordering;
 
 pub(super) struct Retiring {
     pub(super) page: String,
@@ -28,11 +29,32 @@ impl LiveComponent for Tombstone {
 }
 
 impl RuntimeInner {
+    /// 队列满时放弃组件而不是无界排队：卡住的 drop 不会让队列只增不减。
     pub(super) fn queue_retiring(&self, page: String, component: Box<dyn LiveComponent>) {
-        self.retiring
-            .lock()
-            .expect("Livecell retiring components")
-            .push(Retiring { page, component });
+        let mut queue = self.retiring.lock().expect("Livecell retiring components");
+        if queue.len() < self.config.max_retiring_components {
+            queue.push(Retiring { page, component });
+            return;
+        }
+        drop(queue);
+        self.counters
+            .retiring_overflow
+            .fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = self.counters.retiring_warnings.admit() {
+            tracing::warn!(target: "kxed::livecell", page = %page, limit = self.config.max_retiring_components, suppressed, "livecell retiring queue is full; component abandoned without drop_component");
+        }
+    }
+
+    /// `drop_component` 的期限：超时的组件被放弃，按释放失败返回。
+    pub(super) async fn release(&self, component: &mut dyn LiveComponent) -> Result<(), String> {
+        let limit = self.config.drop_timeout;
+        match tokio::time::timeout(limit, unwind::drop_component(component)).await {
+            Ok(result) => result,
+            Err(_) => {
+                self.counters.drop_timeouts.fetch_add(1, Ordering::Relaxed);
+                Err(format!("drop_component exceeded {limit:?}"))
+            }
+        }
     }
 
     pub(super) fn take_retiring(&self) -> Vec<Retiring> {
@@ -80,14 +102,16 @@ async fn drop_one(inner: &RuntimeInner, job: Retiring) {
         job: Some(job),
     };
     let result = match guard.job.as_mut() {
-        Some(job) => unwind::drop_component(job.component.as_mut()).await,
+        Some(job) => inner.release(job.component.as_mut()).await,
         None => Ok(()),
     };
     let Some(job) = guard.job.take() else {
         return;
     };
     if let Err(error) = result {
-        tracing::warn!(page = %job.page, error = %error, "Livecell component drop failed after expiry");
+        if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
+            tracing::warn!(page = %job.page, error = %error, suppressed, "Livecell component drop failed after expiry");
+        }
     }
 }
 

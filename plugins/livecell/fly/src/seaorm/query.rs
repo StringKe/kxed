@@ -35,11 +35,16 @@ where
             (page.models, None, Some((page.previous, page.next)))
         } else {
             let total = select.clone().count(db).await?;
-            let models = select
-                .offset(query.offset())
-                .limit(u64::from(query.per_page()))
-                .all(db)
-                .await?;
+            // 页码来自 URL 且没有上限：越过总数的页必然为空，不再让数据库扫过一个巨大的 OFFSET。
+            let models = if query.offset() >= total {
+                Vec::new()
+            } else {
+                select
+                    .offset(query.offset())
+                    .limit(u64::from(query.per_page()))
+                    .all(db)
+                    .await?
+            };
             (models, Some(total), None)
         };
         let mut records = Vec::with_capacity(models.len());

@@ -3,7 +3,7 @@ use super::*;
 use crate::{UploadHandler, UploadedFile};
 use std::sync::atomic::AtomicBool;
 
-fn credentials(mounted: &MountedPage) -> UploadCredentials {
+pub(super) fn credentials(mounted: &MountedPage) -> UploadCredentials {
     UploadCredentials {
         page: mounted.page.clone(),
         connection: mounted.connection.clone(),
@@ -200,9 +200,8 @@ async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
         runtime
             .upload_authorize(&credentials(&mounted), &viewer, 3)
             .await,
-        Err(RuntimeError::ResourceLimit {
-            resource: "pending uploads",
-            limit: 1
+        Err(RuntimeError::Busy {
+            resource: "pending uploads"
         })
     );
 }
@@ -305,9 +304,8 @@ async fn host_limits_replace_the_default_pending_upload_ceiling() {
         runtime
             .upload_authorize(&credentials(&mounted), &viewer, 3)
             .await,
-        Err(RuntimeError::ResourceLimit {
-            resource: "pending uploads",
-            limit: 1
+        Err(RuntimeError::Busy {
+            resource: "pending uploads"
         })
     );
 }

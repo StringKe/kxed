@@ -37,6 +37,7 @@ pub(super) struct Reply {
     pub status: StatusCode,
     pub html: String,
     pub location: Option<String>,
+    pub retry_after: Option<String>,
 }
 
 impl Fixture {
@@ -148,6 +149,10 @@ impl Browser {
             .headers()
             .get(header::LOCATION)
             .map(|value| value.to_str().unwrap().to_string());
+        let retry_after = response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .map(|value| value.to_str().unwrap().to_string());
         if path.starts_with("/account/") {
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         }
@@ -157,6 +162,7 @@ impl Browser {
         Reply {
             status,
             location,
+            retry_after,
             html: String::from_utf8(bytes.to_vec()).unwrap(),
         }
     }
