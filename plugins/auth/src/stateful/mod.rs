@@ -29,6 +29,7 @@ pub struct AuthSessions {
     guard: GuardName,
     actor_id: ActorIdKind,
     store: Arc<dyn AuthStore>,
+    timeouts: Arc<store::timed::StoreTimeouts>,
     config: StatefulAuthConfig,
     validator: Option<Arc<dyn AuthSessionValidator>>,
     #[cfg(feature = "session")]
@@ -43,14 +44,17 @@ impl AuthSessions {
         actor_id: ActorIdKind,
     ) -> Result<Self, AuthError> {
         config.validate().map_err(|_| AuthError::Invalid)?;
+        let timeouts = Arc::new(store::timed::StoreTimeouts::default());
         let store = Arc::new(store::timed::TimedAuthStore {
             inner: store,
             timeout: std::time::Duration::from_secs(config.operation_timeout_seconds),
+            timeouts: timeouts.clone(),
         });
         Ok(Self {
             guard,
             actor_id,
             store,
+            timeouts,
             config,
             validator: None,
             #[cfg(feature = "session")]
@@ -83,6 +87,10 @@ impl AuthSessions {
 
     pub fn has_validator(&self) -> bool {
         self.validator.is_some()
+    }
+
+    pub(crate) fn store_timeouts(&self) -> Arc<store::timed::StoreTimeouts> {
+        self.timeouts.clone()
     }
 
     pub async fn health(&self) -> Result<(), AuthError> {

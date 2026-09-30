@@ -18,6 +18,8 @@ mod store;
 #[cfg(feature = "memory-store")]
 mod support;
 #[cfg(feature = "memory-store")]
+mod timeout;
+#[cfg(feature = "memory-store")]
 mod topology;
 #[cfg(feature = "memory-store")]
 mod unavailable;

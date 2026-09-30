@@ -1,6 +1,7 @@
 use super::{AuthAudit, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
 
 mod memory;
+pub(crate) mod renew;
 #[cfg(feature = "storage-sql")]
 mod sql;
 pub(crate) mod timed;

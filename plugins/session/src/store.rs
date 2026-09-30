@@ -1,9 +1,12 @@
-use crate::config::{DEFAULT_ANONYMOUS_TTL_SECS, DEFAULT_MAX_RECORD_BYTES};
+use crate::config::{
+    DEFAULT_ANONYMOUS_TTL_SECS, DEFAULT_BACKEND_TIMEOUT_MS, DEFAULT_MAX_RECORD_BYTES,
+};
 use crate::failure::BackendOp;
 use crate::{LoadedRecord, SessionBackend, SessionClass, SessionMetrics, StoredRecord};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::{self, Write};
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
@@ -15,6 +18,7 @@ use tower_sessions::SessionStore;
 pub(crate) struct RecordLimits {
     pub(crate) max_record_bytes: usize,
     pub(crate) anonymous_ttl: Duration,
+    pub(crate) backend_timeout: std::time::Duration,
 }
 
 impl Default for RecordLimits {
@@ -22,6 +26,7 @@ impl Default for RecordLimits {
         Self {
             max_record_bytes: DEFAULT_MAX_RECORD_BYTES,
             anonymous_ttl: Duration::seconds(DEFAULT_ANONYMOUS_TTL_SECS as i64),
+            backend_timeout: std::time::Duration::from_millis(DEFAULT_BACKEND_TIMEOUT_MS),
         }
     }
 }
@@ -81,15 +86,27 @@ impl SessionRecords {
         })
     }
 
-    /// 只统计 backend 返回的错误；编码与大小拒绝是请求本身的问题，另有计数。
-    fn observe<T>(
+    /// 只统计 backend 返回的错误与超时；编码与大小拒绝是请求本身的问题，另有计数。
+    /// 超时同样是 backend 不可用，请求因此得到 503 而不是一直挂起。
+    async fn call<T>(
         &self,
         op: BackendOp,
-        result: session_store::Result<T>,
+        call: impl Future<Output = session_store::Result<T>>,
     ) -> session_store::Result<T> {
+        let result = match tokio::time::timeout(self.limits.backend_timeout, call).await {
+            Ok(result) => result,
+            Err(_) => {
+                self.metrics.backend_error(op);
+                crate::failure::note(op, "timeout");
+                return Err(Error::Backend(format!(
+                    "session backend {} timed out",
+                    op.as_str()
+                )));
+            }
+        };
         if let Err(error) = &result {
             self.metrics.backend_error(op);
-            crate::failure::note(op, error);
+            crate::failure::note(op, crate::failure::kind(error));
         }
         result
     }
@@ -100,8 +117,8 @@ impl SessionStore for SessionRecords {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
         loop {
             let stored = self.encode(record)?;
-            let created = self.backend.create(&record.id, &stored).await;
-            if self.observe(BackendOp::Create, created)? {
+            let created = self.backend.create(&record.id, &stored);
+            if self.call(BackendOp::Create, created).await? {
                 return Ok(());
             }
             record.id = Id::default();
@@ -110,14 +127,14 @@ impl SessionStore for SessionRecords {
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let stored = self.encode(record)?;
-        let saved = self.backend.save(&record.id, &stored).await;
-        self.observe(BackendOp::Save, saved)
+        let saved = self.backend.save(&record.id, &stored);
+        self.call(BackendOp::Save, saved).await
     }
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         let max_bytes = self.limits.max_record_bytes;
-        let loaded = self.backend.load(session_id, max_bytes).await;
-        let bytes = match self.observe(BackendOp::Load, loaded)? {
+        let loaded = self.backend.load(session_id, max_bytes);
+        let bytes = match self.call(BackendOp::Load, loaded).await? {
             LoadedRecord::Missing => return Ok(None),
             LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
             LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
@@ -146,8 +163,8 @@ impl SessionStore for SessionRecords {
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        let deleted = self.backend.delete(session_id).await;
-        self.observe(BackendOp::Delete, deleted)
+        let deleted = self.backend.delete(session_id);
+        self.call(BackendOp::Delete, deleted).await
     }
 }
 

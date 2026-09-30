@@ -132,6 +132,8 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经撤销的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
+`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。这次 UPDATE 失败或超过 500 ms 预算时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。500 ms 小于 `operation_timeout_seconds` 的下限，写入变慢而读取正常时，已认证请求不会因为续期拖满操作期限而得到 503。读取本身失败或超时仍返回 `Unavailable`。
+
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
@@ -152,14 +154,16 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，以 warn 记录错误，清理从 1 秒起按指数退避重试（上限为该 guard 的间隔）。NotReady 期间另有每秒一次的存储健康探测（`AuthStore::health`），探测成功或清理重试成功即恢复 Ready，恢复时间不随清理退避增长；探测失败只写 debug，恢复写 info。存储健康但清理本身持续失败时，readiness 在每次清理失败后转为 NotReady，约 1 秒后由探测恢复。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。清理失败以 warn 记录错误，从 1 秒起按指数退避重试（上限为该 guard 的间隔），并开始每秒一次的存储健康探测（`AuthStore::health`），直到探测或清理成功；探测失败只写 debug。清理与探测的结果按 guard 经 `HealthGate` 去抖：连续失败达到 `health_failure_threshold`（默认 3）才以 `not_ready_soft` 把 readiness 转为 NotReady 并写一条 warn，降级后任意一次探测或清理成功即恢复 Ready 并写 info，恢复时间不随清理退避增长。存储不可用时，清理失败后的每秒探测让降级在约 `health_failure_threshold - 1` 秒内发生；存储健康而清理本身失败时，随后成功的探测把连续失败计数清零，readiness 不转红，间隔很短（重试总与下一次清理重合）且清理每次都失败时才会连续失败到阈值。与其他官方 plugin 一样，降级只摘 readiness，不关闭 admission。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出；不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
+
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503，后台清理与健康探测的超时只经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval_seconds` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理与 `AuthStore::health`）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长告警，不必等 readiness 转红。
 
 | `cause` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用超过 `operation_timeout_seconds` |
+| `store_timeout` | 存储调用超过 `operation_timeout_seconds`；按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
@@ -195,6 +199,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 | `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
 | `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
+| `health_failure_threshold` | 3 | 1..=100，后台清理与存储健康探测连续失败达到该次数才让 readiness 转为 NotReady |
 | `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。

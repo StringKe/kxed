@@ -26,6 +26,8 @@ mod limit_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod log_tests;
 #[cfg(all(test, feature = "sqlite"))]
+mod release_tests;
+#[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 #[cfg(test)]
 mod tests;

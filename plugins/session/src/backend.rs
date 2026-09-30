@@ -27,8 +27,9 @@ pub enum LoadedRecord {
     Encoded(Vec<u8>),
 }
 
-/// session record 的字节级存储。编码、解码、大小门禁和匿名存活上限由 `SessionRecords` 统一负责，
-/// backend 只保存字节并按 `expiry` 过期；`class` 供按池分配容量的 backend 使用，其他 backend 可以忽略。
+/// 字节级存储；编码、大小门禁、匿名存活上限与 `session.backend_timeout_ms` 期限由 `SessionRecords` 负责。
+/// 超时的调用 future 被直接丢弃，实现必须能在任意 `.await` 点取消而不留下半写状态。
+/// `class` 供按池分配容量的 backend 使用，其他 backend 可以忽略。
 #[async_trait::async_trait]
 pub trait SessionBackend: Debug + Send + Sync + 'static {
     /// 只在 `id` 尚不存在时写入；已存在返回 `false`，调用方换 id 重试。

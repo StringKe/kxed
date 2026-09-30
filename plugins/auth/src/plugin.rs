@@ -208,7 +208,8 @@ impl Plugin for AuthPlugin {
             let guards =
                 ctx.provide(AuthGuards::new(default, names, guards, &config.guard_paths))?;
             let metrics =
-                AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned());
+                AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
+                    .with_store_timeouts(&guards);
             let metrics = ctx.provide(metrics)?;
             let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
             let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;

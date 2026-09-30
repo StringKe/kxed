@@ -77,16 +77,29 @@ pub(crate) async fn release_ping<C: sea_orm::sqlx::Connection>(
     bounded_ping(limit, connection.ping()).await
 }
 
+/// 被硬关闭的连接在服务端可能仍在执行被取消的语句，计数让运维看见池外连接的来源。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) async fn bounded_ping(
     limit: Duration,
     ping: impl std::future::Future<Output = Result<(), sea_orm::SqlxError>>,
 ) -> Result<bool, sea_orm::SqlxError> {
-    match timeout(limit, ping).await {
+    let result = match timeout(limit, ping).await {
         Ok(result) => result.map(|()| true),
-        Err(_) => Err(sea_orm::SqlxError::Io(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            "connection release ping timed out",
-        ))),
+        Err(_) => {
+            release_closed("timeout");
+            return Err(sea_orm::SqlxError::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "connection release ping timed out",
+            )));
+        }
+    };
+    if result.is_err() {
+        release_closed("error");
     }
+    result
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn release_closed(reason: &'static str) {
+    metrics::counter!("kxed_database_release_closed_total", "reason" => reason).increment(1);
 }

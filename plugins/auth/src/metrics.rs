@@ -1,11 +1,15 @@
-use crate::UnavailableCause;
+use crate::stateful::store::timed::StoreTimeouts;
+use crate::{AuthGuards, UnavailableCause};
 use kxed_core::GuardName;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
+const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeouts_total";
+const RENEW_FAMILY: &str = "kxed_auth_renew_failures_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +54,7 @@ type Counters = [AtomicU64; 6];
 pub struct AuthMetrics {
     default: GuardName,
     guards: BTreeMap<GuardName, Counters>,
+    timeouts: BTreeMap<GuardName, Arc<StoreTimeouts>>,
 }
 
 impl AuthMetrics {
@@ -59,7 +64,27 @@ impl AuthMetrics {
             .chain([default.clone()])
             .map(|guard| (guard, Counters::default()))
             .collect();
-        Self { default, guards }
+        Self {
+            default,
+            guards,
+            timeouts: BTreeMap::new(),
+        }
+    }
+
+    /// 只有带认证记录存储的 guard 有存储超时计数。
+    pub(crate) fn with_store_timeouts(mut self, guards: &AuthGuards) -> Self {
+        self.timeouts = guards
+            .iter()
+            .map(|sessions| (sessions.guard().clone(), sessions.store_timeouts()))
+            .collect();
+        self
+    }
+
+    /// `path` 为 `request`（请求与管理 API）或 `background`（后台清理与存储健康探测）。
+    pub fn store_timeouts(&self, guard: &str, path: &str) -> u64 {
+        self.timeouts
+            .get(guard)
+            .map_or(0, |timeouts| timeouts.count(path))
     }
 
     pub(crate) fn record(&self, guard: Option<&GuardName>, outcome: AuthOutcome) {
@@ -98,11 +123,30 @@ impl AuthMetrics {
                 cause.count()
             );
         }
+        let _ = writeln!(output, "# TYPE {TIMEOUT_FAMILY} counter");
+        for (guard, timeouts) in &self.timeouts {
+            for path in StoreTimeouts::PATHS {
+                let value = timeouts.count(path);
+                let _ = writeln!(
+                    output,
+                    "{TIMEOUT_FAMILY}{{guard=\"{guard}\",path=\"{path}\"}} {value}"
+                );
+            }
+        }
+        let _ = writeln!(output, "# TYPE {RENEW_FAMILY} counter");
+        let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failures());
         output
+    }
+
+    /// 进程内续期写入失败或超出预算、认证仍然成功的次数。
+    pub fn renew_failures() -> u64 {
+        crate::stateful::store::renew::failures()
     }
 
     /// 未注册 plugin 时只输出 family 声明，没有可枚举的 guard。
     pub fn idle_metrics() -> String {
-        format!("# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n")
+        format!(
+            "# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n# TYPE {TIMEOUT_FAMILY} counter\n# TYPE {RENEW_FAMILY} counter\n"
+        )
     }
 }

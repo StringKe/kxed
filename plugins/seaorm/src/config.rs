@@ -26,6 +26,8 @@ pub struct DatabaseConfig {
     pub health_check_interval_secs: u64,
     pub health_check_timeout_ms: u64,
     pub health_failure_threshold: u32,
+    /// 归还 ping 要先读完被取消语句的剩余结果，慢库上需要比健康探测更宽的期限。
+    pub release_ping_timeout_ms: Option<u64>,
     pub sqlx_logging: bool,
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
 }
@@ -59,6 +61,7 @@ impl ConfigSection for DatabaseConfig {
             "health_check_interval_secs": 30,
             "health_check_timeout_ms": 2_000,
             "health_failure_threshold": 3,
+            "release_ping_timeout_ms": null,
             "sqlx_logging": false,
             "sqlite_journal_mode": null
         })
@@ -109,6 +112,11 @@ impl ConfigSection for DatabaseConfig {
             u64::from(self.health_failure_threshold),
             1,
             MAX_HEALTH_FAILURE_THRESHOLD,
+        )?;
+        validate_optional(
+            "release_ping_timeout_ms",
+            self.release_ping_timeout_ms,
+            MAX_TIMEOUT_MS,
         )?;
         validate_optional(
             "idle_timeout_secs",
@@ -169,6 +177,13 @@ impl DatabaseConfig {
         Duration::from_millis(self.health_check_timeout_ms)
     }
 
+    pub fn release_ping_timeout(&self) -> Duration {
+        Duration::from_millis(
+            self.release_ping_timeout_ms
+                .unwrap_or(self.health_check_timeout_ms.max(self.acquire_timeout_ms)),
+        )
+    }
+
     pub(crate) fn connect_options(&self) -> ConnectOptions {
         let mut options = ConnectOptions::new(self.url.expose_secret().to_owned());
         options
@@ -190,13 +205,12 @@ impl DatabaseConfig {
         options
     }
 
-    /// 归还连接的 ping 以 `health_check_timeout_ms` 为上限，见 `health::release_ping`。
     #[cfg_attr(
         not(any(feature = "postgres", feature = "mysql", feature = "sqlite")),
         allow(unused_variables)
     )]
     fn bound_release_ping(&self, options: &mut ConnectOptions) {
-        let limit = self.health_check_timeout();
+        let limit = self.release_ping_timeout();
         #[cfg(feature = "postgres")]
         options.map_sqlx_postgres_pool_opts(move |pool| {
             pool.after_release(move |connection, _| {

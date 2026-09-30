@@ -12,6 +12,8 @@ pub struct StatefulAuthConfig {
     pub operation_timeout_seconds: u64,
     pub cleanup_interval_seconds: u64,
     pub cleanup_batch_size: usize,
+    /// 清理与存储探测连续失败达到该次数才让 readiness 转红，一次抖动不摘流量。
+    pub health_failure_threshold: u32,
     /// 撤销的记录软删除后保留多久再物理删除；0 表示撤销时直接删除。
     pub revoked_retention_seconds: u64,
 }
@@ -26,6 +28,7 @@ impl Default for StatefulAuthConfig {
             operation_timeout_seconds: 5,
             cleanup_interval_seconds: 300,
             cleanup_batch_size: 1_000,
+            health_failure_threshold: 3,
             revoked_retention_seconds: 604_800,
         }
     }
@@ -40,6 +43,7 @@ impl StatefulAuthConfig {
             || !(1..=60).contains(&self.operation_timeout_seconds)
             || !(1..=3_600).contains(&self.cleanup_interval_seconds)
             || !(1..=10_000).contains(&self.cleanup_batch_size)
+            || !(1..=100).contains(&self.health_failure_threshold)
             || self.revoked_retention_seconds > 31_536_000
         {
             return Err(section_error(

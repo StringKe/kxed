@@ -15,12 +15,16 @@ const MAX_MEMORY_CAPACITY: u64 = 1_000_000;
 const MAX_MEMORY_PAYLOAD_BYTES: u64 = 268_435_456;
 pub(crate) const DEFAULT_MAX_RECORD_BYTES: usize = 16_384;
 pub(crate) const DEFAULT_ANONYMOUS_TTL_SECS: u64 = 3_600;
+pub(crate) const DEFAULT_BACKEND_TIMEOUT_MS: u64 = 5_000;
+const MAX_BACKEND_TIMEOUT_MS: u64 = 300_000;
 
 #[derive(Deserialize)]
 pub struct SessionConfig {
     pub cookie: SessionCookieConfig,
     pub expiry: SessionExpiry,
     pub max_record_bytes: usize,
+    /// 每次 backend 调用的上限；卡住的自定义 backend 否则会让请求无限期挂起。
+    pub backend_timeout_ms: u64,
     pub memory: SessionMemoryConfig,
     pub anonymous: SessionAnonymousConfig,
     pub always_save: bool,
@@ -56,6 +60,7 @@ impl ConfigSection for SessionConfig {
             },
             "expiry": { "kind": "on_inactivity", "seconds": 86_400 },
             "max_record_bytes": DEFAULT_MAX_RECORD_BYTES,
+            "backend_timeout_ms": DEFAULT_BACKEND_TIMEOUT_MS,
             "memory": { "max_capacity": 12_288, "anonymous_max_capacity": 4_096 },
             "anonymous": { "ttl_seconds": DEFAULT_ANONYMOUS_TTL_SECS },
             "always_save": false,
@@ -86,6 +91,11 @@ impl ConfigSection for SessionConfig {
                 "max_record_bytes must be between 256 and 1048576",
             ));
         }
+        if !(1..=MAX_BACKEND_TIMEOUT_MS).contains(&self.backend_timeout_ms) {
+            return Err(section_error(
+                "backend_timeout_ms must be between 1 and 300000",
+            ));
+        }
         Ok(())
     }
 }
@@ -108,6 +118,7 @@ impl SessionConfig {
         crate::store::RecordLimits {
             max_record_bytes: self.max_record_bytes,
             anonymous_ttl: time::Duration::seconds(self.anonymous.ttl_seconds as i64),
+            backend_timeout: std::time::Duration::from_millis(self.backend_timeout_ms),
         }
     }
 }

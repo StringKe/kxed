@@ -1,4 +1,5 @@
 use crate::{AuthConfig, AuthGuards, AuthSessions};
+use kxed_core::plugin::{HealthGate, HealthVerdict};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -20,6 +21,7 @@ struct Scheduled {
     retry: Duration,
     /// 清理失败且之后的健康探测尚未成功时，下一次探测的时刻。
     probe: Option<Instant>,
+    gate: HealthGate,
 }
 
 impl Janitor {
@@ -37,6 +39,7 @@ impl Janitor {
                     due: start + interval,
                     retry: FIRST_RETRY.min(interval),
                     probe: None,
+                    gate: HealthGate::new(stateful.health_failure_threshold),
                 }
             })
             .collect();
@@ -52,9 +55,9 @@ impl Janitor {
             .unwrap_or_else(Instant::now)
     }
 
-    /// 清理到期的 guard 并探测失败 guard 的存储，返回全部 guard 的存储是否都可用。
+    /// 清理到期的 guard 并探测失败 guard 的存储，返回是否没有 guard 处于降级。
     /// 删满一批说明还有积压，该 guard 立即再次到期；下一批经调用方的 stop 检查后执行。
-    /// 清理失败按指数退避重试（上限为间隔），存储恢复由 `HEALTH_PROBE` 周期的健康探测发现。
+    /// 清理与探测的结果都经 `HealthGate` 去抖：连续失败达到阈值才降级，一次成功即恢复。
     pub(crate) async fn run_due(&mut self) -> bool {
         let now = Instant::now();
         for guard in &mut self.guards {
@@ -64,7 +67,7 @@ impl Janitor {
                 guard.check().await;
             }
         }
-        self.guards.iter().all(|guard| guard.probe.is_none())
+        self.guards.iter().all(|guard| !guard.gate.degraded())
     }
 }
 
@@ -87,18 +90,31 @@ impl Scheduled {
             self.retry = (self.retry * 2).min(self.interval);
             self.probe = Some(now + HEALTH_PROBE);
         }
+        self.record(result.is_ok());
     }
 
     async fn check(&mut self) {
-        match self.sessions.health().await {
-            Ok(()) => {
-                tracing::info!("auth session store answered after a failed cleanup");
-                self.probe = None;
-            }
+        let result = self.sessions.health().await;
+        match &result {
+            Ok(()) => self.probe = None,
             Err(error) => {
                 tracing::debug!(%error, "auth session store is still unavailable");
                 self.probe = Some(Instant::now() + HEALTH_PROBE);
             }
+        }
+        self.record(result.is_ok());
+    }
+
+    fn record(&mut self, healthy: bool) {
+        let guard = self.sessions.guard();
+        match self.gate.record(healthy) {
+            Some(HealthVerdict::NotReady) => {
+                tracing::warn!(%guard, "auth session store keeps failing; readiness degraded");
+            }
+            Some(HealthVerdict::Ready) => {
+                tracing::info!(%guard, "auth session store answered; readiness restored");
+            }
+            None => {}
         }
     }
 }

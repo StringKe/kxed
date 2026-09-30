@@ -16,6 +16,8 @@ mod write;
 
 const TABLE: &str = "kxed_auth_records";
 const SUBJECTS: &str = "kxed_auth_subjects";
+/// 续期写入的预算，小于 `operation_timeout_seconds` 的下限 1 秒：写入变慢时读已确认的认证不被拖成超时。
+const RENEW_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Clone)]
 pub struct SqlAuthStore {
@@ -99,8 +101,11 @@ impl SqlAuthStore {
                 .cond_where(condition)
                 .and_where(Expr::col("last_seen_at").lt(now))
                 .to_owned();
-            self.database.execute(&query).await.map_err(unavailable)?;
-            record.info.last_seen_at = now;
+            match tokio::time::timeout(RENEW_BUDGET, self.database.execute(&query)).await {
+                Ok(Ok(_)) => record.info.last_seen_at = now,
+                Ok(Err(error)) => super::renew::failed(error),
+                Err(_) => super::renew::failed(format_args!("exceeded {RENEW_BUDGET:?}")),
+            }
         }
         Ok(Some(record))
     }

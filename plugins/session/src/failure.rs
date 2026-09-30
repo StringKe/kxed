@@ -39,13 +39,8 @@ impl BackendOp {
 
 /// 存储故障期间每个请求都会失败，逐条日志没有增量信息：进程内每 10 秒至多一条，`suppressed` 是其间省略的次数。
 /// 错误文本可能带 backend 地址，日志只写类别。
-pub(crate) fn note(op: BackendOp, error: &Error) {
+pub(crate) fn note(op: BackendOp, kind: &'static str) {
     let _ = FAILED.try_with(|failed| failed.set(true));
-    let kind = match error {
-        Error::Encode(_) => "encode",
-        Error::Decode(_) => "decode",
-        Error::Backend(_) => "backend",
-    };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -65,6 +60,14 @@ pub(crate) fn note(op: BackendOp, error: &Error) {
         );
     } else {
         SUPPRESSED.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn kind(error: &Error) -> &'static str {
+    match error {
+        Error::Encode(_) => "encode",
+        Error::Decode(_) => "decode",
+        Error::Backend(_) => "backend",
     }
 }
 

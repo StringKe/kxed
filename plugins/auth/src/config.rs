@@ -130,6 +130,7 @@ impl ConfigSection for AuthConfig {
                 "operation_timeout_seconds": 5,
                 "cleanup_interval_seconds": 300,
                 "cleanup_batch_size": 1_000,
+                "health_failure_threshold": 3,
                 "revoked_retention_seconds": 604_800
             },
             "guards": {},
