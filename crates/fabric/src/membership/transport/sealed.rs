@@ -9,15 +9,25 @@ use async_trait::async_trait;
 use chitchat::transport::{RecvOutcome, SendOutcome, Socket, UdpSocket};
 use chitchat::ChitchatEnvelope;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
-use tokio::time::timeout;
+use tokio::time::{timeout, timeout_at, Instant};
 
 const PACKET_CONTEXT: &[u8] = b"kxed-fabric-gossip-packet-v1";
+const LOOPBACK: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 const MAX_DATAGRAM: usize = 65_507;
 const CODEC_TIMEOUT: Duration = Duration::from_secs(1);
 const SYN_HEADER: [u8; 2] = 45_139u16.to_le_bytes();
 const SYN_TYPE: u8 = 0;
+
+/// 已交给 codec、输出还没取回的一次解码。存在 socket 上而不是 recv 的栈上：
+/// chitchat 在 select 里丢弃 recv future，下一次 recv 必须接着取这份输出，不能把它配给下一个来源地址。
+#[derive(Clone, Copy)]
+struct PendingDecode {
+    from_addr: SocketAddr,
+    num_bytes: usize,
+    deadline: Instant,
+}
 
 pub(super) struct SealedSocket {
     wire: tokio::net::UdpSocket,
@@ -28,6 +38,8 @@ pub(super) struct SealedSocket {
     key: AuthKey,
     mismatch: MismatchCounter,
     buf: Box<[u8]>,
+    decoding: Option<PendingDecode>,
+    encoding: bool,
 }
 
 impl SealedSocket {
@@ -39,9 +51,8 @@ impl SealedSocket {
         let wire = tokio::net::UdpSocket::bind(listen_addr)
             .await
             .with_context(|| format!("failed to bind to {listen_addr}/UDP for gossip"))?;
-        let loopback: SocketAddr = ([127, 0, 0, 1], 0).into();
-        let codec = UdpSocket::open(loopback).await?;
-        let tap = tokio::net::UdpSocket::bind(loopback)
+        let codec = UdpSocket::open(LOOPBACK).await?;
+        let tap = tokio::net::UdpSocket::bind(LOOPBACK)
             .await
             .context("failed to bind the gossip codec tap")?;
         Ok(Self {
@@ -53,30 +64,72 @@ impl SealedSocket {
             key,
             mismatch,
             buf: vec![0; MAX_DATAGRAM + MAC_LEN].into_boxed_slice(),
+            decoding: None,
+            encoding: false,
         })
     }
 
+    /// 换一个 tap 端口：被放弃的编解码输出仍带旧 tap 地址，按来源地址过滤时全部落空，不会配给下一次请求。
+    fn rotate_tap(&mut self) -> io::Result<()> {
+        let socket = std::net::UdpSocket::bind(LOOPBACK)?;
+        socket.set_nonblocking(true)?;
+        let tap = tokio::net::UdpSocket::from_std(socket)?;
+        self.tap_addr = tap.local_addr()?;
+        self.tap = tap;
+        self.decoding = None;
+        self.encoding = false;
+        Ok(())
+    }
+
     async fn encode(&mut self, envelope: ChitchatEnvelope) -> anyhow::Result<usize> {
+        if self.encoding {
+            self.rotate_tap()
+                .context("failed to replace the gossip codec tap")?;
+        }
+        self.encoding = true;
         self.codec.send(self.tap_addr, envelope).await?;
         loop {
             let (len, from) = timeout(CODEC_TIMEOUT, self.tap.recv_from(&mut self.buf))
                 .await
                 .context("gossip encode timed out")??;
             if from == self.codec_addr {
+                self.encoding = false;
                 return Ok(len);
             }
         }
     }
 
-    async fn decode(&mut self, payload_len: usize) -> Option<ChitchatEnvelope> {
-        self.tap
-            .send_to(&self.buf[..payload_len], self.codec_addr)
-            .await
-            .ok()?;
+    /// 同一个 tap 上至多一次在途解码，当前 tap 地址来的输出一定属于它。`send_to` 返回与登记
+    /// 之间没有 await，future 被丢弃时要么没发出，要么已经登记。
+    async fn start_decode(&mut self, payload_len: usize, pending: PendingDecode) {
+        let request = &self.buf[..payload_len];
+        match self.tap.send_to(request, self.codec_addr).await {
+            Ok(_) => self.decoding = Some(pending),
+            Err(error) => tracing::debug!(%error, "gossip decode request was not queued"),
+        }
+    }
+
+    /// codec 丢弃无效载荷时没有输出，超时后换 tap，迟到的输出不会再被当成后一次解码的结果。
+    async fn finish_decode(&mut self) -> anyhow::Result<Option<RecvOutcome>> {
+        let Some(pending) = self.decoding else {
+            return Ok(None);
+        };
         loop {
-            let outcome = timeout(CODEC_TIMEOUT, self.codec.recv()).await.ok()?.ok()?;
-            if outcome.from_addr == self.tap_addr {
-                return Some(outcome.envelope);
+            match timeout_at(pending.deadline, self.codec.recv()).await {
+                Ok(Ok(outcome)) if outcome.from_addr == self.tap_addr => {
+                    self.decoding = None;
+                    return Ok(Some(RecvOutcome {
+                        from_addr: pending.from_addr,
+                        envelope: outcome.envelope,
+                        num_bytes_received: pending.num_bytes,
+                    }));
+                }
+                Ok(Ok(_)) => continue,
+                Ok(Err(_)) | Err(_) => {
+                    self.rotate_tap()
+                        .context("failed to replace the gossip codec tap")?;
+                    return Ok(None);
+                }
             }
         }
     }
@@ -130,8 +183,12 @@ impl Socket for SealedSocket {
         Ok(SendOutcome { num_bytes_sent })
     }
 
+    /// chitchat 要求 recv 可取消：每个 await 点被丢弃后，状态都留在 `decoding` 里由下一次 recv 接续。
     async fn recv(&mut self) -> anyhow::Result<RecvOutcome> {
         loop {
+            if let Some(outcome) = self.finish_decode().await? {
+                return Ok(outcome);
+            }
             let (len, from_addr) = match self.wire.recv_from(&mut self.buf).await {
                 Ok(received) => received,
                 Err(error) if transient(&error) => continue,
@@ -141,13 +198,12 @@ impl Socket for SealedSocket {
                 self.count_unauthenticated(len);
                 continue;
             };
-            if let Some(envelope) = self.decode(payload_len).await {
-                return Ok(RecvOutcome {
-                    from_addr,
-                    envelope,
-                    num_bytes_received: len,
-                });
-            }
+            let pending = PendingDecode {
+                from_addr,
+                num_bytes: len,
+                deadline: Instant::now() + CODEC_TIMEOUT,
+            };
+            self.start_decode(payload_len, pending).await;
         }
     }
 }

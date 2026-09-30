@@ -62,7 +62,7 @@ where
         .ok_or_else(|| ConfigError::Invalid(format!("could not register Fabric service {name}")))
 }
 
-fn record_task_failure(inner: &Inner, message: String) {
+pub(in crate::handle) fn record_task_failure(inner: &Inner, message: String) {
     inner.task_failed.store(true, Ordering::Release);
     let _ = inner
         .task_failure_count
@@ -70,10 +70,14 @@ fn record_task_failure(inner: &Inner, message: String) {
             Some(count.saturating_add(1))
         });
     inner.metrics.task_failure.fetch_add(1, Ordering::Relaxed);
-    let mut failures = inner.task_failures.lock();
-    if failures.len() < TASK_FAILURE_MESSAGES {
-        failures.push(truncate_task_failure(message));
+    {
+        let mut failures = inner.task_failures.lock();
+        if failures.len() < TASK_FAILURE_MESSAGES {
+            failures.push(truncate_task_failure(message));
+        }
     }
+    // 消息先入表再唤醒订阅者，被唤醒的宿主读 `task_failures` 时一定能看到原因。
+    inner.task_failure_signal.send_replace(true);
 }
 
 pub(in crate::handle) fn session_failure_hook(inner: &Arc<Inner>) -> SessionFailureHook {

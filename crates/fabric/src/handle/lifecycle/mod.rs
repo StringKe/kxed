@@ -89,6 +89,7 @@ where
         over_capacity: AtomicBool::new(false),
         shutdown_lock: TokioMutex::new(()),
         task_failed: AtomicBool::new(false),
+        task_failure_signal: watch::Sender::new(false),
         task_failure_count: AtomicU64::new(0),
         task_failures: Mutex::new(Vec::new()),
         close_notify: Notify::new(),

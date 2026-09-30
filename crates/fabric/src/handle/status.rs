@@ -151,6 +151,20 @@ impl FabricHandle {
         self.inner.task_failures.lock().clone()
     }
 
+    /// Fabric 自有 task 终局失败后返回：service 提前退出、任一 owned task 或 session task panic、
+    /// 本机 Ask 执行器失败。失败不可恢复，本机从此不再 ready，宿主应据此进入终局退出。
+    pub async fn task_failure(&self) {
+        let mut signal = self.inner.task_failure_signal.subscribe();
+        let _ = signal.wait_for(|failed| *failed).await;
+    }
+
+    /// 宿主终局退出路径的测试入口：按真实失败路径记录一次 Fabric task 失败。
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
+    pub fn inject_task_failure(&self, message: &str) {
+        super::lifecycle::tasks::record_task_failure(&self.inner, message.to_owned());
+    }
+
     /// 本机 uid 投递出口在 handle 生命周期内只能安装一次，第二个安装者拿到错误而不是替换在役出口。
     pub fn set_local_push<F>(&self, hook: F) -> Result<(), LocalPushInstalled>
     where

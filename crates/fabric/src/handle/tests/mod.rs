@@ -22,6 +22,7 @@ mod seed_refresh;
 mod settlement;
 mod silence;
 mod support;
+mod task_failure;
 mod task_transport;
 mod topic_fanout;
 mod unbounded_deadline;

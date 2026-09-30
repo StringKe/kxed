@@ -112,7 +112,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
-配置 `fabric.psk` 后，每个 gossip datagram 带报文级 MAC，验不过的报文在进入 chitchat 前丢弃；上表每个被 Fabric 解析的 kv 另带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。kv MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。集群名相同而 PSK 派生后缀不同（含一侧未配置 PSK）的 Syn 在收到它的一侧同样累加这个计数；其他报文 MAC 验不过时只丢弃、不计数。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
+配置 `fabric.psk` 后，每个 gossip datagram 带报文级 MAC，验不过的报文在进入 chitchat 前丢弃；上表每个被 Fabric 解析的 kv 另带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。kv MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。集群名相同而 PSK 派生后缀不同（含一侧未配置 PSK）的 Syn 在收到它的一侧同样累加这个计数；其他报文 MAC 验不过时只丢弃、不计数。chitchat 0.13 的报文编解码不公开，带 MAC 的 socket 经本机回环上的一对 UDP socket 转一次取得字节；chitchat 会在 `select!` 中丢弃 `recv` future，所以在途的一次解码记在 socket 上由下一次 `recv` 接续，来源地址与内容始终成对，解码超时或编码被中途丢弃时换一个回环端口，迟到的输出按来源地址过滤后丢弃。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
 
 ### 失效检测与 session 生命周期的配置
 
@@ -169,7 +169,11 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 在途 ask 与 ack 的归属键是 `(NodeId, session route token)` 而不是单独的 `NodeId`。因此 `Interrupted` 的粒度是 session：只有登记在被关闭那条 session 上的条目被结算，同一 peer 上另一条健康 session 的在途请求不受影响，重复 session 被拒绝时也不会误杀先建立的那条。不是本 session 登记的 Reply、Reject 或 AckBatch 一律丢弃并累加 `kxed_fabric_foreign_settle_total`；该 series 的 rate 大于 0 表示协议违规或有人在伪造结算。
 
-每条 session 只按第一次关闭的原因累加一次 `kxed_fabric_session_closed_total{reason}`：`write_error` 是 socket 写失败，`read_error` 是读到 EOF 或读失败，`protocol` 是对端发来非法帧、非法信用或超出应答额度，`silent` 是放置探针静默被拆除，`internal` 是本机 session task 失败、handler panic 或内部队列已关闭，`retired` 是成员离开或换代、被新 session 替换或安装时被拒，`shutdown` 是本机退出。写失败会 abort reader，原因只在这个计数与 writer 的 debug 日志里留下。入站握手的 I/O 失败或 2 秒超时计入 `kxed_fabric_accept_handshake_failed_total`，PSK 不匹配另计 `kxed_fabric_auth_reject_total`。
+每条 session 只按第一次关闭的原因累加一次 `kxed_fabric_session_closed_total{reason}`：`write_error` 是 socket 写失败，`read_error` 是读到 EOF 或读失败，`protocol` 是对端发来非法帧、非法信用或超出应答额度，`silent` 是放置探针静默被拆除，`internal` 是本机 session task 失败、handler panic 或内部队列已关闭，`retired` 是成员离开或换代、被新 session 替换或安装时被拒，`shutdown` 是本机退出。写失败会 abort reader，原因只在这个计数与 writer 的 debug 日志里留下。入站握手的 I/O 失败或 2 秒超时计入 `kxed_fabric_accept_handshake_failed_total`，PSK 不匹配另计 `kxed_fabric_auth_reject_total`，握手成功但对端不在当前 membership 或 generation 过期计入 `kxed_fabric_accept_peer_reject_total`；最后一种在 gossip 收敛前随对端每次重拨出现，日志只到 debug。
+
+`silent` 的判据是距离「最后一次收到放置探针」与「当前 session 安装」两者中较晚者超过 15 秒：装好后一帧探针都没收到的 session 同样被拆除，mesh 下一个 tick 重新 dial；上一条 session 留下的陈旧探针记录也不会缩短新 session 的时限。dial 与 accept 两侧的 Fabric socket 都开启 TCP keepalive（空闲 10 秒起探测，间隔 5 秒，3 次无应答断开），Linux 上另设 30 秒 `TCP_USER_TIMEOUT`，对端断电或断网而本机仍有未确认出站数据时由内核让写失败，不必等探针静默。
+
+Fabric 自有 task 的失败不可恢复：service 在停机前退出（membership、mesh、accept 等循环结束，包括 mesh loop 因 gossip 发送失败返回）、任一 owned task 或 session reader/writer/consumer panic、本机 Ask 执行器失败，都会记入有界 failure history、让 readiness 永久为假，并置位 `FabricHandle::task_failure()` 的信号。facade 把这个信号并入 `Running::terminal_failure()`，`Supervised::wait()` 与 `App::run()` 因此走完整停机并非零退出，交给进程管理器重启。
 
 ## 为什么没有直接采用 RPC 或 actor 框架
 
@@ -217,7 +221,7 @@ gossip：每个 UDP datagram 末尾追加 16 字节 keyed MAC，输入是 domain
 
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端在被静默排除之前仍在 HRW 候选集里；`kxed_fabric_placement_excluded_peers` 是被 quorum 报告为静默而退出 Resident 或显式内存 Cron 任一候选集的成员数，可能含本机；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端在被静默排除之前仍在 HRW 候选集里；`kxed_fabric_placement_excluded_peers` 是被 quorum 报告为静默而退出 Resident 或显式内存 Cron 任一候选集的成员数，可能含本机；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 

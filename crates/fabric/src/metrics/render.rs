@@ -201,6 +201,12 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_accept_peer_reject_total",
+            "counter",
+            &self.accept_peer_reject,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_accept_error_total",
             "counter",
             &self.accept_error,
@@ -276,6 +282,7 @@ mod tests {
         assert!(text.contains("kxed_fabric_peak_live_nodes 1"));
         assert!(text.contains("kxed_fabric_over_capacity 0"));
         assert!(text.contains("kxed_fabric_dial_failed_total 0"));
+        assert!(text.contains("kxed_fabric_accept_peer_reject_total 0"));
         assert!(text.contains("kxed_fabric_silent_session_reaped_total 0"));
         assert!(text.contains("kxed_fabric_user_convergence_fanout_total 0"));
         assert!(text.contains("kxed_connections 0"));

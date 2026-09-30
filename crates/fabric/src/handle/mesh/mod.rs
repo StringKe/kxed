@@ -3,9 +3,11 @@ use super::*;
 pub(super) mod accept;
 mod members;
 pub(super) mod seed;
+mod socket;
 
 pub(super) use members::update_members;
 use members::{advance_membership_epoch, has_current_session};
+use socket::enable_liveness_bounds;
 
 /// mesh tick 固定 100ms：它还要驱动成员刷新、放置探针与 session 收割，
 /// 这三件事的节奏不随 gossip 间隔变化。定向 gossip 只按整数个 tick 抽稀。
@@ -191,6 +193,7 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
     if accepted {
         // 重新连上就说明对端还在，上一次的离开记录不再适用。
         inner.departed_peers.lock().remove(&session.peer);
+        inner.placement_probes.session_installed(session.peer);
     }
     drop(_routing_update);
     if !accepted {
@@ -221,6 +224,7 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
             .map_err(|_| {
                 std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
             })??;
+    enable_liveness_bounds(&stream);
     let hello = tokio::time::timeout(
         Duration::from_secs(2),
         exchange_hello(

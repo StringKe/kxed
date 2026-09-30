@@ -177,6 +177,8 @@ struct Inner {
     over_capacity: AtomicBool,
     shutdown_lock: TokioMutex<()>,
     task_failed: AtomicBool,
+    /// 与 `task_failed` 同时置位，供宿主订阅：readiness 只让流量绕开，进程要靠它进入终局退出。
+    task_failure_signal: watch::Sender<bool>,
     task_failure_count: AtomicU64,
     task_failures: Mutex<Vec<String>>,
     close_notify: Notify,

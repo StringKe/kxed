@@ -7,6 +7,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
+const FABRIC_FAILURE_SOURCE: &str = "fabric";
+
 pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
@@ -75,13 +77,21 @@ impl Running {
             .unwrap_or_default()
     }
 
-    /// 任一 plugin 进入终局失败（`PluginHealth::fail`，drain 之外）时完成，返回各 plugin 的失败原因。
+    /// 任一 plugin 进入终局失败（`PluginHealth::fail`，drain 之外）或 Fabric 自有 task 失败时完成，
+    /// 返回失败来源与原因；Fabric 的来源记为 `fabric`。两者都让 `/readyz` 永久 503，进程只能退出重启。
     pub async fn terminal_failure(&self) -> Vec<(&'static str, Vec<String>)> {
-        let Some(readiness) = self.runtime.plugin_readiness.clone() else {
-            return std::future::pending().await;
+        let plugins = async {
+            let Some(readiness) = self.runtime.plugin_readiness.clone() else {
+                return std::future::pending().await;
+            };
+            readiness.terminal_failure().await;
+            readiness.failures()
         };
-        readiness.terminal_failure().await;
-        readiness.failures()
+        let fabric = &self.runtime.fabric;
+        tokio::select! {
+            failures = plugins => failures,
+            () = fabric.task_failure() => vec![(FABRIC_FAILURE_SOURCE, fabric.task_failures())],
+        }
     }
 
     pub async fn shutdown(mut self) -> Result<()> {

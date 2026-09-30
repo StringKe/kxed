@@ -67,6 +67,7 @@ pub(super) fn install_direct_session(inner: &Arc<Inner>, session: Arc<Session>) 
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
     session.set_route_token(route_token);
     session.set_departure_hook(session_departure_hook(inner));
+    inner.placement_probes.session_installed(session.peer);
     let previous = inner.sessions.lock().insert(session.peer, session);
     if let Some(previous) = previous {
         retire_session(inner, previous);

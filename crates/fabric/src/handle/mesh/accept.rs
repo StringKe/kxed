@@ -1,3 +1,4 @@
+use super::enable_liveness_bounds;
 use crate::handle::*;
 
 /// fd 或内核缓冲耗尽时 accept 立刻再失败，不退避就会让一个 worker 空转到资源恢复。
@@ -35,6 +36,7 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
             .inner
             .accepted_connections
             .fetch_add(1, Ordering::Relaxed);
+        enable_liveness_bounds(&stream);
         let Ok(handshake) = handle.inner.handshakes.clone().try_acquire_owned() else {
             handle
                 .inner
@@ -79,7 +81,13 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                 }
             };
             if !peer_is_current_and_allowed(&child_handle.inner, remote) {
-                tracing::warn!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
+                // 成员刚加入或刚换代时 gossip 尚未收敛，对端每次重拨都会走到这里，按次计数，日志降为 debug。
+                child_handle
+                    .inner
+                    .metrics
+                    .accept_peer_reject
+                    .fetch_add(1, Ordering::Relaxed);
+                tracing::debug!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
                 return;
             }
             let session = Session::start(

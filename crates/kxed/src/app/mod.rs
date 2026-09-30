@@ -2,6 +2,8 @@ mod builder;
 mod running;
 mod start;
 mod supervised;
+#[cfg(test)]
+mod tests;
 
 pub use builder::App;
 pub use running::Running;

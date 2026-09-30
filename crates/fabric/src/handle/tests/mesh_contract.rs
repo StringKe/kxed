@@ -154,3 +154,96 @@ async fn a_silent_session_is_reaped_so_mesh_can_redial() {
     sender.shutdown().await;
     receiver.shutdown().await;
 }
+
+/// 装好后一帧探针都没收到的 session 也要按沉默时限回收，否则 mesh 看到 session 在就永不重拨。
+#[tokio::test]
+async fn a_session_that_never_hears_a_probe_is_reaped_after_the_silence_window() {
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), CountingHandler::new())
+        .await
+        .unwrap();
+    let peer = receiver.local_id();
+    let session = current_session(&sender, peer).expect("peer session");
+    sender.reap_silent_sessions();
+    assert!(!session.is_closed(), "刚装好的 session 不得被拆");
+
+    tokio::time::pause();
+    tokio::time::advance(PLACEMENT_PROBE_SILENCE - Duration::from_secs(1)).await;
+    sender.reap_silent_sessions();
+    assert!(!session.is_closed(), "沉默时限从安装时刻起算");
+    tokio::time::advance(Duration::from_secs(2)).await;
+    sender.reap_silent_sessions();
+    assert!(session.is_closed(), "从未收到探针的 session 必须被拆掉");
+    assert_eq!(
+        sender
+            .metrics()
+            .silent_session_reaped
+            .load(Ordering::Relaxed),
+        1
+    );
+    tokio::time::resume();
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}
+
+/// 握手成功但不在 membership 里的对端被拒绝时必须计数，gossip 未收敛期间的重拨只留 debug 日志。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
+    let handle = FabricHandle::boot(
+        FabricConfig::with_ephemeral_ports().unwrap(),
+        CountingHandler::new(),
+    )
+    .await
+    .unwrap();
+    let stranger = FabricHandle::local_only(CountingHandler::new()).await;
+    let mut stream = TcpStream::connect(handle.cluster_advertise().unwrap())
+        .await
+        .unwrap();
+    exchange_hello(
+        &mut stream,
+        local_hello(&stranger.inner),
+        None,
+        HandshakeRole::Initiator,
+    )
+    .await
+    .expect("handshake without PSK");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !handle
+            .render_metrics()
+            .contains("kxed_fabric_accept_peer_reject_total 1")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("an inbound peer outside membership was not counted");
+    assert_eq!(handle.session_count(), 0);
+    handle.shutdown().await;
+    stranger.shutdown().await;
+}
+
+/// 上一条 session 留下的陈旧探针不能缩短新 session 的沉默时限。
+#[tokio::test]
+async fn a_new_session_gets_a_full_silence_window_despite_a_stale_probe() {
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), CountingHandler::new())
+        .await
+        .unwrap();
+    let peer = receiver.local_id();
+    let session = current_session(&sender, peer).expect("peer session");
+    sender.record_test_placement_view(peer, sender.local_projection_digest());
+
+    tokio::time::pause();
+    tokio::time::advance(PLACEMENT_PROBE_SILENCE - Duration::from_secs(1)).await;
+    sender.inner.placement_probes.session_installed(peer);
+    tokio::time::advance(Duration::from_secs(2)).await;
+    sender.reap_silent_sessions();
+    assert!(
+        !session.is_closed(),
+        "新安装的 session 必须拿到完整的沉默时限"
+    );
+    tokio::time::advance(PLACEMENT_PROBE_SILENCE).await;
+    sender.reap_silent_sessions();
+    assert!(session.is_closed());
+    tokio::time::resume();
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}

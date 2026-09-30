@@ -63,8 +63,8 @@ impl App {
 }
 
 impl Supervised {
-    /// 等到停机信号或任一 plugin 终局失败再停机。终局失败返回错误，进程非零退出后由进程管理器重启，
-    /// 否则 `/healthz` 仍为 ok 而 `/readyz` 永久 503。
+    /// 等到停机信号或 `Running::terminal_failure`（plugin 或 Fabric task）再停机。终局失败返回错误，
+    /// 进程非零退出后由进程管理器重启，否则 `/healthz` 仍为 ok 而 `/readyz` 永久 503。
     pub async fn wait(self) -> Result<()> {
         let Self {
             running,

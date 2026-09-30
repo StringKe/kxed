@@ -52,6 +52,8 @@ pub struct Metrics {
     pub(crate) dial_failed: AtomicU64,
     /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`。
     pub(crate) accept_handshake_failed: AtomicU64,
+    /// 入站握手成功但对端不在当前 membership 或代数过期而被拒的次数。
+    pub(crate) accept_peer_reject: AtomicU64,
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
     pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
@@ -100,6 +102,7 @@ impl Default for Metrics {
             over_capacity: AtomicU64::new(0),
             dial_failed: AtomicU64::new(0),
             accept_handshake_failed: AtomicU64::new(0),
+            accept_peer_reject: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),

@@ -25,6 +25,9 @@ struct Probe {
 #[derive(Default)]
 pub(in crate::handle) struct PlacementProbes {
     entries: Mutex<HashMap<NodeId, Probe>>,
+    /// 每个对端当前 session 的安装时刻。沉默从探针到达与安装两者较晚者起算：
+    /// 从没收到过探针的新 session 也要按时限回收，上一条 session 的陈旧探针也不能缩短新 session 的时限。
+    installed: Mutex<HashMap<NodeId, Instant>>,
     clock: ProbeClock,
     pub(super) silence: SilenceLedger,
 }
@@ -69,20 +72,33 @@ impl PlacementProbes {
         self.entries
             .lock()
             .retain(|node, _| members.contains_key(node));
+        self.installed
+            .lock()
+            .retain(|node, _| members.contains_key(node));
         self.clock.retain_members(members);
+    }
+
+    pub(in crate::handle) fn session_installed(&self, node: NodeId) {
+        self.installed.lock().insert(node, Instant::now());
     }
 
     /// 摘掉并返回沉默过久的对端。必须摘掉而不是只读：留着会让重建的 session
     /// 在下一个 tick 因为同一条陈旧记录再次被判死，退化成永不收敛的重连风暴。
     fn take_silent(&self) -> Vec<NodeId> {
         let mut entries = self.entries.lock();
-        let silent: Vec<NodeId> = entries
-            .iter()
-            .filter(|(_, probe)| probe.arrived.elapsed() > PLACEMENT_PROBE_SILENCE)
-            .map(|(node, _)| *node)
-            .collect();
+        let mut installed = self.installed.lock();
+        let mut silent: Vec<NodeId> = entries.keys().chain(installed.keys()).copied().collect();
+        silent.sort_unstable();
+        silent.dedup();
+        silent.retain(|node| {
+            let arrived = entries.get(node).map(|probe| probe.arrived);
+            arrived
+                .max(installed.get(node).copied())
+                .is_some_and(|at| at.elapsed() > PLACEMENT_PROBE_SILENCE)
+        });
         for node in &silent {
             entries.remove(node);
+            installed.remove(node);
         }
         silent
     }
