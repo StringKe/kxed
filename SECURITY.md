@@ -40,14 +40,14 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 `fabric.psk`（`KXED__FABRIC__PSK`，至少 8 字符）是可选的、全集群共享的对称预共享密钥，经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。它提供两件事：
 
 - Fabric TCP 握手的双向 MAC 质询。MAC 的输入包含角色 domain 前缀、本条 TCP 连接的两端 socket 地址和两侧的 Hello 与 nonce，因此一侧的 MAC 不能当作另一侧的应答，一条连接上的 MAC 也不能搬到另一条连接上。responder 先验证对端 MAC 再发送自己的，不持密钥的探测方拿不到任何可搬运的 MAC。dial 与 accept 两侧的失败都断开连接并累加 `kxed_fabric_auth_reject_total`。
-- gossip kv 的 keyed MAC。`cluster_id` 追加 PSK 派生后缀让非匹配报文在 chitchat 第一包按 BadCluster 丢弃；此外每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 MAC，验不过按该 kv 缺失处理。因为 `fabric_addr` 缺失会丢弃整条 peer，未认证成员既进不了 membership 投影，也不计入活节点数，无法凭空把集群顶到 32 节点上限。两类失败都计入 `kxed_fabric_gossip_auth_reject_total`：集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn（PSK 不一致或一侧缺 PSK，由收到 Syn 的一方计数），以及后缀相同但 kv MAC 验不过的成员。
+- gossip 报文与 kv 的 keyed MAC。每个 UDP datagram 带一个绑定带后缀 `cluster_id` 的报文 MAC，验不过的报文在进入 chitchat 前丢弃，不持 PSK 的一方因此既读不到成员 kv，也不能发删除或 reset delta 把真实成员逐出投影。`cluster_id` 追加 PSK 派生后缀，用于识别密钥不一致；此外每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 MAC，验不过按该 kv 缺失处理。因为 `fabric_addr` 缺失会丢弃整条 peer，未认证成员既进不了 membership 投影，也不计入活节点数，无法凭空把集群顶到 32 节点上限。两类失败都计入 `kxed_fabric_gossip_auth_reject_total`：集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn（PSK 不一致或一侧缺 PSK，由收到 Syn 的一方计数），以及后缀相同但 kv MAC 验不过的成员。
 
 边界必须一并记住：
 
 - 握手后的数据帧明文且无完整性保护，已在链路上的第三方可以读取、修改或丢弃任意帧。
 - 连接绑定挡住纯中继，挡不住能逐字节保留 TCP 四元组的透明 MITM，例如同一台机器上的内核转发或被劫持的路由器。
 - 连接绑定要求节点间 TCP 路径没有 DNAT/SNAT，`fabric.cluster.advertise` 必须等于对端 socket 实际看到的地址。经过地址转换的路径在 PSK 下全部握手失败，`kxed_fabric_auth_reject_total` 增长，表现与密钥不一致相同；排查时先核对两端 socket 地址，再核对密钥。
-- gossip datagram 本身仍未认证，攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
+- gossip datagram 带 MAC 但没有序号，攻击者可以重放或丢弃合法报文。重放的 delta 只带已被接受过的旧版本，按版本丢弃，不能删除或改写成员状态。
 - 密钥是静态对称密钥，没有前向保密。泄露等价于取得整个执行面的成员资格，必须按下面的流程轮换。
 
 因此 PSK 的定位是端点准入与纵深防护，不是通道安全，也不替代 Security Group、NetworkPolicy 或等价的网络隔离。
@@ -66,7 +66,7 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 4. 用 `kxed_fabric_live_nodes` 回到预期节点数、`kxed_placement_degraded` 回到 0、`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 停止增长确认收敛。
 5. 疑似泄露时按同一流程立即轮换，并复核该密钥有效期内 Fabric 私网的访问记录。
 
-wire 合同变更（frame 结构、wire kind 语义、握手 transcript、gossip kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
+wire 合同变更（frame 结构、wire kind 语义、握手 transcript、gossip 报文 MAC 与 kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
 
 `deploy/` 的示例只演示密钥的引用方式，不携带密钥：Compose 的 `split` 拓扑由 `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上，服务不设置 `KXED_CONFIG_DIR`；Kubernetes 的 `split` overlay 用 `secretKeyRef(kxed-fabric/psk)` 且不加 `optional: true`，Secret 名字写错时 Pod 停在 `CreateContainerConfigError` 而不是静默退回无认证的 mesh；EC2 的 distributed preset 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml`。EC2 这条路径是 fail-open 的：文件缺失时进程照常以无认证 mesh 启动。只有部分进程缺文件时，持有 PSK 的 seed 收到缺文件进程的 Syn 会累加 `kxed_fabric_gossip_auth_reject_total` 并触发对应告警；全部进程都缺文件时整个 mesh 以无认证方式互相接纳，没有任何一方拒绝，这个指标不增长，只能由投放流程确认 `fabric.toml` 存在。
 

@@ -95,6 +95,52 @@ async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
     }
 }
 
+/// 不持 PSK 的一方即使知道带后缀的 cluster_id，它的 gossip 也在报文层被丢弃：读不到
+/// 任何成员 kv，也就无从构造删除 `fabric_addr` 或钉高版本的 delta。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
+    use chitchat::transport::UdpTransport;
+    use chitchat::{
+        spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, ProtocolVersion,
+    };
+
+    let (cluster, secret) = ("psk-packet-contract", "cluster-secret-alpha");
+    let member = FabricHandle::boot(psk_config(600, cluster, secret), CountingHandler::new())
+        .await
+        .expect("psk member");
+    let key = crate::auth::AuthKey::from_secret(&SecretString::from(secret));
+    let listen: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let outsider = spawn_chitchat(
+        ChitchatConfig {
+            chitchat_id: ChitchatId::new("outsider".to_owned(), 1, listen),
+            cluster_id: crate::membership::gossip_cluster_id(cluster, Some(&key)),
+            gossip_interval: Duration::from_millis(50),
+            listen_addr: listen,
+            seed_nodes: vec![member.gossip_advertise().expect("gossip").to_string()],
+            failure_detector_config: FailureDetectorConfig::default(),
+            marked_for_deletion_grace_period: Duration::from_secs(60),
+            catchup_callback: None,
+            extra_liveness_predicate: None,
+            protocol_version: ProtocolVersion::V0,
+        },
+        Vec::new(),
+        &UdpTransport,
+    )
+    .await
+    .expect("outsider gossip");
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let known = outsider.chitchat().lock().await.node_states().len();
+    assert_eq!(
+        known, 1,
+        "the outsider learned member state without the PSK"
+    );
+    assert_eq!(member.live_nodes(), vec![member.local_id()]);
+
+    outsider.shutdown().await.unwrap();
+    member.shutdown().await;
+}
+
 /// accept 侧：任何不持 PSK 的对端完成不了握手，并计入 auth_reject。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {

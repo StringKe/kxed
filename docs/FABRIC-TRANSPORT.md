@@ -109,7 +109,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
-配置 `fabric.psk` 后，上表每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。集群名相同而 PSK 派生后缀不同（含一侧未配置 PSK）的 Syn 被 chitchat 按 BadCluster 丢弃，收到它的一侧同样累加这个计数。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
+配置 `fabric.psk` 后，每个 gossip datagram 带报文级 MAC，验不过的报文在进入 chitchat 前丢弃；上表每个被 Fabric 解析的 kv 另带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。kv MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。集群名相同而 PSK 派生后缀不同（含一侧未配置 PSK）的 Syn 在收到它的一侧同样累加这个计数；其他报文 MAC 验不过时只丢弃、不计数。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
 
 ### 失效检测与 session 生命周期的配置
 
@@ -198,14 +198,14 @@ Fabric TCP 与 chitchat UDP 支持可选预共享密钥 `fabric.psk`（`KXED__FA
 
 TCP 握手：双方各发一个 49 字节包（33 字节 Hello，magic 换成 `KXEA`，加 16 字节 CSPRNG nonce），再交换 16 字节 MAC。MAC 的输入是 `角色 domain 前缀 || 本条 TCP 连接的 (initiator, responder) socket 地址 || 按角色排序的两个 Hello || 按角色排序的两个 nonce`；两端对同一条连接算出同一份 transcript，但 initiator 与 responder 用不同的 domain 前缀，所以一侧的 MAC 不能当作另一侧的应答。responder 先验证对端 MAC 再发送自己的，不持 PSK 的探测方因此拿不到任何可搬运的 MAC。dial 与 accept 两侧的鉴权失败都断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn。v4-mapped IPv6 地址在参与 MAC 前归一为 IPv4，IPv6 的 scope_id 与 flowinfo 参与 MAC 前置 0，双栈监听与两端网卡索引不同的 link-local 地址都不会误判。
 
-gossip：`cluster_id` 追加一段 PSK 派生后缀，非匹配包被 chitchat 在第一包按 BadCluster 丢弃；此外每个被 Fabric 解析的 gossip kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC，验不过就按该 kv 缺失处理。因为 `fabric_addr` 缺失直接丢弃整条 peer，配 PSK 后未认证成员既进不了 membership 投影，也不计入 `observed_nodes`，无法凭空把集群顶到 32 节点上限、逼放置面 degraded。
+gossip：每个 UDP datagram 末尾追加 16 字节 keyed MAC，输入是 domain 前缀、带后缀的 `cluster_id` 与序列化后的 chitchat 报文；MAC 验不过的报文在 transport 层丢弃，到不了 chitchat。chitchat 的 delta 本身只带版本号与删除标记，不经这层认证时，不持 PSK 的一方可以发 tombstone 或 reset delta 删除真实成员的 kv，并把版本钉高，让该成员后续的真实更新都被当成过期丢弃，直到它换 generation 重启。`cluster_id` 另外追加一段 PSK 派生后缀，用于识别密钥不一致；此外每个被 Fabric 解析的 gossip kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC，验不过就按该 kv 缺失处理。因为 `fabric_addr` 缺失直接丢弃整条 peer，配 PSK 后未认证成员既进不了 membership 投影，也不计入 `observed_nodes`，无法凭空把集群顶到 32 节点上限、逼放置面 degraded。
 
 ### 边界
 
 - 握手后的数据帧没有加密也没有完整性保护。已在链路上的第三方可以读取、修改或丢弃任意帧。
 - 连接绑定挡住纯中继：中继方与被中继方看到的 TCP 四元组不同，MAC 因此验不过。它不挡住能逐字节保留四元组的透明 MITM（同一台机器上的内核转发、劫持的路由器）。
 - 同一机制要求节点间 TCP 路径没有地址转换：`cluster.advertise` 必须等于对端 socket 实际看到的地址，initiator 出站也不能经过 SNAT。Docker bridge 端口映射、经 NAT 网关出站等 DNAT/SNAT 路径下两端算出的 transcript 不同，全部握手失败并累加 `kxed_fabric_auth_reject_total`，表现与 PSK 不一致相同。不配 PSK 时这类路径能建 session，配 PSK 后不能。
-- gossip datagram 本身仍未认证。攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
+- gossip datagram 带 MAC 但没有序号，攻击者可以重放或丢弃合法报文。重放的 delta 只带已被接受过的旧版本，chitchat 按版本丢弃，不能改写成员状态。
 - PSK 是对称的、全集群共享的静态密钥，没有前向保密，泄露等价于取得整个执行面的成员资格。
 
 因此 PSK 是端点准入与纵深防护，不是通道安全。`7900/tcp` 与 `7901/udp` 仍然必须只存在于可信私网，由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面。轮换流程见 [`SECURITY.md`](../SECURITY.md)。

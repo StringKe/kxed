@@ -1,6 +1,6 @@
-//! gossip kv 的 PSK 封装。chitchat 的 transport 扩展点只暴露已解码的
-//! `ChitchatEnvelope`，报文级 MAC 无法从外部加，所以认证下沉到 kv：每个被
-//! Fabric 解析的 kv 都带一个绑定 cluster、node_id、generation 与 key 名的 MAC。
+//! gossip kv 的 PSK 封装，报文 MAC（见 transport）之外的纵深一层：每个被 Fabric
+//! 解析的 kv 带绑定 cluster、node_id、generation 与 key 名的 MAC，值不能被挪到
+//! 别的成员、代际或 key 上。
 
 use super::gossip_values::decode_lower_hex;
 use crate::auth::{AuthKey, MAC_LEN};

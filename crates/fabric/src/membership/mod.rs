@@ -47,14 +47,7 @@ impl Membership {
             dead_node_grace_period: cfg.detector.dead_node_grace,
         };
         let auth = cfg.psk.as_ref().map(AuthKey::from_secret);
-        let cluster_id = match auth.as_ref() {
-            Some(key) => {
-                let mac = key.compute_mac(cfg.cluster_id.as_bytes());
-                let suffix = const_hex::encode(&mac[..PSK_SUFFIX_HEX / 2]);
-                format!("{}:{suffix}", cfg.cluster_id)
-            }
-            None => cfg.cluster_id.clone(),
-        };
+        let cluster_id = gossip_cluster_id(&cfg.cluster_id, auth.as_ref());
         let auth_rejects = Arc::new(AtomicU64::new(0));
         let liveness = liveness_predicate(auth.clone(), cluster_id.clone(), auth_rejects.clone());
         let config = ChitchatConfig {
@@ -92,7 +85,8 @@ impl Membership {
             )
         })
         .collect();
-        let transport = PskMismatchTransport {
+        let transport = GossipTransport {
+            key: auth.clone(),
             configured: cfg.cluster_id.clone(),
             derived: cluster_id.clone(),
             rejects: auth_rejects.clone(),
@@ -310,6 +304,18 @@ pub struct LivePeerSnapshot {
     pub auth_rejects: u64,
 }
 
+/// PSK 派生后缀让密钥不一致的 Syn 可被识别并计数。
+pub(crate) fn gossip_cluster_id(cluster_id: &str, key: Option<&AuthKey>) -> String {
+    match key {
+        Some(key) => {
+            let mac = key.compute_mac(cluster_id.as_bytes());
+            let suffix = const_hex::encode(&mac[..PSK_SUFFIX_HEX / 2]);
+            format!("{cluster_id}:{suffix}")
+        }
+        None => cluster_id.to_owned(),
+    }
+}
+
 fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
     if peers.len() < MAX_NODES {
         peers.push(peer);
@@ -330,4 +336,4 @@ pub(crate) use gossip_values::{
     capability_gossip_value, placement_silent_gossip_value, placement_view_gossip_value,
     task_gate_gossip_value,
 };
-use transport::{PskMismatchTransport, PSK_SUFFIX_HEX};
+use transport::{GossipTransport, PSK_SUFFIX_HEX};
