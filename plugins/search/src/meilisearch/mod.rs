@@ -3,6 +3,7 @@
 //! 乱序写入的防护完全交给同步层按 key 串行处理，引擎不做读后写探测（见 upsert_batch 的说明）。
 
 mod analytics;
+mod batch;
 mod config;
 mod filter;
 mod search;

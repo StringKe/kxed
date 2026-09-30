@@ -1,3 +1,4 @@
+use super::batch::write_ops;
 use super::{missing_index, task, MeilisearchEngine};
 use crate::http::{HttpClient, Reply};
 use crate::{IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError, MAX_WINDOW};
@@ -156,94 +157,6 @@ async fn ensure_index(
         task::Outcome::Succeeded => Ok(()),
         task::Outcome::Failed(failure) => Err(SearchError::Engine(failure.message)),
     }
-}
-
-/// 一批操作按类型拆成两个 Meilisearch task（新增/更新一个，删除一个），
-/// 每个 task 要么整体 succeeded 要么整体 failed，结果按原始下标写回。
-async fn write_ops(
-    http: &HttpClient,
-    timeout: Duration,
-    index: &str,
-    key_field: &str,
-    ops: Vec<IndexOp>,
-) -> Result<Vec<OpOutcome>, SearchError> {
-    let mut outcomes = vec![OpOutcome::Applied; ops.len()];
-    let mut upsert_positions = Vec::new();
-    let mut upsert_docs = Vec::new();
-    let mut delete_positions = Vec::new();
-    let mut delete_ids = Vec::new();
-    for (position, op) in ops.into_iter().enumerate() {
-        match op {
-            IndexOp::Upsert { key, document, .. } => match document {
-                Value::Object(mut object) => {
-                    // 文档自带同值主键时保留原类型，数值主键才能按数值过滤与排序。
-                    let same = object.get(key_field).and_then(super::value_key).as_deref()
-                        == Some(key.as_str());
-                    if !same {
-                        object.insert(key_field.to_owned(), Value::String(key));
-                    }
-                    upsert_positions.push(position);
-                    upsert_docs.push(Value::Object(object));
-                }
-                _ => {
-                    outcomes[position] =
-                        OpOutcome::Failed("a document must be a JSON object".to_owned());
-                }
-            },
-            IndexOp::Delete { key, .. } => {
-                delete_positions.push(position);
-                delete_ids.push(Value::String(key));
-            }
-        }
-    }
-    if !upsert_docs.is_empty() {
-        let path = format!("indexes/{index}/documents");
-        let reply = http
-            .json::<_, task::TaskHandle>(Method::POST, &path, Some(&upsert_docs), "upsert_batch")
-            .await?;
-        let handle = reply.ok(http, "upsert_batch")?;
-        apply(
-            http,
-            timeout,
-            handle.task_uid,
-            &upsert_positions,
-            &mut outcomes,
-        )
-        .await?;
-    }
-    if !delete_ids.is_empty() {
-        let path = format!("indexes/{index}/documents/delete-batch");
-        let reply = http
-            .json::<_, task::TaskHandle>(Method::POST, &path, Some(&delete_ids), "upsert_batch")
-            .await?;
-        let handle = reply.ok(http, "upsert_batch")?;
-        apply(
-            http,
-            timeout,
-            handle.task_uid,
-            &delete_positions,
-            &mut outcomes,
-        )
-        .await?;
-    }
-    Ok(outcomes)
-}
-
-async fn apply(
-    http: &HttpClient,
-    timeout: Duration,
-    task_uid: u64,
-    positions: &[usize],
-    outcomes: &mut [OpOutcome],
-) -> Result<(), SearchError> {
-    if let task::Outcome::Failed(failure) =
-        task::wait(http, task_uid, timeout, "upsert_batch").await?
-    {
-        for &position in positions {
-            outcomes[position] = OpOutcome::Failed(failure.message.clone());
-        }
-    }
-    Ok(())
 }
 
 pub(super) async fn primary_key_of(http: &HttpClient, index: &str) -> Result<String, SearchError> {

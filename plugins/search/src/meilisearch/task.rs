@@ -23,6 +23,15 @@ struct TaskStatus {
 pub(super) struct TaskFailure {
     pub(super) code: String,
     pub(super) message: String,
+    #[serde(default, rename = "type")]
+    pub(super) kind: String,
+}
+
+impl TaskFailure {
+    /// `internal` 与 `system` 是机器、磁盘或容量问题，与文档内容无关，整批稍后重试。
+    pub(super) fn transient(&self) -> bool {
+        matches!(self.kind.as_str(), "internal" | "system")
+    }
 }
 
 #[derive(Deserialize)]
@@ -96,10 +105,12 @@ pub(super) async fn wait(
         let status = reply.ok(http, operation)?;
         match status.status.as_str() {
             "succeeded" => return Ok(Outcome::Succeeded),
+            // 被取消的 task 没有 error 对象，与文档内容无关，按瞬时失败交给调用方重试。
             "failed" | "canceled" => {
                 return Ok(Outcome::Failed(status.error.unwrap_or(TaskFailure {
                     code: "unknown".to_owned(),
                     message: format!("{operation} task {task_uid} {}", status.status),
+                    kind: "internal".to_owned(),
                 })))
             }
             _ if Instant::now() >= deadline => return Err(SearchError::Unavailable),

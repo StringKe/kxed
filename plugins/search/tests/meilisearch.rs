@@ -170,11 +170,11 @@ async fn delete_and_missing_index() {
     fixture.cleanup().await;
 }
 
-/// Meilisearch 的 primary key 值只能是字母数字、连字符与下划线；带空格的 key 让整批 task 失败，
-/// 证明批量写入是"整批 Applied 或整批 Failed"，不像 Typesense 那样逐行判定。
+/// Meilisearch 的 primary key 值只能是字母数字、连字符与下划线；带空格的 key 让整个 task 失败。
+/// 引擎把失败的批次对半重投，只有坏文档记 Failed，同批的合法文档照常写入。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEARCH_MEILISEARCH_URL pointing to a disposable Meilisearch instance"]
-async fn batch_fails_atomically() {
+async fn an_invalid_document_fails_alone_and_the_rest_of_the_batch_is_written() {
     let engine = engine();
     let index = random_index();
     engine.ensure_index(&schema(&index)).await.unwrap();
@@ -191,13 +191,19 @@ async fn batch_fails_atomically() {
         },
     ];
     let outcomes = engine.upsert_batch(&index, ops).await.unwrap();
-    assert_eq!(outcomes.len(), 2);
     assert!(
-        outcomes
-            .iter()
-            .all(|outcome| matches!(outcome, OpOutcome::Failed(_))),
+        matches!(
+            outcomes.as_slice(),
+            [OpOutcome::Applied, OpOutcome::Failed(_)]
+        ),
         "{outcomes:?}"
     );
+    engine.flush(&index).await.unwrap();
+    let written = engine
+        .search(&schema(&index), &SearchRequest::new(tenant(1)))
+        .await
+        .unwrap();
+    assert_eq!(written.keys, vec!["ok-1".to_owned()]);
     engine.delete_index(&index).await.unwrap();
 }
 
