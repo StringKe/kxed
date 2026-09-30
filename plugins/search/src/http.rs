@@ -1,3 +1,4 @@
+use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::{header, Method, RequestBuilder};
 #[cfg(any(
@@ -161,13 +162,17 @@ impl HttpClient {
         operation: &'static str,
     ) -> Result<Reply<T>, SearchError> {
         let response = builder.send().await.map_err(|error| {
-            tracing::warn!(
-                engine = self.engine,
-                operation,
-                timeout = error.is_timeout(),
-                connect = error.is_connect(),
-                "search engine request failed"
-            );
+            static GATE: LogGate = LogGate::new();
+            if let Some(suppressed) = GATE.admit() {
+                tracing::warn!(
+                    engine = self.engine,
+                    operation,
+                    timeout = error.is_timeout(),
+                    connect = error.is_connect(),
+                    suppressed,
+                    "search engine request failed"
+                );
+            }
             SearchError::Unavailable
         })?;
         let status = response.status();
@@ -180,18 +185,24 @@ impl HttpClient {
                 .map(Reply::Ok)
                 .map_err(|_| self.failure(operation, status));
         }
+        static AUTH_GATE: LogGate = LogGate::new();
+        static REJECT_GATE: LogGate = LogGate::new();
         if is_auth_failure(status) {
-            tracing::error!(
-                engine = self.engine,
-                operation,
-                status = status.as_u16(),
-                "search engine rejected the credentials, check the engine auth configuration"
-            );
-        } else {
+            if let Some(suppressed) = AUTH_GATE.admit() {
+                tracing::error!(
+                    engine = self.engine,
+                    operation,
+                    status = status.as_u16(),
+                    suppressed,
+                    "search engine rejected the credentials, check the engine auth configuration"
+                );
+            }
+        } else if let Some(suppressed) = REJECT_GATE.admit() {
             tracing::warn!(
                 engine = self.engine,
                 operation,
                 status = status.as_u16(),
+                suppressed,
                 "search engine rejected a request"
             );
         }

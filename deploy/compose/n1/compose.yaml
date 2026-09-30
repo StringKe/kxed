@@ -3,6 +3,7 @@ name: kxed-n1
 services:
   app:
     image: ${KXED_IMAGE:-kxed-full-backend:local}
+    mem_limit: 512m
     build:
       context: ../../..
       dockerfile: examples/full-backend/Dockerfile

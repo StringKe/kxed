@@ -23,6 +23,7 @@ async fn hanging_guard_access_returns_unavailable_within_operation_timeout() {
         .await
         .expect("authorization must not wait on a hanging GuardAccess");
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(response.headers()["retry-after"], "1");
     assert_eq!(metrics.count("admin", AuthorizationOutcome::Unavailable), 1);
     harness.shutdown().await.unwrap();
 }

@@ -11,6 +11,7 @@ struct Behaviour {
     silent: AtomicBool,
     holding_reads: AtomicBool,
     replica: AtomicBool,
+    hold_first: AtomicUsize,
     accepted: AtomicUsize,
     open: AtomicUsize,
 }
@@ -50,6 +51,11 @@ impl FakeRedis {
         self.behaviour
             .holding_reads
             .store(holding, Ordering::SeqCst);
+    }
+
+    /// 只让最早建立的 `count` 个连接停止读取，其余连接照常应答；0 表示恢复。
+    pub fn hold_first_connections(&self, count: usize) {
+        self.behaviour.hold_first.store(count, Ordering::SeqCst);
     }
 
     /// 模拟 REPLICAOF 降级：PING 照常成功，INFO replication 报告 `role:slave`。
@@ -97,9 +103,9 @@ async fn accept(
     tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
 ) {
     while let Ok((stream, _)) = listener.accept().await {
-        behaviour.accepted.fetch_add(1, Ordering::SeqCst);
+        let index = behaviour.accepted.fetch_add(1, Ordering::SeqCst);
         behaviour.open.fetch_add(1, Ordering::SeqCst);
-        let connection = tokio::spawn(serve(stream, OpenConnection(behaviour.clone())));
+        let connection = tokio::spawn(serve(stream, OpenConnection(behaviour.clone()), index));
         tasks.lock().unwrap().push(connection);
     }
 }
@@ -112,12 +118,14 @@ impl Drop for OpenConnection {
     }
 }
 
-async fn serve(stream: TcpStream, connection: OpenConnection) {
+async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
     let behaviour = connection.0.clone();
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     loop {
-        while behaviour.holding_reads.load(Ordering::SeqCst) {
+        while behaviour.holding_reads.load(Ordering::SeqCst)
+            || index < behaviour.hold_first.load(Ordering::SeqCst)
+        {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         let Some(command) = read_command(&mut reader).await else {

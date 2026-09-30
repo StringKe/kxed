@@ -202,6 +202,10 @@ NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19
 curl --fail http://127.0.0.1/readyz
 ```
 
+## 内存上限
+
+`kxed.service` 设置 `MemoryMax=512M`，进程超过它时被 cgroup OOM 杀掉，`Restart=on-failure` 随后重启它，不会拖垮同机的 NGINX、Caddy 与 SSH。512M 与 [`deploy/k8s/README.md`](../k8s/README.md) 的 `limits.memory: 512Mi` 同为示例起点，不由框架容量上限推导：N=1 preset 把所有执行面放在一个进程里，`tasks.concurrency` 与各 capability 的容量上限同时接近时合计会超过它。按压测得到的进程峰值 RSS 加余量修改 unit 里的值，并同步调整主机内存规划。修改后执行 `sudo systemctl daemon-reload && sudo systemctl restart kxed`。
+
 ## 存活探测与自动重启
 
 `Restart=on-failure` 只处理进程退出。进程卡死但不退出时，systemd 看不到异常，N=1 也没有其他节点接管。应用不实现 sd_notify，`WatchdogSec` 无从收到心跳，设置后 systemd 会在超时后杀掉健康的进程，所以 `kxed.service` 不设它。存活探测改由独立的 `kxed-liveness.timer` 与 `kxed-liveness.service` 承担：

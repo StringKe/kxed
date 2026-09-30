@@ -1,4 +1,5 @@
 use crate::http::HttpClient;
+use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
@@ -114,13 +115,17 @@ pub(super) async fn send(
         .request(Method::POST, &path)
         .map_err(|error| Failure::Rejected(None, error))?;
     let response = builder.body(body).send().await.map_err(|error| {
-        tracing::warn!(
-            engine = http.engine(),
-            operation,
-            timeout = error.is_timeout(),
-            connect = error.is_connect(),
-            "search engine request failed"
-        );
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                engine = http.engine(),
+                operation,
+                timeout = error.is_timeout(),
+                connect = error.is_connect(),
+                suppressed,
+                "search engine request failed"
+            );
+        }
         Failure::Unreachable
     })?;
     let status = response.status();
@@ -134,13 +139,17 @@ pub(super) async fn send(
         return Ok(text);
     }
     let code = header_code.or_else(|| body_code(&text));
-    tracing::warn!(
-        engine = http.engine(),
-        operation,
-        status = status.as_u16(),
-        code,
-        "search engine rejected a request"
-    );
+    static REJECT_GATE: LogGate = LogGate::new();
+    if let Some(suppressed) = REJECT_GATE.admit() {
+        tracing::warn!(
+            engine = http.engine(),
+            operation,
+            status = status.as_u16(),
+            code,
+            suppressed,
+            "search engine rejected a request"
+        );
+    }
     Err(classify(status, code, operation))
 }
 

@@ -18,6 +18,7 @@ mod http;
 mod hydrate;
 #[cfg(feature = "lake")]
 mod lake;
+mod log_gate;
 #[cfg(feature = "meilisearch")]
 mod meilisearch;
 mod memory;

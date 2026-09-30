@@ -1,3 +1,4 @@
+use crate::log_gate::LogGate;
 use kxed_plugin_seaorm::sea_orm::DbErr;
 use kxed_plugin_seaorm::ErrorCause;
 use std::fmt;
@@ -25,15 +26,19 @@ impl SearchError {
     /// `DbErr` 的 Display 可能带连接串或 SQL，日志与返回值都只保留类别。执行期断连被 SeaORM
     /// 包成 `Query`/`Exec`，按连接层故障归为 `Unavailable`，relay 不因数据库抖动消耗重试次数。
     pub(crate) fn database(operation: &'static str, error: &DbErr) -> Self {
+        static GATE: LogGate = LogGate::new();
         let cause = ErrorCause::of(error);
-        tracing::warn!(
-            kind = cause.kind,
-            code = cause.code.as_deref(),
-            detail = cause.detail.as_deref(),
-            connection = cause.connection,
-            operation,
-            "search database call failed"
-        );
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                kind = cause.kind,
+                code = cause.code.as_deref(),
+                detail = cause.detail.as_deref(),
+                connection = cause.connection,
+                operation,
+                suppressed,
+                "search database call failed"
+            );
+        }
         if cause.connection {
             Self::Unavailable
         } else {

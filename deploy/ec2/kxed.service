@@ -18,6 +18,7 @@ ExecStart=/opt/kxed/bin/kxed-full-backend
 Restart=on-failure
 RestartSec=2s
 LimitNOFILE=65536
+MemoryMax=512M
 KillSignal=SIGTERM
 TimeoutStopSec=20s
 NoNewPrivileges=true

@@ -113,6 +113,19 @@ docker compose -f deploy/compose/full-stack/compose.yaml down
 
 PostgreSQL 命名卷在容器重建后保留数据。Redis 使用 tmpfs，重建后 Session 与缓存不保留。这套配置用于本地开发和部署验证；生产环境应按恢复目标选择数据库、备份、Redis 持久化和 secret manager，不要复制本机生成的 secret。数据源选择属于应用配置，框架不根据实例数量切换存储。
 
+## 内存上限
+
+每个服务设置 `mem_limit`，避免单个容器耗尽宿主内存后由内核选择牺牲对象。取值是示例起点，不由框架容量上限推导：
+
+| 服务 | `mem_limit` | 依据 |
+| --- | --- | --- |
+| `app`、`public`、`background` | `512m` | 与 [`deploy/k8s/README.md`](../k8s/README.md) 的 `limits.memory: 512Mi` 相同；`tasks.concurrency` 设为 `256`，多项容量上限同时接近时合计会超过它，按压测得到的进程峰值 RSS 加余量调整 |
+| `postgres` | `512m` | 与 `tests/deploy/resources/postgres.yaml` 的 limit 一致，覆盖示例负载的连接与 shared buffers |
+| `redis` | `384m` | `maxmemory 256mb` 加 `/data` tmpfs 的 64m 与约 64m 的进程、缓冲和碎片开销 |
+| `nginx`、`caddy` | `128m` | 只做反向代理，缓冲与连接表随连接数增长，示例负载远低于该值 |
+
+`redis` 用 `--maxmemory 256mb --maxmemory-policy noeviction`。256 MiB 与 Session memory store 的门禁 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456` 同量级，是 Session 与 Cache 数据集的示例上限。`noeviction` 使写满后的写入返回 `OOM` 错误而不是静默淘汰已登录 Session；Session 层把它作为 backend 错误处理，请求得到带 `Retry-After: 1` 的 `503`，`kxed_session_backend_errors_total` 增长。按实际 Session 数、`session.max_record_bytes` 与 Cache 规模调整 `maxmemory`，并保持 `mem_limit` 至少比它大 25% 再加上 tmpfs。容器超过 `mem_limit` 会被 OOM 杀掉，`restart: unless-stopped` 随后重启它。
+
 ## Security 和退出
 
 每个服务都固定非 root 用户、read-only root filesystem、`cap_drop: ALL`、`no-new-privileges`、有界 tmpfs、healthcheck 和 `20s` stop grace period。Caddy 单独保留 `NET_BIND_SERVICE`，因为官方 image 的可执行文件带有这项 file capability，容器完全移除它会让内核拒绝执行。代理拒绝公开 `/metrics`；监控只能通过受控容器网络或应用内部 listener 抓取。

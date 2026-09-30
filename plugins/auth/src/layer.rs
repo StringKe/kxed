@@ -4,7 +4,7 @@ use crate::{
     AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, AuthPolicy, UnavailableCause,
 };
 use axum::extract::{Request, State};
-use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
+use axum::http::header::{AUTHORIZATION, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -244,6 +244,7 @@ impl IntoResponse for Rejection {
             Self::Conflict => (StatusCode::BAD_REQUEST, "conflicting credentials").into_response(),
             Self::Unavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
+                [(RETRY_AFTER, HeaderValue::from_static("1"))],
                 "authentication unavailable",
             )
                 .into_response(),

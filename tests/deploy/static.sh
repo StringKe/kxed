@@ -86,8 +86,9 @@ fi
 
 # 版本管理器的 shim 在未选版本时也能被 command -v 找到，只有能实际运行才算本机可用。
 if promtool --version >/dev/null 2>&1; then
-  promtool check rules deploy/observability/prometheus-rules.yaml
+  promtool check rules deploy/observability/prometheus-rules.yaml deploy/observability/prometheus-overload.yaml
   promtool test rules deploy/observability/prometheus-rules.test.yaml \
+    deploy/observability/prometheus-overload.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
     deploy/observability/prometheus-session.test.yaml \
     deploy/observability/prometheus-storage.test.yaml \
@@ -97,14 +98,16 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   docker run --rm \
     --entrypoint /bin/promtool \
     --volume "$repo_root/deploy/observability/prometheus-rules.yaml:/etc/kxed-rules.yaml:ro" \
+    --volume "$repo_root/deploy/observability/prometheus-overload.yaml:/etc/kxed-overload.yaml:ro" \
     "$prometheus_image" \
-    check rules /etc/kxed-rules.yaml
+    check rules /etc/kxed-rules.yaml /etc/kxed-overload.yaml
   docker run --rm \
     --entrypoint /bin/promtool \
     --volume "$repo_root:/workspace:ro" \
     --workdir /workspace \
     "$prometheus_image" \
     test rules deploy/observability/prometheus-rules.test.yaml \
+    deploy/observability/prometheus-overload.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
     deploy/observability/prometheus-session.test.yaml \
     deploy/observability/prometheus-storage.test.yaml \
@@ -145,6 +148,8 @@ echo "PASS: Dependabot covers every digest-pinned image and Cargo is locked"
 require_match '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
 require_match '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
 require_match '^LimitNOFILE=65536$' deploy/ec2/kxed.service
+require_match '^MemoryMax=512M$' deploy/ec2/kxed.service
+require_match '--maxmemory 256mb --maxmemory-policy noeviction' deploy/compose/full-stack/compose.yaml
 require_match '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
 require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/tasks\.toml$' deploy/ec2/kxed.service
 require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/access\.toml$' deploy/ec2/kxed.service

@@ -2,7 +2,7 @@ use crate::{
     AuthorizationError, AuthorizationMetrics, AuthorizationOutcome as Outcome, AuthorizationService,
 };
 use axum::extract::{Request, State};
-use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -88,9 +88,12 @@ impl IntoResponse for Rejection {
                 response
             }
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden").into_response(),
-            Self::Unavailable => {
-                (StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable").into_response()
-            }
+            Self::Unavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(RETRY_AFTER, HeaderValue::from_static("1"))],
+                "authorization unavailable",
+            )
+                .into_response(),
         }
     }
 }

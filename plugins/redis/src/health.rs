@@ -1,21 +1,50 @@
 use crate::config::{fred_error, redis_error};
 use crate::connections::ConnectionTasks;
-use fred::clients::Pool;
+use crate::RedisConfig;
+use fred::clients::Client;
 use fred::prelude::ClientLike;
-use fred::types::InfoKind;
+use fred::types::{ConnectHandle, InfoKind};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
-pub(crate) async fn probe(pool: &Pool, duration: Duration) -> PluginResult {
-    timeout(duration, check(pool))
+/// 探测独占的连接。业务命令排满 pool 的队列时，共用 pool 的探测会先超时，把繁忙误报为不可用。
+pub(crate) struct ProbeClient {
+    client: Client,
+    task: ConnectHandle,
+}
+
+impl ProbeClient {
+    pub(crate) async fn connect(config: &RedisConfig) -> PluginResult<Self> {
+        let client = config.build_probe()?;
+        let task = client.connect();
+        let probe = Self { client, task };
+        timeout(config.startup_timeout(), probe.client.wait_for_connect())
+            .await
+            .map_err(|_| redis_error("redis probe connection timed out"))?
+            .map_err(|error| fred_error("redis health check failed", &error))?;
+        Ok(probe)
+    }
+
+    fn exited(&self) -> bool {
+        self.task.is_finished()
+    }
+}
+
+impl Drop for ProbeClient {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+pub(crate) async fn probe(probe: &ProbeClient, duration: Duration) -> PluginResult {
+    timeout(duration, check(&probe.client))
         .await
         .map_err(|_| redis_error("redis health check timed out"))?
 }
 
-async fn check(pool: &Pool) -> PluginResult {
-    let pong = pool
+async fn check(client: &Client) -> PluginResult {
+    let pong = client
         .ping::<String>(None)
         .await
         .map_err(|error| fred_error("redis health check failed", &error))?;
@@ -24,11 +53,11 @@ async fn check(pool: &Pool) -> PluginResult {
             "redis health check returned an invalid response",
         ));
     }
-    if pool.client_config().server.is_clustered() {
+    if client.client_config().server.is_clustered() {
         return Ok(());
     }
     // 主节点被 REPLICAOF 降级后 PING 照常成功而写入全部 READONLY；INFO 被禁用时只能退回 PING。
-    match pool.info::<String>(Some(InfoKind::Replication)).await {
+    match client.info::<String>(Some(InfoKind::Replication)).await {
         Ok(info) if replica_role(&info) => Err(redis_error(
             "redis endpoint is a replica; writes fail with READONLY",
         )),
@@ -42,7 +71,7 @@ fn replica_role(info: &str) -> bool {
 }
 
 pub(crate) struct HealthWatch {
-    pub(crate) pool: Arc<Pool>,
+    pub(crate) probe: ProbeClient,
     pub(crate) connections: ConnectionTasks,
     pub(crate) health: PluginHealth,
     pub(crate) stop: PluginStopToken,
@@ -55,7 +84,7 @@ impl HealthWatch {
     pub(crate) async fn run(mut self) -> PluginResult {
         loop {
             // WHY: 重连次数耗尽后 router task 结束且不再重连，pool 永久失效；返回错误让 manager 走 fail 关闭 admission
-            if self.connections.any_exited() && !self.stop.is_cancelled() {
+            if (self.connections.any_exited() || self.probe.exited()) && !self.stop.is_cancelled() {
                 return Err(redis_error(
                     "redis connection task exited; the pool no longer reconnects",
                 ));
@@ -63,7 +92,7 @@ impl HealthWatch {
             // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
             let outcome = tokio::select! {
                 _ = self.stop.cancelled() => return Ok(()),
-                outcome = probe(&self.pool, self.probe_timeout) => outcome,
+                outcome = probe(&self.probe, self.probe_timeout) => outcome,
             };
             self.apply(outcome);
             tokio::select! {

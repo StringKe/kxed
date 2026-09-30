@@ -3,6 +3,7 @@ name: kxed-full-stack
 services:
   app:
     image: ${KXED_IMAGE:-kxed-full-backend:local}
+    mem_limit: 512m
     build:
       context: ../../..
       dockerfile: examples/full-backend/Dockerfile
@@ -69,6 +70,7 @@ services:
 
   nginx:
     image: nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8
+    mem_limit: 128m
     init: true
     user: "nginx:nginx"
     read_only: true
@@ -110,6 +112,7 @@ services:
 
   postgres:
     image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    mem_limit: 512m
     init: true
     user: "70:70"
     read_only: true
@@ -144,6 +147,7 @@ services:
 
   redis:
     image: redis:8.2.1-alpine@sha256:987c376c727652f99625c7d205a1cba3cb2c53b92b0b62aade2bd48ee1593232
+    mem_limit: 384m
     init: true
     user: "999:1000"
     read_only: true
@@ -158,7 +162,7 @@ services:
     command:
       - /bin/sh
       - -ec
-      - exec redis-server --save '' --appendonly no --requirepass "$$(cat /run/secrets/redis_password)"
+      - exec redis-server --save '' --appendonly no --maxmemory 256mb --maxmemory-policy noeviction --requirepass "$$(cat /run/secrets/redis_password)"
     secrets:
       - redis_password
     networks:

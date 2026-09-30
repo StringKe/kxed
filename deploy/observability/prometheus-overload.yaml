@@ -1,0 +1,78 @@
+groups:
+  - name: kxed-overload
+    rules:
+      # 单次 busy 是有界队列在正常工作；连续 10 分钟仍在拒绝说明容量长期低于负载。closed 只在停机时出现，不计入。
+      - alert: KxedAdmissionSaturated
+        expr: (sum without (reason) (rate(kxed_http_request_admission_reject_total{reason="busy"}[5m])) > 0) or (sum without (protocol, reason) (rate(kxed_connection_admission_reject_total{reason="busy"}[5m])) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps shedding HTTP requests or connections at admission
+          description: The HTTP request budget or the TCP and HTTP connection admission has rejected work as busy in every five-minute window for ten minutes. Clients receive 503 or a closed connection. Compare kxed_http_request_admission_reject_total and kxed_connection_admission_reject_total to find the saturated budget, then scale out or raise the runtime admission limits within the memory budget.
+
+      # handler_capacity 是在途 handler 满 256 后丢弃；too_large 是发送方问题，not_accepting 只在停机时出现。
+      - alert: KxedUdpHandlerSaturated
+        expr: sum without (reason) (rate(kxed_udp_drop_total{reason="handler_capacity"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps dropping UDP datagrams because every handler slot is busy
+          description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handlers_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
+
+      - alert: KxedResidentMailboxSaturated
+        expr: sum without (reason) (rate(kxed_resident_mailbox_reject_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident mailboxes keep rejecting calls
+          description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, the handler duration metrics, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+
+      # 阈值取每秒 1 次：公网上零星的限流拒绝是常态，只有持续的高比率才需要调整限额或排查来源。
+      - alert: KxedSecurityRateLimitSustained
+        expr: rate(kxed_security_reject_total{reason="rate_limit"}[5m]) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps rejecting requests at the security rate limit
+          description: The public HTTP rate limit has rejected more than one request per second on average for ten minutes. Either a client is abusive, in which case block it at the edge, or security.rate_limit is lower than legitimate demand, in which case raise requests_per_second and burst.
+
+      # 计数在业务池取不到应答连接、独立探测池仍正常时加一，readiness 不因此转红，只有这条能看到池被占满。
+      - alert: KxedDatabasePoolExhausted
+        expr: rate(kxed_database_pool_exhausted_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed database business pool is exhausted
+          description: The health probe found no responsive connection in the business pool for ten minutes while the dedicated probe pool still answered, so the database is up but every pooled connection is busy. Look for slow queries and lock waits, raise the database max_connections within the server limit, or scale out. Requests queue and time out on the pool before they fail.
+
+      - alert: KxedSearchSyncLagHigh
+        expr: kxed_search_sync_lag_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search index is more than five minutes behind its outbox
+          description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failures_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
+
+      - alert: KxedSearchDeadLettered
+        expr: increase(kxed_search_dead_letters_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync moved rows to the dead letter table
+          description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, rejected credentials), then replay the dead letters.
+
+      # 三个计数都是 Livecell 的有界资源拒绝：page 容量、命令排队与上传字节预算，任一持续拒绝都影响用户操作。
+      - alert: KxedLivecellRejecting
+        expr: (rate(kxed_livecell_mount_capacity_rejected_total[5m]) > 0) or (rate(kxed_livecell_command_busy_rejected_total[5m]) > 0) or (rate(kxed_livecell_upload_budget_rejected_total[5m]) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell keeps rejecting mounts, commands or uploads
+          description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.

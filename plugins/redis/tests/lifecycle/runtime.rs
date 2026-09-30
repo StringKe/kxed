@@ -2,6 +2,8 @@ use crate::logs::Logs;
 use crate::server::FakeRedis;
 use crate::{eventually, manager, redis_status, POOL_SIZE};
 use kxed_core::plugin::{PluginError, PluginPhase};
+use kxed_plugin_redis::fred::interfaces::ClientLike;
+use kxed_plugin_redis::RedisPool;
 use std::time::{Duration, Instant};
 use tracing::Level;
 
@@ -78,6 +80,39 @@ async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
         server.open_connections() == 0
     })
     .await;
+}
+
+/// 业务连接停止应答、命令堆在 pool 里时，探测走独立连接，readiness 不因繁忙而降级。
+#[tokio::test]
+async fn a_saturated_business_pool_does_not_degrade_readiness() {
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.health_check_interval_secs", 1),
+            ("redis.health_check_timeout_ms", 300),
+            ("redis.health_failure_threshold", 1),
+            ("redis.command_timeout_ms", 30_000),
+        ],
+    );
+    manager.boot().await.unwrap();
+    let pool = manager.app_state().require::<RedisPool>().unwrap();
+    server.hold_first_connections(POOL_SIZE as usize);
+    let queued = (0..4)
+        .map(|index| {
+            let client = pool.clients()[index % POOL_SIZE as usize].clone();
+            tokio::spawn(async move { client.ping::<String>(None).await })
+        })
+        .collect::<Vec<_>>();
+
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(redis_status(&manager).ready);
+
+    server.hold_first_connections(0);
+    for call in queued {
+        call.await.unwrap().unwrap();
+    }
+    manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]

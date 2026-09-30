@@ -83,6 +83,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     down.store(true, Ordering::SeqCst);
     let unsaved = router.clone().oneshot(request(None)).await.unwrap();
     assert_eq!(unsaved.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(unsaved.headers()["retry-after"], "1");
     assert!(unsaved.headers().get(SET_COOKIE).is_none());
     assert_eq!(metrics.backend_errors("create"), 1);
 

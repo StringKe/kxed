@@ -134,6 +134,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     .unwrap();
     let elapsed = started.elapsed();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(response.headers()["retry-after"], "1");
     assert!(elapsed < Duration::from_millis(2_500), "{elapsed:?}");
     assert!(UnavailableCause::StoreTimeout.count() > timeouts);
     assert_eq!(metrics.count("user", AuthOutcome::Unavailable), 1);

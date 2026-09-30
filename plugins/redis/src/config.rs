@@ -1,4 +1,4 @@
-use fred::clients::Pool;
+use fred::clients::{Client, Pool};
 use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
 use fred::socket2::TcpKeepalive;
@@ -263,6 +263,19 @@ impl RedisConfig {
     }
 
     pub(crate) fn build_pool(&self) -> PluginResult<Pool> {
+        self.builder()?
+            .build_pool(self.pool_size)
+            .map_err(|_| redis_error("redis pool configuration is invalid"))
+    }
+
+    /// 探测独占的单连接 client：业务命令排满 pool 的队列时，探测仍能拿到响应。
+    pub(crate) fn build_probe(&self) -> PluginResult<Client> {
+        self.builder()?
+            .build()
+            .map_err(|_| redis_error("redis probe client configuration is invalid"))
+    }
+
+    fn builder(&self) -> PluginResult<Builder> {
         let mut config = Config::from_url(self.url.expose_secret())
             .map_err(|_| redis_error("redis URL is invalid or unsupported"))?;
         config.fail_fast = true;
@@ -305,9 +318,7 @@ impl RedisConfig {
                 self.reconnect_max_delay_ms,
                 self.reconnect_backoff_base,
             ));
-        builder
-            .build_pool(self.pool_size)
-            .map_err(|_| redis_error("redis pool configuration is invalid"))
+        Ok(builder)
     }
 }
 

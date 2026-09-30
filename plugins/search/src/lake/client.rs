@@ -3,6 +3,7 @@
 
 use super::dsn::Endpoint;
 use crate::http::{HttpClient, Reply};
+use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, StatusCode};
@@ -185,7 +186,14 @@ impl LakeClient {
             }
             if Instant::now() >= deadline {
                 self.release(kill_uri.as_deref(), node.as_deref()).await;
-                tracing::warn!(engine = ENGINE, "lake query exceeded its deadline");
+                static GATE: LogGate = LogGate::new();
+                if let Some(suppressed) = GATE.admit() {
+                    tracing::warn!(
+                        engine = ENGINE,
+                        suppressed,
+                        "lake query exceeded its deadline"
+                    );
+                }
                 return Err(SearchError::Unavailable);
             }
             let path = match page_path(&next) {
@@ -299,6 +307,9 @@ fn page_path(uri: &str) -> Result<&str, SearchError> {
 }
 
 fn query_failed(code: u32) -> SearchError {
-    tracing::warn!(engine = ENGINE, code, "lake rejected a query");
+    static GATE: LogGate = LogGate::new();
+    if let Some(suppressed) = GATE.admit() {
+        tracing::warn!(engine = ENGINE, code, suppressed, "lake rejected a query");
+    }
     SearchError::Engine(format!("lake query failed with error code {code}"))
 }

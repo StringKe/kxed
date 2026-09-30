@@ -28,7 +28,7 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     fixture.insert(2, "two").await;
     tokio::time::sleep(Duration::from_millis(30)).await;
 
-    let relay = fixture.relay();
+    let relay = fixture.relay().with_status_interval(Duration::ZERO);
     relay.run_once().await.unwrap();
     let index = "index=\"sync_items\"";
     assert_eq!(
@@ -66,9 +66,9 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     assert_eq!(batches.as_deref(), Some("2"));
 }
 
-/// 批满连续领取时积压统计按间隔节流，不再每轮扫描整个 outbox；领取不满一批的一轮立即刷新。
+/// 积压统计按间隔节流，批满连续领取与空闲轮询都不再每轮扫描整个 outbox。
 #[tokio::test]
-async fn backlog_refresh_is_throttled_while_batches_are_full() {
+async fn backlog_refresh_is_throttled_on_every_round() {
     let recorder = PrometheusBuilder::new().build_recorder();
     let handle = recorder.handle();
     let _guard = ::metrics::set_default_local_recorder(&recorder);
@@ -90,6 +90,14 @@ async fn backlog_refresh_is_throttled_while_batches_are_full() {
         );
     }
     assert_eq!(relay.run_once().await.unwrap().claimed, 0);
+    assert_eq!(
+        sample(&handle, "kxed_search_sync_pending", index),
+        Some(2.0)
+    );
+
+    let eager = SyncRelay::new(fixture.handle(settings()), fixture.registry.clone())
+        .with_status_interval(Duration::ZERO);
+    assert_eq!(eager.run_once().await.unwrap().claimed, 0);
     assert_eq!(
         sample(&handle, "kxed_search_sync_pending", index),
         Some(0.0)

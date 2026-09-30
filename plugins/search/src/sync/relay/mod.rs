@@ -51,6 +51,7 @@ pub struct SyncRelay<E = SearchBackend> {
     unavailable: AtomicU32,
     prepared: Mutex<HashSet<String>>,
     published: Mutex<Option<Instant>>,
+    status_interval: Duration,
     stop_deadline: watch::Sender<Option<StopBudget>>,
 }
 
@@ -69,8 +70,16 @@ impl<E: IndexWriter> SyncRelay<E> {
             unavailable: AtomicU32::new(0),
             prepared: Mutex::new(HashSet::new()),
             published: Mutex::new(None),
+            status_interval: STATUS_INTERVAL,
             stop_deadline: watch::channel(None).0,
         }
+    }
+
+    /// 积压统计的最小刷新间隔，默认 5 秒；`Duration::ZERO` 让每个成功的轮次都刷新。
+    #[must_use]
+    pub fn with_status_interval(mut self, interval: Duration) -> Self {
+        self.status_interval = interval;
+        self
     }
 
     pub fn owner(&self) -> &str {
@@ -104,10 +113,10 @@ impl<E: IndexWriter> SyncRelay<E> {
     async fn round(&self, token: &str, started: Instant) -> Result<RelayReport, SearchError> {
         let result = self.claim_and_apply(token, started).await;
         match &result {
-            Ok(report) => {
+            Ok(_) => {
                 metrics::gauge!("kxed_search_sync_relay_last_success_timestamp_seconds")
                     .set(now_ms() as f64 / 1_000.0);
-                self.publish_status(report).await;
+                self.publish_status().await;
             }
             Err(_) => {
                 metrics::counter!("kxed_search_sync_relay_round_failures_total").increment(1);
@@ -116,15 +125,14 @@ impl<E: IndexWriter> SyncRelay<E> {
         result
     }
 
-    /// 积压统计要扫描整个 outbox；批满连续领取时按 `STATUS_INTERVAL` 节流，未满批的一轮总会刷新。
+    /// 积压统计要扫描整个 outbox（GROUP BY），空闲轮询与批满连续领取都按 `status_interval` 节流。
     /// 统计失败只记录，不改变已结算的本轮结果。
-    async fn publish_status(&self, report: &RelayReport) {
-        let full = report.claimed >= u64::from(self.settings().batch_size);
+    async fn publish_status(&self) {
         let last = *self
             .published
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if last.is_some_and(|at| full && at.elapsed() < STATUS_INTERVAL) {
+        if last.is_some_and(|at| at.elapsed() < self.status_interval) {
             return;
         }
         match status::publish(&**self.search.database(), &self.registry).await {

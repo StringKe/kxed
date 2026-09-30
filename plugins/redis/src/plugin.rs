@@ -2,7 +2,7 @@ use crate::connections::{
     abort_and_join, abort_on_shutdown, await_connected, close_pool, with_attached, ConnectionTasks,
     Reclaimed,
 };
-use crate::health::{probe, HealthWatch};
+use crate::health::{probe, HealthWatch, ProbeClient};
 use crate::RedisConfig;
 use fred::clients::Pool;
 use fred::prelude::ClientLike;
@@ -86,10 +86,10 @@ impl Plugin for RedisPlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<RedisConfig>()?;
-            let pool = ctx.state::<Pool>()?;
-            probe(&pool, config.health_check_timeout()).await?;
+            let probe_client = ProbeClient::connect(&config).await?;
+            probe(&probe_client, config.health_check_timeout()).await?;
             let watch = HealthWatch {
-                pool,
+                probe: probe_client,
                 connections: self.connections.clone(),
                 health: ctx.health(),
                 stop: ctx.stop_token(),

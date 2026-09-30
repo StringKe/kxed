@@ -38,7 +38,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 4. 序号不超过 `fence` 的 key 换发新序号：追加新行后删除旧行，本轮不写入。原因见「导入」。
 5. 首次遇到的索引调用 `ensure_index`，再按 key 批量回读业务行生成 `IndexOp`。
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。有进行中的重建时，主索引写入后同一批再写入重建目标，规则见「重建」。
-7. 结算后刷新积压指标。统计要扫描整个 outbox，领取满一批的连续轮次至多每 5 秒刷新一次，领取不满一批的一轮立即刷新；统计失败只记 `warn` 与计数，不改变已结算的本轮结果。
+7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔；统计失败只记 `warn` 与计数，不改变已结算的本轮结果。
 
 本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned`，到期后被任意 relay 重领。慢引擎因此不会在租约被接手之后才把旧读取写进去。
 
@@ -148,7 +148,7 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名，�
 
 | 指标 | 类型 | 含义 |
 |---|---|---|
-| `kxed_search_sync_lag_seconds{index}` | gauge | 最旧未处理 outbox 行的年龄，无积压为 0；成功的一轮结束时刷新，领取满一批的连续轮次至多每 5 秒刷新一次 |
+| `kxed_search_sync_lag_seconds{index}` | gauge | 最旧未处理 outbox 行的年龄，无积压为 0；成功的一轮结束时刷新，每个 relay 至多每 5 秒刷新一次 |
 | `kxed_search_sync_pending{index}` | gauge | 未处理 outbox 行数，含退避与租用中的行，刷新时机同上 |
 | `kxed_search_sync_ops_total{index,outcome}` | counter | `outcome` 为 `applied`、`ignored`、`retryable`、`failed`、`unavailable`、`reissued` |
 | `kxed_search_sync_batches_total` | counter | 提交给引擎的批次数 |

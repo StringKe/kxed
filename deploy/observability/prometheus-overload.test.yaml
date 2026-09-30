@@ -1,0 +1,222 @@
+rule_files:
+  - prometheus-overload.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 与 app-3 持续拒绝；app-2 只有 closed（停机），app-4 只拒绝 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_http_request_admission_reject_total{job="kxed",instance="app-1",reason="busy"}'
+        values: '0+1x40'
+      - series: 'kxed_http_request_admission_reject_total{job="kxed",instance="app-2",reason="closed"}'
+        values: '0+1x40'
+      - series: 'kxed_connection_admission_reject_total{job="kxed",instance="app-3",protocol="tcp",reason="busy"}'
+        values: '0+1x40'
+      - series: 'kxed_http_request_admission_reject_total{job="kxed",instance="app-4",reason="busy"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedAdmissionSaturated
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedAdmissionSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps shedding HTTP requests or connections at admission
+              description: The HTTP request budget or the TCP and HTTP connection admission has rejected work as busy in every five-minute window for ten minutes. Clients receive 503 or a closed connection. Compare kxed_http_request_admission_reject_total and kxed_connection_admission_reject_total to find the saturated budget, then scale out or raise the runtime admission limits within the memory budget.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps shedding HTTP requests or connections at admission
+              description: The HTTP request budget or the TCP and HTTP connection admission has rejected work as busy in every five-minute window for ten minutes. Clients receive 503 or a closed connection. Compare kxed_http_request_admission_reject_total and kxed_connection_admission_reject_total to find the saturated budget, then scale out or raise the runtime admission limits within the memory budget.
+
+  # app-1 持续丢弃；app-2 只有 too_large，app-3 只丢弃 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_udp_drop_total{job="kxed",instance="app-1",reason="handler_capacity"}'
+        values: '0+1x40'
+      - series: 'kxed_udp_drop_total{job="kxed",instance="app-2",reason="too_large"}'
+        values: '0+1x40'
+      - series: 'kxed_udp_drop_total{job="kxed",instance="app-3",reason="handler_capacity"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedUdpHandlerSaturated
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedUdpHandlerSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps dropping UDP datagrams because every handler slot is busy
+              description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handlers_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_mailbox_reject_total{job="kxed",instance="app-1",reason="full"}'
+        values: '0+1x40'
+      - series: 'kxed_resident_mailbox_reject_total{job="kxed",instance="app-2",reason="full"}'
+        values: '0+0x40'
+      - series: 'kxed_resident_mailbox_reject_total{job="kxed",instance="app-3",reason="full"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedResidentMailboxSaturated
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedResidentMailboxSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Resident mailboxes keep rejecting calls
+              description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, the handler duration metrics, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+
+  # app-1 平均 2 次每秒；app-2 平均 0.5 次每秒低于阈值，app-3 只持续 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-1",reason="rate_limit"}'
+        values: '0+120x40'
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-2",reason="rate_limit"}'
+        values: '0+30x40'
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-3",reason="rate_limit"}'
+        values: '0 120 240 360 360x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedSecurityRateLimitSustained
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedSecurityRateLimitSustained
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              reason: rate_limit
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps rejecting requests at the security rate limit
+              description: The public HTTP rate limit has rejected more than one request per second on average for ten minutes. Either a client is abusive, in which case block it at the edge, or security.rate_limit is lower than legitimate demand, in which case raise requests_per_second and burst.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_database_pool_exhausted_total{job="kxed",instance="app-1"}'
+        values: '0+1x40'
+      - series: 'kxed_database_pool_exhausted_total{job="kxed",instance="app-2"}'
+        values: '0+0x40'
+      - series: 'kxed_database_pool_exhausted_total{job="kxed",instance="app-3"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedDatabasePoolExhausted
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedDatabasePoolExhausted
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed database business pool is exhausted
+              description: The health probe found no responsive connection in the business pool for ten minutes while the dedicated probe pool still answered, so the database is up but every pooled connection is busy. Look for slow queries and lock waits, raise the database max_connections within the server limit, or scale out. Requests queue and time out on the pool before they fail.
+
+  # app-1 的延迟持续 400 秒；app-2 低于阈值，app-3 只超过 5 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_search_sync_lag_seconds{job="kxed",instance="app-1",index="items"}'
+        values: '400x40'
+      - series: 'kxed_search_sync_lag_seconds{job="kxed",instance="app-2",index="items"}'
+        values: '100x40'
+      - series: 'kxed_search_sync_lag_seconds{job="kxed",instance="app-3",index="items"}'
+        values: '400x4 0x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedSearchSyncLagHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedSearchSyncLagHigh
+        exp_alerts:
+          - exp_labels:
+              index: items
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search index is more than five minutes behind its outbox
+              description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failures_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_search_dead_letters_total{job="kxed",instance="app-1",index="items"}'
+        values: '0 0 0 1 1x40'
+      - series: 'kxed_search_dead_letters_total{job="kxed",instance="app-2",index="items"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedSearchDeadLettered
+        exp_alerts:
+          - exp_labels:
+              index: items
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search sync moved rows to the dead letter table
+              description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, rejected credentials), then replay the dead letters.
+      - eval_time: 20m
+        alertname: KxedSearchDeadLettered
+        exp_alerts: []
+
+  # 三个有界资源各有一个进程持续拒绝；app-4 没有拒绝，app-5 只拒绝 3 分钟，必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livecell_mount_capacity_rejected_total{job="kxed",instance="app-1"}'
+        values: '0+1x40'
+      - series: 'kxed_livecell_command_busy_rejected_total{job="kxed",instance="app-2"}'
+        values: '0+1x40'
+      - series: 'kxed_livecell_upload_budget_rejected_total{job="kxed",instance="app-3"}'
+        values: '0+1x40'
+      - series: 'kxed_livecell_mount_capacity_rejected_total{job="kxed",instance="app-4"}'
+        values: '0+0x40'
+      - series: 'kxed_livecell_command_busy_rejected_total{job="kxed",instance="app-5"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedLivecellRejecting
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedLivecellRejecting
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell keeps rejecting mounts, commands or uploads
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+          - exp_labels:
+              instance: app-2
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell keeps rejecting mounts, commands or uploads
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell keeps rejecting mounts, commands or uploads
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
