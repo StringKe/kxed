@@ -19,6 +19,16 @@ groups:
           summary: kxed Task storage operations are failing
           description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
 
+      # 分子含失败与超时调用，分母只含成功调用；分母为 0 时由 KxedTaskStorageFailing 覆盖。
+      - alert: KxedTaskStorageSlow
+        expr: (rate(kxed_task_storage_operation_seconds_total[5m]) / rate(kxed_task_storage_operations_total[5m]) > 1) and (rate(kxed_task_storage_operations_total[5m]) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Task storage calls are slow
+          description: The average wall time of successful Task storage calls in one operation label has stayed above one second for ten minutes, although no error is reported yet. Inspect database load, lock waits, connection pool saturation, disk latency and network latency to the database. Slow claim and renew calls shorten the remaining lease and end in lease loss and duplicate attempts.
+
       - alert: KxedLiveNodesDeclined
         expr: max_over_time(kxed_fabric_live_nodes[5m]) - kxed_fabric_live_nodes > 0
         for: 30s

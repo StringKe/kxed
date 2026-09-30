@@ -90,6 +90,7 @@ if promtool --version >/dev/null 2>&1; then
   promtool test rules deploy/observability/prometheus-rules.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
     deploy/observability/prometheus-session.test.yaml \
+    deploy/observability/prometheus-storage.test.yaml \
     deploy/observability/prometheus-availability.test.yaml
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
@@ -106,6 +107,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     test rules deploy/observability/prometheus-rules.test.yaml \
     deploy/observability/prometheus-placement.test.yaml \
     deploy/observability/prometheus-session.test.yaml \
+    deploy/observability/prometheus-storage.test.yaml \
     deploy/observability/prometheus-availability.test.yaml
 else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"

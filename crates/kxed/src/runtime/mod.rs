@@ -45,3 +45,4 @@ pub(crate) use types::{
 #[cfg(test)]
 pub(crate) use types::{TrackedChildTask, ACTIVE_RUNTIME};
 pub(crate) use udp::bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};
+pub(crate) use udp::drops::{UdpDropReason, UdpInboundStats};

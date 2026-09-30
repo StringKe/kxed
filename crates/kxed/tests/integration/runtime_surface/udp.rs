@@ -38,7 +38,7 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
-            if metric_value(&metrics, "kxed_udp_drop_total") > 0 {
+            if metric_value(&metrics, "kxed_udp_drop_total{reason=\"handler_capacity\"}") > 0 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -46,6 +46,16 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     })
     .await
     .expect("UDP overload was not counted");
+    let (_, metrics) = http_get(running.http, "/metrics").await;
+    assert_eq!(metric_value(&metrics, "kxed_udp_handlers_in_flight"), 256);
+    assert_eq!(
+        metric_value(&metrics, "kxed_udp_drop_total{reason=\"not_accepting\"}"),
+        0
+    );
+    assert_eq!(
+        metric_value(&metrics, "kxed_udp_drop_total{reason=\"too_large\"}"),
+        0
+    );
 
     UDP_HANDLER_RELEASE.store(true, Ordering::Release);
     running.shutdown().await.expect("UDP saturation shutdown");

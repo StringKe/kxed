@@ -77,12 +77,7 @@ impl Runtime {
             .render(&mut output, "kxed_http_operations_admission_reject_total");
         self.topics.render_metrics(&mut output);
         output.push_str(&self.events.render_metrics());
-        let _ = writeln!(output, "# TYPE kxed_udp_drop_total counter");
-        let _ = writeln!(
-            output,
-            "kxed_udp_drop_total {}",
-            self.udp_drop.load(Ordering::Relaxed)
-        );
+        self.udp_inbound.render(&mut output);
         let _ = writeln!(output, "# TYPE kxed_udp_bindings gauge");
         let _ = writeln!(output, "kxed_udp_bindings {}", self.udp_bindings.count());
         let _ = writeln!(

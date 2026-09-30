@@ -1,3 +1,4 @@
+use crate::runtime::UdpDropReason;
 use crate::{
     wait_for_watch, AppErr, Datagram, DatagramReceiver, QueuedDatagram, Runtime, UdpCtx, UdpFn,
     MAX_UDP_PAYLOAD, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
@@ -6,7 +7,6 @@ use bytes::Bytes;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::task::JoinHandle;
@@ -117,6 +117,7 @@ pub(crate) fn spawn_udp_receive(
                 _ = wait_for_watch(&mut shutdown), if receiving => receiving = false,
                 Some(outcome) = handlers.next(), if !handlers.is_empty() => {
                     record_udp_handler_outcome(&runtime, outcome);
+                    runtime.udp_inbound.set_in_flight(handlers.len());
                 }
                 () = sleep_until(paused_until), if receiving && paused_until.is_some() => paused_until = None,
                 received = socket.recv_from(&mut buffer), if receiving && paused_until.is_none() => {
@@ -130,11 +131,11 @@ pub(crate) fn spawn_udp_receive(
                         }
                     };
                     if !runtime.is_accepting() {
-                        runtime.udp_drop.fetch_add(1, Ordering::Relaxed);
+                        runtime.udp_inbound.record_drop(UdpDropReason::NotAccepting);
                         continue;
                     }
                     if !udp_payload_allowed(length) {
-                        runtime.udp_drop.fetch_add(1, Ordering::Relaxed);
+                        runtime.udp_inbound.record_drop(UdpDropReason::TooLarge);
                         continue;
                     }
                     runtime.touch_udp(src);
@@ -142,7 +143,7 @@ pub(crate) fn spawn_udp_receive(
                         continue;
                     };
                     if handlers.len() >= UDP_HANDLER_CAPACITY {
-                        runtime.udp_drop.fetch_add(1, Ordering::Relaxed);
+                        runtime.udp_inbound.record_drop(UdpDropReason::HandlerCapacity);
                         continue;
                     }
                     let ctx = UdpCtx {
@@ -154,9 +155,11 @@ pub(crate) fn spawn_udp_receive(
                         bytes: Bytes::copy_from_slice(&buffer[..length]),
                     };
                     handlers.push(run_udp_handler(handler, datagram, ctx));
+                    runtime.udp_inbound.set_in_flight(handlers.len());
                 }
             };
         }
+        runtime.udp_inbound.set_in_flight(0);
     })
 }
 
@@ -228,6 +231,7 @@ pub(crate) fn spawn_udp_expirer(runtime: Weak<Runtime>) -> JoinHandle<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::Ordering;
 
     #[test]
     fn inbound_udp_payload_uses_the_public_wire_limit() {

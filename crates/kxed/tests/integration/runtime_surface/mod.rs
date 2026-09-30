@@ -10,6 +10,7 @@ mod management;
 mod peer_departure;
 mod protocols;
 mod udp;
+mod ws_read_ahead;
 
 use futures_util::StreamExt;
 use helpers::*;

@@ -133,8 +133,8 @@ pub(crate) fn mount_ws_routes(
     router
 }
 
-/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答。读泵先结束不结束连接：
-/// 已预读的帧与离开信号仍留给 handler 取，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
+/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧：
+/// 该帧占住预读位时读泵停读，后面的控制帧推迟到 `recv` 取走它。读泵先结束不结束连接，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
 async fn alongside<F: Future>(handler: F, read_pump: impl Future<Output = ()>) -> F::Output {
     let mut handler = std::pin::pin!(handler);
     let mut read_pump = std::pin::pin!(read_pump.fuse());

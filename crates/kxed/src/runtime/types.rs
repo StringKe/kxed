@@ -301,7 +301,7 @@ pub(crate) struct Runtime {
     pub(super) metrics_override: Option<MetricsRenderer>,
     pub(crate) remote_task_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
-    pub(crate) udp_drop: std::sync::atomic::AtomicU64,
+    pub(crate) udp_inbound: super::UdpInboundStats,
     pub(super) handler_panic: std::sync::atomic::AtomicU64,
 }
 

@@ -44,7 +44,8 @@ impl Ws {
     }
 
     /// 与 `new` 相同，但读 socket 的是返回的读泵：host 在连接存活期间持续驱动它，
-    /// 只推送不读取的 handler 也能应答 ping 与 close。读泵在对端离开、close 握手完成或接收错误后结束。
+    /// 只推送不读取的 handler 也能应答 ping 与 close，但已预读的数据帧未被 `recv` 取走时读泵停读，
+    /// 其后的控制帧推迟到取走之后。读泵在对端离开、close 握手完成或接收错误后结束。
     pub fn with_read_pump(
         stream: SplitStream<WebSocket>,
         sink: Arc<dyn ConnectionSink>,

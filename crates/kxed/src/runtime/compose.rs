@@ -97,7 +97,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         metrics_override: settings.metrics_override,
         remote_task_rejects: parts.remote_task_rejects,
         connection_push_rejects: parts.connection_push_rejects,
-        udp_drop: std::sync::atomic::AtomicU64::new(0),
+        udp_inbound: super::UdpInboundStats::default(),
         handler_panic: std::sync::atomic::AtomicU64::new(0),
     })
 }

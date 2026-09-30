@@ -1,16 +1,17 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十一条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
 promtool test rules deploy/observability/prometheus-rules.test.yaml \
   deploy/observability/prometheus-placement.test.yaml \
   deploy/observability/prometheus-session.test.yaml \
+  deploy/observability/prometheus-storage.test.yaml \
   deploy/observability/prometheus-availability.test.yaml
 ```
 
-单测按告警面分成四个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储、mesh 与 Livecell，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
+单测按告警面分成五个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储错误、mesh 与 Livecell，[`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) 覆盖 Task 存储变慢，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
@@ -61,6 +62,7 @@ receivers:
 18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误，或因存储失败被拒绝的提交（`kxed_task_reject_total{reason="storage"}`），持续满足告警条件 3m，单次已恢复的错误不会触发。磁盘写满或只读副本这类只让写入失败的故障，可能只体现为提交被拒绝。驱动原文在 warn 日志 `Task storage backend call failed` 的 `error` 字段里，每进程每 30 秒一条，认证失败、库不存在或只读副本这类不会自愈的原因要从这里分辨。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。`operation="record"` 表示某条已领取的记录无法继续执行，它每个租期重试一次，按日志中的 `task_id` 检查该记录与本次发布是否改了声明或上限；Cron 计划被跳过时日志带 `schedule_id`。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
 19. `KxedSessionEvictionSustained`：`SessionPlugin::new()` 的进程内 store 的已登录池连续 15 分钟都有容量淘汰，最久未访问的已登录用户在到期前掉线。匿名 session 在独立池里淘汰，计入 `kxed_session_anonymous_evicted_total`，不触发这条告警。在 `session.max_record_bytes` 预算内提高 `session.memory.max_capacity`、缩短 session expiry，或改用 Redis 这类共享 store。单次淘汰不告警。
 20. `KxedSessionRecordRejected`：`kxed_session_record_reject_total{op="write"}` 增长表示 handler 写入的 session record 超过 `session.max_record_bytes`，请求以 500 结束且不下发 cookie；`op="load"` 表示 backend 按原始字节报告了超限 record，adapter 未解码就删除了它，该用户按新 session 继续，原 session 数据连同登录态一并丢失，常见于调小上限或新旧进程上限不同的滚动升级，需判断是否回滚上限。把大对象移到以 session 为 key 的服务端存储。
+21. `KxedTaskStorageSlow`：某个 `operation` 的成功调用平均耗时（`kxed_task_storage_operation_seconds_total` 与 `kxed_task_storage_operations_total` 的 5m 速率比）持续 10m 超过 1s，此时通常还没有错误。分子含失败和被丢弃的调用，分母只含成功调用，因此全部调用都失败时分母为 0，这条告警静默，由 `KxedTaskStorageFailing` 覆盖。查数据库负载、锁等待、连接池占用、磁盘与到数据库的网络延迟。`claim`、`renew` 变慢会缩短租约剩余时间，最终表现为租约丢失与重复执行；先降低负载或扩容数据库，再检查租期与 `control_deadline` 是否留足余量。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 

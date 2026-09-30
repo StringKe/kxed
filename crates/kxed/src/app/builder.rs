@@ -65,6 +65,8 @@ impl App {
         self
     }
 
+    /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
+    /// 框架读泵只预读一条数据帧，handler 不 `recv` 时其后的 Ping 不会得到应答。
     pub fn ws<H, Fut>(mut self, path: &str, handler: H) -> Self
     where
         H: Fn(Ws, ConnCtx) -> Fut + Send + Sync + 'static,
@@ -74,6 +76,7 @@ impl App {
         self
     }
 
+    /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
     pub fn on_tcp<H, Fut>(mut self, handler: H) -> Self
     where
         H: Fn(Tcp, ConnCtx) -> Fut + Send + Sync + 'static,
@@ -94,6 +97,8 @@ impl App {
         self
     }
 
+    /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
+    /// 同时在途超过 256 个时新数据报被丢弃，见 `kxed_udp_drop_total{reason="handler_capacity"}`。
     pub fn on_udp<H, Fut>(mut self, handler: H) -> Self
     where
         H: Fn(Datagram, UdpCtx) -> Fut + Send + Sync + 'static,
@@ -164,12 +169,15 @@ impl App {
         self
     }
 
+    /// 固定文本，每次抓取原样追加到核心 `/metrics` 之后。
     pub fn metrics_text(mut self, text: impl Into<String>) -> Self {
         let text = Arc::<str>::from(text.into());
         self.metrics = Some(Arc::new(move || text.to_string()));
         self
     }
 
+    /// 每次抓取 `/metrics` 时在 async worker 上同步调用，超时抢占不了它。
+    /// 必须廉价：只读内存计数，不得阻塞 I/O、查库或长时间持锁。
     pub fn metrics_renderer<F>(mut self, render: F) -> Self
     where
         F: Fn() -> String + Send + Sync + 'static,

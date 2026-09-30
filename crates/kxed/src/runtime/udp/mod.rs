@@ -1,4 +1,5 @@
 pub(super) mod bindings;
+pub(super) mod drops;
 
 use super::types::Runtime;
 use crate::{Bytes, Reject, UdpFrameSink, Uid, MAX_UDP_PAYLOAD};

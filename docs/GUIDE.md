@@ -88,6 +88,8 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 
 `AppCtx` 是 `FromRequestParts` extractor，可以出现在参数表的任何位置，只有消费 body 的 `Json` 必须放最后。
 
+所有 handler（HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、Resident）与 `metrics_renderer` 都跑在同一批 Tokio worker 上，Fabric 的收发也在其中。future 每次 poll 内不得做阻塞 I/O、同步查库、长时间持锁或重 CPU 计算；这类工作交给 `spawn_blocking`、`PluginTasks::spawn_blocking` 或异步驱动。超时只能在 `.await` 处取消 future，抢占不了一次没有让出的 poll，阻塞的 handler 会让同一 worker 上的心跳、探针与其他连接一起变慢。
+
 | `AppCtx` 方法 | 返回 | 用途 |
 |---|---|---|
 | `state::<T>()` | `Option<Arc<T>>` | 取 Plugin 通过 `PluginStart::provide` 装进 `AppState` 的 typed state。框架自带的有 `ConfigRepository` 和 `TaskService` |
@@ -241,7 +243,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开、RST，以及探活超时（`TimedOut`）或路由不可达，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开、RST，以及探活超时（`TimedOut`）或路由不可达，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答，前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
@@ -579,6 +581,8 @@ pub(crate) fn render_metrics() -> String {
     )
 }
 ```
+
+`metrics_renderer` 的闭包在每次抓取时于 async worker 上同步调用，没有超时可以抢占它：只读内存里的计数，不做阻塞 I/O、查库或长时间持锁，否则抓取会占住一条 worker，Fabric 与其他业务 handler 共用同一批 worker，一起变慢。
 
 排程失败不会被吞掉：`schedule_heartbeat` 返回 `Err` 时 `main` 先调用 `Supervised::shutdown()` 完成 drain，再返回这个错误。不能用 `?` 直接返回，隐式 Drop 只 spawn 收尾任务，`main` 返回后 runtime 随即销毁，drain 不会执行。框架不为失败的 occurrence 自动补偿，需要补偿的业务用 occurrence 作为幂等键自己决定。
 
