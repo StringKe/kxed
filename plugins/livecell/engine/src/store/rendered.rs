@@ -36,8 +36,11 @@ thread_local! {
 
 /// 嵌套调用保存并还原外层收集器，内层登记同时冒泡到外层。
 pub(crate) fn collect<R>(render: impl FnOnce() -> R) -> (R, RenderedCollections) {
-    let previous = RENDERED.with(|cell| cell.borrow_mut().replace(BTreeMap::new()));
+    let mut restore = Restore(Some(
+        RENDERED.with(|cell| cell.borrow_mut().replace(BTreeMap::new())),
+    ));
     let rendered = render();
+    let previous = restore.0.take().flatten();
     let collected = RENDERED
         .with(|cell| std::mem::replace(&mut *cell.borrow_mut(), previous))
         .unwrap_or_default();
@@ -45,6 +48,17 @@ pub(crate) fn collect<R>(render: impl FnOnce() -> R) -> (R, RenderedCollections)
         register(path, collection.clone());
     }
     (rendered, collected)
+}
+
+/// 渲染 panic 时还原外层收集器，否则本线程后续渲染会一直往残留的收集器里登记。
+struct Restore(Option<Option<RenderedCollections>>);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        if let Some(previous) = self.0.take() {
+            RENDERED.with(|cell| *cell.borrow_mut() = previous);
+        }
+    }
 }
 
 /// 集合按合并视图里 `path` 上的数组渲染。
@@ -133,5 +147,20 @@ mod tests {
         let ((), empty) = collect(|| ());
         assert!(empty.is_empty());
         assert_eq!(shape("members.12.phones"), "members.*.phones");
+    }
+
+    #[test]
+    fn a_panicking_render_restores_the_outer_collector() {
+        let ((), outer) = collect(|| {
+            let unwound = std::panic::catch_unwind(|| {
+                collect(|| {
+                    show("inner");
+                    panic!("render failed");
+                })
+            });
+            assert!(unwound.is_err());
+            show("after");
+        });
+        assert_eq!(outer.keys().collect::<Vec<_>>(), ["after"]);
     }
 }

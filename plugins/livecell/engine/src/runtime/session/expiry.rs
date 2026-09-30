@@ -1,4 +1,4 @@
-use crate::runtime::{LivecellRuntime, RuntimeInner};
+use crate::runtime::{unwind, LivecellRuntime, RuntimeInner};
 use std::time::Instant;
 
 impl RuntimeInner {
@@ -125,7 +125,7 @@ impl LivecellRuntime {
             if self.inner.forget_page(&page) {
                 state.retired = true;
                 dropped += 1;
-                if let Err(error) = state.component.drop_component().await {
+                if let Err(error) = unwind::drop_component(state.component.as_mut()).await {
                     tracing::warn!(page = %page, error = %error, "Livecell component drop failed during expiry sweep");
                 }
             }

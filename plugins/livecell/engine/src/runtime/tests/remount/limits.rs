@@ -51,3 +51,38 @@ async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores
     assert_eq!(replayed.response.page, remounted.response.page);
     assert_eq!(replayed.restored, 2);
 }
+
+#[tokio::test]
+async fn remount_skips_snapshot_entries_over_the_path_limits_and_restores_the_rest() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let past_last_item = format!("field:grid.{}", crate::MAX_FIELD_INDEX + 1);
+    let too_deep = format!(
+        "field:{}",
+        vec!["deep"; crate::MAX_FIELD_PATH_SEGMENTS + 1].join(".")
+    );
+    let message = remount_message(
+        "dead-page-token",
+        0,
+        "r1",
+        "/form",
+        vec![
+            field_update("field:name", json!("restored")),
+            field_update(&past_last_item, json!("item")),
+            field_update(&too_deep, json!("nested")),
+            field_update("field:extra", json!("kept")),
+        ],
+    );
+    let remounted = runtime
+        .remount(message, &viewer, None)
+        .await
+        .expect("a snapshot entry over the path limits must not fail the whole remount");
+    assert_eq!(remounted.restored, 2);
+    let html = morph_html(&remounted.response);
+    assert!(html.contains("\"name\":\"restored\""));
+    assert!(html.contains("\"extra\":\"kept\""));
+    let pages = runtime.inner.pages.lock().unwrap().clone();
+    let state = pages[&remounted.response.page].lock().await;
+    assert!(state.field_store.get("grid").is_none());
+    assert!(state.field_store.get("deep").is_none());
+}

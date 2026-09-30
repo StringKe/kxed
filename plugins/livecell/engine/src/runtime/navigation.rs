@@ -163,9 +163,7 @@ impl LivecellRuntime {
         self.inner.forget_page(page);
         state.retired = true;
         self.retire_processed(page, state);
-        let drop_result = state
-            .component
-            .drop_component()
+        let drop_result = super::unwind::drop_component(state.component.as_mut())
             .await
             .map_err(RuntimeError::Component);
         self.inner.remove_page(&state.session, page);

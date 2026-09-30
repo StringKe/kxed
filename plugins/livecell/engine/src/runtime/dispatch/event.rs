@@ -6,14 +6,12 @@ use crate::{
     ClientMessage, CommandError, ComponentEvent, ComponentOperation, Effect, EventContext,
     PROTOCOL_VERSION,
 };
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
 
 impl LivecellRuntime {
     pub(super) async fn handle_event(
         &self,
         message: ClientMessage,
-        mut state: tokio::sync::MutexGuard<'_, PageState>,
+        state: &mut PageState,
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
         if super::notification::is_notification_command(&message) {
@@ -87,21 +85,14 @@ impl LivecellRuntime {
                 continue;
             }
             context.set_fields(Some((state.field_store.clone(), state.collections.clone())));
-            let outcome = AssertUnwindSafe(state.component.event(event, &mut context))
-                .catch_unwind()
-                .await;
-            let Ok(outcome) = outcome else {
-                return Err(self
-                    .retire_panicked(&message.page, &mut state, "event")
-                    .await);
-            };
+            let outcome = state.component.event(event, &mut context).await;
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
             context.set_fields(None);
             let writes = context.take_field_writes();
             match outcome {
                 Ok(()) => {
                     let limit = self.inner.config.max_field_store_bytes;
-                    if let Err(limit) = write_fields(&mut state, writes, limit) {
+                    if let Err(limit) = write_fields(state, writes, limit) {
                         error = Some(field_limit_error(limit, operation_index));
                         break;
                     }
@@ -191,7 +182,7 @@ impl LivecellRuntime {
                                 let response = self
                                     .complete_navigation(
                                         &old_page,
-                                        &mut state,
+                                        state,
                                         response,
                                         operation_count,
                                     )
@@ -252,30 +243,23 @@ impl LivecellRuntime {
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let mut collections = Default::default();
-            let rendered = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                render_page(
-                    state.component.as_ref(),
-                    RenderContext::with_validation(
-                        &message.page,
-                        state.revision,
-                        &output.validation_errors,
-                    ),
-                    viewer,
-                    crate::RenderOperation::Event,
-                    &state.field_store,
-                    crate::runtime::page_render::Snapshot {
-                        restore: self.inner.recovery_enabled(),
-                        max_store_bytes: self.inner.max_store_bytes(),
-                        known_sensitive: &mut known_sensitive,
-                        collections: &mut collections,
-                    },
-                )
-            }));
-            let Ok(rendered) = rendered else {
-                return Err(self
-                    .retire_panicked(&message.page, &mut state, "render")
-                    .await);
-            };
+            let rendered = render_page(
+                state.component.as_ref(),
+                RenderContext::with_validation(
+                    &message.page,
+                    state.revision,
+                    &output.validation_errors,
+                ),
+                viewer,
+                crate::RenderOperation::Event,
+                &state.field_store,
+                crate::runtime::page_render::Snapshot {
+                    restore: self.inner.recovery_enabled(),
+                    max_store_bytes: self.inner.max_store_bytes(),
+                    known_sensitive: &mut known_sensitive,
+                    collections: &mut collections,
+                },
+            );
             state.sensitive = known_sensitive;
             state.collections = std::sync::Arc::new(collections);
             assets.extend(rendered.assets());
@@ -311,7 +295,7 @@ impl LivecellRuntime {
                 .expect("Livecell asset registry")
                 .extend(&assets);
         }
-        remember_processed(&mut state, message, response.clone(), &self.inner.config);
+        remember_processed(state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
 }

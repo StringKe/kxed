@@ -4,6 +4,7 @@ mod notification;
 mod query;
 
 use super::*;
+use crate::runtime::unwind;
 use crate::{ClientMessage, PROTOCOL_VERSION};
 
 impl LivecellRuntime {
@@ -45,6 +46,22 @@ impl LivecellRuntime {
         {
             return Err(RuntimeError::Unauthorized);
         }
+        let page_token = message.page.clone();
+        let kind = message.kind;
+        // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
+        let outcome = unwind::guarded(self.dispatch_live(message, &mut state, viewer)).await;
+        match outcome {
+            Ok(outcome) => outcome,
+            Err(_) => Err(self.retire_panicked(&page_token, &mut state, kind).await),
+        }
+    }
+
+    async fn dispatch_live(
+        &self,
+        message: ClientMessage,
+        state: &mut PageState,
+        viewer: &Viewer,
+    ) -> Result<ServerMessage, RuntimeError> {
         if message.kind == ClientKind::Query
             && !state
                 .component
@@ -71,12 +88,7 @@ impl LivecellRuntime {
         if message.kind == ClientKind::Navigate {
             let revision = state.revision;
             let Some(response) = self
-                .navigate(
-                    &message.page,
-                    &mut state,
-                    &message.event_id,
-                    &message.target,
-                )
+                .navigate(&message.page, state, &message.event_id, &message.target)
                 .await?
             else {
                 return self.reload_response(
@@ -103,7 +115,7 @@ impl LivecellRuntime {
                 assets: Vec::new(),
                 effects: Vec::new(),
             };
-            self.retire_locked(&message.page, &mut state).await?;
+            self.retire_locked(&message.page, state).await?;
             self.remember_retired(message, viewer.clone(), response.clone());
             return Ok(response);
         }

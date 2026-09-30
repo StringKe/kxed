@@ -2,19 +2,21 @@ use crate::runtime::*;
 use crate::CommandError;
 
 impl LivecellRuntime {
-    /// panic 时 store 可能已写而 revision 与去重记录未写，留下的 page 会让同一 event_id 重发再执行一次副作用；
-    /// 摘除后重发只得到 page 已回收，浏览器按 `page_gone` 重挂。
+    /// panic 时 store 或组件内部可能已写而 revision 与去重记录未写，留下的 page 会让同一 event_id 重发再执行一次副作用；
+    /// query 与授权同样可能半途改了组件内部状态。摘除后重发只得到 page 已回收，浏览器按 `page_gone` 重挂。
     pub(super) async fn retire_panicked(
         &self,
         page: &str,
         state: &mut PageState,
-        stage: &'static str,
+        kind: ClientKind,
     ) -> RuntimeError {
-        tracing::error!(target: "kxed::livecell", page = %page, stage, "livecell component panicked; retiring the page");
-        if let Err(error) = self.retire_locked(page, state).await {
-            tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
+        tracing::error!(target: "kxed::livecell", page = %page, kind = ?kind, "livecell component panicked; retiring the page");
+        if !state.retired {
+            if let Err(error) = self.retire_locked(page, state).await {
+                tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
+            }
         }
-        RuntimeError::Component(format!("component panicked during {stage}"))
+        RuntimeError::Component(format!("component panicked during a {kind:?} command"))
     }
 }
 

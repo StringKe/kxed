@@ -6,7 +6,7 @@ impl LivecellRuntime {
     pub(super) async fn handle_notification(
         &self,
         message: ClientMessage,
-        mut state: tokio::sync::MutexGuard<'_, PageState>,
+        state: &mut PageState,
     ) -> Result<ServerMessage, RuntimeError> {
         let id = message
             .calls
@@ -38,7 +38,7 @@ impl LivecellRuntime {
             },
             1,
         )?;
-        remember_processed(&mut state, message, response.clone(), &self.inner.config);
+        remember_processed(state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
 }

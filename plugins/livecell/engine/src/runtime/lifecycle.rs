@@ -29,7 +29,7 @@ impl LivecellRuntime {
                 continue;
             }
             state.retired = true;
-            if let Err(error) = state.component.drop_component().await {
+            if let Err(error) = unwind::drop_component(state.component.as_mut()).await {
                 first_error.get_or_insert(RuntimeError::Component(error));
             }
         }

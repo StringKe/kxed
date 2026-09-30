@@ -15,6 +15,7 @@ mod mount;
 mod navigation;
 mod notification;
 mod outbound;
+mod panic_boundary;
 mod query;
 mod realtime;
 mod redirect;

@@ -11,8 +11,11 @@ thread_local! {
 /// 在一次页面渲染期间收集敏感字段路径。嵌套调用保存并还原外层收集器，
 /// 内层标记同时冒泡到外层，slot 与子组件因此不会漏掉。
 pub(crate) fn collect<R>(render: impl FnOnce() -> R) -> (R, Vec<String>) {
-    let previous = SENSITIVE.with(|cell| cell.borrow_mut().replace(Vec::new()));
+    let mut restore = Restore(Some(
+        SENSITIVE.with(|cell| cell.borrow_mut().replace(Vec::new())),
+    ));
     let rendered = render();
+    let previous = restore.0.take().flatten();
     let collected = SENSITIVE
         .with(|cell| std::mem::replace(&mut *cell.borrow_mut(), previous))
         .unwrap_or_default();
@@ -20,6 +23,17 @@ pub(crate) fn collect<R>(render: impl FnOnce() -> R) -> (R, Vec<String>) {
         mark(path);
     }
     (rendered, collected)
+}
+
+/// 渲染 panic 时还原外层收集器，否则本线程后续渲染会一直往残留的收集器里追加。
+struct Restore(Option<Option<Vec<String>>>);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        if let Some(previous) = self.0.take() {
+            SENSITIVE.with(|cell| *cell.borrow_mut() = previous);
+        }
+    }
 }
 
 pub fn mark(path: &str) {
@@ -99,6 +113,21 @@ mod tests {
         mark("leaked");
         let ((), empty) = collect(|| ());
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn a_panicking_render_restores_the_outer_collector() {
+        let ((), outer) = collect(|| {
+            let unwound = std::panic::catch_unwind(|| {
+                collect(|| {
+                    mark("inner");
+                    panic!("render failed");
+                })
+            });
+            assert!(unwound.is_err());
+            mark("after");
+        });
+        assert_eq!(outer, vec!["after"]);
     }
 
     #[test]

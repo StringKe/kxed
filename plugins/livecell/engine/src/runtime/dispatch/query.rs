@@ -6,7 +6,7 @@ impl LivecellRuntime {
     pub(super) async fn handle_query(
         &self,
         message: ClientMessage,
-        mut state: tokio::sync::MutexGuard<'_, PageState>,
+        state: &mut PageState,
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
         let mut operations = Vec::with_capacity(message.calls.len());
@@ -50,7 +50,7 @@ impl LivecellRuntime {
             },
             message.calls.len(),
         )?;
-        remember_processed(&mut state, message, response.clone(), &self.inner.config);
+        remember_processed(state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
 }

@@ -45,7 +45,8 @@ impl LivecellRuntime {
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
-        let mut component = (matched.factory)();
+        let mut component = unwind::guarded_sync(|| (matched.factory)())
+            .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
         let mut context = MountContext::new(
             path,
             matched.pattern,
@@ -54,7 +55,10 @@ impl LivecellRuntime {
             &viewer,
             reason,
         );
-        if let Err(error) = component.mount(&mut context).await {
+        let mounted = unwind::guarded(async { component.mount(&mut context).await })
+            .await
+            .unwrap_or_else(|_| Err(mount_panic(path, "mount")));
+        if let Err(error) = mounted {
             discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Component(error));
         }
@@ -82,23 +86,30 @@ impl LivecellRuntime {
         }
         let mut sensitive = BTreeSet::new();
         let mut collections = Default::default();
-        let html = render_page(
-            component.as_ref(),
-            RenderContext::new(&page, 0),
-            &viewer,
-            RenderOperation::Mount,
-            &serde_json::Value::Object(Default::default()),
-            Snapshot {
-                restore: self.inner.recovery_enabled(),
-                max_store_bytes: self.inner.max_store_bytes(),
-                known_sensitive: &mut sensitive,
-                collections: &mut collections,
-            },
-        );
-        let chrome = crate::PageChrome::capture(component.as_ref());
-        let mut assets = crate::Assets::default()
-            .styles(component.styles())
-            .scripts(component.scripts());
+        let rendered = unwind::guarded_sync(|| {
+            let html = render_page(
+                component.as_ref(),
+                RenderContext::new(&page, 0),
+                &viewer,
+                RenderOperation::Mount,
+                &serde_json::Value::Object(Default::default()),
+                Snapshot {
+                    restore: self.inner.recovery_enabled(),
+                    max_store_bytes: self.inner.max_store_bytes(),
+                    known_sensitive: &mut sensitive,
+                    collections: &mut collections,
+                },
+            );
+            let chrome = crate::PageChrome::capture(component.as_ref());
+            let assets = crate::Assets::default()
+                .styles(component.styles())
+                .scripts(component.scripts());
+            (html, chrome, assets)
+        });
+        let Ok((html, chrome, mut assets)) = rendered else {
+            discard_rejected(component.as_mut(), path).await;
+            return Err(MountError::Component(mount_panic(path, "render")));
+        };
         assets.extend(html.assets());
         // 预热集合外的渲染期 file 资产在其他节点注册表里不存在，响应改带 Inline 内容，
         // 使资产引用与 mount 顺序无关；注册表仍登记原始 File 源供本机 GET 服务。
@@ -207,7 +218,12 @@ impl LivecellRuntime {
 
 /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
 async fn discard_rejected(component: &mut dyn LiveComponent, path: &str) {
-    if let Err(error) = component.drop_component().await {
+    if let Err(error) = unwind::drop_component(component).await {
         tracing::warn!(path, error = %error, "Livecell component drop failed after rejected mount");
     }
+}
+
+fn mount_panic(path: &str, stage: &'static str) -> String {
+    tracing::error!(target: "kxed::livecell", path, stage, "livecell component panicked during mount");
+    format!("component panicked during {stage}")
 }

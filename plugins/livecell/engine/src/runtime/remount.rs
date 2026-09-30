@@ -91,10 +91,17 @@ impl LivecellRuntime {
             Err(error) => return Err(RuntimeError::Navigation(error)),
         };
         let session_changed = session != Some(mounted.session.as_str());
-        let (response, restored) = match self
-            .build_remount_response(&message, &mounted, viewer, replacing)
-            .await
-        {
+        let built = super::unwind::guarded(
+            self.build_remount_response(&message, &mounted, viewer, replacing),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            tracing::error!(target: "kxed::livecell", page = %mounted.page, "livecell component panicked during remount");
+            Err(RuntimeError::Component(
+                "component panicked during remount".to_string(),
+            ))
+        });
+        let (response, restored) = match built {
             Ok(built) => built,
             Err(error) => {
                 let _ = self.drop_page(&mounted.page).await;
@@ -221,10 +228,10 @@ impl LivecellRuntime {
                 Ok(crate::store::FieldApply::Dropped) => {
                     tracing::warn!(path = %update.path, "remount snapshot no longer matches the component state");
                 }
-                // 浏览器会原样重发同一份快照，整次失败只会耗尽重挂预算让页面过期；
-                // 超出字节预算的这一条不落地（store 保持原样），其余能放下的继续回放。
-                Err(crate::store::FieldLimit::Bytes(limit)) => {
-                    tracing::warn!(path = %update.path, limit, "remount snapshot entry exceeds the field store budget");
+                // 浏览器会原样重发同一份快照，整次失败只会耗尽重挂预算让页面过期；超出字节预算、
+                // 路径结构或数组条目上限的这一条不落地（store 保持原样），其余能放下的继续回放。
+                Err(limit) => {
+                    tracing::warn!(path = %update.path, limit = ?limit, "remount snapshot entry exceeds a field store limit");
                 }
                 _ => return Err(RuntimeError::InvalidMessage),
             }
