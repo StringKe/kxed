@@ -10,6 +10,8 @@ mod skip;
 pub const MAX_RESIDENT_INSTANCES: usize = 262_144;
 /// `residents.capacity.mailbox` 的编译期上限。
 pub const MAX_RESIDENT_MAILBOX: usize = 4_096;
+/// `residents.capacity.mailbox_bytes` 的编译期上限（1GiB）。
+pub const MAX_RESIDENT_MAILBOX_BYTES: usize = 1_024 * 1_024 * 1_024;
 /// `residents.capacity.id_bytes` 的编译期上限（256MiB）。
 pub const MAX_RESIDENT_ID_BUDGET: usize = 256 * 1_024 * 1_024;
 /// `residents.call_timeout` / `residents.activate_timeout` 的编译期上限。
@@ -71,6 +73,8 @@ pub struct ResidentSettings {
     pub capacity_instances: usize,
     /// 单实体 mailbox 深度上限。
     pub capacity_mailbox: usize,
+    /// 全进程 mailbox 里排队与处理中的调用编码字节预算；耗尽时新投递立即 `Busy`。
+    pub capacity_mailbox_bytes: usize,
     /// 排队中 `ResidentId` 占用的字节预算上限。
     pub capacity_id_bytes: usize,
     /// `ResidentRef::call` 的默认调用截止时间。
@@ -105,6 +109,7 @@ impl Default for ResidentSettings {
             hosting_enabled: true,
             capacity_instances: 16_384,
             capacity_mailbox: 64,
+            capacity_mailbox_bytes: 64 * 1_024 * 1_024,
             capacity_id_bytes: 8 * 1_024 * 1_024,
             call_timeout: Duration::from_secs(5),
             activate_timeout: Duration::from_secs(5),
@@ -144,6 +149,13 @@ impl ResidentSettings {
             self.capacity_mailbox,
             1,
             MAX_RESIDENT_MAILBOX,
+        )?;
+        // 预算装不下一条最大的合法调用时，该调用永远 `Busy`，调用方却会一直按可重试处理。
+        bounded_usize(
+            "capacity_mailbox_bytes",
+            self.capacity_mailbox_bytes,
+            crate::wire::MAX_PAYLOAD,
+            MAX_RESIDENT_MAILBOX_BYTES,
         )?;
         // 预算装不下一个最长的合法 id 时，该 id 的冷激活永远 `Busy`，调用方却会一直按可重试处理。
         bounded_usize(

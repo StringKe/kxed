@@ -36,8 +36,8 @@ mod tests;
 use claims::ClaimSet;
 pub(crate) use claims::{ClaimAdmission, ClaimStamp};
 pub(crate) use slot::{
-    ActiveEntry, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot, ShutdownSignal,
-    SweepBatch,
+    ActiveEntry, MailboxPermit, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot,
+    ShutdownSignal, SweepBatch,
 };
 use sweep::{SweepPlan, NO_PLAN_ROUND};
 
@@ -45,6 +45,7 @@ pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
     instances: Arc<Semaphore>,
     id_bytes: Arc<Semaphore>,
+    mailbox_bytes: Arc<Semaphore>,
     active: AtomicUsize,
     claims: ClaimSet,
     /// 当前差分 sweep 轮次；有界 sweep 只有轮转才能覆盖全部 slot，否则超出
@@ -65,6 +66,7 @@ impl ResidentTable {
             shards: std::array::from_fn(|_| RwLock::new(HashMap::new())),
             instances: Arc::new(Semaphore::new(instance_limit)),
             id_bytes: Arc::new(Semaphore::new(id_byte_limit)),
+            mailbox_bytes: Arc::new(Semaphore::new(u32::MAX as usize)),
             active: AtomicUsize::new(0),
             claims: ClaimSet::new(instance_limit),
             sweep_round: AtomicU64::new(NO_PLAN_ROUND + 1),
@@ -73,6 +75,12 @@ impl ResidentTable {
             #[cfg(test)]
             miss_hook: parking_lot::Mutex::new(None),
         }
+    }
+
+    /// 设置进程级邮箱字节预算，须在表被共享之前调用。
+    pub fn with_mailbox_bytes(mut self, limit: usize) -> Self {
+        self.mailbox_bytes = Arc::new(Semaphore::new(limit));
+        self
     }
 
     /// actor 与后台任务的 spawn 入口；直接 `tokio::spawn` 出去的任务没有 join
@@ -168,7 +176,7 @@ impl ResidentTable {
         let handle = self.shards[Self::shard_index(digest)]
             .read()
             .get(key)
-            .map(ResidentSlot::handle);
+            .map(|slot| slot.handle(&self.mailbox_bytes));
         #[cfg(test)]
         if handle.is_none() {
             let hook = self.miss_hook.lock().take();
@@ -239,13 +247,13 @@ impl ResidentTable {
     ) -> Option<ResidentHandle> {
         let mut shard = self.shards[Self::shard_index(digest)].write();
         if let Some(existing) = shard.get(&key) {
-            return Some(existing.handle());
+            return Some(existing.handle(&self.mailbox_bytes));
         }
         if !guard() {
             return None;
         }
         let slot = make_slot();
-        let handle = slot.handle();
+        let handle = slot.handle(&self.mailbox_bytes);
         shard.insert(key, slot);
         // 计数留在临界区内：同一个 key 必然落在同一分片，插入与删除被同一把写
         // 锁串行化，`fetch_sub` 不可能排到配对的 `fetch_add` 之前把 active 从

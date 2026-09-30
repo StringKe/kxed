@@ -6,7 +6,7 @@ use crate::contract::ExitRequest;
 use crate::error::ResidentCallError;
 use crate::metrics::{ActivateOutcome, ResidentMetrics};
 use crate::ownership::{ActivationGuard, OwnershipGuard};
-use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
+use crate::table::{MailboxPermit, ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::AppState;
@@ -30,8 +30,13 @@ pub(crate) use pending::PendingCall;
 /// 同一个 slot 上，因此 downcast 回这个类型总是成功。
 pub(crate) enum Envelope<R: Resident> {
     Call(PendingCall<R>),
-    Notify { call: R::Call },
-    Stop { reply: oneshot::Sender<bool> },
+    Notify {
+        call: R::Call,
+        _budget: Option<MailboxPermit>,
+    },
+    Stop {
+        reply: oneshot::Sender<bool>,
+    },
 }
 
 /// 一次 Call 的结局。`Returned` 表示 handler 从未见过这次调用，`R::Call` 原样交回，
@@ -236,23 +241,44 @@ fn report_activate_failure<R: Resident>(
     metrics: &ResidentMetrics,
 ) {
     let namespace = R::NAMESPACE;
+    let logged = match failure {
+        ActivateFailure::Interrupted => None,
+        _ => metrics.admit_activate_failure_log(namespace),
+    };
     let outcome = match failure {
         ActivateFailure::Timeout => {
-            tracing::warn!(namespace, "resident activate exceeded activate_timeout");
+            if let Some(suppressed) = logged {
+                tracing::warn!(
+                    namespace,
+                    suppressed,
+                    "resident activate exceeded activate_timeout"
+                );
+            }
             ActivateOutcome::Timeout
         }
         ActivateFailure::Panic(panic) => {
-            let location = panic.location.as_deref();
-            tracing::error!(namespace, location, "resident activate panicked");
+            if let Some(suppressed) = logged {
+                let location = panic.location.as_deref();
+                tracing::error!(
+                    namespace,
+                    location,
+                    suppressed,
+                    "resident activate panicked"
+                );
+            }
             ActivateOutcome::Panic
         }
         ActivateFailure::Business(_) => {
-            tracing::warn!(namespace, "resident activate returned an error");
+            if let Some(suppressed) = logged {
+                tracing::warn!(namespace, suppressed, "resident activate returned an error");
+            }
             ActivateOutcome::Business
         }
         ActivateFailure::Unencodable(error) => {
-            let too_large = matches!(error, ResidentCallError::TooLarge);
-            tracing::warn!(namespace, too_large, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
+            if let Some(suppressed) = logged {
+                let too_large = matches!(error, ResidentCallError::TooLarge);
+                tracing::warn!(namespace, too_large, suppressed, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
+            }
             ActivateOutcome::Business
         }
         ActivateFailure::Interrupted => ActivateOutcome::Interrupted,

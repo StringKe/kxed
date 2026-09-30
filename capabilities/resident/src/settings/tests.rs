@@ -50,6 +50,27 @@ fn rejects_capacity_out_of_bounds() {
 }
 
 #[test]
+fn mailbox_byte_budget_must_hold_one_maximal_call() {
+    for bytes in [crate::wire::MAX_PAYLOAD - 1, MAX_RESIDENT_MAILBOX_BYTES + 1] {
+        let settings = ResidentSettings {
+            capacity_mailbox_bytes: bytes,
+            ..ResidentSettings::default()
+        };
+        assert_eq!(
+            settings.validate(),
+            Err(ResidentSettingsError {
+                field: "capacity_mailbox_bytes"
+            })
+        );
+    }
+    let settings = ResidentSettings {
+        capacity_mailbox_bytes: crate::wire::MAX_PAYLOAD,
+        ..ResidentSettings::default()
+    };
+    assert_eq!(settings.validate(), Ok(()));
+}
+
+#[test]
 fn id_budget_must_hold_the_longest_valid_id() {
     let settings = ResidentSettings {
         capacity_id_bytes: crate::MAX_RESIDENT_ID_BYTES - 1,

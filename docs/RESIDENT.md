@@ -60,6 +60,8 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 ```
 
 - 每个激活实体拥有一个 actor task 与一个深度为 `residents.capacity.mailbox` 的 inbox；`handle` 的 `&mut self` 独占性由此保证。
+- 单实体深度乘实例数不能约束总内存，所以全进程另有 `residents.capacity.mailbox_bytes` 字节预算：每条 Call 与 Notify 入队前按编码后字节数取得许可证，随消息持有到 handler 返回或消息被丢弃；预算不足时本地与入站投递都立即返回 `Busy`（Notify 计为 `mailbox` 丢弃），不排队等待。
+- 冷激活先预留实例名额与 id 字节，再进入接管门控：实例已满时不发起接管握手，直接 `Busy`。
 - `activate` 返回 `Err` 时排队中的调用收到 `Activate(E)`；超过 `residents.activate_timeout` 收到 `Timeout`，panic 收到 `Panic`。panic 边界覆盖调用回调以构造 future 和执行 future 两个阶段，适用于 `activate`、`handle`、`tick` 与 `deactivate`。
 - `handle` 超过 `call_timeout` 被取消或 panic 后，框架不停用本次激活：后续调用与最终的 `deactivate` 都作用于同一个实例，它的字段可能只更新了一部分。handler 应先在局部变量里算出新状态，最后一步再一次性写回字段；不能保证这一点的类型在下一次调用或 `deactivate` 里检查不变量，发现破损时调用 `ctx.stop()` 或 `ctx.supersede()`，让下一次调用重新 `activate`。
 - `activate` 可能被取消：进程 shutdown 或本机失去归属时，框架丢弃正在执行的 `activate` future。同一轮里它已经完成也会被丢弃，这时不调用 `deactivate`；排队中的调用原样交回，按 `Unavailable` 重试到新的激活上。`activate` 与 tick 一样必须支持被取消，已经提交到外部系统的副作用由 fence CAS 兜底。
@@ -262,6 +264,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |
+| `residents.capacity.mailbox_bytes` | `KXED__RESIDENTS__CAPACITY__MAILBOX_BYTES` | 字节数整数；默认 `67108864`（64MiB），范围 `65536`..=`1073741824`（1GiB），下界是单条帧的最大载荷 `MAX_PAYLOAD`。全进程排队与处理中调用的编码字节预算，耗尽时新投递立即 `Busy` 并计入 `kxed_resident_mailbox_reject_total{reason="bytes"}` |
 | `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | 字节数整数，不接受 `8MiB` 这类字符串；默认 `8388608`（8MiB），范围 `256`..=`268435456`（256MiB），下界是 `MAX_RESIDENT_ID_BYTES` |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s`，范围大于 0 且不超过 `60s` |
 | `residents.activate_timeout` | `KXED__RESIDENTS__ACTIVATE_TIMEOUT` | `5s`，范围大于 0 且不超过 `60s` |
@@ -296,7 +299,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
 | `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted，记在调用方进程 |
 | `kxed_resident_handle_total` | counter | `source` = call/notify，`outcome` = ok/business/timeout/panic/too_large/codec，记在执行 handler 的 owner 进程；notify 的业务错误、超时与 panic 只在这里可见 |
-| `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed |
+| `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed/bytes |
 | `kxed_resident_mailbox_dropped_total` | counter | |
 | `kxed_resident_notify_forwarded_total` | counter | |
 | `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |

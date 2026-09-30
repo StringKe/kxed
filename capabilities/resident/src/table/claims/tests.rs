@@ -112,6 +112,23 @@ async fn the_handshake_budget_is_full_only_while_the_placeholders_are_still_live
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_full_set_does_not_rescan_before_the_earliest_expiry() {
+    let claims = ClaimSet::new(2);
+    let now = Instant::now();
+    started(claims.begin(&key("room-1"), stamp(7, 0), now, TTL));
+    started(claims.begin(&key("room-2"), stamp(7, 0), now, TTL));
+    for index in 0..100 {
+        let rejected = claims.begin(&key(&format!("cold-{index}")), stamp(7, 0), now, TTL);
+        assert!(matches!(rejected, ClaimAdmission::Full));
+    }
+    assert_eq!(claims.scans(), 0, "占位都未到期，满载拒绝不该扫全表");
+
+    let later = now + TTL;
+    started(claims.begin(&key("room-3"), stamp(7, 0), later, TTL));
+    assert_eq!(claims.scans(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_in_flight_handshake_expires_and_stops_holding_the_key_hostage() {
     let claims = ClaimSet::new(4);
     let key = key("room-1");

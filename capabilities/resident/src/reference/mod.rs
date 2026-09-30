@@ -3,6 +3,7 @@
 
 mod remote;
 mod retry;
+mod support;
 #[cfg(test)]
 mod tests;
 
@@ -10,14 +11,15 @@ use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{CallOutcome, MailboxRejectReason};
 use crate::placement::Locate;
-use crate::service::{active_service, ResidentService, RouteError, RouteTarget};
-use crate::table::{ResidentEnvelope, ResidentHandle};
+use crate::service::{active_service, ResidentService, RouteTarget};
+use crate::table::{MailboxPermit, ResidentEnvelope, ResidentHandle};
 use crate::{Resident, ResidentId};
 use kxed_core::{execution_origin, ExecutionOrigin};
 use retry::AttemptError;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
+use support::{check_call_size, deadline_after, resolve_route};
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
@@ -72,12 +74,12 @@ impl<R: Resident> ResidentRef<R> {
     /// 不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
     pub async fn notify(&self, mut call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
         self.record_origin();
-        check_call_size::<R>(&call)?;
+        let encoded_len = check_call_size::<R>(&call)?;
         let deadline = Instant::now() + self.service.settings().call_timeout;
         let mut schedule =
             retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, deadline);
         loop {
-            let (error, returned) = match self.notify_attempt(call, deadline).await {
+            let (error, returned) = match self.notify_attempt(call, encoded_len, deadline).await {
                 Ok(()) => return Ok(()),
                 Err(error) => error.retryable()?,
             };
@@ -163,6 +165,7 @@ impl<R: Resident> ResidentRef<R> {
     async fn notify_attempt(
         &self,
         call: R::Call,
+        encoded_len: usize,
         deadline: Instant,
     ) -> Result<(), AttemptError<R>> {
         let target = match resolve_route::<R>(&self.service, &self.id, deadline).await {
@@ -171,7 +174,14 @@ impl<R: Resident> ResidentRef<R> {
         };
         let node = match target {
             RouteTarget::Local(handle) => {
-                return self.enqueue(&handle, Box::new(Envelope::<R>::Notify { call }))
+                let Some(budget) = self.reserve_bytes(&handle, encoded_len) else {
+                    return Err(AttemptError::Retry(ResidentCallError::Busy, call));
+                };
+                let envelope = Envelope::<R>::Notify {
+                    call,
+                    _budget: Some(budget),
+                };
+                return self.enqueue(&handle, Box::new(envelope));
             }
             RouteTarget::Foreign(node) => node,
         };
@@ -195,9 +205,10 @@ impl<R: Resident> ResidentRef<R> {
         call: R::Call,
         call_deadline: Instant,
     ) -> Result<R::Reply, AttemptError<R>> {
-        if let Err(error) = check_call_size::<R>(&call) {
-            return Err(AttemptError::Final(error));
-        }
+        let encoded_len = match check_call_size::<R>(&call) {
+            Ok(len) => len,
+            Err(error) => return Err(AttemptError::Final(error)),
+        };
         let mut redirects_left = self.service.settings().placement_max_redirects;
         loop {
             // 已过期的调用不再选路：`route` 会冷激活实体并占用 slot，而这次调用注定返回 `Timeout`。
@@ -216,7 +227,7 @@ impl<R: Resident> ResidentRef<R> {
             }
             match target {
                 RouteTarget::Local(handle) => {
-                    return self.call_local(handle, call, remaining).await
+                    return self.call_local(handle, call, encoded_len, remaining).await
                 }
                 RouteTarget::Foreign(node) => {
                     let Some(fabric) = self.service.fabric() else {
@@ -249,11 +260,16 @@ impl<R: Resident> ResidentRef<R> {
         &self,
         handle: ResidentHandle,
         call: R::Call,
+        encoded_len: usize,
         deadline: Duration,
     ) -> Result<R::Reply, AttemptError<R>> {
+        let Some(budget) = self.reserve_bytes(&handle, encoded_len) else {
+            return Err(AttemptError::Retry(ResidentCallError::Busy, call));
+        };
         let (reply_tx, reply_rx) = oneshot::channel();
-        let envelope: ResidentEnvelope =
-            Box::new(Envelope::<R>::Call(PendingCall::new(call, reply_tx)));
+        let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
+            PendingCall::new(call, reply_tx).with_budget(budget),
+        ));
         self.enqueue(&handle, envelope)?;
         // 调用已经进了 owner 的邮箱：只有 actor 交回的调用证明 handler 没见过它，
         // 其余结局都可能已经执行，不能再重试。
@@ -263,6 +279,16 @@ impl<R: Resident> ResidentRef<R> {
             Ok(Ok(CallReply::Done(result))) => result.map_err(AttemptError::Final),
             Ok(Ok(CallReply::Returned(error, call))) => Err(AttemptError::Retry(error, call)),
         }
+    }
+
+    fn reserve_bytes(&self, handle: &ResidentHandle, bytes: usize) -> Option<MailboxPermit> {
+        let permit = handle.reserve_mailbox_bytes(bytes);
+        if permit.is_none() {
+            self.service
+                .metrics()
+                .record_mailbox_reject(MailboxRejectReason::Bytes);
+        }
+        permit
     }
 
     fn enqueue(
@@ -292,53 +318,6 @@ impl<R: Resident> Clone for ResidentRef<R> {
             service: self.service.clone(),
             id: self.id.clone(),
             _marker: PhantomData,
-        }
-    }
-}
-
-/// `call_until` 的截止时间由业务传入，`Duration::MAX` 常被当作「不设截止」；
-/// `Instant + Duration` 溢出会在调用方 task 里 panic。夹到 30 年，剩余时长
-/// 再传给 Fabric `ask` 做一次加法也不会溢出。
-fn deadline_after(budget: Duration) -> Instant {
-    const FAR_FUTURE: Duration = Duration::from_secs(30 * 365 * 24 * 60 * 60);
-    Instant::now() + budget.min(FAR_FUTURE)
-}
-
-fn check_call_size<R: Resident>(call: &R::Call) -> Result<(), ResidentCallError<R::Error>> {
-    match postcard::experimental::serialized_size(call) {
-        Ok(size) if size <= R::MAX_ENCODED_CALL_BYTES => Ok(()),
-        Ok(_) => Err(ResidentCallError::TooLarge),
-        Err(_) => Err(ResidentCallError::Codec),
-    }
-}
-
-fn map_resident_error<E>(error: ResidentError) -> ResidentCallError<E> {
-    match error {
-        ResidentError::Closed => ResidentCallError::Closed,
-        ResidentError::Unavailable => ResidentCallError::Unavailable,
-        ResidentError::Busy => ResidentCallError::Busy,
-        ResidentError::NotRegistered => ResidentCallError::NotRegistered,
-        ResidentError::StateMissing(_) => ResidentCallError::Unavailable,
-    }
-}
-
-/// `route()` 与「等 primed」的唯一交汇点：`Bootstrapping` 不是终局，在
-/// `deadline` 内等放置视图完成首次刷新后重新 `route`，deadline 到了仍未
-/// primed 才是真正的 `Unavailable`。非集群路径恒为 `Local`，不会走到等待。
-async fn resolve_route<R: Resident>(
-    service: &Arc<ResidentService>,
-    id: &ResidentId,
-    deadline: Instant,
-) -> Result<RouteTarget, ResidentCallError<R::Error>> {
-    loop {
-        match service.route::<R>(id) {
-            Ok(target) => return Ok(target),
-            Err(RouteError::Resident(error)) => return Err(map_resident_error(error)),
-            Err(RouteError::Bootstrapping) => {
-                if !service.placement().wait_primed(deadline).await {
-                    return Err(ResidentCallError::Unavailable);
-                }
-            }
         }
     }
 }

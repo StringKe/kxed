@@ -167,28 +167,58 @@ impl EventFanout {
         if subscribers.is_empty() {
             return false;
         }
-        let Some(process) = reserve_bytes(&self.inner.process_bytes, payload.len()) else {
-            self.inner
-                .metrics
-                .record_process_reject(identity, subscribers.len());
+        let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
             return false;
         };
-        let (accepted, closed) = self.send(identity, &subscribers, payload, process);
-        if closed {
-            self.prune_closed(identity);
-        }
-        accepted
+        self.deliver(identity, &subscribers, payload, process)
     }
 
     /// 跨进程帧的 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而预算只计 payload 长度；
-    /// 复制成独立分配后 subscriber 与进程预算计的就是实际保留的字节。
+    /// 复制成独立分配后 subscriber 与进程预算计的就是实际保留的字节。进程预算先于复制预留，
+    /// 预算耗尽时被拒绝的帧不产生任何分配。
     pub(crate) fn dispatch_remote(
         &self,
         identity: &str,
         subscribers: EventSubscribers,
         payload: &[u8],
     ) -> bool {
-        self.dispatch_snapshot(identity, subscribers, Bytes::copy_from_slice(payload))
+        if subscribers.is_empty() {
+            return false;
+        }
+        let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
+            return false;
+        };
+        let payload = Bytes::copy_from_slice(payload);
+        self.deliver(identity, &subscribers, payload, process)
+    }
+
+    fn reserve_process(
+        &self,
+        identity: &str,
+        subscribers: usize,
+        bytes: usize,
+    ) -> Option<Option<OwnedSemaphorePermit>> {
+        let reserved = reserve_bytes(&self.inner.process_bytes, bytes);
+        if reserved.is_none() {
+            self.inner
+                .metrics
+                .record_process_reject(identity, subscribers);
+        }
+        reserved
+    }
+
+    fn deliver(
+        &self,
+        identity: &str,
+        subscribers: &[EventSubscriber],
+        payload: Bytes,
+        process: Option<OwnedSemaphorePermit>,
+    ) -> bool {
+        let (accepted, closed) = self.send(identity, subscribers, payload, process);
+        if closed {
+            self.prune_closed(identity);
+        }
+        accepted
     }
 
     pub(crate) fn clear(&self) {

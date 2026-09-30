@@ -15,11 +15,26 @@ impl Publication {
         match self {
             Self::Delivered => {}
             Self::Missed { kind, missed } => {
-                tracing::warn!(kind, ?missed, "presence mutation requires reconciliation");
+                let peers = missed.len() as u64;
+                if let Some(suppressed) = runtime.sync_health.delivery_missed(peers) {
+                    tracing::warn!(
+                        kind,
+                        ?missed,
+                        suppressed,
+                        "presence mutation requires reconciliation"
+                    );
+                }
                 runtime.request_peer_recovery(missed);
             }
             Self::Rejected { kind, reject } => {
-                tracing::warn!(kind, ?reject, "presence mutation requires reconciliation");
+                if let Some(suppressed) = runtime.sync_health.delivery_missed(1) {
+                    tracing::warn!(
+                        kind,
+                        ?reject,
+                        suppressed,
+                        "presence mutation requires reconciliation"
+                    );
+                }
                 runtime.request_recovery();
             }
         }

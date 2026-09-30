@@ -95,18 +95,17 @@ impl ResidentService {
             }
             Locate::Bootstrapping => return Err(RouteError::Bootstrapping),
         };
-        let claimed = self.admit_claim(&key, verified_epoch, now)?;
+        // 容量先于接管握手：实例或 id 字节已满时握手只会白白向全部前任扇出，
+        // 许可证随后续的 early return 自动归还。
         let (instance, id_bytes) = match self.table.try_reserve(id.as_str().len()) {
             Ok(reserved) => reserved,
             Err(_exhausted) => {
-                if claimed {
-                    self.table.claim_finish(&key);
-                }
                 self.metrics
                     .record_activate_reject(ActivateRejectReason::Capacity);
                 return Err(ResidentError::Busy.into());
             }
         };
+        let claimed = self.admit_claim(&key, verified_epoch, now)?;
         let fence = self.fence.next();
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
         let shutdown = Arc::new(ShutdownSignal::default());

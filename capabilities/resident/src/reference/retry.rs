@@ -7,6 +7,7 @@ use crate::error::ResidentCallError;
 use crate::settings::ResidentCallRetry;
 use crate::table::ResidentEnvelope;
 use crate::{Resident, ResidentId};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -93,18 +94,25 @@ pub(super) fn recover_local<R: Resident>(
 ) -> AttemptError<R> {
     match rejected.downcast::<Envelope<R>>().map(|envelope| *envelope) {
         Ok(Envelope::Call(pending)) => AttemptError::Retry(error, pending.into_call()),
-        Ok(Envelope::Notify { call }) => AttemptError::Retry(error, call),
+        Ok(Envelope::Notify { call, .. }) => AttemptError::Retry(error, call),
         _ => AttemptError::Final(error),
     }
 }
 
-/// 抖动的熵源是这个 key 自己的放置 digest：`rand` 不在依赖里，而同一个实体的
-/// 重试节奏本来就该稳定可复现——随机化只会让「这个房间为什么慢」无从解释。
+/// 熵混入逐次调用序号：只取 key 的 digest 时，同一 key 的并发调用方会同刻退避、
+/// 同刻重试。`rand` 不在依赖里，序号经 splitmix64 打散即可。
 fn entropy<R: Resident>(id: &ResidentId) -> u64 {
+    static CALL_SEQ: AtomicU64 = AtomicU64::new(0);
     let digest = id.digest::<R>();
-    u64::from_le_bytes([
+    let base = u64::from_le_bytes([
         digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
-    ])
+    ]);
+    let mut z = CALL_SEQ
+        .fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed)
+        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    base ^ (z ^ (z >> 31))
 }
 
 /// 指数退避加半程抖动：真正等待落在基数的 50% 到 100% 之间，被同一次视图变化
@@ -186,6 +194,39 @@ mod tests {
             assert_eq!(retries, MAX_RESIDENT_CALL_ATTEMPTS - 1);
             assert_eq!(schedule.next(), None);
         }
+    }
+
+    #[test]
+    fn concurrent_calls_on_one_key_do_not_share_retry_entropy() {
+        use crate::{ResidentCtx, ResidentFuture};
+        struct Room;
+        impl Resident for Room {
+            type Call = u8;
+            type Reply = u8;
+            type Error = String;
+            const NAMESPACE: &'static str = "kxed.resident.tests.retry-entropy";
+            const KIND: u16 = 40_787;
+            const VERSION: u32 = 1;
+            const MAX_ENCODED_CALL_BYTES: usize = 16;
+            const MAX_ENCODED_REPLY_BYTES: usize = 16;
+            const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+            fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
+                Box::pin(async { Ok(Room) })
+            }
+
+            fn handle<'a>(
+                &'a mut self,
+                call: u8,
+                _ctx: &'a ResidentCtx,
+            ) -> ResidentFuture<'a, Result<u8, String>> {
+                Box::pin(async move { Ok(call) })
+            }
+        }
+        let id = ResidentId::new("room-1").expect("valid id");
+        let entropies: std::collections::HashSet<u64> =
+            (0..32).map(|_| entropy::<Room>(&id)).collect();
+        assert_eq!(entropies.len(), 32);
     }
 
     #[test]

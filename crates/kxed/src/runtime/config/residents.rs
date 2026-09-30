@@ -26,6 +26,7 @@ pub(crate) struct ResidentsSection {
 struct CapacitySection {
     instances: usize,
     mailbox: usize,
+    mailbox_bytes: usize,
     id_bytes: usize,
 }
 
@@ -58,6 +59,7 @@ impl ResidentsSection {
             hosting_enabled: self.hosting.enabled,
             capacity_instances: self.capacity.instances,
             capacity_mailbox: self.capacity.mailbox,
+            capacity_mailbox_bytes: self.capacity.mailbox_bytes,
             capacity_id_bytes: self.capacity.id_bytes,
             call_timeout: self.call_timeout,
             activate_timeout: self.activate_timeout,
@@ -94,6 +96,7 @@ impl ConfigSection for ResidentsSection {
             "capacity": {
                 "instances": defaults.capacity_instances,
                 "mailbox": defaults.capacity_mailbox,
+                "mailbox_bytes": defaults.capacity_mailbox_bytes,
                 "id_bytes": defaults.capacity_id_bytes
             },
             "call_timeout": "5s",

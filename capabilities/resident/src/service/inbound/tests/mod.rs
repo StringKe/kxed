@@ -2,7 +2,9 @@
 //! 不同放置视图状态并调用泛型入口，不依赖真实网络或真实 gossip 收敛。
 
 mod abandoned;
+mod cold_capacity;
 mod mailbox;
+mod mailbox_bytes;
 mod release;
 
 use super::*;

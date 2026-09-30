@@ -1,6 +1,7 @@
 use super::*;
 use crate::registry::OnFut;
 use crate::EventOnOutcome;
+use std::alloc::GlobalAlloc;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::time::Instant;
@@ -170,6 +171,49 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
     assert_eq!(delivery.payload, frame);
     assert!(!buffer.contains(&delivery.payload.as_ptr()));
     assert_eq!(fanout.inflight_bytes(), 10);
+}
+
+const PROBE_ALLOC: usize = 1_234_567;
+static PROBE_ALLOCS: AtomicUsize = AtomicUsize::new(0);
+
+struct ProbeAllocator;
+
+// SAFETY: 全部委托给 `System`，只额外对一个特定大小的分配计数。
+unsafe impl GlobalAlloc for ProbeAllocator {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        if layout.size() == PROBE_ALLOC {
+            PROBE_ALLOCS.fetch_add(1, SeqCst);
+        }
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: std::alloc::Layout) {
+        unsafe { std::alloc::System.dealloc(pointer, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: ProbeAllocator = ProbeAllocator;
+
+#[test]
+fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
+    let (subscriber, receiver) = EventSubscriber::channel();
+    let (fanout, _registrations, metrics) = fanout(vec![("event::full", subscriber, receiver)]);
+    let held = fanout
+        .inner
+        .process_bytes
+        .clone()
+        .try_acquire_many_owned(EVENT_PROCESS_BYTE_CAPACITY as u32)
+        .expect("the whole process budget is free");
+    let frame = vec![9_u8; PROBE_ALLOC];
+    let route = fanout.route("event::full").unwrap();
+    let before = PROBE_ALLOCS.load(SeqCst);
+
+    assert!(!fanout.dispatch_remote("event::full", route.subscribers, &frame));
+
+    assert_eq!(PROBE_ALLOCS.load(SeqCst), before, "被拒绝的帧不得先被复制");
+    assert_eq!(metrics.snapshot(0).process_byte_reject_total, 1);
+    drop(held);
 }
 
 static QUEUED_CALLS: AtomicUsize = AtomicUsize::new(0);

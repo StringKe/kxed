@@ -154,7 +154,8 @@ pub(crate) async fn accept_call<R: Resident>(
 ) -> ResidentCallReply {
     let deadline = inbound_deadline(service, budget);
     // 发送方的声明可能与本机不同，必须在业务解码和冷激活前执行本机上限。
-    if call.len() > R::MAX_ENCODED_CALL_BYTES {
+    let encoded_len = call.len();
+    if encoded_len > R::MAX_ENCODED_CALL_BYTES {
         return ResidentCallReply::TooLarge;
     }
     let call: R::Call = match wire::decode_bounded(&call) {
@@ -175,14 +176,21 @@ pub(crate) async fn accept_call<R: Resident>(
     if tokio::time::Instant::now() >= deadline {
         return ResidentCallReply::Timeout;
     }
+    let Some(queued_bytes) = handle.reserve_mailbox_bytes(encoded_len) else {
+        service
+            .metrics()
+            .record_mailbox_reject(MailboxRejectReason::Bytes);
+        return ResidentCallReply::Busy;
+    };
     let (reply_tx, reply_rx) = oneshot::channel();
-    let envelope: ResidentEnvelope =
-        Box::new(Envelope::<R>::Call(PendingCall::new(call, reply_tx)));
+    let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
+        PendingCall::new(call, reply_tx).with_budget(queued_bytes),
+    ));
     if let Err(error) = handle.inbox.try_send(envelope) {
         // 邮箱关闭说明这次激活正在停用，与本地路径的 `Unavailable` 同义：让调用方重新选路。
         return match record_mailbox_reject(service, error) {
-            MailboxRejectReason::Full => ResidentCallReply::Busy,
             MailboxRejectReason::Closed => ResidentCallReply::NotOwner,
+            MailboxRejectReason::Full | MailboxRejectReason::Bytes => ResidentCallReply::Busy,
         };
     }
     // 到期即丢弃接收端：actor 出队时据此跳过这次调用，不为已放弃的调用方执行 handler。
@@ -236,7 +244,8 @@ pub(crate) fn accept_notify<R: Resident>(
     id: ResidentId,
     call: Bytes,
 ) -> NotifyOutcome {
-    if call.len() > R::MAX_ENCODED_CALL_BYTES {
+    let encoded_len = call.len();
+    if encoded_len > R::MAX_ENCODED_CALL_BYTES {
         return NotifyOutcome::Dropped(NotifyDropReason::Codec);
     }
     let Ok(call) = wire::decode_bounded::<R::Call>(&call) else {
@@ -255,7 +264,16 @@ pub(crate) fn accept_notify<R: Resident>(
         }
         Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
     };
-    let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
+    let Some(budget) = handle.reserve_mailbox_bytes(encoded_len) else {
+        service
+            .metrics()
+            .record_mailbox_reject(MailboxRejectReason::Bytes);
+        return NotifyOutcome::Dropped(NotifyDropReason::Mailbox);
+    };
+    let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify {
+        call,
+        _budget: Some(budget),
+    });
     match handle.inbox.try_send(envelope) {
         Ok(()) => NotifyOutcome::Queued,
         Err(error) => {

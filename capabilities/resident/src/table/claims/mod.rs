@@ -2,7 +2,7 @@
 //! 共享状态，只回答「这个 key 现在能不能安全激活」，从不安装 slot。
 
 use super::ResidentKey;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -45,6 +45,14 @@ impl ClaimState {
             | ClaimState::Admitted { expires_at } => now < *expires_at,
         }
     }
+
+    fn expires_at(&self) -> Instant {
+        match self {
+            ClaimState::InFlight { expires_at, .. }
+            | ClaimState::Cleared { expires_at, .. }
+            | ClaimState::Admitted { expires_at } => *expires_at,
+        }
+    }
 }
 
 /// `route()` 调用 [`ClaimSet::begin`] 之后要做的事。
@@ -67,6 +75,11 @@ pub(super) struct ClaimSet {
     entries: RwLock<HashMap<ResidentKey, ClaimState>>,
     capacity: usize,
     next_round: AtomicU64,
+    /// 全表最早过期时间的下界，只在持有 `entries` 写锁时读写。满载时每次拒绝都
+    /// 全表 retain 会把写锁占成 O(n)；下界未到就证明没有可回收项。
+    earliest_expiry: Mutex<Option<Instant>>,
+    #[cfg(test)]
+    scans: AtomicU64,
 }
 
 impl ClaimSet {
@@ -75,7 +88,29 @@ impl ClaimSet {
             entries: RwLock::new(HashMap::new()),
             capacity,
             next_round: AtomicU64::new(1),
+            earliest_expiry: Mutex::new(None),
+            #[cfg(test)]
+            scans: AtomicU64::new(0),
         }
+    }
+
+    fn note_expiry(&self, expires_at: Instant) {
+        let mut earliest = self.earliest_expiry.lock();
+        if earliest.is_none_or(|current| expires_at < current) {
+            *earliest = Some(expires_at);
+        }
+    }
+
+    /// 回收过期占位并重算下界；下界未到时直接跳过。
+    fn reclaim(&self, entries: &mut HashMap<ResidentKey, ClaimState>, now: Instant) {
+        let mut earliest = self.earliest_expiry.lock();
+        if earliest.is_some_and(|bound| now < bound) {
+            return;
+        }
+        #[cfg(test)]
+        self.scans.fetch_add(1, Ordering::Relaxed);
+        entries.retain(|_, state| state.live(now));
+        *earliest = entries.values().map(ClaimState::expires_at).min();
     }
 
     pub(super) fn begin(
@@ -91,6 +126,7 @@ impl ClaimSet {
                 stamp: cleared,
                 expires_at,
             }) if *cleared == stamp && now < *expires_at => {
+                self.note_expiry(now + ttl);
                 entries.insert(
                     key.clone(),
                     ClaimState::Admitted {
@@ -109,7 +145,7 @@ impl ClaimSet {
             Some(_) => self.start(&mut entries, key, now, ttl),
             None => {
                 if entries.len() >= self.capacity {
-                    entries.retain(|_, state| state.live(now));
+                    self.reclaim(&mut entries, now);
                 }
                 if entries.len() >= self.capacity {
                     return ClaimAdmission::Full;
@@ -127,6 +163,7 @@ impl ClaimSet {
         ttl: Duration,
     ) -> ClaimAdmission {
         let round = self.next_round.fetch_add(1, Ordering::Relaxed);
+        self.note_expiry(now + ttl);
         entries.insert(
             key.clone(),
             ClaimState::InFlight {
@@ -150,6 +187,7 @@ impl ClaimSet {
         if let Some(state) = entries.get_mut(key) {
             if matches!(state, ClaimState::InFlight { round: current, .. } if *current == round) {
                 *state = ClaimState::Cleared { stamp, expires_at };
+                self.note_expiry(expires_at);
             }
         }
     }
@@ -179,7 +217,12 @@ impl ClaimSet {
         if entries.is_empty() {
             return;
         }
-        entries.retain(|_, state| state.live(now));
+        self.reclaim(&mut entries, now);
+    }
+
+    #[cfg(test)]
+    pub(super) fn scans(&self) -> u64 {
+        self.scans.load(Ordering::Relaxed)
     }
 
     #[cfg(test)]

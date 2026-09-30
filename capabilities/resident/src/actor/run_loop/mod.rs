@@ -103,7 +103,7 @@ pub(super) async fn active_loop<R: Resident>(
             Envelope::Call(pending) if pending.abandoned() => {
                 metrics.record_call_abandoned();
             }
-            Envelope::Notify { call } => {
+            Envelope::Notify { call, .. } => {
                 run_notify::<R>(resident, call, ctx, call_timeout, metrics).await;
             }
             Envelope::Call(mut pending) => {

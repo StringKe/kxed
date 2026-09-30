@@ -6,9 +6,11 @@ use crate::DeactivateReason;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
 
+mod log_gate;
 mod render;
 mod snapshot;
 
+use log_gate::LogGate;
 pub use snapshot::ResidentMetricsSnapshot;
 
 /// activate 的五条真实出口。`Interrupted` 是「还没返回就收到让出或关停」，与
@@ -96,11 +98,12 @@ pub(crate) enum HandleOutcome {
     Codec,
 }
 
-/// 邮箱投递失败的两种真实原因：容量满，或者 actor 已经退出。
+/// 邮箱投递失败的真实原因：单实体深度满、actor 已经退出，或进程级邮箱字节预算耗尽。
 #[derive(Clone, Copy)]
 pub(crate) enum MailboxRejectReason {
     Full,
     Closed,
+    Bytes,
 }
 
 /// 跨节点 notify 在接收侧被丢弃的原因；`Relocated` 是「已转发一跳仍不是 owner」。
@@ -142,7 +145,7 @@ pub(crate) struct ResidentMetrics {
     deactivate_panic: AtomicU64,
     call: [AtomicU64; 13],
     handle: [[AtomicU64; 6]; 2],
-    mailbox_reject: [AtomicU64; 2],
+    mailbox_reject: [AtomicU64; 3],
     mailbox_dropped: AtomicU64,
     notify_forwarded: AtomicU64,
     notify_dropped: [AtomicU64; 8],
@@ -156,6 +159,7 @@ pub(crate) struct ResidentMetrics {
     tick_error: AtomicU64,
     tick_inflight: AtomicU64,
     tick_nanos: AtomicU64,
+    activate_failure_log: LogGate,
 }
 
 /// 一次 tick 从开始到结束或被取消的在途标记；Drop 时累加耗时，取消的 tick 同样计入。
@@ -179,6 +183,12 @@ impl ResidentMetrics {
 
     pub fn record_activate_reject(&self, reason: ActivateRejectReason) {
         self.activate_reject[render::activate_reject_index(reason)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 激活失败日志的限频闸门：故障实体每次调用都会重新激活，逐次落日志会淹没
+    /// 日志管道；`activate_total` 仍逐次精确计数。放行时返回被压下的条数。
+    pub(crate) fn admit_activate_failure_log(&self, namespace: &'static str) -> Option<u64> {
+        self.activate_failure_log.admit(namespace, Instant::now())
     }
 
     pub fn record_deactivate(&self, reason: DeactivateReason) {

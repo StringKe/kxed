@@ -91,7 +91,8 @@ impl ResidentService {
         placement: Arc<PlacementState>,
         fabric: Option<FabricHandle>,
     ) -> Self {
-        let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
+        let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes)
+            .with_mailbox_bytes(settings.capacity_mailbox_bytes);
         let notify_tasks = Arc::new(Semaphore::new(settings.capacity_instances));
         Self {
             settings,
@@ -286,6 +287,24 @@ impl ResidentService {
         let placement = Arc::new(
             PlacementState::clustered(local, tokio::time::Instant::now()).single_process(true),
         );
+        (
+            Self::build(settings, state, placement.clone(), None),
+            placement,
+        )
+    }
+
+    /// 测试专用：与 [`Self::for_clustered_test`] 相同但不声明单进程，冷激活必须经接管
+    /// 门控；没有 fabric，发起的握手会立刻放弃占位。
+    #[cfg(test)]
+    pub(crate) fn for_gated_test(
+        settings: ResidentSettings,
+        state: AppState,
+        local: NodeId,
+    ) -> (Self, Arc<PlacementState>) {
+        let placement = Arc::new(PlacementState::clustered(
+            local,
+            tokio::time::Instant::now(),
+        ));
         (
             Self::build(settings, state, placement.clone(), None),
             placement,

@@ -1,5 +1,6 @@
 use super::CallReply;
 use crate::error::ResidentCallError;
+use crate::table::MailboxPermit;
 use crate::Resident;
 use tokio::sync::oneshot;
 
@@ -9,6 +10,7 @@ use tokio::sync::oneshot;
 pub(crate) struct PendingCall<R: Resident> {
     call: Option<R::Call>,
     reply: Option<oneshot::Sender<CallReply<R>>>,
+    _budget: Option<MailboxPermit>,
 }
 
 impl<R: Resident> PendingCall<R> {
@@ -16,7 +18,14 @@ impl<R: Resident> PendingCall<R> {
         Self {
             call: Some(call),
             reply: Some(reply),
+            _budget: None,
         }
+    }
+
+    /// 绑定邮箱字节预算，随这次调用被处理或丢弃时归还。
+    pub(crate) fn with_budget(mut self, budget: MailboxPermit) -> Self {
+        self._budget = Some(budget);
+        self
     }
 
     /// 回执接收端已被丢弃：本地调用方等满截止时间，或远端 owner 的入站等待已到期。
