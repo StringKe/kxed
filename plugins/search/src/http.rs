@@ -180,12 +180,21 @@ impl HttpClient {
                 .map(Reply::Ok)
                 .map_err(|_| self.failure(operation, status));
         }
-        tracing::warn!(
-            engine = self.engine,
-            operation,
-            status = status.as_u16(),
-            "search engine rejected a request"
-        );
+        if is_auth_failure(status) {
+            tracing::error!(
+                engine = self.engine,
+                operation,
+                status = status.as_u16(),
+                "search engine rejected the credentials, check the engine auth configuration"
+            );
+        } else {
+            tracing::warn!(
+                engine = self.engine,
+                operation,
+                status = status.as_u16(),
+                "search engine rejected a request"
+            );
+        }
         #[cfg(any(feature = "elasticsearch", feature = "opensearch", feature = "lake"))]
         let other = Reply::Status(status, text);
         #[cfg(not(any(feature = "elasticsearch", feature = "opensearch", feature = "lake")))]
@@ -197,7 +206,8 @@ impl HttpClient {
         })
     }
 
-    /// 5xx、429 与 408 可重试，映射为 `Unavailable`；其余状态按引擎错误返回，不附回包原文。
+    /// 5xx、429、408 以及 401/403 映射为 `Unavailable`；其余状态按引擎错误返回，不附回包原文。
+    /// 凭据错误重试才可能恢复（更换凭据或授权后），不能消耗 sync 的 `max_attempts` 把行送进 dead letter。
     #[cfg(any(
         feature = "elasticsearch",
         feature = "opensearch",
@@ -209,6 +219,7 @@ impl HttpClient {
         if status.is_server_error()
             || status == StatusCode::TOO_MANY_REQUESTS
             || status == StatusCode::REQUEST_TIMEOUT
+            || is_auth_failure(status)
         {
             SearchError::Unavailable
         } else {
@@ -248,6 +259,17 @@ impl<T> Reply<T> {
             Self::Status(status, ..) => Err(client.status_error(operation, status)),
         }
     }
+}
+
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "meilisearch",
+    feature = "typesense",
+    feature = "lake"
+))]
+pub(crate) fn is_auth_failure(status: StatusCode) -> bool {
+    matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
 }
 
 /// 索引名前缀只允许 ASCII 字母、数字、`-` 与 `_`，Meilisearch uid 与 Typesense collection 名都接受。

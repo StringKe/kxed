@@ -128,6 +128,18 @@ impl Cluster {
             if response.items.len() != sent {
                 return Err(self.malformed("bulk returned a different number of items"));
             }
+            let denied = response
+                .items
+                .iter()
+                .flat_map(HashMap::values)
+                .any(|item| matches!(item.status, 401 | 403));
+            if denied {
+                tracing::error!(
+                    engine = self.http.engine(),
+                    "search engine denied bulk items, check the engine auth configuration"
+                );
+                return Err(SearchError::Unavailable);
+            }
             let mut items = response.items.into_iter();
             for slot in outcomes.iter_mut().filter(|slot| slot.is_none()) {
                 let item = items.next().and_then(|item| item.into_values().next());
