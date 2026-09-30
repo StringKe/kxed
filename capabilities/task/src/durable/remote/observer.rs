@@ -95,14 +95,13 @@ impl RemoteLease {
             .deadline
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = initial;
+        // 协调端每 1/3 租期才续租一次，更密的观察读不到新期限，只与本机续租争用连接池；
+        // handler 完成不依赖这次读取，由下面的 select 立即返回。
+        let cadence = self.shared.settings.storage_lease_duration / 3;
         let watch = async {
             loop {
                 let deadline = self.deadline();
-                let interval = self
-                    .shared
-                    .settings
-                    .storage_poll_interval
-                    .min(deadline.saturating_duration_since(Instant::now()) / 3);
+                let interval = cadence.min(deadline.saturating_duration_since(Instant::now()) / 3);
                 tokio::time::sleep(interval).await;
                 if Instant::now() >= deadline {
                     break;

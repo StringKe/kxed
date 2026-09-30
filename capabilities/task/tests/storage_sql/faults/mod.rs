@@ -62,6 +62,7 @@ struct FaultStore {
     fail_renewals: AtomicUsize,
     fail_observations: AtomicUsize,
     corrupt_observations: AtomicBool,
+    observations: AtomicUsize,
     fail_claims: AtomicUsize,
     fail_cron_scans: AtomicUsize,
     corrupt_cron_scan: AtomicBool,
@@ -126,6 +127,7 @@ impl FaultStore {
             fail_renewals: AtomicUsize::new(0),
             fail_observations: AtomicUsize::new(0),
             corrupt_observations: AtomicBool::new(false),
+            observations: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
             fail_cron_scans: AtomicUsize::new(0),
             corrupt_cron_scan: AtomicBool::new(false),
@@ -186,6 +188,7 @@ impl TaskStore for FaultStore {
         &self,
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<kxed_task::storage::TaskLeaseSnapshot>, TaskStoreError>> {
+        self.observations.fetch_add(1, Ordering::AcqRel);
         if take(&self.fail_observations) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }

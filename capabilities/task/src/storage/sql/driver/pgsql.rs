@@ -1,4 +1,4 @@
-use super::{quoted, Dialect, Driver};
+use super::{quoted, Dialect, Driver, UnboundedDdl};
 use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey};
 use crate::storage::sql::{SqlTaskStore, TABLE};
 use crate::storage::TaskStoreError;
@@ -18,6 +18,11 @@ const DIALECT: Dialect = Dialect {
     audit: SqlDialect::Postgres,
 };
 
+/// 事务外的续租、释放与观察同样可能等外部持有的行锁；回池探测关掉连接后服务端后端仍在等锁，
+/// 所以自建连接池在建连时设会话级上限，与事务内的值一致，事务开始不再逐次设置。
+#[cfg_attr(not(feature = "storage-postgres"), allow(dead_code))]
+pub(in crate::storage::sql) const SESSION_LIMITS: &str = "SET statement_timeout = '5s'; SET lock_timeout = '5s'; SET idle_in_transaction_session_timeout = '5s'";
+
 /// simple query 协议下事务外语句自成事务，两个时刻相同；不同说明被取消的 BEGIN 已开了事务，
 /// sqlx 不计这层深度也不会回滚，连接必须关闭。扩展协议的语句时刻取 Execute，事务外也不相等。
 #[cfg_attr(not(feature = "storage-postgres"), allow(unused_variables))]
@@ -33,6 +38,14 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, rel
                     .try_get::<bool, _>(0)
             }))
         })
+        .after_connect(|connection, _| {
+            Box::pin(async move {
+                sea_orm::sqlx::raw_sql(SESSION_LIMITS)
+                    .execute(connection)
+                    .await
+                    .map(drop)
+            })
+        })
     });
 }
 
@@ -45,11 +58,14 @@ impl Driver for Postgres {
 
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     fn session_limits(&self) -> Option<&'static str> {
-        Some("SET LOCAL statement_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")
+        Some("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")
     }
 
-    fn unbounded_ddl(&self) -> Option<&'static str> {
-        Some("SET LOCAL statement_timeout = 0")
+    fn unbounded_ddl(&self) -> Option<UnboundedDdl> {
+        Some(UnboundedDdl {
+            enter: "SET LOCAL statement_timeout = 0; SET LOCAL lock_timeout = 0",
+            leave: None,
+        })
     }
 
     /// 新 namespace 的过期统计会让连接选中只带 namespace 条件的唯一索引，每个 child 扫描整个 namespace。

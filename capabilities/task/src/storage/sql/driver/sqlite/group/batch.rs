@@ -34,6 +34,14 @@ impl SqlTaskStore {
             ..TransactionOptions::default()
         };
         let _writer = self.writer().await;
+        // 等写锁可能跨过调用方的期限；拿到锁时才判断，放弃的写入不再占这一轮 fsync。
+        let batch = batch
+            .into_iter()
+            .filter(|write| !write.abandoned())
+            .collect::<Vec<_>>();
+        if batch.is_empty() {
+            return;
+        }
         let Ok(transaction) = self.database.begin_with_options(options).await else {
             return settle(
                 batch

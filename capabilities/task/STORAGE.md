@@ -50,7 +50,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 普通持久任务由取得存储租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
 
-`observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效或 attempt 改变会立即停止远端 future；执行中查询失败时沿用上次确认的截止时间，到期仍未确认才停止。首次核对遇到超时或 `Unavailable` 时 handler 一次也不运行，接收端应答 `Interrupted`，持久任务按目标停机交还记录、不计 attempt。查询返回 `CorruptRecord` 等确定性错误时，重读也不会得到有效租约，接收端按租约已失处理：首次核对时应答 `Aborted`，执行中立即停止，协调端按 attempt 超时交给 `RetryPolicy`，不把同一 attempt 交还给同一个接收端。同一 attempt 连续交还的次数写在记录信封末尾，换 attempt 时清零；第 n 次交还延后 2^(n-1) 个存储重试间隔，至多 8 次（默认合计约 25.5s），之后再不可达按 attempt 超时交给 `RetryPolicy`。旧版本进程读取时忽略这个尾字段，改写记录时把次数清零。SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
+`observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效或 attempt 改变会立即停止远端 future；执行中查询失败时沿用上次确认的截止时间，到期仍未确认才停止。首次核对遇到超时或 `Unavailable` 时 handler 一次也不运行，接收端应答 `Interrupted`，持久任务按目标停机交还记录、不计 attempt。查询返回 `CorruptRecord` 等确定性错误时，重读也不会得到有效租约，接收端按租约已失处理：首次核对时应答 `Aborted`，执行中立即停止，协调端按 attempt 超时交给 `RetryPolicy`，不把同一 attempt 交还给同一个接收端。同一 attempt 连续交还的次数写在记录信封末尾，换 attempt 时清零；第 n 次交还延后 2^(n-1) 个存储重试间隔，至多 8 次（默认合计约 25.5s），之后再不可达按 attempt 超时交给 `RetryPolicy`。旧版本进程读取时忽略这个尾字段，改写记录时把次数清零。SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间隔与协调端续租节奏相同，为 `storage_lease_duration` 的 1/3，且不超过剩余租期的 1/3：更密的读取拿不到新的截止时间，只会与本机续租争用同一个连接池。handler 完成时立即返回，不等下一次观察。取消或提前释放的传播因此最长滞后一个观察间隔，不能据此承诺外部副作用没有重叠窗口。
 
 持久执行 frame 使用前缀 `0, 2`，后接含审计操作者字段的执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `1` 的帧，这种帧的执行请求没有操作者，按 `Actor::system()` 执行；只认识版本 `1` 的旧接收端拒绝版本 `2` 帧，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者和租约的最大编码长度。
 
@@ -88,7 +88,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在 root 锁下进行：
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
-- root 锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经 root 锁放行、还没领满且还有后续页时，先提交这批租约交还 root 锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；每个这样的事务至少提交一条租约，所以一次调用的事务数不超过领取上限。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，仍在一个事务内翻页。
+- root 锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经 root 锁放行、还没领满且还有后续页时，先提交这批租约交还 root 锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还 root 锁，再在新事务里从下一页接着翻：慢库下一个事务不会持 root 锁翻完全部页，协调者续租等 root 行锁的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
 - SQLite 在领取事务持有的写锁下读取 root。
 - 取得 root 后，在新语句中读取全部已锁图的记录与领取统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
@@ -193,11 +193,13 @@ SQLite 和 PostgreSQL 把租约、幂等和保留索引建成部分索引，因�
 
 SQLite 同一时刻只有一个写者，同一进程的接纳、执行检查点、结算和领取写入因此合并提交。每批最多 64 项，在一个 IMMEDIATE 事务中只提交一次。单项的逻辑错误只作用于该项：图 root 的结算和领取使用 savepoint，接纳、检查点和其他结算依靠 SQLite 的语句级回滚。数据库错误让整批回滚，没有逻辑错误的项都返回 `Unavailable`。提交结果未知时，接纳、检查点和结算返回 `CommitUnknown`，领取返回 `Unavailable`。`IdempotencyConflict` 可能来自同批尚未提交的行，批次回滚或提交结果未知时改为 `Unavailable`，调用方重试后得到确定结论。批次在独立 task 中执行，调用方超时或取消不会中断已开始的事务。
 
+等待合并的写入队列最多 1024 项、合计 16 MiB（每项按输入、检查点或结果字节数加 256 字节计），队列满时新写入直接返回 `Unavailable`，确定没有写入；空队列总会接纳一项，单项上限的信封不会被字节上限永远拒绝。批次拿到写闸后先丢弃调用方已放弃（回复端已关闭）的写入，它们不执行也不占这一轮落盘；接纳、检查点和结算的调用方此前已按提交结果未知处理，领取从未写入租约，不会留下无人释放的租约。磁盘同步卡住期间积压的写入因此有上界，恢复后也不再逐批补写已被放弃的记录。
+
 所有 SQLite 写入先在进程内写闸上按 FIFO 排队，再向 SQLite 请求写锁。SQLite busy handler 的退避轮询会让某个写者反复错过锁，进程内排队避免这种情况。写闸只排序同一进程的写入，其他进程仍在 SQLite 写锁上竞争。
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
 
-Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`（TiDB 另加 `tidb_idle_transaction_timeout`），这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的连接池仍在每个事务开始时设置。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
+Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 的上限是 5s 的 `statement_timeout`、`lock_timeout` 和 `idle_in_transaction_session_timeout`。`connect` 创建的 PostgreSQL 连接池在每条连接建立时按 session 设置，事务外的续租、释放、检查点和租约观察同样受限：外部事务持有行锁时，这些语句最多等 5s，被回池探测关闭的连接也不会在服务端继续等锁并累积后端进程。注入的 PostgreSQL 连接池只在每个事务开始时用 `SET LOCAL` 设置，事务外语句沿用该连接池自己的设置。MySQL 在连接 session 上设置 5s 的 `wait_timeout`、`innodb_lock_wait_timeout` 与 `lock_wait_timeout`（TiDB 另加 `tidb_idle_transaction_timeout`，不设 `lock_wait_timeout`），后者约束元数据锁：并发 DDL 期间语句最多等 5s，不会一直排在 MDL 之后。这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的 MySQL 连接池仍在每个事务开始时设置。迁移需要等待其他进程补建大表索引，PostgreSQL 在迁移事务内用 `SET LOCAL` 取消语句与锁等待上限；MySQL 在固定于一条连接的迁移事务里临时放开 `lock_wait_timeout`，迁移结束（包括失败）后恢复全部 session 上限再交还连接。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
 调用方超时丢弃的查询会把连接交回 sqlx 连接池，sqlx 在回池时 ping 一次且不设期限。数据库主机不回 RST 地失联时，这次 ping 要等内核 TCP 重传耗尽才失败，期间一直占着一个池名额，默认 4 个名额很快耗尽。`connect` 创建的 PostgreSQL 与 MySQL 连接池因此在回池时先做一次以 `connect_timeout` 为期限的探测：超时直接断开 socket，不走同样会阻塞的优雅关闭。PostgreSQL 的探测比较 `now()` 与 `statement_timestamp()`，两者不同说明连接上还开着事务，连接关闭而不回池；MySQL 的探测执行 `ROLLBACK`，结束同类残留事务，事务外执行是空操作。这次探测在 sqlx 自带的 ping 之前执行，每次回池因此多一次往返。事务的 BEGIN 仍在独立任务中执行，并以 `connect_timeout` 为期限；超时后连接经上述探测关闭或清理，不会带着服务器端事务回池。SQLite 与注入的连接池不设这个期限，因为回池时没有同样的清理，BEGIN 只能等它完成。sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请求在黑洞连接上的失败时间仍由内核决定：Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟，部署时建议调为 8（约 100 秒），见 [deploy/README.md](../../deploy/README.md)。
 

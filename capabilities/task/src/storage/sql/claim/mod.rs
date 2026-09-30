@@ -11,6 +11,8 @@ use std::time::Duration;
 mod candidate;
 mod lease;
 mod quarantine;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
 mod window;
 
 pub(in crate::storage::sql) use candidate::{decode_all, decode_rows};
@@ -22,9 +24,13 @@ pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
 
-/// 续领每轮至少提交一条租约，一次调用最多要 `limit` 个事务；负载下累计耗时会超过调用方的 `control_deadline`，
+/// 一次调用可能跨多个续领事务；负载下累计耗时会超过调用方的 `control_deadline`，
 /// 已提交的租约随整次领取作废。已领到租约且超过这个预算就交回调用方，dispatcher 拿到非空结果会立即再领。
 const RESUME_BUDGET: Duration = Duration::from_millis(250);
+
+/// 整窗加锁的数据库在一个事务内翻页，root 行锁持有到提交；慢库下翻页累计耗时会让协调者续租一直等锁而丢租约。
+/// 单个领取事务翻页超过这个预算就提交已领到的租约，余下的页由新事务接着翻。
+const PAGING_BUDGET: Duration = Duration::from_millis(250);
 
 /// 每页的窗口读取成本基本固定，与行数关系不大；队头被并发领取者锁住时逐页翻倍，
 /// 穿过这些行的页数随行数对数增长，而不是按首页大小线性增长。
@@ -101,18 +107,20 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
-        self.claim_pages(transaction, claim, None)
+        self.claim_pages(transaction, claim, None, None)
             .await
             .map(|pass| pass.leased)
     }
 
-    /// 按窗口逐页领取；窗口内的候选被图配额或其他领取者挡住时继续读下一页，直到领满或候选读完。
+    /// 按窗口逐页领取；窗口内的候选被图配额或其他领取者挡住时继续读下一页，直到领满、候选读完或翻页超出 `budget`。
     async fn claim_pages(
         &self,
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
         cursor: Option<Cursor>,
+        budget: Option<Duration>,
     ) -> Result<Pass, TaskStoreError> {
+        let started = tokio::time::Instant::now();
         let Cursor {
             mut size,
             mut after,
@@ -187,7 +195,8 @@ impl SqlTaskStore {
                 break;
             }
             // 不整窗加锁时每页只推进几十行，root 锁若一直持有到最后一页，同图的其他领取者整轮都被跳过。
-            if rooted && !self.driver.locks_whole_window() {
+            let exhausted = budget.is_some_and(|budget| started.elapsed() >= budget);
+            if exhausted || (rooted && !self.driver.locks_whole_window()) {
                 pass.resume = Some(Cursor {
                     size,
                     after: Some(last),
@@ -220,14 +229,13 @@ impl SqlTaskStore {
                 Err(_) if !claimed.is_empty() => break,
                 Err(error) => return Err(error),
             };
-            // 让出的事务每次至少提交一条租约，续领次数不超过 `limit`。
-            let progressed = !pass.leased.is_empty();
+            // 续领的事务至少推进一页，候选页读完或调用方放弃时结束；领到租约后受 `RESUME_BUDGET` 约束。
             claimed.extend(pass.leased);
             if claimed.len() >= limit || (!claimed.is_empty() && started.elapsed() >= RESUME_BUDGET)
             {
                 break;
             }
-            if pass.resume.is_some() && progressed {
+            if pass.resume.is_some() {
                 cursor = pass.resume;
                 continue;
             }
@@ -246,7 +254,9 @@ impl SqlTaskStore {
         cursor: Option<Cursor>,
     ) -> Result<Pass, TaskStoreError> {
         let transaction = self.begin_with(self.driver.claim_isolation()).await?;
-        let result = self.claim_pages(&transaction, claim, cursor).await;
+        let result = self
+            .claim_pages(&transaction, claim, cursor, Some(PAGING_BUDGET))
+            .await;
         match result {
             Ok(claimed) => {
                 transaction

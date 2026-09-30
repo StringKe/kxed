@@ -107,7 +107,7 @@ impl SqlTaskStore {
         )
         .await
         .map_err(crate::storage::backend::unavailable)??;
-        store.sessions_limited = mysql;
+        store.sessions_limited = !sqlite;
         store.begin_limit = (!sqlite).then_some(config.connect_timeout);
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {

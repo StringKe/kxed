@@ -79,6 +79,55 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     database.close().await.unwrap();
 }
 
+/// 事务外的续租、释放与观察同样受会话级等待上限约束，迁移用过的唯一连接也不例外。
+#[tokio::test]
+async fn statements_outside_transactions_carry_session_wait_limits() {
+    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
+        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
+        return;
+    };
+    let (backend, query, expected): (_, _, &[&str]) = if url.starts_with("postgres") {
+        (
+            DbBackend::Postgres,
+            "SELECT current_setting('statement_timeout') AS a, current_setting('lock_timeout') AS b",
+            &["5s", "5s"],
+        )
+    } else if url.starts_with("mysql") {
+        (
+            DbBackend::MySql,
+            "SELECT CAST(@@SESSION.lock_wait_timeout AS CHAR) AS a, CAST(@@SESSION.innodb_lock_wait_timeout AS CHAR) AS b",
+            &["5", "5"],
+        )
+    } else {
+        eprintln!("SKIP: only PostgreSQL and MySQL have session wait limits");
+        return;
+    };
+    let config = super::super::SqlTaskStoreConfig {
+        url: url.into(),
+        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    if store.driver.dialect().audit == kxed_core::audit::SqlDialect::TiDb {
+        eprintln!("SKIP: TiDB bounds waits with its own session variables");
+        store.close().await.unwrap();
+        return;
+    }
+    let row = store
+        .database
+        .query_one_raw(Statement::from_string(backend, query))
+        .await
+        .unwrap()
+        .unwrap();
+    let limits = [
+        row.try_get::<String>("", "a").unwrap(),
+        row.try_get::<String>("", "b").unwrap(),
+    ];
+    assert_eq!(limits.as_slice(), expected);
+    store.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn released_connection_never_carries_an_uncounted_transaction() {
     let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {

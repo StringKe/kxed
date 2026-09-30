@@ -13,6 +13,8 @@ pub(in crate::storage::sql) struct Finish {
     pub lease: TaskLease,
     pub status: TaskStatus,
     pub retention: Duration,
+    /// 结果字节数，group commit 按它计入排队上限。
+    pub bytes: usize,
 }
 
 impl SqlTaskStore {
@@ -45,6 +47,7 @@ impl SqlTaskStore {
         result: Bytes,
         retention: Duration,
     ) -> Result<bool, TaskStoreError> {
+        let bytes = result.len();
         let statement = self
             .terminal(status, result, retention, UpdatedBy::Creator)?
             .cond_where(self.live_lease(lease)?)
@@ -55,6 +58,7 @@ impl SqlTaskStore {
                 lease,
                 status,
                 retention,
+                bytes,
             };
             return self.grouped_finish(group, finish).await;
         }

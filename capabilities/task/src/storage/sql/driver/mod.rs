@@ -31,6 +31,13 @@ pub(in crate::storage::sql) struct Dialect {
     pub audit: SqlDialect,
 }
 
+/// `leave` 恢复会话级上限；为空时 `enter` 只作用于当前事务。
+#[derive(Clone, Copy)]
+pub(in crate::storage::sql) struct UnboundedDdl {
+    pub enter: &'static str,
+    pub leave: Option<&'static str>,
+}
+
 pub(in crate::storage::sql) struct Index {
     pub name: &'static str,
     pub columns: &'static str,
@@ -119,8 +126,8 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         )
     }
 
-    /// 迁移事务取锁前执行的会话设置：大表补建索引与等待它的其他进程都会超过事务级语句超时，启动因此永远失败。
-    fn unbounded_ddl(&self) -> Option<&'static str> {
+    /// 迁移取锁前解除等待上限：大表补建索引与等待它的其他进程都会超过语句与锁等待上限，启动因此永远失败。
+    fn unbounded_ddl(&self) -> Option<UnboundedDdl> {
         None
     }
 

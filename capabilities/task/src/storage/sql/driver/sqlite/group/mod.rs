@@ -8,10 +8,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{oneshot, OwnedMutexGuard};
 
 mod batch;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
 
 /// SQLite 同一时刻只有一个写者。领取、接纳、开始检查点与结算若各自提交，每个 Task 要付多次 fsync。
 /// 合并后一轮只提交一次；单项的逻辑错误只作用于该项，数据库错误才让整批回滚。
 const GROUP_LIMIT: usize = 64;
+
+/// fsync 卡住时调用方超时只丢弃回复端，排队的写入与信封仍占内存；队列按条数与字节封顶，满了直接拒绝。
+const QUEUE_ITEMS: usize = 1024;
+const QUEUE_BYTES: usize = 16 << 20;
+const WRITE_OVERHEAD: usize = 256;
 
 type Reply<T> = oneshot::Sender<Result<T, TaskStoreError>>;
 
@@ -24,6 +31,7 @@ pub(in crate::storage::sql) struct GroupCommit {
 #[derive(Default)]
 struct State {
     queue: Vec<Write>,
+    bytes: usize,
     running: bool,
 }
 
@@ -32,6 +40,27 @@ enum Write {
     Checkpoint(TaskLease, TaskCheckpoint, Reply<bool>),
     Finish(Box<Finish>, Reply<bool>),
     Claim(PreparedClaim, Reply<Vec<StoredTask>>),
+}
+
+impl Write {
+    fn weight(&self) -> usize {
+        WRITE_OVERHEAD
+            + match self {
+                Write::Admit(task, _, _) => task.input.len(),
+                Write::Checkpoint(_, checkpoint, _) => checkpoint.input.len(),
+                Write::Finish(finish, _) => finish.bytes,
+                Write::Claim(..) => 0,
+            }
+    }
+
+    /// 调用方已放弃的写入不再执行：接纳与检查点的结果本就按未知处理，领取若照常写入租约，没有人会释放它们。
+    fn abandoned(&self) -> bool {
+        match self {
+            Write::Admit(_, _, reply) => reply.is_closed(),
+            Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) => reply.is_closed(),
+            Write::Claim(_, reply) => reply.is_closed(),
+        }
+    }
 }
 
 impl GroupCommit {
@@ -50,7 +79,7 @@ impl SqlTaskStore {
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
         let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Admit(task, by, reply));
+        self.enqueue(group, Write::Admit(task, by, reply))?;
         outcome
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
@@ -63,7 +92,7 @@ impl SqlTaskStore {
         checkpoint: TaskCheckpoint,
     ) -> Result<bool, TaskStoreError> {
         let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Checkpoint(lease, checkpoint, reply));
+        self.enqueue(group, Write::Checkpoint(lease, checkpoint, reply))?;
         outcome
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(lease.id)))
@@ -76,7 +105,7 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         let id = finish.lease.id;
         let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Finish(Box::new(finish), reply));
+        self.enqueue(group, Write::Finish(Box::new(finish), reply))?;
         outcome
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
@@ -88,20 +117,29 @@ impl SqlTaskStore {
         claim: PreparedClaim,
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Claim(claim, reply));
+        self.enqueue(group, Write::Claim(claim, reply))?;
         outcome.await.unwrap_or(Err(TaskStoreError::Unavailable))
     }
 
     /// 批次在独立 task 中执行：调用方超时或被取消不会中断已经开始的事务，也不会连累同批写入。
-    fn enqueue(&self, group: &Arc<GroupCommit>, write: Write) {
+    /// 空队列总接纳一条写入，单条上限的信封不会因字节上限永远被拒。
+    fn enqueue(&self, group: &Arc<GroupCommit>, write: Write) -> Result<(), TaskStoreError> {
+        let weight = write.weight();
         let start = {
             let mut state = group.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.queue.len() >= QUEUE_ITEMS
+                || (!state.queue.is_empty() && state.bytes + weight > QUEUE_BYTES)
+            {
+                return Err(TaskStoreError::Unavailable);
+            }
+            state.bytes += weight;
             state.queue.push(write);
             !std::mem::replace(&mut state.running, true)
         };
         if start {
             tokio::spawn(drain(self.clone(), group.clone()));
         }
+        Ok(())
     }
 }
 
@@ -119,7 +157,9 @@ async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
                 return;
             }
             let take = state.queue.len().min(GROUP_LIMIT);
-            state.queue.drain(..take).collect::<Vec<_>>()
+            let batch = state.queue.drain(..take).collect::<Vec<_>>();
+            state.bytes -= batch.iter().map(Write::weight).sum::<usize>();
+            batch
         };
         store.commit_group(batch).await;
     }

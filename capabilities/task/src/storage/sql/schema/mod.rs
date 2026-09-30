@@ -1,7 +1,7 @@
 use super::driver::{Driver, Index};
 use super::TaskStoreError;
 use kxed_core::audit::{audit_column_definitions, ActorIdKind};
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
 mod catalog;
 mod columns;
@@ -33,26 +33,40 @@ pub(super) async fn initialize(
     if catalog::inspect(database, driver, kind).await?.complete() {
         return Ok(());
     }
-    if let Some(lock) = driver.migration_lock() {
-        let transaction = super::transaction::begin(database, driver).await?;
-        if let Some(setting) = driver.unbounded_ddl() {
-            transaction
-                .execute_unprepared(setting)
-                .await
-                .map_err(crate::storage::backend::unavailable)?;
-        }
-        transaction
-            .execute_unprepared(lock)
-            .await
-            .map_err(crate::storage::backend::unavailable)?;
-        migrate_all(&transaction, driver, kind).await?;
-        transaction
-            .commit()
-            .await
-            .map_err(crate::storage::backend::unavailable)
-    } else {
-        migrate_all(database, driver, kind).await
+    let lock = driver.migration_lock();
+    let unbounded = driver.unbounded_ddl();
+    if lock.is_none() && unbounded.is_none() {
+        return migrate_all(database, driver, kind).await;
     }
+    // 事务把全部 DDL 固定在同一条连接上，解除的等待上限不会落到其他连接。
+    let transaction = super::transaction::begin(database, driver).await?;
+    if let Some(unbounded) = unbounded {
+        execute(&transaction, unbounded.enter).await?;
+    }
+    let mut migrated = match lock {
+        Some(lock) => execute(&transaction, lock).await,
+        None => Ok(()),
+    };
+    if migrated.is_ok() {
+        migrated = migrate_all(&transaction, driver, kind).await;
+    }
+    if let Some(leave) = unbounded.and_then(|unbounded| unbounded.leave) {
+        let restored = execute(&transaction, leave).await;
+        migrated = migrated.and(restored);
+    }
+    migrated?;
+    transaction
+        .commit()
+        .await
+        .map_err(crate::storage::backend::unavailable)
+}
+
+async fn execute(transaction: &DatabaseTransaction, statement: &str) -> Result<(), TaskStoreError> {
+    transaction
+        .execute_unprepared(statement)
+        .await
+        .map(drop)
+        .map_err(crate::storage::backend::unavailable)
 }
 
 async fn migrate_all(

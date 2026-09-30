@@ -136,6 +136,51 @@ async fn run_with_failed_observations(during_execution: bool) {
     destination.shutdown().await.unwrap();
 }
 
+/// 协调端每 1/3 租期续租一次，接收端按同一节奏观察租约，不按存储轮询间隔与本机续租争用连接池。
+#[tokio::test]
+async fn a_running_remote_handler_observes_its_lease_at_the_renewal_cadence() {
+    let fixture = DatabaseFixture::new().await;
+    let faulty = FaultStore::new(fixture.store.clone());
+    let mut destination = host(faulty.clone(), 2, Arc::new(ReceiverOnly)).await;
+    let state = destination.require_state::<ProbeState>().unwrap();
+    let forward = Arc::new(Forward(OnceLock::new()));
+    forward
+        .0
+        .set(destination.require_state::<TaskService>().unwrap())
+        .ok();
+    let mut source = host(Arc::new(fixture.store.clone()), 1, forward).await;
+    let task = source
+        .require_state::<TaskService>()
+        .unwrap()
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
+        )
+        .await
+        .unwrap();
+    until(|| state.attempts.lock().unwrap().len() == 1).await;
+    let before = faulty.observations.load(Ordering::Acquire);
+    tokio::time::sleep(settings().storage_lease_duration).await;
+    let observed = faulty.observations.load(Ordering::Acquire) - before;
+    state.gate.add_permits(1);
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 0)));
+    // 一个租期内按 1/3 租期（剩余不足时按剩余的 1/3）观察，至多约 5 次；按 20ms 轮询会有数十次。
+    assert!(
+        (2..=6).contains(&observed),
+        "{observed} observations in one lease"
+    );
+    source.shutdown().await.unwrap();
+    destination.shutdown().await.unwrap();
+}
+
 /// 接收端始终读不到租约：同一 attempt 至多交还 8 次，之后按 attempt 超时交给 `RetryPolicy`，不会无限改投同一个接收端。
 #[tokio::test]
 async fn a_receiver_that_never_reads_the_lease_exhausts_the_handoff_budget() {

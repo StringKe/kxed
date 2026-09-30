@@ -1,4 +1,4 @@
-use super::{quoted, Dialect, Driver, Index};
+use super::{quoted, Dialect, Driver, Index, UnboundedDdl};
 use crate::storage::sql::claim::{decode_rows, window_keys, ClaimCandidate, WindowKey, WINDOW};
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::TaskStoreError;
@@ -8,7 +8,14 @@ use sea_orm::sea_query::{Cond, SelectStatement};
 use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, IsolationLevel, Statement};
 use std::time::Duration;
 
-const SESSION_LIMITS: &str = "SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5";
+/// `lock_wait_timeout` 管元数据锁：并发 DDL 期间行锁上限不生效，语句会一直排在 MDL 之后。
+const SESSION_LIMITS: &str = "SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5, SESSION lock_wait_timeout = 5";
+
+/// 迁移的 DDL 语句都在同一条连接上执行，结束后恢复上限，连接才能回池给普通语句用。
+const UNBOUNDED_DDL: UnboundedDdl = UnboundedDdl {
+    enter: "SET SESSION lock_wait_timeout = 31536000",
+    leave: Some(SESSION_LIMITS),
+};
 
 /// 自建连接池在每条连接建立时设置一次会话上限，事务开始不再为它多一次往返；
 /// `wait_timeout` 会断开空闲连接，所以只对空闲过的连接在取出前探活，不再每次取出都 ping。
@@ -69,6 +76,10 @@ impl Driver for MySql {
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     fn session_limits(&self) -> Option<&'static str> {
         Some(SESSION_LIMITS)
+    }
+
+    fn unbounded_ddl(&self) -> Option<UnboundedDdl> {
+        Some(UNBOUNDED_DDL)
     }
 
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
