@@ -1,8 +1,10 @@
 use super::super::service_support::{options, settled, until, Host, Probe};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
+use kxed_task::storage::TaskStore;
 use kxed_task::{InstanceTrigger, TaskOutcome};
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 
 fn probe() -> Probe {
@@ -57,6 +59,40 @@ async fn a_committed_begin_whose_reply_is_lost_does_not_count_as_a_takeover() {
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
     assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
     host.service.shutdown().await.unwrap();
+}
+
+/// 停机丢弃了已提交、仍在等答复的 begin：handler 没有运行，交还前写回未开始，下一个 owner 仍以 attempt 0 运行。
+#[tokio::test]
+async fn shutdown_during_a_committed_begin_does_not_count_as_a_takeover() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.hold_begin_reply.store(true, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(probe(), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| store.first_begin_lease.lock().unwrap().is_some()).await;
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    assert!(host.state.attempts.lock().unwrap().is_empty());
+    let next = Host::new(Arc::new(fixture.store.clone()), 2).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+            if record.status.is_terminal() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(*next.state.attempts.lock().unwrap(), vec![0]);
+    next.service.shutdown().await.unwrap();
 }
 
 /// begin 在整段租期内只得到瞬时失败时，本机不以「领取 -> 失败 -> 释放」的节奏反复重领同一条记录。

@@ -75,6 +75,7 @@ struct FaultStore {
     graph_pending_reads: AtomicUsize,
     fail_checkpoints: AtomicUsize,
     lose_first_begin_replies: AtomicBool,
+    hold_begin_reply: AtomicBool,
     first_begin_lease: std::sync::Mutex<Option<TaskLease>>,
     fail_finishes: AtomicUsize,
     lose_finish_replies: AtomicUsize,
@@ -140,6 +141,7 @@ impl FaultStore {
             graph_pending_reads: AtomicUsize::new(0),
             fail_checkpoints: AtomicUsize::new(0),
             lose_first_begin_replies: AtomicBool::new(false),
+            hold_begin_reply: AtomicBool::new(false),
             first_begin_lease: std::sync::Mutex::new(None),
             fail_finishes: AtomicUsize::new(0),
             lose_finish_replies: AtomicUsize::new(0),
@@ -211,13 +213,7 @@ impl TaskStore for FaultStore {
                 !self.panic_claim.load(Ordering::Acquire),
                 "injected claim panic"
             );
-            if self
-                .fail_claims
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                    left.checked_sub(1)
-                })
-                .is_ok()
-            {
+            if take(&self.fail_claims) {
                 return Err(TaskStoreError::Unavailable);
             }
             let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
@@ -242,15 +238,10 @@ impl TaskStore for FaultStore {
         lease: TaskLease,
         duration: Duration,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        let failing =
-            self.fail_renewals
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                    left.checked_sub(1)
-                });
-        match failing {
-            Ok(_) => Box::pin(async { Err(TaskStoreError::Unavailable) }),
-            Err(_) => self.inner.renew(lease, duration),
+        if take(&self.fail_renewals) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
+        self.inner.renew(lease, duration)
     }
     fn checkpoint(
         &self,
@@ -268,6 +259,15 @@ impl TaskStore for FaultStore {
             return Box::pin(async move {
                 self.inner.checkpoint(lease, checkpoint).await?;
                 Err(TaskStoreError::CommitUnknown(lease.id))
+            });
+        }
+        // begin 已提交而答复一直不回：停机只能丢弃仍在等待的 begin。
+        if self.hold_begin_reply.load(Ordering::Acquire) && checkpoint.status == TaskStatus::Running
+        {
+            return Box::pin(async move {
+                self.inner.checkpoint(lease, checkpoint).await?;
+                *self.first_begin_lease.lock().unwrap() = Some(lease);
+                std::future::pending().await
             });
         }
         self.inner.checkpoint(lease, checkpoint)

@@ -247,6 +247,22 @@ pub trait TaskStore: CronStore + GraphStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>>;
+    /// 在 `deadline` 前完成取消。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
+    fn cancel_within(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+        actor: Actor,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
+        let cancel = self.cancel(id, result, retention, actor);
+        Box::pin(async move {
+            tokio::time::timeout_at(deadline, cancel)
+                .await
+                .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+        })
+    }
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>>;

@@ -1,7 +1,7 @@
 use super::decode_typed;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::handle::{TaskControl, TaskResult};
-use crate::metrics::ResultReadOutcome;
+use crate::metrics::{ControlRejection, ResultReadOutcome};
 use crate::service::ServiceInner;
 use crate::storage::{TaskSnapshot, TaskStore, TaskStoreError};
 use crate::{
@@ -118,19 +118,25 @@ impl<T: TaskSpec> StoredControl<T> {
         };
         let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
             .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
-        let status = tokio::time::timeout(
-            self.owner.settings.control_deadline,
-            durable.store.cancel(
+        let deadline = crate::runtime::deadline_after(self.owner.settings.control_deadline);
+        let status = durable
+            .store
+            .cancel_within(
                 self.id,
                 wire,
                 self.owner.settings.result_ttl,
                 kxed_core::audit::current_actor(),
-            ),
-        )
-        .await
-        .map_err(|_| TaskControlError::Storage(TaskStoreError::CommitUnknown(self.id)))?
-        .map_err(TaskControlError::Storage)?
-        .ok_or(TaskControlError::NotFound)?;
+                deadline,
+            )
+            .await
+            .map_err(|error| {
+                if error == TaskStoreError::Overloaded {
+                    let metrics = &self.owner.runtime.metrics;
+                    metrics.record_control_rejected(ControlRejection::StorageGate);
+                }
+                TaskControlError::Storage(error)
+            })?
+            .ok_or(TaskControlError::NotFound)?;
         if status == TaskStatus::Cancelled {
             if let Some(entry) = self.owner.runtime.lookup(self.id) {
                 self.owner.runtime.cancel(&entry);

@@ -217,7 +217,7 @@ fn system_time_from_millis(millis: u64) -> Option<SystemTime> {
 impl RuntimeShared {
     /// 远端执行走与本机提交同一组预算：ready bytes、result bytes 与 running 并发槽。
     /// 拿不到额度在跑 handler 之前立即拒绝，不等待：等待会占住 session 的 ask 并发位，
-    /// 拖住同一 session 上的其他 kind；coordinator 据 `Busy` 回落本机。
+    /// 拖住同一 session 上的其他 kind；普通选路据 `Busy` 回落本机，亲和选路交给 `RetryPolicy`。
     fn admit_remote_execution(
         &self,
         payload_bytes: usize,

@@ -2,12 +2,14 @@ use crate::support;
 
 use bytes::Bytes;
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection, TaskId, TaskOrigin,
-    TaskService, TaskSettings, TaskSpec,
+    InstanceTrigger, RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest,
+    RemoteRejection, TaskAffinity, TaskFailure, TaskId, TaskOptions, TaskOrigin, TaskOutcome,
+    TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use support::{gate, settle, GateTask};
+use support::{gate, settle, EchoTask, GateTask};
 
 fn settings(concurrency: usize, ready_bytes: usize) -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -210,10 +212,67 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     let returned = polls.iter().filter(|poll| poll.is_finished()).count();
     assert!(returned >= 32, "只有 {returned} 个超限 long poll 立即返回");
+    let metrics = service.render_metrics();
+    let rejected = metrics
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("kxed_task_control_rejected_total{reason=\"result_polls\"} ")
+        })
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap();
+    assert!(rejected >= 32, "名额用尽的 long poll 只计了 {rejected} 次");
     gate(9_105).notify_waiters();
     for poll in polls {
         poll.await.unwrap().unwrap();
     }
+    service.shutdown().await.unwrap();
+}
+
+/// 亲和目标永远以 `Busy` 拒收，记录发送次数。
+#[derive(Default)]
+struct BusyAffineAdapter(AtomicUsize);
+
+impl TaskRouteAdapter for BusyAffineAdapter {
+    fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
+        TaskRoute::Affine
+    }
+
+    fn execute_remote(
+        &self,
+        _request: Bytes,
+        _deadline: Duration,
+        _affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
+        self.0.fetch_add(1, Ordering::AcqRel);
+        let busy = RemoteExecuteReply::Rejected(RemoteRejection::Busy);
+        let wire = Bytes::from(postcard::to_allocvec(&busy).unwrap());
+        Box::pin(async move { Ok(wire) })
+    }
+}
+
+/// 亲和目标容量不足时不回落本机：本机没有这个 key 的实体，attempt 计入 `affinity_unavailable` 交给 `RetryPolicy`。
+#[tokio::test]
+async fn an_affine_target_that_is_busy_does_not_fall_back_locally() {
+    let adapter = Arc::new(BusyAffineAdapter::default());
+    let service = TaskService::with_adapter(TaskSettings::default(), adapter.clone()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let options = TaskOptions::new(128)
+        .unwrap()
+        .with_affinity(TaskAffinity::new("kxed.room", b"room-7".to_vec()).unwrap());
+    let handle = service
+        .submit(EchoTask(vec![7]), InstanceTrigger::Now, options)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        handle.result().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 }),
+    );
+    assert_eq!(adapter.0.load(Ordering::Acquire), 1);
+    let metrics = service.render_metrics();
+    let lines = metrics.lines().collect::<Vec<_>>();
+    assert!(lines.contains(&"kxed_task_remote_execute_total{outcome=\"affinity_unavailable\"} 1"));
+    assert!(lines.contains(&"kxed_task_remote_execute_total{outcome=\"fallback\"} 0"));
     service.shutdown().await.unwrap();
 }
 

@@ -167,6 +167,27 @@ impl SqlTaskStore {
         Ok(self.read(id).await?.map(|record| record.status))
     }
 
+    /// 在控制闸门排队时到期，取消还没开始执行，确定未写入；拿到许可后的到期才是提交未知。
+    pub(super) async fn cancel_before(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+        actor: Actor,
+        deadline: tokio::time::Instant,
+    ) -> Result<Option<TaskStatus>, TaskStoreError> {
+        let _permit = match &self.control_gate {
+            Some(gate) => tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
+                .await
+                .map_err(|_| TaskStoreError::Overloaded)?
+                .ok(),
+            None => None,
+        };
+        tokio::time::timeout_at(deadline, self.cancel_record(id, result, retention, actor))
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+    }
+
     pub(super) async fn prune_records(&self, limit: usize) -> Result<u64, TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
             return Err(TaskStoreError::InvalidRecord);

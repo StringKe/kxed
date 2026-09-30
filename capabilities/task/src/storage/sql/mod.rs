@@ -309,6 +309,17 @@ impl TaskStore for SqlTaskStore {
         self.gated(self.cancel_record(id, result, retention, actor))
     }
 
+    fn cancel_within(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+        actor: Actor,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
+        Box::pin(self.cancel_before(id, result, retention, actor, deadline))
+    }
+
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(self.release_lease(lease))
     }

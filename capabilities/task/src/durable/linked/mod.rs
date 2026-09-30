@@ -1,3 +1,5 @@
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
 mod watch;
 
 use crate::capacity::{ByteLease, BytePool};
@@ -114,6 +116,11 @@ pub(super) async fn run(
                 pending.push(Box::pin(watch::admit(request, store.clone(), shared.clone(), signals.clone(), stop.clone())));
             }
         }
+    }
+    // 通道里还没取出的请求确定没有写入，按关闭回复；随 receiver 丢弃会让调用方误报提交未知。
+    receiver.close();
+    while let Ok(request) = receiver.try_recv() {
+        let _ = request.reply.send(Err(TaskSubmitError::Closed));
     }
     // 停机前已经触发的关联取消仍要落库；未触发的监听随停机返回，整体以控制时限为界。
     let drain = async { while pending.next().await.is_some() {} };

@@ -205,6 +205,59 @@ mod tests {
         store.close().await.unwrap();
     }
 
+    /// 取消在闸门排队时到期就没有执行：返回确定未写入的 `Overloaded`，记录保持未终态。
+    #[tokio::test]
+    async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
+        let config = SqlTaskStoreConfig {
+            url: "sqlite::memory:".to_owned().into(),
+            ..SqlTaskStoreConfig::default()
+        };
+        let store = SqlTaskStore::connect(&config).await.unwrap();
+        let input = bytes::Bytes::from_static(b"queued-cancel");
+        let admission = crate::storage::TaskAdmission {
+            id: TaskId::from_bytes([9; 16]),
+            task_type: crate::storage::StoredTaskType {
+                kind: 100,
+                identity: "control_gate_test".into(),
+                version: 1,
+            },
+            fingerprint: *blake3::hash(&input).as_bytes(),
+            input,
+            due_unix_millis: 0,
+            scheduled: false,
+            idempotency: None,
+            actor: kxed_core::audit::Actor::system(),
+        };
+        let id = store.admit(admission).await.unwrap();
+        let limit = control_reads(config.max_connections) as u32;
+        let held = store
+            .control_gate
+            .clone()
+            .unwrap()
+            .acquire_many_owned(limit)
+            .await
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+        let actor = kxed_core::audit::Actor::system();
+        let cancel = store.cancel_within(
+            id,
+            bytes::Bytes::new(),
+            Duration::from_secs(1),
+            actor,
+            deadline,
+        );
+        assert_eq!(cancel.await, Err(TaskStoreError::Overloaded));
+        drop(held);
+        assert!(!store
+            .inspect(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .status
+            .is_terminal());
+        store.close().await.unwrap();
+    }
+
     #[tokio::test]
     async fn memory_database_outlives_every_pooled_connection() {
         let config = SqlTaskStoreConfig {

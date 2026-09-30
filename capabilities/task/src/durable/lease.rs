@@ -259,6 +259,10 @@ impl ExecutionLease {
             status,
         };
         // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
+        // 停机可能在等待确认时丢弃本 future，写入已提交也没有机会补记：发起前先登记，得到确定答复再撤销。
+        if started {
+            *locked(&self.unconfirmed) = Some(next.clone());
+        }
         let limit = self.valid_until();
         let mut uncertain = false;
         loop {
@@ -272,6 +276,7 @@ impl ExecutionLease {
                     .record_storage_error(StorageOperation::Checkpoint);
             }
             if matches!(response, Ok(Ok(true))) && self.is_live() {
+                *locked(&self.unconfirmed) = None;
                 *locked(&self.envelope) = next;
                 return true;
             }
@@ -296,11 +301,8 @@ impl ExecutionLease {
                 () = tokio::time::sleep(self.backoff) => {}
             }
         }
-        if started && uncertain {
-            *self
-                .unconfirmed
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Some(next);
+        if started && !uncertain {
+            *locked(&self.unconfirmed) = None;
         }
         self.revoke();
         false

@@ -59,6 +59,7 @@ impl TaskMetrics {
         self.storage.render(&mut output);
         self.graph.render(&mut output);
         self.panics.render(&mut output);
+        self.control.render(&mut output);
         write_gauge(&mut output, "kxed_task_ready_items", gauges.ready_items);
         write_gauge(&mut output, "kxed_task_ready_bytes", gauges.ready_bytes);
         write_gauge(

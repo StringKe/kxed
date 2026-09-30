@@ -1,4 +1,5 @@
 use crate::entry::{Entry, ResultSnapshot};
+use crate::metrics::{ControlRejection, TaskMetrics};
 use crate::service::TaskService;
 use crate::{
     CancelOutcome, TaskControlOp, TaskId, TaskSpec, TaskStatus, TaskSubmitError,
@@ -115,7 +116,8 @@ impl TaskService {
         match op {
             TaskControlOp::Status => encode(&status_reply(target)),
             TaskControlOp::Result => {
-                encode(&result_reply(target, wait, &self.inner.runtime.result_polls).await)
+                let runtime = &self.inner.runtime;
+                encode(&result_reply(target, wait, &runtime.result_polls, &runtime.metrics).await)
             }
             TaskControlOp::Cancel => encode(&self.cancel_reply(target, wait).await),
         }
@@ -176,7 +178,12 @@ fn status_reply(target: Target) -> TaskStatusReply {
 
 /// long poll 挂在 `entry.changed` 上等到调用方下发的预算用完才回 `Pending`，drop 时只释放名额与 `Notified`。
 /// 并发受 `polls` 限制，抢不到名额立即回 `Pending`，调用方按 `control_deadline` 补足间隔后重试。
-async fn result_reply(target: Target, wait: Duration, polls: &Arc<Semaphore>) -> TaskResultReply {
+async fn result_reply(
+    target: Target,
+    wait: Duration,
+    polls: &Arc<Semaphore>,
+    metrics: &TaskMetrics,
+) -> TaskResultReply {
     let entry = match target {
         Target::Entry(entry) => entry,
         Target::NotFound => return TaskResultReply::NotFound,
@@ -191,7 +198,10 @@ async fn result_reply(target: Target, wait: Duration, polls: &Arc<Semaphore>) ->
                     if permit.is_none() {
                         match polls.clone().try_acquire_owned() {
                             Ok(acquired) => permit = Some(acquired),
-                            Err(_) => return TaskResultReply::Pending,
+                            Err(_) => {
+                                metrics.record_control_rejected(ControlRejection::ResultPolls);
+                                return TaskResultReply::Pending;
+                            }
                         }
                     }
                     changed.await
