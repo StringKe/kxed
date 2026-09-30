@@ -178,7 +178,7 @@ async fn connected_loop(
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
                 let kind = message.kind;
-                let response = match runtime.handle(message, &viewer).await {
+                let response = match crate::handle_detached(runtime.as_ref(), message, &viewer).await {
                     Ok(response) => response,
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {

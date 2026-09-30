@@ -213,7 +213,7 @@ browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 prope
 
 可选字段 `guard` 回显首屏 page root 的 `data-livecell-guard`，长度 1 到 32 字节，浏览器没有该属性时省略。宿主按它从请求已认证的多套身份中选取同一 guard 的身份构成 viewer，该 guard 没有登录时 viewer 是该 guard 的匿名者；省略时取请求的 primary 身份。字段只能在已认证身份之间选择，不能声明身份。WebSocket 连接的 viewer 由首帧的 `guard` 决定，之后各帧都按这个 viewer 比对页面。
 
-`connection` 和 CSRF 是 opaque、不可预测并与 session/identity 绑定的值：两者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符。`page` 在 `N=1` 且未开启 `livecell.forward.enabled` 时同样是 32 hex 的纯随机值；开启转发后前置 16 hex 的 pinned tag，见 8.1 节。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。host adapter 把每条命令放进独立 tokio task 执行到结束，HTTP 客户端断开或转发方超时撤回请求都不会在 handler 中途丢弃它，已写出的状态必然连同 revision 与去重记录一起提交。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
+`connection` 和 CSRF 是 opaque、不可预测并与 session/identity 绑定的值：两者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符。`page` 在 `N=1` 且未开启 `livecell.forward.enabled` 时同样是 32 hex 的纯随机值；开启转发后前置 16 hex 的 pinned tag，见 8.1 节。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。host adapter 把每条命令放进独立 tokio task 执行到结束，HTTP 客户端断开、WebSocket 连接被终止或转发方超时撤回请求都不会在 handler 中途丢弃它，已写出的状态必然连同 revision 与去重记录一起提交。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
 
 ## 6. Render 和 morph
 
