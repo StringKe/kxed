@@ -13,6 +13,7 @@ pub(super) struct CreditReturn {
 
 pub(super) struct CreditLease {
     state: Arc<CreditState>,
+    shared: Option<Arc<()>>,
 }
 
 impl CreditState {
@@ -40,6 +41,7 @@ impl CreditReturn {
     pub(super) fn lease(&self) -> CreditLease {
         CreditLease {
             state: self.state.clone(),
+            shared: None,
         }
     }
 
@@ -138,8 +140,26 @@ pub(super) fn inbound_charge(envelope: &EnvelopeParts) -> usize {
     }
 }
 
+impl CreditLease {
+    /// 同一条信用由多方共同持有，最后一方释放时才归还。
+    pub(super) fn share(&mut self) -> CreditLease {
+        let shared = self.shared.get_or_insert_with(|| Arc::new(())).clone();
+        CreditLease {
+            state: self.state.clone(),
+            shared: Some(shared),
+        }
+    }
+}
+
 impl Drop for CreditLease {
     fn drop(&mut self) {
+        if self
+            .shared
+            .take()
+            .is_some_and(|shared| Arc::into_inner(shared).is_none())
+        {
+            return;
+        }
         self.state.release(1);
     }
 }

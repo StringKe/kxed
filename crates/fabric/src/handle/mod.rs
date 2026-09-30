@@ -174,6 +174,8 @@ struct Inner {
     auth_key: Option<crate::auth::AuthKey>,
     closed: AtomicBool,
     shutdown_done: AtomicBool,
+    /// 只有优雅路径跑完才置位；取消或 emergency stop 收尾的都保持 false，重复调用据此如实返回。
+    shutdown_graceful: AtomicBool,
     over_capacity: AtomicBool,
     shutdown_lock: TokioMutex<()>,
     task_failed: AtomicBool,

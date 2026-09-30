@@ -1,9 +1,11 @@
+use super::user_fanout::AckedFanoutLease;
 use crate::handle::*;
 
 struct UserRoutes {
     convergence: bool,
     local: bool,
     peers: NodeTargets,
+    _acked_fanout: Option<AckedFanoutLease>,
 }
 
 impl UserRoutes {
@@ -13,40 +15,54 @@ impl UserRoutes {
 }
 
 impl FabricHandle {
-    fn user_routes(&self, uid: &Uid, kind: u16) -> UserRoutes {
+    /// `acked` 时收敛扇出要占 acked 在途额度，额度满返回 None。
+    fn user_routes(&self, uid: &Uid, kind: u16, acked: bool) -> Option<UserRoutes> {
         let Some(owner) = self.inner.presence.get(uid) else {
             // 没有 canonical route 时退化成对全部活成员各发一帧，扇出从 1 变 N-1；
             // 这个放大窗口只有计数器能看见，否则容量规划会按 1 帧/推送估算。
             // 离线用户会让它变成稳态，所以同一 uid 在窗口内的扇出次数受限。
+            let mut live = None;
+            let mut acked_fanout = None;
+            if acked {
+                // 额度须先于 uid 窗口计次：Overloaded 的重试若也计次，几次后就被短路成 NoRoute。
+                let peers = self.live_delivery_peers(kind);
+                if !peers.is_empty() {
+                    acked_fanout = Some(self.inner.user_fanout.try_acked()?);
+                }
+                live = Some(peers);
+            }
             let peers = if self.inner.user_fanout.allow_fanout(uid) {
                 self.inner
                     .metrics
                     .user_convergence_fanout
                     .fetch_add(1, Ordering::Relaxed);
-                self.live_delivery_peers(kind)
+                live.unwrap_or_else(|| self.live_delivery_peers(kind))
             } else {
                 self.inner
                     .metrics
                     .user_convergence_suppressed
                     .fetch_add(1, Ordering::Relaxed);
+                acked_fanout = None;
                 NodeTargets::new()
             };
-            return UserRoutes {
+            return Some(UserRoutes {
                 convergence: true,
                 local: capabilities_allow_kind(self.inner.capabilities, kind),
                 peers,
-            };
+                _acked_fanout: acked_fanout,
+            });
         };
         let mut peers = NodeTargets::new();
         if owner.node != self.inner.local_id {
             peers.push(owner.node);
         }
-        UserRoutes {
+        Some(UserRoutes {
             convergence: false,
             local: owner.node == self.inner.local_id
                 && capabilities_allow_kind(self.inner.capabilities, kind),
             peers,
-        }
+            _acked_fanout: None,
+        })
     }
 
     fn local_user_push(&self, uid: &Uid, envelope: &Envelope) -> Result<(), Reject> {
@@ -55,7 +71,9 @@ impl FabricHandle {
     }
 
     pub(in crate::handle) fn tell_user(&self, uid: Uid, envelope: Envelope) -> Result<(), Reject> {
-        let routes = self.user_routes(&uid, envelope.kind);
+        let routes = self
+            .user_routes(&uid, envelope.kind, false)
+            .expect("unacked user routes take no acked fanout quota");
         let mut deliveries = RejectSummary::default();
         if routes.local {
             let local = self.local_user_push(&uid, &envelope);
@@ -92,19 +110,13 @@ impl FabricHandle {
         envelope: Envelope,
         deadline: Duration,
     ) -> Result<(), AckErr> {
-        let routes = self.user_routes(&uid, envelope.kind);
-        let _acked_fanout = if routes.convergence && !routes.peers().is_empty() {
-            let Some(lease) = self.inner.user_fanout.try_acked() else {
-                self.inner
-                    .metrics
-                    .user_convergence_acked_full
-                    .fetch_add(1, Ordering::Relaxed);
-                self.inner.metrics.record_tell_busy(&Dest::User(uid));
-                return Err(AckErr::Overloaded);
-            };
-            Some(lease)
-        } else {
-            None
+        let Some(routes) = self.user_routes(&uid, envelope.kind, true) else {
+            self.inner
+                .metrics
+                .user_convergence_acked_full
+                .fetch_add(1, Ordering::Relaxed);
+            self.inner.metrics.record_tell_busy(&Dest::User(uid));
+            return Err(AckErr::Overloaded);
         };
         let mut enqueue_results = RejectSummary::default();
         let mut final_results = AckSummary::default();

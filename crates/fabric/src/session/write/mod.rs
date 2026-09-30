@@ -83,7 +83,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
     mut writer: W,
     app_rx: Receiver<Budgeted<WireFrame>>,
     reply_rx: Receiver<QueuedReply>,
-    ack_rx: Receiver<u128>,
+    ack_rx: Receiver<QueuedAck>,
     cancel_rx: Receiver<u128>,
 ) {
     let mut batch = WriteBatch::new();
@@ -166,7 +166,7 @@ fn outbound_drained(
     batch: &WriteBatch,
     app_rx: &Receiver<Budgeted<WireFrame>>,
     reply_rx: &Receiver<QueuedReply>,
-    ack_rx: &Receiver<u128>,
+    ack_rx: &Receiver<QueuedAck>,
     cancel_rx: &Receiver<u128>,
 ) -> bool {
     session.is_closed()
@@ -186,7 +186,7 @@ fn drain_priority(
     batch: &mut WriteBatch,
     app_rx: &Receiver<Budgeted<WireFrame>>,
     reply_rx: &Receiver<QueuedReply>,
-    ack_rx: &Receiver<u128>,
+    ack_rx: &Receiver<QueuedAck>,
 ) {
     if batch.is_full() {
         return;
@@ -196,8 +196,8 @@ fn drain_priority(
         let mut count = 0;
         while count < ACK_BATCH_IDS {
             match ack_rx.try_recv() {
-                Ok(id) => {
-                    ids[count] = id;
+                Ok(ack) => {
+                    ids[count] = ack.id;
                     count += 1;
                 }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,

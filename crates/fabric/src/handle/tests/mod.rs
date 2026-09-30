@@ -20,6 +20,7 @@ mod quorum;
 mod scheduling_exclusion;
 mod seed_refresh;
 mod settlement;
+mod shutdown_outcome;
 mod silence;
 mod support;
 mod task_failure;

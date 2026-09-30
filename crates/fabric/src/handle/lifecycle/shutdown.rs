@@ -16,7 +16,7 @@ impl FabricHandle {
     async fn shutdown_until(&self, deadline: Option<Instant>) -> bool {
         let _shutdown_lock = self.inner.shutdown_lock.lock().await;
         if self.inner.shutdown_done.load(Ordering::Acquire) {
-            return true;
+            return self.inner.shutdown_graceful.load(Ordering::Acquire);
         }
         let mut guard = FabricShutdownGuard {
             inner: &self.inner,
@@ -52,6 +52,9 @@ impl FabricHandle {
                 tracing::warn!(error = %error, "fabric membership shutdown failed");
             }
         }
+        self.inner
+            .shutdown_graceful
+            .store(graceful, Ordering::Release);
         self.inner.shutdown_done.store(true, Ordering::Release);
         guard.armed = false;
         graceful

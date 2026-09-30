@@ -79,7 +79,7 @@ struct WriterHarness {
     session: Arc<Session>,
     app_rx: Receiver<Budgeted<WireFrame>>,
     reply_rx: Receiver<QueuedReply>,
-    ack_rx: Receiver<u128>,
+    ack_rx: Receiver<QueuedAck>,
     cancel_rx: Receiver<u128>,
     writer: RecordingWriter,
     writes: Arc<Mutex<RecordedWrites>>,
@@ -88,7 +88,7 @@ struct WriterHarness {
 fn writer_harness(max: usize) -> WriterHarness {
     let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
     let (reply_tx, reply_rx) = bounded::<QueuedReply>(REPLY_Q);
-    let (ack_tx, ack_rx) = bounded::<u128>(CTRL_Q * ACK_BATCH_IDS);
+    let (ack_tx, ack_rx) = bounded::<QueuedAck>(CTRL_Q * ACK_BATCH_IDS);
     let (cancel_tx, cancel_rx) = bounded::<u128>(crate::types::ASK_SLOTS);
     let metrics = Arc::new(Metrics::default());
     let writes = Arc::new(Mutex::new(RecordedWrites::default()));

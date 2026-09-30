@@ -91,7 +91,7 @@ pub struct Session {
     outbound_credit: AtomicU32,
     app_tx: Mutex<Option<Sender<Budgeted<WireFrame>>>>,
     reply_tx: Mutex<Option<Sender<QueuedReply>>>,
-    ack_tx: Mutex<Option<Sender<u128>>>,
+    ack_tx: Mutex<Option<Sender<QueuedAck>>>,
     cancel_tx: Mutex<Option<Sender<u128>>>,
     control_notify: Notify,
     credit_return: CreditReturn,
@@ -146,6 +146,13 @@ impl QueuedReply {
     fn release(self) -> WireFrame {
         self.frame
     }
+}
+
+/// 发送端的 ack 槽要等 AckBatch 才释放，信用先到就能再发一整窗，在途 ack 越过按 peer 份额。
+/// 因此 ack 与 tell 共持信用：writer 取走 ack 的同一轮写出批次，下一轮才发 Credit。
+struct QueuedAck {
+    id: u128,
+    _credit: CreditLease,
 }
 
 struct ReplyPermit {

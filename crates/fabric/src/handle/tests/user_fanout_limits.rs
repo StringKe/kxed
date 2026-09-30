@@ -84,43 +84,52 @@ impl MailboxHandler for StalledAdmit {
     }
 }
 
-/// acked 收敛扇出每个占 N-1 个 ack 槽，同时在途数有上限，满后立即 Overloaded。
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn acked_convergence_fanouts_in_flight_are_bounded() {
+async fn acked_push(source: &FabricHandle, uid: impl Into<String>) -> Result<(), AckErr> {
+    source
+        .tell_acked(
+            Dest::User(Uid(Bytes::from(uid.into()))),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::new(),
+            Duration::from_secs(30),
+        )
+        .await
+}
+
+type StalledPushes = (
+    FabricHandle,
+    FabricHandle,
+    std::sync::mpsc::Sender<()>,
+    Vec<tokio::task::JoinHandle<Result<(), AckErr>>>,
+);
+
+/// 起 `count` 个互不相同 uid 的 acked 收敛推送，owner 的 admission 停住，直到它们都登记了 ack 槽。
+async fn stalled_acked_pushes(count: usize) -> StalledPushes {
     let (release, receiver) = std::sync::mpsc::channel();
     let (source, owner) =
         source_with_owner_peer(Arc::new(StalledAdmit(std::sync::Mutex::new(receiver)))).await;
     let mut pending = Vec::new();
-    for index in 0..ACKED_IN_FLIGHT {
+    for index in 0..count {
         let source = source.clone();
         pending.push(tokio::spawn(async move {
-            source
-                .tell_acked(
-                    Dest::User(Uid(Bytes::from(format!("acked-{index}")))),
-                    crate::types::KIND_CONNECTION_PUSH,
-                    Bytes::new(),
-                    Duration::from_secs(30),
-                )
-                .await
+            acked_push(&source, format!("acked-{index}")).await
         }));
     }
     tokio::time::timeout(Duration::from_secs(5), async {
-        while source.metrics().ack_inflight.load(Ordering::Acquire) < ACKED_IN_FLIGHT as u64 {
+        while source.metrics().ack_inflight.load(Ordering::Acquire) < count as u64 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("acked fanouts register their ack slots");
+    (source, owner, release, pending)
+}
 
+/// acked 收敛扇出每个占 N-1 个 ack 槽，同时在途数有上限，满后立即 Overloaded。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn acked_convergence_fanouts_in_flight_are_bounded() {
+    let (source, owner, release, pending) = stalled_acked_pushes(ACKED_IN_FLIGHT).await;
     assert_eq!(
-        source
-            .tell_acked(
-                Dest::User(Uid(Bytes::from_static(b"one-too-many"))),
-                crate::types::KIND_CONNECTION_PUSH,
-                Bytes::new(),
-                Duration::from_secs(30),
-            )
-            .await,
+        acked_push(&source, "one-too-many").await,
         Err(AckErr::Overloaded)
     );
     assert_eq!(
@@ -134,6 +143,60 @@ async fn acked_convergence_fanouts_in_flight_are_bounded() {
     for task in pending {
         assert_eq!(task.await.unwrap(), Ok(()));
     }
+    source.shutdown().await;
+    owner.shutdown().await;
+}
+
+/// 在途额度满时的 Overloaded 是可重试背压，重试不能花掉该 uid 的扇出窗口，否则几次后被短路成 NoRoute。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn overloaded_acked_retries_do_not_spend_the_uid_fanout_window() {
+    let (source, owner, release, pending) = stalled_acked_pushes(ACKED_IN_FLIGHT).await;
+    for _ in 0..FANOUT_BURST * 2 {
+        assert_eq!(
+            acked_push(&source, "retried").await,
+            Err(AckErr::Overloaded)
+        );
+    }
+    let fanouts = || {
+        source
+            .metrics()
+            .user_convergence_fanout
+            .load(Ordering::Relaxed)
+    };
+    assert_eq!(fanouts(), ACKED_IN_FLIGHT as u64);
+    drop(release);
+    for task in pending {
+        assert_eq!(task.await.unwrap(), Ok(()));
+    }
+    assert_eq!(acked_push(&source, "retried").await, Ok(()));
+    assert_eq!(fanouts(), ACKED_IN_FLIGHT as u64 + 1);
+    source.shutdown().await;
+    owner.shutdown().await;
+}
+
+/// 调用方放弃等待时，acked 在途额度与按 peer 的 ack 份额都要随 future 一起归还。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn aborting_an_acked_user_push_releases_its_fanout_and_peer_quota() {
+    let (source, owner, release, mut pending) = stalled_acked_pushes(1).await;
+    let peer = owner.local_id();
+    assert_eq!(source.inner.acks.peer_quota_used(peer), 1);
+    let task = pending.pop().expect("one acked push");
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+
+    assert_eq!(source.metrics().ack_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(source.inner.acks.peer_quota_used(peer), 0);
+    let held: Vec<_> = (0..ACKED_IN_FLIGHT)
+        .map(|_| {
+            source
+                .inner
+                .user_fanout
+                .try_acked()
+                .expect("the aborted push returned its acked lease")
+        })
+        .collect();
+    assert!(source.inner.user_fanout.try_acked().is_none());
+    drop((held, release));
     source.shutdown().await;
     owner.shutdown().await;
 }

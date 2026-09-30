@@ -121,6 +121,11 @@ impl AckTable {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn peer_quota_used(&self, peer: NodeId) -> usize {
+        self.quota.used(peer)
+    }
+
     fn cancel(&self, peer: NodeId, route: u64, id: u128) {
         let mut g = self.inner.lock();
         if g.get(&(peer, id)).is_some_and(|slot| slot.route == route) {

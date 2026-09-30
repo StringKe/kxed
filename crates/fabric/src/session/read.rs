@@ -142,7 +142,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 } else {
                     None
                 };
-                let credit = session.credit_return.lease();
+                let mut credit = session.credit_return.lease();
                 let cancel = if is_ask {
                     match session.remote_asks.register(envelope.corr) {
                         RemoteAskRegistration::Active(cancel) => Some(cancel),
@@ -224,7 +224,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     }
                     continue;
                 }
-                let ack_id = (!is_ask && envelope.want_ack).then_some(envelope.id);
+                let ack = (!is_ask && envelope.want_ack).then(|| (envelope.id, credit.share()));
                 let inbound = RemoteInbound {
                     envelope,
                     is_ask,
@@ -249,9 +249,9 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                         return;
                     }
                 }
-                if let Some(id) = ack_id {
+                if let Some((id, credit)) = ack {
                     drop(reply);
-                    if session.queue_ack(id).await.is_err() {
+                    if session.queue_ack(id, credit).await.is_err() {
                         session.close(CloseReason::Internal);
                         return;
                     }

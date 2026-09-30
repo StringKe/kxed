@@ -18,7 +18,7 @@ impl Session {
         let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
         let (reply_tx, reply_rx) = bounded::<QueuedReply>(REPLY_Q);
         // 一个 queue entry 对应一个 ack id，正好是 32 个最大尺寸的 AckBatch frame。
-        let (ack_tx, ack_rx) = bounded::<u128>(CTRL_Q * ACK_BATCH_IDS);
+        let (ack_tx, ack_rx) = bounded::<QueuedAck>(CTRL_Q * ACK_BATCH_IDS);
         let (cancel_tx, cancel_rx) = bounded::<u128>(crate::types::ASK_SLOTS);
         let session = Arc::new(Self {
             peer: peer.node,
@@ -179,9 +179,13 @@ impl Session {
 
     /// `pause_app` 也用 `close_notify` 唤醒 consumer：被唤醒只说明状态变了，确认已关闭才放弃，
     /// 否则 ack 队列满时的一次暂停切换就会把整条 session 关掉。
-    pub(super) async fn queue_ack(&self, id: u128) -> Result<(), ()> {
+    pub(super) async fn queue_ack(&self, id: u128, credit: CreditLease) -> Result<(), ()> {
         let tx = self.ack_tx.lock().as_ref().cloned().ok_or(())?;
-        let mut send = std::pin::pin!(tx.send_async(id));
+        let ack = QueuedAck {
+            id,
+            _credit: credit,
+        };
+        let mut send = std::pin::pin!(tx.send_async(ack));
         loop {
             let mut wake = std::pin::pin!(self.close_notify.notified());
             wake.as_mut().enable();

@@ -86,6 +86,7 @@ where
         auth_key: config.psk.as_ref().map(crate::auth::AuthKey::from_secret),
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),
+        shutdown_graceful: AtomicBool::new(false),
         over_capacity: AtomicBool::new(false),
         shutdown_lock: TokioMutex::new(()),
         task_failed: AtomicBool::new(false),
