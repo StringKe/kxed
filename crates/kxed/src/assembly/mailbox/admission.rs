@@ -13,12 +13,24 @@ impl MailboxRouter {
             && !is_resident_kind(kind)
     }
 
+    /// drain 开始后新的远端 dispatch 与 Task 执行在 handler 之前以 Closed 拒绝：Closed 证明没有执行，
+    /// 发起方据此改投别的候选；gossip 通告到达之前的陈旧选路也不会再落到本机。
+    pub(super) fn intake_closed_to(&self, mode: InboundMode, kind: u16) -> bool {
+        mode.is_remote()
+            && mode.is_ask()
+            && (kind == KIND_TASK_EXECUTE || kind > kxed_fabric::KIND_RESERVED)
+            && !(self.work_intake)()
+    }
+
     pub(super) fn admission_status(
         &self,
         mode: InboundMode,
         phase: AdmissionPhase,
         envelope: &Envelope,
     ) -> Result<AdmissionStatus, Reject> {
+        if self.intake_closed_to(mode, envelope.kind) {
+            return Err(Reject::Closed);
+        }
         if self.closed_to(envelope.kind) {
             return Err(Reject::Busy);
         }

@@ -225,12 +225,13 @@ impl RuntimeShared {
         payload_bytes: usize,
         result_limit: usize,
     ) -> Result<RemoteAdmission, RemoteRejection> {
-        // 只看 activation 与停止标志，不看 `external_open`：入站执行是
-        // internal work，drain 期间必须继续接纳，否则 coordinator 的在途派发落空。
+        // drain 开始后拒收新的入站执行：持续的亲和负载会让 inflight 永远归不了零。已接纳的执行照常跑完；
+        // Closed 证明 handler 没跑，coordinator 据此回落本机或按剔除本机的亲和判据改投。
         if !self.is_activated() {
             return Err(RemoteRejection::Closed);
         }
-        if self.stopping.load(std::sync::atomic::Ordering::Acquire)
+        if self.draining.load(std::sync::atomic::Ordering::Acquire)
+            || self.stopping.load(std::sync::atomic::Ordering::Acquire)
             || self.done.load(std::sync::atomic::Ordering::Acquire)
         {
             return Err(RemoteRejection::Closed);
@@ -265,8 +266,9 @@ impl RuntimeShared {
         if tokio::time::Instant::now() >= deadline {
             return Err(RemoteRejection::Busy);
         }
-        // 容量等待可能跨过 rollback 或 shutdown：发布之前再确认一次两道闸门都还开着。
+        // 容量等待可能跨过 drain、rollback 或 shutdown：发布之前再确认一次闸门都还开着。
         if !self.is_activated()
+            || self.draining.load(std::sync::atomic::Ordering::Acquire)
             || self.stopping.load(std::sync::atomic::Ordering::Acquire)
             || self.done.load(std::sync::atomic::Ordering::Acquire)
         {

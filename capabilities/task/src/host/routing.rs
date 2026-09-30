@@ -116,7 +116,7 @@ pub fn decode_remote_reply(bytes: &[u8]) -> Option<RemoteExecuteReply> {
 }
 
 /// 远端执行的失败分类。coordinator 用它决定这次 attempt 怎么收尾，
-/// 三种取值互斥且都不是终态 `Lost`：`Lost` 只留给成员状态确认 coordinator
+/// 各取值互斥且都不是终态 `Lost`：`Lost` 只留给成员状态确认 coordinator
 /// generation 已退休的情形，而 coordinator 就是本进程。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoteExecuteError {
@@ -132,6 +132,9 @@ pub enum RemoteExecuteError {
     /// 亲和目标算得出来但本轮打不通。改投最闲节点等于亲和无效且无声，回落本机
     /// 同样把实体状态留在别的进程，因此这一 attempt 直接失败交给 `RetryPolicy`。
     AffinityUnavailable,
+    /// 亲和目标以 Closed 拒收（已退出新工作），剔除它重算的亲和判据落在本机：
+    /// handler 没在远端跑过，同一 attempt 内本机执行就是按亲和执行。
+    LocalOwner,
 }
 
 pub type RemoteExecuteFuture =
@@ -144,8 +147,8 @@ pub trait TaskRouteAdapter: Send + Sync {
     fn route(&self, affinity: Option<&TaskAffinity>) -> TaskRoute;
 
     /// `affinity` 按值传：`RemoteExecuteFuture` 是 `'static`，借用活不过去。
-    /// `Some` 时必须发给亲和判据算出的那个节点，打不通就在同一目标上重试，耗尽后
-    /// 返回 `AffinityUnavailable`，绝不改投最闲节点；算不出目标不属于这一条。
+    /// `Some` 时必须发给亲和判据算出的那个节点，打不通就在同一目标上重试，耗尽后返回
+    /// `AffinityUnavailable`，绝不改投最闲节点；目标确认已退出新工作时按剔除它的判据重算。
     fn execute_remote(
         &self,
         request: Bytes,

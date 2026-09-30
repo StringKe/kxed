@@ -26,6 +26,9 @@ impl FabricKernel {
         let admission = readiness.clone();
         let fabric =
             FabricHandle::boot_gated(config, handler.clone(), move || admission.is_ready()).await?;
+        // begin_shutdown 翻 draining 的同一刻，本机退出新 dispatch 与 Task 执行候选并经 gossip 通告；
+        // accepting 仍留到 drain 结束，Resident 放置与已接纳工作不受影响。
+        fabric.set_work_intake(move || !readiness.is_draining());
         let state = FabricState {
             capabilities: fabric.capabilities(),
             fabric,

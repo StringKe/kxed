@@ -336,7 +336,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回、panic 或首次 poll 前被取消时，都关闭 root、Cron、child 和 remote admission，并发布 owner 完成通知。持久任务未提交的终态继续由存储租约保护，后续进程可接管，不因本机执行器退出写成 `Lost`。显式内存模式在非 shutdown 退出时把未完成任务结算为 `Lost`，已发布结果保留到 TTL，并由 janitor 释放配额。shutdown 等待实际 JoinHandle、janitor 和远端 owned future，超时返回 `Timeout`，scheduler 异常退出返回 `OwnerUnavailable`。
 
-`TaskPlugin` 在 start 把 plugin 图的 activation 信号绑定到 TaskService。全图 Active 之前，`submit`、`submit_at`、`submit_after`、`schedule_cron` 在 encode 与 TaskId 分配之前返回 `TaskSubmitError::Closed` / `CronScheduleError::Closed`，入站远端执行返回 `RemoteRejection::Closed`。`TaskService::drain_for` 只关闭 external 与 Cron admission，不关闭 activation gate，入站远端执行在 drain 窗口内继续接纳。不经 plugin 图创建的 `TaskService` 没有绑定 activation，视为已激活。`TaskPlugin` 的 drain 是 completion barrier：先按剩余窗口等待工作，再停止 scheduler、janitor 和入站远端任务；等待超时也必须执行 abort 和 join。全部 plugin 进入 shutdown、关闭业务资源之前完成这轮清理；超时或 owner 故障如实汇总到 cleanup error。
+`TaskPlugin` 在 start 把 plugin 图的 activation 信号绑定到 TaskService。全图 Active 之前，`submit`、`submit_at`、`submit_after`、`schedule_cron` 在 encode 与 TaskId 分配之前返回 `TaskSubmitError::Closed` / `CronScheduleError::Closed`，入站远端执行返回 `RemoteRejection::Closed`。`TaskService::drain_for` 关闭 external 与 Cron admission，不关闭 activation gate；drain 开始后新的入站远端执行返回 `RemoteRejection::Closed`，已接纳的执行照常完成，已接纳 graph 的 child 与 settlement 经 internal gate 继续。不经 plugin 图创建的 `TaskService` 没有绑定 activation，视为已激活。`TaskPlugin` 的 drain 是 completion barrier：先按剩余窗口等待工作，再停止 scheduler、janitor 和入站远端任务；等待超时也必须执行 abort 和 join。全部 plugin 进入 shutdown、关闭业务资源之前完成这轮清理；超时或 owner 故障如实汇总到 cleanup error。
 
 ### 7.2 TaskId、handle、状态和结果
 
@@ -438,7 +438,7 @@ N=1 与 N>1 使用同一 Task API、TaskId 和状态机。默认持久模式由�
 
 `namespace` 必须是非空 ASCII 且不超过 256 字节，`key` 必须非空、是合法 UTF-8 且不超过 256 字节；构造与跨进程解码使用相同判据。key 的 UTF-8 要求来自放置 digest 的文本输入合同。错误不回显 namespace 或 key 内容。输入声明上限扣除完整的 `REQUEST_ENVELOPE_OVERHEAD`，包括 identity、上下文、幂等 key、亲和 key、最长审计操作者（`ACTOR_ENVELOPE_OVERHEAD`）与持久租约；满额请求仍能装入一帧。
 
-亲和目标可判定时只向该目标发送。传输层发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，不回落本机。容量、声明或 runner 不符的拒绝交给 `RetryPolicy`；目标停机（`Rejected(Closed)`）、传输重试耗尽handler 被接收端停机打断或接收端首次核对租约时存储不可用（应答 `Interrupted`）不是任务自己的失败：持久任务不计这次 attempt、不写终态，把同一 attempt 写回未开始、延后一个存储重试间隔后 release，由其他进程接管；内存任务仍按 attempt 超时交给 `RetryPolicy`。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
+亲和目标可判定时只向该目标发送。亲和 HRW 的输入只含发布 `work_intake` 为真的 Resident 放置候选，drain 中的成员不是亲和目标。目标的 mailbox 以 `Closed` 拒收时说明它已停止接纳新工作，adapter 剔除它重算 HRW：新 owner 是远端则改投，是本机则在本机执行，剩余候选为空则按负载选路。传输层其他发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，不回落本机。容量、声明或 runner 不符的拒绝交给 `RetryPolicy`；目标停机（`Rejected(Closed)`）、传输重试耗尽handler 被接收端停机打断或接收端首次核对租约时存储不可用（应答 `Interrupted`）不是任务自己的失败：持久任务不计这次 attempt、不写终态，把同一 attempt 写回未开始、延后一个存储重试间隔后 release，由其他进程接管；内存任务仍按 attempt 超时交给 `RetryPolicy`。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
 
 `TaskAffinity` 与边界常量 `MAX_AFFINITY_NAMESPACE_BYTES`、`MAX_AFFINITY_KEY_BYTES` 由 facade `kxed` re-export，`TaskAffinity` 同时进 `kxed::prelude`，只依赖 facade 的应用不需要额外声明 `kxed-task` 依赖。
 
@@ -631,9 +631,9 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 ## 13. 生命周期
 
-`App::run()` 在启动之前注册 SIGINT 和 SIGTERM：启动期收到信号时中止启动，已启动 plugin 走有界 drain/shutdown、kernel 停机后以回滚结果退出；停机过程中再收到一次信号立即以退出码 1 结束进程，不再等下面的 deadline。`Running::shutdown()` 执行相同阶段。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内：
+`App::supervise()` 在启动之前注册 SIGINT 和 SIGTERM，启动完成后返回持有这组信号的 `Supervised`（可当作 `Running` 使用）；`App::run()` 等价于 `supervise()` 后立即 `Supervised::wait()`。启动期收到信号时中止启动，已启动 plugin 走有界 drain/shutdown、kernel 停机后以回滚结果退出，`supervise()` 返回 `None`；启动已经失败、回滚进行中时收到信号不打断回滚，进程返回启动错误。`wait()` 等待停机信号或任一 plugin 在 drain 之外的终局失败（`PluginHealth::fail`），两者都执行完整停机；终局失败返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给进程管理器重启。信号触发的停机过程中再收到一次信号立即以退出码 1 结束进程，不再等下面的 deadline；终局失败触发的停机与 `Supervised::shutdown()` 都不是由信号发起，第一个信号只记录，第二个信号才强制退出。收到停机信号和停机完成（带耗时）各记一条 info 日志。`Running::shutdown()` 执行相同阶段，但不处理信号。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内：
 
-1. admission 立即关闭，`/readyz` 变为 503，peer eligibility 同步失效；Fabric receive-side 在 Ack 或 Ask handler 前结构化拒绝新工作。
+1. admission 立即关闭，`/readyz` 变为 503。本机经 gossip kv `work_intake=false` 退出 dispatch 与 Task 执行候选，对端随后不再向它选路，亲和 Task 按剔除它之后的 HRW 改投；Resident 放置候选不变。gossip 送达前的陈旧选路由接收侧兜底：新的远端 dispatch ask 与 Task 远端执行在 handler 前以 `Closed` 拒收，调用方把它当作未执行。dispatch 含首次投递最多走 3 个路由，改投剩余候选，没有候选时回落本机执行；Task 改投其他候选或回落本机执行。Fabric `accepting` 保持为真直到全部 plugin drain 结束。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳新工作，不等待也不释放资源。`ResidentPlugin` 在这一步拒绝新的冷激活与接管，保留 `resident_hosting`，已激活实体继续接受调用；`resident_hosting` 到 Resident 自己的 `drain` 才撤销。这一轮全部返回之后才执行第一个 `drain`。
 3. terminal Transport 从总窗口切出一段 HTTP drain 切片（总窗口的 10%，至少 100 ms，不超过剩余时间），先在切片内等在途 HTTP 请求结束，再停止 HTTP/WS/TCP/UDP accept；已建 HTTP 连接的 graceful 等待同样止于这段切片，到期即取消连接并记为退出错误，SSE、long-poll 等不结束的响应因此不能占用后续 Task 与 Resident drain 的预算。随后以 per-connection termination signal 关闭 WS/TCP handler admission，并等待已接纳 outbound、物理 close/shutdown 和一次性 Presence/topic cleanup。每条 WS/TCP 的普通 drain 最多 1 秒，Runtime shutdown 则取该 deadline 与全局绝对 deadline 中的更早者；期间连接仍占 registry、指标和 slot。UDP 先在同一段 Transport 切片内等待已接纳 handler，使其仍能 reply；切片到期即丢弃未完成的 handler 并记为退出错误，再关闭 outbound sender 并排空 writer。其余步骤共用同一个绝对 deadline，超时由 owned task abort 收口。
 4. facade assembly 的 Task completion barrier 关闭 external root admission 和 Cron occurrence admission，不再接纳新的 Normal、Map 或 MapReduce root。持久 dispatcher 停止领取与扫描，等待已开始的存储操作。已经接纳的图可以在退出窗口内完成自己的 child、retry 和 settlement，不能借此创建新 root。显式内存 Cron 在 Mailbox 和 Fabric 仍 operational 时尝试交接 Seen window，持久 Cron 保留数据库游标。
@@ -652,9 +652,9 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 
 TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interrupted` 不代表 membership 已判死，也不代表远端路由已清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试这两种错误；期限内未取得 Ack 就报告失败，不标记 drain 完成。调用方可在连接恢复后再次 drain 或 shutdown。对端在关闭 session 之前发过 `Departing`，或本机已接纳它当前 generation 的最终 Empty 时不适用这条：它已经自己清理完毕，最终 Empty 不把它列为目标，也不因为它的 `PeerDead` 重试或报错。Empty 只由 drain 发出，发出前该代 runtime 已不可逆关闭，所以后一条在 `Departing` 丢失（对端读到它之前自身写失败关掉 session）时仍然成立。整批 SIGTERM 因此不再让每个进程各自撞满一遍重试预算。
 
-显式 `Running::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
+显式 `Running::shutdown()`、`Supervised::wait()`、`Supervised::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
 
-启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot；回滚先停 Fabric kernel（发出 `Departing`、关闭监听）再释放 slot。`App::start()` 在独立 task 中执行，调用方取消等待时启动随之中止，已启动 plugin 同样走有界 drain/shutdown 而不是 emergency stop。EC2 systemd 和 Docker Compose 示例提供 20 秒进程终止窗口；Kubernetes 示例先执行 5 秒 `preStop` sleep 等 endpoint 摘除传播，再发送 SIGTERM，宽限期因此为 25 秒。部署层必须先从 readiness 流量池移除进程，再发送终止信号。
+启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot；回滚先停 Fabric kernel（发出 `Departing`、关闭监听）再释放 slot。`App::start()` 在独立 task 中执行，调用方取消等待时启动随之中止，已启动 plugin 同样走有界 drain/shutdown 而不是 emergency stop，收尾失败由启动 task 记 error 日志。EC2 systemd 和 Docker Compose 示例提供 20 秒进程终止窗口；Kubernetes 示例先执行 5 秒 `preStop` sleep 等 endpoint 摘除传播，再发送 SIGTERM，宽限期因此为 25 秒。部署层必须先从 readiness 流量池移除进程，再发送终止信号。
 
 ## 14. 可观测性
 

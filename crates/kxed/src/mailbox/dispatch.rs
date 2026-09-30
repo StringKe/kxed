@@ -2,6 +2,7 @@ use super::dispatch_load::DispatchReservation;
 use super::dispatch_wire::invoke_dispatch;
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
+use kxed_fabric::NodeId;
 use std::collections::HashMap;
 use std::future::{poll_fn, Future};
 use std::panic::AssertUnwindSafe;
@@ -44,7 +45,7 @@ pub(crate) fn dispatch_registration(kind: u16) -> Option<&'static DispatchReg> {
 #[doc(hidden)]
 pub struct DispatchRoute {
     pub(crate) runtime: Arc<Runtime>,
-    pub(crate) target: kxed_fabric::NodeId,
+    pub(crate) target: NodeId,
     _reservation: DispatchReservation,
 }
 
@@ -74,18 +75,31 @@ impl DispatchRemoteError {
 #[doc(hidden)]
 pub fn dispatch_route() -> std::result::Result<DispatchRoute, AppErr> {
     let runtime = Runtime::current().map_err(dispatch_error_from_reject)?;
-    let local = runtime.fabric.local_id();
-    let idle = runtime
-        .fabric
-        .local_task_eligible()
+    reserve_route(runtime, &[]).map_err(dispatch_error_from_reject)
+}
+
+/// 候选集只含接纳新工作的节点；一个都没有而本机仍能执行时回落本机，
+/// drain 中的进程因此还能跑完手上请求发起的调用，而不是得到 NoRoute。
+fn reserve_route(
+    runtime: Arc<Runtime>,
+    excluded: &[NodeId],
+) -> std::result::Result<DispatchRoute, Reject> {
+    let fabric = &runtime.fabric;
+    let local = fabric.local_id();
+    let idle = (excluded.is_empty() && fabric.local_task_eligible())
         .then(|| runtime.dispatch_load.reserve_idle_local())
         .flatten();
     let (target, reservation) = match idle {
         Some(reservation) => (local, reservation),
-        None => runtime
-            .dispatch_load
-            .reserve(local, &runtime.fabric.eligible_task_load_snapshot())
-            .map_err(dispatch_error_from_reject)?,
+        None => {
+            let snapshot = fabric.eligible_task_load_snapshot();
+            match runtime.dispatch_load.reserve(local, &snapshot, excluded) {
+                Err(Reject::NoRoute) if fabric.local_task_capable() => {
+                    (local, runtime.dispatch_load.reserve_local())
+                }
+                reserved => reserved?,
+            }
+        }
     };
     Ok(DispatchRoute {
         runtime,
@@ -201,37 +215,52 @@ pub async fn dispatch_remote_until(
         .map_err(DispatchRemoteError::into_app)
 }
 
+/// 远端拒收且证明 handler 没跑（发送前失败、背压、drain 中的 Closed）时改投其他候选或本机，
+/// 含首次投递最多这么多轮；可能已执行的结局一律不重发。
+const MAX_DISPATCH_ROUTES: usize = 3;
+
 #[doc(hidden)]
 pub async fn dispatch_remote_until_detailed(
-    route: DispatchRoute,
+    mut route: DispatchRoute,
     kind: u16,
     payload: Bytes,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
-    if route.is_local() {
-        let identity =
-            dispatch_registration(kind).map_or("unregistered", |registration| registration.name);
-        let execution = std::pin::pin!(dispatch_local(kind, payload));
-        return run_local_until(&route.runtime, identity, execution, deadline)
-            .await?
-            .map_err(DispatchRemoteError::App);
-    }
-    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-    if remaining.is_zero() {
-        return Err(DispatchRemoteError::Timeout);
-    }
-    match route
-        .runtime
-        .fabric
-        .ask(Dest::Node(route.target), kind, payload, remaining)
-        .await
-    {
-        Ok(bytes) => Ok(bytes),
-        Err(AskErr::Handler(bytes)) if bytes.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD => {
-            Err(DispatchRemoteError::HandlerPanic)
+    let mut rejected = Vec::new();
+    loop {
+        if route.is_local() {
+            let identity = dispatch_registration(kind)
+                .map_or("unregistered", |registration| registration.name);
+            let execution = std::pin::pin!(dispatch_local(kind, payload));
+            return run_local_until(&route.runtime, identity, execution, deadline)
+                .await?
+                .map_err(DispatchRemoteError::App);
         }
-        Err(AskErr::Timeout) => Err(DispatchRemoteError::Timeout),
-        Err(error) => Err(DispatchRemoteError::App(app_error_from_ask(error))),
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(DispatchRemoteError::Timeout);
+        }
+        let error = match route
+            .runtime
+            .fabric
+            .ask(Dest::Node(route.target), kind, payload.clone(), remaining)
+            .await
+        {
+            Ok(bytes) => return Ok(bytes),
+            Err(AskErr::Handler(bytes)) if bytes.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD => {
+                return Err(DispatchRemoteError::HandlerPanic)
+            }
+            Err(AskErr::Timeout) => return Err(DispatchRemoteError::Timeout),
+            Err(error) => error,
+        };
+        if error.may_have_executed() || rejected.len() + 1 >= MAX_DISPATCH_ROUTES {
+            return Err(DispatchRemoteError::App(app_error_from_ask(error)));
+        }
+        rejected.push(route.target);
+        let runtime = route.runtime.clone();
+        drop(route);
+        route = reserve_route(runtime, &rejected)
+            .map_err(|_| DispatchRemoteError::App(app_error_from_ask(error)))?;
     }
 }
 

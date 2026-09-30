@@ -3,7 +3,7 @@ use kxed::plugin::PluginManager;
 use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
 
-pub(super) async fn new() -> Arc<SqlTaskStore> {
+pub(crate) async fn new() -> Arc<SqlTaskStore> {
     let config = SqlTaskStoreConfig {
         url: "sqlite::memory:".to_owned().into(),
         ..Default::default()
@@ -11,7 +11,7 @@ pub(super) async fn new() -> Arc<SqlTaskStore> {
     Arc::new(SqlTaskStore::connect(&config).await.unwrap())
 }
 
-pub(super) async fn receiver(store: Arc<SqlTaskStore>) -> (PluginManager, TaskService) {
+pub(crate) async fn receiver(store: Arc<SqlTaskStore>) -> (PluginManager, TaskService) {
     let mut manager = PluginManager::new();
     manager
         .register(

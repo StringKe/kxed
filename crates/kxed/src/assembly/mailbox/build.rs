@@ -11,7 +11,9 @@ use super::routes::{
 
 pub(crate) fn build_mailbox_router(view: &RuntimeViewState) -> PluginResult<Arc<MailboxRouter>> {
     let mailbox = super::routes::build_app_mailbox(view);
+    let fabric = view.runtime.fabric.clone();
     let mut router = MailboxRouter {
+        work_intake: Arc::new(move || fabric.work_intake_open()),
         open: AtomicBool::new(true),
         task_eligible: view
             .runtime

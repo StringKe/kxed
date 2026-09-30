@@ -81,6 +81,7 @@ pub(super) fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilitie
         queue_depth: id as u32,
         conn_count: id as u64,
         resident_hosting: true,
+        work_intake: true,
         placement_view: None,
         placement_silent: Vec::new(),
     }

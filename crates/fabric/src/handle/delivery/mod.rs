@@ -286,6 +286,7 @@ impl FabricHandle {
                 continue;
             };
             if peer.accepting
+                && peer.work_intake
                 && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
                 && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
                 && !session.is_closed()
@@ -302,8 +303,15 @@ impl FabricHandle {
         routes
     }
 
+    /// 本机是新 dispatch 与新 Task 执行的候选：执行能力之外还要求 intake 未关闭。
     #[doc(hidden)]
     pub fn local_task_eligible(&self) -> bool {
+        self.local_task_capable() && self.work_intake_open()
+    }
+
+    /// 本机仍能执行：drain 期间 intake 已关但 accepting 仍真，没有别的候选时调用方可以回落本机。
+    #[doc(hidden)]
+    pub fn local_task_capable(&self) -> bool {
         self.is_accepting()
             && self
                 .task_admission_gates()

@@ -144,6 +144,9 @@ struct Inner {
     /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_deadline_ms`。
     retire_deadline: Duration,
     accepting: AcceptingCheck,
+    /// 新 dispatch 与新 Task 执行的接纳位，drain 一开始就关；accepting 要到 drain 结束才关，
+    /// 两者分开是因为 drain 期间本机仍是 Resident 放置成员与已接纳工作的执行者。
+    work_intake: OnceLock<AcceptingCheck>,
     handler: Arc<dyn MailboxHandler>,
     local_tx: Sender<Budgeted<LocalMsg>>,
     local_budget: ByteBudget,

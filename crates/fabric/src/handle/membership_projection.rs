@@ -17,7 +17,7 @@ impl MembershipProjection {
         for peer in peers.values().filter(|peer| {
             peer.accepting && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
         }) {
-            if peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION) {
+            if peer.work_intake && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION) {
                 task_executors.push(peer.id);
             }
             if peer

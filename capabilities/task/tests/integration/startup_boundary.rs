@@ -178,7 +178,7 @@ async fn committed_plugin_and_standalone_services_are_immediately_available() {
 }
 
 #[tokio::test]
-async fn drain_closes_external_admission_but_keeps_accepting_remote_work() {
+async fn drain_closes_external_admission_and_rejects_new_remote_work() {
     let _serial = SERIAL_TEST.lock().await;
     SERIALIZATIONS.store(0, Ordering::Release);
     COUNTING_RUNS.store(0, Ordering::Release);
@@ -200,8 +200,11 @@ async fn drain_closes_external_admission_but_keeps_accepting_remote_work() {
     let cleanup = manager.shutdown().await;
     assert!(rejected, "drain must close external admission");
     assert!(
-        matches!(remote, RemoteExecuteReply::Success(_)),
-        "drain must keep accepting inbound remote work: {remote:?}, cleanup={cleanup:?}"
+        matches!(
+            remote,
+            RemoteExecuteReply::Rejected(RemoteRejection::Closed)
+        ),
+        "drain must reject new inbound remote work before the handler runs: {remote:?}, cleanup={cleanup:?}"
     );
-    assert_eq!(COUNTING_RUNS.load(Ordering::Acquire), 1);
+    assert_eq!(COUNTING_RUNS.load(Ordering::Acquire), 0);
 }

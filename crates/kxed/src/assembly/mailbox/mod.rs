@@ -59,6 +59,7 @@ struct Route<H> {
 pub(crate) struct MailboxRouter {
     open: AtomicBool,
     task_eligible: bool,
+    work_intake: Arc<dyn Fn() -> bool + Send + Sync>,
     remote_task_rejects: Arc<ReceiverRejectMetrics>,
     tell: HashMap<u16, Route<TellHandler>>,
     ask: HashMap<u16, Route<AskHandler>>,

@@ -21,7 +21,7 @@ use std::time::Duration;
 
 const AFFINITY_NAMESPACE: &str = "kxed.tests.affine_room";
 
-mod storage;
+pub(crate) mod storage;
 
 #[task(
     mode = "normal",

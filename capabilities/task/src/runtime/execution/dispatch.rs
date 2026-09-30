@@ -153,6 +153,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
     {
         Ok(reply) => reply,
         Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch, affine, true),
+        Err(RemoteExecuteError::LocalOwner) => return fallback(dispatch, false, true),
         Err(RemoteExecuteError::Indeterminate) => {
             return Some(RemoteAttempt::new(Dispatched::Indeterminate))
         }

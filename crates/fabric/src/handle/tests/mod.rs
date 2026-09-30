@@ -27,3 +27,4 @@ mod topic_fanout;
 mod unbounded_deadline;
 mod user_convergence;
 mod user_routing;
+mod work_intake;

@@ -33,31 +33,31 @@ impl DispatchLoad {
     /// 空闲本机的排序键 `(0, false, local)` 已是最小值，`reserve` 必然选它，不必读取各 peer 负载。
     pub(crate) fn reserve_idle_local(self: &Arc<Self>) -> Option<DispatchReservation> {
         (self.task_depth.load(Ordering::Relaxed) == 0 && self.active.load(Ordering::Relaxed) == 0)
-            .then(|| DispatchReservation::Local {
-                _active: self.enter(),
-            })
+            .then(|| self.reserve_local())
     }
 
+    pub(crate) fn reserve_local(self: &Arc<Self>) -> DispatchReservation {
+        DispatchReservation::Local {
+            _active: self.enter(),
+        }
+    }
+
+    /// `excluded` 是本次调用里已经确定拒收的节点，改投时不再选它们。
     pub(crate) fn reserve(
         self: &Arc<Self>,
         local: NodeId,
         candidates: &TaskLoadSnapshot,
+        excluded: &[NodeId],
     ) -> Result<(NodeId, DispatchReservation), Reject> {
-        let candidates = candidates.as_slice();
-        if candidates.is_empty() {
-            return Err(Reject::NoRoute);
-        }
-        if matches!(candidates, [(node, _)] if *node == local) {
-            return Ok((
-                local,
-                DispatchReservation::Local {
-                    _active: self.enter(),
-                },
-            ));
+        let eligible = || candidates.iter().filter(|(id, _)| !excluded.contains(id));
+        let mut remaining = eligible();
+        match (remaining.next(), remaining.next()) {
+            (None, _) => return Err(Reject::NoRoute),
+            (Some((node, _)), None) if *node == local => return Ok((local, self.reserve_local())),
+            _ => {}
         }
         let mut reserved = self.reserved.lock();
-        let target = candidates
-            .iter()
+        let target = eligible()
             .min_by_key(|&&(node, depth)| {
                 let depth = if node == local {
                     self.task_depth
@@ -76,12 +76,7 @@ impl DispatchLoad {
             .map(|(node, _)| *node)
             .expect("nonempty eligible snapshot");
         if target == local {
-            return Ok((
-                local,
-                DispatchReservation::Local {
-                    _active: self.enter(),
-                },
-            ));
+            return Ok((local, self.reserve_local()));
         }
         let index = reserved
             .iter()

@@ -93,6 +93,7 @@ pub(super) fn parse_live_peer(
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
         resident_hosting: read("resident_hosting") == Some("true"),
+        work_intake: read("work_intake") != Some("false"),
         placement_view: read("placement_view").and_then(parse_placement_view),
         placement_silent: read("placement_silent")
             .and_then(parse_placement_silent)

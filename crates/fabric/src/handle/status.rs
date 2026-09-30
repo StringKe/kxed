@@ -35,6 +35,34 @@ impl FabricHandle {
         }
     }
 
+    /// 只能安装一次，返回 false 表示已有判定在役。判定每次读取时求值，mesh 每个 tick 把结果发布为 gossip kv。
+    #[doc(hidden)]
+    pub fn set_work_intake<F>(&self, open: F) -> bool
+    where
+        F: Fn() -> bool + Send + Sync + 'static,
+    {
+        self.inner.work_intake.set(Arc::new(open)).is_ok()
+    }
+
+    /// 本机是否接纳新的 dispatch 与 Task 执行路由。未安装判定时恒为 true。
+    #[doc(hidden)]
+    pub fn work_intake_open(&self) -> bool {
+        self.inner.work_intake.get().is_none_or(|open| open())
+    }
+
+    /// `node` 当前是否接纳新的 dispatch 与 Task 执行路由，对端读 gossip 投影，不在投影里的记 false。
+    #[doc(hidden)]
+    pub fn work_intake_of(&self, node: NodeId) -> bool {
+        if node == self.inner.local_id {
+            return self.work_intake_open();
+        }
+        self.inner
+            .members
+            .load()
+            .get(&node)
+            .is_some_and(|peer| peer.work_intake)
+    }
+
     pub fn metrics(&self) -> &Metrics {
         self.inner.metrics.as_ref()
     }

@@ -51,23 +51,28 @@ impl FabricTaskAdapter {
             .map(|(node, _)| node)
     }
 
-    /// 与 Resident 归属共用同一次 HRW：namespace 取 `Resident::NAMESPACE`、
-    /// id 取实体 id 文本，同一个 key 的 Task 与实体因此落在同一进程。
-    /// 放置面 degraded 或候选集为空时返回 `None`，表示这一刻没有亲和判定可言。
-    fn affine_owner(&self, affinity: &TaskAffinity) -> Option<NodeId> {
+    /// 与 Resident 归属共用同一次 HRW：namespace 取 `Resident::NAMESPACE`、id 取实体 id 文本。
+    /// drain 中的 host 仍是 Resident 候选但不收新 Task，从 HRW 输入里剔除它只移动它名下的 key。
+    /// 放置面 degraded 或剩余候选为空时返回 `None`，表示这一刻没有亲和判定可言。
+    fn affine_owner(&self, affinity: &TaskAffinity, excluded: &[NodeId]) -> Option<NodeId> {
         let hosts = self.fabric.resident_hosts();
         if hosts.degraded() {
             return None;
         }
         let digest = kxed_fabric::placement::key_digest(affinity.namespace(), affinity.key_str());
-        let nodes: Vec<NodeId> = hosts.as_slice().iter().map(|(node, _)| *node).collect();
+        let nodes: Vec<NodeId> = hosts
+            .as_slice()
+            .iter()
+            .map(|(node, _)| *node)
+            .filter(|node| !excluded.contains(node) && self.fabric.work_intake_of(*node))
+            .collect();
         kxed_fabric::placement::hrw_winner(digest, &nodes)
     }
 
     /// 放置面不可用时退回本机而不是让整条链失败：Task 自己有重试与 ledger。
     /// 本机没有 execution 资格则不能退回本机，只能沿远端路径走。
     fn route_affine(&self, affinity: &TaskAffinity) -> TaskRoute {
-        let owner = self.affine_owner(affinity);
+        let owner = self.affine_owner(affinity, &[]);
         if !self.local_execution_allowed() {
             return if owner.is_some() {
                 TaskRoute::Affine
@@ -92,14 +97,16 @@ impl FabricTaskAdapter {
         classify(reply)
     }
 
-    /// 亲和投递：目标由 HRW 唯一决定，本轮打不通只在同一个目标上重试。
-    /// 换成最闲节点会让亲和无效且无声，因此耗尽轮数后交回 `RetryPolicy`。
+    /// 亲和投递：目标由 HRW 唯一决定，本轮打不通只在同一个目标上重试。换成最闲节点会让亲和无效且无声，
+    /// 因此耗尽轮数后交回 `RetryPolicy`。目标以 Closed 拒收说明它已退出新工作，剔除它重算 HRW。
     async fn execute_affine(
         &self,
         request: Bytes,
         expires_at: tokio::time::Instant,
-        target: NodeId,
+        affinity: &TaskAffinity,
+        mut target: NodeId,
     ) -> Result<Bytes, RemoteExecuteError> {
+        let mut withdrawn = Vec::new();
         for round in 1..=MAX_ROUTE_ATTEMPTS {
             let remaining = expires_at.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
@@ -107,6 +114,16 @@ impl FabricTaskAdapter {
             }
             match self.ask_once(target, request.clone(), remaining).await {
                 Attempt::Done(result) => return result,
+                Attempt::Withdrawn => {
+                    withdrawn.push(target);
+                    match self.affine_owner(affinity, &withdrawn) {
+                        Some(owner) if owner == self.fabric.local_id() => {
+                            return Err(RemoteExecuteError::LocalOwner)
+                        }
+                        Some(owner) => target = owner,
+                        None => return self.execute_balanced(request, expires_at).await,
+                    }
+                }
                 Attempt::NextCandidate if round == MAX_ROUTE_ATTEMPTS => break,
                 // PeerDead 与 NoRoute 立刻返回，紧挨着重发同一个目标只会连吃三次
                 // 同样的拒绝；退避从本次 attempt 的剩余预算里切，不写死常量。
@@ -137,7 +154,7 @@ impl FabricTaskAdapter {
             }
             match self.ask_once(target, request.clone(), remaining).await {
                 Attempt::Done(result) => return result,
-                Attempt::NextCandidate => {
+                Attempt::NextCandidate | Attempt::Withdrawn => {
                     excluded.push(target);
                     if excluded.len() >= MAX_ROUTE_ATTEMPTS {
                         return Err(self.no_target());
@@ -202,9 +219,16 @@ impl TaskRouteAdapter for FabricTaskAdapter {
             // 轮次共用一个绝对时刻：每轮各给一次完整 remote_deadline 会让一次 attempt 的
             // 墙钟上限翻倍，coordinator 的 retry 与 context deadline 随之失真。
             let expires_at = tokio::time::Instant::now() + deadline;
-            match affinity.as_ref().and_then(|key| adapter.affine_owner(key)) {
-                Some(target) => adapter.execute_affine(request, expires_at, target).await,
-                None => adapter.execute_balanced(request, expires_at).await,
+            let target = affinity
+                .as_ref()
+                .and_then(|key| adapter.affine_owner(key, &[]));
+            match (affinity.as_ref(), target) {
+                (Some(key), Some(target)) => {
+                    adapter
+                        .execute_affine(request, expires_at, key, target)
+                        .await
+                }
+                _ => adapter.execute_balanced(request, expires_at).await,
             }
         })
     }
@@ -213,6 +237,8 @@ impl TaskRouteAdapter for FabricTaskAdapter {
 enum Attempt {
     Done(Result<Bytes, RemoteExecuteError>),
     NextCandidate,
+    /// 目标以 Closed 拒收：它已退出新工作（drain 中或已停止），handler 没跑过。
+    Withdrawn,
 }
 
 /// 发送前失败表示 handler 一次也没跑过，可以改投次优候选；其余结局立即返回。
@@ -228,8 +254,9 @@ fn classify(reply: Result<Bytes, AskErr>) -> Attempt {
             Attempt::Done(Err(RemoteExecuteError::Panic))
         }
         Err(AskErr::Handler(_)) => Attempt::Done(Err(RemoteExecuteError::Indeterminate)),
-        Err(
-            AskErr::Busy | AskErr::Overloaded | AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute,
-        ) => Attempt::NextCandidate,
+        Err(AskErr::Closed) => Attempt::Withdrawn,
+        Err(AskErr::Busy | AskErr::Overloaded | AskErr::PeerDead | AskErr::NoRoute) => {
+            Attempt::NextCandidate
+        }
     }
 }

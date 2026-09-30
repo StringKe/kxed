@@ -15,7 +15,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，`tell_acked` 把它与发送前的 `TooLarge`、`Closed` 一样按 `tell` 口径计数（零 deadline 计入 `kxed_fabric_tell_busy_total`），超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
 - control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。Event、广播和持久 Task 存储变更提示都保留 32 条点对点信用，扇出不能耗尽整个 session 的信用。
-- `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
+- `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。收到这一帧的 session 把对端的 accepting 固定为假，之后 membership 更新里对端仍在 gossip 的 accepting 不再把它改回真，离开中的对端因此不会重新被选为新请求的目标。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - Tell 与 Ask 的 id 由发送方 handle 单调分配，不接受调用方给定的 envelope。Tell 的 corr 只作为 `KIND_BROADCAST_EVENT` 与 `KIND_CONNECTION_EVENT` 的 Event 编码 tag；`tell_tagged` 对其他 kind 的非零 tag 在发送前返回 `NoRoute`，因为对端解码时会把它当作协议错误并关闭 session。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
@@ -102,10 +102,13 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `accepting` | `true` / `false` | 视为 `false` |
 | `queue_depth`、`conn_count` | 十进制 | 视为 `0`，只用于负载与观测 |
 | `resident_hosting` | `true` / `false` | 视为 `false`，peer 仍保留 |
+| `work_intake` | `true` / `false` | 只有显式 `false` 关闭，缺失或其他值视为 `true` |
 | `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
 | `placement_silent` | 逗号分隔、严格升序的 32 位小写十六进制 NodeId，至多 32 项；空串表示没有 | 视为没有报告，peer 仍保留 |
 
 `resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员；被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出的成员按角色退出候选集：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集；计票按被列出次数逐层剥离，指纹按它不 hosting、不具备 `TASK_SCHEDULING` 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
+
+`work_intake` 表示本机是否接纳新的 dispatch 与新的 Task 执行。facade kernel 把它接到 lifecycle：`begin_shutdown` 让 `is_draining()` 为真的同时它变为 `false`，下一个 mesh tick 发布。对端据此把该成员移出 Task 负载快照、`eligible_task_executors` 与亲和 Task 的 HRW 输入；本机同样不再把自己算作 Task 执行候选（`local_task_eligible`），但 `local_task_capable` 仍可作为没有其他候选时的本机回落。它不进入 `placement_view` 指纹，也不影响 `resident_hosts`：drain 中的成员继续是 Resident 放置候选，已激活实体继续服务，直到 Resident 自己的 `drain` 撤销 `resident_hosting`。缺失读作 `true`，滚动升级期间旧版本进程保持原有资格。gossip 送达之前，陈旧选路由接收侧兜底：facade mailbox 在 intake 关闭后对新的远端 dispatch ask 与 `KIND_TASK_EXECUTE` 在 handler 之前回 `Reject::Closed`，Resident、Presence 与 placement kind 不受影响。
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
@@ -157,6 +160,8 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 | `is_never_delivered` | `PeerDead`、`Closed`、`NoRoute` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | 请求确定没有到达对端 handler，重发不会造成重复执行 |
 | `is_backpressure` | `Busy`、`Overloaded` | `Busy`、`Overloaded` | 对端暂时拒绝接纳，退避后重试有意义且安全 |
 | `may_have_executed` | `Timeout`、`Interrupted`、`TooLarge`、`Handler(_)` | `Timeout`、`Interrupted` | 对端可能已经执行，framework 绝不自动重发，只能由业务按幂等性决定 |
+
+关停时 Fabric 先关闭入站准入，之后到达的 Tell 与 Ask 不再进入 handler。本地路径与远端 reader 对这种拒绝给同一个结局 `Closed`，属于 `is_never_delivered`，调用方换目标；只有入站在途数达到上限的拒绝才回 `Busy`，按背压退避。两者混成 `Busy` 会让调用方对一个正在退出的节点原地退避到它退出为止。
 
 `AskErr::TooLarge` 同时涵盖请求超限与应答超限。应答超限发生在 handler 执行之后，因此统一按可能已执行处理；只有编码或接纳阶段直接返回的 `Reject::TooLarge` 能证明尚未执行。`AckErr::TooLarge` 没有业务应答超限路径，仍属于未投递。
 

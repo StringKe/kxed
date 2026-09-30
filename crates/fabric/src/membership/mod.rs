@@ -275,6 +275,9 @@ pub struct LivePeer {
     /// Resident 放置候选资格位，来自 gossip kv。旧版本进程不发这个 key，
     /// 缺失时必须默认 false 而不是丢弃整条 peer（纯增量兼容）。
     pub resident_hosting: bool,
+    /// 对端是否接纳新的 dispatch 与 Task 执行路由；drain 开始即为 false，不影响 Resident 放置。
+    /// 旧版本进程不发这个 key，缺失按 true 读，否则滚动升级会把旧进程全部踢出执行候选。
+    pub work_intake: bool,
     /// 对端发布的放置视图指纹（`placement::projection_digest`）。缺失或格式错误
     /// 记为 `None`：它永远不与本机一致，但不因此丢弃整条 peer。
     pub placement_view: Option<u64>,

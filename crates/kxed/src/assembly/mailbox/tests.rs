@@ -11,6 +11,7 @@ fn bare_router() -> MailboxRouter {
     MailboxRouter {
         open: AtomicBool::new(true),
         task_eligible: true,
+        work_intake: Arc::new(|| true),
         remote_task_rejects: Arc::new(ReceiverRejectMetrics::default()),
         tell: HashMap::new(),
         ask: HashMap::new(),
@@ -178,6 +179,38 @@ fn metadata_larger_than_max_metadata_is_rejected_before_reaching_the_router() {
         oversized,
     );
     assert_eq!(result.err(), Some(Reject::TooLarge));
+}
+
+#[test]
+fn closed_work_intake_rejects_new_remote_work_as_closed_but_keeps_resident_calls() {
+    let mut router = bare_router();
+    let intake = Arc::new(AtomicBool::new(true));
+    let open = intake.clone();
+    router.work_intake = Arc::new(move || open.load(Ordering::Acquire));
+    let dispatch_kind = 4_242;
+    for kind in [
+        kxed_fabric::KIND_TASK_EXECUTE,
+        kxed_fabric::KIND_RESIDENT_CALL,
+        dispatch_kind,
+    ] {
+        router
+            .register_ask(kind, PluginId::of::<Owner>(), |_envelope| {
+                Box::pin(async { Ok(Bytes::new()) })
+            })
+            .expect("register ask");
+    }
+    let admit = |mode, kind| router.admit(mode, &envelope(kind, Bytes::new()));
+    assert_eq!(admit(InboundMode::RemoteAsk, dispatch_kind), Ok(()));
+
+    intake.store(false, Ordering::Release);
+    for kind in [kxed_fabric::KIND_TASK_EXECUTE, dispatch_kind] {
+        assert_eq!(admit(InboundMode::RemoteAsk, kind), Err(Reject::Closed));
+        assert_eq!(admit(InboundMode::LocalAsk, kind), Ok(()));
+    }
+    assert_eq!(
+        admit(InboundMode::RemoteAsk, kxed_fabric::KIND_RESIDENT_CALL),
+        Ok(())
+    );
 }
 
 #[test]

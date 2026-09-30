@@ -69,6 +69,17 @@ fn resident_hosting_kv_true_is_read_through() {
     assert!(peer.resident_hosting);
 }
 
+/// 旧版本进程不发 work_intake：缺失必须读成仍接纳新工作，只有显式 false 才退出执行候选。
+#[test]
+fn work_intake_kv_defaults_open_and_reads_an_explicit_false() {
+    let (id, mut state) = base_state();
+    let peer = parse_live_peer(plain_auth(), &id, &state).expect("peer parses without the kv");
+    assert!(peer.work_intake);
+    state.set("work_intake", "false");
+    let peer = parse_live_peer(plain_auth(), &id, &state).expect("peer parses with the kv");
+    assert!(!peer.work_intake);
+}
+
 /// 配了 PSK 时未认证的 gossip 成员一条都进不来：伪造成员既进不了投影，
 /// 也不参与 32 节点上限统计。
 #[test]

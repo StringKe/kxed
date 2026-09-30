@@ -61,6 +61,7 @@ where
         gossip_ticks: gossip_ticks(config.detector.gossip_interval),
         retire_deadline: config.retire_deadline,
         accepting,
+        work_intake: OnceLock::new(),
         handler: handler.clone(),
         local_tx,
         local_budget: ByteBudget::new(LOCAL_MAILBOX_BYTES),
