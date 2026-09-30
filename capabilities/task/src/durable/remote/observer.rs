@@ -1,7 +1,7 @@
 use crate::durable::envelope::Envelope;
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::{TaskLease, TaskStore};
+use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore};
 use crate::{RemoteExecuteRequest, TaskMode, TaskStatus};
 use std::future::{poll_fn, Future};
 use std::sync::{Arc, Mutex};
@@ -39,19 +39,24 @@ impl RemoteLease {
             .unwrap_or_else(|error| error.into_inner())
     }
 
-    async fn observe(&self, limit: Instant) -> Option<Instant> {
+    async fn observe(&self, limit: Instant) -> Observed {
         let start = Instant::now();
         let read = self.store.observe_lease(self.token);
         let snapshot = match tokio::time::timeout_at(limit, read).await {
             Ok(Ok(Some(snapshot))) => snapshot,
-            Ok(Ok(None)) => return None,
+            Ok(Ok(None)) => return Observed::Lost,
             _ => {
                 self.shared
                     .metrics
                     .record_storage_error(StorageOperation::Inspect);
-                return None;
+                return Observed::Unknown;
             }
         };
+        self.validate(start, snapshot)
+            .map_or(Observed::Lost, Observed::Valid)
+    }
+
+    fn validate(&self, start: Instant, snapshot: TaskLeaseSnapshot) -> Option<Instant> {
         let checkpoint = snapshot.checkpoint;
         let envelope = Envelope::decode(&checkpoint.input).ok()?;
         if checkpoint.status != TaskStatus::Running
@@ -70,10 +75,15 @@ impl RemoteLease {
         (Instant::now() < deadline).then_some(deadline)
     }
 
-    pub(crate) async fn guard<F: Future>(&self, future: F) -> Option<F::Output> {
-        let initial = self
+    pub(crate) async fn guard<F: Future>(&self, future: F) -> Guarded<F::Output> {
+        let initial = match self
             .observe(Instant::now() + self.shared.settings.control_deadline)
-            .await?;
+            .await
+        {
+            Observed::Valid(initial) => initial,
+            Observed::Unknown => return Guarded::NotStarted,
+            Observed::Lost => return Guarded::Stopped,
+        };
         *self
             .deadline
             .lock()
@@ -91,8 +101,11 @@ impl RemoteLease {
                     break;
                 }
                 let limit = deadline.min(Instant::now() + self.shared.settings.control_deadline);
-                let Some(next) = self.observe(limit).await else {
-                    break;
+                // 读不到存储时保留上次确认的期限继续跑，到期自然停止；只有确认租约已失才立即停。
+                let next = match self.observe(limit).await {
+                    Observed::Valid(next) => next,
+                    Observed::Unknown => continue,
+                    Observed::Lost => break,
                 };
                 if Instant::now() >= deadline {
                     break;
@@ -114,8 +127,21 @@ impl RemoteLease {
         });
         tokio::select! {
             biased;
-            () = watch => None,
-            result = guarded => result,
+            () = watch => Guarded::Stopped,
+            result = guarded => result.map_or(Guarded::Stopped, Guarded::Completed),
         }
     }
+}
+
+enum Observed {
+    Valid(Instant),
+    Lost,
+    Unknown,
+}
+
+pub(crate) enum Guarded<T> {
+    Completed(T),
+    /// 首次核对租约时存储不可用，handler 一次也没有被 poll。
+    NotStarted,
+    Stopped,
 }

@@ -438,7 +438,7 @@ N=1 与 N>1 使用同一 Task API、TaskId 和状态机。默认持久模式由�
 
 `namespace` 必须是非空 ASCII 且不超过 256 字节，`key` 必须非空、是合法 UTF-8 且不超过 256 字节；构造与跨进程解码使用相同判据。key 的 UTF-8 要求来自放置 digest 的文本输入合同。错误不回显 namespace 或 key 内容。输入声明上限扣除完整的 `REQUEST_ENVELOPE_OVERHEAD`，包括 identity、上下文、幂等 key、亲和 key、最长审计操作者（`ACTOR_ENVELOPE_OVERHEAD`）与持久租约；满额请求仍能装入一帧。
 
-亲和目标可判定时只向该目标发送。传输层发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，不回落本机。容量、声明或 runner 不符的拒绝交给 `RetryPolicy`；目标停机（`Rejected(Closed)`）、传输重试耗尽或 handler 被接收端停机打断（应答 `Interrupted`）不是任务自己的失败：持久任务不计这次 attempt、不写终态，把同一 attempt 写回未开始、延后一个存储重试间隔后 release，由其他进程接管；内存任务仍按 attempt 超时交给 `RetryPolicy`。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
+亲和目标可判定时只向该目标发送。传输层发送前拒绝会在同一目标上最多重试 3 轮，轮次共用 deadline，并从剩余预算分配退避。远端 admission 拒绝或传输重试耗尽都计入 `affinity_unavailable`，不回落本机。容量、声明或 runner 不符的拒绝交给 `RetryPolicy`；目标停机（`Rejected(Closed)`）、传输重试耗尽handler 被接收端停机打断或接收端首次核对租约时存储不可用（应答 `Interrupted`）不是任务自己的失败：持久任务不计这次 attempt、不写终态，把同一 attempt 写回未开始、延后一个存储重试间隔后 release，由其他进程接管；内存任务仍按 attempt 超时交给 `RetryPolicy`。目标无法判定时，本机具备执行资格则在本机执行，否则按负载选择合格远端。
 
 `TaskAffinity` 与边界常量 `MAX_AFFINITY_NAMESPACE_BYTES`、`MAX_AFFINITY_KEY_BYTES` 由 facade `kxed` re-export，`TaskAffinity` 同时进 `kxed::prelude`，只依赖 facade 的应用不需要额外声明 `kxed-task` 依赖。
 

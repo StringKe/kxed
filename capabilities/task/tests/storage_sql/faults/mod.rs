@@ -21,6 +21,7 @@ mod drain;
 mod graph;
 mod isolation;
 mod linked;
+mod remote_observe;
 mod renewal;
 mod results;
 mod scheduling;
@@ -59,6 +60,7 @@ struct FaultStore {
     releases_in_flight: AtomicUsize,
     max_releases_in_flight: AtomicUsize,
     fail_renewals: AtomicUsize,
+    fail_observations: AtomicUsize,
     fail_claims: AtomicUsize,
     fail_cron_scans: AtomicUsize,
     corrupt_cron_scan: AtomicBool,
@@ -118,6 +120,7 @@ impl FaultStore {
             releases_in_flight: AtomicUsize::new(0),
             max_releases_in_flight: AtomicUsize::new(0),
             fail_renewals: AtomicUsize::new(0),
+            fail_observations: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
             fail_cron_scans: AtomicUsize::new(0),
             corrupt_cron_scan: AtomicBool::new(false),
@@ -175,6 +178,9 @@ impl TaskStore for FaultStore {
         &self,
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<kxed_task::storage::TaskLeaseSnapshot>, TaskStoreError>> {
+        if take(&self.fail_observations) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.observe_lease(lease)
     }
     fn claim(

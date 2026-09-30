@@ -104,8 +104,8 @@ pub enum RemoteExecuteReply {
     /// handler 已经开始执行但没有产出结果：远端兜底时限到期或 handler task 被
     /// runtime abort。与 `Rejected` 相反，coordinator 不能把它当成「从未尝试」。
     Aborted,
-    /// handler 已经开始执行，被接收端停机打断。持久任务的 coordinator 不计这次
-    /// attempt，把记录放回存储交给其他进程；追加在末尾，旧 coordinator 解不开时按结果未知处理。
+    /// handler 被接收端停机打断，或接收端首次核对租约时存储不可用而没有开始。持久任务的
+    /// coordinator 不计这次 attempt，把记录放回存储；追加在末尾，旧 coordinator 解不开时按结果未知处理。
     Interrupted,
 }
 

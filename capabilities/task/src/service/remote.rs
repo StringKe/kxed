@@ -1,6 +1,6 @@
 use super::TaskService;
 use crate::context::Cancellation;
-use crate::durable::remote::RemoteLease;
+use crate::durable::remote::{Guarded, RemoteLease};
 use crate::registry::ErasedRunner;
 use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
 use crate::{CancellationToken, TaskContext, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
@@ -148,16 +148,18 @@ fn run_isolated(
         let work = async {
             match &lease {
                 Some(lease) => lease.guard(work).await,
-                None => Some(work.await),
+                None => Guarded::Completed(work.await),
             }
         };
         crate::runtime::run_before_deadline(deadline, work).await
     })?;
     Ok(async move {
         match handle.await {
-            Ok(Ok(Some(Ok(execution)))) => reply_for(execution),
-            Ok(Ok(Some(Err(_)))) => RemoteExecuteReply::Panic,
-            Ok(Err(_)) | Ok(Ok(None)) => RemoteExecuteReply::Aborted,
+            Ok(Ok(Guarded::Completed(Ok(execution)))) => reply_for(execution),
+            Ok(Ok(Guarded::Completed(Err(_)))) => RemoteExecuteReply::Panic,
+            // handler 从未运行：与停机打断同样交还记录，不计这次 attempt。
+            Ok(Ok(Guarded::NotStarted)) => RemoteExecuteReply::Interrupted,
+            Ok(Err(_)) | Ok(Ok(Guarded::Stopped)) => RemoteExecuteReply::Aborted,
             Err(error) if error.is_panic() => RemoteExecuteReply::Panic,
             // handler task 只在停机或调度器退出时被 abort。
             Err(_) => RemoteExecuteReply::Interrupted,

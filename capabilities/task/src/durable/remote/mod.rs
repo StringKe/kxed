@@ -2,7 +2,7 @@ mod observer;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use observer::RemoteLease;
+pub(crate) use observer::{Guarded, RemoteLease};
 
 use crate::storage::TaskLease;
 use crate::{IdempotencyKey, TaskAffinity, TaskId, TaskOrigin};
