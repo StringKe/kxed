@@ -49,7 +49,7 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
         LivecellPlugin::new().page("/big", || BigPage).unwrap(),
     )
     .await;
-    wait_convergence(&peer).await;
+    wait_convergence(&peer, &running).await;
     let app_node = *peer
         .live_nodes()
         .iter()

@@ -145,7 +145,7 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
         plugin(),
     )
     .await;
-    wait_convergence(&peer).await;
+    wait_convergence(&peer, &running).await;
     let app_node = *peer
         .live_nodes()
         .iter()
@@ -225,7 +225,7 @@ async fn a_timed_out_proxy_handshake_still_detaches_on_the_owner() {
         plugin(),
     )
     .await;
-    wait_convergence(&peer).await;
+    wait_convergence(&peer, &running).await;
     let foreign = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
     let (mut socket, _) =
         tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))

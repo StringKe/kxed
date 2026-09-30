@@ -232,7 +232,7 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
         plugin(),
     )
     .await;
-    wait_convergence(&peer).await;
+    wait_convergence(&peer, &running).await;
     let app_node = *peer
         .live_nodes()
         .iter()

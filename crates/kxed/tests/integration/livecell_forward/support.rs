@@ -327,10 +327,15 @@ pub(crate) async fn start_app(
         .unwrap()
 }
 
-pub(crate) async fn wait_convergence(peer: &FabricHandle) {
+/// 接入节点按自己的成员视图归址：只等 peer 一侧收敛时，app 仍可能把 peer 的 tag 判成 Unsettled。
+pub(crate) async fn wait_convergence(peer: &FabricHandle, running: &kxed::Running) {
+    let app = running.state::<FabricHandle>().expect("app fabric");
+    let converged = |handle: &FabricHandle| {
+        handle.live_nodes().len() == 2 && handle.placement_agreement().holds()
+    };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
-        if peer.live_nodes().len() == 2 && peer.placement_agreement().holds() {
+        if converged(peer) && converged(&app) {
             return;
         }
         assert!(
