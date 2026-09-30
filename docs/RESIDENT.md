@@ -139,15 +139,16 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `Activate(E)` | `activate` 返回 `Err` | 由业务决定 |
 | `Unavailable` | owner 不可达、视图 degraded、接管门控进行中或租约过期 | 是 |
 | `Busy` | 实例数、mailbox 深度或 id 字节预算已满；远端 owner 的同一组预算耗尽时按原样透传，不折成 `Unavailable`；发往远端 owner 的传输层背压同样报 `Busy` | 是 |
-| `Superseded` | 处理期间本次激活被停用或抢占，本调用未执行完成 | 是 |
+| `Superseded` | 业务调用 `ctx.supersede()` 停用本次激活时，排在 mailbox 里的调用从未进入 handler，统一收到此错误；触发 `supersede()` 的那次调用照常返回 handler 的结果 | 是，框架不自动重试，业务重新调用时由新激活从存储重建状态 |
 | `Timeout` | 截止时间内没有答复；owner 可能已执行 | 按幂等性 |
 | `Interrupted` | 请求已交给传输层，答复到达前 session 或进程关闭；或本机 owner 的 actor 在 handler 执行中被 drain 预算耗尽后 abort；owner 可能已执行 | 按幂等性 |
-| `TooLarge` / `Codec` | 编码越界或编解码失败；reply、`handle` 与 `activate` 的业务错误都受 `MAX_ENCODED_REPLY_BYTES` 约束，owner 在本机与在别的进程时返回同一结局 | 否 |
+| `TooLarge` / `Codec` | handler 未执行：call 超过 `MAX_ENCODED_CALL_BYTES` 或编解码失败（调用方发送前与 owner 接收侧都检查），或 `activate` 的错误超过 `MAX_ENCODED_REPLY_BYTES` 或编码失败 | 否，缩小或修正请求后可重发 |
+| `ReplyUndeliverable` | handler 已执行（或无法证明未执行），但 reply 或 `handle` 的业务错误超过 `MAX_ENCODED_REPLY_BYTES`、编码失败、超过调用方帧携带的 `reply_limit`，或调用方解不开应答；副作用可能已提交。owner 在本机与在别的进程时返回同一结局 | 按幂等性 |
 | `NotRegistered` | owner 进程未声明该类型或 `VERSION` 不匹配 | 否 |
 | `Closed` | 运行时正在关闭 | 否 |
 | `Panic` | owner 侧 handler panic | 由业务决定 |
 
-`Timeout` 与 `Interrupted` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。只有发送前的拒绝（对端已退休、session 未建立）才触发重定向，背压按 `Busy` 退避重试。actor 被 abort 时，排在执行中调用之后、handler 从未见过的调用原样交回并按 `Unavailable` 重试，执行中的那一次得到 `Interrupted`；远端调用方收到的 wire 应答分别是 `NotOwner` 与 `Timeout`，两者都不会被报成 `Panic`。`Panic` 只表示 owner 侧 handler 自己 panic。owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeout`，不再折进 `Busy`：`Busy` 只表示容量拒绝（未执行过），`Timeout` 表示可能已部分执行。该变体追加在 `ResidentCallReply` 末尾，是不兼容的 wire 变更：集群内不能同时运行认识与不认识这个变体的两种 binary，滚动升级必须整批替换。
+`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。`ReplyUndeliverable` 与 `TooLarge`/`Codec` 分开，是为了让调用方不会把「已执行、应答丢失」当成「请求被拒」重发，例如映射成 413 让客户端缩小请求后重试。它在 wire 上编码为追加在 `ResidentCallReply` 末尾的 `ReplyUndeliverable`，是不兼容的 wire 变更，滚动升级必须整批替换；owner 侧仍按原因计入 `kxed_resident_handle_total{outcome="too_large"|"codec"}`。只有发送前的拒绝（对端已退休、session 未建立）才触发重定向，背压按 `Busy` 退避重试。actor 被 abort 时，排在执行中调用之后、handler 从未见过的调用原样交回并按 `Unavailable` 重试，执行中的那一次得到 `Interrupted`；远端调用方收到的 wire 应答分别是 `NotOwner` 与 `Timeout`，两者都不会被报成 `Panic`。`Panic` 只表示 owner 侧 handler 自己 panic。owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeout`，不再折进 `Busy`：`Busy` 只表示容量拒绝（未执行过），`Timeout` 表示可能已部分执行。该变体追加在 `ResidentCallReply` 末尾，是不兼容的 wire 变更：集群内不能同时运行认识与不认识这个变体的两种 binary，滚动升级必须整批替换。
 
 `ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_dropped_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
 
@@ -155,7 +156,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 放置面在每次成员变化后都需要一个收敛窗口，第一次冷激活必然撞上它。把这段窗口交给每个调用方各写一遍退避是框架的失职，因此 `call`、`call_until` 与 `notify` 内置有界重试，预算来自 `residents.call_retry.*`。
 
-只有 `Unavailable` 与 `Busy` 会被重试。这两类都证明本次调用没有进过任何 owner 的 handler：`Unavailable` 是放置面还没收敛或没有可用 owner，`Busy` 是容量或 mailbox 满、请求被就地拒绝。本机 owner 停用、激活被中断或出队时已失去归属，已排进 mailbox 但还没执行的调用由 actor 原样交回，同样按 `Unavailable` 重试；远端 owner 的同一情况回 `NotOwner` 并重定向。`Timeout` 与 `Interrupted` 绝不重试，它们的 owner 可能已经执行；`Business`、`Activate`、`Superseded`、`TooLarge`、`Codec`、`NotRegistered`、`Closed`、`Panic` 都是终局，同样不重试。
+只有 `Unavailable` 与 `Busy` 会被重试。这两类都证明本次调用没有进过任何 owner 的 handler：`Unavailable` 是放置面还没收敛或没有可用 owner，`Busy` 是容量或 mailbox 满、请求被就地拒绝。本机 owner 停用、激活被中断或出队时已失去归属，已排进 mailbox 但还没执行的调用由 actor 原样交回，同样按 `Unavailable` 重试；远端 owner 的同一情况回 `NotOwner` 并重定向。`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 绝不重试，它们的 owner 可能已经执行；`Business`、`Activate`、`Superseded`、`TooLarge`、`Codec`、`NotRegistered`、`Closed`、`Panic` 都是终局，框架同样不重试。其中 `Superseded` 确定未进入 handler，是否重新调用由业务决定，见上表。
 
 退避从 `initial_backoff` 按指数增长到 `max_backoff`，并叠加半程抖动：实际等待落在基数的 50% 到 100% 之间，被同一次视图变化唤醒的一批调用因此不会在同一毫秒再次一起撞上放置面。抖动的熵源是这个 key 自己的放置 digest 而不是随机数，同一个实体的重试节奏可复现，事后能解释「这个房间为什么慢」。
 
@@ -298,7 +299,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
-| `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted，记在调用方进程 |
+| `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted/reply_undeliverable，记在调用方进程 |
 | `kxed_resident_handle_total` | counter | `source` = call/notify，`outcome` = ok/business/timeout/panic/too_large/codec，记在执行 handler 的 owner 进程；notify 的业务错误、超时与 panic 只在这里可见 |
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed/bytes |
 | `kxed_resident_mailbox_dropped_total` | counter | |

@@ -73,6 +73,9 @@ impl ResidentMetrics {
             call_busy: self.call[render::call_index(CallOutcome::Busy)].load(Ordering::Relaxed),
             call_too_large: self.call[render::call_index(CallOutcome::TooLarge)]
                 .load(Ordering::Relaxed),
+            call_reply_undeliverable: self.call
+                [render::call_index(CallOutcome::ReplyUndeliverable)]
+            .load(Ordering::Relaxed),
             call_superseded: self.call[render::call_index(CallOutcome::Superseded)]
                 .load(Ordering::Relaxed),
             call_panic: self.call[render::call_index(CallOutcome::Panic)].load(Ordering::Relaxed),
@@ -164,6 +167,7 @@ pub struct ResidentMetricsSnapshot {
     pub call_unavailable: u64,
     pub call_busy: u64,
     pub call_too_large: u64,
+    pub call_reply_undeliverable: u64,
     pub call_superseded: u64,
     pub call_panic: u64,
     pub call_interrupted: u64,

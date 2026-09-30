@@ -87,6 +87,7 @@ fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static st
         ResidentCallError::Interrupted => "interrupted",
         ResidentCallError::TooLarge => "too_large",
         ResidentCallError::Codec => "codec",
+        ResidentCallError::ReplyUndeliverable => "reply_undeliverable",
         ResidentCallError::NotRegistered => "not_registered",
         ResidentCallError::Closed => "closed",
         ResidentCallError::Panic => "panic",

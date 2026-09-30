@@ -67,7 +67,7 @@ impl Schedule {
 
 /// 可自动重试的全部结局：`Unavailable`（放置面还没收敛或没有可用 owner）与
 /// `Busy`（容量或邮箱满，请求被就地拒绝）。这两类都证明本次调用没有进过任何
-/// handler；`Timeout` / `Interrupted` 的 owner 可能已经执行，其余都是终局。
+/// handler；`Timeout` / `Interrupted` / `ReplyUndeliverable` 的 owner 可能已经执行，其余都是终局。
 fn is_retryable<E>(error: &ResidentCallError<E>) -> bool {
     matches!(
         error,
@@ -241,6 +241,7 @@ mod tests {
             ResidentCallError::Activate(1u8),
             ResidentCallError::TooLarge,
             ResidentCallError::Codec,
+            ResidentCallError::ReplyUndeliverable,
             ResidentCallError::NotRegistered,
             ResidentCallError::Closed,
             ResidentCallError::Panic,

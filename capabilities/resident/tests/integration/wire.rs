@@ -42,6 +42,7 @@ fn call_reply_variants_round_trip() {
         ResidentCallReply::Codec,
         ResidentCallReply::Panic,
         ResidentCallReply::Timeout,
+        ResidentCallReply::ReplyUndeliverable,
     ];
     for variant in variants {
         let encoded = encode_bounded(&variant, WIRE_MAX_PAYLOAD).expect("fits");

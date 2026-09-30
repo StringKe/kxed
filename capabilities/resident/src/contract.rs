@@ -63,7 +63,7 @@ pub trait Resident: Sized + Send + 'static {
     const VERSION: u32;
     /// `Call` 编码后的字节上限，超过直接在调用方本地拒绝。
     const MAX_ENCODED_CALL_BYTES: usize;
-    /// `Reply` 编码后的字节上限，超过在 owner 侧拒绝并回传 `TooLarge`。
+    /// `Reply` 与业务错误编码后的字节上限；handler 执行后超过时调用方收到 `ReplyUndeliverable`。
     const MAX_ENCODED_REPLY_BYTES: usize;
     /// 超过该时长没有调用即停用；`Duration::ZERO` 表示常驻直到迁移或 drain，
     /// [`IDLE_TIMEOUT_UNSET`] 表示改用进程级 `residents.idle_timeout`。

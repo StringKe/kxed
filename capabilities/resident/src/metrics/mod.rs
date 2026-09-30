@@ -56,6 +56,7 @@ pub(crate) enum CallOutcome {
     Panic,
     NotRegistered,
     Interrupted,
+    ReplyUndeliverable,
 }
 
 impl CallOutcome {
@@ -73,6 +74,7 @@ impl CallOutcome {
             Err(ResidentCallError::Interrupted) => Self::Interrupted,
             Err(ResidentCallError::TooLarge) => Self::TooLarge,
             Err(ResidentCallError::Codec) => Self::Codec,
+            Err(ResidentCallError::ReplyUndeliverable) => Self::ReplyUndeliverable,
             Err(ResidentCallError::NotRegistered) => Self::NotRegistered,
             Err(ResidentCallError::Closed) => Self::Closed,
             Err(ResidentCallError::Panic) => Self::Panic,
@@ -143,7 +145,7 @@ pub(crate) struct ResidentMetrics {
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
     deactivate_panic: AtomicU64,
-    call: [AtomicU64; 13],
+    call: [AtomicU64; 14],
     handle: [[AtomicU64; 6]; 2],
     mailbox_reject: [AtomicU64; 3],
     mailbox_dropped: AtomicU64,

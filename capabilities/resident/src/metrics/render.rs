@@ -13,7 +13,7 @@ const ACTIVATE_OUTCOMES: [&str; 5] = ["ok", "business", "panic", "timeout", "int
 const ACTIVATE_REJECT_REASONS: [&str; 5] =
     ["capacity", "degraded", "stale", "draining", "lease_expired"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
-const CALL_OUTCOMES: [&str; 13] = [
+const CALL_OUTCOMES: [&str; 14] = [
     "ok",
     "business",
     "activate",
@@ -27,6 +27,7 @@ const CALL_OUTCOMES: [&str; 13] = [
     "panic",
     "not_registered",
     "interrupted",
+    "reply_undeliverable",
 ];
 const HANDLE_SOURCES: [&str; 2] = ["call", "notify"];
 const HANDLE_OUTCOMES: [&str; 6] = ["ok", "business", "timeout", "panic", "too_large", "codec"];
@@ -226,6 +227,7 @@ pub(super) fn call_index(outcome: CallOutcome) -> usize {
         CallOutcome::Panic => 10,
         CallOutcome::NotRegistered => 11,
         CallOutcome::Interrupted => 12,
+        CallOutcome::ReplyUndeliverable => 13,
     }
 }
 

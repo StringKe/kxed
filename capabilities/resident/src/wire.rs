@@ -53,6 +53,9 @@ pub enum ResidentCallReply {
     /// owner 侧 handler 超时：可能已经执行了一部分副作用，调用方不得当作
     /// `Busy` 那样无条件重试。追加在末尾，不移动既有变体的 postcard 编号。
     Timeout,
+    /// handler 已执行，reply 或业务错误编码失败或超过上限；`TooLarge`/`Codec`
+    /// 只留给 handler 未执行的拒绝。
+    ReplyUndeliverable,
 }
 
 /// `KIND_RESIDENT_RELEASE`（ask）的请求帧；不携带请求方身份——接收侧的判

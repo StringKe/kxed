@@ -131,10 +131,11 @@ pub(super) fn lookup_versioned(
     (entry.decl.version == version).then_some(entry)
 }
 
+/// 只有携带 handler 结果的 `Ok`/`Business` 可能放不下，回退值因此必须表达「已执行」。
 fn encode_reply(reply: &ResidentCallReply) -> Bytes {
     wire::encode_bounded(reply, MAX_PAYLOAD).unwrap_or_else(|_| {
-        wire::encode_bounded(&ResidentCallReply::Codec, MAX_PAYLOAD)
-            .expect("ResidentCallReply::Codec always fits MAX_PAYLOAD")
+        wire::encode_bounded(&ResidentCallReply::ReplyUndeliverable, MAX_PAYLOAD)
+            .expect("ResidentCallReply::ReplyUndeliverable always fits MAX_PAYLOAD")
     })
 }
 

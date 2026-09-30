@@ -87,9 +87,10 @@ async fn remote_call(
     decode_bounded(&reply).unwrap()
 }
 
-/// 同一个业务错误不论 owner 在本机还是别的进程，调用方都要拿到同一结局。
+/// 同一个业务错误不论 owner 在本机还是别的进程，调用方都要拿到同一结局；handler
+/// 已执行，所以超限业务错误是 `ReplyUndeliverable`，不能与未执行的 `TooLarge` 同名。
 #[tokio::test]
-async fn oversized_business_errors_are_too_large_for_local_and_remote_callers() {
+async fn oversized_business_errors_are_undeliverable_for_local_and_remote_callers() {
     let service = service();
     let id = ResidentId::new("handler-errors").unwrap();
     let reference = service.of::<Verbose>(id.clone());
@@ -103,19 +104,25 @@ async fn oversized_business_errors_are_too_large_for_local_and_remote_callers() 
         ResidentCallReply::Business(encode_bounded(&"e".repeat(8), 64).unwrap())
     );
 
-    assert_eq!(reference.call(200).await, Err(ResidentCallError::TooLarge));
+    assert_eq!(
+        reference.call(200).await,
+        Err(ResidentCallError::ReplyUndeliverable)
+    );
     assert_eq!(
         remote_call(&service, &id, 200).await,
-        ResidentCallReply::TooLarge
+        ResidentCallReply::ReplyUndeliverable
     );
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.handle_call_business, 2);
     assert_eq!(snapshot.handle_call_too_large, 2);
+    assert_eq!(snapshot.call_reply_undeliverable, 1);
+    assert_eq!(snapshot.call_too_large, 0);
 
     service.drain();
     assert!(service.wait_drained(Duration::from_secs(1)).await);
 }
 
+/// activate 失败时 handler 从未执行，超限错误仍是 `TooLarge`。
 #[tokio::test]
 async fn oversized_activate_errors_are_too_large_for_local_and_remote_callers() {
     let service = service();

@@ -235,15 +235,18 @@ async fn oversized_call_is_rejected_locally_without_activating_the_owner() {
 }
 
 #[tokio::test]
-async fn oversized_reply_is_rejected_by_the_owner_after_it_activated() {
+async fn oversized_reply_after_the_handler_ran_is_undeliverable_not_too_large() {
     let service = fresh_service();
     let tiny = service.of::<Tiny>(ResidentId::new("tiny-reply").unwrap());
     assert_eq!(
         tiny.call(TinyCall(Vec::new())).await,
-        Err(ResidentCallError::TooLarge)
+        Err(ResidentCallError::ReplyUndeliverable)
     );
     assert_eq!(service.active(), 1);
-    assert_eq!(service.metrics_snapshot().call_too_large, 1);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.call_reply_undeliverable, 1);
+    assert_eq!(snapshot.call_too_large, 0);
+    assert_eq!(snapshot.handle_call_too_large, 1);
 }
 
 #[tokio::test]

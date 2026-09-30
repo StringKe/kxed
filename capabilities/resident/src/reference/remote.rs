@@ -46,11 +46,11 @@ pub(super) fn outcome_of<R: Resident>(asked: Result<bytes::Bytes, AskErr>) -> Re
         // 请求已交给传输层，session 在应答前关闭：owner 可能已经执行过 handler，
         // 重发会把一次业务副作用变成两次，只能交给业务按幂等性决定。
         Err(AskErr::Interrupted) => RemoteCallOutcome::Result(Err(ResidentCallError::Interrupted)),
-        Err(AskErr::TooLarge) => RemoteCallOutcome::Result(Err(ResidentCallError::TooLarge)),
-        // `Handler(_)` 意味着 owner 侧 handler 确实运行过并显式出错；这个
-        // kind 的 owner handler（`dispatch_call`）从不产生这个变体，出现即
-        // 是异常，不重定向（重定向的安全性恰恰建立在 handler 尚未运行上）。
-        Err(AskErr::Handler(_)) => RemoteCallOutcome::Result(Err(ResidentCallError::Codec)),
+        // fabric 的 `TooLarge` 包含 owner 执行后应答超限，按 `AskErr::may_have_executed` 视为可能已执行；
+        // `Handler(_)` 说明 owner 侧运行过。两者都不能报成「未执行」的 `TooLarge`/`Codec`。
+        Err(AskErr::TooLarge | AskErr::Handler(_)) => {
+            RemoteCallOutcome::Result(Err(ResidentCallError::ReplyUndeliverable))
+        }
         Err(AskErr::Busy | AskErr::Overloaded) => RemoteCallOutcome::Backpressure,
         // 这些结局都能确认业务 handler 未执行，因此允许重新选路。
         Err(AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute) => RemoteCallOutcome::Redirect,
@@ -91,18 +91,19 @@ fn encode_frame<R: Resident>(
     wire::encode_bounded(&frame, wire::MAX_PAYLOAD).map_err(|_| ResidentCallError::TooLarge)
 }
 
+/// 应答解不开时无法证明 owner 没有执行，`Ok`/`Business` 解不开时 owner 已经执行，
+/// 三者都报 `ReplyUndeliverable`；`Codec` 只留给确定未执行的 activate 错误。
 fn map_reply<R: Resident>(bytes: &[u8]) -> RemoteCallOutcome<R> {
     let reply: ResidentCallReply = match wire::decode_bounded(bytes) {
         Ok(reply) => reply,
-        Err(_) => return RemoteCallOutcome::Result(Err(ResidentCallError::Codec)),
+        Err(_) => return RemoteCallOutcome::Result(Err(ResidentCallError::ReplyUndeliverable)),
     };
     RemoteCallOutcome::Result(match reply {
-        ResidentCallReply::Ok(bytes) => {
-            wire::decode_bounded::<R::Reply>(&bytes).map_err(|_| ResidentCallError::Codec)
-        }
+        ResidentCallReply::Ok(bytes) => wire::decode_bounded::<R::Reply>(&bytes)
+            .map_err(|_| ResidentCallError::ReplyUndeliverable),
         ResidentCallReply::Business(bytes) => Err(wire::decode_bounded::<R::Error>(&bytes)
             .map(ResidentCallError::Business)
-            .unwrap_or(ResidentCallError::Codec)),
+            .unwrap_or(ResidentCallError::ReplyUndeliverable)),
         ResidentCallReply::ActivateFailed(bytes) => Err(wire::decode_bounded::<R::Error>(&bytes)
             .map(ResidentCallError::Activate)
             .unwrap_or(ResidentCallError::Codec)),
@@ -112,6 +113,7 @@ fn map_reply<R: Resident>(bytes: &[u8]) -> RemoteCallOutcome<R> {
         ResidentCallReply::Superseded => Err(ResidentCallError::Superseded),
         ResidentCallReply::TooLarge => Err(ResidentCallError::TooLarge),
         ResidentCallReply::Codec => Err(ResidentCallError::Codec),
+        ResidentCallReply::ReplyUndeliverable => Err(ResidentCallError::ReplyUndeliverable),
         ResidentCallReply::Panic => Err(ResidentCallError::Panic),
         // 不重定向：重定向的安全性建立在 handler 尚未运行上，超时恰恰不满足。
         ResidentCallReply::Timeout => Err(ResidentCallError::Timeout),

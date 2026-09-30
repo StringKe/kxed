@@ -235,7 +235,7 @@ fn bad_request(message: String) -> AppErr {
 }
 
 /// 到这里的 `Unavailable` 与 `Busy` 已经过框架的有界重试，是「当前确实没有可用
-/// owner」而不是一次瞬时抖动；`Superseded` 表示本调用未执行完成，合同标为可重试。
+/// owner」而不是一次瞬时抖动；`Superseded` 表示本调用从未进入 handler，业务重新调用是安全的。
 /// 三者都按 503 交给调用方退避，不在 handler 里再套一层循环。
 fn call_error(error: ResidentCallError<String>) -> AppErr {
     let status = match error {

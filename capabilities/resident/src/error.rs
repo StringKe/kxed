@@ -1,6 +1,6 @@
 //! Resident 面向业务的错误类型。内部的 not-owner、重定向耗尽、候选集为空或
 //! degraded 一律对外收敛成 [`ResidentCallError::Unavailable`]；`Superseded`
-//! 单独保留，因为它意味着「不要重试，你的状态已被别人接管」。
+//! 单独保留：它证明本调用未进入 handler，但只有业务知道重新调用前是否要先重读状态。
 
 use std::fmt::{Display, Formatter};
 
@@ -19,7 +19,8 @@ pub enum ResidentCallError<E> {
     /// 实例数、mailbox 深度或 id 字节预算已满。
     #[error("resident capacity is exhausted")]
     Busy,
-    /// 处理期间本次激活被停用或被抢占，本调用未完成。
+    /// 排队期间本次激活因 `ResidentCtx::supersede` 停用，本调用从未进入 handler。
+    /// framework 不自动重试；业务可以重新调用，由新激活从存储重建状态后处理。
     #[error("this resident activation was superseded")]
     Superseded,
     /// 超过调用截止时间仍未得到答复。owner 可能已经执行，结果未知。
@@ -29,12 +30,18 @@ pub enum ResidentCallError<E> {
     /// 未知；framework 不重发，是否重试由业务按幂等性决定。
     #[error("resident call was interrupted before a reply arrived")]
     Interrupted,
-    /// 编码超过 `MAX_ENCODED_CALL_BYTES` / `MAX_ENCODED_REPLY_BYTES`。
-    #[error("resident call or reply exceeds its byte limit")]
+    /// call 超过 `MAX_ENCODED_CALL_BYTES`，或 `activate` 的错误超过
+    /// `MAX_ENCODED_REPLY_BYTES`。handler 未执行。
+    #[error("resident call exceeds its byte limit")]
     TooLarge,
-    /// 编解码失败。
-    #[error("resident call or reply could not be encoded or decoded")]
+    /// call 编解码失败，或 `activate` 的错误编解码失败。handler 未执行。
+    #[error("resident call could not be encoded or decoded")]
     Codec,
+    /// handler 已执行（或无法证明未执行），但 reply 或业务错误超过
+    /// `MAX_ENCODED_REPLY_BYTES`、编解码失败，无法交给调用方。副作用可能已提交，
+    /// 不能当作请求被拒；framework 不重发，是否重试由业务按幂等性决定。
+    #[error("resident handler ran but its reply could not be delivered")]
+    ReplyUndeliverable,
     /// owner 进程未声明该 Resident 类型，或 `VERSION` 不匹配。
     #[error("resident type is not registered on the owning process")]
     NotRegistered,

@@ -19,32 +19,42 @@ pub(super) async fn run_call<R: Resident>(
     metrics: &ResidentMetrics,
 ) -> Result<R::Reply, ResidentCallError<R::Error>> {
     let mut panic = None;
-    let result = match invoke(resident, call, ctx, deadline).await {
-        Err(Interrupted::Timeout) => Err(ResidentCallError::Timeout),
+    let (result, outcome) = match invoke(resident, call, ctx, deadline).await {
+        Err(Interrupted::Timeout) => (Err(ResidentCallError::Timeout), HandleOutcome::Timeout),
         Err(Interrupted::Panic(caught)) => {
             panic = Some(caught);
-            Err(ResidentCallError::Panic)
+            (Err(ResidentCallError::Panic), HandleOutcome::Panic)
         }
         Ok(Err(business)) => match reply_encoding::<R, _>(&business) {
-            Ok(()) => Err(ResidentCallError::Business(business)),
-            Err(failure) => Err(failure),
+            Ok(()) => (
+                Err(ResidentCallError::Business(business)),
+                HandleOutcome::Business,
+            ),
+            Err(failure) => undeliverable(&failure),
         },
-        Ok(Ok(reply)) => reply_encoding::<R, _>(&reply).map(|()| reply),
-    };
-    let outcome = match &result {
-        Ok(_) => HandleOutcome::Ok,
-        Err(ResidentCallError::Business(_)) => HandleOutcome::Business,
-        Err(ResidentCallError::Timeout) => HandleOutcome::Timeout,
-        Err(ResidentCallError::TooLarge) => HandleOutcome::TooLarge,
-        Err(ResidentCallError::Codec) => HandleOutcome::Codec,
-        Err(_) => HandleOutcome::Panic,
+        Ok(Ok(reply)) => match reply_encoding::<R, _>(&reply) {
+            Ok(()) => (Ok(reply), HandleOutcome::Ok),
+            Err(failure) => undeliverable(&failure),
+        },
     };
     report::<R>(metrics, HandleSource::Call, outcome, panic);
     result
 }
 
+/// handler 已经执行，副作用可能已提交；调用方必须能把它与发送前的 `TooLarge`/`Codec` 区分开，
+/// 否则会把「已执行、应答丢失」当成「请求被拒」重发。owner 侧指标仍按编码失败原因分开计数。
+fn undeliverable<T, E>(
+    failure: &ResidentCallError<E>,
+) -> (Result<T, ResidentCallError<E>>, HandleOutcome) {
+    let outcome = match failure {
+        ResidentCallError::TooLarge => HandleOutcome::TooLarge,
+        _ => HandleOutcome::Codec,
+    };
+    (Err(ResidentCallError::ReplyUndeliverable), outcome)
+}
+
 /// reply 与业务错误都要跨进程交给调用方，共用 `MAX_ENCODED_REPLY_BYTES`；本机也检查，
-/// 否则同一个结局在 N=1 是 `Business`，owner 在别的进程时变成 `TooLarge` 或 `Codec`。
+/// 否则同一个结局在 N=1 是 `Business`，owner 在别的进程时变成 `ReplyUndeliverable`。
 pub(super) fn reply_encoding<R: Resident, T: Serialize>(
     value: &T,
 ) -> Result<(), ResidentCallError<R::Error>> {
