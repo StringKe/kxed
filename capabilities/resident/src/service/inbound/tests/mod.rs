@@ -1,6 +1,7 @@
 //! `accept_call` / `accept_release` 的白盒合同（设计 §5.3、§6.1）：直接构造
 //! 不同放置视图状态并调用泛型入口，不依赖真实网络或真实 gossip 收敛。
 
+mod abandoned;
 mod mailbox;
 mod release;
 
@@ -11,6 +12,9 @@ use kxed_core::plugin::AppState;
 use kxed_fabric::NodeId;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+
+/// 调用方预算不构成约束时使用；owner 侧仍按本机 `activate_timeout + call_timeout` 封顶。
+const PATIENT: Duration = Duration::from_secs(3_600);
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -101,6 +105,7 @@ async fn accept_call_reports_not_owner_when_the_local_view_is_not_the_owner() {
         id,
         call_bytes,
         Fast::MAX_ENCODED_REPLY_BYTES as u32,
+        PATIENT,
     )
     .await;
     assert_eq!(reply, ResidentCallReply::NotOwner);
@@ -129,6 +134,7 @@ async fn accept_call_reports_busy_when_the_instance_budget_is_exhausted() {
         ResidentId::new("room-cold").unwrap(),
         call_bytes,
         Fast::MAX_ENCODED_REPLY_BYTES as u32,
+        PATIENT,
     )
     .await;
     // 容量满不是「不是 owner」：折成 NotOwner 会让远端调用方按同一份视图耗光
@@ -264,6 +270,7 @@ async fn a_handler_timeout_is_reported_as_timeout_not_busy() {
         ResidentId::new("room-1").unwrap(),
         call_bytes,
         SlowHandler::MAX_ENCODED_REPLY_BYTES as u32,
+        PATIENT,
     )
     .await;
     assert_eq!(reply, ResidentCallReply::Timeout);
@@ -286,6 +293,7 @@ async fn accept_call_waits_for_priming_instead_of_reporting_not_owner() {
         ResidentId::new("room-1").unwrap(),
         call_bytes,
         Fast::MAX_ENCODED_REPLY_BYTES as u32,
+        PATIENT,
     );
     let mut pending = std::pin::pin!(pending);
     assert!(futures_util::poll!(pending.as_mut()).is_pending());

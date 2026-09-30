@@ -135,7 +135,9 @@ impl PresenceRuntime {
         if self.apply_put_value(put).is_err() {
             return false;
         }
-        self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+        let published = self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+        drop(mutation);
+        published.settle(self);
         true
     }
 }

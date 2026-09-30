@@ -163,6 +163,7 @@ fn call_frame(id: &str, step: &Step) -> Bytes {
         call: encode_bounded(step, 64).unwrap(),
         reply_limit: 64,
         hops: 0,
+        budget_ms: 10_000,
     };
     encode_bounded(&frame, WIRE_MAX_PAYLOAD).unwrap()
 }

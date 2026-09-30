@@ -98,6 +98,11 @@ pub(super) async fn active_loop<R: Resident>(
                 pending.hand_back(ResidentCallError::Unavailable);
                 return ownership_lost(shutdown);
             }
+            // 调用方已超时或被取消：执行只会留下无人接收的副作用，还会让慢 handler
+            // 把后面仍在等的调用一起拖到超时。
+            Envelope::Call(pending) if pending.abandoned() => {
+                metrics.record_call_abandoned();
+            }
             Envelope::Notify { call } => {
                 run_notify::<R>(resident, call, ctx, call_timeout, metrics).await;
             }
@@ -151,6 +156,7 @@ fn ownership_lost(shutdown: &ShutdownSignal) -> DeactivateReason {
 /// tick 失败不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也
 /// 观察不到它。panic 同样兜住——actor task 死掉会在表里留下一个不可达 slot。
 async fn run_tick<R: Resident>(resident: &mut R, ctx: &ResidentCtx, metrics: &ResidentMetrics) {
+    let _timer = metrics.start_tick();
     match catch_handler_panic(async { R::tick(resident, ctx).await }).await {
         Ok(Ok(())) => metrics.record_tick(false),
         Ok(Err(_business)) => {

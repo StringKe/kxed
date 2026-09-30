@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::time::Instant;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EventMetricsSnapshot {
@@ -13,6 +14,46 @@ pub struct EventMetricsSnapshot {
     pub panic_total: u64,
     pub version_mismatch_total: u64,
     pub wire_reject_total: u64,
+    pub handler_total: u64,
+    pub handler_nanos_total: u64,
+    pub handler_inflight: u64,
+}
+
+/// handler 调用的完成数、累计耗时与在途数；handler 没有执行时限，卡住只能从这三项看出来。
+#[derive(Default)]
+struct HandlerCounters {
+    completed: AtomicU64,
+    nanos: AtomicU64,
+    inflight: AtomicU64,
+}
+
+impl HandlerCounters {
+    fn enter(&self) {
+        self.inflight.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn leave(&self, nanos: u64) {
+        self.completed.fetch_add(1, Ordering::Relaxed);
+        self.nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.inflight.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// 一次 handler 调用的在途标记；Drop 时记完成与耗时，drain 放弃的在途调用同样计入。
+pub(crate) struct HandlerTimer<'a> {
+    metrics: &'a EventMetrics,
+    identity: &'static str,
+    started: Instant,
+}
+
+impl Drop for HandlerTimer<'_> {
+    fn drop(&mut self) {
+        let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.metrics.handlers.leave(nanos);
+        if let Some(counters) = self.metrics.handler_by_identity.get(self.identity) {
+            counters.leave(nanos);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -29,6 +70,8 @@ pub(crate) struct EventMetrics {
     // 远端发来的任意 identity 不会新增 series。
     version_mismatch_by_identity: HashMap<&'static str, AtomicU64>,
     drop_by_identity: HashMap<&'static str, AtomicU64>,
+    handlers: HandlerCounters,
+    handler_by_identity: HashMap<&'static str, HandlerCounters>,
 }
 
 impl EventMetrics {
@@ -43,7 +86,23 @@ impl EventMetrics {
         Self {
             version_mismatch_by_identity: counters(),
             drop_by_identity: counters(),
+            handler_by_identity: identities
+                .iter()
+                .map(|identity| (*identity, HandlerCounters::default()))
+                .collect(),
             ..Self::default()
+        }
+    }
+
+    pub(crate) fn start_handler(&self, identity: &'static str) -> HandlerTimer<'_> {
+        self.handlers.enter();
+        if let Some(counters) = self.handler_by_identity.get(identity) {
+            counters.enter();
+        }
+        HandlerTimer {
+            metrics: self,
+            identity,
+            started: Instant::now(),
         }
     }
 
@@ -106,6 +165,9 @@ impl EventMetrics {
             panic_total: self.panic_total.load(Ordering::Relaxed),
             version_mismatch_total: self.version_mismatch_total.load(Ordering::Relaxed),
             wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
+            handler_total: self.handlers.completed.load(Ordering::Relaxed),
+            handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
+            handler_inflight: self.handlers.inflight.load(Ordering::Relaxed),
         }
     }
 
@@ -149,6 +211,7 @@ impl EventMetrics {
             "kxed_event_version_mismatch_total",
             &self.version_mismatch_by_identity,
         );
+        render_handlers(&mut output, &self.handler_by_identity);
         output
     }
 
@@ -157,6 +220,33 @@ impl EventMetrics {
         if let Some(counter) = self.drop_by_identity.get(identity) {
             counter.fetch_add(deliveries, Ordering::Relaxed);
         }
+    }
+}
+
+fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, HandlerCounters>) {
+    let _ = writeln!(output, "# TYPE kxed_event_handler_total counter");
+    for (identity, counters) in handlers {
+        let value = counters.completed.load(Ordering::Relaxed);
+        let _ = writeln!(
+            output,
+            "kxed_event_handler_total{{identity=\"{identity}\"}} {value}"
+        );
+    }
+    let _ = writeln!(output, "# TYPE kxed_event_handler_seconds_total counter");
+    for (identity, counters) in handlers {
+        let seconds = counters.nanos.load(Ordering::Relaxed) as f64 / 1e9;
+        let _ = writeln!(
+            output,
+            "kxed_event_handler_seconds_total{{identity=\"{identity}\"}} {seconds}"
+        );
+    }
+    let _ = writeln!(output, "# TYPE kxed_event_handler_inflight gauge");
+    for (identity, counters) in handlers {
+        let value = counters.inflight.load(Ordering::Relaxed);
+        let _ = writeln!(
+            output,
+            "kxed_event_handler_inflight{{identity=\"{identity}\"}} {value}"
+        );
     }
 }
 

@@ -36,8 +36,8 @@ impl PresenceRuntime {
         if self.sequence_admissible(self.seq.load(Ordering::Acquire)) {
             return false;
         }
-        let _mutation = self.mutation.lock();
-        let _apply = self.apply.lock();
+        let mutation = self.mutation.lock();
+        let apply = self.apply.lock();
         let wall = self.wall_sequence();
         if self.sequence_admissible(self.seq.load(Ordering::Acquire)) {
             return false;
@@ -47,16 +47,22 @@ impl PresenceRuntime {
         self.owner_versions.lock().remove(&local);
         let presence = self.fabric.presence();
         let generation = self.fabric.local_generation();
+        let mut lost = Vec::new();
         for (uid, seq) in presence.owner_entries(local) {
             if seq <= wall || !presence.evict(&uid, local, seq) {
                 continue;
             }
             if let Err(reject) = presence.put(uid, local, generation, self.next_sequence()) {
-                tracing::error!(
-                    ?reject,
-                    "presence route lost while renumbering a runaway clock"
-                );
+                lost.push(reject);
             }
+        }
+        // 日志 sink 可能阻塞，不能在持有 mutation 与 apply 锁时写。
+        drop((apply, mutation));
+        for reject in lost {
+            tracing::error!(
+                ?reject,
+                "presence route lost while renumbering a runaway clock"
+            );
         }
         self.sync_health.clock_rebased();
         self.request_recovery();

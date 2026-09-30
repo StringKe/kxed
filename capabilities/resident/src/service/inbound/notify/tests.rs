@@ -28,6 +28,7 @@ fn frame(id: &str) -> ResidentCallFrame {
         call: Bytes::from_static(b"\x00"),
         reply_limit: 0,
         hops: 1,
+        budget_ms: 0,
     }
 }
 

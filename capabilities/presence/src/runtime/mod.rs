@@ -3,6 +3,7 @@ mod envelope;
 mod lifecycle;
 mod owner_version;
 mod preempt;
+mod publication;
 mod reconcile;
 mod shutdown;
 mod state;
@@ -15,6 +16,7 @@ pub use lifecycle::PresenceRuntime;
 use decode::{decode_evict, decode_put, decode_sync};
 use owner_version::{current_version, OwnerVersion};
 use preempt::Preempted;
+use publication::Publication;
 use reconcile::reconcile_loop;
 use sync_health::{SyncFailure, SyncHealth};
 

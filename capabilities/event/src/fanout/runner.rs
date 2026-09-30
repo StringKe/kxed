@@ -25,12 +25,13 @@ impl SubscriberRunner {
                 return Err(self.abandon_queue(1, "started no further"));
             }
             let (payload, process, subscriber) = delivery.into_parts();
+            let timer = self.metrics.start_handler(self.handler.identity);
             let cancelled = tokio::select! {
                 biased;
                 () = invoke_event_on(self.handler, payload, &self.metrics) => false,
                 () = abandoned(&mut abandon) => true,
             };
-            drop((process, subscriber));
+            drop((timer, process, subscriber));
             if cancelled {
                 return Err(self.abandon_queue(0, "cancelled an in-flight"));
             }

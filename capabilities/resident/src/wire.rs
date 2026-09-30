@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
 
 /// `KIND_RESIDENT_CALL`（ask）与 `KIND_RESIDENT_NOTIFY`（tell_acked）共用的
-/// 请求帧；notify 路径不读 `reply_limit`。
+/// 请求帧；notify 路径不读 `reply_limit` 与 `budget_ms`。
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentCallFrame {
@@ -30,6 +30,9 @@ pub struct ResidentCallFrame {
     /// notify 已被接收侧转发的次数；接收侧最多转发一跳，避免两个视图不一致的
     /// 进程把同一条 notify 无限互相转发。`call` 恒为 0，重定向由发起方自己做。
     pub hops: u8,
+    /// 发送时调用方剩余的等待预算（毫秒），owner 的入站等待不超过它；notify 不读。
+    /// 用相对时长而不是绝对时刻，两端墙钟不必对齐。
+    pub budget_ms: u64,
 }
 
 /// `KIND_RESIDENT_CALL` 的应答；`NotOwner` 是正常业务分支而不是传输层错

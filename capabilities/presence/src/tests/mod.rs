@@ -5,6 +5,7 @@ mod frames;
 mod identity;
 mod orphans;
 mod preemption;
+mod publication;
 mod reconcile;
 mod recovery;
 mod sink_close;

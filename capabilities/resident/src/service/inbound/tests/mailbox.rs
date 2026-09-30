@@ -41,7 +41,8 @@ fn remote_call(
     let call = crate::wire::encode_bounded(&Unit, Gated::MAX_ENCODED_CALL_BYTES).unwrap();
     async move {
         let id = ResidentId::new("room-gated").unwrap();
-        accept_call::<Gated>(&service, id, call, Gated::MAX_ENCODED_REPLY_BYTES as u32).await
+        let limit = Gated::MAX_ENCODED_REPLY_BYTES as u32;
+        accept_call::<Gated>(&service, id, call, limit, PATIENT).await
     }
 }
 
@@ -74,7 +75,7 @@ async fn a_remote_call_into_a_full_mailbox_is_busy_and_counted() {
     GATE.notify_one();
 }
 
-/// 帧里没有调用方截止时间：积压在邮箱里的入站 call 最多等 `activate_timeout + call_timeout` 就回 `Timeout`，不随队长占着 owner 的 ask。
+/// 调用方预算再长，积压在邮箱里的入站 call 最多等 `activate_timeout + call_timeout` 就回 `Timeout`，不随队长占着 owner 的 ask。
 #[tokio::test(start_paused = true)]
 async fn a_backlogged_remote_call_times_out_on_the_owner() {
     let local = NodeId(1);
@@ -98,7 +99,7 @@ async fn a_backlogged_remote_call_times_out_on_the_owner() {
             tokio::spawn(async move {
                 let id = ResidentId::new("room-backlog").unwrap();
                 let limit = SlowHandler::MAX_ENCODED_REPLY_BYTES as u32;
-                let reply = accept_call::<SlowHandler>(&service, id, call, limit).await;
+                let reply = accept_call::<SlowHandler>(&service, id, call, limit, PATIENT).await;
                 (reply, started.elapsed())
             })
         })

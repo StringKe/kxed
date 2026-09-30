@@ -145,6 +145,11 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
+            "kxed_resident_call_abandoned_total",
+            self.call_abandoned.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
             "kxed_resident_tick_total",
             self.tick.load(Ordering::Relaxed),
         );
@@ -152,6 +157,18 @@ impl ResidentMetrics {
             &mut output,
             "kxed_resident_tick_error_total",
             self.tick_error.load(Ordering::Relaxed),
+        );
+        let tick_inflight = self.tick_inflight.load(Ordering::Relaxed);
+        write_gauge(
+            &mut output,
+            "kxed_resident_tick_inflight",
+            usize::try_from(tick_inflight).unwrap_or(usize::MAX),
+        );
+        let _ = writeln!(output, "# TYPE kxed_resident_tick_seconds_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_resident_tick_seconds_total {}",
+            self.tick_nanos.load(Ordering::Relaxed) as f64 / 1e9
         );
         output
     }

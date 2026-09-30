@@ -121,8 +121,11 @@ impl ResidentMetrics {
                 .load(Ordering::Relaxed),
             call_from_event_total: self.call_from_event.load(Ordering::Relaxed),
             call_retried_total: self.call_retried.load(Ordering::Relaxed),
+            call_abandoned_total: self.call_abandoned.load(Ordering::Relaxed),
             tick_total: self.tick.load(Ordering::Relaxed),
             tick_error_total: self.tick_error.load(Ordering::Relaxed),
+            tick_inflight: self.tick_inflight.load(Ordering::Relaxed),
+            tick_nanos_total: self.tick_nanos.load(Ordering::Relaxed),
         }
     }
 }
@@ -184,6 +187,9 @@ pub struct ResidentMetricsSnapshot {
     pub release_busy: u64,
     pub call_from_event_total: u64,
     pub call_retried_total: u64,
+    pub call_abandoned_total: u64,
     pub tick_total: u64,
     pub tick_error_total: u64,
+    pub tick_inflight: u64,
+    pub tick_nanos_total: u64,
 }

@@ -174,6 +174,47 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
 
 static QUEUED_CALLS: AtomicUsize = AtomicUsize::new(0);
 static HANG_STARTED: AtomicBool = AtomicBool::new(false);
+static SLOW_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn slow(_payload: Bytes) -> OnFut {
+    SLOW_STARTED.store(true, SeqCst);
+    Box::pin(async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        EventOnOutcome::Handled
+    })
+}
+
+static SLOW: EventOn = EventOn {
+    identity: "event::timed::slow",
+    version: TEST_VERSION,
+    call: slow,
+};
+
+/// handler 没有执行时限：执行中的调用必须以在途数可见，结束后累计耗时。
+#[tokio::test]
+async fn handler_duration_and_in_flight_are_reported_per_identity() {
+    let metrics = Arc::new(EventMetrics::with_identities([SLOW.identity].into_iter()));
+    let (fanout, mut runners) = EventFanout::from_handlers([&SLOW], metrics.clone());
+    dispatch(&fanout, SLOW.identity, Bytes::from_static(b"x"));
+    drop(fanout);
+    let (_abandon, deadline) = watch::channel(None);
+    let runner = tokio::spawn(runners.pop().unwrap().run(deadline));
+    while !SLOW_STARTED.load(SeqCst) {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(metrics.snapshot(0).handler_inflight, 1);
+    let rendered = metrics.render(0);
+    assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 1"#));
+
+    assert!(runner.await.unwrap().is_ok());
+    let snapshot = metrics.snapshot(0);
+    assert_eq!(snapshot.handler_inflight, 0);
+    assert_eq!(snapshot.handler_total, 1);
+    assert!(snapshot.handler_nanos_total >= 200_000_000, "{snapshot:?}");
+    let rendered = metrics.render(0);
+    assert!(rendered.contains(r#"kxed_event_handler_total{identity="event::timed::slow"} 1"#));
+    assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 0"#));
+}
 
 fn count_queued(_payload: Bytes) -> OnFut {
     QUEUED_CALLS.fetch_add(1, SeqCst);

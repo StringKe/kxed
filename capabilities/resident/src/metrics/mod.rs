@@ -4,6 +4,7 @@
 use crate::error::ResidentCallError;
 use crate::DeactivateReason;
 use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::time::Instant;
 
 mod render;
 mod snapshot;
@@ -150,8 +151,25 @@ pub(crate) struct ResidentMetrics {
     release: [AtomicU64; 4],
     call_from_event: AtomicU64,
     call_retried: AtomicU64,
+    call_abandoned: AtomicU64,
     tick: AtomicU64,
     tick_error: AtomicU64,
+    tick_inflight: AtomicU64,
+    tick_nanos: AtomicU64,
+}
+
+/// 一次 tick 从开始到结束或被取消的在途标记；Drop 时累加耗时，取消的 tick 同样计入。
+pub(crate) struct TickTimer<'a> {
+    metrics: &'a ResidentMetrics,
+    started: Instant,
+}
+
+impl Drop for TickTimer<'_> {
+    fn drop(&mut self) {
+        let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.metrics.tick_nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.metrics.tick_inflight.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl ResidentMetrics {
@@ -227,6 +245,21 @@ impl ResidentMetrics {
     /// 稳定」区分开。
     pub fn record_call_retried(&self) {
         self.call_retried.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 出队时调用方已放弃等待、因此没有交给 handler 的 Call；它与 `call_total{outcome="timeout"}`
+    /// 的差值说明超时发生在排队而不是执行里。
+    pub fn record_call_abandoned(&self) {
+        self.call_abandoned.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// tick 期间 actor 不处理邮箱也不做空闲回收，卡住的 tick 只能从在途数与累计耗时上看出来。
+    pub(crate) fn start_tick(&self) -> TickTimer<'_> {
+        self.tick_inflight.fetch_add(1, Ordering::Relaxed);
+        TickTimer {
+            metrics: self,
+            started: Instant::now(),
+        }
     }
 
     /// 每次 `Resident::tick` 真正被调用时自增；`tick_error` 只在业务返回 `Err`

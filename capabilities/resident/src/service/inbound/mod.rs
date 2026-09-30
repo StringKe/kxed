@@ -15,6 +15,7 @@ use crate::{Resident, ResidentFuture, ResidentId};
 use bytes::Bytes;
 use std::marker::PhantomData;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
 
@@ -41,6 +42,7 @@ pub trait ErasedResident: Send + Sync {
         id: ResidentId,
         call: Bytes,
         reply_limit: u32,
+        budget: Duration,
     ) -> ResidentFuture<'static, Bytes>;
     fn notify(&self, service: Arc<ResidentService>, id: ResidentId, call: Bytes) -> NotifyOutcome;
     fn release(
@@ -59,10 +61,11 @@ impl<R: Resident> ErasedResident for TypedResident<R> {
         id: ResidentId,
         call: Bytes,
         reply_limit: u32,
+        budget: Duration,
     ) -> ResidentFuture<'static, Bytes> {
-        Box::pin(
-            async move { encode_reply(&accept_call::<R>(&service, id, call, reply_limit).await) },
-        )
+        Box::pin(async move {
+            encode_reply(&accept_call::<R>(&service, id, call, reply_limit, budget).await)
+        })
     }
 
     fn notify(&self, service: Arc<ResidentService>, id: ResidentId, call: Bytes) -> NotifyOutcome {
@@ -95,9 +98,10 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
     };
     match lookup_versioned(frame.kind, frame.version) {
         Some(entry) => {
+            let budget = Duration::from_millis(frame.budget_ms);
             entry
                 .erased
-                .call(service, frame.id, frame.call, frame.reply_limit)
+                .call(service, frame.id, frame.call, frame.reply_limit, budget)
                 .await
         }
         None => encode_reply(&ResidentCallReply::NotRegistered),
@@ -146,7 +150,9 @@ pub(crate) async fn accept_call<R: Resident>(
     id: ResidentId,
     call: Bytes,
     reply_limit: u32,
+    budget: Duration,
 ) -> ResidentCallReply {
+    let deadline = inbound_deadline(service, budget);
     // 发送方的声明可能与本机不同，必须在业务解码和冷激活前执行本机上限。
     if call.len() > R::MAX_ENCODED_CALL_BYTES {
         return ResidentCallReply::TooLarge;
@@ -155,7 +161,7 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
-    let handle = match route_after_priming::<R>(service, &id).await {
+    let handle = match route_after_priming::<R>(service, &id, deadline).await {
         Ok(RouteTarget::Local(handle)) => handle,
         Ok(RouteTarget::Foreign(_)) => return ResidentCallReply::NotOwner,
         Err(RouteError::Resident(ResidentError::NotRegistered)) => {
@@ -166,6 +172,9 @@ pub(crate) async fn accept_call<R: Resident>(
         Err(RouteError::Resident(ResidentError::Busy)) => return ResidentCallReply::Busy,
         Err(_) => return ResidentCallReply::NotOwner,
     };
+    if tokio::time::Instant::now() >= deadline {
+        return ResidentCallReply::Timeout;
+    }
     let (reply_tx, reply_rx) = oneshot::channel();
     let envelope: ResidentEnvelope =
         Box::new(Envelope::<R>::Call(PendingCall::new(call, reply_tx)));
@@ -176,12 +185,8 @@ pub(crate) async fn accept_call<R: Resident>(
             MailboxRejectReason::Closed => ResidentCallReply::NotOwner,
         };
     }
-    // 帧里没有调用方截止时间；排队积压时调用方早已超时，owner 不能无限占着这次入站 ask。
-    let settings = service.settings();
-    let bound = settings
-        .activate_timeout
-        .saturating_add(settings.call_timeout);
-    let Ok(replied) = tokio::time::timeout(bound, reply_rx).await else {
+    // 到期即丢弃接收端：actor 出队时据此跳过这次调用，不为已放弃的调用方执行 handler。
+    let Ok(replied) = tokio::time::timeout_at(deadline, reply_rx).await else {
         return ResidentCallReply::Timeout;
     };
     match replied {
@@ -193,19 +198,33 @@ pub(crate) async fn accept_call<R: Resident>(
     }
 }
 
+/// 调用方的剩余预算与本机 `activate_timeout + call_timeout` 取小：前者之后没有人等这个应答，
+/// 后者让携带超长预算的帧也不能无限占住 owner 的入站 ask。
+fn inbound_deadline(service: &ResidentService, budget: Duration) -> tokio::time::Instant {
+    let settings = service.settings();
+    let local = settings
+        .activate_timeout
+        .saturating_add(settings.call_timeout);
+    tokio::time::Instant::now() + budget.min(local)
+}
+
 /// `route()` 加一次有界的「等 primed」。`Bootstrapping` 是「本机还不知道自己是不是 owner」，与 `LeaseExpired`（已知失去归属）语义完全不同。
 /// 折成同一个终局的 `NotOwner` 会让调用方在启动窗口里白白耗光重定向预算，而这段窗口每次成员变化后都必然出现一次。
 /// 等待窗口取 `placement_release_timeout`：`validate()` 保证它严格小于本机 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`（owner 可能已经执行）。
 async fn route_after_priming<R: Resident>(
     service: &Arc<ResidentService>,
     id: &ResidentId,
+    call_deadline: tokio::time::Instant,
 ) -> Result<RouteTarget, RouteError> {
     match service.route::<R>(id) {
         Err(RouteError::Bootstrapping) => {}
         decided => return decided,
     }
-    let deadline = tokio::time::Instant::now() + service.settings().placement_release_timeout;
-    service.placement().wait_primed(deadline).await;
+    let window = tokio::time::Instant::now() + service.settings().placement_release_timeout;
+    service
+        .placement()
+        .wait_primed(window.min(call_deadline))
+        .await;
     service.route::<R>(id)
 }
 

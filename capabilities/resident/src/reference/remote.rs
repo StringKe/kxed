@@ -27,7 +27,8 @@ pub(super) async fn call<R: Resident>(
     call: &R::Call,
     deadline: Duration,
 ) -> RemoteCallOutcome<R> {
-    let payload = match encode_frame::<R>(id, call, R::MAX_ENCODED_REPLY_BYTES as u32) {
+    let reply_limit = R::MAX_ENCODED_REPLY_BYTES as u32;
+    let payload = match encode_frame::<R>(id, call, reply_limit, deadline) {
         Ok(payload) => payload,
         Err(error) => return RemoteCallOutcome::Result(Err(error)),
     };
@@ -63,7 +64,7 @@ pub(super) async fn notify<R: Resident>(
     call: &R::Call,
     deadline: Duration,
 ) -> Result<(), ResidentCallError<R::Error>> {
-    let payload = encode_frame::<R>(id, call, 0)?;
+    let payload = encode_frame::<R>(id, call, 0, Duration::ZERO)?;
     fabric
         .tell_acked(Dest::Node(node), KIND_RESIDENT_NOTIFY, payload, deadline)
         .await
@@ -74,6 +75,7 @@ fn encode_frame<R: Resident>(
     id: &ResidentId,
     call: &R::Call,
     reply_limit: u32,
+    budget: Duration,
 ) -> Result<bytes::Bytes, ResidentCallError<R::Error>> {
     let call_bytes = wire::encode_bounded(call, R::MAX_ENCODED_CALL_BYTES)
         .map_err(|_| ResidentCallError::TooLarge)?;
@@ -84,6 +86,7 @@ fn encode_frame<R: Resident>(
         call: call_bytes,
         reply_limit,
         hops: 0,
+        budget_ms: u64::try_from(budget.as_millis()).unwrap_or(u64::MAX),
     };
     wire::encode_bounded(&frame, wire::MAX_PAYLOAD).map_err(|_| ResidentCallError::TooLarge)
 }

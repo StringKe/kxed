@@ -77,6 +77,7 @@ async fn remote_call(
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),
         reply_limit: Verbose::MAX_ENCODED_REPLY_BYTES as u32,
         hops: 0,
+        budget_ms: 5_000,
     };
     let reply = dispatch_call(
         service.clone(),

@@ -134,6 +134,7 @@ fn frame(id: &ResidentId, kind: u16, hops: u8) -> Bytes {
         call: encode_bounded(&Unit, Room::MAX_ENCODED_CALL_BYTES).unwrap(),
         reply_limit: 0,
         hops,
+        budget_ms: 0,
     };
     encode_bounded(&frame, WIRE_MAX_PAYLOAD).unwrap()
 }

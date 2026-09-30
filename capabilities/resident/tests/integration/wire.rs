@@ -16,6 +16,7 @@ fn frame(call: Bytes) -> ResidentCallFrame {
         call,
         reply_limit: 4_096,
         hops: 0,
+        budget_ms: 1_500,
     }
 }
 

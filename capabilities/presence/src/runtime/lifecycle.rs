@@ -151,7 +151,7 @@ impl PresenceRuntime {
         if uid.0.len() > MAX_UID_BYTES {
             return Err(Reject::TooLarge);
         }
-        let (preempted, bound) = {
+        let (preempted, bound, published) = {
             let mutation = self.mutation.lock();
             if self.closed.load(Ordering::Acquire) {
                 return Err(Reject::Closed);
@@ -187,11 +187,14 @@ impl PresenceRuntime {
                 }
             };
             drop(apply);
-            if bound.is_ok() {
-                self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
-            }
-            (preempted, bound)
+            let published = bound
+                .is_ok()
+                .then(|| self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload)));
+            (preempted, bound, published)
         };
+        if let Some(published) = published {
+            published.settle(self);
+        }
         preempted.close();
         bound?.close();
         Ok(())
@@ -208,7 +211,10 @@ impl PresenceRuntime {
         if !self.conns.unbind(uid, id) {
             return Ok(());
         }
-        self.evict_local_owner(&mutation, uid)
+        let published = self.evict_local_owner(&mutation, uid);
+        drop(mutation);
+        published?.settle(self);
+        Ok(())
     }
 
     pub fn push_bytes(&self, uid: &Uid, bytes: Bytes) -> Result<(), Reject> {
@@ -252,16 +258,24 @@ impl PresenceRuntime {
         if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
             return;
         }
-        let _ = self.evict_local_owner(&mutation, uid);
+        let published = self.evict_local_owner(&mutation, uid);
+        drop(mutation);
+        if let Ok(published) = published {
+            published.settle(self);
+        }
     }
 
-    fn evict_local_owner(&self, mutation: &MutexGuard<'_, ()>, uid: &Uid) -> Result<(), Reject> {
+    fn evict_local_owner(
+        &self,
+        mutation: &MutexGuard<'_, ()>,
+        uid: &Uid,
+    ) -> Result<Publication, Reject> {
         let Some(entry) = self
             .fabric
             .presence()
             .get_owner(uid, self.fabric.local_id())
         else {
-            return Ok(());
+            return Ok(Publication::Delivered);
         };
         let evict = Evict {
             uid: uid.clone(),
@@ -271,8 +285,7 @@ impl PresenceRuntime {
         };
         let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
         self.apply_evict_value(evict)?;
-        self.publish_presence(mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
-        Ok(())
+        Ok(self.publish_presence(mutation, KIND_PRESENCE_EVICT, Bytes::from(payload)))
     }
 
     pub(super) fn local_put(&self, uid: Uid) -> Put {
@@ -286,27 +299,21 @@ impl PresenceRuntime {
 
     /// 接收端按节点丢弃不大于已见 revision 的 seq，所以发布与 seq 分配必须在同一次 mutation 锁内：
     /// 锁外发布时先分配的 seq 可能晚入出站队列，被对端静默丢弃到下一轮全量快照。
-    /// 只有部分对端没入队时 topic tell 仍是 Ok，这里只为漏投的对端请求下一个 tick 的权威快照。
+    /// 只有部分对端没入队时 topic tell 仍是 Ok，结局交给调用方在释放锁后只为漏投的对端请求权威快照。
     pub(super) fn publish_presence(
         &self,
         _mutation: &MutexGuard<'_, ()>,
         kind: u16,
         payload: Bytes,
-    ) {
+    ) -> Publication {
         match self.fabric.tell_topic_missed(
             TopicId(Bytes::from_static(PRESENCE_TOPIC)),
             kind,
             payload,
         ) {
-            Ok(missed) if missed.is_empty() => {}
-            Ok(missed) => {
-                tracing::warn!(kind, ?missed, "presence mutation requires reconciliation");
-                self.request_peer_recovery(missed);
-            }
-            Err(reject) => {
-                tracing::warn!(kind, ?reject, "presence mutation requires reconciliation");
-                self.request_recovery();
-            }
+            Ok(missed) if missed.is_empty() => Publication::Delivered,
+            Ok(missed) => Publication::Missed { kind, missed },
+            Err(reject) => Publication::Rejected { kind, reject },
         }
     }
 }

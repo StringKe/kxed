@@ -80,6 +80,8 @@ tick 与 `handle` 在同一个 actor loop 的同一个 `select!` 里竞争，因
 
 tick 不重置空闲计时。空闲判定用循环外维护的绝对截止点，只有真正收到调用才前移；tick 分支不碰它。当前回调结束后，已到期的 idle 优先于下一次 tick，连续逾期的 tick 不会阻止空闲回收。需要常驻必须显式声明 `idle = "0s"` 或把进程级 `residents.idle_timeout` 设为 `0s`。tick 内调用 `ctx.stop()` 或 `ctx.supersede()` 时，在本次回调结束后立即按对应原因停用，不等待下一次业务调用。
 
+tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号与 shutdown 信号会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_inflight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
+
 tick 返回 `Err` 只让 `kxed_resident_tick_error_total` 加一并写一条 warn，不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也观察不到它。tick 里 panic 被独立的 unwind boundary 兜住，同样只计数并写 error，因为 actor task 死掉会在本机表里留下一个不可达 slot。
 
 失去归属或开始 shutdown 时，框架停止后续 tick，并取消正在等待的 tick future，再进入 `deactivate`。让出信号与 shutdown 信号同时参与 tick 执行期间的等待，停用不依赖 tick 自行返回。tick 必须支持 future 被取消；取消不能撤回已经提交到外部系统的副作用，外部写入仍须使用归属检查与存储 fencing。
@@ -123,7 +125,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ## 4. 调用语义
 
-`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until` 显式指定；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧不携带调用方截止时间，owner 侧从投递 inbox 起最多等待 `residents.activate_timeout + residents.call_timeout`，超出回 `Timeout`，调用本身仍按邮箱顺序执行，因此 `call_until` 比这更长的截止时间只覆盖选路、重定向与重试。调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。收到 `NotOwner`，或发送前发现对端已退休、session 未建立时，按新视图重新 `route`，最多 `residents.placement.max_redirects` 次，全程共享同一个截止时间。传输层背压（`AskErr::is_backpressure`：本机或对端的 peer credit、在途上限已满）同样证明 handler 没执行过，但视图没变时重新选路会立刻撞上同一个饱和节点，因此按 `Busy` 走第 4.1 节的退避重试：不消耗重定向预算，不计入 `kxed_resident_redirect_total`，每次重试计入 `kxed_resident_call_retried_total`，预算耗尽时以 `kxed_resident_call_total{outcome="busy"}` 结束。
+`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until` 显式指定；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从收到帧起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`，因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。收到 `NotOwner`，或发送前发现对端已退休、session 未建立时，按新视图重新 `route`，最多 `residents.placement.max_redirects` 次，全程共享同一个截止时间。传输层背压（`AskErr::is_backpressure`：本机或对端的 peer credit、在途上限已满）同样证明 handler 没执行过，但视图没变时重新选路会立刻撞上同一个饱和节点，因此按 `Busy` 走第 4.1 节的退避重试：不消耗重定向预算，不计入 `kxed_resident_redirect_total`，每次重试计入 `kxed_resident_call_retried_total`，预算耗尽时以 `kxed_resident_call_total{outcome="busy"}` 结束。
 
 接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
@@ -301,7 +303,10 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
 | `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
 | `kxed_resident_call_from_event_total` | counter | 在 `ExecutionOrigin::EventHandler` 下发起的 `call`/`call_until`/`notify` 次数，见第 4 节 |
-| `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数 |
+| `kxed_resident_call_abandoned_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
+| `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数，tick 结束后计数 |
+| `kxed_resident_tick_inflight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |
+| `kxed_resident_tick_seconds_total` | counter | 全部 tick 的累计执行秒数，含被让出或关停取消的 tick；与 `kxed_resident_tick_total` 的增量之比是平均单次耗时 |
 | `kxed_resident_release_total` | counter | `outcome` = released/retained/absent/busy |
 | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded` | gauge | |
 | `kxed_placement_degraded_reason` | gauge | `reason` = empty/over_limit/quorum/quorum_undersized |

@@ -57,6 +57,8 @@ async fn record_audit(event: AuditEvent) {
 
 上限触发时那一份投递被丢弃并计入 metrics（`record_subscriber_items` 与 `record_subscriber_bytes`），发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
 
+`#[on]` handler 没有执行时限，框架不取消运行中的 handler，只有进程 drain 的收尾时间到期时才丢弃在途调用。同一 subscriber 的投递串行执行，一次卡住的调用会让它的队列涨满，后续投递按容量丢弃。耗时长或要等外部资源的工作应交给 Task，或在 handler 内自行加 `tokio::time::timeout`。`kxed_event_handler_inflight{identity}` 报告正在执行的调用数，`kxed_event_handler_total{identity}` 与 `kxed_event_handler_seconds_total{identity}` 累计已结束的调用数与执行秒数（含 decode reject、panic 与 drain 放弃的调用）；在途数持续不归零而完成数不再增长，说明该 identity 的 handler 卡住了。
+
 `emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程全部 `Busy` 也返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；只有本机没有接纳且全部对端 `Busy` 才返回 `Busy`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
 
 跨进程 accept 侧 identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本尽力解析：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。

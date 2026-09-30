@@ -78,6 +78,7 @@ fn frame(id: &ResidentId, call: Vec<u8>) -> Bytes {
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),
         reply_limit: Limited::MAX_ENCODED_REPLY_BYTES as u32,
         hops: 0,
+        budget_ms: 5_000,
     };
     encode_bounded(&frame, WIRE_MAX_PAYLOAD).unwrap()
 }

@@ -19,6 +19,11 @@ impl<R: Resident> PendingCall<R> {
         }
     }
 
+    /// 回执接收端已被丢弃：本地调用方等满截止时间，或远端 owner 的入站等待已到期。
+    pub(crate) fn abandoned(&self) -> bool {
+        self.reply.as_ref().is_some_and(oneshot::Sender::is_closed)
+    }
+
     /// 取出调用交给 handler；此后被丢弃即按「可能已执行」回答。
     pub(crate) fn begin(&mut self) -> R::Call {
         self.call.take().expect("a pending call is begun once")
