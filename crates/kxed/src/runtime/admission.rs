@@ -63,6 +63,24 @@ impl HttpRequestAdmissionRejects {
     }
 }
 
+/// HTTP handler 的 `Err` 由状态码表达、框架不另写日志，依赖故障期间的 5xx 比例只能从这里看到。
+#[derive(Default)]
+pub(super) struct HttpResponseClasses([AtomicU64; 5]);
+
+impl HttpResponseClasses {
+    pub(super) fn render(&self, output: &mut String) {
+        let _ = writeln!(output, "# TYPE kxed_http_responses_total counter");
+        for (index, counter) in self.0.iter().enumerate() {
+            let value = counter.load(Ordering::Relaxed);
+            let class = index + 1;
+            let _ = writeln!(
+                output,
+                "kxed_http_responses_total{{class=\"{class}xx\"}} {value}"
+            );
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ConnectionAdmissionRejects {
     websocket_busy: std::sync::atomic::AtomicU64,
@@ -112,6 +130,11 @@ impl ConnectionAdmissionRejects {
 }
 
 impl Runtime {
+    pub(crate) fn record_http_response(&self, status: axum::http::StatusCode) {
+        let class = usize::from(status.as_u16() / 100).clamp(1, 5) - 1;
+        self.http_responses.0[class].fetch_add(1, Ordering::Relaxed);
+    }
+
     pub(crate) fn try_admit_http_request(
         &self,
     ) -> std::result::Result<HttpRequestAdmission, Reject> {

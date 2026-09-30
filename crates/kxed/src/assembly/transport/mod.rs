@@ -212,7 +212,7 @@ impl TransportPlugin {
         let (ws_addr, tcp_addr, udp_addr) = self.public_addresses()?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(bind_failed("server.http.bind", http_addr))?;
         let router = self
             .router
             .take()
@@ -220,7 +220,8 @@ impl TransportPlugin {
         let separate_ws = self.public_enabled && ws_addr.is_some() && !router.ws.is_empty();
         let ws_listener = if separate_ws {
             let target = ws_addr.expect("separate WebSocket address was checked");
-            Some(http_bind(target).await.map_err(|error| error.to_string())?)
+            let failed = bind_failed("server.websocket.bind", target);
+            Some(http_bind(target).await.map_err(failed)?)
         } else {
             None
         };
@@ -228,8 +229,10 @@ impl TransportPlugin {
             Some(addr) => {
                 let listener = tokio::net::TcpListener::bind(addr)
                     .await
-                    .map_err(|error| error.to_string())?;
-                let actual = listener.local_addr().map_err(|error| error.to_string())?;
+                    .map_err(bind_failed("server.tcp.bind", addr))?;
+                let actual = listener
+                    .local_addr()
+                    .map_err(bind_failed("server.tcp.bind", addr))?;
                 Some((listener, actual))
             }
             None => None,
@@ -238,14 +241,19 @@ impl TransportPlugin {
             Some(addr) => {
                 let socket = tokio::net::UdpSocket::bind(addr)
                     .await
-                    .map_err(|error| error.to_string())?;
-                let actual = socket.local_addr().map_err(|error| error.to_string())?;
+                    .map_err(bind_failed("server.udp.bind", addr))?;
+                let actual = socket
+                    .local_addr()
+                    .map_err(bind_failed("server.udp.bind", addr))?;
                 Some((socket, actual))
             }
             None => None,
         };
         let management_listener = match self.management_addr {
-            Some(addr) => Some(http_bind(addr).await.map_err(|error| error.to_string())?),
+            Some(addr) => {
+                let failed = bind_failed("server.management.bind", addr);
+                Some(http_bind(addr).await.map_err(failed)?)
+            }
             None => None,
         };
         let addresses = TransportState {
@@ -283,6 +291,11 @@ impl TransportPlugin {
         }
         Ok((self.ws_addr, self.tcp_addr, self.udp_addr))
     }
+}
+
+/// 多个 listener 一起绑定，只有 os error 的消息分不出是哪个端口冲突。
+fn bind_failed(setting: &'static str, addr: SocketAddr) -> impl FnOnce(std::io::Error) -> String {
+    move |error| format!("{setting} {addr} cannot be bound: {error}")
 }
 
 struct PendingTransport {

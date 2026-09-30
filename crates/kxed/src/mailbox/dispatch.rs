@@ -1,5 +1,5 @@
 use super::dispatch_load::DispatchReservation;
-use super::dispatch_wire::invoke_dispatch;
+use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
@@ -143,6 +143,10 @@ pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
             StatusCode::BAD_GATEWAY,
             "dispatch was interrupted before a reply arrived",
         ),
+        // 对端在 handler 之前拒绝，调用未执行，可以安全重试。
+        AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch schema mismatch")
+        }
         AskErr::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
     }
 }
@@ -215,12 +219,16 @@ pub async fn dispatch_remote_until(
         .map_err(DispatchRemoteError::into_app)
 }
 
-/// Closed、PeerDead、NoRoute 证明从未送达，改投其他候选或本机，含首次投递最多这么多轮。
-/// Busy 与 Overloaded 只回落本机、不再压给别的远端节点；本机也不能执行时以 503 返回。可能已执行的结局一律不重发。
+/// Closed、PeerDead、NoRoute 证明从未送达，改投其他候选或本机，含首次投递最多这么多轮。Busy 与 Overloaded 只回落本机、不再压给别的远端节点；
+/// 版本不符（滚动升级期的旧进程）优先回落版本必然一致的本机。本机也不能执行时以 503 返回。可能已执行的结局一律不重发。
 const MAX_DISPATCH_ROUTES: usize = 3;
 
 fn reroutable(error: &AskErr) -> bool {
     error.is_never_delivered()
+}
+
+fn is_schema_mismatch(error: &AskErr) -> bool {
+    matches!(error, AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD)
 }
 
 fn local_route(runtime: Arc<Runtime>) -> std::result::Result<DispatchRoute, Reject> {
@@ -271,13 +279,16 @@ pub async fn dispatch_remote_until_detailed(
             Err(error) => error,
         };
         let backpressure = error.is_backpressure();
-        if !(reroutable(&error) || backpressure) || rejected.len() + 1 >= MAX_DISPATCH_ROUTES {
+        let mismatch = is_schema_mismatch(&error);
+        if !(reroutable(&error) || backpressure || mismatch)
+            || rejected.len() + 1 >= MAX_DISPATCH_ROUTES
+        {
             return Err(DispatchRemoteError::App(app_error_from_ask(error)));
         }
         rejected.push(route.target);
         let runtime = route.runtime.clone();
         drop(route);
-        let next = if backpressure {
+        let next = if backpressure || (mismatch && runtime.fabric.local_task_capable()) {
             local_route(runtime)
         } else {
             reserve_route(runtime, &rejected)

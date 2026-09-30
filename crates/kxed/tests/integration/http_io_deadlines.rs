@@ -111,6 +111,17 @@ async fn a_peer_that_stops_reading_the_response_releases_the_request_slot() {
     let mut unread = TcpStream::connect(running.http).await.expect("connect");
     let request = format!("GET /flood HTTP/1.1\r\nHost: {}\r\n\r\n", running.http);
     unread.write_all(request.as_bytes()).await.expect("request");
+    // 先确认 /flood 已占住唯一的 permit：否则 /alive 可能抢先成功，之后客户端持续读取，服务端永远写得动。
+    let mut head = Vec::new();
+    while !String::from_utf8_lossy(&head).contains("HTTP/1.1 200") {
+        let mut chunk = [0_u8; 256];
+        let read = unread.read(&mut chunk).await.expect("flood response head");
+        assert!(
+            read > 0,
+            "the flood response closed before its head arrived"
+        );
+        head.extend_from_slice(&chunk[..read]);
+    }
 
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let mut alive = get(running.http, "/alive").await;

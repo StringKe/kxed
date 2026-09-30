@@ -8,13 +8,13 @@ use kxed_task::{
     TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
     TaskControlUnreachable, TaskOwnerTag,
 };
+use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 一次 lookup 扇出的并发上限。活进程上限是 32，全并发会让一个 lookup 同时占
-/// 31 条 ask 通道；8 条既能在一个 control_deadline 内问完全部成员，也不让控制
-/// 面挤掉执行面的在途预算。
+/// 一次 lookup 扇出的并发上限。活进程上限是 32，全并发会让一个 lookup 同时占 31 条 ask 通道，挤掉执行面的在途预算。
+/// 全部 ask 共用一个 control_deadline，到期仍未发出的对端记为未送达：卡住的对端占满并发槽时，查询也不会成倍拉长。
 const FANOUT_CONCURRENCY: usize = 8;
 
 /// facade 私有控制面 adapter：把 owner 的 `NodeId` 装进不透明 tag，
@@ -83,21 +83,15 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
             .collect();
         let fabric = self.fabric.clone();
         let kind = wire_kind(op);
-        Box::pin(async move {
-            futures_util::stream::iter(targets)
-                .map(move |target| {
-                    let fabric = fabric.clone();
-                    let request = request.clone();
-                    async move {
-                        let dest = Dest::Node(target);
-                        let reply = fabric.ask(dest, kind, request, deadline).await;
-                        (tag_of(target), reply.map_err(classify))
-                    }
-                })
-                .buffer_unordered(FANOUT_CONCURRENCY)
-                .collect::<Vec<_>>()
-                .await
-        })
+        Box::pin(fan_out(targets, deadline, move |target, remaining| {
+            let fabric = fabric.clone();
+            let request = request.clone();
+            async move {
+                fabric
+                    .ask(Dest::Node(target), kind, request, remaining)
+                    .await
+            }
+        }))
     }
 
     fn send_to(
@@ -115,6 +109,33 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
             reply.map_err(classify)
         })
     }
+}
+
+async fn fan_out<F, Fut>(
+    targets: Vec<NodeId>,
+    deadline: Duration,
+    ask: F,
+) -> Vec<(TaskOwnerTag, Result<Bytes, TaskControlUnreachable>)>
+where
+    F: Fn(NodeId, Duration) -> Fut,
+    Fut: Future<Output = Result<Bytes, AskErr>>,
+{
+    let until = tokio::time::Instant::now() + deadline;
+    futures_util::stream::iter(targets)
+        .map(|target| {
+            let remaining = until.saturating_duration_since(tokio::time::Instant::now());
+            let asked = (!remaining.is_zero()).then(|| ask(target, remaining));
+            async move {
+                let reply = match asked {
+                    Some(asked) => asked.await.map_err(classify),
+                    None => Err(TaskControlUnreachable::NotDelivered),
+                };
+                (tag_of(target), reply)
+            }
+        })
+        .buffer_unordered(FANOUT_CONCURRENCY)
+        .collect()
+        .await
 }
 
 const fn wire_kind(op: TaskControlOp) -> u16 {
@@ -154,6 +175,26 @@ mod tests {
         assert_eq!(wire_kind(TaskControlOp::Status), KIND_TASK_STATUS);
         assert_eq!(wire_kind(TaskControlOp::Result), KIND_TASK_RESULT);
         assert_eq!(wire_kind(TaskControlOp::Cancel), KIND_TASK_CANCEL);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stuck_peers_beyond_the_concurrency_limit_share_one_deadline() {
+        let deadline = Duration::from_secs(1);
+        let stuck = (FANOUT_CONCURRENCY * 2) as u128;
+        let targets: Vec<NodeId> = (1..=stuck + 1).map(NodeId).collect();
+        let started = tokio::time::Instant::now();
+        let replies = fan_out(targets, deadline, |_target, remaining| async move {
+            tokio::time::sleep(remaining).await;
+            Err::<Bytes, _>(AskErr::Timeout)
+        })
+        .await;
+        assert_eq!(started.elapsed(), deadline);
+        let unsent = replies
+            .iter()
+            .filter(|(_, reply)| *reply == Err(TaskControlUnreachable::NotDelivered))
+            .count();
+        assert_eq!(replies.len(), stuck as usize + 1);
+        assert_eq!(unsent, replies.len() - FANOUT_CONCURRENCY);
     }
 
     #[test]

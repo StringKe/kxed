@@ -61,6 +61,7 @@ impl Runtime {
         );
         self.http_request_admission_rejects
             .render(&mut output, "kxed_http_request_admission_reject_total");
+        self.http_responses.render(&mut output);
         let operations_in_flight =
             HTTP_OPERATIONS_CAPACITY.saturating_sub(self.http_operations_slots.available_permits());
         let _ = writeln!(output, "# TYPE kxed_http_operations_in_flight gauge");

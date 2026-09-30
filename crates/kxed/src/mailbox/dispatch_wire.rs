@@ -169,11 +169,14 @@ fn decode_request(frame: &[u8]) -> Option<DispatchRequest> {
     })
 }
 
+/// 版本不符的应答体，在 handler 之前发出；旧版本进程回的是同一串字节，调用方据此确认调用未执行。
+pub(super) const SCHEMA_MISMATCH_PAYLOAD: &[u8] = b"dispatch schema mismatch";
+
 fn schema_mismatch() -> DispatchFut {
     DISPATCH_SCHEMA_MISMATCH.fetch_add(1, Ordering::Relaxed);
     Box::pin(async {
         Err(AskHandlerError::from(Bytes::from_static(
-            b"dispatch schema mismatch",
+            SCHEMA_MISMATCH_PAYLOAD,
         )))
     })
 }

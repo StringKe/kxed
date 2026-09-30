@@ -80,6 +80,7 @@ pub(crate) fn spawn_tcp_accept(
                     max_frame_len,
                 );
                 tokio::pin!(writer);
+                let handler_ctx = ctx.clone();
                 let socket = Tcp {
                     read: Box::new(read),
                     buffer: BytesMut::new(),
@@ -92,11 +93,13 @@ pub(crate) fn spawn_tcp_accept(
                     biased;
                     _ = wait_for_watch(&mut connection_close) => false,
                     _ = wait_for_watch(&mut task_shutdown) => false,
-                    result = kxed_core::within_handler_future(
-                        kxed_core::audit::within_request(scope, handler(socket, ctx.clone())),
-                    ) => {
+                    result = kxed_core::within_handler_future(kxed_core::audit::within_request(
+                        scope,
+                        async move { handler(socket, handler_ctx).await },
+                    )) => {
                         if let Err(error) = result {
-                            log_protocol_error("tcp", "connection", "finished", &error);
+                            let request_id = ctx.request_context().map(RequestContext::request_id);
+                            log_protocol_error("tcp", "connection", "finished", request_id, &error);
                         }
                         false
                     },

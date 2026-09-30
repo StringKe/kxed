@@ -10,6 +10,10 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
         (AskErr::NoRoute, StatusCode::NOT_FOUND),
         (AskErr::TooLarge, StatusCode::PAYLOAD_TOO_LARGE),
         (AskErr::Timeout, StatusCode::GATEWAY_TIMEOUT),
+        (
+            AskErr::Handler(Bytes::from_static(b"dispatch schema mismatch")),
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
     ] {
         assert_eq!(app_error_from_ask(error).status(), expected);
     }

@@ -70,6 +70,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         http_max_in_flight: settings.http_max_in_flight,
         http_timeouts: settings.http_timeouts,
         http_request_admission_rejects: HttpRequestAdmissionRejects::default(),
+        http_responses: Default::default(),
         http_operations_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_OPERATIONS_CAPACITY)),
         http_scrape_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_SCRAPE_CAPACITY)),
         http_operations_admission_rejects: HttpRequestAdmissionRejects::default(),

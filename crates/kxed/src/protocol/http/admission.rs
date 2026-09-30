@@ -226,6 +226,7 @@ fn is_operations_path(path: &str) -> bool {
 }
 
 fn attach_request_guard(mut response: Response, guard: HttpRequestGuard) -> Response {
+    guard.record_response(response.status());
     let request_id = axum::http::HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
     response.headers_mut().insert("x-request-id", request_id);

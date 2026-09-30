@@ -8,6 +8,7 @@ mod config_task_storage;
 mod connections;
 mod dispatch;
 mod dispatch_parity;
+mod dispatch_upgrade;
 mod events;
 mod fanout_budget;
 mod http_admission;

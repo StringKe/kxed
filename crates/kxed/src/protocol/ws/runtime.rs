@@ -81,9 +81,15 @@ pub(crate) fn mount_ws_routes(
                                     let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
                                     let (ws, read_pump) =
                                         Ws::with_read_pump(stream, socket_sink, shutdown);
-                                    let invocation = match handler {
-                                        WsHandler::App(handler) => handler(ws, ctx.clone()),
-                                        WsHandler::Plugin(handler) => handler(ws),
+                                    let handler_ctx = ctx.clone();
+                                    // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
+                                    let invocation = async move {
+                                        match handler {
+                                            WsHandler::App(handler) => {
+                                                handler(ws, handler_ctx).await
+                                            }
+                                            WsHandler::Plugin(handler) => handler(ws).await,
+                                        }
                                     };
                                     let invocation = kxed_core::within_handler_future(
                                         kxed_core::audit::within_request(scope, invocation),
@@ -98,6 +104,8 @@ pub(crate) fn mount_ws_routes(
                                                     "websocket",
                                                     "connection",
                                                     "finished",
+                                                    ctx.request_context()
+                                                        .map(RequestContext::request_id),
                                                     &error,
                                                 );
                                             }

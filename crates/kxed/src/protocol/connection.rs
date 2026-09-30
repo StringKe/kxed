@@ -59,13 +59,22 @@ fn protocol_busy_counter(protocol: &str) -> &'static AtomicU64 {
 }
 
 /// 与 HTTP 响应的状态码语义一致：4xx 是对端或协议问题，只记 debug；503 类只计数并限流；其余 5xx 才是 handler 内部错误，记 error。
+/// 错误文本可能含业务数据不输出，`request_id` 把这条日志关联到具体连接。
 pub(super) fn log_protocol_error(
     protocol: &'static str,
     handler: &'static str,
     lifecycle: &'static str,
+    request_id: Option<&str>,
     error: &AppErr,
 ) {
-    log_protocol_error_in(&PROTOCOL_BUSY_LOG, protocol, handler, lifecycle, error);
+    log_protocol_error_in(
+        &PROTOCOL_BUSY_LOG,
+        protocol,
+        handler,
+        lifecycle,
+        request_id,
+        error,
+    );
 }
 
 fn log_protocol_error_in(
@@ -73,6 +82,7 @@ fn log_protocol_error_in(
     protocol: &'static str,
     handler: &'static str,
     lifecycle: &'static str,
+    request_id: Option<&str>,
     error: &AppErr,
 ) {
     let status = error.status().as_u16();
@@ -85,6 +95,7 @@ fn log_protocol_error_in(
                 handler,
                 protocol,
                 lifecycle,
+                request_id,
                 suppressed,
                 "protocol handler rejected as busy"
             );
@@ -96,6 +107,7 @@ fn log_protocol_error_in(
             handler,
             protocol,
             lifecycle,
+            request_id,
             "protocol handler failed"
         );
     } else {
@@ -105,6 +117,7 @@ fn log_protocol_error_in(
             handler,
             protocol,
             lifecycle,
+            request_id,
             "protocol input rejected"
         );
     }
@@ -162,7 +175,7 @@ mod tests {
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
             for _ in 0..50 {
-                log_protocol_error_in(&window, "test-only", "datagram", "finished", &busy());
+                log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
             }
         });
         assert_eq!(error_count.load(Ordering::SeqCst), 0);
@@ -172,7 +185,7 @@ mod tests {
         let (warnings, warn_count) = EventCount::at(tracing::Level::WARN);
         tracing::subscriber::with_default(warnings, || {
             for _ in 0..50 {
-                log_protocol_error_in(&window, "test-only", "datagram", "finished", &busy());
+                log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
             }
         });
         assert_eq!(warn_count.load(Ordering::SeqCst), 1);
@@ -191,6 +204,7 @@ mod tests {
                 "udp",
                 "datagram",
                 "finished",
+                None,
                 &AppErr::message("x"),
             );
         });

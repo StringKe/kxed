@@ -1,3 +1,4 @@
+use crate::protocol::connection::log_protocol_error;
 use crate::runtime::UdpDropReason;
 use crate::{
     wait_for_watch, AppErr, Datagram, DatagramReceiver, QueuedDatagram, Runtime, UdpCtx, UdpFn,
@@ -180,7 +181,10 @@ enum UdpHandlerOutcome {
 }
 
 async fn run_udp_handler(handler: UdpFn, datagram: Datagram, ctx: UdpCtx) -> UdpHandlerOutcome {
-    let future = AssertUnwindSafe(kxed_core::within_handler_future(handler(datagram, ctx)));
+    // handler 在 `async move` 之前的同步段也是用户代码，推迟到首次 poll 才能落进作用域与 catch_unwind。
+    let future = AssertUnwindSafe(kxed_core::within_handler_future(async move {
+        handler(datagram, ctx).await
+    }));
     match futures_util::FutureExt::catch_unwind(future).await {
         Ok(result) => UdpHandlerOutcome::Finished(result),
         Err(_) => UdpHandlerOutcome::Panicked,
@@ -191,7 +195,7 @@ fn record_udp_handler_outcome(runtime: &Runtime, outcome: UdpHandlerOutcome) {
     match outcome {
         UdpHandlerOutcome::Finished(Ok(())) => {}
         UdpHandlerOutcome::Finished(Err(error)) => {
-            crate::protocol::connection::log_protocol_error("udp", "datagram", "finished", &error)
+            log_protocol_error("udp", "datagram", "finished", None, &error)
         }
         UdpHandlerOutcome::Panicked => runtime.handler_panicked("udp", "datagram"),
     }

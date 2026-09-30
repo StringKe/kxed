@@ -213,6 +213,17 @@ async fn protocol_logs_redact_application_errors_and_panics() {
         ],
     )
     .await;
+    assert!(
+        events.lock().unwrap().iter().any(|event| {
+            event.fields.get("protocol").map(String::as_str) == Some("tcp")
+                && event.fields.get("status").map(String::as_str) == Some("418")
+                && event
+                    .fields
+                    .get("request_id")
+                    .is_some_and(|id| id.starts_with("tcp-"))
+        }),
+        "a protocol error log must name its connection"
+    );
 
     let mut decode = connect_tcp(tcp_target).await;
     tokio::io::AsyncWriteExt::write_all(&mut decode, b"decode")
@@ -258,7 +269,14 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     for event in protocol_events {
         assert!(event.fields.keys().all(|field| matches!(
             field.as_str(),
-            "message" | "category" | "status" | "handler" | "protocol" | "lifecycle" | "location"
+            "message"
+                | "category"
+                | "status"
+                | "handler"
+                | "protocol"
+                | "lifecycle"
+                | "location"
+                | "request_id"
         )));
     }
     let rendered = format!("{events:?}");

@@ -130,7 +130,11 @@ impl Tcp {
     /// 超限、解码失败与残帧都在返回 `Err` 前终止连接，并按状态码分级记录，业务是否传出错误都留痕。
     fn reject_input(&self, error: AppErr) -> AppErr {
         self.ctx.inner.terminate();
-        super::connection::log_protocol_error("tcp", "framer", "decode", &error);
+        let request_id = self
+            .ctx
+            .request_context()
+            .map(|request| request.request_id());
+        super::connection::log_protocol_error("tcp", "framer", "decode", request_id, &error);
         error
     }
 
