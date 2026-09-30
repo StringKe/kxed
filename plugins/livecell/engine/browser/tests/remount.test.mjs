@@ -3,6 +3,7 @@ import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { RemountController } from '../client/page-remount.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { LivecellHttpError } from '../transports/http.ts'
 import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, remountResponse, settleFrames } from './support/remount-harness.mjs'
 
 test('remount carries the store snapshot with dirty overrides and adopts the new page', async () => {
@@ -88,10 +89,11 @@ test('remount without a store snapshot degrades to an empty restore and still re
   )
 })
 
-test('remount budget stops further remounts after repeated failures within the window', async () => {
+function budgetHarness() {
   const events = []
   const scheduled = []
-  let enqueued = 0
+  const delays = []
+  const state = { enqueued: 0 }
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
   globalThis.document = { activeElement: null, addEventListener() {} }
@@ -104,8 +106,9 @@ test('remount budget stops further remounts after repeated failures within the w
       events.push(event)
       return true
     },
-    setTimeout: (callback) => {
+    setTimeout: (callback, ms) => {
       scheduled.push(callback)
+      delays.push(ms)
       return scheduled.length
     },
     clearTimeout() {},
@@ -116,26 +119,45 @@ test('remount budget stops further remounts after repeated failures within the w
   const controller = new RemountController({
     hooks,
     state: { root: () => null, page: 'page-a', read: () => true },
-    pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (enqueued += 1) },
+    pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (state.enqueued += 1) },
     interactions: { flushPendingTimers: () => [] },
     transports: { capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024 } }), start() {}, stop() {} },
     abortUploads() {},
   })
-
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const fail = async (attempt, error) => {
     const pending = controller.request()
     await flush()
-    assert.equal(enqueued, attempt + 1)
+    assert.equal(state.enqueued, attempt + 1)
     hooks.emit('message.sent', { kind: 'remount', event_id: 'r' + attempt })
-    hooks.emit('message.failed', { eventId: 'r' + attempt })
+    hooks.emit('message.failed', { eventId: 'r' + attempt, error })
     assert.equal(await pending, false)
   }
+  return { events, scheduled, delays, state, controller, fail }
+}
+
+test('remount budget stops further remounts after repeated failures within the window', async () => {
+  const { events, scheduled, state, controller, fail } = budgetHarness()
+  for (let attempt = 0; attempt < 3; attempt += 1) await fail(attempt, new LivecellHttpError(422))
   scheduled.length = 0
   assert.equal(await controller.request(), false)
-  assert.equal(enqueued, 3)
+  assert.equal(state.enqueued, 3)
   assert.equal(events.filter((event) => event.type === 'livecell:error' && /budget/.test(event.detail?.message || '')).length, 1)
   assert.deepEqual(
     events.filter((event) => event.type === 'livecell:expired').map((event) => event.detail),
     [{ reason: 'remount' }],
   )
+})
+
+test('remounts rejected before execution keep retrying on Retry-After without spending the budget', async () => {
+  const { events, scheduled, delays, controller, fail } = budgetHarness()
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await fail(attempt, new LivecellHttpError(503, true, '', 1000))
+    assert.equal(scheduled.length, attempt + 1, 'every transient rejection schedules another remount')
+  }
+  assert.deepEqual(delays, [1000, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 0)
+  const pending = controller.request()
+  await flush()
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 0, 'the budget is still intact')
+  void pending
 })

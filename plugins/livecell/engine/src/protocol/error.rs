@@ -13,6 +13,7 @@ pub struct CommandError {
 }
 
 const COMPONENT_FAILED: &str = "livecell component failed";
+const DEPENDENCY_UNAVAILABLE: &str = "livecell page dependency unavailable";
 
 impl CommandError {
     pub(crate) fn component(message: String, operation_index: usize, target: String) -> Self {
@@ -43,6 +44,9 @@ impl CommandError {
         let public = match error {
             RuntimeError::Component(_) | RuntimeError::Navigation(MountError::Component(_)) => {
                 COMPONENT_FAILED.to_string()
+            }
+            RuntimeError::Navigation(MountError::Unavailable(_)) => {
+                DEPENDENCY_UNAVAILABLE.to_string()
             }
             RuntimeError::Upload(_) => "livecell upload handler failed".to_string(),
             error => return Self::finalization(error.to_string(), operation_index, prior),

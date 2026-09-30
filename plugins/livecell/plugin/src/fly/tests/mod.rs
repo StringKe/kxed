@@ -4,6 +4,7 @@ mod flows;
 mod guards;
 mod lifecycle;
 mod panel_access;
+mod revocation;
 mod service;
 mod states;
 mod support;

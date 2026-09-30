@@ -12,6 +12,11 @@ export class LivecellHttpError extends Error {
   }
 }
 
+// 429 与 503 + Retry-After 是服务端在执行前拒绝的暂时状态：重发安全，也不代表请求本身有缺陷。
+export function rejectedBeforeExecution(error: unknown): error is LivecellHttpError {
+  return error instanceof LivecellHttpError && (error.status === 429 || (error.status === 503 && error.retryAfter))
+}
+
 // 2xx 却不是 JSON（登录网关页、代理错误页）是确定性失败，重放只会拿到同一页。
 export class LivecellResponseFormatError extends Error {
   constructor(

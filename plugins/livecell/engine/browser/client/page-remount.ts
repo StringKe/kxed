@@ -1,16 +1,18 @@
 import type { KxedInteractions } from '../dom/interactions'
 import type { TransportManager } from '../transports'
+import { rejectedBeforeExecution } from '../transports/http'
 import type { KxedHooks } from '../extensions'
 import type { CommandPump } from './command-pump'
 import { announceExpired } from './expired-notice'
 import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
 import type { LivecellPageState } from './page-state'
 
-// 预算只统计失败的重挂：成功的重挂重置计数。结构性放弃在这里发生，
-// WS 重连退避永远不熄火命令泵。
+// 预算只统计结构性失败的重挂，成功重置计数；WS 重连退避永远不熄火命令泵。执行前被拒（429、503 + Retry-After）
+// 是服务端暂时状态，按 Retry-After 与封顶退避一直重试，否则节点崩溃后的批量重挂几秒内就让页面永久过期。
 const MAX_FAILED_REMOUNTS = 3
 const FAILED_REMOUNT_WINDOW_MS = 60_000
 const RETRY_BASE_MS = 500
+const MAX_TRANSIENT_DELAY_MS = 30_000
 
 export interface RemountHost {
   hooks: KxedHooks
@@ -26,6 +28,7 @@ export interface RemountHost {
 // 恢复焦点/选区/滚动并重启 transport。无快照或抓取失败降级为无表单态 remount，不得死循环。
 export class RemountController {
   private readonly failures: number[] = []
+  private transient = 0
   private readonly waiters: ((restored: boolean) => void)[] = []
   private eventId = ''
   private attempt = 0
@@ -149,6 +152,7 @@ export class RemountController {
     this.active = false
     if (success) {
       this.failures.length = 0
+      this.transient = 0
       this.budgetNotified = false
       restoreViewport(this.host.state.root(), this.viewport)
       this.host.pump.resumeFromRemount()
@@ -156,13 +160,16 @@ export class RemountController {
       window.dispatchEvent(new CustomEvent('livecell:remounted', { detail: { restored: this.restored, truncated: this.truncated, store: this.storeTruncated } }))
       return
     }
-    this.recordFailure()
+    const error = (detail as { error?: unknown } | null)?.error
+    const transient = rejectedBeforeExecution(error)
+    if (!transient) this.recordFailure()
     // 失败也要解除 'remount' 态：卡死在暂停比失败更糟。'fatal' 态（超时/morph 恢复
     // 已接管）只能靠 WS 重连握手解除，这里确保 transport 一定在重连路上。
     this.host.pump.resumeFromRemount()
     this.host.transports.start()
     this.resolveWaiters(false)
-    this.scheduleRetry()
+    if (transient) this.scheduleTransientRetry(error.retryAfterMs)
+    else this.scheduleRetry()
   }
 
   private async resolveLimits(): Promise<RestoreLimits> {
@@ -185,15 +192,23 @@ export class RemountController {
   }
 
   private scheduleRetry() {
-    if (this.stopped || this.failures.length >= MAX_FAILED_REMOUNTS) return
+    if (this.failures.length >= MAX_FAILED_REMOUNTS) return
+    this.retryAfter(RETRY_BASE_MS * 2 ** (this.failures.length - 1))
+  }
+
+  private scheduleTransientRetry(retryAfterMs: number) {
+    const backoff = RETRY_BASE_MS * 2 ** Math.min(this.transient, 6)
+    this.transient += 1
+    this.retryAfter(Math.min(Math.max(backoff, retryAfterMs), MAX_TRANSIENT_DELAY_MS))
+  }
+
+  private retryAfter(ms: number) {
+    if (this.stopped) return
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer)
-    this.retryTimer = window.setTimeout(
-      () => {
-        this.retryTimer = null
-        void this.request()
-      },
-      RETRY_BASE_MS * 2 ** (this.failures.length - 1),
-    )
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = null
+      void this.request()
+    }, ms)
   }
 
   private resolveWaiters(restored: boolean) {

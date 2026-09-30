@@ -95,14 +95,21 @@ pub(super) async fn action(
     }
 }
 
-async fn revoke(accounts: &FlyAccounts, session: &Session, viewer: &Viewer) -> Result<(), Failure> {
+/// 凭据变更已提交，新安全戳让旧 session 验证失败（docs/AUTH.md 撤销合同）：撤销与登出只是清理，
+/// 失败记日志后仍按成功转登录页，否则用户会以为改动没有生效。
+pub(super) async fn revoke(
+    accounts: &FlyAccounts,
+    session: &Session,
+    viewer: &Viewer,
+) -> Result<(), Failure> {
+    let subject = viewer.subject().ok_or(Failure(AccountError::Denied))?;
     let auth = &accounts.installed()?.auth;
-    auth.revoke(
-        viewer.subject().ok_or(Failure(AccountError::Denied))?,
-        RevokeScope::All,
-    )
-    .await?;
-    auth.logout(session).await?;
+    if let Err(error) = auth.revoke(subject, RevokeScope::All).await {
+        tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but revoking the other sessions failed");
+    }
+    if let Err(error) = auth.logout(session).await {
+        tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but signing out the current session failed");
+    }
     Ok(())
 }
 

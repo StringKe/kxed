@@ -49,6 +49,8 @@ pub(crate) enum InboundFailure {
     Document(DocumentError),
     StreamGone,
     Payload,
+    /// 写命令已在 owner 生效，回复却放不进暂存表。
+    Undelivered,
 }
 
 impl From<MountError> for InboundFailure {
@@ -79,6 +81,11 @@ impl From<&InboundFailure> for LcReply {
                 session: None,
             },
             InboundFailure::Wire | InboundFailure::StreamGone => LcReply::Busy,
+            // 409 让浏览器按 revision 分叉重挂，而不是把已生效的命令当成执行前被拒。
+            InboundFailure::Undelivered => LcReply::Inline {
+                http_status: 409,
+                session: None,
+            },
         }
     }
 }
@@ -93,6 +100,7 @@ pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
         InboundFailure::Payload => "livecell payload invalid".to_string(),
         InboundFailure::Wire => ForwardWireError::Payload.message().to_string(),
         InboundFailure::StreamGone => "livecell stream expired".to_string(),
+        InboundFailure::Undelivered => "livecell reply undelivered".to_string(),
     };
     let body = serde_json::json!({ "error": message });
     Bytes::from(serde_json::to_vec(&body).expect("Livecell inbound error JSON"))
@@ -100,7 +108,10 @@ pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
 
 fn mount_reply(error: &MountError) -> LcReply {
     match error {
-        MountError::Capacity | MountError::Addressing | MountError::Timeout => LcReply::Busy,
+        MountError::Capacity
+        | MountError::Addressing
+        | MountError::Timeout
+        | MountError::Unavailable(_) => LcReply::Busy,
         MountError::Draining => LcReply::Draining,
         _ => LcReply::Inline {
             http_status: errors::mount_status(error).as_u16(),
@@ -119,7 +130,8 @@ fn runtime_reply(error: &RuntimeError) -> LcReply {
             mount @ (MountError::Capacity
             | MountError::Draining
             | MountError::Addressing
-            | MountError::Timeout),
+            | MountError::Timeout
+            | MountError::Unavailable(_)),
         ) => mount_reply(mount),
         _ => LcReply::Inline {
             http_status: errors::runtime_status(error).as_u16(),

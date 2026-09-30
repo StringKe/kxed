@@ -103,7 +103,10 @@ impl LivecellRuntime {
         let mounted = mounted.unwrap_or_else(|_| Err(mount_panic(path, "mount")));
         if let Err(error) = mounted {
             self.inner.discard_rejected(&page, component, path).await;
-            return Err(MountError::Component(error));
+            return Err(match context.marked_unavailable() {
+                true => MountError::Unavailable(error),
+                false => MountError::Component(error),
+            });
         }
         if context.access_denied() {
             self.inner.discard_rejected(&page, component, path).await;

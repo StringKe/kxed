@@ -175,9 +175,7 @@ impl LivecellInbound {
             .document(mounted.chrome.title_or(path), mounted)
             .to_html()
             .map_err(InboundFailure::Document)?;
-        self.runtime
-            .check_document_html(&document)
-            .map_err(InboundFailure::Runtime)?;
+        self.runtime.check_document_html(&document)?;
         inline_or_stream(200, session_changed, Bytes::from(document), &self.stage)
             .map_err(InboundFailure::from)
     }
@@ -211,22 +209,45 @@ impl LivecellInbound {
                     .inspect_err(|error| {
                         self.metrics.record_remount(RemountOutcome::of_error(error))
                     })?;
-            self.metrics.record_remount(RemountOutcome::Ok);
-            let session = remounted.session_changed.then_some(remounted.session);
-            let body = self
-                .runtime
-                .encode_response(&remounted.response)
-                .map_err(InboundFailure::Runtime)?;
-            return inline_or_stream(200, session, Bytes::from(body), &self.stage)
-                .map_err(InboundFailure::from);
+            return self.remount_reply(remounted).await;
         }
+        let query = message.kind == ClientKind::Query;
         let commands = self.attach.commands();
         let response = crate::handle_detached(&self.runtime, commands, message, &viewer).await?;
-        let body = self
+        let body = self.runtime.encode_response(&response)?;
+        // 写命令已执行并记入去重：Busy 会被当成执行前被拒而重发到同样满的暂存表，
+        // Undelivered 让浏览器重挂取回已生效的状态。
+        inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(|error| match query {
+            true => InboundFailure::from(error),
+            false => InboundFailure::Undelivered,
+        })
+    }
+
+    /// 回复送不出去时新 page 的 token 到不了浏览器：立即回收，接入节点据 Busy 本地重挂，
+    /// 否则 owner 上留下占着 max_pages 的孤儿 page。
+    async fn remount_reply(
+        &self,
+        remounted: kxed_livecell::Remounted,
+    ) -> Result<(LcReply, Bytes), InboundFailure> {
+        let page = remounted.response.page.clone();
+        let session = remounted.session_changed.then_some(remounted.session);
+        let reply = self
             .runtime
-            .encode_response(&response)
-            .map_err(InboundFailure::Runtime)?;
-        inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(InboundFailure::from)
+            .encode_response(&remounted.response)
+            .map_err(InboundFailure::Runtime)
+            .and_then(|body| {
+                inline_or_stream(200, session, Bytes::from(body), &self.stage)
+                    .map_err(InboundFailure::from)
+            });
+        self.metrics.record_remount(match &reply {
+            Ok(_) => RemountOutcome::Ok,
+            Err(InboundFailure::Wire) => RemountOutcome::Capacity,
+            Err(_) => RemountOutcome::Invalid,
+        });
+        if reply.is_err() {
+            let _ = self.runtime.drop_page(&page).await;
+        }
+        reply
     }
 
     /// session 存在性探针：`touch_connection` 对空 page 只会在 session 表命中后

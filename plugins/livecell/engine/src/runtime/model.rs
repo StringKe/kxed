@@ -57,6 +57,9 @@ pub enum MountError {
     },
     #[error("livecell component failed: {0}")]
     Component(String),
+    /// 组件经 `MountContext::mark_unavailable` 声明的依赖暂时故障，重试可能成功。
+    #[error("livecell page dependency is unavailable: {0}")]
+    Unavailable(String),
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

@@ -74,10 +74,11 @@ impl LiveComponent for PanelPage {
                 return Ok(());
             }
             self.entries = navigation::bind(&self.shared, context);
-            let Some(resolved) =
+            // 权限查询失败是账户存储或业务依赖的暂时故障，不是页面缺陷：host 据此回可重试的 503。
+            let authorized =
                 navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
-                    .await?
-            else {
+                    .await;
+            let Some(resolved) = authorized.inspect_err(|_| context.mark_unavailable())? else {
                 context.deny_access();
                 return Ok(());
             };

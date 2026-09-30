@@ -1,4 +1,4 @@
-use super::{Access, Counter};
+use super::{Access, Counter, Flaky};
 use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
@@ -8,7 +8,7 @@ use kxed_livecell_sdui::table::{
 };
 use kxed_livecell_sdui::{LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Arc;
 
 fn workbench_with_notes(notes: &Notes) -> LivecellRuntime {
@@ -48,8 +48,30 @@ async fn a_failed_resource_visibility_check_still_fails_the_mount() {
         runtime
             .mount("/admin/work", None, Viewer::authenticated("alice"))
             .await,
-        Err(MountError::Component(_))
+        Err(MountError::Unavailable(_))
     ));
+}
+
+/// 授权存储短暂故障时首屏与重挂得到的是可重试的依赖不可用，而不是组件缺陷；恢复后同一路径正常挂载。
+#[tokio::test]
+async fn a_failed_panel_access_query_is_a_retryable_unavailable_mount() {
+    let runtime = LivecellRuntime::default();
+    let access = Arc::new(Flaky(AtomicUsize::new(1)));
+    Panel::new("admin", "/admin", access)
+        .page("work", "Workbench", || Counter {
+            calls: Arc::default(),
+            drops: Arc::default(),
+        })
+        .register(&runtime)
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    assert!(matches!(
+        runtime.mount("/admin/work", None, viewer.clone()).await,
+        Err(MountError::Unavailable(detail)) if detail.contains("Session store timed out")
+    ));
+    assert_eq!(runtime.stats().pages, 0);
+    let page = runtime.mount("/admin/work", None, viewer).await.unwrap();
+    assert!(page.html.as_str().contains("Protected workbench"));
 }
 
 #[tokio::test]

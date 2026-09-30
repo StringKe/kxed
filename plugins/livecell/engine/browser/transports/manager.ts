@@ -1,7 +1,7 @@
 import { COMMAND_TIMEOUT_MS } from '../client/command-deadline'
 import type { KxedCapabilities, WireMessage } from '../protocol'
 import { GetTransport } from './get'
-import { HttpChannel, LivecellHttpError, LivecellResponseFormatError } from './http'
+import { HttpChannel, LivecellHttpError, LivecellResponseFormatError, rejectedBeforeExecution } from './http'
 import { PostTransport } from './post'
 import { QueryTransport } from './query'
 import type { TransportFailure, TransportReceiver } from './types'
@@ -42,7 +42,7 @@ export class TransportManager {
   }
 
   stop() {
-    for (const cancel of [...this.backoffs.values()]) cancel()
+    for (const cancel of this.backoffs.values()) cancel()
     this.postTransport.stop()
     this.queryTransport.stop()
     this.websocket.stop()
@@ -119,7 +119,7 @@ export class TransportManager {
   }
 
   private retryDelay(error: unknown, attempt: number, deadline: number): number | null {
-    if (!(error instanceof LivecellHttpError) || !rejectedBeforeExecution(error) || attempt >= MAX_POST_RETRIES) return null
+    if (!rejectedBeforeExecution(error) || attempt >= MAX_POST_RETRIES) return null
     const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2))
     const wait = Math.max(backoff, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS))
     return this.now() + wait < deadline ? wait : null
@@ -141,10 +141,6 @@ export class TransportManager {
       void this.sleep(ms).then(() => finish(true))
     })
   }
-}
-
-function rejectedBeforeExecution(error: LivecellHttpError): boolean {
-  return error.status === 429 || (error.status === 503 && error.retryAfter)
 }
 
 function delay(ms: number) {

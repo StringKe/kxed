@@ -3,7 +3,6 @@ use super::pages::Feedback;
 use super::{forms, pages, redirect, session, Failure, FlyAccounts};
 use axum::response::Response;
 use kxed_livecell_fly::account::AccountError;
-use kxed_plugin_auth::RevokeScope;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
 
@@ -70,15 +69,7 @@ pub(in crate::fly::http) async fn account_action(
         .await;
     }
     if action == "password" {
-        accounts
-            .installed()?
-            .auth
-            .revoke(
-                viewer.subject().ok_or(Failure(AccountError::Denied))?,
-                RevokeScope::All,
-            )
-            .await?;
-        accounts.installed()?.auth.logout(&session).await?;
+        super::totp::revoke(&accounts, &session, &viewer).await?;
         return Ok(redirect(&accounts.path("login")));
     }
     session.insert(session::NOTICE_KEY, "Profile saved").await?;

@@ -33,7 +33,11 @@ fn runtime_retryable(error: &RuntimeError) -> bool {
 fn mount_retryable(error: &MountError) -> bool {
     matches!(
         error,
-        MountError::Capacity | MountError::Draining | MountError::Addressing | MountError::Timeout
+        MountError::Capacity
+            | MountError::Draining
+            | MountError::Addressing
+            | MountError::Timeout
+            | MountError::Unavailable(_)
     )
 }
 
@@ -82,9 +86,9 @@ pub(crate) fn public_runtime_message(error: &RuntimeError) -> String {
         RuntimeError::Serialization(detail) => {
             redact("livecell internal serialization error", detail)
         }
-        RuntimeError::Navigation(MountError::Component(detail)) => {
-            redact("livecell component failed", detail)
-        }
+        RuntimeError::Navigation(
+            mount @ (MountError::Component(_) | MountError::Unavailable(_)),
+        ) => public_mount_message(mount),
         other => other.to_string(),
     }
 }
@@ -92,6 +96,7 @@ pub(crate) fn public_runtime_message(error: &RuntimeError) -> String {
 pub(crate) fn public_mount_message(error: &MountError) -> String {
     match error {
         MountError::Component(detail) => redact("livecell component failed", detail),
+        MountError::Unavailable(detail) => redact("livecell page dependency unavailable", detail),
         other => other.to_string(),
     }
 }
@@ -117,9 +122,10 @@ fn redact_in(
 pub(super) fn mount_status(error: &MountError) -> StatusCode {
     match error {
         MountError::NotFound => StatusCode::NOT_FOUND,
-        MountError::Capacity | MountError::Draining | MountError::Timeout => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
+        MountError::Capacity
+        | MountError::Draining
+        | MountError::Timeout
+        | MountError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         MountError::Component(_) => StatusCode::UNPROCESSABLE_ENTITY,
         MountError::Forbidden
@@ -166,7 +172,8 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
             MountError::Capacity
             | MountError::Draining
             | MountError::Addressing
-            | MountError::Timeout,
+            | MountError::Timeout
+            | MountError::Unavailable(_),
         ) => StatusCode::SERVICE_UNAVAILABLE,
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
@@ -224,6 +231,7 @@ mod tests {
             RuntimeError::Navigation(MountError::Draining),
             RuntimeError::Navigation(MountError::Addressing),
             RuntimeError::Navigation(MountError::Timeout),
+            RuntimeError::Navigation(MountError::Unavailable(SECRET.to_string())),
         ];
         for error in runtime {
             let label = format!("{error:?}");
@@ -240,6 +248,7 @@ mod tests {
             MountError::Draining,
             MountError::Addressing,
             MountError::Timeout,
+            MountError::Unavailable(SECRET.to_string()),
         ] {
             let label = format!("{error:?}");
             let response = mount_error_response(error);
@@ -275,6 +284,7 @@ mod tests {
             RuntimeError::Upload(SECRET.to_string()),
             RuntimeError::Serialization(SECRET.to_string()),
             RuntimeError::Navigation(MountError::Component(SECRET.to_string())),
+            RuntimeError::Navigation(MountError::Unavailable(SECRET.to_string())),
         ] {
             let rendered = runtime_app_error(error).to_string();
             assert!(!rendered.contains(SECRET), "{rendered}");

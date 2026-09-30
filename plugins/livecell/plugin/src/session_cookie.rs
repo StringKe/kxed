@@ -155,6 +155,12 @@ pub(super) async fn remount_command(
                         }
                     }
                 }
+                // Busy 与 Draining 时 owner 上的 session 仍然活着，本地新建与转发失败同样是分叉。
+                Ok((LcReply::Busy | LcReply::Draining, _)) => {
+                    forward
+                        .metrics()
+                        .record_remount(RemountOutcome::SessionForked);
+                }
                 Ok(_) => {}
                 // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
                 Err(failure) => {

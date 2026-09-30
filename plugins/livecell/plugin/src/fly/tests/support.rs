@@ -15,7 +15,7 @@ use kxed_livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext, Viewer,
 };
 use kxed_livecell_fly::Panel;
-use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
+use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
 use kxed_plugin_session::SessionPlugin;
 use serde_json::json;
 use std::sync::Arc;
@@ -46,6 +46,10 @@ impl Fixture {
     }
 
     pub async fn with_auth_capacity(capacity: usize) -> Self {
+        Self::with_auth_store(Arc::new(MemoryAuthStore::new(capacity).unwrap())).await
+    }
+
+    pub async fn with_auth_store(store: Arc<dyn AuthStore>) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
             Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());
@@ -60,7 +64,7 @@ impl Fixture {
             .plugin(SessionPlugin::new())
             .plugin(
                 AuthPlugin::new()
-                    .with_store(Arc::new(MemoryAuthStore::new(capacity).unwrap()))
+                    .with_store(store)
                     .with_sessions()
                     .with_validator(accounts.clone()),
             )
