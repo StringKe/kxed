@@ -110,8 +110,20 @@ impl SessionStore for SessionRecords {
                 return Ok(None);
             }
         };
-        let mut record: Record =
-            serde_json::from_slice(&bytes).map_err(|error| Error::Decode(error.to_string()))?;
+        let mut record: Record = match serde_json::from_slice(&bytes) {
+            Ok(record) => record,
+            Err(error) => {
+                // 与超限记录同理：解码失败是数据问题而非存储不可用，返回 Err 会让该 cookie 一直 503。日志只带错误类别与位置，不含记录内容。
+                tracing::warn!(
+                    line = error.line(),
+                    column = error.column(),
+                    class = ?error.classify(),
+                    "session record cannot be decoded, treating it as absent"
+                );
+                self.backend.delete(session_id).await?;
+                return Ok(None);
+            }
+        };
         record.id = *session_id;
         Ok(Some(record))
     }

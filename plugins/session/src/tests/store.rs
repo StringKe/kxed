@@ -1,7 +1,7 @@
 use super::support::{counter, oversized_record, record, request};
 use crate::{
-    LoadedRecord, MokaStore, SessionBackend, SessionPlugin, SessionRecords, SessionStoreHandle,
-    StoredRecord,
+    LoadedRecord, MokaStore, SessionBackend, SessionClass, SessionPlugin, SessionRecords,
+    SessionStoreHandle, StoredRecord,
 };
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -89,6 +89,57 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
     store.save(&current).await.unwrap();
     assert_eq!(reader.read(&id, "account").await.unwrap(), None);
     assert!(store.load(&current.id).await.unwrap().is_none());
+    running.shutdown().await.unwrap();
+}
+
+async fn plant_undecodable(backend: &MokaStore, id: &Id) {
+    let stored = StoredRecord {
+        bytes: b"{\"not\":\"a record\"".to_vec(),
+        expiry: OffsetDateTime::now_utc() + time::Duration::minutes(1),
+        class: SessionClass::Anonymous,
+    };
+    backend.save(id, &stored).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_undecodable_record_is_deleted_and_loads_as_absent() {
+    let backend = MokaStore::new(4, 4);
+    let store = SessionRecords::new(backend.clone());
+    let id = Id::default();
+    plant_undecodable(&backend, &id).await;
+    assert!(store.load(&id).await.unwrap().is_none());
+    assert!(matches!(
+        backend.load(&id, 16_384).await.unwrap(),
+        LoadedRecord::Missing
+    ));
+}
+
+#[tokio::test]
+async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_failing() {
+    let backend = MokaStore::new(4, 4);
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::with_backend(backend.clone()))
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let cookie = first
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    plant_undecodable(&backend, &id).await;
+
+    let response = router.oneshot(request(Some(&cookie))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(super::support::body(response.into_body()).await, "0");
     running.shutdown().await.unwrap();
 }
 
