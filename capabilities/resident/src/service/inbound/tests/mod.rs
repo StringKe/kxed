@@ -5,6 +5,7 @@ mod abandoned;
 mod cold_capacity;
 mod mailbox;
 mod mailbox_bytes;
+mod mailbox_release;
 mod release;
 
 use super::*;
@@ -183,7 +184,7 @@ async fn a_cold_activation_refused_by_an_expired_lease_is_counted() {
 
     let id = ResidentId::new("room-cold").unwrap();
     assert!(matches!(
-        service.route::<Fast>(&id),
+        service.route::<Fast>(&id, 0),
         Err(RouteError::Resident(ResidentError::Unavailable))
     ));
     assert_eq!(service.metrics_snapshot().activate_reject_lease_expired, 1);
@@ -207,7 +208,7 @@ async fn routing_a_stale_local_slot_to_a_foreign_owner_relocates_it() {
     // route() 判定 Foreign 时必须自己让出，否则它与新 owner 上的实例并存。
     placement.publish_single(local, NodeId(2));
     assert!(matches!(
-        service.route::<Fast>(&id),
+        service.route::<Fast>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
 

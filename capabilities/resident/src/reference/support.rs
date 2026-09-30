@@ -42,12 +42,14 @@ pub(super) fn map_resident_error<E>(error: ResidentError) -> ResidentCallError<E
 pub(super) async fn resolve_route<R: Resident>(
     service: &Arc<ResidentService>,
     id: &ResidentId,
+    encoded_len: usize,
     deadline: Instant,
 ) -> Result<RouteTarget, ResidentCallError<R::Error>> {
     loop {
-        match service.route::<R>(id) {
+        match service.route::<R>(id, encoded_len) {
             Ok(target) => return Ok(target),
             Err(RouteError::Resident(error)) => return Err(map_resident_error(error)),
+            Err(RouteError::MailboxBytes) => return Err(ResidentCallError::Busy),
             Err(RouteError::Bootstrapping) => {
                 if !service.placement().wait_primed(deadline).await {
                     return Err(ResidentCallError::Unavailable);

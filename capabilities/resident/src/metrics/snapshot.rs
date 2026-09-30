@@ -14,6 +14,7 @@ impl ResidentMetrics {
         active: usize,
         instances_limit: usize,
         mailbox_depth: usize,
+        mailbox_bytes: usize,
     ) -> ResidentMetricsSnapshot {
         let handle = |source, outcome| {
             self.handle[render::handle_source_index(source)][render::handle_outcome_index(outcome)]
@@ -23,6 +24,7 @@ impl ResidentMetrics {
             active,
             instances_limit,
             mailbox_depth,
+            mailbox_bytes,
             activate_ok: self.activate[render::activate_index(ActivateOutcome::Ok)]
                 .load(Ordering::Relaxed),
             activate_business: self.activate[render::activate_index(ActivateOutcome::Business)]
@@ -140,6 +142,7 @@ pub struct ResidentMetricsSnapshot {
     pub active: usize,
     pub instances_limit: usize,
     pub mailbox_depth: usize,
+    pub mailbox_bytes: usize,
     pub activate_ok: u64,
     pub activate_business: u64,
     pub activate_panic: u64,

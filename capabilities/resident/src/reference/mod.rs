@@ -168,15 +168,13 @@ impl<R: Resident> ResidentRef<R> {
         encoded_len: usize,
         deadline: Instant,
     ) -> Result<(), AttemptError<R>> {
-        let target = match resolve_route::<R>(&self.service, &self.id, deadline).await {
+        let target = match resolve_route::<R>(&self.service, &self.id, encoded_len, deadline).await
+        {
             Ok(target) => target,
             Err(error) => return Err(retry::classify(error, call)),
         };
         let node = match target {
-            RouteTarget::Local(handle) => {
-                let Some(budget) = self.reserve_bytes(&handle, encoded_len) else {
-                    return Err(AttemptError::Retry(ResidentCallError::Busy, call));
-                };
+            RouteTarget::Local(handle, budget) => {
                 let envelope = Envelope::<R>::Notify {
                     call,
                     _budget: Some(budget),
@@ -217,7 +215,9 @@ impl<R: Resident> ResidentRef<R> {
             }
             // `resolve_route` 可能因为等待 `primed` 而消耗掉 deadline 里的一
             // 部分时间，因此 `remaining` 必须在它返回之后重新计算。
-            let target = match resolve_route::<R>(&self.service, &self.id, call_deadline).await {
+            let routed =
+                resolve_route::<R>(&self.service, &self.id, encoded_len, call_deadline).await;
+            let target = match routed {
                 Ok(target) => target,
                 Err(error) => return Err(retry::classify(error, call)),
             };
@@ -226,8 +226,8 @@ impl<R: Resident> ResidentRef<R> {
                 return Err(AttemptError::Final(ResidentCallError::Timeout));
             }
             match target {
-                RouteTarget::Local(handle) => {
-                    return self.call_local(handle, call, encoded_len, remaining).await
+                RouteTarget::Local(handle, budget) => {
+                    return self.call_local(handle, budget, call, remaining).await
                 }
                 RouteTarget::Foreign(node) => {
                     let Some(fabric) = self.service.fabric() else {
@@ -259,13 +259,10 @@ impl<R: Resident> ResidentRef<R> {
     async fn call_local(
         &self,
         handle: ResidentHandle,
+        budget: MailboxPermit,
         call: R::Call,
-        encoded_len: usize,
         deadline: Duration,
     ) -> Result<R::Reply, AttemptError<R>> {
-        let Some(budget) = self.reserve_bytes(&handle, encoded_len) else {
-            return Err(AttemptError::Retry(ResidentCallError::Busy, call));
-        };
         let (reply_tx, reply_rx) = oneshot::channel();
         let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
             PendingCall::new(call, reply_tx).with_budget(budget),
@@ -279,16 +276,6 @@ impl<R: Resident> ResidentRef<R> {
             Ok(Ok(CallReply::Done(result))) => result.map_err(AttemptError::Final),
             Ok(Ok(CallReply::Returned(error, call))) => Err(AttemptError::Retry(error, call)),
         }
-    }
-
-    fn reserve_bytes(&self, handle: &ResidentHandle, bytes: usize) -> Option<MailboxPermit> {
-        let permit = handle.reserve_mailbox_bytes(bytes);
-        if permit.is_none() {
-            self.service
-                .metrics()
-                .record_mailbox_reject(MailboxRejectReason::Bytes);
-        }
-        permit
     }
 
     fn enqueue(

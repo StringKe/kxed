@@ -93,7 +93,7 @@ async fn a_relocate_signal_wins_over_a_mailbox_that_still_has_queued_work() {
     // 那个卡住的调用，actor 醒来时两个分支都就绪。
     placement.publish_single(local, NodeId(2));
     assert!(matches!(
-        service.route::<Gated>(&id),
+        service.route::<Gated>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
     GATE.notify_one();
@@ -225,7 +225,7 @@ async fn queued_call_after_lease_lapse_is_rejected_not_executed() {
     assert_eq!(service.of::<Plain>(id.clone()).call(Unit).await, Ok(Unit));
     assert_eq!(PLAIN_HANDLED.load(Ordering::SeqCst), 1);
 
-    let Ok(RouteTarget::Local(handle)) = service.route::<Plain>(&id) else {
+    let Ok(RouteTarget::Local(handle, _budget)) = service.route::<Plain>(&id, 0) else {
         panic!("本机必须是这个 key 的 owner");
     };
     placement.expire_lease();

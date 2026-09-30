@@ -221,7 +221,7 @@ async fn a_draining_owner_reports_absent_for_a_cold_key_its_view_still_owns() {
     let reply = accept_release::<Fast>(&service, id.clone()).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
     assert_eq!(reply.fence, service.fence().high_water());
-    assert!(service.route::<Fast>(&id).is_err());
+    assert!(service.route::<Fast>(&id, 0).is_err());
     assert_eq!(service.active(), 0);
 }
 

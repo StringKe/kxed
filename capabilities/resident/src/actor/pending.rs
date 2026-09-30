@@ -1,8 +1,21 @@
-use super::CallReply;
+use super::{CallReply, Envelope};
 use crate::error::ResidentCallError;
 use crate::table::MailboxPermit;
 use crate::Resident;
 use tokio::sync::oneshot;
+
+/// 除两个按类型求出的槽位外的固定开销：oneshot 的 Arc 计数（16）、状态字（8）、两个 waker（32），
+/// mpsc 槽位里的 `Box<dyn Any>` 胖指针（16），其余是两次堆分配的 size class 取整。
+const MESSAGE_OVERHEAD: usize = 128;
+
+/// 一条消息占用的邮箱字节：编码负载之外，装箱的 `Envelope<R>` 与 oneshot 里的 `CallReply<R>` 也常驻内存。
+/// 只按编码长度计费时 0 字节调用不受预算约束。Notify 没有 oneshot，按同一上界计费。
+pub(crate) fn mailbox_charge<R: Resident>(encoded_len: usize) -> usize {
+    encoded_len
+        .saturating_add(std::mem::size_of::<Envelope<R>>())
+        .saturating_add(std::mem::size_of::<CallReply<R>>())
+        .saturating_add(MESSAGE_OVERHEAD)
+}
 
 /// 一次 Call 与它的回执绑在一起。actor 被 abort 或意外退出时由 Drop 兜底回答：
 /// 还没交给 handler 的调用原样交回（`Unavailable`，可换 owner 重试），已交给 handler 的

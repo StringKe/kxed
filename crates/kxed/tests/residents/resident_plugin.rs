@@ -102,6 +102,7 @@ const RESIDENT_METRIC_SERIES: &[&str] = &[
     "kxed_resident_active",
     "kxed_resident_instances_limit",
     "kxed_resident_mailbox_depth",
+    "kxed_resident_mailbox_bytes",
     "kxed_resident_activate_total",
     "kxed_resident_activate_reject_total",
     "kxed_resident_deactivate_total",

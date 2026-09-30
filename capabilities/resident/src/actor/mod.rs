@@ -24,7 +24,7 @@ mod run_loop;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use pending::PendingCall;
+pub(crate) use pending::{mailbox_charge, PendingCall};
 
 /// actor 邮箱里按 `R` 类型化的消息；投递方与消费方由同一个 `R::KIND` 钉在
 /// 同一个 slot 上，因此 downcast 回这个类型总是成功。

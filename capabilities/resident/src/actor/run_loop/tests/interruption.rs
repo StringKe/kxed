@@ -98,7 +98,7 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
 
     placement.publish_single(local, NodeId(2));
     assert!(matches!(
-        service.route::<WaitingTick>(&id),
+        service.route::<WaitingTick>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
     assert!(service.wait_drained(Duration::from_secs(2)).await);
@@ -172,7 +172,7 @@ async fn relocation_interrupts_activate_and_hands_queued_calls_back_unavailable(
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("activating").unwrap();
-    let Ok(RouteTarget::Local(handle)) = service.route::<StuckActivate>(&id) else {
+    let Ok(RouteTarget::Local(handle, _budget)) = service.route::<StuckActivate>(&id, 0) else {
         panic!("本机必须是这个 key 的 owner");
     };
     let mut replies = Vec::new();
@@ -194,7 +194,7 @@ async fn relocation_interrupts_activate_and_hands_queued_calls_back_unavailable(
 
     placement.publish_single(local, NodeId(2));
     assert!(matches!(
-        service.route::<StuckActivate>(&id),
+        service.route::<StuckActivate>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
     for answered in replies {

@@ -7,7 +7,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::futures::Notified;
-use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit};
 use tokio::task::AbortHandle;
 
 /// 一条排队消息占用的进程级邮箱字节预算。
@@ -100,9 +100,8 @@ impl ResidentSlot {
         self.inbox.max_capacity() - self.inbox.capacity()
     }
 
-    pub(super) fn handle(&self, mailbox_bytes: &Arc<Semaphore>) -> ResidentHandle {
+    pub(super) fn handle(&self) -> ResidentHandle {
         ResidentHandle {
-            mailbox_bytes: mailbox_bytes.clone(),
             inbox: self.inbox.clone(),
             verified_epoch: self.verified_epoch.clone(),
             relocate: self.relocate.clone(),
@@ -125,6 +124,22 @@ impl super::ResidentTable {
             })
             .sum()
     }
+
+    /// 预留进程级邮箱字节预算；许可证随 envelope 持有到它被处理或丢弃。单实体
+    /// 深度上限乘实例数不能约束总内存，预算不足时立即失败，调用方按 `Busy` 处理。
+    pub fn reserve_mailbox_bytes(&self, charge: usize) -> Option<MailboxPermit> {
+        let charge = u32::try_from(charge).unwrap_or(u32::MAX);
+        self.mailbox_bytes
+            .clone()
+            .try_acquire_many_owned(charge)
+            .ok()
+    }
+
+    /// 当前被排队与处理中消息占用的邮箱字节数。
+    pub fn mailbox_bytes_in_use(&self) -> usize {
+        self.mailbox_bytes_limit
+            .saturating_sub(self.mailbox_bytes.available_permits())
+    }
 }
 
 /// 一个已存在实体的把手快照，供调用方在不持有分片锁的情况下投递消息、做
@@ -136,20 +151,9 @@ pub(crate) struct ResidentHandle {
     pub verified_epoch: Arc<AtomicU64>,
     pub relocate: Arc<Notify>,
     pub ownership: Arc<OwnershipGuard>,
-    mailbox_bytes: Arc<Semaphore>,
 }
 
 impl ResidentHandle {
-    /// 预留进程级邮箱字节预算；许可证随 envelope 持有到它被处理或丢弃。单实体
-    /// 深度上限乘实例数不能约束总内存，字节预算不足时立即失败，调用方按 `Busy` 处理。
-    pub(crate) fn reserve_mailbox_bytes(&self, bytes: usize) -> Option<MailboxPermit> {
-        let bytes = u32::try_from(bytes).unwrap_or(u32::MAX);
-        self.mailbox_bytes
-            .clone()
-            .try_acquire_many_owned(bytes)
-            .ok()
-    }
-
     /// 让出归属的唯一正确顺序：先撤销归属凭证，再通知 actor 停用。反过来会让
     /// 业务在 `deactivate` 已经开始之后才看到失效信号，失去「先断连再收尾」。
     pub(crate) fn yield_ownership(&self) {

@@ -304,7 +304,7 @@ async fn no_tick_runs_after_the_relocate_signal() {
 
     placement.publish_single(local, NodeId(2));
     assert!(matches!(
-        service.route::<Yielded>(&id),
+        service.route::<Yielded>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
     wait_until(|| service.active() == 0, "让出信号没有让实例退出").await;

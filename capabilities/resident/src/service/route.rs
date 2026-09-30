@@ -6,11 +6,12 @@ use super::ResidentService;
 use crate::actor::{self, ActorArgs};
 use crate::contract::effective_idle_timeout;
 use crate::error::ResidentError;
-use crate::metrics::ActivateRejectReason;
+use crate::metrics::{ActivateRejectReason, MailboxRejectReason};
 use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::placement::{claim, Locate};
 use crate::table::{
-    ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ShutdownSignal,
+    ClaimAdmission, ClaimStamp, MailboxPermit, ResidentHandle, ResidentKey, ResidentSlot,
+    ShutdownSignal,
 };
 use crate::{Resident, ResidentId};
 use kxed_fabric::NodeId;
@@ -19,9 +20,9 @@ use tokio::sync::{mpsc, Notify};
 
 /// `route::<R>` 的判定结果：本机是 owner 时直接给出可投递的句柄，否则给出
 /// 当前视图认为的 owner（`kxed_fabric::NodeId` 只在 crate 内部流动，见
-/// `.claude/rules` 对 `ResidentCtx`/`ResidentRef` 公开面的约束）。
+/// `.claude/rules` 对 `ResidentCtx`/`ResidentRef` 公开面的约束）。`Local` 同时带着这条消息的邮箱字节许可证。
 pub(crate) enum RouteTarget {
-    Local(ResidentHandle),
+    Local(ResidentHandle, MailboxPermit),
     Foreign(NodeId),
 }
 
@@ -30,6 +31,8 @@ pub(crate) enum RouteTarget {
 /// 不进公开签名，只在 `reference.rs` / `service/inbound.rs` 之间流动。
 pub(crate) enum RouteError {
     Resident(ResidentError),
+    /// 进程级邮箱字节预算耗尽。调用方同样得到 `Busy`，notify 侧计为 `mailbox` 丢弃而不是 `capacity`。
+    MailboxBytes,
     Bootstrapping,
 }
 
@@ -43,7 +46,11 @@ impl ResidentService {
     /// 放置判定是热路径唯一的正确性闸门：本机 `ResidentRef` 调用与远端入站
     /// 帧（`accept_call`）走同一个 `route`，「是不是 owner」与「不是的话谁
     /// 是」在同一次视图快照里一次性决定，不拆成两次独立读取。
-    pub(crate) fn route<R: Resident>(&self, id: &ResidentId) -> Result<RouteTarget, RouteError> {
+    pub(crate) fn route<R: Resident>(
+        &self,
+        id: &ResidentId,
+        encoded_len: usize,
+    ) -> Result<RouteTarget, RouteError> {
         if self.is_closed() {
             return Err(ResidentError::Closed.into());
         }
@@ -58,7 +65,10 @@ impl ResidentService {
                 .placement
                 .locate_existing(&digest, &handle.verified_epoch, now)
             {
-                Locate::Local(_) => Ok(RouteTarget::Local(handle)),
+                Locate::Local(_) => {
+                    let budget = self.reserve_mailbox::<R>(encoded_len)?;
+                    Ok(RouteTarget::Local(handle, budget))
+                }
                 Locate::Foreign(node) => {
                     // 本机还留着一个已经不归自己的 slot。差分 sweep 是有界轮转，
                     // 可能还没轮到它；这里主动让出，否则它会与新 owner 上的实例
@@ -95,6 +105,8 @@ impl ResidentService {
             }
             Locate::Bootstrapping => return Err(RouteError::Bootstrapping),
         };
+        // 字节预算先于实例名额：投递注定被拒时，冷激活只会白白从存储重建一次，再占住实例名额直到 idle。
+        let budget = self.reserve_mailbox::<R>(encoded_len)?;
         // 容量先于接管握手：实例或 id 字节已满时握手只会白白向全部前任扇出，
         // 许可证随后续的 early return 自动归还。
         let (instance, id_bytes) = match self.table.try_reserve(id.as_str().len()) {
@@ -177,7 +189,20 @@ impl ResidentService {
                 .record_activate_reject(ActivateRejectReason::Stale);
             return Err(ResidentError::Unavailable.into());
         };
-        Ok(RouteTarget::Local(handle))
+        Ok(RouteTarget::Local(handle, budget))
+    }
+
+    fn reserve_mailbox<R: Resident>(
+        &self,
+        encoded_len: usize,
+    ) -> Result<MailboxPermit, RouteError> {
+        self.table
+            .reserve_mailbox_bytes(actor::mailbox_charge::<R>(encoded_len))
+            .ok_or_else(|| {
+                self.metrics
+                    .record_mailbox_reject(MailboxRejectReason::Bytes);
+                RouteError::MailboxBytes
+            })
     }
 
     /// 接管门控入口（设计 §5.2）：只在「本机没有 slot 但 placement 判定本机是 owner」时调用。

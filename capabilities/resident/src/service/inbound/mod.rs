@@ -162,26 +162,23 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
-    let handle = match route_after_priming::<R>(service, &id, deadline).await {
-        Ok(RouteTarget::Local(handle)) => handle,
-        Ok(RouteTarget::Foreign(_)) => return ResidentCallReply::NotOwner,
-        Err(RouteError::Resident(ResidentError::NotRegistered)) => {
-            return ResidentCallReply::NotRegistered
-        }
-        // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方按同一份视
-        // 图把重定向预算全部耗光，最终得到 `Unavailable` 而不是可区分的 `Busy`。
-        Err(RouteError::Resident(ResidentError::Busy)) => return ResidentCallReply::Busy,
-        Err(_) => return ResidentCallReply::NotOwner,
-    };
+    let (handle, queued_bytes) =
+        match route_after_priming::<R>(service, &id, encoded_len, deadline).await {
+            Ok(RouteTarget::Local(handle, budget)) => (handle, budget),
+            Ok(RouteTarget::Foreign(_)) => return ResidentCallReply::NotOwner,
+            Err(RouteError::Resident(ResidentError::NotRegistered)) => {
+                return ResidentCallReply::NotRegistered
+            }
+            // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方按同一份视
+            // 图把重定向预算全部耗光，最终得到 `Unavailable` 而不是可区分的 `Busy`。
+            Err(RouteError::Resident(ResidentError::Busy) | RouteError::MailboxBytes) => {
+                return ResidentCallReply::Busy
+            }
+            Err(_) => return ResidentCallReply::NotOwner,
+        };
     if tokio::time::Instant::now() >= deadline {
         return ResidentCallReply::Timeout;
     }
-    let Some(queued_bytes) = handle.reserve_mailbox_bytes(encoded_len) else {
-        service
-            .metrics()
-            .record_mailbox_reject(MailboxRejectReason::Bytes);
-        return ResidentCallReply::Busy;
-    };
     let (reply_tx, reply_rx) = oneshot::channel();
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
         PendingCall::new(call, reply_tx).with_budget(queued_bytes),
@@ -222,9 +219,10 @@ fn inbound_deadline(service: &ResidentService, budget: Duration) -> tokio::time:
 async fn route_after_priming<R: Resident>(
     service: &Arc<ResidentService>,
     id: &ResidentId,
+    encoded_len: usize,
     call_deadline: tokio::time::Instant,
 ) -> Result<RouteTarget, RouteError> {
-    match service.route::<R>(id) {
+    match service.route::<R>(id, encoded_len) {
         Err(RouteError::Bootstrapping) => {}
         decided => return decided,
     }
@@ -233,7 +231,7 @@ async fn route_after_priming<R: Resident>(
         .placement()
         .wait_primed(window.min(call_deadline))
         .await;
-    service.route::<R>(id)
+    service.route::<R>(id, encoded_len)
 }
 
 /// owner 侧处理一次 `KIND_RESIDENT_NOTIFY`：全程没有 `.await`，与 fabric
@@ -251,9 +249,10 @@ pub(crate) fn accept_notify<R: Resident>(
     let Ok(call) = wire::decode_bounded::<R::Call>(&call) else {
         return NotifyOutcome::Dropped(NotifyDropReason::Codec);
     };
-    let handle = match service.route::<R>(&id) {
-        Ok(RouteTarget::Local(handle)) => handle,
+    let (handle, budget) = match service.route::<R>(&id, encoded_len) {
+        Ok(RouteTarget::Local(handle, budget)) => (handle, budget),
         Ok(RouteTarget::Foreign(node)) => return NotifyOutcome::Forward(node),
+        Err(RouteError::MailboxBytes) => return NotifyOutcome::Dropped(NotifyDropReason::Mailbox),
         // 放置面还没算过第一次：这是启动窗口，不是「没有可用 owner」。判定交
         // 给 `dispatch_notify` 在等满 `primed` 之后重做一次。
         Err(RouteError::Bootstrapping) => return NotifyOutcome::Bootstrapping,
@@ -263,12 +262,6 @@ pub(crate) fn accept_notify<R: Resident>(
             return NotifyOutcome::Dropped(NotifyDropReason::Capacity)
         }
         Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
-    };
-    let Some(budget) = handle.reserve_mailbox_bytes(encoded_len) else {
-        service
-            .metrics()
-            .record_mailbox_reject(MailboxRejectReason::Bytes);
-        return NotifyOutcome::Dropped(NotifyDropReason::Mailbox);
     };
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify {
         call,
