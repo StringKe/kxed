@@ -5,6 +5,7 @@ use crate::TaskSpec as _;
 mod duplicate;
 mod fence;
 mod handoff;
+mod scan;
 
 fn fresh_record(inserted: CronInsert) -> Arc<CronRecord> {
     match inserted {

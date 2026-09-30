@@ -1,11 +1,14 @@
 use crate::CancellationToken;
 use crate::TaskAffinity;
+use crate::TaskId;
 use crate::TaskSpec;
 use std::time::{Duration, SystemTime};
 
 mod cron_identity;
 mod error;
 mod idempotency_key;
+#[cfg(test)]
+mod retry_delay_tests;
 
 pub use error::TaskOptionsError;
 pub use idempotency_key::IdempotencyKey;
@@ -250,6 +253,20 @@ impl RetryPolicy {
 
     pub const fn backoff(self) -> Duration {
         self.backoff
+    }
+
+    /// 第 `attempt` 次尝试前的实际等待：在 `backoff` 之上叠加最多 25% 的抖动，只延后不提前。
+    /// 熵源是 `TaskId` 与 `attempt`，同批失败的任务不会在同一刻重试，同一任务的节奏仍可复现。
+    pub fn delay(self, id: TaskId, attempt: u32) -> Duration {
+        if self.backoff.is_zero() {
+            return Duration::ZERO;
+        }
+        let mut hasher = blake3::Hasher::new_derive_key("kxed.task.retry.jitter.v1");
+        hasher.update(id.as_bytes());
+        hasher.update(&attempt.to_be_bytes());
+        let digest = hasher.finalize();
+        let word = u64::from_be_bytes(digest.as_bytes()[..8].try_into().expect("8 bytes"));
+        self.backoff + (self.backoff / 4).mul_f64(word as f64 / u64::MAX as f64)
     }
 
     pub const fn attempt_timeout(self) -> Option<Duration> {

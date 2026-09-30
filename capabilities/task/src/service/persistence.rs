@@ -112,21 +112,16 @@ impl TaskService {
                 self.inner.runtime.idle.clone(),
             )
         };
-        let outcome = tokio::time::timeout(
-            self.inner.settings.admission_deadline,
-            durable.store.admit(admission),
-        )
-        .await;
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let outcome = durable.store.admit_within(admission, deadline).await;
         drop(inflight);
-        let id = outcome
-            .map_err(|_| error(TaskStoreError::CommitUnknown(id)))?
-            .map_err(|failure| {
-                if failure == TaskStoreError::IdempotencyConflict {
-                    self.fail(TaskSubmitError::IdempotencyConflict)
-                } else {
-                    error(failure)
-                }
-            })?;
+        let id = outcome.map_err(|failure| {
+            if failure == TaskStoreError::IdempotencyConflict {
+                self.fail(TaskSubmitError::IdempotencyConflict)
+            } else {
+                error(failure)
+            }
+        })?;
         durable.signals.admitted_due(T::MODE, due);
         Ok(self.stored_handle(id))
     }

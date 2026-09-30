@@ -9,12 +9,18 @@ use tokio::time::Instant;
 pub(super) struct ReadyQueue {
     order: VecDeque<TaskId>,
     entries: HashMap<TaskId, Arc<Entry>>,
+    /// 排队项最早截止时刻的下界：只在入队时下调，移除后不回升，扫描后才按剩余项重算。
+    /// 下界之前没有项可能过期，调度循环因此不必每轮全量扫描。
+    deadline_floor: Option<Instant>,
 }
 
 impl ReadyQueue {
     pub fn push(&mut self, entry: Arc<Entry>) {
         if self.order.len() > self.entries.len().saturating_mul(2).saturating_add(64) {
             self.order.retain(|id| self.entries.contains_key(id));
+        }
+        if let Some(deadline) = entry.queued_deadline() {
+            self.deadline_floor = Some(self.deadline_floor.map_or(deadline, |f| f.min(deadline)));
         }
         self.order.push_back(entry.id);
         self.entries.insert(entry.id, entry);
@@ -29,6 +35,7 @@ impl ReadyQueue {
     }
 
     pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
+        self.deadline_floor = None;
         self.entries.drain().map(|(_, entry)| entry)
     }
 
@@ -45,6 +52,9 @@ impl ReadyQueue {
     }
 
     pub fn expire_due(&mut self, now: Instant) -> Vec<Arc<Entry>> {
+        if self.deadline_floor.is_none_or(|floor| floor > now) {
+            return Vec::new();
+        }
         let ids = self
             .entries
             .iter()
@@ -55,16 +65,20 @@ impl ReadyQueue {
                     .then_some(*id)
             })
             .collect::<Vec<_>>();
-        ids.into_iter()
+        let expired = ids
+            .into_iter()
             .filter_map(|id| self.entries.remove(&id))
-            .collect()
+            .collect();
+        self.deadline_floor = self
+            .entries
+            .values()
+            .filter_map(|entry| entry.queued_deadline())
+            .min();
+        expired
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.entries
-            .values()
-            .filter_map(|entry| entry.queued_deadline())
-            .min()
+        self.deadline_floor
     }
 }
 

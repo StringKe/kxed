@@ -1,6 +1,6 @@
 use crate::TaskSubmitError;
 use std::sync::Arc;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 
 #[derive(Clone)]
 pub(crate) struct CapacityPool {
@@ -29,6 +29,32 @@ impl CapacityPool {
     pub fn used_bytes(&self) -> usize {
         self.byte_limit
             .saturating_sub(self.bytes.available_permits())
+    }
+
+    /// 不等待：额度不足返回 `Ok(None)`，池已关闭返回 `Closed`。
+    pub fn try_acquire_raw(&self, bytes: usize) -> Result<Option<CapacityLease>, TaskSubmitError> {
+        if !self.accepts(bytes) {
+            return Err(TaskSubmitError::TooLarge);
+        }
+        let count = u32::try_from(bytes).map_err(|_| TaskSubmitError::TooLarge)?;
+        let item = match self.items.clone().try_acquire_owned() {
+            Ok(item) => item,
+            Err(TryAcquireError::NoPermits) => return Ok(None),
+            Err(TryAcquireError::Closed) => return Err(TaskSubmitError::Closed),
+        };
+        let bytes = if count == 0 {
+            None
+        } else {
+            match self.bytes.clone().try_acquire_many_owned(count) {
+                Ok(bytes) => Some(bytes),
+                Err(TryAcquireError::NoPermits) => return Ok(None),
+                Err(TryAcquireError::Closed) => return Err(TaskSubmitError::Closed),
+            }
+        };
+        Ok(Some(CapacityLease {
+            _item: item,
+            _bytes: bytes,
+        }))
     }
 
     pub async fn acquire_raw(&self, bytes: usize) -> Result<CapacityLease, TaskSubmitError> {

@@ -16,6 +16,7 @@ mod admission;
 mod admit;
 pub(in crate::runtime) mod background;
 pub(in crate::runtime) mod cancel;
+mod epoch;
 pub(in crate::runtime) mod fence;
 mod handoff;
 mod owner;
@@ -46,6 +47,8 @@ pub(crate) struct CronRuntime {
     /// 重宣告在全部 schedule 上轮转，单轮只取 `cron_scan_limit` 条，
     /// schedule 数与成员数相乘不会把 mesh 打满。
     announce_cursor: AtomicUsize,
+    /// 调度循环每轮都问最早 due，缓存让没有任何写入的空转轮次不再全量扫描 schedule。
+    scan: epoch::ScanCache,
 }
 
 struct CronRuntimeState {
@@ -167,6 +170,7 @@ impl CronRuntime {
             template_bytes: BytePool::new(template_bytes),
             occurrence_slots: Arc::new(Semaphore::new(occurrences)),
             announce_cursor: AtomicUsize::new(0),
+            scan: epoch::ScanCache::default(),
         })
     }
 
@@ -221,11 +225,13 @@ impl CronRuntime {
     }
 
     pub fn next_due(&self) -> Option<Instant> {
-        self.lock()
-            .schedules
-            .values()
-            .filter_map(|record| record.due())
-            .min()
+        self.scan.earliest(|| {
+            self.lock()
+                .schedules
+                .values()
+                .filter_map(|record| record.due())
+                .min()
+        })
     }
 
     pub fn remove_occurrence(&self, task_id: TaskId) {
@@ -304,7 +310,7 @@ impl CronRuntime {
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, CronRuntimeState> {
-        self.state.lock().unwrap_or_else(|error| error.into_inner())
+    fn lock(&self) -> epoch::Tracked<'_, CronRuntimeState> {
+        epoch::Tracked::new(self.state.lock().unwrap_or_else(|error| error.into_inner()))
     }
 }

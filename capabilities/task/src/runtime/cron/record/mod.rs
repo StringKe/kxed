@@ -1,3 +1,4 @@
+use super::epoch::Tracked;
 use super::{CronPending, CronRecord, OccurrenceRef, SEEN_LIMIT};
 use crate::cron::CronOccurrenceId;
 use crate::TaskId;
@@ -277,8 +278,8 @@ impl CronRecord {
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, super::CronRecordState> {
-        self.state.lock().unwrap_or_else(|error| error.into_inner())
+    fn lock(&self) -> Tracked<'_, super::CronRecordState> {
+        Tracked::new(self.state.lock().unwrap_or_else(|error| error.into_inner()))
     }
 }
 

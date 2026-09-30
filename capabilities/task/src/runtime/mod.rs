@@ -10,8 +10,7 @@ use crate::{
     TaskSubmitError,
 };
 use bytes::Bytes;
-use std::collections::HashMap;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -35,7 +34,7 @@ pub(crate) use cron::{
     initial_occurrence, send_handoff, CronAdmissionDone, CronAdmitReply, CronAdmitRequest,
     CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
-pub(crate) use deadline::{deadline_after, run_before_deadline};
+pub(crate) use deadline::{deadline_after, run_before_deadline, RESULT_POLL_LIMIT};
 use execution::RemoteTasks;
 use janitor::Janitor;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
@@ -129,10 +128,10 @@ pub(crate) struct RuntimeShared {
     graph_order: Mutex<VecDeque<TaskId>>,
     pub adapter: Arc<dyn TaskRouteAdapter>,
     pub metrics: Arc<TaskMetrics>,
-    /// 远端执行面的并发上限，与本机 scheduler 的 `running_concurrency` 同源：
-    /// 没有它，入站 `KIND_TASK_EXECUTE` 只受 fabric 进程级 ask 槽约束，
-    /// 与配置的 `tasks.concurrency` 完全脱钩。
+    /// 远端执行面的并发上限，默认与 `running_concurrency` 同源，否则入站执行只受 fabric 的 ask 槽约束。
     pub remote_running: Arc<Semaphore>,
+    /// 入站 Result long poll 的并发上限，远低于 fabric 的 session ask 槽。
+    pub result_polls: Arc<Semaphore>,
     local_running: Arc<Semaphore>,
     pub remote_tasks: RemoteTasks,
     /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
@@ -204,6 +203,7 @@ impl RuntimeShared {
             adapter,
             metrics: Arc::new(TaskMetrics::default()),
             remote_running: Arc::new(Semaphore::new(remote_concurrency)),
+            result_polls: Arc::new(Semaphore::new(RESULT_POLL_LIMIT)),
             remote_tasks: RemoteTasks::default(),
             drain_deadline: Mutex::new(None),
         })

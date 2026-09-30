@@ -8,6 +8,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 /// 调用方的 ask 期限在发帧之前就开始走。owner 用同一个 `control_deadline` 等待，
 /// `Pending` 与 `Timeout` 永远追不上期限，跨进程读会整体退化成不可达，因此下发
@@ -113,7 +114,9 @@ impl TaskService {
         let wait = self.owner_budget(&request);
         match op {
             TaskControlOp::Status => encode(&status_reply(target)),
-            TaskControlOp::Result => encode(&result_reply(target, wait).await),
+            TaskControlOp::Result => {
+                encode(&result_reply(target, wait, &self.inner.runtime.result_polls).await)
+            }
             TaskControlOp::Cancel => encode(&self.cancel_reply(target, wait).await),
         }
     }
@@ -171,20 +174,28 @@ fn status_reply(target: Target) -> TaskStatusReply {
     }
 }
 
-/// server-side long poll：非终态时挂在 `entry.changed` 上等到调用方下发的预算
-/// 用完才回 `Pending`。调用方 drop ask 时这个 future 一起 drop，只释放一个
-/// `Arc<Entry>` 与一个 `Notified`。
-async fn result_reply(target: Target, wait: Duration) -> TaskResultReply {
+/// long poll 挂在 `entry.changed` 上等到调用方下发的预算用完才回 `Pending`，drop 时只释放名额与 `Notified`。
+/// 并发受 `polls` 限制，抢不到名额立即回 `Pending`，调用方按 `control_deadline` 补足间隔后重试。
+async fn result_reply(target: Target, wait: Duration, polls: &Arc<Semaphore>) -> TaskResultReply {
     let entry = match target {
         Target::Entry(entry) => entry,
         Target::NotFound => return TaskResultReply::NotFound,
         Target::Mismatch(mismatch) => return TaskResultReply::Mismatch(mismatch),
     };
+    let mut permit = None;
     let settled = async {
         loop {
             let changed = entry.changed.notified();
             match entry.result_snapshot() {
-                ResultSnapshot::Pending => changed.await,
+                ResultSnapshot::Pending => {
+                    if permit.is_none() {
+                        match polls.clone().try_acquire_owned() {
+                            Ok(acquired) => permit = Some(acquired),
+                            Err(_) => return TaskResultReply::Pending,
+                        }
+                    }
+                    changed.await
+                }
                 ResultSnapshot::Expired => return TaskResultReply::Expired,
                 ResultSnapshot::Stored { wire, .. } => return TaskResultReply::Stored(wire),
             }

@@ -52,6 +52,13 @@ impl TaskStore for MeteredStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         self.inner.admit(task)
     }
+    fn admit_within(
+        &self,
+        task: TaskAdmission,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        self.inner.admit_within(task, deadline)
+    }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
     }

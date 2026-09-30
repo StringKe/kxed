@@ -73,9 +73,7 @@ impl TaskService {
             None => None,
         };
         let result_limit = request.result_limit as usize;
-        let admission = shared
-            .admit_remote_execution(request.payload.len(), result_limit)
-            .await?;
+        let admission = shared.admit_remote_execution(request.payload.len(), result_limit)?;
         let token = CancellationToken::new();
         let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
@@ -217,10 +215,10 @@ fn system_time_from_millis(millis: u64) -> Option<SystemTime> {
 }
 
 impl RuntimeShared {
-    /// 远端执行走与本机提交同一组预算：ready bytes、result bytes 与
-    /// running 并发槽；拿不到额度就在跑 handler 之前拒绝，
-    /// 让 coordinator 回落本机而不是在这里无界堆积。
-    async fn admit_remote_execution(
+    /// 远端执行走与本机提交同一组预算：ready bytes、result bytes 与 running 并发槽。
+    /// 拿不到额度在跑 handler 之前立即拒绝，不等待：等待会占住 session 的 ask 并发位，
+    /// 拖住同一 session 上的其他 kind；coordinator 据 `Busy` 回落本机。
+    fn admit_remote_execution(
         &self,
         payload_bytes: usize,
         result_limit: usize,
@@ -239,41 +237,24 @@ impl RuntimeShared {
         if !self.ready_pool.accepts(payload_bytes) || !self.result_pool.accepts(result_limit) {
             return Err(RemoteRejection::Busy);
         }
-        let deadline = crate::runtime::deadline_after(self.settings.admission_deadline);
-        let acquire = async {
-            let payload = self
-                .ready_pool
-                .acquire_raw(payload_bytes)
-                .await
-                .map_err(|_| RemoteRejection::Closed)?;
-            let result = self
-                .result_pool
-                .acquire_raw(result_limit)
-                .await
-                .map_err(|_| RemoteRejection::Closed)?;
-            let running = self
-                .remote_running
+        let payload = self
+            .ready_pool
+            .try_acquire_raw(payload_bytes)
+            .map_err(|_| RemoteRejection::Closed)?
+            .ok_or(RemoteRejection::Busy)?;
+        let result = self
+            .result_pool
+            .try_acquire_raw(result_limit)
+            .map_err(|_| RemoteRejection::Closed)?
+            .ok_or(RemoteRejection::Busy)?;
+        let running =
+            self.remote_running
                 .clone()
-                .acquire_owned()
-                .await
-                .map_err(|_| RemoteRejection::Closed)?;
-            Ok::<_, RemoteRejection>((payload, result, running))
-        };
-        let (payload, result, running) =
-            crate::runtime::run_before_deadline(Some(deadline), acquire)
-                .await
-                .map_err(|_| RemoteRejection::Busy)??;
-        if tokio::time::Instant::now() >= deadline {
-            return Err(RemoteRejection::Busy);
-        }
-        // 容量等待可能跨过 drain、rollback 或 shutdown：发布之前再确认一次闸门都还开着。
-        if !self.is_activated()
-            || self.draining.load(std::sync::atomic::Ordering::Acquire)
-            || self.stopping.load(std::sync::atomic::Ordering::Acquire)
-            || self.done.load(std::sync::atomic::Ordering::Acquire)
-        {
-            return Err(RemoteRejection::Closed);
-        }
+                .try_acquire_owned()
+                .map_err(|error| match error {
+                    tokio::sync::TryAcquireError::Closed => RemoteRejection::Closed,
+                    tokio::sync::TryAcquireError::NoPermits => RemoteRejection::Busy,
+                })?;
         Ok(RemoteAdmission {
             _payload: payload,
             _result: result,

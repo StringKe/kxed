@@ -198,13 +198,15 @@ async fn expired_remote_admission_cannot_execute_when_a_running_slot_is_released
     });
     settle().await;
     assert_eq!(service.queue_depth(), 1);
-    let mut candidate = Box::pin(service.accept_remote_execution(wire(&EchoTask(vec![2]), 2)));
-    poll_pending(candidate.as_mut());
-    tokio::time::advance(Duration::from_secs(2)).await;
+    // 入站准入不排队：没有运行位时立即 Busy，之后释放的运行位不会被它拿走。
+    let candidate = service
+        .accept_remote_execution(wire(&EchoTask(vec![2]), 2))
+        .await
+        .unwrap();
     gate(97_002).notify_one();
     let first: RemoteExecuteReply = postcard::from_bytes(&first.await.unwrap()).unwrap();
     assert!(matches!(first, RemoteExecuteReply::Success(_)));
-    let result: RemoteExecuteReply = postcard::from_bytes(&candidate.await.unwrap()).unwrap();
+    let result: RemoteExecuteReply = postcard::from_bytes(&candidate).unwrap();
     let recovery = service
         .accept_remote_execution(wire(&EchoTask(vec![3]), 3))
         .await

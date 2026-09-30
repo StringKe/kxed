@@ -101,6 +101,122 @@ async fn a_remote_execution_occupies_a_running_slot() {
         .any(|line| line == "kxed_task_running 0"));
 }
 
+/// 额度用尽时立即拒绝而不是等到 admission_deadline，否则同一 session 的其他 kind 会被这次 ask 占着排队。
+#[tokio::test]
+async fn a_remote_execution_without_capacity_is_rejected_immediately() {
+    let mut config = settings(1, 64 * 1024);
+    config.admission_deadline = Duration::from_secs(5);
+    let service = Arc::new(
+        TaskService::with_adapter_and_placement(
+            config,
+            kxed_task::InstalledTaskAdapter::local().inner(),
+            Arc::new(kxed_task::LocalCronPlacement),
+        )
+        .unwrap(),
+    );
+    service.register_normal::<GateTask>().unwrap();
+    let held = service.clone();
+    let wire = request(
+        &GateTask {
+            id: 9_103,
+            padding: Vec::new(),
+            cooperative: false,
+        },
+        0,
+    );
+    let running = tokio::spawn(async move { reply(&held, wire).await });
+    settle().await;
+
+    let started = std::time::Instant::now();
+    let second = reply(
+        &service,
+        request(
+            &GateTask {
+                id: 9_104,
+                padding: Vec::new(),
+                cooperative: false,
+            },
+            0,
+        ),
+    )
+    .await;
+
+    assert!(matches!(
+        second,
+        RemoteExecuteReply::Rejected(RemoteRejection::Busy)
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "拒绝耗时 {:?}",
+        started.elapsed()
+    );
+    gate(9_103).notify_waiters();
+    assert!(matches!(
+        running.await.unwrap(),
+        RemoteExecuteReply::Success(_)
+    ));
+    service.as_ref().shutdown().await.unwrap();
+}
+
+/// 与 `TaskControlRequest` 字段顺序一致的 wire 镜像。
+#[derive(serde::Serialize)]
+struct ControlRequest {
+    task_id: TaskId,
+    kind: u16,
+    identity: String,
+    version: u32,
+    wait_millis: u32,
+}
+
+/// 未终态 Task 的 Result long poll 有并发上限：超出的请求立即得到 `Pending`，不占满 session 的 ask 槽。
+#[tokio::test]
+async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<GateTask>().unwrap();
+    let handle = service
+        .submit(
+            GateTask {
+                id: 9_105,
+                padding: Vec::new(),
+                cooperative: false,
+            },
+            InstanceTrigger::Now,
+            support::options(128),
+        )
+        .await
+        .unwrap();
+    support::wait_for(&handle, kxed_task::TaskStatus::Running).await;
+    let wire = Bytes::from(
+        postcard::to_allocvec(&ControlRequest {
+            task_id: handle.id(),
+            kind: GateTask::KIND,
+            identity: GateTask::IDENTITY.to_owned(),
+            version: GateTask::VERSION,
+            wait_millis: 5_000,
+        })
+        .unwrap(),
+    );
+    let polls = (0..64)
+        .map(|_| {
+            let service = service.clone();
+            let wire = wire.clone();
+            tokio::spawn(async move {
+                service
+                    .accept_task_control(kxed_task::TaskControlOp::Result, wire)
+                    .await
+            })
+        })
+        .collect::<Vec<_>>();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let returned = polls.iter().filter(|poll| poll.is_finished()).count();
+    assert!(returned >= 32, "只有 {returned} 个超限 long poll 立即返回");
+    gate(9_105).notify_waiters();
+    for poll in polls {
+        poll.await.unwrap().unwrap();
+    }
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_remote_payload_over_the_local_budget_is_rejected_before_execution() {
     let service = TaskService::new(settings(4, 1_024)).unwrap();

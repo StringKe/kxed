@@ -238,6 +238,7 @@ pub(super) fn submit_error(error: TaskSubmitError) -> AppErr {
 pub(super) fn storage_error(error: TaskStoreError) -> AppErr {
     let status = match error {
         TaskStoreError::Unavailable
+        | TaskStoreError::Overloaded
         | TaskStoreError::CommitUnknown(_)
         | TaskStoreError::CronCommitUnknown(_) => StatusCode::SERVICE_UNAVAILABLE,
         TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,

@@ -157,6 +157,9 @@ pub enum TaskStoreError {
     UnsupportedBackend,
     #[error("task storage is unavailable")]
     Unavailable,
+    /// 写入队列已满，或排队写入在开始执行前就到期：确定没有写入，可以重试；与存储故障的 `Unavailable` 分开统计。
+    #[error("task storage write queue is overloaded and the write was not applied")]
+    Overloaded,
     #[error("task storage commit outcome is unknown for {0}")]
     CommitUnknown(TaskId),
     #[error("Cron storage commit outcome is unknown for {0}")]
@@ -180,6 +183,20 @@ pub enum TaskStoreError {
 /// 审计操作者只取 `TaskAdmission.actor` 与方法参数：领取与批量提交在 spawn 中执行，读不到提交方的 `current_actor()`。
 pub trait TaskStore: CronStore + GraphStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
+    /// 在 `deadline` 前完成接纳。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
+    fn admit_within(
+        &self,
+        task: TaskAdmission,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        let id = task.id;
+        let admit = self.admit(task);
+        Box::pin(async move {
+            tokio::time::timeout_at(deadline, admit)
+                .await
+                .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+        })
+    }
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;
     /// 返回 `ids` 中已不再未结束的任务：已结束、不存在或记录无法按当前格式读取。

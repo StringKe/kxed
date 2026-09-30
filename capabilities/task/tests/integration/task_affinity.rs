@@ -194,9 +194,9 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
         .await
         .unwrap();
     settle().await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_millis(1_250)).await;
     settle().await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_millis(1_250)).await;
 
     assert_eq!(
         handle.result().await.unwrap().as_ref(),

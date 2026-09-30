@@ -108,7 +108,7 @@ fn request(pending: bool) -> Bytes {
 }
 
 #[tokio::test]
-async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
+async fn shutdown_drops_remote_work_and_rejects_later_admissions() {
     let _serial = SERIAL.lock().await;
     reset_observers();
     let mut settings = TaskSettings::default();
@@ -121,16 +121,23 @@ async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
     tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
         .await
         .unwrap();
-    let waiting = service.accept_remote_execution(request(false));
-    tokio::pin!(waiting);
-    assert!(futures_util::poll!(&mut waiting).is_pending());
+    // 入站准入不排队：运行位被占时立即 Busy，停机后的新请求得到 Closed。
+    let busy = service
+        .accept_remote_execution(request(false))
+        .await
+        .unwrap();
+    let busy: RemoteExecuteReply = postcard::from_bytes(&busy).unwrap();
+    assert!(
+        matches!(busy, RemoteExecuteReply::Rejected(RemoteRejection::Busy)),
+        "{busy:?}"
+    );
 
     let _shutdown = service.shutdown_for(Duration::ZERO).await;
     let dropped_at_return = DROPPED.load(Ordering::Acquire);
     let first = running.await.unwrap().unwrap();
-    let second = tokio::time::timeout(Duration::from_secs(1), waiting)
+    let second = service
+        .accept_remote_execution(request(false))
         .await
-        .unwrap()
         .unwrap();
     let first: RemoteExecuteReply = postcard::from_bytes(&first).unwrap();
     let second: RemoteExecuteReply = postcard::from_bytes(&second).unwrap();

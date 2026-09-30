@@ -217,9 +217,9 @@ async fn retry_attempts_start_at_zero_and_attempt_timeout_is_bounded() {
         .await
         .unwrap();
     settle().await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_millis(1_250)).await;
     settle().await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_millis(1_250)).await;
     assert_eq!(
         flaky.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(2)

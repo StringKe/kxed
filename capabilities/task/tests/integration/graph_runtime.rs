@@ -264,7 +264,7 @@ async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
         .await
         .unwrap();
     settle().await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_millis(1_250)).await;
     let report = MapReport::checked(3, 0, 0, 0, 0, 0, 4).unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),

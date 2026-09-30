@@ -192,7 +192,7 @@ fn retry_child(
     {
         return Err(work);
     }
-    let due = Instant::now() + root.retry.backoff();
+    let due = Instant::now() + root.retry.delay(work.id.context_id(), work.attempt + 1);
     if root.deadline.is_some_and(|deadline| due >= deadline) {
         return Err(work);
     }

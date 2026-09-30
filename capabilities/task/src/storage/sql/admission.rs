@@ -6,13 +6,25 @@ use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Que
 use sea_orm::{ConnectionTrait, DbErr};
 
 impl SqlTaskStore {
-    pub(super) async fn admit_record(&self, task: TaskAdmission) -> Result<TaskId, TaskStoreError> {
+    pub(super) async fn admit_record(
+        &self,
+        task: TaskAdmission,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<TaskId, TaskStoreError> {
         task.validate()?;
         // MySQL 路径插入前会先清理过期记录，操作者必须在任何写入前校验。
         let by = self.audit.stamp(&task.actor)?;
         match self.driver.group() {
-            Some(group) => self.grouped_admit(group, task, by).await,
-            None => self.admit_on(&self.database, &task, &by).await,
+            Some(group) => self.grouped_admit(group, task, by, deadline).await,
+            None => match deadline {
+                None => self.admit_on(&self.database, &task, &by).await,
+                Some(deadline) => {
+                    let id = task.id;
+                    tokio::time::timeout_at(deadline, self.admit_on(&self.database, &task, &by))
+                        .await
+                        .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+                }
+            },
         }
     }
 

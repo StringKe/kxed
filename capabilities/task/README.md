@@ -65,6 +65,16 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence` 与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes` 与 `graph_reorder_window`。
 
+远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，由协调者回落本机或改投，接收端不占用 session 的 ask 并发位排队。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
+
+重试等待在 `RetryPolicy` 的固定 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。
+
+## 单进程调度上限
+
+本机 Normal handler 的 future 都在 scheduler 的一个 Tokio task 内 poll，`running_concurrency` 限制并发数而不是并行度：单个 Task 中长时间不让出的同步计算会占住这个 task，同一进程内的其他 handler 与调度一起停顿。handler 需要 CPU 密集计算时应交给 `spawn_blocking` 或独立线程池，并在 `.await` 处让出；吞吐需求超过单核 poll 能力时增加进程数，`N>1` 的执行面按核数横向扩展。
+
+scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最早截止时刻的下界，cron 缓存最早 due 并在任何 schedule 或 record 写入时失效，没有写入且未到期的空转轮次不再全量扫描。
+
 ## 多进程下的 Cron
 
 持久 Cron 由具有 scheduling 资格的进程扫描共享数据库，事务同时提交 occurrence、Task 和游标。计划在重启后继续触发，积压按有界批次补跑。下面的 `CronOwnership`、HRW 和跳过策略只适用于未安装存储的显式内存模式。

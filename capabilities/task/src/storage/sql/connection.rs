@@ -36,6 +36,12 @@ fn bigint() -> ActorIdKind {
     ActorIdKind::BigInt
 }
 
+/// 控制面最多占连接池的一半（至少 1 条，池大于 1 时始终留出至少 1 条给续租、领取与结算）。
+pub(super) fn control_reads(max_connections: u32) -> usize {
+    let reserved = (max_connections / 2).max(1);
+    max_connections.saturating_sub(reserved).max(1) as usize
+}
+
 impl SqlTaskStoreConfig {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         let url = self.url.expose_secret();
@@ -109,6 +115,9 @@ impl SqlTaskStore {
         .map_err(crate::storage::backend::unavailable)??;
         store.sessions_limited = !sqlite;
         store.begin_limit = (!sqlite).then_some(config.connect_timeout);
+        store.control_gate = Some(std::sync::Arc::new(tokio::sync::Semaphore::new(
+            control_reads(config.max_connections),
+        )));
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;
@@ -145,7 +154,56 @@ impl SqlTaskStore {
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests {
     use super::*;
+    use crate::storage::{TaskLease, TaskStore};
+    use crate::TaskId;
     use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+    #[test]
+    fn control_reads_always_leave_a_connection_for_lease_writes() {
+        assert_eq!(control_reads(4), 2);
+        assert_eq!(control_reads(2), 1);
+        assert_eq!(control_reads(1), 1);
+        assert!((2..64).all(|max| control_reads(max) < max as usize));
+    }
+
+    /// 控制面读取占满闸门时排队等待，续租仍然直接执行。
+    #[tokio::test]
+    async fn saturated_control_reads_do_not_block_lease_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = SqlTaskStoreConfig {
+            url: format!(
+                "sqlite://{}?mode=rwc",
+                directory.path().join("tasks.sqlite").display()
+            )
+            .into(),
+            ..SqlTaskStoreConfig::default()
+        };
+        let store = SqlTaskStore::connect(&config).await.unwrap();
+        let limit = control_reads(config.max_connections);
+        let held = store
+            .control_gate
+            .clone()
+            .unwrap()
+            .acquire_many_owned(limit as u32)
+            .await
+            .unwrap();
+        let id = TaskId::from_bytes([7; 16]);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), store.inspect(id))
+                .await
+                .is_err()
+        );
+        let lease = TaskLease {
+            id,
+            incarnation: [1; 16],
+            owner: [2; 16],
+            generation: 1,
+        };
+        assert_eq!(store.renew(lease, Duration::from_secs(1)).await, Ok(false));
+        drop(held);
+        assert!(store.inspect(id).await.unwrap().is_none());
+        store.close().await.unwrap();
+    }
 
     #[tokio::test]
     async fn memory_database_outlives_every_pooled_connection() {

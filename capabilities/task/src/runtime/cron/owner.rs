@@ -24,6 +24,10 @@ impl CronRuntime {
         handoffs: &mut Vec<HandoffIntent>,
         budget: usize,
     ) -> Vec<CronPending> {
+        // 最早 due 还在未来时不会有候选，跳过对全部 schedule 的扫描。
+        if self.next_due().is_none_or(|due| due > now) {
+            return Vec::new();
+        }
         let candidates = self.due_candidates(now, settings.cron_scan_limit);
         let mut pendings = Vec::new();
         if !settings.scheduling_enabled {

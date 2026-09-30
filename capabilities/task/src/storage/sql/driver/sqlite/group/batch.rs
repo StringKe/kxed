@@ -35,10 +35,7 @@ impl SqlTaskStore {
         };
         let _writer = self.writer().await;
         // 等写锁可能跨过调用方的期限；拿到锁时才判断，放弃的写入不再占这一轮 fsync。
-        let batch = batch
-            .into_iter()
-            .filter(|write| !write.abandoned())
-            .collect::<Vec<_>>();
+        let batch = batch.into_iter().filter(Write::begin).collect::<Vec<_>>();
         if batch.is_empty() {
             return;
         }
@@ -78,7 +75,7 @@ impl SqlTaskStore {
         write: Write,
     ) -> (Applied, Result<(), Poisoned>) {
         match write {
-            Write::Admit(task, by, reply) => {
+            Write::Admit(task, by, reply, _) => {
                 let (result, closed) = direct(self.admit_on(transaction, &task, &by).await);
                 (
                     Applied::Admit(Pending {
@@ -219,7 +216,7 @@ async fn close<T>(
 
 fn rejected(write: Write, error: TaskStoreError) -> Applied {
     match write {
-        Write::Admit(_, _, reply) => Applied::Admit(Pending {
+        Write::Admit(_, _, reply, _) => Applied::Admit(Pending {
             result: Err(error),
             unknown: error,
             reply,

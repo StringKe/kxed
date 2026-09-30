@@ -2,6 +2,7 @@ use super::{
     AttemptOutcome, CronOccurrenceOutcome, RemoteExecuteOutcome, ResultReadOutcome,
     SeenTransferOutcome, TaskGaugeSnapshot, TaskMetrics,
 };
+use crate::storage::TaskStoreError;
 use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +16,7 @@ const TERMINALS: [&str; 5] = [
     "deadline_exceeded",
     "lost",
 ];
-const REJECT_REASONS: [&str; 11] = [
+const REJECT_REASONS: [&str; 12] = [
     "closed",
     "forbidden",
     "cancelled",
@@ -27,6 +28,7 @@ const REJECT_REASONS: [&str; 11] = [
     "timeout",
     "serialization",
     "storage",
+    "overload",
 ];
 const ATTEMPTS: [&str; 6] = ["success", "business", "panic", "codec", "timeout", "lost"];
 const IGNORED: [&str; 3] = ["stale", "duplicate", "generation"];
@@ -231,6 +233,7 @@ pub(super) fn reject_index(error: &TaskSubmitError) -> usize {
         TaskSubmitError::IdempotencyConflict => 7,
         TaskSubmitError::AdmissionTimeout => 8,
         TaskSubmitError::Serialization => 9,
+        TaskSubmitError::Storage(TaskStoreError::Overloaded) => 11,
         TaskSubmitError::Storage(_) => 10,
     }
 }

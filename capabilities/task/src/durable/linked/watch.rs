@@ -43,9 +43,9 @@ pub(super) async fn admit(
     } else if tokio::time::Instant::now() >= deadline {
         Err(TaskSubmitError::AdmissionTimeout)
     } else {
-        tokio::time::timeout_at(deadline, store.admit(admission))
+        store
+            .admit_within(admission, deadline)
             .await
-            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
             .map_err(|error| match error {
                 TaskStoreError::IdempotencyConflict => TaskSubmitError::IdempotencyConflict,
                 other => TaskSubmitError::Storage(other),

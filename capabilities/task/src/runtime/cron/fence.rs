@@ -63,6 +63,7 @@ impl CronRuntime {
                 marked += 1;
             }
         }
+        super::epoch::bump();
         marked
     }
 
@@ -93,6 +94,7 @@ impl CronRecord {
 
     pub(in crate::runtime::cron) fn clear_suspect(&self) {
         self.suspect.store(false, Ordering::Release);
+        super::epoch::bump();
     }
 }
 

@@ -4,8 +4,10 @@ use crate::storage::sql::SqlTaskStore;
 use crate::storage::{StoredTask, TaskAdmission, TaskCheckpoint, TaskLease, TaskStoreError};
 use crate::TaskId;
 use kxed_core::audit::Stamp;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{oneshot, OwnedMutexGuard};
+use tokio::time::Instant;
 
 mod batch;
 #[cfg(all(test, feature = "storage-sqlite"))]
@@ -19,6 +21,13 @@ const GROUP_LIMIT: usize = 64;
 const QUEUE_ITEMS: usize = 1024;
 const QUEUE_BYTES: usize = 16 << 20;
 const WRITE_OVERHEAD: usize = 256;
+/// 接纳洪泛不能占满队列：结算、检查点与领取至少保留一半条数与字节，并按优先级先于接纳出队。
+const ADMIT_ITEMS: usize = QUEUE_ITEMS / 2;
+const ADMIT_BYTES: usize = QUEUE_BYTES / 2;
+
+const QUEUED: u8 = 0;
+const STARTED: u8 = 1;
+const CANCELLED: u8 = 2;
 
 type Reply<T> = oneshot::Sender<Result<T, TaskStoreError>>;
 
@@ -32,11 +41,13 @@ pub(in crate::storage::sql) struct GroupCommit {
 struct State {
     queue: Vec<Write>,
     bytes: usize,
+    admit_items: usize,
+    admit_bytes: usize,
     running: bool,
 }
 
 enum Write {
-    Admit(TaskAdmission, Stamp, Reply<TaskId>),
+    Admit(TaskAdmission, Stamp, Reply<TaskId>, Arc<AtomicU8>),
     Checkpoint(TaskLease, TaskCheckpoint, Reply<bool>),
     Finish(Box<Finish>, Reply<bool>),
     Claim(PreparedClaim, Reply<Vec<StoredTask>>),
@@ -46,20 +57,53 @@ impl Write {
     fn weight(&self) -> usize {
         WRITE_OVERHEAD
             + match self {
-                Write::Admit(task, _, _) => task.input.len(),
+                Write::Admit(task, ..) => task.input.len(),
                 Write::Checkpoint(_, checkpoint, _) => checkpoint.input.len(),
                 Write::Finish(finish, _) => finish.bytes,
                 Write::Claim(..) => 0,
             }
     }
 
-    /// 调用方已放弃的写入不再执行：接纳与检查点的结果本就按未知处理，领取若照常写入租约，没有人会释放它们。
-    fn abandoned(&self) -> bool {
+    /// 出队优先级：结算释放执行槽与结果，检查点与领取推进已接纳的任务，接纳最后。
+    fn priority(&self) -> u8 {
         match self {
-            Write::Admit(_, _, reply) => reply.is_closed(),
-            Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) => reply.is_closed(),
-            Write::Claim(_, reply) => reply.is_closed(),
+            Write::Finish(..) => 0,
+            Write::Checkpoint(..) => 1,
+            Write::Claim(..) => 2,
+            Write::Admit(..) => 3,
         }
+    }
+
+    /// 拿到写锁后决定是否执行。调用方已放弃的写入不再执行：领取若照常写入租约，没有人会释放它们；
+    /// 接纳以 CAS 抢占开始标记，抢到后调用方只能得到 `CommitUnknown`，抢不到说明调用方已按“未写入”返回。
+    fn begin(&self) -> bool {
+        match self {
+            Write::Admit(_, _, reply, state) => {
+                !reply.is_closed()
+                    && state
+                        .compare_exchange(QUEUED, STARTED, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok()
+            }
+            Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) => !reply.is_closed(),
+            Write::Claim(_, reply) => !reply.is_closed(),
+        }
+    }
+}
+
+/// 等待期间被丢弃或到期时，若写入仍未开始就标记取消；已取消的写入出队时被跳过。
+struct Waiting(Arc<AtomicU8>);
+
+impl Waiting {
+    fn cancel(&self) -> bool {
+        self.0
+            .compare_exchange(QUEUED, CANCELLED, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.cancel();
     }
 }
 
@@ -76,13 +120,23 @@ impl SqlTaskStore {
         group: &Arc<GroupCommit>,
         task: TaskAdmission,
         by: Stamp,
+        deadline: Option<Instant>,
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
-        let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Admit(task, by, reply))?;
-        outcome
-            .await
-            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+        let (reply, mut outcome) = oneshot::channel();
+        let state = Arc::new(AtomicU8::new(QUEUED));
+        self.enqueue(group, Write::Admit(task, by, reply, state.clone()))?;
+        let waiting = Waiting(state);
+        let result = match deadline {
+            None => outcome.await,
+            Some(deadline) => match tokio::time::timeout_at(deadline, &mut outcome).await {
+                Ok(result) => result,
+                // 到期时写入若还没出队，它不会再被执行，可以确定未写入；已开始的写入结果只能按未知处理。
+                Err(_) if waiting.cancel() => return Err(TaskStoreError::Overloaded),
+                Err(_) => return Err(TaskStoreError::CommitUnknown(id)),
+            },
+        };
+        result.unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }
 
     pub(in crate::storage::sql) async fn grouped_checkpoint(
@@ -125,14 +179,27 @@ impl SqlTaskStore {
     /// 空队列总接纳一条写入，单条上限的信封不会因字节上限永远被拒。
     fn enqueue(&self, group: &Arc<GroupCommit>, write: Write) -> Result<(), TaskStoreError> {
         let weight = write.weight();
+        let admit = matches!(write, Write::Admit(..));
         let start = {
             let mut state = group.state.lock().unwrap_or_else(PoisonError::into_inner);
-            if state.queue.len() >= QUEUE_ITEMS
-                || (!state.queue.is_empty() && state.bytes + weight > QUEUE_BYTES)
-            {
-                return Err(TaskStoreError::Unavailable);
+            let queue_full = state.queue.len() >= QUEUE_ITEMS
+                || (!state.queue.is_empty() && state.bytes + weight > QUEUE_BYTES);
+            let admit_full = admit
+                && (state.admit_items >= ADMIT_ITEMS
+                    || (state.admit_items > 0 && state.admit_bytes + weight > ADMIT_BYTES));
+            if queue_full || admit_full {
+                // 后台执行面把 `Unavailable` 当作可重试的存储故障；只有提交方能感知的接纳才用 `Overloaded`。
+                return Err(if admit {
+                    TaskStoreError::Overloaded
+                } else {
+                    TaskStoreError::Unavailable
+                });
             }
             state.bytes += weight;
+            if admit {
+                state.admit_items += 1;
+                state.admit_bytes += weight;
+            }
             state.queue.push(write);
             !std::mem::replace(&mut state.running, true)
         };
@@ -156,9 +223,17 @@ async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
                 running.armed = false;
                 return;
             }
+            // 稳定排序：同优先级仍按入队顺序。
+            state.queue.sort_by_key(Write::priority);
             let take = state.queue.len().min(GROUP_LIMIT);
             let batch = state.queue.drain(..take).collect::<Vec<_>>();
             state.bytes -= batch.iter().map(Write::weight).sum::<usize>();
+            for write in &batch {
+                if matches!(write, Write::Admit(..)) {
+                    state.admit_items -= 1;
+                    state.admit_bytes -= write.weight();
+                }
+            }
             batch
         };
         store.commit_group(batch).await;

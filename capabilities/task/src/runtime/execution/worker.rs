@@ -148,7 +148,7 @@ pub(in crate::runtime) fn run_worker(
         if let Some(lease) = &work.durable {
             if let Some(failure) = retryable(&result) {
                 if work.retry.retries(failure) && work.attempt + 1 < work.retry.max_attempts() {
-                    let delay = work.retry.backoff();
+                    let delay = work.retry.delay(entry.id, work.attempt + 1);
                     let due = Instant::now() + delay;
                     if work.deadline.is_none_or(|deadline| due < deadline) {
                         work.retry_due = lease.retry(work.attempt + 1, delay).await;
@@ -322,7 +322,7 @@ fn retry(
     let due = work
         .retry_due
         .take()
-        .unwrap_or_else(|| Instant::now() + work.retry.backoff());
+        .unwrap_or_else(|| Instant::now() + work.retry.delay(entry.id, work.attempt + 1));
     if work.deadline.is_some_and(|deadline| due >= deadline) {
         finish_deadline(shared, entry);
         return Some(());

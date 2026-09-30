@@ -203,6 +203,8 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 调用方超时丢弃的查询会把连接交回 sqlx 连接池，sqlx 在回池时 ping 一次且不设期限。数据库主机不回 RST 地失联时，这次 ping 要等内核 TCP 重传耗尽才失败，期间一直占着一个池名额，默认 4 个名额很快耗尽。`connect` 创建的 PostgreSQL 与 MySQL 连接池因此在回池时先做一次以 `connect_timeout` 为期限的探测：超时直接断开 socket，不走同样会阻塞的优雅关闭。PostgreSQL 的探测比较 `now()` 与 `statement_timestamp()`，两者不同说明连接上还开着事务，连接关闭而不回池；MySQL 的探测执行 `ROLLBACK`，结束同类残留事务，事务外执行是空操作。这次探测在 sqlx 自带的 ping 之前执行，每次回池因此多一次往返。事务的 BEGIN 仍在独立任务中执行，并以 `connect_timeout` 为期限；超时后连接经上述探测关闭或清理，不会带着服务器端事务回池。SQLite 与注入的连接池不设这个期限，因为回池时没有同样的清理，BEGIN 只能等它完成。sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请求在黑洞连接上的失败时间仍由内核决定：Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟，部署时建议调为 8（约 100 秒），见 [deploy/README.md](../../deploy/README.md)。
 
+`connect` 创建的 SQL 连接池带一道控制面闸门：`get`、`inspect`、`settled_among` 与 `cancel`（status、result 读取与取消）同时最多占 `max_connections - max(1, max_connections / 2)` 条连接，至少 1 条。高频轮询排队等闸门，等待计入调用方的控制期限，续租、领取与结算不经闸门，因此总有连接可用。应用注入的连接池容量未知，不设闸门。
+
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 审计列
@@ -245,6 +247,10 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 幂等键是 32 字节摘要。调用方先把业务键与声明 identity 纳入摘要，避免不同声明共享业务字符串时互相冲突。相同键、声明和 fingerprint 返回原 TaskId；内容不一致返回 `IdempotencyConflict`。fingerprint 由调用方对输入和冻结的执行选项计算。存储不解释业务 payload，也不替调用方推断等价选项。
 
 SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成功即返回。冲突时先删除同 TaskId 或同幂等键的过期终态记录，再插入一次；仍冲突时读取已有记录比对。MySQL 冲突时报告的受影响行数有歧义，因此跳过首次插入，总是先清理，插入后读回比对。插入语句取不到数据库连接时没有发出，接纳返回 `Unavailable`。
+
+SQLite 的接纳、检查点、结算与领取合并在同一个 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
+
+`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 队列中的接纳到期时若还没有出队，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。其他后端使用默认实现，到期一律返回 `CommitUnknown`。
 
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 

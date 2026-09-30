@@ -196,9 +196,9 @@ fn result_status(error: &ResultReadError) -> StatusCode {
 
 fn storage_status(error: &TaskStoreError) -> StatusCode {
     match error {
-        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
+        TaskStoreError::Unavailable
+        | TaskStoreError::Overloaded
+        | TaskStoreError::CommitUnknown(_) => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }

@@ -6,6 +6,8 @@ use tokio::time::Instant;
 
 pub(crate) struct DeadlineElapsed;
 
+pub(crate) const RESULT_POLL_LIMIT: usize = 8;
+
 pub(crate) fn deadline_after(duration: Duration) -> Instant {
     Instant::now().checked_add(duration).unwrap_or_else(|| {
         // 与 Tokio duration timer 共用溢出语义，避免大退出窗口跳过实际清理。

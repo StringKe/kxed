@@ -42,6 +42,8 @@ pub struct SqlTaskStore {
     sessions_limited: bool,
     /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
     begin_limit: Option<Duration>,
+    /// 控制面读取与取消的并发上限，使续租、领取与结算总有连接可用；应用传入的连接池容量未知，不设闸门。
+    control_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
 }
 
@@ -72,7 +74,22 @@ impl SqlTaskStore {
             quarantine: Default::default(),
             sessions_limited: false,
             begin_limit: None,
+            control_gate: None,
             keepalive: None,
+        })
+    }
+
+    /// 闸门在排队等许可时才计入调用方的期限；工作 future 在拿到许可前不会被 poll。
+    fn gated<'a, T: Send + 'a>(
+        &'a self,
+        work: impl std::future::Future<Output = T> + Send + 'a,
+    ) -> TaskFuture<'a, T> {
+        Box::pin(async move {
+            let _permit = match &self.control_gate {
+                Some(gate) => gate.clone().acquire_owned().await.ok(),
+                None => None,
+            };
+            work.await
         })
     }
 
@@ -219,22 +236,30 @@ fn backend(database: &DatabaseConnection) -> Result<DbBackend, TaskStoreError> {
 
 impl TaskStore for SqlTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        Box::pin(self.admit_record(task))
+        Box::pin(self.admit_record(task, None))
+    }
+
+    fn admit_within(
+        &self,
+        task: TaskAdmission,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        Box::pin(self.admit_record(task, Some(deadline)))
     }
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
-        Box::pin(self.read(id))
+        self.gated(self.read(id))
     }
 
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        Box::pin(self.snapshot(id))
+        self.gated(self.snapshot(id))
     }
 
     fn settled_among(
         &self,
         ids: Vec<TaskId>,
     ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
-        Box::pin(self.settled_records(ids))
+        self.gated(self.settled_records(ids))
     }
 
     fn observe_lease(
@@ -281,7 +306,7 @@ impl TaskStore for SqlTaskStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention, actor))
+        self.gated(self.cancel_record(id, result, retention, actor))
     }
 
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
