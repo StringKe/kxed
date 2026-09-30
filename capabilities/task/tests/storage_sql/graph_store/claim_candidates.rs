@@ -148,6 +148,82 @@ async fn claim_limit_applies_after_graph_window_and_capacity_filters() {
     assert_eq!(next[0].admission.id, second.task.id);
 }
 
+/// 图 record 无法解码时只隔离这个 root 的 child，其余图与独立任务照常领取；租期过后重新尝试，修复后的图恢复领取。
+/// 没有隔离时，同一次领取会因 CorruptRecord 整体失败。
+#[tokio::test]
+async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
+    let fixture = DatabaseFixture::new().await;
+    let bad = root(&fixture, definition(TaskMode::Map)).await;
+    let good = root(&fixture, definition(TaskMode::Map)).await;
+    for lease in [bad, good] {
+        assert!(fixture
+            .store
+            .renew(lease, Duration::from_secs(60))
+            .await
+            .unwrap());
+    }
+    let bad_child = child(bad, 0, "bad");
+    let good_child = child(good, 0, "good");
+    for request in [&bad_child, &good_child] {
+        fixture
+            .store
+            .append_graph_child(request.clone())
+            .await
+            .unwrap();
+    }
+    let mut plain = super::super::support::admission();
+    plain.task_type = definition(TaskMode::Map).child_type;
+    fixture.store.admit(plain.clone()).await.unwrap();
+    let set_format = |format: i64| {
+        Query::update()
+            .table("kxed_task_graphs")
+            .value("format_version", format)
+            .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+            .and_where(Expr::col("root_id").eq(bad.id.to_string()))
+            .to_owned()
+    };
+    fixture.database.execute(&set_format(99)).await.unwrap();
+    let mut request = child_claim(2);
+    request.limit = 8;
+    request.lease_for = Duration::from_secs(5);
+    let claimed = fixture.store.claim(request.clone()).await.unwrap();
+    assert_eq!(
+        claimed
+            .iter()
+            .map(|record| record.admission.id)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([good_child.task.id, plain.id])
+    );
+    for record in claimed {
+        assert!(fixture
+            .store
+            .finish(
+                record.lease.unwrap(),
+                TaskStatus::Succeeded,
+                "result".into(),
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap());
+    }
+    fixture.database.execute(&set_format(1)).await.unwrap();
+    assert!(fixture
+        .store
+        .claim(request.clone())
+        .await
+        .unwrap()
+        .is_empty());
+    tokio::time::sleep(Duration::from_millis(5300)).await;
+    let retried = fixture.store.claim(request).await.unwrap();
+    assert_eq!(
+        retried
+            .iter()
+            .map(|record| record.admission.id)
+            .collect::<Vec<_>>(),
+        [bad_child.task.id]
+    );
+}
+
 /// 领取统计从已确认结束的前缀之后读起：删掉前缀内 child 的任务记录后，同一存储实例的领取不再读到它们。
 #[tokio::test]
 async fn claims_do_not_reread_children_before_the_settled_prefix() {
