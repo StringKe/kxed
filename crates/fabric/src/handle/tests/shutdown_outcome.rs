@@ -125,6 +125,89 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
     caller.shutdown().await;
 }
 
+async fn wait_inbound_busy(handle: &FabricHandle) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while tokio::time::timeout(Duration::from_millis(5), handle.inner.inbound.wait_idle())
+            .await
+            .is_ok()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the ask never reached the inbound gate");
+}
+
+/// 已取得 session 额度、仍在等全局 handler 额度的远端 ask，停机开始后拿到全局额度也不能再执行。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_remote_ask_waiting_for_a_global_slot_settles_closed_after_shutdown_begins() {
+    let handler = Arc::new(StartedPendingAsk(AtomicU64::new(0)));
+    let (caller, callee) = tcp_pair(CountingHandler::new(), handler.clone())
+        .await
+        .unwrap();
+    let all_slots = callee
+        .inner
+        .ask_handlers
+        .clone()
+        .acquire_many_owned(crate::types::ASK_SLOTS as u32)
+        .await
+        .unwrap();
+    let peer = callee.local_id();
+    let asker = caller.clone();
+    let ask = tokio::spawn(async move {
+        asker
+            .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
+            .await
+    });
+    wait_inbound_busy(&callee).await;
+
+    callee.begin_shutdown();
+    drop(all_slots);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+        .await
+        .expect("the caller was not settled")
+        .unwrap();
+    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(handler.0.load(Ordering::Acquire), 0);
+    callee.shutdown().await;
+    caller.shutdown().await;
+}
+
+/// 本机 mailbox 里排队、停机开始时尚未取得执行额度的 ask 回 `Closed`，不在 handler 停止后执行。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queued_local_ask_settles_closed_after_shutdown_begins() {
+    let handler = Arc::new(StartedPendingAsk(AtomicU64::new(0)));
+    let handle = FabricHandle::local_only(handler.clone()).await;
+    let all_slots = handle
+        .inner
+        .ask_handlers
+        .clone()
+        .acquire_many_owned(crate::types::ASK_SLOTS as u32)
+        .await
+        .unwrap();
+    let asker = handle.clone();
+    let ask = tokio::spawn(async move {
+        asker
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
+            .await
+    });
+    wait_inbound_busy(&handle).await;
+
+    handle.begin_shutdown();
+    drop(all_slots);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+        .await
+        .expect("the caller was not settled")
+        .unwrap();
+    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(handler.0.load(Ordering::Acquire), 0);
+    assert!(
+        handle
+            .shutdown_by(Instant::now() + Duration::from_secs(5))
+            .await
+    );
+}
+
 #[tokio::test]
 async fn a_completed_graceful_shutdown_stays_graceful_on_later_calls() {
     let handle = FabricHandle::local_only(CountingHandler::new()).await;

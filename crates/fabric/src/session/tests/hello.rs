@@ -32,9 +32,12 @@ fn hello_rejects_unknown_capability_bits_and_old_versions() {
 
     let mut old = encode_hello(hello);
     old[4] = 4;
+    let old_error = decode_hello(old).unwrap_err();
+    assert_eq!(old_error.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(hello_version_mismatch(&old_error), Some(4));
     assert_eq!(
-        decode_hello(old).unwrap_err().kind(),
-        std::io::ErrorKind::InvalidData
+        hello_version_mismatch(&decode_hello(unknown).unwrap_err()),
+        None
     );
 
     let mut unknown_gates = encode_hello(hello);

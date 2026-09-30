@@ -198,6 +198,7 @@ mod task;
 mod write;
 
 pub(crate) use close::CloseReason;
+pub(crate) use hello::hello_version_mismatch;
 pub use hello::{confirm_admission, exchange_hello};
 pub use presence::{PresenceEntry, PresenceTable};
 

@@ -153,6 +153,26 @@ pub(super) fn next_gossip_peer(peers: &MembershipProjection, cursor: usize) -> O
     peers.get(node)
 }
 
+/// 接纳确认与 `install_session` 用同一组拒绝条件：确认之后安装才拒绝，
+/// 对端已装上的 session 只会读到 EOF，其上的 ask 被结算成 Interrupted。
+pub(super) fn session_admissible(inner: &Inner, hello: PeerHello) -> bool {
+    peer_is_current_and_allowed(inner, hello)
+        && !session_refused(inner, &inner.sessions.lock(), hello.node, hello.generation)
+}
+
+fn session_refused(
+    inner: &Inner,
+    sessions: &HashMap<NodeId, Arc<Session>>,
+    peer: NodeId,
+    generation: u64,
+) -> bool {
+    let stale_or_duplicate = sessions
+        .get(&peer)
+        .is_some_and(|current| !current.is_closed() && current.generation >= generation);
+    let over_capacity = sessions.len() >= MAX_NODES - 1 && !sessions.contains_key(&peer);
+    inner.closed.load(Ordering::Acquire) || stale_or_duplicate || over_capacity
+}
+
 pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
     session.set_route_token(route_token);
@@ -174,12 +194,7 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
     }
     let (accepted, previous) = {
         let mut sessions = inner.sessions.lock();
-        let stale_or_duplicate = sessions.get(&session.peer).is_some_and(|current| {
-            !current.is_closed() && current.generation >= session.generation
-        });
-        let over_capacity =
-            sessions.len() >= MAX_NODES - 1 && !sessions.contains_key(&session.peer);
-        if inner.closed.load(Ordering::Acquire) || stale_or_duplicate || over_capacity {
+        if session_refused(inner, &sessions, session.peer, session.generation) {
             (false, None)
         } else {
             let previous = sessions.insert(session.peer, session.clone());
@@ -236,7 +251,7 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
         let admitted = remote.node == peer.id
             && remote.generation == peer.generation
             && remote.capabilities == peer.capabilities
-            && peer_is_current_and_allowed(&handle.inner, remote);
+            && session_admissible(&handle.inner, remote);
         confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
         Ok::<_, std::io::Error>((remote, admitted))
     })
@@ -245,10 +260,10 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
     let remote = match hello {
         Ok((remote, true)) => remote,
         Ok((_, false)) => {
-            tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed unknown or stale Fabric peer");
+            tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed Fabric peer was not admitted locally");
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
-                "unknown or stale Fabric peer",
+                "Fabric peer not admitted locally",
             ));
         }
         Err(error) => {
@@ -264,6 +279,8 @@ pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io:
                     error = %error,
                     "Fabric outbound handshake rejected"
                 );
+            } else if hello_version_mismatch(&error).is_some() {
+                accept::version_mismatch(&handle.inner, peer.fabric_addr, &error);
             }
             return Err(error);
         }

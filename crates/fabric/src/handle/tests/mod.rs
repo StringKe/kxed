@@ -3,6 +3,7 @@ use support::*;
 
 #[cfg(unix)]
 mod accept_backoff;
+mod admission;
 mod ask_cancel;
 mod boot_validation;
 mod cron_placement;

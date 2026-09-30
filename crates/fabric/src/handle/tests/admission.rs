@@ -1,0 +1,72 @@
+use super::*;
+use tokio::io::AsyncWriteExt;
+
+fn member_of(handle: &FabricHandle) -> LivePeer {
+    let mut peer = live_peer(0, handle.inner.generation, handle.inner.capabilities);
+    peer.id = handle.local_id();
+    peer
+}
+
+/// 已进入停机的节点不再回 ADMITTED：安装阶段一定会拒绝，对端装上的 session 只剩 EOF。
+#[tokio::test]
+async fn a_node_that_began_shutdown_refuses_admission() {
+    let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let peer = FabricHandle::local_only(CountingHandler::new()).await;
+    update_test_members(&handle, &[member_of(&peer)]);
+    let hello = local_hello(&peer.inner);
+    assert!(session_admissible(&handle.inner, hello));
+
+    handle.begin_shutdown();
+    assert!(!session_admissible(&handle.inner, hello));
+    handle.shutdown().await;
+    peer.shutdown().await;
+}
+
+/// 同代 session 仍打开时重拨的对端被拒，而不是先确认、再在安装阶段按重复会话丢弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_duplicate_of_an_open_session_is_refused_until_it_closes() {
+    let (holder, peer) = tcp_pair(CountingHandler::new(), CountingHandler::new())
+        .await
+        .unwrap();
+    update_test_members(&holder, &[member_of(&peer)]);
+    let hello = local_hello(&peer.inner);
+    assert!(!session_admissible(&holder.inner, hello));
+
+    current_session(&holder, peer.local_id())
+        .expect("open session")
+        .close(CloseReason::Shutdown);
+    assert!(session_admissible(&holder.inner, hello));
+    holder.shutdown().await;
+    peer.shutdown().await;
+}
+
+/// 其他 Hello 版本在 magic 与 version 读到后立即判定，单独计数，不混进通用握手失败；
+/// 对端版本的 Hello 更长时也不会拖到 2 秒握手超时。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_inbound_hello_from_another_version_is_counted_separately() {
+    let handle = FabricHandle::boot(
+        FabricConfig::with_ephemeral_ports().unwrap(),
+        CountingHandler::new(),
+    )
+    .await
+    .unwrap();
+    let mut stream = TcpStream::connect(handle.cluster_advertise().unwrap())
+        .await
+        .unwrap();
+    stream.write_all(b"KXED\x07").await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !handle
+            .render_metrics()
+            .contains("kxed_fabric_hello_version_mismatch_total 1")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("a Hello version mismatch was not counted");
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_fabric_accept_handshake_failed_total 0"));
+    drop(stream);
+    handle.shutdown().await;
+}

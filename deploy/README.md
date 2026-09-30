@@ -11,6 +11,8 @@
 
 `split` 拓扑用配置开关把公网连接与后台执行分到不同进程组，不引入第二套 API，也不公开执行类型选择器。
 
+跨越不兼容 wire 变更（如 Fabric Hello version，见 [Fabric 传输](../docs/FABRIC-TRANSPORT.md)）的升级不能滚动：新旧 binary 之间建不成 session，必须先停掉全部实例再启动新 binary。Kubernetes 的做法见 [Kubernetes](k8s/README.md) 的滚动策略一节。
+
 ## 验证
 
 ```bash

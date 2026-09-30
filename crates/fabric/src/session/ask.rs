@@ -171,6 +171,10 @@ async fn acquire_ask_permits(
         .await
         .ok()?;
     let global = ask_handlers.acquire_owned().await.ok()?;
+    // 等全局额度期间 session 可能已拒收排队 ask；已持有的本地额度不再代表可以开始执行。
+    if session.session_ask_handlers.is_closed() {
+        return None;
+    }
     Some((local, global))
 }
 

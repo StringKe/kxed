@@ -192,6 +192,14 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
 
+滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
+
+```bash
+kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-full-backend --replicas=0
+kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-full-backend --timeout=60s
+kubectl apply -k "$selected_overlay"
+```
+
 Task 接纳成功表示已提交到配置的数据源。Task、未到期的 At/After、Cron 计划以及 MapReduce 图状态保存在数据库，进程退出不会取消尚未到期的任务。退出窗口耗尽或 Pod 故障后，其他合格实例在租约到期后接管；handler 按至少一次执行设计，业务副作用必须幂等。新 binary 必须继续注册存储中尚未完成的任务版本。业务数据库提交与 Task 提交需要原子性时使用 outbox，Pod rollout 本身不能提供该原子性。
 
 ## 回到 N=1

@@ -23,28 +23,63 @@ async fn exchange_hello_plain(
     let local_bytes = encode_hello(local);
     stream.write_all(&local_bytes).await?;
 
-    let mut magic = [0u8; 4];
-    stream.read_exact(&mut magic).await?;
-    if magic == HELLO_MAGIC_AUTH {
+    let mut remote_bytes = [0u8; HELLO_LEN];
+    stream.read_exact(&mut remote_bytes[..HELLO_HEAD]).await?;
+    if remote_bytes[..4] == HELLO_MAGIC_AUTH {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "peer requires PSK authentication",
         ));
     }
-    if magic != HELLO_MAGIC_PLAIN {
+    if remote_bytes[..4] != HELLO_MAGIC_PLAIN {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "invalid fabric magic",
         ));
     }
-
-    let mut rest = [0u8; HELLO_LEN - 4];
-    stream.read_exact(&mut rest).await?;
-    let mut remote_bytes = [0u8; HELLO_LEN];
-    remote_bytes[..4].copy_from_slice(&magic);
-    remote_bytes[4..].copy_from_slice(&rest);
+    check_hello_version(remote_bytes[4])?;
+    stream.read_exact(&mut remote_bytes[HELLO_HEAD..]).await?;
 
     decode_hello(remote_bytes)
+}
+
+/// magic 与 version：先读这 5 字节，别的版本改了 Hello 长度时也能报出版本不一致，而不是读超时或 EOF。
+const HELLO_HEAD: usize = 5;
+
+/// 对端 Hello 版本与本机不同：wire 不兼容，只能整批替换 binary，单独计数并告警。
+#[derive(Debug)]
+struct HelloVersionMismatch {
+    remote: u8,
+}
+
+impl std::fmt::Display for HelloVersionMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Fabric peer speaks Hello version {}, this node speaks {HELLO_VERSION}",
+            self.remote
+        )
+    }
+}
+
+impl std::error::Error for HelloVersionMismatch {}
+
+fn check_hello_version(remote: u8) -> std::io::Result<()> {
+    if remote == HELLO_VERSION {
+        return Ok(());
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        HelloVersionMismatch { remote },
+    ))
+}
+
+/// 握手错误若是 Hello 版本不一致，返回对端版本。
+pub(crate) fn hello_version_mismatch(error: &std::io::Error) -> Option<u8> {
+    error
+        .get_ref()?
+        .downcast_ref::<HelloVersionMismatch>()
+        .map(|mismatch| mismatch.remote)
 }
 
 const ADMITTED: u8 = 1;
@@ -153,22 +188,22 @@ async fn exchange_hello_authenticated(
     send_buf[HELLO_LEN..].copy_from_slice(&local_nonce);
     stream.write_all(&send_buf).await?;
 
-    let mut magic = [0u8; 4];
-    stream.read_exact(&mut magic).await?;
-    if magic != HELLO_MAGIC_AUTH {
+    let mut remote_hello_bytes = [0u8; HELLO_LEN];
+    stream
+        .read_exact(&mut remote_hello_bytes[..HELLO_HEAD])
+        .await?;
+    if remote_hello_bytes[..4] != HELLO_MAGIC_AUTH {
         return Err(permission_denied("peer is not using PSK authentication"));
     }
+    check_hello_version(remote_hello_bytes[4])?;
 
-    let mut rest_buf = [0u8; (HELLO_LEN - 4) + NONCE_LEN];
+    let mut rest_buf = [0u8; (HELLO_LEN - HELLO_HEAD) + NONCE_LEN];
     stream.read_exact(&mut rest_buf).await?;
-
-    let mut remote_hello_bytes = [0u8; HELLO_LEN];
-    remote_hello_bytes[..4].copy_from_slice(&magic);
-    remote_hello_bytes[4..].copy_from_slice(&rest_buf[..(HELLO_LEN - 4)]);
+    remote_hello_bytes[HELLO_HEAD..].copy_from_slice(&rest_buf[..(HELLO_LEN - HELLO_HEAD)]);
     let remote_hello = decode_hello_with_magic(remote_hello_bytes, HELLO_MAGIC_AUTH)?;
 
     let mut remote_nonce = [0u8; NONCE_LEN];
-    remote_nonce.copy_from_slice(&rest_buf[(HELLO_LEN - 4)..]);
+    remote_nonce.copy_from_slice(&rest_buf[(HELLO_LEN - HELLO_HEAD)..]);
 
     let transcript = auth_transcript(
         role,
@@ -236,12 +271,13 @@ pub(super) fn decode_hello_with_magic(
     bytes: [u8; HELLO_LEN],
     expected_magic: [u8; 4],
 ) -> std::io::Result<PeerHello> {
-    if bytes[..4] != expected_magic || bytes[4] != HELLO_VERSION {
+    if bytes[..4] != expected_magic {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "invalid fabric hello",
         ));
     }
+    check_hello_version(bytes[4])?;
     let bits = u32::from_le_bytes([bytes[5], bytes[6], bytes[7], 0]);
     let Some(capabilities) = NodeCapabilities::from_bits(bits) else {
         return Err(std::io::Error::new(

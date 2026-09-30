@@ -9,8 +9,8 @@ use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::{LivePeer, LivePeerSnapshot, Membership};
 use crate::metrics::Metrics;
 use crate::session::{
-    confirm_admission, exchange_hello, CloseReason, PeerHello, PresenceTable, Session,
-    SessionDepartureHook, SessionFailureHook,
+    confirm_admission, exchange_hello, hello_version_mismatch, CloseReason, PeerHello,
+    PresenceTable, Session, SessionDepartureHook, SessionFailureHook,
 };
 use crate::types::{
     allows_tell_tag, is_presence_control_kind, is_task_transport_kind, AckErr, AskErr,
@@ -263,16 +263,17 @@ pub use status::LocalPushInstalled;
 
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
 use lifecycle::boot_inner;
+use lifecycle::local::local_worker;
 use lifecycle::shutdown::session_departure_hook;
 use lifecycle::tasks::{
     advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, drain_tasks, local_hello,
-    local_worker, register_required_task, register_task, reserve_gossip_addr, retire_session,
+    register_required_task, register_task, reserve_gossip_addr, retire_session,
     session_failure_hook,
 };
 use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
 use mesh::accept::accept_loop;
 use mesh::seed::{seed_refresh_loop, system_seed_lookup};
-use mesh::{gossip_ticks, install_session, mesh_loop};
+use mesh::{gossip_ticks, install_session, mesh_loop, session_admissible};
 use placement::probe::{PlacementProbeHandler, PlacementProbes};
 use results::{
     emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,

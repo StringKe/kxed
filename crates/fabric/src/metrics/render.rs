@@ -231,6 +231,12 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_hello_version_mismatch_total",
+            "counter",
+            &self.hello_version_mismatch,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_accept_error_total",
             "counter",
             &self.accept_error,

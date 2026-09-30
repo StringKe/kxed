@@ -56,7 +56,7 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     HandshakeRole::Responder,
                 )
                 .await?;
-                let admitted = peer_is_current_and_allowed(&child_handle.inner, remote);
+                let admitted = session_admissible(&child_handle.inner, remote);
                 confirm_admission(&mut stream, HandshakeRole::Responder, admitted).await?;
                 Ok::<_, std::io::Error>((remote, admitted))
             })
@@ -70,7 +70,7 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                         .metrics
                         .accept_peer_reject
                         .fetch_add(1, Ordering::Relaxed);
-                    tracing::debug!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
+                    tracing::debug!(peer = %remote.node, %remote_addr, "refused Fabric peer admission");
                     return;
                 }
                 Ok(Err(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {
@@ -80,6 +80,10 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                         .auth_reject
                         .fetch_add(1, Ordering::Relaxed);
                     tracing::warn!(%remote_addr, error = %err, "Fabric inbound handshake rejected");
+                    return;
+                }
+                Ok(Err(error)) if hello_version_mismatch(&error).is_some() => {
+                    version_mismatch(&child_handle.inner, remote_addr, &error);
                     return;
                 }
                 Ok(Err(error)) => {
@@ -116,6 +120,19 @@ fn handshake_failed(inner: &Inner) {
         .metrics
         .accept_handshake_failed
         .fetch_add(1, Ordering::Relaxed);
+}
+
+/// 版本不一致不会随重拨自愈，按 warn 报出，否则滚动升级卡住时运维只看到通用握手失败。
+pub(super) fn version_mismatch(inner: &Inner, addr: SocketAddr, error: &std::io::Error) {
+    inner
+        .metrics
+        .hello_version_mismatch
+        .fetch_add(1, Ordering::Relaxed);
+    tracing::warn!(
+        %addr,
+        error = %error,
+        "Fabric Hello version mismatch; nodes on different wire versions cannot connect, replace the whole cluster in one batch"
+    );
 }
 
 /// 这些错误只属于那一条对端连接，listener 本身完好，立即取下一条。
