@@ -6,7 +6,7 @@ use kxed_plugin_search::{
     SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +42,7 @@ struct Inner {
     lose_swap_reply: Mutex<bool>,
     echo_target: Mutex<bool>,
     drops: Mutex<Vec<String>>,
+    rejected: Mutex<HashSet<String>>,
 }
 
 #[derive(Clone, Default)]
@@ -70,6 +71,11 @@ impl FaultEngine {
     /// 下一次别名切换生效后返回 `Unavailable`，模拟回包丢失。
     pub fn lose_next_swap_reply(&self) {
         *lock(&self.inner.lose_swap_reply) = true;
+    }
+
+    /// 此后写入 `index` 的每一条都返回 `Failed`，模拟被删除或映射不兼容的重建目标。
+    pub fn reject_index(&self, index: &str) {
+        lock(&self.inner.rejected).insert(index.to_owned());
     }
 
     pub fn echo_alias_target(&self) {
@@ -180,6 +186,10 @@ impl IndexWriter for FaultEngine {
             None => {}
         }
         lock(&self.inner.batch_sizes).push(ops.len());
+        if lock(&self.inner.rejected).contains(index) {
+            let rejected = OpOutcome::Failed("scripted index rejection".to_owned());
+            return Ok(vec![rejected; ops.len()]);
+        }
         let mut outcomes = Vec::with_capacity(ops.len());
         for op in ops {
             let (key, version, delete) = match &op {

@@ -56,6 +56,11 @@ impl SyncSettings {
             .saturating_mul(1_u32 << exponent)
             .min(self.max_backoff)
     }
+
+    /// 一轮领取可以向引擎提交的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。
+    pub fn round_budget(&self) -> Duration {
+        self.lease - self.lease / 4
+    }
 }
 
 impl SyncConfig {

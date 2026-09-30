@@ -21,7 +21,8 @@ use std::time::Duration;
 
 const MAX_BATCH_DOCS: u32 = 5_000;
 const MAX_BATCH_BYTES: u64 = 50 * 1024 * 1024;
-const DEFAULT_TASK_TIMEOUT: Duration = Duration::from_secs(30);
+/// 默认 `timeout_ms` 与它之和低于默认租约的四分之三，relay 的一次写入能在本轮截止前结束。
+const DEFAULT_TASK_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct MeilisearchEngine {
     http: HttpClient,

@@ -1,3 +1,4 @@
+use super::mirror::Mirror;
 use super::settle::Settle;
 use super::{Pending, RelayReport, SyncRelay};
 use crate::sync::progress::Fence;
@@ -53,16 +54,27 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         };
         let caps = self.search.engine().caps();
-        let targets = fence.map_or(&[][..], |fence| fence.targets.as_slice());
+        let mut targets = fence.map_or_else(Vec::new, |fence| fence.targets.clone());
         for chunk in chunks(index, loaded, &keys, caps, &mut settle) {
             if Instant::now() >= round.deadline {
                 round.report.abandoned += chunk.len() as u64;
                 continue;
             }
             let ops: Vec<IndexOp> = chunk.iter().map(|(_, op)| op.clone()).collect();
-            let mut outcome = self.write(index, ops.clone()).await;
-            for target in targets {
-                outcome = merge(outcome, self.write(target, ops.clone()).await);
+            let Some(mut outcome) = self.bounded_write(round.deadline, index, ops.clone()).await
+            else {
+                round.report.abandoned += chunk.len() as u64;
+                continue;
+            };
+            if outcome.is_ok() {
+                match self.mirror(round, index, &mut targets, &ops).await? {
+                    Mirror::Written => {}
+                    Mirror::Unavailable => outcome = Err(SearchError::Unavailable),
+                    Mirror::TimedOut => {
+                        round.report.abandoned += chunk.len() as u64;
+                        continue;
+                    }
+                }
             }
             metrics::counter!("kxed_search_sync_batches_total").increment(1);
             let outcomes = match outcome {
@@ -122,6 +134,19 @@ impl<E: IndexWriter> SyncRelay<E> {
         )
         .increment(stale.len() as u64);
         Ok(())
+    }
+
+    /// 单次引擎写入以本轮截止时间为界，返回 `None` 表示超时：请求被放弃，行保持租约等待到期重领，
+    /// 慢引擎不能在租约被接手之后才把旧读取写进去。
+    pub(super) async fn bounded_write(
+        &self,
+        deadline: Instant,
+        index: &str,
+        ops: Vec<IndexOp>,
+    ) -> Option<Result<Vec<OpOutcome>, SearchError>> {
+        tokio::time::timeout_at(deadline.into(), self.write(index, ops))
+            .await
+            .ok()
     }
 
     async fn write(&self, index: &str, ops: Vec<IndexOp>) -> Result<Vec<OpOutcome>, SearchError> {
@@ -220,32 +245,4 @@ fn chunks(
         items.push(((key, op), size));
     }
     batch::split(items, caps)
-}
-
-/// 双写到重建目标时取两边更差的结果：任一边需要重试，这个 key 就整体重试。
-fn merge(
-    primary: Result<Vec<OpOutcome>, SearchError>,
-    secondary: Result<Vec<OpOutcome>, SearchError>,
-) -> Result<Vec<OpOutcome>, SearchError> {
-    let primary = primary?;
-    let secondary = secondary?;
-    Ok(primary
-        .into_iter()
-        .zip(secondary)
-        .map(|(left, right)| {
-            if rank(&right) > rank(&left) {
-                right
-            } else {
-                left
-            }
-        })
-        .collect())
-}
-
-fn rank(outcome: &OpOutcome) -> u8 {
-    match outcome {
-        OpOutcome::Applied | OpOutcome::Ignored => 0,
-        OpOutcome::Retryable(_) => 1,
-        OpOutcome::Failed(_) => 2,
-    }
 }

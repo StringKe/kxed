@@ -147,8 +147,10 @@ impl Plugin for SearchPlugin {
             if let Some(relay) = self.relay.take() {
                 let reserve = ctx.slice(SURRENDER_FRACTION, SURRENDER_FLOOR);
                 let round = ctx.slice(ROUND_FRACTION, ROUND_FLOOR);
-                let grace = round.min(ctx.remaining().saturating_sub(reserve));
-                relay.stop_by(Instant::now() + grace);
+                let remaining = ctx.remaining();
+                let grace = round.min(remaining.saturating_sub(reserve));
+                let now = Instant::now();
+                relay.stop_by(now + grace, now + (grace + reserve).min(remaining));
             }
             Ok(())
         })

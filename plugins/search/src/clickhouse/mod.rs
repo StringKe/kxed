@@ -68,6 +68,8 @@ pub struct ClickHouseEngine {
     max_batch_docs: u32,
     max_batch_bytes: u64,
     async_insert: bool,
+    /// 与客户端超时相同的服务端执行上限，客户端放弃等待后服务端不再继续执行。
+    max_execution_secs: u64,
     /// 写入按列类型规整文档；其他进程建的表在首次写入时从 `system.columns` 读回。
     columns: RwLock<HashMap<String, Arc<Vec<Column>>>>,
 }
@@ -89,6 +91,7 @@ impl ClickHouseEngine {
             password: options.password.unwrap_or_default(),
         });
         let http = HttpClient::new("clickhouse", &options.url, auth, options.timeout)?;
+        let max_execution_secs = options.timeout.as_secs_f64().ceil().max(1.0) as u64;
         Ok(Self {
             http,
             database: options.database,
@@ -96,6 +99,7 @@ impl ClickHouseEngine {
             max_batch_docs: options.max_batch_docs,
             max_batch_bytes: options.max_batch_bytes,
             async_insert: options.async_insert,
+            max_execution_secs,
             columns: RwLock::new(HashMap::new()),
         })
     }
@@ -121,10 +125,16 @@ impl ClickHouseEngine {
         body: String,
         operation: &'static str,
     ) -> Result<String, Failure> {
-        client::send(&self.http, pairs, body, operation).await
+        let mut settings = vec![(
+            "max_execution_time".to_owned(),
+            self.max_execution_secs.to_string(),
+        )];
+        settings.extend(pairs);
+        client::send(&self.http, settings, body, operation).await
     }
 
-    /// 本引擎生成的查询；去重后的条件不能被挪到 `FINAL` 之前。
+    /// 本引擎生成的查询；去重后的条件不能被挪到 `FINAL` 之前。只读查询在客户端断开时由服务端取消，
+    /// 该设置只对 `readonly > 0` 的查询生效，`readonly=2` 仍允许同一请求携带其他设置。
     async fn select(
         &self,
         index: &str,
@@ -132,7 +142,8 @@ impl ClickHouseEngine {
         params: Params,
         operation: &'static str,
     ) -> Result<Rows, SearchError> {
-        let mut pairs = params.into_pairs();
+        let mut pairs = read_only_settings("2");
+        pairs.extend(params.into_pairs());
         pairs.push(("optimize_move_to_prewhere_if_final".into(), "0".into()));
         let text = self
             .send(pairs, format!("{sql}\nFORMAT JSONCompact"), operation)
@@ -145,6 +156,16 @@ impl ClickHouseEngine {
     async fn execute(&self, sql: String, operation: &'static str) -> Result<(), Failure> {
         self.send(Vec::new(), sql, operation).await.map(|_| ())
     }
+}
+
+fn read_only_settings(readonly: &str) -> Vec<(String, String)> {
+    vec![
+        (
+            "cancel_http_readonly_queries_on_client_close".to_owned(),
+            "1".to_owned(),
+        ),
+        ("readonly".to_owned(), readonly.to_owned()),
+    ]
 }
 
 /// 未知表说明索引还没有建，与内存引擎一样按调用方错误返回。

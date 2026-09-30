@@ -140,6 +140,22 @@ impl Cluster {
                 );
                 return Err(SearchError::Unavailable);
             }
+            // 每一条都是 429 或 5xx 说明集群整体过载或不可用，与文档内容无关，按整批不可达退避、不计 attempts。
+            let overloaded = response
+                .items
+                .iter()
+                .flat_map(HashMap::values)
+                .filter(|item| matches!(item.status, 429 | 500..=599))
+                .count()
+                == sent;
+            if overloaded {
+                tracing::warn!(
+                    engine = self.http.engine(),
+                    items = sent,
+                    "search engine rejected every bulk item as overloaded"
+                );
+                return Err(SearchError::Unavailable);
+            }
             let mut items = response.items.into_iter();
             for slot in outcomes.iter_mut().filter(|slot| slot.is_none()) {
                 let item = items.next().and_then(|item| item.into_values().next());

@@ -56,6 +56,8 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 - 已有表补齐缺失列，类型不符时拒绝；新列与新索引只作用于之后写入的数据。
 - 数据库必须是 Atomic 引擎，重建依赖 `EXCHANGE TABLES`。
 - `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
+- 每个请求带 `max_execution_time`（`timeout_ms` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
+- 写入是一条 INSERT，没有逐条结果；过载、超时与副本不可用这类可重试异常码整批返回 `Unavailable`。
 
 ### Meilisearch 与 Typesense
 
@@ -102,6 +104,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
 | `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000` |
+| `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`。MySQL 与 TiDB 的分析账户需在服务端设置 `max_execution_time`，SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
 | `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password |
@@ -119,6 +122,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.clickhouse.async_insert` | `false` | 布尔 |
 | `search.meilisearch.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
 | `search.meilisearch.timeout_ms` | `10000` | `1..=300000` |
+| `search.meilisearch.task_timeout_ms` | `10000` | `1..=300000`，等待写入与索引管理 task 完成的上限，超过后按 `Unavailable` 处理 |
 | `search.meilisearch.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
 | `search.typesense.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
 | `search.typesense.timeout_ms` | `10000` | `1..=300000` |
@@ -129,6 +133,8 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.lake.text_match` | `inverted_index` | `inverted_index` 或 `substring` |
 
 表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。
+
+`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，其余外部引擎为 `timeout_ms`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
 `search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
 
@@ -145,6 +151,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | 测试 | features | 环境变量 |
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
+| `elasticsearch_status`、`clickhouse_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类、请求设置与同步期限校验 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，例如 `http://user:pass@127.0.0.1:8123` |
 | `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |

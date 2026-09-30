@@ -59,6 +59,8 @@ pub struct AnalyticsConfig {
     pub max_rows: u32,
     pub max_connections: u32,
     pub acquire_timeout_ms: u64,
+    /// 分析连接上单条语句的服务端期限；客户端放弃等待后语句不再占用分析库。
+    pub statement_timeout_ms: u64,
 }
 
 impl ConfigSection for SearchConfig {
@@ -96,7 +98,8 @@ impl ConfigSection for SearchConfig {
 
     fn validate(&self) -> Result<(), ConfigError> {
         self.validate_engines()?;
-        self.validate_core()
+        self.validate_core()?;
+        self.validate_sync_budget()
     }
 }
 
@@ -110,7 +113,8 @@ fn base_defaults() -> Value {
             "url": "",
             "max_rows": 10_000,
             "max_connections": 5,
-            "acquire_timeout_ms": 5_000
+            "acquire_timeout_ms": 5_000,
+            "statement_timeout_ms": 30_000
         },
         "sync": SyncConfig::defaults()
     })
@@ -192,6 +196,13 @@ impl SearchConfig {
             1,
             MAX_TIMEOUT_MS,
         )?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "analytics.statement_timeout_ms",
+            self.analytics.statement_timeout_ms,
+            1,
+            MAX_TIMEOUT_MS,
+        )?;
         self.sync.validate(Self::NAMESPACE)?;
         let url = self.analytics.url.expose_secret();
         if url.is_empty() {
@@ -227,7 +238,9 @@ impl SearchConfig {
     }
 
     /// 延迟建连：分析库在启动时不可达不阻止启动，调用时返回 `SearchError::Unavailable`。
-    pub(crate) fn analytics_connect_options(&self) -> Option<ConnectOptions> {
+    /// SeaORM 只把 `statement_timeout` 交给 PostgreSQL 连接；MySQL 与 TiDB 的分析账户需在服务端设置
+    /// `max_execution_time`。
+    pub fn analytics_connect_options(&self) -> Option<ConnectOptions> {
         let url = self.analytics.url.expose_secret();
         if url.is_empty() {
             return None;
@@ -239,7 +252,41 @@ impl SearchConfig {
             .acquire_timeout(Duration::from_millis(self.analytics.acquire_timeout_ms))
             .connect_lazy(true)
             .sqlx_logging(false);
+        if matches!(url.split_once(':'), Some(("postgres" | "postgresql", _))) {
+            options.statement_timeout(Duration::from_millis(self.analytics.statement_timeout_ms));
+        }
         Some(options)
+    }
+
+    /// 选中引擎单次写入的最长耗时；进程内索引与业务库引擎没有独立的请求期限。
+    fn engine_write_timeout_ms(&self) -> Option<u64> {
+        match self.engine {
+            EngineKind::Database | EngineKind::Memory => None,
+            #[cfg(feature = "elasticsearch")]
+            EngineKind::Elasticsearch => Some(self.elasticsearch.timeout_ms),
+            #[cfg(feature = "opensearch")]
+            EngineKind::OpenSearch => Some(self.opensearch.timeout_ms),
+            #[cfg(feature = "clickhouse")]
+            EngineKind::ClickHouse => Some(self.clickhouse.timeout_ms),
+            #[cfg(feature = "meilisearch")]
+            EngineKind::Meilisearch => Some(self.meilisearch.write_timeout_ms()),
+            #[cfg(feature = "typesense")]
+            EngineKind::Typesense => Some(self.typesense.timeout_ms),
+        }
+    }
+
+    /// relay 在四分之三租约处停止提交并放弃超时的写入；一次写入的期限不短于它时每批都会被放弃。
+    fn validate_sync_budget(&self) -> Result<(), ConfigError> {
+        let Some(write) = self.engine_write_timeout_ms().filter(|_| self.sync.enabled) else {
+            return Ok(());
+        };
+        let budget = self.sync.settings().round_budget().as_millis() as u64;
+        if write < budget {
+            return Ok(());
+        }
+        Err(section_error(
+            "the engine write timeout must be shorter than three quarters of sync.lease_ms",
+        ))
     }
 }
 

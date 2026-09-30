@@ -278,6 +278,25 @@ pub(crate) async fn record_previous<C: ConnectionTrait>(
     Ok(())
 }
 
+/// 只改仍在进行的重建，返回是否改动；已完成或已放弃的记录保持原状。
+pub(crate) async fn abandon<C: ConnectionTrait>(db: &C, target: &str) -> Result<bool, SearchError> {
+    let sql = format!(
+        "UPDATE {PROGRESS} SET state = ?, updated_at = ? \
+         WHERE target_index = ? AND state = ? AND target_index <> index_name"
+    );
+    let values = vec![
+        ImportState::Failed.as_str().into(),
+        now_ms().into(),
+        target.into(),
+        ImportState::Running.as_str().into(),
+    ];
+    let result = db
+        .execute_raw(statement(db.get_database_backend(), &sql, values))
+        .await
+        .map_err(failed("search import progress write"))?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub(crate) async fn finish<C: ConnectionTrait>(
     db: &C,
     target: &str,

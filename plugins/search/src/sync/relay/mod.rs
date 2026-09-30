@@ -1,6 +1,7 @@
 //! 后台 relay：租约领取 outbox 行，按 key 合并、回读业务行后批量写入引擎。状态机见 SYNC.md。
 
 mod apply;
+mod mirror;
 mod settle;
 mod stop;
 
@@ -14,9 +15,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use stop::StopBudget;
 use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 一轮 `run_once` 的计数。`claimed` 是领取的 outbox 行数，`keys` 是合并后的 key 数。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,7 +32,7 @@ pub struct RelayReport {
     pub dead_lettered: u64,
     /// 序号不高于导入版本、被换发新序号重新入队的 key。
     pub reissued: u64,
-    /// 租约将尽而放弃写入、留待租约过期后重领的 key。
+    /// 租约将尽或引擎写入超过本轮截止时间而放弃、留待租约过期后重领的 key。
     pub abandoned: u64,
 }
 
@@ -47,7 +50,8 @@ pub struct SyncRelay<E = SearchBackend> {
     claims: AtomicU64,
     unavailable: AtomicU32,
     prepared: Mutex<HashSet<String>>,
-    stop_deadline: watch::Sender<Option<Instant>>,
+    published: Mutex<Option<Instant>>,
+    stop_deadline: watch::Sender<Option<StopBudget>>,
 }
 
 impl<E: IndexWriter> SyncRelay<E> {
@@ -64,6 +68,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             claims: AtomicU64::new(0),
             unavailable: AtomicU32::new(0),
             prepared: Mutex::new(HashSet::new()),
+            published: Mutex::new(None),
             stop_deadline: watch::channel(None).0,
         }
     }
@@ -92,11 +97,56 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// 一轮领取的截止时间：租约开始后四分之三租约。
     fn round_deadline(&self, started: Instant) -> Instant {
-        let lease = self.settings().lease;
-        started + lease - lease / 4
+        started + self.settings().round_budget()
     }
 
+    /// 轮次失败计数与最近成功时间让数据库故障期间的停滞可告警，积压 gauge 此时停在旧值。
     async fn round(&self, token: &str, started: Instant) -> Result<RelayReport, SearchError> {
+        let result = self.claim_and_apply(token, started).await;
+        match &result {
+            Ok(report) => {
+                metrics::gauge!("kxed_search_sync_relay_last_success_timestamp_seconds")
+                    .set(now_ms() as f64 / 1_000.0);
+                self.publish_status(report).await;
+            }
+            Err(_) => {
+                metrics::counter!("kxed_search_sync_relay_round_failures_total").increment(1);
+            }
+        }
+        result
+    }
+
+    /// 积压统计要扫描整个 outbox；批满连续领取时按 `STATUS_INTERVAL` 节流，未满批的一轮总会刷新。
+    /// 统计失败只记录，不改变已结算的本轮结果。
+    async fn publish_status(&self, report: &RelayReport) {
+        let full = report.claimed >= u64::from(self.settings().batch_size);
+        let last = *self
+            .published
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if last.is_some_and(|at| full && at.elapsed() < STATUS_INTERVAL) {
+            return;
+        }
+        match status::publish(&**self.search.database(), &self.registry).await {
+            Ok(()) => {
+                let mut published = self
+                    .published
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                *published = Some(Instant::now());
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "search sync status refresh failed");
+                metrics::counter!("kxed_search_sync_status_failures_total").increment(1);
+            }
+        }
+    }
+
+    async fn claim_and_apply(
+        &self,
+        token: &str,
+        started: Instant,
+    ) -> Result<RelayReport, SearchError> {
         let db = self.search.database().clone();
         let settings = self.settings();
         let now = now_ms();
@@ -119,7 +169,6 @@ impl<E: IndexWriter> SyncRelay<E> {
             self.process(&mut round, &index, keys, fences.get(&index))
                 .await?;
         }
-        status::publish(&*db, &self.registry).await?;
         Ok(report)
     }
 

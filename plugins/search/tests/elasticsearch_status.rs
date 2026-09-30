@@ -93,6 +93,50 @@ async fn a_bulk_item_denied_by_the_cluster_is_unavailable_not_a_dead_letter() {
     );
 }
 
+fn two_ops() -> Vec<IndexOp> {
+    let mut ops = ops();
+    ops.push(IndexOp::Delete {
+        key: "2".into(),
+        version: 1,
+    });
+    ops
+}
+
+/// 每一条都是 429 或 5xx 是集群整体过载：整批 `Unavailable`，relay 不据此消耗 attempts。
+#[tokio::test]
+async fn a_bulk_where_every_item_is_overloaded_is_unavailable() {
+    let body = r#"{"errors":true,"items":[{"index":{"status":429,"error":{"type":"es_rejected_execution_exception"}}},{"delete":{"status":503,"error":{"type":"unavailable_shards_exception"}}}]}"#;
+    let engine = engine(Stub {
+        head: 200,
+        bulk: 200,
+        bulk_body: body,
+    })
+    .await;
+    assert_eq!(
+        engine.upsert_batch("docs", two_ops()).await.unwrap_err(),
+        SearchError::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn a_partially_overloaded_bulk_keeps_per_item_outcomes() {
+    let body = r#"{"errors":true,"items":[{"index":{"status":429,"error":{"type":"es_rejected_execution_exception"}}},{"delete":{"status":200,"result":"deleted"}}]}"#;
+    let engine = engine(Stub {
+        head: 200,
+        bulk: 200,
+        bulk_body: body,
+    })
+    .await;
+    let outcomes = engine.upsert_batch("docs", two_ops()).await.unwrap();
+    assert!(
+        matches!(
+            outcomes.as_slice(),
+            [OpOutcome::Retryable(_), OpOutcome::Applied]
+        ),
+        "{outcomes:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_missing_index_fails_each_operation_permanently() {
     let engine = engine(Stub {

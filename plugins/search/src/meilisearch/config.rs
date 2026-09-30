@@ -14,6 +14,8 @@ pub struct MeilisearchConfig {
     pub url: SecretString,
     pub api_key: SecretString,
     pub timeout_ms: u64,
+    /// 等待一个写入或索引管理 task 完成的上限，超过后按 `Unavailable` 处理。
+    pub task_timeout_ms: u64,
     pub index_prefix: String,
 }
 
@@ -23,8 +25,14 @@ impl MeilisearchConfig {
             "url": "",
             "api_key": "",
             "timeout_ms": 10_000,
+            "task_timeout_ms": super::DEFAULT_TASK_TIMEOUT.as_millis() as u64,
             "index_prefix": ""
         })
+    }
+
+    /// 单次写入的最长耗时：提交请求加等待 task，同步配置据此与租约比较。
+    pub fn write_timeout_ms(&self) -> u64 {
+        self.timeout_ms.saturating_add(self.task_timeout_ms)
     }
 
     /// `required` 为 true 表示 Meilisearch 是当前引擎，此时 `url` 不能为空。错误不回显 URL 与 key。
@@ -37,6 +45,13 @@ impl MeilisearchConfig {
             namespace,
             "meilisearch.timeout_ms",
             self.timeout_ms,
+            1,
+            MAX_TIMEOUT_MS,
+        )?;
+        ConfigError::ensure_range(
+            namespace,
+            "meilisearch.task_timeout_ms",
+            self.task_timeout_ms,
             1,
             MAX_TIMEOUT_MS,
         )?;
@@ -72,6 +87,7 @@ impl MeilisearchConfig {
             self.api_key.expose_secret(),
             Duration::from_millis(self.timeout_ms),
         )?
+        .with_task_timeout(Duration::from_millis(self.task_timeout_ms))
         .with_index_prefix(self.index_prefix.clone())
     }
 }

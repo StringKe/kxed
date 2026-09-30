@@ -7,8 +7,10 @@ mod fixture;
 mod import;
 mod metrics;
 mod plugin;
+mod rebuild;
 mod relay;
 mod retry;
+mod schema;
 
 macro_rules! scenarios {
     ($($module:ident::$name:ident),+ $(,)?) => {
@@ -49,6 +51,12 @@ scenarios!(
     relay::concurrent_relays_process_each_row_once,
     relay::expired_leases_are_taken_over,
     relay::stopped_relay_surrenders_its_round,
+    relay::a_hung_engine_write_is_abandoned_at_the_round_deadline,
+    relay::surrender_is_bounded_by_the_release_deadline,
+    schema::migrate_skips_ddl_while_writers_hold_the_outbox,
+    schema::blocked_migration_fails_closed,
+    rebuild::a_rejecting_rebuild_target_is_abandoned_without_failing_the_index,
+    rebuild::abandon_rebuild_stops_double_writes_and_drops_the_target,
     import::import_resumes_from_its_checkpoint,
     import::changes_older_than_an_import_are_reissued,
     import::reindex_switches_the_alias_without_losing_writes,

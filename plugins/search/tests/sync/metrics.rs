@@ -1,5 +1,9 @@
 use crate::engine::BatchFault;
-use crate::fixture::sqlite;
+use crate::fixture::{settings, sqlite, Item};
+use kxed_plugin_seaorm::sea_orm::sea_query::Table;
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_search::sync::{self, SyncRelay, SyncSettings};
+use kxed_plugin_search::Searchable;
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
 use std::time::Duration;
 
@@ -60,4 +64,80 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
             .map(str::to_owned)
     });
     assert_eq!(batches.as_deref(), Some("2"));
+}
+
+/// 批满连续领取时积压统计按间隔节流，不再每轮扫描整个 outbox；领取不满一批的一轮立即刷新。
+#[tokio::test]
+async fn backlog_refresh_is_throttled_while_batches_are_full() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    for id in 1..=3 {
+        fixture.insert(id, "item").await;
+    }
+    let single = SyncSettings {
+        batch_size: 1,
+        ..settings()
+    };
+    let relay = SyncRelay::new(fixture.handle(single), fixture.registry.clone());
+    let index = "index=\"sync_items\"";
+    for _ in 0..3 {
+        assert_eq!(relay.run_once().await.unwrap().claimed, 1);
+        assert_eq!(
+            sample(&handle, "kxed_search_sync_pending", index),
+            Some(2.0)
+        );
+    }
+    assert_eq!(relay.run_once().await.unwrap().claimed, 0);
+    assert_eq!(
+        sample(&handle, "kxed_search_sync_pending", index),
+        Some(0.0)
+    );
+}
+
+/// 轮次失败计数与最近成功时间：数据库故障期间积压 gauge 停在旧值，失败计数与成功时间仍可告警。
+#[tokio::test]
+async fn relay_round_failures_and_last_success_are_exported() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    let relay = fixture.relay();
+    relay.run_once().await.unwrap();
+    let success = "kxed_search_sync_relay_last_success_timestamp_seconds";
+    let first = sample_plain(&handle, success).unwrap();
+    assert!(first > 1.0e9, "{first}");
+
+    let drop = Table::drop().table(sync::OUTBOX_TABLE).to_owned();
+    fixture.db.execute(&drop).await.unwrap();
+    assert!(relay.run_once().await.is_err());
+    assert!(relay.run_once().await.is_err());
+    let failures = "kxed_search_sync_relay_round_failures_total";
+    assert_eq!(sample_plain(&handle, failures), Some(2.0));
+    assert_eq!(sample_plain(&handle, success), Some(first));
+
+    sync::migrate(&fixture.db).await.unwrap();
+    fixture.insert(1, "one").await;
+    assert_eq!(relay.run_once().await.unwrap().applied, 1);
+    assert!(sample_plain(&handle, success).unwrap() >= first);
+    assert_eq!(fixture.keys().await, ["1"]);
+    assert_eq!(
+        fixture
+            .search
+            .sync_status(Item::INDEX)
+            .await
+            .unwrap()
+            .pending,
+        0
+    );
+}
+
+fn sample_plain(handle: &PrometheusHandle, name: &str) -> Option<f64> {
+    let prefix = format!("{name} ");
+    handle
+        .render()
+        .lines()
+        .find_map(|line| line.strip_prefix(&prefix).map(str::to_owned))
+        .map(|value| value.trim().parse().unwrap())
 }

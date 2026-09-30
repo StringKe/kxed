@@ -60,6 +60,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
             .await?;
         let engine = self.search.engine();
+        let current = progress::load(&*db, &physical).await?;
+        if current.is_none_or(|found| found.state != ImportState::Running) {
+            return Err(SearchError::Engine(format!(
+                "rebuild {physical} was abandoned before the alias switch; run reindex again"
+            )));
+        }
         let recorded = self.served_before(M::INDEX, &physical).await?;
         let swapped = match engine.swap_alias(M::INDEX, &physical).await {
             Ok(swapped) => swapped,
@@ -97,6 +103,33 @@ impl<E: IndexWriter> SyncRelay<E> {
             failed: imported.failed,
             caught_up,
         })
+    }
+
+    /// 放弃 `index` 进行中的重建：进度改为 failed，relay 停止双写，未切换的物理索引被删除。
+    /// 返回被放弃的物理索引；没有进行中的重建时返回 `None`。别名已服务该索引时拒绝，再次 `reindex` 即可完成它。
+    pub async fn abandon_rebuild(&self, index: &str) -> Result<Option<String>, SearchError> {
+        let db = self.search.database().clone();
+        let Some(rebuild) = progress::running_rebuild(&*db, index).await? else {
+            return Ok(None);
+        };
+        let engine = self.search.engine();
+        match engine.alias_target(index).await {
+            Ok(Some(live)) if live == rebuild.target => {
+                return Err(SearchError::invalid(format!(
+                    "index {index} already serves {}; run reindex again to finish the rebuild",
+                    rebuild.target
+                )))
+            }
+            Ok(_) | Err(SearchError::Unsupported(_)) => {}
+            Err(error) => return Err(error),
+        }
+        if !progress::abandon(&*db, &rebuild.target).await? {
+            return Ok(None);
+        }
+        if let Err(error) = engine.drop_index(&rebuild.target).await {
+            tracing::warn!(error = %error, "search rebuild abandon could not drop the unused index");
+        }
+        Ok(Some(rebuild.target))
     }
 
     /// 首次切换前把别名指向写进进度行，重试沿用该记录：切换已生效而回包丢失时，引擎此刻看到的指向已是新索引。

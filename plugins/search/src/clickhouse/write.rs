@@ -10,7 +10,7 @@ const LOOKUP_CHUNK: usize = 1_000;
 
 impl ClickHouseEngine {
     /// 先按主键查出已存最高版本，不高于它的操作记为 `Ignored` 且不写入；其余行合成一条 `INSERT`。
-    /// 单条 INSERT 在单个分区内原子提交，所以被接受的操作要么全部 `Applied`，要么整批 `Retryable`/`Failed`。
+    /// 单条 INSERT 在单个分区内原子提交，所以被接受的操作要么全部 `Applied`，要么整批 `Unavailable`/`Failed`。
     /// 并发写入者之间的预查结果可能过期，最终状态仍由 ReplacingMergeTree 按 `_version` 取最大值决定。
     pub(super) async fn write(
         &self,
@@ -84,12 +84,10 @@ impl ClickHouseEngine {
             pairs.push(("async_insert".into(), "1".into()));
             pairs.push(("wait_for_async_insert".into(), "1".into()));
         }
+        // 一条 INSERT 没有逐条结果，可重试的异常码都是节点过载、超时或副本不可用，按整批不可达退避、不计 attempts。
         let failed = match self.send(pairs, body, "insert").await {
             Ok(_) => return Ok(outcomes),
-            Err(Failure::Unreachable) => return Err(SearchError::Unavailable),
-            Err(Failure::Retryable) => {
-                OpOutcome::Retryable("clickhouse is temporarily unavailable".to_owned())
-            }
+            Err(Failure::Unreachable | Failure::Retryable) => return Err(SearchError::Unavailable),
             Err(Failure::Rejected(_, error)) => OpOutcome::Failed(error.to_string()),
         };
         for position in accepted {

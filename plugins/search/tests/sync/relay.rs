@@ -136,7 +136,11 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
     assert_eq!(early.claimed, 0, "the round holds the lease");
     assert_eq!(attempts(fixture).await, [1]);
 
-    relay.stop_by(Instant::now() + Duration::from_millis(100));
+    let now = Instant::now();
+    relay.stop_by(
+        now + Duration::from_millis(100),
+        now + Duration::from_secs(1),
+    );
     signal.cancel();
     let stopped = tokio::time::timeout(Duration::from_secs(2), task).await;
     stopped
@@ -150,4 +154,78 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
     assert_eq!(fixture.keys().await, ["1"]);
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
+}
+
+/// 引擎写入卡住时一轮在四分之三租约处放弃这一批并返回，行保持租约，到期后被接手者写入。
+pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fixture) {
+    let short = SyncSettings {
+        lease: Duration::from_millis(400),
+        ..settings()
+    };
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    let relay = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    let started = Instant::now();
+    let report = tokio::time::timeout(Duration::from_secs(2), relay.run_once())
+        .await
+        .expect("the write is bounded by the round deadline")
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_millis(400));
+    assert_eq!(
+        (report.claimed, report.abandoned, report.applied),
+        (1, 1, 0)
+    );
+    assert_eq!(attempts(fixture).await, [1]);
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+}
+
+/// 停止时交还租约受 `release` 期限约束：outbox 被另一个事务锁住时 `run` 仍按期返回，
+/// 行最迟在租约到期后被重领。
+pub async fn surrender_is_bounded_by_the_release_deadline(fixture: &Fixture) {
+    let short = SyncSettings {
+        lease: Duration::from_millis(1_500),
+        ..settings()
+    };
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    let relay = Arc::new(SyncRelay::new(
+        fixture.handle(short),
+        fixture.registry.clone(),
+    ));
+    let (signal, stop) = PluginStopSignal::new();
+    let task = tokio::spawn(relay.clone().run(stop));
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    let blocker = fixture.db.begin().await.unwrap();
+    let lock = format!("UPDATE {OUTBOX_TABLE} SET attempts = attempts");
+    blocker
+        .execute_raw(Statement::from_string(
+            fixture.db.get_database_backend(),
+            lock,
+        ))
+        .await
+        .unwrap();
+    let now = Instant::now();
+    relay.stop_by(
+        now + Duration::from_millis(50),
+        now + Duration::from_millis(300),
+    );
+    signal.cancel();
+    tokio::time::timeout(Duration::from_secs(2), task)
+        .await
+        .expect("surrender is bounded by the release deadline")
+        .unwrap()
+        .unwrap();
+    blocker.rollback().await.unwrap();
+
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    let taken = rescuer.drain(Duration::from_secs(5)).await.unwrap();
+    assert_eq!(taken.applied, 1);
+    assert_eq!(fixture.keys().await, ["1"]);
 }

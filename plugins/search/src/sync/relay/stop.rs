@@ -8,11 +8,22 @@ use kxed_core::plugin::{PluginResult, PluginStopToken};
 use std::sync::Arc;
 use std::time::Instant;
 
+/// stop 之后的两段期限：进行中的一轮最多运行到 `round`，交还租约最多等到 `release`。
+#[derive(Clone, Copy, Debug)]
+pub(super) struct StopBudget {
+    round: Instant,
+    release: Instant,
+}
+
 impl<E: IndexWriter> SyncRelay<E> {
-    /// stop 之后进行中的一轮最多运行到 `deadline`，之后放弃并交还本轮仍持有的租约。
-    /// 未设置时以本轮截止时间为界；`SearchPlugin` 在 drain 中按退出预算设置。
-    pub fn stop_by(&self, deadline: Instant) {
-        self.stop_deadline.send_replace(Some(deadline));
+    /// stop 之后进行中的一轮最多运行到 `round`，之后放弃；交还本 relay 仍持有的租约最多等到 `release`，
+    /// 超时的行在租约到期后被重领。未设置时一轮以本轮截止时间为界，交还以四分之一租约为界。
+    /// `SearchPlugin` 在 drain 中按退出预算设置。
+    pub fn stop_by(&self, round: Instant, release: Instant) {
+        self.stop_deadline.send_replace(Some(StopBudget {
+            round,
+            release: release.max(round),
+        }));
     }
 
     /// plugin 托管的循环：批满时立即继续，空闲或出错时等待轮询间隔；只在 stop 时返回。
@@ -57,9 +68,8 @@ impl<E: IndexWriter> SyncRelay<E> {
                 () = tokio::time::sleep(self.settings().poll_interval) => {}
             }
         }
-        for (token, _) in &held {
-            self.surrender(token).await;
-        }
+        let tokens: Vec<String> = held.into_iter().map(|(token, _)| token).collect();
+        self.surrender(&tokens).await;
         Ok(())
     }
 
@@ -70,19 +80,34 @@ impl<E: IndexWriter> SyncRelay<E> {
         let mut published = self.stop_deadline.subscribe();
         let until = tokio::select! {
             biased;
-            Ok(deadline) = published.wait_for(Option::is_some) => {
-                (*deadline).map_or(fallback, |deadline| deadline.min(fallback))
+            Ok(budget) = published.wait_for(Option::is_some) => {
+                (*budget).map_or(fallback, |budget| budget.round.min(fallback))
             }
             () = tokio::time::sleep_until(fallback.into()) => fallback,
         };
         tokio::time::sleep_until(until.into()).await;
     }
 
-    /// 交还失败时这些行在租约到期后被重领，退出不因此报错。
-    async fn surrender(&self, token: &str) {
+    /// 一条语句交还全部令牌，并受 `release` 期限约束：慢库不能把退出拖到托管任务超时。
+    async fn surrender(&self, tokens: &[String]) {
+        if tokens.is_empty() {
+            return;
+        }
+        let budget = *self.stop_deadline.borrow();
+        let until = budget.map_or_else(
+            || Instant::now() + self.settings().lease / 4,
+            |budget| budget.release,
+        );
         let db = self.search.database().clone();
-        if let Err(error) = outbox::surrender(&*db, token, now_ms()).await {
-            tracing::warn!(error = %error, "search sync relay could not release its leases on stop");
+        let release = outbox::surrender(&*db, tokens, now_ms());
+        match tokio::time::timeout_at(until.into(), release).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(error = %error, "search sync relay could not release its leases on stop");
+            }
+            Err(_) => {
+                tracing::warn!("search sync relay ran out of time releasing its leases on stop");
+            }
         }
     }
 }

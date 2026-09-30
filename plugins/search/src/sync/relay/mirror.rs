@@ -1,0 +1,65 @@
+//! 重建期间对进行中的重建目标双写。目标的错误只影响重建本身，不决定主索引的结算。
+
+use super::apply::Round;
+use super::SyncRelay;
+use crate::sync::progress;
+use crate::{IndexOp, IndexWriter, OpOutcome, SearchError};
+
+pub(super) enum Mirror {
+    Written,
+    /// 目标整体不可达：这一批按不可达退避，保证目标不漏写，也不消耗尝试次数。
+    Unavailable,
+    TimedOut,
+}
+
+impl<E: IndexWriter> SyncRelay<E> {
+    /// 主索引已写入后调用。目标拒绝写入时放弃该重建：进度改为 failed、双写停止，
+    /// `reindex` 不会切换到漏写的索引，主索引照常结算。
+    pub(super) async fn mirror(
+        &self,
+        round: &Round<'_>,
+        index: &str,
+        targets: &mut Vec<String>,
+        ops: &[IndexOp],
+    ) -> Result<Mirror, SearchError> {
+        let mut position = 0;
+        while position < targets.len() {
+            let written = self
+                .bounded_write(round.deadline, &targets[position], ops.to_vec())
+                .await;
+            let reason = match written {
+                None => return Ok(Mirror::TimedOut),
+                Some(Err(SearchError::Unavailable)) => return Ok(Mirror::Unavailable),
+                Some(Err(error)) => error.to_string(),
+                Some(Ok(outcomes)) => match rejection(outcomes) {
+                    None => {
+                        position += 1;
+                        continue;
+                    }
+                    Some(reason) => reason,
+                },
+            };
+            let target = targets.remove(position);
+            progress::abandon(&**round.db, &target).await?;
+            tracing::error!(
+                index,
+                target = %target,
+                reason = %reason,
+                "search rebuild target rejected a write; the rebuild is abandoned"
+            );
+            metrics::counter!(
+                "kxed_search_sync_rebuilds_abandoned_total",
+                "index" => index.to_owned()
+            )
+            .increment(1);
+        }
+        Ok(Mirror::Written)
+    }
+}
+
+fn rejection(outcomes: Vec<OpOutcome>) -> Option<String> {
+    outcomes.into_iter().find_map(|outcome| match outcome {
+        OpOutcome::Applied | OpOutcome::Ignored => None,
+        OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => Some(reason),
+    })
+}

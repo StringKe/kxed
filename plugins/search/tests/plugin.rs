@@ -148,6 +148,41 @@ async fn unreachable_analytics_keeps_the_process_ready() {
     running.shutdown().await.unwrap();
 }
 
+/// PostgreSQL 分析连接带服务端语句期限，客户端放弃等待后语句不再占用分析库；MySQL 由分析账户在服务端设置。
+#[test]
+fn analytics_connections_carry_a_statement_timeout() {
+    let options = |url: &str, timeout: Option<u64>| {
+        let mut loader = ConfigLoader::testing()
+            .with_override("search.analytics.url", url)
+            .unwrap();
+        if let Some(timeout) = timeout {
+            loader = loader
+                .with_override("search.analytics.statement_timeout_ms", timeout)
+                .unwrap();
+        }
+        let config = loader.load().unwrap().section::<SearchConfig>().unwrap();
+        config.analytics_connect_options().unwrap()
+    };
+    let default = options(UNREACHABLE, None);
+    assert_eq!(
+        default.get_statement_timeout(),
+        Some(std::time::Duration::from_secs(30))
+    );
+    let configured = options(UNREACHABLE, Some(1_500));
+    assert_eq!(
+        configured.get_statement_timeout(),
+        Some(std::time::Duration::from_millis(1_500))
+    );
+    let mysql = options("mysql://kxed:hunter2@127.0.0.1:1/analytics", None);
+    assert_eq!(mysql.get_statement_timeout(), None);
+
+    let zero = ConfigLoader::testing()
+        .with_override("search.analytics.statement_timeout_ms", 0)
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()));
+    assert!(zero.is_err());
+}
+
 #[test]
 fn engine_kinds_parse_from_lowercase_names() {
     let repository = ConfigLoader::testing()

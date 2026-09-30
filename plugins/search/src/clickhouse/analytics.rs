@@ -102,10 +102,8 @@ impl ClickHouseEngine {
         for (position, value) in query.params().iter().enumerate() {
             params.named(&format!("p{}", position + 1), &raw_value(value)?);
         }
-        let mut pairs = vec![
-            ("readonly".to_owned(), "1".to_owned()),
-            ("database".to_owned(), self.database.clone()),
-        ];
+        let mut pairs = super::read_only_settings("1");
+        pairs.push(("database".to_owned(), self.database.clone()));
         pairs.extend(params.into_pairs());
         let text = self
             .send(pairs, format!("{sql}\nFORMAT JSONCompact"), "raw query")
