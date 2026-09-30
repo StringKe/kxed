@@ -1,4 +1,8 @@
 pub(crate) mod datagram;
+mod stall;
+
+pub(crate) use stall::render_outbound_metrics;
+use stall::OUTBOUND_STALL_LIMIT;
 
 use crate::{wait_for_watch, AppErr, ConnectionTermination, Reject};
 use axum::extract::ws::Utf8Bytes;
@@ -6,6 +10,7 @@ use bytes::Bytes;
 use kxed_presence::{ClientFrame, FrameRetentionLease, CONNECTION_OUTBOUND_CAPACITY};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 
 pub(crate) const CONNECTION_OUTBOUND_BYTE_CAPACITY: usize = 1024 * 1024;
 pub(crate) const PROCESS_OUTBOUND_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
@@ -117,9 +122,18 @@ impl ConnectionFrame {
 pub(crate) struct QueuedClientFrame {
     frame: ConnectionFrame,
     _permits: BytePermits,
+    enqueued: Instant,
 }
 
 impl QueuedClientFrame {
+    fn new(frame: ConnectionFrame, permits: BytePermits) -> Self {
+        Self {
+            frame,
+            _permits: permits,
+            enqueued: Instant::now(),
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (ConnectionFrame, BytePermits) {
         (self.frame, self._permits)
     }
@@ -148,7 +162,10 @@ impl ClientFrameSender {
                 process_bytes,
                 termination,
             },
-            ClientFrameReceiver { receiver },
+            ClientFrameReceiver {
+                receiver,
+                evicted: false,
+            },
         )
     }
 
@@ -184,10 +201,10 @@ impl ClientFrameSender {
             BytePermits::reserve_wait(&self.connection_bytes, &self.process_bytes, text.len())
                 .await?;
         self.sender
-            .send(QueuedClientFrame {
-                frame: ConnectionFrame::LocalWebSocketText(text),
-                _permits: permits,
-            })
+            .send(QueuedClientFrame::new(
+                ConnectionFrame::LocalWebSocketText(text),
+                permits,
+            ))
             .await
             .map_err(|_| kxed_presence::FrameSendError::Closed)
     }
@@ -198,10 +215,7 @@ impl ClientFrameSender {
         permits: BytePermits,
     ) -> std::result::Result<(), kxed_presence::FrameSendError> {
         self.sender
-            .try_send(QueuedClientFrame {
-                frame,
-                _permits: permits,
-            })
+            .try_send(QueuedClientFrame::new(frame, permits))
             .map_err(|error| match error {
                 mpsc::error::TrySendError::Full(_) => kxed_presence::FrameSendError::Full,
                 mpsc::error::TrySendError::Closed(_) => kxed_presence::FrameSendError::Closed,
@@ -234,15 +248,42 @@ impl kxed_presence::FrameSink for ClientFrameSender {
 
 pub(crate) struct ClientFrameReceiver {
     receiver: mpsc::Receiver<QueuedClientFrame>,
+    evicted: bool,
 }
 
 impl ClientFrameReceiver {
+    /// 队首帧排队超过 `OUTBOUND_STALL_LIMIT` 说明对端读得比积压慢：单次写期限管不到这种逐帧都能写完的慢读连接，
+    /// 它们会长期占住进程出站预算。此后本接收端只返回 `None`，writer 收尾并由 owner 关闭连接。
+    fn fresh(&mut self, queued: QueuedClientFrame) -> Option<QueuedClientFrame> {
+        if self.evicted {
+            return None;
+        }
+        if queued.enqueued.elapsed() <= OUTBOUND_STALL_LIMIT {
+            return Some(queued);
+        }
+        self.evicted = true;
+        self.receiver.close();
+        stall::record_eviction();
+        tracing::warn!(
+            category = "overload",
+            status = "evicted",
+            handler = "writer",
+            "outbound queue made no progress within the stall limit; closing the connection"
+        );
+        None
+    }
+
     pub(crate) async fn recv(&mut self) -> Option<QueuedClientFrame> {
-        self.receiver.recv().await
+        if self.evicted {
+            return None;
+        }
+        let queued = self.receiver.recv().await?;
+        self.fresh(queued)
     }
 
     pub(crate) fn try_recv_ready(&mut self) -> Option<QueuedClientFrame> {
-        self.receiver.try_recv().ok()
+        let queued = self.receiver.try_recv().ok()?;
+        self.fresh(queued)
     }
 
     pub(crate) async fn recv_or_terminate(

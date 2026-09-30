@@ -78,6 +78,9 @@ impl Runtime {
         self.topics.render_metrics(&mut output);
         output.push_str(&self.events.render_metrics());
         self.udp_inbound.render(&mut output);
+        crate::protocol::render_protocol_busy_metrics(&mut output);
+        crate::protocol::http::render_linger_metrics(&mut output);
+        crate::outbound::render_outbound_metrics(&mut output);
         let _ = writeln!(output, "# TYPE kxed_udp_bindings gauge");
         let _ = writeln!(output, "kxed_udp_bindings {}", self.udp_bindings.count());
         let _ = writeln!(

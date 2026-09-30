@@ -4,7 +4,7 @@ use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
 use crate::{
-    wait_for_watch, AxumRouter, ConnInner, ConnectionOwnerGuard, ConnectionProtocol,
+    wait_for_watch, AppErr, AxumRouter, ConnInner, ConnectionOwnerGuard, ConnectionProtocol,
     ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
 use axum::extract::WebSocketUpgrade;
@@ -173,5 +173,5 @@ fn websocket_admission_rejection(reject: Reject) -> Response {
         Reject::Busy => "WebSocket connection capacity is exhausted",
         _ => "application is not accepting traffic",
     };
-    (StatusCode::SERVICE_UNAVAILABLE, message).into_response()
+    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message).into_response()
 }

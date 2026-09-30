@@ -1,7 +1,9 @@
 use super::*;
 use crate::protocol::connection::new_connection;
 use crate::protocol::test_support::EventCount;
-use crate::{boot_runtime, InternalFabricConfig, NodeCapabilities, Runtime};
+use crate::{
+    boot_runtime, ConnectionProtocol, InternalFabricConfig, NodeCapabilities, Runtime, TcpFn,
+};
 use std::io::ErrorKind;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
@@ -120,4 +122,63 @@ async fn a_local_read_failure_stays_a_server_error() {
         Err(StatusCode::INTERNAL_SERVER_ERROR)
     );
     assert!(tcp.ctx.inner.termination.is_requested());
+}
+
+struct CountingFramer(Arc<std::sync::atomic::AtomicUsize>);
+
+impl TcpFramer for CountingFramer {
+    fn max_frame_len(&self) -> usize {
+        LengthPrefixTcpFramer.max_frame_len()
+    }
+
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Box::new(LengthPrefixTcpFramer)
+    }
+
+    fn encode(
+        &self,
+        payload: &[u8],
+        destination: &mut BytesMut,
+    ) -> std::result::Result<(), crate::AppErr> {
+        LengthPrefixTcpFramer.encode(payload, destination)
+    }
+}
+
+/// 过载时的连接在准入处被拒，用户 `decoder()` 不能为它们白白执行。
+#[tokio::test]
+async fn a_connection_refused_by_admission_never_builds_a_decoder() {
+    let runtime = test_runtime().await;
+    runtime.ready.store(true, Ordering::Release);
+    let held = (0..crate::CONNECTION_CAPACITY)
+        .map(|_| runtime.try_admit_connection(ConnectionProtocol::Tcp))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .expect("fill the connection budget");
+    let built = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let handler: TcpFn = Arc::new(|_, _| Box::pin(async { Ok(()) }));
+    let accept = spawn_tcp_accept(
+        listener,
+        Some(handler),
+        Arc::new(CountingFramer(built.clone())),
+        false,
+        LengthPrefixTcpFramer.max_frame_len(),
+        runtime.clone(),
+    );
+    let _client = tokio::net::TcpStream::connect(address).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !runtime
+            .render_metrics()
+            .contains("kxed_connection_admission_reject_total{protocol=\"tcp\",reason=\"busy\"} 1")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the refused connection is counted");
+    accept.abort();
+    drop(held);
+
+    assert_eq!(built.load(Ordering::SeqCst), 0);
 }

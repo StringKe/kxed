@@ -69,11 +69,11 @@ where
         };
         let guard = HttpRequestGuard::new(self.runtime.clone(), admission);
         if !operations && !guard.is_accepting() {
-            let response = (
+            let response = AppErr::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "application is not accepting traffic",
             )
-                .into_response();
+            .into_response();
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         request.extensions_mut().insert(guard.request_context());
@@ -214,11 +214,11 @@ fn request_body_timeout() -> Response {
 }
 
 fn http_request_admission_rejection() -> Response {
-    (
+    AppErr::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "application is not accepting HTTP requests",
     )
-        .into_response()
+    .into_response()
 }
 
 fn is_operations_path(path: &str) -> bool {

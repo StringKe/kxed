@@ -1,5 +1,6 @@
 use crate::Reject;
-use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 /// HTTP/application error。Fabric overload 会映射为 HTTP 503，不会在应用代码中混合
@@ -57,6 +58,15 @@ impl<'de> serde::Deserialize<'de> for AppErr {
 
 impl IntoResponse for AppErr {
     fn into_response(self) -> Response {
+        if self.status == StatusCode::SERVICE_UNAVAILABLE {
+            // 过载与关闭中的 503 是暂时状态，给客户端一个最小退避，避免立即重试放大过载。
+            return (
+                self.status,
+                [(RETRY_AFTER, HeaderValue::from_static("1"))],
+                self.message,
+            )
+                .into_response();
+        }
         (self.status, self.message).into_response()
     }
 }
@@ -98,5 +108,21 @@ impl From<Reject> for AppErr {
             Reject::Encode => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self::new(status, format!("{value:?}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_unavailable_responses_carry_retry_after() {
+        for reject in [Reject::Busy, Reject::Closed, Reject::PeerDead] {
+            let response = AppErr::from(reject).into_response();
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(response.headers().get(RETRY_AFTER).unwrap(), "1");
+        }
+        let response = AppErr::from(Reject::NoRoute).into_response();
+        assert!(response.headers().get(RETRY_AFTER).is_none());
     }
 }

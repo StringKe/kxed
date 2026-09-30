@@ -115,6 +115,7 @@ mod connection;
 mod context;
 mod events;
 mod jobs;
+mod log_window;
 mod mailbox;
 mod outbound;
 pub mod plugin;

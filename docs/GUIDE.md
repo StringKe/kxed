@@ -104,7 +104,7 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 |---|---|
 | `AppErr::message(m)` | 500 |
 | `AppErr::new(status, m)` | 由 `status` 指定 |
-| `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503，`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500 |
+| `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503（响应带 `Retry-After: 1`），`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500 |
 | `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志 |
 | `AppErr::from(config_error)` | 500，同上；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
 

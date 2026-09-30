@@ -2,6 +2,8 @@ mod dispatch;
 mod dispatch_load;
 mod dispatch_local;
 mod dispatch_wire;
+#[cfg(test)]
+mod reject_log_tests;
 mod slot;
 
 #[cfg(test)]
@@ -25,6 +27,7 @@ pub use dispatch_wire::{
 pub(crate) use slot::HandlerSlot;
 
 use crate::events::fanout_local;
+use crate::log_window::LogWindow;
 use crate::Runtime;
 use crate::{
     AskHandlerError, Bytes, ClientFrame, Dest, Envelope, EventService, FabricHandle,
@@ -35,6 +38,7 @@ use crate::{
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 pub(crate) struct AppMailbox {
     pub(crate) presence: Arc<PresenceRuntime>,
@@ -72,18 +76,24 @@ impl AppMailbox {
         )
     }
 
-    fn record_remote_topic_result(&self, kind: u16, result: std::result::Result<(), Reject>) {
-        if let Err(reject) = result {
+    fn record_remote_topic_result(&self, result: std::result::Result<(), Reject>) {
+        if result.is_err() {
             self.fabric.metrics().record_topic_partial_busy();
-            tracing::warn!(
-                target: "kxed::topic",
-                kind,
-                ?reject,
-                category = "delivery",
-                status = "rejected",
-                "remote topic fanout was not fully accepted"
-            );
         }
+    }
+}
+
+/// 远端 Tell 被拒随对端流量逐帧放大：计数器逐条记，日志经窗口限流，拒绝原因由 `on_tell` 统一出口。
+static TELL_REJECT_LOG: LogWindow = LogWindow::new(Duration::from_secs(30));
+
+fn log_tell_reject(window: &LogWindow, kind: u16, reject: Reject) {
+    if let Some(suppressed) = window.admit(Instant::now()) {
+        tracing::warn!(
+            kind,
+            ?reject,
+            suppressed,
+            "application mailbox rejected accepted Tell"
+        );
     }
 }
 
@@ -95,8 +105,9 @@ fn remote_event_frame(tag: u128, payload: &[u8]) -> ClientFrame {
 
 impl MailboxHandler for AppMailbox {
     fn on_tell(&self, envelope: Envelope) {
+        let kind = envelope.kind;
         if let Err(reject) = self.route_tell(envelope) {
-            tracing::warn!(?reject, "application mailbox rejected accepted Tell");
+            log_tell_reject(&TELL_REJECT_LOG, kind, reject);
         }
     }
 
@@ -117,12 +128,12 @@ impl MailboxHandler for AppMailbox {
             }
             KIND_BROADCAST => {
                 let result = self.deliver_remote_broadcast(envelope);
-                self.record_remote_topic_result(KIND_BROADCAST, result);
+                self.record_remote_topic_result(result);
                 result
             }
             KIND_BROADCAST_EVENT => {
                 let result = self.deliver_remote_broadcast_event(envelope);
-                self.record_remote_topic_result(KIND_BROADCAST_EVENT, result);
+                self.record_remote_topic_result(result);
                 result
             }
             KIND_CONNECTION_PUSH => {
@@ -132,7 +143,6 @@ impl MailboxHandler for AppMailbox {
                 };
                 if let Err(reject) = accepted {
                     self.connection_push_rejects.record(reject);
-                    tracing::warn!(?reject, "remote connection push was not accepted");
                 }
                 accepted
             }
@@ -145,7 +155,6 @@ impl MailboxHandler for AppMailbox {
                 };
                 if let Err(reject) = accepted {
                     self.connection_push_rejects.record(reject);
-                    tracing::warn!(?reject, "remote connection push was not accepted");
                 }
                 accepted
             }

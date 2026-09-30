@@ -96,7 +96,7 @@ fn probe_only(router: AxumRouter, busy: Arc<AtomicU64>) -> AxumRouter {
                     return next.run(request).await;
                 }
                 busy.fetch_add(1, Ordering::Relaxed);
-                axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response()
+                crate::AppErr::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "").into_response()
             }
         },
     ))

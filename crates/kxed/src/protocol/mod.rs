@@ -4,7 +4,7 @@ pub(crate) mod http;
 mod router;
 mod tcp;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod udp;
 mod ws;
 
@@ -13,6 +13,8 @@ pub use tcp::{LengthPrefixTcpFramer, Tcp, TcpDecoder, TcpFramer, MAX_TCP_PAYLOAD
 pub use udp::{Datagram, UdpCtx, MAX_UDP_PAYLOAD};
 pub use ws::{Ws, WsExt, WsFrame};
 
+pub(crate) use accept::PEER_UNRESPONSIVE_TIMEOUT;
+pub(crate) use connection::render_protocol_busy_metrics;
 #[cfg(test)]
 pub(crate) use connection::{new_connection, new_ws_connection};
 pub(crate) use http::track_http_requests;

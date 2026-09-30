@@ -38,17 +38,17 @@ pub(crate) fn spawn_tcp_accept(
                 drop(stream);
                 continue;
             };
-            // decoder 是用户代码，在 accept 循环里 panic 会让整个 listener 停止接新连接。
-            let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
-                drop(stream);
-                continue;
-            };
             let admission = match runtime.try_admit_connection(ConnectionProtocol::Tcp) {
                 Ok(admission) => admission,
                 Err(_) => {
                     drop(stream);
                     continue;
                 }
+            };
+            // decoder 是用户代码：先过准入，过载时不为必然被拒的连接执行它；panic 也不能带走 accept 循环。
+            let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
+                drop(stream);
+                continue;
             };
             crate::protocol::accept::enable_liveness_bounds(&stream, "tcp");
             let (read, write) = stream.into_split();

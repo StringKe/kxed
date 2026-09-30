@@ -4,13 +4,13 @@ use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
 /// 只统计某一级别事件条数的 subscriber，用于证明对端问题不产生 ERROR 或 WARN。
-pub(super) struct EventCount {
+pub(crate) struct EventCount {
     level: Level,
     count: Arc<AtomicUsize>,
 }
 
 impl EventCount {
-    pub(super) fn at(level: Level) -> (Self, Arc<AtomicUsize>) {
+    pub(crate) fn at(level: Level) -> (Self, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
         (
             Self {

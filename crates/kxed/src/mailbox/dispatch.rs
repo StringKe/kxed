@@ -215,9 +215,26 @@ pub async fn dispatch_remote_until(
         .map_err(DispatchRemoteError::into_app)
 }
 
-/// 远端拒收且证明 handler 没跑（发送前失败、背压、drain 中的 Closed）时改投其他候选或本机，
-/// 含首次投递最多这么多轮；可能已执行的结局一律不重发。
+/// Closed、PeerDead、NoRoute 证明从未送达，改投其他候选或本机，含首次投递最多这么多轮。
+/// Busy 与 Overloaded 只回落本机、不再压给别的远端节点；本机也不能执行时以 503 返回。可能已执行的结局一律不重发。
 const MAX_DISPATCH_ROUTES: usize = 3;
+
+fn reroutable(error: &AskErr) -> bool {
+    error.is_never_delivered()
+}
+
+fn local_route(runtime: Arc<Runtime>) -> std::result::Result<DispatchRoute, Reject> {
+    if !runtime.fabric.local_task_capable() {
+        return Err(Reject::Busy);
+    }
+    let target = runtime.fabric.local_id();
+    let reservation = runtime.dispatch_load.reserve_local();
+    Ok(DispatchRoute {
+        runtime,
+        target,
+        _reservation: reservation,
+    })
+}
 
 #[doc(hidden)]
 pub async fn dispatch_remote_until_detailed(
@@ -253,14 +270,19 @@ pub async fn dispatch_remote_until_detailed(
             Err(AskErr::Timeout) => return Err(DispatchRemoteError::Timeout),
             Err(error) => error,
         };
-        if error.may_have_executed() || rejected.len() + 1 >= MAX_DISPATCH_ROUTES {
+        let backpressure = error.is_backpressure();
+        if !(reroutable(&error) || backpressure) || rejected.len() + 1 >= MAX_DISPATCH_ROUTES {
             return Err(DispatchRemoteError::App(app_error_from_ask(error)));
         }
         rejected.push(route.target);
         let runtime = route.runtime.clone();
         drop(route);
-        route = reserve_route(runtime, &rejected)
-            .map_err(|_| DispatchRemoteError::App(app_error_from_ask(error)))?;
+        let next = if backpressure {
+            local_route(runtime)
+        } else {
+            reserve_route(runtime, &rejected)
+        };
+        route = next.map_err(|_| DispatchRemoteError::App(app_error_from_ask(error)))?;
     }
 }
 
@@ -278,5 +300,31 @@ pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
     match error {
         AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
         AskHandlerError::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
+    }
+}
+
+#[cfg(test)]
+mod reroute_tests {
+    use super::*;
+
+    #[test]
+    fn only_never_delivered_outcomes_reroute_to_other_peers() {
+        for error in [AskErr::Closed, AskErr::PeerDead, AskErr::NoRoute] {
+            assert!(reroutable(&error), "{error:?}");
+        }
+        for error in [
+            AskErr::Busy,
+            AskErr::Overloaded,
+            AskErr::Timeout,
+            AskErr::Interrupted,
+            AskErr::TooLarge,
+            AskErr::Handler(Bytes::new()),
+        ] {
+            assert!(!reroutable(&error), "{error:?}");
+        }
+        for error in [AskErr::Busy, AskErr::Overloaded] {
+            let app = app_error_from_ask(error);
+            assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
     }
 }
