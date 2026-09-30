@@ -12,6 +12,10 @@ tests:
         values: '0+2x5 10+0x6'
       - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-2",operation="claim"}'
         values: '0 0 0 1+0x8'
+      - series: 'kxed_task_reject_total{job="kxed",instance="public-1",scope="admission",reason="storage"}'
+        values: '0+3x5 15+0x6'
+      - series: 'kxed_task_reject_total{job="kxed",instance="public-2",scope="admission",reason="timeout"}'
+        values: '0+3x11'
     alert_rule_test:
       - eval_time: 2m
         alertname: KxedTaskStorageFailing
@@ -25,7 +29,14 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Task storage operations are failing
-              description: Task storage errors have remained in the two-minute window for three minutes. Inspect database availability, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+              description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage operations are failing
+              description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
       - eval_time: 8m
         alertname: KxedTaskStorageFailing
         exp_alerts: []

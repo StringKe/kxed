@@ -11,13 +11,13 @@ groups:
           description: The runtime has rejected readiness for 30 seconds. Remove it from traffic and inspect lifecycle, Fabric task, and cluster capacity logs.
 
       - alert: KxedTaskStorageFailing
-        expr: sum without (operation) (rate(kxed_task_storage_errors_total[2m])) > 0
+        expr: (sum without (operation) (rate(kxed_task_storage_errors_total[2m])) > 0) or (sum without (scope, reason) (rate(kxed_task_reject_total{reason="storage"}[2m])) > 0)
         for: 3m
         labels:
           severity: warning
         annotations:
           summary: kxed Task storage operations are failing
-          description: Task storage errors have remained in the two-minute window for three minutes. Inspect database availability, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+          description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
 
       - alert: KxedLiveNodesDeclined
         expr: max_over_time(kxed_fabric_live_nodes[5m]) - kxed_fabric_live_nodes > 0
