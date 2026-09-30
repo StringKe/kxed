@@ -272,8 +272,8 @@ async fn settle(
             }
         }
         owned.lease.interrupt().await;
-    } else if owned.lease.begin_unconfirmed() {
-        // begin 可能已提交而确认丢失，handler 没有运行：交还前写回未开始，否则下一个 owner 把它计为接管。
+    } else if owned.lease.checkpoint_unconfirmed() {
+        // begin 或 retry 检查点可能已提交而确认丢失：交还前按登记的检查点写回，否则下一个 owner 计成接管或重跑旧 attempt。
         owned.lease.interrupt().await;
     }
     if let Some(error) = owned.lease.failure() {

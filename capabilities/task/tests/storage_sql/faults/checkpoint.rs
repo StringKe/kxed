@@ -1,8 +1,8 @@
 use super::super::service_support::{options, settled, until, Host, Probe};
-use super::super::support::DatabaseFixture;
+use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use super::FaultStore;
 use kxed_task::storage::TaskStore;
-use kxed_task::{InstanceTrigger, TaskOutcome};
+use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -66,7 +66,7 @@ async fn a_committed_begin_whose_reply_is_lost_does_not_count_as_a_takeover() {
 async fn shutdown_during_a_committed_begin_does_not_count_as_a_takeover() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    store.hold_begin_reply.store(true, Ordering::Release);
+    *store.hold_reply.lock().unwrap() = Some(TaskStatus::Running);
     let host = Host::new(store.clone(), 1).await;
     let task = host
         .service
@@ -80,19 +80,52 @@ async fn shutdown_during_a_committed_begin_does_not_count_as_a_takeover() {
         .unwrap();
     assert!(host.state.attempts.lock().unwrap().is_empty());
     let next = Host::new(Arc::new(fixture.store.clone()), 2).await;
+    assert_eq!(terminal(&fixture, task.id()).await, TaskStatus::Succeeded);
+    assert_eq!(*next.state.attempts.lock().unwrap(), vec![0]);
+    next.service.shutdown().await.unwrap();
+}
+
+/// 停机撞上已提交、仍在等答复的 retry 检查点：交还前写回这次 retry，下一个 owner 从 attempt 1 开始，不重跑已失败的 attempt 0。
+#[tokio::test]
+async fn shutdown_during_an_unconfirmed_retry_keeps_the_next_attempt() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    *store.hold_reply.lock().unwrap() = Some(TaskStatus::Scheduled);
+    let host = Host::new(store.clone(), 1).await;
+    let failing = Probe {
+        wait: false,
+        failures: 1,
+    };
+    let retry = retrying("unconfirmed-retry", Duration::from_millis(200));
+    let task = host
+        .service
+        .submit(failing, InstanceTrigger::Now, retry)
+        .await
+        .unwrap();
+    retry_checkpoint(&fixture.store, task.id()).await;
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
+    let next = Host::new(Arc::new(fixture.store.clone()), 2).await;
+    assert_eq!(terminal(&fixture, task.id()).await, TaskStatus::Succeeded);
+    assert_eq!(*next.state.attempts.lock().unwrap(), vec![1]);
+    next.service.shutdown().await.unwrap();
+}
+
+async fn terminal(fixture: &DatabaseFixture, id: TaskId) -> TaskStatus {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+            let record = fixture.store.inspect(id).await.unwrap().unwrap();
             if record.status.is_terminal() {
-                break;
+                return record.status;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .unwrap();
-    assert_eq!(*next.state.attempts.lock().unwrap(), vec![0]);
-    next.service.shutdown().await.unwrap();
+    .unwrap()
 }
 
 /// begin 在整段租期内只得到瞬时失败时，本机不以「领取 -> 失败 -> 释放」的节奏反复重领同一条记录。

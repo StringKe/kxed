@@ -184,7 +184,8 @@ pub(super) async fn run(
                         let lane = usize::from(graph);
                         claiming[lane] = false;
                         match result {
-                            Ok(records) if stopping => pending.push(release_claimed(&mut held, records)),
+                            // drain 前发出的领取照样交还：图 root 不经 external gate，否则会在 drain 中启动 mapper 或 reducer。
+                            Ok(records) if stopping || !shared.external_open.load(Ordering::Acquire) => pending.push(release_claimed(&mut held, records)),
                             Ok(mut records) => {
                                 // 第三方 store 多给的行没有执行槽与图内存额度，立即释放租约交还其他进程。
                                 if records.len() > limit {

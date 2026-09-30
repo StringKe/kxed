@@ -1,5 +1,6 @@
-use crate::graph_service::support::{result, single_slot, Host};
-use crate::service_support::Probe;
+use super::FaultStore;
+use crate::graph_service::support::{result, single_slot, Fold, Host};
+use crate::service_support::{settings, until, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
@@ -7,6 +8,7 @@ use kxed_task::{
     TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -95,5 +97,42 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
     assert_eq!((report.accepted, report.succeeded), (3, 3));
     assert_eq!(*first.children.attempts.lock().unwrap(), vec![0]);
     assert_eq!(second.children.attempts.lock().unwrap().len(), 2);
+    second.service.shutdown().await.unwrap();
+}
+
+/// drain 开始时仍在途的领取带回图 root：交还而不在 drain 中启动 mapper，由下一个进程运行。
+#[tokio::test]
+async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    // 答复延迟短于 control_deadline：领取照常交给 dispatcher，而不是按超时放弃。
+    store.delay_claim_reply_millis.store(250, Ordering::Release);
+    let first = Host::new(store.clone(), 1, settings()).await;
+    let task = first
+        .service
+        .submit(
+            Fold::new(1),
+            InstanceTrigger::Now,
+            TaskOptions::new(512).unwrap(),
+        )
+        .await
+        .unwrap();
+    until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
+    first
+        .service
+        .drain_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    assert_eq!(first.stages.maps.load(Ordering::Acquire), 0);
+    first.service.shutdown().await.unwrap();
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert!(!record.status.is_terminal(), "{:?}", record.status);
+    let second = Host::new(Arc::new(fixture.store.clone()), 2, settings()).await;
+    let outcome = result(&task).await;
+    assert!(
+        matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(second.stages.maps.load(Ordering::Acquire), 1);
     second.service.shutdown().await.unwrap();
 }
