@@ -3,7 +3,7 @@ use super::{
     forward::{expired_response_body, gone_response_body, LivecellForward},
     guard_viewer,
     placement::Locality,
-    runtime_app_error,
+    runtime_app_error, CommandTasks,
 };
 use kxed_core::{AppErr, Ws, WsFrame};
 use kxed_livecell::{
@@ -24,22 +24,31 @@ pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
 pub(crate) use rejection::{Echo, Echoed};
 
-/// build 期注册、start 期填充的转发器槽位：WS 路由必须在 build 期挂上，
-/// 而 LivecellForward 到 start 期才存在。槽位恒空即 N=1 / forward 关闭，
-/// WS 处理与今天逐字节一致。
-pub(super) struct ForwardSlot(OnceLock<Arc<LivecellForward>>);
+/// build 期注册、start 期填充的槽位：WS 路由必须在 build 期挂上，而 LivecellForward
+/// 与 plugin task group 到 start 期才存在。转发器恒空即 N=1 / forward 关闭。
+pub(super) struct ForwardSlot {
+    forward: OnceLock<Arc<LivecellForward>>,
+    commands: CommandTasks,
+}
 
 impl ForwardSlot {
     pub(super) fn new() -> Self {
-        Self(OnceLock::new())
+        Self {
+            forward: OnceLock::new(),
+            commands: CommandTasks::default(),
+        }
     }
 
     pub(super) fn set(&self, forward: Arc<LivecellForward>) {
-        let _ = self.0.set(forward);
+        let _ = self.forward.set(forward);
+    }
+
+    pub(super) fn install_commands(&self, tasks: kxed_core::plugin::PluginTasks) {
+        self.commands.install(tasks);
     }
 
     fn get(&self) -> Option<Arc<LivecellForward>> {
-        self.0.get().cloned()
+        self.forward.get().cloned()
     }
 }
 
@@ -58,9 +67,10 @@ pub(super) async fn websocket(
     let echo = Echo::new(&message.page, message.revision, &message.event_id);
     access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
     let scope = viewer.clone();
+    let commands = forward_slot.commands.clone();
     as_viewer(&scope, async move {
         let Some(forward) = forward_slot.get() else {
-            return local_websocket(socket, runtime, viewer, message).await;
+            return local_websocket(socket, runtime, &commands, viewer, message).await;
         };
         match forward.locate(&message.page) {
             Locality::Foreign(owner) => {
@@ -76,7 +86,7 @@ pub(super) async fn websocket(
             }
             // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
             Locality::Unsettled => Ok(()),
-            _ => local_websocket(socket, runtime, viewer, message).await,
+            _ => local_websocket(socket, runtime, &commands, viewer, message).await,
         }
     })
     .await
@@ -86,6 +96,7 @@ pub(super) async fn websocket(
 async fn local_websocket(
     socket: Ws,
     runtime: Arc<LivecellRuntime>,
+    commands: &CommandTasks,
     viewer: Viewer,
     message: ClientMessage,
 ) -> Result<(), AppErr> {
@@ -124,7 +135,7 @@ async fn local_websocket(
         session: connected.session.clone(),
         page: connected.page.clone(),
     };
-    connected_loop(socket, runtime, viewer, connected, &mut lease).await
+    connected_loop(socket, runtime, commands, viewer, connected, &mut lease).await
 }
 
 struct ConnectionLease {
@@ -142,6 +153,7 @@ impl Drop for ConnectionLease {
 async fn connected_loop(
     mut socket: Ws,
     runtime: Arc<LivecellRuntime>,
+    commands: &CommandTasks,
     viewer: Viewer,
     connected: ConnectedPage,
     lease: &mut ConnectionLease,
@@ -180,7 +192,7 @@ async fn connected_loop(
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
                 let kind = message.kind;
-                let response = match crate::handle_detached(runtime.as_ref(), message, &viewer).await {
+                let response = match crate::handle_detached(runtime.as_ref(), commands, message, &viewer).await {
                     Ok(response) => response,
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {

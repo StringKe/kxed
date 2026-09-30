@@ -13,7 +13,15 @@ pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Res
     if matches!(error, RuntimeError::PageNotFound) {
         body["code"] = serde_json::Value::from(PAGE_GONE_CODE);
     }
-    (status, Json(body)).into_response()
+    let mut response = (status, Json(body)).into_response();
+    // 满载是暂时状态：带 Retry-After 的 503 让浏览器按退避重发，而不是当成终局失败。
+    if matches!(error, RuntimeError::Busy { .. }) {
+        response.headers_mut().insert(
+            axum::http::header::RETRY_AFTER,
+            axum::http::HeaderValue::from_static(crate::forward::RETRY_AFTER),
+        );
+    }
+    response
 }
 
 pub(crate) const PAGE_GONE_CODE: &str = "page_gone";
@@ -131,7 +139,7 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         RuntimeError::InvalidResponse(_) | RuntimeError::Serialization(_) => {
             StatusCode::INTERNAL_SERVER_ERROR
         }
-        RuntimeError::Addressing => StatusCode::SERVICE_UNAVAILABLE,
+        RuntimeError::Addressing | RuntimeError::Busy { .. } => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
 

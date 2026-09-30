@@ -1,0 +1,96 @@
+//! 上传 handler 的执行面：handler 在登记进 plugin task group 的独立 task 里跑完，
+//! 请求被取消（安全超时、客户端断开）时它写下的文件仍交回 `on_discard`。
+
+use super::cleanup::WrittenSlot;
+use crate::{as_viewer, runtime_error_response};
+use axum::extract::Request;
+use axum::response::Response;
+use futures_util::FutureExt;
+use kxed_core::plugin::{PluginResult, PluginTasks};
+use kxed_livecell::{
+    LivecellRuntime, RuntimeError, UploadCredentials, UploadReservation, UploadedFile, Viewer,
+};
+use std::panic::AssertUnwindSafe;
+
+pub(super) struct HandlerRun {
+    pub(super) credentials: UploadCredentials,
+    pub(super) bytes: Vec<u8>,
+    /// 字节预留随 handler 留存到它结束：请求先断开时 body 仍在 handler 手里。
+    pub(super) reservation: UploadReservation,
+    pub(super) written: WrittenSlot,
+}
+
+/// 读 body 之前先按申报大小预留进程级字节预算，预算不足回可重试的 503。
+/// 读 body 的上限是申报值而不是 max_upload_bytes，并且读完必须与申报一致：
+/// 申报小、实传大的请求会绕过按申报做出的全部容量与凭据判断。
+pub(super) async fn receive(
+    runtime: &LivecellRuntime,
+    request: Request,
+    declared: usize,
+) -> Result<(Vec<u8>, UploadReservation), Box<Response>> {
+    let reservation = runtime
+        .upload_reserve(declared)
+        .map_err(|error| Box::new(runtime_error_response(error)))?;
+    let bytes = axum::body::to_bytes(request.into_body(), declared)
+        .await
+        .map_err(|_| {
+            Box::new(runtime_error_response(RuntimeError::ResourceLimit {
+                resource: "upload_bytes",
+                limit: declared,
+            }))
+        })?;
+    if bytes.len() != declared {
+        return Err(Box::new(runtime_error_response(
+            RuntimeError::InvalidUpload,
+        )));
+    }
+    Ok((Vec::from(bytes), reservation))
+}
+
+pub(super) async fn run_handler(
+    runtime: &LivecellRuntime,
+    tasks: &PluginTasks,
+    viewer: &Viewer,
+    run: HandlerRun,
+) -> Result<UploadedFile, RuntimeError> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let runtime = runtime.clone();
+    let viewer = viewer.clone();
+    let work = async move {
+        let HandlerRun {
+            credentials,
+            bytes,
+            reservation,
+            written,
+        } = run;
+        let handled = as_viewer(
+            &viewer,
+            runtime.upload_via_handler(credentials, bytes, &viewer),
+        );
+        let outcome = AssertUnwindSafe(handled).catch_unwind().await;
+        drop(reservation);
+        if let Ok(Ok(file)) = &outcome {
+            if let Some(orphan) = written.adopt(file) {
+                let _ = as_viewer(&viewer, runtime.upload_discard(orphan, &viewer)).await;
+            }
+        }
+        if let Err(Err(_panic)) = sender.send(outcome) {
+            tracing::error!(target: "kxed::livecell", "livecell upload handler panicked after its request ended");
+        }
+        let finished: PluginResult = Ok(());
+        finished
+    };
+    // task group 满额或已停止接纳时 handler 尚未开始：回可重试的 Busy，字节预留随 future 一起释放。
+    if tasks.spawn("livecell-upload-handler", work).is_err() {
+        return Err(RuntimeError::Busy {
+            resource: "plugin task group",
+        });
+    }
+    match receiver.await {
+        Ok(Ok(result)) => result,
+        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        Err(_) => Err(RuntimeError::Busy {
+            resource: "plugin task group",
+        }),
+    }
+}

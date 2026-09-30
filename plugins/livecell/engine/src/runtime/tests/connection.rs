@@ -277,9 +277,12 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     let second_push = second_connection.receiver.recv().await.unwrap();
     assert!(first_push.applies_to(&first.page));
     assert!(!second_push.applies_to(&second.page));
-    assert_eq!(drops.load(Ordering::Acquire), 1);
+    // push 只摘除过期 page，组件释放排队给周期 sweep。
+    assert_eq!(drops.load(Ordering::Acquire), 0);
+    assert_eq!(runtime.stats().retiring_components, 1);
     assert_eq!(runtime.sweep_expired().await, 0);
     assert_eq!(drops.load(Ordering::Acquire), 1);
+    assert_eq!(runtime.stats().retiring_components, 0);
     assert!(runtime
         .inner
         .pages

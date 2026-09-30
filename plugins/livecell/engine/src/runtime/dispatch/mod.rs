@@ -19,7 +19,7 @@ impl LivecellRuntime {
                 self.inner.config.max_operations_per_message,
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
-        self.expire_page_if_stale(&message.page).await;
+        self.expire_page_if_stale(&message.page);
         if let Some(response) = self.replay_retired(&message, viewer).await {
             return response;
         }
@@ -31,6 +31,16 @@ impl LivecellRuntime {
             .get(&message.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
+        // 凭据与排队名额都在等页锁之前判定：慢 page 的锁队列只容纳本页持有者的有限条命令。
+        page.authorize(&message.connection, &message.csrf, viewer)?;
+        let _queued = page
+            .enqueue(self.inner.config.max_queued_commands_per_page)
+            .inspect_err(|_| {
+                self.inner
+                    .counters
+                    .command_busy
+                    .fetch_add(1, Ordering::Relaxed);
+            })?;
         let mut state = page.lock().await;
         // 排在摘除它的命令后面：原命令已在释放锁前写入 retired，同一 event_id 的重放据此拿回原结果。
         if state.retired {
@@ -39,12 +49,6 @@ impl LivecellRuntime {
                 .replay_retired(&message, viewer)
                 .await
                 .unwrap_or(Err(RuntimeError::PageNotFound));
-        }
-        if state.connection != message.connection
-            || state.csrf != message.csrf
-            || &state.viewer != viewer
-        {
-            return Err(RuntimeError::Unauthorized);
         }
         let page_token = message.page.clone();
         let kind = message.kind;
@@ -140,7 +144,7 @@ impl LivecellRuntime {
             Err(error) => return Some(Err(error)),
         };
         if response.page != message.page {
-            self.expire_page_if_stale(&response.page).await;
+            self.expire_page_if_stale(&response.page);
             if let Err(error) = self.touch_retired_page(&response.page, viewer).await {
                 return Some(Err(error));
             }

@@ -16,12 +16,45 @@ pub(super) enum Ticket {
     },
 }
 
+/// handler task 与请求共享的已写文件槽位：请求先放弃时由 handler task 自己交回删除，
+/// 否则由 UploadCleanup 在退出时交回。两边在同一把锁下判定，文件既不丢也不重复删除。
+#[derive(Clone, Default)]
+pub(super) struct WrittenSlot(Arc<Mutex<Written>>);
+
+#[derive(Default)]
+struct Written {
+    file: Option<UploadedFile>,
+    abandoned: bool,
+}
+
+impl WrittenSlot {
+    /// 返回 `Some` 表示请求已经放弃，调用方负责把文件交回删除。
+    pub(super) fn adopt(&self, file: &UploadedFile) -> Option<UploadedFile> {
+        let mut written = self.0.lock().expect("Livecell upload written slot");
+        if written.abandoned {
+            return Some(file.clone());
+        }
+        written.file = Some(file.clone());
+        None
+    }
+
+    fn abandon(&self) -> Option<UploadedFile> {
+        let mut written = self.0.lock().expect("Livecell upload written slot");
+        written.abandoned = true;
+        written.file.take()
+    }
+
+    fn clear(&self) {
+        self.0.lock().expect("Livecell upload written slot").file = None;
+    }
+}
+
 pub(super) struct UploadCleanup {
     runtime: LivecellRuntime,
     tasks: PluginTasks,
     viewer: Viewer,
     ticket: Option<Ticket>,
-    written: Option<UploadedFile>,
+    written: WrittenSlot,
 }
 
 impl UploadCleanup {
@@ -36,12 +69,12 @@ impl UploadCleanup {
             tasks: tasks.clone(),
             viewer: viewer.clone(),
             ticket: Some(ticket),
-            written: None,
+            written: WrittenSlot::default(),
         }
     }
 
-    pub(super) fn written(&mut self, file: &UploadedFile) {
-        self.written = Some(file.clone());
+    pub(super) fn written_slot(&self) -> WrittenSlot {
+        self.written.clone()
     }
 
     /// owner 的 commit 无论成败都已把票据取走，不必再发 release。
@@ -52,13 +85,13 @@ impl UploadCleanup {
     /// 200 即将发出：文件的引用方从此是浏览器，不再由这里删除。
     pub(super) fn delivered(mut self) {
         self.ticket = None;
-        self.written = None;
+        self.written.clear();
     }
 }
 
 impl Drop for UploadCleanup {
     fn drop(&mut self) {
-        let written = self.written.take();
+        let written = self.written.abandon();
         let remote = match self.ticket.take() {
             Some(Ticket::Local(ticket)) => {
                 self.runtime.upload_release(ticket);
@@ -97,6 +130,7 @@ impl Drop for UploadCleanup {
         if admitted.is_err() {
             // task group 已停止接纳或满额：spawn 失败时 future 未被 poll，清理数据仍在槽位里。
             if let Some(cleanup) = pending.lock().expect("Livecell upload cleanup").take() {
+                self.runtime.record_upload_cleanup_fallback();
                 handle.spawn(cleanup.run());
             }
         }
@@ -122,11 +156,8 @@ impl PendingCleanup {
             release_remote(&forward, node, ticket, &viewer).await;
         }
         if let Some(file) = written {
-            let token = file.token.clone();
-            let discarded = crate::as_viewer(&viewer, runtime.upload_discard(file, &viewer));
-            if let Err(error) = discarded.await {
-                tracing::warn!(token = %token, error = %error, "Livecell upload discard failed");
-            }
+            // 结局计入 runtime stats，失败由 engine 按窗口合并告警。
+            let _ = crate::as_viewer(&viewer, runtime.upload_discard(file, &viewer)).await;
         }
     }
 }

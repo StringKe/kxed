@@ -1,5 +1,5 @@
 use super::*;
-use futures_util::future::{select, Either};
+use futures_util::future::{select, BoxFuture, Either, FutureExt};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::future::Future;
 use std::sync::atomic::Ordering;
@@ -33,10 +33,14 @@ impl LivecellRuntime {
             .lock()
             .expect("Livecell sessions")
             .clear();
-        let mut dropping: FuturesUnordered<_> = pages
-            .into_iter()
-            .map(|(page, state)| retire(page, state))
-            .collect();
+        let mut dropping: FuturesUnordered<BoxFuture<'static, (String, Result<(), String>)>> =
+            pages
+                .into_iter()
+                .map(|(page, state)| retire(page, state).boxed())
+                .collect();
+        for job in self.inner.take_retiring() {
+            dropping.push(retiring::retire_component(job).boxed());
+        }
         let mut window = std::pin::pin!(window);
         let mut first_error = None;
         loop {
@@ -63,7 +67,7 @@ impl LivecellRuntime {
     }
 }
 
-async fn retire(page: String, state: Arc<AsyncMutex<PageState>>) -> (String, Result<(), String>) {
+async fn retire(page: String, state: Arc<PageCell>) -> (String, Result<(), String>) {
     let mut state = state.lock().await;
     if state.retired {
         return (page, Ok(()));

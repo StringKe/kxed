@@ -34,7 +34,7 @@ impl LivecellRuntime {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(MountError::Draining);
         }
-        self.sweep_expired().await;
+        self.expire_idle_pages();
         let matched = self
             .inner
             .routes
@@ -42,6 +42,11 @@ impl LivecellRuntime {
             .expect("Livecell route registry")
             .resolve(path)
             .ok_or(MountError::NotFound)?;
+        // 满载时不执行组件 mount：它常带业务取数，拒绝已成定局就不该再付这份开销。
+        // 登记时的复核仍保留，两次之间并发的 mount 可能先占满名额。
+        if self.inner.pages_full(replacing_page) {
+            return Err(self.inner.reject_capacity());
+        }
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
@@ -151,19 +156,8 @@ impl LivecellRuntime {
             let mut pages = self.inner.pages.lock().expect("Livecell pages");
             if !self.inner.accepting.load(Ordering::Acquire) {
                 Err(MountError::Draining)
-            } else if pages.len() >= self.inner.config.max_pages
-                && !replacing_page.is_some_and(|old| pages.contains_key(old))
-            {
-                self.inner.capacity_rejected.fetch_add(1, Ordering::Relaxed);
-                if let Some(suppressed) = self.inner.capacity_warnings.admit() {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        max_pages = self.inner.config.max_pages,
-                        suppressed,
-                        "livecell page capacity exhausted, mount rejected"
-                    );
-                }
-                Err(MountError::Capacity)
+            } else if at_capacity(&pages, self.inner.config.max_pages, replacing_page) {
+                Err(self.inner.reject_capacity())
             } else if pages.contains_key(&page) {
                 Err(MountError::TokenCollision)
             } else {
@@ -174,7 +168,7 @@ impl LivecellRuntime {
                     Ok(session) => {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();
-                        pages.insert(page.clone(), Arc::new(AsyncMutex::new(page_state)));
+                        pages.insert(page.clone(), Arc::new(PageCell::new(page_state)));
                         self.inner
                             .topics
                             .lock()
@@ -214,6 +208,35 @@ impl LivecellRuntime {
             chrome,
         })
     }
+}
+
+impl RuntimeInner {
+    fn pages_full(&self, replacing_page: Option<&str>) -> bool {
+        let pages = self.pages.lock().expect("Livecell pages");
+        at_capacity(&pages, self.config.max_pages, replacing_page)
+    }
+
+    fn reject_capacity(&self) -> MountError {
+        self.capacity_rejected.fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = self.capacity_warnings.admit() {
+            tracing::warn!(
+                target: "kxed::livecell",
+                max_pages = self.config.max_pages,
+                suppressed,
+                "livecell page capacity exhausted, mount rejected"
+            );
+        }
+        MountError::Capacity
+    }
+}
+
+/// 重挂替换本进程仍在册的旧 page 时名额不变，不算满载。
+fn at_capacity(
+    pages: &HashMap<String, Arc<PageCell>>,
+    max_pages: usize,
+    replacing_page: Option<&str>,
+) -> bool {
+    pages.len() >= max_pages && !replacing_page.is_some_and(|old| pages.contains_key(old))
 }
 
 /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。

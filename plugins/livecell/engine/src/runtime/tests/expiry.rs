@@ -1,0 +1,152 @@
+use super::*;
+use crate::{ComponentFuture, Html};
+use std::sync::atomic::AtomicUsize;
+use std::time::{Duration, Instant};
+use tokio::sync::{Notify, Semaphore};
+
+#[derive(Clone)]
+struct SlowDrop {
+    mounts: Arc<AtomicUsize>,
+    entered: Arc<Notify>,
+    release: Arc<Semaphore>,
+    drops: Arc<AtomicUsize>,
+}
+
+impl SlowDrop {
+    fn new() -> Self {
+        Self {
+            mounts: Arc::default(),
+            entered: Arc::new(Notify::new()),
+            release: Arc::new(Semaphore::new(0)),
+            drops: Arc::default(),
+        }
+    }
+}
+
+impl LiveComponent for SlowDrop {
+    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        self.mounts.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("slow drop")
+    }
+
+    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release
+                .acquire()
+                .await
+                .expect("release semaphore")
+                .forget();
+            self.drops.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+}
+
+fn age_out(runtime: &LivecellRuntime, mounted: &MountedPage) {
+    runtime
+        .inner
+        .sessions
+        .lock()
+        .unwrap()
+        .get_mut(&mounted.session)
+        .unwrap()
+        .pages
+        .get_mut(&mounted.page)
+        .unwrap()
+        .last_seen = Instant::now() - Duration::from_secs(2);
+}
+
+#[tokio::test]
+async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        resume_ttl: Duration::from_secs(1),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let slow = SlowDrop::new();
+    let factory = slow.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let idle = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    age_out(&runtime, &idle);
+
+    // mount 只同步摘除过期 page，不等一个卡住的 drop_component。
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        runtime.mount("/slow", None, viewer.clone()),
+    )
+    .await
+    .expect("mount does not wait on expired drops")
+    .unwrap();
+    assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert_eq!(runtime.stats().retiring_components, 1);
+
+    tokio::select! {
+        _ = runtime.sweep_expired() => panic!("the drop must stay parked on the release gate"),
+        () = slow.entered.notified() => {}
+    }
+    assert_eq!(slow.drops.load(Ordering::SeqCst), 0);
+    assert_eq!(runtime.stats().retiring_components, 1);
+
+    slow.release.add_permits(1);
+    runtime.sweep_expired().await;
+    assert_eq!(slow.drops.load(Ordering::SeqCst), 1);
+    assert_eq!(runtime.stats().retiring_components, 0);
+}
+
+#[tokio::test]
+async fn shutdown_releases_components_still_waiting_in_the_retiring_queue() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        resume_ttl: Duration::from_secs(1),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let slow = SlowDrop::new();
+    slow.release.add_permits(2);
+    let factory = slow.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let idle = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    age_out(&runtime, &idle);
+    runtime.mount("/slow", None, viewer).await.unwrap();
+    assert_eq!(runtime.stats().retiring_components, 1);
+
+    runtime.shutdown().await.unwrap();
+    assert_eq!(slow.drops.load(Ordering::SeqCst), 2);
+    assert_eq!(runtime.stats().retiring_components, 0);
+}
+
+#[tokio::test]
+async fn a_full_process_rejects_a_mount_before_the_component_mount_runs() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_pages: 1,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let slow = SlowDrop::new();
+    let factory = slow.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    assert_eq!(slow.mounts.load(Ordering::SeqCst), 1);
+
+    assert!(matches!(
+        runtime.mount("/slow", None, viewer).await,
+        Err(MountError::Capacity)
+    ));
+    assert_eq!(slow.mounts.load(Ordering::SeqCst), 1);
+    assert_eq!(runtime.stats().capacity_rejected, 1);
+}

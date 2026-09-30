@@ -61,6 +61,8 @@ impl LivecellRuntime {
                 prewarmed_assets: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
                 pages: Mutex::new(HashMap::new()),
+                retiring: Mutex::new(Vec::new()),
+                counters: Default::default(),
                 topics: Mutex::new(Default::default()),
                 sessions: Mutex::new(HashMap::new()),
                 pending_uploads: Mutex::new(upload::PendingUploads::default()),

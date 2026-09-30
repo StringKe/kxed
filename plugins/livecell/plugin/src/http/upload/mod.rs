@@ -1,6 +1,7 @@
-//! 上传端点：申报大小与归址先于读 body，凭据校验先于把字节留在内存里。
+//! 上传端点：申报大小与归址先于读 body，凭据校验与字节预算先于把字节留在内存里。
 
 mod cleanup;
+mod handler;
 mod headers;
 
 use super::super::forward::{
@@ -16,6 +17,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use cleanup::{Ticket, UploadCleanup};
+use handler::{receive, run_handler, HandlerRun};
 use headers::{declared_length, upload_credentials};
 use kxed_core::plugin::PluginTasks;
 use kxed_core::AppCtx;
@@ -68,49 +70,32 @@ pub(super) async fn upload(
         }
         None => return (StatusCode::LENGTH_REQUIRED).into_response(),
     };
+    let body = Body {
+        credentials,
+        declared,
+        request,
+    };
     as_viewer(&request_viewer, async {
         let Some(forward) = forward else {
-            return local_upload(
-                runtime,
-                tasks,
-                credentials,
-                declared,
-                request,
-                &request_viewer,
-            )
-            .await;
+            return local_upload(runtime, tasks, body, &request_viewer).await;
         };
-        match forward.locate(&credentials.page) {
-            Locality::Local => {
-                local_upload(
-                    runtime,
-                    tasks,
-                    credentials,
-                    declared,
-                    request,
-                    &request_viewer,
-                )
-                .await
-            }
+        match forward.locate(&body.credentials.page) {
+            Locality::Local => local_upload(runtime, tasks, body, &request_viewer).await,
             Locality::Gone => gone_signal(StatusCode::OK),
             Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
             Locality::Foreign(node) => {
-                let target = Forwarded {
-                    node,
-                    credentials,
-                    declared,
-                };
-                forwarded_upload(runtime, &forward, tasks, target, request, &request_viewer).await
+                forwarded_upload(runtime, &forward, tasks, (node, body), &request_viewer).await
             }
         }
     })
     .await
 }
 
-struct Forwarded {
-    node: OwnerId,
+/// 已通过申报检查、尚未读取的上传请求。
+struct Body {
     credentials: UploadCredentials,
     declared: usize,
+    request: Request,
 }
 
 /// 外来 page 的上传三段式（final_design §3.5）：owner 校验凭据并挂票据，
@@ -120,18 +105,12 @@ async fn forwarded_upload(
     runtime: &LivecellRuntime,
     forward: &Arc<LivecellForward>,
     tasks: &PluginTasks,
-    target: Forwarded,
-    request: Request,
+    (node, body): (OwnerId, Body),
     viewer: &Viewer,
 ) -> axum::response::Response {
-    let Forwarded {
-        node,
-        credentials,
-        declared,
-    } = target;
     let auth = match serde_json::to_vec(&LcUploadAuth {
-        credentials: LcUploadCredentials::from(&credentials),
-        size: declared,
+        credentials: LcUploadCredentials::from(&body.credentials),
+        size: body.declared,
     }) {
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
@@ -164,17 +143,37 @@ async fn forwarded_upload(
         node,
         ticket,
     };
-    let mut cleanup = UploadCleanup::new(runtime, tasks, viewer, remote);
-    let bytes = match read_body(request, declared).await {
-        Ok(bytes) => bytes,
+    let cleanup = UploadCleanup::new(runtime, tasks, viewer, remote);
+    let uploaded = match written(runtime, tasks, &cleanup, body, viewer).await {
+        Ok(uploaded) => uploaded,
         Err(response) => return *response,
     };
-    let uploaded = match runtime.upload_via_handler(credentials, bytes, viewer).await {
-        Ok(uploaded) => uploaded,
-        Err(error) => return runtime_error_response(error),
-    };
-    cleanup.written(&uploaded);
     commit(forward, node, ticket, uploaded, viewer, cleanup).await
+}
+
+/// 读 body 与 handler 段：预算在读 body 之前预留，handler 写下的文件经 cleanup 的槽位兜底删除。
+async fn written(
+    runtime: &LivecellRuntime,
+    tasks: &PluginTasks,
+    cleanup: &UploadCleanup,
+    body: Body,
+    viewer: &Viewer,
+) -> Result<UploadedFile, Box<axum::response::Response>> {
+    let Body {
+        credentials,
+        declared,
+        request,
+    } = body;
+    let (bytes, reservation) = receive(runtime, request, declared).await?;
+    let run = HandlerRun {
+        credentials,
+        bytes,
+        reservation,
+        written: cleanup.written_slot(),
+    };
+    run_handler(runtime, tasks, viewer, run)
+        .await
+        .map_err(|error| Box::new(runtime_error_response(error)))
 }
 
 async fn commit(
@@ -236,36 +235,26 @@ fn decode_ticket(body: &[u8]) -> Option<u64> {
         .as_u64()
 }
 
-/// 本机 page 的三段式与转发路径同形：先按申报大小校验凭据挂票据，再读字节，
+/// 本机 page 的三段式与转发路径同形：先按申报大小校验凭据挂票据，再预留字节并读 body，
 /// 最后凭票据二次校验。凭据不匹配的请求因此不会先把 body 留在内存里。
 async fn local_upload(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
-    credentials: UploadCredentials,
-    declared: usize,
-    request: Request,
+    body: Body,
     request_viewer: &Viewer,
 ) -> axum::response::Response {
     let ticket = match runtime
-        .upload_authorize(&credentials, request_viewer, declared)
+        .upload_authorize(&body.credentials, request_viewer, body.declared)
         .await
     {
         Ok(ticket) => ticket,
         Err(error) => return runtime_error_response(error),
     };
-    let mut cleanup = UploadCleanup::new(runtime, tasks, request_viewer, Ticket::Local(ticket));
-    let bytes = match read_body(request, declared).await {
-        Ok(bytes) => bytes,
+    let cleanup = UploadCleanup::new(runtime, tasks, request_viewer, Ticket::Local(ticket));
+    let uploaded = match written(runtime, tasks, &cleanup, body, request_viewer).await {
+        Ok(uploaded) => uploaded,
         Err(response) => return *response,
     };
-    let uploaded = match runtime
-        .upload_via_handler(credentials, bytes, request_viewer)
-        .await
-    {
-        Ok(uploaded) => uploaded,
-        Err(error) => return runtime_error_response(error),
-    };
-    cleanup.written(&uploaded);
     match runtime
         .upload_commit(ticket, &uploaded, request_viewer)
         .await
@@ -276,28 +265,6 @@ async fn local_upload(
         }
         Err(error) => runtime_error_response(error),
     }
-}
-
-/// 读 body 的上限是申报值而不是 max_upload_bytes，并且读完必须与申报一致：
-/// 申报小、实传大的请求会绕过上面按申报做出的全部容量与凭据判断。
-async fn read_body(
-    request: Request,
-    declared: usize,
-) -> Result<Vec<u8>, Box<axum::response::Response>> {
-    let bytes = axum::body::to_bytes(request.into_body(), declared)
-        .await
-        .map_err(|_| {
-            Box::new(runtime_error_response(RuntimeError::ResourceLimit {
-                resource: "upload_bytes",
-                limit: declared,
-            }))
-        })?;
-    if bytes.len() != declared {
-        return Err(Box::new(runtime_error_response(
-            RuntimeError::InvalidUpload,
-        )));
-    }
-    Ok(Vec::from(bytes))
 }
 
 fn gone_signal(status: StatusCode) -> axum::response::Response {

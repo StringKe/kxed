@@ -1,4 +1,4 @@
-use crate::handle_detached;
+use crate::{handle_detached, CommandTasks};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, ComponentUpdate,
     EventContext, Html, LiveComponent, LivecellLimits, LivecellRuntime, RenderContext, Viewer,
@@ -68,7 +68,8 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
         .unwrap();
     let warnings = Warnings::default();
     let guard = tracing::subscriber::set_default(warnings.clone());
-    let response = handle_detached(&runtime, message(&mounted), &viewer)
+    let commands = CommandTasks::default();
+    let response = handle_detached(&runtime, &commands, message(&mounted), &viewer)
         .await
         .unwrap();
     drop(guard);

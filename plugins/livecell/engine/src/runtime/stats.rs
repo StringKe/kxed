@@ -12,11 +12,27 @@ pub struct LivecellStats {
     pub remount_replay_bytes: usize,
     /// `max_pages` 满载时被拒绝的 mount 累计次数。
     pub capacity_rejected: u64,
+    /// 已摘除、等待周期 sweep 或 shutdown 执行 `drop_component` 的组件数。
+    pub retiring_components: usize,
+    /// page 命令队列满载时回 Busy 的命令累计次数。
+    pub command_busy_rejected: u64,
+    /// 上传字节预算不足、读 body 之前被拒的上传累计次数。
+    pub upload_budget_rejected: u64,
+    pub upload_inflight_bytes: usize,
+    pub upload_handler_ok: u64,
+    pub upload_handler_failed: u64,
+    pub upload_handler_invalid: u64,
+    /// 上传 handler 累计耗时（微秒），除以三种结局之和即平均耗时。
+    pub upload_handler_micros: u64,
+    pub upload_discard_ok: u64,
+    pub upload_discard_failed: u64,
+    /// 清理任务没能登记进宿主 task group、改为直接 spawn 的次数。
+    pub upload_cleanup_fallback: u64,
 }
 
 impl LivecellRuntime {
     pub fn stats(&self) -> LivecellStats {
-        LivecellStats {
+        let mut stats = LivecellStats {
             pages: self.inner.pages.lock().expect("Livecell pages").len(),
             sessions: self.inner.sessions.lock().expect("Livecell sessions").len(),
             retired_replay_bytes: self.inner.retired.lock().expect("Livecell retired").bytes(),
@@ -27,6 +43,19 @@ impl LivecellRuntime {
                 .expect("Livecell remounts")
                 .bytes(),
             capacity_rejected: self.inner.capacity_rejected.load(Ordering::Relaxed),
-        }
+            retiring_components: self.inner.retiring_len(),
+            ..LivecellStats::default()
+        };
+        self.inner.counters.fill(&mut stats);
+        stats
+    }
+
+    /// 宿主的上传清理没能登记进 task group 时计一次，退化路径因此可观测。
+    #[doc(hidden)]
+    pub fn record_upload_cleanup_fallback(&self) {
+        self.inner
+            .counters
+            .upload_cleanup_fallback
+            .fetch_add(1, Ordering::Relaxed);
     }
 }

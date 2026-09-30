@@ -1,4 +1,5 @@
-use crate::runtime::{unwind, LivecellRuntime, RuntimeInner};
+use crate::runtime::retiring::Tombstone;
+use crate::runtime::{LivecellRuntime, RuntimeInner};
 use std::time::Instant;
 
 impl RuntimeInner {
@@ -44,17 +45,56 @@ impl RuntimeInner {
         }
         true
     }
+
+    /// 摘除在持页锁时同步完成，组件换成占位后进释放队列：调用方在这之后被取消，
+    /// page 也不会停在已摘除却未释放的半途状态。
+    fn expire_candidates(&self, candidates: Vec<(String, String)>, now: Instant) -> usize {
+        let mut dropped = 0;
+        for (session, page) in candidates {
+            let state = self
+                .pages
+                .lock()
+                .expect("Livecell pages")
+                .get(&page)
+                .cloned();
+            let Some(state) = state else {
+                self.expire_page_membership(&session, &page, now);
+                continue;
+            };
+            let Ok(mut state) = state.try_lock() else {
+                continue;
+            };
+            if state.retired || !self.expire_page_membership(&session, &page, now) {
+                continue;
+            }
+            if self.forget_page(&page) {
+                state.retired = true;
+                dropped += 1;
+                let component = std::mem::replace(&mut state.component, Box::new(Tombstone));
+                self.queue_retiring(page, component);
+            }
+        }
+        dropped
+    }
 }
 
 impl LivecellRuntime {
-    /// 全量扫描只由宿主按 `sweep_interval` 周期调用；命令与推送热路径只复核自己涉及的 page。
+    /// 宿主按 `sweep_interval` 周期调用：全量摘除过期 page，并执行排队中的组件释放。
+    /// mount 前的全量摘除、connect 与命令前对所涉 page 的复核、topic push 前对订阅 page
+    /// 的复核都只做同步摘除，`drop_component` 统一留给这里与 shutdown。
     pub async fn sweep_expired(&self) -> usize {
-        let now = Instant::now();
-        let candidates = self.inner.expired_page_candidates(now);
-        self.expire_candidates(candidates, now).await
+        let expired = self.expire_idle_pages();
+        self.drop_retiring().await;
+        expired
     }
 
-    pub(in crate::runtime) async fn expire_page_if_stale(&self, page: &str) {
+    pub(in crate::runtime) fn expire_idle_pages(&self) -> usize {
+        let now = Instant::now();
+        let candidates = self.inner.expired_page_candidates(now);
+        self.inner.expire_candidates(candidates, now)
+    }
+
+    pub(in crate::runtime) fn expire_page_if_stale(&self, page: &str) {
         let state = self
             .inner
             .pages
@@ -68,11 +108,11 @@ impl LivecellRuntime {
         let Ok(session) = state.try_lock().map(|state| state.session.clone()) else {
             return;
         };
-        self.expire_candidates(vec![(session, page.to_string())], Instant::now())
-            .await;
+        self.inner
+            .expire_candidates(vec![(session, page.to_string())], Instant::now());
     }
 
-    pub(in crate::runtime) async fn expire_stale_subscribers(
+    pub(in crate::runtime) fn expire_stale_subscribers(
         &self,
         targets: &std::collections::HashMap<String, std::collections::HashSet<String>>,
     ) {
@@ -98,38 +138,7 @@ impl LivecellRuntime {
                 .collect()
         };
         if !stale.is_empty() {
-            self.expire_candidates(stale, now).await;
+            self.inner.expire_candidates(stale, now);
         }
-    }
-
-    async fn expire_candidates(&self, candidates: Vec<(String, String)>, now: Instant) -> usize {
-        let mut dropped = 0;
-        for (session, page) in candidates {
-            let state = self
-                .inner
-                .pages
-                .lock()
-                .expect("Livecell pages")
-                .get(&page)
-                .cloned();
-            let Some(state) = state else {
-                self.inner.expire_page_membership(&session, &page, now);
-                continue;
-            };
-            let Ok(mut state) = state.try_lock() else {
-                continue;
-            };
-            if state.retired || !self.inner.expire_page_membership(&session, &page, now) {
-                continue;
-            }
-            if self.inner.forget_page(&page) {
-                state.retired = true;
-                dropped += 1;
-                if let Err(error) = unwind::drop_component(state.component.as_mut()).await {
-                    tracing::warn!(page = %page, error = %error, "Livecell component drop failed during expiry sweep");
-                }
-            }
-        }
-        dropped
     }
 }

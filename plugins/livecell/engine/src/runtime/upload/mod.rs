@@ -1,8 +1,11 @@
+use super::counters::HandlerOutcome;
 use super::*;
 use crate::{UploadRequest, UploadedFile};
 
+mod budget;
 mod pending;
 
+pub use budget::UploadReservation;
 pub(super) use pending::PendingUploads;
 pub use pending::UploadCredentials;
 
@@ -31,6 +34,21 @@ impl LivecellRuntime {
             verify(&state, &credentials, viewer)?;
             self.inner.touch_page(&state.session, &credentials.page)?;
         }
+        let uploaded = self.run_handler(&credentials, bytes, viewer).await?;
+        if let Err(error) = self.recheck(&page, &credentials, viewer).await {
+            let _ = self.upload_discard(uploaded, viewer).await;
+            return Err(error);
+        }
+        Ok(uploaded)
+    }
+
+    /// handler 返回描述符时字节已经写入存储：描述符不合法同样拿不到 200，必须交回 `on_discard`。
+    async fn run_handler(
+        &self,
+        credentials: &UploadCredentials,
+        bytes: Vec<u8>,
+        viewer: &Viewer,
+    ) -> Result<UploadedFile, RuntimeError> {
         let handler = self
             .inner
             .upload_handler
@@ -38,6 +56,7 @@ impl LivecellRuntime {
             .expect("Livecell upload handler")
             .clone()
             .ok_or(RuntimeError::UploadUnavailable)?;
+        let started = std::time::Instant::now();
         let uploaded = handler
             .upload(UploadRequest {
                 page: credentials.page.clone(),
@@ -47,37 +66,23 @@ impl LivecellRuntime {
                 bytes,
                 viewer: viewer.clone(),
             })
-            .await
-            .map_err(RuntimeError::Upload)?;
-        let uploaded = self
-            .accept_result(uploaded, &credentials.page, viewer)
-            .await?;
-        if let Err(error) = self.recheck(&page, &credentials, viewer).await {
-            self.discard_logged(uploaded, &credentials.page, viewer)
-                .await;
-            return Err(error);
-        }
-        Ok(uploaded)
-    }
-
-    /// handler 返回描述符时字节已经写入存储：描述符不合法同样拿不到 200，必须交回 `on_discard`。
-    async fn accept_result(
-        &self,
-        uploaded: UploadedFile,
-        page: &str,
-        viewer: &Viewer,
-    ) -> Result<UploadedFile, RuntimeError> {
+            .await;
+        let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let counters = &self.inner.counters;
+        let uploaded = match uploaded {
+            Ok(uploaded) => uploaded,
+            Err(error) => {
+                counters.record_handler(HandlerOutcome::Failed, micros);
+                return Err(RuntimeError::Upload(error));
+            }
+        };
         if let Err(error) = validate_result(&uploaded) {
-            self.discard_logged(uploaded, page, viewer).await;
+            counters.record_handler(HandlerOutcome::Invalid, micros);
+            let _ = self.upload_discard(uploaded, viewer).await;
             return Err(error);
         }
+        counters.record_handler(HandlerOutcome::Ok, micros);
         Ok(uploaded)
-    }
-
-    async fn discard_logged(&self, uploaded: UploadedFile, page: &str, viewer: &Viewer) {
-        if let Err(discard) = self.upload_discard(uploaded, viewer).await {
-            tracing::warn!(page = %page, error = %discard, "Livecell upload discard failed");
-        }
     }
 
     /// 票据只在 commit 时一次性消费；读 body 失败、handler 失败或请求被取消的
@@ -90,7 +95,8 @@ impl LivecellRuntime {
             .release(ticket);
     }
 
-    /// 已写入存储、但浏览器没有拿到 200 的文件交回 handler 删除。
+    /// 已写入存储、但浏览器没有拿到 200 的文件交回 handler 删除。结局计入 stats，
+    /// 失败按窗口合并成一条 warn，调用方不必再逐条记录。
     pub async fn upload_discard(
         &self,
         file: UploadedFile,
@@ -101,19 +107,36 @@ impl LivecellRuntime {
             .upload_handler
             .lock()
             .expect("Livecell upload handler")
-            .clone()
-            .ok_or(RuntimeError::UploadUnavailable)?;
-        handler
-            .discard(file, viewer.clone())
-            .await
-            .map_err(RuntimeError::Upload)
+            .clone();
+        let token = file.token.clone();
+        let result = match handler {
+            Some(handler) => handler
+                .discard(file, viewer.clone())
+                .await
+                .map_err(RuntimeError::Upload),
+            None => Err(RuntimeError::UploadUnavailable),
+        };
+        let counters = &self.inner.counters;
+        counters.record_discard(result.is_ok());
+        if let Err(error) = &result {
+            if let Some(suppressed) = counters.discard_warnings.admit() {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    token = %token,
+                    error = %error,
+                    suppressed,
+                    "Livecell upload discard failed"
+                );
+            }
+        }
+        result
     }
 
     /// handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，
     /// 因此 handler 之后的 page 丢失独立成 UploadRaced。
     async fn recheck(
         &self,
-        page: &Arc<AsyncMutex<PageState>>,
+        page: &Arc<PageCell>,
         credentials: &UploadCredentials,
         viewer: &Viewer,
     ) -> Result<(), RuntimeError> {
@@ -148,26 +171,7 @@ impl LivecellRuntime {
             bytes.len(),
             self.inner.config.max_upload_bytes,
         )?;
-        let handler = self
-            .inner
-            .upload_handler
-            .lock()
-            .expect("Livecell upload handler")
-            .clone()
-            .ok_or(RuntimeError::UploadUnavailable)?;
-        let uploaded = handler
-            .upload(UploadRequest {
-                page: credentials.page.clone(),
-                field: credentials.field.clone(),
-                name: credentials.name.clone(),
-                content_type: credentials.content_type.clone(),
-                bytes,
-                viewer: viewer.clone(),
-            })
-            .await
-            .map_err(RuntimeError::Upload)?;
-        self.accept_result(uploaded, &credentials.page, viewer)
-            .await
+        self.run_handler(&credentials, bytes, viewer).await
     }
 
     /// 转发上传的第一段：owner 校验凭据并挂起票据，字节由接入节点本地接收。

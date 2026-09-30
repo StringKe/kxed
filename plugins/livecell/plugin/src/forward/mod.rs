@@ -195,6 +195,10 @@ impl LivecellForward {
         self.attachments.clone()
     }
 
+    pub(crate) fn install_commands(&self, tasks: kxed_core::plugin::PluginTasks) {
+        self.attachments.commands().install(tasks);
+    }
+
     pub(crate) fn subscribe_membership(&self) -> tokio::sync::watch::Receiver<u64> {
         self.mesh.subscribe_membership()
     }

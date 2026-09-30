@@ -13,6 +13,7 @@ use super::wire::{LcHeader, LcReply};
 use crate::mesh::{LivecellMesh, OwnerId};
 use crate::metrics::LivecellMetrics;
 use crate::socket::Echoed;
+use crate::CommandTasks;
 use bytes::Bytes;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, RuntimeError, Viewer};
 use std::collections::HashMap;
@@ -57,6 +58,7 @@ pub(crate) struct LivecellAttachments {
     stage: Arc<StreamStage>,
     push_budget: Arc<Semaphore>,
     metrics: Arc<LivecellMetrics>,
+    commands: CommandTasks,
     /// begin_drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
     closed: AtomicBool,
     inner: Mutex<Table>,
@@ -95,9 +97,15 @@ impl LivecellAttachments {
             stage,
             push_budget,
             metrics,
+            commands: CommandTasks::default(),
             closed: AtomicBool::new(false),
             inner: Mutex::new(Table::default()),
         }
+    }
+
+    /// owner 侧代理帧与 HTTP 转发命令共用的执行面，start 期装入 plugin task group。
+    pub(crate) fn commands(&self) -> &CommandTasks {
+        &self.commands
     }
 
     /// WS 代理握手：执行与本地路径完全相同的 runtime.connect，成功后登记
@@ -176,7 +184,9 @@ impl LivecellAttachments {
         };
         let message = decode(self.runtime.as_ref(), payload)?;
         let echo = Echoed::of(&message);
-        let response = match crate::handle_detached(&self.runtime, message, &state.viewer).await {
+        let detached =
+            crate::handle_detached(&self.runtime, &self.commands, message, &state.viewer);
+        let response = match detached.await {
             Ok(response) => response,
             Err(error) => return self.reject(&echo, error),
         };

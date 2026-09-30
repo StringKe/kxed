@@ -32,6 +32,10 @@ pub struct LivecellLimits {
     pub connection_ttl: Duration,
     /// 每个 page 的 field store 序列化字节上限；会越过它的写入整条拒绝，store 不变。
     pub max_field_store_bytes: usize,
+    /// 单 page 同时在途的命令数（含持锁执行的一条），超出直接回 Busy，慢 page 的锁队列因此有界。
+    pub max_queued_commands_per_page: usize,
+    /// 全进程已申报、尚未交还的上传 body 字节，读 body 之前预留，handler 结束后释放。
+    pub max_inflight_upload_bytes: usize,
 }
 
 impl Default for LivecellLimits {
@@ -60,6 +64,8 @@ impl Default for LivecellLimits {
             sweep_interval: Duration::from_secs(30),
             connection_ttl: Duration::from_secs(30),
             max_field_store_bytes: 1024 * 1024,
+            max_queued_commands_per_page: 8,
+            max_inflight_upload_bytes: 256 * 1024 * 1024,
         }
     }
 }
@@ -99,6 +105,10 @@ impl LivecellLimits {
                 self.notification_channel_capacity,
             ),
             ("max_field_store_bytes", self.max_field_store_bytes),
+            (
+                "max_queued_commands_per_page",
+                self.max_queued_commands_per_page,
+            ),
         ] {
             if value == 0 {
                 return Err(format!("Livecell {name} must be greater than zero"));
@@ -112,6 +122,11 @@ impl LivecellLimits {
         }
         if self.max_upload_bytes > 64 * 1024 * 1024 {
             return Err("Livecell max_upload_bytes must not exceed 67108864".to_string());
+        }
+        if self.max_inflight_upload_bytes < self.max_upload_bytes {
+            return Err(
+                "Livecell max_inflight_upload_bytes must be >= max_upload_bytes".to_string(),
+            );
         }
         if self.max_response_bytes > crate::MAX_BROWSER_RESPONSE_BYTES {
             return Err(format!(
@@ -291,6 +306,9 @@ pub enum RuntimeError {
     Navigation(#[source] MountError),
     #[error("livecell component failed: {0}")]
     Component(String),
+    /// 本进程暂时满载：page 命令队列或上传字节预算已满，稍后重试即可。
+    #[error("livecell {resource} is full")]
+    Busy { resource: &'static str },
 }
 
 pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {

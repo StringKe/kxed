@@ -26,7 +26,7 @@ impl LivecellRuntime {
             .lock()
             .expect("Livecell topics")
             .subscribers(topic);
-        self.expire_stale_subscribers(&targets).await;
+        self.expire_stale_subscribers(&targets);
         let sessions = self.inner.sessions.lock().expect("Livecell sessions");
         let mut delivered = 0;
         let now = Instant::now();

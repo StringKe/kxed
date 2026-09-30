@@ -40,6 +40,7 @@ use std::sync::Arc;
 mod assembly;
 mod assets;
 mod capability;
+mod commands;
 mod config;
 mod errors;
 #[cfg(feature = "fly")]
@@ -68,11 +69,12 @@ pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 
-pub(crate) use assembly::{as_viewer, guard_viewer, handle_detached, page_guard};
+pub(crate) use assembly::{as_viewer, guard_viewer, page_guard};
 use assembly::{
     guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
     validate_endpoint,
 };
+pub(crate) use commands::{handle_detached, CommandTasks};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
 const DEFAULT_ENDPOINT: &str = "/_livecell";
@@ -233,6 +235,9 @@ impl Plugin for LivecellPlugin {
                 section.recovery().max_store_bytes,
                 forward_section.max_pending_uploads,
             )?;
+            let tasks = ctx.tasks()?;
+            ctx.state::<socket::ForwardSlot>()?
+                .install_commands(tasks.clone());
             let forward = if forward_on {
                 let forwarder = LivecellForward::new(
                     mesh.clone(),
@@ -250,6 +255,7 @@ impl Plugin for LivecellPlugin {
                     forward_section.connection_ttl,
                     forward_section.trusted_proxy.trusts_forwarded(),
                 );
+                forwarder.install_commands(tasks.clone());
                 runtime.addressing(forwarder.addressing());
                 runtime.prewarm_assets();
                 runtime.cluster_relay(fanout::relay_closure(
@@ -294,7 +300,6 @@ impl Plugin for LivecellPlugin {
                     sweep_runtime.sweep_expired().await;
                 }
             })?;
-            let tasks = ctx.tasks()?;
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
                 let router = http::router(&endpoint, runtime, layout, forward, recovery, tasks);
                 graphs.merge_main(session_cookie::finalize(router, secure_cookie))

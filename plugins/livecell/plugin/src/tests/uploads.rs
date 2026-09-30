@@ -4,8 +4,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext,
-    UploadHandler, UploadedFile,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
+    LivecellRuntime, RenderContext, UploadHandler, UploadedFile,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -33,29 +33,38 @@ impl LiveComponent for Plain {
 struct Uploads {
     running: RunningPluginHarness,
     router: Router,
+    runtime: LivecellRuntime,
     discarded: Arc<Mutex<Vec<String>>>,
     stalled: Arc<Notify>,
+    release: Arc<Notify>,
 }
 
 impl Uploads {
     async fn boot() -> Self {
+        Self::boot_with(LivecellLimits::default()).await
+    }
+
+    async fn boot_with(limits: LivecellLimits) -> Self {
         let discarded: Arc<Mutex<Vec<String>>> = Arc::default();
         let stalled = Arc::new(Notify::new());
-        let livecell = LivecellPlugin::new();
+        let release = Arc::new(Notify::new());
+        let livecell = LivecellPlugin::with_config(limits).unwrap();
         let runtime = livecell.runtime();
         runtime.page("/upload", || Plain).unwrap();
         let racer = runtime.clone();
         let entered = stalled.clone();
+        let gate = release.clone();
         let sink = discarded.clone();
         let handler = UploadHandler::new(move |request| {
             let racer = racer.clone();
             let entered = entered.clone();
+            let gate = gate.clone();
             async move {
                 match request.name.as_str() {
                     "broken.txt" => return Err("disk full".to_string()),
                     "stall.txt" => {
                         entered.notify_one();
-                        std::future::pending::<()>().await;
+                        gate.notified().await;
                     }
                     "raced.txt" => {
                         let _ = racer.drop_page(&request.page).await;
@@ -85,8 +94,22 @@ impl Uploads {
         Self {
             running,
             router,
+            runtime,
             discarded,
             stalled,
+            release,
+        }
+    }
+
+    /// 发出一个会停在 handler 里的上传，等 handler 进入后丢弃请求。
+    async fn drop_mid_handler(&self, page: &[String; 3]) {
+        let stalled = self
+            .router
+            .clone()
+            .oneshot(Self::request(page, "stall.txt", 3, "abc"));
+        tokio::select! {
+            response = stalled => panic!("the handler must stay parked: {response:?}"),
+            () = self.stalled.notified() => {}
         }
     }
 
@@ -174,13 +197,60 @@ async fn short_bodies_and_handler_failures_return_their_pending_ticket() {
 async fn a_request_dropped_while_the_handler_writes_returns_its_pending_ticket() {
     let uploads = Uploads::boot().await;
     let page = uploads.open().await;
-    let stalled = uploads
+    uploads.drop_mid_handler(&page).await;
+    assert_eq!(uploads.upload("ok.txt", 3, "abc").await, StatusCode::OK);
+    uploads.release.notify_one();
+    uploads.discarded_eventually("stored/stall.txt").await;
+    uploads.shutdown().await;
+}
+
+/// handler 在请求被丢弃后才写完：它写下的对象仍要交回 on_discard，不能成为无人引用的孤儿。
+#[tokio::test]
+async fn a_file_written_after_its_request_was_dropped_is_handed_back_for_deletion() {
+    let uploads = Uploads::boot().await;
+    let page = uploads.open().await;
+    uploads.drop_mid_handler(&page).await;
+    assert!(uploads.discarded.lock().unwrap().is_empty());
+    uploads.release.notify_one();
+    uploads.discarded_eventually("stored/stall.txt").await;
+    let stats = uploads.runtime.stats();
+    assert_eq!((stats.upload_handler_ok, stats.upload_discard_ok), (1, 1));
+    uploads.shutdown().await;
+}
+
+/// 字节预算在读 body 之前判定；请求断开后仍在写入的 handler 继续占着它的字节。
+#[tokio::test]
+async fn an_upload_beyond_the_inflight_byte_budget_is_refused_before_its_body_is_read() {
+    let uploads = Uploads::boot_with(LivecellLimits {
+        max_upload_bytes: 4,
+        max_inflight_upload_bytes: 4,
+        ..LivecellLimits::default()
+    })
+    .await;
+    let page = uploads.open().await;
+    uploads.drop_mid_handler(&page).await;
+    assert_eq!(uploads.runtime.stats().upload_inflight_bytes, 3);
+
+    let page = uploads.open().await;
+    let refused = uploads
         .router
         .clone()
-        .oneshot(Uploads::request(&page, "stall.txt", 3, "abc"));
-    tokio::select! {
-        response = stalled => panic!("the handler must stay parked: {response:?}"),
-        () = uploads.stalled.notified() => {}
+        .oneshot(Uploads::request(&page, "ok.txt", 3, "abc"))
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    assert_eq!(uploads.runtime.stats().upload_budget_rejected, 1);
+
+    uploads.release.notify_one();
+    uploads.discarded_eventually("stored/stall.txt").await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while uploads.runtime.stats().upload_inflight_bytes != 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "budget never returned"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(uploads.upload("ok.txt", 3, "abc").await, StatusCode::OK);
     uploads.shutdown().await;

@@ -21,7 +21,7 @@ pub struct UploadCredentials {
 /// owner 侧挂起的上传凭据。存 Weak 而不是 Arc：票据不会把死 page 钉在内存里，
 /// page 被回收后 commit 判 UploadRaced。
 pub(in crate::runtime) struct PendingUpload {
-    pub(super) page: Weak<AsyncMutex<PageState>>,
+    pub(super) page: Weak<PageCell>,
     pub(super) credentials: UploadCredentials,
     created_at: std::time::Instant,
 }
@@ -35,7 +35,7 @@ pub(in crate::runtime) struct PendingUploads {
 impl PendingUploads {
     pub(in crate::runtime) fn issue(
         &mut self,
-        page: &Arc<AsyncMutex<PageState>>,
+        page: &Arc<PageCell>,
         credentials: UploadCredentials,
         limit: usize,
     ) -> Result<u64, RuntimeError> {

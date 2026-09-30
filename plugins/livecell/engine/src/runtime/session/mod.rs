@@ -123,7 +123,7 @@ impl LivecellRuntime {
                 self.inner.config.max_operations_per_message,
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
-        self.expire_page_if_stale(&message.page).await;
+        self.expire_page_if_stale(&message.page);
         if message.kind != ClientKind::Connect {
             return Err(RuntimeError::ConnectRequired);
         }

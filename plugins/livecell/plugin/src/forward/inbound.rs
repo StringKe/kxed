@@ -219,7 +219,8 @@ impl LivecellInbound {
             return inline_or_stream(200, session, Bytes::from(body), &self.stage)
                 .map_err(InboundFailure::from);
         }
-        let response = crate::handle_detached(&self.runtime, message, &viewer).await?;
+        let commands = self.attach.commands();
+        let response = crate::handle_detached(&self.runtime, commands, message, &viewer).await?;
         let body = self
             .runtime
             .encode_response(&response)

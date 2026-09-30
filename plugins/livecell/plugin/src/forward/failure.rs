@@ -112,7 +112,9 @@ fn mount_reply(error: &MountError) -> LcReply {
 fn runtime_reply(error: &RuntimeError) -> LcReply {
     match error {
         RuntimeError::PageNotFound | RuntimeError::SessionNotFound => LcReply::Missing,
-        RuntimeError::UploadUnavailable | RuntimeError::Addressing => LcReply::Busy,
+        RuntimeError::UploadUnavailable | RuntimeError::Addressing | RuntimeError::Busy { .. } => {
+            LcReply::Busy
+        }
         RuntimeError::Navigation(
             mount @ (MountError::Capacity | MountError::Draining | MountError::Addressing),
         ) => mount_reply(mount),

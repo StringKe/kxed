@@ -159,7 +159,7 @@ impl LivecellRuntime {
             .get(page)
             .cloned()?;
         // 等锁会与页面自身的命令处理死锁；拿不到锁按不匹配处理。
-        let state = state.try_lock_owned().ok()?;
+        let state = state.shared().try_lock_owned().ok()?;
         (!state.retired && &state.viewer == viewer && session == Some(state.session.as_str()))
             .then_some(state)
     }

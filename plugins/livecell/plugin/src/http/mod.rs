@@ -3,7 +3,7 @@ use super::forward::{
     gone_response_body, unavailable_response_body, LcMessage, LcOp, LcReply, LivecellForward,
 };
 use super::placement::Locality;
-use super::{guard_viewer, runtime_error_response, session_cookie};
+use super::{guard_viewer, runtime_error_response, session_cookie, CommandTasks};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -41,19 +41,29 @@ pub(super) fn router(
     let post_forward = forward.clone();
     let query_forward = forward.clone();
     let upload_forward = forward.clone();
+    let post_commands = CommandTasks::installed(tasks.clone());
+    let query_commands = post_commands.clone();
     let methods = post(move |ctx: AppCtx, request: Request| {
-        let runtime = post_runtime.clone();
+        let target = Target {
+            runtime: post_runtime.clone(),
+            commands: post_commands.clone(),
+            recovery,
+        };
         let forward = post_forward.clone();
-        async move { command(runtime, forward, recovery, ctx, request, false).await }
+        async move { command(target, forward, ctx, request, false).await }
     })
     .fallback(move |ctx: AppCtx, request: Request| {
-        let runtime = query_runtime.clone();
+        let target = Target {
+            runtime: query_runtime.clone(),
+            commands: query_commands.clone(),
+            recovery,
+        };
         let forward = query_forward.clone();
         async move {
             if request.method().as_str() != "QUERY" {
                 return StatusCode::METHOD_NOT_ALLOWED.into_response();
             }
-            command(runtime, forward, recovery, ctx, request, true).await
+            command(target, forward, ctx, request, true).await
         }
     });
     let mut router = Router::new().route(endpoint, methods);
@@ -93,14 +103,28 @@ pub(super) fn router(
     router
 }
 
-async fn command(
+/// 命令在本机执行所需的 runtime、执行面与 recovery 开关。
+struct Target {
     runtime: Arc<LivecellRuntime>,
-    forward: Option<Arc<LivecellForward>>,
+    commands: CommandTasks,
     recovery: bool,
+}
+
+impl Target {
+    async fn local(&self, ctx: AppCtx, body: Vec<u8>) -> axum::response::Response {
+        handle_local(&self.runtime, &self.commands, ctx, body, self.recovery).await
+    }
+}
+
+async fn command(
+    target: Target,
+    forward: Option<Arc<LivecellForward>>,
     ctx: AppCtx,
     request: Request,
     require_query: bool,
 ) -> axum::response::Response {
+    let runtime = target.runtime.clone();
+    let recovery = target.recovery;
     let headers = request.headers().clone();
     let peer = peer_addr(request.extensions());
     let limit = runtime.config().max_request_bytes;
@@ -117,7 +141,7 @@ async fn command(
         if recovery && !require_query && local_remount_probe(&body) {
             return session_cookie::local_remount_command(runtime, ctx, body, &headers).await;
         }
-        return handle_local(runtime.as_ref(), ctx, body, recovery).await;
+        return target.local(ctx, body).await;
     };
     let Ok(probe) = serde_json::from_slice::<MessageProbe>(&body) else {
         return decode_error_response(runtime.as_ref(), &body);
@@ -139,11 +163,12 @@ async fn command(
         return session_cookie::remount_command(runtime, forward, ctx, body, &headers, &viewer)
             .await;
     }
-    message_command(runtime, forward, recovery, ctx, probe, body).await
+    message_command(&target, forward, ctx, probe, body).await
 }
 
 async fn handle_local(
     runtime: &LivecellRuntime,
+    commands: &CommandTasks,
     ctx: AppCtx,
     body: Vec<u8>,
     recovery: bool,
@@ -158,7 +183,7 @@ async fn handle_local(
         message.revision,
         message.event_id.clone(),
     );
-    match crate::handle_detached(runtime, message, &viewer).await {
+    match crate::handle_detached(runtime, commands, message, &viewer).await {
         Ok(response) => match runtime.encode_response(&response) {
             Ok(bytes) => json_bytes(StatusCode::OK, bytes),
             Err(error) => runtime_error_response(error),
@@ -175,15 +200,14 @@ async fn handle_local(
 }
 
 async fn message_command(
-    runtime: Arc<LivecellRuntime>,
+    target: &Target,
     forward: Arc<LivecellForward>,
-    recovery: bool,
     ctx: AppCtx,
     probe: MessageProbe,
     body: Vec<u8>,
 ) -> axum::response::Response {
     match forward.locate(&probe.page) {
-        Locality::Local => handle_local(runtime.as_ref(), ctx, body, recovery).await,
+        Locality::Local => target.local(ctx, body).await,
         Locality::Gone => {
             // Gone 时 owner 侧 handler 尚未运行，只有 recovery 开启才能转成重挂。
             if forward.recovery_enabled() {
@@ -192,7 +216,7 @@ async fn message_command(
                     gone_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
                 );
             }
-            handle_local(runtime.as_ref(), ctx, body, recovery).await
+            target.local(ctx, body).await
         }
         Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         Locality::Foreign(node) => {

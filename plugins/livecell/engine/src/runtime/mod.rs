@@ -6,7 +6,6 @@ use crate::{
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::sync::Mutex as AsyncMutex;
 
 #[cfg(test)]
 use crate::{ClientMessage, ComponentEvent, Effect, EventContext, Html, PROTOCOL_VERSION};
@@ -14,6 +13,7 @@ use crate::{ClientMessage, ComponentEvent, Effect, EventContext, Html, PROTOCOL_
 mod authorize;
 mod budget;
 mod configuration;
+mod counters;
 mod delivery;
 mod dispatch;
 mod lifecycle;
@@ -22,6 +22,7 @@ mod mount;
 mod navigation;
 mod notification;
 mod outbound;
+mod page_cell;
 mod page_render;
 mod push_response;
 mod realtime;
@@ -29,6 +30,7 @@ mod relay;
 mod remount;
 mod replay;
 mod retired;
+mod retiring;
 mod routes;
 mod session;
 mod stats;
@@ -42,6 +44,7 @@ pub use delivery::EffectDelivery;
 use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{LivecellLimits, MountError, MountedPage, RuntimeError};
+use page_cell::PageCell;
 use page_render::{render_page, HostLimits, Snapshot};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
 pub use remount::Remounted;
@@ -49,7 +52,7 @@ use routes::RouteRegistry;
 use session::SessionState;
 pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
 pub use stats::LivecellStats;
-pub use upload::UploadCredentials;
+pub use upload::{UploadCredentials, UploadReservation};
 
 type ComponentFactory = Arc<dyn Fn() -> Box<dyn LiveComponent> + Send + Sync>;
 
@@ -76,7 +79,10 @@ struct RuntimeInner {
     /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级。
     prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
-    pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,
+    pages: Mutex<HashMap<String, Arc<PageCell>>>,
+    /// 已摘除、等待 `drop_component` 的组件，由周期 sweep 与 shutdown 执行。
+    retiring: Mutex<Vec<retiring::Retiring>>,
+    counters: counters::RuntimeCounters,
     /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
     topics: Mutex<topics::TopicIndex>,
     sessions: Mutex<HashMap<String, SessionState>>,
