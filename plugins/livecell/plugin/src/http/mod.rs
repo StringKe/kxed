@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::Router;
+use kxed_core::plugin::PluginTasks;
 use kxed_core::AppCtx;
 use kxed_livecell::{ClientKind, Layout, LivecellRuntime, ProtocolError, RuntimeError};
 use serde_json::value::RawValue;
@@ -32,6 +33,7 @@ pub(super) fn router(
     layout: Layout,
     forward: Option<Arc<LivecellForward>>,
     recovery: bool,
+    tasks: PluginTasks,
 ) -> Router {
     let post_runtime = runtime.clone();
     let query_runtime = runtime.clone();
@@ -60,7 +62,8 @@ pub(super) fn router(
         post(move |ctx: AppCtx, request: Request| {
             let runtime = upload_runtime.clone();
             let forward = upload_forward.clone();
-            async move { upload::upload(runtime.as_ref(), forward, ctx, request).await }
+            let tasks = tasks.clone();
+            async move { upload::upload(runtime.as_ref(), forward, &tasks, ctx, request).await }
         }),
     );
     router = router.route(&format!("{endpoint}/runtime.js"), get(assets::runtime));

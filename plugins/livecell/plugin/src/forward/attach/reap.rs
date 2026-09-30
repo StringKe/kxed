@@ -1,5 +1,5 @@
-//! attachment 的周期回收与全量回收：peer 离开 live 集合、keepalive 停止与
-//! drain 三条路径共用同一套摘除加释放动作。
+//! attachment 的周期回收、入口关闭与全量回收：peer 离开 live 集合、keepalive
+//! 停止与 drain 三条路径共用同一套摘除加释放动作。
 
 use super::{release, AttachKey, LivecellAttachments};
 use crate::mesh::OwnerId;
@@ -43,11 +43,16 @@ impl LivecellAttachments {
         }
     }
 
+    /// begin_drain 只关入口：已附着的远端连接继续服务到 drain 才回收。
+    pub(crate) fn close(&self) {
+        self.closed
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
     /// drain / shutdown 时全部回收：drain 中的进程不再为远端连接保活 page。
     pub(crate) fn reap_all(&self) {
         // 先关入口再清表：attach 在同一把锁内复查该标记，清表之后不会再有新条目插入。
-        self.closed
-            .store(true, std::sync::atomic::Ordering::Release);
+        self.close();
         let removed: Vec<_> = self
             .inner
             .lock()

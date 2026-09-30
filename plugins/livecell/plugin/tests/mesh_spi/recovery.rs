@@ -1,11 +1,13 @@
 //! 重挂与下线相关的跨进程合同：Retire 只能摘除发起方 session 的 page，drain 与
-//! 满载是可重试的暂时状态，drain 期的远端 attachment 全部回收且不再接纳新连接。
+//! 满载是可重试的暂时状态，begin_drain 起拒绝新 page 与新连接，drain 回收全部远端 attachment。
 
 use crate::scripted::{plugin, ScriptedMesh};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginResult, PluginShutdown};
+use kxed_core::plugin::{
+    Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginResult, PluginShutdown,
+};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
 use kxed_plugin_livecell::mesh::{MeshInbound, OwnerId};
@@ -210,6 +212,93 @@ async fn drain_reaps_remote_attachments_and_refuses_new_ones() {
 
     assert_eq!(
         probed.lock().unwrap().as_slice(),
-        [json!("Missing"), json!("Draining")]
+        [json!("Draining"), json!("Draining")],
+        "a reaped attachment reports the draining node, not a missing page"
+    );
+}
+
+struct BeginDrainInputs {
+    inbound: Arc<LivecellInbound>,
+    connect: Value,
+    event: Value,
+}
+
+type BeginDrainSlot = Arc<Mutex<Option<BeginDrainInputs>>>;
+
+/// 先于 Livecell 注册，begin_drain 按逆序在 Livecell 之后运行：观察的正是 transport 仍保持连接、
+/// Livecell 已停止接纳而尚未 drain 的窗口。
+struct BeginDrainProbe {
+    inputs: BeginDrainSlot,
+    probed: Probed,
+}
+
+impl Plugin for BeginDrainProbe {
+    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let taken = self.inputs.lock().unwrap().take();
+            if let Some(inputs) = taken {
+                let render = json!({"path": "/probe", "query": null, "session": null});
+                let page = ask(&inputs.inbound, PEER, "Render", 0, render).await;
+                let socket = ask(&inputs.inbound, LOCAL, "Connect", 6, inputs.connect).await;
+                let existing = ask(&inputs.inbound, LOCAL, "Message", 5, inputs.event).await;
+                self.probed.lock().unwrap().extend([page, socket, existing]);
+            }
+            PluginResult::Ok(())
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn begin_drain_refuses_new_pages_while_existing_sessions_keep_serving() {
+    let livecell = plugin();
+    let runtime = livecell.runtime();
+    let inputs = BeginDrainSlot::default();
+    let probed = Probed::default();
+    // begin_drain 每个 plugin 只分到总窗口的一小段，探针的三次 ask 需要留足余量。
+    let mut running = PluginHarness::new()
+        .shutdown_timeout(Duration::from_secs(20))
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(BeginDrainProbe {
+            inputs: inputs.clone(),
+            probed: probed.clone(),
+        })
+        .plugin(livecell)
+        .boot()
+        .await
+        .expect("boot livecell");
+    let inbound = running.require_state::<LivecellInbound>().unwrap();
+    let attached = mount(&runtime).await;
+    let reply = ask(
+        &inbound,
+        LOCAL,
+        "Connect",
+        5,
+        message(&attached, "connect", "connect"),
+    )
+    .await;
+    assert_eq!(reply["Inline"]["http_status"], 200, "{reply}");
+    let later = mount(&runtime).await;
+    let mut event = message(&attached, "event", "go");
+    event["calls"] = json!([{"method": "go", "params": []}]);
+    *inputs.lock().unwrap() = Some(BeginDrainInputs {
+        inbound,
+        connect: message(&later, "connect", "connect"),
+        event,
+    });
+
+    running.shutdown().await.expect("shutdown livecell");
+
+    let probed = probed.lock().unwrap();
+    assert_eq!(
+        probed.len(),
+        3,
+        "the probe ran inside begin_drain: {probed:?}"
+    );
+    assert_eq!(probed[0], json!("Draining"), "forwarded first render");
+    assert_eq!(probed[1], json!("Draining"), "forwarded socket handshake");
+    assert_eq!(
+        probed[2]["Inline"]["http_status"], 200,
+        "an attached session keeps serving events: {}",
+        probed[2]
     );
 }

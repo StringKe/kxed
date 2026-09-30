@@ -158,6 +158,9 @@ impl Plugin for LivecellPlugin {
         dependencies.after::<kxed_plugin_authz::AuthorizationPlugin>();
         #[cfg(feature = "auth")]
         dependencies.after::<kxed_plugin_auth::AuthPlugin>();
+        // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
+        #[cfg(feature = "fly")]
+        dependencies.after::<FlyAccountPlugin>();
         let _ = dependencies;
     }
 
@@ -291,15 +294,25 @@ impl Plugin for LivecellPlugin {
                     sweep_runtime.sweep_expired().await;
                 }
             })?;
+            let tasks = ctx.tasks()?;
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let router = http::router(&endpoint, runtime, layout, forward, recovery);
+                let router = http::router(&endpoint, runtime, layout, forward, recovery, tasks);
                 graphs.merge_main(session_cookie::finalize(router, secure_cookie))
             })
         })
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+    /// transport 在 begin_drain 停止接纳、到自己的 drain 才关连接并等满窗口；Livecell 必须同一轮停止接纳，
+    /// 否则这段窗口里经 mesh 转发的首屏、重挂与握手仍会在本机建新 page。已有 page 照常服务到 drain。
+    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         self.runtime.begin_drain();
+        if let Ok(forward) = ctx.state::<LivecellForward>() {
+            forward.attachments().close();
+        }
+        Box::pin(async { Ok(()) })
+    }
+
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
         // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
         if let Ok(forward) = ctx.state::<LivecellForward>() {
@@ -308,10 +321,12 @@ impl Plugin for LivecellPlugin {
         Box::pin(async { Ok(()) })
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
+    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
+            // 窗口与 manager 的截断时刻相同：卡住的 page 被计数跳过，而不是整个 hook 被静默丢弃。
+            let window = tokio::time::sleep_until(ctx.deadline().into());
             self.runtime
-                .shutdown()
+                .shutdown_until(window)
                 .await
                 .map_err(|error| error.to_string().into())
         })

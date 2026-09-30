@@ -44,7 +44,7 @@ pub(crate) struct LivecellAttachments {
     stage: Arc<StreamStage>,
     push_budget: Arc<Semaphore>,
     metrics: Arc<LivecellMetrics>,
-    /// drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
+    /// begin_drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
     closed: AtomicBool,
     inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
 }
@@ -136,9 +136,9 @@ impl LivecellAttachments {
         }
     }
 
-    /// 代理连接上的浏览器帧：与本地 connected_loop 同序（先 touch 再 handle），
-    /// navigate 换页在 owner 内部完成 transfer_connection，接入节点不感知。
-    /// 查无 attachment 回 Missing，接入节点据此发 Remount 帧后关闭。
+    /// 代理连接上的浏览器帧：与本地 connected_loop 同序（先 touch 再 handle），navigate 换页在 owner 内部完成 transfer_connection。
+    /// 查无 attachment 回 Missing，接入节点据此发 Remount 帧后关闭；
+    /// drain 回收后查无回 Draining，接入节点按本机下线处置而不是按 page 失效处置。
     pub(crate) async fn message(
         &self,
         header: &LcHeader,
@@ -149,7 +149,12 @@ impl LivecellAttachments {
             return Ok((LcReply::Missing, Bytes::new()));
         };
         let Some(state) = self.touch(source, header.epoch, header.channel) else {
-            return Ok((LcReply::Missing, Bytes::new()));
+            let vacant = if self.closed.load(Ordering::Acquire) {
+                LcReply::Draining
+            } else {
+                LcReply::Missing
+            };
+            return Ok((vacant, Bytes::new()));
         };
         let message = decode(self.runtime.as_ref(), payload)?;
         let echo = Echoed::of(&message);

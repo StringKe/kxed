@@ -17,6 +17,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use cleanup::{Ticket, UploadCleanup};
 use headers::{declared_length, upload_credentials};
+use kxed_core::plugin::PluginTasks;
 use kxed_core::AppCtx;
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 pub(super) async fn upload(
     runtime: &LivecellRuntime,
     forward: Option<Arc<LivecellForward>>,
+    tasks: &PluginTasks,
     ctx: AppCtx,
     request: Request,
 ) -> axum::response::Response {
@@ -68,11 +70,27 @@ pub(super) async fn upload(
     };
     as_viewer(&request_viewer, async {
         let Some(forward) = forward else {
-            return local_upload(runtime, credentials, declared, request, &request_viewer).await;
+            return local_upload(
+                runtime,
+                tasks,
+                credentials,
+                declared,
+                request,
+                &request_viewer,
+            )
+            .await;
         };
         match forward.locate(&credentials.page) {
             Locality::Local => {
-                local_upload(runtime, credentials, declared, request, &request_viewer).await
+                local_upload(
+                    runtime,
+                    tasks,
+                    credentials,
+                    declared,
+                    request,
+                    &request_viewer,
+                )
+                .await
             }
             Locality::Gone => gone_signal(StatusCode::OK),
             Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
@@ -82,7 +100,7 @@ pub(super) async fn upload(
                     credentials,
                     declared,
                 };
-                forwarded_upload(runtime, &forward, target, request, &request_viewer).await
+                forwarded_upload(runtime, &forward, tasks, target, request, &request_viewer).await
             }
         }
     })
@@ -101,6 +119,7 @@ struct Forwarded {
 async fn forwarded_upload(
     runtime: &LivecellRuntime,
     forward: &Arc<LivecellForward>,
+    tasks: &PluginTasks,
     target: Forwarded,
     request: Request,
     viewer: &Viewer,
@@ -145,7 +164,7 @@ async fn forwarded_upload(
         node,
         ticket,
     };
-    let mut cleanup = UploadCleanup::new(runtime, viewer, remote);
+    let mut cleanup = UploadCleanup::new(runtime, tasks, viewer, remote);
     let bytes = match read_body(request, declared).await {
         Ok(bytes) => bytes,
         Err(response) => return *response,
@@ -221,6 +240,7 @@ fn decode_ticket(body: &[u8]) -> Option<u64> {
 /// 最后凭票据二次校验。凭据不匹配的请求因此不会先把 body 留在内存里。
 async fn local_upload(
     runtime: &LivecellRuntime,
+    tasks: &PluginTasks,
     credentials: UploadCredentials,
     declared: usize,
     request: Request,
@@ -233,7 +253,7 @@ async fn local_upload(
         Ok(ticket) => ticket,
         Err(error) => return runtime_error_response(error),
     };
-    let mut cleanup = UploadCleanup::new(runtime, request_viewer, Ticket::Local(ticket));
+    let mut cleanup = UploadCleanup::new(runtime, tasks, request_viewer, Ticket::Local(ticket));
     let bytes = match read_body(request, declared).await {
         Ok(bytes) => bytes,
         Err(response) => return *response,
