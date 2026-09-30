@@ -81,7 +81,7 @@ impl LivecellRuntime {
     }
 
     /// 票据只在 commit 时一次性消费；读 body 失败、handler 失败或请求被取消的
-    /// 宿主必须显式归还，否则票据要占满 TTL 才让出 `max_pending_uploads` 名额。
+    /// 宿主必须显式归还，否则票据要等满载且超过 TTL 才让出 `max_pending_uploads` 名额。
     pub fn upload_release(&self, ticket: u64) {
         self.inner
             .pending_uploads
@@ -201,6 +201,7 @@ impl LivecellRuntime {
 
     /// 转发上传的第三段：handler 写完字节后由接入节点持票据回 owner 二次校验。
     /// Weak::upgrade 加 Arc::ptr_eq 精确复刻本地路径的注册检查，不降级语义。
+    /// 走到这里字节已写入存储：票据或 page 不在都是 UploadRaced，判 PageNotFound 会诱导重传。
     pub async fn upload_commit(
         &self,
         ticket: u64,
@@ -214,8 +215,8 @@ impl LivecellRuntime {
             .lock()
             .expect("Livecell pending uploads")
             .take(ticket)
-            .ok_or(RuntimeError::PageNotFound)?;
-        let page = entry.page.upgrade().ok_or(RuntimeError::PageNotFound)?;
+            .ok_or(RuntimeError::UploadRaced)?;
+        let page = entry.page.upgrade().ok_or(RuntimeError::UploadRaced)?;
         self.recheck(&page, &entry.credentials, viewer).await
     }
 }

@@ -61,12 +61,60 @@ async fn a_released_ticket_frees_its_pending_upload_slot() {
     };
     assert_eq!(
         runtime.upload_commit(ticket, &uploaded, &viewer).await,
-        Err(RuntimeError::PageNotFound)
+        Err(RuntimeError::UploadRaced)
     );
     runtime
         .upload_commit(next, &uploaded, &viewer)
         .await
         .unwrap();
+}
+
+/// 慢速 body 加慢 handler 可以远超票据 TTL：只要名额没满，写完字节后的 commit 仍然成立；
+/// 满载时被淘汰的旧票据给 UploadRaced，而不是让浏览器重传的 page_gone。
+#[tokio::test]
+async fn a_ticket_older_than_the_ttl_still_commits_and_eviction_reports_a_race() {
+    let runtime = LivecellRuntime::default();
+    runtime.host_limits(256 * 1024, 1).unwrap();
+    let viewer = Viewer::anonymous();
+    let page = mounted(&runtime, &viewer).await;
+    let uploaded = UploadedFile {
+        token: "stored/a".to_string(),
+        name: "a.png".to_string(),
+        content_type: "image/png".to_string(),
+        size: 3,
+    };
+    let slow = runtime
+        .upload_authorize(&credentials(&page), &viewer, 3)
+        .await
+        .unwrap();
+    let age = std::time::Duration::from_secs(300);
+    let backdate = |ticket| {
+        runtime
+            .inner
+            .pending_uploads
+            .lock()
+            .unwrap()
+            .backdate(ticket, age)
+    };
+    backdate(slow);
+    runtime
+        .upload_commit(slow, &uploaded, &viewer)
+        .await
+        .expect("an old ticket commits while the table has room");
+
+    let evicted = runtime
+        .upload_authorize(&credentials(&page), &viewer, 3)
+        .await
+        .unwrap();
+    backdate(evicted);
+    runtime
+        .upload_authorize(&credentials(&page), &viewer, 3)
+        .await
+        .expect("a full table evicts the ticket older than the ttl");
+    assert_eq!(
+        runtime.upload_commit(evicted, &uploaded, &viewer).await,
+        Err(RuntimeError::UploadRaced)
+    );
 }
 
 #[tokio::test]

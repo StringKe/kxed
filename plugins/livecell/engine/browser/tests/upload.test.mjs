@@ -86,6 +86,39 @@ test('upload rejects server errors without converting them into state updates', 
   await assert.rejects(pending, /too large/)
 })
 
+test('a 404 page_gone upload reply is the typed gone signal while a 409 race stays a plain failure', async () => {
+  globalThis.document = {
+    querySelector: () => ({ dataset: { livecellEndpoint: '/_livecell', livecellPage: 'p', livecellConnection: 'c', livecellCsrf: 'x', livecellRevision: '0' } }),
+  }
+  let request
+  globalThis.XMLHttpRequest = class {
+    constructor() {
+      request = this
+      this.listeners = {}
+      this.upload = { addEventListener() {} }
+    }
+    open() {}
+    setRequestHeader() {}
+    addEventListener(name, handler) {
+      this.listeners[name] = handler
+    }
+    send() {}
+  }
+  const transport = new UploadTransport()
+  const file = { name: 'a.txt', type: 'text/plain', size: 1 }
+  const gone = transport.upload('field:file', file, undefined, () => {})
+  request.status = 404
+  request.responseText = JSON.stringify({ error: 'the livecell page is no longer live on this process', code: 'page_gone' })
+  request.listeners.load()
+  await assert.rejects(gone, (error) => error.name === 'LivecellUploadGoneError')
+
+  const raced = transport.upload('field:file', file, undefined, () => {})
+  request.status = 409
+  request.responseText = JSON.stringify({ error: 'livecell upload raced with a page replacement' })
+  request.listeners.load()
+  await assert.rejects(raced, (error) => error.name === 'Error' && /raced/.test(error.message))
+})
+
 test('append-mode uploads ask the server to append instead of writing a browser-built list', async () => {
   globalThis.CustomEvent = class {
     constructor(type, options = {}) {

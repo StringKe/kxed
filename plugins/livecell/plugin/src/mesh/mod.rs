@@ -4,6 +4,8 @@
 
 mod frame;
 mod local;
+#[cfg(test)]
+pub(crate) mod scripted;
 
 pub use frame::{MeshAskError, MeshHandlerError, MeshInbound, MeshReply};
 pub use local::{InstalledLivecellMesh, LocalLivecellMesh};

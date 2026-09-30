@@ -2,8 +2,9 @@ use super::*;
 use std::sync::Weak;
 use std::time::Duration;
 
-/// 挂起票据的生命周期。owner 只承诺在这段窗口内保留取回 page 的能力，
-/// 超时未 commit 的票据连同凭据一起作废。
+/// 票据的保底寿命：只有名额满载时才淘汰超过它或 page 已回收的票据。宿主在
+/// 每条退出路径都显式归还票据，TTL 只回收归还丢失的条目，慢速 body 与慢
+/// handler 不会因为计时到期而在字节写完之后被判失效。
 const PENDING_UPLOAD_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
@@ -17,8 +18,8 @@ pub struct UploadCredentials {
     pub content_type: String,
 }
 
-/// owner 侧挂起的上传凭据。存 Weak 而不是 Arc：page 被回收后 upgrade 失败
-/// 即判 PageNotFound，票据不会把死 page 钉在内存里。
+/// owner 侧挂起的上传凭据。存 Weak 而不是 Arc：票据不会把死 page 钉在内存里，
+/// page 被回收后 commit 判 UploadRaced。
 pub(in crate::runtime) struct PendingUpload {
     pub(super) page: Weak<AsyncMutex<PageState>>,
     pub(super) credentials: UploadCredentials,
@@ -39,8 +40,12 @@ impl PendingUploads {
         limit: usize,
     ) -> Result<u64, RuntimeError> {
         let now = std::time::Instant::now();
-        self.entries
-            .retain(|_, entry| now.duration_since(entry.created_at) < PENDING_UPLOAD_TTL);
+        if self.entries.len() >= limit {
+            self.entries.retain(|_, entry| {
+                entry.page.strong_count() > 0
+                    && now.duration_since(entry.created_at) < PENDING_UPLOAD_TTL
+            });
+        }
         if self.entries.len() >= limit {
             return Err(RuntimeError::ResourceLimit {
                 resource: "pending uploads",
@@ -61,11 +66,20 @@ impl PendingUploads {
     }
 
     pub(in crate::runtime) fn take(&mut self, ticket: u64) -> Option<PendingUpload> {
-        let entry = self.entries.remove(&ticket)?;
-        (entry.created_at.elapsed() < PENDING_UPLOAD_TTL).then_some(entry)
+        self.entries.remove(&ticket)
     }
 
     pub(in crate::runtime) fn release(&mut self, ticket: u64) {
         self.entries.remove(&ticket);
+    }
+
+    #[cfg(test)]
+    pub(in crate::runtime) fn backdate(&mut self, ticket: u64, age: Duration) {
+        if let Some(entry) = self.entries.get_mut(&ticket) {
+            entry.created_at = entry
+                .created_at
+                .checked_sub(age)
+                .unwrap_or(entry.created_at);
+        }
     }
 }

@@ -159,14 +159,14 @@ async fn upload_authorize_and_commit_round_trip_through_the_pending_ticket_table
         .upload_commit(ticket, &uploaded, &viewer)
         .await
         .unwrap();
-    // 票据一次性：重放或未知票据都是 PageNotFound，供宿主走重挂路径。
+    // 票据一次性：commit 时字节已写入存储，重放或未知票据都是 UploadRaced，不诱导重传。
     assert_eq!(
         runtime.upload_commit(ticket, &uploaded, &viewer).await,
-        Err(RuntimeError::PageNotFound)
+        Err(RuntimeError::UploadRaced)
     );
     assert_eq!(
         runtime.upload_commit(42, &uploaded, &viewer).await,
-        Err(RuntimeError::PageNotFound)
+        Err(RuntimeError::UploadRaced)
     );
     // viewer 与 session 归属不一致时 authorize 拒绝。
     assert_eq!(

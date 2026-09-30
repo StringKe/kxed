@@ -14,8 +14,8 @@ export interface UploadProgress {
   percent: number
 }
 
-// 上传命中已死 page 时服务端返回 200 + Remount 信号（不是 4xx），
-// 用类型化错误把它与普通失败区分开，调用方据此触发一次重挂后重试。
+// 上传命中已死 page 时，开启恢复的服务端返回 200 + Remount 信号，否则返回 404 + `code: page_gone`；
+// 用类型化错误把两者与普通失败区分开，调用方据此触发一次重挂后重试。
 export class LivecellUploadGoneError extends Error {
   constructor() {
     super('Livecell page is gone; remount required')
@@ -59,8 +59,8 @@ export class UploadTransport {
       })
       request.addEventListener('load', () => {
         cleanup()
+        if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
         if (request.status < 200 || request.status >= 300) return reject(responseError(request))
-        if (uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
         try {
           resolve(decodeUploadedFile(request.responseText))
         } catch (error) {
@@ -110,8 +110,12 @@ function decodeUploadedFile(source: string): KxedUploadedFile {
 
 function responseError(request: XMLHttpRequest): Error & { code?: string } {
   try {
-    const value = JSON.parse(request.responseText) as { error?: unknown }
-    if (typeof value.error === 'string') return new Error(value.error)
+    const value = JSON.parse(request.responseText) as { error?: unknown; code?: unknown }
+    if (typeof value.error === 'string') {
+      const error = new Error(value.error) as Error & { code?: string }
+      if (typeof value.code === 'string') error.code = value.code
+      return error
+    }
     if (value.error && typeof value.error === 'object') {
       const detail = value.error as { code?: unknown; message?: unknown }
       const error = new Error(typeof detail.message === 'string' && detail.message ? detail.message : 'Livecell upload failed with HTTP ' + request.status) as Error & { code?: string }
@@ -124,8 +128,8 @@ function responseError(request: XMLHttpRequest): Error & { code?: string } {
 
 function uploadGoneSignal(request: XMLHttpRequest): boolean {
   try {
-    const value = JSON.parse(request.responseText) as { effects?: unknown; error?: { code?: unknown } }
-    if (value?.error?.code === 'page_gone') return true
+    const value = JSON.parse(request.responseText) as { effects?: unknown; code?: unknown }
+    if (value?.code === 'page_gone') return true
     return Array.isArray(value?.effects) && value.effects.some((effect) => (effect as { kind?: unknown } | null)?.kind === 'remount')
   } catch {
     return false

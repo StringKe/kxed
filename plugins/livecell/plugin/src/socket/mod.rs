@@ -15,6 +15,7 @@ use std::sync::{Arc, OnceLock};
 mod access;
 mod channels;
 mod chunks;
+mod lease;
 mod proxy;
 mod rejection;
 

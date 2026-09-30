@@ -84,8 +84,8 @@ impl LivecellForward {
         );
     }
 
-    /// 代理 keepalive 与 Detach 的空载 tell：尽力而为，失败只代表 attachment
-    /// 将由 owner 侧 ttl 回收，接入节点不需要感知。
+    /// 代理 keepalive 与 Detach 的空载 tell：尽力而为。Detach 丢失由 owner 侧 ttl 回收兜底，
+    /// keepalive 丢到 ttl 耗尽时 owner 摘除 attachment 并回告，下一次 keepalive 也会再回告一次。
     pub(crate) fn tell_socket(
         &self,
         node: OwnerId,
@@ -106,9 +106,9 @@ impl LivecellForward {
         }
     }
 
-    /// 会话 kind 的 tell 分发：空载 Message 是接入节点的 keepalive、
-    /// Detach 是浏览器关闭后的收尾（本机为 owner），带载荷 Message 是 owner
-    /// 推送泵回推的帧（本机为接入节点），Relay 走 fanout，其余 op 不走 tell。
+    /// 会话 kind 的 tell 分发：空载 Message 与外来 epoch 的 Detach 由 owner 处理，
+    /// 带载荷 Message 与本机 epoch 的 Detach 是 owner 回推的帧与摘除回告（本机为接入节点）。
+    /// Relay 走 fanout，其余 op 不走 tell。
     pub fn on_socket_tell(self: Arc<Self>, inbound: MeshInbound) -> Result<(), Reject> {
         let Ok(header) = LcHeader::decode(inbound.header()) else {
             return Ok(());
@@ -125,6 +125,8 @@ impl LivecellForward {
                 self.attachments
                     .keepalive(source, header.epoch, header.channel);
             }
+            // owner 摘除 attachment 后按接入节点的 epoch 回告；epoch 不是本进程的就是旧进程的通道。
+            LcOp::Detach if header.epoch == self.epoch => self.channels.vacate(header.channel),
             LcOp::Detach => {
                 self.attachments
                     .detach(source, header.epoch, header.channel);

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 
 /// 回推通道的排队深度：socket 写停滞时拒收新消息而非无界堆积。
 const CHANNEL_BUFFER: usize = 32;
@@ -28,6 +28,7 @@ struct ChannelsInner {
 struct ChannelSlot {
     sender: mpsc::Sender<MessageFrames>,
     lagged: Arc<AtomicBool>,
+    vacated: Arc<Notify>,
     pending: HashMap<String, PendingMessage>,
 }
 
@@ -37,9 +38,11 @@ struct PendingMessage {
 }
 
 /// 回推通道的接收端：帧流本身有界，lagged 标志是丢弃整条消息后必须补给
-/// 浏览器的信号，由会话循环在下一次写机会时发出。
+/// 浏览器的信号，由会话循环在下一次写机会时发出。vacated 表示 owner 已摘除
+/// 这条代理连接的 attachment，会话必须关闭让浏览器重连，否则推送静默中断。
 pub(crate) struct ChannelReceiver {
     pub(crate) frames: mpsc::Receiver<MessageFrames>,
+    pub(crate) vacated: Arc<Notify>,
     lagged: Arc<AtomicBool>,
 }
 
@@ -107,11 +110,13 @@ impl LivecellChannels {
         }
         let (tx, rx) = mpsc::channel(CHANNEL_BUFFER);
         let lagged = Arc::new(AtomicBool::new(false));
+        let vacated = Arc::new(Notify::new());
         guard.map.insert(
             channel,
             ChannelSlot {
                 sender: tx,
                 lagged: lagged.clone(),
+                vacated: vacated.clone(),
                 pending: HashMap::new(),
             },
         );
@@ -121,8 +126,20 @@ impl LivecellChannels {
                 channel,
                 channels: self.clone(),
             },
-            ChannelReceiver { frames: rx, lagged },
+            ChannelReceiver {
+                frames: rx,
+                vacated,
+                lagged,
+            },
         ))
+    }
+
+    /// owner 回告 attachment 已被摘除：notify_one 在会话尚未等待时也留下许可，信号不会丢。
+    pub(crate) fn vacate(&self, channel: u64) {
+        let guard = self.inner.lock().expect("Livecell channels");
+        if let Some(slot) = guard.map.get(&channel) {
+            slot.vacated.notify_one();
+        }
     }
 
     /// owner 推送泵回推的帧先在这里重组成完整消息再投递。通道已注销或排队满时

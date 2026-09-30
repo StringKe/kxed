@@ -7,6 +7,7 @@ import { CommandQueue } from './command-queue'
 import { LivecellPageState } from './page-state'
 
 const EMPTY = Object.freeze({})
+const MAX_CONNECT_RETRIES = 3
 
 type Envelope = (command: Command, id?: string) => WireMessage
 
@@ -20,6 +21,9 @@ export class CommandPump {
   private closed = false
   // 推送只经 WS 投递且服务端不补发：连接中断期间的推送必然丢失，重连握手后按 lagged 语义告知页面。
   private pushGap = false
+  private connectDeferred = false
+  private connectRevision = 0
+  private connectRetries = 0
   connectEventId = ''
 
   constructor(
@@ -122,6 +126,7 @@ export class CommandPump {
     ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
     window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
     this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
+    this.resumeConnect()
     if (continueQueue) this.pump()
   }
 
@@ -144,17 +149,48 @@ export class CommandPump {
     ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
     const valid = !response.effects.some((effect) => effect.kind === 'validation')
     this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid })
+    this.resumeConnect()
     this.pump()
   }
 
   transportOpened() {
     if (this.closed || !this.state.read()) return
+    this.connectRetries = 0
+    this.sendConnect()
+  }
+
+  // 断线时改走 POST 的在途命令会推进服务端 revision：此刻握手必然 revision_conflict，
+  // 等它结算后再带最新 revision 握手，已执行的命令不被误判为需要重挂。
+  private sendConnect() {
+    this.connectEventId = ''
+    this.connectDeferred = this.inFlightOverHttp()
+    if (this.connectDeferred) return
+    this.connectRevision = this.state.revision
     this.connectEventId = this.hooks.eventId()
     this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: EMPTY, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
   }
 
+  // connect 回 revision_conflict：分叉来自握手期间经 HTTP 结算的命令时重新握手，只有真正的分叉才重挂。
+  retryConnect() {
+    if (this.closed || this.connectRetries >= MAX_CONNECT_RETRIES) return false
+    if (!this.inFlightOverHttp() && this.state.revision === this.connectRevision) return false
+    this.connectRetries += 1
+    this.sendConnect()
+    return true
+  }
+
+  private inFlightOverHttp() {
+    const active = this.commands.active()
+    return Boolean(active && active.transport !== 'websocket' && active.kind !== 'query')
+  }
+
+  private resumeConnect() {
+    if (this.connectDeferred && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
+  }
+
   transportDisconnected() {
     if (this.closed) return
+    this.connectDeferred = false
     this.pushGap = true
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {

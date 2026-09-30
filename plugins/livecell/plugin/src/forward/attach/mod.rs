@@ -2,6 +2,9 @@
 //! 回收由 detach、keepalive 停止与 peer 离开 live 集合三条路径共同保证。
 
 mod reap;
+mod table;
+#[cfg(test)]
+mod tests;
 
 use super::failure::InboundFailure;
 use super::socket::push_pump;
@@ -36,6 +39,16 @@ struct AttachedConnection {
     pump: AbortHandle,
 }
 
+/// 登记表与它的两份旁证放在同一把锁里：Detach 的墓碑检查与 attach 插入必须原子。
+#[derive(Default)]
+struct Table {
+    attached: HashMap<AttachKey, AttachedConnection>,
+    /// Detach 先于 Connect 落地时留下的墓碑，随后的 attach 据此拒绝，不留孤儿 attachment。
+    detached: HashMap<AttachKey, Instant>,
+    /// 来源首次缺席 live 集合的时刻，离开保持期从这里起算。
+    absent: HashMap<OwnerId, Instant>,
+}
+
 pub(crate) struct LivecellAttachments {
     mesh: Arc<dyn LivecellMesh>,
     runtime: Arc<LivecellRuntime>,
@@ -46,7 +59,7 @@ pub(crate) struct LivecellAttachments {
     metrics: Arc<LivecellMetrics>,
     /// begin_drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
     closed: AtomicBool,
-    inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
+    inner: Mutex<Table>,
 }
 
 /// 推送泵的依赖集合；字段对 socket.rs（泵的执行体）可见。
@@ -83,7 +96,7 @@ impl LivecellAttachments {
             push_budget,
             metrics,
             closed: AtomicBool::new(false),
-            inner: Mutex::new(HashMap::new()),
+            inner: Mutex::new(Table::default()),
         }
     }
 
@@ -121,7 +134,12 @@ impl LivecellAttachments {
                     .runtime
                     .encode_response(&connected.response)
                     .map_err(InboundFailure::Runtime)?;
-                if !self.attach(source, header.epoch, header.channel, viewer, connected) {
+                let key = AttachKey {
+                    source,
+                    epoch: header.epoch,
+                    channel: header.channel,
+                };
+                if !self.attach(key, viewer, connected) {
                     let reply = if self.closed.load(Ordering::Acquire) {
                         LcReply::Draining
                     } else {
@@ -206,60 +224,11 @@ impl LivecellAttachments {
         (inline_ok(), Bytes::new())
     }
 
-    /// 浏览器关闭后的收尾（tell 路径）：解除 attachment、停泵并归还连接计数。
-    pub(crate) fn detach(&self, source: OwnerId, epoch: [u8; 8], channel: u64) {
-        if let Some(removed) = self.remove(AttachKey {
-            source,
-            epoch,
-            channel,
-        }) {
-            release(self.runtime.as_ref(), removed);
-        }
-    }
-
-    /// keepalive tell：接入节点周期空载 Message，刷新 attachment 与 page lease
-    /// 的 connection_seen，使「接入节点还活着但浏览器无帧」不触发 ttl 回收。
-    pub(crate) fn keepalive(&self, source: OwnerId, epoch: [u8; 8], channel: u64) {
-        let Some(state) = self.touch(source, epoch, channel) else {
-            return;
-        };
-        let page = state.current_page.lock().expect("Livecell current page");
-        let _ = self.runtime.touch_connection(&state.session, &page);
-    }
-
-    fn touch(&self, source: OwnerId, epoch: [u8; 8], channel: u64) -> Option<TouchedState> {
-        let mut guard = self.inner.lock().expect("Livecell attachments");
-        let connection = guard.get_mut(&AttachKey {
-            source,
-            epoch,
-            channel,
-        })?;
-        connection.last_seen = Instant::now();
-        Some(TouchedState {
-            session: connection.session.clone(),
-            current_page: connection.current_page.clone(),
-            viewer: connection.viewer.clone(),
-        })
-    }
-
-    fn remove(&self, key: AttachKey) -> Option<AttachedConnection> {
-        self.inner
-            .lock()
-            .expect("Livecell attachments")
-            .remove(&key)
-    }
-
-    fn len(&self) -> usize {
-        self.inner.lock().expect("Livecell attachments").len()
-    }
-
-    /// 容量在 connect 之后可能已被并发握手占满：此时立即按未附着处理，
-    /// 归还刚建立的连接计数。
+    /// 容量在 connect 之后可能已被并发握手占满，或接入节点的 Detach 已先到：
+    /// 此时立即按未附着处理，归还刚建立的连接计数。
     fn attach(
         &self,
-        source: OwnerId,
-        epoch: [u8; 8],
-        channel: u64,
+        key: AttachKey,
         viewer: Viewer,
         connected: kxed_livecell::ConnectedPage,
     ) -> bool {
@@ -271,9 +240,9 @@ impl LivecellAttachments {
             push_pump(PumpDeps {
                 runtime: self.runtime.clone(),
                 mesh: self.mesh.clone(),
-                epoch,
-                target: source,
-                channel,
+                epoch: key.epoch,
+                target: key.source,
+                channel: key.channel,
                 session: connected.session.clone(),
                 current_page: current_page.clone(),
                 viewer: viewer.clone(),
@@ -284,18 +253,17 @@ impl LivecellAttachments {
         ))
         .abort_handle();
         let mut guard = self.inner.lock().expect("Livecell attachments");
-        if guard.len() >= self.max_attachments || self.closed.load(Ordering::Acquire) {
+        if guard.attached.len() >= self.max_attachments
+            || self.closed.load(Ordering::Acquire)
+            || guard.detached.remove(&key).is_some()
+        {
             drop(guard);
             pump.abort();
             self.runtime.disconnect(&connected.session, &connected.page);
             return false;
         }
-        guard.insert(
-            AttachKey {
-                source,
-                epoch,
-                channel,
-            },
+        guard.attached.insert(
+            key,
             AttachedConnection {
                 session: connected.session,
                 current_page,
@@ -313,6 +281,7 @@ struct TouchedState {
     current_page: Arc<Mutex<String>>,
     viewer: Viewer,
 }
+
 fn inline_ok() -> LcReply {
     LcReply::Inline {
         http_status: 200,

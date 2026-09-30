@@ -58,8 +58,9 @@ export class ResponseApply {
       return
     }
     // connect 的 revision 与服务端分叉时与 HTTP 409 同样处理：重挂换成与服务端一致的新 page。
+    // 分叉若来自握手期间经 HTTP 结算的命令，泵带最新 revision 重新握手，不重挂。
     if (connecting && response.error?.code === REVISION_CONFLICT) {
-      this.recover('reconcile')
+      if (!this.pump.retryConnect()) this.recover('reconcile')
       return
     }
     if (response.event_id && !connecting && !command) {

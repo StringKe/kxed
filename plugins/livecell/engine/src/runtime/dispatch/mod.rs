@@ -78,7 +78,9 @@ impl LivecellRuntime {
             }
             return Err(RuntimeError::EventIdConflict);
         }
-        if state.revision != message.revision {
+        // Drop 由 pagehide beacon 发出，可能带着在途命令推进前的 revision；
+        // 凭据已在取锁后校验，按 revision 拒绝只会让 page 滞留到 resume_ttl。
+        if state.revision != message.revision && message.kind != ClientKind::Drop {
             return Err(RuntimeError::Revision {
                 expected: state.revision,
                 actual: message.revision,

@@ -2,8 +2,9 @@
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
 use super::access::{activity, authorize};
-use super::channels::{ChannelReceiver, ChannelRegistration};
+use super::channels::ChannelReceiver;
 use super::chunks::send_body;
+use super::lease::{handshake, AttachLease};
 use crate::forward::{
     expired_response_body, gone_response_body, lagged_push_body, unavailable_response_body,
 };
@@ -14,8 +15,8 @@ use kxed_core::{AppErr, Ws};
 use kxed_livecell::{ClientMessage, LivecellRuntime, Viewer};
 use std::sync::Arc;
 
-/// 代理会话入口：owner 判定由 socket.rs 给出，本模块负责握手转发、帧循环
-/// 与收尾 Detach。
+/// 代理会话入口：owner 判定由 socket.rs 给出，本模块负责握手转发与帧循环，
+/// 收尾 Detach 由 AttachLease 在任何退出路径上发出。
 pub(super) async fn run(
     socket: Ws,
     runtime: Arc<LivecellRuntime>,
@@ -25,19 +26,9 @@ pub(super) async fn run(
     message: ClientMessage,
     raw: Vec<u8>,
 ) -> Result<(), AppErr> {
-    let Some((registration, pushes)) = forward.open_channel() else {
+    let Some((lease, pushes, reply)) = handshake(&forward, owner, &viewer, raw).await else {
         return Ok(());
     };
-    // 代理会话的限流 key 是本机通道号：不采信任何客户端 header，也不让全节点
-    // 的代理会话挤在同一个桶里。
-    let channel = registration.channel();
-    let Ok(admission) = forward.admit_session(channel).await else {
-        return Ok(());
-    };
-    let reply = forward
-        .ask_socket(owner, LcOp::Connect, channel, &viewer, Bytes::from(raw))
-        .await;
-    drop(admission);
     let echo = TrackedPage {
         page: message.page.clone(),
         revision: message.revision,
@@ -50,11 +41,7 @@ pub(super) async fn run(
                 let _ = send_body(&socket, runtime.as_ref(), &body).await;
                 return Ok(());
             }
-            // ask 超时或 Stream 拉取失败时 owner 可能已 attach 并起了推送泵，不能留到 ttl 才回收。
-            Outcome::Close => {
-                detach(&forward, owner, &registration);
-                return Ok(());
-            }
+            Outcome::Close => return Ok(()),
         };
     let mut tracked = echo;
     if let Some(next) = reply_probe(&handshake) {
@@ -65,7 +52,6 @@ pub(super) async fn run(
         .await
         .is_err()
     {
-        detach(&forward, owner, &registration);
         return Ok(());
     }
     let deps = ProxyDeps {
@@ -74,7 +60,7 @@ pub(super) async fn run(
         forward,
         owner,
         viewer,
-        registration,
+        lease,
         pushes,
         tracked,
     };
@@ -88,7 +74,7 @@ struct ProxyDeps {
     forward: Arc<LivecellForward>,
     owner: OwnerId,
     viewer: Viewer,
-    registration: ChannelRegistration,
+    lease: AttachLease,
     pushes: ChannelReceiver,
     tracked: TrackedPage,
 }
@@ -162,8 +148,8 @@ enum Outcome {
     Close,
 }
 
-/// 帧循环。所有错误路径都以 break 收尾：连接已不可用，唯一正确的动作是走
-/// Detach 清理 owner 侧 attachment，浏览器按既有退避策略重连。
+/// 帧循环。所有错误路径都以 break 收尾：连接已不可用，lease 随之 Detach 清理
+/// owner 侧 attachment，浏览器按既有退避策略重连。
 async fn proxy_session(deps: ProxyDeps) {
     let ProxyDeps {
         mut socket,
@@ -171,7 +157,7 @@ async fn proxy_session(deps: ProxyDeps) {
         forward,
         owner,
         viewer,
-        registration,
+        lease,
         mut pushes,
         mut tracked,
     } = deps;
@@ -190,7 +176,7 @@ async fn proxy_session(deps: ProxyDeps) {
                         tracked.event_id = event_id;
                     }
                     // 帧级拒绝必须是背压而不是断连：等到令牌可用再转发，等不到才收尾。
-                    let Ok(admission) = forward.admit_session_wait(registration.channel()).await
+                    let Ok(admission) = forward.admit_session_wait(lease.channel()).await
                     else {
                         break;
                     };
@@ -201,7 +187,7 @@ async fn proxy_session(deps: ProxyDeps) {
                         .ask_socket(
                             owner,
                             LcOp::Message,
-                            registration.channel(),
+                            lease.channel(),
                             &viewer,
                             Bytes::from(bytes),
                         )
@@ -263,17 +249,13 @@ async fn proxy_session(deps: ProxyDeps) {
                 if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
-                let _ = forward.tell_socket(owner, LcOp::Message, registration.channel(), Bytes::new());
+                let _ = forward.tell_socket(owner, LcOp::Message, lease.channel(), Bytes::new());
             }
+            // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：关闭连接让浏览器重连，
+            // 重连握手要么重新附着并派发 livecell:realtime-lagged，要么拿到 page 失效的重挂信号。
+            _ = pushes.vacated.notified() => break,
         }
     }
-    detach(&forward, owner, &registration);
-}
-
-/// Detach 必须是同步 tell：浏览器 Close 已让连接 terminate，包装层随时可能放弃 handler future，
-/// await 上的 ask 会连着 future 一起丢弃。owner 对不存在的 attachment 空操作，ttl 回收兜底 tell 丢失。
-fn detach(forward: &LivecellForward, owner: OwnerId, registration: &ChannelRegistration) {
-    let _ = forward.tell_socket(owner, LcOp::Detach, registration.channel(), Bytes::new());
 }
 
 async fn deliver_reply(

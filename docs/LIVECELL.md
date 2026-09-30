@@ -259,7 +259,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventContext::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page root 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。404 与 403 是 page outcome，不伪装为成功空页面。
 
-浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
+浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。beacon 可能带着在途命令推进前的 revision，服务端对 `drop` 只校验 connection、CSRF 与 viewer，不比对 revision，等在途命令释放页锁后摘除 page。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
 
 page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `event` 与 `remount` 命令，`navigate` 与 `query` 的 403/404 只是目标路径或查询被拒，页面保持可用：
 
@@ -267,7 +267,7 @@ page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `ev
 |---|---|
 | HTTP 401 或 403（认证失效、会话被撤销、换了登录身份、CSRF 不符），或 WebSocket 回执的命令错误 `code` 为 `unauthorized` | 冻结命令泵并停止 transport，派发可取消的 `livecell:unauthorized`；未被 `preventDefault` 时按当前 URL 整页重载，由 HTTP pipeline 决定登录跳转或以新身份渲染。30 s 内再次被拒只派发 `livecell:expired`（`reason: "unauthorized"`），不形成重载循环 |
 | HTTP 404 且 body 的 `code` 为 `page_gone`，或 WebSocket 回执的命令错误 `code` 为 `page_gone` | recovery 关闭时 page 已回收：冻结命令泵并停止重连，派发 `livecell:expired`（`reason: "gone"`），页面停在原处等待用户刷新 |
-| HTTP 409（revision 分叉），或 WebSocket connect 回执的命令错误 `code` 为 `revision_conflict` | 发起一次重挂换成与服务端一致的新 page |
+| HTTP 409（revision 分叉），或 WebSocket connect 回执的命令错误 `code` 为 `revision_conflict` | 发起一次重挂换成与服务端一致的新 page。connect 的分叉若来自握手期间经 HTTP 在途或已结算的命令（在途命令未结算，或本地 revision 已不同于握手所带值），先等该命令结算再带最新 revision 重新握手，同一次连接最多重试 3 次，仍冲突才重挂 |
 | 重挂预算耗尽 | 除 `livecell:error` 外派发 `livecell:expired`（`reason: "remount"`） |
 
 `livecell:expired` 是可取消事件，`detail` 为 `{ reason }`。未被 `preventDefault` 时，runtime 在 `<body>` 末尾挂一个 `role="alertdialog"`、`aria-modal="true"` 的提示（class `kxed-expired`，样式在 `livecell.css`），给 page root 加 `inert`，把焦点移到唯一的「重新加载」按钮，按钮执行 `location.reload()`；Esc 不关闭提示，Tab 停在按钮上。同一页面多次派发只挂一个提示。默认文案为中文，`Layout::expired_notice(title, message, action)` 把覆盖文案写进 page root 的 `data-livecell-expired-title`、`data-livecell-expired-message` 与 `data-livecell-expired-action`。应用在监听器里 `preventDefault` 即接管自己的 UI。断线重连中的页面不显示该提示，仍由 `[data-livecell-offline]` 表达。
@@ -345,8 +345,8 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 当网关或轮询负载均衡把后续请求打到非 owner 节点时，adapter 自动进行 Locality 判定并透明代理：
 
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
-2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
-3. **上传三段式**：外来节点收到 `POST /_livecell/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。读 body 失败、handler 失败或请求被取消时，接入节点向 owner 发 `UploadRelease` 立即归还票据，不等 60 秒 TTL。
+2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。接入节点每 `connection_ttl / 3` 发一次空载 keepalive tell，会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`；`Detach` 先于 `Connect` 落地时 owner 留下存活 `connection_ttl` 的墓碑，随后的 `Connect` 回 Busy 而不附着。owner 在三种情况下主动摘除 attachment：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s）且缺席期间没有收到该连接的任何帧、keepalive 停止超过 `connection_ttl`、plugin drain。摘除后 owner 以接入节点自己的 epoch 回告一条 `Detach` tell，接入节点收到后关闭该浏览器连接；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告。浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。
+3. **上传三段式**：外来节点收到 `POST /_livecell/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。读 body 失败、handler 失败或请求被取消时，接入节点向 owner 发 `UploadRelease` 立即归还票据。票据没有到期时刻：慢速 body 与慢 handler 之后的 commit 照常成立；只有 `max_pending_uploads` 满载时，签发超过 60 s 或所属 page 已回收的票据才被淘汰。
 4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传：发送侧对端 peer credit 耗尽时整帧丢弃，`LcRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧按 relay header 的发送进程 epoch 与 `seq` 记录每个来源，发现 `seq` 不连续即判定发生过丢帧，在本地投递前先补一条 `livecell:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致。发送侧序号表满后整表清空，被清掉的 topic 从本进程已发出的最大序号续号，同一进程内序号只增不减；发送节点以同一 NodeId 重启时 epoch 改变，接收侧重置该来源记录并补 lagged。大载荷的拉取并发进行，序号判定与本地投递串行；同一 epoch 内不大于已投递序号的帧是被超车的旧帧，放弃投递并同样补 lagged。分块帧在接入节点重组成整条消息后才投递给浏览器；超过内联上限的回复与 relay 同样由 owner 暂存、接入节点分块拉回，只有 200 Inline 回程算作分块，owner 回报暂存条目已过期或任一块拉取失败时整条按转发失败处理，暂存寿命为接入侧拉取总预算加一次 ask timeout；请求回复与 relay 扇出的暂存各有一份 `livecell.forward.stream_budget_bytes` 预算，未被拉取的扇出不会让首屏与命令回复被拒，一条 relay 载荷对全部 peer 只暂存一份、只计一次预算，送达的 peer 全部取完或寿命到期后释放，tell 被拒的 peer 不占用该条目；通道满或组装冲突同样整条丢弃并补 `livecell:realtime-lagged`，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递；owner 回推配额耗尽或某一帧 tell 被拒时整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged，并计入 `kxed_livecell_push_dropped_total{reason}`。`notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
@@ -386,7 +386,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 | **不能保** | 已退役的 event id 去重环 | 实例重建后拥有全新的去重 ring，不追溯历史 event id |
 | **不能保** | 节点崩溃瞬间网络中断的未送达通知 | 随旧进程 session mailbox 丢失 |
 
-上传凭据已签发、但提交时目标 page 已消失，返回 HTTP 409 `UploadRaced`。
+上传凭据已签发、但提交时目标 page 已消失或票据已被淘汰，返回 HTTP 409 `UploadRaced`：此时字节已写入存储，文件交给 `on_discard`，浏览器不自动重传。签发票据之前发现 page 已回收时，recovery 开启返回 200 加 remount 信号，关闭返回 HTTP 404 且 body 顶层 `code` 为 `page_gone`；浏览器把两者都当作 page 失效，重挂后对新 page 重传一次。
 
 page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pinned tag 决定，与 Resident 的 HRW 归属互不相关，两者之间没有任何集成信号。Resident 实体迁移不会向持有相关 page 的进程发出任何通知，页面感知实体不可用的唯一途径是调用 `ResidentRef` 返回的 `ResidentCallError::Unavailable`；业务应把这个错误翻译成一次显式的 UI 重试或重挂提示，不能假定 page 会自动跟随实体迁移刷新。
 
