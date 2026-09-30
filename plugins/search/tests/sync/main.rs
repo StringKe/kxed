@@ -52,4 +52,6 @@ scenarios!(
     import::import_resumes_from_its_checkpoint,
     import::changes_older_than_an_import_are_reissued,
     import::reindex_switches_the_alias_without_losing_writes,
+    import::reindex_retry_after_a_lost_swap_reply_keeps_the_live_index,
+    import::reindex_retry_ignores_an_echoed_alias_target,
 );

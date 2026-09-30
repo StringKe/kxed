@@ -246,15 +246,15 @@ async fn swap_alias_points_collections() {
     assert_eq!(previous, None);
     let previous = engine.swap_alias(&alias, &second).await.unwrap();
     assert_eq!(previous.as_deref(), Some(first.as_str()));
+    // 切换已生效而回包丢失时的重试：正在服务的集合不能作为旧集合返回。
+    assert_eq!(engine.swap_alias(&alias, &second).await.unwrap(), None);
+    assert_eq!(
+        engine.alias_target(&alias).await.unwrap(),
+        Some(second.clone())
+    );
 
-    let schema_alias = schema(&alias);
-    let hits = engine
-        .search(
-            &schema_alias,
-            &SearchRequest::new(Scope::global()).text("fresh"),
-        )
-        .await
-        .unwrap();
+    let request = SearchRequest::new(Scope::global()).text("fresh");
+    let hits = engine.search(&schema(&alias), &request).await.unwrap();
     assert_eq!(hits.keys, vec!["9".to_owned()]);
 
     engine.delete_index(&first).await.unwrap();

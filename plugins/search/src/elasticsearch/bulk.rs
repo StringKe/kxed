@@ -227,6 +227,26 @@ impl Cluster {
         Ok(current.first().map(|index| self.logical(index)))
     }
 
+    /// 别名指向多个索引时取名字最小的一个，与 `swap_alias` 返回值的取法一致。
+    pub(crate) async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        let alias_name = self.physical(alias)?;
+        let path = format!("_alias/{alias_name}");
+        let reply = self
+            .http
+            .json::<Value, HashMap<String, Value>>(Method::GET, &path, None, "get alias")
+            .await?;
+        let mut current: Vec<String> = match reply {
+            Reply::NotFound => Vec::new(),
+            other => other.ok(&self.http, "get alias")?.into_keys().collect(),
+        };
+        current.sort();
+        if let Some(first) = current.first() {
+            return Ok(Some(self.logical(first)));
+        }
+        let concrete = self.concrete(&alias_name).await?;
+        Ok(concrete.then(|| alias.to_owned()))
+    }
+
     /// 名字没有被任何别名占用时，`HEAD` 成功说明它是具体索引。
     async fn concrete(&self, physical: &str) -> Result<bool, SearchError> {
         let reply = self

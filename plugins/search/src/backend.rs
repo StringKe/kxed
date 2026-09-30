@@ -102,6 +102,10 @@ impl IndexWriter for SearchBackend {
         each!(self, engine => engine.swap_alias(alias, physical).await)
     }
 
+    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        each!(self, engine => engine.alias_target(alias).await)
+    }
+
     async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
         each!(self, engine => engine.drop_index(index).await)
     }

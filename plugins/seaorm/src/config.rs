@@ -186,7 +186,35 @@ impl DatabaseConfig {
         if let Some(mode) = self.sqlite_journal_mode {
             options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
         }
+        self.bound_release_ping(&mut options);
         options
+    }
+
+    /// 归还连接的 ping 以 `health_check_timeout_ms` 为上限，见 `health::release_ping`。
+    #[cfg_attr(
+        not(any(feature = "postgres", feature = "mysql", feature = "sqlite")),
+        allow(unused_variables)
+    )]
+    fn bound_release_ping(&self, options: &mut ConnectOptions) {
+        let limit = self.health_check_timeout();
+        #[cfg(feature = "postgres")]
+        options.map_sqlx_postgres_pool_opts(move |pool| {
+            pool.after_release(move |connection, _| {
+                Box::pin(crate::health::release_ping(connection, limit))
+            })
+        });
+        #[cfg(feature = "mysql")]
+        options.map_sqlx_mysql_pool_opts(move |pool| {
+            pool.after_release(move |connection, _| {
+                Box::pin(crate::health::release_ping(connection, limit))
+            })
+        });
+        #[cfg(feature = "sqlite")]
+        options.map_sqlx_sqlite_pool_opts(move |pool| {
+            pool.after_release(move |connection, _| {
+                Box::pin(crate::health::release_ping(connection, limit))
+            })
+        });
     }
 
     pub(crate) fn probe_connect_options(&self) -> ConnectOptions {

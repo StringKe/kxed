@@ -2,7 +2,7 @@ use crate::changes::max_seq;
 use crate::fixture::{item, Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
 use kxed_plugin_search::sync::{ImportOptions, ImportState, ReindexOptions};
-use kxed_plugin_search::{Scope, SearchRequest, Searchable};
+use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::time::Duration;
 
 /// 直接写业务表、不登记变更，模拟接入同步之前就存在的数据。
@@ -149,4 +149,49 @@ pub async fn reindex_switches_the_alias_without_losing_writes(fixture: &Fixture)
     assert!(imported.iter().any(|write| write.index == report.physical));
     let physical = Item::schema().with_index(report.physical.clone());
     assert_eq!(fixture.engine.keys(&physical).await, db_keys(fixture).await);
+}
+
+/// 别名切换生效但回包丢失：重试沿用首次切换前记录的旧索引，正在服务的新索引不被删除，旧索引只删一次。
+pub async fn reindex_retry_after_a_lost_swap_reply_keeps_the_live_index(fixture: &Fixture) {
+    lost_swap_reply(fixture, false).await;
+}
+
+/// 引擎在重试时把别名当前指向的新索引当作旧索引返回，重建仍以记录为准。
+pub async fn reindex_retry_ignores_an_echoed_alias_target(fixture: &Fixture) {
+    lost_swap_reply(fixture, true).await;
+}
+
+async fn lost_swap_reply(fixture: &Fixture, echo: bool) {
+    for id in 1..=3 {
+        fixture.insert(id, "original").await;
+    }
+    let relay = fixture.relay();
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    let first = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    if echo {
+        fixture.engine.echo_alias_target();
+    }
+    fixture.engine.lose_next_swap_reply();
+    let lost = relay.reindex::<Item>(ReindexOptions::default()).await;
+    assert!(matches!(lost, Err(SearchError::Unavailable)), "{lost:?}");
+    assert!(fixture.engine.drops().is_empty());
+
+    let retry = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    assert_ne!(retry.physical, first.physical);
+    assert_eq!(retry.previous.as_deref(), Some(first.physical.as_str()));
+    assert_eq!(
+        fixture.engine.drops(),
+        std::slice::from_ref(&first.physical)
+    );
+    fixture.insert(4, "after retry").await;
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    assert_eq!(fixture.keys().await, db_keys(fixture).await);
+    let live = Item::schema().with_index(retry.physical.clone());
+    assert_eq!(fixture.engine.keys(&live).await, db_keys(fixture).await);
 }

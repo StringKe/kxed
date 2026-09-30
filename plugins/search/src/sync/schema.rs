@@ -78,7 +78,7 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
             "CREATE TABLE IF NOT EXISTS {PROGRESS} (target_index VARCHAR(160) NOT NULL PRIMARY KEY, \
              index_name VARCHAR(128) NOT NULL, last_key VARCHAR(255) NULL, \
              started_seq BIGINT NOT NULL, rows_done BIGINT NOT NULL, state VARCHAR(16) NOT NULL, \
-             updated_at BIGINT NOT NULL){options}"
+             updated_at BIGINT NOT NULL, previous_index VARCHAR(160) NULL){options}"
         ),
     ];
     for statement in statements {
@@ -86,6 +86,7 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
             .await
             .map_err(failed("search sync migration"))?;
     }
+    add_previous_column(db, dialect).await?;
     if mysql {
         return Ok(());
     }
@@ -101,4 +102,29 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
         .map_err(failed("search sync migration"))?;
     }
     Ok(())
+}
+
+/// 已有进度表可能缺少 `previous_index`。MySQL 不支持 `ADD COLUMN IF NOT EXISTS`，先探测列；
+/// 多进程同时补列时后到者的 ALTER 失败，再探测一次确认列已存在即可。
+async fn add_previous_column(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+) -> Result<(), SearchError> {
+    let alter = format!("ALTER TABLE {PROGRESS} ADD COLUMN previous_index VARCHAR(160) NULL");
+    if dialect == SqlDialect::Postgres {
+        return db
+            .execute_unprepared(&alter.replace("ADD COLUMN", "ADD COLUMN IF NOT EXISTS"))
+            .await
+            .map(drop)
+            .map_err(failed("search sync migration"));
+    }
+    let probe = format!("SELECT previous_index FROM {PROGRESS} WHERE 1 = 0");
+    if db.execute_unprepared(&probe).await.is_ok() {
+        return Ok(());
+    }
+    match db.execute_unprepared(&alter).await {
+        Ok(_) => Ok(()),
+        Err(_) if db.execute_unprepared(&probe).await.is_ok() => Ok(()),
+        Err(error) => Err(failed("search sync migration")(error)),
+    }
 }

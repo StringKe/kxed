@@ -20,6 +20,7 @@ with-time = ["sea-orm/with-time"]
 inventory = "0.3"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-seaorm-macros = { version = "0.1.0", path = "macros" }
+metrics = "0.24"
 sea-orm = { version = "2.0.2", default-features = false, features = [
     "macros",
     "runtime-tokio-rustls",

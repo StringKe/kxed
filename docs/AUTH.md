@@ -152,7 +152,7 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，以 warn 记录错误，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，以 warn 记录错误，清理从 1 秒起按指数退避重试（上限为该 guard 的间隔）。NotReady 期间另有每秒一次的存储健康探测（`AuthStore::health`），探测成功或清理重试成功即恢复 Ready，恢复时间不随清理退避增长；探测失败只写 debug，恢复写 info。存储健康但清理本身持续失败时，readiness 在每次清理失败后转为 NotReady，约 1 秒后由探测恢复。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出；不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 

@@ -19,3 +19,5 @@ mod store;
 mod support;
 #[cfg(feature = "memory-store")]
 mod topology;
+#[cfg(feature = "memory-store")]
+mod unavailable;

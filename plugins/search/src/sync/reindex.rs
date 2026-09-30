@@ -29,7 +29,8 @@ impl Default for ReindexOptions {
 pub struct ReindexReport {
     pub alias: String,
     pub physical: String,
-    /// 切换前别名指向的物理索引；首次重建时是原来与别名同名的索引。
+    /// 切换前别名指向的物理索引，首次重建时是原来与别名同名的索引；重试沿用首次切换前的记录。
+    /// 互换内容的引擎（ClickHouse、Meilisearch）是 `physical`，此时它持有旧数据。
     pub previous: Option<String>,
     pub rows: u64,
     pub failed: u64,
@@ -59,8 +60,9 @@ impl<E: IndexWriter> SyncRelay<E> {
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
             .await?;
         let engine = self.search.engine();
-        let previous = match engine.swap_alias(M::INDEX, &physical).await {
-            Ok(previous) => previous,
+        let recorded = self.served_before(M::INDEX, &physical).await?;
+        let swapped = match engine.swap_alias(M::INDEX, &physical).await {
+            Ok(swapped) => swapped,
             Err(error) => {
                 if matches!(error, SearchError::Unsupported(_)) {
                     progress::finish(&*db, &physical, ImportState::Failed).await?;
@@ -71,11 +73,17 @@ impl<E: IndexWriter> SyncRelay<E> {
                 return Err(error);
             }
         };
+        // 改指向的引擎以切换前记录的指向为准，别名此后服务 `physical`；互换内容的引擎由 `swap_alias`
+        // 给出持有旧数据的名字，别名名本身继续服务。
+        let (previous, live) = match recorded {
+            Some(recorded) => (recorded.filter(|name| *name != physical), physical.as_str()),
+            None => (swapped, M::INDEX),
+        };
         progress::finish(&*db, &physical, ImportState::Done).await?;
         engine.flush(M::INDEX).await?;
         if let Some(old) = previous.as_deref().filter(|_| !options.keep_previous) {
-            // 与别名同名的旧索引已在切换时移除；ClickHouse 互换表名后 `physical` 这个名字持有旧数据，照常删除。
-            if old != M::INDEX {
+            // 与别名同名的旧索引已在切换时移除。
+            if old != M::INDEX && old != live {
                 if let Err(error) = engine.drop_index(old).await {
                     tracing::warn!(error = %error, "search reindex could not drop the previous index");
                 }
@@ -89,6 +97,26 @@ impl<E: IndexWriter> SyncRelay<E> {
             failed: imported.failed,
             caught_up,
         })
+    }
+
+    /// 首次切换前把别名指向写进进度行，重试沿用该记录：切换已生效而回包丢失时，引擎此刻看到的指向已是新索引。
+    /// 返回 `None` 表示引擎按互换内容切换，没有可记录的指向。
+    async fn served_before(
+        &self,
+        alias: &str,
+        physical: &str,
+    ) -> Result<Option<Option<String>>, SearchError> {
+        let db = self.search.database().clone();
+        if let Some(recorded) = progress::previous(&*db, physical).await? {
+            return Ok(Some(recorded));
+        }
+        let target = match self.search.engine().alias_target(alias).await {
+            Ok(target) => target,
+            Err(SearchError::Unsupported(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        progress::record_previous(&*db, physical, target.as_deref()).await?;
+        Ok(progress::previous(&*db, physical).await?.or(Some(target)))
     }
 
     /// 等到序号不超过 `horizon` 的变更全部处理完。本 relay 参与处理，其他进程的 relay 同时推进。

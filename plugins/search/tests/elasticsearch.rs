@@ -200,6 +200,8 @@ macro_rules! cluster_tests {
                     engine.swap_alias(INDEX, "docs_v2").await.unwrap(),
                     None
                 );
+                let target = engine.alias_target(INDEX).await.unwrap();
+                assert_eq!(target.as_deref(), Some("docs_v2"));
                 let missing = engine.swap_alias(INDEX, "docs_v3").await.unwrap_err();
                 assert!(matches!(missing, SearchError::InvalidRequest(_)), "{missing}");
                 engine.drop_index("docs_v1").await.unwrap();
@@ -216,6 +218,8 @@ macro_rules! cluster_tests {
                     let document = json!({"tenant_id": 1, "title": key, "rank": 1});
                     engine.upsert(index, key, 1, document).await.unwrap();
                 }
+                let target = engine.alias_target(INDEX).await.unwrap();
+                assert_eq!(target.as_deref(), Some(INDEX));
                 let previous = engine.swap_alias(INDEX, "docs_v1").await.unwrap();
                 assert_eq!(previous.as_deref(), Some(INDEX));
                 assert_eq!(keys(&engine, INDEX, "").await, ["new"]);

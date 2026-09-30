@@ -10,7 +10,7 @@
 |---|---|---|
 | `kxed_search_outbox` | `id` 自增、`index_name`、`item_key`、`created_at`、`lease_owner`、`lease_until`、`attempts`、`last_error` | 待同步的变更；`id` 即序号 `seq` |
 | `kxed_search_dead_letter` | `id`、`index_name`、`item_key`、`seq`、`reason`、`attempts`、`failed_at` | 放弃自动重试的变更 |
-| `kxed_search_import_progress` | `target_index` 主键、`index_name`、`last_key`、`started_seq`、`rows_done`、`state`、`updated_at` | 导入与重建的断点 |
+| `kxed_search_import_progress` | `target_index` 主键、`index_name`、`last_key`、`started_seq`、`rows_done`、`state`、`updated_at`、`previous_index` | 导入与重建的断点，重建切换前的别名指向 |
 
 时间列都是应用时钟的 Unix 毫秒。各方言的时间类型与 `now()` 写法不同，租约比较只要求进程间时钟偏差远小于租约时长。TiDB 的 outbox 表带 `AUTO_ID_CACHE=1`：默认的按实例缓存自增区间会让不同 TiDB 实例分配的 id 与分配顺序无关，而 id 是版本号。
 
@@ -106,8 +106,9 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 1. 新物理索引名为 `{index}__{毫秒时间戳}`；已有进行中的重建时复用它，从断点继续。
 2. 导入新物理索引，进度保持 `running`。relay 在进度为 `running` 期间对它双写，导入期间的新变更不会丢失。
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。
-4. `IndexWriter::swap_alias(index, physical)` 原子切换别名，进度改为 `done`，双写停止。
-5. 默认删除旧物理索引，`keep_previous = true` 时保留。
+4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
+5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，进度改为 `done`，双写停止。
+6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。
 
 `swap_alias` 返回 `Unsupported` 的引擎不能重建：进度改为 `failed`，删除新物理索引后返回错误。`DatabaseEngine` 的索引就是业务表，不需要重建。
 
@@ -121,7 +122,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 | Meilisearch | `/swap-indexes` 互换两个索引的内容；别名不存在时先建空索引 | 互换到新物理索引名下 | 新物理索引名，此时它持有旧数据 |
 | Typesense | `PUT /aliases/{alias}` 原生别名 | 切换前删除 | 原别名指向 |
 
-返回值等于别名本身时旧索引已被移除，不再删除。互换内容的引擎要识别已完成的互换，否则重复调用会把旧数据换回别名：ClickHouse 建表时把表名写入表注释，注释随数据互换，别名表已带新物理索引的注释即说明互换已完成；Meilisearch 在 task 历史里查找同一对索引未失败的 `indexSwap`，找到时等待它结束，不再提交新的互换。
+返回值等于别名本身时旧索引已被移除，不再删除。改指向的引擎在别名已指向 `physical` 时返回 `None`。切换生效而回包丢失、或切换后写 `done` 失败时，重试的 `swap_alias` 已看不到旧指向，所以旧索引名必须在首次切换前持久化；已有进度表缺少 `previous_index` 列时由 `migrate` 补上。互换内容的引擎要识别已完成的互换，否则重复调用会把旧数据换回别名：ClickHouse 建表时把表名写入表注释，注释随数据互换，别名表已带新物理索引的注释即说明互换已完成；Meilisearch 在 task 历史里查找同一对索引未失败的 `indexSwap`，找到时等待它结束，不再提交新的互换。
 
 续传不再调用 `ensure_index`：索引在首次运行时已建好。ClickHouse 与 Meilisearch 在互换完成、进度改为 `done` 之前崩溃时，新物理索引名下已是旧数据，续传只把断点之后的少量行写进它，随后的切换识别为已完成，并删除这份旧数据。Meilisearch 超过 100 万条 task 后会自动清理最早的记录，识别依赖该互换仍在最近的 1000 条 `indexSwap` 记录中。
 

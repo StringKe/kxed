@@ -245,6 +245,13 @@ macro_rules! delegate_engine {
                 self.0.swap_alias(alias, new_physical).await
             }
 
+            async fn alias_target(
+                &self,
+                alias: &str,
+            ) -> Result<Option<String>, $crate::SearchError> {
+                self.0.alias_target(alias).await
+            }
+
             async fn drop_index(&self, index: &str) -> Result<(), $crate::SearchError> {
                 self.0.drop_index(index).await
             }

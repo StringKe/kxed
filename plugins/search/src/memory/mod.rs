@@ -223,6 +223,20 @@ impl IndexWriter for MemoryEngine {
         Ok(indexes.remove(alias).map(|_| alias.to_owned()))
     }
 
+    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        let aliased = self
+            .aliases
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(alias)
+            .cloned();
+        if aliased.is_some() {
+            return Ok(aliased);
+        }
+        let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
+        Ok(indexes.contains_key(alias).then(|| alias.to_owned()))
+    }
+
     async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
         let aliased = self
             .aliases

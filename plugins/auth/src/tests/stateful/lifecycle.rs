@@ -205,6 +205,39 @@ async fn failed_cleanup_retries_before_the_next_interval() {
     running.shutdown().await.unwrap();
 }
 
+/// 清理退避已涨到间隔后，存储恢复由每秒一次的健康探测发现，不等下一次清理重试。
+#[tokio::test]
+async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval() {
+    let store = Arc::new(MonitoredStore::new());
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 3)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    store.fail.store(true, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // 清理在失败后 1 秒、3 秒重试，之后按 3 秒间隔；此刻下一次清理还在约 2.5 秒之后。
+    tokio::time::sleep(Duration::from_millis(3_500)).await;
+    let cleanups = store.cleanups.load(Ordering::SeqCst);
+    store.fail.store(false, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_millis(1_800), async {
+        while !running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("恢复应由健康探测在约 1 秒内发现");
+    assert_eq!(store.cleanups.load(Ordering::SeqCst), cleanups);
+    running.shutdown().await.unwrap();
+}
+
 /// 删满一批时立即清理下一批，积压不按每个间隔一批消化。
 #[tokio::test]
 async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {

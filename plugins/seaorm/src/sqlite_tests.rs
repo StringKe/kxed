@@ -1,5 +1,5 @@
 use super::*;
-use crate::health::{probe, ProbeError};
+use crate::health::{bounded_ping, probe, release_ping, PoolState, ProbeError};
 use crate::plugin::abandon_start;
 use kxed_core::plugin::{PluginError, PluginManager};
 use kxed_core::{ConfigLoader, ConfigRepository};
@@ -209,14 +209,66 @@ async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
     let result = probe(&connection, &fallback, Duration::from_secs(5)).await;
     let elapsed = started.elapsed();
     drop(transaction);
-    assert!(
-        result.is_ok(),
-        "a saturated pool must not count as a database failure"
+    assert_eq!(
+        result.ok(),
+        Some(PoolState::Exhausted),
+        "a saturated pool must be reported as exhausted, not as a database failure"
     );
     assert!(
         elapsed < Duration::from_secs(2),
         "acquire timeout must end the first ping: {elapsed:?}"
     );
+}
+
+/// 归还 ping 超过期限时返回错误，sqlx 据此硬关闭连接而不是放回池里。
+#[tokio::test]
+async fn a_release_ping_past_its_limit_rejects_the_connection() {
+    use sea_orm::sqlx::{Connection, SqliteConnection};
+    let mut raw = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    assert!(release_ping(&mut raw, Duration::from_secs(5))
+        .await
+        .unwrap());
+    let hung = std::future::pending();
+    let error = bounded_ping(Duration::from_millis(50), hung)
+        .await
+        .unwrap_err();
+    let timed_out = std::io::ErrorKind::TimedOut;
+    assert!(
+        matches!(&error, sea_orm::SqlxError::Io(io) if io.kind() == timed_out),
+        "{error}"
+    );
+}
+
+/// 配置出的池带归还 ping，健康连接归还后仍被复用，不会每次归还都关闭重建。
+#[tokio::test]
+async fn released_connections_return_to_the_configured_pool() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.max_connections", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<DatabaseConfig>().unwrap();
+    let connection = Database::connect(config.connect_options()).await.unwrap();
+    connection
+        .execute_unprepared("CREATE TABLE kept (id INTEGER)")
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        connection
+            .execute_unprepared("INSERT INTO kept (id) VALUES (1)")
+            .await
+            .unwrap();
+    }
+    let count = Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) AS n FROM kept");
+    let row = connection
+        .query_one_raw(count)
+        .await
+        .unwrap()
+        .expect("count returns one row");
+    assert_eq!(row.try_get::<i64>("", "n").unwrap(), 3);
+    connection.close().await.unwrap();
 }
 
 /// 启动回滚时关闭超时，返回的错误仍以原始启动错误为首因。

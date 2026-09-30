@@ -33,18 +33,60 @@ impl From<ProbeError> for PluginError {
     }
 }
 
-/// 业务池的 ping 要先取池内连接；取不到时用独立单连接池复查，池被业务占满不算数据库故障。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PoolState {
+    Served,
+    /// 业务池在探测期限内没有给出能应答的连接，复查池应答正常。
+    Exhausted,
+}
+
+/// 业务池的 ping 要先取池内连接；取不到时用独立单连接池复查，池被业务占满不算数据库故障，
+/// 只计入 `kxed_database_pool_exhausted_total` 并告警，readiness 不因负载转红。
 pub(crate) async fn probe(
     connection: &DatabaseConnection,
     fallback: &DatabaseConnection,
     duration: Duration,
-) -> Result<(), ProbeError> {
+) -> Result<PoolState, ProbeError> {
     match timeout(duration, connection.ping()).await {
         Ok(Err(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout))) | Err(_) => {}
-        Ok(result) => return result.map_err(ProbeError::Failed),
+        Ok(result) => {
+            return result
+                .map(|()| PoolState::Served)
+                .map_err(ProbeError::Failed)
+        }
     }
     timeout(duration, fallback.ping())
         .await
         .map_err(|_| ProbeError::TimedOut)?
-        .map_err(ProbeError::Failed)
+        .map_err(ProbeError::Failed)?;
+    metrics::counter!("kxed_database_pool_exhausted_total").increment(1);
+    tracing::warn!(
+        kind = "pool_exhausted",
+        "database business pool gave no responsive connection; the probe pool answered"
+    );
+    Ok(PoolState::Exhausted)
+}
+
+/// 归还连接时的 ping 限时：sqlx 自带的归还 ping 没有期限，半开连接会一直占住池名额。
+/// 超时返回错误让 sqlx 直接硬关闭连接，不走需要对端应答的正常关闭。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) async fn release_ping<C: sea_orm::sqlx::Connection>(
+    connection: &mut C,
+    limit: Duration,
+) -> Result<bool, sea_orm::SqlxError> {
+    bounded_ping(limit, connection.ping()).await
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) async fn bounded_ping(
+    limit: Duration,
+    ping: impl std::future::Future<Output = Result<(), sea_orm::SqlxError>>,
+) -> Result<bool, sea_orm::SqlxError> {
+    match timeout(limit, ping).await {
+        Ok(result) => result.map(|()| true),
+        Err(_) => Err(sea_orm::SqlxError::Io(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "connection release ping timed out",
+        ))),
+    }
 }

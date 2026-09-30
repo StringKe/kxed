@@ -2,6 +2,7 @@
 //! 认证走 `X-TYPESENSE-API-KEY` 头，不经 `HttpClient` 的 `Authorization` 机制；写入没有外部
 //! 版本号（`caps().external_versions = false`），乱序写入的防护交给同步层按 key 串行处理。
 
+mod alias;
 mod analytics;
 mod config;
 mod filter;
@@ -92,19 +93,21 @@ impl TypesenseEngine {
     }
 
     /// 把 `alias` 指向 `new_physical`，返回此前别名指向的集合；与别名同名的 collection 在切换时删除并作为
-    /// 返回值，别名与同名 collection 都不存在时为 `None`。
+    /// 返回值，别名与同名 collection 都不存在或别名已指向 `new_physical` 时为 `None`。
     pub async fn swap_alias(
         &self,
         alias: &str,
         new_physical: &str,
     ) -> Result<Option<String>, SearchError> {
-        let previous = write::swap_alias(self, &self.name(alias), &self.name(new_physical)).await?;
-        Ok(
-            previous.map(|name| match name.strip_prefix(&self.index_prefix) {
-                Some(logical) => logical.to_owned(),
-                None => name,
-            }),
-        )
+        let previous = alias::swap_alias(self, &self.name(alias), &self.name(new_physical)).await?;
+        Ok(previous.map(|name| self.logical(name)))
+    }
+
+    fn logical(&self, name: String) -> String {
+        match name.strip_prefix(&self.index_prefix) {
+            Some(logical) => logical.to_owned(),
+            None => name,
+        }
     }
 
     /// 删除一个 collection；不存在时视为已完成。索引生命周期管理，主要给测试清理和重建物理索引用。

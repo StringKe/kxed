@@ -257,7 +257,7 @@ impl Plugin for AuthPlugin {
                         if healthy {
                             health.ready();
                         } else {
-                            health.not_ready_soft("authentication store cleanup failed");
+                            health.not_ready_soft("authentication store unavailable");
                         }
                     }
                 }),

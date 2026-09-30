@@ -237,6 +237,47 @@ pub(crate) async fn advance<C: ConnectionTrait>(
     Ok(())
 }
 
+/// 重建切换前记下的别名指向。外层 `None` 表示尚未记录；空串列值表示记录时别名没有指向。
+pub(crate) async fn previous<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+) -> Result<Option<Option<String>>, SearchError> {
+    let sql = format!("SELECT previous_index FROM {PROGRESS} WHERE target_index = ?");
+    let row = db
+        .query_one_raw(statement(
+            db.get_database_backend(),
+            &sql,
+            vec![target.into()],
+        ))
+        .await
+        .map_err(failed("search import progress read"))?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(optional_text(&row, 0)?.map(|name| Some(name).filter(|name| !name.is_empty())))
+}
+
+/// 只写入尚未记录的行：已记录的值来自首次切换之前，重试时别名可能已经指向新索引。
+pub(crate) async fn record_previous<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+    previous: Option<&str>,
+) -> Result<(), SearchError> {
+    let sql = format!(
+        "UPDATE {PROGRESS} SET previous_index = ?, updated_at = ? \
+         WHERE target_index = ? AND previous_index IS NULL"
+    );
+    let values = vec![
+        previous.unwrap_or_default().into(),
+        now_ms().into(),
+        target.into(),
+    ];
+    db.execute_raw(statement(db.get_database_backend(), &sql, values))
+        .await
+        .map_err(failed("search import progress write"))?;
+    Ok(())
+}
+
 pub(crate) async fn finish<C: ConnectionTrait>(
     db: &C,
     target: &str,

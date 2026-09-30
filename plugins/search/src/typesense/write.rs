@@ -30,11 +30,6 @@ struct ImportResult {
     error: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct AliasInfo {
-    collection_name: String,
-}
-
 impl IndexWriter for TypesenseEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
         let name = self.name(schema.index());
@@ -101,6 +96,11 @@ impl IndexWriter for TypesenseEngine {
 
     async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
         TypesenseEngine::swap_alias(self, alias, physical).await
+    }
+
+    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        let target = super::alias::alias_target(self, &self.name(alias)).await?;
+        Ok(target.map(|name| self.logical(name)))
     }
 }
 
@@ -219,51 +219,6 @@ pub(super) async fn delete_index(engine: &TypesenseEngine, index: &str) -> Resul
     match reply {
         Reply::NotFound => Ok(()),
         other => other.ok(&engine.http, "delete_index").map(|_| ()),
-    }
-}
-
-pub(super) async fn swap_alias(
-    engine: &TypesenseEngine,
-    alias: &str,
-    new_physical: &str,
-) -> Result<Option<String>, SearchError> {
-    let probe = engine
-        .call::<(), AliasInfo>(Method::GET, &format!("aliases/{alias}"), None, "swap_alias")
-        .await?;
-    let mut previous = match probe {
-        Reply::NotFound => None,
-        other => Some(other.ok(&engine.http, "swap_alias")?.collection_name),
-    };
-    let concrete = previous.is_none() && collection_exists(engine, alias).await?;
-    if concrete {
-        delete_index(engine, alias).await?;
-        previous = Some(alias.to_owned());
-    }
-    let body = serde_json::json!({ "collection_name": new_physical });
-    let reply = engine
-        .call::<_, AliasInfo>(
-            Method::PUT,
-            &format!("aliases/{alias}"),
-            Some(&body),
-            "swap_alias",
-        )
-        .await?;
-    reply.ok(&engine.http, "swap_alias")?;
-    Ok(previous)
-}
-
-async fn collection_exists(engine: &TypesenseEngine, name: &str) -> Result<bool, SearchError> {
-    let reply = engine
-        .call::<(), Value>(
-            Method::GET,
-            &format!("collections/{name}"),
-            None,
-            "swap_alias",
-        )
-        .await?;
-    match reply {
-        Reply::NotFound => Ok(false),
-        other => other.ok(&engine.http, "swap_alias").map(|_| true),
     }
 }
 

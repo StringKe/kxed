@@ -1,3 +1,4 @@
+use crate::failure::BackendOp;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -9,11 +10,12 @@ pub(crate) struct EvictionCounters {
     pub(crate) anonymous: Arc<AtomicU64>,
 }
 
-/// `SessionPlugin` 的淘汰与 record 超限计数，plugin start 时发布到 `AppState`。
+/// `SessionPlugin` 的淘汰、record 超限与 backend 失败计数，plugin start 时发布到 `AppState`。
 #[derive(Clone, Debug, Default)]
 pub struct SessionMetrics {
     evicted: EvictionCounters,
     rejects: Arc<RecordRejects>,
+    backend: Arc<[AtomicU64; 4]>,
 }
 
 #[derive(Debug, Default)]
@@ -26,8 +28,20 @@ impl SessionMetrics {
     pub(crate) fn new(evicted: EvictionCounters) -> Self {
         Self {
             evicted,
-            rejects: Arc::default(),
+            ..Self::default()
         }
+    }
+
+    pub(crate) fn backend_error(&self, op: BackendOp) {
+        self.backend[op as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// backend 调用返回错误的次数；`op` 为 `create`、`save`、`load` 或 `delete`，编码与大小拒绝不计入。
+    pub fn backend_errors(&self, op: &str) -> u64 {
+        BackendOp::ALL
+            .into_iter()
+            .find(|candidate| candidate.as_str() == op)
+            .map_or(0, |op| self.backend[op as usize].load(Ordering::Relaxed))
     }
 
     pub(crate) fn record_reject(&self, loading: bool) {
@@ -60,20 +74,22 @@ impl SessionMetrics {
     }
 
     pub fn render_metrics(&self) -> String {
+        let backend = BackendOp::ALL.map(|op| self.backend[op as usize].load(Ordering::Relaxed));
         render(
             self.evicted(),
             self.anonymous_evicted(),
             self.record_write_rejects(),
             self.record_load_rejects(),
+            backend,
         )
     }
 
     pub fn idle_metrics() -> String {
-        render(0, 0, 0, 0)
+        render(0, 0, 0, 0, [0; 4])
     }
 }
 
-fn render(evicted: u64, anonymous: u64, write: u64, load: u64) -> String {
+fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
     let mut output = String::new();
     let _ = writeln!(output, "# TYPE kxed_session_evicted_total counter");
     let _ = writeln!(output, "kxed_session_evicted_total {evicted}");
@@ -91,5 +107,13 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64) -> String {
         output,
         "kxed_session_record_reject_total{{op=\"load\"}} {load}"
     );
+    let _ = writeln!(output, "# TYPE kxed_session_backend_errors_total counter");
+    for (op, value) in BackendOp::ALL.into_iter().zip(backend) {
+        let _ = writeln!(
+            output,
+            "kxed_session_backend_errors_total{{op=\"{}\"}} {value}",
+            op.as_str()
+        );
+    }
     output
 }

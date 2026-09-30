@@ -3,6 +3,7 @@
 mod backend;
 mod class;
 mod config;
+mod failure;
 mod layer;
 #[cfg(feature = "memory-store")]
 mod memory;

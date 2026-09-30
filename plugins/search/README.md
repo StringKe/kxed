@@ -134,7 +134,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`，取自 `kxed_plugin_seaorm::ErrorCause`）。取不到连接、建连失败，以及执行中断连、协议错乱、池超时或关闭这类连接层故障归为 `Unavailable`，relay 按不可用退避、不消耗 attempts；其余数据库错误归为 `Engine`。
 
 ## 测试
 

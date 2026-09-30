@@ -39,6 +39,9 @@ struct Inner {
     writes: Mutex<Vec<Write>>,
     batch_sizes: Mutex<Vec<usize>>,
     max_batch_docs: Mutex<Option<u32>>,
+    lose_swap_reply: Mutex<bool>,
+    echo_target: Mutex<bool>,
+    drops: Mutex<Vec<String>>,
 }
 
 #[derive(Clone, Default)]
@@ -62,6 +65,19 @@ impl FaultEngine {
 
     pub fn limit_batch_docs(&self, docs: u32) {
         *lock(&self.inner.max_batch_docs) = Some(docs);
+    }
+
+    /// 下一次别名切换生效后返回 `Unavailable`，模拟回包丢失。
+    pub fn lose_next_swap_reply(&self) {
+        *lock(&self.inner.lose_swap_reply) = true;
+    }
+
+    pub fn echo_alias_target(&self) {
+        *lock(&self.inner.echo_target) = true;
+    }
+
+    pub fn drops(&self) -> Vec<String> {
+        lock(&self.inner.drops).clone()
     }
 
     pub fn batch_sizes(&self) -> Vec<usize> {
@@ -195,11 +211,26 @@ impl IndexWriter for FaultEngine {
         self.inner.memory.flush(index).await
     }
 
+    /// 丢失回包时切换已经生效；`echo_target` 时按 Typesense 旧行为把别名当前指向当作旧索引返回。
     async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
-        self.inner.memory.swap_alias(alias, physical).await
+        let before = self.inner.memory.alias_target(alias).await?;
+        let swapped = self.inner.memory.swap_alias(alias, physical).await?;
+        if std::mem::take(&mut *lock(&self.inner.lose_swap_reply)) {
+            return Err(SearchError::Unavailable);
+        }
+        Ok(if *lock(&self.inner.echo_target) {
+            before
+        } else {
+            swapped
+        })
+    }
+
+    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        self.inner.memory.alias_target(alias).await
     }
 
     async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        lock(&self.inner.drops).push(index.to_owned());
         self.inner.memory.drop_index(index).await
     }
 }

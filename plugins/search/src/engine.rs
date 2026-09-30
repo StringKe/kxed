@@ -124,7 +124,8 @@ pub trait IndexWriter: SearchEngine {
         }
     }
 
-    /// 把别名原子地指向 `physical`，返回此前指向的物理索引；别名原本是同名物理索引时返回该名字。
+    /// 把别名原子地指向 `physical`，返回持有被换下数据的名字：改指向的引擎返回此前指向的物理索引，
+    /// 别名原本是同名物理索引时返回该名字，别名已指向 `physical` 时返回 `None`；互换内容的引擎返回 `physical`。
     /// 不支持别名的引擎返回 `Unsupported`，`SyncRelay::reindex` 据此拒绝重建。
     fn swap_alias(
         &self,
@@ -132,6 +133,15 @@ pub trait IndexWriter: SearchEngine {
         _physical: &str,
     ) -> impl Future<Output = Result<Option<String>, SearchError>> + Send {
         std::future::ready(Err(SearchError::unsupported("alias swap")))
+    }
+
+    /// 别名当前服务的物理索引；别名名本身是具体索引时返回该名字，两者都不存在时返回 `None`。
+    /// 改指向的引擎必须实现，重建据此在切换前持久化旧索引名；互换内容的引擎保持 `Unsupported`。
+    fn alias_target(
+        &self,
+        _alias: &str,
+    ) -> impl Future<Output = Result<Option<String>, SearchError>> + Send {
+        std::future::ready(Err(SearchError::unsupported("alias target")))
     }
 
     /// 删除物理索引，不解析别名；索引不存在时成功。

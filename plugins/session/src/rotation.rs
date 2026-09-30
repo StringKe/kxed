@@ -25,6 +25,7 @@ where
         .layer_all(from_fn(deliver_rotated_id))
         .layer_all(session)
         .layer_all(from_fn(restore_status))
+        .layer_all(from_fn(crate::failure::unavailable_as_503))
 }
 
 async fn deliver_rotated_id(request: Request, next: Next) -> Response {

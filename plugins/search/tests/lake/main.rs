@@ -143,27 +143,30 @@ async fn raw_binds_literals_and_stays_read_only() {
 async fn errors_map_to_stable_categories() {
     let stub = Arc::new(Stub::default());
     stub.post(200, FAILED);
-    stub.post(
-        401,
-        r#"{"error":{"code":5100,"message":"secret_token rejected"}}"#,
-    );
+    let rejected = r#"{"error":{"code":5100,"message":"secret_token rejected"}}"#;
+    stub.post(400, rejected);
+    stub.post(401, rejected);
     stub.post(503, "");
     stub.get("/v1/query/q-bad/final", FINAL);
     let lake = serve(&stub).await;
     let request = SearchRequest::new(Scope::global());
-    for expected in ["1005", "401 with error code 5100"] {
-        let Err(SearchError::Engine(message)) = lake.search(&schema(), &request).await else {
-            panic!("expected an engine error");
+    for expected in ["1005", "400 with error code 5100"] {
+        let result = lake.search(&schema(), &request).await;
+        let Err(SearchError::Engine(message)) = result else {
+            panic!("expected an engine error, got {result:?}");
         };
         assert!(
             message.contains(expected) && !message.contains("secret_token"),
             "{message}"
         );
     }
-    assert_eq!(
-        lake.search(&schema(), &request).await,
-        Err(SearchError::Unavailable)
-    );
+    // 凭据被拒与 5xx 一样可退避恢复，不能按引擎错误消耗 sync 的重试次数。
+    for _ in 0..2 {
+        assert_eq!(
+            lake.search(&schema(), &request).await,
+            Err(SearchError::Unavailable)
+        );
+    }
     assert!(stub.paths().contains("/v1/query/q-bad/final"));
     let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = closed.local_addr().unwrap();

@@ -8,6 +8,7 @@ mod health;
 mod memory;
 mod plugin;
 
+pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, SqliteJournalMode};
 pub use dialect::dialect;
 pub use kxed_core::audit::SqlDialect;
@@ -18,6 +19,8 @@ pub use sea_orm::DatabaseConnection;
 
 pub type DatabasePool = DatabaseConnection;
 
+#[cfg(all(test, feature = "sqlite"))]
+mod cause_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod limit_tests;
 #[cfg(all(test, feature = "sqlite"))]

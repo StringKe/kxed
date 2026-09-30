@@ -1,4 +1,5 @@
 use crate::config::{DEFAULT_ANONYMOUS_TTL_SECS, DEFAULT_MAX_RECORD_BYTES};
+use crate::failure::BackendOp;
 use crate::{LoadedRecord, SessionBackend, SessionClass, SessionMetrics, StoredRecord};
 use serde::Serialize;
 use serde_json::Value;
@@ -79,6 +80,19 @@ impl SessionRecords {
             class,
         })
     }
+
+    /// 只统计 backend 返回的错误；编码与大小拒绝是请求本身的问题，另有计数。
+    fn observe<T>(
+        &self,
+        op: BackendOp,
+        result: session_store::Result<T>,
+    ) -> session_store::Result<T> {
+        if let Err(error) = &result {
+            self.metrics.backend_error(op);
+            crate::failure::note(op, error);
+        }
+        result
+    }
 }
 
 #[async_trait::async_trait]
@@ -86,7 +100,8 @@ impl SessionStore for SessionRecords {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
         loop {
             let stored = self.encode(record)?;
-            if self.backend.create(&record.id, &stored).await? {
+            let created = self.backend.create(&record.id, &stored).await;
+            if self.observe(BackendOp::Create, created)? {
                 return Ok(());
             }
             record.id = Id::default();
@@ -95,18 +110,20 @@ impl SessionStore for SessionRecords {
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let stored = self.encode(record)?;
-        self.backend.save(&record.id, &stored).await
+        let saved = self.backend.save(&record.id, &stored).await;
+        self.observe(BackendOp::Save, saved)
     }
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         let max_bytes = self.limits.max_record_bytes;
-        let bytes = match self.backend.load(session_id, max_bytes).await? {
+        let loaded = self.backend.load(session_id, max_bytes).await;
+        let bytes = match self.observe(BackendOp::Load, loaded)? {
             LoadedRecord::Missing => return Ok(None),
             LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
             LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
                 self.metrics.record_reject(true);
                 // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
-                self.backend.delete(session_id).await?;
+                self.delete(session_id).await?;
                 return Ok(None);
             }
         };
@@ -120,7 +137,7 @@ impl SessionStore for SessionRecords {
                     class = ?error.classify(),
                     "session record cannot be decoded, treating it as absent"
                 );
-                self.backend.delete(session_id).await?;
+                self.delete(session_id).await?;
                 return Ok(None);
             }
         };
@@ -129,7 +146,8 @@ impl SessionStore for SessionRecords {
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        self.backend.delete(session_id).await
+        let deleted = self.backend.delete(session_id).await;
+        self.observe(BackendOp::Delete, deleted)
     }
 }
 
