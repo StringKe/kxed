@@ -520,7 +520,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
 
-`schedule_cron` 需要一个已经启动的 `TaskService`，所以 `main` 用 `App::start()` 拿到 `Running` 再排程，并自己等待退出信号。`start()` 在全部 plugin ready 之后返回，`Running::shutdown()` 走的是与 `run()` 相同的退出路径。
+`schedule_cron` 需要一个已经启动的 `TaskService`，所以 `main` 不能直接调用 `App::run()`，改用 `App::supervise()`：它在启动之前注册 SIGINT 和 SIGTERM，全部 plugin ready 之后返回 `Supervised`。`Supervised` 可以当作 `Running` 使用，排程完成后调用 `wait()` 进入与 `run()` 相同的退出路径：收到信号或任一 plugin 终局失败时停机，终局失败返回错误让进程非零退出，停机中再收到一次信号强制退出。启动期收到信号时启动回滚，`supervise()` 返回 `None`。
 
 两个开关决定这个进程排不排、跑不跑：
 
@@ -579,7 +579,7 @@ pub(crate) fn render_metrics() -> String {
 }
 ```
 
-排程失败不会被吞掉：`schedule_heartbeat` 返回 `Err` 时 `main` 直接退出。框架不为失败的 occurrence 自动补偿，需要补偿的业务用 occurrence 作为幂等键自己决定。
+排程失败不会被吞掉：`schedule_heartbeat` 返回 `Err` 时 `main` 先调用 `Supervised::shutdown()` 完成 drain，再返回这个错误。不能用 `?` 直接返回，隐式 Drop 只 spawn 收尾任务，`main` 返回后 runtime 随即销毁，drain 不会执行。框架不为失败的 occurrence 自动补偿，需要补偿的业务用 occurrence 作为幂等键自己决定。
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -596,7 +596,7 @@ async fn main() -> kxed::Result<()> {
     let runtime = RuntimeConfig::load()?;
     runtime.repository().section::<web::ChatConfig>()?;
 
-    let running = App::new()
+    let app = App::new()
         .runtime_config(runtime)
         .routes(|router| {
             router
@@ -609,35 +609,16 @@ async fn main() -> kxed::Result<()> {
         .events(|events| {
             events.register::<ws::ChatPosted>();
         })
-        .metrics_renderer(jobs::render_metrics)
-        .start()
-        .await?;
+        .metrics_renderer(jobs::render_metrics);
+    let Some(app) = app.supervise().await? else {
+        return Ok(());
+    };
 
-    jobs::schedule_heartbeat(&running).await?;
-    wait_for_stop().await;
-    running.shutdown().await
-}
-
-async fn wait_for_stop() {
-    #[cfg(unix)]
-    {
-        let mut sigterm =
-            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-                Ok(signal) => signal,
-                Err(_) => {
-                    let _ = tokio::signal::ctrl_c().await;
-                    return;
-                }
-            };
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = sigterm.recv() => {}
-        }
+    if let Err(error) = jobs::schedule_heartbeat(&app).await {
+        app.shutdown().await?;
+        return Err(error);
     }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
+    app.wait().await
 }
 
 async fn index() -> &'static str {

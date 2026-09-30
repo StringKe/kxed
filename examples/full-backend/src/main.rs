@@ -57,18 +57,17 @@ async fn record_audit(_event: AuditEvent) {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let stop = stop_signal()?;
     let runtime = resources::load_runtime()?;
-    let running = build_app(runtime)?.start().await?;
-    // Running 的 Drop 只 spawn 收口任务，main 返回后 runtime 随即销毁，drain 不会执行。
-    if let Err(error) = schedule_heartbeat(&running).await {
+    let Some(app) = build_app(runtime)?.supervise().await? else {
+        return Ok(());
+    };
+    // Drop 只 spawn 收口任务，main 返回后 runtime 随即销毁，drain 不会执行，所以失败也要显式停机。
+    if let Err(error) = schedule_heartbeat(&app).await {
         tracing::error!(error = %error, "heartbeat Cron schedule failed");
-        running.shutdown().await?;
+        app.shutdown().await?;
         return Err(error);
     }
-    stop.await;
-    running.shutdown().await?;
-    Ok(())
+    app.wait().await
 }
 
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
@@ -121,28 +120,6 @@ async fn schedule_heartbeat(running: &Running) -> kxed::Result<()> {
             .await?;
     }
     Ok(())
-}
-
-/// 在 start 之前注册：启动窗口里到达的 SIGTERM 也要走 drain，而不是按默认处置直接终止进程。
-fn stop_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        let mut terminate = signal(SignalKind::terminate())?;
-        let mut interrupt = signal(SignalKind::interrupt())?;
-        Ok(async move {
-            tokio::select! {
-                _ = terminate.recv() => {}
-                _ = interrupt.recv() => {}
-            }
-        })
-    }
-    #[cfg(not(unix))]
-    {
-        Ok(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-    }
 }
 
 #[local]

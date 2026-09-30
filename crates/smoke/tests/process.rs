@@ -82,6 +82,40 @@ fn a_second_signal_forces_a_stalled_shutdown_to_exit_nonzero() {
     );
 }
 
+#[test]
+fn a_terminal_plugin_failure_shuts_down_and_exits_nonzero_on_its_own() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let mut process = spawn(workdir.path().to_path_buf(), http, Some("fail"));
+
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(
+        !status.success(),
+        "kxed-smoke exited with {status} after a terminal failure"
+    );
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+}
+
+#[test]
+fn one_signal_during_terminal_failure_shutdown_does_not_force_exit() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let mut process = spawn(workdir.path().to_path_buf(), http, Some("fail-drain"));
+    wait_for_log(&mut process, "drain stalled");
+
+    terminate(&process.child);
+    std::thread::sleep(FORCED_EXIT);
+    assert!(
+        matches!(process.child.try_wait(), Ok(None)),
+        "the first signal during a terminal-failure shutdown forced an exit"
+    );
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+}
+
 fn terminate(child: &Child) {
     let pid = child.id().to_string();
     let signalled = Command::new("kill")

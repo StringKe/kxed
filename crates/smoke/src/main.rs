@@ -1,16 +1,23 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDrain, PluginError, PluginFuture, PluginStart};
 use kxed::prelude::*;
 
-/// 进程测试用它把启动或停机卡在一个 hook 里，验证这两个阶段收到信号时的处理。
+/// 进程测试用它把启动或停机卡在一个 hook 里，或在 ready 之后注入终局失败，验证这些阶段的退出行为。
 struct Stall {
     phase: String,
 }
 
 impl Plugin for Stall {
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             if self.phase == "start" {
                 stall("start").await;
+            }
+            if self.phase.starts_with("fail") {
+                ctx.spawn("terminal-failure", async {
+                    // 首次 poll 返回 Pending 服务才算启动成功，失败落在全图 Active 之后。
+                    tokio::task::yield_now().await;
+                    Err(PluginError::message("injected terminal failure"))
+                })?;
             }
             Ok(())
         })
@@ -18,7 +25,7 @@ impl Plugin for Stall {
 
     fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            if self.phase == "drain" {
+            if self.phase.ends_with("drain") {
                 stall("drain").await;
             }
             Ok(())

@@ -1,0 +1,126 @@
+use super::start::{aborted_startup, spawn_startup, Startup};
+use super::{App, Running};
+use crate::{AppErr, Result, ShutdownSignals};
+use std::future::Future;
+use std::ops::Deref;
+use tokio::sync::oneshot;
+
+/// 第二个停机信号强制结束进程时的退出码。
+const FORCED_EXIT_CODE: i32 = 1;
+
+/// 由 `App::supervise` 返回的进程入口：持有启动前注册的 SIGINT/SIGTERM，
+/// 启动后的业务步骤完成后用 `wait` 交还给与 `App::run` 相同的退出路径。
+pub struct Supervised {
+    running: Running,
+    signals: ShutdownSignals,
+}
+
+impl Deref for Supervised {
+    type Target = Running;
+
+    fn deref(&self) -> &Running {
+        &self.running
+    }
+}
+
+impl App {
+    pub async fn run(self) -> Result<()> {
+        match self.supervise().await? {
+            Some(supervised) => supervised.wait().await,
+            None => Ok(()),
+        }
+    }
+
+    /// `None` 表示启动期收到停机信号且回滚已正常完成，进程应以成功状态退出。
+    pub async fn supervise(self) -> Result<Option<Supervised>> {
+        // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
+        let mut signals = ShutdownSignals::register()?;
+        let (abort, aborted) = oneshot::channel();
+        let startup = spawn_startup(self, aborted);
+        tokio::pin!(startup);
+        tokio::select! {
+            started = &mut startup => match started? {
+                Startup::Ready(running) => Ok(Some(Supervised { running: *running, signals })),
+                Startup::Aborted(result) => {
+                    result?;
+                    Err(aborted_startup())
+                }
+            },
+            signal = signals.recv() => {
+                signal?;
+                tracing::info!(target: "kxed::plugin", "shutdown signal received during startup, rolling back");
+                drop(abort);
+                match or_force_exit(&mut signals, true, startup).await? {
+                    Startup::Ready(running) => {
+                        or_force_exit(&mut signals, true, running.shutdown()).await?;
+                        Ok(None)
+                    }
+                    Startup::Aborted(result) => result.map(|()| None),
+                }
+            }
+        }
+    }
+}
+
+impl Supervised {
+    /// 等到停机信号或任一 plugin 终局失败再停机。终局失败返回错误，进程非零退出后由进程管理器重启，
+    /// 否则 `/healthz` 仍为 ok 而 `/readyz` 永久 503。
+    pub async fn wait(self) -> Result<()> {
+        let Self {
+            running,
+            mut signals,
+        } = self;
+        let failed = tokio::select! {
+            signal = signals.recv() => {
+                tracing::info!(target: "kxed::plugin", "shutdown signal received, shutting down");
+                let shutdown = or_force_exit(&mut signals, true, running.shutdown()).await;
+                signal?;
+                return shutdown;
+            }
+            failures = running.terminal_failure() => failures,
+        };
+        let summary = failed
+            .iter()
+            .map(|(plugin, reasons)| format!("{plugin}: {}", reasons.join("; ")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::error!(target: "kxed::plugin", failures = %summary, "plugin failed terminally, shutting down");
+        if let Err(error) = or_force_exit(&mut signals, false, running.shutdown()).await {
+            tracing::error!(error = %error, "runtime shutdown failed");
+        }
+        Err(AppErr::message(format!("plugin failed terminally: {summary}")).into())
+    }
+
+    /// 启动后的业务步骤失败时显式停机，不能靠 Drop；停机期间要收到两个信号才强制退出。
+    pub async fn shutdown(self) -> Result<()> {
+        let Self {
+            running,
+            mut signals,
+        } = self;
+        or_force_exit(&mut signals, false, running.shutdown()).await
+    }
+}
+
+/// 停机卡住时信号是唯一的出口，不能再等 lifecycle 的 deadline。`signalled` 表示这次停机本身
+/// 由信号触发，此时下一个信号即为第二个；否则第一个信号只记录，第二个才强制退出。
+async fn or_force_exit<T>(
+    signals: &mut ShutdownSignals,
+    mut signalled: bool,
+    stopping: impl Future<Output = T>,
+) -> T {
+    tokio::pin!(stopping);
+    loop {
+        tokio::select! {
+            biased;
+            output = &mut stopping => return output,
+            _ = signals.recv() => {
+                if signalled {
+                    tracing::error!(target: "kxed::plugin", "second shutdown signal received, forcing exit");
+                    std::process::exit(FORCED_EXIT_CODE);
+                }
+                signalled = true;
+                tracing::info!(target: "kxed::plugin", "shutdown signal received while shutting down, a second signal forces exit");
+            }
+        }
+    }
+}

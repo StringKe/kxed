@@ -1,65 +1,25 @@
 use super::{App, Running};
-use crate::plugin::PluginManager;
+use crate::assembly::{AssemblySettings, TransportState};
+use crate::plugin::{PluginManager, PluginRegistry};
 use crate::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, AppErr,
-    ConfigRepository, FabricKernel, PluginRoutes, Result, RuntimeConfig, RuntimeConfigParts,
-    RuntimeOwner, ShutdownSignals, APP_SLOT,
+    ConfigRepository, FabricHandle, FabricKernel, PluginRoutes, Result, Runtime, RuntimeConfig,
+    RuntimeConfigParts, RuntimeOwner, APP_SLOT,
 };
 use std::future::Future;
+use std::sync::Arc;
 use tokio::sync::oneshot;
 use tracing::Instrument;
 
-/// 第二个停机信号强制结束进程时的退出码。
-const FORCED_EXIT_CODE: i32 = 1;
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-enum Startup {
+pub(super) enum Startup {
     Ready(Box<Running>),
     /// 启动被中止：已启动 plugin 已收尾、kernel 已停机，携带收尾结果。
     Aborted(Result<()>),
 }
 
 impl App {
-    pub async fn run(self) -> Result<()> {
-        // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
-        let mut signals = ShutdownSignals::register()?;
-        let (abort, aborted) = oneshot::channel();
-        let startup = spawn_startup(self, aborted);
-        tokio::pin!(startup);
-        let running = tokio::select! {
-            started = &mut startup => match started? {
-                Startup::Ready(running) => *running,
-                Startup::Aborted(result) => return result,
-            },
-            signal = signals.recv() => {
-                signal?;
-                tracing::info!(target: "kxed::plugin", "shutdown signal received during startup, rolling back");
-                drop(abort);
-                return match or_force_exit(&mut signals, startup).await? {
-                    Startup::Ready(running) => or_force_exit(&mut signals, running.shutdown()).await,
-                    Startup::Aborted(result) => result,
-                };
-            }
-        };
-        let failed = tokio::select! {
-            signal = signals.recv() => {
-                let shutdown = or_force_exit(&mut signals, running.shutdown()).await;
-                signal?;
-                return shutdown;
-            }
-            failures = running.terminal_failure() => failures,
-        };
-        let summary = failed
-            .iter()
-            .map(|(plugin, reasons)| format!("{plugin}: {}", reasons.join("; ")))
-            .collect::<Vec<_>>()
-            .join(", ");
-        tracing::error!(target: "kxed::plugin", failures = %summary, "plugin failed terminally, shutting down");
-        if let Err(error) = or_force_exit(&mut signals, running.shutdown()).await {
-            tracing::error!(error = %error, "runtime shutdown failed");
-        }
-        Err(AppErr::message(format!("plugin failed terminally: {summary}")).into())
-    }
-
     pub async fn start(self) -> Result<Running> {
         // 调用方丢弃这个 future 时 sender 随之丢弃，启动任务据此中止并对已启动 plugin 走有界收尾。
         let (_abort, aborted) = oneshot::channel();
@@ -67,7 +27,7 @@ impl App {
             Startup::Ready(running) => Ok(*running),
             Startup::Aborted(result) => {
                 result?;
-                Err(AppErr::message("application startup was aborted").into())
+                Err(aborted_startup())
             }
         }
     }
@@ -117,61 +77,42 @@ impl App {
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
             kernel = FabricKernel::boot(config, plugins.readiness()) => kernel?,
         };
+        let fabric = kernel.state().fabric;
+        let settings = AssemblySettings {
+            capabilities,
+            http_max_in_flight: server.http_max_in_flight,
+            http_timeouts: server.http_timeouts,
+            task,
+            task_storage,
+            resident,
+            udp_idle_timeout,
+            fabric: fabric.clone(),
+        };
         let mut owner = RuntimeOwner::new(plugins, kernel);
-        owner.provide_kernel_state()?;
-        let fabric = owner
-            .plugins()
-            .app_state()
-            .require::<crate::FabricHandle>()?
-            .as_ref()
-            .clone();
-        owner
-            .plugins_mut()
-            .provide_framework_state(crate::assembly::process_topology(&fabric))?;
-        // livecell plugin 在 build 期就按 mesh 判定 forward 与 fail-closed 守卫，
-        // 注入必须早于任何 plugin 注册，否则 N>1 会静默走单进程路径。
-        #[cfg(feature = "livecell")]
-        owner
-            .plugins_mut()
-            .provide_framework_state(crate::assembly::installed_livecell_mesh(fabric.clone()))?;
-        crate::assembly::DefaultAssembly::install(
-            &mut self,
-            owner.plugins_mut(),
-            crate::assembly::AssemblySettings {
-                capabilities,
-                http_max_in_flight: server.http_max_in_flight,
-                http_timeouts: server.http_timeouts,
-                task,
-                task_storage,
-                resident,
-                udp_idle_timeout,
-                fabric,
-            },
-            custom_plugins,
-        )?;
-        let booted = tokio::select! {
-            biased;
-            _ = &mut aborted => None,
-            result = owner.plugins_mut().boot() => Some(result),
+        if let Err(error) = self.install(&mut owner, &fabric, settings, custom_plugins) {
+            return Err(abandon_with(owner, error).await);
+        }
+        let readiness = owner.plugins().readiness();
+        let booted = {
+            let boot = owner.plugins_mut().boot();
+            tokio::pin!(boot);
+            tokio::select! {
+                biased;
+                // 回滚一旦开始就不能丢弃：中途放弃会打断 completion barrier，abandon 又会重跑 drain/shutdown。
+                _ = &mut aborted => if readiness.is_draining() { Some(boot.await) } else { None },
+                result = &mut boot => Some(result),
+            }
         };
         match booted {
             Some(Ok(())) => {}
-            Some(Err(error)) => {
-                if let Err(cleanup) = owner.abandon().await {
-                    tracing::error!(error = %cleanup, "startup rollback cleanup failed");
-                }
-                return Err(error.into());
-            }
+            Some(Err(error)) => return Err(abandon_with(owner, error.into()).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
         }
         warn_unclaimed_config_namespaces(&owner);
-
-        let state = owner.plugins().app_state();
-        let runtime = state
-            .require::<crate::assembly::RuntimeViewState>()?
-            .runtime
-            .clone();
-        let transport = state.require::<crate::assembly::TransportState>()?;
+        let (runtime, transport) = match running_parts(&owner) {
+            Ok(parts) => parts,
+            Err(error) => return Err(abandon_with(owner, error).await),
+        };
         Ok(Startup::Ready(Box::new(Running {
             runtime,
             owner: Some(owner),
@@ -182,15 +123,55 @@ impl App {
             management: transport.management,
         })))
     }
+
+    fn install(
+        &mut self,
+        owner: &mut RuntimeOwner,
+        fabric: &FabricHandle,
+        settings: AssemblySettings,
+        custom_plugins: PluginRegistry,
+    ) -> Result<()> {
+        owner.provide_kernel_state()?;
+        owner
+            .plugins_mut()
+            .provide_framework_state(crate::assembly::process_topology(fabric))?;
+        // livecell plugin 在 build 期就按 mesh 判定 forward 与 fail-closed 守卫，
+        // 注入必须早于任何 plugin 注册，否则 N>1 会静默走单进程路径。
+        #[cfg(feature = "livecell")]
+        owner
+            .plugins_mut()
+            .provide_framework_state(crate::assembly::installed_livecell_mesh(fabric.clone()))?;
+        crate::assembly::DefaultAssembly::install(
+            self,
+            owner.plugins_mut(),
+            settings,
+            custom_plugins,
+        )?;
+        Ok(())
+    }
+}
+
+pub(super) fn aborted_startup() -> BoxError {
+    AppErr::message("application startup was aborted").into()
 }
 
 /// 启动跑在独立 task 里：调用方被取消时它仍能把已启动 plugin 的 drain/shutdown 与 kernel 停机做完。
-fn spawn_startup(
+pub(super) fn spawn_startup(
     app: App,
     aborted: oneshot::Receiver<()>,
 ) -> impl Future<Output = Result<Startup>> {
     kxed_core::install_handler_panic_hook();
-    let task = tokio::spawn(app.boot(aborted).in_current_span());
+    let task = tokio::spawn(
+        async move {
+            let startup = app.boot(aborted).await;
+            // 调用方可能已丢弃等待，收尾失败只能在这里留下记录。
+            if let Ok(Startup::Aborted(Err(error))) = &startup {
+                tracing::error!(error = %error, "aborted startup cleanup failed");
+            }
+            startup
+        }
+        .in_current_span(),
+    );
     async move {
         match task.await {
             Ok(result) => result,
@@ -200,17 +181,22 @@ fn spawn_startup(
     }
 }
 
-/// 停机卡住时第二个信号是唯一的出口，不能再等 lifecycle 的 deadline。
-async fn or_force_exit<T>(signals: &mut ShutdownSignals, stopping: impl Future<Output = T>) -> T {
-    tokio::pin!(stopping);
-    tokio::select! {
-        biased;
-        output = &mut stopping => output,
-        _ = signals.recv() => {
-            tracing::error!(target: "kxed::plugin", "second shutdown signal received, forcing exit");
-            std::process::exit(FORCED_EXIT_CODE);
-        }
+/// RuntimeOwner 的 Drop 只做 emergency stop 不发 Departing，owner 建立之后的启动错误都要经 abandon 收尾。
+async fn abandon_with(owner: RuntimeOwner, error: BoxError) -> BoxError {
+    if let Err(cleanup) = owner.abandon().await {
+        tracing::error!(error = %cleanup, "startup rollback cleanup failed");
     }
+    error
+}
+
+fn running_parts(owner: &RuntimeOwner) -> Result<(Arc<Runtime>, Arc<TransportState>)> {
+    let state = owner.plugins().app_state();
+    let runtime = state
+        .require::<crate::assembly::RuntimeViewState>()?
+        .runtime
+        .clone();
+    let transport = state.require::<TransportState>()?;
+    Ok((runtime, transport))
 }
 
 /// namespace 归属只在 `ConfigSection` 被读取时登记，所以这条诊断必须等全部 plugin boot 完。

@@ -127,7 +127,7 @@ mod serialization;
 mod topic;
 
 pub use api::{AppErr, JobCtx, Result};
-pub use app::{App, Running};
+pub use app::{App, Running, Supervised};
 pub use assembly::MAX_TCP_FRAME_LEN;
 pub use connection::ConnCtx;
 pub(crate) use connection::{

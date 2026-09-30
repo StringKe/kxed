@@ -5,6 +5,7 @@ use crate::{
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Instant;
 
 pub struct Running {
     pub http: SocketAddr,
@@ -94,9 +95,20 @@ impl Running {
         self.runtime.stop_admission();
         owner.disarm_drop_spawn();
         let runtime = self.runtime.clone();
-        tokio::spawn(async move { owner.shutdown(runtime).await })
-            .await
-            .map_err(|error| AppErr::message(format!("runtime shutdown task failed: {error}")))?
+        let started = Instant::now();
+        let result = match tokio::spawn(async move { owner.shutdown(runtime).await }).await {
+            Ok(result) => result,
+            Err(error) => {
+                Err(AppErr::message(format!("runtime shutdown task failed: {error}")).into())
+            }
+        };
+        tracing::info!(
+            target: "kxed::plugin",
+            elapsed = ?started.elapsed(),
+            outcome = if result.is_ok() { "ok" } else { "error" },
+            "runtime shutdown finished"
+        );
+        result
     }
 }
 
