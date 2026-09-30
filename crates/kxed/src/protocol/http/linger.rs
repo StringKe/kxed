@@ -11,21 +11,29 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 /// 只覆盖已在路上的数据；对端持续发送时到点照常关闭，不为它无限占用 socket。
 const LINGER_TIME: Duration = Duration::from_secs(1);
 const LINGER_BYTES: usize = 1024 * 1024;
 
+/// 收尾 task 仍持有 socket，因此归 `lingers` tracker、响应连接的 `cancel`：
+/// 停机的 HTTP drain 在窗口内等它结束，到点取消时它立即关闭 socket。
 pub(crate) struct LingeringClose {
     stream: Option<TcpStream>,
     read_closed: bool,
+    lingers: TaskTracker,
+    cancel: CancellationToken,
 }
 
 impl LingeringClose {
-    pub(crate) fn new(stream: TcpStream) -> Self {
+    pub(crate) fn new(stream: TcpStream, lingers: TaskTracker, cancel: CancellationToken) -> Self {
         Self {
             stream: Some(stream),
             read_closed: false,
+            lingers,
+            cancel,
         }
     }
 
@@ -42,11 +50,12 @@ impl Drop for LingeringClose {
         if self.read_closed {
             return;
         }
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        if tokio::runtime::Handle::try_current().is_err() || self.cancel.is_cancelled() {
             return;
-        };
+        }
         if let Some(permit) = LINGER.try_admit() {
-            runtime.spawn(linger(stream, permit));
+            let cancel = self.cancel.clone();
+            self.lingers.spawn(linger(stream, permit, cancel));
         }
     }
 }
@@ -90,19 +99,30 @@ pub(crate) fn render_linger_metrics(output: &mut String) {
     let _ = writeln!(output, "kxed_http_linger_skipped_total {skipped}");
 }
 
-async fn linger(mut stream: TcpStream, _permit: SemaphorePermit<'static>) {
-    let _ = stream.shutdown().await;
-    let _ = tokio::time::timeout(LINGER_TIME, async {
-        let mut buffer = [0_u8; 8 * 1024];
-        let mut drained = 0;
-        while drained < LINGER_BYTES {
-            match stream.read(&mut buffer).await {
-                Ok(0) | Err(_) => return,
-                Ok(read) => drained += read,
+async fn linger(
+    mut stream: TcpStream,
+    _permit: SemaphorePermit<'static>,
+    cancel: CancellationToken,
+) {
+    let drain = async {
+        let _ = stream.shutdown().await;
+        let _ = tokio::time::timeout(LINGER_TIME, async {
+            let mut buffer = [0_u8; 8 * 1024];
+            let mut drained = 0;
+            while drained < LINGER_BYTES {
+                match stream.read(&mut buffer).await {
+                    Ok(0) | Err(_) => return,
+                    Ok(read) => drained += read,
+                }
             }
-        }
-    })
-    .await;
+        })
+        .await;
+    };
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => {}
+        () = drain => {}
+    }
 }
 
 impl AsyncRead for LingeringClose {

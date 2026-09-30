@@ -159,29 +159,34 @@ impl Runtime {
         on_cancel: impl FnOnce(),
     ) -> HttpConnectionDrain {
         self.http_connections.close();
+        self.http_lingers.close();
         let window = window.min(deadline);
-        if tokio::time::timeout_at(window.into(), self.http_connections.wait())
+        if tokio::time::timeout_at(window.into(), self.settled_http_sockets())
             .await
             .is_ok()
         {
             return HttpConnectionDrain::Settled;
         }
-        // 超时判定与计数之间最后几条连接可能已自然结束，没有取消任何连接就不算切片到期。
+        // 响应已送达的 lingering close 到点直接关闭，不算切片到期；超时判定与计数之间自然结束的连接同理。
         let cancelled = self.http_connections.len();
-        if cancelled == 0 {
-            return HttpConnectionDrain::Settled;
-        }
         self.cancel_http_connections();
         // 取消只是让连接 future 在下一个 await 点返回，不等于此刻 socket 与 permit 已经归还。
-        if tokio::time::timeout_at(deadline.into(), self.http_connections.wait())
+        if tokio::time::timeout_at(deadline.into(), self.settled_http_sockets())
             .await
             .is_ok()
         {
-            return HttpConnectionDrain::Cancelled(cancelled);
+            return match cancelled {
+                0 => HttpConnectionDrain::Settled,
+                cancelled => HttpConnectionDrain::Cancelled(cancelled),
+            };
         }
         on_cancel();
-        self.http_connections.wait().await;
+        self.settled_http_sockets().await;
         HttpConnectionDrain::Expired
+    }
+
+    async fn settled_http_sockets(&self) {
+        tokio::join!(self.http_connections.wait(), self.http_lingers.wait());
     }
 
     /// 取消等价于在同一个 await 点 drop 连接 future：socket 关闭，handler 与 body 一起释放。

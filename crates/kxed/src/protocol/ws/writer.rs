@@ -128,6 +128,28 @@ mod tests {
         assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
     }
 
+    /// 驱逐后 writer 仍可能花满写期限向慢读对端写 close，积压帧的预算不能等到那时才归还。
+    #[tokio::test(start_paused = true)]
+    async fn an_evicted_writer_returns_queued_budget_before_writing_close() {
+        let termination = ConnectionTermination::new();
+        let process = Arc::new(tokio::sync::Semaphore::new(1 << 20));
+        let (sender, receiver) = ClientFrameSender::channel(process.clone(), termination.clone());
+        for text in ["stale", "behind", "further behind"] {
+            sender
+                .try_send_local_websocket_text(Utf8Bytes::from_static(text))
+                .unwrap();
+        }
+        tokio::time::advance(crate::outbound::OUTBOUND_STALL_LIMIT * 2).await;
+        let writer = tokio::spawn(ws_writer(StalledPeer, receiver, termination.subscribe()));
+        for _ in 0..16 {
+            tokio::task::yield_now().await;
+        }
+
+        assert!(!writer.is_finished(), "the close frame is still pending");
+        assert_eq!(process.available_permits(), 1 << 20);
+        writer.abort();
+    }
+
     /// 对端已关闭的 socket 接受第一次写，第二次写才报错，与内核收到 RST 后的行为一致。
     struct DepartedPeer {
         pings: usize,

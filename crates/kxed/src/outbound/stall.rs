@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// 排队帧超过写期限的两倍仍未轮到写出，即视为慢读连接。
+/// 队首帧排队、或积压持续不低于公平份额，超过写期限的两倍即视为慢读连接。
 pub(crate) const OUTBOUND_STALL_LIMIT: Duration =
     Duration::from_secs(2 * PEER_UNRESPONSIVE_TIMEOUT.as_secs());
 
@@ -55,12 +55,72 @@ mod tests {
         let before = evictions();
 
         assert!(receiver.recv().await.is_none());
+        assert_eq!(
+            process.available_permits(),
+            1 << 20,
+            "queued frames are released at eviction, not when the writer finally drops the receiver"
+        );
         assert!(receiver.recv().await.is_none(), "eviction is permanent");
         assert!(receiver.try_recv_ready().is_none());
-        drop(receiver);
 
         assert!(evictions() > before);
-        assert_eq!(process.available_permits(), 1 << 20);
+        drop(receiver);
+    }
+
+    /// 读速恰好让队首帧每次都在期限内被取出，但积压一直维持在 1MiB：只看队首帧年龄永远不会驱逐它。
+    #[tokio::test(start_paused = true)]
+    async fn a_reader_that_only_keeps_pace_with_a_full_backlog_is_evicted() {
+        let process = Arc::new(tokio::sync::Semaphore::new(
+            crate::PROCESS_OUTBOUND_BYTE_CAPACITY,
+        ));
+        let (sender, mut receiver) = channel(&process);
+        let chunk = || Utf8Bytes::from("x".repeat(64 * 1024));
+        while sender.try_send_local_websocket_text(chunk()).is_ok() {}
+        let step = Duration::from_secs(5);
+        let started = tokio::time::Instant::now();
+        let mut delivered = 0_u32;
+        loop {
+            tokio::time::advance(step).await;
+            let Some(frame) = receiver.try_recv_ready() else {
+                break;
+            };
+            drop(frame);
+            delivered += 1;
+            assert!(
+                started.elapsed() <= OUTBOUND_STALL_LIMIT * 2,
+                "never evicted"
+            );
+            sender.try_send_local_websocket_text(chunk()).unwrap();
+        }
+
+        assert!(
+            delivered > 0,
+            "the head frame never aged past the stall limit"
+        );
+        assert!(started.elapsed() > OUTBOUND_STALL_LIMIT);
+        assert_eq!(
+            sender.try_send_local_websocket_text(chunk()),
+            Err(kxed_presence::FrameSendError::Closed)
+        );
+        assert_eq!(
+            process.available_permits(),
+            crate::PROCESS_OUTBOUND_BYTE_CAPACITY
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reader_that_empties_its_queue_is_never_evicted() {
+        let process = Arc::new(tokio::sync::Semaphore::new(
+            crate::PROCESS_OUTBOUND_BYTE_CAPACITY,
+        ));
+        let (sender, mut receiver) = channel(&process);
+        let chunk = || Utf8Bytes::from("x".repeat(64 * 1024));
+        for _ in 0..(OUTBOUND_STALL_LIMIT.as_secs() / 5 * 2) {
+            while sender.try_send_local_websocket_text(chunk()).is_ok() {}
+            tokio::time::advance(Duration::from_secs(5)).await;
+            while receiver.try_recv_ready().is_some() {}
+            assert!(!kxed_presence::FrameSink::is_closed(&sender));
+        }
     }
 
     #[tokio::test(start_paused = true)]

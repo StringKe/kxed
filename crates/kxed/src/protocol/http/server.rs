@@ -18,11 +18,12 @@ use tower_layer::Layer;
 
 /// 返回的 JoinHandle 只拥有 accept 循环与 listener；每条连接由 `connections` tracker 拥有，
 /// 因此停掉这个 task 不等于请求已经退出，停机必须另外 drain tracker。
+/// 响应结束后的 lingering close 归 `lingers`：drain 等它但不把它计为被取消的连接。
 pub(crate) fn serve(
     listener: TcpListener,
     router: AxumRouter,
     shutdown: watch::Receiver<bool>,
-    connections: TaskTracker,
+    connections: (TaskTracker, TaskTracker),
     cancel: CancellationToken,
     limit: HttpConnectionLimit,
 ) -> tokio::task::JoinHandle<std::io::Result<()>> {
@@ -40,7 +41,7 @@ async fn accept_loop(
     listener: TcpListener,
     router: AxumRouter,
     mut shutdown: watch::Receiver<bool>,
-    connections: TaskTracker,
+    (connections, lingers): (TaskTracker, TaskTracker),
     cancel: CancellationToken,
     limit: HttpConnectionLimit,
 ) -> std::io::Result<()> {
@@ -69,7 +70,7 @@ async fn accept_loop(
                     peer,
                     router,
                     shutdown.clone(),
-                    cancel.clone(),
+                    (lingers.clone(), cancel.clone()),
                     permit,
                     (limit.header_read_timeout(), limit.write_idle_timeout()),
                 ));
@@ -111,7 +112,7 @@ async fn serve_connection(
     peer: SocketAddr,
     router: AxumRouter,
     shutdown: watch::Receiver<bool>,
-    cancel: CancellationToken,
+    (lingers, cancel): (TaskTracker, CancellationToken),
     permit: HttpConnectionPermit,
     (header_read_timeout, write_idle_timeout): (Duration, Duration),
 ) {
@@ -127,7 +128,7 @@ async fn serve_connection(
         .keep_alive(keep_alive)
         .serve_connection(
             TokioIo::new(WriteDeadline::new(
-                LingeringClose::new(stream),
+                LingeringClose::new(stream, lingers, cancel.clone()),
                 write_idle_timeout,
             )),
             service,

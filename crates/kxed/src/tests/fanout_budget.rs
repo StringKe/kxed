@@ -118,3 +118,50 @@ async fn process_outbound_budget_rejects_a_fresh_connection_and_recovers_after_d
     }
     runtime.shutdown().await.expect("shutdown");
 }
+
+/// 足够多条不读的连接各自想排满 1MiB，总量超过进程预算；进入保留区后积压已达公平份额的连接被拒，
+/// 新连接与积压少的连接仍能入队，而不是全进程 Busy。
+#[tokio::test]
+async fn saturating_slow_readers_cannot_keep_a_fresh_connection_busy() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let payload = || Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]);
+    let before = runtime.process_outbound_bytes.available_permits();
+
+    let (probe, mut probe_receiver) = new_connection(&runtime);
+    while probe.send_bytes(payload()).is_ok() {}
+    let per_connection = before - runtime.process_outbound_bytes.available_permits();
+    while let Ok(frame) = probe_receiver.try_recv() {
+        drop(frame);
+    }
+    let slow_readers = PROCESS_OUTBOUND_BYTE_CAPACITY.div_ceil(per_connection);
+
+    let mut connections = Vec::new();
+    for _ in 0..slow_readers {
+        let (context, receiver) = new_connection(&runtime);
+        while context.send_bytes(payload()).is_ok() {}
+        connections.push((context, receiver));
+    }
+    assert!(
+        runtime.process_outbound_bytes.available_permits() >= per_connection,
+        "heavy backlogs must stop at the fair share once the reserve is reached"
+    );
+    probe
+        .send_bytes(payload())
+        .expect("a connection without backlog is admitted");
+    let (fresh, _fresh_receiver) = new_connection(&runtime);
+    fresh
+        .send_bytes(payload())
+        .expect("a fresh connection is admitted");
+    let (heavy, _) = connections.last().expect("last slow reader");
+    assert_eq!(heavy.send_bytes(payload()), Err(Reject::Busy));
+
+    for (context, _) in &connections {
+        context.close().expect("close connection");
+    }
+    probe.close().expect("close probe");
+    fresh.close().expect("close fresh connection");
+    runtime.shutdown().await.expect("shutdown");
+}

@@ -119,7 +119,10 @@ impl TransportPlugin {
             listener,
             router,
             runtime.shutdown_tx.subscribe(),
-            runtime.http_connections.clone(),
+            (
+                runtime.http_connections.clone(),
+                runtime.http_lingers.clone(),
+            ),
             runtime.http_connection_cancel.clone(),
             runtime.http_connection_limit(kind),
         )));

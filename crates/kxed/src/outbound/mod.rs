@@ -1,19 +1,25 @@
 pub(crate) mod datagram;
+mod receiver;
 mod stall;
 
+pub(crate) use receiver::ClientFrameReceiver;
 pub(crate) use stall::render_outbound_metrics;
-use stall::OUTBOUND_STALL_LIMIT;
+#[cfg(test)]
+pub(crate) use stall::OUTBOUND_STALL_LIMIT;
 
-use crate::{wait_for_watch, AppErr, ConnectionTermination, Reject};
+use crate::{AppErr, ConnectionTermination, Reject};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_presence::{ClientFrame, FrameRetentionLease, CONNECTION_OUTBOUND_CAPACITY};
 use std::sync::Arc;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 pub(crate) const CONNECTION_OUTBOUND_BYTE_CAPACITY: usize = 1024 * 1024;
 pub(crate) const PROCESS_OUTBOUND_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
+/// 进程预算余量低于保留区即进入紧张状态；推导见 docs/DESIGN.md 的出站公平份额一节。
+pub(crate) const PROCESS_OUTBOUND_RESERVE: usize = PROCESS_OUTBOUND_BYTE_CAPACITY / 4;
+pub(crate) const CONNECTION_OUTBOUND_FAIR_SHARE: usize = 256 * 1024;
 
 pub(crate) struct BytePermits {
     _connection: Option<tokio::sync::OwnedSemaphorePermit>,
@@ -153,20 +159,31 @@ impl ClientFrameSender {
         termination: Arc<ConnectionTermination>,
     ) -> (Self, ClientFrameReceiver) {
         let (sender, receiver) = mpsc::channel(CONNECTION_OUTBOUND_CAPACITY);
+        let connection_bytes = Arc::new(tokio::sync::Semaphore::new(
+            CONNECTION_OUTBOUND_BYTE_CAPACITY,
+        ));
         (
             Self {
                 sender,
-                connection_bytes: Arc::new(tokio::sync::Semaphore::new(
-                    CONNECTION_OUTBOUND_BYTE_CAPACITY,
-                )),
+                connection_bytes: connection_bytes.clone(),
                 process_bytes,
                 termination,
             },
-            ClientFrameReceiver {
-                receiver,
-                evicted: false,
-            },
+            ClientFrameReceiver::new(receiver, connection_bytes),
         )
+    }
+
+    /// 进程预算紧张时，积压已达公平份额的连接不再入队，保留区只给积压少的连接：
+    /// 否则几十条读速刚好避开驱逐的连接就能各占满 1MiB，让其余连接全部 Busy。
+    fn admit_fair_share(&self) -> std::result::Result<(), kxed_presence::FrameSendError> {
+        let retained =
+            CONNECTION_OUTBOUND_BYTE_CAPACITY - self.connection_bytes.available_permits();
+        if retained >= CONNECTION_OUTBOUND_FAIR_SHARE
+            && self.process_bytes.available_permits() < PROCESS_OUTBOUND_RESERVE
+        {
+            return Err(kxed_presence::FrameSendError::Full);
+        }
+        Ok(())
     }
 
     pub(crate) fn try_send_admitted(
@@ -174,6 +191,7 @@ impl ClientFrameSender {
         frame: ClientFrame,
         wire_bytes: usize,
     ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+        self.admit_fair_share()?;
         let permits = BytePermits::reserve_frame(
             &self.connection_bytes,
             &self.process_bytes,
@@ -187,6 +205,7 @@ impl ClientFrameSender {
         &self,
         text: Utf8Bytes,
     ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+        self.admit_fair_share()?;
         let wire_bytes = text.len();
         let permits =
             BytePermits::reserve(&self.connection_bytes, &self.process_bytes, wire_bytes)?;
@@ -243,93 +262,6 @@ impl kxed_presence::FrameSink for ClientFrameSender {
     /// 请求 termination 才能让读写循环收口并真正关闭这条连接。
     fn close(&self) {
         self.termination.request();
-    }
-}
-
-pub(crate) struct ClientFrameReceiver {
-    receiver: mpsc::Receiver<QueuedClientFrame>,
-    evicted: bool,
-}
-
-impl ClientFrameReceiver {
-    /// 队首帧排队超过 `OUTBOUND_STALL_LIMIT` 说明对端读得比积压慢：单次写期限管不到这种逐帧都能写完的慢读连接，
-    /// 它们会长期占住进程出站预算。此后本接收端只返回 `None`，writer 收尾并由 owner 关闭连接。
-    fn fresh(&mut self, queued: QueuedClientFrame) -> Option<QueuedClientFrame> {
-        if self.evicted {
-            return None;
-        }
-        if queued.enqueued.elapsed() <= OUTBOUND_STALL_LIMIT {
-            return Some(queued);
-        }
-        self.evicted = true;
-        self.receiver.close();
-        stall::record_eviction();
-        tracing::warn!(
-            category = "overload",
-            status = "evicted",
-            handler = "writer",
-            "outbound queue made no progress within the stall limit; closing the connection"
-        );
-        None
-    }
-
-    pub(crate) async fn recv(&mut self) -> Option<QueuedClientFrame> {
-        if self.evicted {
-            return None;
-        }
-        let queued = self.receiver.recv().await?;
-        self.fresh(queued)
-    }
-
-    pub(crate) fn try_recv_ready(&mut self) -> Option<QueuedClientFrame> {
-        let queued = self.receiver.try_recv().ok()?;
-        self.fresh(queued)
-    }
-
-    pub(crate) async fn recv_or_terminate(
-        &mut self,
-        termination: &mut watch::Receiver<bool>,
-    ) -> Option<QueuedClientFrame> {
-        if *termination.borrow() {
-            self.receiver.close();
-            return self.recv().await;
-        }
-        tokio::select! {
-            biased;
-            _ = wait_for_watch(termination) => {
-                self.receiver.close();
-                self.recv().await
-            }
-            frame = self.recv() => frame,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn try_recv(
-        &mut self,
-    ) -> std::result::Result<ClientFrame, mpsc::error::TryRecvError> {
-        self.receiver
-            .try_recv()
-            .map(|queued| match queued.into_parts().0 {
-                ConnectionFrame::Shared(frame) => frame,
-                ConnectionFrame::LocalWebSocketText(_) => {
-                    panic!("test helper expected a shared client frame")
-                }
-            })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn try_recv_websocket_text(
-        &mut self,
-    ) -> std::result::Result<Utf8Bytes, mpsc::error::TryRecvError> {
-        self.receiver
-            .try_recv()
-            .map(|queued| match queued.into_parts().0 {
-                ConnectionFrame::LocalWebSocketText(text) => text,
-                ConnectionFrame::Shared(_) => {
-                    panic!("test helper expected local WebSocket text")
-                }
-            })
     }
 }
 

@@ -58,7 +58,10 @@ async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketA
         listener,
         router,
         runtime.shutdown_tx.subscribe(),
-        runtime.http_connections.clone(),
+        (
+            runtime.http_connections.clone(),
+            runtime.http_lingers.clone(),
+        ),
         runtime.http_connection_cancel.clone(),
         runtime.http_connection_limit(crate::HttpListener::Operations),
     )));
@@ -228,6 +231,44 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
         !message.contains("exceeded the shutdown deadline"),
         "{message}"
     );
+}
+
+/// 服务端以 `Connection: close` 结束而对端仍开着时，收尾 task 继续持有 socket 最多 1s；
+/// 它必须计入 HTTP drain，窗口到期后被取消，而不是在停机返回后仍占着 socket；响应已送达，不算停机错误。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lingering_close_is_cancelled_by_the_http_drain() {
+    let runtime = http_shutdown_runtime().await;
+    let router = AxumRouter::new().route("/close", axum::routing::get(|| async { "closing" }));
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    let request = format!("GET /close HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
+        .await
+        .expect("request");
+    let response = read_until(&mut client, "closing").await;
+    assert!(response.starts_with("HTTP/1.1 200 OK"));
+    assert!(
+        probe_socket_is_released(&mut client).await,
+        "server half-closes after the response"
+    );
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    runtime.begin_shutdown();
+    let started = Instant::now();
+    runtime
+        .stop_tasks(Instant::now(), Instant::now() + Duration::from_secs(10))
+        .await;
+
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "cancellation must end the lingering read instead of waiting out its 1s window"
+    );
+    assert!(runtime.http_connections.is_empty() && runtime.http_lingers.is_empty());
+    runtime
+        .shutdown()
+        .await
+        .expect("a delivered response is not a cancelled connection");
+    drop(client);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
