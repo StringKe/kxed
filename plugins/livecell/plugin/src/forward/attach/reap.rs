@@ -68,10 +68,9 @@ impl LivecellAttachments {
         }
     }
 
-    /// 离开保持期：gossip 视图的一次抖动不能摘掉仍在服务的代理连接。缺席必须持续
-    /// 一个 keepalive 周期，且这期间没有收到该连接的任何帧，才判定来源真正离开。
+    /// 缺席必须持续一个离开保持期，且这期间没有收到该连接的任何帧，才判定来源真正离开。
     fn leave_hold(&self) -> Duration {
-        (self.connection_ttl / 3).max(Duration::from_secs(1))
+        crate::forward::leave_hold(self.connection_ttl)
     }
 
     /// begin_drain 只关入口：已附着的远端连接继续服务到 drain 才回收。

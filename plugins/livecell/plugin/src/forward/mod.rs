@@ -38,6 +38,11 @@ use tokio::sync::{mpsc, Semaphore};
 
 pub(crate) const RETRY_AFTER: &str = "1";
 
+/// 离开保持期：gossip 视图的一次抖动不能摘掉仍在服务的代理连接，owner 与 relay 两侧用同一时长。
+pub(crate) fn leave_hold(connection_ttl: Duration) -> Duration {
+    (connection_ttl / 3).max(Duration::from_secs(1))
+}
+
 /// 入站 relay：来源 owner、来源进程 epoch 与载荷。
 pub(crate) type RelayInbound = (OwnerId, [u8; 8], LcRelayBody);
 

@@ -12,6 +12,7 @@ use kxed_livecell::{
 };
 use std::sync::{Arc, OnceLock};
 
+mod absence;
 mod access;
 mod channels;
 mod chunks;

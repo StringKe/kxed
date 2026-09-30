@@ -1,10 +1,12 @@
 //! 接入节点侧 WS 代理：浏览器连接在本节点终止，握手帧与后续帧按首帧 page
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
+use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
 use super::channels::ChannelReceiver;
 use super::chunks::send_body;
 use super::lease::{handshake, AttachLease};
+use crate::forward::leave_hold;
 use crate::forward::{
     expired_response_body, gone_response_body, lagged_push_body, unavailable_response_body,
 };
@@ -14,6 +16,7 @@ use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{ClientMessage, LivecellRuntime, Viewer};
 use std::sync::Arc;
+use tokio::time::Instant;
 
 /// 代理会话入口：owner 判定由 socket.rs 给出，本模块负责握手转发与帧循环，
 /// 收尾 Detach 由 AttachLease 在任何退出路径上发出。
@@ -162,6 +165,7 @@ async fn proxy_session(deps: ProxyDeps) {
         mut tracked,
     } = deps;
     let mut membership = forward.subscribe_membership();
+    let mut absence = OwnerAbsence::new(leave_hold(forward.connection_ttl()));
     let mut keepalive = tokio::time::interval(forward.connection_ttl() / 3);
     keepalive.tick().await;
     loop {
@@ -234,16 +238,15 @@ async fn proxy_session(deps: ProxyDeps) {
                 }
             }
             changed = membership.changed() => {
-                if changed.is_err() || !forward.owner_live(owner) {
-                    if forward.recovery_enabled()
-                        && authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_ok()
-                    {
-                        let body =
-                            gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
-                        let _ = send_body(&socket, runtime.as_ref(), &body).await;
-                    }
+                if changed.is_err() {
+                    owner_gone(&socket, &runtime, &forward, &viewer, &tracked).await;
                     break;
                 }
+                absence.observe(forward.owner_live(owner), Instant::now());
+            }
+            () = absence.elapsed() => {
+                owner_gone(&socket, &runtime, &forward, &viewer, &tracked).await;
+                break;
             }
             _ = keepalive.tick() => {
                 if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
@@ -255,6 +258,23 @@ async fn proxy_session(deps: ProxyDeps) {
             // 重连握手要么重新附着并派发 livecell:realtime-lagged，要么拿到 page 失效的重挂信号。
             _ = pushes.vacated.notified() => break,
         }
+    }
+}
+
+async fn owner_gone(
+    socket: &Ws,
+    runtime: &Arc<LivecellRuntime>,
+    forward: &Arc<LivecellForward>,
+    viewer: &Viewer,
+    tracked: &TrackedPage,
+) {
+    if forward.recovery_enabled()
+        && authorize(socket, runtime, viewer, tracked.echo())
+            .await
+            .is_ok()
+    {
+        let body = gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
+        let _ = send_body(socket, runtime.as_ref(), &body).await;
     }
 }
 
