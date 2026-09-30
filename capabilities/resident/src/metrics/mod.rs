@@ -209,8 +209,8 @@ impl ResidentMetrics {
         self.superseded.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// `ResidentRef::call` 收到 `NotOwner` 或传输层拒绝、准备按新视图重新
-    /// `route` 时的唯一自增点；`Timeout` 与到达重定向上限都不会走到这里。
+    /// `ResidentRef::call` 收到 `NotOwner` 或发送前拒绝、准备按新视图重新 `route` 时的唯一自增点；
+    /// 背压走退避重试，`Timeout` 与到达重定向上限同样不会走到这里。
     pub fn record_redirect(&self) {
         self.redirect.fetch_add(1, Ordering::Relaxed);
     }

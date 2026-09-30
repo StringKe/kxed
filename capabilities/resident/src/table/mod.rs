@@ -29,6 +29,7 @@ pub(crate) enum ReserveError {
 
 mod claims;
 mod slot;
+mod sweep;
 #[cfg(test)]
 mod tests;
 
@@ -38,19 +39,7 @@ pub(crate) use slot::{
     ActiveEntry, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot, ShutdownSignal,
     SweepBatch,
 };
-
-/// `SweepPlan::round` 的「还没有计划」哨兵；`sweep_round` 永不取这个值，因此
-/// 第一次采样总会先拍一份快照。
-const NO_PLAN_ROUND: u64 = 0;
-
-/// 一轮差分 sweep 的迭代计划。轮次开始时一次性拍下全部 key，之后每次采样只
-/// 从游标继续走 `limit` 条；没有它，每次采样都要从第 0 个分片重扫全表，跑完
-/// 一轮的代价是 O(n²)。
-struct SweepPlan {
-    round: u64,
-    keys: Vec<(usize, ResidentKey)>,
-    cursor: usize,
-}
+use sweep::{SweepPlan, NO_PLAN_ROUND};
 
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
@@ -79,11 +68,7 @@ impl ResidentTable {
             active: AtomicUsize::new(0),
             claims: ClaimSet::new(instance_limit),
             sweep_round: AtomicU64::new(NO_PLAN_ROUND + 1),
-            sweep_plan: parking_lot::Mutex::new(SweepPlan {
-                round: NO_PLAN_ROUND,
-                keys: Vec::new(),
-                cursor: 0,
-            }),
+            sweep_plan: parking_lot::Mutex::new(SweepPlan::default()),
             tracker: TaskTracker::new(),
             #[cfg(test)]
             miss_hook: parking_lot::Mutex::new(None),
@@ -220,62 +205,6 @@ impl ResidentTable {
                 slot.relocate.notify_one();
             }
         }
-    }
-
-    /// 视图变化后开启新一轮 sweep：上一轮的覆盖结论按旧候选集做出，全部 slot
-    /// 都要按新视图重新判定一次。上一轮的迭代计划随轮次作废。
-    pub fn begin_sweep_round(&self) {
-        self.advance_round();
-    }
-
-    fn advance_round(&self) {
-        let round = self.sweep_round.load(Ordering::Relaxed);
-        self.sweep_round.store(
-            round.wrapping_add(1).max(NO_PLAN_ROUND + 1),
-            Ordering::Relaxed,
-        );
-    }
-
-    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，全部采完就自动进入下一轮并报告 `completed`。sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `admit()` 正确处理。
-    /// 本轮第一次调用拍一份 key 快照（O(n)），之后每次调用只从游标走 `limit` 条（O(limit)），整轮总代价因此是 O(n)；快照上界是 `instances_limit` 个 `ResidentKey`（默认 16384），与已激活实体同数量级。
-    /// 快照之后新插入的 slot 本轮不采、下一轮才轮到；快照之后被停用的 slot 查不到就跳过，既不报错也不消耗 `limit` 预算。轮转保证每条记录最终都被采到，且不依赖 `HashMap` 迭代序稳定。
-    pub fn sample_active(&self, limit: usize) -> SweepBatch {
-        let round = self.sweep_round.load(Ordering::Relaxed);
-        let mut plan = self.sweep_plan.lock();
-        if plan.round != round {
-            *plan = SweepPlan {
-                round,
-                keys: self.snapshot_keys(),
-                cursor: 0,
-            };
-        }
-        let mut entries = Vec::new();
-        while plan.cursor < plan.keys.len() && entries.len() < limit {
-            let cursor = plan.cursor;
-            plan.cursor += 1;
-            let (shard_index, key) = &plan.keys[cursor];
-            let shard = self.shards[*shard_index].read();
-            if let Some(slot) = shard.get(key) {
-                entries.push(ActiveEntry {
-                    key_digest: slot.key_digest,
-                    relocate: slot.relocate.clone(),
-                    ownership: slot.ownership.clone(),
-                });
-            }
-        }
-        let completed = plan.cursor >= plan.keys.len();
-        if completed {
-            self.advance_round();
-        }
-        SweepBatch { entries, completed }
-    }
-
-    fn snapshot_keys(&self) -> Vec<(usize, ResidentKey)> {
-        let mut keys = Vec::with_capacity(self.active());
-        for (index, shard) in self.shards.iter().enumerate() {
-            keys.extend(shard.read().keys().map(|key| (index, key.clone())));
-        }
-        keys
     }
 
     /// 尝试预留一个实例名额与该 id 的字节预算；容量耗尽时立即失败，不排队

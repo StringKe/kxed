@@ -177,35 +177,6 @@ fn release_timeout_must_stay_below_call_timeout() {
     assert_eq!(settings.validate(), Ok(()));
 }
 
-/// 默认 `lease_tick` 下不握手下界是 4.5s；`lease_ttl + claim_grace = 5s` 打开跳过握手，接管跨度取离开保持期 7.5s。
-#[test]
-fn skipping_the_handshake_requires_the_claim_span_to_outlast_the_predecessor_stop() {
-    let skipping = |call_timeout: Duration| ResidentSettings {
-        placement_lease_ttl: Duration::from_secs(3),
-        placement_claim_grace: Duration::from_secs(2),
-        call_timeout,
-        deactivate_timeout: Duration::from_secs(2),
-        ..ResidentSettings::default()
-    };
-    for call_timeout in [Duration::from_millis(5_500), Duration::from_secs(6)] {
-        assert_eq!(
-            skipping(call_timeout).validate(),
-            Err(ResidentSettingsError {
-                field: "placement_claim_grace"
-            }),
-            "{call_timeout:?}"
-        );
-    }
-    assert_eq!(skipping(Duration::from_millis(5_499)).validate(), Ok(()));
-
-    // 同样的超时在窗口不到下界、一律握手时不受约束：前任回 `Released` 之前已经跑完 `deactivate`。
-    let handshaking = ResidentSettings {
-        placement_claim_grace: Duration::from_secs(1),
-        ..skipping(Duration::from_secs(6))
-    };
-    assert_eq!(handshaking.validate(), Ok(()));
-}
-
 #[test]
 fn rejects_max_redirects_out_of_bounds() {
     let settings = ResidentSettings {

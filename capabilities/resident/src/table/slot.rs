@@ -48,7 +48,7 @@ impl ShutdownSignal {
 
 /// 一个已激活实体在本机的全部资源：邮箱、关停信号、归属凭证、fence 与容量凭
 /// 证，随 `Drop` 归还。`key_digest` 与放置 HRW 共用同一次哈希，`verified_epoch`
-/// 是 `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。sweep 的轮转进度不在这里：它是整张表一份的迭代计划（见 `table.rs`）。
+/// 是 `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。sweep 的轮转进度不在这里：它是整张表一份的迭代计划（见 `table/sweep.rs`）。
 pub(crate) struct ResidentSlot {
     pub inbox: mpsc::Sender<ResidentEnvelope>,
     pub shutdown: Arc<ShutdownSignal>,

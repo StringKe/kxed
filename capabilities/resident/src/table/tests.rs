@@ -198,6 +198,29 @@ fn a_new_round_revisits_every_slot_even_if_the_previous_one_never_finished() {
     assert_eq!(visited, expected);
 }
 
+/// 视图每个 tick 都在变时，每次采样前都会开启新一轮；游标若回到环首，排在尾部的 slot 永远采不到。
+#[test]
+fn view_churn_between_samples_still_covers_every_slot_within_a_bounded_number_of_samples() {
+    const LIMIT: usize = 256;
+    let total = 2 * LIMIT + 1;
+    let table = ResidentTable::new(total, 1 << 20);
+    let expected: HashSet<[u8; 16]> = (0..total)
+        .map(|index| install(&table, index as u16).digest)
+        .collect();
+    let bound = total.div_ceil(LIMIT) + 1;
+    let mut visited = HashSet::new();
+    for _ in 0..bound {
+        table.begin_sweep_round();
+        visited.extend(digests(table.sample_active(LIMIT)));
+    }
+    assert_eq!(
+        visited.len(),
+        expected.len(),
+        "{bound} 次采样内有 slot 没被采到"
+    );
+    assert_eq!(visited, expected);
+}
+
 #[test]
 fn removed_slots_do_not_stall_the_rotation() {
     let table = ResidentTable::new(16, 4_096);

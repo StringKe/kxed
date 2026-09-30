@@ -23,6 +23,17 @@ const MAX_YIELD_SWEEP: usize = 256;
 /// 该等满一个正常心跳周期——正常心跳周期是给稳态设计的，不是给恢复设计的。
 const DEGRADED_RETICK: Duration = Duration::from_millis(25);
 
+/// 每个 sweep tick 在重试间隔之外的余量：调度抖动、HRW 重算与一轮开始时的快照排序。
+const SWEEP_TICK_ALLOWANCE: Duration = Duration::from_millis(5);
+
+/// 视图变化后健康前任的 sweep 最迟多久撤销到任意一个 key 的归属。
+/// 一整圈至多 `ceil(capacity / MAX_YIELD_SWEEP)` 次采样，多算一次覆盖视图变化时正在进行的那个 tick。
+pub(crate) fn sweep_reach(settings: &ResidentSettings) -> Duration {
+    let samples = settings.capacity_instances.div_ceil(MAX_YIELD_SWEEP) + 1;
+    let period = settings.placement_lease_tick.min(DEGRADED_RETICK) + SWEEP_TICK_ALLOWANCE;
+    period.saturating_mul(u32::try_from(samples).unwrap_or(u32::MAX))
+}
+
 /// 跑到 `stop` 被取消为止——`PluginManager` 的 Service-kind managed task 约
 /// 定优雅停机要能感知取消信号，否则 `shutdown()` 只能等到超时强制 abort。
 /// 这个 loop 不持有跨 await 的锁，取消发生在哪个 select 分支都是安全退出点。
@@ -103,8 +114,8 @@ fn tick(
         horizon,
     )
     .with_excluded(hosts.excluded());
-    // 先发布新视图——旧 `verified_epoch` 从这一刻起立即失效，即使差分 pass
-    // 还没跑完，失去所有权的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
+    // 先发布新视图：旧 `verified_epoch` 立即失效，差分 pass 没跑完时失去归属的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
+    // 新一轮从上一轮的位置接着转，频繁的视图变化不会让尾部 slot 饿死。
     let republished = next.epoch() != previous.epoch();
     if republished {
         table.begin_sweep_round();

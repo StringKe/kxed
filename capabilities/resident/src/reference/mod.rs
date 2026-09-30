@@ -187,9 +187,9 @@ impl<R: Resident> ResidentRef<R> {
             .map_err(|error| retry::classify(error, call))
     }
 
-    /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照
-    /// （见 `service.rs::route`）；这里只在收到 `NotOwner` 或远端传输层拒
-    /// 绝时重新 `route` 一次，`Timeout` 永远终局，全程共享同一个 `deadline`。
+    /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照（见 `service::route`）；
+    /// 只在收到 `NotOwner` 或对端已退休、session 未建立时立刻重新 `route`，背压按 `Busy` 交给外层退避，
+    /// `Timeout` 永远终局，全程共享同一个 `deadline`。
     async fn call_attempt(
         &self,
         call: R::Call,
@@ -225,6 +225,9 @@ impl<R: Resident> ResidentRef<R> {
                     match remote::call::<R>(fabric, node, &self.id, &call, remaining).await {
                         remote::RemoteCallOutcome::Result(result) => {
                             return result.map_err(|error| retry::classify(error, call))
+                        }
+                        remote::RemoteCallOutcome::Backpressure => {
+                            return Err(AttemptError::Retry(ResidentCallError::Busy, call))
                         }
                         remote::RemoteCallOutcome::Redirect => {
                             if redirects_left == 0 {

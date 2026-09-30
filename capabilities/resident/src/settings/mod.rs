@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+mod skip;
+
 /// `residents.capacity.instances` 的编译期上限。
 pub const MAX_RESIDENT_INSTANCES: usize = 262_144;
 /// `residents.capacity.mailbox` 的编译期上限。
@@ -127,19 +129,6 @@ impl ResidentSettings {
         self.validate_placement()?;
         self.validate_handshake_skip()?;
         self.validate_call_retry()?;
-        Ok(())
-    }
-
-    /// 跳过握手的冷激活不等前任回复：与本机同时看到视图变化的前任，在途 `handle` 还能跑满 `call_timeout`，
-    /// 之后 `deactivate` 再跑满 `deactivate_timeout`。接管跨度盖不住这两段时，两边会同时执行同一实体。
-    fn validate_handshake_skip(&self) -> Result<(), ResidentSettingsError> {
-        use crate::placement::claim::{claim_span, skip_enabled};
-        let predecessor_stop = self.call_timeout.saturating_add(self.deactivate_timeout);
-        if skip_enabled(self) && predecessor_stop >= claim_span(self) {
-            return Err(ResidentSettingsError {
-                field: "placement_claim_grace",
-            });
-        }
         Ok(())
     }
 
