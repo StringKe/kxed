@@ -122,6 +122,9 @@ pub enum RuntimeError {
     /// 导航授权后端不可用，稍后重试即可。
     #[error("livecell {resource} is full")]
     Busy { resource: &'static str },
+    /// 命令开始执行后被停机中止：handler 可能已写出副作用，不能当作执行前被拒而重发。
+    #[error("the livecell command was interrupted by shutdown and its outcome is unknown")]
+    Interrupted,
 }
 
 pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {

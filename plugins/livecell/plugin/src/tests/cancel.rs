@@ -4,7 +4,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext, Html,
     LiveComponent, LivecellLimits, LivecellRuntime, MountedPage, QueryContext, RenderContext,
-    Viewer, PROTOCOL_VERSION,
+    RuntimeError, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -164,6 +164,33 @@ async fn a_dropped_query_is_cancelled_with_its_caller_and_frees_the_page_lock() 
     .unwrap();
     assert_eq!(response.error, None);
     running.shutdown().await.unwrap();
+}
+
+/// 停机窗口耗尽时中止的命令可能已写出副作用：不能回表示执行前被拒的 Busy。
+#[tokio::test]
+async fn a_command_aborted_by_shutdown_is_not_reported_as_rejected() {
+    let mut running = PluginHarness::new()
+        .shutdown_timeout(Duration::from_millis(300))
+        .plugin(TaskScope)
+        .boot()
+        .await
+        .unwrap();
+    let tasks = running.require_state::<PluginTasks>().unwrap();
+    let commands = CommandTasks::installed(tasks.as_ref().clone());
+    let (runtime, gate, mounted) = gate_page().await;
+    let message = command(&mounted, ClientKind::Event, "cut");
+    let pending = tokio::spawn(async move {
+        handle_detached(&runtime, &commands, message, &Viewer::anonymous()).await
+    });
+    gate.entered.notified().await;
+
+    let _ = running.shutdown().await;
+    let outcome = tokio::time::timeout(Duration::from_secs(5), pending)
+        .await
+        .expect("the aborted command answers its caller")
+        .unwrap();
+
+    assert_eq!(outcome, Err(RuntimeError::Interrupted));
 }
 
 #[derive(Clone, Default)]

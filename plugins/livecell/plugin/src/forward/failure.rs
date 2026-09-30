@@ -33,6 +33,11 @@ impl ForwardFailure {
         }
     }
 
+    /// Closed 证明请求没有到达 owner 的 handler 且 owner 已停止收发，接入节点按 Draining 处置。
+    pub(crate) fn owner_stopped(&self) -> bool {
+        matches!(self, ForwardFailure::Ask(MeshAskError::Closed))
+    }
+
     pub(crate) fn http_status(&self) -> u16 {
         match self {
             ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => 503,

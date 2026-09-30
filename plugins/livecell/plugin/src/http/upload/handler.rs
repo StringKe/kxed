@@ -89,8 +89,7 @@ pub(super) async fn run_handler(
     match receiver.await {
         Ok(Ok(result)) => result,
         Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        Err(_) => Err(RuntimeError::Busy {
-            resource: "plugin task group",
-        }),
+        // 停机中止时 handler 可能已写出文件：不能当作执行前被拒让浏览器重传。
+        Err(_) => Err(RuntimeError::Interrupted),
     }
 }

@@ -25,10 +25,15 @@ pub const PINNED_TAG: PinnedTag = [0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x1
 
 const LOCAL_OWNER: OwnerId = OwnerId::new(7);
 
+/// `with_failing_peer` 加入成员视图的对端：它的 page 归属于此，ask 一律回登记的错误。
+pub const PEER_TAG: PinnedTag = [0x5a; 8];
+const PEER_OWNER: OwnerId = OwnerId::new(11);
+
 pub struct ScriptedMesh {
     clustered: bool,
     public: bool,
     membership: watch::Sender<u64>,
+    failing_peer: Option<MeshAskError>,
 }
 
 impl ScriptedMesh {
@@ -37,6 +42,7 @@ impl ScriptedMesh {
             clustered: true,
             public: true,
             membership: watch::channel(1).0,
+            failing_peer: None,
         }
     }
 
@@ -45,7 +51,13 @@ impl ScriptedMesh {
             clustered: false,
             public: true,
             membership: watch::channel(1).0,
+            failing_peer: None,
         }
+    }
+
+    pub fn with_failing_peer(mut self, error: MeshAskError) -> Self {
+        self.failing_peer = Some(error);
+        self
     }
 
     pub fn without_public_connections(mut self) -> Self {
@@ -68,11 +80,18 @@ impl LivecellMesh for ScriptedMesh {
     }
 
     fn live_owners(&self) -> Vec<OwnerId> {
-        vec![LOCAL_OWNER]
+        self.live_owner_tags()
+            .into_iter()
+            .map(|(_, owner)| owner)
+            .collect()
     }
 
     fn live_owner_tags(&self) -> Vec<(PinnedTag, OwnerId)> {
-        vec![(PINNED_TAG, LOCAL_OWNER)]
+        let mut tags = vec![(PINNED_TAG, LOCAL_OWNER)];
+        if self.failing_peer.is_some() {
+            tags.push((PEER_TAG, PEER_OWNER));
+        }
+        tags
     }
 
     fn subscribe_membership(&self) -> watch::Receiver<u64> {
@@ -102,7 +121,8 @@ impl LivecellMesh for ScriptedMesh {
         _payload: Bytes,
         _timeout: Duration,
     ) -> MeshAskFuture {
-        Box::pin(async { Err(MeshAskError::NoRoute) })
+        let error = self.failing_peer.unwrap_or(MeshAskError::NoRoute);
+        Box::pin(async move { Err(error) })
     }
 }
 

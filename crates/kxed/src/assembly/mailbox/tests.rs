@@ -254,6 +254,12 @@ fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_te
         router.admit_envelope(InboundMode::RemoteTell, &mut business),
         Err(Reject::Busy)
     );
+    let mut session = envelope(kxed_fabric::KIND_PLUGIN_SESSION, Bytes::from_static(b"lc"));
+    assert_eq!(
+        router.admit_envelope(InboundMode::RemoteAsk, &mut session),
+        Err(Reject::Closed),
+        "a drained owner tells the Livecell entry node the command never ran"
+    );
     assert_eq!(
         *applied.lock().unwrap(),
         vec![

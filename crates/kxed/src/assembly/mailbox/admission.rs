@@ -1,6 +1,7 @@
 use super::{AdmissionPhase, AdmissionStatus, MailboxRouter};
 use kxed_fabric::{
-    is_presence_control_kind, is_resident_kind, Envelope, InboundMode, Reject, KIND_TASK_EXECUTE,
+    is_presence_control_kind, is_resident_kind, Envelope, InboundMode, Reject, KIND_PLUGIN_SESSION,
+    KIND_TASK_EXECUTE,
 };
 use std::sync::atomic::Ordering;
 
@@ -32,7 +33,12 @@ impl MailboxRouter {
             return Err(Reject::Closed);
         }
         if self.closed_to(envelope.kind) {
-            return Err(Reject::Busy);
+            // Livecell 接入节点据 Closed 判定 owner 已停止收发、命令未执行，迁往存活节点重挂。
+            return Err(if envelope.kind == KIND_PLUGIN_SESSION {
+                Reject::Closed
+            } else {
+                Reject::Busy
+            });
         }
         let admission = if mode.is_ask() {
             self.ask

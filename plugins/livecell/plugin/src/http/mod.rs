@@ -1,7 +1,5 @@
 use super::assets;
-use super::forward::{
-    gone_response_body, unavailable_response_body, LcMessage, LcOp, LcReply, LivecellForward,
-};
+use super::forward::{gone_response_body, LcMessage, LcOp, LcReply, LivecellForward};
 use super::placement::Locality;
 use super::{guard_viewer, runtime_error_response, session_cookie, CommandTasks};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
@@ -22,7 +20,7 @@ mod reply;
 mod upload;
 
 pub(super) use admit::{admit, peer_addr, rejection_response, Caller, LocalGate};
-use reply::{decode_error_response, remount_reply};
+use reply::{decode_error_response, draining_reply, remount_reply};
 pub(super) use reply::{
     failure_response, json_bytes, protocol_error_response, retry_after, status_with_cookie,
 };
@@ -305,16 +303,12 @@ async fn deliver_owner(
             }
             runtime_error_response(RuntimeError::PageNotFound)
         }
-        Ok((LcReply::Draining, _)) => {
-            if forward.recovery_enabled() {
-                return remount_reply(
-                    StatusCode::OK,
-                    unavailable_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
-                );
-            }
-            retry_after(StatusCode::SERVICE_UNAVAILABLE)
-        }
+        Ok((LcReply::Draining, _)) => draining_reply(&forward, probe),
         Ok((LcReply::Busy, _)) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Err(failure) if failure.owner_stopped() => {
+            forward.record_failure(op, &failure);
+            draining_reply(&forward, probe)
+        }
         Err(failure) => failure_response(&forward, op, &failure),
     }
 }

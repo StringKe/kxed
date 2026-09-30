@@ -2,7 +2,8 @@ use super::delivery::EffectDelivery;
 use super::mount::MountTurn;
 use super::retiring::{Requeue, Tombstone};
 use super::{
-    navigation_target, LivecellRuntime, MountReason, MountedPage, NavigationDecision, PageState,
+    navigation_target, LivecellRuntime, MountError, MountReason, MountedPage, NavigationDecision,
+    PageState,
 };
 use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -70,6 +71,7 @@ impl LivecellRuntime {
     }
 
     /// `None` 表示宿主裁决为整页加载，没有 mount 任何页面。`deadline` 是所在命令的截止时刻。
+    /// drain 中本机不再建 page，导航同样改为整页加载：事件里的写入已提交，报错会让用户重复提交。
     pub(super) async fn mount_navigation(
         &self,
         url: &str,
@@ -86,20 +88,18 @@ impl LivecellRuntime {
         {
             return Ok(None);
         }
-        self.mount_internal(
-            path,
-            query,
-            viewer,
-            Some(session),
-            Some(old_page),
-            MountTurn {
-                reason: MountReason::Navigate,
-                deadline,
-            },
-        )
-        .await
-        .map(Some)
-        .map_err(RuntimeError::Navigation)
+        let turn = MountTurn {
+            reason: MountReason::Navigate,
+            deadline,
+        };
+        match self
+            .mount_internal(path, query, viewer, Some(session), Some(old_page), turn)
+            .await
+        {
+            Ok(mounted) => Ok(Some(mounted)),
+            Err(MountError::Draining) => Ok(None),
+            Err(error) => Err(RuntimeError::Navigation(error)),
+        }
     }
 
     pub(super) fn reload_response(

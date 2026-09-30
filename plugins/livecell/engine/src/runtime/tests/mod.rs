@@ -9,6 +9,7 @@ mod collections;
 mod component;
 mod component_panic;
 mod connection;
+mod drain;
 mod drop;
 mod error;
 mod expiry;

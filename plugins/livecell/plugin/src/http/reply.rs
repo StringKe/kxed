@@ -1,7 +1,9 @@
 //! Livecell HTTP 出口的响应构造：状态码、Retry-After、重挂信号与错误 JSON
 //! 只在这里成形，转发路径与本地路径共用同一套形状。
 
-use super::super::forward::{ForwardFailure, LcOp, LivecellForward, RETRY_AFTER};
+use super::super::forward::{
+    unavailable_response_body, ForwardFailure, LcOp, LivecellForward, RETRY_AFTER,
+};
 use super::super::session_cookie;
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
@@ -25,6 +27,18 @@ pub(crate) fn status_with_cookie(
 
 pub(crate) fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::response::Response {
     json_bytes(status, body)
+}
+
+/// owner 停止接纳：recovery 开启时让浏览器迁往存活节点重挂，关闭时回可重试的 503。
+pub(super) fn draining_reply(
+    forward: &LivecellForward,
+    probe: &super::MessageProbe,
+) -> axum::response::Response {
+    if !forward.recovery_enabled() {
+        return retry_after(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let body = unavailable_response_body(&probe.page, probe.revision, Some(&probe.event_id));
+    remount_reply(StatusCode::OK, body)
 }
 
 pub(crate) fn failure_response(

@@ -116,9 +116,6 @@ async fn spawn_tracked<T: Send + 'static>(
     match receiver.await {
         Ok(Ok(response)) => response,
         Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        // shutdown 截断时 task group 中止了命令：结果未知，按暂时不可用回复。
-        Err(_) => Err(RuntimeError::Busy {
-            resource: "plugin task group",
-        }),
+        Err(_) => Err(RuntimeError::Interrupted),
     }
 }

@@ -6,6 +6,7 @@ mod document;
 mod first_screen;
 mod recovery;
 mod scripted;
+mod stopped_owner;
 mod undelivered;
 
 use kxed_core::testing::PluginHarness;
