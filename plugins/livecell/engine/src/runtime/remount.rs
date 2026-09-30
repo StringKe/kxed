@@ -221,11 +221,10 @@ impl LivecellRuntime {
                 Ok(crate::store::FieldApply::Dropped) => {
                     tracing::warn!(path = %update.path, "remount snapshot no longer matches the component state");
                 }
+                // 浏览器会原样重发同一份快照，整次失败只会耗尽重挂预算让页面过期；
+                // 超出字节预算的这一条不落地（store 保持原样），其余能放下的继续回放。
                 Err(crate::store::FieldLimit::Bytes(limit)) => {
-                    return Err(RuntimeError::ResourceLimit {
-                        resource: "field store bytes",
-                        limit,
-                    })
+                    tracing::warn!(path = %update.path, limit, "remount snapshot entry exceeds the field store budget");
                 }
                 _ => return Err(RuntimeError::InvalidMessage),
             }

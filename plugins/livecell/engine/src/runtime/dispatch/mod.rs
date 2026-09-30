@@ -1,4 +1,5 @@
 mod event;
+mod failure;
 mod notification;
 mod query;
 

@@ -166,9 +166,31 @@ pub(crate) async fn handle_detached(
     let runtime = runtime.clone();
     let viewer = viewer.clone();
     let command = async move { as_viewer(&viewer, runtime.handle(message, &viewer)).await };
-    match tokio::spawn(command.in_current_span()).await {
+    let response = match tokio::spawn(command.in_current_span()).await {
         Ok(response) => response,
         Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
         Err(error) => Err(RuntimeError::Component(error.to_string())),
+    };
+    if let Ok(ServerMessage {
+        error: Some(error), ..
+    }) = &response
+    {
+        log_command_error(error);
+    }
+    response
+}
+
+/// `detail` 是组件或上传 handler 的原始错误串，不上 wire；宿主是它唯一的去处。
+pub(crate) fn log_command_error(error: &kxed_livecell::CommandError) {
+    if let Some(detail) = &error.detail {
+        tracing::warn!(
+            target: "kxed::livecell",
+            code = %error.code,
+            operation = error.operation_index,
+            command_target = %error.target,
+            detail = %detail,
+            "{}",
+            error.message
+        );
     }
 }

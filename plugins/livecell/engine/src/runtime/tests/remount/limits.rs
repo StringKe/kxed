@@ -1,0 +1,53 @@
+use super::super::*;
+use super::support::*;
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+
+#[tokio::test]
+async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores_the_rest() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_field_store_bytes: 64,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let reasons = Arc::new(Mutex::new(Vec::new()));
+    runtime
+        .page("/form", move || FormPage {
+            reasons: reasons.clone(),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let oversize = "x".repeat(200);
+    let message = remount_message(
+        "dead-page-token",
+        0,
+        "r1",
+        "/form",
+        vec![
+            field_update("field:name", json!("restored")),
+            field_update("field:note", json!(oversize)),
+            field_update("field:extra", json!("kept")),
+        ],
+    );
+    let remounted = runtime
+        .remount(message.clone(), &viewer, None)
+        .await
+        .expect("an oversize snapshot entry must not fail the whole remount");
+    assert_eq!(remounted.restored, 2);
+    let html = morph_html(&remounted.response);
+    assert!(html.contains("\"name\":\"restored\""));
+    assert!(html.contains("\"extra\":\"kept\""));
+    assert!(!html.contains(&oversize));
+    let pages = runtime.inner.pages.lock().unwrap().clone();
+    assert_eq!(pages.len(), 1);
+    let state = pages[&remounted.response.page].lock().await;
+    assert!(state.store_bytes <= 64);
+    assert!(state.field_store.get("note").is_none());
+    drop(state);
+
+    // 浏览器重发同一份快照时拿到同一产物，不再新建 page。
+    let replayed = runtime.remount(message, &viewer, None).await.unwrap();
+    assert_eq!(replayed.response.page, remounted.response.page);
+    assert_eq!(replayed.restored, 2);
+}

@@ -103,6 +103,41 @@ async fn a_file_written_before_the_page_vanished_is_handed_back_for_deletion() {
 }
 
 #[tokio::test]
+async fn an_invalid_descriptor_from_the_handler_is_handed_back_for_deletion() {
+    let runtime = LivecellRuntime::default();
+    let discarded: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = discarded.clone();
+    runtime.upload_handler(
+        UploadHandler::new(|request| async move {
+            Ok(UploadedFile {
+                name: String::new(),
+                ..stored(&request)
+            })
+        })
+        .on_discard(move |file, _viewer| {
+            sink.lock().unwrap().push(file.token);
+            async { Ok(()) }
+        }),
+    );
+    let viewer = Viewer::anonymous();
+    let page = mounted(&runtime, &viewer).await;
+    assert_eq!(
+        runtime
+            .upload(credentials(&page), b"png".to_vec(), &viewer)
+            .await,
+        Err(RuntimeError::InvalidUpload)
+    );
+    assert_eq!(
+        runtime
+            .upload_via_handler(credentials(&page), b"png".to_vec(), &viewer)
+            .await,
+        Err(RuntimeError::InvalidUpload)
+    );
+    let token = format!("stored/{}", page.page);
+    assert_eq!(*discarded.lock().unwrap(), vec![token.clone(), token]);
+}
+
+#[tokio::test]
 async fn upload_discard_reports_handler_failures_and_is_a_no_op_without_a_hook() {
     let runtime = LivecellRuntime::default();
     let viewer = Viewer::anonymous();

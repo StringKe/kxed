@@ -1,3 +1,4 @@
+use super::failure::{field_limit_error, runtime_command_error};
 use super::remember_processed;
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::*;
@@ -5,6 +6,8 @@ use crate::{
     ClientMessage, CommandError, ComponentEvent, ComponentOperation, Effect, EventContext,
     PROTOCOL_VERSION,
 };
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
 
 impl LivecellRuntime {
     pub(super) async fn handle_event(
@@ -84,7 +87,14 @@ impl LivecellRuntime {
                 continue;
             }
             context.set_fields(Some((state.field_store.clone(), state.collections.clone())));
-            let outcome = state.component.event(event, &mut context).await;
+            let outcome = AssertUnwindSafe(state.component.event(event, &mut context))
+                .catch_unwind()
+                .await;
+            let Ok(outcome) = outcome else {
+                return Err(self
+                    .retire_panicked(&message.page, &mut state, "event")
+                    .await);
+            };
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
             context.set_fields(None);
             let writes = context.take_field_writes();
@@ -96,7 +106,8 @@ impl LivecellRuntime {
                         break;
                     }
                 }
-                Err(_) if apply == crate::store::FieldApply::Written => {
+                Err(detail) if apply == crate::store::FieldApply::Written => {
+                    tracing::warn!(target: "kxed::livecell", operation = operation_index, command_target = %target, detail = %detail, "livecell component failed after a written field update");
                     let _ = context.take_return_value();
                 }
                 Err(message) => {
@@ -241,23 +252,30 @@ impl LivecellRuntime {
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let mut collections = Default::default();
-            let rendered = render_page(
-                state.component.as_ref(),
-                RenderContext::with_validation(
-                    &message.page,
-                    state.revision,
-                    &output.validation_errors,
-                ),
-                viewer,
-                crate::RenderOperation::Event,
-                &state.field_store,
-                crate::runtime::page_render::Snapshot {
-                    restore: self.inner.recovery_enabled(),
-                    max_store_bytes: self.inner.max_store_bytes(),
-                    known_sensitive: &mut known_sensitive,
-                    collections: &mut collections,
-                },
-            );
+            let rendered = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                render_page(
+                    state.component.as_ref(),
+                    RenderContext::with_validation(
+                        &message.page,
+                        state.revision,
+                        &output.validation_errors,
+                    ),
+                    viewer,
+                    crate::RenderOperation::Event,
+                    &state.field_store,
+                    crate::runtime::page_render::Snapshot {
+                        restore: self.inner.recovery_enabled(),
+                        max_store_bytes: self.inner.max_store_bytes(),
+                        known_sensitive: &mut known_sensitive,
+                        collections: &mut collections,
+                    },
+                )
+            }));
+            let Ok(rendered) = rendered else {
+                return Err(self
+                    .retire_panicked(&message.page, &mut state, "render")
+                    .await);
+            };
             state.sensitive = known_sensitive;
             state.collections = std::sync::Arc::new(collections);
             assets.extend(rendered.assets());
@@ -322,27 +340,4 @@ fn write_fields(
         )?;
     }
     Ok(())
-}
-
-fn field_limit_error(limit: crate::store::FieldLimit, operation_index: usize) -> CommandError {
-    let (resource, limit) = match limit {
-        crate::store::FieldLimit::Path => ("field path", crate::MAX_FIELD_INDEX),
-        crate::store::FieldLimit::Bytes(limit) => ("field store bytes", limit),
-        crate::store::FieldLimit::Items => ("field items", crate::MAX_FIELD_INDEX + 1),
-    };
-    CommandError::resource_limit(resource, limit, operation_index)
-}
-
-fn runtime_command_error(
-    runtime_error: RuntimeError,
-    operation_count: usize,
-    prior: Option<CommandError>,
-) -> CommandError {
-    match runtime_error {
-        RuntimeError::ResourceLimit { resource, limit }
-        | RuntimeError::Navigation(MountError::ResourceLimit { resource, limit }) => {
-            CommandError::resource_limit(resource, limit, operation_count)
-        }
-        error => CommandError::finalization_error(&error, operation_count, prior),
-    }
 }

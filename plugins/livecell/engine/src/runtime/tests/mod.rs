@@ -5,6 +5,7 @@ mod authorize;
 mod batch;
 mod collections;
 mod component;
+mod component_panic;
 mod connection;
 mod drop;
 mod error;

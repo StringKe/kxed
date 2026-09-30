@@ -114,14 +114,35 @@ impl LivecellRuntime {
             })
             .await
             .map_err(RuntimeError::Upload)?;
-        validate_result(&uploaded)?;
+        let uploaded = self
+            .accept_result(uploaded, &credentials.page, viewer)
+            .await?;
         if let Err(error) = self.recheck(&page, &credentials, viewer).await {
-            if let Err(discard) = self.upload_discard(uploaded, viewer).await {
-                tracing::warn!(page = %credentials.page, error = %discard, "Livecell upload discard failed");
-            }
+            self.discard_logged(uploaded, &credentials.page, viewer)
+                .await;
             return Err(error);
         }
         Ok(uploaded)
+    }
+
+    /// handler 返回描述符时字节已经写入存储：描述符不合法同样拿不到 200，必须交回 `on_discard`。
+    async fn accept_result(
+        &self,
+        uploaded: UploadedFile,
+        page: &str,
+        viewer: &Viewer,
+    ) -> Result<UploadedFile, RuntimeError> {
+        if let Err(error) = validate_result(&uploaded) {
+            self.discard_logged(uploaded, page, viewer).await;
+            return Err(error);
+        }
+        Ok(uploaded)
+    }
+
+    async fn discard_logged(&self, uploaded: UploadedFile, page: &str, viewer: &Viewer) {
+        if let Err(discard) = self.upload_discard(uploaded, viewer).await {
+            tracing::warn!(page = %page, error = %discard, "Livecell upload discard failed");
+        }
     }
 
     /// 票据只在 commit 时一次性消费；读 body 失败、handler 失败或请求被取消的
@@ -210,8 +231,8 @@ impl LivecellRuntime {
             })
             .await
             .map_err(RuntimeError::Upload)?;
-        validate_result(&uploaded)?;
-        Ok(uploaded)
+        self.accept_result(uploaded, &credentials.page, viewer)
+            .await
     }
 
     /// 转发上传的第一段：owner 校验凭据并挂起票据，字节由接入节点本地接收。

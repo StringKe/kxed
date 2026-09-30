@@ -1,0 +1,125 @@
+use crate::handle_detached;
+use kxed_livecell::{
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, ComponentUpdate,
+    EventContext, Html, LiveComponent, LivecellLimits, LivecellRuntime, RenderContext, Viewer,
+    PROTOCOL_VERSION,
+};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::subscriber::Interest;
+use tracing::{Event, Metadata, Subscriber};
+
+const SECRET: &str = "postgres://app:hunter2@db.internal:5432/app refused";
+
+struct Failing;
+
+impl LiveComponent for Failing {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Err(SECRET.to_string()) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("failing")
+    }
+}
+
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl Visit for Warnings {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        let entry = format!("{}={value:?}", field.name());
+        self.0.lock().unwrap().push(entry);
+    }
+}
+
+impl Subscriber for Warnings {
+    fn register_callsite(&self, _: &'static Metadata<'static>) -> Interest {
+        Interest::sometimes()
+    }
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        *metadata.level() == tracing::Level::WARN
+    }
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+    fn event(&self, event: &Event<'_>) {
+        event.record(&mut self.clone());
+    }
+    fn enter(&self, _: &Id) {}
+    fn exit(&self, _: &Id) {}
+}
+
+async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage) -> String {
+    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    runtime.page("/failing", || Failing).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/failing", None, viewer.clone())
+        .await
+        .unwrap();
+    let warnings = Warnings::default();
+    let guard = tracing::subscriber::set_default(warnings.clone());
+    let response = handle_detached(&runtime, message(&mounted), &viewer)
+        .await
+        .unwrap();
+    drop(guard);
+    let wire = serde_json::to_string(&response).unwrap();
+    assert!(!wire.contains("hunter2"), "{wire}");
+    let logged = warnings.0.lock().unwrap().join(" ");
+    logged
+}
+
+fn message(mounted: &kxed_livecell::MountedPage) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        guard: None,
+        csrf: mounted.csrf.clone(),
+        revision: mounted.revision,
+        event_id: "log".to_string(),
+        kind: ClientKind::Event,
+        target: "$batch".to_string(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_terminal_component_error_logs_its_detail_on_the_host() {
+    let logged = send(|mounted| ClientMessage {
+        calls: vec![ComponentCall {
+            method: "save".to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+        ..message(mounted)
+    })
+    .await;
+    assert!(logged.contains("hunter2"), "{logged}");
+    assert!(logged.contains("component_error"), "{logged}");
+}
+
+/// 已落地的字段写入不因组件 `Err` 撤销，命令也不失败；原因只能靠日志找回。
+#[tokio::test]
+async fn a_component_error_after_a_written_field_update_is_logged() {
+    let logged = send(|mounted| ClientMessage {
+        updates: vec![ComponentUpdate {
+            path: "field:note".to_string(),
+            value: json!("draft"),
+        }],
+        ..message(mounted)
+    })
+    .await;
+    assert!(logged.contains("hunter2"), "{logged}");
+}
