@@ -1,7 +1,9 @@
 use super::*;
+use crate::actor::{CallReply, Envelope, PendingCall};
+use crate::error::ResidentCallError;
 use crate::DeactivateReason;
 use std::sync::atomic::AtomicBool;
-use tokio::sync::Notify;
+use tokio::sync::{oneshot, Notify};
 
 #[derive(Default)]
 struct TickState {
@@ -102,6 +104,113 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
     assert!(service.wait_drained(Duration::from_secs(2)).await);
     assert!(observed.deactivated.load(Ordering::Acquire));
     assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
+}
+
+#[derive(Default)]
+struct ActivatingState {
+    started: AtomicBool,
+    dropped: AtomicBool,
+    deactivated: AtomicBool,
+    handled: AtomicUsize,
+}
+
+struct ActivatingGuard(Arc<ActivatingState>);
+
+impl Drop for ActivatingGuard {
+    fn drop(&mut self) {
+        self.0.dropped.store(true, Ordering::Release);
+    }
+}
+
+/// `activate` 永不自行返回，只能被让出信号取消。
+struct StuckActivate(Arc<ActivatingState>);
+
+impl Resident for StuckActivate {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.stuck-activate";
+    const KIND: u16 = 40_819;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        Box::pin(async move {
+            let state = ctx.state::<ActivatingState>().unwrap();
+            let _guard = ActivatingGuard(state.clone());
+            state.started.store(true, Ordering::Release);
+            std::future::pending::<()>().await;
+            Ok(Self(state))
+        })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        self.0.handled.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(Unit) })
+    }
+
+    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
+        self.0.deactivated.store(true, Ordering::Release);
+        Box::pin(async {})
+    }
+}
+
+/// 本机失去归属时正在执行的 `activate` 被丢弃且不调用 `deactivate`；排队的 Call 从未进过 handler，
+/// 原样交回为 `Unavailable`，调用方据此按新视图重试。
+#[tokio::test]
+async fn relocation_interrupts_activate_and_hands_queued_calls_back_unavailable() {
+    let state = AppState::with_framework_state(ActivatingState::default()).unwrap();
+    let observed = state.get::<ActivatingState>().unwrap();
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(settings(), state, local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("activating").unwrap();
+    let Ok(RouteTarget::Local(handle)) = service.route::<StuckActivate>(&id) else {
+        panic!("本机必须是这个 key 的 owner");
+    };
+    let mut replies = Vec::new();
+    for _ in 0..2 {
+        let (reply, answered) = oneshot::channel();
+        let call = Envelope::<StuckActivate>::Call(PendingCall::new(Unit, reply));
+        handle
+            .inbox
+            .send(Box::new(call))
+            .await
+            .expect("邮箱接收投递");
+        replies.push(answered);
+    }
+    wait_until(
+        || observed.started.load(Ordering::Acquire),
+        "activate 没有开始执行",
+    )
+    .await;
+
+    placement.publish_single(local, NodeId(2));
+    assert!(matches!(
+        service.route::<StuckActivate>(&id),
+        Ok(RouteTarget::Foreign(_))
+    ));
+    for answered in replies {
+        assert!(matches!(
+            answered.await.expect("actor 必须给出结论"),
+            CallReply::Returned(ResidentCallError::Unavailable, Unit)
+        ));
+    }
+    wait_until(|| service.active() == 0, "中断的激活没有移除 slot").await;
+    assert!(observed.dropped.load(Ordering::Acquire));
+    assert!(!observed.deactivated.load(Ordering::Acquire));
+    assert_eq!(observed.handled.load(Ordering::SeqCst), 0);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_interrupted, 1);
+    assert_eq!(snapshot.activate_timeout, 0);
+    assert_eq!(snapshot.deactivate_relocated, 0);
 }
 
 #[derive(Default)]

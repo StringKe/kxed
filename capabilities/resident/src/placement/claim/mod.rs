@@ -47,6 +47,12 @@ fn no_handshake_floor(settings: &ResidentSettings) -> Duration {
     PLACEMENT_PROBE_TTL + settings.placement_lease_tick + FENCE_SECOND
 }
 
+/// 视图稳定后是否允许不经握手激活。窗口盖不住 [`no_handshake_floor`] 时一律走握手：滞后前任的冷激活与本机的
+/// 跳过激活会落在同一墙钟秒，两边 `fence.next()` 的秒基数相等，存储 CAS 分不出先后。
+pub(crate) fn skip_enabled(settings: &ResidentSettings) -> bool {
+    takeover_window(settings) >= no_handshake_floor(settings)
+}
+
 /// 当前放置代次；`Cleared` 结论只在同一份 `(epoch, lease_generation)` 下有效。
 fn stamp_of(placement: &PlacementState) -> ClaimStamp {
     ClaimStamp {
@@ -67,9 +73,7 @@ pub(crate) fn can_skip_probe(
         placement.metrics().record_claim(ClaimOutcome::Skipped);
         return true;
     }
-    let window = takeover_window(settings);
-    // 窗口盖不住这条下界时一律走握手：滞后前任的冷激活与本机的跳过激活会落在同一墙钟秒，两边 `fence.next()` 的秒基数相等，存储 CAS 分不出先后。
-    if window < no_handshake_floor(settings) {
+    if !skip_enabled(settings) {
         return false;
     }
     let view = placement.view();

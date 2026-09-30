@@ -1,13 +1,18 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
-/// 进程级放置租约：冻结的进程收不到撤销信号，但租约会在 `lease_ttl` 后自然
-/// 过期，`admit()` 无条件拒绝——这是「恢复后到重新验证视图之间零服务」承诺
-/// 的唯一来源。相对固定参考点存成 `AtomicU64`，校验是一次无锁原子读。
+/// 墙钟判定比单调钟多给的余量，只用来吸收 NTP 微调与调度抖动。后继最早在本机最后一次续约后再过
+/// `lease_ttl` 加一个不握手下界（至少 4s）才能接管，这 1s 仍落在接管之前。
+const WALL_SLACK: Duration = Duration::from_secs(1);
+
+/// 进程级放置租约：冻结的进程收不到撤销信号，但租约在 `lease_ttl` 后自然过期，`admit()` 无条件拒绝。
+/// `Instant` 在整机挂起期间不走，挂起恢复时后继可能已经接管，因此墙钟截止同时生效，任一到期即失效；
+/// 墙钟回拨只让这条判定失去作用，不会延长租约。
 pub(super) struct PlacementLease {
     reference: Instant,
     deadline_nanos: AtomicU64,
+    wall_deadline_nanos: AtomicU64,
 }
 
 impl PlacementLease {
@@ -15,23 +20,39 @@ impl PlacementLease {
         Self {
             reference: now,
             deadline_nanos: AtomicU64::new(0),
+            wall_deadline_nanos: AtomicU64::new(0),
         }
     }
 
     pub(super) fn refresh(&self, now: Instant, ttl: Duration) {
+        self.refresh_at(now, wall_nanos(), ttl);
+    }
+
+    fn refresh_at(&self, now: Instant, wall: u64, ttl: Duration) {
         let elapsed = now.saturating_duration_since(self.reference).as_nanos();
         let deadline = elapsed
             .saturating_add(ttl.as_nanos())
             .min(u128::from(u64::MAX));
+        let wall_deadline = u128::from(wall)
+            .saturating_add(ttl.saturating_add(WALL_SLACK).as_nanos())
+            .min(u128::from(u64::MAX));
+        self.wall_deadline_nanos
+            .store(wall_deadline as u64, Ordering::Release);
         self.deadline_nanos
             .store(deadline as u64, Ordering::Release);
     }
 
     pub(super) fn valid(&self, now: Instant) -> bool {
-        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
-        elapsed < u128::from(self.deadline_nanos.load(Ordering::Acquire))
+        self.valid_at(now, wall_nanos())
     }
 
+    fn valid_at(&self, now: Instant, wall: u64) -> bool {
+        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
+        elapsed < u128::from(self.deadline_nanos.load(Ordering::Acquire))
+            && wall < self.wall_deadline_nanos.load(Ordering::Acquire)
+    }
+
+    /// 单调钟上的到期时刻；挂起造成的提前失效由 watch loop 下一次 tick 的回收撤销唤醒等待方。
     pub(super) fn deadline(&self) -> Instant {
         self.reference + Duration::from_nanos(self.deadline_nanos.load(Ordering::Acquire))
     }
@@ -39,5 +60,58 @@ impl PlacementLease {
     #[cfg(test)]
     pub(super) fn expire(&self) {
         self.deadline_nanos.store(0, Ordering::Release);
+    }
+}
+
+/// 墙钟早于 unix epoch 时记为 0，挂起检测随之失效，只剩单调钟判定。
+fn wall_nanos() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TTL: Duration = Duration::from_secs(3);
+    const WALL: u64 = 1_800_000_000_000_000_000;
+
+    fn nanos(duration: Duration) -> u64 {
+        u64::try_from(duration.as_nanos()).unwrap()
+    }
+
+    /// 挂起 10s 后恢复：单调钟只走了 1s，墙钟走了 11s，租约必须已经失效。
+    #[test]
+    fn a_whole_machine_suspend_expires_the_lease_the_monotonic_clock_still_covers() {
+        let now = Instant::now();
+        let lease = PlacementLease::new(now);
+        lease.refresh_at(now, WALL, TTL);
+        let resumed = now + Duration::from_secs(1);
+        assert!(lease.valid_at(resumed, WALL + nanos(Duration::from_secs(1))));
+        assert!(!lease.valid_at(resumed, WALL + nanos(Duration::from_secs(11))));
+    }
+
+    #[test]
+    fn the_wall_clock_check_allows_one_slack_second_past_the_ttl() {
+        let now = Instant::now();
+        let lease = PlacementLease::new(now);
+        lease.refresh_at(now, WALL, TTL);
+        let edge = WALL + nanos(TTL + WALL_SLACK);
+        assert!(lease.valid_at(now, edge - 1));
+        assert!(!lease.valid_at(now, edge));
+    }
+
+    /// 墙钟回拨不能延长租约：单调钟到期后照样失效。
+    #[test]
+    fn a_backward_wall_step_never_extends_the_lease() {
+        let now = Instant::now();
+        let lease = PlacementLease::new(now);
+        lease.refresh_at(now, WALL, TTL);
+        let rewound = WALL - nanos(Duration::from_secs(3_600));
+        assert!(lease.valid_at(now + Duration::from_millis(2_999), rewound));
+        assert!(!lease.valid_at(now + TTL, rewound));
     }
 }
