@@ -5,7 +5,7 @@ use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
 };
 use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE, PROGRESS_TABLE};
-use kxed_plugin_search::Searchable;
+use kxed_plugin_search::{SearchError, Searchable};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -212,6 +212,43 @@ pub async fn a_database_error_round_refunds_its_claim(fixture: &Fixture) {
     let taken = relay.run_once().await.unwrap();
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
+}
+
+/// 手动推进的一轮卡在引擎调用时被调用方丢弃（HTTP 取消、Task drain 到期）：本轮租约立即交还、
+/// 尝试次数退还，其他 relay 无需等租约到期。
+pub async fn a_cancelled_manual_round_surrenders_its_claim(fixture: &Fixture) {
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    let relay = fixture.relay();
+    let cancelled = tokio::time::timeout(Duration::from_millis(150), relay.run_once()).await;
+    assert!(cancelled.is_err(), "the round hangs in the engine");
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while attempts(fixture).await != [0] {
+        assert!(Instant::now() < deadline, "the claim was not surrendered");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let rescuer = fixture.relay();
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+}
+
+/// `stop_by` 之后手动推进不再领取：托管循环已交还租约，新领取的行不会在退出后停滞一个租约。
+pub async fn a_stopping_relay_refuses_manual_rounds(fixture: &Fixture) {
+    fixture.insert(1, "one").await;
+    let relay = fixture.relay();
+    let now = Instant::now();
+    relay.stop_by(now, now);
+    assert_eq!(relay.run_once().await, Err(SearchError::Unavailable));
+    assert_eq!(
+        relay.drain(Duration::from_secs(1)).await,
+        Err(SearchError::Unavailable)
+    );
+    assert_eq!(attempts(fixture).await, [0]);
+
+    let taken = fixture.relay().run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
 }
 
 /// 停止时交还租约受 `release` 期限约束：outbox 被另一个事务锁住时 `run` 仍按期返回，

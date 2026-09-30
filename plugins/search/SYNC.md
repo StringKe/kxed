@@ -49,6 +49,8 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 - 宽限内本轮结束：按正常结算落库。
 - 宽限到期：放弃这一轮，已结算的索引保持结算结果，其余仍由本轮令牌持有的行被交还，`run` 以 `warn` 记录后返回。
 
+手动推进的 `run_once`、`drain` 与 `reindex` 的追平阶段由调用方驱动，调用方可能在一轮中途丢弃 future，例如 HTTP 连接在退出窗口到期时被取消，或 Task 在 drain 到期时被取消。被丢弃的一轮在后台以四分之一租约为期限交还本轮令牌，与宽限到期相同。`stop_by` 之后这三个入口返回 `SearchError::Unavailable`，不再领取：托管循环已经交还租约，此时新领取的行会在进程退出后停滞一个租约。
+
 交还执行一条 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner IN (tokens)`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。`tokens` 是本轮令牌，加上本 relay 近一个租约内因租约将尽、写入超时或数据库错误而留下租约的轮次。一轮因数据库错误（领取后的回读、导入进度、重新入队或结算失败）返回错误时，relay 不等停机，立即以四分之一租约为期限交还本轮令牌；数据库抖动不是这些变更的失败，反复抖动不会消耗 attempts，也不会把正常变更推向 dead letter。这次交还同样失败时，这些行在租约到期后回到 pending，本次领取计入 attempts。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还以 `release` 为期限，失败或超时只记 `warn`，`run` 照常返回，这些行在租约到期后被重领；慢库不会把退出拖到托管任务超时。
 
 ### 状态机
@@ -63,6 +65,7 @@ leased --引擎整批 Unavailable--> backoff，本次领取不计入 attempts
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽、引擎写入超过本轮截止时间--> 租约到期后回到 pending
 leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
+leased --手动推进的一轮被调用方丢弃--> 交还：立即回到 pending，本次领取不计入 attempts
 leased --本轮数据库错误--> 交还：立即回到 pending，本次领取不计入 attempts；交还失败时租约到期后回到 pending，计入 attempts
 backoff --lease_until 到期--> pending
 dead letter --replay_dead_letters--> pending（新序号）
@@ -184,7 +187,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、引擎写入超时放弃、迁移不阻塞写入、导入断点续传、导入与旧变更、重建期间写入与别名切换、重建目标拒绝写入与放弃重建、积压指标节流、轮次失败指标与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃、迁移不阻塞写入、导入断点续传、导入与旧变更、重建期间写入与别名切换、重建目标拒绝写入与放弃重建、积压指标节流、轮次失败指标与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
 
 `tests/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 

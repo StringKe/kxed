@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use stop::StopBudget;
+use stop::{RoundClaim, StopBudget};
 use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -94,9 +94,21 @@ impl<E: IndexWriter> SyncRelay<E> {
         *self.search.sync_settings()
     }
 
-    /// 领取并处理一批。数据库错误直接返回，已领取的行在租约过期后被重领。
+    /// 领取并处理一批。数据库错误与调用方取消都立即交还本轮行并退还尝试次数；
+    /// `stop_by` 之后返回 `Unavailable`，不再领取。
     pub async fn run_once(&self) -> Result<RelayReport, SearchError> {
-        self.round(&self.next_token(), Instant::now()).await
+        if self.stopping() {
+            return Err(SearchError::Unavailable);
+        }
+        let token = self.next_token();
+        let claim = RoundClaim::new(
+            self.search.database().clone(),
+            token.clone(),
+            self.settings().lease / 4,
+        );
+        let result = self.round(&token, Instant::now()).await;
+        claim.settle();
+        result
     }
 
     fn next_token(&self) -> String {

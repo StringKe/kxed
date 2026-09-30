@@ -5,8 +5,9 @@ use crate::sync::outbox;
 use crate::sync::sql::now_ms;
 use crate::IndexWriter;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
+use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// stop 之后的两段期限：进行中的一轮最多运行到 `round`，交还租约最多等到 `release`。
 #[derive(Clone, Copy, Debug)]
@@ -93,22 +94,66 @@ impl<E: IndexWriter> SyncRelay<E> {
         tokio::time::sleep_until(until.into()).await;
     }
 
-    /// 一条语句交还全部令牌，并受 `until` 期限约束：慢库不能把退出拖到托管任务超时。
-    /// 交还失败的行在租约到期后被重领，本次尝试不再退还。
     pub(super) async fn surrender(&self, tokens: &[String], until: Instant) {
-        if tokens.is_empty() {
+        surrender_by(self.search.database(), tokens, until).await;
+    }
+
+    /// stop 之后手动推进不再领取：托管循环已交还租约，新领取的行会在进程退出后停滞一个租约。
+    pub(super) fn stopping(&self) -> bool {
+        self.stop_deadline.borrow().is_some()
+    }
+}
+
+/// 一条语句交还全部令牌，并受 `until` 期限约束：慢库不能把退出拖到托管任务超时。
+/// 交还失败的行在租约到期后被重领，本次尝试不再退还。
+async fn surrender_by(db: &DatabaseConnection, tokens: &[String], until: Instant) {
+    if tokens.is_empty() {
+        return;
+    }
+    let release = outbox::surrender(db, tokens, now_ms());
+    match tokio::time::timeout_at(until.into(), release).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(error = %error, "search sync relay could not release its leases");
+        }
+        Err(_) => {
+            tracing::warn!("search sync relay ran out of time releasing its leases");
+        }
+    }
+}
+
+/// 手动推进的一轮被调用方丢弃（HTTP 连接取消、Task drain 到期）时交还本轮租约并退还尝试次数，
+/// 与托管循环停止时一致；正常结束的一轮先 `settle`，保留放弃写入时有意持有的租约。
+pub(super) struct RoundClaim {
+    db: Option<Arc<DatabaseConnection>>,
+    token: String,
+    within: Duration,
+}
+
+impl RoundClaim {
+    pub(super) fn new(db: Arc<DatabaseConnection>, token: String, within: Duration) -> Self {
+        Self {
+            db: Some(db),
+            token,
+            within,
+        }
+    }
+
+    pub(super) fn settle(mut self) {
+        self.db = None;
+    }
+}
+
+impl Drop for RoundClaim {
+    fn drop(&mut self) {
+        let Some(db) = self.db.take() else {
             return;
-        }
-        let db = self.search.database().clone();
-        let release = outbox::surrender(&*db, tokens, now_ms());
-        match tokio::time::timeout_at(until.into(), release).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                tracing::warn!(error = %error, "search sync relay could not release its leases");
-            }
-            Err(_) => {
-                tracing::warn!("search sync relay ran out of time releasing its leases");
-            }
-        }
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let tokens = [std::mem::take(&mut self.token)];
+        let until = Instant::now() + self.within;
+        runtime.spawn(async move { surrender_by(&db, &tokens, until).await });
     }
 }
