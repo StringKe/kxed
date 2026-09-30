@@ -61,6 +61,8 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 
 - 每个激活实体拥有一个 actor task 与一个深度为 `residents.capacity.mailbox` 的 inbox；`handle` 的 `&mut self` 独占性由此保证。
 - `activate` 返回 `Err` 时排队中的调用收到 `Activate(E)`；超过 `residents.activate_timeout` 收到 `Timeout`，panic 收到 `Panic`。panic 边界覆盖调用回调以构造 future 和执行 future 两个阶段，适用于 `activate`、`handle`、`tick` 与 `deactivate`。
+- `handle` 超过 `call_timeout` 被取消或 panic 后，框架不停用本次激活：后续调用与最终的 `deactivate` 都作用于同一个实例，它的字段可能只更新了一部分。handler 应先在局部变量里算出新状态，最后一步再一次性写回字段；不能保证这一点的类型在下一次调用或 `deactivate` 里检查不变量，发现破损时调用 `ctx.stop()` 或 `ctx.supersede()`，让下一次调用重新 `activate`。
+- `activate` 可能被取消：进程 shutdown 或本机失去归属时，框架丢弃正在执行的 `activate` future。同一轮里它已经完成也会被丢弃，这时不调用 `deactivate`；排队中的调用原样交回，按 `Unavailable` 重试到新的激活上。`activate` 与 tick 一样必须支持被取消，已经提交到外部系统的副作用由 fence CAS 兜底。
 - `deactivate` 超过 `residents.deactivate_timeout` 被 abort；该值不得大于 `call_timeout`。
 - 生效的 idle timeout 是 `R::IDLE_TIMEOUT`，声明省略 `idle` 时改用进程级 `residents.idle_timeout`；在该时长内没有调用即以 `Idle` 停用，`Duration::ZERO` 表示常驻。直接实现 trait 时写出的 `IDLE_TIMEOUT` 或 `TICK_INTERVAL` 超出 `Instant` 表示范围（例如 `Duration::from_secs(u64::MAX)`），分别按常驻与不安排 tick 处理。
 - `ctx.stop()` 与 `ResidentRef::stop` 以 `Stopped` 停用，下一次调用重新 `activate`。`ResidentRef::stop` 只作用于本机，不重定向；停用请求排在已入队的调用之后，等待回复最多 `residents.call_timeout`，超时返回 `Timeout`，请求仍留在邮箱里按序生效。`activate` 拿到的 `ctx` 可以交给后台任务，在 actor 外调用 `stop()` 或 `supersede()` 同样会唤醒正在等待的 actor，之后出队的调用不再在本次激活上执行。
