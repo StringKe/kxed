@@ -92,13 +92,18 @@ pub(super) fn run(
             let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
             let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
             lease.revoke();
-            if !matches!(
-                tokio::time::timeout(shared.settings.control_deadline, finish).await,
-                Ok(Ok(_))
-            ) {
-                shared
+            match tokio::time::timeout(shared.settings.control_deadline, finish).await {
+                Ok(Ok(true)) => {
+                    let mode = envelope.mode;
+                    shared
+                        .metrics
+                        .record_settled(mode, TaskStatus::Lost, claimed_at.elapsed());
+                    tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
+                }
+                Ok(Ok(false)) => {}
+                _ => shared
                     .metrics
-                    .record_storage_error(StorageOperation::Finish);
+                    .record_storage_error(StorageOperation::Finish),
             }
             return Ok(());
         }

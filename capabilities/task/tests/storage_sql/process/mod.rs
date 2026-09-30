@@ -103,16 +103,23 @@ async fn a_task_that_keeps_killing_its_owner_settles_lost_after_bounded_takeover
         .unwrap();
         owner.signal("-KILL");
     }
-    let last = Worker::start(&fixture, directory.path(), 4).await;
+    // 最后一个 owner 在本进程内，才能读到它的终态计数；它没有 HostState，越界再跑 handler 会 panic 而不是结算为 Lost。
+    let last = TaskService::with_storage(
+        settings(),
+        Default::default(),
+        Arc::new(fixture.store.clone()),
+    )
+    .await
+    .unwrap();
+    last.register_normal::<ProcessTask>().unwrap();
     let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Lost);
-    assert!(
-        !last.log().contains(&started),
-        "takeovers beyond the bound kept running the task"
-    );
+    let lost = "kxed_task_terminal_total{mode=\"normal\",status=\"lost\"} 1";
+    until(|| last.render_metrics().lines().any(|line| line == lost)).await;
+    last.shutdown().await.unwrap();
 }
 
 #[tokio::test]
