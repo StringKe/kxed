@@ -144,13 +144,25 @@ async fn wait_for(what: &str, within: Duration, mut done: impl FnMut() -> bool) 
     }
 }
 
+/// 接任者第一次在有 quorum 背书的视图里看不到 `departed` 的时刻。此前的耗时是 gossip 传播与 agreement 重建，
+/// 由 `fabric.detector.gossip_interval` 决定，与租约无关；交接握手从这一刻才能开始。
+async fn departure_confirmed(placement: Arc<PlacementState>, departed: NodeId) -> Instant {
+    loop {
+        let view = placement.view();
+        if !view.degraded() && !view.nodes().contains(&departed) {
+            return Instant::now();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 /// 先读接任者再读旧 owner：接任者的 slot 只能在旧 owner 的 slot 离表之后出现，反过来读会把正常交接误报成双持有。
 async fn drive_handover(
     owner: &ResidentService,
     successor: &Arc<ResidentService>,
     id: &ResidentId,
     limit: Duration,
-) -> Duration {
+) -> Instant {
     let started = Instant::now();
     loop {
         let successor_active = successor.active();
@@ -159,7 +171,7 @@ async fn drive_handover(
             "two processes hold the entity"
         );
         if successor_active == 1 {
-            return started.elapsed();
+            return Instant::now();
         }
         let _ = successor.of::<Lobby>(id.clone()).call(Unit).await;
         assert!(started.elapsed() < limit, "no takeover within {limit:?}");
@@ -236,20 +248,33 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
     let issued = owner.fence().high_water();
     let before = conclusive_releases(&owner.metrics_snapshot());
     let lease_waits = successor.placement_metrics_snapshot().claim_lease_wait;
+    let retained = owner.metrics_snapshot().release_retained;
+    let claim_retained = successor.placement_metrics_snapshot().claim_retained;
     let hold = departed_hold(&settings);
+    let confirmed = tokio::spawn(departure_confirmed(
+        successor.placement(),
+        owner_fabric.local_id(),
+    ));
     let stopping = async {
         manager.begin_shutdown();
         manager.shutdown().await
     };
     let handover = drive_handover(&owner, &successor, &id, hold / 2);
-    let (stopped, elapsed) = tokio::join!(stopping, handover);
+    let (stopped, activated) = tokio::join!(stopping, handover);
     stopped.unwrap();
+    let confirmed = confirmed.await.expect("departure watcher");
 
     // 旧 owner 停止续约后，冻结视图最多再判定一个 lease TTL 的 Local：交接必须由应答完成，不能靠租约过期。
     let ttl = settings.placement_lease_ttl;
+    let elapsed = activated.saturating_duration_since(confirmed);
     assert!(
         elapsed < ttl,
-        "handover took {elapsed:?}, lease TTL is {ttl:?}, lease wait is {hold:?}"
+        "handover took {elapsed:?} after the departure was confirmed, lease TTL is {ttl:?}, lease wait is {hold:?}"
+    );
+    assert_eq!(owner.metrics_snapshot().release_retained, retained);
+    assert_eq!(
+        successor.placement_metrics_snapshot().claim_retained,
+        claim_retained
     );
     assert!(
         conclusive_releases(&owner.metrics_snapshot()) > before,

@@ -208,6 +208,12 @@ impl ResidentMetrics {
         self.deactivate_panic.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// 被 `deactivate_timeout` 取消或 panic 的收尾总数，状态都可能没落盘。
+    pub(crate) fn deactivate_unfinished(&self) -> u64 {
+        self.deactivate_forced.load(Ordering::Relaxed)
+            + self.deactivate_panic.load(Ordering::Relaxed)
+    }
+
     pub fn record_call(&self, outcome: CallOutcome) {
         self.call[render::call_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }

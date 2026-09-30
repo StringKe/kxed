@@ -162,6 +162,7 @@ impl Plugin for ResidentPlugin {
             let Some(service) = &self.service else {
                 return Ok(());
             };
+            let unfinished_before = service.metrics().deactivate_unfinished();
             service.drain();
             // 屏障必须在这里等：actor 是每实体一条的裸 task，不在 managed task
             // 组里，drain 立刻返回等于把全部 `deactivate` 交给进程退出去丢弃。
@@ -190,6 +191,14 @@ impl Plugin for ResidentPlugin {
                 return Err(PluginError::message(format!(
                     "resident drain budget exhausted with {remaining} active entities \
                      (aborted, joined={joined})"
+                )));
+            }
+            // 指标与日志在进程退出前多半来不及被抓取，退出码是发布流程唯一可靠的信号。
+            let unfinished = service.metrics().deactivate_unfinished() - unfinished_before;
+            if unfinished != 0 {
+                return Err(PluginError::message(format!(
+                    "resident drain finished with {unfinished} deactivate calls cancelled at \
+                     deactivate_timeout or panicked; entity state may not have been persisted"
                 )));
             }
             Ok(())

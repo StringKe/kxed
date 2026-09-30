@@ -170,6 +170,12 @@ async fn run<R: Resident>(args: ActorArgs) {
     // Idle / Stopped / Superseded 这些不经 relocate 的退出同样是「本次激活不再
     // 持有归属」，撤销必须排在 deactivate 之前，业务才有机会先断开外部连接。
     ownership.revoke();
+    // 排队的调用从未进过 handler，先交回再跑 deactivate：否则调用方要多等一整个
+    // deactivate，到期后只能把没执行过的调用当成终局 Timeout。
+    receiver.close();
+    while let Ok(envelope) = receiver.try_recv() {
+        settle_unstarted::<R>(downcast::<R>(envelope), reason, &metrics);
+    }
     let deactivated = timeout(
         deactivate_timeout,
         catch_handler_panic(async { resident.deactivate(reason).await }),
@@ -197,10 +203,6 @@ async fn run<R: Resident>(args: ActorArgs) {
         }
     }
     metrics.record_deactivate(reason);
-    receiver.close();
-    while let Ok(envelope) = receiver.try_recv() {
-        drain_after_deactivate::<R>(downcast::<R>(envelope), reason, &metrics);
-    }
 }
 
 /// 让出与关停信号与 `activate` 同时参与等待：Activating 也是本次激活的一部分，
@@ -315,10 +317,10 @@ fn reply_activate_failure<R: Resident>(
     }
 }
 
-/// 正常停用后排队但从未开始执行的调用的结局：`Superseded` 让 Call 拿到与
+/// 停用时排队但从未开始执行的调用的结局：`Superseded` 让 Call 拿到与
 /// 触发停用同样的 `Superseded`；其余原因下 Call 原样交回，调用方按新视图重试；
 /// Notify 没有回执渠道，只计一次 mailbox drop。
-fn drain_after_deactivate<R: Resident>(
+fn settle_unstarted<R: Resident>(
     envelope: Envelope<R>,
     reason: DeactivateReason,
     metrics: &ResidentMetrics,
