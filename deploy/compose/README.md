@@ -138,6 +138,8 @@ docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 app
 docker compose -f deploy/compose/nginx/compose.yaml down
 ```
 
+换镜像或单独重建 app（`docker compose up -d app`）时不需要重启入口。NGINX 的 upstream 放在共享内存 zone 里，`server app:... resolve` 通过 Docker 内置 DNS `127.0.0.11` 每 5s 重新解析一次，新容器换了 IP 后 HTTP、WebSocket、TCP 和 UDP 在一个解析周期内转到新地址。Caddy 每次拨号都重新解析，同样不受影响。
+
 ## 验证
 
 Parser gate 会生成临时 full-stack secrets，再让 Docker Compose 规范化解析全部 topology：
@@ -146,7 +148,7 @@ Parser gate 会生成临时 full-stack secrets，再让 Docker Compose 规范化
 deploy/compose/validate.sh
 ```
 
-真实协议 smoke 会启动指定 topology，验证 HTTP、WebSocket、TCP、UDP、公开 metrics 策略和 SIGTERM。它用本次拓扑的签名密钥签发 token，同时经公网入口确认匿名请求得到 401、普通用户 token 访问推送与重型入口得到 403：
+真实协议 smoke 会启动指定 topology，验证 HTTP、WebSocket、TCP、UDP、公开 metrics 策略和 SIGTERM。`nginx` 与 `full-stack` 还会让占位容器占住 app 的旧 IP 后重建 app，不重启 NGINX，再跑一遍全部协议。它用本次拓扑的签名密钥签发 token，同时经公网入口确认匿名请求得到 401、普通用户 token 访问推送与重型入口得到 403：
 
 ```bash
 deploy/compose/smoke.sh n1

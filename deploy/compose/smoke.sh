@@ -117,11 +117,56 @@ case "$topology" in
   split) args+=(--management-port "$management_port") ;;
 esac
 
-if ! cargo xtask protocol-smoke "${args[@]}"; then
-  compose ps >&2
-  compose logs --no-color >&2
-  exit 1
-fi
+run_protocol_smoke() {
+  if ! cargo xtask protocol-smoke "${args[@]}"; then
+    compose ps >&2
+    compose logs --no-color >&2
+    exit 1
+  fi
+}
+
+container_ip() {
+  docker container inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"
+}
+
+# app 单独重建后换了 IP，未重启的 nginx 仍要把全部协议转到新容器。
+assert_proxy_follows_recreated_app() {
+  local proxy_before proxy_after old_app new_app old_ip new_ip
+  proxy_before="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet nginx)")"
+  old_app="$(compose ps --quiet app)"
+  old_ip="$(container_ip "$old_app")"
+  compose stop --timeout 20 app
+  compose rm --force app
+  # 占位容器先拿走空出的地址，新 app 必然分到别的 IP。
+  compose run --detach --no-deps --entrypoint sleep app 600 >/dev/null
+  compose up --detach --wait --no-deps --no-build app
+  new_app="$(compose ps --quiet app)"
+  new_ip="$(container_ip "$new_app")"
+  if [[ "$new_ip" == "$old_ip" ]]; then
+    echo "FAIL: $topology recreated app kept IP $old_ip" >&2
+    exit 1
+  fi
+  local deadline=$((SECONDS + 30))
+  until curl --fail --silent --output /dev/null "http://127.0.0.1:$http_port/readyz"; do
+    if ((SECONDS >= deadline)); then
+      compose logs --no-color nginx >&2
+      echo "FAIL: $topology nginx did not follow app from $old_ip to $new_ip" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  run_protocol_smoke
+  proxy_after="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet nginx)")"
+  if [[ "$proxy_after" != "$proxy_before" ]]; then
+    echo "FAIL: $topology nginx was restarted while app was recreated" >&2
+    exit 1
+  fi
+}
+
+run_protocol_smoke
+case "$topology" in
+  nginx|full-stack) assert_proxy_follows_recreated_app ;;
+esac
 
 assert_clean_stop() {
   local service="$1"
