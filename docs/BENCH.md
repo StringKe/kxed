@@ -479,6 +479,8 @@ S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` �
 - 最后四分之一窗口 p99 的中位数不超过第二个四分之一的 2 倍。
 - 停服后描述符数不超过建服前，线程数最多高 4 个。4 个线程的余量对应 tokio blocking pool 空闲线程 10s 后才退出。
 
+基线是 2026-09-30 AWS 10 台 c7gd.medium 上 `0a5057d6` 的一次 2 小时运行（[记录](verification/2026-09-30-soak-aws.md)）。各面最后四分之一的 RSS 峰值与第二个四分之一相差不超过 0.1 MiB，p99 中位数除 S11 外不变，S11 从 10.6ms 到 11.1ms。110 个进程停服后都回到建服前的 9 个描述符与 2 个线程。漂移上限与余量不是从本次数据收紧得到的，而是泄漏与发送落后的判定线：2 小时内 10% 的 RSS 增长或 p99 翻倍都应报告。
+
 构建成本不属于该命令：在独立的 `CARGO_TARGET_DIR` 中冷编译 `kxed-example-hello` 的 release，再 touch 入口重编一次，报告两次墙钟耗时与二进制大小。
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。

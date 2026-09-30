@@ -7,6 +7,7 @@
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
 | [2026-09-29 AWS 性能面](2026-09-29-surfaces-aws.md) | `bcbec996`，另列 binary 摘要 | AWS 10 台 ssh 放置下 S4-S9、S13、S16-S19 的吞吐、N=10 倍率、分位延迟、外部对照与 2 倍过载，第 3.9 节门槛的基线 |
+| [2026-09-30 AWS 混合负载 soak](2026-09-30-soak-aws.md) | `0a5057d6`，另列 binary 摘要 | AWS 10 台 ssh 放置下 110 个 worker 混合负载 2 小时，RSS、描述符、线程与 p99 无漂移，停服后回到建服前，第 3.9 节 S21 判据的基线 |
 | [2026-09-29 本机 C6 全能力混合负载](2026-09-29-mixed-cluster-local.md) | `6b873ecf` 加同一 commit 的 `mixed_cluster` | N=1 与 N=3 真实 full-backend 进程在 Task、Event、push、房间与 Cron 混合负载下逐一 SIGSTOP 与 SIGKILL，10/10 PASS |
 | [2026-09-29 本机 C5 慢盘](2026-09-29-slow-disk-local.md) | `f202cdd0`，另列 binary 摘要 | fsfreeze 周期冻结下 Task 提交与领取的有界失败与恢复，N=3 同盘与 SIGSTOP、SIGKILL，Q13 错误类别复现 |
 | [2026-09-29 本机 C4 数据源断连与恢复](2026-09-29-db-outage-local.md) | `04d89cc9`，修复后 `1472e8c3` | 四种数据源停机与冻结下的有界失败、readiness 翻转、无重启恢复；`04d89cc9` 上 9/10，MySQL 冻结后读旧快照（B644）修复后 mysql 与 valkey 格子 20/20，Valkey 1 次未定位失败 |
