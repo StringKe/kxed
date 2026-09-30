@@ -14,6 +14,7 @@ mod fanout_budget;
 mod http_admission;
 mod http_connections;
 mod http_shutdown;
+mod http_shutdown_upgrade;
 mod jobs;
 mod kernel;
 mod limits;

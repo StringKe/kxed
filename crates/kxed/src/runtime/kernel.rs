@@ -48,6 +48,7 @@ impl FabricKernel {
         &mut self,
         deadline: Instant,
     ) -> std::result::Result<(), String> {
+        self.state.fabric.begin_shutdown();
         self.state.handler.close();
         let stopped_gracefully = self.state.fabric.shutdown_by(deadline).await;
         let failures = self.state.fabric.task_failures();

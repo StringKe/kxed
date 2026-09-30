@@ -171,6 +171,7 @@ impl Runtime {
         if drain_child_tasks(self, child_tasks, &tasks, (!expired).then_some(deadline)).await {
             self.task_failed("child task drain exceeded the shutdown deadline".into());
         }
+        self.release_upgraded_lingers().await;
         self.http_operations_slots.close();
     }
 

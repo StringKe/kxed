@@ -38,7 +38,7 @@ impl futures_util::Stream for PendingChunks {
     }
 }
 
-async fn http_shutdown_runtime() -> Arc<Runtime> {
+pub(super) async fn http_shutdown_runtime() -> Arc<Runtime> {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
     config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
@@ -48,7 +48,7 @@ async fn http_shutdown_runtime() -> Arc<Runtime> {
     runtime
 }
 
-async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketAddr {
+pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind probe listener");
@@ -79,7 +79,7 @@ async fn send_probe_get(addr: SocketAddr, path: &str) -> tokio::net::TcpStream {
     stream
 }
 
-async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
+pub(super) async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
     let mut buffer = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         let mut chunk = [0_u8; 512];

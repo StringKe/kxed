@@ -185,6 +185,13 @@ impl Runtime {
         HttpConnectionDrain::Expired
     }
 
+    /// 升级后的 IO 随 child task 结束才释放，它的 lingering close 晚于 HTTP drain 落进 tracker；
+    /// child task drain 之后取消并等它们退出，停机返回前 socket 与 linger 名额一定已经归还。
+    pub(crate) async fn release_upgraded_lingers(&self) {
+        self.cancel_http_connections();
+        self.http_lingers.wait().await;
+    }
+
     async fn settled_http_sockets(&self) {
         tokio::join!(self.http_connections.wait(), self.http_lingers.wait());
     }
