@@ -844,17 +844,18 @@ fn room_ref(room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))
 }
 
-/// 到这里的 `Unavailable` 与 `Busy` 已经过框架的有界重试，是「当前确实没有
-/// 可用 owner」；`Superseded` 表示本调用从未进入 handler，业务重新调用是安全的。
-/// 三者都按 503 交给调用方退避，不在 handler 里再套一层循环。
+/// 503 只给确定没进 handler 的错误，调用方可以退避重试；owner 可能已执行的
+/// `Timeout`、`Interrupted`、`ReplyUndeliverable` 映射成 504/502，调用方不能盲目重发。
 fn call_error(error: ResidentCallError<String>) -> AppErr {
     let status = match error {
         ResidentCallError::Unavailable
         | ResidentCallError::Busy
         | ResidentCallError::Superseded
-        | ResidentCallError::Timeout
-        | ResidentCallError::Interrupted
         | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,
+        ResidentCallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+        ResidentCallError::Interrupted | ResidentCallError::ReplyUndeliverable => {
+            StatusCode::BAD_GATEWAY
+        }
         ResidentCallError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
@@ -888,7 +889,7 @@ mod rooms;
 
 `N=1` 时候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发。`N>1` 时同一份代码不变，每个 `(namespace, id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活它、只有 owner 触发它的 tick。放置只在参与进程看到同一份成员视图时有效：同意本机视图指纹的成员数低于 `fabric.placement.quorum` 时，激活与调用一律返回 `ResidentCallError::Unavailable`，框架不会为了可用性制造第二个 owner。
 
-`Timeout` 与 `Interrupted` 表示 owner 可能已经执行、结果未知，框架不重发，是否重试由业务按幂等性决定。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
+`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 表示 owner 可能已经执行、结果未知，框架不重发，是否重试由业务按幂等性决定；`call_error` 因此把它们映射成 504 或 502，不和可以重试的 503 混在一起。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
 到这一步工程的完整文件树：
 

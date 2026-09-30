@@ -234,17 +234,19 @@ fn bad_request(message: String) -> AppErr {
     AppErr::new(StatusCode::BAD_REQUEST, message)
 }
 
-/// 到这里的 `Unavailable` 与 `Busy` 已经过框架的有界重试，是「当前确实没有可用
-/// owner」而不是一次瞬时抖动；`Superseded` 表示本调用从未进入 handler，业务重新调用是安全的。
-/// 三者都按 503 交给调用方退避，不在 handler 里再套一层循环。
+/// 503 只给确定没进 handler 的错误，调用方可以退避重试；`Score` 不幂等，
+/// owner 可能已执行的 `Timeout`、`Interrupted`、`ReplyUndeliverable` 映射成 504/502，
+/// 与 facade 的 dispatch 口径一致，调用方不能盲目重发。
 fn call_error(error: ResidentCallError<String>) -> AppErr {
     let status = match error {
         ResidentCallError::Unavailable
         | ResidentCallError::Busy
         | ResidentCallError::Superseded
-        | ResidentCallError::Timeout
-        | ResidentCallError::Interrupted
         | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,
+        ResidentCallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+        ResidentCallError::Interrupted | ResidentCallError::ReplyUndeliverable => {
+            StatusCode::BAD_GATEWAY
+        }
         ResidentCallError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
@@ -263,5 +265,20 @@ mod tests {
     fn a_superseded_call_is_a_retryable_503() {
         let error = call_error(ResidentCallError::Superseded);
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn a_call_that_may_have_executed_is_never_a_retryable_503() {
+        let cases = [
+            (ResidentCallError::Timeout, StatusCode::GATEWAY_TIMEOUT),
+            (ResidentCallError::Interrupted, StatusCode::BAD_GATEWAY),
+            (
+                ResidentCallError::ReplyUndeliverable,
+                StatusCode::BAD_GATEWAY,
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(call_error(error).status(), expected);
+        }
     }
 }
