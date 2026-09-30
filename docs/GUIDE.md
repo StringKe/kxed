@@ -241,7 +241,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开与 RST，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束 |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开与 RST，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |

@@ -128,7 +128,7 @@ enum UdpHandlerOutcome {
 }
 
 async fn run_udp_handler(handler: UdpFn, datagram: Datagram, ctx: UdpCtx) -> UdpHandlerOutcome {
-    let future = AssertUnwindSafe(async move { handler(datagram, ctx).await });
+    let future = AssertUnwindSafe(kxed_core::within_handler_future(handler(datagram, ctx)));
     match futures_util::FutureExt::catch_unwind(future).await {
         Ok(result) => UdpHandlerOutcome::Finished(result),
         Err(_) => UdpHandlerOutcome::Panicked,
@@ -138,14 +138,9 @@ async fn run_udp_handler(handler: UdpFn, datagram: Datagram, ctx: UdpCtx) -> Udp
 fn record_udp_handler_outcome(runtime: &Runtime, outcome: UdpHandlerOutcome) {
     match outcome {
         UdpHandlerOutcome::Finished(Ok(())) => {}
-        UdpHandlerOutcome::Finished(Err(error)) => tracing::error!(
-            category = "app_error",
-            status = error.status().as_u16(),
-            handler = "datagram",
-            protocol = "udp",
-            lifecycle = "finished",
-            "protocol handler failed"
-        ),
+        UdpHandlerOutcome::Finished(Err(error)) => {
+            crate::protocol::connection::log_protocol_error("udp", "datagram", "finished", &error)
+        }
         UdpHandlerOutcome::Panicked => runtime.handler_panicked("udp", "datagram"),
     }
 }

@@ -88,7 +88,9 @@ impl axum::body::HttpBody for HttpRequestBody {
         let guard = &this.guard;
         let inner = &mut this.inner;
         let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            guard.within_request(|| Pin::new(inner).poll_frame(context))
+            guard.within_request(|| {
+                kxed_core::within_handler(|| Pin::new(inner).poll_frame(context))
+            })
         }));
         polled.unwrap_or_else(|_| {
             // 响应头已经发出，只能以错误结束 body 让 hyper 断开连接。

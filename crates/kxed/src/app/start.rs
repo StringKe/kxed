@@ -189,6 +189,7 @@ fn spawn_startup(
     app: App,
     aborted: oneshot::Receiver<()>,
 ) -> impl Future<Output = Result<Startup>> {
+    kxed_core::install_handler_panic_hook();
     let task = tokio::spawn(app.boot(aborted).in_current_span());
     async move {
         match task.await {

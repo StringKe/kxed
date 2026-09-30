@@ -137,26 +137,19 @@ async fn custom_tcp_writer(
             ));
         }
         framed.clear();
-        if let Err(error) = framer.encode(&bytes, &mut framed) {
-            tracing::error!(
-                category = "app_error",
-                status = error.status().as_u16(),
-                handler = "framer",
-                protocol = "tcp",
-                lifecycle = "encode",
-                "protocol framer failed"
-            );
+        if let Err(error) = kxed_core::within_handler(|| framer.encode(&bytes, &mut framed)) {
+            log_framer_encode_failed(&error);
             return Err(error);
         }
+        // 越界输出是应用 framer 的缺陷而不是对端问题，必须与 encode 报错同级可见。
         if framed.is_empty() || framed.len() > max_frame_len {
-            return Err(AppErr::new(
-                StatusCode::BAD_REQUEST,
-                format!(
-                    "TcpFramer encoded {} bytes outside its 1..={} wire bound",
-                    framed.len(),
-                    max_frame_len
-                ),
+            let error = AppErr::message(format!(
+                "TcpFramer encoded {} bytes outside its 1..={} wire bound",
+                framed.len(),
+                max_frame_len
             ));
+            log_framer_encode_failed(&error);
+            return Err(error);
         }
         bounded_write(async {
             write.write_all(&framed).await?;
@@ -165,6 +158,17 @@ async fn custom_tcp_writer(
         .await?;
     }
     Ok(())
+}
+
+fn log_framer_encode_failed(error: &AppErr) {
+    tracing::error!(
+        category = "app_error",
+        status = error.status().as_u16(),
+        handler = "framer",
+        protocol = "tcp",
+        lifecycle = "encode",
+        "protocol framer failed"
+    );
 }
 
 pub(super) fn log_tcp_writer_result(result: std::result::Result<(), AppErr>) {

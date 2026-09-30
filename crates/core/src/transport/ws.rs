@@ -81,7 +81,7 @@ impl Ws {
                     if peer_departed(&error) {
                         return Ok(None);
                     }
-                    return Err(AppErr::message(error.to_string()));
+                    return Err(AppErr::new(receive_status(&error), error.to_string()));
                 }
             }
         }
@@ -154,6 +154,17 @@ fn peer_departed(error: &axum::Error) -> bool {
                 | std::io::ErrorKind::UnexpectedEof
         ),
         _ => false,
+    }
+}
+
+/// 超限、协议违规与非法 UTF-8 是对端的错误，与 HTTP 的 4xx 同类；只有本端 I/O 故障才是 500。
+fn receive_status(error: &axum::Error) -> StatusCode {
+    use tungstenite::Error;
+    match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
+        Some(Error::Capacity(_) | Error::Protocol(_) | Error::Utf8(_) | Error::AttackAttempt) => {
+            StatusCode::BAD_REQUEST
+        }
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 

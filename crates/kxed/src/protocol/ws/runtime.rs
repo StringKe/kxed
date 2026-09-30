@@ -1,6 +1,8 @@
 use super::MAX_WEBSOCKET_PAYLOAD;
 use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
-use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
+use crate::protocol::connection::{
+    log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
+};
 use crate::{
     event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AppErr,
     AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard,
@@ -84,21 +86,20 @@ pub(crate) fn mount_ws_routes(
                                         WsHandler::App(handler) => handler(ws, ctx.clone()),
                                         WsHandler::Plugin(handler) => handler(ws),
                                     };
-                                    let invocation =
-                                        kxed_core::audit::within_request(scope, invocation);
+                                    let invocation = kxed_core::within_handler_future(
+                                        kxed_core::audit::within_request(scope, invocation),
+                                    );
                                     let writer_finished = tokio::select! {
                                         biased;
                                         _ = wait_for_watch(&mut connection_close) => false,
                                         _ = wait_for_watch(&mut task_shutdown) => false,
                                         result = invocation => {
                                             if let Err(error) = result {
-                                                tracing::error!(
-                                                    category = "app_error",
-                                                    status = error.status().as_u16(),
-                                                    handler = "connection",
-                                                    protocol = "websocket",
-                                                    lifecycle = "finished",
-                                                    "protocol handler failed"
+                                                log_protocol_error(
+                                                    "websocket",
+                                                    "connection",
+                                                    "finished",
+                                                    &error,
                                                 );
                                             }
                                             false

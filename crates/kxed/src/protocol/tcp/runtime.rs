@@ -1,5 +1,7 @@
 use super::writer::{log_tcp_writer_result, tcp_writer};
-use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
+use crate::protocol::connection::{
+    log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
+};
 use crate::{
     wait_for_watch, ConnInner, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
     RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
@@ -90,16 +92,11 @@ pub(crate) fn spawn_tcp_accept(
                     biased;
                     _ = wait_for_watch(&mut connection_close) => false,
                     _ = wait_for_watch(&mut task_shutdown) => false,
-                    result = kxed_core::audit::within_request(scope, handler(socket, ctx.clone())) => {
+                    result = kxed_core::within_handler_future(
+                        kxed_core::audit::within_request(scope, handler(socket, ctx.clone())),
+                    ) => {
                         if let Err(error) = result {
-                            tracing::error!(
-                                category = "app_error",
-                                status = error.status().as_u16(),
-                                handler = "connection",
-                                protocol = "tcp",
-                                lifecycle = "finished",
-                                "protocol handler failed"
-                            );
+                            log_protocol_error("tcp", "connection", "finished", &error);
                         }
                         false
                     },
@@ -123,7 +120,9 @@ pub(crate) fn spawn_tcp_accept(
 }
 
 fn new_decoder(framer: &dyn TcpFramer, runtime: &Runtime) -> Option<Box<dyn TcpDecoder>> {
-    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| framer.decoder()));
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kxed_core::within_handler(|| framer.decoder())
+    }));
     if built.is_err() {
         runtime.handler_panicked("tcp", "decoder");
     }

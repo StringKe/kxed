@@ -55,7 +55,7 @@ type PanicHook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send>;
 
 /// panic hook 是进程全局的：两个线程交错换装时，后恢复的一方会装回对方的静音 hook，
 /// 让那个线程此后的 panic 永久静音。换装因此串行，同线程嵌套调用沿用外层的静音。
-static HOOK_SWAP: Mutex<()> = Mutex::new(());
+pub(super) static HOOK_SWAP: Mutex<()> = Mutex::new(());
 
 thread_local! {
     static QUIET: Cell<bool> = const { Cell::new(false) };

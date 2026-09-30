@@ -258,7 +258,7 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     for event in protocol_events {
         assert!(event.fields.keys().all(|field| matches!(
             field.as_str(),
-            "message" | "category" | "status" | "handler" | "protocol" | "lifecycle"
+            "message" | "category" | "status" | "handler" | "protocol" | "lifecycle" | "location"
         )));
     }
     let rendered = format!("{events:?}");

@@ -40,4 +40,8 @@ pub use transport::{
     catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink, Ws,
     WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
+#[doc(hidden)]
+pub use transport::{
+    install_handler_panic_hook, take_handler_panic_location, within_handler, within_handler_future,
+};
 pub use wire::{Reject, Uid};

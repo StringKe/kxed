@@ -73,34 +73,21 @@ impl Tcp {
             match self.decoder.decode(&mut self.buffer) {
                 Ok(Some(bytes)) if bytes.len() <= MAX_TCP_PAYLOAD => return Ok(Some(bytes)),
                 Ok(Some(_)) => {
-                    self.ctx.inner.terminate();
-                    return Err(AppErr::new(
+                    return Err(self.reject_input(AppErr::new(
                         StatusCode::BAD_REQUEST,
                         "TCP frame payload exceeds 64KiB",
-                    ));
+                    )));
                 }
                 Ok(None) => {}
-                Err(error) => {
-                    self.ctx.inner.terminate();
-                    tracing::error!(
-                        category = "app_error",
-                        status = error.status().as_u16(),
-                        handler = "framer",
-                        protocol = "tcp",
-                        lifecycle = "decode",
-                        "protocol framer failed"
-                    );
-                    return Err(error);
-                }
+                Err(error) => return Err(self.reject_input(error)),
             }
 
             let max_frame_len = self.max_frame_len;
             if self.buffer.len() >= max_frame_len {
-                self.ctx.inner.terminate();
-                return Err(AppErr::new(
+                return Err(self.reject_input(AppErr::new(
                     StatusCode::BAD_REQUEST,
                     format!("TCP frame exceeds configured wire limit of {max_frame_len} bytes"),
-                ));
+                )));
             }
 
             let read_len = 8192.min(max_frame_len - self.buffer.len());
@@ -125,17 +112,23 @@ impl Tcp {
                 }
             };
             if read == 0 {
-                self.ctx.inner.terminate();
-                return if self.buffer.is_empty() {
-                    Ok(None)
-                } else {
-                    Err(AppErr::new(
-                        StatusCode::BAD_REQUEST,
-                        "TCP connection ended with an incomplete frame",
-                    ))
-                };
+                if self.buffer.is_empty() {
+                    self.ctx.inner.terminate();
+                    return Ok(None);
+                }
+                return Err(self.reject_input(AppErr::new(
+                    StatusCode::BAD_REQUEST,
+                    "TCP connection ended with an incomplete frame",
+                )));
             }
         }
+    }
+
+    /// 超限、解码失败与残帧都在返回 `Err` 前终止连接，并按状态码分级记录，业务是否传出错误都留痕。
+    fn reject_input(&self, error: AppErr) -> AppErr {
+        self.ctx.inner.terminate();
+        super::connection::log_protocol_error("tcp", "framer", "decode", &error);
+        error
     }
 
     pub fn send<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {

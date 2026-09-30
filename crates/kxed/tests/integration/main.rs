@@ -57,6 +57,7 @@ mod plugin_registry;
 mod presence_plugin;
 #[cfg(all(feature = "cache", feature = "session-memory"))]
 mod process_topology;
+mod protocol_error_levels;
 mod protocol_plugin_state;
 mod runtime_surface;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，

@@ -80,7 +80,7 @@ where
         let body_expired = bound_request_body(&mut request, self.runtime.http_timeouts);
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            guard.within_request(|| inner.call(request))
+            guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
         }));
         match called {
             Ok(future) => AdmittedResponse::Running {
@@ -135,7 +135,7 @@ where
             .expect("HTTP response polled after completion");
         // hyper 不捕获 handler panic：不收口会中止整条连接，客户端只看到断连。
         let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            active.within_request(|| running.as_mut().poll(context))
+            active.within_request(|| kxed_core::within_handler(|| running.as_mut().poll(context)))
         }));
         let response = match polled {
             Ok(Poll::Pending) => return Poll::Pending,
