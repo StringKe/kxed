@@ -1,0 +1,273 @@
+//! 优雅停机交接：旧 owner 走真实 `ResidentPlugin` 的停机顺序（watch loop 先停，再撤 hosting 并停用），
+//! 接任者经真实 gossip 与 `KIND_RESIDENT_RELEASE` 拿到旧 owner 的明确结论。接任者要用 crate 内的
+//! `with_fabric` 与 watch loop：`ACTIVE` 是进程级单例，同一进程装不下两个 `ResidentPlugin`。
+
+use super::super::*;
+use super::AskFuture;
+use crate::{
+    dispatch_call, dispatch_release, erased_resident, Resident, ResidentCtx, ResidentDecl,
+    ResidentFuture, ResidentId, ResidentMetricsSnapshot, ResidentPlugin, ResidentService,
+};
+use bytes::Bytes;
+use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
+use kxed_fabric::placement::{hrw_winner, key_digest};
+use kxed_fabric::{
+    AskHandlerError, EchoHandler, Envelope, FabricConfig, MailboxHandler, NodeCapabilities,
+    KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
+};
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Unit;
+
+struct Lobby;
+
+impl Resident for Lobby {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.graceful-handover";
+    const KIND: u16 = 40_950;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        Box::pin(async { Ok(Lobby) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        Box::pin(async { Ok(Unit) })
+    }
+}
+
+inventory::submit! {
+    ResidentDecl {
+        kind: Lobby::KIND,
+        namespace: Lobby::NAMESPACE,
+        type_path: concat!(module_path!(), "::Lobby"),
+        version: Lobby::VERSION,
+        max_call_bytes: Lobby::MAX_ENCODED_CALL_BYTES,
+        max_reply_bytes: Lobby::MAX_ENCODED_REPLY_BYTES,
+        idle_timeout: Lobby::IDLE_TIMEOUT,
+        erased: erased_resident::<Lobby>,
+    }
+}
+
+/// 把入站 Resident ask 交给本进程的 service，与 facade 的 `resident_routes` 同一分发。
+#[derive(Default)]
+struct Routes(OnceLock<Arc<ResidentService>>);
+
+impl MailboxHandler for Routes {
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(&self, envelope: Envelope) -> AskFuture {
+        let service = self.0.get().cloned();
+        Box::pin(async move {
+            match (envelope.kind, service) {
+                (KIND_RESIDENT_RELEASE, Some(service)) => {
+                    Ok(dispatch_release(service, envelope.payload).await)
+                }
+                (KIND_RESIDENT_CALL, Some(service)) => {
+                    Ok(dispatch_call(service, envelope.payload).await)
+                }
+                _ => Err(AskHandlerError::Handler(Bytes::new())),
+            }
+        })
+    }
+}
+
+fn node_config(seeds: Vec<String>) -> FabricConfig {
+    static NEXT: AtomicU64 = AtomicU64::new(7_000);
+    let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    FabricConfig {
+        node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
+        generation: 1,
+        cluster_id: "kxed-resident-graceful-handover".to_string(),
+        capabilities: NodeCapabilities::TASK_EXECUTION,
+        cluster_bind: any,
+        gossip_bind: any,
+        cluster_advertise: any,
+        gossip_advertise: any,
+        seeds,
+        placement_quorum: 2,
+        retire_deadline: Duration::from_secs(3),
+        psk: None,
+        explicit_identity: true,
+        detector: Default::default(),
+    }
+}
+
+/// `departed_hold` 为 5.05s；租约与 tick 取短值只为让首次激活的静默期不拖长用例。
+fn handover_settings() -> ResidentSettings {
+    ResidentSettings {
+        placement_lease_tick: Duration::from_millis(50),
+        placement_lease_ttl: Duration::from_secs(1),
+        placement_claim_grace: Duration::from_millis(200),
+        placement_release_timeout: Duration::from_millis(300),
+        call_timeout: Duration::from_secs(2),
+        deactivate_timeout: Duration::from_secs(1),
+        ..ResidentSettings::default()
+    }
+}
+
+fn id_owned_by(owner: NodeId, other: NodeId) -> ResidentId {
+    (0..10_000)
+        .map(|index| format!("lobby-{index}"))
+        .find(|id| hrw_winner(key_digest(Lobby::NAMESPACE, id), &[owner, other]) == Some(owner))
+        .map(|id| ResidentId::new(id).expect("valid id"))
+        .expect("HRW favors the owner for some id")
+}
+
+fn two_healthy_hosts(fabric: &FabricHandle) -> bool {
+    let hosts = fabric.resident_hosts();
+    hosts.len() == 2 && !hosts.degraded()
+}
+
+fn conclusive_releases(snapshot: &ResidentMetricsSnapshot) -> u64 {
+    snapshot.release_released + snapshot.release_absent
+}
+
+async fn wait_for(what: &str, within: Duration, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + within;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// 先读接任者再读旧 owner：接任者的 slot 只能在旧 owner 的 slot 离表之后出现，反过来读会把正常交接误报成双持有。
+async fn drive_handover(
+    owner: &ResidentService,
+    successor: &Arc<ResidentService>,
+    id: &ResidentId,
+    limit: Duration,
+) -> Duration {
+    let started = Instant::now();
+    loop {
+        let successor_active = successor.active();
+        assert!(
+            successor_active + owner.active() <= 1,
+            "two processes hold the entity"
+        );
+        if successor_active == 1 {
+            return started.elapsed();
+        }
+        let _ = successor.of::<Lobby>(id.clone()).call(Unit).await;
+        assert!(started.elapsed() < limit, "no takeover within {limit:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() {
+    let settings = handover_settings();
+    assert_eq!(settings.validate(), Ok(()));
+    let witness = FabricHandle::boot(node_config(Vec::new()), Arc::new(EchoHandler))
+        .await
+        .expect("boot witness");
+    let seeds = vec![witness.gossip_advertise().unwrap().to_string()];
+
+    let successor_routes = Arc::new(Routes::default());
+    let successor_config = node_config(seeds.clone());
+    let successor_fabric = FabricHandle::boot(successor_config, successor_routes.clone())
+        .await
+        .expect("boot successor fabric");
+    successor_fabric.set_resident_hosting(true);
+    let successor = Arc::new(ResidentService::with_fabric(
+        settings.clone(),
+        AppState::default(),
+        successor_fabric.clone(),
+    ));
+    assert!(successor_routes.0.set(successor.clone()).is_ok());
+    let (stop_successor, stop) = PluginStopSignal::new();
+    let successor_watch = tokio::spawn(crate::placement::watch::run(
+        successor_fabric.clone(),
+        successor.placement(),
+        successor.table(),
+        settings.clone(),
+        stop,
+    ));
+
+    let owner_routes = Arc::new(Routes::default());
+    let owner_fabric = FabricHandle::boot(node_config(seeds), owner_routes.clone())
+        .await
+        .expect("boot owner fabric");
+    let mut manager = PluginManager::new();
+    manager.provide(owner_fabric.clone()).unwrap();
+    manager
+        .register(ResidentPlugin::new(settings.clone()))
+        .unwrap();
+    manager.boot().await.unwrap();
+    let owner = manager.app_state().require::<ResidentService>().unwrap();
+    assert!(owner_routes.0.set(owner.clone()).is_ok());
+    let converged = || two_healthy_hosts(&successor_fabric) && two_healthy_hosts(&owner_fabric);
+    wait_for("both hosts agreeing", Duration::from_secs(10), converged).await;
+
+    let id = id_owned_by(owner_fabric.local_id(), successor_fabric.local_id());
+    let span = claim_span(&settings);
+    let activation = Instant::now() + span + Duration::from_secs(5);
+    while owner.of::<Lobby>(id.clone()).call(Unit).await.is_err() {
+        assert!(
+            Instant::now() < activation,
+            "the owner never activated {id:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(owner.active(), 1);
+    // 接任者自己的启动静默期先走完：交接耗时只剩握手本身，不含启动锚点带来的等待。
+    let quiet = successor.placement();
+    let settled = || Instant::now() >= quiet.ready_at() + span;
+    wait_for(
+        "the successor's quiet span",
+        span + Duration::from_secs(5),
+        settled,
+    )
+    .await;
+
+    let issued = owner.fence().high_water();
+    let before = conclusive_releases(&owner.metrics_snapshot());
+    let lease_waits = successor.placement_metrics_snapshot().claim_lease_wait;
+    let hold = departed_hold(&settings);
+    let stopping = async {
+        manager.begin_shutdown();
+        manager.shutdown().await
+    };
+    let handover = drive_handover(&owner, &successor, &id, hold / 2);
+    let (stopped, elapsed) = tokio::join!(stopping, handover);
+    stopped.unwrap();
+
+    // 旧 owner 停止续约后，冻结视图最多再判定一个 lease TTL 的 Local：交接必须由应答完成，不能靠租约过期。
+    let ttl = settings.placement_lease_ttl;
+    assert!(
+        elapsed < ttl,
+        "handover took {elapsed:?}, lease TTL is {ttl:?}, lease wait is {hold:?}"
+    );
+    assert!(
+        conclusive_releases(&owner.metrics_snapshot()) > before,
+        "the old owner never answered released or absent"
+    );
+    assert_eq!(
+        successor.placement_metrics_snapshot().claim_lease_wait,
+        lease_waits
+    );
+    assert!(successor.fence().high_water() > issued);
+    assert_eq!(owner.active(), 0);
+    successor.of::<Lobby>(id).call(Unit).await.unwrap();
+
+    stop_successor.cancel();
+    successor_watch.await.expect("successor watch loop");
+    successor.drain();
+    assert!(successor.wait_drained(Duration::from_secs(3)).await);
+    owner_fabric.shutdown().await;
+    successor_fabric.shutdown().await;
+    witness.shutdown().await;
+}

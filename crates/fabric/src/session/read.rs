@@ -171,15 +171,9 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     None
                 };
                 let Some(lease) = session.inbound.try_enter(envelope.kind) else {
-                    if reject_inbound(
-                        &session,
-                        &envelope,
-                        is_ask,
-                        Reject::Busy,
-                        reply.take(),
-                        credit,
-                    )
-                    .is_err()
+                    let reason = session.inbound.refusal();
+                    if reject_inbound(&session, &envelope, is_ask, reason, reply.take(), credit)
+                        .is_err()
                     {
                         session.close(CloseReason::Internal);
                         return;

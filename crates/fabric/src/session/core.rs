@@ -87,10 +87,6 @@ impl Session {
         self.closed.load(Ordering::Acquire)
     }
 
-    pub(crate) fn set_peer_accepting(&self, accepting: bool) {
-        self.peer_accepting.store(accepting, Ordering::Release);
-    }
-
     pub(crate) fn peer_accepting(&self) -> bool {
         self.peer_accepting.load(Ordering::Acquire)
     }

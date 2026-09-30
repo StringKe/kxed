@@ -37,8 +37,17 @@ impl Session {
         }
     }
 
+    /// 发过 Departing 的对端恒不接纳：membership 更新仍按 gossip 里尚未翻假的 accepting 调用这里。
+    /// 先写再复核离开位，与 `mark_peer_departed` 先置离开位再清零同为 SeqCst，并发时不会留下真。
+    pub(crate) fn set_peer_accepting(&self, accepting: bool) {
+        self.peer_accepting.store(accepting, Ordering::SeqCst);
+        if accepting && self.peer_departed.load(Ordering::SeqCst) {
+            self.peer_accepting.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub(crate) fn mark_peer_departed(&self) {
-        self.peer_departed.store(true, Ordering::Release);
+        self.peer_departed.store(true, Ordering::SeqCst);
         self.set_peer_accepting(false);
         self.notify_departure_hook();
     }

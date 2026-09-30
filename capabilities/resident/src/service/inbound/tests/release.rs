@@ -2,6 +2,7 @@
 //! 是 owner 才是 `Absent`，仍自认 owner 一律 `Retained`。
 
 use super::*;
+use crate::table::ResidentKey;
 
 #[tokio::test]
 async fn accept_release_reports_absent_without_a_local_slot() {
@@ -200,4 +201,70 @@ async fn accept_release_still_reports_absent_when_the_key_belongs_elsewhere() {
     let reply = accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap()).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
     assert_eq!(service.metrics_snapshot().release_absent, 1);
+}
+
+/// 停止接纳之后本机不会再冷激活任何 key，视图仍判本机是 owner 也不能再回 `Retained`，
+/// 否则接管方要一直重试到本进程退出。
+#[tokio::test]
+async fn a_draining_owner_reports_absent_for_a_cold_key_its_view_still_owns() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    service.begin_drain();
+
+    let id = ResidentId::new("room-cold").unwrap();
+    let reply = accept_release::<Fast>(&service, id.clone()).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
+    assert_eq!(reply.fence, service.fence().high_water());
+    assert!(service.route::<Fast>(&id).is_err());
+    assert_eq!(service.active(), 0);
+}
+
+/// `begin_drain` 与 `drain` 之间已激活实体继续服务，视图仍判本机是 owner 时照旧拒绝释放。
+#[tokio::test]
+async fn an_owner_between_begin_drain_and_drain_still_retains_an_active_slot() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service.begin_drain();
+
+    let reply = accept_release::<Fast>(&service, id).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Retained);
+    assert_eq!(service.active(), 1);
+}
+
+/// drain 之后视图冻结在「本机是 owner」：停用中的 slot 等它真正离开表再回
+/// `Released`，fence 覆盖本机为它发放过的最后一个值。
+#[tokio::test]
+async fn a_closed_owner_releases_its_slot_despite_a_frozen_view() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(500)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    let issued = service.fence().high_water();
+    service.drain();
+
+    let reply = accept_release::<Fast>(&service, id).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
+    assert_eq!(reply.fence, issued);
+    assert_eq!(service.active(), 0);
+    assert_eq!(service.metrics_snapshot().deactivate_relocated, 0);
 }

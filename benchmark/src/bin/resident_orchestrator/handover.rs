@@ -1,6 +1,6 @@
 //! R9：优雅交接。SIGTERM 当前 owner 的同时对同一个 key 持续调用，接任者必须
-//! 经接管握手拿到明确结论（`released` / `absent`）而不是干等租约过期，调用方
-//! 全程只应看到成功或可重试的 `Unavailable`。
+//! 经接管握手从旧 owner 拿到明确结论（`released` / `absent`）而不是干等租约过期，
+//! 调用方全程只应看到成功或可重试的 `Unavailable`。
 
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
@@ -49,9 +49,11 @@ pub(super) async fn graceful(
     let released = now[0] - base[slot][0];
     let absent = now[1] - base[slot][1];
     let lease_wait = now[2] - base[slot][2];
-    if released + absent < 1.0 {
+    // 计数器按前任逐个记账，存活的第三个进程也会贡献一次 absent；存活进程不会走到 lease_wait，
+    // 因此 lease_wait 为 0 且握手完成，才证明旧 owner 本人答了 released 或 absent。
+    if lease_wait > 0.0 || released + absent < 1.0 {
         return Err(format!(
-            "R9: the successor never got a conclusive release handshake (released {released} absent {absent} lease_wait {lease_wait})"
+            "R9: the old owner did not answer the release handshake conclusively (released {released} absent {absent} lease_wait {lease_wait})"
         ));
     }
     if tally.unknown > MAX_UNKNOWN {

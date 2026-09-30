@@ -5,9 +5,8 @@
 use super::{ResidentService, RouteError, RouteTarget};
 use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
-use crate::metrics::{MailboxRejectReason, NotifyDropReason, ReleaseOutcome};
-use crate::placement::Locate;
-use crate::table::{ResidentEnvelope, ResidentKey};
+use crate::metrics::{MailboxRejectReason, NotifyDropReason};
+use crate::table::ResidentEnvelope;
 use crate::wire::{
     self, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseOutcome,
     ResidentReleaseReply, MAX_PAYLOAD,
@@ -20,10 +19,12 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
 
 mod notify;
+mod release;
 mod reply;
 #[cfg(test)]
 mod tests;
 
+use release::{absent, accept_release};
 use reply::{encode_business_reply, map_call_error};
 
 pub use notify::dispatch_notify;
@@ -116,12 +117,6 @@ pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> 
         Some(entry) => entry.erased.release(service, frame.id).await,
         None => encode_release(&absent(fence)),
     }
-}
-
-/// 「本机没有这个实体」的应答仍然携带 fence 高水位：本机可能刚刚才把它停用，
-/// 接管方必须拿到这个值才能发出更大的 fence。
-fn absent(fence: u64) -> ResidentReleaseReply {
-    ResidentReleaseReply::new(ResidentReleaseOutcome::Absent, fence)
 }
 
 pub(super) fn lookup_versioned(
@@ -261,69 +256,4 @@ fn record_mailbox_reject<T>(
     };
     service.metrics().record_mailbox_reject(reason);
     reason
-}
-
-/// owner 侧处理一次 `KIND_RESIDENT_RELEASE`（设计 §5.3）：
-/// `Absent`（本机没有该 slot）/ `Retained`（我的视图仍判定我是 owner，拒绝
-/// 释放）/ `Released`（在 `release_timeout` 内完成停用）/ `Busy`（未完成）。
-pub(crate) async fn accept_release<R: Resident>(
-    service: &Arc<ResidentService>,
-    id: ResidentId,
-) -> ResidentReleaseReply {
-    let key = ResidentKey {
-        kind: R::KIND,
-        id: id.clone(),
-    };
-    let digest = id.digest::<R>();
-    let table = service.table();
-    let now = tokio::time::Instant::now();
-    let handle = match table.get(&key, &digest) {
-        Some(handle) => handle,
-        None => {
-            // 没有 slot 不等于「不是 owner」：本机可能只是还没冷激活。只认 Local 一种：degraded 或租约失效的进程无法冷激活。
-            if matches!(
-                service.placement().locate_new(&digest, now),
-                Locate::Local(_)
-            ) {
-                service.metrics().record_release(ReleaseOutcome::Retained);
-                return reply_with_fence(service, ResidentReleaseOutcome::Retained);
-            }
-            // 两次查表之间本机可能按旧视图插入了 slot；判定之后的插入必须在分片写锁内通过对这份或更新视图的复核。
-            let Some(handle) = table.get(&key, &digest) else {
-                service.metrics().record_release(ReleaseOutcome::Absent);
-                return absent(service.fence().high_water());
-            };
-            handle
-        }
-    };
-    if matches!(
-        service
-            .placement()
-            .locate_existing(&digest, &handle.verified_epoch, now),
-        Locate::Local(_)
-    ) {
-        service.metrics().record_release(ReleaseOutcome::Retained);
-        return reply_with_fence(service, ResidentReleaseOutcome::Retained);
-    }
-    handle.yield_ownership();
-    let release_timeout = service.settings().placement_release_timeout;
-    match tokio::time::timeout(release_timeout, table.wait_absent(&key, &digest)).await {
-        Ok(()) => {
-            service.metrics().record_release(ReleaseOutcome::Released);
-            reply_with_fence(service, ResidentReleaseOutcome::Released)
-        }
-        Err(_elapsed) => {
-            service.metrics().record_release(ReleaseOutcome::Busy);
-            reply_with_fence(service, ResidentReleaseOutcome::Busy)
-        }
-    }
-}
-
-/// fence 高水位在停用完成之后才读：这样它必然覆盖本机对该实体发放过的最后
-/// 一个 fence，接管方 `max + 1` 之后的写入一定赢过前任的任何迟到写入。
-fn reply_with_fence(
-    service: &Arc<ResidentService>,
-    outcome: ResidentReleaseOutcome,
-) -> ResidentReleaseReply {
-    ResidentReleaseReply::new(outcome, service.fence().high_water())
 }

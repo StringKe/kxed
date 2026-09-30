@@ -65,3 +65,46 @@ proptest::proptest! {
         ));
     }
 }
+
+/// 入站关闭后的 ask 与本地路径一样按 `Closed` 拒绝：`Busy` 会让对端把正在退出的节点当成过载，原地退避到它退出为止。
+#[tokio::test]
+async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    session.inbound.close();
+    let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
+    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let handler = crate::CountingHandler::new();
+    let task = tokio::spawn(reader(session.clone(), output, handler, ask_handlers));
+    let ask = EnvelopeParts::plain(Envelope {
+        id: 7,
+        corr: 7,
+        kind: 40,
+        dest: crate::types::Dest::Node(NodeId(1)),
+        payload: Bytes::new(),
+        want_ack: false,
+        source: None,
+        source_generation: None,
+        route_applied: false,
+    })
+    .unwrap();
+    input.write_all(&encode(&Frame::Ask(ask))).await.unwrap();
+
+    let queued = tokio::time::timeout(Duration::from_secs(1), harness.reply_rx.recv_async())
+        .await
+        .expect("the ask was answered")
+        .expect("reply queue open");
+    let rest = read_frame_from_slice(queued.release().segment(0)).unwrap();
+    assert!(matches!(
+        decode_rest(rest),
+        Ok(Frame::Reject {
+            id: 7,
+            ask: true,
+            reason: Reject::Closed
+        })
+    ));
+    assert!(!session.is_closed());
+    drop(input);
+    task.await.unwrap();
+    session.shutdown().await;
+}

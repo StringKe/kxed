@@ -1,4 +1,4 @@
-use crate::types::is_resident_kind;
+use crate::types::{is_resident_kind, Reject};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -55,6 +55,15 @@ impl InboundTracker {
 
     pub(crate) fn close(&self) {
         self.state.state.fetch_or(CLOSED, Ordering::AcqRel);
+    }
+
+    /// `try_enter` 被拒时回给对端的原因：关闭是终局，对端要换节点而不是退避重试；满载才是背压。
+    pub(crate) fn refusal(&self) -> Reject {
+        if self.state.state.load(Ordering::Acquire) & CLOSED != 0 {
+            Reject::Closed
+        } else {
+            Reject::Busy
+        }
     }
 
     pub(crate) async fn wait_idle(&self) {
@@ -129,8 +138,10 @@ mod tests {
     #[test]
     fn close_refuses_both_classes() {
         let tracker = InboundTracker::default();
+        assert_eq!(tracker.refusal(), Reject::Busy);
         tracker.close();
         assert!(tracker.try_enter(KIND_RESIDENT_CALL).is_none());
         assert!(tracker.try_enter(KIND_EVENT).is_none());
+        assert_eq!(tracker.refusal(), Reject::Closed);
     }
 }

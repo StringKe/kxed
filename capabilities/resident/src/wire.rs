@@ -53,7 +53,7 @@ pub enum ResidentCallReply {
 }
 
 /// `KIND_RESIDENT_RELEASE`（ask）的请求帧；不携带请求方身份——接收侧的判
-/// 定只依赖自己的视图，见 `service/inbound.rs::accept_release`。
+/// 定只依赖自己的视图与停机状态，见 `service/inbound/release.rs::accept_release`。
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentReleaseFrame {

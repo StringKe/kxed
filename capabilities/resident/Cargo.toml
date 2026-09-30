@@ -24,6 +24,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
+kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
