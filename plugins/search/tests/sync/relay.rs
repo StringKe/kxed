@@ -1,11 +1,14 @@
 use crate::engine::BatchFault;
 use crate::fixture::{item, settings, Fixture, Item};
-use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, TransactionTrait};
-use kxed_plugin_search::sync::{SyncRelay, SyncSettings};
+use kxed_core::plugin::PluginStopSignal;
+use kxed_plugin_seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
+};
+use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
 use kxed_plugin_search::Searchable;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ROWS: i64 = 60;
 
@@ -102,4 +105,49 @@ pub async fn expired_leases_are_taken_over(fixture: &Fixture) {
         0
     );
     task.abort();
+}
+
+async fn attempts(fixture: &Fixture) -> Vec<i32> {
+    let backend = fixture.db.get_database_backend();
+    let sql = format!("SELECT attempts FROM {OUTBOX_TABLE} ORDER BY id");
+    let rows = fixture
+        .db
+        .query_all_raw(Statement::from_string(backend, sql))
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|row| row.try_get_by_index::<i32>(0).unwrap())
+        .collect()
+}
+
+/// 托管循环在一轮卡在引擎调用时收到 stop：宽限期过后放弃这一轮，交还租约并退还尝试次数，
+/// 其他 relay 无需等待租约到期即可领取。
+pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+
+    let relay = Arc::new(fixture.relay());
+    let (signal, stop) = PluginStopSignal::new();
+    let task = tokio::spawn(relay.clone().run(stop));
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!task.is_finished());
+    let rescuer = fixture.relay();
+    let early = rescuer.run_once().await.unwrap();
+    assert_eq!(early.claimed, 0, "the round holds the lease");
+    assert_eq!(attempts(fixture).await, [1]);
+
+    relay.stop_by(Instant::now() + Duration::from_millis(100));
+    signal.cancel();
+    let stopped = tokio::time::timeout(Duration::from_secs(2), task).await;
+    stopped
+        .expect("stop is bounded by the grace")
+        .unwrap()
+        .unwrap();
+    assert_eq!(attempts(fixture).await, [0]);
+
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (0, 0));
 }

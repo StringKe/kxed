@@ -48,6 +48,7 @@ scenarios!(
     retry::batches_follow_engine_limits,
     relay::concurrent_relays_process_each_row_once,
     relay::expired_leases_are_taken_over,
+    relay::stopped_relay_surrenders_its_round,
     import::import_resumes_from_its_checkpoint,
     import::changes_older_than_an_import_are_reissued,
     import::reindex_switches_the_alias_without_losing_writes,

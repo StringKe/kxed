@@ -26,7 +26,7 @@ kxed-plugin-cache = "0.1"
 
 Plugin start 发布 `LocalCache`，handler 或其他 plugin 可从 `AppState` 取得 `Arc<LocalCache>`。`CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；读取和 fan-out 只增加引用计数，不复制 payload。
 
-shutdown 先 `invalidate_all`，再在 framework 剩余 deadline 内执行 Moka pending maintenance。该 cache 是单进程资源，不提供跨进程一致性或持久性。
+shutdown 先 `invalidate_all`，再在退出窗口的十分之一（至少 250ms，不超过剩余 deadline）内执行 Moka pending maintenance；退出后仍持有 `Arc<LocalCache>` 的组件读不到旧值，payload 随 maintenance 释放。该 cache 是单进程资源，不提供跨进程一致性或持久性。
 
 ## N>1 下的降级判定
 

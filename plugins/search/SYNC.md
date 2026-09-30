@@ -26,7 +26,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 ## relay
 
-`SyncRelay::new(search, registry)` 创建 relay，`SyncRegistry::new().register::<M>()` 把索引名映射到实体。`search.sync.enabled = true` 时 `SearchPlugin` 在 start 中创建 relay、发布为 `SyncRelay` state，并以托管 service task 运行 `SyncRelay::run`，drain 或 shutdown 时停止。`run_once` 与 `drain` 供测试和运维手动推进。
+`SyncRelay::new(search, registry)` 创建 relay，`SyncRegistry::new().register::<M>()` 把索引名映射到实体。`search.sync.enabled = true` 时 `SearchPlugin` 在 start 中创建 relay、发布为 `SyncRelay` state，并以托管 service task 运行 `SyncRelay::run`，drain 时按「停止」收尾。`run_once` 与 `drain` 供测试和运维手动推进。
 
 每一轮：
 
@@ -40,6 +40,15 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 提交每一批之前检查本地截止时间：租约开始后经过四分之三租约就不再提交，剩余 key 保持租约，到期后被任意 relay 重领。
 
+### 停止
+
+托管循环收到 stop 时不丢弃进行中的一轮。`SearchPlugin` 在 drain 中调用 `SyncRelay::stop_by(deadline)` 设定宽限：取退出窗口的四分之一（至少 500ms），并为交还租约预留十分之一（至少 250ms）。自行驱动 `run` 且未调用 `stop_by` 时，宽限以本轮截止时间为界。
+
+- 宽限内本轮结束：按正常结算落库。
+- 宽限到期：放弃这一轮，已结算的索引保持结算结果，其余仍由本轮令牌持有的行被交还，`run` 以 `warn` 记录后返回。
+
+交还执行 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner = token`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。本 relay 近一个租约内因租约将尽或数据库错误而留下租约的轮次，在停止时一并交还。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还失败只记 `warn`，这些行在租约到期后被重领。
+
 ### 状态机
 
 ```text
@@ -51,6 +60,7 @@ leased --Failed、文档无法序列化、单文档超过字节上限--> dead le
 leased --引擎整批 Unavailable--> backoff，本次领取不计入 attempts
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽--> 租约到期后回到 pending
+leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
 backoff --lease_until 到期--> pending
 dead letter --replay_dead_letters--> pending（新序号）
 ```
@@ -154,7 +164,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、导入断点续传、导入与旧变更、重建期间写入与别名切换、积压指标与 plugin 托管。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约、导入断点续传、导入与旧变更、重建期间写入与别名切换、积压指标与 plugin 托管。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
 
 `tests/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 

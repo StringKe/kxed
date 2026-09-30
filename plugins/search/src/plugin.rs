@@ -1,19 +1,25 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
 use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, SearchConfig};
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginShutdown,
-    PluginStart,
+    Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginError, PluginFuture,
+    PluginShutdown, PluginStart,
 };
 use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed_plugin_seaorm::{DatabaseCapability, SeaOrmPlugin};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
 /// 关闭分析连接池只取退出窗口的一小段，剩余期限留给其后的 plugin。
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
+
+/// relay 收尾进行中的一轮只取退出窗口的一段，并为交还租约留出余量，剩余期限留给其后的 plugin。
+const ROUND_FRACTION: f32 = 0.25;
+const ROUND_FLOOR: Duration = Duration::from_millis(500);
+const SURRENDER_FRACTION: f32 = 0.1;
+const SURRENDER_FLOOR: Duration = Duration::from_millis(250);
 
 pub struct SearchCapability;
 
@@ -25,6 +31,7 @@ impl PluginCapability for SearchCapability {}
 pub struct SearchPlugin {
     analytics: Option<Arc<DatabaseConnection>>,
     registry: Option<Arc<SyncRegistry>>,
+    relay: Option<Arc<SyncRelay>>,
 }
 
 impl SearchPlugin {
@@ -128,7 +135,20 @@ impl Plugin for SearchPlugin {
                     PluginError::message(format!("search sync migration failed: {error}"))
                 })?;
                 let relay = ctx.provide(SyncRelay::new(search, registry))?;
-                ctx.spawn("search-sync-relay", relay.run(ctx.stop_token()))?;
+                ctx.spawn("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
+                self.relay = Some(relay);
+            }
+            Ok(())
+        })
+    }
+
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            if let Some(relay) = self.relay.take() {
+                let reserve = ctx.slice(SURRENDER_FRACTION, SURRENDER_FLOOR);
+                let round = ctx.slice(ROUND_FRACTION, ROUND_FLOOR);
+                let grace = round.min(ctx.remaining().saturating_sub(reserve));
+                relay.stop_by(Instant::now() + grace);
             }
             Ok(())
         })

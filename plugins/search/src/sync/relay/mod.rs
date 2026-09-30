@@ -2,6 +2,7 @@
 
 mod apply;
 mod settle;
+mod stop;
 
 use super::outbox::{self, Claimed};
 use super::progress;
@@ -9,11 +10,11 @@ use super::sql::{millis, now_ms};
 use super::{status, SyncRegistry, SyncSettings};
 use crate::{IndexSchema, IndexWriter, Search, SearchBackend, SearchError};
 use apply::Round;
-use kxed_core::plugin::{PluginResult, PluginStopToken};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -46,6 +47,7 @@ pub struct SyncRelay<E = SearchBackend> {
     claims: AtomicU64,
     unavailable: AtomicU32,
     prepared: Mutex<HashSet<String>>,
+    stop_deadline: watch::Sender<Option<Instant>>,
 }
 
 impl<E: IndexWriter> SyncRelay<E> {
@@ -62,6 +64,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             claims: AtomicU64::new(0),
             unavailable: AtomicU32::new(0),
             prepared: Mutex::new(HashSet::new()),
+            stop_deadline: watch::channel(None).0,
         }
     }
 
@@ -79,17 +82,26 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// 领取并处理一批。数据库错误直接返回，已领取的行在租约过期后被重领。
     pub async fn run_once(&self) -> Result<RelayReport, SearchError> {
+        self.round(&self.next_token(), Instant::now()).await
+    }
+
+    fn next_token(&self) -> String {
+        let claim = self.claims.fetch_add(1, Ordering::Relaxed);
+        format!("{}:{claim}", self.owner)
+    }
+
+    /// 一轮领取的截止时间：租约开始后四分之三租约。
+    fn round_deadline(&self, started: Instant) -> Instant {
+        let lease = self.settings().lease;
+        started + lease - lease / 4
+    }
+
+    async fn round(&self, token: &str, started: Instant) -> Result<RelayReport, SearchError> {
         let db = self.search.database().clone();
         let settings = self.settings();
-        let token = format!(
-            "{}:{}",
-            self.owner,
-            self.claims.fetch_add(1, Ordering::Relaxed)
-        );
-        let started = Instant::now();
         let now = now_ms();
         let lease_until = now.saturating_add(millis(settings.lease));
-        let rows = outbox::claim(&*db, &token, now, lease_until, settings.batch_size).await?;
+        let rows = outbox::claim(&*db, token, now, lease_until, settings.batch_size).await?;
         // 导入进度必须在领取之后读：领到的行都已提交，读不到的导入必然晚于这些行开始扫描。
         let fences = progress::fences(&*db).await?;
         let mut report = RelayReport {
@@ -98,8 +110,8 @@ impl<E: IndexWriter> SyncRelay<E> {
         };
         let mut round = Round {
             db: &db,
-            token: &token,
-            deadline: started + settings.lease - settings.lease / 4,
+            token,
+            deadline: self.round_deadline(started),
             report: &mut report,
         };
         for (index, keys) in group(rows) {
@@ -120,31 +132,6 @@ impl<E: IndexWriter> SyncRelay<E> {
             accumulate(&mut total, &report);
             if report.claimed == 0 || started.elapsed() >= timeout {
                 return Ok(total);
-            }
-        }
-    }
-
-    /// plugin 托管的循环：批满时立即继续，空闲或出错时等待轮询间隔；只在 stop 时返回。
-    pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
-        loop {
-            let busy = tokio::select! {
-                biased;
-                () = stop.cancelled() => return Ok(()),
-                result = self.run_once() => match result {
-                    Ok(report) => report.claimed >= u64::from(self.settings().batch_size),
-                    Err(error) => {
-                        tracing::warn!(error = %error, "search sync relay round failed");
-                        false
-                    }
-                },
-            };
-            if busy {
-                continue;
-            }
-            tokio::select! {
-                biased;
-                () = stop.cancelled() => return Ok(()),
-                () = tokio::time::sleep(self.settings().poll_interval) => {}
             }
         }
     }
