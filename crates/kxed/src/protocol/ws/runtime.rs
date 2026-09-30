@@ -1,5 +1,5 @@
 use super::MAX_WEBSOCKET_PAYLOAD;
-use crate::protocol::accept::write_before_deadline;
+use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AppErr,
@@ -166,7 +166,24 @@ async fn ws_writer<S: Sink<Message> + Unpin>(
     mut receiver: ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
 ) {
-    while let Some(queued) = receiver.recv_or_terminate(&mut termination).await {
+    loop {
+        let queued = match tokio::time::timeout(
+            IDLE_LIVENESS_CHECK,
+            receiver.recv_or_terminate(&mut termination),
+        )
+        .await
+        {
+            Ok(Some(queued)) => queued,
+            Ok(None) => break,
+            // 对端已关闭时第一次写换来 RST，下一次写失败，writer 结束后 owner 终止连接。
+            Err(_) => {
+                let ping = sink.send(Message::Ping(Default::default()));
+                if !matches!(write_before_deadline(ping, "websocket").await, Some(Ok(()))) {
+                    return;
+                }
+                continue;
+            }
+        };
         let (frame, _permits) = queued.into_parts();
         let message = match frame {
             ConnectionFrame::Shared(frame @ ClientFrame::Event { .. }) => {
@@ -271,5 +288,55 @@ mod tests {
             "a stalled send must not hold the connection slot forever"
         );
         assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
+    }
+
+    /// 对端已关闭的 socket 接受第一次写，第二次写才报错，与内核收到 RST 后的行为一致。
+    struct DepartedPeer {
+        pings: usize,
+    }
+
+    impl Sink<Message> for DepartedPeer {
+        type Error = std::io::Error;
+
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn start_send(mut self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
+            assert!(
+                matches!(message, Message::Ping(_)),
+                "only liveness pings are written"
+            );
+            self.pings += 1;
+            if self.pings > 1 {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(())
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_writer_pings_and_ends_once_the_departed_peer_fails_a_write() {
+        let termination = ConnectionTermination::new();
+        let (_sender, receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        let started = tokio::time::Instant::now();
+        tokio::time::timeout(
+            IDLE_LIVENESS_CHECK * 3,
+            ws_writer(DepartedPeer { pings: 0 }, receiver, termination.subscribe()),
+        )
+        .await
+        .expect("a push-only connection must not outlive its departed peer");
+        assert!(started.elapsed() >= IDLE_LIVENESS_CHECK * 2);
     }
 }

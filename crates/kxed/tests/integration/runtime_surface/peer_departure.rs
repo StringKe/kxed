@@ -80,3 +80,76 @@ async fn abrupt_client_departure_ends_recv_without_error() {
     assert_eq!(outcome, Ok(()), "TCP reset departure");
     running.shutdown().await.expect("shutdown");
 }
+
+struct Released(mpsc::UnboundedSender<&'static str>, &'static str);
+
+impl Drop for Released {
+    fn drop(&mut self) {
+        let _ = self.0.send(self.1);
+    }
+}
+
+/// handler 读完首帧后只等推送、不再 recv；对端离开后连接仍要在空闲探活内结束，handler 随之被丢弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_only_handler_is_released_after_its_peer_leaves() {
+    let (released, mut observed) = mpsc::unbounded_channel();
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .ws("/socket", {
+            let released = released.clone();
+            move |mut socket: Ws, _ctx: ConnCtx| {
+                let guard = Released(released.clone(), "websocket");
+                async move {
+                    let _guard = guard;
+                    socket.recv().await?;
+                    std::future::pending::<()>().await;
+                    Ok(())
+                }
+            }
+        })
+        .on_tcp(move |mut tcp: Tcp, _ctx: ConnCtx| {
+            let guard = Released(released.clone(), "tcp");
+            async move {
+                let _guard = guard;
+                tcp.recv().await?;
+                std::future::pending::<()>().await;
+                Ok(())
+            }
+        })
+        .start()
+        .await
+        .expect("start push-only app");
+    let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}/socket", running.http))
+        .await
+        .expect("WebSocket connect");
+    socket
+        .send(Message::text("hello"))
+        .await
+        .expect("send frame");
+    let tokio_tungstenite::MaybeTlsStream::Plain(ws_stream) = socket.into_inner() else {
+        panic!("plain WebSocket stream");
+    };
+    let mut tcp = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
+        .await
+        .expect("TCP connect");
+    tcp.write_all(b"\x05\x00\x00\x00hello").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    drop(ws_stream);
+    tcp.set_zero_linger().expect("zero linger");
+    drop(tcp);
+    let mut seen = Vec::new();
+    while seen.len() < 2 {
+        let protocol = tokio::time::timeout(Duration::from_secs(50), observed.recv())
+            .await
+            .unwrap_or_else(|_| {
+                panic!("push-only handlers still held after 50s: released {seen:?}")
+            })
+            .expect("release notice");
+        seen.push(protocol);
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, ["tcp", "websocket"]);
+    running.shutdown().await.expect("shutdown");
+}

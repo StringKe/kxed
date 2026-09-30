@@ -255,9 +255,10 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 | `WsExt::send::<E: Event>(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 
-连接存活上限对 WebSocket 与业务 TCP 相同：
+连接存活上限对 WebSocket 与业务 TCP 相同，handler 是否在 `recv` 都成立：
 
 - 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
+- handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现。writer 空闲满 15 秒就检查一次：WebSocket 发送 Ping，对端已关闭时第二次写失败，约 30 秒内断开；业务 TCP 读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。只收到 FIN 的半关闭连接不断开，对端仍可读取输出。
 - 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
 - 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
 

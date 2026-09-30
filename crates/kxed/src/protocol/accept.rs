@@ -15,6 +15,14 @@ const KEEPALIVE: TcpKeepalive = TcpKeepalive::new()
 /// keepalive 只在发送队列为空时探测；有未确认出站数据时要靠这个上限，与 keepalive 总时长一致。
 pub(crate) const PEER_UNRESPONSIVE_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// 只推送不读取的 handler 看不到对端离开，探活失败只记在 socket 上；writer 空闲这么久就主动检查一次。
+pub(crate) const IDLE_LIVENESS_CHECK: Duration = Duration::from_secs(15);
+
+/// keepalive 超时或收到 RST 后 socket 带着待取错误；只收到 FIN 不算离开，半关闭的对端仍可读取输出。
+pub(crate) fn peer_failed(stream: &TcpStream) -> bool {
+    !matches!(SockRef::from(stream).take_error(), Ok(None))
+}
+
 pub(crate) fn enable_liveness_bounds(stream: &TcpStream, protocol: &'static str) {
     let socket = SockRef::from(stream);
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -131,5 +139,37 @@ mod tests {
         );
         #[cfg(any(target_os = "linux", target_os = "android"))]
         assert_eq!(user_timeout, Some(Duration::from_secs(60)));
+    }
+
+    #[tokio::test]
+    async fn only_a_reset_marks_the_peer_as_failed_not_a_half_close() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (half_closed, accepted) = tokio::join!(TcpStream::connect(address), listener.accept());
+        let (served_half, _) = accepted.unwrap();
+        let (reset, accepted) = tokio::join!(TcpStream::connect(address), listener.accept());
+        let (served_reset, _) = accepted.unwrap();
+
+        let mut half_closed = half_closed.unwrap();
+        tokio::io::AsyncWriteExt::shutdown(&mut half_closed)
+            .await
+            .unwrap();
+        let reset = reset.unwrap();
+        SockRef::from(&reset)
+            .set_linger(Some(Duration::ZERO))
+            .unwrap();
+        drop(reset);
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !peer_failed(&served_reset) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "a reset peer must be reported"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let mut probe = [0_u8; 1];
+        assert_eq!(served_half.peek(&mut probe).await.unwrap(), 0);
+        assert!(!peer_failed(&served_half));
     }
 }
