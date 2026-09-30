@@ -6,8 +6,7 @@ use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
 use crate::{CancellationToken, TaskContext, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use crate::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use bytes::Bytes;
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
+use kxed_core::catch_handler_panic;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -141,10 +140,11 @@ fn run_isolated(
         lease,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
+    let identity = runner.identity();
+    let task_id = context.id();
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
-        let work =
-            AssertUnwindSafe(runner.execute_normal(payload, context, result_limit)).catch_unwind();
+        let work = catch_handler_panic(runner.execute_normal(payload, context, result_limit));
         let work = async {
             match &lease {
                 Some(lease) => lease.guard(work).await,
@@ -156,7 +156,17 @@ fn run_isolated(
     Ok(async move {
         match handle.await {
             Ok(Ok(Guarded::Completed(Ok(execution)))) => reply_for(execution),
-            Ok(Ok(Guarded::Completed(Err(_)))) => RemoteExecuteReply::Panic,
+            // 协调者只收到 Panic 分类并由它计数；源码位置只在执行进程里，这里记下。
+            Ok(Ok(Guarded::Completed(Err(panic)))) => {
+                tracing::error!(
+                    stage = "normal",
+                    task_id = %task_id,
+                    identity,
+                    location = panic.location.as_deref(),
+                    "remote Task handler panicked"
+                );
+                RemoteExecuteReply::Panic
+            }
             // handler 从未运行：与停机打断同样交还记录，不计这次 attempt。
             Ok(Ok(Guarded::NotStarted)) => RemoteExecuteReply::Interrupted,
             Ok(Err(_)) | Ok(Ok(Guarded::Stopped)) => RemoteExecuteReply::Aborted,

@@ -5,6 +5,7 @@ use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::execution::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use kxed_core::CaughtPanic;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,7 +58,7 @@ pub(in crate::runtime) fn run_child(
         });
         let result = match run_stage(&root, future, root.retry.attempt_timeout()).await {
             StageResult::Value(Dispatched::Execution(execution)) => StageResult::Value(execution),
-            StageResult::Value(Dispatched::Panic) => StageResult::Panic,
+            StageResult::Value(Dispatched::Panic) => StageResult::Panic(CaughtPanic::default()),
             StageResult::Value(Dispatched::Indeterminate | Dispatched::Unreachable) => {
                 StageResult::AttemptTimeout
             }
@@ -65,7 +66,7 @@ pub(in crate::runtime) fn run_child(
             StageResult::Cancelled => StageResult::Cancelled,
             StageResult::Deadline => StageResult::Deadline,
             StageResult::AttemptTimeout => StageResult::AttemptTimeout,
-            StageResult::Panic => StageResult::Panic,
+            StageResult::Panic(panic) => StageResult::Panic(panic),
             StageResult::NoExecutor => StageResult::NoExecutor,
         };
         GraphWorkerDone::Child(root, Box::new(work), result)
@@ -81,13 +82,14 @@ pub(super) fn finish_child(
     if let Some(outcome) = attempt_outcome(&result) {
         shared.metrics.record_attempt(outcome);
     }
-    if matches!(result, StageResult::Panic) {
+    if let StageResult::Panic(panic) = &result {
         shared.metrics.record_panic(
             PanicStage::Normal,
             TaskMode::Normal,
             work.id.context_id(),
             work.kind,
             work.runner.identity(),
+            panic,
         );
     }
     if root.is_closed() {
@@ -159,7 +161,7 @@ fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
         StageResult::Value(Execution::Codec | Execution::Reduce(_) | Execution::ResultTooLarge) => {
             AttemptOutcome::Codec
         }
-        StageResult::Panic => AttemptOutcome::Panic,
+        StageResult::Panic(_) => AttemptOutcome::Panic,
         StageResult::AttemptTimeout | StageResult::Deadline => AttemptOutcome::Timeout,
         StageResult::NoExecutor => AttemptOutcome::Lost,
         StageResult::Cancelled => return None,
@@ -169,7 +171,7 @@ fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
 fn retryable(result: &StageResult<Execution>) -> Option<RetryableFailure> {
     match result {
         StageResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
-        StageResult::Panic => Some(RetryableFailure::Panic),
+        StageResult::Panic(_) => Some(RetryableFailure::Panic),
         StageResult::Value(Execution::Codec) => Some(RetryableFailure::Codec),
         StageResult::Value(Execution::Business(_)) => Some(RetryableFailure::Business),
         _ => None,
@@ -220,7 +222,7 @@ fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStat
                 attempt: work.attempt,
             },
         ),
-        StageResult::Panic => (TaskStatus::Failed, StoredOutcome::FailedPanic),
+        StageResult::Panic(_) => (TaskStatus::Failed, StoredOutcome::FailedPanic),
         StageResult::Value(Execution::ResultTooLarge) => (
             TaskStatus::Failed,
             StoredOutcome::FailedResultTooLarge {

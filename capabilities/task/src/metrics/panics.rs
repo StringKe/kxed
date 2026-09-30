@@ -1,5 +1,6 @@
 use super::TaskMetrics;
 use crate::{TaskId, TaskMode};
+use kxed_core::CaughtPanic;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Copy)]
@@ -44,6 +45,7 @@ impl TaskMetrics {
         id: TaskId,
         kind: u16,
         identity: &'static str,
+        panic: &CaughtPanic,
     ) {
         let index = stage.index();
         self.panics.0[index].fetch_add(1, Ordering::Relaxed);
@@ -53,6 +55,7 @@ impl TaskMetrics {
             kind,
             task_id = %id,
             identity,
+            location = panic.location.as_deref(),
             "Task panicked"
         );
     }

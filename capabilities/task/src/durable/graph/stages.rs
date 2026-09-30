@@ -9,8 +9,7 @@ use crate::storage::{
     GraphDefinition, GraphMapCheckpoint, GraphPhase, StoredGraph, TaskStoreError,
 };
 use crate::{TaskMode, TaskStatus};
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
+use kxed_core::{catch_handler_panic, catch_handler_panic_sync, CaughtPanic};
 use std::sync::Arc;
 
 pub(super) type Outcome = (TaskStatus, StoredOutcome);
@@ -135,17 +134,15 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        let mapped = AssertUnwindSafe(future).catch_unwind().await;
-        let mapped = match mapped {
+        let mapped = match catch_handler_panic(future).await {
             Ok(mapped) => mapped,
-            Err(_) => return Ok(Some(self.panicked(PanicStage::Map))),
+            Err(panic) => return Ok(Some(self.panicked(PanicStage::Map, &panic))),
         };
         let state = match mapped {
             MapperExecution::Mapped => None,
             MapperExecution::Reducer(reducer) => {
-                let state = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                    reducer.snapshot(self.target.max_input_bytes)
-                }));
+                let state =
+                    catch_handler_panic_sync(|| reducer.snapshot(self.target.max_input_bytes));
                 match state {
                     Ok(Ok(state)) => Some(state),
                     Ok(Err(postcard::Error::SerializeBufferFull)) => {
@@ -156,7 +153,7 @@ impl GraphExecution {
                         )))
                     }
                     Ok(Err(_)) => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
-                    Err(_) => return Ok(Some(self.panicked(PanicStage::Map))),
+                    Err(panic) => return Ok(Some(self.panicked(PanicStage::Map, &panic))),
                 }
             }
             MapperExecution::MapError(error) => {
@@ -216,12 +213,11 @@ impl GraphExecution {
         if state.len() > self.target.max_input_bytes {
             return Err(TaskStoreError::CorruptRecord);
         }
-        let reducer = match std::panic::catch_unwind(AssertUnwindSafe(|| {
-            self.target.runner.restore_reducer(&state)
-        })) {
+        let restored = catch_handler_panic_sync(|| self.target.runner.restore_reducer(&state));
+        let reducer = match restored {
             Ok(Ok(reducer)) => reducer,
             Ok(Err(_)) => return Ok(self.failed(StoredOutcome::FailedCodec)),
-            Err(_) => return Ok(self.panicked(PanicStage::Reduce)),
+            Err(panic) => return Ok(self.panicked(PanicStage::Reduce, &panic)),
         };
         let _execution = self
             .shared
@@ -233,7 +229,7 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        Ok(match AssertUnwindSafe(future).catch_unwind().await {
+        Ok(match catch_handler_panic(future).await {
             Ok(Execution::Success(bytes)) => {
                 (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
             }
@@ -243,7 +239,7 @@ impl GraphExecution {
                 limit: self.envelope.result_limit,
             }),
             Ok(Execution::Codec) => self.failed(StoredOutcome::FailedCodec),
-            Err(_) => self.panicked(PanicStage::Reduce),
+            Err(panic) => self.panicked(PanicStage::Reduce, &panic),
         })
     }
 
@@ -251,13 +247,14 @@ impl GraphExecution {
         (TaskStatus::Failed, outcome)
     }
 
-    fn panicked(&self, stage: PanicStage) -> Outcome {
+    fn panicked(&self, stage: PanicStage, panic: &CaughtPanic) -> Outcome {
         self.shared.metrics.record_panic(
             stage,
             self.envelope.mode,
             self.lease.token.id,
             self.target.kind,
             self.target.identity,
+            panic,
         );
         self.failed(StoredOutcome::FailedPanic)
     }

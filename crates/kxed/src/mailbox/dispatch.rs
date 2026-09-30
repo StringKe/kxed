@@ -167,7 +167,10 @@ where
             return Poll::Ready(Err(DispatchRemoteError::Timeout));
         }
         // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
-        match std::panic::catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(context))) {
+        let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            kxed_core::within_handler(|| future.as_mut().poll(context))
+        }));
+        match polled {
             Ok(Poll::Ready(output)) => return Poll::Ready(Ok(output)),
             Ok(Poll::Pending) => {}
             Err(_) => {

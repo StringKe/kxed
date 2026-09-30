@@ -1,6 +1,8 @@
 use super::reserved::HOOK_SWAP;
+use futures_util::FutureExt;
 use std::cell::Cell;
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::sync::{Once, PoisonError};
 
 static INSTALL: Once = Once::new();
@@ -48,6 +50,34 @@ pub fn take_handler_panic_location() -> Option<String> {
     LOCATION.try_with(Cell::take).ok().flatten()
 }
 
+/// 被兜住的用户回调 panic 只保留源码位置；payload 可能含业务数据，不外传。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CaughtPanic {
+    pub location: Option<String>,
+}
+
+impl CaughtPanic {
+    fn take() -> Self {
+        Self {
+            location: take_handler_panic_location(),
+        }
+    }
+}
+
+/// 在 handler 作用域内执行 `future` 并在同一次 poll 中兜住 panic，供 capability 记入自己的 ERROR 日志。
+pub async fn catch_handler_panic<F: Future>(future: F) -> Result<F::Output, CaughtPanic> {
+    AssertUnwindSafe(within_handler_future(future))
+        .catch_unwind()
+        .await
+        .map_err(|_| CaughtPanic::take())
+}
+
+/// 同步回调版本的 [`catch_handler_panic`]。
+pub fn catch_handler_panic_sync<R>(run: impl FnOnce() -> R) -> Result<R, CaughtPanic> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| within_handler(run)))
+        .map_err(|_| CaughtPanic::take())
+}
+
 struct HandlerScope {
     outer: bool,
 }
@@ -80,6 +110,17 @@ mod tests {
             let inner = catch_unwind(|| within_handler(|| panic!("handled by the handler")));
             assert!(inner.is_err());
         });
+        assert_eq!(take_handler_panic_location(), None);
+    }
+
+    #[test]
+    fn a_caught_panic_carries_only_its_location() {
+        install_handler_panic_hook();
+        assert_eq!(catch_handler_panic_sync(|| 7), Ok(7));
+        let caught =
+            catch_handler_panic_sync(|| -> u8 { panic!("caught") }).expect_err("panic is caught");
+        let location = caught.location.expect("caught panic location");
+        assert!(location.contains("handler_panic.rs"), "{location}");
         assert_eq!(take_handler_panic_location(), None);
     }
 }

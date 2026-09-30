@@ -1,11 +1,15 @@
 use crate::error::ResidentCallError;
 use crate::metrics::{HandleOutcome, HandleSource, ResidentMetrics};
 use crate::{Resident, ResidentCtx};
-use futures_util::FutureExt;
+use kxed_core::{catch_handler_panic, CaughtPanic};
 use serde::Serialize;
-use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 use tokio::time::timeout;
+
+enum Interrupted {
+    Timeout,
+    Panic(CaughtPanic),
+}
 
 pub(super) async fn run_call<R: Resident>(
     resident: &mut R,
@@ -14,9 +18,13 @@ pub(super) async fn run_call<R: Resident>(
     deadline: Duration,
     metrics: &ResidentMetrics,
 ) -> Result<R::Reply, ResidentCallError<R::Error>> {
+    let mut panic = None;
     let result = match invoke(resident, call, ctx, deadline).await {
-        Err(HandleOutcome::Timeout) => Err(ResidentCallError::Timeout),
-        Err(_panic) => Err(ResidentCallError::Panic),
+        Err(Interrupted::Timeout) => Err(ResidentCallError::Timeout),
+        Err(Interrupted::Panic(caught)) => {
+            panic = Some(caught);
+            Err(ResidentCallError::Panic)
+        }
         Ok(Err(business)) => match reply_encoding::<R, _>(&business) {
             Ok(()) => Err(ResidentCallError::Business(business)),
             Err(failure) => Err(failure),
@@ -31,7 +39,7 @@ pub(super) async fn run_call<R: Resident>(
         Err(ResidentCallError::Codec) => HandleOutcome::Codec,
         Err(_) => HandleOutcome::Panic,
     };
-    report::<R>(metrics, HandleSource::Call, outcome);
+    report::<R>(metrics, HandleSource::Call, outcome, panic);
     result
 }
 
@@ -55,12 +63,13 @@ pub(super) async fn run_notify<R: Resident>(
     deadline: Duration,
     metrics: &ResidentMetrics,
 ) {
-    let outcome = match invoke(resident, call, ctx, deadline).await {
-        Err(failure) => failure,
-        Ok(Err(_business)) => HandleOutcome::Business,
-        Ok(Ok(_reply)) => HandleOutcome::Ok,
+    let (outcome, panic) = match invoke(resident, call, ctx, deadline).await {
+        Err(Interrupted::Timeout) => (HandleOutcome::Timeout, None),
+        Err(Interrupted::Panic(caught)) => (HandleOutcome::Panic, Some(caught)),
+        Ok(Err(_business)) => (HandleOutcome::Business, None),
+        Ok(Ok(_reply)) => (HandleOutcome::Ok, None),
     };
-    report::<R>(metrics, HandleSource::Notify, outcome);
+    report::<R>(metrics, HandleSource::Notify, outcome, panic);
 }
 
 async fn invoke<R: Resident>(
@@ -68,22 +77,27 @@ async fn invoke<R: Resident>(
     call: R::Call,
     ctx: &ResidentCtx,
     deadline: Duration,
-) -> Result<Result<R::Reply, R::Error>, HandleOutcome> {
+) -> Result<Result<R::Reply, R::Error>, Interrupted> {
     match timeout(
         deadline,
-        AssertUnwindSafe(async { R::handle(resident, call, ctx).await }).catch_unwind(),
+        catch_handler_panic(async { R::handle(resident, call, ctx).await }),
     )
     .await
     {
-        Err(_elapsed) => Err(HandleOutcome::Timeout),
-        Ok(Err(_panic)) => Err(HandleOutcome::Panic),
+        Err(_elapsed) => Err(Interrupted::Timeout),
+        Ok(Err(caught)) => Err(Interrupted::Panic(caught)),
         Ok(Ok(result)) => Ok(result),
     }
 }
 
 /// 远端调用方只拿到分类后的错误，notify 连错误都拿不到；owner 侧日志是定位 handler
 /// 自身问题的唯一线索。call 的业务错误已交给调用方，不重复记录。
-fn report<R: Resident>(metrics: &ResidentMetrics, source: HandleSource, outcome: HandleOutcome) {
+fn report<R: Resident>(
+    metrics: &ResidentMetrics,
+    source: HandleSource,
+    outcome: HandleOutcome,
+    panic: Option<CaughtPanic>,
+) {
     metrics.record_handle(source, outcome);
     let namespace = R::NAMESPACE;
     let (source, business_is_silent) = match source {
@@ -96,7 +110,12 @@ fn report<R: Resident>(metrics: &ResidentMetrics, source: HandleSource, outcome:
         HandleOutcome::Business => {
             tracing::warn!(namespace, source, "resident notify handler returned an error")
         }
-        HandleOutcome::Panic => tracing::error!(namespace, source, "resident handler panicked"),
+        HandleOutcome::Panic => tracing::error!(
+            namespace,
+            source,
+            location = panic.and_then(|caught| caught.location).as_deref(),
+            "resident handler panicked"
+        ),
         HandleOutcome::Timeout => tracing::warn!(
             namespace,
             source,

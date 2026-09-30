@@ -8,10 +8,9 @@ use crate::metrics::{ActivateOutcome, ResidentMetrics};
 use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
-use futures_util::FutureExt;
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::AppState;
-use std::panic::AssertUnwindSafe;
+use kxed_core::{catch_handler_panic, CaughtPanic};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
@@ -86,7 +85,7 @@ pub(crate) fn spawn<R: Resident>(args: ActorArgs) {
 
 enum ActivateFailure<E> {
     Timeout,
-    Panic,
+    Panic(CaughtPanic),
     Business(E),
     /// 业务错误超过 `MAX_ENCODED_REPLY_BYTES` 或无法编码，远端调用方收不到它，本机按同一结局返回。
     Unencodable(ResidentCallError<E>),
@@ -168,17 +167,18 @@ async fn run<R: Resident>(args: ActorArgs) {
     ownership.revoke();
     let deactivated = timeout(
         deactivate_timeout,
-        AssertUnwindSafe(async { resident.deactivate(reason).await }).catch_unwind(),
+        catch_handler_panic(async { resident.deactivate(reason).await }),
     )
     .await;
     match deactivated {
         Ok(Ok(())) => {}
         // panic 的收尾等于没落盘：接管方随后从存储读到的是上一次成功写入的旧
         // 状态。这是生命周期里唯一没有调用方能观察到的失败，必须自己出声。
-        Ok(Err(_panic)) => {
+        Ok(Err(panic)) => {
             metrics.record_deactivate_panic();
             tracing::error!(
                 namespace = R::NAMESPACE,
+                location = panic.location.as_deref(),
                 "resident deactivate panicked; entity state may not have been persisted"
             );
         }
@@ -210,7 +210,7 @@ async fn run_activate<R: Resident>(
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
     let activating = timeout(
         deadline,
-        AssertUnwindSafe(async { R::activate(ctx).await }).catch_unwind(),
+        catch_handler_panic(async { R::activate(ctx).await }),
     );
     let outcome = tokio::select! {
         biased;
@@ -220,7 +220,7 @@ async fn run_activate<R: Resident>(
     };
     match outcome {
         Err(_elapsed) => Err(ActivateFailure::Timeout),
-        Ok(Err(_panic)) => Err(ActivateFailure::Panic),
+        Ok(Err(panic)) => Err(ActivateFailure::Panic(panic)),
         Ok(Ok(Err(business))) => Err(match handle::reply_encoding::<R, _>(&business) {
             Ok(()) => ActivateFailure::Business(business),
             Err(error) => ActivateFailure::Unencodable(error),
@@ -241,8 +241,9 @@ fn report_activate_failure<R: Resident>(
             tracing::warn!(namespace, "resident activate exceeded activate_timeout");
             ActivateOutcome::Timeout
         }
-        ActivateFailure::Panic => {
-            tracing::error!(namespace, "resident activate panicked");
+        ActivateFailure::Panic(panic) => {
+            let location = panic.location.as_deref();
+            tracing::error!(namespace, location, "resident activate panicked");
             ActivateOutcome::Panic
         }
         ActivateFailure::Business(_) => {
@@ -273,7 +274,7 @@ fn reply_activate_failure<R: Resident>(
     match envelope {
         Envelope::Call(pending) => match failure {
             ActivateFailure::Timeout => pending.finish(Err(ResidentCallError::Timeout)),
-            ActivateFailure::Panic => pending.finish(Err(ResidentCallError::Panic)),
+            ActivateFailure::Panic(_) => pending.finish(Err(ResidentCallError::Panic)),
             ActivateFailure::Business(business) => {
                 pending.finish(Err(ResidentCallError::Activate(business.clone())))
             }

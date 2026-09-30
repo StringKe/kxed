@@ -2177,7 +2177,6 @@ name = "kxed-event"
 version = "0.1.0"
 dependencies = [
  "bytes",
- "futures-util",
  "inventory",
  "kxed-core",
  "kxed-fabric",

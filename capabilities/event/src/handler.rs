@@ -1,9 +1,7 @@
 use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn, EventOnOutcome};
-use futures_util::FutureExt;
 use kxed_core::audit::{as_actor, Actor};
-use kxed_core::{execution_origin, within_execution_origin, ExecutionOrigin};
-use std::panic::AssertUnwindSafe;
+use kxed_core::{catch_handler_panic, execution_origin, within_execution_origin, ExecutionOrigin};
 
 #[doc(hidden)]
 pub fn in_event_handler() -> bool {
@@ -19,7 +17,7 @@ pub(crate) async fn invoke_event_on(
     let invocation = within_execution_origin(ExecutionOrigin::EventHandler, async move {
         as_actor(Actor::event(), (handler.call)(payload)).await
     });
-    match AssertUnwindSafe(invocation).catch_unwind().await {
+    match catch_handler_panic(invocation).await {
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::DecodeRejected) => {
             metrics.record_decode_reject();
@@ -33,9 +31,13 @@ pub(crate) async fn invoke_event_on(
                 "event subscriber rejected an invalid payload"
             );
         }
-        Err(_) => {
+        Err(panic) => {
             metrics.record_panic();
-            tracing::error!(event_identity = handler.identity, "Event handler panicked");
+            tracing::error!(
+                event_identity = handler.identity,
+                location = panic.location.as_deref(),
+                "Event handler panicked"
+            );
         }
     }
 }

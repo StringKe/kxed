@@ -1,5 +1,6 @@
 use super::codec;
 use crate::protocol::accept::{peer_failed, write_before_deadline, IDLE_LIVENESS_CHECK};
+use crate::Reject;
 use crate::{
     AppErr, BytePermits, ClientFrameReceiver, QueuedClientFrame, TcpFramer, MAX_TCP_PAYLOAD,
 };
@@ -38,15 +39,27 @@ fn socket_failed(write: &OwnedWriteHalf) -> bool {
     peer_failed(write.as_ref())
 }
 
-async fn bounded_write<T>(write: impl Future<Output = std::io::Result<T>>) -> std::io::Result<T> {
-    write_before_deadline(write, "tcp")
-        .await
-        .unwrap_or_else(|| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "TCP peer did not accept output before the write deadline",
-            ))
-        })
+/// 写超时已由 `write_before_deadline` 记 WARN；其余写失败来自对端停止读取、RST 或断开，
+/// 属于对端问题，不走 `From<io::Error>`（那条转换按 handler 内部错误记 ERROR）。
+async fn bounded_write<T>(
+    write: impl Future<Output = std::io::Result<T>>,
+) -> std::result::Result<T, AppErr> {
+    match write_before_deadline(write, "tcp").await {
+        Some(Ok(written)) => Ok(written),
+        Some(Err(error)) => {
+            tracing::debug!(
+                category = "io",
+                status = "failed",
+                handler = "writer",
+                protocol = "tcp",
+                lifecycle = "write",
+                kind = ?error.kind(),
+                "peer stopped accepting output"
+            );
+            Err(AppErr::from(Reject::PeerDead))
+        }
+        None => Err(AppErr::from(Reject::PeerDead)),
+    }
 }
 
 /// 空闲到期且对端已失败时返回 `Departed`，writer 结束并由 owner 终止连接。
@@ -191,7 +204,66 @@ mod tests {
     use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
     use crate::{ClientFrameSender, ConnectionTermination};
     use kxed_presence::ClientFrame;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Level, Metadata, Subscriber};
+
+    struct ErrorCount(Arc<AtomicUsize>);
+
+    impl Subscriber for ErrorCount {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            *metadata.level() == Level::ERROR
+        }
+
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+        fn event(&self, _: &Event<'_>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn enter(&self, _: &Id) {}
+
+        fn exit(&self, _: &Id) {}
+    }
+
+    /// 对端断开属于对端问题：写失败结束 writer，但不按 handler 内部错误记 ERROR。
+    #[tokio::test]
+    async fn a_departed_peer_ends_the_writer_without_an_error_log() {
+        let errors = Arc::new(AtomicUsize::new(0));
+        let _subscriber = tracing::subscriber::set_default(ErrorCount(errors.clone()));
+        let termination = ConnectionTermination::new();
+        let (sender, receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        let payload = bytes::Bytes::from_static(b"frame");
+        sender
+            .try_send_admitted(ClientFrame::Bytes(payload), 9)
+            .unwrap();
+        let (write, peer) = tokio::io::duplex(64);
+        drop(peer);
+        let result = default_tcp_writer(write, receiver, termination.subscribe(), |_| false).await;
+        let status = result.as_ref().err().map(AppErr::status);
+        log_tcp_writer_result(result);
+        assert_eq!(status, Some(StatusCode::SERVICE_UNAVAILABLE));
+        assert_eq!(errors.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_writer_frame_reject_is_an_error_only_for_server_failures() {
+        let errors = Arc::new(AtomicUsize::new(0));
+        let _subscriber = tracing::subscriber::set_default(ErrorCount(errors.clone()));
+        crate::protocol::connection::log_writer_reject("websocket", Reject::TooLarge);
+        assert_eq!(errors.load(Ordering::SeqCst), 0);
+        crate::protocol::connection::log_writer_reject("websocket", Reject::Encode);
+        assert_eq!(errors.load(Ordering::SeqCst), 1);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_peer_that_stops_reading_fails_the_writer_at_the_deadline() {

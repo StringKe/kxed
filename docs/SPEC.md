@@ -677,7 +677,7 @@ Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前�
 
 Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 等依赖探测失败会把对应 plugin health 置为 not ready，并使全局 readiness fail closed；恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
 
-运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，handler panic 另记 `location`（panic 的源码 `file:line:column`），不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId 和声明 identity，不包含 panic message、Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。
+运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，handler panic 另记 `location`（panic 的源码 `file:line:column`），不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId、声明 identity 和 `location`，不包含 panic message、Task payload、result 或 body；远端执行的 panic 由执行进程另记一条带 `location` 的 ERROR，协调者的计数日志没有 `location`。Event handler、Resident `activate`/`handle`/`tick`/`deactivate` 与 `#[dispatch]` handler 的 panic 同样记录 ERROR 与 `location`，不渲染 panic message 或 payload。应用 handler 自己负责业务日志脱敏。
 
 四种协议的错误按同一张表分级。HTTP 的 handler `Err` 由响应状态码表达，框架不另写日志；WebSocket、TCP 与 UDP 没有响应可承载状态码，由框架按 `AppErr` 状态码写日志：
 
@@ -689,8 +689,11 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 | WebSocket、TCP、UDP handler 返回的 `Err` | 5xx | ERROR | `category="app_error"`、`lifecycle="finished"` |
 | 自定义 `TcpFramer::encode` 返回 `Err` 或输出越出 `1..=max_frame_len` | encode 的状态码或 500 | ERROR | `handler="framer"`、`lifecycle="encode"` |
 | HTTP handler、响应体，WebSocket、TCP、UDP handler 与 `TcpFramer` 的 panic | HTTP 为 500 | ERROR，计入 `kxed_handler_panic_total` | `category="panic"`、`lifecycle="terminated"`、`location` |
+| `#[dispatch]` handler 的 panic | 调用方收到 500 | ERROR，计入 `kxed_handler_panic_total` | `category="panic"`、`protocol="dispatch"`、`location` |
+| TCP writer 写失败（对端停止读取、RST 或断开） | 无 | DEBUG；写满 60 秒上限另记 WARN | `handler="writer"`、`lifecycle="write"` 与 `lifecycle="stopped"` |
+| WebSocket writer 丢弃未通过出站校验的一帧 | `Reject` 的状态码 | 4xx 为 WARN，5xx 为 ERROR | `category="validation"`、`handler="writer"`、`lifecycle="encode"` |
 
-`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内（HTTP handler 调用与每次 poll、响应体 poll、WebSocket/TCP/UDP handler 的每次 poll、`TcpFramer::decoder` 与 `encode`）发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进上表的 ERROR 日志。作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
+`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内（HTTP handler 调用与每次 poll、响应体 poll、WebSocket/TCP/UDP handler 的每次 poll、`TcpFramer::decoder` 与 `encode`、`#[dispatch]` handler 的每次 poll、Event handler、Task 的 Normal handler 与 mapper、reducer 及其状态快照与恢复、Resident 的 `activate`、`handle`、`tick` 与 `deactivate`）发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进对应的 ERROR 日志。Task 的作用域覆盖一次 attempt 的完整执行，包括本机选路与远端等待。作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
 
 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、跨进程 Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限共三十条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
 

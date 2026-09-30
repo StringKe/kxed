@@ -8,7 +8,8 @@ mod ws;
 
 pub use connection::ConnectionSink;
 pub use handler_panic::{
-    install_handler_panic_hook, take_handler_panic_location, within_handler, within_handler_future,
+    catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook,
+    take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
 pub(crate) use reserved::panic_message;
 pub use reserved::{catch_route_conflict, claims_reserved_http_path};

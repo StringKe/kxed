@@ -168,7 +168,9 @@ impl MailboxHandler for AppMailbox {
             let runtime = self.runtime.clone();
             return Box::pin(async move {
                 let _active = active;
-                let outcome = AssertUnwindSafe(future).catch_unwind().await;
+                let outcome = AssertUnwindSafe(kxed_core::within_handler_future(future))
+                    .catch_unwind()
+                    .await;
                 outcome.unwrap_or_else(|_| {
                     if let Some(runtime) = runtime.upgrade() {
                         runtime.handler_panicked("dispatch", registration.name);

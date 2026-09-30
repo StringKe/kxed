@@ -3,8 +3,7 @@ use crate::graph::{ChildWork, GraphRoot, MapperExecution, MapperJob, ReducerJob}
 use crate::metrics::PanicStage;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{TaskFuture, TaskMode, TaskStatus};
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
+use kxed_core::{catch_handler_panic, CaughtPanic};
 use std::sync::Arc;
 use tokio::time::Instant;
 
@@ -23,7 +22,7 @@ pub(in crate::runtime) enum StageResult<T> {
     Cancelled,
     Deadline,
     AttemptTimeout,
-    Panic,
+    Panic(CaughtPanic),
     /// 只有 child 会走远端：本机无 execution 资格且远端没接手时的终局。
     NoExecutor,
 }
@@ -62,7 +61,7 @@ async fn run_stage<T>(
     future: TaskFuture<'static, T>,
     attempt_timeout: Option<std::time::Duration>,
 ) -> StageResult<T> {
-    let boundary = AssertUnwindSafe(future).catch_unwind();
+    let boundary = catch_handler_panic(future);
     let attempt = attempt_timeout.and_then(|timeout| Instant::now().checked_add(timeout));
     let timer = match (root.deadline, attempt) {
         (Some(root), Some(attempt)) if root <= attempt => Some((root, false)),
@@ -80,11 +79,11 @@ async fn run_stage<T>(
                     Err(_) if attempt => StageResult::AttemptTimeout,
                     Err(_) => StageResult::Deadline,
                     Ok(Ok(value)) => StageResult::Value(value),
-                    Ok(Err(_)) => StageResult::Panic,
+                    Ok(Err(panic)) => StageResult::Panic(panic),
                 },
                 None => match boundary.await {
                     Ok(value) => StageResult::Value(value),
-                    Err(_) => StageResult::Panic,
+                    Err(panic) => StageResult::Panic(panic),
                 },
             }
         } => result,
@@ -104,13 +103,14 @@ fn finish_mapper(
     root: Arc<GraphRoot>,
     result: StageResult<MapperExecution>,
 ) {
-    if matches!(result, StageResult::Panic) {
+    if let StageResult::Panic(panic) = &result {
         shared.metrics.record_panic(
             PanicStage::Map,
             root.mode,
             root.entry.id,
             root.entry.kind,
             root.entry.identity,
+            panic,
         );
     }
     if root.is_closed() {
@@ -125,7 +125,7 @@ fn finish_mapper(
             TaskStatus::DeadlineExceeded,
             StoredOutcome::DeadlineExceeded,
         ),
-        StageResult::AttemptTimeout | StageResult::Panic => {
+        StageResult::AttemptTimeout | StageResult::Panic(_) => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
         StageResult::NoExecutor => {
@@ -157,13 +157,14 @@ fn finish_mapper(
 }
 
 fn finish_reducer(shared: &RuntimeShared, root: Arc<GraphRoot>, result: StageResult<Execution>) {
-    if matches!(result, StageResult::Panic) {
+    if let StageResult::Panic(panic) = &result {
         shared.metrics.record_panic(
             PanicStage::Reduce,
             root.mode,
             root.entry.id,
             root.entry.kind,
             root.entry.identity,
+            panic,
         );
     }
     if root.is_closed() {
@@ -179,7 +180,7 @@ fn finish_reducer(shared: &RuntimeShared, root: Arc<GraphRoot>, result: StageRes
             TaskStatus::DeadlineExceeded,
             StoredOutcome::DeadlineExceeded,
         ),
-        StageResult::AttemptTimeout | StageResult::Panic => {
+        StageResult::AttemptTimeout | StageResult::Panic(_) => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
         StageResult::NoExecutor => {

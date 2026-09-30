@@ -1,5 +1,6 @@
 //! owner 侧可观测性合同：handler、activate、deactivate 的失败在执行它们的进程上
-//! 有计数也有日志。远端调用方只看到分类后的错误，notify 连错误都看不到。
+//! 有计数也有日志，panic 只记源码位置，payload 不经进程 panic hook 外泄。
+//! 远端调用方只看到分类后的错误，notify 连错误都看不到。
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
@@ -8,7 +9,7 @@ use kxed_resident::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
@@ -101,6 +102,36 @@ impl Logs {
             })
             .count()
     }
+
+    fn located(&self, message: &str) -> usize {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|fields| {
+                fields["message"] == message
+                    && fields
+                        .get("location")
+                        .is_some_and(|location| location.contains("owner_outcomes.rs"))
+            })
+            .count()
+    }
+}
+
+static HOOK_PAYLOADS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// 应用自己的 hook 先于框架 hook 安装；被兜住的 handler panic 不应带着 payload 到达它。
+fn record_hook_payloads() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info.payload_as_str().unwrap_or_default().to_owned();
+        HOOK_PAYLOADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(payload);
+        previous(info);
+    }));
+    kxed_core::install_handler_panic_hook();
 }
 
 struct Visitor(Fields);
@@ -143,6 +174,7 @@ impl Subscriber for Logs {
 
 #[tokio::test]
 async fn owner_counts_and_logs_every_handler_outcome() {
+    record_hook_payloads();
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
@@ -197,6 +229,14 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     assert_eq!(logs.count("WARN", timed_out, Some("call")), 1);
     assert_eq!(logs.count("WARN", timed_out, Some("notify")), 1);
     assert_eq!(logs.count("WARN", notify_failed, Some("notify")), 1);
+    assert_eq!(logs.located(panicked), 2);
+    let payloads = HOOK_PAYLOADS.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(
+        payloads
+            .iter()
+            .all(|payload| !payload.contains("probe handler panic")),
+        "resident handler panic payload reached the process panic hook: {payloads:?}"
+    );
 }
 
 #[tokio::test]

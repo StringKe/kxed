@@ -1,6 +1,6 @@
 use crate::{
     create_connection, AppErr, ClientFrameReceiver, ConnCtx, ConnectionAdmission, ConnectionWire,
-    RequestContext, Runtime,
+    Reject, RequestContext, Runtime,
 };
 use std::sync::Arc;
 
@@ -48,6 +48,30 @@ pub(super) fn log_protocol_error(
             protocol,
             lifecycle,
             "protocol input rejected"
+        );
+    }
+}
+
+/// writer 丢弃一帧未通过出站校验的数据：4xx 是这一帧自身越界，连接照常，记 WARN；5xx 才是框架内部失败。
+pub(super) fn log_writer_reject(protocol: &'static str, reject: Reject) {
+    let status = AppErr::from(reject).status();
+    if status.is_server_error() {
+        tracing::error!(
+            category = "validation",
+            status = status.as_u16(),
+            handler = "writer",
+            protocol,
+            lifecycle = "encode",
+            "protocol writer rejected a frame"
+        );
+    } else {
+        tracing::warn!(
+            category = "validation",
+            status = status.as_u16(),
+            handler = "writer",
+            protocol,
+            lifecycle = "encode",
+            "protocol writer dropped a frame"
         );
     }
 }

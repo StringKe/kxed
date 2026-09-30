@@ -86,6 +86,12 @@ fn explode(fuse: bool) -> &'static str {
     "unreachable"
 }
 
+#[dispatch]
+async fn dispatch_explode(fuse: bool) -> std::result::Result<u32, AppErr> {
+    explode(fuse);
+    Ok(0)
+}
+
 /// 模拟应用自己安装的 hook（如错误上报）：被框架捕获的 handler panic 不应再带着 payload 到达这里。
 fn record_hook_payloads() {
     let previous = std::panic::take_hook();
@@ -214,9 +220,13 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
     let udp_client = wait_for(&events, &[("protocol", "udp"), ("status", "400")]).await;
     let udp_internal = wait_for(&events, &[("protocol", "udp"), ("status", "500")]).await;
     let udp_panic = wait_for(&events, &[("category", "panic"), ("protocol", "udp")]).await;
+
+    assert!(dispatch_explode(true).await.is_err());
+    let dispatch_panic =
+        wait_for(&events, &[("category", "panic"), ("protocol", "dispatch")]).await;
     running.shutdown().await.expect("level probe shutdown");
 
-    for panicked in [&http_panic, &ws_panic, &udp_panic] {
+    for panicked in [&http_panic, &ws_panic, &udp_panic, &dispatch_panic] {
         assert_panic_logged(panicked);
     }
     for rejected in [&ws_violation, &tcp_decode, &tcp_finished, &udp_client] {

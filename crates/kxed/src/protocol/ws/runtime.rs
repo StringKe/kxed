@@ -1,12 +1,12 @@
 use super::MAX_WEBSOCKET_PAYLOAD;
 use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::connection::{
-    log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
+    log_connection_drain_timeout, log_protocol_error, log_writer_reject, new_admitted_connection,
 };
 use crate::{
-    event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AppErr,
-    AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard,
-    ConnectionProtocol, ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
+    event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AxumRouter,
+    ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard, ConnectionProtocol,
+    ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
 use axum::extract::ws::Message;
 use axum::extract::WebSocketUpgrade;
@@ -206,7 +206,7 @@ async fn ws_writer<S: Sink<Message> + Unpin>(
             }
             ConnectionFrame::Shared(frame @ ClientFrame::Bytes(_)) => {
                 if let Err(reject) = validate_binary_frame(&frame) {
-                    log_ws_writer_reject(reject);
+                    log_writer_reject("websocket", reject);
                     continue;
                 }
                 let ClientFrame::Bytes(bytes) = frame else {
@@ -224,17 +224,6 @@ async fn ws_writer<S: Sink<Message> + Unpin>(
         }
     }
     let _ = write_before_deadline(sink.send(Message::Close(None)), "websocket").await;
-}
-
-fn log_ws_writer_reject(reject: Reject) {
-    tracing::error!(
-        category = "validation",
-        status = AppErr::from(reject).status().as_u16(),
-        handler = "writer",
-        protocol = "websocket",
-        lifecycle = "encode",
-        "protocol writer rejected a frame"
-    );
 }
 
 #[cfg(test)]

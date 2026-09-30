@@ -3,8 +3,7 @@ use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
+use kxed_core::{catch_handler_panic, CaughtPanic};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +18,7 @@ pub(in crate::runtime) struct WorkerDone {
 enum WorkerResult {
     Execution(Execution),
     Cancelled,
-    Panic,
+    Panic(CaughtPanic),
     AbsoluteDeadline,
     AttemptTimeout,
     NoExecutor,
@@ -88,25 +87,22 @@ pub(in crate::runtime) fn run_worker(
             .await
             {
                 Dispatched::Execution(execution) => WorkerResult::Execution(execution),
-                Dispatched::Panic => WorkerResult::Panic,
+                Dispatched::Panic => WorkerResult::Panic(CaughtPanic::default()),
                 Dispatched::Unreachable if durable => WorkerResult::Handoff,
                 Dispatched::Indeterminate | Dispatched::Unreachable => WorkerResult::AttemptTimeout,
                 Dispatched::NoExecutor => WorkerResult::NoExecutor,
             }
         };
-        let boundary = AssertUnwindSafe(invocation).catch_unwind();
+        let boundary = catch_handler_panic(invocation);
         let attempt = attempt_timeout.and_then(|timeout| now.checked_add(timeout));
         let timeout = effective_timeout(work.deadline, attempt);
         let execution = async move {
             match timeout {
-                None => match boundary.await {
-                    Ok(result) => result,
-                    Err(_) => WorkerResult::Panic,
-                },
+                None => boundary.await.unwrap_or_else(WorkerResult::Panic),
                 Some((deadline, kind)) => {
                     match run_before_deadline(Some(deadline), boundary).await {
                         Err(_) => kind,
-                        Ok(Err(_)) => WorkerResult::Panic,
+                        Ok(Err(panic)) => WorkerResult::Panic(panic),
                         Ok(Ok(result)) => result,
                     }
                 }
@@ -130,13 +126,14 @@ pub(in crate::runtime) fn run_worker(
         if let Some(outcome) = attempt_outcome(&result) {
             observer.record_attempt(outcome);
         }
-        if matches!(result, WorkerResult::Panic) {
+        if let WorkerResult::Panic(panic) = &result {
             observer.record_panic(
                 PanicStage::Normal,
                 entry.mode,
                 entry.id,
                 entry.kind,
                 entry.identity,
+                panic,
             );
         }
         if matches!(result, WorkerResult::Handoff) {
@@ -172,7 +169,7 @@ fn retryable(result: &WorkerResult) -> Option<RetryableFailure> {
     match result {
         WorkerResult::Execution(Execution::Business(_)) => Some(RetryableFailure::Business),
         WorkerResult::Execution(Execution::Codec) => Some(RetryableFailure::Codec),
-        WorkerResult::Panic => Some(RetryableFailure::Panic),
+        WorkerResult::Panic(_) => Some(RetryableFailure::Panic),
         WorkerResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
         _ => None,
     }
@@ -205,7 +202,7 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
         }
         WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
         WorkerResult::AttemptTimeout => finish_attempt_timeout(shared, done.entry, done.work),
-        WorkerResult::Panic => finish_retryable(
+        WorkerResult::Panic(_) => finish_retryable(
             shared,
             done.entry,
             done.work,
@@ -252,7 +249,7 @@ fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
         WorkerResult::Execution(Execution::Business(_)) => AttemptOutcome::Business,
         WorkerResult::Execution(Execution::Codec | Execution::Reduce(_)) => AttemptOutcome::Codec,
         WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
-        WorkerResult::Panic => AttemptOutcome::Panic,
+        WorkerResult::Panic(_) => AttemptOutcome::Panic,
         WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
         WorkerResult::NoExecutor => AttemptOutcome::Lost,
         WorkerResult::Cancelled | WorkerResult::Handoff => return None,
