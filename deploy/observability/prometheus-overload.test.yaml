@@ -157,6 +157,50 @@ tests:
               summary: kxed search index is more than five minutes behind its outbox
               description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failures_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
 
+  # app-1 的 relay 持续失败而 lag 冻结在阈值以下，app-4 从未成功过，都必须告警；app-2 失败但仍有成功轮次，app-3 没有失败，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_search_sync_lag_seconds{job="kxed",instance="app-1",index="items"}'
+        values: '100x40'
+      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-1"}'
+        values: '0+1x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-1"}'
+        values: '60x40'
+      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-2"}'
+        values: '0+1x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-2"}'
+        values: '0+60x40'
+      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-3"}'
+        values: '0x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-3"}'
+        values: '60x40'
+      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-4"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedSearchSyncRelayStalled
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KxedSearchSyncLagHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KxedSearchSyncRelayStalled
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search sync relay keeps failing and has not completed a round for five minutes
+              description: Search sync relay rounds have been failing and no round has succeeded for more than five minutes, sustained for ten minutes. kxed_search_sync_lag_seconds stays frozen at its last value while rounds fail, so it understates the backlog. Check the outbox database availability and credentials, then the relay warn logs; indexed search results miss every write made since the last successful round.
+          - exp_labels:
+              instance: app-4
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search sync relay keeps failing and has not completed a round for five minutes
+              description: Search sync relay rounds have been failing and no round has succeeded for more than five minutes, sustained for ten minutes. kxed_search_sync_lag_seconds stays frozen at its last value while rounds fail, so it understates the backlog. Check the outbox database availability and credentials, then the relay warn logs; indexed search results miss every write made since the last successful round.
+
   - interval: 1m
     input_series:
       - series: 'kxed_search_dead_letters_total{job="kxed",instance="app-1",index="items"}'

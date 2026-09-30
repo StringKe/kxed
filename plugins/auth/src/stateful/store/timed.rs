@@ -24,6 +24,18 @@ impl StoreTimeouts {
     }
 }
 
+tokio::task_local! {
+    static DEADLINE: tokio::time::Instant;
+}
+
+/// 外层 `operation_timeout` 的剩余时间；存储在期限内做可放弃的附带写入时据此收紧预算。
+#[cfg(feature = "storage-sql")]
+pub(crate) fn remaining() -> Option<Duration> {
+    DEADLINE
+        .try_with(|deadline| deadline.saturating_duration_since(tokio::time::Instant::now()))
+        .ok()
+}
+
 pub(crate) struct TimedAuthStore {
     pub inner: Arc<dyn AuthStore>,
     pub timeout: Duration,
@@ -32,7 +44,9 @@ pub(crate) struct TimedAuthStore {
 
 impl TimedAuthStore {
     async fn run<T>(&self, background: bool, future: AuthFuture<'_, T>) -> Result<T, AuthError> {
-        tokio::time::timeout(self.timeout, future)
+        let deadline = tokio::time::Instant::now() + self.timeout;
+        DEADLINE
+            .scope(deadline, tokio::time::timeout_at(deadline, future))
             .await
             .map_err(|_| {
                 let counter = if background {

@@ -2,7 +2,7 @@ use crate::{
     AuthMetrics, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig,
 };
 use kxed_core::ExposeSecret;
-use sea_orm::{ConnectOptions, ConnectionTrait, Database};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, TransactionTrait};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -101,6 +101,58 @@ async fn stalled_renewals_leave_pool_connections_for_reads() {
         .expect("a read still gets a pool connection while renewals are stalled");
     assert!(matches!(read, Ok(Some(_))));
 
+    writer.execute_unprepared("ROLLBACK").await.unwrap();
+    writer.close().await.unwrap();
+    database.close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 读取等连接耗掉大半个 `operation_timeout` 后，续期只用剩余期限，卡住的写入不能把已确认的认证拖成 503。
+#[tokio::test]
+async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
+    let name = format!("kxed-auth-renew-deadline-{}.sqlite", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut options = ConnectOptions::new(url.clone());
+    options.max_connections(1).sqlx_logging(false);
+    let database = Database::connect(options).await.unwrap();
+    SqlAuthStore::migrate(&database, super::TEXT_IDS)
+        .await
+        .unwrap();
+    let store = Arc::new(
+        SqlAuthStore::new(database.clone(), "deadline")
+            .await
+            .unwrap(),
+    );
+    let config = StatefulAuthConfig {
+        operation_timeout_seconds: 1,
+        ..StatefulAuthConfig::default()
+    };
+    let auth = super::sessions(store, config);
+    let token = auth
+        .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    let mut writer = ConnectOptions::new(url);
+    writer.max_connections(1).sqlx_logging(false);
+    let writer = Database::connect(writer).await.unwrap();
+    writer.execute_unprepared("BEGIN IMMEDIATE").await.unwrap();
+    let held = database.begin().await.unwrap();
+    let holder = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        held.rollback().await.unwrap();
+    });
+
+    let before = AuthMetrics::renew_failures();
+    let identity = auth
+        .authenticate_token(token.token.expose_secret())
+        .await
+        .expect("a stalled renewal after a slow read must not exceed the operation timeout");
+    assert_eq!(identity.subject(), "alice");
+    assert!(AuthMetrics::renew_failures() > before);
+
+    holder.await.unwrap();
     writer.execute_unprepared("ROLLBACK").await.unwrap();
     writer.close().await.unwrap();
     database.close().await.unwrap();

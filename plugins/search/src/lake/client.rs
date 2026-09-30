@@ -157,16 +157,21 @@ impl LakeClient {
         let node = page.node_id.clone();
         let final_uri = page.final_uri.clone();
         let kill_uri = page.kill_uri.clone();
+        let mut guard = KillGuard {
+            client: self,
+            kill: kill_uri.clone(),
+            node: node.clone(),
+        };
         let mut columns = Vec::new();
         let mut rows = Vec::new();
         let mut finalized = false;
         loop {
             if let Some(error) = &page.error {
-                self.release(final_uri.as_deref(), node.as_deref()).await;
+                guard.release(final_uri.as_deref()).await;
                 return Err(query_failed(error.code));
             }
             if page.state == "Failed" {
-                self.release(final_uri.as_deref(), node.as_deref()).await;
+                guard.release(final_uri.as_deref()).await;
                 return Err(SearchError::Engine("lake query failed".to_owned()));
             }
             if columns.is_empty() && !page.schema.is_empty() {
@@ -180,12 +185,12 @@ impl LakeClient {
                 // 最后一页之后 next_uri 就是 final_uri，此时结果已取完，正常释放而不是 kill。
                 let last = final_uri.as_deref() == Some(next.as_str());
                 let release = if last { &final_uri } else { &kill_uri };
-                self.release(release.as_deref(), node.as_deref()).await;
+                guard.release(release.as_deref()).await;
                 finalized = true;
                 break;
             }
             if Instant::now() >= deadline {
-                self.release(kill_uri.as_deref(), node.as_deref()).await;
+                guard.release(kill_uri.as_deref()).await;
                 static GATE: LogGate = LogGate::new();
                 if let Some(suppressed) = GATE.admit() {
                     tracing::warn!(
@@ -199,7 +204,7 @@ impl LakeClient {
             let path = match page_path(&next) {
                 Ok(path) => path,
                 Err(error) => {
-                    self.release(kill_uri.as_deref(), node.as_deref()).await;
+                    guard.release(kill_uri.as_deref()).await;
                     return Err(error);
                 }
             };
@@ -208,14 +213,15 @@ impl LakeClient {
             page = match self.page(builder, "query page").await {
                 Ok(page) => page,
                 Err(error) => {
-                    self.release(kill_uri.as_deref(), node.as_deref()).await;
+                    guard.release(kill_uri.as_deref()).await;
                     return Err(error);
                 }
             };
         }
         if !finalized {
-            self.release(final_uri.as_deref(), node.as_deref()).await;
+            guard.release(final_uri.as_deref()).await;
         }
+        guard.kill = None;
         rows.truncate(max_rows);
         Ok(ResultSet { columns, rows })
     }
@@ -287,6 +293,35 @@ impl LakeClient {
         {
             tracing::debug!(engine = ENGINE, "lake query release failed");
         }
+    }
+}
+
+/// 调用方在提交成功后丢弃查询 future 时，服务端查询仍在运行直到 `max_execute_time_in_seconds`；
+/// 未显式释放就被 drop 时在当前 runtime 上补发有期限的 kill。
+struct KillGuard<'a> {
+    client: &'a LakeClient,
+    kill: Option<String>,
+    node: Option<String>,
+}
+
+impl KillGuard<'_> {
+    async fn release(&mut self, uri: Option<&str>) {
+        self.client.release(uri, self.node.as_deref()).await;
+        self.kill = None;
+    }
+}
+
+impl Drop for KillGuard<'_> {
+    fn drop(&mut self) {
+        let Some(kill) = self.kill.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let client = self.client.clone();
+        let node = self.node.take();
+        runtime.spawn(async move { client.release(Some(&kill), node.as_deref()).await });
     }
 }
 

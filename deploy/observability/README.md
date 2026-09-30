@@ -69,9 +69,10 @@ receivers:
 24. `KxedResidentMailboxSaturated`：Resident 邮箱持续拒绝调用（`full`、`bytes`、`closed`），调用方收到 `Busy`。按 `kxed_resident_mailbox_depth` 找热点实体，确认是否有 key 流量倾斜、handler 是否变慢，`closed` 持续则查实体是否反复失活或迁移。
 25. `KxedSecurityRateLimitSustained`：公网限流平均每秒拒绝超过 1 次并持续 10 分钟。来源是滥用客户端时在边缘封禁，是 `security.rate_limit` 低于真实需求时调高 `requests_per_second` 与 `burst`。
 26. `KxedDatabasePoolExhausted`：健康探测在业务连接池里取不到应答连接、独立探测池仍然正常，即数据库可用但池被占满。readiness 不因此转红，这条是唯一信号。查慢查询与锁等待，在服务端上限内调高连接数，或扩容；请求会先在池上排队超时再失败。
-27. `KxedSearchSyncLagHigh`：某个索引最旧的未处理 outbox 行超过 5 分钟并持续 10 分钟，搜索结果缺少最近写入。看 `kxed_search_sync_relay_round_failures_total` 与 `kxed_search_sync_relay_last_success_timestamp_seconds` 判断 relay 是否停滞，再查引擎可用性与 `kxed_search_sync_pending` 是否超出 relay 吞吐。lag gauge 每个 relay 至多每 5 秒刷新一次，清零后最多滞后一个间隔，不影响这条告警的 10 分钟判据。
-28. `KxedSearchDeadLettered`：最近 10 分钟有同步行耗尽重试进入 `kxed_search_dead_letter`，对应文档在索引里缺失或过期。读条目里的错误，修复原因（mapping 冲突、文档过大、凭据被拒）后重放 dead letter，见 [`SYNC.md`](../../plugins/search/SYNC.md)。
-29. `KxedLivecellRejecting`：page 挂载容量、命令排队或上传字节预算连续 10 分钟拒绝。对照 `kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_command_busy_rejected_total` 与 `kxed_livecell_upload_budget_rejected_total` 找出耗尽的上限，扩容或在内存预算内调高对应 livecell 限额。
+27. `KxedSearchSyncLagHigh`：某个索引最旧的未处理 outbox 行超过 5 分钟并持续 10 分钟，搜索结果缺少最近写入。看 `kxed_search_sync_relay_round_failures_total` 与 `kxed_search_sync_relay_last_success_timestamp_seconds` 判断 relay 是否停滞，再查引擎可用性与 `kxed_search_sync_pending` 是否超出 relay 吞吐。lag gauge 每个 relay 至多每 5 秒刷新一次，清零后最多滞后一个间隔，不影响这条告警的 10 分钟判据。relay 轮次失败时 lag gauge 冻结在旧值，这条可能不成立，停滞由下一条覆盖。
+28. `KxedSearchSyncRelayStalled`：relay 最近 5 分钟有失败轮次，且距最近一次成功轮次超过 5 分钟（或进程启动以来从未成功），持续 10 分钟。此时 `kxed_search_sync_lag_seconds` 停在旧值，低估积压。查 outbox 数据库的可用性与凭据，再看 relay 的 warn 日志；最近一次成功轮次之后的写入都没有进入索引。
+29. `KxedSearchDeadLettered`：最近 10 分钟有同步行耗尽重试进入 `kxed_search_dead_letter`，对应文档在索引里缺失或过期。读条目里的错误，修复原因（mapping 冲突、文档过大、凭据被拒）后重放 dead letter，见 [`SYNC.md`](../../plugins/search/SYNC.md)。
+30. `KxedLivecellRejecting`：page 挂载容量、命令排队或上传字节预算连续 10 分钟拒绝。对照 `kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_command_busy_rejected_total` 与 `kxed_livecell_upload_budget_rejected_total` 找出耗尽的上限，扩容或在内存预算内调高对应 livecell 限额。
 
 除 `KxedSearchDeadLettered` 外，这些告警的判据都是持续时间（`for: 10m`），短促的尖峰不会触发；计划内扩缩容与滚动更新期间它们不应成立，超过一个发布窗口仍成立就是容量不足，不要靠 silence 掩盖。
 

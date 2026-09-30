@@ -156,10 +156,10 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名，�
 | `kxed_search_sync_relay_last_success_timestamp_seconds` | gauge | 最近一次成功轮次结束的 Unix 秒 |
 | `kxed_search_sync_status_failures_total` | counter | 积压统计查询失败的次数 |
 | `kxed_search_sync_rebuilds_abandoned_total{index}` | counter | 因目标拒绝写入而放弃的重建 |
-
-轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failures_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`。
 | `kxed_search_dead_letters_total{index}` | counter | 进入 dead letter 的 key 数 |
 | `kxed_search_import_rows_total{index}` | counter | 导入扫描的业务行数 |
+
+轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failures_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。
 
 `Search::sync_status(index)` 返回积压行数、最旧积压年龄、dead letter 数与最近一次导入进度。
 

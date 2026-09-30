@@ -16,8 +16,9 @@ mod write;
 
 const TABLE: &str = "kxed_auth_records";
 const SUBJECTS: &str = "kxed_auth_subjects";
-/// 续期写入的预算，小于 `operation_timeout_seconds` 的下限 1 秒：写入变慢时读已确认的认证不被拖成超时。
+/// 续期写入的预算上限；实际预算再扣到外层期限前 `RENEW_MARGIN`，读取偏慢时已确认的认证也不被拖成超时。
 const RENEW_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+const RENEW_MARGIN: std::time::Duration = std::time::Duration::from_millis(100);
 const RENEW_CONCURRENCY: usize = 4;
 
 #[derive(Clone)]
@@ -106,6 +107,13 @@ impl SqlAuthStore {
                 .to_owned();
             // 超时被丢弃的写入仍占着连接直到归还探测结束；写入在独立 task 里跑完并持有名额，
             // 慢写时至多 RENEW_CONCURRENCY 个连接被续期占住，认证读取仍有连接可用。
+            let budget = super::timed::remaining().map_or(RENEW_BUDGET, |remaining| {
+                RENEW_BUDGET.min(remaining.saturating_sub(RENEW_MARGIN))
+            });
+            if budget.is_zero() {
+                super::renew::failed("operation deadline leaves no renewal budget");
+                return Ok(Some(record));
+            }
             let Ok(permit) = self.renewals.clone().try_acquire_owned() else {
                 super::renew::failed("renewal concurrency exhausted");
                 return Ok(Some(record));
@@ -115,11 +123,11 @@ impl SqlAuthStore {
                 let _permit = permit;
                 database.execute(&query).await.map(drop)
             });
-            match tokio::time::timeout(RENEW_BUDGET, write).await {
+            match tokio::time::timeout(budget, write).await {
                 Ok(Ok(Ok(()))) => record.info.last_seen_at = now,
                 Ok(Ok(Err(error))) => super::renew::failed(error),
                 Ok(Err(error)) => super::renew::failed(error),
-                Err(_) => super::renew::failed(format_args!("exceeded {RENEW_BUDGET:?}")),
+                Err(_) => super::renew::failed(format_args!("exceeded {budget:?}")),
             }
         }
         Ok(Some(record))

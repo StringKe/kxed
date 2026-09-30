@@ -59,6 +59,16 @@ groups:
           summary: kxed search index is more than five minutes behind its outbox
           description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failures_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
 
+      # 轮次失败时 lag gauge 冻结在旧值，上一条看不到停滞；从未成功过的 relay 没有 last_success 序列，由 unless 分支覆盖。
+      - alert: KxedSearchSyncRelayStalled
+        expr: ((increase(kxed_search_sync_relay_round_failures_total[5m]) > 0) and on (job, instance) (time() - kxed_search_sync_relay_last_success_timestamp_seconds > 300)) or ((increase(kxed_search_sync_relay_round_failures_total[5m]) > 0) unless on (job, instance) kxed_search_sync_relay_last_success_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync relay keeps failing and has not completed a round for five minutes
+          description: Search sync relay rounds have been failing and no round has succeeded for more than five minutes, sustained for ten minutes. kxed_search_sync_lag_seconds stays frozen at its last value while rounds fail, so it understates the backlog. Check the outbox database availability and credentials, then the relay warn logs; indexed search results miss every write made since the last successful round.
+
       - alert: KxedSearchDeadLettered
         expr: increase(kxed_search_dead_letters_total[10m]) > 0
         labels:

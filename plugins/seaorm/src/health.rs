@@ -67,8 +67,8 @@ pub(crate) async fn probe(
     Ok(PoolState::Exhausted)
 }
 
-/// 归还连接时的 ping 限时：sqlx 自带的归还 ping 没有期限，半开连接会一直占住池名额。
-/// 超时返回错误让 sqlx 直接硬关闭连接，不走需要对端应答的正常关闭。
+/// sqlx 在 `after_release` 之后仍做一次无期限且无法关闭的归还 ping；这次限时 ping 先筛掉已不应答的连接，
+/// 超时返回错误让 sqlx 直接硬关闭，跳过它的 ping 与需要对端应答的正常关闭。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) async fn release_ping<C: sea_orm::sqlx::Connection>(
     connection: &mut C,

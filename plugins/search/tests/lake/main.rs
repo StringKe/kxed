@@ -225,6 +225,27 @@ async fn deadline_kills_a_running_query() {
     );
 }
 
+#[tokio::test]
+async fn dropped_caller_kills_the_submitted_query() {
+    let stub = Arc::new(Stub {
+        delay: Duration::from_millis(200),
+        ..Stub::default()
+    });
+    stub.post(200, RUNNING);
+    stub.get("/v1/query/q-slow/page/1", RUNNING);
+    let lake = serve(&stub).await;
+    let request = SearchRequest::new(Scope::global());
+    let schema = schema();
+    let caller = lake.search(&schema, &request);
+    let dropped = tokio::time::timeout(Duration::from_millis(300), caller).await;
+    assert!(dropped.is_err());
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !stub.paths().ends_with("/v1/query/q-slow/kill") {
+        assert!(tokio::time::Instant::now() < deadline, "{}", stub.paths());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// 真实 TiDB Cloud Lake：连接串形如 `lake://user:password@host:443/database?warehouse=name`。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEARCH_LAKE_URL pointing to a TiDB Cloud Lake warehouse"]
