@@ -254,7 +254,7 @@ pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
     peer_fabric_with(node, ScriptedOwner::new()).await
 }
 
-pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<ScriptedOwner>) -> FabricHandle {
+pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<dyn MailboxHandler>) -> FabricHandle {
     let cluster_addr = ephemeral_loopback();
     let gossip_addr = ephemeral_loopback();
     let config = FabricConfig {

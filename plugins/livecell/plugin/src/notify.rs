@@ -3,7 +3,7 @@
 
 use super::forward::{
     effect_from_value, effect_to_value, InboundFailure, LcNotificationAction, LcNotify, LcOp,
-    LcReply, LivecellForward,
+    LcReply, LivecellForward, LC_INLINE_BYTES,
 };
 use super::placement::Locality;
 use bytes::Bytes;
@@ -37,16 +37,18 @@ async fn notify_reply(
                 "read": notification.read,
             });
             let body = serde_json::to_vec(&body).map_err(|_| InboundFailure::Payload)?;
-            Ok((
-                LcReply::Inline {
-                    http_status: 200,
-                    session: None,
-                },
-                Bytes::from(body),
-            ))
+            Ok(inline_ok(body))
         }
         Err(error) => owner_failure(error),
     }
+}
+
+fn inline_ok(body: Vec<u8>) -> (LcReply, Bytes) {
+    let reply = LcReply::Inline {
+        http_status: 200,
+        session: None,
+    };
+    (reply, Bytes::from(body))
 }
 
 async fn notification_action_reply(
@@ -58,19 +60,19 @@ async fn notification_action_reply(
     let action =
         runtime.notification_action(&request.session, &request.page, &request.id, request.close);
     match action {
-        Ok(effect) => {
-            let effect = effect_to_value(&effect).map_err(|_| InboundFailure::Payload)?;
-            let body = serde_json::to_vec(&effect).map_err(|_| InboundFailure::Payload)?;
-            Ok((
-                LcReply::Inline {
-                    http_status: 200,
-                    session: None,
-                },
-                Bytes::from(body),
-            ))
-        }
+        Ok(effect) => effect_reply(&effect),
         Err(error) => owner_failure(error),
     }
+}
+
+/// 动作已在 owner 提交：回复放不进单帧时只能如实报结果未知，不能退化成可重试的 Addressing。
+fn effect_reply(effect: &Effect) -> Result<(LcReply, Bytes), InboundFailure> {
+    let effect = effect_to_value(effect).map_err(|_| InboundFailure::Payload)?;
+    let body = serde_json::to_vec(&effect).map_err(|_| InboundFailure::Payload)?;
+    if body.len() > LC_INLINE_BYTES {
+        return owner_failure(RuntimeError::OutcomeUnknown);
+    }
+    Ok(inline_ok(body))
 }
 
 fn owner_failure(error: RuntimeError) -> Result<(LcReply, Bytes), InboundFailure> {
@@ -108,6 +110,7 @@ enum RemoteFailure {
     Entropy,
     Component,
     Serialization,
+    OutcomeUnknown,
 }
 
 /// RuntimeError 的资源名是 `&'static str`，跨节点只能映射回已知标签。
@@ -135,6 +138,7 @@ impl RemoteFailure {
             RuntimeError::Entropy => RemoteFailure::Entropy,
             RuntimeError::Component(_) => RemoteFailure::Component,
             RuntimeError::Serialization(_) => RemoteFailure::Serialization,
+            RuntimeError::OutcomeUnknown => RemoteFailure::OutcomeUnknown,
             _ => return None,
         })
     }
@@ -157,6 +161,7 @@ impl RemoteFailure {
             RemoteFailure::Entropy => RuntimeError::Entropy,
             RemoteFailure::Component => RuntimeError::Component(REMOTE_DETAIL.into()),
             RemoteFailure::Serialization => RuntimeError::Serialization(REMOTE_DETAIL.into()),
+            RemoteFailure::OutcomeUnknown => RuntimeError::OutcomeUnknown,
         }
     }
 }
@@ -336,3 +341,7 @@ fn effect_from_reply(body: &[u8]) -> Result<Effect, RuntimeError> {
     effect_from_value(value)
         .map_err(|_| RuntimeError::Serialization("livecell notification action reply".into()))
 }
+
+#[cfg(test)]
+#[path = "notify_tests.rs"]
+mod tests;

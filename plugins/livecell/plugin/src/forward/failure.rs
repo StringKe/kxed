@@ -1,27 +1,41 @@
 //! 入站失败的 reply 映射：owner 侧错误到 LcReply 信号的唯一换算点。
 
-use super::wire::{ForwardWireError, LcReply};
+use super::wire::{ForwardWireError, LcMessage, LcOp, LcReply};
 use crate::errors;
 use crate::mesh::MeshAskError;
 use crate::metrics::ForwardOutcome;
 use bytes::Bytes;
-use kxed_livecell::{DocumentError, MountError, RuntimeError};
+use kxed_livecell::{ClientKind, DocumentError, MountError, RuntimeError};
 
-/// 转发失败的两个来源：wire 编码越界与 mesh ask 失败。HTTP 状态与 metric
-/// outcome 的映射只在这里发生。
+/// 转发失败的来源：wire 编码越界、mesh ask 失败，以及写命令发出后等不到回执。
+/// HTTP 状态与 metric outcome 的映射只在这里发生。
 pub(crate) enum ForwardFailure {
     Wire(ForwardWireError),
     Ask(MeshAskError),
+    /// 写命令的 ask 已发出后超时或中断：owner 可能已经执行，结果未知。
+    Unsettled(MeshAskError),
 }
 
 impl ForwardFailure {
+    /// 只读 QUERY、首屏与票据申请重发安全，保持可重试的 Ask；其余命令与 UploadCommit 归为结果未知。
+    pub(crate) fn settle(self, op: LcOp, payload: &[u8]) -> Self {
+        match self {
+            ForwardFailure::Ask(error @ (MeshAskError::Timeout | MeshAskError::Interrupted))
+                if may_execute(op, payload) =>
+            {
+                ForwardFailure::Unsettled(error)
+            }
+            other => other,
+        }
+    }
+
     pub(crate) fn outcome(&self) -> ForwardOutcome {
         match self {
             ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => {
                 ForwardOutcome::HeaderTooLarge
             }
             ForwardFailure::Wire(_) => ForwardOutcome::TooLarge,
-            ForwardFailure::Ask(ask) => match ask {
+            ForwardFailure::Ask(ask) | ForwardFailure::Unsettled(ask) => match ask {
                 MeshAskError::Busy => ForwardOutcome::Busy,
                 MeshAskError::Timeout => ForwardOutcome::Timeout,
                 MeshAskError::PeerDead => ForwardOutcome::PeerDead,
@@ -41,9 +55,8 @@ impl ForwardFailure {
     /// Timeout 与 Interrupted 时请求可能已在 owner 执行，只有确知没有执行的失败才能回可重试的 Addressing。
     pub(crate) fn runtime_error(&self) -> RuntimeError {
         match self {
-            ForwardFailure::Ask(MeshAskError::Timeout | MeshAskError::Interrupted) => {
-                RuntimeError::OutcomeUnknown
-            }
+            ForwardFailure::Ask(MeshAskError::Timeout | MeshAskError::Interrupted)
+            | ForwardFailure::Unsettled(_) => RuntimeError::OutcomeUnknown,
             _ => RuntimeError::Addressing,
         }
     }
@@ -53,8 +66,29 @@ impl ForwardFailure {
             ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => 503,
             ForwardFailure::Wire(_) => 413,
             ForwardFailure::Ask(_) => 503,
+            // 与 owner 侧 Undelivered 同为 409：浏览器按 revision 分叉重挂，不当成执行前被拒而重发。
+            ForwardFailure::Unsettled(_) => 409,
         }
     }
+}
+
+fn may_execute(op: LcOp, payload: &[u8]) -> bool {
+    match op {
+        LcOp::UploadCommit => true,
+        LcOp::Message => !query_message(payload),
+        _ => false,
+    }
+}
+
+fn query_message(payload: &[u8]) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Probe {
+        kind: ClientKind,
+    }
+    serde_json::from_slice::<LcMessage>(payload)
+        .ok()
+        .and_then(|message| serde_json::from_str::<Probe>(message.body.get()).ok())
+        .is_some_and(|probe| probe.kind == ClientKind::Query)
 }
 
 pub(crate) enum InboundFailure {
@@ -236,6 +270,46 @@ mod tests {
                 ForwardFailure::Ask(undelivered).runtime_error(),
                 RuntimeError::Addressing
             );
+        }
+    }
+
+    fn message(kind: &str) -> Vec<u8> {
+        format!(r#"{{"session":null,"body":{{"kind":"{kind}","page":"p"}}}}"#).into_bytes()
+    }
+
+    #[test]
+    fn a_write_that_may_have_executed_answers_409_and_retry_safe_failures_stay_503() {
+        let event = message("event");
+        let query = message("query");
+        for unknown in [MeshAskError::Timeout, MeshAskError::Interrupted] {
+            for (op, payload) in [
+                (LcOp::Message, event.as_slice()),
+                (LcOp::Message, b"not json".as_slice()),
+                (LcOp::UploadCommit, b"{}".as_slice()),
+            ] {
+                let failure = ForwardFailure::Ask(unknown).settle(op, payload);
+                assert_eq!(failure.http_status(), 409, "{op:?} {unknown:?}");
+                assert_eq!(failure.runtime_error(), RuntimeError::OutcomeUnknown);
+                assert_eq!(failure.outcome(), ForwardFailure::Ask(unknown).outcome());
+            }
+            for (op, payload) in [
+                (LcOp::Message, query.as_slice()),
+                (LcOp::Render, b"{}".as_slice()),
+                (LcOp::UploadAuth, b"{}".as_slice()),
+            ] {
+                let failure = ForwardFailure::Ask(unknown).settle(op, payload);
+                assert_eq!(failure.http_status(), 503, "{op:?} {unknown:?}");
+            }
+        }
+        for undelivered in [
+            MeshAskError::NoRoute,
+            MeshAskError::PeerDead,
+            MeshAskError::Busy,
+            MeshAskError::Closed,
+        ] {
+            let failure = ForwardFailure::Ask(undelivered).settle(LcOp::Message, &event);
+            assert_eq!(failure.http_status(), 503, "{undelivered:?}");
+            assert_eq!(failure.runtime_error(), RuntimeError::Addressing);
         }
     }
 

@@ -295,7 +295,10 @@ impl LivecellForward {
         viewer: &Viewer,
         payload: Bytes,
     ) -> Result<(LcReply, Bytes), ForwardFailure> {
-        self.ask_socket(node, op, 0, viewer, payload).await
+        let sent = payload.clone();
+        self.ask_socket(node, op, 0, viewer, payload)
+            .await
+            .map_err(|failure| failure.settle(op, &sent))
     }
 
     pub(crate) fn record_failure(&self, op: LcOp, failure: &ForwardFailure) {
