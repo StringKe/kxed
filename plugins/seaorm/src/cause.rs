@@ -118,18 +118,22 @@ impl ErrorCause {
     }
 }
 
-/// `08` 类是连接异常，PG `57P01`-`57P03` 是服务端关停或尚未接受连接；`25006` 是写到了只读节点，
-/// 主备切换后重连即恢复。
+/// `08` 类是连接异常，PG `57P01`-`57P03` 是服务端关停或尚未接受连接，`57P05` 与 `25P03` 是空闲会话与
+/// 空闲事务超时后服务端断开；`25006` 是写到了只读节点，主备切换后重连即恢复。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn connection_sqlstate(code: &str) -> bool {
-    code.starts_with("08") || matches!(code, "57P01" | "57P02" | "57P03" | "25006")
+    code.starts_with("08")
+        || matches!(
+            code,
+            "57P01" | "57P02" | "57P03" | "57P05" | "25P03" | "25006"
+        )
 }
 
-/// MySQL 1053 是服务端关停，1290 与 1836 是只读节点拒绝写入；TiDB 9001、9002、9005 是 PD、TiKV 超时与
-/// Region 不可用。它们的 SQLSTATE 只是通用的 `HY000`，只能按错误号识别。
+/// MySQL 1053 是服务端关停，4031 是空闲超时后服务端断开，1290 与 1836 是只读节点拒绝写入；TiDB 9001、
+/// 9002、9005 是 PD、TiKV 超时与 Region 不可用。它们的 SQLSTATE 只是通用的 `HY000`，只能按错误号识别。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) fn connection_number(number: u16) -> bool {
-    matches!(number, 1053 | 1290 | 1836 | 9001 | 9002 | 9005)
+    matches!(number, 1053 | 1290 | 1836 | 4031 | 9001 | 9002 | 9005)
 }
 
 /// PG `57014` 是语句被取消（含 `statement_timeout`），`55P03` 是 `lock_timeout`，`40001` 与 `40P01`

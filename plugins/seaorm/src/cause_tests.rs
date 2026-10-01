@@ -55,7 +55,7 @@ fn coded(code: &'static str) -> DbErr {
 #[test]
 fn connection_class_sqlstates_are_connection_failures() {
     for code in [
-        "57P01", "57P02", "57P03", "08006", "08P01", "08S01", "25006",
+        "57P01", "57P02", "57P03", "57P05", "25P03", "08006", "08P01", "08S01", "25006",
     ] {
         let cause = ErrorCause::of(&coded(code));
         assert_eq!(
@@ -73,7 +73,7 @@ fn connection_class_sqlstates_are_connection_failures() {
 /// MySQL 与 TiDB 的这类错误 SQLSTATE 只是 `HY000`，按错误号识别。
 #[test]
 fn connection_class_mysql_error_numbers_are_recognised() {
-    for number in [1053, 1290, 1836, 9001, 9002, 9005] {
+    for number in [1053, 1290, 1836, 4031, 9001, 9002, 9005] {
         assert!(connection_number(number), "{number}");
     }
     for number in [1062, 1205, 1213, 1235, 9007] {
