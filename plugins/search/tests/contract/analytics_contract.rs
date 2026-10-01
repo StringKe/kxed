@@ -4,6 +4,7 @@ use kxed_plugin_search::{
     RawQuery, Scope, SearchError, SearchLimits, Searchable, SortOrder,
 };
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 fn query(scope: Scope) -> AnalyticsQuery {
     AnalyticsQuery::new(Article::schema(), scope)
@@ -204,6 +205,28 @@ pub async fn raw_rows_stop_at_the_limit(fixture: &Fixture) {
         .await
         .unwrap();
     assert_eq!(values(&result), json!([[1], [2], [3]]));
+    assert!(result.truncated);
+}
+
+/// 一亿行的结果集上 `limit` 约束调用耗时：调用不等服务端产出或传完其余行。
+pub async fn raw_limit_bounds_the_call_on_a_large_result(fixture: &Fixture) {
+    if !fixture.search.caps().raw_sql {
+        return;
+    }
+    let digits = "(SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
+    let joins: Vec<String> = (2..=8)
+        .map(|i| format!("CROSS JOIN {digits} d{i}"))
+        .collect();
+    let sql = format!("SELECT d1.n FROM {digits} d1 {}", joins.join(" "));
+    let started = Instant::now();
+    let result = fixture
+        .search
+        .raw(RawQuery::new(sql).limit(10))
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    assert_eq!(result.rows.len(), 10);
     assert!(result.truncated);
 }
 

@@ -1,6 +1,6 @@
 use super::import::{self, ImportOptions};
 use super::outbox;
-use super::progress::{self, ImportState, SWITCHING};
+use super::progress::{self, ImportState, PREPARING, SWITCHING};
 use super::sql::now_ms;
 use super::SyncRelay;
 use crate::{IndexWriter, SearchError, Searchable};
@@ -81,6 +81,15 @@ impl<E: IndexWriter> SyncRelay<E> {
                 return Ok(report);
             }
             if stage.as_deref() != Some(SWITCHING) {
+                if stage.as_deref() == Some(ImportState::Failed.as_str()) {
+                    let (search, unused) = (self.search.clone(), physical.clone());
+                    detached(async move {
+                        if let Err(error) = search.engine().drop_index(&unused).await {
+                            tracing::warn!(error = %error, "search reindex could not drop the abandoned index");
+                        }
+                    })
+                    .await;
+                }
                 return Err(SearchError::Engine(format!(
                     "rebuild {physical} was abandoned before the alias switch; run reindex again"
                 )));
@@ -168,7 +177,10 @@ impl<E: IndexWriter> SyncRelay<E> {
             Ok(Some(_)) | Err(SearchError::Unsupported(_)) => {}
             Err(error) => return Err(error),
         }
-        if !progress::abandon(&*db, &rebuild.target).await? {
+        let failed = ImportState::Failed.as_str();
+        if !progress::abandon(&*db, &rebuild.target).await?
+            && !progress::transition(&*db, &rebuild.target, PREPARING, failed).await?
+        {
             if progress::stage(&*db, &rebuild.target).await?.as_deref() == Some(SWITCHING) {
                 return Err(SearchError::invalid(format!(
                     "index {index} is switching to {}; run reindex again to finish the rebuild",

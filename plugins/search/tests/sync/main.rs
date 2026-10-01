@@ -94,6 +94,7 @@ scenarios!(
     switch::a_reindex_cancelled_after_the_switch_still_drops_the_previous_index,
     switch::a_rebuild_interrupted_at_ensure_resumes_its_target,
     switch::a_rebuild_whose_index_was_never_created_ensures_it_on_resume,
+    switch::a_rebuild_ignores_changes_until_its_index_is_created,
     poison::a_panicking_callback_dead_letters_only_its_row,
     poison::an_undecodable_row_fails_alone,
 );

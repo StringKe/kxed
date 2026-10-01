@@ -60,5 +60,6 @@ contract!(
     analytics_contract::empty_sources_return_empty_groups,
     analytics_contract::raw_sql_is_read_only,
     analytics_contract::raw_rows_stop_at_the_limit,
+    analytics_contract::raw_limit_bounds_the_call_on_a_large_result,
     analytics_contract::analytics_and_raw_limits_are_capped,
 );

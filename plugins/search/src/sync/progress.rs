@@ -13,7 +13,9 @@ pub enum ImportState {
     Failed,
 }
 
-/// 重建切换别名期间的进度值，对外仍报告为 `Running`：relay 继续双写，`abandon` 不再接受它。
+/// 以下两个进度值对外都报告为 `Running`，`abandon` 都不接受。`PREPARING` 是目标索引还没建好，relay 不对它双写；
+/// `SWITCHING` 是重建正在切换别名，relay 继续双写。
+pub(crate) const PREPARING: &str = "preparing";
 pub(crate) const SWITCHING: &str = "switching";
 
 impl ImportState {
@@ -27,7 +29,7 @@ impl ImportState {
 
     fn parse(value: &str) -> Self {
         match value {
-            "running" | SWITCHING => Self::Running,
+            "running" | PREPARING | SWITCHING => Self::Running,
             "done" => Self::Done,
             _ => Self::Failed,
         }
@@ -47,7 +49,7 @@ pub struct ImportProgress {
 }
 
 /// relay 每轮读取的导入状态：`seq` 是该索引导入版本的最大值，不超过它的变更要换发新序号；
-/// `targets` 是进行中的重建目标，relay 对它们双写。
+/// `targets` 是已建好索引、进行中的重建目标，relay 对它们双写。
 #[derive(Default)]
 pub(crate) struct Fence {
     pub seq: i64,
@@ -86,14 +88,19 @@ async fn select<C: ConnectionTrait>(
 pub(crate) async fn fences<C: ConnectionTrait>(
     db: &C,
 ) -> Result<HashMap<String, Fence>, SearchError> {
+    let sql = format!("SELECT index_name, target_index, started_seq, state FROM {PROGRESS}");
+    let rows = db
+        .query_all_raw(statement(db.get_database_backend(), &sql, Vec::new()))
+        .await
+        .map_err(failed("search import progress read"))?;
     let mut fences: HashMap<String, Fence> = HashMap::new();
-    for progress in select(db, "", Vec::new()).await? {
-        let fence = fences.entry(progress.index.clone()).or_default();
-        fence.seq = fence
-            .seq
-            .max(i64::try_from(progress.started_seq).unwrap_or(i64::MAX));
-        if progress.state == ImportState::Running && progress.target != progress.index {
-            fence.targets.push(progress.target);
+    for row in &rows {
+        let (index, target, state) = (text(row, 0)?, text(row, 1)?, text(row, 3)?);
+        let fence = fences.entry(index.clone()).or_default();
+        fence.seq = fence.seq.max(int(row, 2)?);
+        let mirrored = state == ImportState::Running.as_str() || state == SWITCHING;
+        if mirrored && target != index {
+            fence.targets.push(target);
         }
     }
     Ok(fences)
@@ -123,10 +130,11 @@ pub(crate) async fn running_rebuild<C: ConnectionTrait>(
 ) -> Result<Option<ImportProgress>, SearchError> {
     let rows = select(
         db,
-        "WHERE index_name = ? AND state IN (?, ?) AND target_index <> index_name",
+        "WHERE index_name = ? AND state IN (?, ?, ?) AND target_index <> index_name",
         vec![
             index.into(),
             ImportState::Running.as_str().into(),
+            PREPARING.into(),
             SWITCHING.into(),
         ],
     )
@@ -178,7 +186,7 @@ pub(crate) async fn allocate_seq(db: &DatabaseConnection) -> Result<i64, SearchE
     Ok(seq)
 }
 
-/// 新导入：序号分配与进度行写入同一事务，relay 看到进度行时序号已经确定。
+/// 新导入：序号分配与进度行写入同一事务，relay 看到进度行时序号已经确定。进度从 `PREPARING` 开始。
 pub(crate) async fn start(
     db: &DatabaseConnection,
     index: &str,
@@ -201,7 +209,7 @@ pub(crate) async fn start(
         target.into(),
         index.into(),
         seq.into(),
-        ImportState::Running.as_str().into(),
+        PREPARING.into(),
         now.into(),
     ];
     transaction
@@ -322,7 +330,7 @@ pub(crate) async fn transition<C: ConnectionTrait>(
     Ok(result.rows_affected() > 0)
 }
 
-/// 进度行的原始状态值，区分对外同为 `Running` 的 `running` 与 `switching`。
+/// 进度行的原始状态值，区分对外同为 `Running` 的 `preparing`、`running` 与 `switching`。
 pub(crate) async fn stage<C: ConnectionTrait>(
     db: &C,
     target: &str,

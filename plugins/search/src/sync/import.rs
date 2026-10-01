@@ -1,11 +1,13 @@
 use super::config::MAX_IMPORT_PAGE_SIZE;
 use super::dead_letter::{self, Entry};
-use super::progress::{self, ImportState};
+use super::progress::{self, ImportState, PREPARING};
 use super::snapshot::Rows;
 use super::sql::{begin, failed};
 use super::{batch, outbox};
 use crate::hydrate::key_value;
-use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
+use crate::{
+    EngineCaps, IndexOp, IndexSchema, IndexWriter, OpOutcome, Search, SearchError, Searchable,
+};
 use kxed_plugin_seaorm::sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
 
 const MAX_TARGET_BYTES: usize = 160;
@@ -62,9 +64,11 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     // ClickHouse 重建在互换表名后崩溃时这个名字已持有旧表，不能再按新 schema 校验。
     let progress = match progress::load(&*db, &target).await? {
         Some(progress) if progress.state == ImportState::Running && progress.index == M::INDEX => {
-            if progress.last_key.is_none()
-                && progress::stage(&*db, &target).await?.as_deref()
-                    == Some(ImportState::Running.as_str())
+            let stage = progress::stage(&*db, &target).await?;
+            if stage.as_deref() == Some(PREPARING) {
+                prepare::<E, M>(search, &schema, &target).await?;
+            } else if progress.last_key.is_none()
+                && stage.as_deref() == Some(ImportState::Running.as_str())
             {
                 search.engine().ensure_index(&schema).await?;
             }
@@ -72,7 +76,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         }
         _ => {
             let progress = progress::start(&db, M::INDEX, &target).await?;
-            search.engine().ensure_index(&schema).await?;
+            prepare::<E, M>(search, &schema, &target).await?;
             progress
         }
     };
@@ -151,6 +155,36 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             .increment(models.len() as u64);
         last_key = Some(next_key);
         pages += 1;
+    }
+}
+
+/// 建好索引才把进度改为 running，relay 从此对目标双写。此前只写主索引的变更都提交在改进度之前（relay 领取之后才读进度），
+/// 导入之后扫描到的已是它们的结果。进度已被放弃时删除刚建的目标。
+async fn prepare<E: IndexWriter, M: Searchable>(
+    search: &Search<E>,
+    schema: &IndexSchema,
+    target: &str,
+) -> Result<(), SearchError> {
+    search.engine().ensure_index(schema).await?;
+    let db = search.database().clone();
+    if progress::transition(&*db, target, PREPARING, ImportState::Running.as_str()).await? {
+        return Ok(());
+    }
+    match progress::stage(&*db, target).await? {
+        Some(stage) if stage == ImportState::Failed.as_str() => {
+            if target != M::INDEX {
+                if let Err(error) = search.engine().drop_index(target).await {
+                    tracing::warn!(error = %error, "search import could not drop the abandoned index");
+                }
+            }
+            Err(SearchError::Engine(format!(
+                "import into {target} was abandoned before its index was ready; run it again"
+            )))
+        }
+        Some(_) => Ok(()),
+        None => Err(SearchError::Engine(format!(
+            "import progress for {target} disappeared before its index was ready"
+        ))),
     }
 }
 

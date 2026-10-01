@@ -1,7 +1,8 @@
 use kxed_plugin_seaorm::audit::{self, as_actor, Actor, ActorIdKind};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, DatabaseConnection, Select,
+    ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
+    DatabaseConnection, Select,
 };
 use kxed_plugin_seaorm::SqlDialect;
 use kxed_plugin_search::{
@@ -10,6 +11,7 @@ use kxed_plugin_search::{
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::Duration;
 
 pub const TABLE: &str = "kxed_search_articles";
 
@@ -213,7 +215,9 @@ pub async fn sqlite_engine() -> Fixture {
 pub async fn shared() -> Fixture {
     let url =
         std::env::var("KXED_TEST_SEARCH_DATABASE_URL").expect("set KXED_TEST_SEARCH_DATABASE_URL");
-    let db = Arc::new(Database::connect(url).await.unwrap());
+    let mut options = ConnectOptions::new(url);
+    kxed_plugin_seaorm::bound_release(&mut options, Duration::from_secs(5));
+    let db = Arc::new(Database::connect(options).await.unwrap());
     let engine = DatabaseEngine::detect(db.clone()).await.unwrap();
     let dialect = engine.dialect();
     fill(db, SearchBackend::Database(engine), Kind::Database(dialect)).await

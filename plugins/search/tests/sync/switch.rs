@@ -1,9 +1,9 @@
 //! 重建切换别名的进度判定：切换中不可放弃、并发调用共用一个物理索引、写 done 之后的收尾与断点前的建索引。
 
-use crate::engine::BatchFault;
+use crate::engine::{BatchFault, FaultEngine};
 use crate::fixture::{Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
-use kxed_plugin_search::sync::{ImportState, ReindexOptions, PROGRESS_TABLE};
+use kxed_plugin_search::sync::{ImportState, ReindexOptions, SyncRelay, PROGRESS_TABLE};
 use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -186,7 +186,15 @@ pub async fn a_rebuild_interrupted_at_ensure_resumes_its_target(fixture: &Fixtur
     );
 }
 
-/// 进度已登记而建索引失败：续传时断点为空，重新 ensure 同一个目标后完成重建。
+/// 一轮 relay 处理一条新变更后，进行中的重建仍未被放弃。
+async fn changed_without_abandoning(fixture: &Fixture, relay: &SyncRelay<FaultEngine>) {
+    fixture.insert(4, "added").await;
+    assert_eq!(relay.run_once().await.unwrap().applied, 1);
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.import.unwrap().state, ImportState::Running);
+}
+
+/// 进度已登记而建索引失败：期间的变更不让 relay 放弃重建，续传时重新 ensure 同一个目标后完成重建。
 pub async fn a_rebuild_whose_index_was_never_created_ensures_it_on_resume(fixture: &Fixture) {
     seeded(fixture).await;
     fixture.engine.fail_next_ensure();
@@ -202,6 +210,7 @@ pub async fn a_rebuild_whose_index_was_never_created_ensures_it_on_resume(fixtur
         (progress.state, progress.last_key),
         (ImportState::Running, None)
     );
+    changed_without_abandoning(fixture, &fixture.relay()).await;
 
     let report = relay
         .reindex::<Item>(ReindexOptions::default())
@@ -210,6 +219,31 @@ pub async fn a_rebuild_whose_index_was_never_created_ensures_it_on_resume(fixtur
     assert_eq!(report.physical, progress.target);
     assert_eq!(
         physical_keys(fixture, &report.physical).await,
-        ["1", "2", "3"]
+        ["1", "2", "3", "4"]
     );
+}
+
+/// 建重建目标期间到达的变更只写主索引、不放弃重建；建好后导入扫描到它，切换后的索引包含这条变更。
+pub async fn a_rebuild_ignores_changes_until_its_index_is_created(fixture: &Fixture) {
+    seeded(fixture).await;
+    fixture.engine.pause_next_ensure();
+    let relay = fixture.relay();
+    let other = fixture.relay();
+    let writer = async {
+        fixture.engine.paused().await;
+        changed_without_abandoning(fixture, &other).await;
+        fixture.engine.resume();
+    };
+    let (report, ()) = tokio::join!(relay.reindex::<Item>(ReindexOptions::default()), writer);
+    let report = report.unwrap();
+    assert_eq!(rebuilt(fixture), std::slice::from_ref(&report.physical));
+    assert_eq!(
+        fixture.engine.served(Item::INDEX).await.as_deref(),
+        Some(report.physical.as_str())
+    );
+    assert_eq!(
+        physical_keys(fixture, &report.physical).await,
+        ["1", "2", "3", "4"]
+    );
+    assert!(fixture.engine.drops().is_empty());
 }
