@@ -16,7 +16,8 @@
 | [2026-09-29 本机 C2 游戏房间](2026-09-29-rooms-local.md) | `f9cdc52c` | N=1 与 N=3 真实 full-backend 进程下房间冻结、crash 后每分只落账一次，亲和结算的判据说明 |
 | [2026-09-29 本机 C1 账号长连接](2026-09-29-account-local.md) | `26229f7b`，另列 binary 摘要 | N=1 与 N=3 真实进程下账号长连接在冻结、恢复与 crash 后的交接，修复前后对照与接管时刻 |
 | [2026-09-29 本机 browser runtime](2026-09-29-browser-local.md) | `2ea088fd`，另列 binary 摘要 | headless Chrome 中 S22 的首连、runtime.js 体积与压缩体积、点击到 DOM 延迟、morph 耗时与 WebSocket echo 对照，帧对齐等待的拆分 |
-| [2026-09-29 本机进程成本](2026-09-29-cost-local.md) | `f7bec0c8`，另列 binary 摘要 | 本机 S20 启动就绪、空闲内存与 CPU、每连接内存、10 进程同时启动与 axum 对照，启动 200ms 的 quanta 校准定位，`kxed-example-hello` 冷编译与大小 |
+| [2026-09-29 AWS PostgreSQL 领取计划双峰](2026-09-29-aws-b633-6d3ac394.md) | 修复前 `a83e0093`，修复后 `6d3ac394`，另列 binary 摘要 | 同一 PostgreSQL 实例上各连续 20 次完整 Task 矩阵：主键改为 `(id, namespace)` 后 MapReduce N=8 与 N=10 不再出现低档，修复前 N=8 有 11 次低于 400 child/s |
+| [2026-09-29 本机进程成本](2026-09-29-cost-local.md) | `f7bec0c8`，第 3.9 节 S20 门槛基线取同一记录中 `77b504c7` 的 3 次复测，另列 binary 摘要 | 本机 S20 启动就绪、空闲内存与 CPU、每连接内存、10 进程同时启动与 axum 对照，启动 200ms 的 quanta 校准定位，`kxed-example-hello` 冷编译与大小 |
 | [2026-09-29 本机性能面](2026-09-29-surfaces-local.md) | `2e7ba4c5`，另列 binary 摘要 | 本机 `kxed-surfaces` 10 个面的 N=1/10 吞吐、分位延迟、外部对照与 2 倍过载，S17 N=10 在 moka 写日志通道上的超时排查 |
 | [2026-09-29 边界持续超限](2026-09-29-saturate.md) | `0cbfb096`，另列 binary 摘要 | 本机 `kxed-saturate` 35 个驱动各 60s 持续超限，L5 与 L15 的 60s 内存误判及 180s 复测 |
 | [2026-09-28 AWS cde8358](2026-09-28-aws-cde8358.md) | `cde83589`（构建 HEAD `2f0d0dc0`，差异只有 `.md`），另列 binary 摘要 | AWS 10 台完整 release 矩阵全部 PASS 与 `224ea0d2` 对比、完整本地门禁与依赖 advisory |
