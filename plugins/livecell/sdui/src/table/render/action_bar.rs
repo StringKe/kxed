@@ -2,6 +2,7 @@
 
 use super::Frame;
 use crate::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+use crate::table::query::MAX_PER_PAGE;
 use crate::table::state::SELECT_PAGE;
 use crate::{Html, SchemaComponent};
 use serde_json::json;
@@ -20,7 +21,12 @@ pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition) -> Option<H
         clear: rows.clear_selection_label.clone(),
         select_all: rows.select_all_label.clone(),
     };
-    let available = frame.state.loaded_records().len();
+    // 选中集合最多 MAX_PER_PAGE 条，可选总数取同一上限，已选满时全选按钮才会隐藏。
+    let available = frame
+        .state
+        .loaded_records()
+        .len()
+        .min(MAX_PER_PAGE as usize);
     let bar = ActionBar::make(frame.state.selected_target(), frame.selected.clone())
         .select_all(json!({ SELECT_PAGE: true }), available)
         .position(position)

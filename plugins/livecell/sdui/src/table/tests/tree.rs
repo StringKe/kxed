@@ -49,6 +49,32 @@ fn html(state: &TableState, render: &Render) -> String {
         .into_string()
 }
 
+/// 一个根节点下挂 150 个子节点：展开后已取回 151 行，超过选中集合上限 100。
+#[tokio::test]
+async fn select_all_on_a_large_tree_stops_at_the_selection_limit() {
+    let mut rows = vec![json!({"id": 1, "name": "root", "parent_id": null})];
+    rows.extend((0..150).map(|n| json!({"id": 1000 + n, "name": "leaf", "parent_id": 1})));
+    let mut state = TableState::new("files", Arc::new(MemoryRecords::new(rows)))
+        .with_defaults(TableQuery::new().with_tree("parent_id"));
+    state.from_location("/files", None);
+    state.load().await;
+    let expanded = state.expanded_target();
+    state.handle_event(&update(&expanded, json!(["1"]))).await;
+    assert_eq!(state.loaded_records().len(), 151);
+    let target = state.selected_target();
+    state
+        .handle_event(&update(&target, json!({"$page": true})))
+        .await;
+    let intent = json!({"$table": {"files": {"selected": {"$page": true}}}});
+    let selected = state.selection(&intent);
+    assert_eq!(selected.len(), 100);
+
+    let render = Render::new(json!({"$table": {"files": {"selected": selected}}}));
+    let page = html(&state, &render);
+    let bar = &page[page.find("class=\"kxed-action-bar").expect("bar")..];
+    assert!(!bar.contains("{&quot;$page&quot;:true}"));
+}
+
 #[tokio::test]
 async fn tree_pagination_counts_and_pages_root_rows_only() {
     let first = tree(2, false).await;
