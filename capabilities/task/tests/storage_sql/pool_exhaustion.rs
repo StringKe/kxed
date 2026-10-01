@@ -1,8 +1,20 @@
-use super::support::{admission, DatabaseFixture};
+use super::graph_service::support::{result, Fold, Host as GraphHost};
+use super::metrics::sample;
+use super::support::{admission, DatabaseFixture, DATABASE_SLOTS};
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_task::storage::{SqlTaskStore, TaskStore, TaskStoreError};
+use kxed_task::storage::{
+    SqlTaskStore, SqlTaskStoreConfig, TaskSnapshot, TaskStore, TaskStoreError,
+};
+use kxed_task::{
+    InstanceTrigger, TaskHandle, TaskOptions, TaskOutcome, TaskStatus, TaskStatusError,
+};
 use sea_orm::{ConnectOptions, Database, TransactionTrait};
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::time::Instant;
+
+const STRESS: Duration = Duration::from_secs(3);
+const GRAPH_OPERATIONS: &str = "kxed_task_storage_operations_total{operation=\"graph\"} ";
 
 /// 唯一的池连接被占住时，接纳与取消在等连接阶段到期，语句没有发出：返回确定未写入的 `Overloaded`，不是 `CommitUnknown`。
 #[tokio::test]
@@ -38,4 +50,157 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
     let snapshot = store.inspect(admitted).await.unwrap().unwrap();
     assert!(!snapshot.status.is_terminal());
     database.close().await.unwrap();
+}
+
+/// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_deadline` 内返回。
+#[tokio::test]
+async fn status_meets_control_deadline_while_root_polls_progress_current_thread() {
+    status_under_progress_polling().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_meets_control_deadline_while_root_polls_progress_multi_thread() {
+    status_under_progress_polling().await;
+}
+
+async fn status_under_progress_polling() {
+    let _slot = DATABASE_SLOTS.acquire().await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tasks.sqlite");
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: format!("sqlite://{}?mode=rwc", path.display()).into(),
+        namespace: uuid::Uuid::new_v4().to_string(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let deadline = Duration::from_secs(1);
+    let mut settings = super::service_support::settings();
+    settings.running_concurrency = 4;
+    settings.graph_per_root_in_flight = 4;
+    settings.storage_lease_duration = Duration::from_secs(6);
+    settings.storage_poll_interval = Duration::from_millis(1);
+    settings.control_deadline = deadline;
+    let host = GraphHost::new(Arc::new(store.clone()), 1, settings).await;
+    let mut fold = Fold::new(2);
+    fold.hold_children = true;
+    let options = TaskOptions::new(512).unwrap();
+    let handle = host
+        .service
+        .submit(fold, InstanceTrigger::Now, options)
+        .await
+        .unwrap();
+    waiting_children(&handle, &host).await;
+    let polls = sample(&host.service, GRAPH_OPERATIONS);
+    let stop = Instant::now() + STRESS;
+    let callers: Vec<_> = (0..3)
+        .map(|_| {
+            let (handle, store) = (handle.clone(), store.clone());
+            tokio::spawn(async move {
+                let mut tally = Tally::default();
+                while Instant::now() < stop {
+                    let started = Instant::now();
+                    tally.status(handle.status().await, started);
+                    let started = Instant::now();
+                    let inspected =
+                        tokio::time::timeout(deadline, store.inspect(handle.id())).await;
+                    tally.inspect(inspected, started);
+                }
+                tally
+            })
+        })
+        .collect();
+    let mut total = Tally::default();
+    for caller in callers {
+        total.merge(caller.await.unwrap());
+    }
+    let polled = sample(&host.service, GRAPH_OPERATIONS) - polls;
+    assert!(
+        polled >= 100.0,
+        "root polled graph progress {polled} times in {STRESS:?}"
+    );
+    assert!(total.reads > 0, "{total:?}");
+    assert_eq!(
+        (total.unavailable, total.unexpected.len()),
+        (0, 0),
+        "{total:?}"
+    );
+    host.children.gate.add_permits(2);
+    assert!(matches!(
+        result(&handle).await.as_ref(),
+        TaskOutcome::Succeeded(_)
+    ));
+    host.service.shutdown().await.unwrap();
+    for line in host
+        .service
+        .render_metrics()
+        .lines()
+        .filter(|line| line.starts_with("kxed_task_storage_errors_total{"))
+    {
+        assert!(line.ends_with(" 0"), "{line}");
+    }
+    store.close().await.unwrap();
+}
+
+async fn waiting_children(handle: &TaskHandle<Fold>, host: &GraphHost) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let started = host.children.attempts.lock().unwrap().len() == 2;
+            if started && handle.status().await == Ok(TaskStatus::WaitingChildren) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[derive(Debug, Default)]
+struct Tally {
+    reads: u64,
+    unavailable: u64,
+    slowest: Duration,
+    unexpected: Vec<String>,
+}
+
+impl Tally {
+    fn status(&mut self, status: Result<TaskStatus, TaskStatusError>, started: Instant) {
+        self.slowest = self.slowest.max(started.elapsed());
+        match status {
+            Ok(TaskStatus::WaitingChildren) => self.reads += 1,
+            Err(TaskStatusError::Storage(TaskStoreError::Unavailable)) => self.unavailable += 1,
+            other => self.unexpected.push(format!("status {other:?}")),
+        }
+    }
+
+    fn inspect(
+        &mut self,
+        inspected: Result<
+            Result<Option<TaskSnapshot>, TaskStoreError>,
+            tokio::time::error::Elapsed,
+        >,
+        started: Instant,
+    ) {
+        self.slowest = self.slowest.max(started.elapsed());
+        match inspected {
+            Ok(Ok(Some(snapshot))) if snapshot.status == TaskStatus::WaitingChildren => {
+                self.reads += 1
+            }
+            Err(_) | Ok(Err(TaskStoreError::Unavailable)) => self.unavailable += 1,
+            Ok(Ok(Some(snapshot))) => self
+                .unexpected
+                .push(format!("inspect {:?}", snapshot.status)),
+            Ok(Ok(None)) => self.unexpected.push("inspect missing".to_owned()),
+            Ok(Err(error)) => self.unexpected.push(format!("inspect {error:?}")),
+        }
+    }
+
+    fn merge(&mut self, other: Tally) {
+        self.reads += other.reads;
+        self.unavailable += other.unavailable;
+        self.slowest = self.slowest.max(other.slowest);
+        self.unexpected.extend(other.unexpected);
+    }
 }

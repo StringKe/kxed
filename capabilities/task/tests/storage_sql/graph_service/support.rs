@@ -33,6 +33,7 @@ pub struct Fold {
     pub pause: Pause,
     pub padding: Vec<u8>,
     pub grow: bool,
+    pub hold_children: bool,
 }
 
 impl Fold {
@@ -44,6 +45,7 @@ impl Fold {
             pause: Pause::None,
             padding: Vec::new(),
             grow: false,
+            hold_children: false,
         }
     }
 }
@@ -78,7 +80,7 @@ impl MapReduceTask for Fold {
                     .emit(
                         ChildKey::new(child.to_string()).unwrap(),
                         Probe {
-                            wait: false,
+                            wait: self.hold_children,
                             failures: self.failures,
                         },
                     )

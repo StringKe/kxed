@@ -79,7 +79,7 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
         .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2"));
 }
 
-fn sample(service: &TaskService, prefix: &str) -> f64 {
+pub(super) fn sample(service: &TaskService, prefix: &str) -> f64 {
     let metrics = service.render_metrics();
     let value = metrics.lines().find_map(|line| line.strip_prefix(prefix));
     value.unwrap().trim().parse().unwrap()
