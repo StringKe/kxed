@@ -142,7 +142,7 @@ Plugin hook 固定为：
 
 已经提交 Active 的 service，即使下一次 poll 才同时观察到 Active 和 stop，也必须进入自身的 drain 路径处理已接纳工作。stop 只阻止尚未提交的启动继续，不把已 Active 的 consumer 当成未启动任务直接丢弃。退出窗口到期仍按 managed async task 合同取消并等待析构。
 
-等待受管 task 的 cleanup future 被调用方取消时，TaskGroup 请求取消仍在运行的任务，并保留尚未完成的 handle。随后再次 shutdown 必须等待这些 async task 释放，才能继续 dependency cleanup。再次 shutdown 从头执行 cleanup：取消前已经完成的 `begin_drain`、`drain`（以及取消发生在 shutdown 阶段时的 `shutdown`）hook 会再执行一次，共享 deadline 按这次调用重新计算，因此 cleanup hook 必须可以重复执行。
+等待受管 task 的 cleanup future 被调用方取消时，TaskGroup 请求取消仍在运行的任务，并保留尚未完成的 handle。随后再次 shutdown 必须等待这些 async task 释放，才能继续 dependency cleanup。再次 shutdown 的重跑范围取决于取消发生的阶段：drain 阶段被取消时从 `begin_drain` 起全部重跑；shutdown 阶段被取消时 drain 已经完成、不再执行，只对全部已启动的 plugin 重跑 `shutdown` hook。两种情况下共享 deadline 都按这次调用重新计算，已经完成的 hook 会再执行一次，因此 cleanup hook 必须可以重复执行。
 
 `PluginTasks::spawn_blocking` 是显式的同步工作边界。它使用 process-scoped 有界 worker pool，worker 数为可用并行度且限制在 1..=32，global queue 容量为 1024；提交满载同步返回 `PluginError`，并继续占用所属 plugin 的 managed task 配额。丢弃返回的 `PluginBlockingTask` 不取消已提交的作业：请求路径上客户端断开、handler future 被丢弃后，作业仍排队执行并占用 worker 与队列名额；需要随请求限流的调用方把 permit 移进 closure，让名额在作业结束时才释放。Rust 不能抢占已经开始的 `FnOnce`：operation 必须自行限制输入、计算量和最长耗时，且不能依赖 App、Fabric 或 plugin shutdown hook 才能结束。shutdown 在共享 deadline 内等待；deadline 到达后标记仍排队的 operation 为取消，停止等待已经运行的 closure，记录 timeout 并继续逆拓扑 cleanup，因此 shutdown 有界返回。已经运行的 closure 可以在 App 和 Fabric 停止后继续占用 process worker，捕获的 owned value 也保留到 closure 自行返回；这是 blocking API 的公开边界，不属于 async task 的 abort/join 保证。
 

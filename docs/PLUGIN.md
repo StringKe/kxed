@@ -253,6 +253,8 @@ fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
 }
 ```
 
+外层期限丢弃 hook 不重试，调用方取消整个 shutdown 或丢弃 manager 则不同：manager 会再执行一次 cleanup（manager 被丢弃时在后台执行），同一实例的 `begin_drain`、`drain`、`shutdown` 可能被调用多次，重跑范围见 [SPEC 第 3.1 节](SPEC.md#31-plugin-系统)。hook 必须可以重复执行，例如用 `Option::take` 取出资源，取不到时直接返回成功。
+
 `Drop for Plugin` 是最后一道兜底。lifecycle 被取消或 manager 被丢弃时它仍会执行，因此持有外部句柄的 Plugin 应当同时实现 `Drop` 并在其中 abort，官方的 `RedisPlugin` 就是这么做的。
 
 ## 5. 注册 HTTP 路由
