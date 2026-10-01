@@ -2,7 +2,7 @@ use super::graph::blocked::BlockedChildren;
 use super::graph::candidates::Placements;
 use super::graph::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
-use crate::storage::{lease_millis, ClaimedTasks};
+use crate::storage::{lease_millis, ClaimedTasks, RESUME_BUDGET};
 use sea_orm::sea_query::Cond;
 use sea_orm::DatabaseTransaction;
 use std::collections::{BTreeMap, HashSet};
@@ -23,10 +23,6 @@ pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 /// 否则触发领取的提示已被这次空领取消费，图要等到下一次存储轮询。
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
-
-/// 一次调用可能跨多个续领事务；负载下累计耗时会超过调用方的 `control_deadline`，
-/// 已提交的租约随整次领取作废。已领到租约且超过这个预算就交回调用方，dispatcher 拿到非空结果会立即再领。
-const RESUME_BUDGET: Duration = Duration::from_millis(250);
 
 /// 整窗加锁的数据库在一个事务内翻页，root 行锁持有到提交；慢库下翻页累计耗时会让协调者续租一直等锁而丢租约。
 /// 单个领取事务翻页超过这个预算就提交已领到的租约，余下的页由新事务接着翻。

@@ -13,7 +13,7 @@ use tokio::time::Instant;
 #[cfg(test)]
 mod tests;
 
-/// SQLite 的写事务在提交或回滚前一直占用进程内写闸；取消事务另带一个控制面闸门许可。
+/// SQLite 的写事务在提交或回滚前一直占用进程内写闸；取消与图读取的事务另带一个控制面闸门许可。
 /// 字段按声明顺序析构：事务先排队回滚，许可后交还。
 pub(super) struct SqlTransaction {
     transaction: Option<DatabaseTransaction>,
@@ -112,24 +112,33 @@ impl SqlTaskStore {
         self.begin_config(None, None, deadline, permit).await
     }
 
-    /// 多条语句读同一提交点，不取行锁。
-    pub(super) async fn begin_snapshot(&self) -> Result<SqlTransaction, TaskStoreError> {
-        let access = self
-            .driver
-            .read_only_transactions()
-            .then_some(AccessMode::ReadOnly);
-        self.begin_config(Some(IsolationLevel::RepeatableRead), access, None, None)
-            .await
+    pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
+        let gate = self.control_gate.clone()?;
+        gate.acquire_owned().await.ok()
     }
 
-    /// 没有行锁的 SQLite 用 WAL 读事务取快照，不进进程内写闸、不写行也不 fsync，
-    /// 高频轮询不会排在写入之前占住写闸与唯一连接。
+    pub(super) async fn background_permit(&self) -> Option<OwnedSemaphorePermit> {
+        if !self.gate_background {
+            return None;
+        }
+        self.control_permit().await
+    }
+
+    /// 多条语句读同一提交点，不取行锁；控制面许可随事务持有到结束。SQLite 用 WAL 读事务取快照，
+    /// 不进进程内写闸、不写行也不 fsync，高频轮询不会排在写入之前占住写闸。
     pub(super) async fn begin_read(&self) -> Result<SqlTransaction, TaskStoreError> {
+        let permit = self.background_permit().await;
         if self.driver.row_locks() {
-            return self.begin_snapshot().await;
+            let access = self
+                .driver
+                .read_only_transactions()
+                .then_some(AccessMode::ReadOnly);
+            return self
+                .begin_config(Some(IsolationLevel::RepeatableRead), access, None, permit)
+                .await;
         }
         let (transaction, permit) =
-            begin_detached(&self.database, None, None, self.begin_limit, None, None).await?;
+            begin_detached(&self.database, None, None, self.begin_limit, None, permit).await?;
         Ok(SqlTransaction {
             transaction: Some(transaction),
             writer: None,

@@ -1,5 +1,5 @@
 use super::record;
-use crate::storage::{ClaimedTasks, StoredTask, TaskStoreError};
+use crate::storage::{ClaimedTasks, StoredTask, TaskStoreError, RESUME_BUDGET};
 use fred::types::Value;
 
 /// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
@@ -16,6 +16,7 @@ pub(super) struct ClaimRounds {
     offset: usize,
     rounds: usize,
     stopped: bool,
+    started: tokio::time::Instant,
     tasks: Vec<StoredTask>,
     interrupted: Option<TaskStoreError>,
 }
@@ -29,6 +30,7 @@ impl ClaimRounds {
             offset: 0,
             rounds: 0,
             stopped: false,
+            started: tokio::time::Instant::now(),
             tasks: Vec::with_capacity(limit),
             interrupted: None,
         }
@@ -36,7 +38,9 @@ impl ClaimRounds {
 
     /// 下一轮脚本的 `(index, offset, limit)`；没有下一轮时返回 `None`。
     pub(super) fn next(&self) -> Option<(usize, usize, usize)> {
+        let spent = !self.tasks.is_empty() && self.started.elapsed() >= RESUME_BUDGET;
         (!self.stopped
+            && !spent
             && self.index <= self.declarations
             && self.tasks.len() < self.limit
             && self.rounds < MAX_CLAIM_ROUNDS)
@@ -141,8 +145,8 @@ mod tests {
         ])
     }
 
-    #[test]
-    fn a_malformed_later_round_keeps_the_tasks_already_claimed() {
+    #[tokio::test]
+    async fn a_malformed_later_round_keeps_the_tasks_already_claimed() {
         let mut rounds = ClaimRounds::new(4, 2);
         assert!(rounds.absorb(Ok(reply(vec![entry()]))).unwrap().is_empty());
         assert!(rounds.next().is_some());
@@ -154,11 +158,32 @@ mod tests {
         assert_eq!(claimed.interrupted, Some(TaskStoreError::CorruptRecord));
     }
 
-    #[test]
-    fn a_malformed_first_round_fails_the_claim() {
+    #[tokio::test]
+    async fn a_malformed_first_round_fails_the_claim() {
         let mut rounds = ClaimRounds::new(4, 2);
         let corrupt = Err(TaskStoreError::CorruptRecord);
         assert_eq!(rounds.absorb(Ok(Value::from(1i64))), corrupt);
         assert_eq!(rounds.absorb(Ok(page_of(Value::from(1i64)))), corrupt);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn claimed_rounds_stop_once_the_resume_budget_is_spent() {
+        let mut rounds = ClaimRounds::new(4, 200);
+        tokio::time::advance(RESUME_BUDGET / 2).await;
+        assert!(rounds.absorb(Ok(reply(vec![entry()]))).unwrap().is_empty());
+        assert!(rounds.next().is_some());
+        tokio::time::advance(RESUME_BUDGET / 2).await;
+        assert!(rounds.next().is_none());
+        let claimed = rounds.finish();
+        assert_eq!(claimed.tasks.len(), 1);
+        assert_eq!(claimed.interrupted, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn empty_rounds_are_not_limited_by_the_resume_budget() {
+        let mut rounds = ClaimRounds::new(4, 200);
+        tokio::time::advance(RESUME_BUDGET * 2).await;
+        assert!(rounds.absorb(Ok(reply(Vec::new()))).unwrap().is_empty());
+        assert!(rounds.next().is_some());
     }
 }

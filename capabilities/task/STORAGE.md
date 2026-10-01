@@ -88,7 +88,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在 root 锁下进行：
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
-- root 锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经 root 锁放行、还没领满且还有后续页时，先提交这批租约交还 root 锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还 root 锁，再在新事务里从下一页接着翻：慢库下一个事务不会持 root 锁翻完全部页，协调者续租等 root 行锁的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
+- root 锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经 root 锁放行、还没领满且还有后续页时，先提交这批租约交还 root 锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还 root 锁，再在新事务里从下一页接着翻：慢库下一个事务不会持 root 锁翻完全部页，协调者续租等 root 行锁的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。Redis/Valkey 的多轮领取受同一预算约束，见 [REDIS.md](REDIS.md)。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
 - SQLite 在领取事务持有的写锁下读取 root。
 - 取得 root 后，在新语句中读取全部已锁图的记录与领取统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
@@ -102,7 +102,7 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 - PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
 - MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次统计只返回每张图一行，不需要把整图 child 读回进程。
 
-PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁和连接。
+PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁。两者都先在控制面闸门取许可再开事务，许可持有到事务结束，慢读占不满连接池，见[连接与 schema](#连接与-schema) 的控制面闸门。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
@@ -205,7 +205,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 主从切换后旧主会进入只读，DNS 改指新主之前建立的连接仍连着旧主。sqlx 默认的连接寿命是 30 分钟，这段时间里写入会一直得到只读错误，并被折叠为 `Unavailable`。为此，SQL 存储在遇到只读错误时记下时刻：MySQL 认 1290 与 1836，PostgreSQL 认 SQLSTATE 25006。`connect` 创建的 PostgreSQL 与 MySQL 连接池在回池时直接关闭早于这一时刻建立的连接，下一次取连接会重新解析地址。因此旧连接最晚在下一次回池时重建，不需要缩短连接寿命。这个时刻由进程内的所有连接池共用，其他池因此多出的代价只是一次重连。DNS 仍指向只读节点期间，每次写入失败后，回池的连接都会被关闭并重建。注入的连接池不安装回池探测，需要应用自行设置连接寿命。
 
-`connect` 创建的 SQL 连接池带一道控制面闸门：`get`、`inspect`、`settled_among` 与 `cancel`（status、result 读取与取消）同时最多占 `max_connections - max(1, max_connections / 2)` 条连接，至少 1 条。高频轮询排队等闸门，等待计入调用方的控制期限。取消的许可随 BEGIN 进入独立任务，调用方到期放弃后，许可等这次 BEGIN 结束才交还。续租、领取与结算不经闸门；带期限的接纳与取消在调用方期限到时退出连接等待队列，不会排在它们前面，因此 `connect` 创建的连接池上总留有连接给它们。应用注入的连接池容量未知，不设闸门，也不截断已发出的 BEGIN，没有这项保证，见[接纳与幂等](#接纳与幂等)。
+`connect` 创建的 SQL 连接池带一道控制面闸门，下列操作同时最多占 `max_connections - max(1, max_connections / 2)` 条连接，至少 1 条：`get`、`inspect`、`settled_among` 与 `cancel`（status、result 读取与取消），以及后台读 `observe_lease`、`graph_progress`、`graph_children`、`clock_unix_millis`、`get_cron`、`scan_cron` 与 `cron_occurrences`。高频轮询排队等闸门，等待计入调用方的控制期限。取消与图读取的许可随 BEGIN 进入事务，调用方到期放弃后，许可等这次事务结束才交还。领取前的空队列预读只在闸门有空余许可时执行并占用一个许可，闸门占满时跳过预读直接进入领取事务。续租、领取与结算不经闸门；带期限的接纳与取消在调用方期限到时退出连接等待队列，不会排在它们前面，因此 `max_connections` 至少为 2 时，`connect` 创建的连接池上总留有连接给它们。`max_connections = 1` 时闸门与连接池同为 1 条，预留不出连接：后台读不进闸门、直接排在连接池上，其余经闸门的操作同时只有 1 个在途，续租、领取与结算最多排在一个经闸门的在途操作之后。应用注入的连接池容量未知，不设闸门，也不截断已发出的 BEGIN，没有这项保证，见[接纳与幂等](#接纳与幂等)。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 

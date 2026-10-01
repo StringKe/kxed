@@ -43,8 +43,10 @@ pub struct SqlTaskStore {
     sessions_limited: bool,
     /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
     begin_limit: Option<Duration>,
-    /// 控制面读取与取消的并发上限，使续租、领取与结算总有连接可用；应用传入的连接池容量未知，不设闸门。
+    /// 控制面读取、后台读与取消的并发上限，使续租、领取与结算总有连接可用；应用传入的连接池容量未知，不设闸门。
     control_gate: Option<Arc<tokio::sync::Semaphore>>,
+    /// 单连接池里闸门预留不出连接，后台读不再排进闸门，否则高频进度轮询串成一队、超过控制期限。
+    gate_background: bool,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
 }
 
@@ -76,20 +78,29 @@ impl SqlTaskStore {
             sessions_limited: false,
             begin_limit: None,
             control_gate: None,
+            gate_background: false,
             keepalive: None,
         })
     }
 
     /// 闸门在排队等许可时才计入调用方的期限；工作 future 在拿到许可前不会被 poll。
+    /// 工作内部不能再取许可：闸门只有 1 个许可时会永远等待。
     fn gated<'a, T: Send + 'a>(
         &'a self,
         work: impl std::future::Future<Output = T> + Send + 'a,
     ) -> TaskFuture<'a, T> {
         Box::pin(async move {
-            let _permit = match &self.control_gate {
-                Some(gate) => gate.clone().acquire_owned().await.ok(),
-                None => None,
-            };
+            let _permit = self.control_permit().await;
+            work.await
+        })
+    }
+
+    fn background<'a, T: Send + 'a>(
+        &'a self,
+        work: impl std::future::Future<Output = T> + Send + 'a,
+    ) -> TaskFuture<'a, T> {
+        Box::pin(async move {
+            let _permit = self.background_permit().await;
             work.await
         })
     }
@@ -267,7 +278,7 @@ impl TaskStore for SqlTaskStore {
         &self,
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<crate::storage::TaskLeaseSnapshot>, TaskStoreError>> {
-        Box::pin(self.observe_execution_lease(lease))
+        self.background(self.observe_execution_lease(lease))
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {

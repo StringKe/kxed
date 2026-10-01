@@ -118,6 +118,7 @@ impl SqlTaskStore {
         store.control_gate = Some(std::sync::Arc::new(tokio::sync::Semaphore::new(
             control_reads(config.max_connections),
         )));
+        store.gate_background = config.max_connections > 1;
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;
@@ -203,6 +204,61 @@ mod tests {
         drop(held);
         assert!(store.inspect(id).await.unwrap().is_none());
         store.close().await.unwrap();
+    }
+
+    /// 后台读占满连接池的全部请求时，只有闸门许可数的读拿到连接，续租在 `control_deadline` 内返回。
+    #[tokio::test]
+    async fn saturated_background_reads_do_not_block_lease_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = SqlTaskStoreConfig {
+            url: format!(
+                "sqlite://{}?mode=rwc",
+                directory.path().join("tasks.sqlite").display()
+            )
+            .into(),
+            ..SqlTaskStoreConfig::default()
+        };
+        let store = SqlTaskStore::connect(&config).await.unwrap();
+        let (ready, mut opened) = tokio::sync::mpsc::unbounded_channel();
+        let release = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+        let readers: Vec<_> = (0..config.max_connections)
+            .map(|_| {
+                let (store, ready, release) = (store.clone(), ready.clone(), release.clone());
+                tokio::spawn(async move {
+                    let transaction = store.begin_read().await.unwrap();
+                    ready.send(()).unwrap();
+                    assert!(release.acquire().await.is_err());
+                    transaction.rollback().await.unwrap();
+                })
+            })
+            .collect();
+        for _ in 0..control_reads(config.max_connections) {
+            opened.recv().await.unwrap();
+        }
+        let id = TaskId::from_bytes([8; 16]);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), store.observe_lease(lease(id)))
+                .await
+                .is_err()
+        );
+        let control_deadline = Duration::from_secs(1);
+        let renewed =
+            tokio::time::timeout(control_deadline, store.renew(lease(id), control_deadline));
+        assert_eq!(renewed.await, Ok(Ok(false)));
+        release.close();
+        for reader in readers {
+            reader.await.unwrap();
+        }
+        store.close().await.unwrap();
+    }
+
+    fn lease(id: TaskId) -> TaskLease {
+        TaskLease {
+            id,
+            incarnation: [1; 16],
+            owner: [2; 16],
+            generation: 1,
+        }
     }
 
     /// 取消在闸门排队时到期就没有执行：返回确定未写入的 `Overloaded`，记录保持未终态。
