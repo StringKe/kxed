@@ -48,7 +48,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 21 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部 22 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -62,6 +62,7 @@ CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast -
 CARGO_TARGET_DIR=target/all-features cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation -p kxed-example-fly-tenant
+cargo xtask guide-check
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livecell-cluster-smoke
@@ -75,7 +76,9 @@ tests/deploy/static.sh
 
 `--all-features` 四条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
 
-example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
+example check、`guide-check`、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
+
+教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 与 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 重建两个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与标题 `## N. P` 给出整份文件；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证两份教程。
 
 首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git status --porcelain --untracked-files=all -- assets/` 非空表示提交里少了 bundle 产物，改动的已跟踪文件与新产出的未跟踪文件都算。`browser-regression` 步由 xtask 在空闲端口启动 `examples/livecell-foundation`，用 playwright-core 驱动本机 Chrome（`KXED_BROWSER_CHROME` 可指定可执行文件）跑 `e2e/`：每个页面在亮色、暗色与 375px 移动视口下不得有脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规，另外覆盖 morph、导航、表格搜索、Resource 保存、主题切换与 runtime 体积和 morph 耗时预算。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
 

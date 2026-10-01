@@ -1,0 +1,214 @@
+//! 按教程的固定句式从 Markdown 重建工程文件。句式表是封闭的：代码块前的标记行提到了文件路径却不在表里时报错，
+//! 教程换了写法而解析器没跟上，门禁就失败，不会因为漏掉文件而假通过。
+
+use anyhow::{bail, Result};
+use std::collections::BTreeMap;
+
+const FENCE: &str = "```";
+const TRACKED: &[&str] = &["rust", "toml", "css"];
+
+#[derive(Clone, Debug, PartialEq)]
+enum Action {
+    Create(String),
+    Append(String),
+    Full(String),
+    /// 示意性的局部改动，之后必须出现同一文件的完整内容把它覆盖。
+    Fragment(String),
+    Skip,
+}
+
+enum Marker {
+    None,
+    Line(usize, String),
+    /// 紧挨着上一个代码块；`None` 表示上一个块不是被追踪的语言。
+    AfterBlock(Option<Action>),
+}
+
+struct Block {
+    open: usize,
+    action: Option<Action>,
+    body: String,
+}
+
+/// 返回「工程内相对路径 -> 文件内容」。
+pub(super) fn parse(markdown: &str) -> Result<BTreeMap<String, String>> {
+    let mut files = BTreeMap::new();
+    let mut fragments: BTreeMap<String, usize> = BTreeMap::new();
+    let mut marker = Marker::None;
+    let mut block: Option<Block> = None;
+    for (index, line) in markdown.lines().enumerate() {
+        let number = index + 1;
+        if line.trim() == FENCE {
+            if let Some(closed) = block.take() {
+                if let Some(action) = &closed.action {
+                    apply(&mut files, &mut fragments, action, closed.open, closed.body)?;
+                }
+                marker = Marker::AfterBlock(closed.action);
+                continue;
+            }
+        }
+        if let Some(open) = block.as_mut() {
+            open.body.push_str(line);
+            open.body.push('\n');
+            continue;
+        }
+        let trimmed = line.trim();
+        if let Some(info) = trimmed.strip_prefix(FENCE) {
+            let language = info.split([',', ' ']).next().unwrap_or_default();
+            let action = if TRACKED.contains(&language) {
+                Some(action_for(&marker, number)?)
+            } else {
+                None
+            };
+            block = Some(Block {
+                open: number,
+                action,
+                body: String::new(),
+            });
+        } else if !trimmed.is_empty() {
+            marker = Marker::Line(number, trimmed.to_owned());
+        }
+    }
+    if let Some(open) = block {
+        bail!("line {}: code block is never closed", open.open);
+    }
+    if let Some((path, line)) = fragments.into_iter().next() {
+        bail!("line {line}: fragment of `{path}` is never followed by its complete content");
+    }
+    require_modules(&files)?;
+    Ok(files)
+}
+
+fn action_for(marker: &Marker, open: usize) -> Result<Action> {
+    match marker {
+        Marker::None | Marker::AfterBlock(None) => Ok(Action::Skip),
+        Marker::Line(number, text) => classify(text, *number),
+        Marker::AfterBlock(Some(Action::Fragment(path))) => Ok(Action::Fragment(path.clone())),
+        Marker::AfterBlock(Some(Action::Skip)) => Ok(Action::Skip),
+        Marker::AfterBlock(Some(_)) => {
+            bail!("line {open}: code block directly follows a file's block without its own file marker")
+        }
+    }
+}
+
+fn classify(text: &str, number: usize) -> Result<Action> {
+    if let Some(heading) = text.strip_prefix('#') {
+        let last = heading.split_whitespace().last().unwrap_or_default();
+        return Ok(if is_path(last) {
+            Action::Full(last.to_owned())
+        } else {
+            Action::Skip
+        });
+    }
+    let Some(path) = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .find(|token| is_path(token))
+    else {
+        return Ok(Action::Skip);
+    };
+    let quoted = format!("`{path}`");
+    let path = path.to_owned();
+    if text.contains(&format!("新建 {quoted}")) {
+        Ok(Action::Create(path))
+    } else if text.contains(&format!("在 {quoted} 末尾追加")) {
+        Ok(Action::Append(path))
+    } else if text == format!("{quoted}：")
+        || text.ends_with("完整内容是：")
+        || text.ends_with(&format!("写 {quoted}："))
+    {
+        Ok(Action::Full(path))
+    } else if text.starts_with(&format!("{quoted} ")) && text.contains('加') {
+        Ok(Action::Fragment(path))
+    } else {
+        bail!("line {number}: unrecognized file marker before a code block: {text}")
+    }
+}
+
+/// 工程内相对文件路径：带纯字母扩展名，排除 `/digest`、`App`、`.routes(...)`、`0.1` 与越出工程目录的写法。
+fn is_path(token: &str) -> bool {
+    let charset = token
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || "_./-".contains(character));
+    let inside = !token.starts_with('/')
+        && token
+            .split('/')
+            .all(|component| !component.is_empty() && component != "..");
+    let extension = token.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && !stem.ends_with('/')
+            && !extension.is_empty()
+            && extension
+                .chars()
+                .all(|character| character.is_ascii_alphabetic())
+    });
+    !token.is_empty() && charset && inside && extension
+}
+
+fn apply(
+    files: &mut BTreeMap<String, String>,
+    fragments: &mut BTreeMap<String, usize>,
+    action: &Action,
+    open: usize,
+    body: String,
+) -> Result<()> {
+    match action {
+        Action::Create(path) => {
+            if files.insert(path.clone(), body).is_some() {
+                bail!("line {open}: `{path}` is created a second time");
+            }
+        }
+        Action::Append(path) => {
+            let Some(content) = files.get_mut(path) else {
+                bail!("line {open}: append to `{path}` before it is created");
+            };
+            content.push('\n');
+            content.push_str(&body);
+        }
+        Action::Full(path) => {
+            fragments.remove(path);
+            files.insert(path.clone(), body);
+        }
+        Action::Fragment(path) => {
+            fragments.entry(path.clone()).or_insert(open);
+        }
+        Action::Skip => {}
+    }
+    Ok(())
+}
+
+/// cargo 对没有挂进模块树的源文件不做任何检查，漏掉 `mod x;` 时该文件等于没被编译。
+fn require_modules(files: &BTreeMap<String, String>) -> Result<()> {
+    if !files.contains_key("Cargo.toml") {
+        bail!("the guide never gives the content of `Cargo.toml`");
+    }
+    let Some(main) = files.get("src/main.rs") else {
+        bail!("the guide never gives the content of `src/main.rs`");
+    };
+    for path in files.keys() {
+        let Some(name) = path
+            .strip_prefix("src/")
+            .and_then(|rest| rest.strip_suffix(".rs"))
+        else {
+            continue;
+        };
+        if name == "main" || name.contains('/') {
+            continue;
+        }
+        let declared = main.lines().any(|line| {
+            let line = line.trim();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            line == format!("mod {name};")
+        });
+        if !declared {
+            bail!(
+                "`src/{name}.rs` is never declared with `mod {name};` in the final `src/main.rs`"
+            );
+        }
+    }
+    Ok(())
+}

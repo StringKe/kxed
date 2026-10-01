@@ -1,4 +1,6 @@
-use crate::{code_shape, default_smoke, livecell_cluster_smoke, package, task_cluster_smoke};
+use crate::{
+    code_shape, default_smoke, guide_check, livecell_cluster_smoke, package, task_cluster_smoke,
+};
 use anyhow::Result;
 
 pub enum Action {
@@ -142,6 +144,7 @@ pub fn all() -> Vec<Step> {
             None,
             DEFAULT_FEATURES,
         ),
+        in_process("guide-check", guide_check::run),
         spawn(
             "plugin-stack",
             "cargo",

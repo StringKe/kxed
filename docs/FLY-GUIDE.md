@@ -24,6 +24,8 @@ newsroom/
     main.rs
 ```
 
+`Cargo.toml` 的完整内容是：
+
 ```toml
 [package]
 name = "newsroom"

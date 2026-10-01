@@ -7,6 +7,7 @@ mod disk_full;
 mod ec2_env;
 mod fly_cluster;
 mod gate;
+mod guide_check;
 mod kustomize;
 mod livecell_cluster_smoke;
 mod mixed_cluster;
@@ -39,6 +40,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "package" => no_arguments(&command, args, package::run),
+        "guide-check" => no_arguments(&command, args, guide_check::run),
         "protocol-smoke" => protocol::run_cli(args),
         "full-backend-token" => support::jwt::run_cli(args),
         "default-process-smoke" => no_arguments(&command, args, default_smoke::run),
@@ -90,6 +92,7 @@ fn print_help() {
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
            package\n\
+           guide-check\n\
            protocol-smoke [options]\n\
            full-backend-token [--jwt-key-file <path>] [--user <subject>]\n\
            default-process-smoke\n\

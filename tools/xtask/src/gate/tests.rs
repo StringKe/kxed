@@ -121,6 +121,13 @@ fn the_doctest_step_selects_the_resident_readme_example() {
     );
 }
 
+#[test]
+fn the_guide_check_step_follows_the_example_check() {
+    let selected = names(&[]);
+    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
+    assert_eq!(index("guide-check"), index("examples") + 1);
+}
+
 /// Task 多进程 smoke 用 default features 构建 example，必须留在 default features
 /// 连续段内；插进 all-features 步骤之间会让两套 fingerprint 互相失效缓存。
 #[test]
