@@ -83,28 +83,6 @@ impl SqlTaskStore {
         })
     }
 
-    /// 闸门在排队等许可时才计入调用方的期限；工作 future 在拿到许可前不会被 poll。
-    /// 工作内部不能再取许可：闸门只有 1 个许可时会永远等待。
-    fn gated<'a, T: Send + 'a>(
-        &'a self,
-        work: impl std::future::Future<Output = T> + Send + 'a,
-    ) -> TaskFuture<'a, T> {
-        Box::pin(async move {
-            let _permit = self.control_permit().await;
-            work.await
-        })
-    }
-
-    fn background<'a, T: Send + 'a>(
-        &'a self,
-        work: impl std::future::Future<Output = T> + Send + 'a,
-    ) -> TaskFuture<'a, T> {
-        Box::pin(async move {
-            let _permit = self.background_permit().await;
-            work.await
-        })
-    }
-
     /// 已有表的审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行任何 DDL。
     pub async fn migrate(
         database: &DatabaseConnection,

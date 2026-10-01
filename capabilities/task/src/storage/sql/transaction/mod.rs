@@ -112,6 +112,28 @@ impl SqlTaskStore {
         self.begin_config(None, None, deadline, permit).await
     }
 
+    /// 闸门在排队等许可时才计入调用方的期限；工作 future 在拿到许可前不会被 poll。
+    /// 工作内部不能再取许可：闸门只有 1 个许可时会永远等待。
+    pub(super) fn gated<'a, T: Send + 'a>(
+        &'a self,
+        work: impl Future<Output = T> + Send + 'a,
+    ) -> crate::TaskFuture<'a, T> {
+        Box::pin(async move {
+            let _permit = self.control_permit().await;
+            work.await
+        })
+    }
+
+    pub(super) fn background<'a, T: Send + 'a>(
+        &'a self,
+        work: impl Future<Output = T> + Send + 'a,
+    ) -> crate::TaskFuture<'a, T> {
+        Box::pin(async move {
+            let _permit = self.background_permit().await;
+            work.await
+        })
+    }
+
     pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
         let gate = self.control_gate.clone()?;
         gate.acquire_owned().await.ok()
