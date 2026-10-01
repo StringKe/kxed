@@ -20,7 +20,7 @@ pub use graph::{CleanupBarrier, PluginRegistry};
 pub use health::{
     HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
 };
-pub use lifecycle::PluginManager;
+pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
 pub use task_group::{PluginBlockingTask, PluginTasks};

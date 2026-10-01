@@ -21,7 +21,7 @@ impl PluginManager {
             readiness: PluginReadiness::default(),
             lifecycle: PluginLifecycle::default(),
             http: HttpPipelineRegistry::default(),
-            shutdown_timeout: Duration::from_secs(12),
+            shutdown_timeout: super::PLUGIN_SHUTDOWN_DEADLINE,
             drop_guard: true,
             app_guard: None,
         }

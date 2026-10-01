@@ -14,6 +14,9 @@ use crate::request::HttpPipelineRegistry;
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
 
+/// drain 与 shutdown 共用的绝对窗口；部署的进程退出窗口必须覆盖它与 Fabric 收尾。
+pub const PLUGIN_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(12);
+
 pub(super) struct PluginNode {
     pub(super) registration: RegisteredPlugin,
     pub(super) health: PluginHealth,
