@@ -53,7 +53,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic/mod.rs` |
-| Livecell page | 每进程 4096、每 session 32；每 page field store 1MiB，已处理 outcome 回放 128 条且 1MiB（最新一条总保留）；全局 retired 与 remount 回放各 4096 条且 64MiB；component 自身 state 不计量 | `plugins/livecell/engine/src/runtime/model.rs` |
+| Livecell page | 每进程 4096、每 session 32；每 page field store 1MiB，已处理 outcome 回放 128 条且 1MiB（最新一条总保留）；全局 retired 与 remount 回放各 4096 条且 64MiB；component 自身 state 不计量 | `plugins/livecell/engine/src/runtime/limits.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |
 | Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `capabilities/resident/src/settings/mod.rs` |
 | Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/mod.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
@@ -71,7 +71,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
 
-配置键与取值范围以 [配置参考](CONFIGURATION.md) 为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings.rs` 的 `TaskSettings::default` 一致。
+配置键与取值范围以 [配置参考](CONFIGURATION.md) 为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings/mod.rs` 的 `TaskSettings::default` 一致。
 
 超限稳定性由 `kxed-saturate` 验证：每条边界在单进程里以超过上限的并发持续施压 60s（`KXED_SATURATE_SECS` 可调），每秒采样进程内存与打开的描述符。判定 PASS 需同时满足以下条件：
 - 窗口内既有接纳也有有界拒绝，且没有拒绝以外的错误。
@@ -187,7 +187,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
-O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late join 因此没有多进程运行证据，见第 6 节。
+O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late join 因此没有多进程运行证据，记为 UNKNOWN。
 
 ### 3.5 Resident 多进程门禁
 
@@ -426,7 +426,7 @@ ssh 模式的前提：
 | S9 | Presence push 与 route | 经一条连接触发向另一条连接的 uid push，目标连接收到 | 16 | 无 |
 | S10 | Event 本机投递 | `emit` 一个带客户端 id 与序号的事件，本进程 `#[on]` listener 把序号交回该客户端并校验；`Busy` 记为有界拒绝 | 16 | 单个消费任务的 bounded `mpsc` 代替 Event 分发，回送路径相同 |
 | S11 | Task 提交与结果 | 提交一个 Normal Task 并等待结果，结果等于输入序号；`AdmissionTimeout` 记为有界拒绝。kxed 是默认 SQLite 文件持久化（WAL、FULL），配置与 F1d 相同 | 16 | 显式内存 TaskService，`result_ttl=1s`、`result_items=262144` |
-| S12 | Task 共享存储 | 与 S11 相同的提交与结果；kxed 为 PostgreSQL，另测 MySQL 与 Valkey，存储连接数取默认 4；每个进程独立 namespace，只共享数据库实例 | 16 | 无外部对照，三种后端互比 |
+| S12 | Task 共享存储 | 与 S11 相同的提交与结果；kxed 为 PostgreSQL，另测 MySQL 与 Valkey，三者的连接串分别由 `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL`、`KXED_SURFACES_TASK_VALKEY_URL` 给出，缺任一项时 S12 在 setup 失败；存储连接数取默认 4；每个进程独立 namespace，只共享数据库实例 | 16 | 无外部对照，三种后端互比 |
 | S13 | Resident 调用 | 对本客户端独占 id 的一次 call，回复值严格递增 | 16 | 无 |
 | S15 | dispatch 调用 | 调用一个 `#[dispatch]` 回显函数，回复序号等于请求；503 记为有界拒绝 | 16 | `tokio::spawn` 后等待 JoinHandle |
 | S16 | Livecell 事件往返 | 一次 click event 到 morph 回执，校验计数值；附报每事件回执字节与每 page 内存 | 16 | 无 |
