@@ -1,6 +1,6 @@
 # kxed-resident
 
-`kxed-resident` 是 kxed 的有状态长期实体（Resident）能力：进程集合里的每个 `(namespace, id)` 恰好在一个进程上被激活，归属由放置视图上的 Rendezvous Hashing（HRW）现算而不是被复制存储或 gossip 出去。`N=1` 时候选集恒为本机，激活与调用走本地快路径；`N>1` 时同一套 API 在放置视图变化时把归属迁给新的赢家。
+`kxed-resident` 是 kxed 的有状态长期实体（Resident）能力：进程集合里的每个 `(namespace, id)` 任一时刻至多在一个进程上处于激活状态（idle 后可以没有进程激活，放置面 degraded 时不激活新实体），归属由放置视图上的 Rendezvous Hashing（HRW）现算而不是被复制存储或 gossip 出去。`N=1` 时候选集恒为本机，激活与调用走本地快路径；`N>1` 时同一套 API 在放置视图变化时把归属迁给新的赢家。
 
 业务只实现 `Resident` trait：`activate` 从业务存储重建状态，`handle` 串行处理调用并可选广播（经 facade 的 `ResidentCtxExt::jobs()`），`deactivate` 在被停用、被迁移或被抢占时做收尾。`ResidentCtx` 与 `ResidentRef` 的公开方法只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型，不泄漏 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner 选择：放置、租约、接管门控和 HRW 全部是框架内部机制。
 

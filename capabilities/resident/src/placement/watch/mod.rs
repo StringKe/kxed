@@ -15,8 +15,8 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 /// 差分 pass 每轮最多检查这么多个已激活 slot（设计 §4.3 的「有界」上限）。
-/// 差分 pass 只做主动 deactivate 与资源回收，不承担安全性——`admit()` 才
-/// 是热路径唯一的正确性闸门，跳过的 slot 会在自己下一次被调用时正确处理。
+/// 差分 pass 只做主动 deactivate 与资源回收，不承担安全性：`locate_new`/`locate_existing`
+/// 与 `route()` 提交点的 `still_owner` 才是热路径的正确性闸门，跳过的 slot 会在下一次调用时被正确处理。
 const MAX_YIELD_SWEEP: usize = 256;
 
 /// degraded 期间两次 tick 之间的上限间隔：既覆盖启动期「视图还没算过第一
@@ -59,7 +59,7 @@ pub(crate) async fn run(
         );
         sweep_pending = outcome.sweep_pending;
         // degraded 与 sweep 未跑完时都缩短到 `min(lease_tick, 25ms)`。租约刷新仍然只在非 degraded 时发生（见 tick()），
-        // 这条只影响「多快重新尝试」，不影响 admit() 的安全性论证；否则一个托管上万实体的节点要几十秒才能让出全部陈旧 slot。
+        // 这条只影响「多快重新尝试」，不影响准入判定的安全性论证；否则一个托管上万实体的节点要几十秒才能让出全部陈旧 slot。
         let sleep_for = if outcome.degraded || outcome.sweep_pending {
             lease_tick.min(DEGRADED_RETICK)
         } else {
@@ -140,7 +140,7 @@ fn tick(
         horizon,
     )
     .with_excluded(hosts.excluded());
-    // 先发布新视图：旧 `verified_epoch` 立即失效，差分 pass 没跑完时失去归属的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
+    // 先发布新视图：旧 `verified_epoch` 立即失效，差分 pass 没跑完时失去归属的 slot 也会在 `locate_existing()` 的 HRW 重算里被拒绝。
     // 新一轮从上一轮的位置接着转，频繁的视图变化不会让尾部 slot 饿死。
     let republished = next.epoch() != previous.epoch();
     if republished {

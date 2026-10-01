@@ -274,7 +274,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m`，不超过 `24h`；`0s` 常驻。只对省略 `idle` 的 `#[resident]` 声明生效，声明里写了 `idle` 就以声明值为准 |
 | `residents.placement.lease_tick` | `KXED__RESIDENTS__PLACEMENT__LEASE_TICK` | `500ms`，范围 `50ms`..=`5s` |
 | `residents.placement.lease_ttl` | `KXED__RESIDENTS__PLACEMENT__LEASE_TTL` | `3s`，不超过 `60s` 且 `>= 4 * lease_tick` |
-| `residents.placement.claim_grace` | `KXED__RESIDENTS__PLACEMENT__CLAIM_GRACE` | `1s`，不超过 `30s`；`lease_ttl + claim_grace` 不短于不握手下界时，要求 `call_timeout + deactivate_timeout` 小于接管跨度（第 6 节） |
+| `residents.placement.claim_grace` | `KXED__RESIDENTS__PLACEMENT__CLAIM_GRACE` | `1s`，不超过 `30s`；`lease_ttl + claim_grace` 不短于不握手下界时，要求 sweep 撤销时限、`call_timeout` 与 `deactivate_timeout` 之和小于接管跨度（第 6 节），`capacity.instances` 越大 sweep 撤销时限越长 |
 | `residents.placement.release_timeout` | `KXED__RESIDENTS__PLACEMENT__RELEASE_TIMEOUT` | `1s`，不超过 `60s` 且 `< call_timeout` |
 | `residents.placement.max_redirects` | `KXED__RESIDENTS__PLACEMENT__MAX_REDIRECTS` | `3`，范围 0..=8 |
 | `residents.placement.claim_concurrency` | `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY` | `4`，范围 1..=64 |
@@ -345,7 +345,7 @@ owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的
 | 每进程激活实体 | `residents.capacity.instances` |
 | 进行中的接管握手 key | `residents.capacity.instances`，每条带一个接管跨度的 TTL |
 | 入站 notify 派生任务（转发与等 primed） | `residents.capacity.instances`，许可随任务持有到结束，满则丢弃并计 `reason="capacity"` |
-| 每轮差分 sweep | 256，跨 tick 连续轮转直到覆盖全部激活实体；整轮 O(n)，轮内快照最多 `residents.capacity.instances` 个 key |
+| 每轮差分 sweep | 256，跨 tick 连续轮转直到覆盖全部激活实体；整轮 O(n log n)（每轮开始给快照排序），轮内快照最多 `residents.capacity.instances` 个 key |
 | 单个 key 同时探测的前任数 | `residents.placement.claim_concurrency` |
 | wire payload | `kxed_fabric::MAX_PAYLOAD` |
 | `ResidentId` | `MAX_RESIDENT_ID_BYTES` |

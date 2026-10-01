@@ -44,7 +44,7 @@ pub(crate) struct PlacementView {
 
 impl PlacementView {
     /// 进程刚启动、watch loop 还没跑过第一次 tick 时的占位视图；`degraded =
-    /// true` 让 admit() 在候选集确认前一律拒绝新的冷激活，不会误判本机是唯
+    /// true` 让 locate_new() 在候选集确认前一律拒绝新的冷激活，不会误判本机是唯
     /// 一 owner。
     pub(crate) fn bootstrap(local: NodeId, now: Instant) -> Self {
         Self {

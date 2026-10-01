@@ -104,7 +104,7 @@ impl PlacementMetrics {
             .store(agreement.quorum as u64, Ordering::Relaxed);
     }
 
-    /// `admit()` 因 `lease_deadline` 过期返回 false 时的唯一自增点：进程被
+    /// `locate_new`/`locate_existing` 因 `lease_deadline` 过期拒绝时的唯一自增点：进程被
     /// cgroup CPU throttling 或事件循环阻塞冻结的可观测信号。
     pub(crate) fn record_lease_expired(&self) {
         self.lease_expired_total.fetch_add(1, Ordering::Relaxed);

@@ -39,7 +39,7 @@ impl ResidentTable {
         );
     }
 
-    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，走满一整圈就自动进入下一轮并报告 `completed`。sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `admit()` 正确处理。
+    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，走满一整圈就自动进入下一轮并报告 `completed`。sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `locate_existing()` 正确处理。
     /// 每轮第一次调用拍一份按 digest 排序的快照（O(n log n)），之后每次调用只走 `limit` 条（O(limit)）；快照上界是 `instances_limit` 条记录，与已激活实体同数量级。
     /// 游标只沿环前进，开启新一轮也不回退，所以任意时刻起至多 `ceil(n / limit) + 1` 次采样，快照里的每条记录都会被采到；快照之后新插入的 slot 下一轮才轮到，查不到的 slot 跳过且不消耗 `limit`。
     pub fn sample_active(&self, limit: usize) -> SweepBatch {

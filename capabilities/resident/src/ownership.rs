@@ -102,7 +102,7 @@ impl OwnershipGuard {
 }
 
 /// 「本次激活现在是否还能执行业务回调」的热路径自检，与交给业务的 token 同一判定：
-/// 一次 watch borrow 加两次原子读，不重算 HRW，放置判定仍然只由 `route()`/`admit()` 做。
+/// 一次 watch borrow 加两次原子读，不重算 HRW，放置判定仍然只由 `route()` 与 `locate_*` 做。
 #[derive(Clone)]
 pub(crate) struct ActivationGuard {
     token: OwnershipToken,

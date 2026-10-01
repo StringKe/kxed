@@ -1,6 +1,6 @@
-//! 放置视图与 admit() 的黑盒合同（设计 §4）：候选集确定性经 `kxed_fabric` 公
+//! 放置视图与准入判定的黑盒合同（设计 §4）：候选集确定性经 `kxed_fabric` 公
 //! 开纯函数验证；degraded「拒新不杀旧」经真实运行的 `ResidentPlugin` +
-//! `FabricHandle` 验证。`verified_epoch` 记忆化/视图切换失效/租约过期见 `src/placement/tests.rs` 的白盒 `pause`/`advance` 测试，同一份 `admit_*`。
+//! `FabricHandle` 验证。`verified_epoch` 记忆化、视图切换失效与租约过期见 `src/placement/tests/` 的白盒 `pause`/`advance` 测试。
 
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest, view_digest};
