@@ -1,4 +1,5 @@
 use super::envelope::{due_instant, system_instant, Envelope, MAX_TAKEOVERS};
+use super::failure::{record_error, release};
 use super::finish::FinishAttempts;
 use super::{ExecutionLease, Renewal};
 use crate::codec::encode_bounded;
@@ -92,7 +93,8 @@ pub(super) fn run(
             let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
             let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
             lease.revoke();
-            match tokio::time::timeout(shared.settings.control_deadline, finish).await {
+            let result = tokio::time::timeout(shared.settings.control_deadline, finish).await;
+            match result {
                 Ok(Ok(true)) => {
                     let mode = envelope.mode;
                     shared
@@ -101,9 +103,12 @@ pub(super) fn run(
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                 }
                 Ok(Ok(false)) => {}
-                _ => shared
-                    .metrics
-                    .record_storage_error(StorageOperation::Finish),
+                _ => {
+                    shared
+                        .metrics
+                        .record_storage_error(StorageOperation::Finish);
+                    return record_error(&result).map_or(Ok(()), Err);
+                }
             }
             return Ok(());
         }
@@ -303,34 +308,11 @@ async fn stopped(owned: &OwnedEntry) {
     let _ = tokio::time::timeout(deadline, terminal).await;
 }
 
-pub(super) async fn release(
-    shared: &RuntimeShared,
-    store: &dyn TaskStore,
-    token: crate::storage::TaskLease,
-) {
-    if !matches!(
-        tokio::time::timeout(shared.settings.control_deadline, store.release(token)).await,
-        Ok(Ok(_))
-    ) {
-        shared
-            .metrics
-            .record_storage_error(StorageOperation::Release);
-    }
-}
-
 fn storage_error<T>(
     owned: &OwnedEntry,
     operation: StorageOperation,
     result: Result<Result<T, TaskStoreError>, tokio::time::error::Elapsed>,
 ) -> Result<(), TaskStoreError> {
     owned.shared.metrics.record_storage_error(operation);
-    if let Ok(Err(error)) = result {
-        if !matches!(
-            error,
-            TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-        ) {
-            return Err(error);
-        }
-    }
-    Ok(())
+    record_error(&result).map_or(Ok(()), Err)
 }

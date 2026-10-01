@@ -10,6 +10,7 @@ mod claim;
 pub(crate) mod cron;
 mod dispatch;
 pub(crate) mod envelope;
+mod failure;
 mod finish;
 pub(crate) mod graph;
 mod held;

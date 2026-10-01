@@ -30,7 +30,7 @@ mod results;
 mod scheduling;
 mod shutdown;
 
-struct FaultStore {
+pub(crate) struct FaultStore {
     inner: SqlTaskStore,
     lose_admission_reply: AtomicBool,
     hold_admission_reply: AtomicBool,
@@ -41,7 +41,7 @@ struct FaultStore {
     lose_cancel_reply: AtomicBool,
     cancel_calls: AtomicUsize,
     block_finish: AtomicBool,
-    finish_calls: AtomicUsize,
+    pub(crate) finish_calls: AtomicUsize,
     lose_cron_registration_reply: AtomicBool,
     lose_cron_replace_reply: AtomicBool,
     fail_cron_clock: AtomicBool,
@@ -53,7 +53,7 @@ struct FaultStore {
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
     lose_map_checkpoint_reply: AtomicBool,
-    corrupt_finish: AtomicBool,
+    pub(crate) corrupt_finish: AtomicBool,
     corrupt_claim: AtomicBool,
     panic_claim: AtomicBool,
     claim_limit: AtomicUsize,
@@ -89,7 +89,7 @@ struct FaultStore {
 }
 
 impl FaultStore {
-    fn new(inner: SqlTaskStore) -> Arc<Self> {
+    pub(crate) fn new(inner: SqlTaskStore) -> Arc<Self> {
         Arc::new(Self {
             inner,
             lose_admission_reply: AtomicBool::new(false),

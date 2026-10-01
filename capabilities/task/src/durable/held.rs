@@ -1,4 +1,4 @@
-use super::job;
+use super::failure;
 use crate::runtime::RuntimeShared;
 use crate::storage::{TaskLease, TaskStore};
 use futures_util::future::join_all;
@@ -72,7 +72,7 @@ async fn release_all(shared: &RuntimeShared, store: &dyn TaskStore, leases: Vec<
     join_all(
         leases
             .into_iter()
-            .map(|lease| job::release(shared, store, lease)),
+            .map(|lease| failure::release(shared, store, lease)),
     )
     .await;
 }

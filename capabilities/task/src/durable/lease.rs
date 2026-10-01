@@ -1,4 +1,5 @@
 use super::envelope::{Envelope, MAX_HANDOFFS};
+use super::failure::interrupt_failed;
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
@@ -217,16 +218,15 @@ impl ExecutionLease {
                 (next, SystemTime::now())
             }
         };
-        let Ok(checkpoint) = next.checkpoint(due, TaskStatus::Scheduled, self.sequence()) else {
-            self.metrics
-                .record_storage_error(StorageOperation::Checkpoint);
-            return;
+        let result = match next.checkpoint(due, TaskStatus::Scheduled, self.sequence()) {
+            Ok(checkpoint) => {
+                let write = self.store.checkpoint(self.token, checkpoint);
+                tokio::time::timeout(self.timeout, write).await
+            }
+            Err(error) => Ok(Err(error)),
         };
-        let response =
-            tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
-        if !matches!(response, Ok(Ok(_))) {
-            self.metrics
-                .record_storage_error(StorageOperation::Checkpoint);
+        if !matches!(result, Ok(Ok(_))) {
+            interrupt_failed(&self.metrics, self.token, &result);
         }
     }
 

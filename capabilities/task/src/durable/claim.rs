@@ -1,4 +1,4 @@
-use super::job;
+use super::failure;
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
 use crate::storage::{ClaimedTasks, StoredTask, TaskClaim, TaskStore, TaskStoreError};
@@ -56,7 +56,7 @@ async fn claim_rounds(
                 .tasks
                 .into_iter()
                 .filter_map(|record| record.lease)
-                .map(|lease| job::release(&owner, &*store, lease)),
+                .map(|lease| failure::release(&owner, &*store, lease)),
         )
         .await;
     });
