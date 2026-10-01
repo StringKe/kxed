@@ -103,7 +103,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.analytics.url` | `""` | 为空时分析复用 SeaORM 连接；设置后指向只读副本或分析库，scheme 为 postgres、postgresql、mysql 或 sqlite，只能与 `engine = database` 同用 |
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
-| `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000` |
+| `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出，见 kxed-plugin-seaorm README「State 与 lifecycle」 |
 | `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`。MySQL 与 TiDB 的分析账户需在服务端设置 `max_execution_time`，SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
@@ -140,7 +140,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`，取自 `kxed_plugin_seaorm::ErrorCause`）。取不到连接、建连失败，以及执行中断连、协议错乱、池超时或关闭这类连接层故障归为 `Unavailable`，relay 按不可用退避、不消耗 attempts；其余数据库错误归为 `Engine`。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`，取自 `kxed_plugin_seaorm::ErrorCause`）。取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等，完整列表见 kxed-plugin-seaorm README「Config」）这类连接层故障归为 `Unavailable`，relay 按不可用退避、不消耗 attempts；其余数据库错误归为 `Engine`。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
 
 ## 测试
 

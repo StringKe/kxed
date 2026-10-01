@@ -245,16 +245,19 @@ impl SearchConfig {
         if url.is_empty() {
             return None;
         }
+        let acquire = Duration::from_millis(self.analytics.acquire_timeout_ms);
         let mut options = ConnectOptions::new(url.to_owned());
         options
             .max_connections(self.analytics.max_connections)
             .min_connections(0)
-            .acquire_timeout(Duration::from_millis(self.analytics.acquire_timeout_ms))
+            .acquire_timeout(acquire)
             .connect_lazy(true)
             .sqlx_logging(false);
         if matches!(url.split_once(':'), Some(("postgres" | "postgresql", _))) {
             options.statement_timeout(Duration::from_millis(self.analytics.statement_timeout_ms));
         }
+        // WHY: SQLx 自带的归还 ping 没有期限，被撤销的慢查询会让连接占着池名额直到语句结束或内核判死
+        kxed_plugin_seaorm::bound_release(&mut options, acquire);
         Some(options)
     }
 

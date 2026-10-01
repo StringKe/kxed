@@ -4,7 +4,9 @@
 mod changes;
 mod engine;
 mod fixture;
+mod gap;
 mod import;
+mod lease;
 mod metrics;
 mod plugin;
 mod rebuild;
@@ -56,6 +58,10 @@ scenarios!(
     relay::a_database_error_round_refunds_its_claim,
     relay::a_cancelled_manual_round_surrenders_its_claim,
     relay::a_stopping_relay_refuses_manual_rounds,
+    lease::a_taken_over_lease_settles_no_dead_letter,
+    lease::a_blocked_claim_is_bounded_by_the_lease,
+    gap::a_dropped_index_is_ensured_again,
+    gap::a_rebuild_gap_keeps_double_writing,
     schema::migrate_skips_ddl_while_writers_hold_the_outbox,
     schema::blocked_migration_fails_closed,
     rebuild::a_rejecting_rebuild_target_is_abandoned_without_failing_the_index,

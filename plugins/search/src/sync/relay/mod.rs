@@ -9,6 +9,7 @@ use super::outbox::{self, Claimed};
 use super::progress;
 use super::sql::{millis, now_ms};
 use super::{status, SyncRegistry, SyncSettings};
+use crate::log_gate::LogGate;
 use crate::{IndexSchema, IndexWriter, Search, SearchBackend, SearchError};
 use apply::Round;
 use std::collections::{BTreeMap, HashSet};
@@ -122,13 +123,17 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     /// 轮次失败计数与最近成功时间让数据库故障期间的停滞可告警，积压 gauge 此时停在旧值。
+    /// 数据库语句没有客户端期限，整轮以租约到期为界，超时与数据库错误一样交还本轮租约。
     async fn round(&self, token: &str, started: Instant) -> Result<RelayReport, SearchError> {
-        let result = self.claim_and_apply(token, started).await;
+        let expiry = started + self.settings().lease;
+        let result = tokio::time::timeout_at(expiry.into(), self.claim_and_apply(token, started))
+            .await
+            .unwrap_or(Err(SearchError::Unavailable));
         match &result {
             Ok(_) => {
                 metrics::gauge!("kxed_search_sync_relay_last_success_timestamp_seconds")
                     .set(now_ms() as f64 / 1_000.0);
-                self.publish_status().await;
+                self.publish_status(expiry).await;
             }
             Err(_) => {
                 metrics::counter!("kxed_search_sync_relay_round_failures_total").increment(1);
@@ -142,7 +147,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// 积压统计要扫描整个 outbox（GROUP BY），空闲轮询与批满连续领取都按 `status_interval` 节流。
     /// 统计失败只记录，不改变已结算的本轮结果。
-    async fn publish_status(&self) {
+    async fn publish_status(&self, until: Instant) {
         let last = *self
             .published
             .lock()
@@ -150,7 +155,11 @@ impl<E: IndexWriter> SyncRelay<E> {
         if last.is_some_and(|at| at.elapsed() < self.status_interval) {
             return;
         }
-        match status::publish(&**self.search.database(), &self.registry).await {
+        let refresh = status::publish(&**self.search.database(), &self.registry);
+        let refreshed = tokio::time::timeout_at(until.into(), refresh)
+            .await
+            .unwrap_or(Err(SearchError::Unavailable));
+        match refreshed {
             Ok(()) => {
                 let mut published = self
                     .published
@@ -159,7 +168,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 *published = Some(Instant::now());
             }
             Err(error) => {
-                tracing::warn!(error = %error, "search sync status refresh failed");
+                static GATE: LogGate = LogGate::new();
+                if let Some(suppressed) = GATE.admit() {
+                    tracing::warn!(error = %error, suppressed, "search sync status refresh failed");
+                }
                 metrics::counter!("kxed_search_sync_status_failures_total").increment(1);
             }
         }
@@ -223,6 +235,14 @@ impl<E: IndexWriter> SyncRelay<E> {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(schema.index().to_owned());
         Ok(())
+    }
+
+    /// 索引被外部删除或端点换了实例时写入表现为不可达，丢掉缓存让下一轮重新 ensure。
+    pub(super) fn unprepare(&self, index: &str) {
+        self.prepared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(index);
     }
 
     /// 引擎整体不可达的连续次数决定退避，任一批成功后归零。

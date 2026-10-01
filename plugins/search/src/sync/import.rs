@@ -1,6 +1,7 @@
 use super::config::MAX_IMPORT_PAGE_SIZE;
 use super::dead_letter::{self, Entry};
 use super::progress::{self, ImportState};
+use super::sql::{begin, failed};
 use super::{batch, SyncSettings};
 use crate::hydrate::key_value;
 use crate::{IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
@@ -122,10 +123,18 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             }
         }
         write_page::<E, M>(search, &target, ops, &settings, version, &mut dead).await?;
-        dead_letter::insert(&*db, &dead).await?;
+        let rows = report.rows + models.len() as u64;
+        // 断点与本页的 dead letter 同一事务提交：断连后续传重做这一页时不会重复写 dead letter。
+        let transaction = begin(&db).await?;
+        dead_letter::insert(&transaction, &dead).await?;
+        progress::advance(&transaction, &target, &next_key, rows).await?;
+        transaction
+            .commit()
+            .await
+            .map_err(failed("search import progress write"))?;
+        dead_letter::counted(&dead);
         report.failed += dead.len() as u64;
-        report.rows += models.len() as u64;
-        progress::advance(&*db, &target, &next_key, report.rows).await?;
+        report.rows = rows;
         metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
             .increment(models.len() as u64);
         last_key = Some(next_key);

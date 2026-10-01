@@ -13,7 +13,7 @@ pub(super) enum Mirror {
 }
 
 impl<E: IndexWriter> SyncRelay<E> {
-    /// 主索引已写入后调用。目标拒绝写入时放弃该重建：进度改为 failed、双写停止，
+    /// 主索引写入成功或不可达后调用。目标拒绝写入时放弃该重建：进度改为 failed、双写停止，
     /// `reindex` 不会切换到漏写的索引，主索引照常结算。
     pub(super) async fn mirror(
         &self,

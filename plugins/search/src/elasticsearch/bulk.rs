@@ -1,5 +1,6 @@
 use super::{missing_index, Cluster};
 use crate::http::Reply;
+use crate::log_gate::LogGate;
 use crate::{IndexOp, OpOutcome, SearchError};
 use reqwest::{header, Method};
 use serde::Deserialize;
@@ -134,10 +135,14 @@ impl Cluster {
                 .flat_map(HashMap::values)
                 .any(|item| matches!(item.status, 401 | 403));
             if denied {
-                tracing::error!(
-                    engine = self.http.engine(),
-                    "search engine denied bulk items, check the engine auth configuration"
-                );
+                static DENIED: LogGate = LogGate::new();
+                if let Some(suppressed) = DENIED.admit() {
+                    tracing::error!(
+                        engine = self.http.engine(),
+                        suppressed,
+                        "search engine denied bulk items, check the engine auth configuration"
+                    );
+                }
                 return Err(SearchError::Unavailable);
             }
             // 每一条都是 429 或 5xx 说明集群整体过载或不可用，与文档内容无关，按整批不可达退避、不计 attempts。
@@ -149,11 +154,15 @@ impl Cluster {
                 .count()
                 == sent;
             if overloaded {
-                tracing::warn!(
-                    engine = self.http.engine(),
-                    items = sent,
-                    "search engine rejected every bulk item as overloaded"
-                );
+                static OVERLOADED: LogGate = LogGate::new();
+                if let Some(suppressed) = OVERLOADED.admit() {
+                    tracing::warn!(
+                        engine = self.http.engine(),
+                        items = sent,
+                        suppressed,
+                        "search engine rejected every bulk item as overloaded"
+                    );
+                }
                 return Err(SearchError::Unavailable);
             }
             let mut items = response.items.into_iter();

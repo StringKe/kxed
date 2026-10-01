@@ -5,6 +5,11 @@ use crate::SearchError;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::Value;
+use std::time::{Duration, Instant};
+
+/// 删除同名 collection 之后、别名建好之前，检索与写入都找不到索引；这段缺口内对不可达的 PUT 持续重试。
+const GAP_RETRY: Duration = Duration::from_secs(30);
+const GAP_MAX_PAUSE: Duration = Duration::from_secs(2);
 
 #[derive(Deserialize)]
 struct AliasInfo {
@@ -26,6 +31,24 @@ pub(super) async fn swap_alias(
         delete_index(engine, alias).await?;
         previous = Some(alias.to_owned());
     }
+    let deadline = Instant::now() + GAP_RETRY;
+    let mut pause = Duration::from_millis(100);
+    loop {
+        match point(engine, alias, new_physical).await {
+            Err(SearchError::Unavailable) if concrete && Instant::now() + pause < deadline => {
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(GAP_MAX_PAUSE);
+            }
+            result => return result.map(|()| previous),
+        }
+    }
+}
+
+async fn point(
+    engine: &TypesenseEngine,
+    alias: &str,
+    new_physical: &str,
+) -> Result<(), SearchError> {
     let body = serde_json::json!({ "collection_name": new_physical });
     let reply = engine
         .call::<_, AliasInfo>(
@@ -35,8 +58,7 @@ pub(super) async fn swap_alias(
             "swap_alias",
         )
         .await?;
-    reply.ok(&engine.http, "swap_alias")?;
-    Ok(previous)
+    reply.ok(&engine.http, "swap_alias").map(|_| ())
 }
 
 pub(super) async fn alias_target(
@@ -50,7 +72,10 @@ pub(super) async fn alias_target(
     Ok(concrete.then(|| alias.to_owned()))
 }
 
-async fn aliased(engine: &TypesenseEngine, alias: &str) -> Result<Option<String>, SearchError> {
+pub(super) async fn aliased(
+    engine: &TypesenseEngine,
+    alias: &str,
+) -> Result<Option<String>, SearchError> {
     let probe = engine
         .call::<(), AliasInfo>(Method::GET, &format!("aliases/{alias}"), None, "swap_alias")
         .await?;

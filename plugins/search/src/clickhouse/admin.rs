@@ -112,7 +112,7 @@ impl ClickHouseEngine {
         Ok(columns)
     }
 
-    fn cache(&self, index: &str, columns: Option<Arc<Vec<Column>>>) {
+    pub(super) fn cache(&self, index: &str, columns: Option<Arc<Vec<Column>>>) {
         let mut cache = self.columns.write().unwrap_or_else(PoisonError::into_inner);
         match columns {
             Some(columns) => cache.insert(index.to_owned(), columns),

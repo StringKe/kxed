@@ -134,7 +134,7 @@ async fn ensure_index(
     match task::wait(http, handle.task_uid, timeout, "ensure_index").await? {
         task::Outcome::Succeeded => {}
         task::Outcome::Failed(failure) if failure.code == "index_already_exists" => {}
-        task::Outcome::Failed(failure) => return Err(SearchError::Engine(failure.message)),
+        task::Outcome::Failed(failure) => return Err(failure.error("ensure_index")),
     }
     let mut filterable = schema.filterable_fields().to_vec();
     filterable.extend(schema.aggregatable_fields().iter().cloned());
@@ -155,7 +155,7 @@ async fn ensure_index(
     let handle = reply.ok(http, "ensure_index")?;
     match task::wait(http, handle.task_uid, timeout, "ensure_index").await? {
         task::Outcome::Succeeded => Ok(()),
-        task::Outcome::Failed(failure) => Err(SearchError::Engine(failure.message)),
+        task::Outcome::Failed(failure) => Err(failure.error("ensure_index")),
     }
 }
 
@@ -195,7 +195,7 @@ pub(super) async fn delete_index(
     };
     match task::wait(http, handle.task_uid, timeout, "delete_index").await? {
         task::Outcome::Succeeded => Ok(()),
-        task::Outcome::Failed(failure) => Err(SearchError::Engine(failure.message)),
+        task::Outcome::Failed(failure) => Err(failure.error("delete_index")),
     }
 }
 
@@ -209,7 +209,7 @@ pub(super) async fn swap_alias(
     if let Some(task_uid) = task::find_swap(http, alias, new_physical).await? {
         return match task::wait(http, task_uid, timeout, "swap_alias").await? {
             task::Outcome::Succeeded => Ok(()),
-            task::Outcome::Failed(failure) => Err(SearchError::Engine(failure.message)),
+            task::Outcome::Failed(failure) => Err(failure.error("swap_alias")),
         };
     }
     let probe = http
@@ -228,7 +228,7 @@ pub(super) async fn swap_alias(
         match task::wait(http, handle.task_uid, timeout, "swap_alias").await? {
             task::Outcome::Succeeded => {}
             task::Outcome::Failed(failure) if failure.code == "index_already_exists" => {}
-            task::Outcome::Failed(failure) => return Err(SearchError::Engine(failure.message)),
+            task::Outcome::Failed(failure) => return Err(failure.error("swap_alias")),
         }
     } else {
         probe.ok(http, "swap_alias")?;
@@ -240,6 +240,6 @@ pub(super) async fn swap_alias(
     let handle = reply.ok(http, "swap_alias")?;
     match task::wait(http, handle.task_uid, timeout, "swap_alias").await? {
         task::Outcome::Succeeded => Ok(()),
-        task::Outcome::Failed(failure) => Err(SearchError::Engine(failure.message)),
+        task::Outcome::Failed(failure) => Err(failure.error("swap_alias")),
     }
 }

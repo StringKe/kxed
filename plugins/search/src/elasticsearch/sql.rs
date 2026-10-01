@@ -1,5 +1,7 @@
 use super::{Cluster, Flavor};
 use crate::analytics::guard::read_only_statement;
+use crate::http::HttpClient;
+use crate::log_gate::LogGate;
 use crate::{
     AnalyticsRows, ColumnMeta, ColumnRole, FilterValue, RawQuery, SearchError, MAX_ANALYTICS_ROWS,
 };
@@ -71,7 +73,7 @@ impl Cluster {
         })
     }
 
-    /// 按 cursor 翻页直到多取一行或结果耗尽，提前停止时关闭 cursor 释放集群端上下文。
+    /// 按 cursor 翻页直到多取一行或结果耗尽，提前停止、翻页出错或调用方取消时都关闭 cursor 释放集群端上下文。
     async fn es_sql(
         &self,
         sql: &str,
@@ -89,6 +91,10 @@ impl Cluster {
         });
         let mut names = Vec::new();
         let mut rows = Vec::new();
+        let mut open = OpenCursor {
+            http: self.http.clone(),
+            cursor: None,
+        };
         loop {
             let reply = self
                 .http
@@ -99,16 +105,12 @@ impl Cluster {
                 names = page.columns.into_iter().map(|column| column.name).collect();
             }
             rows.extend(page.rows);
-            let Some(cursor) = page.cursor.filter(|cursor| !cursor.is_empty()) else {
+            open.cursor = page.cursor.filter(|cursor| !cursor.is_empty());
+            let Some(cursor) = open.cursor.clone() else {
                 break;
             };
             if rows.len() > limit as usize {
-                let close = json!({ "cursor": cursor });
-                let reply = self
-                    .http
-                    .json::<Value, Value>(Method::POST, "_sql/close", Some(&close), "sql close")
-                    .await?;
-                reply.ok(&self.http, "sql close")?;
+                open.close().await;
                 break;
             }
             body = json!({ "cursor": cursor });
@@ -146,6 +148,55 @@ impl Cluster {
             .map(|column| column.alias.unwrap_or(column.name))
             .collect();
         Ok((names, page.datarows))
+    }
+}
+
+/// 结果耗尽时集群自行释放 cursor；其余情况未显式关闭就被 drop（翻页出错、调用方取消）时在当前 runtime 上补发关闭。
+struct OpenCursor {
+    http: HttpClient,
+    cursor: Option<String>,
+}
+
+impl OpenCursor {
+    async fn close(&mut self) {
+        if let Some(cursor) = self.cursor.take() {
+            close_cursor(&self.http, cursor).await;
+        }
+    }
+}
+
+impl Drop for OpenCursor {
+    fn drop(&mut self) {
+        let Some(cursor) = self.cursor.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let http = self.http.clone();
+        runtime.spawn(async move { close_cursor(&http, cursor).await });
+    }
+}
+
+/// 关闭失败不影响已取到的行：集群在 `page_timeout` 无访问后自行回收。
+async fn close_cursor(http: &HttpClient, cursor: String) {
+    let body = json!({ "cursor": cursor });
+    let closed = match http
+        .json::<Value, Value>(Method::POST, "_sql/close", Some(&body), "sql close")
+        .await
+    {
+        Ok(reply) => reply.ok(http, "sql close").is_ok(),
+        Err(_) => false,
+    };
+    if !closed {
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                engine = http.engine(),
+                suppressed,
+                "search engine could not close a SQL cursor"
+            );
+        }
     }
 }
 

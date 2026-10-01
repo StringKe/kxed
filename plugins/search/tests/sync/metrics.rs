@@ -1,10 +1,12 @@
 use crate::engine::BatchFault;
 use crate::fixture::{settings, sqlite, Item};
+use kxed_core::plugin::PluginStopSignal;
 use kxed_plugin_seaorm::sea_orm::sea_query::Table;
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
 use kxed_plugin_search::sync::{self, SyncRelay, SyncSettings};
 use kxed_plugin_search::Searchable;
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
+use std::sync::Arc;
 use std::time::Duration;
 
 fn sample(handle: &PrometheusHandle, name: &str, labels: &str) -> Option<f64> {
@@ -139,6 +141,31 @@ async fn relay_round_failures_and_last_success_are_exported() {
             .pending,
         0
     );
+}
+
+/// 数据库持续故障时托管循环按连续失败轮数退避：一秒内只重试个位数次，而不是每个轮询间隔一次。
+#[tokio::test]
+async fn failing_rounds_back_off_in_the_managed_loop() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    let remove = Table::drop().table(sync::OUTBOX_TABLE).to_owned();
+    fixture.db.execute(&remove).await.unwrap();
+    let patient = SyncSettings {
+        poll_interval: Duration::from_millis(10),
+        max_backoff: Duration::from_secs(1),
+        ..settings()
+    };
+    let relay = Arc::new(SyncRelay::new(
+        fixture.handle(patient),
+        fixture.registry.clone(),
+    ));
+    let (_signal, stop) = PluginStopSignal::new();
+    let running = tokio::time::timeout(Duration::from_secs(1), relay.clone().run(stop)).await;
+    assert!(running.is_err(), "the loop runs until stopped");
+    let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failures_total").unwrap();
+    assert!((1.0..=12.0).contains(&failures), "{failures}");
 }
 
 fn sample_plain(handle: &PrometheusHandle, name: &str) -> Option<f64> {

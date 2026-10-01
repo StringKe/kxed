@@ -87,6 +87,56 @@ mod tests {
         }
     }
 
+    /// 服务端在执行中返回的错误包，只带 SQLSTATE。
+    #[derive(Debug)]
+    struct Coded(&'static str);
+
+    impl std::fmt::Display for Coded {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "server error {}", self.0)
+        }
+    }
+
+    impl std::error::Error for Coded {}
+
+    impl sqlx::error::DatabaseError for Coded {
+        fn message(&self) -> &str {
+            "server error"
+        }
+
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(std::borrow::Cow::Borrowed(self.0))
+        }
+
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            sqlx::error::ErrorKind::Other
+        }
+    }
+
+    /// 服务端关停或连接异常的错误码不消耗 relay 的 attempts；语句本身的错误码仍是引擎错误。
+    #[test]
+    fn connection_class_database_errors_are_unavailable() {
+        let coded = |code: &'static str| sqlx_query(sqlx::Error::Database(Box::new(Coded(code))));
+        for code in ["57P01", "08006", "08S01", "25006"] {
+            let classified = SearchError::database("test", &coded(code));
+            assert_eq!(classified, SearchError::Unavailable, "{code}");
+        }
+        let unique = SearchError::database("test", &coded("23505"));
+        assert_eq!(unique, SearchError::Engine("test failed".to_owned()));
+    }
+
     #[test]
     fn statement_failures_stay_engine_errors() {
         for error in [

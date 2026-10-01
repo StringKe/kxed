@@ -42,9 +42,13 @@ impl<E: IndexWriter> SyncRelay<E> {
             fail_all(&mut settle, index, &keys, &error, max_attempts);
             return self.finish(round, index, settle).await;
         };
-        if let Err(error) = self.prepare(&entry.schema).await {
-            fail_all(&mut settle, index, &keys, &error, max_attempts);
-            return self.finish(round, index, settle).await;
+        // 重建进行中时主索引名可能正处在 Typesense 删除同名 collection、尚未建好别名的缺口，此时 ensure 会建出遮蔽别名的空索引。
+        let rebuilding = fence.is_some_and(|fence| !fence.targets.is_empty());
+        if !rebuilding {
+            if let Err(error) = self.prepare(&entry.schema).await {
+                fail_all(&mut settle, index, &keys, &error, max_attempts);
+                return self.finish(round, index, settle).await;
+            }
         }
         let loaded = match (entry.load)(round.db.clone(), keys.keys().cloned().collect()).await {
             Ok(loaded) => loaded,
@@ -66,7 +70,11 @@ impl<E: IndexWriter> SyncRelay<E> {
                 round.report.abandoned += chunk.len() as u64;
                 continue;
             };
-            if outcome.is_ok() {
+            // 引擎把写入缺失索引归为不可达：下一轮重新 ensure；主索引缺失时重建目标仍须双写，不能漏掉缺口期的变更。
+            if outcome == Err(SearchError::Unavailable) {
+                self.unprepare(index);
+            }
+            if matches!(outcome, Ok(_) | Err(SearchError::Unavailable)) {
                 match self.mirror(round, index, &mut targets, &ops).await? {
                     Mirror::Written => {}
                     Mirror::Unavailable => outcome = Err(SearchError::Unavailable),

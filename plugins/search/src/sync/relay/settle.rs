@@ -17,8 +17,7 @@ pub(super) struct Settle {
     retry: BTreeMap<i64, (Vec<i64>, String)>,
     retried: u64,
     unavailable: Vec<i64>,
-    dead: Vec<Entry>,
-    dead_ids: Vec<i64>,
+    dead: Vec<(Entry, Vec<i64>)>,
 }
 
 impl Settle {
@@ -49,14 +48,14 @@ impl Settle {
     }
 
     pub fn dead(&mut self, index: &str, key: &str, pending: &Pending, reason: String) {
-        self.dead_ids.extend_from_slice(&pending.ids);
-        self.dead.push(Entry {
+        let entry = Entry {
             index: index.to_owned(),
             key: key.to_owned(),
             seq: pending.seq,
             reason,
             attempts: pending.attempts,
-        });
+        };
+        self.dead.push((entry, pending.ids.clone()));
     }
 
     pub fn unavailable(&mut self, pending: &Pending) {
@@ -115,6 +114,6 @@ impl Settle {
             true,
         )
         .await?;
-        dead_letter::move_claimed(db, token, &self.dead, &self.dead_ids).await
+        dead_letter::move_claimed(db, token, self.dead).await
     }
 }

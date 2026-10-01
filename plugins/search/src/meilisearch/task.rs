@@ -22,7 +22,6 @@ struct TaskStatus {
 #[derive(Clone, Deserialize)]
 pub(super) struct TaskFailure {
     pub(super) code: String,
-    pub(super) message: String,
     #[serde(default, rename = "type")]
     pub(super) kind: String,
 }
@@ -31,6 +30,30 @@ impl TaskFailure {
     /// `internal` 与 `system` 是机器、磁盘或容量问题，与文档内容无关，整批稍后重试。
     pub(super) fn transient(&self) -> bool {
         matches!(self.kind.as_str(), "internal" | "system")
+    }
+
+    /// 引擎的 `message` 可能带文档字段值，返回值与 dead letter 原因只保留错误码。
+    pub(super) fn reason(&self, operation: &str) -> String {
+        let code = if !self.code.is_empty()
+            && self.code.len() <= 64
+            && self
+                .code
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+        {
+            self.code.as_str()
+        } else {
+            "unknown"
+        };
+        format!("meilisearch {operation} task failed with code {code}")
+    }
+
+    pub(super) fn error(&self, operation: &str) -> SearchError {
+        if self.transient() {
+            SearchError::Unavailable
+        } else {
+            SearchError::Engine(self.reason(operation))
+        }
     }
 }
 
@@ -108,8 +131,7 @@ pub(super) async fn wait(
             // 被取消的 task 没有 error 对象，与文档内容无关，按瞬时失败交给调用方重试。
             "failed" | "canceled" => {
                 return Ok(Outcome::Failed(status.error.unwrap_or(TaskFailure {
-                    code: "unknown".to_owned(),
-                    message: format!("{operation} task {task_uid} {}", status.status),
+                    code: status.status.clone(),
                     kind: "internal".to_owned(),
                 })))
             }

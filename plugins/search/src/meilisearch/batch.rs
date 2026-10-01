@@ -102,7 +102,7 @@ async fn submit(
         }
         if positions.len() == 1 || INDEX_LEVEL_CODES.contains(&failure.code.as_str()) {
             for &position in &positions {
-                outcomes[position] = OpOutcome::Failed(failure.message.clone());
+                outcomes[position] = OpOutcome::Failed(failure.reason("upsert_batch"));
             }
             continue;
         }

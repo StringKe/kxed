@@ -56,30 +56,41 @@ pub(crate) async fn insert<C: ConnectionTrait>(
             .await
             .map_err(failed("search dead letter write"))?;
     }
+    Ok(())
+}
+
+/// `insert` 所在事务提交之后调用，回滚的写入不计数。
+pub(crate) fn counted(entries: &[Entry]) {
     for entry in entries {
         metrics::counter!("kxed_search_dead_letters_total", "index" => entry.index.clone())
             .increment(1);
     }
-    Ok(())
 }
 
-/// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。
+/// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。租约到期后
+/// 已被他人接手的条目删除 0 行，去向由接手者决定，这里不为它写 dead letter。
 pub(crate) async fn move_claimed(
     db: &DatabaseConnection,
     token: &str,
-    entries: &[Entry],
-    ids: &[i64],
+    dead: Vec<(Entry, Vec<i64>)>,
 ) -> Result<(), SearchError> {
-    if entries.is_empty() {
+    if dead.is_empty() {
         return Ok(());
     }
     let transaction = begin(db).await?;
-    outbox::delete(&transaction, token, ids).await?;
-    insert(&transaction, entries).await?;
+    let mut held = Vec::with_capacity(dead.len());
+    for (entry, ids) in dead {
+        if outbox::delete(&transaction, token, &ids).await? > 0 {
+            held.push(entry);
+        }
+    }
+    insert(&transaction, &held).await?;
     transaction
         .commit()
         .await
-        .map_err(failed("search dead letter commit"))
+        .map_err(failed("search dead letter commit"))?;
+    counted(&held);
+    Ok(())
 }
 
 pub(crate) async fn list<C: ConnectionTrait>(

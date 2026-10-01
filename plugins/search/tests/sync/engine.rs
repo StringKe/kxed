@@ -8,6 +8,7 @@ use kxed_plugin_search::{
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
+use tokio::sync::Notify;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyFault {
@@ -19,6 +20,8 @@ pub enum KeyFault {
 pub enum BatchFault {
     Unavailable,
     Hang,
+    /// 到达时通知 `paused`，等 `resume` 后照常写入。
+    Pause,
 }
 
 /// 到达内存引擎的一次写入。`version` 即 relay 或导入给出的版本号。
@@ -43,6 +46,9 @@ struct Inner {
     echo_target: Mutex<bool>,
     drops: Mutex<Vec<String>>,
     rejected: Mutex<HashSet<String>>,
+    missing_unavailable: Mutex<bool>,
+    entered: Notify,
+    resume: Notify,
 }
 
 #[derive(Clone, Default)]
@@ -80,6 +86,24 @@ impl FaultEngine {
 
     pub fn echo_alias_target(&self) {
         *lock(&self.inner.echo_target) = true;
+    }
+
+    /// 此后写入不存在的索引整批返回 `Unavailable`，与 Typesense、ClickHouse 的缺失索引分类一致。
+    pub fn missing_is_unavailable(&self) {
+        *lock(&self.inner.missing_unavailable) = true;
+    }
+
+    pub async fn paused(&self) {
+        self.inner.entered.notified().await;
+    }
+
+    pub fn resume(&self) {
+        self.inner.resume.notify_one();
+    }
+
+    /// 别名指向或同名索引；两者都不存在时为 `None`。
+    pub async fn served(&self, alias: &str) -> Option<String> {
+        self.inner.memory.alias_target(alias).await.unwrap()
     }
 
     pub fn drops(&self) -> Vec<String> {
@@ -183,7 +207,15 @@ impl IndexWriter for FaultEngine {
         match fault {
             Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
             Some(BatchFault::Hang) => std::future::pending::<()>().await,
+            Some(BatchFault::Pause) => {
+                self.inner.entered.notify_one();
+                self.inner.resume.notified().await;
+            }
             None => {}
+        }
+        let missing_unavailable = *lock(&self.inner.missing_unavailable);
+        if missing_unavailable && self.inner.memory.flush(index).await.is_err() {
+            return Err(SearchError::Unavailable);
         }
         lock(&self.inner.batch_sizes).push(ops.len());
         if lock(&self.inner.rejected).contains(index) {

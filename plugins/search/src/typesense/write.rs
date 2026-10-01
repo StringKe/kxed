@@ -1,7 +1,8 @@
 use super::{filter, missing_index, TypesenseEngine, ID_FIELD};
 use crate::http::Reply;
+use crate::log_gate::LogGate;
 use crate::{FieldType, FilterValue, IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
-use reqwest::{header, Method};
+use reqwest::{header, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -26,13 +27,15 @@ struct CreateCollection<'a> {
 #[derive(Deserialize)]
 struct ImportResult {
     success: bool,
-    #[serde(default)]
-    error: Option<String>,
 }
 
 impl IndexWriter for TypesenseEngine {
+    /// 同名 collection 优先于别名解析，别名存在时再建会遮蔽它，所以别名名已存在时直接返回。
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
         let name = self.name(schema.index());
+        if super::alias::aliased(self, &name).await?.is_some() {
+            return Ok(());
+        }
         let create = CreateCollection {
             name: &name,
             fields: fields_of(schema, &self.locale)?,
@@ -136,7 +139,7 @@ async fn write_ops(
             outcomes[position] = if result.success {
                 OpOutcome::Applied
             } else {
-                OpOutcome::Failed(result.error.unwrap_or_else(|| "import failed".to_owned()))
+                OpOutcome::Failed("typesense import rejected the document".to_owned())
             };
         }
     }
@@ -160,13 +163,17 @@ async fn import(
         .header(header::CONTENT_TYPE, "text/plain")
         .body(ndjson);
     let response = builder.send().await.map_err(|error| {
-        tracing::warn!(
-            engine = "typesense",
-            operation = "upsert_batch",
-            timeout = error.is_timeout(),
-            connect = error.is_connect(),
-            "search engine request failed"
-        );
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                engine = "typesense",
+                operation = "upsert_batch",
+                timeout = error.is_timeout(),
+                connect = error.is_connect(),
+                suppressed,
+                "search engine request failed"
+            );
+        }
         SearchError::Unavailable
     })?;
     let status = response.status();
@@ -174,6 +181,10 @@ async fn import(
         .text()
         .await
         .map_err(|_| SearchError::Unavailable)?;
+    // collection 缺失出现在重建切换的缺口期或被外部删除之后，relay 重新 ensure 或等别名建好即可恢复，不消耗 attempts。
+    if status == StatusCode::NOT_FOUND {
+        return Err(SearchError::Unavailable);
+    }
     if !status.is_success() {
         return Err(engine.http.status_error("upsert_batch", status));
     }
@@ -202,8 +213,10 @@ async fn delete_by_ids(
     let builder = engine
         .request(Method::DELETE, &path)?
         .query(&[("filter_by", filter_by)]);
-    let reply = engine.http.raw::<Value>(builder, "delete_batch").await?;
-    reply.ok(&engine.http, "delete_batch").map(|_| ())
+    match engine.http.raw::<Value>(builder, "delete_batch").await? {
+        Reply::NotFound => Err(SearchError::Unavailable),
+        reply => reply.ok(&engine.http, "delete_batch").map(|_| ()),
+    }
 }
 
 /// 删除一个 collection；不存在时视为已完成。主要给测试清理和重建物理索引用。

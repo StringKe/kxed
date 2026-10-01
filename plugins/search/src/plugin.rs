@@ -195,3 +195,53 @@ fn warn_memory_in_cluster() {
          writes. Switch to `search.engine = database` or an external engine."
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::SearchConfig;
+    use kxed_core::ConfigLoader;
+    use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+    use std::time::{Duration, Instant};
+
+    /// 被撤销的查询让 SQLite worker 继续执行，SQLx 自带的归还 ping 排在它后面；
+    /// 归还检查在 acquire 期限处放弃这条连接，池名额让给新连接，而不是等慢查询结束。
+    #[tokio::test]
+    async fn a_cancelled_analytics_query_releases_its_pool_slot_within_the_bound() {
+        let config = ConfigLoader::testing()
+            .with_override("search.analytics.url", "sqlite::memory:")
+            .unwrap()
+            .with_override("search.analytics.max_connections", 1)
+            .unwrap()
+            .with_override("search.analytics.acquire_timeout_ms", 300)
+            .unwrap()
+            .load()
+            .unwrap()
+            .section::<SearchConfig>()
+            .unwrap();
+        let analytics = Database::connect(config.analytics_connect_options().unwrap())
+            .await
+            .unwrap();
+        let statement = |sql: &str| Statement::from_string(DbBackend::Sqlite, sql);
+        analytics
+            .query_one_raw(statement("SELECT 1"))
+            .await
+            .unwrap();
+        let slow = statement(
+            "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 50000000) SELECT COUNT(*) FROM n",
+        );
+        let cancelled =
+            tokio::time::timeout(Duration::from_millis(100), analytics.query_one_raw(slow)).await;
+        assert!(cancelled.is_err(), "the slow query must still be running");
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let started = Instant::now();
+        analytics
+            .query_one_raw(statement("SELECT 1"))
+            .await
+            .expect("the pool slot held by the cancelled query must be released");
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+}

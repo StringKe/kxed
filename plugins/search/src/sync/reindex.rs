@@ -106,7 +106,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     /// 放弃 `index` 进行中的重建：进度改为 failed，relay 停止双写，未切换的物理索引被删除。
-    /// 返回被放弃的物理索引；没有进行中的重建时返回 `None`。别名已服务该索引时拒绝，再次 `reindex` 即可完成它。
+    /// 返回被放弃的物理索引；没有进行中的重建时返回 `None`。别名已服务该索引、或别名名下什么都没有时拒绝，再次 `reindex` 即可完成它。
     pub async fn abandon_rebuild(&self, index: &str) -> Result<Option<String>, SearchError> {
         let db = self.search.database().clone();
         let Some(rebuild) = progress::running_rebuild(&*db, index).await? else {
@@ -120,7 +120,14 @@ impl<E: IndexWriter> SyncRelay<E> {
                     rebuild.target
                 )))
             }
-            Ok(_) | Err(SearchError::Unsupported(_)) => {}
+            // 别名与同名索引都不存在时（Typesense 删除同名 collection 后切换失败）目标是唯一跟上变更的副本。
+            Ok(None) => {
+                return Err(SearchError::invalid(format!(
+                    "index {index} serves nothing and {} holds the only copy; run reindex again to finish the rebuild",
+                    rebuild.target
+                )))
+            }
+            Ok(Some(_)) | Err(SearchError::Unsupported(_)) => {}
             Err(error) => return Err(error),
         }
         if !progress::abandon(&*db, &rebuild.target).await? {

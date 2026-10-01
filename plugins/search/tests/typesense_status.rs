@@ -1,0 +1,120 @@
+//! Typesense 的别名切换缺口与缺失 collection 的分类，用本地 stub 回包与记录请求，不需要真实服务。
+#![cfg(feature = "typesense")]
+
+use axum::extract::State;
+use axum::http::{Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::Router;
+use kxed_plugin_search::{IndexOp, IndexSchema, IndexWriter, SearchError, TypesenseEngine};
+use serde_json::json;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// `aliased` 决定别名是否已存在；PUT 别名先以 503 失败 `put_failures` 次；导入一律 404；每个请求记为 `方法 路径`。
+#[derive(Clone)]
+struct Stub {
+    aliased: bool,
+    put_failures: Arc<AtomicU32>,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+async fn reply(State(stub): State<Stub>, method: Method, uri: Uri) -> Response {
+    let path = uri.path().to_owned();
+    stub.log.lock().unwrap().push(format!("{method} {path}"));
+    let alias = json!({"name": "docs", "collection_name": "docs__1"});
+    let (status, body) = if path.starts_with("/aliases/") && method == Method::GET {
+        if stub.aliased {
+            (StatusCode::OK, alias)
+        } else {
+            (StatusCode::NOT_FOUND, json!({"message": "Not Found"}))
+        }
+    } else if path.starts_with("/aliases/") {
+        let failing = stub
+            .put_failures
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        if failing {
+            (StatusCode::SERVICE_UNAVAILABLE, json!({"message": "busy"}))
+        } else {
+            (StatusCode::OK, alias)
+        }
+    } else if path.ends_with("/documents/import") || path.ends_with("/documents") {
+        (StatusCode::NOT_FOUND, json!({"message": "Not Found"}))
+    } else {
+        (StatusCode::OK, json!({"name": "docs"}))
+    };
+    (
+        status,
+        [("content-type", "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+async fn serve(aliased: bool, put_failures: u32) -> (TypesenseEngine, Stub) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let stub = Stub {
+        aliased,
+        put_failures: Arc::new(AtomicU32::new(put_failures)),
+        log: Arc::default(),
+    };
+    let app = Router::new().fallback(reply).with_state(stub.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
+    (engine, stub)
+}
+
+fn requests(stub: &Stub, prefix: &str) -> usize {
+    let log = stub.log.lock().unwrap();
+    log.iter().filter(|line| line.starts_with(prefix)).count()
+}
+
+/// 首次重建删除同名 collection 后 PUT 别名暂时失败：切换在期限内重试，不把缺口留给检索与 relay。
+#[tokio::test]
+async fn a_failed_alias_put_after_dropping_the_collection_is_retried() {
+    let (engine, stub) = serve(false, 1).await;
+    let previous = engine.swap_alias("docs", "docs__1").await.unwrap();
+    assert_eq!(previous.as_deref(), Some("docs"));
+    assert_eq!(requests(&stub, "DELETE /collections/docs"), 1);
+    assert_eq!(requests(&stub, "PUT /aliases/docs"), 2);
+}
+
+/// 写入缺失的 collection 按不可达返回：relay 退避并重新 ensure，不计 attempts，不进 dead letter。
+#[tokio::test]
+async fn writes_to_a_missing_collection_are_unavailable() {
+    let (engine, _) = serve(false, 0).await;
+    let upsert = vec![IndexOp::Upsert {
+        key: "1".into(),
+        version: 1,
+        document: json!({"title": "a"}),
+    }];
+    assert_eq!(
+        engine.upsert_batch("docs", upsert).await,
+        Err(SearchError::Unavailable)
+    );
+    let delete = vec![IndexOp::Delete {
+        key: "1".into(),
+        version: 1,
+    }];
+    assert_eq!(
+        engine.upsert_batch("docs", delete).await,
+        Err(SearchError::Unavailable)
+    );
+}
+
+/// 同名 collection 优先于别名解析：别名已存在时 `ensure_index` 不再建 collection，否则会遮蔽别名指向的数据。
+#[tokio::test]
+async fn ensure_index_does_not_shadow_an_existing_alias() {
+    let (engine, stub) = serve(true, 0).await;
+    let schema = IndexSchema::new("docs", "docs", "id").searchable(["title"]);
+    engine.ensure_index(&schema).await.unwrap();
+    assert_eq!(requests(&stub, "POST /collections"), 0);
+
+    let (engine, stub) = serve(false, 0).await;
+    engine.ensure_index(&schema).await.unwrap();
+    assert_eq!(requests(&stub, "POST /collections"), 1);
+}

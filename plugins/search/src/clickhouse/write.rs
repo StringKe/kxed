@@ -1,6 +1,6 @@
-use super::client::{text_cell, Failure, Params};
+use super::client::{text_cell, Failure, Params, UNKNOWN_TABLE};
 use super::columns::{self, KEY, VERSION};
-use super::ClickHouseEngine;
+use super::{no_index, ClickHouseEngine};
 use crate::{IndexOp, OpOutcome, SearchError};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -26,9 +26,15 @@ impl ClickHouseEngine {
         if ops.is_empty() {
             return Ok(Vec::new());
         }
-        let columns = self.columns_of(index).await?;
+        let columns = self
+            .columns_of(index)
+            .await
+            .map_err(|error| self.absent(index, error))?;
         let table = self.table(index)?;
-        let mut latest = self.stored_versions(index, &table, &ops).await?;
+        let mut latest = self
+            .stored_versions(index, &table, &ops)
+            .await
+            .map_err(|error| self.absent(index, error))?;
         let mut outcomes = Vec::with_capacity(ops.len());
         let mut accepted = Vec::new();
         let mut body = String::new();
@@ -88,12 +94,24 @@ impl ClickHouseEngine {
         let failed = match self.send(pairs, body, "insert").await {
             Ok(_) => return Ok(outcomes),
             Err(Failure::Unreachable | Failure::Retryable) => return Err(SearchError::Unavailable),
+            Err(Failure::Rejected(Some(UNKNOWN_TABLE), _)) => {
+                return Err(self.absent(index, no_index(index)))
+            }
             Err(Failure::Rejected(_, error)) => OpOutcome::Failed(error.to_string()),
         };
         for position in accepted {
             outcomes[position] = failed.clone();
         }
         Ok(outcomes)
+    }
+
+    /// 表在两次写入之间被删除或端点换了实例：清掉列缓存并按不可达返回，relay 重新 ensure 后恢复，不消耗 attempts。
+    fn absent(&self, index: &str, error: SearchError) -> SearchError {
+        if error != no_index(index) {
+            return error;
+        }
+        self.cache(index, None);
+        SearchError::Unavailable
     }
 
     /// 包含墓碑在内的最高版本；不需要 `FINAL`，`max` 本身就跨所有未合并的行。
