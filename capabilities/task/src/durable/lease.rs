@@ -4,7 +4,7 @@ use crate::storage::{TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
 use bytes::Bytes;
 use std::future::{poll_fn, Future};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::{Duration, SystemTime};
@@ -32,6 +32,8 @@ pub(crate) struct ExecutionLease {
     outcome: Mutex<Option<(TaskStatus, Bytes)>>,
     /// 写入 started 或 retry 的检查点没得到确认：它可能已提交，写回时以它为准而不是本地旧信封。
     unconfirmed: Mutex<Option<(Envelope, SystemTime)>>,
+    /// 检查点写序号：已写进连接的旧写入可能晚于新写入到达，存储据此拒绝倒退。
+    writes: AtomicU64,
 }
 
 impl ExecutionLease {
@@ -59,6 +61,7 @@ impl ExecutionLease {
             stalled: AtomicBool::new(false),
             outcome: Mutex::new(None),
             unconfirmed: Mutex::new(None),
+            writes: AtomicU64::new(0),
         })
     }
 
@@ -214,7 +217,7 @@ impl ExecutionLease {
                 (next, SystemTime::now())
             }
         };
-        let Ok(checkpoint) = next.checkpoint(due, TaskStatus::Scheduled) else {
+        let Ok(checkpoint) = next.checkpoint(due, TaskStatus::Scheduled, self.sequence()) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
             return;
@@ -239,7 +242,7 @@ impl ExecutionLease {
             return false;
         }
         let next = self.advance(attempt, started);
-        let Ok(checkpoint) = next.checkpoint(due, status) else {
+        let Ok(checkpoint) = next.checkpoint(due, status, self.sequence()) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
             self.revoke();
@@ -293,6 +296,10 @@ impl ExecutionLease {
         }
         self.revoke();
         false
+    }
+
+    fn sequence(&self) -> u64 {
+        self.writes.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     fn advance(&self, attempt: u32, started: bool) -> Envelope {

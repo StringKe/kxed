@@ -13,6 +13,16 @@ static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 
 /// 驱动错误在这里折叠为可重试的 `Unavailable`，认证、DNS、库不存在、只读副本或 OOM 只能从日志原文分辨。
 pub(super) fn unavailable(error: impl Display + 'static) -> TaskStoreError {
+    log(error, false);
+    TaskStoreError::Unavailable
+}
+
+/// 写入语句失败但调用方只拿到 `CommitUnknown` 或批次回滚后的 `Unavailable`，驱动原文只能从这条日志里找到。与 [`unavailable`] 共用限频。
+pub(super) fn commit_unknown(error: impl Display + 'static) {
+    log(error, true);
+}
+
+fn log(error: impl Display + 'static, write_unknown: bool) {
     #[cfg(feature = "storage-sql")]
     if let Some(error) = (&error as &dyn std::any::Any).downcast_ref::<sea_orm::DbErr>() {
         super::sql::observe_read_only(error);
@@ -26,13 +36,16 @@ pub(super) fn unavailable(error: impl Display + 'static) -> TaskStoreError {
         if due() {
             let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
             NEXT_WARN_MILLIS.store(now.saturating_add(millis(WARN_INTERVAL)), Ordering::Release);
-            tracing::warn!(%error, suppressed, "Task storage backend call failed; treated as transient Unavailable");
-            return TaskStoreError::Unavailable;
+            if write_unknown {
+                tracing::warn!(%error, suppressed, "Task storage backend call failed; the write was not confirmed");
+            } else {
+                tracing::warn!(%error, suppressed, "Task storage backend call failed; treated as transient Unavailable");
+            }
+            return;
         }
     }
     SUPPRESSED.fetch_add(1, Ordering::AcqRel);
     tracing::debug!(%error, "Task storage backend call failed");
-    TaskStoreError::Unavailable
 }
 
 fn millis(duration: Duration) -> u64 {

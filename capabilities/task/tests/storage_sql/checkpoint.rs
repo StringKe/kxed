@@ -15,6 +15,7 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
         due_unix_millis: i64::MAX,
         status: TaskStatus::Scheduled,
         attempt: 1,
+        sequence: 1,
     };
     assert!(fixture
         .store
@@ -54,12 +55,14 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
             due_unix_millis: 0,
             status: TaskStatus::Succeeded,
             attempt: 0,
+            sequence: 0,
         },
         TaskCheckpoint {
             input: Bytes::from(vec![0; MAX_STORED_TASK_BYTES + 1]),
             due_unix_millis: 0,
             status: TaskStatus::Running,
             attempt: 0,
+            sequence: 0,
         },
     ] {
         assert_eq!(
@@ -85,7 +88,8 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
                 input: Bytes::new(),
                 due_unix_millis: 0,
                 status: TaskStatus::Running,
-                attempt: 0
+                attempt: 0,
+                sequence: 0,
             }
         )
         .await

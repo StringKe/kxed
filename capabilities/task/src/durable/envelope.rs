@@ -71,12 +71,14 @@ impl Envelope {
         &self,
         due: SystemTime,
         status: TaskStatus,
+        sequence: u64,
     ) -> Result<TaskCheckpoint, TaskStoreError> {
         Ok(TaskCheckpoint {
             input: self.encode()?,
             due_unix_millis: unix_millis(due)?,
             status,
             attempt: self.attempt,
+            sequence,
         })
     }
 

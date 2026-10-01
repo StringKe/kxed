@@ -87,6 +87,7 @@ impl TaskStore for RedisTaskStore {
                     due_unix_millis: task.admission.due_unix_millis,
                     status: task.status,
                     attempt: 0,
+                    sequence: 0,
                 },
             }))
         })
@@ -177,7 +178,7 @@ impl TaskStore for RedisTaskStore {
             if checkpoint.status.is_terminal() || checkpoint.input.len() > MAX_STORED_TASK_BYTES {
                 return Err(TaskStoreError::InvalidRecord);
             }
-            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status), "attempt": checkpoint.attempt}), &[checkpoint.input]).await
+            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status), "attempt": checkpoint.attempt, "sequence": checkpoint.sequence}), &[checkpoint.input]).await
         })
     }
 

@@ -125,6 +125,7 @@ async fn task_audit_records_submitter_scheduler_and_creator_copies() {
         due_unix_millis: 0,
         status: TaskStatus::Running,
         attempt: 0,
+        sequence: 1,
     };
     assert!(fixture.store.checkpoint(lease, checkpoint).await.unwrap());
     assert_eq!(audit(&fixture, &key).await["ub"], pair(&submitter));

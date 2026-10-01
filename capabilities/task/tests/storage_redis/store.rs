@@ -64,6 +64,7 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
         due_unix_millis: 0,
         status: TaskStatus::Mapping,
         attempt: 0,
+        sequence: 1,
     };
     assert!(fixture
         .store

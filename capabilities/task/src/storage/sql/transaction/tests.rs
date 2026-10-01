@@ -1,11 +1,114 @@
 use super::super::SqlTaskStore;
-use crate::storage::{StoredTaskType, TaskAdmission, TaskStore};
+use crate::storage::{StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
 use crate::{TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
 use sea_orm::sea_query::Query;
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
+
+fn admission(input: &'static [u8]) -> TaskAdmission {
+    TaskAdmission {
+        id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+        task_type: StoredTaskType {
+            kind: 100,
+            identity: "transaction_test".into(),
+            version: 1,
+        },
+        input: Bytes::from_static(input),
+        due_unix_millis: 0,
+        scheduled: false,
+        idempotency: None,
+        fingerprint: *blake3::hash(input).as_bytes(),
+        actor: Actor::system(),
+    }
+}
+
+/// 调用方放弃后，自建池里排队的 BEGIN 必须在调用方期限结束，否则续租与结算排在这些占位后面等满 `connect_timeout`。
+#[tokio::test]
+async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {
+    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
+        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
+        return;
+    };
+    if !url.starts_with("postgres") && !url.starts_with("mysql") {
+        eprintln!("SKIP: SQLite admissions queue in group commit, not on the pool");
+        return;
+    }
+    let config = super::super::SqlTaskStoreConfig {
+        url: url.into(),
+        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    let held = store.database.begin().await.unwrap();
+    let runtime = tokio::runtime::Handle::current().metrics();
+    let baseline = runtime.num_alive_tasks();
+    for _ in 0..8 {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(100);
+        let admitted = store.admit_within(admission(b"abandoned"), deadline).await;
+        assert_eq!(admitted, Err(TaskStoreError::Overloaded));
+    }
+    let drained = tokio::time::timeout(Duration::from_millis(1_500), async {
+        while runtime.num_alive_tasks() > baseline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(
+        drained.await.is_ok(),
+        "abandoned BEGIN tasks must end at the caller deadline, not after connect_timeout"
+    );
+    held.rollback().await.unwrap();
+    store.close().await.unwrap();
+}
+
+/// 外部写锁拖住续租语句时调用方放弃：sqlx worker 仍会把语句跑完，写闸必须等它跑完才交还。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn an_abandoned_lease_write_keeps_the_writer_until_sqlite_finishes_it() {
+    use crate::storage::TaskLease;
+    use sea_orm::{SqliteTransactionMode, TransactionOptions};
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("tasks.sqlite");
+    let url = format!("sqlite://{}?mode=rwc", file.display());
+    let config = super::super::SqlTaskStoreConfig {
+        url: url.clone().into(),
+        ..Default::default()
+    };
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(1).sqlx_logging(false);
+    let other = Database::connect(options).await.unwrap();
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let locked = other.begin_with_options(immediate).await.unwrap();
+    let lease = TaskLease {
+        id: TaskId::from_bytes([3; 16]),
+        incarnation: [1; 16],
+        owner: [2; 16],
+        generation: 1,
+    };
+    let renew = store.renew(lease, Duration::from_secs(1));
+    assert!(tokio::time::timeout(Duration::from_millis(100), renew)
+        .await
+        .is_err());
+    let group = store.driver.group().unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), group.writer())
+            .await
+            .is_err(),
+        "the writer must stay held while SQLite still runs the abandoned statement"
+    );
+    locked.rollback().await.unwrap();
+    let writer = tokio::time::timeout(Duration::from_secs(2), group.writer()).await;
+    assert!(writer.is_ok());
+    drop(writer);
+    other.close().await.unwrap();
+    store.close().await.unwrap();
+}
 
 #[tokio::test]
 async fn database_releases_idle_transaction_locks_without_client_cleanup() {

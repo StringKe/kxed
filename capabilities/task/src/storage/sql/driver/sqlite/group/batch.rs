@@ -39,14 +39,18 @@ impl SqlTaskStore {
         if batch.is_empty() {
             return;
         }
-        let Ok(transaction) = self.database.begin_with_options(options).await else {
-            return settle(
-                batch
-                    .into_iter()
-                    .map(|write| rejected(write, TaskStoreError::Unavailable))
-                    .collect(),
-                Commit::RolledBack,
-            );
+        let transaction = match self.database.begin_with_options(options).await {
+            Ok(transaction) => transaction,
+            Err(error) => {
+                let _ = crate::storage::backend::unavailable(error);
+                return settle(
+                    batch
+                        .into_iter()
+                        .map(|write| rejected(write, TaskStoreError::Unavailable))
+                        .collect(),
+                    Commit::RolledBack,
+                );
+            }
         };
         let mut applied = Vec::with_capacity(batch.len());
         let mut writes = batch.into_iter();
@@ -64,7 +68,10 @@ impl SqlTaskStore {
         }
         let commit = match transaction.commit().await {
             Ok(()) => Commit::Committed,
-            Err(_) => Commit::Unknown,
+            Err(error) => {
+                crate::storage::backend::commit_unknown(error);
+                Commit::Unknown
+            }
         };
         settle(applied, commit);
     }

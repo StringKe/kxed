@@ -55,6 +55,7 @@ impl SqlTaskStore {
                 due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
                 status: record::status(row.try_get("", "state").map_err(corrupt)?)?,
                 attempt: 0,
+                sequence: 0,
             },
         }))
     }
@@ -91,10 +92,8 @@ impl SqlTaskStore {
             .value("lease_until", self.now().add(duration))
             .cond_where(condition.clone())
             .to_owned();
-        let _writer = self.writer().await;
         if self
-            .database
-            .execute(&statement)
+            .execute_write(&statement)
             .await
             .map_err(crate::storage::backend::unavailable)?
             .rows_affected()
@@ -128,10 +127,8 @@ impl SqlTaskStore {
             .values(self.audit.updated(UpdatedBy::Actor(&scheduler)))
             .cond_where(self.live_lease(lease)?)
             .to_owned();
-        let _writer = self.writer().await;
         Ok(self
-            .database
-            .execute(&statement)
+            .execute_write(&statement)
             .await
             .map_err(crate::storage::backend::unavailable)?
             .rows_affected()

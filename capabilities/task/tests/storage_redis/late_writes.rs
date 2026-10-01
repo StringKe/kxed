@@ -5,12 +5,18 @@ use kxed_task::storage::{TaskCheckpoint, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use std::time::Duration;
 
-fn progress(attempt: u32, input: &'static [u8], status: TaskStatus) -> TaskCheckpoint {
+fn progress(
+    attempt: u32,
+    sequence: u64,
+    input: &'static [u8],
+    status: TaskStatus,
+) -> TaskCheckpoint {
     TaskCheckpoint {
         input: Bytes::from_static(input),
         due_unix_millis: 0,
         status,
         attempt,
+        sequence,
     }
 }
 
@@ -23,8 +29,8 @@ async fn a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease() {
     let lease = fixture.store.claim(claim(1)).await.unwrap()[0]
         .lease
         .unwrap();
-    let begin = progress(1, b"begin-1", TaskStatus::Running);
-    let retry = progress(2, b"retry-2", TaskStatus::Scheduled);
+    let begin = progress(1, 1, b"begin-1", TaskStatus::Running);
+    let retry = progress(2, 2, b"retry-2", TaskStatus::Scheduled);
     assert!(fixture
         .store
         .checkpoint(lease, begin.clone())
@@ -45,8 +51,44 @@ async fn a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease() {
     let next = fixture.store.claim(claim(2)).await.unwrap()[0]
         .lease
         .unwrap();
-    let fresh = progress(0, b"next-lease", TaskStatus::Running);
+    let fresh = progress(0, 1, b"next-lease", TaskStatus::Running);
     assert!(fixture.store.checkpoint(next, fresh).await.unwrap());
+    fixture.close().await;
+}
+
+/// interrupt 与 begin 写同一 attempt，只靠写序号区分先后：迟到的 begin 若覆盖 interrupt，
+/// 记录回到已开始，下一个 owner 会多计一次接管。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt() {
+    let fixture = Fixture::new().await;
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let lease = fixture.store.claim(claim(1)).await.unwrap()[0]
+        .lease
+        .unwrap();
+    let begin = progress(1, 1, b"begin-1", TaskStatus::Running);
+    let interrupt = progress(1, 2, b"interrupted-1", TaskStatus::Scheduled);
+    assert!(fixture
+        .store
+        .checkpoint(lease, begin.clone())
+        .await
+        .unwrap());
+    assert!(fixture
+        .store
+        .checkpoint(lease, interrupt.clone())
+        .await
+        .unwrap());
+    assert!(!fixture.store.checkpoint(lease, begin).await.unwrap());
+    let saved = fixture.store.get(task.id).await.unwrap().unwrap();
+    assert_eq!(saved.admission.input, interrupt.input);
+    assert_eq!(saved.status, TaskStatus::Scheduled);
+    assert!(fixture.store.release(lease).await.unwrap());
+    let next = fixture.store.claim(claim(2)).await.unwrap()[0]
+        .lease
+        .unwrap();
+    let rerun = progress(1, 1, b"begin-1-again", TaskStatus::Running);
+    assert!(fixture.store.checkpoint(next, rerun).await.unwrap());
     fixture.close().await;
 }
 

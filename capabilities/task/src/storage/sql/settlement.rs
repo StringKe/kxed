@@ -8,6 +8,7 @@ use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
+use tokio::time::Instant;
 
 pub(in crate::storage::sql) struct Finish {
     pub statement: UpdateStatement,
@@ -111,27 +112,48 @@ impl SqlTaskStore {
     }
 
     /// 取消由调用者写 updated_by_*，连带关闭的图子任务同样记为调用者。
+    /// 在控制闸门排队、等池连接或等 BEGIN 时到期，取消语句还没发出，确定未写入；语句发出后的到期才是提交未知。
     pub(super) async fn cancel_record(
         &self,
         id: TaskId,
         result: Bytes,
         retention: Duration,
         actor: Actor,
+        deadline: Option<Instant>,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
         let by = self.audit.stamp(&actor)?;
-        let transaction = self.begin_transaction().await?;
-        self.cancel_in(transaction, id, result, retention, &by)
+        let permit = match (&self.control_gate, deadline) {
+            (None, _) => None,
+            (Some(gate), None) => gate.clone().acquire_owned().await.ok(),
+            (Some(gate), Some(deadline)) => {
+                tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
+                    .await
+                    .map_err(|_| TaskStoreError::Overloaded)?
+                    .ok()
+            }
+        };
+        let begin = self.begin_gated(permit, deadline);
+        let Some(deadline) = deadline else {
+            return self
+                .cancel_in(begin.await?, id, result, retention, &by)
+                .await;
+        };
+        let transaction = super::transaction::begun_before(deadline, begin).await?;
+        let cancel = self.cancel_in(transaction, id, result, retention, &by);
+        tokio::time::timeout_at(deadline, cancel)
             .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }
 
     async fn cancel_in(
         &self,
-        transaction: SqlTransaction,
+        mut transaction: SqlTransaction,
         id: TaskId,
         result: Bytes,
         retention: Duration,
         by: &Stamp,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
+        let _permit = transaction.take_permit();
         let statement = self
             .terminal(
                 TaskStatus::Cancelled,
@@ -180,32 +202,6 @@ impl SqlTaskStore {
         Ok(self.read(id).await?.map(|record| record.status))
     }
 
-    /// 在控制闸门排队、等池连接或等 BEGIN 时到期，取消语句还没发出，确定未写入；语句发出后的到期才是提交未知。
-    pub(super) async fn cancel_before(
-        &self,
-        id: TaskId,
-        result: Bytes,
-        retention: Duration,
-        actor: Actor,
-        deadline: tokio::time::Instant,
-    ) -> Result<Option<TaskStatus>, TaskStoreError> {
-        let _permit = match &self.control_gate {
-            Some(gate) => tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
-                .await
-                .map_err(|_| TaskStoreError::Overloaded)?
-                .ok(),
-            None => None,
-        };
-        let by = self.audit.stamp(&actor)?;
-        let transaction = tokio::time::timeout_at(deadline, self.begin_transaction())
-            .await
-            .map_err(|_| TaskStoreError::Overloaded)??;
-        let cancel = self.cancel_in(transaction, id, result, retention, &by);
-        tokio::time::timeout_at(deadline, cancel)
-            .await
-            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
-    }
-
     pub(super) async fn prune_records(&self, limit: usize) -> Result<u64, TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
             return Err(TaskStoreError::InvalidRecord);
@@ -243,10 +239,8 @@ impl SqlTaskStore {
             .cond_where(expired)
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();
-        let _writer = self.writer().await;
         Ok(self
-            .database
-            .execute(&statement)
+            .execute_write(&statement)
             .await
             .map_err(crate::storage::backend::unavailable)?
             .rows_affected())

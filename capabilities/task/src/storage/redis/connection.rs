@@ -9,7 +9,8 @@ const SCAN_PAGE: &str = "return redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'C
 
 impl RedisTaskStore {
     pub async fn connect(config: RedisTaskStoreConfig) -> Result<Self, TaskStoreError> {
-        let pool = config.pool()?;
+        let deadline = tokio::time::Instant::now() + config.startup_timeout;
+        let pool = config.pool(deadline).await?;
         let drivers = pool.connect_pool();
         let store = Self {
             inner: Arc::new(Inner {
@@ -21,7 +22,7 @@ impl RedisTaskStore {
                 actor_id: config.actor_id,
             }),
         };
-        let initialized = tokio::time::timeout(config.startup_timeout, async {
+        let initialized = tokio::time::timeout_at(deadline, async {
             store
                 .inner
                 .pool

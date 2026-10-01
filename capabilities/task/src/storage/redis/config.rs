@@ -49,9 +49,19 @@ impl RedisTaskStoreConfig {
         self.client_config().map(drop)
     }
 
-    pub(super) fn pool(&self) -> Result<fred::clients::Pool, TaskStoreError> {
+    /// 系统根证书在阻塞线程里只加载一次，受启动期限约束；URL 解析本身不读盘。
+    pub(super) async fn pool(
+        &self,
+        deadline: tokio::time::Instant,
+    ) -> Result<fred::clients::Pool, TaskStoreError> {
         self.validate()?;
-        let mut config = self.client_config()?;
+        let (mut config, tls) = self.client_config()?;
+        #[cfg(feature = "storage-redis-rustls")]
+        if tls {
+            config.tls = Some(root_certificates(deadline).await?);
+        }
+        #[cfg(not(feature = "storage-redis-rustls"))]
+        let _ = (tls, deadline);
         config.fail_fast = false;
         Builder::from_config(config)
             .with_connection_config(|connection| {
@@ -80,16 +90,34 @@ impl RedisTaskStoreConfig {
             })
     }
 
-    fn client_config(&self) -> Result<Config, TaskStoreError> {
+    /// Fred 解析 `rediss` 时会同步读取系统根证书，所以一律按明文 scheme 解析，另返回是否需要 TLS。
+    fn client_config(&self) -> Result<(Config, bool), TaskStoreError> {
         let invalid_url = TaskStoreError::InvalidConfig(connection_rules::URL_SYNTAX_RULE);
         let url = self.url.expose_secret();
         let (scheme, rest) = url.split_once("://").ok_or(invalid_url)?;
-        let scheme = match scheme {
-            "redis" | "valkey" => "redis",
-            "rediss" | "valkeys" if cfg!(feature = "storage-redis-rustls") => "rediss",
+        let tls = match scheme {
+            "redis" | "valkey" => false,
+            "rediss" | "valkeys" if cfg!(feature = "storage-redis-rustls") => true,
             _ => return Err(TaskStoreError::UnsupportedBackend),
         };
-        Config::from_url(&format!("{scheme}://{rest}")).map_err(|_| invalid_url)
+        let config = Config::from_url(&format!("redis://{rest}")).map_err(|_| invalid_url)?;
+        Ok((config, tls))
+    }
+}
+
+/// 超时后阻塞线程仍会读完证书库，但启动已按期限失败，不再等它。
+#[cfg(feature = "storage-redis-rustls")]
+async fn root_certificates(
+    deadline: tokio::time::Instant,
+) -> Result<fred::types::config::TlsConfig, TaskStoreError> {
+    use fred::types::config::TlsConnector;
+    let load = tokio::task::spawn_blocking(TlsConnector::default_rustls);
+    match tokio::time::timeout_at(deadline, load).await {
+        Ok(Ok(Ok(connector))) => Ok(connector.into()),
+        Ok(Ok(Err(error))) => Err(crate::storage::backend::unavailable(error)),
+        Ok(Err(error)) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Ok(Err(_)) => Err(TaskStoreError::Unavailable),
+        Err(elapsed) => Err(crate::storage::backend::unavailable(elapsed)),
     }
 }
 
@@ -114,13 +142,28 @@ mod tests {
     use super::*;
     use fred::interfaces::ClientLike;
 
+    #[cfg(feature = "storage-redis-rustls")]
     #[test]
-    fn pool_detects_black_holed_connections_within_the_command_timeout() {
+    fn tls_urls_parse_without_loading_roots() {
+        for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
+            let config = RedisTaskStoreConfig {
+                url: url.to_owned().into(),
+                ..RedisTaskStoreConfig::default()
+            };
+            let (parsed, tls) = config.client_config().unwrap();
+            assert!(tls, "{url}");
+            assert!(parsed.tls.is_none(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn pool_detects_black_holed_connections_within_the_command_timeout() {
         let config = RedisTaskStoreConfig {
             connect_timeout: Duration::from_millis(900),
             ..RedisTaskStoreConfig::default()
         };
-        let pool = config.pool().unwrap();
+        let deadline = tokio::time::Instant::now() + config.startup_timeout;
+        let pool = config.pool(deadline).await.unwrap();
         for client in pool.clients() {
             let connection = client.connection_config();
             assert_eq!(

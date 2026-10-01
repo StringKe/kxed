@@ -120,6 +120,9 @@ pub struct TaskCheckpoint {
     /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，后端可在同一租约内拒绝 attempt 倒退的写入；
     /// 读回的快照不还原它，为 0，attempt 以 `input` 为准。
     pub attempt: u32,
+    /// 同一租约内按发起顺序递增的写序号，重发同一检查点时不变。同一 attempt 的 begin 与 interrupt 无法靠 attempt 区分先后，
+    /// 后端可在同一租约内拒绝序号倒退的写入；读回的快照为 0。
+    pub sequence: u64,
 }
 
 #[derive(Clone)]

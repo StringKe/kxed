@@ -14,6 +14,7 @@ mod cron_upgrade;
 mod faults;
 mod graph_service;
 mod graph_store;
+mod idempotent_retry;
 mod leases;
 mod limits;
 mod linked;

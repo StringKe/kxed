@@ -73,10 +73,8 @@ impl SqlTaskStore {
                 .cond_where(expired)
                 .cond_where(selected)
                 .to_owned();
-            let _writer = self.writer().await;
             removed += self
-                .database
-                .execute(&delete)
+                .execute_write(&delete)
                 .await
                 .map_err(crate::storage::backend::unavailable)?
                 .rows_affected();

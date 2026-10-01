@@ -266,7 +266,7 @@ impl SqlTaskStore {
         claim: &PreparedClaim,
         cursor: Option<Cursor>,
     ) -> Result<Pass, TaskStoreError> {
-        let transaction = self.begin_with(self.driver.claim_isolation()).await?;
+        let transaction = self.begin_with(self.driver.claim_isolation(), None).await?;
         let result = self
             .claim_pages(&transaction, claim, cursor, Some(PAGING_BUDGET))
             .await;

@@ -32,10 +32,8 @@ impl SqlTaskStore {
         deadline: tokio::time::Instant,
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
-        let begin = self.begin_with(self.driver.claim_isolation());
-        let transaction = tokio::time::timeout_at(deadline, begin)
-            .await
-            .map_err(|_| TaskStoreError::Overloaded)??;
+        let begin = self.begin_with(self.driver.claim_isolation(), Some(deadline));
+        let transaction = super::transaction::begun_before(deadline, begin).await?;
         let admit = async {
             let admitted = self.admit_on(&*transaction, task, by).await?;
             transaction
@@ -81,10 +79,10 @@ impl SqlTaskStore {
             return Ok(task.id);
         }
         let query = self.select().cond_where(identity).to_owned();
-        let rows = connection
-            .query_all(&query)
-            .await
-            .map_err(|_| TaskStoreError::CommitUnknown(task.id))?;
+        let rows = connection.query_all(&query).await.map_err(|error| {
+            crate::storage::backend::commit_unknown(error);
+            TaskStoreError::CommitUnknown(task.id)
+        })?;
         if rows.len() != 1 {
             return Err(if rows.is_empty() {
                 TaskStoreError::CommitUnknown(task.id)
@@ -118,12 +116,12 @@ impl SqlTaskStore {
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         let outcome = connection.execute(&statement).await.map_err(|error| {
-            super::driver::read_only::observe(&error);
             // 连接都没取到时语句没有发出，结果确定未写入。
-            match error {
-                DbErr::ConnectionAcquire(_) => TaskStoreError::Unavailable,
-                _ => TaskStoreError::CommitUnknown(task.id),
+            if matches!(error, DbErr::ConnectionAcquire(_)) {
+                return crate::storage::backend::unavailable(error);
             }
+            crate::storage::backend::commit_unknown(error);
+            TaskStoreError::CommitUnknown(task.id)
         })?;
         Ok(outcome.rows_affected() == 1)
     }

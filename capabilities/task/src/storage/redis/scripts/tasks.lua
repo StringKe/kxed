@@ -76,11 +76,14 @@ if op == 'renew' then
 end
 
 if op == 'checkpoint' then
-    -- 已写出的旧检查点可能晚于同租约的新检查点到达，attempt 倒退的写入不再生效，换租约后重新计。
-    if record.cp_generation == record.generation and request.attempt < record.cp_attempt then return false end
+    -- 已写出的旧检查点可能晚于同租约的新检查点到达。同一 attempt 的 begin 与 interrupt 只能靠写序号区分先后，
+    -- attempt 或序号倒退的写入不再生效，换租约后重新计；序号相同是同一检查点的重发。
+    local sequence = request.sequence or 0
+    if record.cp_generation == record.generation and (request.attempt < record.cp_attempt
+        or sequence < (record.cp_sequence or 0)) then return false end
     local audit = stamp(task_key(record.id), record.cb)
     record.due, record.state = request.due, request.state
-    record.cp_generation, record.cp_attempt = record.generation, request.attempt
+    record.cp_generation, record.cp_attempt, record.cp_sequence = record.generation, request.attempt, sequence
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3], 'a', audit)
     queued(record)
     return true
