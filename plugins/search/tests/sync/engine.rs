@@ -42,6 +42,7 @@ struct Inner {
     writes: Mutex<Vec<Write>>,
     batch_sizes: Mutex<Vec<usize>>,
     max_batch_docs: Mutex<Option<u32>>,
+    max_batch_bytes: Mutex<Option<u64>>,
     lose_swap_reply: Mutex<bool>,
     echo_target: Mutex<bool>,
     drops: Mutex<Vec<String>>,
@@ -73,6 +74,10 @@ impl FaultEngine {
 
     pub fn limit_batch_docs(&self, docs: u32) {
         *lock(&self.inner.max_batch_docs) = Some(docs);
+    }
+
+    pub fn limit_batch_bytes(&self, bytes: u64) {
+        *lock(&self.inner.max_batch_bytes) = Some(bytes);
     }
 
     /// 下一次别名切换生效后返回 `Unavailable`，模拟回包丢失。
@@ -161,6 +166,9 @@ impl Engine for FaultEngine {
         let mut caps = self.inner.memory.caps();
         if let Some(docs) = *lock(&self.inner.max_batch_docs) {
             caps.max_batch_docs = docs;
+        }
+        if let Some(bytes) = *lock(&self.inner.max_batch_bytes) {
+            caps.max_batch_bytes = bytes;
         }
         caps
     }

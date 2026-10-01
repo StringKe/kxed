@@ -78,6 +78,36 @@ pub async fn import_resumes_from_its_checkpoint(fixture: &Fixture) {
     assert_eq!((progress.state, progress.rows), (ImportState::Done, 5));
 }
 
+/// 单个文档超过引擎单批字节上限：导入把它记入 dead letter，其余行照常写入。
+pub async fn an_oversized_document_is_dead_lettered_by_import(fixture: &Fixture) {
+    seed(fixture, 1..=3).await;
+    item::ActiveModel {
+        id: Set(2),
+        title: Set("x".repeat(200)),
+        hidden: Set(false),
+    }
+    .update(&*fixture.db)
+    .await
+    .unwrap();
+    fixture.engine.limit_batch_bytes(100);
+    let report = fixture
+        .search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap();
+    assert!(report.completed);
+    assert_eq!(report.failed, 1);
+    assert_eq!(fixture.keys().await, ["1", "3"]);
+    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    assert_eq!(letters.len(), 1);
+    assert_eq!(letters[0].key, "2");
+    assert!(
+        letters[0].reason.contains("exceeds the engine batch limit"),
+        "{}",
+        letters[0].reason
+    );
+}
+
 /// 导入前已登记、导入后才处理的变更换发新序号，最终写入的是业务库的最新状态而不是被导入版本压住。
 pub async fn changes_older_than_an_import_are_reissued(fixture: &Fixture) {
     fixture.insert(1, "before import").await;

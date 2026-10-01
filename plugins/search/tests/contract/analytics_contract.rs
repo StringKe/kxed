@@ -1,7 +1,7 @@
 use crate::fixture::{tenant, Article, Fixture, TABLE};
 use kxed_plugin_search::{
     AnalyticsQuery, AnalyticsRows, ColumnRole, Comparison, Dimension, Filter, Interval, Metric,
-    RawQuery, Scope, SearchError, Searchable, SortOrder,
+    RawQuery, Scope, SearchError, SearchLimits, Searchable, SortOrder,
 };
 use serde_json::{json, Value};
 
@@ -205,6 +205,39 @@ pub async fn raw_rows_stop_at_the_limit(fixture: &Fixture) {
         .unwrap();
     assert_eq!(values(&result), json!([[1], [2], [3]]));
     assert!(result.truncated);
+}
+
+/// 夹具使用默认 `max_rows`（10000）：恰好等于上限被接受，加 1 被拒。
+pub async fn analytics_and_raw_limits_are_capped(fixture: &Fixture) {
+    let max_rows = SearchLimits::default().max_rows;
+    let grouped = query(tenant(1))
+        .group_by(Dimension::field("status"))
+        .metric(Metric::Count);
+    let accepted = rows(fixture, grouped.clone().limit(max_rows)).await;
+    assert!(!accepted.truncated);
+    let error = fixture
+        .search
+        .analyze(grouped.limit(max_rows + 1))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
+
+    if !fixture.search.caps().raw_sql {
+        return;
+    }
+    let accepted = fixture
+        .search
+        .raw(RawQuery::new(fixture.raw_series_sql()).limit(max_rows))
+        .await
+        .unwrap();
+    assert_eq!(accepted.rows.len(), 900);
+    assert!(!accepted.truncated);
+    let error = fixture
+        .search
+        .raw(RawQuery::new(fixture.raw_series_sql()).limit(max_rows + 1))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
 }
 
 /// 原生 SQL 只接受单条只读语句；不支持原生 SQL 的引擎返回 `Unsupported`。

@@ -2,7 +2,7 @@
 
 use crate::fixture::{item, Item, TABLE};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
+use kxed_core::{ConfigError, ConfigLoader};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, TransactionTrait,
@@ -10,6 +10,7 @@ use kxed_plugin_seaorm::sea_orm::{
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::sync::{SyncRegistry, SyncRelay};
 use kxed_plugin_search::{Scope, Search, SearchConfig, SearchPlugin, SearchRequest, Searchable};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn harness(url: &str, plugin: SearchPlugin) -> PluginHarness {
@@ -22,26 +23,62 @@ fn harness(url: &str, plugin: SearchPlugin) -> PluginHarness {
         .plugin(plugin)
 }
 
+fn load_config(overrides: &[(&str, serde_json::Value)]) -> Result<Arc<SearchConfig>, ConfigError> {
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in overrides {
+        loader = loader.with_override(path, value.clone())?;
+    }
+    loader.load()?.section::<SearchConfig>()
+}
+
 #[test]
 fn invalid_sync_config_fails_closed() {
-    let cases: [(&str, serde_json::Value); 8] = [
+    let cases: [(&str, serde_json::Value); 12] = [
         ("search.sync.batch_size", 0.into()),
         ("search.sync.batch_size", 5_001.into()),
         ("search.sync.lease_ms", 999.into()),
+        ("search.sync.lease_ms", 3_600_001.into()),
         ("search.sync.poll_interval_ms", 5.into()),
+        ("search.sync.poll_interval_ms", 60_001.into()),
         ("search.sync.max_backoff_ms", 1.into()),
         ("search.sync.max_attempts", 0.into()),
+        ("search.sync.max_attempts", 1_001.into()),
+        ("search.sync.import_page_size", 0.into()),
         ("search.sync.import_page_size", 10_001.into()),
         ("search.sync.unknown", true.into()),
     ];
     for (path, value) in cases {
-        let error = ConfigLoader::testing()
-            .with_override(path, value)
-            .and_then(|loader| loader.load())
-            .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()))
-            .expect_err(path);
+        let error = load_config(&[(path, value)]).err().expect(path);
         assert!(error.to_string().contains("search"), "{path}: {error}");
     }
+    let equal = load_config(&[
+        ("search.sync.lease_ms", 2_000.into()),
+        ("search.sync.poll_interval_ms", 2_000.into()),
+    ])
+    .err()
+    .expect("poll interval equal to lease");
+    assert!(equal.to_string().contains("poll_interval_ms"), "{equal}");
+
+    let upper = load_config(&[
+        ("search.sync.batch_size", 5_000.into()),
+        ("search.sync.import_page_size", 10_000.into()),
+        ("search.sync.max_attempts", 1_000.into()),
+    ])
+    .unwrap();
+    let settings = upper.sync.settings();
+    assert_eq!(
+        (
+            settings.batch_size,
+            settings.import_page_size,
+            settings.max_attempts
+        ),
+        (5_000, 10_000, 1_000)
+    );
+    let longest_lease = load_config(&[("search.sync.lease_ms", 3_600_000.into())]).unwrap();
+    assert_eq!(
+        longest_lease.sync.settings().lease,
+        Duration::from_millis(3_600_000)
+    );
     let config = ConfigLoader::testing()
         .load()
         .unwrap()

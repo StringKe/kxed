@@ -43,6 +43,7 @@ contract!(
     engine_contract::text_matches_within_the_scope,
     engine_contract::filters_combine_with_and,
     engine_contract::pages_are_capped,
+    engine_contract::pages_accept_the_cap,
     engine_contract::scope_is_required_and_whitelisted,
     engine_contract::soft_deleted_rows_are_not_hydrated,
     engine_contract::force_deleted_rows_count_as_stale,
@@ -59,4 +60,5 @@ contract!(
     analytics_contract::empty_sources_return_empty_groups,
     analytics_contract::raw_sql_is_read_only,
     analytics_contract::raw_rows_stop_at_the_limit,
+    analytics_contract::analytics_and_raw_limits_are_capped,
 );

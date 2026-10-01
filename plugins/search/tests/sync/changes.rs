@@ -2,7 +2,7 @@ use crate::fixture::{item, Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
 };
-use kxed_plugin_search::sync::{MAX_KEY_BYTES, OUTBOX_TABLE};
+use kxed_plugin_search::sync::{MAX_INDEX_BYTES, MAX_KEY_BYTES, OUTBOX_TABLE};
 use kxed_plugin_search::{IndexWriter, SearchError, Searchable};
 use std::time::Duration;
 
@@ -108,10 +108,12 @@ pub async fn status_reports_backlog_age(fixture: &Fixture) {
 
 pub async fn invalid_changes_are_rejected(fixture: &Fixture) {
     let oversized = "k".repeat(MAX_KEY_BYTES + 1);
+    let oversized_index = "i".repeat(MAX_INDEX_BYTES + 1);
     for (index, key) in [
         (Item::INDEX, ""),
         ("", "1"),
         (Item::INDEX, oversized.as_str()),
+        (oversized_index.as_str(), "1"),
     ] {
         let error = fixture
             .search
@@ -122,6 +124,18 @@ pub async fn invalid_changes_are_rejected(fixture: &Fixture) {
     }
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!(status.pending, 0);
+}
+
+pub async fn maximum_sized_changes_are_accepted(fixture: &Fixture) {
+    let index = "i".repeat(MAX_INDEX_BYTES);
+    let key = "k".repeat(MAX_KEY_BYTES);
+    fixture
+        .search
+        .record_change(&*fixture.db, &index, &key)
+        .await
+        .unwrap();
+    let status = fixture.search.sync_status(&index).await.unwrap();
+    assert_eq!(status.pending, 1);
 }
 
 pub async fn older_versions_do_not_overwrite_newer_documents(fixture: &Fixture) {

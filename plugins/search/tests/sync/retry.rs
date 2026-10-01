@@ -132,6 +132,28 @@ pub async fn unavailable_engine_does_not_consume_attempts(fixture: &Fixture) {
     assert_eq!((status.pending, status.dead_letters), (0, 0));
 }
 
+/// 单个文档超过引擎单批字节上限永远无法提交：该行直接进 dead letter，不消耗重试，同批其他行照常送达。
+pub async fn an_oversized_document_goes_to_dead_letter(fixture: &Fixture) {
+    fixture.engine.limit_batch_bytes(100);
+    fixture.insert(1, "small").await;
+    fixture.insert(2, &"x".repeat(200)).await;
+    let report = fixture.relay().run_once().await.unwrap();
+    assert_eq!((report.applied, report.dead_lettered), (1, 1));
+
+    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    assert_eq!(letters.len(), 1);
+    assert_eq!(letters[0].key, "2");
+    assert_eq!(letters[0].attempts, 1);
+    assert!(
+        letters[0].reason.contains("exceeds the engine batch limit"),
+        "{}",
+        letters[0].reason
+    );
+    assert_eq!(fixture.keys().await, ["1"]);
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (0, 1));
+}
+
 pub async fn batches_follow_engine_limits(fixture: &Fixture) {
     fixture.engine.limit_batch_docs(2);
     for id in 1..=5 {

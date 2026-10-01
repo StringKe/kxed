@@ -70,9 +70,26 @@ pub async fn pages_are_capped(fixture: &Fixture) {
         by_views(tenant(1)).page(0, 1_001),
         by_views(tenant(1)).page(9_999, 2),
         by_views(tenant(1)).text("x".repeat(1_025)),
+        by_views(tenant(1)).filter(statuses(1_001)),
     ] {
         let error = fixture.search.keys::<Article>(request).await.unwrap_err();
         assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
+    }
+}
+
+fn statuses(count: usize) -> Filter {
+    Filter::any_of("status", (0..count).map(|index| format!("status-{index}")))
+}
+
+/// 恰好等于上限的请求被接受：单页 1000 条、offset + limit = 10000、1024 字节文本、1000 个 In 值。
+pub async fn pages_accept_the_cap(fixture: &Fixture) {
+    for request in [
+        by_views(tenant(1)).page(0, 1_000),
+        by_views(tenant(1)).page(9_000, 1_000),
+        by_views(tenant(1)).text("x".repeat(1_024)),
+        by_views(tenant(1)).filter(statuses(1_000)),
+    ] {
+        fixture.search.keys::<Article>(request).await.unwrap();
     }
 }
 

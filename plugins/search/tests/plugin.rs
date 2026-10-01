@@ -67,13 +67,14 @@ async fn configured_limits_reach_the_handle() {
 
 #[tokio::test]
 async fn invalid_config_fails_closed_without_echoing_secrets() {
-    let cases: [(&str, serde_json::Value); 9] = [
+    let cases: [(&str, serde_json::Value); 10] = [
         ("search.max_limit", 0.into()),
         ("search.max_limit", 1_001.into()),
         ("search.default_limit", 2_000.into()),
         ("search.engine", "elastic".into()),
         ("search.unknown", true.into()),
         ("search.postgres_text_search_config", "simple; drop".into()),
+        ("search.analytics.max_rows", 0.into()),
         ("search.analytics.max_rows", 100_001.into()),
         ("search.analytics.acquire_timeout_ms", 0.into()),
         (
@@ -91,6 +92,33 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         assert!(message.contains("search"), "{path}: {message}");
         assert!(!message.contains("hunter2"), "{path}: {message}");
     }
+
+    let default_above_max = ConfigLoader::testing()
+        .with_override("search.max_limit", 20)
+        .and_then(|loader| loader.with_override("search.default_limit", 21))
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()))
+        .expect_err("default_limit above max_limit");
+    assert!(
+        default_above_max.to_string().contains("default_limit"),
+        "{default_above_max}"
+    );
+
+    let upper_bounds = ConfigLoader::testing()
+        .with_override("search.max_limit", 1_000)
+        .and_then(|loader| loader.with_override("search.default_limit", 1_000))
+        .and_then(|loader| loader.with_override("search.analytics.max_rows", 100_000))
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.section::<SearchConfig>())
+        .unwrap();
+    assert_eq!(
+        (
+            upper_bounds.default_limit,
+            upper_bounds.max_limit,
+            upper_bounds.analytics.max_rows
+        ),
+        (1_000, 1_000, 100_000)
+    );
 
     let memory_with_url = ConfigLoader::testing()
         .with_override("search.engine", "memory")
