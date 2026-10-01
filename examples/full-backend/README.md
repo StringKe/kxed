@@ -36,7 +36,7 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 
 这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载 local overlay，因此两把密钥都必须由部署注入。
 
-`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
+`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
 ## 运行
 
@@ -74,6 +74,11 @@ curl --fail \
 curl --fail \
   -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
+  -d '{"text":"monthly report"}' \
+  'http://127.0.0.1:8080/jobs/1001?delay_ms=500&at=true'
+curl --fail \
+  -H "authorization: Bearer $operator" \
+  -H 'content-type: application/json' \
   -d '{"text":"hello 1001"}' \
   http://127.0.0.1:8080/push/1001
 curl --fail \
@@ -84,6 +89,8 @@ curl --fail \
 ```
 
 WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization: Bearer <JWT>`。连接建立后 handler 把 JWT 的 `sub` bind 为 uid、加入 `lobby` 并回一帧 `bound to uid and joined lobby`；之后每一帧 `{"text":"..."}` broadcast 到所有已加入的连接。
+
+`/jobs/{uid}` 不带 `delay_ms` 时立即提交（Now）；带 `delay_ms`（1..=60000）时按相对时长提交（After），再加 `at=true` 时换算成绝对时刻提交（At）。
 
 `/compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，不足 64 个时补空 child，先完成一次 Map，再完成一次 MapReduce。1024 与 `config/tasks.toml` 的 `tasks.map.per_root_children = 1024` 一致，Task 的 `max_input` 与 `max_result` 按 1024 个 4 字节字符及其大写展开留足；超过 1024 个字符在提交前返回 413。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..=60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 与超过 60000 的值返回 400，report 编码后超过 `DeliverReport` 的 4096 字节上限返回 413。
 
@@ -156,7 +163,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 或 `Idempotency-Key` 非法 400；幂等键冲突 409；接纳被拒或存储不可用 503；提交确认丢失 504 `{"error":"commit_unknown","task_id":"<TaskId>"}` |
 | `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录 404；存储不可用 503；声明不匹配 409 |
 | `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；声明不匹配 409；结果过期 410；查无记录 404；存储不可用 503；解码失败 500 |
-| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | 存储不可用 503；控制超时或取消写入确认丢失 504；查无记录 404 |
+| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | id 非法 400；查无记录 404；声明不匹配 409；存储不可用、执行进程不可达或控制面已关闭 503；控制超时或取消写入确认丢失 504 |
 | `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用或接纳超时 503；写入确认丢失 504（原样重提幂等）；声明被拒 500 |
 | `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}`、`already_cancelled` 或 `superseded`（旧代次已被同 id 新代次取代，计划仍在触发） | id 非法 400；查无计划 404；声明不匹配 409；存储不可用 503 |
 
