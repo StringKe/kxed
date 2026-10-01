@@ -1,3 +1,4 @@
+use super::claim::{quarantined, ClaimRounds};
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
     lease_millis, ClaimedTasks, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
@@ -11,12 +12,6 @@ use kxed_core::audit::Actor;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-
-/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置与脚本内已隔离的 TaskId。
-type ClaimPage = (Vec<Value>, usize, usize, Vec<String>);
-
-/// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
-const MAX_CLAIM_ROUNDS: usize = 8;
 
 impl TaskStore for RedisTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
@@ -117,47 +112,26 @@ impl TaskStore for RedisTaskStore {
             let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
             declarations.rotate_left(turn);
             let by = self.by(&Actor::scheduler())?;
-            let mut index = 1usize;
-            let mut offset = 0usize;
-            let mut tasks = Vec::with_capacity(request.limit);
-            let mut interrupted = None;
-            let mut rounds = 0;
-            while index <= declarations.len()
-                && tasks.len() < request.limit
-                && rounds < MAX_CLAIM_ROUNDS
-            {
-                rounds += 1;
-                let claimed = self.eval(&scripts::CLAIM, "claim", json!({
-                    "declarations": declarations, "index": index, "offset": offset,
-                    "limit": request.limit - tasks.len(), "owner": const_hex::encode(request.owner),
-                    "duration": lease_millis(request.lease_for)?, "by": by,
-                }), &[]).await;
-                let value = match claimed {
-                    Ok(value) => value,
-                    // 每次 eval 各自生效，前面已写入的租约必须交给调用方执行，不能丢到租期结束。
-                    Err(error) if !tasks.is_empty() => {
-                        interrupted = Some(error);
-                        break;
-                    }
-                    Err(error) => return Err(error),
-                };
-                let (records, next_index, next_offset, isolated): ClaimPage =
-                    value.convert().map_err(record::corrupt)?;
-                for task_id in &isolated {
-                    let task_id = task_id.as_str();
-                    tracing::error!(task_id, "corrupt Task record moved to the quarantine set");
+            let duration = lease_millis(request.lease_for)?;
+            let mut rounds = ClaimRounds::new(request.limit, declarations.len());
+            while let Some((index, offset, limit)) = rounds.next() {
+                let claimed = self
+                    .eval(
+                        &scripts::CLAIM,
+                        "claim",
+                        json!({
+                            "declarations": declarations, "index": index, "offset": offset,
+                            "limit": limit, "owner": const_hex::encode(request.owner),
+                            "duration": duration, "by": by,
+                        }),
+                        &[],
+                    )
+                    .await;
+                for id in rounds.absorb(claimed)? {
+                    self.quarantine(id).await;
                 }
-                for entry in records {
-                    let (id, value): (String, Value) = entry.convert().map_err(record::corrupt)?;
-                    match record::decode(value) {
-                        Ok(task) => tasks.push(task),
-                        Err(_) => self.quarantine(id).await,
-                    }
-                }
-                index = next_index;
-                offset = next_offset;
             }
-            Ok(ClaimedTasks { tasks, interrupted })
+            Ok(rounds.finish())
         })
     }
 
@@ -201,7 +175,7 @@ impl TaskStore for RedisTaskStore {
             if !status.is_terminal() || result.len() > MAX_STORED_TASK_BYTES {
                 return Err(TaskStoreError::InvalidRecord);
             }
-            self.task_flag("finish", token, json!({"lease": lease(token), "state": record::code(status), "retention": retention(duration)?}), &[result]).await
+            self.settle_flag("finish", token, json!({"lease": lease(token), "state": record::code(status), "retention": retention(duration)?}), &[result]).await
         })
     }
 
@@ -222,17 +196,18 @@ impl TaskStore for RedisTaskStore {
                 .await
                 .map_err(|error| commit(error, id))?;
             if value.is_null() {
-                Ok(None)
-            } else {
-                record::status(value.convert().map_err(record::corrupt)?).map(Some)
+                return Ok(None);
             }
+            let (code, woken): (u8, Vec<String>) = value.convert().map_err(record::corrupt)?;
+            quarantined(&woken);
+            record::status(code).map(Some)
         })
     }
 
     fn release(&self, token: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
             let request = json!({"lease": lease(token), "by": self.by(&Actor::scheduler())?});
-            self.task_flag("release", token, request, &[]).await
+            self.settle_flag("release", token, request, &[]).await
         })
     }
 
@@ -278,6 +253,20 @@ impl RedisTaskStore {
         }
     }
 
+    async fn leased_eval(
+        &self,
+        operation: &str,
+        token: TaskLease,
+        request: serde_json::Value,
+        bytes: &[Bytes],
+    ) -> Result<Option<Value>, TaskStoreError> {
+        let value = self
+            .eval(&scripts::TASKS, operation, request, bytes)
+            .await
+            .map_err(|error| commit(error, token.id))?;
+        Ok((!value.is_null()).then_some(value))
+    }
+
     async fn task_flag(
         &self,
         operation: &str,
@@ -285,14 +274,25 @@ impl RedisTaskStore {
         request: serde_json::Value,
         bytes: &[Bytes],
     ) -> Result<bool, TaskStoreError> {
-        let value = self
-            .eval(&scripts::TASKS, operation, request, bytes)
-            .await
-            .map_err(|error| commit(error, token.id))?;
-        if value.is_null() {
-            Ok(false)
-        } else {
-            value.convert().map_err(record::corrupt)
+        match self.leased_eval(operation, token, request, bytes).await? {
+            Some(value) => value.convert().map_err(record::corrupt),
+            None => Ok(false),
         }
+    }
+
+    /// finish 与 release 额外带回唤醒时隔离的 parked child。
+    async fn settle_flag(
+        &self,
+        operation: &str,
+        token: TaskLease,
+        request: serde_json::Value,
+        bytes: &[Bytes],
+    ) -> Result<bool, TaskStoreError> {
+        let Some(value) = self.leased_eval(operation, token, request, bytes).await? else {
+            return Ok(false);
+        };
+        let (settled, woken): (bool, Vec<String>) = value.convert().map_err(record::corrupt)?;
+        quarantined(&woken);
+        Ok(settled)
     }
 }

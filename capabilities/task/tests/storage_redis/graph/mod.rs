@@ -221,5 +221,6 @@ mod admission;
 mod batch;
 mod integrity;
 mod parking;
+mod quarantine;
 mod retention;
 mod takeover;

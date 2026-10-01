@@ -52,12 +52,12 @@ if op == 'cancel' then
     local record = load(task_key(request.id))
     if not record or not visible(record) then return false end
     effective(record)
-    if record.state >= 6 then return record.state end
+    if record.state >= 6 then return {record.state, woken_corrupt} end
     local expires = add(now_text, request.retention)
     local graph, graph_audit = graph_closure(record, 8, expires, request.by)
     settle(record, 8, ARGV[3], expires, stamp(task_key(record.id), request.by))
     close_graph(record, graph, graph_audit)
-    return 8
+    return {8, woken_corrupt}
 end
 
 local record = leased(request.lease)
@@ -99,7 +99,7 @@ if op == 'release' then
         redis.call('ZREM', graph_key(record.parent) .. ':active', record.id)
         wake(record.parent)
     end
-    return true
+    return {true, woken_corrupt}
 end
 
 if op == 'finish' then
@@ -107,7 +107,7 @@ if op == 'finish' then
     local graph, graph_audit = graph_closure(record, request.state, expires, record.cb)
     settle(record, request.state, ARGV[3], expires, stamp(task_key(record.id), record.cb))
     close_graph(record, graph, graph_audit)
-    return true
+    return {true, woken_corrupt}
 end
 
 fail('INVALID')

@@ -1,0 +1,164 @@
+use super::record;
+use crate::storage::{ClaimedTasks, StoredTask, TaskStoreError};
+use fred::types::Value;
+
+/// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
+const MAX_CLAIM_ROUNDS: usize = 8;
+
+/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置与脚本内已隔离的 TaskId。
+type ClaimPage = (Vec<(String, Value)>, usize, usize, Vec<String>);
+
+/// 跨轮次的领取进度；每轮脚本各自生效，后续轮次失败时保留已领取的记录。
+pub(super) struct ClaimRounds {
+    limit: usize,
+    declarations: usize,
+    index: usize,
+    offset: usize,
+    rounds: usize,
+    stopped: bool,
+    tasks: Vec<StoredTask>,
+    interrupted: Option<TaskStoreError>,
+}
+
+impl ClaimRounds {
+    pub(super) fn new(limit: usize, declarations: usize) -> Self {
+        Self {
+            limit,
+            declarations,
+            index: 1,
+            offset: 0,
+            rounds: 0,
+            stopped: false,
+            tasks: Vec::with_capacity(limit),
+            interrupted: None,
+        }
+    }
+
+    /// 下一轮脚本的 `(index, offset, limit)`；没有下一轮时返回 `None`。
+    pub(super) fn next(&self) -> Option<(usize, usize, usize)> {
+        (!self.stopped
+            && self.index <= self.declarations
+            && self.tasks.len() < self.limit
+            && self.rounds < MAX_CLAIM_ROUNDS)
+            .then(|| (self.index, self.offset, self.limit - self.tasks.len()))
+    }
+
+    /// 收下一轮回复，返回租约已写入却无法解码、需要隔离的 TaskId。
+    pub(super) fn absorb(
+        &mut self,
+        reply: Result<Value, TaskStoreError>,
+    ) -> Result<Vec<String>, TaskStoreError> {
+        self.rounds += 1;
+        let (records, index, offset, isolated) = match reply.and_then(page) {
+            Ok(page) => page,
+            // 前面轮次已写入的租约必须交给调用方执行，不能丢到租期结束。
+            Err(error) if !self.tasks.is_empty() => {
+                self.interrupted = Some(error);
+                self.stopped = true;
+                return Ok(Vec::new());
+            }
+            Err(error) => return Err(error),
+        };
+        quarantined(&isolated);
+        let mut undecodable = Vec::new();
+        for (id, value) in records {
+            match record::decode(value) {
+                Ok(task) => self.tasks.push(task),
+                Err(_) => undecodable.push(id),
+            }
+        }
+        self.index = index;
+        self.offset = offset;
+        Ok(undecodable)
+    }
+
+    pub(super) fn finish(self) -> ClaimedTasks {
+        ClaimedTasks {
+            tasks: self.tasks,
+            interrupted: self.interrupted,
+        }
+    }
+}
+
+fn page(value: Value) -> Result<ClaimPage, TaskStoreError> {
+    let (entries, index, offset, isolated): (Vec<Value>, usize, usize, Vec<String>) =
+        value.convert().map_err(record::corrupt)?;
+    let records: Vec<(String, Value)> = entries
+        .into_iter()
+        .map(|entry| entry.convert().map_err(record::corrupt))
+        .collect::<Result<_, TaskStoreError>>()?;
+    Ok((records, index, offset, isolated))
+}
+
+/// 脚本已把这些记录移入 `:quarantine`，错误值不带 TaskId，只有这条日志能指出是哪条记录。
+pub(super) fn quarantined(task_ids: &[String]) {
+    for task_id in task_ids {
+        let task_id = task_id.as_str();
+        tracing::error!(task_id, "corrupt Task record moved to the quarantine set");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::{StoredTaskType, TaskAdmission};
+    use crate::TaskId;
+    use bytes::Bytes;
+    use kxed_core::audit::{Actor, ActorIdKind};
+
+    fn entry() -> Value {
+        let input = Bytes::from_static(b"payload");
+        let admission = TaskAdmission {
+            id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+            task_type: StoredTaskType {
+                kind: 100,
+                identity: "redis-claim".into(),
+                version: 1,
+            },
+            input: input.clone(),
+            due_unix_millis: 0,
+            scheduled: false,
+            idempotency: None,
+            fingerprint: *blake3::hash(&input).as_bytes(),
+            actor: Actor::system(),
+        };
+        let record = record::Record::new(&admission, ActorIdKind::BigInt).unwrap();
+        let metadata = serde_json::to_string(&record).unwrap();
+        let task = Value::Array(vec![Value::from(metadata), Value::from(input), Value::Null]);
+        Value::Array(vec![Value::from(admission.id.to_string()), task])
+    }
+
+    fn reply(entries: Vec<Value>) -> Value {
+        page_of(Value::Array(entries))
+    }
+
+    fn page_of(entries: Value) -> Value {
+        Value::Array(vec![
+            entries,
+            Value::from(1i64),
+            Value::from(1i64),
+            Value::Array(Vec::new()),
+        ])
+    }
+
+    #[test]
+    fn a_malformed_later_round_keeps_the_tasks_already_claimed() {
+        let mut rounds = ClaimRounds::new(4, 2);
+        assert!(rounds.absorb(Ok(reply(vec![entry()]))).unwrap().is_empty());
+        assert!(rounds.next().is_some());
+        let malformed = reply(vec![Value::from(1i64)]);
+        assert!(rounds.absorb(Ok(malformed)).unwrap().is_empty());
+        assert!(rounds.next().is_none());
+        let claimed = rounds.finish();
+        assert_eq!(claimed.tasks.len(), 1);
+        assert_eq!(claimed.interrupted, Some(TaskStoreError::CorruptRecord));
+    }
+
+    #[test]
+    fn a_malformed_first_round_fails_the_claim() {
+        let mut rounds = ClaimRounds::new(4, 2);
+        let corrupt = Err(TaskStoreError::CorruptRecord);
+        assert_eq!(rounds.absorb(Ok(Value::from(1i64))), corrupt);
+        assert_eq!(rounds.absorb(Ok(page_of(Value::from(1i64)))), corrupt);
+    }
+}

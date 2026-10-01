@@ -30,7 +30,7 @@ local function available(record)
     return state.active < state.max and record.ordinal < state.first + state.window
 end
 
--- 只读判定放在 pcall 内：损坏在任何写入之前暴露，已写入的租约不会因后续记录损坏而丢失回复。
+-- 只读判定放在 pcall 内：判定中的任何错误都只归于这条候选并将其隔离，已写入的租约不会因后续记录损坏而丢失回复。
 local function inspect(declaration, id)
     local record = load(task_key(id))
     if not record or record.type_hash ~= declaration or not tonumber(record.due)
@@ -55,7 +55,6 @@ while index <= #request.declarations and scanned < 128 and #claimed < request.li
         scanned, examined = scanned + 1, examined + 1
         local ok, record, action, audit, generation = pcall(inspect, declaration, id)
         if not ok then
-            if not corrupted(record) then error(record) end
             redis.call('ZREM', queue, id)
             quarantine('task:' .. id)
             table.insert(isolated, id)

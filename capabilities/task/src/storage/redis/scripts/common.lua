@@ -146,6 +146,16 @@ local function unlink_child(record)
     redis.call('HDEL', key .. ':keys', record.child_key)
 end
 
+-- wake 在结算写入之后执行，损坏的 parked child 只能隔离并经此带回 id，不能让已提交的操作报错。
+local woken_corrupt = {}
+
+local function parked_child(id)
+    local child = load(task_key(id))
+    if child and (child.id ~= id or type(child.type_hash) ~= 'string' or not tonumber(child.due)
+        or type(child.state) ~= 'number' or type(child.lease_until) ~= 'number') then fail('CORRUPT') end
+    return child
+end
+
 -- 被并发上限或重排窗口挡住的 child 移出 ready 队列，领取才不会每轮重新翻过它们；名额空出时按 ordinal 放回。
 local function wake(graph_id)
     local key = graph_key(graph_id)
@@ -157,9 +167,14 @@ local function wake(graph_id)
     if slots <= 0 then return end
     local limit = '(' .. tostring(tonumber(pending[2]) + graph.reorder_window)
     for _, id in ipairs(redis.call('ZRANGEBYSCORE', key .. ':parked', '-inf', limit, 'LIMIT', 0, slots)) do
+        local ok, child = pcall(parked_child, id)
         redis.call('ZREM', key .. ':parked', id)
-        local child = load(task_key(id))
-        if child then queued(child) end
+        if not ok then
+            quarantine('task:' .. id)
+            table.insert(woken_corrupt, id)
+        elseif child then
+            queued(child)
+        end
     end
 end
 
