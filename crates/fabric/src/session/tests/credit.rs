@@ -46,7 +46,7 @@ fn assert_reserved_credit(kind: u16) {
     drop(held);
 }
 
-/// 对端 handler 挂起时在途 ask 一直占着信用，Presence、Task 与 Resident release 控制帧仍要发得出去。
+/// 对端 handler 挂起时在途 ask 一直占着信用，Presence 与 Task 控制帧仍要发得出去；Resident release 是 ask，同受 ask 份额约束。
 #[test]
 fn hung_remote_asks_leave_credit_for_control_tells() {
     let harness = writer_harness(usize::MAX);
@@ -56,13 +56,15 @@ fn hung_remote_asks_leave_credit_for_control_tells() {
         held.push(permit);
     }
     assert_eq!(held.len(), (INITIAL_CREDIT - ASK_CREDIT_FLOOR) as usize);
+    assert!(session
+        .reserve_ask(crate::types::KIND_RESIDENT_RELEASE, 16)
+        .is_err());
     for control in [
         crate::types::KIND_PRESENCE_PUT,
         crate::types::KIND_PRESENCE_EVICT,
         crate::types::KIND_PRESENCE_SYNC,
         crate::types::KIND_TASK_EXECUTE,
         crate::types::KIND_TASK_CANCEL,
-        crate::types::KIND_RESIDENT_RELEASE,
     ] {
         held.push(
             session

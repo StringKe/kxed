@@ -196,7 +196,7 @@ impl<R: Resident> ResidentRef<R> {
     }
 
     /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照（见 `service::route`）；
-    /// 收到 `NotOwner`，或对端不可达且选路后视图已变，才立刻重新 `route`；视图未变的不可达按 `Unavailable`、
+    /// 收到 `NotOwner` 或对端不可达，且选路后视图已变，才立刻重新 `route`；视图未变的两者都按 `Unavailable`、
     /// 背压按 `Busy` 交给外层退避，`Timeout` 永远终局，全程共享同一个 `deadline`。
     async fn call_attempt(
         &self,
@@ -241,7 +241,8 @@ impl<R: Resident> ResidentRef<R> {
                         remote::RemoteCallOutcome::Backpressure => {
                             return Err(AttemptError::Retry(ResidentCallError::Busy, call))
                         }
-                        remote::RemoteCallOutcome::Unreachable
+                        remote::RemoteCallOutcome::Redirect
+                        | remote::RemoteCallOutcome::Unreachable
                             if self.service.placement_epoch() == epoch =>
                         {
                             return Err(AttemptError::Retry(ResidentCallError::Unavailable, call))

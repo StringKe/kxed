@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 mod backpressure;
 mod deadline;
 mod delivery;
+mod redirect;
 mod unreachable;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -98,39 +99,6 @@ impl MailboxHandler for Silent {
     fn on_ask(&self, envelope: Envelope) -> AskFuture {
         Box::pin(async move { Ok(envelope.payload) })
     }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn call_stops_redirecting_after_max_redirects_and_reports_unavailable() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let handler_b = Arc::new(AlwaysNotOwner {
-        calls: calls.clone(),
-    });
-    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler_b)
-        .await
-        .expect("tcp_pair");
-    let owner = fabric_b.local_id();
-
-    let settings = ResidentSettings {
-        placement_max_redirects: 2,
-        call_timeout: Duration::from_secs(2),
-        // 关掉框架重试：这条断言要数的是重定向预算本身，不是重定向乘以重试。
-        call_retry: no_retry(),
-        ..ResidentSettings::default()
-    };
-    let service = Arc::new(ResidentService::with_fixed_foreign(
-        settings,
-        AppState::default(),
-        fabric_a.clone(),
-        owner,
-    ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
-
-    let result = counter.call(Call::Increment).await;
-    assert_eq!(result, Err(ResidentCallError::Unavailable));
-    // 初次尝试 + 2 次重定向 = 3 次真实 ask，一次不多、一次不少。
-    assert_eq!(calls.load(Ordering::Relaxed), 3);
-    assert_eq!(service.metrics_snapshot().redirect_total, 2);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

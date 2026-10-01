@@ -1,5 +1,5 @@
 use argon2::{Argon2, Params, PasswordHash, PasswordVerifier as _};
-use kxed_core::plugin::PluginTasks;
+use kxed_core::plugin::{PluginError, PluginTasks};
 use kxed_core::{ExposeSecret, SecretString};
 use std::fmt::{Display, Formatter};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -84,7 +84,10 @@ impl PasswordVerifier {
                 let _permit = permit;
                 verify_blocking(password, encoded_hash, limits)
             })
-            .map_err(|_| PasswordVerifyError::Unavailable)?
+            .map_err(|error| match error {
+                PluginError::Capacity(_) => PasswordVerifyError::Busy,
+                _ => PasswordVerifyError::Unavailable,
+            })?
             .await
             .map_err(|_| PasswordVerifyError::Unavailable)?
     }

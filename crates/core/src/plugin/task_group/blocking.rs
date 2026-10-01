@@ -178,7 +178,7 @@ impl ProcessBlockingPool {
 
     fn submit(&self, job: BlockingJob) -> PluginResult {
         self.sender.try_send(job).map_err(|error| match error {
-            TrySendError::Full(_) => PluginError::message(format!(
+            TrySendError::Full(_) => PluginError::Capacity(format!(
                 "blocking executor reached its {BLOCKING_QUEUE_CAPACITY} queued task limit"
             )),
             TrySendError::Disconnected(_) => {

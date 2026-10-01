@@ -144,8 +144,8 @@ fn encode_release(reply: &ResidentReleaseReply) -> Bytes {
 }
 
 /// owner 侧处理一次 `KIND_RESIDENT_CALL`：与 `ResidentRef::call` 走同一个
-/// `ResidentService::route`；`Foreign` / 视图不可用一律回 `NotOwner`，让调
-/// 用方按自己的新视图重定向——这正是「判定」与「选目标」的唯一交汇点。
+/// `ResidentService::route`；`Foreign` / 视图不可用一律回 `NotOwner`，调用方
+/// 视图已变时重定向、未变时退避——这正是「判定」与「选目标」的唯一交汇点。
 pub(crate) async fn accept_call<R: Resident>(
     service: &Arc<ResidentService>,
     id: ResidentId,
@@ -174,8 +174,8 @@ pub(crate) async fn accept_call<R: Resident>(
             Err(RouteError::Resident(ResidentError::NotRegistered)) => {
                 return ResidentCallReply::NotRegistered
             }
-            // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方按同一份视
-            // 图把重定向预算全部耗光，最终得到 `Unavailable` 而不是可区分的 `Busy`。
+            // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方最终得到
+            // `Unavailable` 而不是可区分的 `Busy`。
             Err(RouteError::Resident(ResidentError::Busy) | RouteError::MailboxBytes) => {
                 return ResidentCallReply::Busy
             }

@@ -13,6 +13,6 @@ WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是
 
 `PluginStart::spawn`、`PluginReady::spawn` 和 `PluginTasks::spawn` 只接收协作式 async future。future 的每次 poll 必须有界，deadline 后 manager 会 abort 并 join，随后才释放 dependency。
 
-`PluginTasks::spawn_blocking` 使用 process-scoped 有界 worker。Rust 不能抢占已经开始的同步闭包，因此 operation 必须自行限制输入、计算量和最长耗时，也不能依赖 Plugin shutdown hook 才能结束。deadline 只取消仍在排队的 operation；已经运行的 operation 会继续占用 process worker，直到自行返回。
+`PluginTasks::spawn_blocking` 使用 process-scoped 有界 worker。Rust 不能抢占已经开始的同步闭包，因此 operation 必须自行限制输入、计算量和最长耗时，也不能依赖 Plugin shutdown hook 才能结束。deadline 只取消仍在排队的 operation；已经运行的 operation 会继续占用 process worker，直到自行返回。进程级队列或所属 plugin 的托管任务配额已满时同步返回 `PluginError::Capacity`，调用方据此与 plugin 关闭、未激活区分。
 
 API 文档：https://docs.rs/kxed-core

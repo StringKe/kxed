@@ -92,7 +92,7 @@ HMAC key 使用标准 Base64，encoded material 最多 8192 bytes，HS256、HS38
 
 ## Password verification 与 lifecycle
 
-`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。capacity 已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
+`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
 
 Argon2 在 `kxed-core` 的 process-scoped bounded blocking worker 上运行。drain 和 shutdown 会关闭新验证，但 Rust 无法抢占已经开始的同步 Argon2。caller 被取消后，plugin task group 仍持有该 work；manager deadline 可以停止等待并报告 lifecycle error，process worker 会继续到受上述 memory 与 work 硬上限约束的计算自行完成。应用不得把这些上限配置成超出自身 shutdown 与资源预算的值。
 

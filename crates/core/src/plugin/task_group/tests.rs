@@ -1,5 +1,5 @@
 use super::MANAGED_TASK_CAPACITY;
-use crate::plugin::{Plugin, PluginFuture, PluginManager, PluginStart, PluginTasks};
+use crate::plugin::{Plugin, PluginError, PluginFuture, PluginManager, PluginStart, PluginTasks};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -189,13 +189,14 @@ async fn a_full_process_blocking_queue_rejects_new_work_and_recovers_after_drain
                 accepted.push(task);
                 None
             }
-            Err(error) => Some(error.to_string()),
+            Err(error) => Some(error),
         }
     });
     let rejection =
         rejection.expect("a full shared queue must reject within one worker pool of extra work");
     assert!(
-        rejection.contains("blocking executor reached its 1024 queued task limit"),
+        matches!(&rejection, PluginError::Capacity(message)
+            if message.contains("blocking executor reached its 1024 queued task limit")),
         "{rejection}"
     );
     let rejected_ran = ran.load(Ordering::Acquire);

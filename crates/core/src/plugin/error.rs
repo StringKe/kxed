@@ -110,6 +110,8 @@ pub enum PluginError {
         plugin: &'static str,
         timeout: Duration,
     },
+    /// 托管任务或进程 blocking 队列已满：容量拒绝，稍后重试即可，不表示 plugin 已关闭。
+    Capacity(String),
 }
 
 impl PluginError {
@@ -129,7 +131,7 @@ impl PluginError {
 impl Display for PluginError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Message(message) => formatter.write_str(message),
+            Self::Message(message) | Self::Capacity(message) => formatter.write_str(message),
             Self::DuplicatePlugin { plugin } => write!(formatter, "duplicate plugin {plugin}"),
             Self::MissingDependency { plugin, dependency } => {
                 write!(

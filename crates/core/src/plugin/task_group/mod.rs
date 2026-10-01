@@ -196,7 +196,7 @@ impl TaskGroup {
             )));
         }
         if state.tasks.len() >= MANAGED_TASK_CAPACITY {
-            return Err(PluginError::message(format!(
+            return Err(PluginError::Capacity(format!(
                 "plugin {} reached its {MANAGED_TASK_CAPACITY} managed task limit",
                 self.plugin
             )));

@@ -203,8 +203,33 @@ async fn rate_limit_is_bounded_and_operations_bypass_the_public_graph() {
     assert_eq!(first.status(), StatusCode::OK);
     let limited = router.oneshot(request("/business")).await.unwrap();
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(limited.headers().contains_key(RETRY_AFTER));
+    assert_eq!(limited.headers()[RETRY_AFTER], "1");
     assert!(limited.headers().contains_key(HSTS));
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_sub_second_rate_limit_wait_is_rounded_up_to_one_second() {
+    let repository = repository(&[
+        ("security.rate_limit.requests_per_second", json!(10)),
+        ("security.rate_limit.burst", json!(1)),
+    ]);
+    let mut app = secured(
+        repository,
+        Router::new().route("/", get(|| async { "ok" })),
+        None,
+    )
+    .await;
+    let first = app.http.clone().oneshot(request("/")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let limited = app.http.clone().oneshot(request("/")).await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.headers()[RETRY_AFTER], "1");
+    assert_eq!(limited.headers()["x-ratelimit-after"], "1");
+    assert_eq!(
+        body_text(limited.into_body()).await,
+        "Too Many Requests! Wait for 1s"
+    );
     app.manager.shutdown().await.unwrap();
 }
 

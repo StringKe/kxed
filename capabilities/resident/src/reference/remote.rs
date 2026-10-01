@@ -15,7 +15,7 @@ use std::time::Duration;
 pub(super) enum RemoteCallOutcome<R: Resident> {
     Result(Result<R::Reply, ResidentCallError<R::Error>>),
     Redirect,
-    /// 对端已退休、session 未建立或 Fabric 已关闭，handler 未执行。本机视图没变时
+    /// 对端已退休、session 未建立或 Fabric 已关闭，handler 未执行。与 `Redirect` 相同：本机视图没变时
     /// 重新 `route` 仍选中同一个节点，零等待重定向只会耗光预算，调用方据此改走退避。
     Unreachable,
     /// 本机或对端的 peer credit、在途上限已满（`AskErr::is_backpressure`），handler 未执行。

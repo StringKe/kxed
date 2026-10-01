@@ -3,6 +3,22 @@
 
 use super::*;
 
+impl PlacementState {
+    /// 测试专用：候选集不变、只换代次地重新发布视图，epoch 前进而 HRW owner 不变。
+    pub(crate) fn advance_epoch(&self) {
+        let now = Instant::now();
+        let current = self.view();
+        let generation = current.epoch() + 1;
+        let candidates: Vec<_> = current
+            .nodes()
+            .iter()
+            .map(|node| (*node, generation))
+            .collect();
+        let next = PlacementView::build(current.local(), &current, &candidates, false, now, now);
+        self.publish(next);
+    }
+}
+
 fn owning(local: NodeId) -> (PlacementState, u64) {
     let state = PlacementState::clustered(local, Instant::now());
     state.publish_single(local, local);

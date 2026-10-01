@@ -146,7 +146,7 @@ impl Session {
 }
 
 /// 在途 ask 的信用要到对端 Reply 离开队列才归还，对端 handler 挂起时会一直占到调用方 deadline；
-/// 因此 ask 帧另有地板，地板以下留给 Presence、Task 与 Resident release 等 tell 控制帧。
+/// 因此 ask 帧另有地板（Resident release 也是 ask，同受此限），地板以下留给 Presence、Task 等 tell 控制帧。
 pub(super) fn ask_charge(kind: u16, bytes: usize) -> (u32, usize) {
     let (floor, bytes) = outbound_charge(kind, bytes);
     (floor.max(ASK_CREDIT_FLOOR), bytes)

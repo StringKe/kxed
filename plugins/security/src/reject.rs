@@ -1,11 +1,13 @@
 use axum::body::Body;
-use axum::http::Response;
+use axum::http::header::RETRY_AFTER;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Response};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tower_governor::GovernorError;
 
 const REJECT_METRIC: &str = "kxed_security_reject_total";
+const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 
 /// `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,14 +62,31 @@ impl SecurityMetrics {
 
     // forwarded 来源 key 取不到时 extractor 返回 Other；GlobalKeyExtractor 从不失败。
     pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
-        let reason = match error {
-            GovernorError::TooManyRequests { .. } => SecurityReject::RateLimit,
+        let error = match error {
+            GovernorError::TooManyRequests { wait_time, headers } => {
+                self.record(SecurityReject::RateLimit);
+                too_many_requests(wait_time, headers.unwrap_or_default())
+            }
             GovernorError::UnableToExtractKey | GovernorError::Other { .. } => {
-                SecurityReject::ForwardedHeader
+                self.record(SecurityReject::ForwardedHeader);
+                error
             }
         };
-        self.record(reason);
         error.into()
+    }
+}
+
+/// governor 把亚秒等待截断成整秒，rps ≥ 1 时几乎总是 0；按截断值加一向上取整，等待提示不会偏小。
+fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorError {
+    let wait_time = truncated_secs.saturating_add(1);
+    headers.insert(RETRY_AFTER, HeaderValue::from(wait_time));
+    headers.insert(
+        HeaderName::from_static(RATE_LIMIT_AFTER),
+        HeaderValue::from(wait_time),
+    );
+    GovernorError::TooManyRequests {
+        wait_time,
+        headers: Some(headers),
     }
 }
 
