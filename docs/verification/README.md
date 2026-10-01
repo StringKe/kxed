@@ -11,7 +11,7 @@
 | [2026-09-30 AWS 混合负载 soak](2026-09-30-soak-aws.md) | `0a5057d6`，另列 binary 摘要 | AWS 10 台 ssh 放置下 110 个 worker 混合负载 2 小时，RSS、描述符、线程与 p99 无漂移，停服后回到建服前，第 3.9 节 S21 判据的基线 |
 | [2026-09-29 本机 C6 全能力混合负载](2026-09-29-mixed-cluster-local.md) | `6b873ecf` 加同一 commit 的 `mixed_cluster` | N=1 与 N=3 真实 full-backend 进程在 Task、Event、push、房间与 Cron 混合负载下逐一 SIGSTOP 与 SIGKILL，10/10 PASS |
 | [2026-09-29 本机 C5 慢盘](2026-09-29-slow-disk-local.md) | `f202cdd0`，另列 binary 摘要 | fsfreeze 周期冻结下 Task 提交与领取的有界失败与恢复，N=3 同盘与 SIGSTOP、SIGKILL，Q13 错误类别复现 |
-| [2026-09-29 本机 C4 数据源断连与恢复](2026-09-29-db-outage-local.md) | `04d89cc9`，修复后 `1472e8c3` | 四种数据源停机与冻结下的有界失败、readiness 翻转、无重启恢复；`04d89cc9` 上 9/10，MySQL 冻结后读旧快照（B644）修复后 mysql 与 valkey 格子 20/20，Valkey 1 次未定位失败 |
+| [2026-09-29 本机 C4 数据源断连与恢复](2026-09-29-db-outage-local.md) | `04d89cc9`，修复后 `1472e8c3` | 四种数据源停机与冻结下的有界失败、readiness 翻转、无重启恢复；`04d89cc9` 上 9/10，MySQL 冻结后读旧快照的问题修复后 mysql 与 valkey 格子 20/20，Valkey 1 次未定位失败 |
 | [2026-09-29 本机 C3 Fly 多租户后台](2026-09-29-fly-tenant-local.md) | `2b6b5984` | N=1 与 N=3 真实进程下 Fly 登录、TOTP、行级授权、租户隔离、限流，SIGSTOP 与 SIGKILL 后的重挂与幂等 |
 | [2026-09-29 本机 C2 游戏房间](2026-09-29-rooms-local.md) | `f9cdc52c` | N=1 与 N=3 真实 full-backend 进程下房间冻结、crash 后每分只落账一次，亲和结算的判据说明 |
 | [2026-09-29 本机 C1 账号长连接](2026-09-29-account-local.md) | `26229f7b`，另列 binary 摘要 | N=1 与 N=3 真实进程下账号长连接在冻结、恢复与 crash 后的交接，修复前后对照与接管时刻 |
@@ -22,7 +22,7 @@
 | [2026-09-28 AWS cde8358](2026-09-28-aws-cde8358.md) | `cde83589`（构建 HEAD `2f0d0dc0`，差异只有 `.md`），另列 binary 摘要 | AWS 10 台完整 release 矩阵全部 PASS 与 `224ea0d2` 对比、完整本地门禁与依赖 advisory |
 | [2026-09-28 AWS 224ea0d](2026-09-28-aws-224ea0d.md) | `224ea0d2624d27b23d5248a536c945a4a532743d`，另列 binary 摘要 | AWS 10 台完整 release 矩阵与 `3f4f601e` 对比、单实例首轮 FAIL 与排查实验、同一 revision 的完整本地门禁 |
 | [2026-09-28 AWS 3f4f601](2026-09-28-aws-3f4f601.md) | `3f4f601e600537a29a46ba93d7d30a2008bd2692`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `4ce8a5ab` 逐项对比、同一 revision 的完整本地门禁与依赖 advisory |
-| [2026-09-27 AWS 4ce8a5a](2026-09-27-aws-4ce8a5a.md) | `4ce8a5abc3cc09f9df7be3cdecc23f9e4672854a`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `0bcf2b0d` 逐项对比、MySQL 领取分段聚合（B589）后 3 次矩阵、SQLite F3 恢复、Resident、dispatch 与 HTTP 复测 |
+| [2026-09-27 AWS 4ce8a5a](2026-09-27-aws-4ce8a5a.md) | `4ce8a5abc3cc09f9df7be3cdecc23f9e4672854a`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `0bcf2b0d` 逐项对比、MySQL 领取分段聚合后 3 次矩阵、SQLite F3 恢复、Resident、dispatch 与 HTTP 复测 |
 | [2026-09-27 AWS 0bcf2b0](2026-09-27-aws-0bcf2b0.md) | `1ce46acfc5f27bc4e969cc2ddefd668aafff76a4`，binary 在 `0bcf2b0d` 构建且逐字节一致，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `ef4629c9` 逐项对比、MySQL 领取错误复现与 `1d3c0249` 归因、PostgreSQL 20 次矩阵、Resident R7 复测、`272b04a` 同机 A/B 与二分、dispatch、HTTP 与 Presence drain 复测 |
 | [2026-09-27 AWS](2026-09-27-aws.md) | `ef4629c9c6e72a19eebdc052f373fe6dedae7647`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 2026-09-24 逐项对比、Resident R7 失败根因、SQL 领取修复后的恢复幅度、`272b04a` 同机 A/B、dispatch 与 Event 退化定位 |
 | [2026-09-25 领取跳过被锁 root](2026-09-25-claim-contended-root.md) | `3b99e99` 加领取改动，基线同图读取快照对照，另列 binary 摘要 | AWS PostgreSQL 18 上领取在 root 被锁时同页继续取行并整图排除前后的领取超时次数与 MapReduce 吞吐 |

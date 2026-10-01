@@ -333,10 +333,10 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 | MapReduce N=1 children 阶段，ms | 12,860.81、11,932.52、10,874.25 | 4,630.87 | 4,558.75 |
 
 - Normal N=1 从约 94 升到约 105 Task/s，提交到执行 p50 从 1,316.5 降到 1,041.6ms，接纳 p95 从 84.2 升到 187.4ms。
-- 同一提交让 MySQL MapReduce 在 N=1 降到约三分之一，children 阶段延长约 2.5 倍，并在 N≥4 出现超过领取期限的存储错误。同一 binary 的 PostgreSQL MapReduce N=1 为 101.25 child/s，Redis/Valkey 约 153 child/s，B50 的 PostgreSQL 40 个 N=8/N=10 矩阵全部 PASS。
+- 同一提交让 MySQL MapReduce 在 N=1 降到约三分之一，children 阶段延长约 2.5 倍，并在 N≥4 出现超过领取期限的存储错误。同一 binary 的 PostgreSQL MapReduce N=1 为 101.25 child/s，Redis/Valkey 约 153 child/s，PostgreSQL 的 40 个 N=8/N=10 矩阵全部 PASS。
 - slow log（`long_query_time=0.2`）在一次失败运行中记录 25 条语句，都是按主键的单行写入或 `SELECT … FOR UPDATE`：结果结算的 `UPDATE … SET state = 6`、map 完成的 `SET state = 2` 与租约核对。`Rows_examined` 都是 1，`Lock_time` 为 0.20 至 0.49s，几乎等于 `Query_time`，时间花在等待行锁。领取语句本身没有超过 0.2s。持锁的事务与超过期限的领取由哪些语句组成为 UNKNOWN，需要在 MySQL 上对领取事务逐语句计时或采集 `performance_schema.data_lock_waits`。
 
-去掉 `1d3c0249` 后 MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.515 与 0.671 倍，这部分 B586 没有修复。
+去掉 `1d3c0249` 后 MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.515 与 0.671 倍，N≥4 的扩容问题没有修复。
 
 `4ce8a5ab` 保留 ordinal 分段，但 MySQL 与 SQLite 每段改用一条带 ordinal 范围的聚合语句：child 链接左连接任务记录后按图分组，每张图每段只返回一行，用条数与首尾 ordinal 核对范围内没有缺失；PostgreSQL 仍读两条单表结果。同一 AWS 环境、新建的 MySQL 实例上连续运行 3 次完整矩阵，见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#b589mysql-领取分段聚合)：
 
@@ -353,14 +353,14 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 
 - `1d3c0249` 在 MySQL 上引入的领取存储错误与 N=1 回退没有复现，MapReduce N=1 为 `0bcf2b0d` 的约 3.1 倍，prepare、map、reduce 阶段回到 PostgreSQL 同一 N 的水平。
 - `0bcf2b0d` 的 App 在 MapReduce N=1 只用 23% CPU，slow log 显示结算与状态写入在等待行锁；`4ce8a5ab` 的 App CPU 升到 81% 以上。本次没有开启 slow log，聚合语句如何缩短这些行锁等待没有直接测量，为 UNKNOWN。
-- MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。B586 的 N≥4 部分仍未修复，锁与语句的分项为 UNKNOWN。
+- MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。N≥4 的扩容问题仍未修复，锁与语句的分项为 UNKNOWN。
 
 对 `4ce8a5ab` 的 MySQL 领取、结算与图进度 SQL 逐条核对，本地 MySQL 8.4 上的 EXPLAIN 没有发现错误计划：候选加锁走主键范围，root 加锁走主键常量，统计聚合走 child 主键范围加任务主键等值，窗口分段分别走 `kxed_task_due` 与 `kxed_task_lease`。领取事务是 READ COMMITTED，不取间隙锁。与 PostgreSQL 的差别集中在两处：
 
 - root 行锁的持有时间。MySQL 不整窗加锁，窗口不放大，每页只推进几十个候选键；root 锁一直持有到最后一页提交，同图的其他领取者整轮 SKIP LOCKED 跳过，3 次短退避后等下一次轮询。慢日志中 0.2 至 0.49s 的行锁等待也落在 root 与 child 的单行写入上。
 - 每个事务的额外往返。MySQL 的 `SET TRANSACTION` 在 `BEGIN` 前单独发送，每个事务还单独执行一次 `SET SESSION` 等待上限，连接池每次取出连接都 ping。
 
-据此改为：MySQL 领取在已有 child 经 root 锁放行、未领满且还有后续页时先提交，余额在新事务里领取；`connect` 创建的 MySQL 连接池在建立连接时设置一次会话上限，事务开始不再执行 `SET SESSION`，只对空闲 1s 以上的连接 ping。改动后的 N=4 与 N=10 吞吐、root 锁等待与 App CPU 都没有测量，为 UNKNOWN，需要按 B586 的矩阵在 AWS 重测，同时采集 slow log 与 `performance_schema.data_lock_waits`。
+据此改为：MySQL 领取在已有 child 经 root 锁放行、未领满且还有后续页时先提交，余额在新事务里领取；`connect` 创建的 MySQL 连接池在建立连接时设置一次会话上限，事务开始不再执行 `SET SESSION`，只对空闲 1s 以上的连接 ping。改动后的 N=4 与 N=10 吞吐、root 锁等待与 App CPU 都没有测量，为 UNKNOWN，需要按上表的矩阵在 AWS 重测，同时采集 slow log 与 `performance_schema.data_lock_waits`。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 
@@ -372,7 +372,7 @@ PostgreSQL MapReduce 的扩容随 N 不单调，例如一次矩阵的稳态 N=8 
 
 部分索引只解决了按主键读取，领取反过来会误选主键。新 namespace 被估为 1 行时，主键 `(namespace, id)` 以 namespace 为索引条件的方案估价 6.20，due 部分索引方案 6.19。两者之间的选择随统计变化翻转，走主键时领取的 6 个状态分支都逐行扫描整个 namespace。AWS 上开启 `auto_explain` 后，低档窗口有 27 条超过 100ms 的领取计划，高档窗口为 0 条；低档窗口数据库活动会话的 CPU 采样是高档的 2.4 倍。
 
-新建的 `kxed_task_records` 与 `kxed_cron_schedules` 因此把主键改为 `(id, namespace)`。唯一性不变，按 id 读取仍走主键；只给 namespace 的条件无法再用主键，同一复现中主键方案估价约 3,410，领取固定走 due 索引。AWS 上同一 PostgreSQL 实例连续 20 次矩阵，修复前 N=8 有 11 次低于 400 child/s，修复后 N=8 为 457 至 566 child/s，N=10 为 457 至 623 child/s，没有低档，记录见 [2026-09-29 B633](../docs/verification/2026-09-29-aws-b633-6d3ac394.md)。
+新建的 `kxed_task_records` 与 `kxed_cron_schedules` 因此把主键改为 `(id, namespace)`。唯一性不变，按 id 读取仍走主键；只给 namespace 的条件无法再用主键，同一复现中主键方案估价约 3,410，领取固定走 due 索引。AWS 上同一 PostgreSQL 实例连续 20 次矩阵，修复前 N=8 有 11 次低于 400 child/s，修复后 N=8 为 457 至 566 child/s，N=10 为 457 至 623 child/s，没有低档，记录见 [2026-09-29 `6d3ac394`](../docs/verification/2026-09-29-aws-b633-6d3ac394.md)。
 
 已有部署的表保留原索引与主键，启动时不做 DDL。PostgreSQL 上要消除双峰，在维护窗口依次执行：
 

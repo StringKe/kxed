@@ -303,9 +303,9 @@ C5 慢盘由 `cargo xtask slow-disk` 运行。对象是 N=1 与 N=3 的 full-bac
 - 冻结期间每个进程的 `/healthz` 为 200，`kxed_fabric_live_nodes` 等于 N，慢盘不让 Fabric 误判 peer 死亡；进程全部存活。
 - 解冻后不重启进程，每个进程 30s 内重新接纳提交，接纳的 Task 全部成功；之后成员数仍收敛到 N。
 - 504 按 C4 的同键对账判据处理。
-- 冻结期间返回 503 的键，解冻后换一个 sleep 时长用同键重提，必须被接纳。返回 409 说明调用方已经放弃的积压写入在解冻后仍然落盘（group commit 积压，B744）。
+- 冻结期间返回 503 的键，解冻后换一个 sleep 时长用同键重提，必须被接纳。返回 409 说明调用方已经放弃的积压写入在解冻后仍然落盘（group commit 积压）。
 
-C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（B752 到 B754：慢页锁下的 detached 请求堆积、写入中取消的上传交给 `on_discard`、handler 期间常驻的上传 body）不经过这个卷，只有单元与集成测试，没有可重跑的真实进程入口。多进程各用自己的 SQLite 文件、叠加 SIGSTOP 与 SIGKILL 的历史测量见 [`2026-09-29-slow-disk-local.md`](verification/2026-09-29-slow-disk-local.md)。
+C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（慢页锁下的 detached 请求堆积、写入中取消的上传交给 `on_discard`、handler 期间常驻的上传 body）不经过这个卷，只有单元与集成测试，没有可重跑的真实进程入口。多进程各用自己的 SQLite 文件、叠加 SIGSTOP 与 SIGKILL 的历史测量见 [`2026-09-29-slow-disk-local.md`](verification/2026-09-29-slow-disk-local.md)。
 
 C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 让写入立即返回 ENOSPC。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，Task 存储是放在 16 MiB 专用卷上的 SQLite 文件，`tasks.admission_timeout` 设为 5s。Linux 挂 tmpfs，需要 root 或免密码 `sudo`；macOS 建 RAM disk，不需要 root。卷在结束或失败时卸载，不碰其他挂载点。判定如下：
 
@@ -488,7 +488,7 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 
 基线是 2026-09-29 本机 macOS（Apple M5 Max）在 `77b504c7` 上的 3 次运行（[记录](verification/2026-09-29-cost-local.md)）。
 
-- 就绪约 200ms 来自 Prometheus recorder 构造时的 `quanta` 时钟校准（B639），它在 Apple Silicon 上跑满 200ms 上限，上限取约 2 倍。
+- 就绪约 200ms 来自 Prometheus recorder 构造时的 `quanta` 时钟校准，它在 Apple Silicon 上跑满 200ms 上限，上限取约 2 倍。
 - 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。
 - 空闲 CPU 上限取基线的约 2.5 倍。`f7bec0c8` 上是 0.55%，本基线已翻倍，比例低的量在轮次与主机之间波动更大。
 
@@ -532,7 +532,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504 与离线 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
-| 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径（B752 到 B754）覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5 | `cargo xtask slow-disk` |
+| 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5 | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b | `cargo xtask disk-full` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
