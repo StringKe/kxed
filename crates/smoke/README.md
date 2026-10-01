@@ -4,11 +4,14 @@
 
 `tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
+`fabric-failure` feature 给 binary 加一个 Fabric 自有 task 失败的注入入口：feature 打开且设置 `SMOKE_FABRIC_FAILURE=<原因>` 时，binary 在 ready 后约 200 ms 经 `FabricHandle::inject_task_failure` 记录一次失败，这条路径与真实的 mesh、membership 循环退出相同。默认构建不含这段代码，`kxed-fabric` 的 `testing` feature 也不会进入默认依赖图，所以生产配置下不可达。feature 打开时 `tests/process.rs` 多一个用例，要求进程不等信号自行停机、以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>`；gate 的 `test` 步骤以 `--all-features` 运行，因此包含它。`cargo xtask fabric-failure-smoke` 以同一 feature 构建正式 binary 并单独执行同样的判定。
+
 ```text
 cargo test --locked -p kxed-smoke
+cargo test --locked -p kxed-smoke --features fabric-failure
 cargo run --locked -p kxed-smoke
 ```
 
-`cargo run` 按零配置默认绑定启动，绑定地址用 `KXED__SERVER__HTTP__BIND` 等 `KXED__*` 环境变量覆盖。零环境变量、默认端口的进程 smoke 由 `cargo xtask default-process-smoke` 负责。kxed 与原生 Axum 的 HTTP 吞吐对照属于 [`benchmark/`](../../benchmark/README.md) 的 `kxed-gates --http-control`，运行与判读见 [`BENCH.md`](../../docs/BENCH.md)。
+`cargo run` 按零配置默认绑定启动，绑定地址用 `KXED__SERVER__HTTP__BIND` 等 `KXED__*` 环境变量覆盖。零环境变量、默认端口的进程 smoke 由 `cargo xtask default-process-smoke` 负责，带负载的 SIGTERM 停机与滚动替换由 `cargo xtask shutdown-load` 负责。kxed 与原生 Axum 的 HTTP 吞吐对照属于 [`benchmark/`](../../benchmark/README.md) 的 `kxed-gates --http-control`，运行与判读见 [`BENCH.md`](../../docs/BENCH.md)。
 
 `publish = false` 因为它只服务本仓库的进程验证，不承载 stable framework 合同；产品 API 与合同由 `kxed-core`、`kxed` 与各 capability crate 定义。

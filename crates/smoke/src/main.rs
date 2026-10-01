@@ -38,6 +38,35 @@ async fn stall(phase: &str) {
     std::future::pending::<()>().await;
 }
 
+/// 只在 `fabric-failure` feature 下编译，默认构建的 binary 没有这条注入路径。
+#[cfg(feature = "fabric-failure")]
+mod fabric_failure {
+    use kxed::plugin::{Plugin, PluginFuture, PluginReady};
+    use kxed_fabric::FabricHandle;
+    use std::time::Duration;
+
+    pub const ENV: &str = "SMOKE_FABRIC_FAILURE";
+
+    pub struct InjectFabricFailure {
+        pub message: String,
+    }
+
+    impl Plugin for InjectFabricFailure {
+        fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
+            Box::pin(async move {
+                let fabric = ctx.state::<FabricHandle>()?;
+                let message = std::mem::take(&mut self.message);
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    eprintln!("kxed-smoke: injecting Fabric task failure");
+                    fabric.inject_task_failure(&message);
+                });
+                Ok(())
+            })
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> kxed::Result<()> {
     let mut app = App::new().routes(|r| {
@@ -46,6 +75,10 @@ async fn main() -> kxed::Result<()> {
     });
     if let Ok(phase) = std::env::var("SMOKE_STALL") {
         app = app.plugin(Stall { phase });
+    }
+    #[cfg(feature = "fabric-failure")]
+    if let Ok(message) = std::env::var(fabric_failure::ENV) {
+        app = app.plugin(fabric_failure::InjectFabricFailure { message });
     }
     app.run().await
 }

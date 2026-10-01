@@ -5,6 +5,7 @@ mod default_smoke;
 #[cfg(unix)]
 mod disk_full;
 mod ec2_env;
+mod fabric_failure_smoke;
 mod fly_cluster;
 mod gate;
 mod guide_check;
@@ -14,6 +15,7 @@ mod mixed_cluster;
 mod package;
 mod protocol;
 mod rooms_cluster;
+mod shutdown_load;
 #[cfg(unix)]
 mod slow_disk;
 mod support;
@@ -46,6 +48,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "default-process-smoke" => no_arguments(&command, args, default_smoke::run),
         "livecell-cluster-smoke" => no_arguments(&command, args, livecell_cluster_smoke::run),
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
+        "fabric-failure-smoke" => no_arguments(&command, args, fabric_failure_smoke::run),
+        "shutdown-load" => no_arguments(&command, args, shutdown_load::run),
         "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
         "mixed-cluster" => no_arguments(&command, args, mixed_cluster::run),
         "fly-cluster" => no_arguments(&command, args, fly_cluster::run),
@@ -98,6 +102,8 @@ fn print_help() {
            default-process-smoke\n\
            livecell-cluster-smoke\n\
            task-cluster-smoke\n\
+           fabric-failure-smoke\n\
+           shutdown-load\n\
            rooms-cluster\n\
            mixed-cluster\n\
            fly-cluster\n\

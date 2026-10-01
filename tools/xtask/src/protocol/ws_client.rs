@@ -130,6 +130,20 @@ impl WsClient {
         }
     }
 
+    /// 等服务端发起关闭：数据帧照常丢弃，收到 Close 后继续读，让 tungstenite 回送 Close 完成握手。
+    /// Close 之前的读错误（含超时与 reset）都是失败。
+    pub(crate) fn await_server_close(&mut self) -> Result<()> {
+        loop {
+            match self.socket.read() {
+                Ok(Message::Close(_)) => break,
+                Ok(_) => continue,
+                Err(error) => bail!("WebSocket ended without a server close frame: {error}"),
+            }
+        }
+        while self.socket.read().is_ok() {}
+        Ok(())
+    }
+
     pub(crate) fn close_normally(&mut self) -> Result<()> {
         self.socket.close(Some(CloseFrame {
             code: CloseCode::Normal,

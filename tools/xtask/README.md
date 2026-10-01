@@ -21,6 +21,8 @@ cargo xtask help
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
 | `livecell-cluster-smoke` | livecell 多进程验证，覆盖跨节点转发与重挂 |
 | `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、执行者故障接管和计划延续 |
+| `fabric-failure-smoke` | 以 `fabric-failure` feature 构建 `kxed-smoke`，注入一次 Fabric 自有 task 失败，要求进程自行以非零码退出且日志带失败来源与原因 |
+| `shutdown-load` | full-backend 在持续 HTTP、WebSocket 与在途持久 Task 下收到 SIGTERM 的退出，以及 3 副本逐个摘除、SIGTERM、同端口替换的本地滚动发布 |
 | `rooms-cluster` | 游戏房间场景：N=1 与 N=3 真实 full-backend 上的 tick、结算 Task 亲和，以及 owner SIGSTOP、SIGCONT、SIGKILL 后不重复入账 |
 | `mixed-cluster` | 全能力混合负载下逐一 SIGSTOP 与 SIGKILL 每个进程，检查 Task、Event、跨进程 push、TCP、UDP 与房间的恢复 |
 | `fly-cluster` | Fly 多租户后台：登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等 |

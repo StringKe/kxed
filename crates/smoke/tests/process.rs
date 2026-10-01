@@ -142,15 +142,39 @@ fn wait_for_log(process: &mut SmokeProcess, marker: &str) {
     }
 }
 
+#[cfg(feature = "fabric-failure")]
+#[test]
+fn a_fabric_task_failure_shuts_down_and_exits_nonzero_on_its_own() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let failure = "injected Fabric mesh-loop exit";
+    let mut process = spawn_with(
+        workdir.path().to_path_buf(),
+        http,
+        &[("SMOKE_FABRIC_FAILURE", failure)],
+    );
+
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+    assert!(output.contains(&format!("fabric: {failure}")), "{output}");
+}
+
 fn spawn(workdir: PathBuf, http: SocketAddr, stall: Option<&str>) -> SmokeProcess {
+    spawn_with(
+        workdir,
+        http,
+        stall.map(|phase| ("SMOKE_STALL", phase)).as_slice(),
+    )
+}
+
+fn spawn_with(workdir: PathBuf, http: SocketAddr, env: &[(&str, &str)]) -> SmokeProcess {
     let log = workdir.join("process.log");
     let stdout = std::fs::File::create(&log).expect("create process log");
     let stderr = stdout.try_clone().expect("share process log");
     let mut command = Command::new(env!("CARGO_BIN_EXE_kxed-smoke"));
-    command.env_clear();
-    if let Some(phase) = stall {
-        command.env("SMOKE_STALL", phase);
-    }
+    command.env_clear().envs(env.iter().copied());
     let child = command
         .current_dir(&workdir)
         .env("KXED__SERVER__HTTP__BIND", http.to_string())

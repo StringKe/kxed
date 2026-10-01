@@ -5,8 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+fabric-failure = ["dep:kxed-fabric"]
+
 [dependencies]
 kxed = { path = "../kxed" }
+kxed-fabric = { path = "../fabric", features = ["testing"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
