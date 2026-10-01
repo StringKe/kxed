@@ -167,7 +167,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用或接纳超时 503；写入确认丢失 504（原样重提幂等）；声明被拒 500 |
 | `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}`、`already_cancelled` 或 `superseded`（旧代次已被同 id 新代次取代，计划仍在触发） | id 非法 400；查无计划 404；声明不匹配 409；存储不可用 503 |
 
-`GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。停机时仍在长轮询的请求（包括 `/compute` 系列等待 MapReduce 结果的请求）在 HTTP drain 切片（总窗口的 10%）到期后被取消，按 [SPEC](../../docs/SPEC.md) 第 13 节计为退出错误，进程以非零状态退出；滚动发布前先让客户端停止发起长轮询，或接受这次非零退出。`SleepTask` 的 `run` 只是一个 sleep。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
+`GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。停机时仍在长轮询的请求（包括等待 MapReduce 结果的 `POST /compute`）在 HTTP drain 切片（总窗口的 10%）到期后被取消，按 [SPEC](../../docs/SPEC.md) 第 13 节计为退出错误，进程以非零状态退出；滚动发布前先让客户端停止发起长轮询，或接受这次非零退出。`SleepTask` 的 `run` 只是一个 sleep。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
 
 执行进程退出不影响其他实例查询已接纳的任务。租约到期后，存活执行进程重新领取并运行任务，最终结果继续由同一个 TaskId 查询。执行至少一次，业务写入必须保证幂等。
 
