@@ -147,8 +147,20 @@ impl PresenceRuntime {
                 .await;
             match result {
                 Ok(()) => return Ok(()),
-                // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。
-                Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead | AckErr::Interrupted) => {
+                Err(AckErr::Closed) if !self.fabric.is_running() => {
+                    return Err(PresenceShutdownError::FinalSnapshot(format!(
+                        "peer {peer}: local Fabric closed"
+                    )));
+                }
+                // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。对端入站关闭回的
+                // Closed 先于它的 Departing 到达，同样等到它宣告离开或换代。
+                Err(
+                    AckErr::Busy
+                    | AckErr::Overloaded
+                    | AckErr::PeerDead
+                    | AckErr::Interrupted
+                    | AckErr::Closed,
+                ) => {
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
                     if self.peer_finished(peer, generation)

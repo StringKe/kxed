@@ -1,8 +1,9 @@
-use super::peer::Peer;
+use super::peer::{Fault, Peer};
 use super::{owns, wait_for};
 use bytes::Bytes;
 use kxed_fabric::{FabricConfig, NodeId, Uid};
 use kxed_presence::ClientFrame;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -11,6 +12,69 @@ fn paired_config(node: u128) -> FabricConfig {
     config.node_id = NodeId(node);
     config.placement_quorum = 2;
     config
+}
+
+async fn connected_pair() -> (Peer, Peer) {
+    let leaving = Peer::with_config(paired_config(2)).await;
+    let mut config = paired_config(1);
+    config.seeds = vec![leaving.fabric.gossip_advertise().unwrap().to_string()];
+    let source = Peer::with_config(config).await;
+    wait_for(|| {
+        [&source, &leaving]
+            .iter()
+            .all(|peer| peer.fabric.live_nodes().len() == 2 && peer.fabric.session_count() == 1)
+    })
+    .await;
+    (source, leaving)
+}
+
+/// 两节点同时停机：对端先关入站再宣告离开，最终 Empty 收到的 Closed 不算失败，等到 Departing 即完成。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_peer_refusing_with_closed_inbound_completes_the_final_snapshot() {
+    let (source, leaving) = connected_pair().await;
+    leaving.mailbox.fault(NodeId(1), Fault::Closed);
+    let departing = leaving.fabric.clone();
+    let departure = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        departing.begin_shutdown();
+    });
+
+    let started = Instant::now();
+    let result = source
+        .presence
+        .drain_with_timeout(Duration::from_secs(2))
+        .await;
+    let elapsed = started.elapsed();
+    let refused = leaving.mailbox.refused.load(Ordering::Relaxed);
+
+    departure.await.unwrap();
+    source.presence.shutdown().await.unwrap();
+    for peer in [&source, &leaving] {
+        peer.fabric.shutdown().await;
+    }
+    assert!(refused > 0, "the Closed refusal was not exercised");
+    assert!(result.is_ok(), "{result:?}");
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "the Closed peer consumed the retry budget: {elapsed:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_locally_closed_fabric_still_fails_the_final_snapshot() {
+    let (source, leaving) = connected_pair().await;
+    source.fabric.begin_shutdown();
+
+    let result = source
+        .presence
+        .drain_with_timeout(Duration::from_secs(1))
+        .await;
+
+    let leaving_drain = leaving.presence.shutdown().await;
+    source.fabric.shutdown().await;
+    leaving.fabric.shutdown().await;
+    assert!(result.is_err(), "{result:?}");
+    assert!(leaving_drain.is_ok(), "{leaving_drain:?}");
 }
 
 /// 整批 SIGTERM 的形状：先退出的进程还留在后退出者的 membership 里，最终 Empty

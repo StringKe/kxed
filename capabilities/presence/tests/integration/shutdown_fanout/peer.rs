@@ -14,6 +14,7 @@ pub enum Fault {
     Open = 0,
     Busy = 1,
     Reject = 2,
+    Closed = 3,
 }
 
 pub struct Mailbox {
@@ -39,10 +40,10 @@ impl MailboxHandler for Mailbox {
             }
             if envelope.kind == KIND_PRESENCE_SYNC {
                 self.refused.fetch_add(1, Ordering::Relaxed);
-                return Err(if fault == Fault::Busy as u8 {
-                    Reject::Busy
-                } else {
-                    Reject::NoRoute
+                return Err(match fault {
+                    f if f == Fault::Busy as u8 => Reject::Busy,
+                    f if f == Fault::Closed as u8 => Reject::Closed,
+                    _ => Reject::NoRoute,
                 });
             }
         }
