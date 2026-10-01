@@ -8,7 +8,7 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
         (AskErr::Closed, StatusCode::SERVICE_UNAVAILABLE),
         (AskErr::PeerDead, StatusCode::SERVICE_UNAVAILABLE),
         (AskErr::NoRoute, StatusCode::NOT_FOUND),
-        (AskErr::TooLarge, StatusCode::PAYLOAD_TOO_LARGE),
+        (AskErr::TooLarge, StatusCode::BAD_GATEWAY),
         (AskErr::Timeout, StatusCode::GATEWAY_TIMEOUT),
         (
             AskErr::Handler(Bytes::from_static(b"dispatch schema mismatch")),

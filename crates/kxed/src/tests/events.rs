@@ -130,3 +130,62 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     binary.close().expect("close binary connection");
     runtime.shutdown().await.expect("shutdown");
 }
+
+/// postcard 照常编码，只有 JSON 编码报错。
+#[derive(Clone)]
+struct JsonFuse;
+
+impl serde::Serialize for JsonFuse {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        if serializer.is_human_readable() {
+            Err(serde::ser::Error::custom("json fuse"))
+        } else {
+            serializer.serialize_u8(0)
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for JsonFuse {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> std::result::Result<Self, D::Error> {
+        <u8 as serde::Deserialize>::deserialize(decoder).map(|_| Self)
+    }
+}
+
+#[event]
+#[derive(Clone)]
+struct JsonOnlyFailureProbe {
+    fuse: JsonFuse,
+}
+
+#[tokio::test]
+async fn websocket_json_encode_failure_rejects_the_whole_topic_broadcast() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let topic = "json-encode-failure-topic";
+    let (ws, mut ws_receiver) = new_ws_connection(&runtime);
+    let (binary, mut binary_receiver) = new_connection(&runtime);
+    ws.join(topic).expect("WebSocket join");
+    binary.join(topic).expect("binary join");
+
+    let tell_before = runtime.fabric.metrics().tell_ok_total();
+    let event = JsonOnlyFailureProbe { fuse: JsonFuse };
+    assert_eq!(
+        broadcast_with_runtime(&runtime, topic, &event),
+        Err(Reject::Encode)
+    );
+    assert!(binary_receiver.try_recv().is_err());
+    assert!(ws_receiver.try_recv().is_err());
+    assert_eq!(runtime.fabric.metrics().tell_ok_total(), tell_before);
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_topic_wire_drop_total 0"));
+
+    ws.close().expect("close WebSocket");
+    binary.close().expect("close binary connection");
+    runtime.shutdown().await.expect("shutdown");
+}

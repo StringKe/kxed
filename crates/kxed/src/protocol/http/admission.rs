@@ -143,14 +143,14 @@ where
             Ok(Poll::Ready(Err(never))) => match never {},
             Err(_) => None,
         };
-        drop_in_handler_scope(active, future.take());
+        active.drop_in_handler_scope(future.take(), "request");
         // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时统一改回 408 并关闭连接，残留请求体不再读取。
         let expired = body_expired
             .as_ref()
             .is_some_and(|expired| expired.load(Ordering::Acquire));
         let response = match response {
             Some(response) if expired => {
-                drop_in_handler_scope(active, response);
+                active.drop_in_handler_scope(response, "request");
                 Some(request_body_timeout())
             }
             other => other,
@@ -176,18 +176,8 @@ impl<F> Drop for AdmittedResponse<F> {
         } = self
         {
             guard.abandoned();
-            drop_in_handler_scope(guard, future.take());
+            guard.drop_in_handler_scope(future.take(), "request");
         }
-    }
-}
-
-/// 析构 handler 的状态同样执行用户代码：panic 计入 handler panic，不穿出 hyper 中止整条连接。
-fn drop_in_handler_scope<T>(guard: &HttpRequestGuard, value: T) {
-    let dropped = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        guard.within_request(|| kxed_core::within_handler(|| drop(value)))
-    }));
-    if dropped.is_err() {
-        guard.handler_panicked("request");
     }
 }
 

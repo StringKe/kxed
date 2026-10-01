@@ -136,7 +136,8 @@ pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
         AskErr::Closed => dispatch_error_from_reject(Reject::Closed),
         AskErr::PeerDead => dispatch_error_from_reject(Reject::PeerDead),
         AskErr::NoRoute => dispatch_error_from_reject(Reject::NoRoute),
-        AskErr::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
+        // 请求帧在发出前已按帧上限判定，Ask 返回的 TooLarge 只可能来自 handler 执行后的应答。
+        AskErr::TooLarge => dispatch_reply_undeliverable(),
         AskErr::Timeout => dispatch_timeout_error(),
         // 与超时同级：请求可能已被对端执行，HTTP 语义上同样是网关层无法确认结果。
         AskErr::Interrupted => AppErr::new(
@@ -153,6 +154,11 @@ pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
 
 fn dispatch_timeout_error() -> AppErr {
     AppErr::new(StatusCode::GATEWAY_TIMEOUT, "dispatch timed out")
+}
+
+/// handler 已执行、应答超出帧上限：与请求侧的 413 分开，调用方不会把它当成未执行而缩小参数重发。
+fn dispatch_reply_undeliverable() -> AppErr {
+    AppErr::new(StatusCode::BAD_GATEWAY, "dispatch reply undeliverable")
 }
 
 pub async fn dispatch_remote(
@@ -223,10 +229,6 @@ pub async fn dispatch_remote_until(
 /// 版本不符（滚动升级期的旧进程）优先回落版本必然一致的本机。本机也不能执行时以 503 返回。可能已执行的结局一律不重发。
 const MAX_DISPATCH_ROUTES: usize = 3;
 
-fn reroutable(error: &AskErr) -> bool {
-    error.is_never_delivered()
-}
-
 fn is_schema_mismatch(error: &AskErr) -> bool {
     matches!(error, AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD)
 }
@@ -251,6 +253,11 @@ pub async fn dispatch_remote_until_detailed(
     payload: Bytes,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
+    if payload.len() > kxed_fabric::MAX_PAYLOAD {
+        return Err(DispatchRemoteError::App(dispatch_error_from_reject(
+            Reject::TooLarge,
+        )));
+    }
     let mut rejected = Vec::new();
     loop {
         if route.is_local() {
@@ -280,7 +287,7 @@ pub async fn dispatch_remote_until_detailed(
         };
         let backpressure = error.is_backpressure();
         let mismatch = is_schema_mismatch(&error);
-        if !(reroutable(&error) || backpressure || mismatch)
+        if !(error.is_never_delivered() || backpressure || mismatch)
             || rejected.len() + 1 >= MAX_DISPATCH_ROUTES
         {
             return Err(DispatchRemoteError::App(app_error_from_ask(error)));
@@ -310,7 +317,7 @@ async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes,
 pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
     match error {
         AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
-        AskHandlerError::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
+        AskHandlerError::TooLarge => dispatch_reply_undeliverable(),
     }
 }
 
@@ -321,7 +328,7 @@ mod reroute_tests {
     #[test]
     fn only_never_delivered_outcomes_reroute_to_other_peers() {
         for error in [AskErr::Closed, AskErr::PeerDead, AskErr::NoRoute] {
-            assert!(reroutable(&error), "{error:?}");
+            assert!(error.is_never_delivered(), "{error:?}");
         }
         for error in [
             AskErr::Busy,
@@ -331,7 +338,7 @@ mod reroute_tests {
             AskErr::TooLarge,
             AskErr::Handler(Bytes::new()),
         ] {
-            assert!(!reroutable(&error), "{error:?}");
+            assert!(!error.is_never_delivered(), "{error:?}");
         }
         for error in [AskErr::Busy, AskErr::Overloaded] {
             let app = app_error_from_ask(error);

@@ -56,6 +56,16 @@ impl HttpRequestGuard {
     pub(crate) fn within_request<R>(&self, run: impl FnOnce() -> R) -> R {
         kxed_core::audit::poll_within_request(&self.request, run)
     }
+
+    /// 析构 handler 的状态同样执行用户代码：panic 计入 handler panic，不穿出 hyper 中止整条连接。
+    pub(crate) fn drop_in_handler_scope<T>(&self, value: T, handler: &'static str) {
+        let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.within_request(|| kxed_core::within_handler(|| drop(value)))
+        }));
+        if dropped.is_err() {
+            self.handler_panicked(handler);
+        }
+    }
 }
 
 /// 与 `format!("http-{:016x}")` 同形，直接在栈上拼出再一次性分配 `Arc<str>`。
@@ -113,6 +123,13 @@ impl axum::body::HttpBody for HttpRequestBody {
 
     fn size_hint(&self) -> http_body::SizeHint {
         self.inner.size_hint()
+    }
+}
+
+impl Drop for HttpRequestBody {
+    fn drop(&mut self) {
+        let inner = std::mem::take(&mut self.inner);
+        self.guard.drop_in_handler_scope(inner, "response_body");
     }
 }
 

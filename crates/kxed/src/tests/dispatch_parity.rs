@@ -38,6 +38,15 @@ async fn sized_reply(len: usize) -> std::result::Result<Vec<u8>, StructuredDispa
     Ok(vec![0; len])
 }
 
+static OVERSIZED_ARGUMENT_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+#[dispatch]
+async fn counted_argument(payload: Vec<u8>) -> std::result::Result<usize, StructuredDispatchError> {
+    OVERSIZED_ARGUMENT_CALLS.fetch_add(1, Ordering::Relaxed);
+    Ok(payload.len())
+}
+
 #[dispatch]
 async fn flattened_argument(
     value: Flattened,
@@ -149,7 +158,9 @@ fn expected() -> Vec<String> {
         format!("{:?}", Ok::<_, ()>(("system".to_owned(), None::<String>))),
         too_large.clone(),
         too_large.clone(),
+        transport(StatusCode::BAD_GATEWAY, "dispatch reply undeliverable"),
         too_large.clone(),
+        "0".to_owned(),
         transport(
             StatusCode::INTERNAL_SERVER_ERROR,
             "dispatch argument encode",
@@ -184,6 +195,8 @@ async fn observe() -> Vec<String> {
             "{:?}",
             sized_reply(over_frame).await.map(|reply| reply.len())
         ),
+        format!("{:?}", counted_argument(vec![0; over_frame]).await),
+        OVERSIZED_ARGUMENT_CALLS.load(Ordering::Relaxed).to_string(),
         format!("{:?}", flattened_argument(flattened()).await),
         format!("{:?}", flattened_reply().await),
         format!("{:?}", json_reply().await),

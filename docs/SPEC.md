@@ -230,7 +230,7 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 | `TooLarge` | 413 Payload Too Large |
 | `Encode` | 500 Internal Server Error |
 
-`#[dispatch]` 的远端等待错误也转换为 `AppErr`：Busy、Overloaded、Closed 和 PeerDead 为 503，NoRoute 为 404，TooLarge 为 413，Encode 为 500，Timeout 为 504，Interrupted 为 502，handler 基础设施错误与 handler panic 为 500。框架自己生成的过载 503（HTTP 与 WebSocket admission、探针预留连接上的非探针请求）与任何经 `AppErr` 转出的 503 一样带 `Retry-After: 1`。业务函数返回的 `E` 不经过 `AppErr`。dispatch 只在远端确定未送达（Closed、PeerDead、NoRoute）时改投其他候选或本机；Busy 与 Overloaded 只回落本机执行，不再压给其他远端节点，本机不能执行时以 503 返回。对端以 identity 或 version 不符拒绝（滚动升级期的旧版本进程）说明调用未执行：本机能执行时回落本机，否则改投其他候选，候选用尽时返回 503 "dispatch schema mismatch"。
+`#[dispatch]` 的远端等待错误也转换为 `AppErr`：Busy、Overloaded、Closed 和 PeerDead 为 503，NoRoute 为 404，请求侧 TooLarge 为 413，handler 已执行而应答超出帧上限为 502 "dispatch reply undeliverable"，Encode 为 500，Timeout 为 504，Interrupted 为 502，handler 基础设施错误与 handler panic 为 500。框架自己生成的过载 503（HTTP 与 WebSocket admission、探针预留连接上的非探针请求）与任何经 `AppErr` 转出的 503 一样带 `Retry-After: 1`。业务函数返回的 `E` 不经过 `AppErr`。dispatch 只在远端确定未送达（Closed、PeerDead、NoRoute）时改投其他候选或本机；Busy 与 Overloaded 只回落本机执行，不再压给其他远端节点，本机不能执行时以 503 返回。对端以 identity 或 version 不符拒绝（滚动升级期的旧版本进程）说明调用未执行：本机能执行时回落本机，否则改投其他候选，候选用尽时返回 503 "dispatch schema mismatch"。
 
 HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续服务；handler 返回的流式响应体在响应头发出之后 panic 时，body 以错误结束并断开该连接。两者都增加 `kxed_handler_panic_total` 并写一条带 panic 源码位置的 `protocol="http"` error 日志，panic payload 不写 stderr（见第 14 节的错误分级表）。
 
@@ -467,7 +467,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 ### 7.8 Result dispatch
 
-`#[dispatch]` 标注一次请求响应 async function。参数和 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经 postcard 编码再解码后交给函数与调用方，参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：超出帧上限为 413；类型无法用 postcard 编码（如 `#[serde(flatten)]`、长度未知的序列）为 500 并写一条带 dispatch identity 的 warn 日志；无法解码（如依赖 `deserialize_any` 的 `serde_json::Value`）为 500。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
+`#[dispatch]` 标注一次请求响应 async function。参数和 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经 postcard 编码再解码后交给函数与调用方，参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：参数信封超出帧上限为 413，函数不执行；应答超出帧上限时函数已经执行，为 502 "dispatch reply undeliverable"，调用方不能把它当作未执行而缩小参数重发；类型无法用 postcard 编码（如 `#[serde(flatten)]`、长度未知的序列）为 500 并写一条带 dispatch identity 的 warn 日志；无法解码（如依赖 `deserialize_any` 的 `serde_json::Value`）为 500。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
 
 远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。信封的操作者是尾字段：滚动升级期旧进程发来的帧没有它，函数以 `system` 执行；新帧多出的尾字节被旧进程忽略。
 
@@ -530,7 +530,7 @@ Put 和 Evict 是增量传播。新 peer、新 generation 或对该 peer 的明�
 
 push 和 broadcast 成功表示源进程的有界发送路径以及本机连接 queue 已完成同步接纳尝试，不表示远端 owner 的连接 queue 或客户端已读取数据。远端 owner 的连接 queue、decode 或 codec 拒绝分别增加 `kxed_connection_push_reject_total` 或 `kxed_topic_partial_busy_total`，日志只含 kind、Reject、category 和 status，不含 payload、uid 或 topic 内容。Fabric 对 `KIND_BROADCAST` 和 `KIND_BROADCAST_EVENT` 跳过本机 mailbox topic 回送，因此源进程显式执行的本机 fan-out 不会被同一路径重复计数。需要离线送达、设备清单或读取回执时，业务使用自己的持久模型。
 
-混合 wire 的 `TooLarge` 按 sink 降级，不是全 uid 或全 topic 的原子失败。同一 uid 或同一 topic 里某条 WebSocket sink 的最终 JSON 超过 65536 bytes 时，只跳过这一条 sink 并计入 `kxed_connection_wire_drop_total` 或 `kxed_topic_wire_drop_total`；其余 sink、以及跨节点的 `tell_tagged` 扇出照常执行。调用方仍然收到该 wire 的 `TooLarge`，因为对被跳过的客户端而言这一帧确实没有送达。
+混合 wire 的 `TooLarge` 按 sink 降级，不是全 uid 或全 topic 的原子失败。同一 uid 或同一 topic 里某条 WebSocket sink 的最终 JSON 超过 65536 bytes 时，只跳过这一条 sink 并计入 `kxed_connection_wire_drop_total` 或 `kxed_topic_wire_drop_total`；其余 sink、以及跨节点的 `tell_tagged` 扇出照常执行。调用方仍然收到该 wire 的 `TooLarge`，因为对被跳过的客户端而言这一帧确实没有送达。topic 广播按 sink 降级只限 `TooLarge`：发起进程本机有 WebSocket 成员时，JSON 编码失败在任何本机 sink 与跨节点 `tell_tagged` 之前整体返回 `Encode`。
 
 push 与 broadcast 是无序、无 fence、无补偿的尽力投递。Resident 归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自 push，两批帧经不同 mesh session 到达持有连接的进程，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号，框架不提供。
 
@@ -707,7 +707,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 | UDP writer `send_to` 失败 | 无 | `ConnectionRefused`、`HostUnreachable`、`NetworkUnreachable` 为 DEBUG；其余本端错误 WARN，每 30 秒至多一条，期间其余计入下一条的 `suppressed` | `category="io"`、`handler="writer"`、`lifecycle="send"`、`kind` |
 | WebSocket writer 丢弃未通过出站校验的一帧 | `Reject` 的状态码 | 4xx 为 WARN，5xx 为 ERROR | `category="validation"`、`handler="writer"`、`lifecycle="encode"` |
 
-`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内（HTTP handler 调用与每次 poll、响应体 poll、WebSocket/TCP/UDP handler 的每次 poll、handler future 的析构（含客户端断开或停机取消时在 await 点被丢弃的用户状态的 `Drop`，HTTP 与 WebSocket/TCP 的析构 panic 同样计入 `kxed_handler_panic_total`）、`TcpFramer::decoder` 与 `encode`、`#[dispatch]` handler 的每次 poll、Event handler、Task 的 Normal handler 与 mapper、reducer 及其状态快照与恢复、Resident 的 `activate`、`handle`、`tick` 与 `deactivate`）发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进对应的 ERROR 日志。Task 的作用域覆盖一次 attempt 的完整执行，包括本机选路与远端等待。作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
+`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内（HTTP handler 调用与每次 poll、响应体 poll、响应体的析构、WebSocket/TCP/UDP handler 的每次 poll、handler future 的析构（含客户端断开或停机取消时在 await 点被丢弃的用户状态的 `Drop`，HTTP 与 WebSocket/TCP 的析构 panic 同样计入 `kxed_handler_panic_total`）、`TcpFramer::decoder` 与 `encode`、`#[dispatch]` handler 的每次 poll、Event handler、Task 的 Normal handler 与 mapper、reducer 及其状态快照与恢复、Resident 的 `activate`、`handle`、`tick` 与 `deactivate`）发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进对应的 ERROR 日志。Task 的作用域覆盖一次 attempt 的完整执行，包括本机选路与远端等待。作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
 
 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、seed 解析失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、跨进程 Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限共三十二条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
 

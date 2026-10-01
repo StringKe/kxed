@@ -71,3 +71,41 @@ async fn a_panicking_http_handler_answers_500_and_is_counted() {
     assert!(alive.starts_with("HTTP/1.1 200"), "{alive:?}");
     assert_eq!(handler_panics(&after_body), 2);
 }
+
+struct DropFuse;
+
+impl Drop for DropFuse {
+    fn drop(&mut self) {
+        panic!("response body drop fuse");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_panicking_response_body_drop_is_counted_inside_the_handler_scope() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/drop", || async {
+                let fuse = DropFuse;
+                let chunks = futures_util::stream::iter([Ok::<_, std::io::Error>("first")]);
+                Body::from_stream(chunks.map(move |chunk| {
+                    let _fuse = &fuse;
+                    chunk
+                }))
+            });
+            router.get("/alive", || async { "alive" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let before = get(running.http, "/metrics").await;
+    let dropped = get(running.http, "/drop").await;
+    let alive = get(running.http, "/alive").await;
+    let after = get(running.http, "/metrics").await;
+    running.shutdown().await.expect("shutdown");
+
+    assert!(dropped.starts_with("HTTP/1.1 200"), "{dropped:?}");
+    assert!(alive.starts_with("HTTP/1.1 200"), "{alive:?}");
+    assert_eq!(handler_panics(&after), handler_panics(&before) + 1);
+}

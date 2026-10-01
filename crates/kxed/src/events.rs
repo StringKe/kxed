@@ -18,9 +18,10 @@ pub(crate) fn websocket_event_frame<E: Event>(
 ) -> std::result::Result<ClientFrame, Reject> {
     let body = event_postcard_bytes(event, kxed_fabric::MAX_PAYLOAD)?;
     let codec = __event_codec(E::IDENTITY);
-    // JSON 失败时退回与 `event_frame` 相同的帧，WebSocket sink 在投递时按 wire 校验决定是否跳过。
+    // JSON 超限退回与 `event_frame` 相同的帧，只跳过 WebSocket sink；编码失败在任何投递之前整体返回。
     Ok(match event_json_result(E::KIND, event) {
         Ok(websocket) => ClientFrame::event_with_websocket(codec, body, websocket),
+        Err(EventJsonError::Encode) => return Err(Reject::Encode),
         Err(_) => ClientFrame::event(codec, body),
     })
 }
