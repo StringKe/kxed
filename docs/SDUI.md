@@ -761,7 +761,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
-`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时不截断，词的长度没有字符数限制，与 `Table` 的 `MAX_SEARCH_CHARS` 无关。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的完整词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数，不限制搜索词。
+`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。
 
@@ -833,11 +833,11 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 模态 Drawer 的面板带 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、可选 `aria-describedby`、`tabindex="-1"`、遮罩与 Tab 焦点陷阱；`non_modal()` 去掉遮罩、陷阱与 `aria-modal`。打开时焦点移进面板，关闭时还给打开前的焦点元素，该元素已被 morph 摘掉时还给触发按钮；开合跟踪以服务端开合初始化，页面载入与 morph 不会被当成一次打开而抢走焦点。Escape、遮罩与关闭按钮分别由 `close_on_escape`、`close_on_backdrop` 与 `without_close_button` 控制。嵌套浮层的按键会冒泡，Drawer 只处理起点最近对话框就是自己的 Tab 与 Escape，内层 Drawer、Modal 或 Popconfirm 的 Escape 不会连带关掉外层。
 
-`Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape、取消与点击外部收起并把焦点还给触发按钮。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
+`Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape 与取消收起并把焦点还给触发按钮；点击外部同样收起，焦点落在 body 或已收起的面板里时还给触发按钮，点到其他可聚焦控件时焦点留在该控件上。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
 `Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，`open_delay` 与 `close_delay` 调整悬停延迟，聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
 
-`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件。
+`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件。
 
 ```rust,ignore
 use kxed_livecell_sdui::{Button, Drawer, DrawerPlacement, Popconfirm, Schema, TextInput};
@@ -856,12 +856,12 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 
 ### Menu
 
-`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`，不做视口碰撞检测。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
+`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`，不做视口碰撞检测；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
 
 菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
 
 - `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染，禁用项保留 `disabled` 并在方向键漫游中跳过。
-- `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出。
+- `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。宽屏下菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出；视口不超过 40rem 时确认面板与其他锚点浮层一样贴视口底部展开，`placement` 不生效。
 - `danger()` 把 Action、Link 或 Popconfirm 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
 - `MenuItem::group(label, items)` 渲染成以标题命名的 `role="group"`；`MenuItem::divider()` 是 `role="separator"`，首尾与连续的分隔线在隐藏项被去掉后折叠。
 - `MenuItem::submenu(label, items)` 是一层子菜单：触发项是带 `aria-haspopup="menu"` 的 menuitem，子面板是嵌套的 `role="menu"`，`icon(html)` 给触发项加图标。

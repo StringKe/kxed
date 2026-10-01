@@ -233,7 +233,7 @@ impl RecordError {
         }
     }
 
-    /// 重试不会变好的失败，例如筛选条件非法或当前 viewer 无权读这张表。
+    /// 重试不会变好的失败，例如筛选条件非法或游标失效。无权读这张表用 `denied`。
     pub fn permanent(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),

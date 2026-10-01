@@ -1,9 +1,42 @@
 use super::support::Notes;
-use crate::{CreatePage, EditPage, ListPage, ResourceRoutes, ViewPage};
+use crate::{
+    CreatePage, EditPage, ListPage, ResourceError, ResourceErrorKind, ResourceRoutes, ViewPage,
+};
+use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, Dashboard, EventContext, Html, LiveComponent, LivecellRuntime,
     MountContext, RenderContext, Viewer,
 };
+
+#[test]
+fn record_errors_map_to_the_resource_kind_of_each_failure() {
+    let cases = [
+        (RecordError::new("offline"), ResourceErrorKind::Failed),
+        (RecordError::denied("no access"), ResourceErrorKind::Denied),
+        (
+            RecordError::permanent("bad cursor"),
+            ResourceErrorKind::Conflict,
+        ),
+    ];
+    for (record, kind) in cases {
+        let message = record.message().to_string();
+        let error = ResourceError::from(record);
+        assert_eq!(error.kind(), kind, "{message}");
+        assert_eq!(error.message(), message);
+    }
+}
+
+#[test]
+fn kinds_other_than_not_found_survive_a_round_trip_through_record_error() {
+    for kind in [
+        ResourceErrorKind::Denied,
+        ResourceErrorKind::Failed,
+        ResourceErrorKind::Conflict,
+    ] {
+        let back = ResourceError::from(RecordError::from(ResourceError::new(kind, "x")));
+        assert_eq!(back.kind(), kind);
+    }
+}
 
 #[test]
 fn routes_derive_the_four_addresses() {

@@ -11,6 +11,8 @@ const PANEL_REF: &str = "kxedPopconfirmPanel";
 const TRIGGER_REF: &str = "kxedPopconfirmTrigger";
 const CANCEL_REF: &str = "kxedPopconfirmCancel";
 const CLOSE_EXPRESSION: &str = "open=false; $refs.kxedPopconfirmTrigger?.focus()";
+// 点到外部的可聚焦元素时焦点已经过去，不抢回；焦点落到 body 或仍在已收起的面板里才还给触发按钮。
+const OUTSIDE_EXPRESSION: &str = "if (open) { open=false; const at=document.activeElement; if (!at || at===document.body || $refs.kxedPopconfirmPanel?.contains(at)) $refs.kxedPopconfirmTrigger?.focus() }";
 
 pub struct Popconfirm {
     chrome: ActionChrome,
@@ -181,7 +183,7 @@ impl SchemaComponent for Popconfirm {
             .class("kxed-overlay-anchor kxed-popconfirm")
             .data("livecell-key", format!("popconfirm:{token}"))
             .attr("x-data", "{open:false}")
-            .attr("x-on:click.outside", "open=false")
+            .attr("x-on:click.outside", OUTSIDE_EXPRESSION)
             .attr("x-on:keydown.escape", format!("if (open) {{ $event.stopPropagation(); {CLOSE_EXPRESSION} }}"))
             .attr("x-on:kxed:message-completed.dot.window", format!("if (open && $event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"))
             .child(trigger.render_with_context(context))

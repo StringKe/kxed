@@ -193,3 +193,13 @@
 [dir="rtl"] .kxed-menu-chevron {
   rotate: -135deg;
 }
+
+/* 与锚点浮层一致：窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
+@media (max-width: 40rem) {
+  .kxed-menu-panel[data-placement],
+  .kxed-menu-submenu {
+    position: fixed;
+    inset: auto var(--kxed-space-4) var(--kxed-space-4);
+    max-width: none;
+  }
+}

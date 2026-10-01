@@ -3,7 +3,7 @@ use crate::account::{
     GlobalSearch, GlobalSearchSource, GlobalSearchState, SearchError, SearchEvent, SearchFuture,
     SearchQuery, SearchResult,
 };
-use crate::Viewer;
+use crate::{Viewer, MAX_SEARCH_CHARS};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -126,6 +126,30 @@ async fn terms_below_the_minimum_length_never_reach_the_source() {
         source.terms.lock().unwrap().clone(),
         vec!["ada".to_string()]
     );
+}
+
+#[tokio::test]
+async fn overlong_terms_are_cut_to_the_table_search_limit_before_the_source_sees_them() {
+    let source = Recorded::new(hits());
+    let mut state = GlobalSearchState::new("global", source.clone());
+    let long = "搜".repeat(MAX_SEARCH_CHARS + 50);
+
+    let typed = update("field:$search.global.term", json!(long));
+    state.handle_event(&typed, &Viewer::anonymous()).await;
+    assert_eq!(state.term().chars().count(), MAX_SEARCH_CHARS);
+    assert_eq!(
+        source.terms.lock().unwrap()[0].chars().count(),
+        MAX_SEARCH_CHARS
+    );
+
+    let again = update("field:$search.global.term", json!(long));
+    assert_eq!(
+        state.handle_event(&again, &Viewer::anonymous()).await,
+        SearchEvent::Unchanged
+    );
+
+    state.set_term(long);
+    assert_eq!(state.term().chars().count(), MAX_SEARCH_CHARS);
 }
 
 #[tokio::test]

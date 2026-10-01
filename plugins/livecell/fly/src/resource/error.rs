@@ -104,12 +104,15 @@ impl From<ResourceError> for RecordError {
     }
 }
 
+/// 无权仍是 `Denied`；其余永久失败（非法筛选、失效游标）要用户改了输入才会好，归 `Conflict`。
 impl From<RecordError> for ResourceError {
     fn from(error: RecordError) -> Self {
-        let kind = if error.is_retryable() {
+        let kind = if error.is_denied() {
+            ResourceErrorKind::Denied
+        } else if error.is_retryable() {
             ResourceErrorKind::Failed
         } else {
-            ResourceErrorKind::Denied
+            ResourceErrorKind::Conflict
         };
         Self::new(kind, error.message())
     }

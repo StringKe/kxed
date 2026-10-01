@@ -249,6 +249,18 @@
   animation: kxed-overlay-pop var(--kxed-duration-mid) var(--kxed-ease-out-circ);
 }
 
+/* 纯 CSS 无法判断碰撞，窄屏一律贴视口底部左右留白展开，触发按钮在哪都不越出视口。 */
+@media (max-width: 40rem) {
+  .kxed-overlay-panel[data-placement] {
+    position: fixed;
+    inset: auto var(--kxed-space-4) var(--kxed-space-4);
+    width: auto;
+    max-width: none;
+    translate: none;
+    transform-origin: bottom center;
+  }
+}
+
 .kxed-popover-heading,
 .kxed-popconfirm-title {
   margin: 0;

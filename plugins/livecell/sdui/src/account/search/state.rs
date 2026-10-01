@@ -2,7 +2,7 @@
 //! 搜索词是一次性状态，只活在持有进程的组件里，不进 URL；换页之后重新键入即可。
 
 use super::source::{GlobalSearchSource, SearchError, SearchQuery, SearchResult};
-use crate::{ComponentEvent, ComponentOperation, Viewer};
+use crate::{ComponentEvent, ComponentOperation, Viewer, MAX_SEARCH_CHARS};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -138,9 +138,9 @@ impl GlobalSearchState {
         format!("field:{}", self.term_path())
     }
 
-    /// 直接写入搜索词，供 mount 阶段从外部状态回填。
+    /// 直接写入搜索词，供 mount 阶段从外部状态回填。超过 `MAX_SEARCH_CHARS` 的部分被截掉。
     pub fn set_term(&mut self, term: impl Into<String>) {
-        self.term = term.into();
+        self.term = bounded(term.into());
     }
 
     /// 清空搜索词与结果，回到初始态。
@@ -159,7 +159,7 @@ impl GlobalSearchState {
         if event.target != self.term_target() {
             return SearchEvent::Ignored;
         }
-        let term = text(value);
+        let term = bounded(text(value));
         if term == self.term {
             return SearchEvent::Unchanged;
         }
@@ -197,6 +197,13 @@ impl GlobalSearchState {
             Err(error) => self.status = SearchStatus::Failed(error),
         }
     }
+}
+
+fn bounded(mut term: String) -> String {
+    if let Some((end, _)) = term.char_indices().nth(MAX_SEARCH_CHARS) {
+        term.truncate(end);
+    }
+    term
 }
 
 fn text(value: &Value) -> String {

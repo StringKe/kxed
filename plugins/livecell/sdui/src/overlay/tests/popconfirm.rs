@@ -68,7 +68,6 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     assert!(html.contains("x-show=\"open\""));
     assert!(html.contains("x-on:keydown.tab="));
     assert!(html.contains("x-on:keydown.escape=\"if (open) { $event.stopPropagation(); open=false; $refs.kxedPopconfirmTrigger?.focus() }\""));
-    assert!(html.contains("x-on:click.outside=\"open=false\""));
     assert!(html.contains("$refs.kxedPopconfirmCancel?.focus()"));
     assert!(html.contains("x-ref=\"kxedPopconfirmCancel\""));
     assert!(html.contains(">Keep</button>"));
@@ -81,6 +80,22 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     assert!(
         cancel_tag.contains("kxed-color-default") && cancel_tag.contains("kxed-button-outlined"),
         "neutral cancel: {cancel_tag}"
+    );
+}
+
+#[test]
+fn clicking_outside_returns_focus_to_the_trigger_unless_another_control_took_it() {
+    let html = delete_row(3).render().into_string();
+    let outside = attribute(&html, "x-on:click.outside").expect("outside handler");
+    assert!(outside.starts_with("if (open) { open=false;"), "{outside}");
+    assert!(outside.contains("at===document.body"), "{outside}");
+    assert!(
+        outside.contains("$refs.kxedPopconfirmPanel?.contains(at)"),
+        "{outside}"
+    );
+    assert!(
+        outside.ends_with("$refs.kxedPopconfirmTrigger?.focus() }"),
+        "{outside}"
     );
 }
 
