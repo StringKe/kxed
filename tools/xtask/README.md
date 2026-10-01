@@ -20,6 +20,14 @@ cargo xtask help
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
 | `livecell-cluster-smoke` | livecell 多进程验证，覆盖跨节点转发与重挂 |
 | `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、执行者故障接管和计划延续 |
+| `rooms-cluster` | 游戏房间场景：N=1 与 N=3 真实 full-backend 上的 tick、结算 Task 亲和，以及 owner SIGSTOP、SIGCONT、SIGKILL 后不重复入账 |
+| `mixed-cluster` | 全能力混合负载下逐一 SIGSTOP 与 SIGKILL 每个进程，检查 Task、Event、跨进程 push、TCP、UDP 与房间的恢复 |
+| `fly-cluster` | Fly 多租户后台：登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等 |
+| `db-outage [postgres\|mysql\|tidb\|redis\|valkey]...` | 数据源 stop、pause 与黑洞下的有界失败、readiness 翻转与无重启恢复；不传参数时跑全部格子 |
+| `disk-full` | 单进程 full-backend 的 SQLite Task 卷写满时的有界失败与恢复；Linux 挂 16 MiB tmpfs（非 root 时用 `sudo -n`），macOS 建 16 MiB RAM disk |
+| `slow-disk` | N=1 与 N=3 下 SQLite Task 所在 loop ext4 卷周期 fsfreeze 时的有界失败与恢复；只在 Linux root 下运行，其余环境跳过 |
+
+六个场景命令的负载与判定见 [性能与容量验收](../../docs/BENCH.md) 的场景表（C2 房间、C6 混合、C3 Fly、C4 断连、C5b 写满、C5 慢盘）。
 | `ec2-env-contract` | 校验 `deploy/ec2` 的环境变量契约 |
 | `kustomize-contract <overlay>` | 校验 `deploy/k8s` 指定 overlay 渲染结果 |
 | `k8s-runtime-prepare <context>` | 准备指定集群 context 的运行验证，使用边界见部署测试指南 |
