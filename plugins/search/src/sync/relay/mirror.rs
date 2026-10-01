@@ -39,8 +39,16 @@ impl<E: IndexWriter> SyncRelay<E> {
                     Some(reason) => reason,
                 },
             };
+            // 切换中的目标即将服务别名，不能放弃；这一批按不可达退避，切换后经别名重写得到真实结果。
+            if !progress::abandon(&**round.db, &targets[position]).await?
+                && progress::stage(&**round.db, &targets[position])
+                    .await?
+                    .as_deref()
+                    == Some(progress::SWITCHING)
+            {
+                return Ok(Mirror::Unavailable);
+            }
             let target = targets.remove(position);
-            progress::abandon(&**round.db, &target).await?;
             tracing::error!(
                 index,
                 target = %target,

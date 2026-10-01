@@ -1,19 +1,23 @@
 use crate::hydrate::key_value;
 use crate::{IndexSchema, SearchError, Searchable};
+use kxed_plugin_seaorm::sea_orm::sea_query::ColumnType;
 use kxed_plugin_seaorm::sea_orm::{
-    ColumnTrait, DatabaseConnection, Iterable, PrimaryKeyToColumn, QueryFilter,
+    ColumnTrait, DatabaseConnection, Iterable, PrimaryKeyToColumn, QueryFilter, Value as DbValue,
 };
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// 回读结果：`Missing` 包括行已不存在、主键格式不符与 `document()` 返回 `None`，同步为删除。
+/// 回读结果：`Missing` 包括行已不存在、主键格式不符与 `document()` 返回 `None`，同步为删除；
+/// `Broken` 直接进 dead letter，`Failed` 是单行回读语句错误，按可重试消耗 attempts。
 pub(crate) enum Loaded {
     Document(Value),
     Missing,
     Broken(String),
+    Failed(String),
 }
 
 type LoadFuture = Pin<Box<dyn Future<Output = Result<Vec<(String, Loaded)>, SearchError>> + Send>>;
@@ -65,7 +69,6 @@ impl SyncRegistry {
     }
 }
 
-/// 用 `M::find()` 而不是 `visible()`：软删除行也要读到，交给 `document()` 决定删除。
 async fn load<M: Searchable + 'static>(
     db: Arc<DatabaseConnection>,
     keys: Vec<String>,
@@ -78,26 +81,12 @@ async fn load<M: Searchable + 'static>(
             values.push(value);
         }
     }
-    let mut found = HashMap::with_capacity(values.len());
-    if !values.is_empty() {
-        let rows = M::find()
-            .filter(column.is_in(values))
-            .all(&*db)
-            .await
-            .map_err(|error| SearchError::database("search sync load", &error))?;
-        for model in rows {
-            let loaded = match M::document(&model) {
-                None => Loaded::Missing,
-                Some(document) => match serde_json::to_value(document) {
-                    Ok(document) => Loaded::Document(document),
-                    Err(_) => {
-                        Loaded::Broken(format!("document for {} is not serializable", M::INDEX))
-                    }
-                },
-            };
-            found.insert(M::key(&model), loaded);
-        }
-    }
+    let mut found = match fetch::<M>(&db, column, values, None).await {
+        Ok(Some(found)) => found,
+        Err(error) if keys.len() < 2 || error == SearchError::Unavailable => return Err(error),
+        // 整批语句失败或某行的 `key()` panic 时逐行重读，只让坏行计入失败。
+        Ok(None) | Err(_) => isolate::<M>(&db, column, &column_type, &keys).await?,
+    };
     Ok(keys
         .into_iter()
         .map(|key| {
@@ -105,6 +94,89 @@ async fn load<M: Searchable + 'static>(
             (key, loaded)
         })
         .collect())
+}
+
+/// 用 `M::find()` 而不是 `visible()`：软删除行也要读到，交给 `document()` 决定删除。
+/// 返回 `None` 表示某行的 `key()` panic，无法对应到输入 key；`input` 是逐行重读时的那个 key。
+async fn fetch<M: Searchable>(
+    db: &DatabaseConnection,
+    column: M::Column,
+    values: Vec<DbValue>,
+    input: Option<&str>,
+) -> Result<Option<HashMap<String, Loaded>>, SearchError> {
+    let mut found = HashMap::with_capacity(values.len());
+    if values.is_empty() {
+        return Ok(Some(found));
+    }
+    let rows = M::find()
+        .filter(column.is_in(values))
+        .all(db)
+        .await
+        .map_err(|error| SearchError::database("search sync load", &error))?;
+    for model in rows {
+        let Ok(key) = guard::<M, _>("key", input.unwrap_or_default(), || M::key(&model)) else {
+            return Ok(None);
+        };
+        let document = guard::<M, _>("document", &key, || {
+            M::document(&model).map(serde_json::to_value)
+        });
+        let loaded = match document {
+            Err(reason) => Loaded::Broken(reason),
+            Ok(None) => Loaded::Missing,
+            Ok(Some(Ok(document))) => Loaded::Document(document),
+            Ok(Some(Err(_))) => {
+                Loaded::Broken(format!("document for {} is not serializable", M::INDEX))
+            }
+        };
+        found.insert(key, loaded);
+    }
+    Ok(Some(found))
+}
+
+/// 连接层与暂时性错误仍按整批不可达返回，其余单行错误只记在该 key 上。
+async fn isolate<M: Searchable>(
+    db: &DatabaseConnection,
+    column: M::Column,
+    column_type: &ColumnType,
+    keys: &[String],
+) -> Result<HashMap<String, Loaded>, SearchError> {
+    let mut found = HashMap::with_capacity(keys.len());
+    for key in keys {
+        let Some(value) = key_value(column_type, key)? else {
+            continue;
+        };
+        match fetch::<M>(db, column, vec![value], Some(key.as_str())).await {
+            Ok(Some(rows)) => found.extend(rows),
+            Ok(None) => {
+                let reason = format!("key for {} panicked", M::INDEX);
+                found.insert(key.clone(), Loaded::Broken(reason));
+            }
+            Err(SearchError::Unavailable) => return Err(SearchError::Unavailable),
+            Err(error) => {
+                found.insert(key.clone(), Loaded::Failed(error.to_string()));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// 应用实现的 panic 不越过 relay：托管任务 panic 会让进程终局退出，被领取的行永远进不了 dead letter。
+fn guard<M: Searchable, T>(call: &str, key: &str, run: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(AssertUnwindSafe(run)).map_err(|payload| {
+        let message = payload
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("non-string panic payload");
+        tracing::error!(
+            index = M::INDEX,
+            key,
+            call,
+            panic = message,
+            "search sync callback panicked"
+        );
+        format!("{call} for {} panicked", M::INDEX)
+    })
 }
 
 /// 主键迭代器不是 `Send`，在同步函数里取完，不跨 await 持有。

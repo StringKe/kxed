@@ -1,6 +1,6 @@
 use super::import::{self, ImportOptions};
 use super::outbox;
-use super::progress::{self, ImportState};
+use super::progress::{self, ImportState, SWITCHING};
 use super::sql::now_ms;
 use super::SyncRelay;
 use crate::{IndexWriter, SearchError, Searchable};
@@ -39,7 +39,7 @@ pub struct ReindexReport {
 
 impl<E: IndexWriter> SyncRelay<E> {
     /// 零停机重建：导入新物理索引，期间 relay 对它双写，追平后原子切换别名。
-    /// 中途失败时进度保持 running，再次调用从断点继续同一个物理索引。
+    /// 中途失败时进度保持 running 或 switching，再次调用从断点继续同一个物理索引。
     pub async fn reindex<M: Searchable + 'static>(
         &self,
         options: ReindexOptions,
@@ -60,18 +60,37 @@ impl<E: IndexWriter> SyncRelay<E> {
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
             .await?;
         let engine = self.search.engine();
-        let current = progress::load(&*db, &physical).await?;
-        if current.is_none_or(|found| found.state != ImportState::Running) {
-            return Err(SearchError::Engine(format!(
-                "rebuild {physical} was abandoned before the alias switch; run reindex again"
-            )));
+        let mut report = ReindexReport {
+            alias: M::INDEX.to_owned(),
+            physical: physical.clone(),
+            previous: None,
+            rows: imported.rows,
+            failed: imported.failed,
+            caught_up,
+        };
+        let (running, done) = (ImportState::Running.as_str(), ImportState::Done.as_str());
+        if !progress::transition(&*db, &physical, running, SWITCHING).await? {
+            let stage = progress::stage(&*db, &physical).await?;
+            if stage.as_deref() == Some(done) {
+                report.previous = progress::previous(&*db, &physical)
+                    .await?
+                    .flatten()
+                    .filter(|name| *name != physical);
+                return Ok(report);
+            }
+            if stage.as_deref() != Some(SWITCHING) {
+                return Err(SearchError::Engine(format!(
+                    "rebuild {physical} was abandoned before the alias switch; run reindex again"
+                )));
+            }
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
         let swapped = match engine.swap_alias(M::INDEX, &physical).await {
             Ok(swapped) => swapped,
             Err(error) => {
                 if matches!(error, SearchError::Unsupported(_)) {
-                    progress::finish(&*db, &physical, ImportState::Failed).await?;
+                    let failed = ImportState::Failed.as_str();
+                    progress::transition(&*db, &physical, SWITCHING, failed).await?;
                     if let Err(cleanup) = engine.drop_index(&physical).await {
                         tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
                     }
@@ -85,8 +104,14 @@ impl<E: IndexWriter> SyncRelay<E> {
             Some(recorded) => (recorded.filter(|name| *name != physical), physical.as_str()),
             None => (swapped, M::INDEX),
         };
-        progress::finish(&*db, &physical, ImportState::Done).await?;
-        engine.flush(M::INDEX).await?;
+        report.previous.clone_from(&previous);
+        // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。
+        if !progress::transition(&*db, &physical, SWITCHING, done).await? {
+            return Ok(report);
+        }
+        if let Err(error) = engine.flush(M::INDEX).await {
+            tracing::warn!(error = %error, "search reindex could not flush the switched index");
+        }
         if let Some(old) = previous.as_deref().filter(|_| !options.keep_previous) {
             // 与别名同名的旧索引已在切换时移除。
             if old != M::INDEX && old != live {
@@ -95,14 +120,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 }
             }
         }
-        Ok(ReindexReport {
-            alias: M::INDEX.to_owned(),
-            physical,
-            previous,
-            rows: imported.rows,
-            failed: imported.failed,
-            caught_up,
-        })
+        Ok(report)
     }
 
     /// 放弃 `index` 进行中的重建：进度改为 failed，relay 停止双写，未切换的物理索引被删除。
@@ -131,6 +149,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             Err(error) => return Err(error),
         }
         if !progress::abandon(&*db, &rebuild.target).await? {
+            if progress::stage(&*db, &rebuild.target).await?.as_deref() == Some(SWITCHING) {
+                return Err(SearchError::invalid(format!(
+                    "index {index} is switching to {}; run reindex again to finish the rebuild",
+                    rebuild.target
+                )));
+            }
             return Ok(None);
         }
         if let Err(error) = engine.drop_index(&rebuild.target).await {

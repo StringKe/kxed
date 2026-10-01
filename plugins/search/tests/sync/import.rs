@@ -83,7 +83,7 @@ pub async fn an_oversized_document_is_dead_lettered_by_import(fixture: &Fixture)
     seed(fixture, 1..=3).await;
     item::ActiveModel {
         id: Set(2),
-        title: Set("x".repeat(200)),
+        title: Set("x".repeat(120)),
         hidden: Set(false),
     }
     .update(&*fixture.db)

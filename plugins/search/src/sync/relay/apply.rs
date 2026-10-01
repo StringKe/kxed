@@ -71,7 +71,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         };
         let caps = self.search.engine().caps();
         let mut targets = fence.map_or_else(Vec::new, |fence| fence.targets.clone());
-        for chunk in chunks(index, loaded, &keys, caps, &mut settle) {
+        for chunk in chunks(index, loaded, &keys, caps, &mut settle, max_attempts) {
             if Instant::now() >= round.deadline {
                 round.report.abandoned += chunk.len() as u64;
                 continue;
@@ -234,6 +234,7 @@ fn chunks(
     keys: &BTreeMap<String, Pending>,
     caps: EngineCaps,
     settle: &mut Settle,
+    max_attempts: u32,
 ) -> Vec<Chunk> {
     let mut items = Vec::with_capacity(loaded.len());
     for (key, loaded) in loaded {
@@ -253,6 +254,10 @@ fn chunks(
             },
             Loaded::Broken(reason) => {
                 settle.dead(index, &key, pending, reason);
+                continue;
+            }
+            Loaded::Failed(reason) => {
+                settle.retry(index, &key, pending, reason, max_attempts);
                 continue;
             }
         };

@@ -136,7 +136,7 @@ pub async fn unavailable_engine_does_not_consume_attempts(fixture: &Fixture) {
 pub async fn an_oversized_document_goes_to_dead_letter(fixture: &Fixture) {
     fixture.engine.limit_batch_bytes(100);
     fixture.insert(1, "small").await;
-    fixture.insert(2, &"x".repeat(200)).await;
+    fixture.insert(2, &"x".repeat(120)).await;
     let report = fixture.relay().run_once().await.unwrap();
     assert_eq!((report.applied, report.dead_lettered), (1, 1));
 

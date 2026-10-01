@@ -56,14 +56,22 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     } else {
         M::schema().with_index(target.clone())
     };
-    // 续传时索引已在首次运行时建好；ClickHouse 重建若在互换表名后崩溃，这个名字已持有旧表，不能再按新 schema 校验。
+    // 先登记进度再建索引，中断时留下的物理索引总有进度行可续传或放弃。写过页后不再 ensure：
+    // ClickHouse 重建在互换表名后崩溃时这个名字已持有旧表，不能再按新 schema 校验。
     let progress = match progress::load(&*db, &target).await? {
         Some(progress) if progress.state == ImportState::Running && progress.index == M::INDEX => {
+            if progress.last_key.is_none()
+                && progress::stage(&*db, &target).await?.as_deref()
+                    == Some(ImportState::Running.as_str())
+            {
+                search.engine().ensure_index(&schema).await?;
+            }
             progress
         }
         _ => {
+            let progress = progress::start(&db, M::INDEX, &target).await?;
             search.engine().ensure_index(&schema).await?;
-            progress::start(&db, M::INDEX, &target).await?
+            progress
         }
     };
     let version = progress.started_seq;
@@ -100,7 +108,8 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             .map_err(|error| SearchError::database("search import page", &error))?;
         let Some(last) = models.last() else {
             if finish {
-                progress::finish(&*db, &target, ImportState::Done).await?;
+                let running = ImportState::Running.as_str();
+                progress::transition(&*db, &target, running, ImportState::Done.as_str()).await?;
             }
             report.completed = true;
             return Ok(report);

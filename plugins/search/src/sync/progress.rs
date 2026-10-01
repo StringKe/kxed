@@ -13,8 +13,11 @@ pub enum ImportState {
     Failed,
 }
 
+/// 重建切换别名期间的进度值，对外仍报告为 `Running`：relay 继续双写，`abandon` 不再接受它。
+pub(crate) const SWITCHING: &str = "switching";
+
 impl ImportState {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
             Self::Done => "done",
@@ -24,7 +27,7 @@ impl ImportState {
 
     fn parse(value: &str) -> Self {
         match value {
-            "running" => Self::Running,
+            "running" | SWITCHING => Self::Running,
             "done" => Self::Done,
             _ => Self::Failed,
         }
@@ -120,8 +123,12 @@ pub(crate) async fn running_rebuild<C: ConnectionTrait>(
 ) -> Result<Option<ImportProgress>, SearchError> {
     let rows = select(
         db,
-        "WHERE index_name = ? AND state = ? AND target_index <> index_name",
-        vec![index.into(), ImportState::Running.as_str().into()],
+        "WHERE index_name = ? AND state IN (?, ?) AND target_index <> index_name",
+        vec![
+            index.into(),
+            ImportState::Running.as_str().into(),
+            SWITCHING.into(),
+        ],
     )
     .await?;
     Ok(rows.into_iter().next())
@@ -297,15 +304,37 @@ pub(crate) async fn abandon<C: ConnectionTrait>(db: &C, target: &str) -> Result<
     Ok(result.rows_affected() > 0)
 }
 
-pub(crate) async fn finish<C: ConnectionTrait>(
+/// 只在进度仍为 `from` 时改为 `to`，返回是否改动；`from` 与 `to` 不同，MySQL 的影响行数也可靠。
+pub(crate) async fn transition<C: ConnectionTrait>(
     db: &C,
     target: &str,
-    state: ImportState,
-) -> Result<(), SearchError> {
-    let sql = format!("UPDATE {PROGRESS} SET state = ?, updated_at = ? WHERE target_index = ?");
-    let values = vec![state.as_str().into(), now_ms().into(), target.into()];
-    db.execute_raw(statement(db.get_database_backend(), &sql, values))
+    from: &str,
+    to: &str,
+) -> Result<bool, SearchError> {
+    let sql = format!(
+        "UPDATE {PROGRESS} SET state = ?, updated_at = ? WHERE target_index = ? AND state = ?"
+    );
+    let values = vec![to.into(), now_ms().into(), target.into(), from.into()];
+    let result = db
+        .execute_raw(statement(db.get_database_backend(), &sql, values))
         .await
         .map_err(failed("search import progress write"))?;
-    Ok(())
+    Ok(result.rows_affected() > 0)
+}
+
+/// 进度行的原始状态值，区分对外同为 `Running` 的 `running` 与 `switching`。
+pub(crate) async fn stage<C: ConnectionTrait>(
+    db: &C,
+    target: &str,
+) -> Result<Option<String>, SearchError> {
+    let sql = format!("SELECT state FROM {PROGRESS} WHERE target_index = ?");
+    let row = db
+        .query_one_raw(statement(
+            db.get_database_backend(),
+            &sql,
+            vec![target.into()],
+        ))
+        .await
+        .map_err(failed("search import progress read"))?;
+    row.as_ref().map(|row| text(row, 0)).transpose()
 }

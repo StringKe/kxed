@@ -9,10 +9,12 @@ mod import;
 mod lease;
 mod metrics;
 mod plugin;
+mod poison;
 mod rebuild;
 mod relay;
 mod retry;
 mod schema;
+mod switch;
 
 macro_rules! scenarios {
     ($($module:ident::$name:ident),+ $(,)?) => {
@@ -77,4 +79,11 @@ scenarios!(
     import::reindex_retry_after_a_lost_swap_reply_keeps_the_live_index,
     import::reindex_retry_ignores_an_echoed_alias_target,
     import::an_unreachable_rebuild_import_does_not_switch,
+    switch::a_switching_rebuild_is_neither_abandoned_nor_missed,
+    switch::concurrent_reindexes_share_one_physical_index,
+    switch::a_failed_flush_after_the_switch_still_drops_the_previous_index,
+    switch::a_rebuild_interrupted_at_ensure_resumes_its_target,
+    switch::a_rebuild_whose_index_was_never_created_ensures_it_on_resume,
+    poison::a_panicking_callback_dead_letters_only_its_row,
+    poison::an_undecodable_row_fails_alone,
 );

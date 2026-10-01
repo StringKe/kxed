@@ -16,6 +16,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 pub const TABLE: &str = "kxed_search_sync_items";
+pub const POISON_TABLE: &str = "kxed_search_sync_poison";
 
 pub mod item {
     use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
@@ -237,6 +238,7 @@ async fn build(db: Arc<DatabaseConnection>, dir: Option<TempDir>) -> Fixture {
 pub async fn drop_tables(db: &DatabaseConnection) {
     for table in [
         TABLE,
+        POISON_TABLE,
         sync::OUTBOX_TABLE,
         sync::DEAD_LETTER_TABLE,
         sync::PROGRESS_TABLE,
