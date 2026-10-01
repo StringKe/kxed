@@ -25,6 +25,7 @@ pub use config::{
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use reader::SessionStoreHandle;
+pub use rotation::cycle_id_keep_old;
 pub use store::SessionRecords;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};

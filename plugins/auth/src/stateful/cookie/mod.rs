@@ -3,7 +3,7 @@ use super::{
     LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::Identity;
-use kxed_plugin_session::{mark_authenticated, Session, SessionStoreHandle};
+use kxed_plugin_session::{cycle_id_keep_old, mark_authenticated, Session, SessionStoreHandle};
 use std::sync::{Arc, OnceLock};
 
 mod rebind;
@@ -115,8 +115,9 @@ impl AuthSessions {
         record: &mut StoredAuthSession,
     ) -> Result<(), AuthError> {
         let binding = self.binding()?;
-        let previous = session.id().map(|id| id.to_string());
-        session.cycle_id().await.map_err(cookie_store_failed)?;
+        let previous = cycle_id_keep_old(session)
+            .await
+            .map_err(cookie_store_failed)?;
         session
             .insert(&binding.key, &record.info.id)
             .await
@@ -127,14 +128,11 @@ impl AuthSessions {
             .map_err(cookie_store_failed)?;
         session.save().await.map_err(cookie_store_failed)?;
         record.cookie_id = session.id().map(|id| id.to_string());
-        let Some(current) = record.cookie_id.as_deref() else {
+        let Some(current) = record.cookie_id.clone() else {
             return Err(cookie_store_failed("saved session has no id"));
         };
-        if let Some(previous) = previous.filter(|previous| previous != current) {
-            self.rebind_peers(session, &previous, current, false)
-                .await?;
-        }
-        Ok(())
+        self.retire_previous(session, previous, &current, false)
+            .await
     }
 
     pub async fn authenticate_session(

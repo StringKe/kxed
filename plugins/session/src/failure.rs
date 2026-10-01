@@ -3,15 +3,28 @@ use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
+use tower_sessions::session::Id;
 use tower_sessions::session_store::Error;
 
 tokio::task_local! {
     /// 本次 HTTP 请求里是否有 backend 调用失败。tower-sessions 保存失败时换成不带扩展的空 500，只能经任务本地变量传出。
     static FAILED: Cell<bool>;
+    /// 本次请求里 load 失败过的 id。各 guard 依次读同一个 cookie session，失败不进缓存，重复调用只会再等一次期限。
+    static FAILED_LOADS: RefCell<Vec<Id>>;
+}
+
+pub(crate) fn load_failed_before(id: &Id) -> bool {
+    FAILED_LOADS
+        .try_with(|failed| failed.borrow().contains(id))
+        .unwrap_or(false)
+}
+
+pub(crate) fn note_load_failure(id: &Id) {
+    let _ = FAILED_LOADS.try_with(|failed| failed.borrow_mut().push(*id));
 }
 
 const LOG_EVERY_SECS: u64 = 10;
@@ -77,9 +90,10 @@ pub(crate) fn kind(error: &Error) -> &'static str {
 /// 位于 session 层外侧：本次请求的 backend 调用失败且结果是 500 时改为 503，
 /// 客户端据此区分存储暂时不可用与请求本身的错误。
 pub(crate) async fn unavailable_as_503(request: Request, next: Next) -> Response {
+    let handled = FAILED_LOADS.scope(RefCell::new(Vec::new()), next.run(request));
     let (failed, mut response) = FAILED
         .scope(Cell::new(false), async move {
-            let response = next.run(request).await;
+            let response = handled.await;
             (FAILED.with(Cell::get), response)
         })
         .await;

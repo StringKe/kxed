@@ -5,13 +5,40 @@ use axum::middleware::{from_fn, from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::Route;
 use kxed_core::plugin::PublicHttpGraphs;
+use std::cell::Cell;
 use std::convert::Infallible;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use tower_cookies::{Cookie, Cookies, Key};
 use tower_sessions::cookie::SameSite;
-use tower_sessions::session::Id;
+use tower_sessions::session::{Error, Id};
 use tower_sessions::{Expiry, Session};
+
+tokio::task_local! {
+    /// `cycle_id` 本应删除的旧 id；作用域内 `SessionRecords::delete` 只记下它。
+    static DEFERRED_DELETE: Cell<Option<Id>>;
+}
+
+pub(crate) fn defer_delete(id: &Id) -> bool {
+    DEFERRED_DELETE
+        .try_with(|deferred| deferred.set(Some(*id)))
+        .is_ok()
+}
+
+/// 与 `Session::cycle_id` 相同地换新 id，但不删除旧 id，返回它交给调用方在新 id create 成功、
+/// 依赖旧 id 的数据迁移完成后再经 `SessionStoreHandle::delete` 删除；create 失败时旧 id 与其数据保持可用。
+/// 没有已存储的旧记录（无 cookie 或记录已不存在）时返回 `None`。
+pub async fn cycle_id_keep_old(session: &Session) -> Result<Option<Id>, Error> {
+    let previous = session.id();
+    let (cycled, deferred) = DEFERRED_DELETE
+        .scope(Cell::new(None), async {
+            let cycled = session.cycle_id().await;
+            (cycled, DEFERRED_DELETE.with(Cell::get))
+        })
+        .await;
+    cycled?;
+    Ok(deferred.filter(|old| Some(*old) == previous))
+}
 
 /// tower-sessions 对 5xx 响应不保存也不下发 cookie。handler 已经轮换并保存了新 ID 时，
 /// 旧 ID 在存储里已被删除，不下发新 ID 会让浏览器留在失效的旧 cookie 上，同 cookie 的其他登录随之失效。

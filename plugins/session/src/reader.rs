@@ -21,4 +21,12 @@ impl SessionStoreHandle {
             .filter(|record| record.expiry_date > OffsetDateTime::now_utc())
             .and_then(|record| record.data.get(key).cloned()))
     }
+
+    /// 删除 `cycle_id_keep_old` 保留下来的旧 id；backend 错误已计入 metrics 与限频日志。
+    pub async fn delete(&self, session: Id) -> Result<(), String> {
+        self.0
+            .remove(&session)
+            .await
+            .map_err(|error| error.to_string())
+    }
 }

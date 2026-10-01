@@ -46,7 +46,7 @@ async fn login(context: RequestContext, session: Session, guard: &str, subject: 
     "ok".into()
 }
 
-async fn who(context: RequestContext) -> String {
+pub(super) async fn who(context: RequestContext) -> String {
     context.identities().map_or_else(String::new, |set| {
         let guards: Vec<_> = set
             .iter()
@@ -74,7 +74,7 @@ fn routes() -> Router {
         )
 }
 
-async fn send(
+pub(super) async fn send(
     router: &Router,
     path: &str,
     cookie: Option<&str>,

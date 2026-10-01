@@ -1,21 +1,42 @@
 use super::cookie_store_failed;
 use crate::stateful::{now, AuthError, AuthSessions};
-use kxed_plugin_session::{clear_authenticated, Session};
+use kxed_plugin_session::tower_sessions::session::Id;
+use kxed_plugin_session::{clear_authenticated, cycle_id_keep_old, Session};
 
 impl AuthSessions {
     /// 不签发新记录时轮换 cookie ID（例如进入二次验证前）；各 guard 已有的登录改绑到新 ID。
     pub async fn cycle_session(&self, session: &Session) -> Result<(), AuthError> {
         self.binding()?;
-        let previous = session.id().map(|id| id.to_string());
-        session.cycle_id().await.map_err(cookie_store_failed)?;
+        let previous = cycle_id_keep_old(session)
+            .await
+            .map_err(cookie_store_failed)?;
         session.save().await.map_err(cookie_store_failed)?;
-        let current = session.id().map(|id| id.to_string());
-        match (previous, current) {
-            (Some(previous), Some(current)) if previous != current => {
-                self.rebind_peers(session, &previous, &current, true).await
-            }
-            _ => Ok(()),
-        }
+        let Some(current) = session.id().map(|id| id.to_string()) else {
+            return Err(cookie_store_failed("saved session has no id"));
+        };
+        self.retire_previous(session, previous, &current, true)
+            .await
+    }
+
+    /// 新 ID 已 create 成功后才改绑并删除旧 ID：create 失败时旧 ID 与其他 guard 的登录原样保留。
+    /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效。
+    pub(super) async fn retire_previous(
+        &self,
+        session: &Session,
+        previous: Option<Id>,
+        current: &str,
+        include_self: bool,
+    ) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        let Some(previous) = previous.filter(|previous| previous.to_string() != current) else {
+            return Ok(());
+        };
+        let rebound = self
+            .rebind_peers(session, &previous.to_string(), current, include_self)
+            .await;
+        // 改绑成功的认证记录只认新 ID，残留的旧 record 到期后由存储清除；失败已由 session 存储计数并限频记录。
+        let _ = binding.store.delete(previous).await;
+        rebound
     }
 
     /// 改绑失败的 guard 从 session 中移除，按未登录处理，不让它继续引用旧 cookie ID。

@@ -110,6 +110,12 @@ impl SessionRecords {
         }
         result
     }
+
+    /// 不受推迟删除影响：`cycle_id` 读取旧记录时清掉的超限或损坏记录不能留在存储里。
+    pub(crate) async fn remove(&self, session_id: &Id) -> session_store::Result<()> {
+        let deleted = self.backend.delete(session_id);
+        self.call(BackendOp::Delete, deleted).await
+    }
 }
 
 #[async_trait::async_trait]
@@ -132,15 +138,24 @@ impl SessionStore for SessionRecords {
     }
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
+        if crate::failure::load_failed_before(session_id) {
+            return Err(Error::Backend(
+                "session backend load already failed in this request".to_owned(),
+            ));
+        }
         let max_bytes = self.limits.max_record_bytes;
         let loaded = self.backend.load(session_id, max_bytes);
-        let bytes = match self.call(BackendOp::Load, loaded).await? {
+        let loaded = self.call(BackendOp::Load, loaded).await;
+        if loaded.is_err() {
+            crate::failure::note_load_failure(session_id);
+        }
+        let bytes = match loaded? {
             LoadedRecord::Missing => return Ok(None),
             LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
             LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
                 self.metrics.record_reject(true);
                 // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
-                self.delete(session_id).await?;
+                self.remove(session_id).await?;
                 return Ok(None);
             }
         };
@@ -154,7 +169,7 @@ impl SessionStore for SessionRecords {
                     class = ?error.classify(),
                     "session record cannot be decoded, treating it as absent"
                 );
-                self.delete(session_id).await?;
+                self.remove(session_id).await?;
                 return Ok(None);
             }
         };
@@ -163,8 +178,10 @@ impl SessionStore for SessionRecords {
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        let deleted = self.backend.delete(session_id);
-        self.call(BackendOp::Delete, deleted).await
+        if crate::rotation::defer_delete(session_id) {
+            return Ok(());
+        }
+        self.remove(session_id).await
     }
 }
 

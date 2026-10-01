@@ -15,6 +15,8 @@ mod reads;
 mod renew;
 #[cfg(feature = "session")]
 mod session;
+#[cfg(feature = "session")]
+mod session_outage;
 #[cfg(feature = "storage-sql")]
 mod sql;
 mod store;
