@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::metrics::{LivecellMetrics, PushDrop};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -63,6 +64,7 @@ impl IntoIterator for QueuedMessage {
 pub(crate) struct LivecellChannels {
     inner: Mutex<ChannelsInner>,
     max_channels: usize,
+    metrics: Arc<LivecellMetrics>,
 }
 
 struct ChannelsInner {
@@ -77,6 +79,8 @@ struct ChannelSlot {
     queued: Arc<AtomicUsize>,
     pending: HashMap<String, PendingMessage>,
     pending_bytes: usize,
+    /// 本次投递期间整条丢弃的消息数，锁内累加、投递结束时计入指标。
+    dropped: u64,
 }
 
 struct PendingMessage {
@@ -135,13 +139,14 @@ struct ChunkProbe {
 }
 
 impl LivecellChannels {
-    pub(crate) fn new(max_channels: usize) -> Self {
+    pub(crate) fn new(max_channels: usize, metrics: Arc<LivecellMetrics>) -> Self {
         Self {
             inner: Mutex::new(ChannelsInner {
                 next: 0,
                 map: HashMap::new(),
             }),
             max_channels,
+            metrics,
         }
     }
 
@@ -168,6 +173,7 @@ impl LivecellChannels {
                 queued: Arc::default(),
                 pending: HashMap::new(),
                 pending_bytes: 0,
+                dropped: 0,
             },
         );
         guard.next = channel;
@@ -201,17 +207,24 @@ impl LivecellChannels {
         let Some(slot) = guard.map.get_mut(&channel) else {
             return;
         };
-        let Some(message) = slot.accept(frame, probe) else {
-            return;
-        };
-        let message = QueuedMessage::new(message, &slot.queued);
-        if slot.sender.try_send(message).is_err() {
-            slot.lagged.store(true, Ordering::Release);
+        if let Some(message) = slot.accept(frame, probe) {
+            let message = QueuedMessage::new(message, &slot.queued);
+            if slot.sender.try_send(message).is_err() {
+                slot.drop_message();
+            }
+        }
+        for _ in 0..std::mem::take(&mut slot.dropped) {
+            self.metrics.record_push_dropped(PushDrop::Channel);
         }
     }
 }
 
 impl ChannelSlot {
+    fn drop_message(&mut self) {
+        self.lagged.store(true, Ordering::Release);
+        self.dropped += 1;
+    }
+
     fn accept(&mut self, frame: String, probe: Option<ChunkProbe>) -> Option<MessageFrames> {
         let Some(probe) = probe else {
             return self.admit(None, frame.len()).then(|| vec![frame]);
@@ -219,13 +232,13 @@ impl ChannelSlot {
         // total 直接决定一次 `vec![None; total]` 的分配量：owner 侧分帧受
         // MAX_BROWSER_RESPONSE_CHUNKS 约束，越过它的只可能是畸形或敌意投递。
         if probe.total > kxed_livecell::MAX_BROWSER_RESPONSE_CHUNKS {
-            self.lagged.store(true, Ordering::Release);
+            self.drop_message();
             return None;
         }
         if self.pending.len() >= MAX_PENDING_MESSAGES && !self.pending.contains_key(&probe.id) {
             self.pending.clear();
             self.pending_bytes = 0;
-            self.lagged.store(true, Ordering::Release);
+            self.drop_message();
         }
         if !self.admit(Some(&probe.id), frame.len()) {
             return None;
@@ -240,7 +253,7 @@ impl ChannelSlot {
             });
         if entry.total != probe.total || probe.index >= entry.total {
             self.discard_pending(&probe.id);
-            self.lagged.store(true, Ordering::Release);
+            self.drop_message();
             return None;
         }
         let added = frame.len();
@@ -269,7 +282,7 @@ impl ChannelSlot {
         if let Some(id) = id {
             self.discard_pending(id);
         }
-        self.lagged.store(true, Ordering::Release);
+        self.drop_message();
         false
     }
 

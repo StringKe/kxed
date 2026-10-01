@@ -105,7 +105,7 @@ impl LivecellForward {
         let push_budget = Arc::new(Semaphore::new(max_inflight));
         let (relay_tx, relay_rx) = mpsc::channel(max_inflight);
         Self {
-            channels: Arc::new(LivecellChannels::new(max_channels)),
+            channels: Arc::new(LivecellChannels::new(max_channels, metrics.clone())),
             attachments: Arc::new(LivecellAttachments::new(
                 mesh.clone(),
                 runtime.clone(),

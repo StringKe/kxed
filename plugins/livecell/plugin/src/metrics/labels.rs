@@ -156,22 +156,30 @@ impl RemountOutcome {
     }
 }
 
-/// owner 推送泵丢弃整条推送的原因：回推配额耗尽、响应无法编码成分块帧，或 mesh tell 被拒。
+/// 整条推送被丢弃的原因：owner 推送泵的回推配额耗尽、响应无法编码成分块帧或 mesh tell 被拒，
+/// 以及接入节点回推通道排队满、超出字节上限或组装冲突。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PushDrop {
     Budget,
     Encode,
     Tell,
+    Channel,
 }
 
 impl PushDrop {
-    pub(super) const ALL: [PushDrop; 3] = [PushDrop::Budget, PushDrop::Encode, PushDrop::Tell];
+    pub(super) const ALL: [PushDrop; 4] = [
+        PushDrop::Budget,
+        PushDrop::Encode,
+        PushDrop::Tell,
+        PushDrop::Channel,
+    ];
 
     pub(super) fn as_str(self) -> &'static str {
         match self {
             PushDrop::Budget => "budget",
             PushDrop::Encode => "encode",
             PushDrop::Tell => "tell",
+            PushDrop::Channel => "channel",
         }
     }
 
@@ -180,6 +188,7 @@ impl PushDrop {
             PushDrop::Budget => 0,
             PushDrop::Encode => 1,
             PushDrop::Tell => 2,
+            PushDrop::Channel => 3,
         }
     }
 }

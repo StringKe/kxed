@@ -14,7 +14,7 @@ fn drain(receiver: &mut ChannelReceiver) -> Vec<Vec<String>> {
 
 #[tokio::test]
 async fn chunked_pushes_reach_the_socket_only_as_one_whole_message() {
-    let channels = Arc::new(LivecellChannels::new(4));
+    let channels = Arc::new(LivecellChannels::new(4, Arc::new(LivecellMetrics::new())));
     let (registration, mut receiver) = channels.register().unwrap();
     channels.deliver(registration.channel(), chunk("a", 1, 2));
     assert!(receiver.frames.try_recv().is_err());
@@ -27,7 +27,7 @@ async fn chunked_pushes_reach_the_socket_only_as_one_whole_message() {
 
 #[tokio::test]
 async fn an_overflowing_push_is_dropped_whole_and_raises_the_lagged_flag() {
-    let channels = Arc::new(LivecellChannels::new(4));
+    let channels = Arc::new(LivecellChannels::new(4, Arc::new(LivecellMetrics::new())));
     let (registration, mut receiver) = channels.register().unwrap();
     for index in 0..CHANNEL_BUFFER {
         channels.deliver(registration.channel(), format!("{{\"n\":{index}}}"));
@@ -43,14 +43,21 @@ async fn an_overflowing_push_is_dropped_whole_and_raises_the_lagged_flag() {
 
 #[tokio::test]
 async fn queued_bytes_up_to_the_channel_limit_are_admitted_and_one_more_is_dropped() {
-    let channels = Arc::new(LivecellChannels::new(4));
+    let metrics = Arc::new(LivecellMetrics::new());
+    let channels = Arc::new(LivecellChannels::new(4, metrics.clone()));
     let (registration, mut receiver) = channels.register().unwrap();
     let channel = registration.channel();
     channels.deliver(channel, "x".repeat(MAX_CHANNEL_BYTES - 16));
     channels.deliver(channel, "y".repeat(16));
     assert!(!receiver.take_lagged());
+    assert!(metrics
+        .render()
+        .contains("kxed_livecell_push_dropped_total{reason=\"channel\"} 0"));
     channels.deliver(channel, "z".to_string());
     assert!(receiver.take_lagged());
+    assert!(metrics
+        .render()
+        .contains("kxed_livecell_push_dropped_total{reason=\"channel\"} 1"));
     let received = drain(&mut receiver);
     assert_eq!(received.len(), 2);
     assert_eq!(received[1], vec!["y".repeat(16)]);
@@ -62,7 +69,7 @@ async fn queued_bytes_up_to_the_channel_limit_are_admitted_and_one_more_is_dropp
 
 #[tokio::test]
 async fn pending_chunks_count_toward_the_channel_limit() {
-    let channels = Arc::new(LivecellChannels::new(4));
+    let channels = Arc::new(LivecellChannels::new(4, Arc::new(LivecellMetrics::new())));
     let (registration, mut receiver) = channels.register().unwrap();
     let channel = registration.channel();
     channels.deliver(channel, "x".repeat(MAX_CHANNEL_BYTES));
@@ -74,7 +81,7 @@ async fn pending_chunks_count_toward_the_channel_limit() {
 
 #[tokio::test]
 async fn an_empty_channel_admits_one_message_over_the_limit() {
-    let channels = Arc::new(LivecellChannels::new(4));
+    let channels = Arc::new(LivecellChannels::new(4, Arc::new(LivecellMetrics::new())));
     let (registration, mut receiver) = channels.register().unwrap();
     channels.deliver(registration.channel(), "x".repeat(MAX_CHANNEL_BYTES + 1));
     assert!(!receiver.take_lagged());
