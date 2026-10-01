@@ -32,7 +32,7 @@ impl Mix {
 
     async fn once(self: Arc<Self>) -> Result<Outcome, String> {
         let turn = self.turn.fetch_add(1, Ordering::Relaxed);
-        if turn % 4 == 0 && self.paced_oversized() {
+        if turn.is_multiple_of(4) && self.paced_oversized() {
             let reply = self.get(&self.overflowing).await?;
             return match reply.status {
                 431 => Ok(Outcome::Rejected),
