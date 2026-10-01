@@ -10,6 +10,7 @@ pub const MAX_REQUEST_GUARDS: usize = 16;
 pub struct IdentitySet {
     entries: Vec<Arc<Identity>>,
     primary: Option<GuardName>,
+    unavailable: Vec<GuardName>,
 }
 
 impl IdentitySet {
@@ -17,6 +18,7 @@ impl IdentitySet {
         Self {
             entries: Vec::new(),
             primary,
+            unavailable: Vec::new(),
         }
     }
 
@@ -24,7 +26,31 @@ impl IdentitySet {
         Self {
             primary: Some(identity.guard().clone()),
             entries: vec![identity],
+            unavailable: Vec::new(),
         }
+    }
+
+    /// 该 guard 带了凭据但认证存储暂时不可用：身份缺席不等于未登录，读身份的一方应回 503 而不是 401。
+    pub fn mark_unavailable(&mut self, guard: GuardName) {
+        if !self.unavailable.contains(&guard) {
+            self.unavailable.push(guard);
+        }
+    }
+
+    /// 该 guard 没有身份且被标为不可用；之后经其他凭据取得身份的 guard 不再算不可用。
+    pub fn is_unavailable(&self, guard: &str) -> bool {
+        self.get(guard).is_none() && self.unavailable.iter().any(|name| name == guard)
+    }
+
+    /// primary guard 没有身份且被标为不可用。
+    pub fn primary_unavailable(&self) -> bool {
+        self.primary
+            .as_ref()
+            .is_some_and(|guard| self.is_unavailable(guard.as_str()))
+    }
+
+    pub(crate) fn is_blank(&self) -> bool {
+        self.entries.is_empty() && self.unavailable.is_empty()
     }
 
     pub fn insert(&mut self, identity: Arc<Identity>) -> Result<(), IdentitySetError> {
@@ -71,6 +97,7 @@ impl std::fmt::Debug for IdentitySet {
             .debug_struct("IdentitySet")
             .field("primary", &self.primary)
             .field("entries", &self.entries)
+            .field("unavailable", &self.unavailable)
             .finish()
     }
 }
@@ -132,5 +159,21 @@ mod tests {
             Err(IdentitySetError::TooManyGuards)
         );
         assert!(full.primary().is_none());
+    }
+
+    #[test]
+    fn unavailable_marks_only_guards_without_an_identity() {
+        let admin = GuardName::new("admin").unwrap();
+        let mut set = IdentitySet::new(Some(admin.clone()));
+        assert!(set.is_blank());
+        set.insert(identity("user", "7")).unwrap();
+        set.mark_unavailable(GuardName::new("user").unwrap());
+        assert!(!set.is_unavailable("user"));
+        set.mark_unavailable(admin.clone());
+        set.mark_unavailable(admin);
+        assert!(set.is_unavailable("admin"));
+        assert!(set.primary_unavailable());
+        assert!(set.primary().is_none());
+        assert_eq!(set.len(), 1);
     }
 }

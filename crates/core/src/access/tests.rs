@@ -1,7 +1,9 @@
 use super::*;
 use crate::plugin::AppState;
 use crate::{AppCtx, GuardName, Identity, RequestContext};
+use std::collections::BTreeMap;
 use std::time::Duration;
+use tracing::field::{Field, Visit};
 
 struct Admins;
 
@@ -98,6 +100,28 @@ async fn request_checks_use_the_source_of_the_identity_guard() {
     assert_eq!(status(other), Some(StatusCode::FORBIDDEN));
 }
 
+/// auth 把认证存储故障的 guard 标为不可用时，身份缺席不是未登录：读身份的授权入口回 503 而不是 401。
+#[tokio::test]
+async fn unavailable_identity_answers_503_instead_of_unauthorized() {
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    let admin = GuardName::new("admin").unwrap();
+    let mut identities = crate::IdentitySet::new(Some(admin.clone()));
+    identities.mark_unavailable(admin);
+    let context = RequestContext::new("request", state);
+    context.set_identities(identities).unwrap();
+    let ctx = AppCtx::with_request(context);
+    assert!(ctx.identity_unavailable());
+    let role = ctx.require_role("admin").await.unwrap_err();
+    assert_eq!(role.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let permission = ctx.require_permission("user.add").await.unwrap_err();
+    assert_eq!(permission.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let admin = ctx.grants_for("admin").await.unwrap_err();
+    assert_eq!(admin.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let user = ctx.grants_for("user").await.unwrap_err();
+    assert_eq!(user.status(), StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test(start_paused = true)]
 async fn hanging_source_returns_unavailable_after_registered_timeout() {
     let state = AppState::default();
@@ -120,4 +144,78 @@ async fn hanging_source_returns_unavailable_after_registered_timeout() {
         role.unwrap().unwrap_err().status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
+}
+
+#[derive(Clone, Default)]
+struct Logs(Arc<std::sync::Mutex<Vec<BTreeMap<String, String>>>>);
+
+struct Visitor(BTreeMap<String, String>);
+
+impl Visit for Visitor {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
+    }
+}
+
+impl tracing::Subscriber for Logs {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        metadata.target().starts_with("kxed_core")
+    }
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut visitor = Visitor(BTreeMap::new());
+        let level = event.metadata().level().to_string();
+        visitor.0.insert("level".into(), level);
+        event.record(&mut visitor);
+        self.0.lock().unwrap().push(visitor.0);
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// 503 对外不带原因，只用 `require_*` 的应用要从日志看到故障 guard；故障期间日志按 guard 限频，不随请求量放大。
+#[tokio::test]
+async fn failing_grants_are_logged_once_per_window_with_the_guard() {
+    // 只有一个 Dispatch 时 callsite interest 会被并行测试缓存成 never，多保留一个 Dispatch 让它按全部 Dispatch 计算。
+    let _second = tracing::Dispatch::new(Logs::default());
+    let logs = Logs::default();
+    let _subscriber = tracing::subscriber::set_default(logs.clone());
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    for _ in 0..3 {
+        let context = RequestContext::new("request", state.clone());
+        context.set_identity(identity("admin", "2")).unwrap();
+        let failing = AppCtx::with_request(context).require_role("admin").await;
+        assert_eq!(
+            failing.unwrap_err().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+    let events = logs.0.lock().unwrap().clone();
+    let unavailable: Vec<_> = events
+        .iter()
+        .filter(|fields| fields["message"] == "authorization unavailable")
+        .collect();
+    let [event] = unavailable.as_slice() else {
+        panic!("expected one unavailable log for three failures: {events:?}");
+    };
+    assert_eq!(event["level"], "WARN");
+    assert_eq!(event["guard"], "admin");
+    assert_eq!(event["error"], "authorization grants are unavailable");
+    assert_eq!(event["suppressed"], "0");
+    assert!(!event.values().any(|value| value == "2"), "{event:?}");
 }

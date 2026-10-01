@@ -1,6 +1,6 @@
 use crate::{Identity, RequestContext};
 use axum::extract::FromRequestParts;
-use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{request::Parts, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::marker::PhantomData;
@@ -80,6 +80,12 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
                 identity,
                 guard: PhantomData,
             }),
+            None if context.identity_unavailable_for(G::NAME) => Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(RETRY_AFTER, "1")],
+                "authentication unavailable",
+            )
+                .into_response()),
             None => Err((
                 StatusCode::UNAUTHORIZED,
                 [(WWW_AUTHENTICATE, "Bearer realm=\"kxed\"")],
@@ -154,6 +160,23 @@ mod tests {
             extract(None).await,
             Err((StatusCode::SERVICE_UNAVAILABLE, false))
         );
+    }
+
+    #[tokio::test]
+    async fn unavailable_guard_answers_503_instead_of_unauthorized() {
+        let context = RequestContext::new("request", AppState::default());
+        let mut identities = crate::IdentitySet::new(Some(GuardName::new("user").unwrap()));
+        identities.mark_unavailable(GuardName::new("admin").unwrap());
+        context.set_identities(identities).unwrap();
+        let mut request = axum::http::Request::new(());
+        request.extensions_mut().insert(context);
+        let (mut parts, ()) = request.into_parts();
+        let response = Authenticated::<Admin>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap_err();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.headers()[RETRY_AFTER], "1");
+        assert!(!response.headers().contains_key(WWW_AUTHENTICATE));
     }
 
     #[tokio::test]

@@ -2155,6 +2155,7 @@ dependencies = [
  "http-body",
  "parking_lot",
  "percent-encoding",
+ "pin-project-lite",
  "secrecy",
  "serde",
  "serde_ignored",

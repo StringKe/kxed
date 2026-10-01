@@ -76,6 +76,12 @@ impl Ws {
         self.sink.identity_for(guard)
     }
 
+    /// 升级请求时该 guard 的认证存储不可用，身份缺席不代表未登录。
+    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+        self.request_context()
+            .is_some_and(|context| context.identity_unavailable_for(guard))
+    }
+
     pub fn state<T>(&self) -> Option<Arc<T>>
     where
         T: Send + Sync + 'static,

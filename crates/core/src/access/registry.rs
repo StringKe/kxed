@@ -3,8 +3,8 @@ use crate::{GuardName, Identity};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub type AccessFuture<'a> = Pin<Box<dyn Future<Output = Result<Grants, AccessError>> + Send + 'a>>;
 
@@ -27,6 +27,15 @@ pub struct GuardAccessRegistry {
 struct RegisteredAccess {
     source: Arc<dyn GuardAccess>,
     timeout: Duration,
+    log: Mutex<LogWindow>,
+}
+
+const LOG_WINDOW: Duration = Duration::from_secs(10);
+
+#[derive(Default)]
+struct LogWindow {
+    logged_at: Option<Instant>,
+    suppressed: u64,
 }
 
 impl GuardAccessRegistry {
@@ -44,7 +53,11 @@ impl GuardAccessRegistry {
         match self.sources.entry(guard) {
             std::collections::btree_map::Entry::Occupied(_) => false,
             std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(RegisteredAccess { source, timeout });
+                entry.insert(RegisteredAccess {
+                    source,
+                    timeout,
+                    log: Mutex::default(),
+                });
                 true
             }
         }
@@ -63,6 +76,23 @@ impl GuardAccessRegistry {
         tokio::time::timeout(access.timeout, access.source.grants(identity))
             .await
             .unwrap_or(Err(AccessError::Unavailable))
+    }
+
+    /// 授权依赖故障期间每个请求都会失败，逐条 warn 随请求量放大：每个 guard 每个窗口只放行一条，
+    /// 返回 `Some(窗口内省略的次数)` 表示本次应写日志。
+    pub(crate) fn admit_unavailable_log(&self, guard: &str) -> Option<u64> {
+        let access = self.sources.get(guard)?;
+        let mut window = access.log.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        if window
+            .logged_at
+            .is_some_and(|logged_at| now.duration_since(logged_at) < LOG_WINDOW)
+        {
+            window.suppressed += 1;
+            return None;
+        }
+        window.logged_at = Some(now);
+        Some(std::mem::take(&mut window.suppressed))
     }
 }
 

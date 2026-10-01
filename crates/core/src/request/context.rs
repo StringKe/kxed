@@ -107,7 +107,18 @@ impl RequestContext {
     }
 
     pub fn has_identity(&self) -> bool {
-        self.0.identities.get().is_some()
+        self.identities().is_some_and(|set| !set.is_empty())
+    }
+
+    /// primary guard 的认证存储暂时不可用，身份因此缺席。
+    pub fn identity_unavailable(&self) -> bool {
+        self.identities()
+            .is_some_and(IdentitySet::primary_unavailable)
+    }
+
+    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+        self.identities()
+            .is_some_and(|set| set.is_unavailable(guard))
     }
 
     /// 以该身份的 guard 为 primary 设置单一身份。
@@ -115,9 +126,9 @@ impl RequestContext {
         self.set_identities(IdentitySet::single(identity))
     }
 
-    /// 身份在一次请求内只设置一次；空集合不占用，后续认证仍可设置。
+    /// 身份在一次请求内只设置一次；既无身份也无不可用标记的空集合不占用，后续认证仍可设置。
     pub fn set_identities(&self, identities: IdentitySet) -> Result<(), IdentitySetError> {
-        if identities.is_empty() {
+        if identities.is_blank() {
             return Ok(());
         }
         self.0
@@ -189,5 +200,19 @@ mod tests {
             RequestContext::with_deadline("deadline", AppState::default(), deadline);
         assert_eq!(deadline_only.deadline(), Some(deadline));
         assert!(deadline_only.cancellation().is_none());
+    }
+
+    #[test]
+    fn unavailable_marks_are_kept_without_counting_as_an_identity() {
+        let context = RequestContext::new("request", AppState::default());
+        let admin = GuardName::new("admin").unwrap();
+        let mut marked = IdentitySet::new(Some(admin.clone()));
+        marked.mark_unavailable(admin);
+        context.set_identities(marked).unwrap();
+        assert!(!context.has_identity());
+        assert!(context.identity().is_none());
+        assert!(context.identity_unavailable());
+        assert!(context.identity_unavailable_for("admin"));
+        assert!(!context.identity_unavailable_for("user"));
     }
 }

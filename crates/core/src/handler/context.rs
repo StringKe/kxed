@@ -69,13 +69,31 @@ impl AppCtx {
         self.request.as_ref()?.identities()
     }
 
-    /// primary guard 身份的角色与权限；没有身份时返回 401。
+    /// primary guard 的认证存储暂时不可用，身份因此缺席。
+    pub fn identity_unavailable(&self) -> bool {
+        self.request
+            .as_ref()
+            .is_some_and(RequestContext::identity_unavailable)
+    }
+
+    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+        self.request
+            .as_ref()
+            .is_some_and(|request| request.identity_unavailable_for(guard))
+    }
+
+    /// primary guard 身份的角色与权限；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503。
     pub async fn grants(&self) -> Result<Grants, AppErr> {
-        self.grants_of(self.identity()).await
+        self.grants_of(self.identity(), self.identity_unavailable())
+            .await
     }
 
     pub async fn grants_for(&self, guard: &str) -> Result<Grants, AppErr> {
-        self.grants_of(self.identity_for(guard)).await
+        self.grants_of(
+            self.identity_for(guard),
+            self.identity_unavailable_for(guard),
+        )
+        .await
     }
 
     pub async fn require_role(&self, role: &str) -> Result<(), AppErr> {
@@ -86,16 +104,32 @@ impl AppCtx {
         self.grants().await?.require_permission(permission)
     }
 
-    async fn grants_of(&self, identity: Option<Arc<Identity>>) -> Result<Grants, AppErr> {
-        let identity =
-            identity.ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    async fn grants_of(
+        &self,
+        identity: Option<Arc<Identity>>,
+        unavailable: bool,
+    ) -> Result<Grants, AppErr> {
+        let Some(identity) = identity else {
+            return Err(if unavailable {
+                AppErr::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "authentication unavailable",
+                )
+            } else {
+                AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized")
+            });
+        };
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
             return Ok(Grants::default());
         };
-        registry
-            .grants(&identity)
-            .await
-            .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable"))
+        registry.grants(&identity).await.map_err(|error| {
+            // 503 对外不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的授权依赖故障。
+            let guard = identity.guard();
+            if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
+                tracing::warn!(guard = %guard, error = %error, suppressed, "authorization unavailable");
+            }
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
+        })
     }
 }
 
