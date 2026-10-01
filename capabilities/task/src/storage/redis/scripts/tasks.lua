@@ -95,7 +95,10 @@ if op == 'release' then
     record.owner, record.lease_until = '', 0
     save_stamped(task_key(record.id), record, audit)
     queued(record)
-    if record.parent then redis.call('ZREM', graph_key(record.parent) .. ':active', record.id) end
+    if record.parent then
+        redis.call('ZREM', graph_key(record.parent) .. ':active', record.id)
+        wake(record.parent)
+    end
     return true
 end
 

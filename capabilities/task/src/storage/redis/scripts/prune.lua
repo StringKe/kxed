@@ -20,7 +20,7 @@ local function prune_graph(id, graph)
         removed = removed + 1
     end
     if removed < request.limit and redis.call('ZCARD', key .. ':children') == 0 then
-        redis.call('DEL', key, key .. ':children', key .. ':pending', key .. ':active', key .. ':keys')
+        redis.call('DEL', key, key .. ':children', key .. ':pending', key .. ':active', key .. ':parked', key .. ':keys')
         redis.call('ZREM', base .. ':expires', 'graph:' .. id)
         removed = removed + 1
     end

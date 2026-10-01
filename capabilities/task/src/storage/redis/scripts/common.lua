@@ -142,7 +142,25 @@ local function unlink_child(record)
     redis.call('ZREM', key .. ':children', record.id)
     redis.call('ZREM', key .. ':pending', record.id)
     redis.call('ZREM', key .. ':active', record.id)
+    redis.call('ZREM', key .. ':parked', record.id)
     redis.call('HDEL', key .. ':keys', record.child_key)
+end
+
+-- 被并发上限或重排窗口挡住的 child 移出 ready 队列，领取才不会每轮重新翻过它们；名额空出时按 ordinal 放回。
+local function wake(graph_id)
+    local key = graph_key(graph_id)
+    local graph = load(key)
+    if not graph or graph.closed then return end
+    local pending = redis.call('ZRANGE', key .. ':pending', 0, 0, 'WITHSCORES')
+    if not pending[2] then return end
+    local slots = graph.max_in_flight - redis.call('ZCOUNT', key .. ':active', '(' .. now_text, '+inf')
+    if slots <= 0 then return end
+    local limit = '(' .. tostring(tonumber(pending[2]) + graph.reorder_window)
+    for _, id in ipairs(redis.call('ZRANGEBYSCORE', key .. ':parked', '-inf', limit, 'LIMIT', 0, slots)) do
+        redis.call('ZREM', key .. ':parked', id)
+        local child = load(task_key(id))
+        if child then queued(child) end
+    end
 end
 
 local function delete_task(record)
@@ -175,5 +193,7 @@ local function settle(record, status, result, expires, audit)
         local key = graph_key(record.parent)
         redis.call('ZREM', key .. ':pending', record.id)
         redis.call('ZREM', key .. ':active', record.id)
+        redis.call('ZREM', key .. ':parked', record.id)
+        wake(record.parent)
     end
 end

@@ -15,6 +15,9 @@ use std::time::Duration;
 /// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置与脚本内已隔离的 TaskId。
 type ClaimPage = (Vec<Value>, usize, usize, Vec<String>);
 
+/// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
+const MAX_CLAIM_ROUNDS: usize = 8;
+
 impl TaskStore for RedisTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(async move {
@@ -118,7 +121,12 @@ impl TaskStore for RedisTaskStore {
             let mut offset = 0usize;
             let mut tasks = Vec::with_capacity(request.limit);
             let mut interrupted = None;
-            while index <= declarations.len() && tasks.len() < request.limit {
+            let mut rounds = 0;
+            while index <= declarations.len()
+                && tasks.len() < request.limit
+                && rounds < MAX_CLAIM_ROUNDS
+            {
+                rounds += 1;
                 let claimed = self.eval(&scripts::CLAIM, "claim", json!({
                     "declarations": declarations, "index": index, "offset": offset,
                     "limit": request.limit - tasks.len(), "owner": const_hex::encode(request.owner),
