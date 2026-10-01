@@ -1,10 +1,11 @@
 use crate::access::Operator;
-use kxed::axum::http::StatusCode;
+use crate::submission::{submit_error, with_client_key, SubmitErr};
+use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
 use kxed::task_storage::TaskStoreError;
 use kxed::{
     CancelOutcome, ResultReadError, TaskControlError, TaskId, TaskLookupError, TaskStatus,
-    TaskStatusError, TaskSubmitError,
+    TaskStatusError,
 };
 use std::str::FromStr;
 use std::time::Duration;
@@ -71,17 +72,20 @@ impl NormalTask for SleepTask {
 pub(super) async fn submit_sleep(
     _operator: Operator,
     Query(query): Query<SleepQuery>,
+    headers: HeaderMap,
     ctx: AppCtx,
-) -> Result<Json<TaskIdResponse>, AppErr> {
+) -> Result<Json<TaskIdResponse>, SubmitErr> {
     if query.ms > MAX_SLEEP_MS {
         return Err(AppErr::new(
             StatusCode::BAD_REQUEST,
             format!("ms must be in 0..={MAX_SLEEP_MS}"),
-        ));
+        )
+        .into());
     }
     let service = service(&ctx)?;
     let options = TaskOptions::new(RESULT_BYTES)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let options = with_client_key(options, &headers)?;
     let handle = SleepTask { millis: query.ms }
         .submit(&service, options)
         .await
@@ -215,32 +219,14 @@ fn control_error(error: TaskControlError) -> AppErr {
     }
 }
 
-/// 永久性的请求错误用 4xx，避免把同一个非法请求变成客户端与 LB 眼里可重试的 503。
-pub(super) fn submit_error(error: TaskSubmitError) -> AppErr {
-    let status = match error {
-        TaskSubmitError::Storage(error) => return storage_error(error),
-        TaskSubmitError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-        TaskSubmitError::InvalidTrigger(_) | TaskSubmitError::InvalidOptions(_) => {
-            StatusCode::BAD_REQUEST
-        }
-        TaskSubmitError::IdempotencyConflict => StatusCode::CONFLICT,
-        TaskSubmitError::Closed
-        | TaskSubmitError::AdmissionTimeout
-        | TaskSubmitError::NoExecutor
-        | TaskSubmitError::CancelledBeforeAdmission => StatusCode::SERVICE_UNAVAILABLE,
-        TaskSubmitError::ForbiddenOrigin | TaskSubmitError::Serialization => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    };
-    AppErr::new(status, error.to_string())
-}
-
+/// 确认丢失的写入可能已经生效，不能和确定没写入的错误一样给带 Retry-After 的 503；
+/// 文本里带 TaskId 或 schedule id，Cron 的 id 由内容派生，原样重提是幂等的。
 pub(super) fn storage_error(error: TaskStoreError) -> AppErr {
     let status = match error {
-        TaskStoreError::Unavailable
-        | TaskStoreError::Overloaded
-        | TaskStoreError::CommitUnknown(_)
-        | TaskStoreError::CronCommitUnknown(_) => StatusCode::SERVICE_UNAVAILABLE,
+        TaskStoreError::Unavailable | TaskStoreError::Overloaded => StatusCode::SERVICE_UNAVAILABLE,
+        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => {
+            StatusCode::GATEWAY_TIMEOUT
+        }
         TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
         TaskStoreError::UnsupportedBackend
         | TaskStoreError::InvalidRecord

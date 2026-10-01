@@ -1,7 +1,9 @@
 use kxed::plugins::livecell::{UploadHandler, UploadRequest, UploadedFile};
+use kxed::tokio::sync::Semaphore;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(crate) const MAX_UPLOAD_BYTES: usize = 5 * 1024 * 1024;
@@ -12,15 +14,26 @@ const MAX_SEGMENT_BYTES: usize = 128;
 /// 远超一次 `MAX_UPLOAD_BYTES` 同步写入在共享卷上的耗时。
 const STAGING_TTL: Duration = Duration::from_secs(600);
 
+/// 同时落盘的上传数上限。共享卷挂起时阻塞线程既不返回也不能被取消，
+/// 不设上限会占满 tokio 阻塞池，饿死同池的 Fabric `lookup_host`。
+const MAX_CONCURRENT_WRITES: usize = 16;
+
 /// 共享卷（NFS/EFS）上的同步写可能阻塞数百毫秒，放到阻塞线程池，
-/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。
+/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即拒绝而不排队，
+/// 排队只会把挂起蔓延到 async 侧。
 pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
+    let writes = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
     UploadHandler::new(move |request| {
         let dir = dir.clone();
+        let permit = writes.clone().try_acquire_owned();
         async move {
-            kxed::tokio::task::spawn_blocking(move || store(&dir, request))
-                .await
-                .map_err(|error| error.to_string())?
+            let permit = permit.map_err(|_| "upload storage is busy, retry later".to_owned())?;
+            kxed::tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                store(&dir, request)
+            })
+            .await
+            .map_err(|error| error.to_string())?
         }
     })
 }

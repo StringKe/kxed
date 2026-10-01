@@ -9,18 +9,21 @@ use std::time::{Duration, Instant};
 pub const PROBE_MS: u64 = 200;
 
 #[derive(Clone, Copy)]
-pub enum Fault {
+pub enum Fault<'a> {
     /// `docker stop -t 0`：进程被杀，连接被拒或被重置。
     Stop,
-    /// `docker pause`：连接仍在，报文无人应答。
+    /// `docker pause`：连接仍在，内核照常确认，报文无人处理。
     Pause,
+    /// 数据源网络命名空间里 iptables DROP 服务端口入站包：不确认、不复位，携带辅助镜像名。
+    Blackhole(&'a str),
 }
 
-impl Fault {
+impl Fault<'_> {
     fn name(self) -> &'static str {
         match self {
             Self::Stop => "stop",
             Self::Pause => "pause",
+            Self::Blackhole(_) => "blackhole",
         }
     }
 
@@ -28,6 +31,7 @@ impl Fault {
         match self {
             Self::Stop => store.stop(),
             Self::Pause => store.pause(),
+            Self::Blackhole(image) => store.blackhole(image),
         }
     }
 
@@ -35,14 +39,28 @@ impl Fault {
         match self {
             Self::Stop => store.resume(),
             Self::Pause => store.unpause(),
+            Self::Blackhole(image) => store.unblackhole(image),
+        }
+    }
+
+    /// 丢包期间重传间隔按指数退避，恢复后下一次重传最迟在故障时长之后才到，恢复上限加上这段。
+    fn retransmit_backlog(self, lasted: Duration) -> Duration {
+        match self {
+            Self::Blackhole(_) => lasted,
+            Self::Stop | Self::Pause => Duration::ZERO,
         }
     }
 }
 
 impl Run<'_> {
-    /// `tasks_on_store` 为真时故障的是 Task 存储：故障前提交一批跨越故障的任务，故障中的提交必须 503；
-    /// 否则故障不涉及 Task，故障中的提交必须照常成功。
-    pub fn outage(&mut self, store: &Container, fault: Fault, tasks_on_store: bool) -> Result<()> {
+    /// `tasks_on_store` 为真时故障的是 Task 存储：故障前提交一批跨越故障的任务，故障中的提交必须 503，
+    /// 语句已发出后失败时为带 TaskId 的 504；否则故障不涉及 Task，故障中的提交必须照常成功。
+    pub fn outage(
+        &mut self,
+        store: &Container,
+        fault: Fault<'_>,
+        tasks_on_store: bool,
+    ) -> Result<()> {
         let scene = format!("C4 {} {}-{}", self.label, fault.name(), store.kind.name());
         let before = self.started()?;
         let mut tasks = if tasks_on_store {
@@ -55,7 +73,7 @@ impl Run<'_> {
         let mut worst = Duration::ZERO;
         for (node, plugins, submit) in self.probe_rounds(2)? {
             ensure!(
-                plugins.failed_fast(),
+                plugins.unavailable(),
                 "{scene}: /plugins on node {node} while {} is down: {}",
                 store.name(),
                 plugins.describe()
@@ -63,7 +81,7 @@ impl Run<'_> {
             self.visits.record(&plugins, node)?;
             worst = worst.max(plugins.elapsed);
             if tasks_on_store {
-                let rejected = submit.status == Some(503) && submit.elapsed <= bounds::request();
+                let rejected = submit.unavailable() || submit.commit_unknown();
                 ensure!(
                     rejected,
                     "{scene}: task submission on node {node}: {}",
@@ -89,12 +107,13 @@ impl Run<'_> {
             readiness.as_millis()
         );
 
+        let backlog = fault.retransmit_backlog(injected.elapsed());
         fault.clear(store)?;
         let restored = Instant::now();
-        let recovery = bounds::recovery(store.kind);
+        let recovery = bounds::recovery(store.kind) + backlog;
         self.recover(restored, recovery, &mut tasks)?;
         let recovered = restored.elapsed();
-        let settle = bounds::tasks(store.kind);
+        let settle = bounds::tasks(store.kind) + backlog;
         if let Err(error) = self.settle(&tasks, restored, settle) {
             let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
             return Err(error.context(store.diagnose(&ids)));

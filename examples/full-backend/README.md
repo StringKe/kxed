@@ -36,7 +36,7 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 
 这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载 local overlay，因此两把密钥都必须由部署注入。
 
-`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止与暂停，验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
+`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
 ## 运行
 
@@ -87,11 +87,13 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 `/compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，不足 64 个时补空 child，先完成一次 Map，再完成一次 MapReduce。1024 与 `config/tasks.toml` 的 `tasks.map.per_root_children = 1024` 一致，Task 的 `max_input` 与 `max_result` 按 1024 个 4 字节字符及其大写展开留足；超过 1024 个字符在提交前返回 413。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..=60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 与超过 60000 的值返回 400，report 编码后超过 `DeliverReport` 的 4096 字节上限返回 413。
 
-Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503。只有 503 表示可以重试。
+Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","task_id":"<TaskId>"}`：先用 `GET /tasks/{task_id}` 查询，查到即已接纳；查无记录或仍不确定时，用原 `Idempotency-Key` 重提，存储按键返回原 Task，不会产生第二个。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，按 Task 声明分域，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
 Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
+
+`/plugins` 读写 session 计数并 ping 数据库。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
 
 业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>` 但不加入任何 topic，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
 
@@ -149,11 +151,11 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 
 | 方法与路径 | 成功响应 | 错误映射 |
 | --- | --- | --- |
-| `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 超限 400；接纳被拒 503 |
+| `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 或 `Idempotency-Key` 非法 400；幂等键冲突 409；接纳被拒或存储不可用 503；提交确认丢失 504 `{"error":"commit_unknown","task_id":"<TaskId>"}` |
 | `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录 404；存储不可用 503；声明不匹配 409 |
 | `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；声明不匹配 409；结果过期 410；查无记录 404；存储不可用 503；解码失败 500 |
-| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | 存储不可用 503；控制超时 504；查无记录 404 |
-| `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用或接纳超时 503；声明被拒 500 |
+| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | 存储不可用 503；控制超时或取消写入确认丢失 504；查无记录 404 |
+| `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用或接纳超时 503；写入确认丢失 504（原样重提幂等）；声明被拒 500 |
 | `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}`、`already_cancelled` 或 `superseded`（旧代次已被同 id 新代次取代，计划仍在触发） | id 非法 400；查无计划 404；声明不匹配 409；存储不可用 503 |
 
 `GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。`SleepTask` 的 `run` 只是一个 sleep。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。

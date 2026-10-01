@@ -50,8 +50,8 @@ impl Stats {
         self.unexpected.lock().expect("stats lock").clone()
     }
 
-    /// 200 计成功；503 与连接失败是故障窗口内允许的「暂不可用」；push 到当前没有连接的 uid
-    /// 按合同返回 404 `NoRoute`，计为离线；其余状态都是缺陷线索。
+    /// 200 计成功；503、连接失败与提交确认未知的 504 是故障窗口内允许的「暂不可用」；push 到
+    /// 当前没有连接的 uid 按合同返回 404 `NoRoute`，计为离线；其余状态都是缺陷线索。
     fn record(
         &self,
         label: &str,
@@ -67,6 +67,10 @@ impl Stats {
                 Some(body)
             }
             Ok((503, _)) | Err(_) => {
+                self.unavailable.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            Ok((504, body)) if label == "task submit" && commit_unknown(&body) => {
                 self.unavailable.fetch_add(1, Ordering::Relaxed);
                 None
             }
@@ -227,4 +231,9 @@ impl Lane {
 fn task_id(body: &[u8]) -> Option<String> {
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
     value["id"].as_str().map(str::to_owned)
+}
+
+fn commit_unknown(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .is_ok_and(|value| value["error"] == "commit_unknown" && value["task_id"].is_string())
 }

@@ -78,20 +78,27 @@ fn assert_rejected_immediately(node: &Node) -> Result<()> {
             Instant::now() < deadline,
             "only {rejected} of {REJECTIONS_WANTED} submits were rejected within {REJECT_WINDOW:?} of ENOSPC"
         );
-        let (status, elapsed, _) = node.submit(SLEEP_MS)?;
+        let (status, elapsed, body) = node.submit(SLEEP_MS)?;
         match status {
             200 => std::thread::sleep(Duration::from_millis(100)),
-            503 => {
+            _ if storage_failed(status, body.as_ref()) => {
                 ensure!(
                     elapsed < REJECT_BOUND,
                     "ENOSPC submit took {elapsed:?}, expected an immediate error under {REJECT_BOUND:?}"
                 );
                 rejected += 1;
             }
-            other => bail!("ENOSPC submit returned {other}, expected 200 or 503"),
+            other => {
+                bail!("ENOSPC submit returned {other}, expected 200, 503 or 504 commit_unknown")
+            }
         }
     }
     Ok(())
+}
+
+/// 语句已经发出后失败时存储报告确认未知，示例回带 TaskId 的 504，同样是立即失败。
+fn storage_failed(status: u16, body: Option<&serde_json::Value>) -> bool {
+    status == 503 || (status == 504 && body.is_some_and(|body| body["error"] == "commit_unknown"))
 }
 
 fn accepted_within(node: &Node, within: Duration) -> Result<String> {
@@ -102,7 +109,7 @@ fn accepted_within(node: &Node, within: Duration) -> Result<String> {
             return task_id(body);
         }
         ensure!(
-            status == 503 && Instant::now() < deadline,
+            storage_failed(status, body.as_ref()) && Instant::now() < deadline,
             "submit returned {status} {within:?} after space was freed"
         );
         std::thread::sleep(Duration::from_millis(200));

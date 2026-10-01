@@ -2,11 +2,12 @@ pub mod entity;
 mod touch;
 
 use crate::logged;
-use kxed::axum::http::StatusCode;
+use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
+use kxed::axum::response::{IntoResponse, Response};
 use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
 use kxed::prelude::*;
 use kxed::task_storage::TaskStoreError;
-use kxed::{ResultReadError, TaskSpec, TaskSubmitError};
+use kxed::{IdempotencyKey, ResultReadError, TaskId, TaskSpec, TaskSubmitError};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
@@ -18,6 +19,43 @@ use touch::TouchNote;
 
 /// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
 const SCHEMA_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)";
+const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+struct CommitUnknownResponse {
+    error: &'static str,
+    task_id: String,
+}
+
+/// 提交确认丢失时 Task 可能已经接纳：回 504 并带上 TaskId，不给可重试的 503，
+/// 客户端用原 `Idempotency-Key` 重提时存储返回原 Task，不会产生第二个。
+pub(crate) enum TouchErr {
+    App(AppErr),
+    CommitUnknown(TaskId),
+}
+
+impl From<AppErr> for TouchErr {
+    fn from(error: AppErr) -> Self {
+        Self::App(error)
+    }
+}
+
+impl IntoResponse for TouchErr {
+    fn into_response(self) -> Response {
+        match self {
+            Self::App(error) => error.into_response(),
+            Self::CommitUnknown(id) => (
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(CommitUnknownResponse {
+                    error: "commit_unknown",
+                    task_id: id.to_string(),
+                }),
+            )
+                .into_response(),
+        }
+    }
+}
 
 /// 建表放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
 pub(crate) struct NotesPlugin;
@@ -120,23 +158,40 @@ pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<N
 }
 
 /// 等 Task 到达终态再读库返回，响应里的 updated_* 就是 Task handler 写下的值。
-pub(crate) async fn touch_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<NoteView>, AppErr> {
+pub(crate) async fn touch_note(
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    ctx: AppCtx,
+) -> Result<Json<NoteView>, TouchErr> {
     let db = database(&ctx)?;
     visible(&db, id).await?;
     let service = ctx
         .state::<TaskService>()
         .ok_or_else(|| AppErr::message("task service unavailable"))?;
-    let options = TaskOptions::new(TouchNote::MAX_ENCODED_RESULT_BYTES).map_err(|error| {
+    let mut options = TaskOptions::new(TouchNote::MAX_ENCODED_RESULT_BYTES).map_err(|error| {
         logged(
             StatusCode::INTERNAL_SERVER_ERROR,
             "touch task options rejected",
             error,
         )
     })?;
+    if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
+        let key = value
+            .to_str()
+            .ok()
+            .and_then(|value| IdempotencyKey::new(value).ok())
+            .ok_or_else(|| {
+                AppErr::new(
+                    StatusCode::BAD_REQUEST,
+                    "idempotency-key must be 1..=256 bytes of visible ASCII",
+                )
+            })?;
+        options = options.with_idempotency_key(key);
+    }
     let handle = TouchNote { id }
         .submit(&service, options)
         .await
-        .map_err(|error| logged(submit_status(&error), "touch task was not accepted", error))?;
+        .map_err(submit_error)?;
     let outcome = handle.result().await.map_err(|error| {
         logged(
             result_status(&error),
@@ -153,7 +208,8 @@ pub(crate) async fn touch_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "note touch failed",
                 format!("{other:?}"),
-            ))
+            )
+            .into())
         }
     }
 }
@@ -176,11 +232,20 @@ fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
         .ok_or_else(|| AppErr::message("database connection unavailable"))
 }
 
+fn submit_error(error: TaskSubmitError) -> TouchErr {
+    if let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error {
+        tracing::error!(task_id = %id, "touch task commit outcome is unknown");
+        return TouchErr::CommitUnknown(id);
+    }
+    logged(submit_status(&error), "touch task was not accepted", error).into()
+}
+
 fn submit_status(error: &TaskSubmitError) -> StatusCode {
     match error {
         TaskSubmitError::Closed
         | TaskSubmitError::AdmissionTimeout
         | TaskSubmitError::NoExecutor => StatusCode::SERVICE_UNAVAILABLE,
+        TaskSubmitError::IdempotencyConflict => StatusCode::CONFLICT,
         TaskSubmitError::Storage(error) => storage_status(error),
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
@@ -196,9 +261,9 @@ fn result_status(error: &ResultReadError) -> StatusCode {
 
 fn storage_status(error: &TaskStoreError) -> StatusCode {
     match error {
-        TaskStoreError::Unavailable
-        | TaskStoreError::Overloaded
-        | TaskStoreError::CommitUnknown(_) => StatusCode::SERVICE_UNAVAILABLE,
+        TaskStoreError::Unavailable | TaskStoreError::Overloaded => StatusCode::SERVICE_UNAVAILABLE,
+        TaskStoreError::CommitUnknown(_) => StatusCode::GATEWAY_TIMEOUT,
+        TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }

@@ -6,10 +6,8 @@
 		@ready path /readyz
 		reverse_proxy @ready 127.0.0.1:{$KXED_READY_PORT:8080}
 		reverse_proxy 127.0.0.1:8080 {
-			health_uri /readyz
-			health_port {$KXED_READY_PORT:8080}
-			health_interval 10s
-			health_timeout 2s
+			fail_duration 5s
+			max_fails 3
 		}
 	}
 }

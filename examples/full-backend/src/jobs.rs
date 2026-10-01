@@ -1,7 +1,8 @@
 use super::access::Operator;
-use super::tasks_api::{service, submit_error};
+use super::submission::{submit_error, with_client_key, SubmitErr};
+use super::tasks_api::service;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
-use kxed::axum::http::StatusCode;
+use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
 use std::time::{Duration, SystemTime};
 
@@ -70,22 +71,25 @@ pub(super) async fn dispatch_report(
     _operator: Operator,
     Path(user): Path<String>,
     Query(query): Query<DispatchQuery>,
+    headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<&'static str, AppErr> {
+) -> std::result::Result<&'static str, SubmitErr> {
     let service = service(&ctx)?;
     let task = DeliverReport {
         uid: user,
         report: message.text,
     };
     let options = TaskOptions::new(4096).map_err(|error| AppErr::message(error.to_string()))?;
+    let options = with_client_key(options, &headers)?;
     let result = match query.delay_ms {
         None => task.submit(&service, options).await,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
             return Err(AppErr::new(
                 StatusCode::BAD_REQUEST,
                 format!("delay_ms must be in 1..={MAX_DELAY_MS}"),
-            ));
+            )
+            .into());
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
             let at = SystemTime::now() + Duration::from_millis(delay_ms);

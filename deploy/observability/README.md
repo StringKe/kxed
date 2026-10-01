@@ -72,9 +72,22 @@ receivers:
 27. `KxedSearchSyncLagHigh`：某个索引最旧的未处理 outbox 行超过 5 分钟并持续 10 分钟，搜索结果缺少最近写入。看 `kxed_search_sync_relay_round_failures_total` 与 `kxed_search_sync_relay_last_success_timestamp_seconds` 判断 relay 是否停滞，再查引擎可用性与 `kxed_search_sync_pending` 是否超出 relay 吞吐。lag gauge 每个 relay 至多每 5 秒刷新一次，清零后最多滞后一个间隔，不影响这条告警的 10 分钟判据。relay 轮次失败时 lag gauge 冻结在旧值，这条可能不成立，停滞由下一条覆盖。
 28. `KxedSearchSyncRelayStalled`：relay 最近 5 分钟有失败轮次，且距最近一次成功轮次超过 5 分钟（或进程启动以来从未成功），持续 10 分钟。此时 `kxed_search_sync_lag_seconds` 停在旧值，低估积压。查 outbox 数据库的可用性与凭据，再看 relay 的 warn 日志；最近一次成功轮次之后的写入都没有进入索引。
 29. `KxedSearchDeadLettered`：最近 10 分钟有同步行耗尽重试进入 `kxed_search_dead_letter`，对应文档在索引里缺失或过期。读条目里的错误，修复原因（mapping 冲突、文档过大、凭据被拒）后重放 dead letter，见 [`SYNC.md`](../../plugins/search/SYNC.md)。
-30. `KxedLivecellRejecting`：page 挂载容量、命令排队或上传字节预算连续 10 分钟拒绝。对照 `kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_command_busy_rejected_total` 与 `kxed_livecell_upload_budget_rejected_total` 找出耗尽的上限，扩容或在内存预算内调高对应 livecell 限额。
+30. `KxedAuthSessionStoreFailing`（critical）：认证存储或 validator、授权 grants 来源、HTTP session backend 任一个在连续 5 分钟的每个 5 分钟窗口里都有失败，受影响的请求以带 `Retry-After` 的 503 结束，readiness 可能仍为绿。按三个指标的标签依次分流：
+    1. `kxed_auth_unavailable_total` 按 `cause` 区分：`store_query`、`store_timeout`、`store_poisoned`、`store_corrupt` 指向 AuthStore，`validator_*` 指向自定义 validator，`cookie_store`、`cookie_unbound` 指向 session 侧，`session_layer_missing`、`request_context_missing` 是装配错误，`clock`、`entropy` 是主机问题。原文在 warn 日志 `authentication unavailable` 的 `cause` 与 `detail` 字段；`kxed_auth_store_timeouts_total{guard,path}` 中 `path="request"` 增长的 guard 就是故障 guard。
+    2. `kxed_authz_decisions_total{outcome="unavailable"}` 按 `guard` 找到 grants 来源失败的 guard，原文在 warn 日志 `authorization unavailable` 的 `guard` 与 `error` 字段。
+    3. `kxed_session_backend_errors_total` 按 `op`（`create`、`save`、`load`、`delete`）找出失败的 session 操作，warn 日志 `session backend call failed` 的 `kind` 区分 `backend`、`timeout`、`encode`、`decode`；`encode`、`decode` 是记录格式问题，其余是 backend 不可用。
+    4. 定位到存储后，检查对应 Redis 或 SQL store 的可达性、凭据与延迟：Redis 看连接数、`INFO` 与慢日志，SQL 看连接池占用、锁等待与只读副本。存储恢复后计数停止增长，告警在 5 分钟内熄灭，不需要重启进程。
+31. `KxedLivecellRejecting`：page 挂载容量、命令排队或上传字节预算连续 10 分钟拒绝。对照 `kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_command_busy_rejected_total` 与 `kxed_livecell_upload_budget_rejected_total` 找出耗尽的上限，扩容或在内存预算内调高对应 livecell 限额。
 
-除 `KxedSearchDeadLettered` 外，这些告警的判据都是持续时间（`for: 10m`），短促的尖峰不会触发；计划内扩缩容与滚动更新期间它们不应成立，超过一个发布窗口仍成立就是容量不足，不要靠 silence 掩盖。
+这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
+
+| 告警 | 持续时间 | severity |
+|---|---|---|
+| `KxedAdmissionSaturated`、`KxedUdpHandlerSaturated`、`KxedResidentMailboxSaturated`、`KxedSecurityRateLimitSustained`、`KxedDatabasePoolExhausted`、`KxedSearchSyncLagHigh`、`KxedSearchSyncRelayStalled`、`KxedLivecellRejecting` | `for: 10m` | warning |
+| `KxedAuthSessionStoreFailing` | `for: 5m` | critical |
+| `KxedSearchDeadLettered` | 无 `for`，最近 10 分钟出现一次即成立 | warning |
+
+计划内扩缩容与滚动更新期间它们不应成立，超过一个发布窗口仍成立就是容量不足或依赖故障，不要靠 silence 掩盖。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 

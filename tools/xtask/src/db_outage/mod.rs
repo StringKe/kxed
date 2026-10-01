@@ -1,5 +1,5 @@
 //! C4 数据源断连与恢复：真实 full-backend 进程以 external 模式连接本轮专用的数据源容器，
-//! 在 stop 与 pause 两种故障下判定请求有界失败、readiness 按合同翻转、进程存活，
+//! 在 stop、pause 与黑洞三种故障下判定请求有界失败、readiness 按合同翻转、进程存活，
 //! 数据源回来后无需重启即恢复，故障前提交的持久 Task 各自恰好成功一次，session 计数不丢不重。
 
 mod bounds;
@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 /// N=3 要等放置面收敛后 `/readyz` 才返回 200。
 const STARTUP: Duration = Duration::from_secs(90);
+/// 提供 `iptables` 的本地镜像；未设置时黑洞故障不运行，结果记 UNKNOWN。
+const NETFILTER_IMAGE: &str = "KXED_DB_OUTAGE_NETFILTER_IMAGE";
 
 /// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 只承载 session；
 /// KV 格子里 Task 与 session 共用 Redis/Valkey，SeaORM 连 PostgreSQL。
@@ -89,17 +91,23 @@ pub fn run(names: &[String]) -> Result<()> {
     let binary = support::target_directory(&root)?
         .join("debug")
         .join("kxed-full-backend");
+    let netfilter = std::env::var(NETFILTER_IMAGE)
+        .ok()
+        .filter(|image| !image.is_empty());
     for cell in selected {
         for count in [1, 3] {
-            run_cell(&binary, cell, count)?;
+            run_cell(&binary, cell, count, netfilter.as_deref())?;
         }
     }
-    println!("PASS: db-outage");
+    match netfilter {
+        Some(_) => println!("PASS: db-outage"),
+        None => println!("PASS: db-outage stop/pause; UNKNOWN: blackhole needs {NETFILTER_IMAGE}"),
+    }
     Ok(())
 }
 
 /// 每个格子与进程数都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
-fn run_cell(binary: &Path, cell: &Cell, count: usize) -> Result<()> {
+fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -> Result<()> {
     let mut sql = Container::start(cell.sql)?;
     let mut kv = Container::start(cell.kv)?;
     let tasks = if cell.tasks_on_sql {
@@ -125,7 +133,12 @@ fn run_cell(binary: &Path, cell: &Cell, count: usize) -> Result<()> {
     env.extend(bounds::overrides());
     let mut cluster = Cluster::start(binary, temporary.path(), count, env)?;
     let label = format!("{} N={count}", cell.name);
-    let result = scenario(cell, &label, &signer, &mut cluster, &sql, &kv)
+    let stores = Stores {
+        sql: &sql,
+        kv: &kv,
+        netfilter,
+    };
+    let result = scenario(cell, &label, &signer, &mut cluster, &stores)
         .and_then(|()| shutdown(&mut cluster));
     if let Err(error) = result {
         cluster.cleanup();
@@ -142,13 +155,18 @@ fn run_cell(binary: &Path, cell: &Cell, count: usize) -> Result<()> {
     kv.remove()
 }
 
+struct Stores<'a> {
+    sql: &'a Container,
+    kv: &'a Container,
+    netfilter: Option<&'a str>,
+}
+
 fn scenario(
     cell: &Cell,
     label: &str,
     signer: &Signer,
     cluster: &mut Cluster,
-    sql: &Container,
-    kv: &Container,
+    stores: &Stores<'_>,
 ) -> Result<()> {
     let mut run = Run {
         label: label.to_owned(),
@@ -158,11 +176,22 @@ fn scenario(
     };
     run.wait_readiness(200, Instant::now(), STARTUP)?;
     run.baseline()?;
-    let primary = if cell.tasks_on_sql { sql } else { kv };
+    let primary = if cell.tasks_on_sql {
+        stores.sql
+    } else {
+        stores.kv
+    };
     run.outage(primary, Fault::Stop, true)?;
     run.outage(primary, Fault::Pause, true)?;
+    match stores.netfilter {
+        Some(image) => run.outage(primary, Fault::Blackhole(image), true)?,
+        None => println!(
+            "C4 {label} blackhole-{} UNKNOWN: {NETFILTER_IMAGE} is not set",
+            primary.kind.name()
+        ),
+    }
     if cell.tasks_on_sql {
-        run.outage(kv, Fault::Stop, false)?;
+        run.outage(stores.kv, Fault::Stop, false)?;
     }
     Ok(())
 }

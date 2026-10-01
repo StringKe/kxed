@@ -9,9 +9,8 @@
 		@metrics path /metrics
 		respond @metrics 404
 		reverse_proxy app:8080 {
-			health_uri /readyz
-			health_interval 10s
-			health_timeout 2s
+			fail_duration 5s
+			max_fails 3
 		}
 	}
 }

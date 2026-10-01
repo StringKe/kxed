@@ -129,10 +129,11 @@ container_ip() {
   docker container inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"
 }
 
-# app 单独重建后换了 IP，未重启的 nginx 仍要把全部协议转到新容器。
+# app 单独重建后换了 IP，未重启的入口仍要把它代理的协议转到新容器。
 assert_proxy_follows_recreated_app() {
+  local proxy="$1"
   local proxy_before proxy_after old_app new_app old_ip new_ip placeholder
-  proxy_before="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet nginx)")"
+  proxy_before="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet "$proxy")")"
   old_app="$(compose ps --quiet app)"
   old_ip="$(container_ip "$old_app")"
   compose stop --timeout 20 app
@@ -150,23 +151,24 @@ assert_proxy_follows_recreated_app() {
   local deadline=$((SECONDS + 30))
   until curl --fail --silent --output /dev/null "http://127.0.0.1:$http_port/readyz"; do
     if ((SECONDS >= deadline)); then
-      compose logs --no-color nginx >&2
-      echo "FAIL: $topology nginx did not follow app from $old_ip to $new_ip" >&2
+      compose logs --no-color "$proxy" >&2
+      echo "FAIL: $topology $proxy did not follow app from $old_ip to $new_ip" >&2
       exit 1
     fi
     sleep 1
   done
   run_protocol_smoke
-  proxy_after="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet nginx)")"
+  proxy_after="$(docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps --quiet "$proxy")")"
   if [[ "$proxy_after" != "$proxy_before" ]]; then
-    echo "FAIL: $topology nginx was restarted while app was recreated" >&2
+    echo "FAIL: $topology $proxy was restarted while app was recreated" >&2
     exit 1
   fi
 }
 
 run_protocol_smoke
 case "$topology" in
-  nginx|full-stack) assert_proxy_follows_recreated_app ;;
+  nginx|full-stack) assert_proxy_follows_recreated_app nginx ;;
+  caddy) assert_proxy_follows_recreated_app caddy ;;
 esac
 
 assert_clean_stop() {

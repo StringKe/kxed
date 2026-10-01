@@ -1,7 +1,9 @@
+use kxed::axum::http::StatusCode;
 use kxed::plugins::cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
+use kxed::plugins::session::tower_sessions::{session, session_store};
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -80,13 +82,13 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
     let visits = session
         .get::<u64>("visits")
         .await
-        .map_err(|error| logged("session read failed", error))?
+        .map_err(|error| session_error("session read failed", error))?
         .unwrap_or_default()
         .saturating_add(1);
     session
         .insert("visits", visits)
         .await
-        .map_err(|error| logged("session write failed", error))?;
+        .map_err(|error| session_error("session write failed", error))?;
 
     let cache = ctx
         .state::<LocalCache>()
@@ -116,7 +118,7 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
     database
         .ping()
         .await
-        .map_err(|error| logged("database ping failed", error))?;
+        .map_err(|error| unavailable("database ping failed", error))?;
 
     Ok(Json(ResourceStatus {
         mode: resources.mode.as_str(),
@@ -141,12 +143,36 @@ fn logged(message: &'static str, error: impl std::fmt::Display) -> AppErr {
     AppErr::message(message)
 }
 
+/// 数据源暂时不可用与 Task 接口同口径：503 由 `AppErr` 带上 Retry-After，客户端退避后重试。
+fn unavailable(message: &'static str, error: impl std::fmt::Display) -> AppErr {
+    tracing::error!(error = %error, "{message}");
+    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message)
+}
+
+/// 只有 backend 故障（含超时）是暂时的；编解码失败是数据问题，重试不会好转。
+fn session_error(message: &'static str, error: session::Error) -> AppErr {
+    match error {
+        session::Error::Store(session_store::Error::Backend(_)) => unavailable(message, error),
+        _ => logged(message, error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use kxed::plugins::redis::RedisConfig;
     use kxed::plugins::seaorm::DatabaseConfig;
     use kxed::plugins::session::{CookieProtection, SessionConfig};
+
+    #[test]
+    fn only_session_backend_failures_are_retryable_503s() {
+        let backend = session::Error::Store(session_store::Error::Backend("down".into()));
+        let error = session_error("session read failed", backend);
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let decode = session::Error::Store(session_store::Error::Decode("bad".into()));
+        let error = session_error("session read failed", decode);
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
 
     #[test]
     fn local_configuration_is_self_contained_and_cookie_safe() {

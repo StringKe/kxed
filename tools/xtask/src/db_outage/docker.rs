@@ -158,6 +158,42 @@ impl Container {
         self.wait_ready()
     }
 
+    pub fn blackhole(&self, image: &str) -> Result<()> {
+        self.netfilter(image, "-I")
+    }
+
+    pub fn unblackhole(&self, image: &str) -> Result<()> {
+        self.netfilter(image, "-D")?;
+        self.wait_ready()
+    }
+
+    /// 辅助容器共享本容器的网络命名空间并持 NET_ADMIN 改规则，数据源容器自身不获得这项权限；
+    /// 规则随命名空间一起消失，删除容器即清理。
+    fn netfilter(&self, image: &str, action: &str) -> Result<()> {
+        let network = format!("container:{}", self.name);
+        let port = self.kind.container_port().to_string();
+        self.docker(&[
+            "run",
+            "--rm",
+            "--pull",
+            "never",
+            "--cap-add",
+            "NET_ADMIN",
+            "--network",
+            network.as_str(),
+            image,
+            "iptables",
+            action,
+            "INPUT",
+            "-p",
+            "tcp",
+            "--dport",
+            port.as_str(),
+            "-j",
+            "DROP",
+        ])
+    }
+
     /// 结算失败时的现场：服务器时钟、每个 Task 的记录与过期索引分数。只对 KV 容器有意义。
     pub fn diagnose(&self, ids: &[&str]) -> String {
         let cli = match self.kind {
@@ -275,10 +311,13 @@ impl Container {
         self.docker_quiet(args).map(|_| ())
     }
 
-    /// 参数里没有点名本容器的命令一律拒绝执行。
+    /// 参数里没有点名本容器（或共享它的网络命名空间）的命令一律拒绝执行。
     fn docker_quiet(&self, args: &[&str]) -> Result<Output> {
+        let targets = |arg: &&str| {
+            *arg == self.name || arg.strip_prefix("container:") == Some(self.name.as_str())
+        };
         ensure!(
-            self.name.starts_with(PREFIX) && args.contains(&self.name.as_str()),
+            self.name.starts_with(PREFIX) && args.iter().any(targets),
             "refusing a docker command that does not target {}",
             self.name
         );

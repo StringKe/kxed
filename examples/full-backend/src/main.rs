@@ -4,6 +4,7 @@ mod cron_api;
 mod jobs;
 mod resources;
 mod rooms;
+mod submission;
 mod tasks_api;
 #[cfg(test)]
 mod tests;

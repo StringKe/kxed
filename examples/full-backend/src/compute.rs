@@ -1,5 +1,6 @@
 use super::access::Operator;
-use super::tasks_api::{result_error, service as task_service, submit_error};
+use super::submission::{submit_error, with_client_key, SubmitErr};
+use super::tasks_api::{result_error, service as task_service};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed::prelude::*;
@@ -140,12 +141,13 @@ impl MapReduceTask for ComputeJob {
 }
 
 /// 超限在提交前按字符数判 413：图容量与编码上限都按 `MAX_PARTITIONS` 推导，
-/// 等到 Task 内部才失败只能变成 500。
+/// 等到 Task 内部才失败只能变成 500。两次提交共用客户端的幂等键，键按声明分域。
 pub(super) async fn compute_report(
     _operator: Operator,
+    headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<(HeaderMap, String), AppErr> {
+) -> std::result::Result<(HeaderMap, String), SubmitErr> {
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
     let service = task_service(&ctx)?;
@@ -153,13 +155,15 @@ pub(super) async fn compute_report(
         .map_err(|error| AppErr::message(error.to_string()))?;
     let reduce_options = TaskOptions::new(ComputeJob::MAX_ENCODED_RESULT_BYTES)
         .map_err(|error| AppErr::message(error.to_string()))?;
+    let map_options = with_client_key(map_options, &headers)?;
+    let reduce_options = with_client_key(reduce_options, &headers)?;
     let map = ComputeFanout { text: text.clone() }
         .submit(&service, map_options)
         .await
         .map_err(submit_error)?;
     let mapped = map.result().await.map_err(result_error)?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
-        return Err(AppErr::message(format!("map failed: {mapped:?}")));
+        return Err(AppErr::message(format!("map failed: {mapped:?}")).into());
     }
     let reduced = ComputeJob { text }
         .submit(&service, reduce_options)
@@ -167,15 +171,15 @@ pub(super) async fn compute_report(
         .map_err(submit_error)?;
     let outcome = reduced.result().await.map_err(result_error)?;
     let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
-        return Err(AppErr::message(format!("compute failed: {outcome:?}")));
+        return Err(AppErr::message(format!("compute failed: {outcome:?}")).into());
     };
-    let mut headers = HeaderMap::new();
-    headers.insert(
+    let mut response = HeaderMap::new();
+    response.insert(
         PID_HEADER,
         HeaderValue::from_str(&result.pids.to_string())
             .map_err(|error| AppErr::message(error.to_string()))?,
     );
-    Ok((headers, format!("{}\n", result.text)))
+    Ok((response, format!("{}\n", result.text)))
 }
 
 async fn emit_partitions(
