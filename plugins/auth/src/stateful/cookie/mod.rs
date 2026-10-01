@@ -4,7 +4,9 @@ use super::{
     LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::Identity;
-use kxed_plugin_session::{cycle_id_keep_old, mark_authenticated, Session, SessionStoreHandle};
+use kxed_plugin_session::{
+    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionStoreHandle,
+};
 use std::sync::{Arc, OnceLock};
 
 mod rebind;
@@ -162,8 +164,7 @@ impl AuthSessions {
             return Ok(None);
         };
         let Some(record) = self.load_record(&id).await? else {
-            // 记录已不存在（撤销、过期，或登录没写成就中断）：key 与已登录标记一并清掉，session 回到匿名池。
-            self.clear(session).await?;
+            self.unbind(session).await?;
             return Ok(None);
         };
         // 记录 ID 刚从本 session 读出，再核对 session ID 就证明了绑定，不必像长连接复查那样回读
@@ -214,20 +215,30 @@ impl AuthSessions {
             .remove_value(&binding.key)
             .await
             .map_err(cookie_store_failed)?;
-        let mut others = false;
-        for peer in binding.peers.get().iter().flat_map(|peers| peers.iter()) {
-            others |= session
-                .get_value(&peer.key)
+        if !self.any_guard_bound(session).await? {
+            return session.flush().await.map_err(cookie_store_failed);
+        }
+        // 轮换后的新 ID 还没创建成功：save 会另建一个未改绑的 ID 并下发，其他 guard 随之掉线。
+        if session.id().is_none() {
+            return Ok(());
+        }
+        session.save().await.map_err(cookie_store_failed)
+    }
+
+    /// 认证记录已不存在（撤销、过期，或登录没写成就中断）时只解除本 guard 的绑定，应用写入的 session 数据保留；
+    /// 最后一个 guard 解除时 record 回到匿名池。
+    async fn unbind(&self, session: &Session) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        session
+            .remove_value(&binding.key)
+            .await
+            .map_err(cookie_store_failed)?;
+        if !self.any_guard_bound(session).await? {
+            clear_authenticated(session)
                 .await
-                .map_err(cookie_store_failed)?
-                .is_some();
+                .map_err(cookie_store_failed)?;
         }
-        if others {
-            session.save().await
-        } else {
-            session.flush().await
-        }
-        .map_err(cookie_store_failed)
+        session.save().await.map_err(cookie_store_failed)
     }
 
     pub async fn change_session_tenant(

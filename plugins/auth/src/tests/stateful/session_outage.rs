@@ -16,11 +16,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// create 可单独失败、load 可单独变慢的 session backend，并统计 load 调用次数。
+/// create 可持续或只在接下来 `failing_creates` 次失败、load 可单独变慢的 session backend，
+/// 并统计 load 调用次数与成功的 create 次数。
 #[derive(Debug)]
 struct Scripted {
     inner: MokaStore,
     create_down: Arc<AtomicBool>,
+    failing_creates: Arc<AtomicUsize>,
+    created: Arc<AtomicUsize>,
     slow_load: Arc<AtomicBool>,
     loads: Arc<AtomicUsize>,
 }
@@ -30,6 +33,8 @@ impl Scripted {
         Self {
             inner: MokaStore::new(16, 16),
             create_down: Arc::default(),
+            failing_creates: Arc::default(),
+            created: Arc::default(),
             slow_load: Arc::default(),
             loads: Arc::default(),
         }
@@ -39,10 +44,18 @@ impl Scripted {
 #[async_trait::async_trait]
 impl SessionBackend for Scripted {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        if self.create_down.load(Ordering::SeqCst) {
+        let once = self
+            .failing_creates
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok();
+        if once || self.create_down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted create outage".to_owned()));
         }
-        self.inner.create(id, record).await
+        let created = self.inner.create(id, record).await?;
+        if created {
+            self.created.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(created)
     }
 
     async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
@@ -149,6 +162,25 @@ async fn login_keeps_the_old_cookie_when_creating_the_rotated_id_fails() {
     assert_eq!(cookie, None);
 
     create_down.store(false, Ordering::SeqCst);
+    assert_eq!(send(&router, "/who", Some(&user)).await.1, "user");
+    running.shutdown().await.unwrap();
+}
+
+/// 新 ID 的 create 失败一次后后端恢复：撤回登录时不再 create 新 ID，响应不带 cookie，user 留在旧 ID 上。
+#[tokio::test]
+async fn withdrawing_a_failed_login_rotation_creates_no_new_id() {
+    let backend = Scripted::new();
+    let (failing, created) = (backend.failing_creates.clone(), backend.created.clone());
+    let mut running = boot(backend).await;
+    let router = running.http().unwrap();
+    let user = send(&router, "/login/user", None).await.2.unwrap();
+
+    failing.store(1, Ordering::SeqCst);
+    let before = created.load(Ordering::SeqCst);
+    let (status, _, cookie) = send(&router, "/login/admin", Some(&user)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(cookie, None);
+    assert_eq!(created.load(Ordering::SeqCst), before);
     assert_eq!(send(&router, "/who", Some(&user)).await.1, "user");
     running.shutdown().await.unwrap();
 }

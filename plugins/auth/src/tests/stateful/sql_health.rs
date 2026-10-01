@@ -1,0 +1,140 @@
+use crate::{
+    AuthAudit, AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions,
+    LoginPolicy, RevokeScope, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
+    UnavailableCause,
+};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// 清理总是失败、其余调用交给 SQL 存储，让健康探测走真实的 `SqlAuthStore::health`。
+struct FailingPrune {
+    inner: SqlAuthStore,
+    probes: AtomicUsize,
+}
+
+impl AuthStore for FailingPrune {
+    fn health(&self) -> AuthFuture<'_, ()> {
+        self.probes.fetch_add(1, Ordering::SeqCst);
+        self.inner.health()
+    }
+    fn issue<'a>(
+        &'a self,
+        record: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, ()> {
+        self.inner.issue(record, policy, limit, audit)
+    }
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        record: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, bool> {
+        self.inner.replace(current, record, audit)
+    }
+    fn rebind<'a>(
+        &'a self,
+        id: &'a str,
+        from: &'a str,
+        to: &'a str,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        self.inner.rebind(id, from, to, now)
+    }
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
+        self.inner.load(id, now, touch)
+    }
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
+        self.inner.list(subject, now)
+    }
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, u64> {
+        self.inner.revoke(subject, scope, audit)
+    }
+    fn prune(&self, _now: i64, _limit: usize) -> AuthFuture<'_, u64> {
+        Box::pin(async { Err(AuthError::unavailable(UnavailableCause::StoreQuery)) })
+    }
+}
+
+/// 内存 SQLite 里签发一条记录后把它的 body 改坏，返回存储与坏记录的 id 和签发时刻。
+async fn store_with_corrupt_record() -> (DatabaseConnection, SqlAuthStore, String, i64) {
+    let mut options = ConnectOptions::new("sqlite::memory:");
+    options.max_connections(1).sqlx_logging(false);
+    let database = Database::connect(options).await.unwrap();
+    SqlAuthStore::migrate(&database, super::TEXT_IDS)
+        .await
+        .unwrap();
+    let store = SqlAuthStore::new(database.clone(), "health").await.unwrap();
+    let auth = super::sessions(Arc::new(store.clone()), StatefulAuthConfig::default());
+    let token = auth
+        .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
+        .await
+        .unwrap();
+    database
+        .execute_unprepared("UPDATE kxed_auth_records SET body = 'not a session record'")
+        .await
+        .unwrap();
+    let issued_at = token.session.last_seen_at;
+    (database, store, token.session.id, issued_at)
+}
+
+/// 一条坏记录不让存储判为不可用：插件照常启动，读到这条记录的认证按 store_corrupt 拒绝。
+#[tokio::test]
+async fn a_corrupt_record_does_not_fail_startup() {
+    let (database, store, id, issued_at) = store_with_corrupt_record().await;
+    store.health().await.unwrap();
+    let mut running = super::harness()
+        .plugin(AuthPlugin::new().with_store(Arc::new(store.clone())))
+        .boot()
+        .await
+        .expect("a corrupt record must not fail auth startup");
+
+    let before = UnavailableCause::StoreCorrupt.count();
+    assert!(matches!(
+        store.load(&id, issued_at, false).await,
+        Err(AuthError::Unavailable)
+    ));
+    assert!(UnavailableCause::StoreCorrupt.count() > before);
+    running.shutdown().await.unwrap();
+    database.close().await.unwrap();
+}
+
+/// 清理失败后的健康探测在坏记录存在时仍成功，readiness 不因清理退避而转红。
+#[tokio::test]
+async fn health_probes_answer_despite_a_corrupt_record() {
+    let (database, store, _, _) = store_with_corrupt_record().await;
+    let store = Arc::new(FailingPrune {
+        inner: store,
+        probes: AtomicUsize::new(0),
+    });
+    let mut running = super::harness()
+        .config_override("auth.stateful.cleanup_interval_seconds", 3)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    let started = store.probes.load(Ordering::SeqCst);
+    for _ in 0..650 {
+        assert!(
+            running.status::<AuthPlugin>().unwrap().ready,
+            "a corrupt record made the health probe fail"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(store.probes.load(Ordering::SeqCst) > started);
+    running.shutdown().await.unwrap();
+    database.close().await.unwrap();
+}

@@ -36,10 +36,18 @@ impl Issuance {
         self.written = true;
     }
 
+    /// 撤回在独立 task 中执行：调用方等待期间被丢弃时撤回照常完成，Drop 不必再兜底。
     pub(super) async fn settle<T>(mut self, result: &Result<T, AuthError>) {
+        if result.is_ok() {
+            self.armed = false;
+            return;
+        }
+        let withdrawal = tokio::spawn(self.withdrawal().run());
         self.armed = false;
-        if result.is_err() {
-            self.withdrawal().run().await;
+        if let Err(error) = withdrawal.await {
+            if error.is_panic() {
+                std::panic::resume_unwind(error.into_panic());
+            }
         }
     }
 

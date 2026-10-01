@@ -256,8 +256,14 @@ impl AuthStore for SqlAuthStore {
                 .columns(kxed_core::audit::AUDIT_COLUMNS)
                 .limit(1)
                 .to_owned();
+            // 只核对列类型、不解析 body：单条坏记录由读到它的认证报 store_corrupt，不让整个存储判为不可用。
             if let Some(row) = self.database.query_one(&query).await.map_err(unavailable)? {
-                decode(row)?;
+                row.try_get::<String>("", "id").map_err(unavailable)?;
+                row.try_get::<String>("", "body").map_err(unavailable)?;
+                row.try_get::<i64>("", "last_seen_at")
+                    .map_err(unavailable)?;
+                row.try_get::<Option<String>>("", "cookie_id")
+                    .map_err(unavailable)?;
             }
             let query = Query::select()
                 .from(SUBJECTS)

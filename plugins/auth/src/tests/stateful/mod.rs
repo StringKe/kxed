@@ -19,6 +19,8 @@ mod session;
 mod session_outage;
 #[cfg(feature = "storage-sql")]
 mod sql;
+#[cfg(feature = "storage-sqlite")]
+mod sql_health;
 mod store;
 mod timeouts;
 mod token;

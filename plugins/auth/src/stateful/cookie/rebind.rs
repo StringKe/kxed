@@ -83,7 +83,7 @@ impl AuthSessions {
         Ok(())
     }
 
-    async fn any_guard_bound(&self, session: &Session) -> Result<bool, AuthError> {
+    pub(super) async fn any_guard_bound(&self, session: &Session) -> Result<bool, AuthError> {
         let binding = self.binding()?;
         let peers = binding.peers.get();
         let keys: Vec<_> = std::iter::once(binding.key.clone())
