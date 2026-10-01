@@ -18,3 +18,5 @@ kxed-plugin-seaorm = { path = "../../plugins/seaorm", default-features = false, 
 kxed-plugin-security = { path = "../../plugins/security" }
 kxed-plugin-session = { path = "../../plugins/session", default-features = false, features = ["memory-store", "redis"] }
 tracing = "0.1"
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }

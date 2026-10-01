@@ -1,7 +1,8 @@
 use super::bounds;
-use super::client::{task_id, Probe};
+use super::client::{sleep_path, task_id, Probe};
 use super::docker::Container;
 use super::run::{Run, Task};
+use crate::support::idempotent::{classify, Submitted, Unconfirmed};
 use anyhow::{anyhow, ensure, Result};
 use std::time::{Duration, Instant};
 
@@ -71,7 +72,8 @@ impl Run<'_> {
         fault.inject(store)?;
         let injected = Instant::now();
         let mut worst = Duration::ZERO;
-        for (node, plugins, submit) in self.probe_rounds(2)? {
+        let mut unconfirmed = Vec::new();
+        for (node, plugins, submit, key) in self.probe_rounds(2)? {
             ensure!(
                 plugins.unavailable(),
                 "{scene}: /plugins on node {node} while {} is down: {}",
@@ -88,6 +90,14 @@ impl Run<'_> {
                     submit.describe()
                 );
                 worst = worst.max(submit.elapsed);
+                let outcome = classify(submit.status, &submit.body);
+                if let Submitted::CommitUnknown(candidate) = outcome {
+                    unconfirmed.push(Unconfirmed {
+                        key,
+                        path: sleep_path(PROBE_MS),
+                        candidate,
+                    });
+                }
             } else {
                 let id = task_id(&submit)?;
                 tasks.push(Task {
@@ -113,11 +123,13 @@ impl Run<'_> {
         let recovery = bounds::recovery(store.kind) + backlog;
         self.recover(restored, recovery, &mut tasks)?;
         let recovered = restored.elapsed();
+        let resubmitted = self.resubmit_unconfirmed(&unconfirmed, recovery, &mut tasks)?;
         let settle = bounds::tasks(store.kind) + backlog;
         if let Err(error) = self.settle(&tasks, restored, settle) {
             let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
             return Err(error.context(store.diagnose(&ids)));
         }
+        let tally = self.resolve_candidates(&unconfirmed, &resubmitted, recovery)?;
         self.ensure_alive()?;
         let executions = self.started()? - before;
         ensure!(
@@ -126,7 +138,7 @@ impl Run<'_> {
             tasks.len()
         );
         println!(
-            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={}",
+            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally}",
             recovered.as_millis(),
             recovery.as_millis(),
             tasks.len(),
@@ -137,8 +149,8 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// 每个进程在独立线程里各发一次 `/plugins` 与一次提交，hang 场景下各进程的等待并行发生。
-    fn probe_rounds(&self, rounds: usize) -> Result<Vec<(usize, Probe, Probe)>> {
+    /// 每个进程在独立线程里各发一次 `/plugins` 与一次带新键的提交，hang 场景下各进程的等待并行发生。
+    fn probe_rounds(&self, rounds: usize) -> Result<Vec<(usize, Probe, Probe, String)>> {
         let ports = self.ports();
         let client = &self.client;
         let mut outcomes = Vec::new();
@@ -147,8 +159,11 @@ impl Run<'_> {
                 let handles: Vec<_> = ports
                     .iter()
                     .map(|&(node, port)| {
+                        let key = self.keys.next();
                         scope.spawn(move || {
-                            (node, client.plugins(port), client.submit(port, PROBE_MS))
+                            let plugins = client.plugins(port);
+                            let submit = client.submit(port, PROBE_MS, &key);
+                            (node, plugins, submit, key)
                         })
                     })
                     .collect();

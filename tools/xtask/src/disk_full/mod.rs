@@ -3,10 +3,12 @@
 mod node;
 mod volume;
 
+use crate::support::idempotent::{self, classify, Keys, Submitted, Tally, Unconfirmed};
 use crate::support::{self, process};
 use crate::task_cluster_smoke::spawn::build_example;
 use anyhow::{bail, ensure, Result};
-use node::Node;
+use node::{sleep_path, Node};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use volume::Volume;
 
@@ -17,6 +19,9 @@ const REJECTIONS_WANTED: usize = 3;
 /// 已有 WAL 空间可能吸收前几次提交，观察窗口留足。
 const REJECT_WINDOW: Duration = Duration::from_secs(30);
 const RECOVERY_WINDOW: Duration = Duration::from_secs(20);
+/// 存储错误的 warn 由非阻塞写入线程落到日志文件，读日志时留出刷出的时间。
+const LOG_WINDOW: Duration = Duration::from_secs(2);
+const STORAGE_WARN: &str = "Task storage backend call failed";
 
 pub fn run() -> Result<()> {
     let binary = build_example()?;
@@ -36,13 +41,14 @@ pub fn run() -> Result<()> {
 }
 
 fn scenario(node: &mut Node, volume: &Volume) -> Result<()> {
+    let keys = Keys::new("disk-full")?;
     node.wait_ready()?;
-    let id = accepted(node)?;
+    let id = accepted(node, &keys)?;
     node.wait_succeeded(&id, SLEEP_MS, RECOVERY_WINDOW)?;
     let failures_before = node.storage_failures()?;
 
     volume.fill()?;
-    assert_rejected_immediately(node)?;
+    let unconfirmed = assert_rejected_immediately(node, &keys)?;
     node.ensure_running()?;
     node.require_probe("/healthz")?;
     node.require_probe("/readyz")?;
@@ -53,65 +59,89 @@ fn scenario(node: &mut Node, volume: &Volume) -> Result<()> {
     );
 
     volume.free()?;
-    let id = accepted_within(node, RECOVERY_WINDOW)?;
+    let path = sleep_path(SLEEP_MS);
+    let id = idempotent::resubmit(&keys.next(), &path, RECOVERY_WINDOW, |path, key| {
+        node.post_keyed(path, key)
+    })?;
     node.wait_succeeded(&id, SLEEP_MS, RECOVERY_WINDOW)?;
+    let tally = reconcile(node, &unconfirmed)?;
     node.require_probe("/readyz")?;
+    expect_logged(&node.log, STORAGE_WARN, LOG_WINDOW)?;
+    println!("disk-full {tally}");
     process::stop_cleanly(&mut node.process, Duration::from_secs(20))
 }
 
-fn accepted(node: &Node) -> Result<String> {
-    let (status, _, body) = node.submit(SLEEP_MS)?;
-    ensure!(status == 200, "baseline submit returned {status}");
-    task_id(body)
+fn accepted(node: &Node, keys: &Keys) -> Result<String> {
+    let (status, _, body) = node.submit(SLEEP_MS, &keys.next())?;
+    match classify(Some(status), &body) {
+        Submitted::Accepted(id) => Ok(id),
+        _ => bail!("baseline submit returned {status} {body}"),
+    }
 }
 
-fn task_id(body: Option<serde_json::Value>) -> Result<String> {
-    body.and_then(|value| value["id"].as_str().map(str::to_owned))
-        .ok_or_else(|| anyhow::anyhow!("submit response carried no task id"))
-}
-
-fn assert_rejected_immediately(node: &Node) -> Result<()> {
+/// 返回带 TaskId 的 504：语句已经发出后失败时存储报告确认未知，同样是立即失败，恢复后按原键对账。
+fn assert_rejected_immediately(node: &Node, keys: &Keys) -> Result<Vec<Unconfirmed>> {
     let deadline = Instant::now() + REJECT_WINDOW;
     let mut rejected = 0;
+    let mut unconfirmed = Vec::new();
     while rejected < REJECTIONS_WANTED {
         ensure!(
             Instant::now() < deadline,
             "only {rejected} of {REJECTIONS_WANTED} submits were rejected within {REJECT_WINDOW:?} of ENOSPC"
         );
-        let (status, elapsed, body) = node.submit(SLEEP_MS)?;
-        match status {
-            200 => std::thread::sleep(Duration::from_millis(100)),
-            _ if storage_failed(status, body.as_ref()) => {
+        let key = keys.next();
+        let (status, elapsed, body) = node.submit(SLEEP_MS, &key)?;
+        match classify(Some(status), &body) {
+            Submitted::Accepted(_) => std::thread::sleep(Duration::from_millis(100)),
+            outcome @ (Submitted::Unavailable | Submitted::CommitUnknown(_)) => {
                 ensure!(
                     elapsed < REJECT_BOUND,
                     "ENOSPC submit took {elapsed:?}, expected an immediate error under {REJECT_BOUND:?}"
                 );
+                if let Submitted::CommitUnknown(candidate) = outcome {
+                    let path = sleep_path(SLEEP_MS);
+                    unconfirmed.push(Unconfirmed {
+                        key,
+                        path,
+                        candidate,
+                    });
+                }
                 rejected += 1;
             }
-            other => {
-                bail!("ENOSPC submit returned {other}, expected 200, 503 or 504 commit_unknown")
-            }
+            _ => bail!(
+                "ENOSPC submit returned {status} {body}, expected 200, 503 or 504 commit_unknown"
+            ),
         }
     }
-    Ok(())
+    Ok(unconfirmed)
 }
 
-/// 语句已经发出后失败时存储报告确认未知，示例回带 TaskId 的 504，同样是立即失败。
-fn storage_failed(status: u16, body: Option<&serde_json::Value>) -> bool {
-    status == 503 || (status == 504 && body.is_some_and(|body| body["error"] == "commit_unknown"))
+/// 每个 504 用原键重提：重提的 Task 必须成功，候选 id 要么就是它，要么查不到。
+fn reconcile(node: &Node, unconfirmed: &[Unconfirmed]) -> Result<Tally> {
+    let mut tally = Tally::default();
+    for entry in unconfirmed {
+        let id = idempotent::resubmit(&entry.key, &entry.path, RECOVERY_WINDOW, |path, key| {
+            node.post_keyed(path, key)
+        })?;
+        node.wait_succeeded(&id, SLEEP_MS, RECOVERY_WINDOW)?;
+        let settled =
+            idempotent::resolve(&entry.candidate, &id, RECOVERY_WINDOW, |id| node.lookup(id))?;
+        tally.record(settled);
+    }
+    Ok(tally)
 }
 
-fn accepted_within(node: &Node, within: Duration) -> Result<String> {
+fn expect_logged(log: &Path, needle: &str, within: Duration) -> Result<()> {
     let deadline = Instant::now() + within;
     loop {
-        let (status, _, body) = node.submit(SLEEP_MS)?;
-        if status == 200 {
-            return task_id(body);
+        if std::fs::read_to_string(log).is_ok_and(|text| text.contains(needle)) {
+            return Ok(());
         }
         ensure!(
-            storage_failed(status, body.as_ref()) && Instant::now() < deadline,
-            "submit returned {status} {within:?} after space was freed"
+            Instant::now() < deadline,
+            "{} does not contain {needle:?}",
+            log.display()
         );
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(100));
     }
 }

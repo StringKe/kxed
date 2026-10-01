@@ -6,11 +6,12 @@ mod bounds;
 mod client;
 mod docker;
 mod outage;
+mod reconcile;
 mod recovery;
 mod run;
 
 use crate::rooms_cluster::{session_key, spawn::Cluster};
-use crate::support::{self, jwt::Signer, process::stop_cleanly};
+use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly};
 use anyhow::{bail, Result};
 use client::{Client, Visits};
 use docker::{Container, Kind};
@@ -171,6 +172,7 @@ fn scenario(
     let mut run = Run {
         label: label.to_owned(),
         client: Client::new(&signer.operator()?),
+        keys: Keys::new("db-outage")?,
         visits: Visits::default(),
         cluster,
     };

@@ -1,5 +1,6 @@
 use crate::protocol::http;
 use anyhow::{bail, Context, Result};
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Snapshot {
@@ -30,6 +31,37 @@ impl Client {
     ) -> Result<http::Response> {
         let headers = [("Authorization", self.authorization.as_str())];
         http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, body)
+    }
+
+    pub fn request_keyed(
+        &self,
+        port: u16,
+        method: &str,
+        path: &str,
+        key: &str,
+    ) -> Result<http::Response> {
+        let headers = [
+            ("Authorization", self.authorization.as_str()),
+            ("Idempotency-Key", key),
+        ];
+        http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, None)
+    }
+
+    /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。
+    pub fn post_keyed(&self, port: u16, path: &str, key: &str) -> (Option<u16>, Value) {
+        match self.request_keyed(port, "POST", path, key) {
+            Ok(response) => (
+                Some(response.status),
+                serde_json::from_slice(&response.body).unwrap_or(Value::Null),
+            ),
+            Err(_) => (None, Value::Null),
+        }
+    }
+
+    pub fn lookup(&self, port: u16, id: &str) -> Option<u16> {
+        self.request(port, "GET", &format!("/tasks/{id}"), None)
+            .ok()
+            .map(|response| response.status)
     }
 
     /// `Ok(true)` 表示房间确认收下这次计分；503 与连接失败是「没有可用 owner」，由调用方重试。

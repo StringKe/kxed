@@ -13,6 +13,8 @@ mod mixed_cluster;
 mod package;
 mod protocol;
 mod rooms_cluster;
+#[cfg(unix)]
+mod slow_disk;
 mod support;
 mod task_cluster_smoke;
 
@@ -48,6 +50,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "db-outage" => db_outage::run(&args),
         #[cfg(unix)]
         "disk-full" => no_arguments(&command, args, disk_full::run),
+        #[cfg(unix)]
+        "slow-disk" => no_arguments(&command, args, slow_disk::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -96,6 +100,7 @@ fn print_help() {
            fly-cluster\n\
            db-outage [postgres|mysql|tidb|redis|valkey]...\n\
            disk-full\n\
+           slow-disk\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\

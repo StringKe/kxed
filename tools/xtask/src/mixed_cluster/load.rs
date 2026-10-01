@@ -1,4 +1,6 @@
 use crate::rooms_cluster::client::Client;
+use crate::support::idempotent::{classify, Keys, Submitted, Unconfirmed};
+use anyhow::Result;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
@@ -70,7 +72,7 @@ impl Stats {
                 self.unavailable.fetch_add(1, Ordering::Relaxed);
                 None
             }
-            Ok((504, body)) if label == "task submit" && commit_unknown(&body) => {
+            Ok((504, body)) if label == "task submit" && candidate(&body).is_some() => {
                 self.unavailable.fetch_add(1, Ordering::Relaxed);
                 None
             }
@@ -93,12 +95,20 @@ impl Stats {
 }
 
 /// 已被接纳的持久 Task：提交返回 200 就必须在共享库里走到 succeeded。
+/// 返回 504 的提交另记键与候选 id，收敛后按原键重提对账。
 #[derive(Default)]
-pub struct Accepted(Mutex<Vec<String>>);
+pub struct Accepted {
+    ids: Mutex<Vec<String>>,
+    unconfirmed: Mutex<Vec<Unconfirmed>>,
+}
 
 impl Accepted {
     pub fn drain(&self) -> Vec<String> {
-        std::mem::take(&mut *self.0.lock().expect("accepted lock"))
+        std::mem::take(&mut *self.ids.lock().expect("accepted lock"))
+    }
+
+    pub fn drain_unconfirmed(&self) -> Vec<Unconfirmed> {
+        std::mem::take(&mut *self.unconfirmed.lock().expect("accepted lock"))
     }
 }
 
@@ -115,12 +125,14 @@ const PAUSE: Duration = Duration::from_millis(20);
 
 impl Load {
     /// 每类负载两个线程，按轮转挑选存活进程：持久 Task 提交、Event 发射、跨进程 push 与 Topic 广播。
-    pub fn start(operator: &str, serving: &Serving, push_uids: Vec<String>) -> Self {
+    /// 每次 Task 提交带本轮唯一的 `Idempotency-Key`。
+    pub fn start(operator: &str, serving: &Serving, push_uids: Vec<String>) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let tasks = Arc::new(Stats::default());
         let audit = Arc::new(Stats::default());
         let push = Arc::new(Stats::default());
         let accepted = Arc::new(Accepted::default());
+        let keys = Arc::new(Keys::new("mixed-cluster")?);
         let mut threads = Vec::new();
         for lane in 0..2 {
             let context = Lane {
@@ -129,14 +141,32 @@ impl Load {
                 stop: stop.clone(),
                 lane,
             };
-            let (stats, accepted) = (tasks.clone(), accepted.clone());
+            let (stats, accepted, keys) = (tasks.clone(), accepted.clone(), keys.clone());
             threads.push(context.clone_lane().spawn(move |lane, port, turn| {
                 let path = format!("/tasks/sleep?ms={}", 20 + turn % 60);
+                let key = keys.next();
                 let started = Instant::now();
-                let outcome = lane.call(port, "POST", &path, None);
+                let outcome = lane
+                    .client
+                    .request_keyed(port, "POST", &path, &key)
+                    .map(|response| (response.status, response.body));
+                if let Ok((504, body)) = &outcome {
+                    if let Some(candidate) = candidate(body) {
+                        let entry = Unconfirmed {
+                            key,
+                            path,
+                            candidate,
+                        };
+                        accepted
+                            .unconfirmed
+                            .lock()
+                            .expect("accepted lock")
+                            .push(entry);
+                    }
+                }
                 if let Some(body) = stats.record("task submit", port, started, outcome) {
                     if let Some(id) = task_id(&body) {
-                        accepted.0.lock().expect("accepted lock").push(id);
+                        accepted.ids.lock().expect("accepted lock").push(id);
                     }
                 }
             }));
@@ -160,14 +190,14 @@ impl Load {
                 stats.record("push", port, started, outcome);
             }));
         }
-        Self {
+        Ok(Self {
             stop,
             threads,
             tasks,
             audit,
             push,
             accepted,
-        }
+        })
     }
 
     pub fn unexpected(&self) -> Vec<String> {
@@ -233,7 +263,10 @@ fn task_id(body: &[u8]) -> Option<String> {
     value["id"].as_str().map(str::to_owned)
 }
 
-fn commit_unknown(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .is_ok_and(|value| value["error"] == "commit_unknown" && value["task_id"].is_string())
+fn candidate(body: &[u8]) -> Option<String> {
+    let value = serde_json::from_slice(body).unwrap_or(serde_json::Value::Null);
+    match classify(Some(504), &value) {
+        Submitted::CommitUnknown(candidate) => Some(candidate),
+        _ => None,
+    }
 }

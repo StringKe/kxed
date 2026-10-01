@@ -8,6 +8,7 @@ const READS_AFTER_RECOVERY: usize = 20;
 
 impl Run<'_> {
     /// 全部进程 ready、带同一 cookie 的 `/plugins` 逐个成功、每个进程都能提交新任务，才算恢复。
+    /// 每个进程的探测提交沿用同一个键直到 200，确认未知的那次若已落盘，按键返回的就是它。
     pub fn recover(
         &mut self,
         since: Instant,
@@ -16,7 +17,7 @@ impl Run<'_> {
     ) -> Result<()> {
         let ports = self.ports();
         let mut last = String::new();
-        let mut pending: Option<Vec<(usize, u16)>> = None;
+        let mut pending: Option<Vec<(usize, u16, String)>> = None;
         loop {
             ensure!(
                 since.elapsed() <= bound,
@@ -24,11 +25,15 @@ impl Run<'_> {
                 bound.as_millis()
             );
             if pending.is_none() && self.resources_back(&ports, &mut last)? {
-                pending = Some(ports.clone());
+                let keyed = ports
+                    .iter()
+                    .map(|&(node, port)| (node, port, self.keys.next()))
+                    .collect();
+                pending = Some(keyed);
             }
             if let Some(nodes) = pending.as_mut() {
-                nodes.retain(|&(node, port)| {
-                    let probe = self.client.submit(port, PROBE_MS);
+                nodes.retain(|(node, port, key)| {
+                    let probe = self.client.submit(*port, PROBE_MS, key);
                     match task_id(&probe) {
                         Ok(id) => {
                             tasks.push(Task {

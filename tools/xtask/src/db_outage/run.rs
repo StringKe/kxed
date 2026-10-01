@@ -1,6 +1,7 @@
 use super::bounds;
 use super::client::{task_id, Client, Visits};
 use crate::rooms_cluster::spawn::Cluster;
+use crate::support::idempotent::Keys;
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,7 @@ pub struct Task {
 pub struct Run<'a> {
     pub label: String,
     pub client: Client,
+    pub keys: Keys,
     pub visits: Visits,
     pub cluster: &'a mut Cluster,
 }
@@ -91,7 +93,8 @@ impl Run<'_> {
             .iter()
             .enumerate()
             .map(|(index, &millis)| {
-                let probe = self.client.submit(ports[index % ports.len()].1, millis);
+                let port = ports[index % ports.len()].1;
+                let probe = self.client.submit(port, millis, &self.keys.next());
                 let id = task_id(&probe)?;
                 Ok(Task { id, millis })
             })

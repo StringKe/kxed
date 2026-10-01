@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 /// admission 期限远大于断言的 ENOSPC 应答上限，写入阻塞造成的超时不会被误判为立即报错。
 pub const ADMISSION_TIMEOUT: &str = "5s";
 
+pub fn sleep_path(millis: u64) -> String {
+    format!("/tasks/sleep?ms={millis}")
+}
+
 pub struct Node {
     pub process: ChildGuard,
     pub log: PathBuf,
@@ -81,10 +85,35 @@ impl Node {
     }
 
     pub fn request(&self, method: &str, path: &str) -> Result<Response> {
+        self.request_with(method, path, None)
+    }
+
+    fn request_with(&self, method: &str, path: &str, key: Option<&str>) -> Result<Response> {
         let authorization = format!("Bearer {}", self.token);
-        let headers = [("Authorization", authorization.as_str())];
+        let mut headers = vec![("Authorization", authorization.as_str())];
+        if let Some(key) = key {
+            headers.push(("Idempotency-Key", key));
+        }
         let host = "127.0.0.1";
         http::request_with_headers_to(host, self.port, host, method, path, &headers, None)
+    }
+
+    /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。
+    pub fn post_keyed(&self, path: &str, key: &str) -> (Option<u16>, Value) {
+        match self.request_with("POST", path, Some(key)) {
+            Ok(response) => (
+                Some(response.status),
+                serde_json::from_slice(&response.body).unwrap_or(Value::Null),
+            ),
+            Err(_) => (None, Value::Null),
+        }
+    }
+
+    /// `GET /tasks/{id}` 的状态码，没有拿到应答时为 `None`。
+    pub fn lookup(&self, id: &str) -> Option<u16> {
+        self.request("GET", &format!("/tasks/{id}"))
+            .ok()
+            .map(|response| response.status)
     }
 
     pub fn wait_ready(&self) -> Result<()> {
@@ -110,15 +139,15 @@ impl Node {
         Ok(())
     }
 
-    /// 返回状态码与耗时；应答体是 JSON 时一并解析，供调用方取 Task id。
-    pub fn submit(&self, millis: u64) -> Result<(u16, Duration, Option<Value>)> {
+    /// 返回状态码与耗时；应答体不是 JSON 时为 `Value::Null`。
+    pub fn submit(&self, millis: u64, key: &str) -> Result<(u16, Duration, Value)> {
         let started = Instant::now();
-        let response = self.request("POST", &format!("/tasks/sleep?ms={millis}"))?;
+        let response = self.request_with("POST", &sleep_path(millis), Some(key))?;
         let elapsed = started.elapsed();
         Ok((
             response.status,
             elapsed,
-            serde_json::from_slice(&response.body).ok(),
+            serde_json::from_slice(&response.body).unwrap_or(Value::Null),
         ))
     }
 

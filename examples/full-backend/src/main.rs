@@ -2,6 +2,7 @@ mod access;
 mod compute;
 mod cron_api;
 mod jobs;
+mod logging;
 mod resources;
 mod rooms;
 mod submission;
@@ -58,6 +59,7 @@ async fn record_audit(_event: AuditEvent) {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let _log_guard = logging::install();
     let runtime = resources::load_runtime()?;
     let Some(app) = build_app(runtime)?.supervise().await? else {
         return Ok(());
@@ -102,9 +104,10 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
         })
         .metrics_renderer(|| {
             format!(
-                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n",
+                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n# TYPE full_backend_log_dropped_lines_total counter\nfull_backend_log_dropped_lines_total {}\n",
                 AUDIT_EVENTS.load(Ordering::Relaxed),
                 cron_api::ticks(),
+                logging::dropped_lines(),
             )
         });
     Ok(access::install(resources::install(app, resource_mode)))

@@ -1,9 +1,10 @@
 //! C6 全能力混合负载：真实 full-backend 进程上持续提交持久 Task、发射 Event、跨进程 push 与广播、
 //! 房间计分和每秒 Cron，同时逐个进程 SIGSTOP 与 SIGKILL。每次恢复后检查 WebSocket push、TCP、UDP、
-//! Cron 单点触发、已接纳 Task 全部成功、房间不重复入账，负载只允许 200、503 与连接失败。
+//! Cron 单点触发、已接纳 Task 全部成功、504 按原键重提只落一个 Task、房间不重复入账。
 
 mod load;
-mod probes;
+pub(crate) mod probes;
+mod reconcile;
 
 use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::spawn::Cluster;
@@ -93,7 +94,7 @@ impl Run<'_> {
         probes::schedule_cron(&self.client, &self.cluster)?;
         self.publish();
         let uids = (0..count).map(probes::push_uid).collect();
-        let load = Load::start(&self.signer.operator()?, &self.serving, uids);
+        let load = Load::start(&self.signer.operator()?, &self.serving, uids)?;
         let result = self.faults(count, &load);
         load.stop();
         result?;
@@ -227,8 +228,12 @@ impl Run<'_> {
         probes::websocket_push(&self.client, self.signer, &self.cluster, &round)?;
         probes::tcp_and_udp_echo(&self.cluster)?;
         let ticks = probes::cron_ticks(&self.client, &self.cluster)?;
-        let accepted = load.accepted.drain();
+        let mut accepted = load.accepted.drain();
+        let unconfirmed = load.accepted.drain_unconfirmed();
+        let resubmitted = reconcile::resubmit(&self.client, &self.cluster, &unconfirmed)?;
+        accepted.extend(resubmitted.iter().cloned());
         probes::tasks_succeeded(&self.client, &self.cluster, &accepted)?;
+        let tally = reconcile::resolve(&self.client, &self.cluster, &unconfirmed, &resubmitted)?;
         let unexpected = load.unexpected();
         ensure!(
             unexpected.is_empty(),
@@ -237,7 +242,7 @@ impl Run<'_> {
         );
         let (tasks, audit, push) = (load.tasks.counts(), load.audit.counts(), load.push.counts());
         println!(
-            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} slowest={}ms; cron 6s={ticks}; rooms settled",
+            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} slowest={}ms; cron 6s={ticks}; rooms settled",
             tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.slowest_ms,
         );
         Ok(())

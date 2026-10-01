@@ -53,10 +53,19 @@ impl Client {
         }
     }
 
-    fn send(&self, port: u16, method: &str, path: &str) -> (Result<Response>, Duration) {
+    fn send(
+        &self,
+        port: u16,
+        method: &str,
+        path: &str,
+        key: Option<&str>,
+    ) -> (Result<Response>, Duration) {
         let mut headers = vec![("Authorization", self.authorization.as_str())];
         if let Some(cookie) = &self.cookie {
             headers.push(("Cookie", cookie.as_str()));
+        }
+        if let Some(key) = key {
+            headers.push(("Idempotency-Key", key));
         }
         let started = Instant::now();
         let response = request_within(port, method, path, &headers, bounds::client_timeout());
@@ -64,7 +73,17 @@ impl Client {
     }
 
     fn probe(&self, port: u16, method: &str, path: &str) -> (Probe, Option<Response>) {
-        let (response, elapsed) = self.send(port, method, path);
+        self.probe_keyed(port, method, path, None)
+    }
+
+    fn probe_keyed(
+        &self,
+        port: u16,
+        method: &str,
+        path: &str,
+        key: Option<&str>,
+    ) -> (Probe, Option<Response>) {
+        let (response, elapsed) = self.send(port, method, path, key);
         match response {
             Ok(response) => {
                 let body = serde_json::from_slice(&response.body).unwrap_or_else(|_| {
@@ -108,9 +127,19 @@ impl Client {
         self.probe(port, "GET", "/plugins").0
     }
 
-    pub fn submit(&self, port: u16, millis: u64) -> Probe {
-        self.probe(port, "POST", &format!("/tasks/sleep?ms={millis}"))
+    pub fn submit(&self, port: u16, millis: u64, key: &str) -> Probe {
+        self.probe_keyed(port, "POST", &sleep_path(millis), Some(key))
             .0
+    }
+
+    /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。
+    pub fn post_keyed(&self, port: u16, path: &str, key: &str) -> (Option<u16>, Value) {
+        let probe = self.probe_keyed(port, "POST", path, Some(key)).0;
+        (probe.status, probe.body)
+    }
+
+    pub fn lookup(&self, port: u16, id: &str) -> Option<u16> {
+        self.probe(port, "GET", &format!("/tasks/{id}")).0.status
     }
 
     pub fn ready(&self, port: u16) -> Option<u16> {
@@ -137,7 +166,7 @@ impl Client {
     }
 
     pub fn started(&self, port: u16) -> Result<f64> {
-        let (response, _) = self.send(port, "GET", "/metrics");
+        let (response, _) = self.send(port, "GET", "/metrics", None);
         let response = response.with_context(|| format!("metrics on {port}"))?;
         ensure!(
             response.status == 200,
@@ -146,6 +175,10 @@ impl Client {
         );
         series(&String::from_utf8(response.body)?, STARTED)
     }
+}
+
+pub fn sleep_path(millis: u64) -> String {
+    format!("/tasks/sleep?ms={millis}")
 }
 
 pub fn task_id(probe: &Probe) -> Result<String> {

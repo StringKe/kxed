@@ -87,7 +87,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 | `GET /private/notes/{id}` | 返回未软删除的记录，含 `created_by_type`、`created_by_id`、`updated_by_type`、`updated_by_id` |
 | `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
 
-touch 接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，非法时 400，与已有提交内容不同时 409）。接纳关闭、接纳超时与 Task 存储不可用返回带 `Retry-After` 的 503，这次提交确定没有写入。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体 `{"error":"commit_unknown","task_id":"<TaskId>"}`。用原 `Idempotency-Key` 重提时存储按键返回原 Task，handler 照常等它的终态；TaskId 用于在日志与 Task 存储里核对。不带键时不要盲目重发，否则可能执行两次。
+touch 接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，非法时 400，与已有提交内容不同时 409）。接纳关闭、接纳超时与 Task 存储不可用返回带 `Retry-After` 的 503，这次提交确定没有写入。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体 `{"error":"commit_unknown","task_id":"<TaskId>"}`。用原 `Idempotency-Key` 重提时存储按键返回已落盘的 Task，handler 照常等它的终态；原写入没有落盘时重提接纳一个新 Task。按 TaskId 在 Task 存储里查不到不是最终结论：确认未知的窗口内，SQLite group commit 中已经开始的批次会等落盘恢复后才提交。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，永远查不到，原 Task 要用同键重提取回。不带键时不要盲目重发，否则可能执行两次。
 
 操作者类型取身份所属 guard，演示 JWT 属于默认 guard `user`、subject 为 `1001`。实体 id 类型 `i64` 与默认的 `audit.actor_id_type = "bigint"` 同族。`tasks.execution.enabled = true` 让本进程执行 touch Task。local 模式使用 SQLite 内存库，`SeaOrmPlugin` 让它存活到 plugin 关闭，notes 表不受连接回收影响。
 
