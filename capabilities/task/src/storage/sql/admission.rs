@@ -18,14 +18,35 @@ impl SqlTaskStore {
             Some(group) => self.grouped_admit(group, task, by, deadline).await,
             None => match deadline {
                 None => self.admit_on(&self.database, &task, &by).await,
-                Some(deadline) => {
-                    let id = task.id;
-                    tokio::time::timeout_at(deadline, self.admit_on(&self.database, &task, &by))
-                        .await
-                        .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
-                }
+                Some(deadline) => self.admit_before(&task, &by, deadline).await,
             },
         }
+    }
+
+    /// 连接池耗尽时等连接就会用完期限；先在期限内取到连接并开事务，这一段到期时语句还没发出，确定未写入。
+    /// 事务用 READ COMMITTED：MySQL 的 REPEATABLE READ 会把清理与插入的间隙锁持有到提交，并发接纳互相死锁。
+    async fn admit_before(
+        &self,
+        task: &TaskAdmission,
+        by: &Stamp,
+        deadline: tokio::time::Instant,
+    ) -> Result<TaskId, TaskStoreError> {
+        let id = task.id;
+        let begin = self.begin_with(self.driver.claim_isolation());
+        let transaction = tokio::time::timeout_at(deadline, begin)
+            .await
+            .map_err(|_| TaskStoreError::Overloaded)??;
+        let admit = async {
+            let admitted = self.admit_on(&*transaction, task, by).await?;
+            transaction
+                .commit()
+                .await
+                .map_err(|_| TaskStoreError::CommitUnknown(id))?;
+            Ok::<_, TaskStoreError>(admitted)
+        };
+        tokio::time::timeout_at(deadline, admit)
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }
 
     pub(super) async fn admit_on<C: ConnectionTrait>(
@@ -97,6 +118,7 @@ impl SqlTaskStore {
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         let outcome = connection.execute(&statement).await.map_err(|error| {
+            super::driver::read_only::observe(&error);
             // 连接都没取到时语句没有发出，结果确定未写入。
             match error {
                 DbErr::ConnectionAcquire(_) => TaskStoreError::Unavailable,

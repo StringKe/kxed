@@ -1,5 +1,7 @@
-use crate::storage::{TaskStoreError, MAX_STORED_TASK_BYTES};
-use crate::{IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin};
+use crate::storage::{TaskCheckpoint, TaskStoreError, MAX_STORED_TASK_BYTES};
+use crate::{
+    IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin, TaskStatus,
+};
 use bytes::Bytes;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
@@ -63,6 +65,19 @@ impl Envelope {
             MAX_STORED_TASK_BYTES.min(self.payload.len() + MAX_ENVELOPE_OVERHEAD),
         )
         .map_err(|_| TaskStoreError::InvalidRecord)
+    }
+
+    pub fn checkpoint(
+        &self,
+        due: SystemTime,
+        status: TaskStatus,
+    ) -> Result<TaskCheckpoint, TaskStoreError> {
+        Ok(TaskCheckpoint {
+            input: self.encode()?,
+            due_unix_millis: unix_millis(due)?,
+            status,
+            attempt: self.attempt,
+        })
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, TaskStoreError> {

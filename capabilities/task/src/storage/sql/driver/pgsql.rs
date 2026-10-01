@@ -29,9 +29,13 @@ pub(in crate::storage::sql) const SESSION_LIMITS: &str = "SET statement_timeout 
 pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, release: Duration) {
     #[cfg(feature = "storage-postgres")]
     options.map_sqlx_postgres_pool_opts(move |pool| {
-        pool.after_release(move |connection, _| {
+        pool.after_release(move |connection, meta| {
+            let stale = super::read_only::predates_report(meta.age);
             Box::pin(super::release::bounded(release, async move {
                 use sea_orm::sqlx::Row;
+                if stale {
+                    return Ok(false);
+                }
                 sea_orm::sqlx::raw_sql("SELECT now() = statement_timestamp()")
                     .fetch_one(connection)
                     .await?

@@ -1,10 +1,11 @@
 use super::service_support::{options, until, Host, Probe};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
+use counters::{take, ClaimInFlight};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
-    TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
+    ClaimedTasks, CronAdmission, CronAdvance, SqlTaskStore, StoredTask, TaskAdmission,
+    TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_task::{InstanceTrigger, TaskFuture, TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -13,12 +14,14 @@ use std::time::Duration;
 
 mod checkpoint;
 mod confirmation;
+mod counters;
 mod cron;
 mod cron_claim;
 mod cron_store;
 mod dispatcher;
 mod drain;
 mod graph;
+mod interrupted_claim;
 mod isolation;
 mod linked;
 mod remote_observe;
@@ -64,6 +67,7 @@ struct FaultStore {
     corrupt_observations: AtomicBool,
     observations: AtomicUsize,
     fail_claims: AtomicUsize,
+    interrupt_claims: AtomicBool,
     fail_cron_scans: AtomicUsize,
     corrupt_cron_scan: AtomicBool,
     claim_overshoot: AtomicUsize,
@@ -82,13 +86,6 @@ struct FaultStore {
     claimed: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
-}
-
-fn take(left: &AtomicUsize) -> bool {
-    left.fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-        left.checked_sub(1)
-    })
-    .is_ok()
 }
 
 impl FaultStore {
@@ -130,6 +127,7 @@ impl FaultStore {
             corrupt_observations: AtomicBool::new(false),
             observations: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
+            interrupt_claims: AtomicBool::new(false),
             fail_cron_scans: AtomicUsize::new(0),
             corrupt_cron_scan: AtomicBool::new(false),
             claim_overshoot: AtomicUsize::new(0),
@@ -149,15 +147,6 @@ impl FaultStore {
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
         })
-    }
-}
-
-/// 被丢弃的领取 future 也要退出计数，测试据此观察后台领取是否仍存活。
-struct ClaimInFlight<'a>(&'a AtomicUsize);
-
-impl Drop for ClaimInFlight<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -231,6 +220,19 @@ impl TaskStore for FaultStore {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
             Ok(records)
+        })
+    }
+    fn claim_rounds(
+        &self,
+        request: TaskClaim,
+    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
+        Box::pin(async move {
+            let tasks = self.claim(request).await?;
+            // 领到部分租约后的续领失败：已领到的照常返回，并带出打断它的错误。
+            let interrupted =
+                !tasks.is_empty() && self.interrupt_claims.swap(false, Ordering::AcqRel);
+            let interrupted = interrupted.then_some(TaskStoreError::Unavailable);
+            Ok(ClaimedTasks { tasks, interrupted })
         })
     }
     fn renew(

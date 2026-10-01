@@ -76,8 +76,11 @@ if op == 'renew' then
 end
 
 if op == 'checkpoint' then
+    -- 已写出的旧检查点可能晚于同租约的新检查点到达，attempt 倒退的写入不再生效，换租约后重新计。
+    if record.cp_generation == record.generation and request.attempt < record.cp_attempt then return false end
     local audit = stamp(task_key(record.id), record.cb)
     record.due, record.state = request.due, request.state
+    record.cp_generation, record.cp_attempt = record.generation, request.attempt
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3], 'a', audit)
     queued(record)
     return true

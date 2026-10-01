@@ -92,7 +92,7 @@ impl RedisTaskStore {
     /// 标记只在 namespace 还没有任何键时写入。已有数据却缺标记说明标记或数据被删改，补写标记会掩盖数据丢失，因此 fail-closed。
     /// 空库判定逐页 SCAN，不在单个脚本里遍历，避免大实例上长时间阻塞其他客户端。
     async fn initialize_format(&self) -> Result<(), TaskStoreError> {
-        let client = self.inner.pool.next();
+        let client = self.inner.pool.next_connected();
         let marker = format!("{}:format", self.inner.base);
         let pattern = format!("{}:*", self.inner.base);
         let present: u32 = client
@@ -136,7 +136,7 @@ impl RedisTaskStore {
     }
 
     pub(super) async fn backend_health(&self) -> Result<(), TaskStoreError> {
-        let client = self.inner.pool.next();
+        let client = self.inner.pool.next_connected();
         let memory: String = client
             .info(Some(InfoKind::Memory))
             .await

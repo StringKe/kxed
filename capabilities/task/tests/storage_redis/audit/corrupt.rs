@@ -60,6 +60,7 @@ async fn corrupt_task_audit_rejects_every_task_write_and_keeps_the_record() {
             input: "next".into(),
             due_unix_millis: 0,
             status: TaskStatus::Running,
+            attempt: 0,
         };
         let checkpointed = fixture.store.checkpoint(lease, checkpoint).await;
         assert_eq!(checkpointed, Err(CORRUPT), "{corruption}");

@@ -12,6 +12,7 @@ use tokio::sync::OwnedMutexGuard;
 
 pub(in crate::storage::sql) mod mysql;
 pub(in crate::storage::sql) mod pgsql;
+pub(in crate::storage::sql) mod read_only;
 #[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
 mod release;
 pub(in crate::storage::sql) mod sqlite;

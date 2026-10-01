@@ -11,6 +11,7 @@ async fn a_reopened_graph_root_returns_from_running_to_its_phase() {
         input: Bytes::from_static(b"input"),
         due_unix_millis: 0,
         status: TaskStatus::Running,
+        attempt: 0,
     };
     assert!(fixture.store.checkpoint(root, running).await.unwrap());
     fixture
@@ -37,6 +38,7 @@ async fn releasing_a_task_waiting_for_retry_keeps_it_scheduled() {
         input: Bytes::from_static(b"attempt=1"),
         due_unix_millis: i64::MAX,
         status: TaskStatus::Scheduled,
+        attempt: 1,
     };
     assert!(fixture.store.checkpoint(lease, retry).await.unwrap());
     assert!(fixture.store.release(lease).await.unwrap());

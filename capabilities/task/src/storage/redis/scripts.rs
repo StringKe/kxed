@@ -53,7 +53,8 @@ impl RedisTaskStore {
         request: serde_json::Value,
         bytes: &[bytes::Bytes],
     ) -> Result<Value, TaskStoreError> {
-        let client = self.inner.pool.next();
+        // 未连接的客户端只会把命令排进重连队列，先选已连接的；全部断开时才排队，等调用方期限决定去留。
+        let client = self.inner.pool.next_connected();
         let hash = script
             .hash
             .get_or_try_init(|| client.script_load::<String, _>(script.source))

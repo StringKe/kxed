@@ -21,6 +21,7 @@ mod metrics;
 mod notifications;
 mod pause_consistency;
 mod pause_scenario;
+mod pool_exhaustion;
 #[cfg(unix)]
 mod process;
 mod routing;

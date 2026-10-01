@@ -2,7 +2,7 @@ use super::graph::blocked::BlockedChildren;
 use super::graph::candidates::Placements;
 use super::graph::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
-use crate::storage::lease_millis;
+use crate::storage::{lease_millis, ClaimedTasks};
 use sea_orm::sea_query::Cond;
 use sea_orm::DatabaseTransaction;
 use std::collections::{BTreeMap, HashSet};
@@ -76,16 +76,20 @@ impl SqlTaskStore {
     pub(super) async fn claim_records(
         &self,
         request: TaskClaim,
-    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+    ) -> Result<ClaimedTasks, TaskStoreError> {
         request.validate()?;
         let duration = lease_millis(request.lease_for)?;
         let declarations = self.without_quarantined(
             super::condition::declared(request.declarations),
             request.lease_for,
         );
+        let mut claimed = ClaimedTasks {
+            tasks: Vec::new(),
+            interrupted: None,
+        };
         // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
         if !self.has_candidate(&declarations).await? {
-            return Ok(Vec::new());
+            return Ok(claimed);
         }
         let claim = PreparedClaim {
             declarations,
@@ -93,11 +97,13 @@ impl SqlTaskStore {
             owner: request.owner,
             duration,
         };
-        let mut claimed = match self.driver.group() {
-            Some(group) => self.grouped_claim(group, claim).await?,
-            None => self.claim_skipping_locked(claim).await?,
-        };
-        claimed.sort_by_key(|record| (record.admission.due_unix_millis, record.admission.id));
+        match self.driver.group() {
+            Some(group) => claimed.tasks = self.grouped_claim(group, claim).await?,
+            None => claimed = self.claim_skipping_locked(claim).await?,
+        }
+        claimed
+            .tasks
+            .sort_by_key(|record| (record.admission.due_unix_millis, record.admission.id));
         Ok(claimed)
     }
 
@@ -215,10 +221,11 @@ impl SqlTaskStore {
     async fn claim_skipping_locked(
         &self,
         mut claim: PreparedClaim,
-    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+    ) -> Result<ClaimedTasks, TaskStoreError> {
         let limit = claim.limit;
         let started = tokio::time::Instant::now();
         let mut claimed = Vec::new();
+        let mut interrupted = None;
         let mut attempt = 0;
         let mut cursor = None;
         loop {
@@ -226,7 +233,10 @@ impl SqlTaskStore {
             let pass = match self.claim_once(&claim, cursor.take()).await {
                 Ok(pass) => pass,
                 // 已提交的租约必须交给调用方执行，不能因为后续重领失败而丢到过期。
-                Err(_) if !claimed.is_empty() => break,
+                Err(error) if !claimed.is_empty() => {
+                    interrupted = Some(error);
+                    break;
+                }
                 Err(error) => return Err(error),
             };
             // 续领的事务至少推进一页，候选页读完或调用方放弃时结束；领到租约后受 `RESUME_BUDGET` 约束。
@@ -245,7 +255,10 @@ impl SqlTaskStore {
             attempt += 1;
             tokio::time::sleep(CONTENDED_BACKOFF * (1 << (attempt - 1))).await;
         }
-        Ok(claimed)
+        Ok(ClaimedTasks {
+            tasks: claimed,
+            interrupted,
+        })
     }
 
     async fn claim_once(

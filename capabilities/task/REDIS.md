@@ -39,6 +39,8 @@ Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第�
 
 命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。不回 RST 的黑洞主端点因此由 Fred 的 unresponsive 检查处理：有命令在途超过 `connect_timeout` 仍收不到任何回复时，强制断开该连接并按重连策略重连，检查间隔为 `connect_timeout` 的三分之一（至少 10ms）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值，空闲连接也能在下次使用前被内核判死。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `connect_timeout`，已发出的数据超过该时长未被确认时由内核断开连接，不依赖 `net.ipv4.tcp_retries2`。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。
 
+每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_deadline` 或 `control_deadline` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 倒退的写入，见 [STORAGE.md](STORAGE.md)。
+
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 
 ## 审计字段
@@ -97,7 +99,7 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 
 ## 验证与依据
 
-真实后端验证使用独立测试实例，设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`。容器名必须以 `kxed-task-` 开头；测试会 SIGKILL 并重启该容器以验证 AOF，必须串行运行。
+真实后端验证使用独立测试实例，设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`。容器名必须以 `kxed-task-` 开头；测试会 SIGKILL 并重启该容器以验证 AOF，必须串行运行。再设置 `KXED_TEST_NETFILTER_IMAGE`（提供 `iptables` 的本地镜像）时，黑洞用例让辅助容器共享该容器的网络命名空间、丢弃 6379 入站包，断言故障中的调用在 `connect_timeout` 加 2s 内失败、规则撤销后同一个 store 在 30s 内恢复；未设置时该用例打印 UNKNOWN 并跳过。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器同样适用；经 macOS 宿主端口代理连接时，客户端内核看到的是代理而不是丢包，`TCP_USER_TIMEOUT` 路径只在 Linux 宿主直连容器时被覆盖。
 
 ```bash
 cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1

@@ -54,6 +54,7 @@ impl SqlTaskStore {
                 input: input.into(),
                 due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
                 status: record::status(row.try_get("", "state").map_err(corrupt)?)?,
+                attempt: 0,
             },
         }))
     }

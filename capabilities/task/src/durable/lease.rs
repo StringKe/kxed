@@ -1,6 +1,6 @@
-use super::envelope::{unix_millis, Envelope, MAX_HANDOFFS};
+use super::envelope::{Envelope, MAX_HANDOFFS};
 use crate::metrics::{StorageOperation, TaskMetrics};
-use crate::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
+use crate::storage::{TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
 use bytes::Bytes;
 use std::future::{poll_fn, Future};
@@ -214,15 +214,10 @@ impl ExecutionLease {
                 (next, SystemTime::now())
             }
         };
-        let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
+        let Ok(checkpoint) = next.checkpoint(due, TaskStatus::Scheduled) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
             return;
-        };
-        let checkpoint = TaskCheckpoint {
-            input,
-            due_unix_millis,
-            status: TaskStatus::Scheduled,
         };
         let response =
             tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
@@ -244,16 +239,11 @@ impl ExecutionLease {
             return false;
         }
         let next = self.advance(attempt, started);
-        let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
+        let Ok(checkpoint) = next.checkpoint(due, status) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
             self.revoke();
             return false;
-        };
-        let checkpoint = TaskCheckpoint {
-            input,
-            due_unix_millis,
-            status,
         };
         // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
         // 停机可能在等待确认时丢弃本 future，写入已提交也没有机会补记：发起前先登记，得到确定答复再撤销。

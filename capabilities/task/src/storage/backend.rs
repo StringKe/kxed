@@ -12,7 +12,11 @@ static NEXT_WARN_MILLIS: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 
 /// 驱动错误在这里折叠为可重试的 `Unavailable`，认证、DNS、库不存在、只读副本或 OOM 只能从日志原文分辨。
-pub(super) fn unavailable(error: impl Display) -> TaskStoreError {
+pub(super) fn unavailable(error: impl Display + 'static) -> TaskStoreError {
+    #[cfg(feature = "storage-sql")]
+    if let Some(error) = (&error as &dyn std::any::Any).downcast_ref::<sea_orm::DbErr>() {
+        super::sql::observe_read_only(error);
+    }
     let now = millis(EPOCH.get_or_init(Instant::now).elapsed());
     let due = || now >= NEXT_WARN_MILLIS.load(Ordering::Acquire);
     if due() {

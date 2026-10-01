@@ -1,9 +1,10 @@
 use super::audit::UpdatedBy;
 use super::schema::RETAINED;
+use super::transaction::SqlTransaction;
 use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
 use crate::storage::{retention_millis, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
-use kxed_core::audit::Actor;
+use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
@@ -118,18 +119,30 @@ impl SqlTaskStore {
         actor: Actor,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
         let by = self.audit.stamp(&actor)?;
+        let transaction = self.begin_transaction().await?;
+        self.cancel_in(transaction, id, result, retention, &by)
+            .await
+    }
+
+    async fn cancel_in(
+        &self,
+        transaction: SqlTransaction,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+        by: &Stamp,
+    ) -> Result<Option<TaskStatus>, TaskStoreError> {
         let statement = self
             .terminal(
                 TaskStatus::Cancelled,
                 result,
                 retention,
-                UpdatedBy::Actor(&by),
+                UpdatedBy::Actor(by),
             )?
             .cond_where(self.by_id(id))
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(0_i64..6))
             .to_owned();
-        let transaction = self.begin_transaction().await?;
         let updated = transaction
             .execute(&statement)
             .await
@@ -153,7 +166,7 @@ impl SqlTaskStore {
                 record::incarnation(&row)?,
                 TaskStatus::Cancelled,
                 retention,
-                UpdatedBy::Actor(&by),
+                UpdatedBy::Actor(by),
             )
             .await?;
         }
@@ -167,7 +180,7 @@ impl SqlTaskStore {
         Ok(self.read(id).await?.map(|record| record.status))
     }
 
-    /// 在控制闸门排队时到期，取消还没开始执行，确定未写入；拿到许可后的到期才是提交未知。
+    /// 在控制闸门排队、等池连接或等 BEGIN 时到期，取消语句还没发出，确定未写入；语句发出后的到期才是提交未知。
     pub(super) async fn cancel_before(
         &self,
         id: TaskId,
@@ -183,7 +196,12 @@ impl SqlTaskStore {
                 .ok(),
             None => None,
         };
-        tokio::time::timeout_at(deadline, self.cancel_record(id, result, retention, actor))
+        let by = self.audit.stamp(&actor)?;
+        let transaction = tokio::time::timeout_at(deadline, self.begin_transaction())
+            .await
+            .map_err(|_| TaskStoreError::Overloaded)??;
+        let cancel = self.cancel_in(transaction, id, result, retention, &by);
+        tokio::time::timeout_at(deadline, cancel)
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }

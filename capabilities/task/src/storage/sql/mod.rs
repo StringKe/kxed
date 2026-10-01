@@ -26,6 +26,7 @@ mod settlement;
 mod transaction;
 
 pub use connection::SqlTaskStoreConfig;
+pub(super) use driver::read_only::observe as observe_read_only;
 
 const TABLE: &str = "kxed_task_records";
 const FORMAT: i64 = 1;
@@ -270,6 +271,14 @@ impl TaskStore for SqlTaskStore {
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        let claim = self.claim_records(request);
+        Box::pin(async move { claim.await.map(|claimed| claimed.tasks) })
+    }
+
+    fn claim_rounds(
+        &self,
+        request: TaskClaim,
+    ) -> TaskFuture<'_, Result<crate::storage::ClaimedTasks, TaskStoreError>> {
         Box::pin(self.claim_records(request))
     }
 

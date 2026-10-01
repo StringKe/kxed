@@ -25,8 +25,12 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, rel
     options.test_before_acquire_if_idle_for(Duration::from_secs(1));
     #[cfg(feature = "storage-mysql")]
     options.map_sqlx_mysql_pool_opts(move |pool| {
-        pool.after_release(move |connection, _| {
+        pool.after_release(move |connection, meta| {
+            let stale = super::read_only::predates_report(meta.age);
             Box::pin(super::release::bounded(release, async move {
+                if stale {
+                    return Ok(false);
+                }
                 sea_orm::sqlx::raw_sql("ROLLBACK")
                     .execute(connection)
                     .await

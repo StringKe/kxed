@@ -1,17 +1,32 @@
 use super::job;
+use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::{StoredTask, TaskClaim, TaskStore, TaskStoreError};
+use crate::storage::{ClaimedTasks, StoredTask, TaskClaim, TaskStore, TaskStoreError};
 use futures_util::future::join_all;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-type Claimed = Result<Vec<StoredTask>, TaskStoreError>;
+type Claimed = Result<ClaimedTasks, TaskStoreError>;
+
+pub(super) async fn claim(
+    shared: &Arc<RuntimeShared>,
+    store: &Arc<dyn TaskStore>,
+    request: TaskClaim,
+) -> Result<Vec<StoredTask>, TaskStoreError> {
+    let claimed = claim_rounds(shared, store, request).await?;
+    // 部分领取照常交给 dispatcher 执行，被打断的后续轮单独计数，否则存储故障在指标上不可见。
+    if let Some(error) = claimed.interrupted {
+        shared.metrics.record_storage_error(StorageOperation::Claim);
+        tracing::warn!(%error, claimed = claimed.tasks.len(), "Task store claim returned a partial batch after a later round failed");
+    }
+    Ok(claimed.tasks)
+}
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。
 /// 领取在独立 task 中完成；调用方超时或被丢弃而收不到结果时由该 task 释放租约，否则这些 Task 要等整段租期。
 /// 超时后 lane 仍等该 task 结束以免堆积领取，drain 开始后不再等；该 task 最多等一个租期，停机时随 `lease_stop` 放弃。
-pub(super) async fn claim(
+async fn claim_rounds(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
     request: TaskClaim,
@@ -22,7 +37,7 @@ pub(super) async fn claim(
     let task = tokio::spawn(async move {
         let bound = request.lease_for;
         let started = tokio::time::Instant::now();
-        let claim = tokio::time::timeout(bound, store.claim(request));
+        let claim = tokio::time::timeout(bound, store.claim_rounds(request));
         // 只有调用方已放弃时才随停机丢弃领取；仍在等结果的领取完成后照常交给 dispatcher 释放。
         let stopped = async {
             reply.closed().await;
@@ -35,9 +50,10 @@ pub(super) async fn claim(
         let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
-        tracing::warn!(elapsed = ?started.elapsed(), released = records.len(), "abandoned Task store claim finished; its leases are released");
+        tracing::warn!(elapsed = ?started.elapsed(), released = records.tasks.len(), "abandoned Task store claim finished; its leases are released");
         join_all(
             records
+                .tasks
                 .into_iter()
                 .filter_map(|record| record.lease)
                 .map(|lease| job::release(&owner, &*store, lease)),

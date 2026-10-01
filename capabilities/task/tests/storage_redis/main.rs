@@ -1,6 +1,7 @@
 #![cfg(feature = "storage-redis")]
 
 mod audit;
+mod blackhole;
 mod config;
 mod contract;
 mod cron;
@@ -8,6 +9,7 @@ mod cron_upgrade;
 mod graph;
 mod graph_service;
 mod integrity;
+mod late_writes;
 mod lifecycle;
 mod pause_consistency;
 mod persistence;

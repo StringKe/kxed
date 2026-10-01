@@ -7,6 +7,8 @@ pub(in crate::storage::sql) async fn bounded<E: From<std::io::Error>>(
     limit: Duration,
     probe: impl Future<Output = Result<bool, E>>,
 ) -> Result<bool, E> {
+    // 残留：返回 Ok(true) 后 sqlx 仍无期限 ping 一次，Ok(false) 后的优雅关闭同样无期限，sqlx 没有替换这两步的钩子；
+    // 只有探测通过或连接被判为只读旧连接之后连接立刻黑洞时才命中，内核重传耗尽前占住一个池名额。
     match tokio::time::timeout(limit, probe).await {
         Ok(checked) => checked,
         Err(_) => Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into()),

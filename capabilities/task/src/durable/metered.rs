@@ -1,6 +1,6 @@
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphProgress, GraphStore, StoredCronOccurrence, StoredCronSchedule,
     StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
@@ -67,6 +67,7 @@ impl TaskStore for MeteredStore {
     metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);
     metered!(Inspect, observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
     metered!(Claim, claim(request: TaskClaim) -> Vec<StoredTask>);
+    metered!(Claim, claim_rounds(request: TaskClaim) -> ClaimedTasks);
     metered!(Renew, renew(lease: TaskLease, duration: Duration) -> bool);
     metered!(Checkpoint, checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
     metered!(Finish, finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);

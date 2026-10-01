@@ -96,6 +96,14 @@ pub struct StoredTask {
     pub lease: Option<TaskLease>,
 }
 
+/// 一次领取可能由多轮各自提交的存储操作组成，前几轮写入的租约必须交给调用方执行。
+#[derive(Clone)]
+pub struct ClaimedTasks {
+    pub tasks: Vec<StoredTask>,
+    /// 已领到部分租约后打断后续轮次的错误；领取照常返回已领到的部分，调用方据此计数。
+    pub interrupted: Option<TaskStoreError>,
+}
+
 #[derive(Clone)]
 pub struct TaskSnapshot {
     pub task_type: StoredTaskType,
@@ -109,6 +117,9 @@ pub struct TaskCheckpoint {
     pub input: Bytes,
     pub due_unix_millis: i64,
     pub status: TaskStatus,
+    /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，后端可在同一租约内拒绝 attempt 倒退的写入；
+    /// 读回的快照不还原它，为 0，attempt 以 `input` 为准。
+    pub attempt: u32,
 }
 
 #[derive(Clone)]
@@ -223,6 +234,19 @@ pub trait TaskStore: CronStore + GraphStore {
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<TaskLeaseSnapshot>, TaskStoreError>>;
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>>;
+    /// 与 `claim` 相同，另外带出部分返回时被打断的后续轮错误。默认实现转发 `claim`，不报告打断。
+    fn claim_rounds(
+        &self,
+        request: TaskClaim,
+    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
+        let claim = self.claim(request);
+        Box::pin(async move {
+            claim.await.map(|tasks| ClaimedTasks {
+                tasks,
+                interrupted: None,
+            })
+        })
+    }
     fn renew(
         &self,
         lease: TaskLease,

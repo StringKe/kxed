@@ -38,7 +38,10 @@ impl SqlTaskStore {
         if connection
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?
+            .map_err(|error| {
+                super::driver::read_only::observe(&error);
+                TaskStoreError::CommitUnknown(lease.id)
+            })?
             .rows_affected()
             == 1
         {

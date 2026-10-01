@@ -1,6 +1,6 @@
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    lease_millis, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
+    lease_millis, ClaimedTasks, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
     TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
     MAX_STORE_CLAIM_BATCH,
 };
@@ -86,12 +86,21 @@ impl TaskStore for RedisTaskStore {
                     input: task.admission.input,
                     due_unix_millis: task.admission.due_unix_millis,
                     status: task.status,
+                    attempt: 0,
                 },
             }))
         })
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        let claim = self.claim_rounds(request);
+        Box::pin(async move { claim.await.map(|claimed| claimed.tasks) })
+    }
+
+    fn claim_rounds(
+        &self,
+        request: TaskClaim,
+    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
         Box::pin(async move {
             request.validate()?;
             let mut declarations: Vec<_> = request
@@ -107,6 +116,7 @@ impl TaskStore for RedisTaskStore {
             let mut index = 1usize;
             let mut offset = 0usize;
             let mut tasks = Vec::with_capacity(request.limit);
+            let mut interrupted = None;
             while index <= declarations.len() && tasks.len() < request.limit {
                 let claimed = self.eval(&scripts::CLAIM, "claim", json!({
                     "declarations": declarations, "index": index, "offset": offset,
@@ -116,7 +126,10 @@ impl TaskStore for RedisTaskStore {
                 let value = match claimed {
                     Ok(value) => value,
                     // 每次 eval 各自生效，前面已写入的租约必须交给调用方执行，不能丢到租期结束。
-                    Err(_) if !tasks.is_empty() => break,
+                    Err(error) if !tasks.is_empty() => {
+                        interrupted = Some(error);
+                        break;
+                    }
                     Err(error) => return Err(error),
                 };
                 let (records, next_index, next_offset, isolated): ClaimPage =
@@ -135,7 +148,7 @@ impl TaskStore for RedisTaskStore {
                 index = next_index;
                 offset = next_offset;
             }
-            Ok(tasks)
+            Ok(ClaimedTasks { tasks, interrupted })
         })
     }
 
@@ -164,7 +177,7 @@ impl TaskStore for RedisTaskStore {
             if checkpoint.status.is_terminal() || checkpoint.input.len() > MAX_STORED_TASK_BYTES {
                 return Err(TaskStoreError::InvalidRecord);
             }
-            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status)}), &[checkpoint.input]).await
+            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status), "attempt": checkpoint.attempt}), &[checkpoint.input]).await
         })
     }
 

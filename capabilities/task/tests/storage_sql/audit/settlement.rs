@@ -17,6 +17,7 @@ async fn checkpoint_and_settlement_record_the_submitter_as_updater() {
         input: Bytes::from_static(b"attempt=1"),
         due_unix_millis: 0,
         status: TaskStatus::Running,
+        attempt: 1,
     };
     assert!(fixture.store.checkpoint(lease, progress).await.unwrap());
     let written = audit_row(

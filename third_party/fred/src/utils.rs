@@ -387,6 +387,17 @@ pub fn prepare_command<C: ClientLike>(client: &C, command: &mut Command) -> Dura
     .unwrap_or_else(|| client.inner().default_command_timeout())
 }
 
+/// kxed patch: a caller that drops the request future (an outer `timeout`, `select!` or task abort) never reaches the
+/// `map_err` that marks the command as timed out, so a command still queued behind a reconnect would be written
+/// afterwards. Marking it when the future is dropped lets `write_command` and `retry_buffer` skip it.
+struct AbandonOnDrop(RefCount<AtomicBool>);
+
+impl Drop for AbandonOnDrop {
+  fn drop(&mut self) {
+    set_bool_atomic(&self.0, true);
+  }
+}
+
 /// Send a command to the server using the default response handler.
 pub async fn basic_request_response<C, F, R>(client: &C, func: F) -> Result<Resp3Frame, Error>
 where
@@ -400,6 +411,7 @@ where
   command.response = ResponseKind::Respond(Some(tx));
 
   let timed_out = command.timed_out.clone();
+  let _abandoned = AbandonOnDrop(timed_out.clone());
   let timeout_dur = prepare_command(client, &mut command);
   check_blocking_policy(inner, &command).await?;
   client.send_command(command)?;
@@ -457,6 +469,7 @@ where
 
   let queued_span = trace::create_queued_span(cmd_span.id(), inner);
   let timed_out = command.timed_out.clone();
+  let _abandoned = AbandonOnDrop(timed_out.clone());
   _trace!(
     inner,
     "Setting command trace ID: {:?} for {} ({})",
