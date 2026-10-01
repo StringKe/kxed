@@ -1,4 +1,5 @@
 mod browser;
+mod rejected;
 mod service;
 
 use browser::{attribute, Browser};

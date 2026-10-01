@@ -39,7 +39,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             axum::routing::post(
                 move |State(accounts): State<Arc<FlyAccounts>>,
                       session: Session,
-                      axum::Form(fields): axum::Form<forms::Fields>| async move {
+                      forms::PostedForm(fields): forms::PostedForm| async move {
                     actions::account_action(accounts, session, fields, action).await
                 },
             ),
@@ -130,10 +130,21 @@ const RATE_LIMITED_RETRY_AFTER: &str = "30";
 #[derive(Clone, Copy)]
 struct Failed(AccountError);
 
+/// 提取器拒绝的表单保留原状态码，恢复页不改写成账户错误对应的状态。
+#[derive(Clone, Copy)]
+struct Rejected(axum::http::StatusCode);
+
+pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
+    let mut response = Failure(AccountError::Denied).into_response();
+    response.extensions_mut().insert(Rejected(status));
+    response
+}
+
 async fn recover(State(accounts): State<Arc<FlyAccounts>>, response: Response) -> Response {
     let Some(Failed(error)) = response.extensions().get::<Failed>().copied() else {
         return response;
     };
+    let rejected = response.extensions().get::<Rejected>().copied();
     // 会话失效、CSRF 丢失与挑战过期都只能重新登录；其余错误回到账户页重试，
     // 账户页在未登录时会再转到登录页。
     let recovery = match error {
@@ -142,7 +153,11 @@ async fn recover(State(accounts): State<Arc<FlyAccounts>>, response: Response) -
         }
         _ => (accounts.path("profile"), "Return to your account"),
     };
-    Failure(error).page(Some(recovery))
+    let mut page = Failure(error).page(Some(recovery));
+    if let Some(Rejected(status)) = rejected {
+        *page.status_mut() = status;
+    }
+    page
 }
 
 pub(super) fn protected(mut response: Response) -> Response {

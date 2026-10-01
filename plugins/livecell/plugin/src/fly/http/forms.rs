@@ -1,4 +1,7 @@
 use super::{session, Failure};
+use axum::extract::{FromRequest, Request};
+use axum::response::Response;
+use axum::Form;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 use serde::Deserialize;
@@ -61,6 +64,21 @@ impl FieldIssue {
             form,
             field,
             message,
+        }
+    }
+}
+
+/// 账户表单提取器：请求体超限、类型不对、缺字段或带多余字段时，同样回到带恢复入口的账户失败页，
+/// 结论与 CSRF 校验失败相同，状态码保留提取器给出的 413、415 或 422。
+pub(super) struct PostedForm(pub Fields);
+
+impl<S: Send + Sync> FromRequest<S> for PostedForm {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Response> {
+        match Form::<Fields>::from_request(request, state).await {
+            Ok(Form(fields)) => Ok(Self(fields)),
+            Err(rejection) => Err(super::rejected(rejection.status())),
         }
     }
 }

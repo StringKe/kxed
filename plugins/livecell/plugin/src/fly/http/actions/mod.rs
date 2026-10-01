@@ -3,8 +3,8 @@ use crate::fly::FlyAccounts;
 use axum::{
     extract::State,
     response::{IntoResponse, Redirect, Response},
-    Form,
 };
+use forms::PostedForm;
 use kxed_livecell_fly::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
 use kxed_plugin_auth::{AuthPrincipal, LoginOptions};
 use kxed_plugin_session::Session;
@@ -77,7 +77,7 @@ async fn discard_pending(session: &Session) -> Result<Pending, Failure> {
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     session: Session,
-    Form(fields): Form<forms::Fields>,
+    PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     let limit = accounts.installed()?.config.max_credential_bytes;
@@ -138,7 +138,7 @@ pub(super) async fn login(
 pub(super) async fn challenge(
     State(accounts): State<Arc<FlyAccounts>>,
     session: Session,
-    Form(fields): Form<forms::Fields>,
+    PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     let pending = load_pending(&accounts, &session).await?;

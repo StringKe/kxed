@@ -23,14 +23,35 @@ impl Browser {
     }
 
     pub async fn request(&mut self, method: &str, path: &str, body: &str) -> (u16, String) {
+        let (status, _, body) = self
+            .send(method, path, "application/x-www-form-urlencoded", body)
+            .await;
+        (status, body)
+    }
+
+    /// 返回状态码、原始响应头与正文。
+    pub async fn send(
+        &mut self,
+        method: &str,
+        path: &str,
+        content_type: &str,
+        body: &str,
+    ) -> (u16, String, String) {
         let mut stream = tokio::net::TcpStream::connect(self.address).await.unwrap();
         let request = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nCookie: {}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nCookie: {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n{body}",
             self.address, self.cookie(), body.len(),
         );
-        stream.write_all(request.as_bytes()).await.unwrap();
+        // 服务端可能在请求体写完前就应答并关闭（413），写入失败时仍读取已到达的响应。
+        let _ = stream.write_all(request.as_bytes()).await;
         let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).await.unwrap();
+        let mut chunk = [0_u8; 8192];
+        while let Ok(read) = stream.read(&mut chunk).await {
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&chunk[..read]);
+        }
         let text = String::from_utf8(bytes).unwrap();
         let (headers, body) = text.split_once("\r\n\r\n").unwrap();
         let status = headers
@@ -54,7 +75,7 @@ impl Browser {
                 self.cookies.insert(name.to_string(), value.to_string());
             }
         }
-        (status, body.to_string())
+        (status, headers.to_ascii_lowercase(), body.to_string())
     }
 
     pub async fn login(&mut self) {
