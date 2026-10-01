@@ -69,7 +69,7 @@ leased --引擎整批 Unavailable，或回读业务行遇到连接层、暂时�
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽、引擎写入超过本轮截止时间--> 租约到期后回到 pending
 leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
-leased --手动推进的一轮被调用方丢弃--> 交还：立即回到 pending，本次领取不计入 attempts
+leased --手动推进的一轮被调用方丢弃--> 后台交还：立即回到 pending，本次领取不计入 attempts；交还失败或进程随即退出时租约到期后回到 pending，计入 attempts
 leased --本轮数据库错误或整轮超过租约--> 交还：立即回到 pending，本次领取不计入 attempts；交还失败时租约到期后回到 pending，计入 attempts
 backoff --lease_until 到期--> pending
 dead letter --replay_dead_letters--> pending（新序号）
