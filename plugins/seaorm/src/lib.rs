@@ -7,6 +7,7 @@ mod dialect;
 mod health;
 mod memory;
 mod plugin;
+mod release;
 
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, SqliteJournalMode};
@@ -14,11 +15,14 @@ pub use dialect::dialect;
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 pub use plugin::{DatabaseCapability, SeaOrmPlugin};
+pub use release::bound_release;
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;
 
 pub type DatabasePool = DatabaseConnection;
 
+#[cfg(all(test, any(feature = "postgres", feature = "mysql")))]
+mod backend_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod cause_tests;
 #[cfg(all(test, feature = "sqlite"))]
@@ -29,5 +33,7 @@ mod log_tests;
 mod release_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
+#[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
+mod test_metrics;
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,7 @@
+use crate::config::fred_error;
 use crate::connections::{
     abort_and_join, abort_on_shutdown, await_connected, close_pool, with_attached, ConnectionTasks,
-    Reclaimed,
+    Reclaimed, STARTUP,
 };
 use crate::health::{probe, HealthWatch, ProbeClient};
 use crate::RedisConfig;
@@ -39,7 +40,7 @@ impl RedisPlugin {
     async fn abandon_start(&mut self, primary: PluginError, connected: bool) -> PluginError {
         let Reclaimed { failure, errors } = abort_and_join(self.connections.take()).await;
         let primary = match failure {
-            Some(failure) if !connected => failure,
+            Some(failure) if !connected => fred_error(STARTUP.failed, &failure),
             _ => primary,
         };
         with_attached(primary, errors)
@@ -69,6 +70,7 @@ impl Plugin for RedisPlugin {
                 &self.connections,
                 pool.wait_for_connect(),
                 config.startup_timeout(),
+                &STARTUP,
             )
             .await;
             if let Err(primary) = connected {
@@ -126,7 +128,10 @@ impl Plugin for RedisPlugin {
 #[cfg(test)]
 mod tests {
     use super::RedisPlugin;
-    use crate::connections::{abort_on_shutdown, await_connected, close_pool, ConnectionTasks};
+    use crate::connections::{
+        abort_on_shutdown, await_connected, close_pool, connect_single, ConnectionTasks, PROBE,
+        STARTUP,
+    };
     use fred::types::ConnectHandle;
     use kxed_core::plugin::PluginError;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -212,7 +217,12 @@ mod tests {
         let never_notified = std::future::pending::<Result<(), fred::error::Error>>();
         let outcome = tokio::time::timeout(
             Duration::from_secs(2),
-            await_connected(&plugin.connections, never_notified, Duration::from_secs(30)),
+            await_connected(
+                &plugin.connections,
+                never_notified,
+                Duration::from_secs(30),
+                &STARTUP,
+            ),
         )
         .await
         .expect("an exited router task must end the wait before the startup timeout");
@@ -224,6 +234,30 @@ mod tests {
         );
         assert!(message.contains("refused"), "{message}");
         assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+    }
+
+    /// 探测连接的 router task 在订阅前失败：ready 不等满 startup timeout，首因是 Fred 的原始错误。
+    #[tokio::test]
+    async fn a_probe_router_failure_is_the_prompt_ready_cause() {
+        let refused = tokio::spawn(async {
+            Err::<(), _>(fred::error::Error::new(
+                fred::error::ErrorKind::IO,
+                "Connection refused (os error 61)",
+            ))
+        });
+        let never_notified = std::future::pending::<Result<(), fred::error::Error>>();
+        let outcome = tokio::time::timeout(
+            Duration::from_secs(2),
+            connect_single(refused, never_notified, Duration::from_secs(30), &PROBE),
+        )
+        .await
+        .expect("an exited probe task must end the wait before the startup timeout");
+        let message = outcome.expect_err("the probe must fail").to_string();
+        assert!(
+            message.starts_with("redis health check failed: "),
+            "{message}"
+        );
+        assert!(message.contains("refused"), "{message}");
     }
 
     #[tokio::test]

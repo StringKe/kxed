@@ -1,6 +1,7 @@
 use super::*;
-use crate::health::{bounded_ping, probe, release_ping, PoolState, ProbeError};
+use crate::health::{probe, PoolState, ProbeError};
 use crate::plugin::abandon_start;
+use crate::release::{bounded_release, release_sqlite, Released};
 use kxed_core::plugin::{PluginError, PluginManager};
 use kxed_core::{ConfigLoader, ConfigRepository};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
@@ -189,7 +190,7 @@ async fn a_failed_recheck_is_reported_while_the_pool_is_saturated() {
     let fallback = Database::connect("sqlite::memory:").await.unwrap();
     fallback.clone().close().await.unwrap();
 
-    let result = probe(&connection, &fallback, Duration::from_millis(200)).await;
+    let result = probe(&connection, &fallback, Duration::from_millis(200), false).await;
     drop(transaction);
     assert!(matches!(result, Err(ProbeError::Failed(_))));
 }
@@ -206,7 +207,7 @@ async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
     let fallback = Database::connect("sqlite::memory:").await.unwrap();
 
     let started = std::time::Instant::now();
-    let result = probe(&connection, &fallback, Duration::from_secs(5)).await;
+    let result = probe(&connection, &fallback, Duration::from_secs(5), false).await;
     let elapsed = started.elapsed();
     drop(transaction);
     assert_eq!(
@@ -220,16 +221,14 @@ async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
     );
 }
 
-/// 归还 ping 超过期限时返回错误，sqlx 据此硬关闭连接而不是放回池里。
+/// 归还检查超过期限时返回错误，sqlx 据此硬关闭连接而不是放回池里。
 #[tokio::test]
-async fn a_release_ping_past_its_limit_rejects_the_connection() {
+async fn a_release_check_past_its_limit_rejects_the_connection() {
     use sea_orm::sqlx::{Connection, SqliteConnection};
     let mut raw = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-    assert!(release_ping(&mut raw, Duration::from_secs(5))
-        .await
-        .unwrap());
+    assert_eq!(release_sqlite(&mut raw).await.unwrap(), Released::Clean);
     let hung = std::future::pending();
-    let error = bounded_ping(Duration::from_millis(50), hung)
+    let error = bounded_release(Duration::from_millis(50), hung)
         .await
         .unwrap_err();
     let timed_out = std::io::ErrorKind::TimedOut;

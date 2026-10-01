@@ -171,6 +171,63 @@ async fn a_dns_failover_moves_the_probe_to_the_new_primary() {
     manager.shutdown().await.unwrap();
 }
 
+/// 黑洞：已建连接不再被读、也不断开，命令超时本身不断连。unresponsive 检查要把
+/// 业务连接与探测连接都换成新连接，命令随后成功，readiness 先转红再恢复，plugin 不重启。
+#[tokio::test]
+async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.health_check_interval_secs", 1),
+            ("redis.health_check_timeout_ms", 300),
+            ("redis.health_failure_threshold", 1),
+            ("redis.command_timeout_ms", 300),
+            ("redis.reconnect_min_delay_ms", 1),
+            ("redis.reconnect_max_delay_ms", 50),
+        ],
+    );
+    manager.boot().await.unwrap();
+    let pool = manager.app_state().require::<RedisPool>().unwrap();
+    let accepted = server.accepted_connections();
+    server.hold_first_connections(accepted);
+
+    eventually("the blackholed probe to degrade readiness", || {
+        !redis_status(&manager).ready
+    })
+    .await;
+    for client in pool.clients() {
+        let started = Instant::now();
+        let _ = client.ping::<String>(None).await;
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+    eventually(
+        "unresponsive detection to open replacement connections",
+        || server.accepted_connections() > accepted + POOL_SIZE as usize,
+    )
+    .await;
+    eventually("a probe on a fresh connection to restore readiness", || {
+        redis_status(&manager).ready
+    })
+    .await;
+    for client in pool.clients() {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while client.ping::<String>(None).await.is_err() {
+            assert!(
+                Instant::now() < deadline,
+                "commands never moved off the blackhole"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    assert!(manager.readiness().failures().is_empty());
+    manager.shutdown().await.unwrap();
+}
+
 /// 业务 client 重连失败时 Fred 不结束 router task，health task 要把这些错误写进日志。
 #[tokio::test]
 async fn failed_pool_reconnects_are_logged() {

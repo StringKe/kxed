@@ -11,6 +11,8 @@ const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
 const MAX_RETENTION_SECS: u64 = 31_536_000;
 const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
 const MAX_URL_BYTES: usize = 8_192;
+/// 取出前不逐次 ping；空闲这么久的连接可能已被服务端或中间设备断开，借出前探活一次。
+pub(crate) const IDLE_PING_AFTER: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
 pub struct DatabaseConfig {
@@ -28,6 +30,8 @@ pub struct DatabaseConfig {
     pub health_failure_threshold: u32,
     /// 归还 ping 要先读完被取消语句的剩余结果，慢库上需要比健康探测更宽的期限。
     pub release_ping_timeout_ms: Option<u64>,
+    /// URL 可能本来就指向只读副本，所以默认不检查；开启后连到只读节点算探测失败，归还的连接被关闭。
+    pub require_writable: bool,
     pub sqlx_logging: bool,
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
 }
@@ -62,6 +66,7 @@ impl ConfigSection for DatabaseConfig {
             "health_check_timeout_ms": 2_000,
             "health_failure_threshold": 3,
             "release_ping_timeout_ms": null,
+            "require_writable": false,
             "sqlx_logging": false,
             "sqlite_journal_mode": null
         })
@@ -78,6 +83,11 @@ impl ConfigSection for DatabaseConfig {
         if self.statement_timeout_ms.is_some() && !is_postgres(self.url.expose_secret()) {
             return Err(section_error(
                 "statement_timeout_ms requires a postgres database URL",
+            ));
+        }
+        if self.require_writable && !has_primary(self.url.expose_secret()) {
+            return Err(section_error(
+                "require_writable requires a postgres or mysql database URL",
             ));
         }
         ConfigError::ensure_range(
@@ -164,6 +174,10 @@ fn is_postgres(value: &str) -> bool {
     matches!(value.split_once(':'), Some(("postgres" | "postgresql", _)))
 }
 
+fn has_primary(value: &str) -> bool {
+    is_postgres(value) || value.starts_with("mysql:")
+}
+
 impl DatabaseConfig {
     pub fn startup_timeout(&self) -> Duration {
         Duration::from_millis(self.startup_timeout_ms)
@@ -191,7 +205,7 @@ impl DatabaseConfig {
             .min_connections(self.min_connections)
             .acquire_timeout(Duration::from_millis(self.acquire_timeout_ms))
             .sqlx_logging(self.sqlx_logging)
-            .test_before_acquire(false);
+            .test_before_acquire_if_idle_for(IDLE_PING_AFTER);
         options.idle_timeout(self.idle_timeout_secs.map(Duration::from_secs));
         options.max_lifetime(self.max_lifetime_secs.map(Duration::from_secs));
         if let Some(timeout) = self.statement_timeout_ms {
@@ -201,34 +215,12 @@ impl DatabaseConfig {
         if let Some(mode) = self.sqlite_journal_mode {
             options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
         }
-        self.bound_release_ping(&mut options);
+        crate::release::install(
+            &mut options,
+            self.release_ping_timeout(),
+            self.require_writable,
+        );
         options
-    }
-
-    #[cfg_attr(
-        not(any(feature = "postgres", feature = "mysql", feature = "sqlite")),
-        allow(unused_variables)
-    )]
-    fn bound_release_ping(&self, options: &mut ConnectOptions) {
-        let limit = self.release_ping_timeout();
-        #[cfg(feature = "postgres")]
-        options.map_sqlx_postgres_pool_opts(move |pool| {
-            pool.after_release(move |connection, _| {
-                Box::pin(crate::health::release_ping(connection, limit))
-            })
-        });
-        #[cfg(feature = "mysql")]
-        options.map_sqlx_mysql_pool_opts(move |pool| {
-            pool.after_release(move |connection, _| {
-                Box::pin(crate::health::release_ping(connection, limit))
-            })
-        });
-        #[cfg(feature = "sqlite")]
-        options.map_sqlx_sqlite_pool_opts(move |pool| {
-            pool.after_release(move |connection, _| {
-                Box::pin(crate::health::release_ping(connection, limit))
-            })
-        });
     }
 
     pub(crate) fn probe_connect_options(&self) -> ConnectOptions {

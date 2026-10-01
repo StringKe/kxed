@@ -29,8 +29,9 @@ pub struct ErrorCause {
     /// 数据库返回的错误码，或 IO 错误的 `ErrorKind`。
     pub code: Option<String>,
     pub detail: Option<String>,
-    /// 故障在连接层：取不到连接、建连失败，或连接在语句执行中断开、协议错乱、池已关闭。
-    /// SeaORM 把执行期的这类 sqlx 错误包成 `Query`/`Exec`，调用方应按暂时不可用处理，而不是语句错误。
+    /// 故障在连接层：取不到连接、建连失败、连接类错误码，或执行中断连、协议错乱、池已关闭，按暂时不可用处理。
+    /// SeaORM 把执行期的这类 sqlx 错误包成 `Query`/`Exec`；执行期断连时语句可能已在服务端生效，
+    /// 只有幂等操作可以直接重试，其余先核对结果。
     pub connection: bool,
 }
 
@@ -42,7 +43,8 @@ impl ErrorCause {
             DbErr::Conn(error) | DbErr::Exec(error) | DbErr::Query(error) => Self::runtime(error),
             _ => Self::kind("other"),
         };
-        cause.connection = matches!(error, DbErr::ConnectionAcquire(_) | DbErr::Conn(_))
+        cause.connection = cause.connection
+            || matches!(error, DbErr::ConnectionAcquire(_) | DbErr::Conn(_))
             || matches!(
                 cause.kind,
                 "io" | "tls" | "protocol" | "pool_timeout" | "pool_closed" | "worker_crashed"
@@ -75,10 +77,15 @@ impl ErrorCause {
     fn sqlx(error: &sea_orm::SqlxError) -> Self {
         use sea_orm::SqlxError;
         match error {
-            SqlxError::Database(error) => Self {
-                code: error.code().map(|code| code.into_owned()),
-                ..Self::kind("database")
-            },
+            SqlxError::Database(error) => {
+                let code = error.code().map(|code| code.into_owned());
+                Self {
+                    connection: code.as_deref().is_some_and(connection_sqlstate)
+                        || mysql_number(&**error).is_some_and(connection_number),
+                    code,
+                    ..Self::kind("database")
+                }
+            }
             SqlxError::Io(error) => Self {
                 code: Some(format!("{:?}", error.kind())),
                 detail: Some(error.to_string()),
@@ -96,4 +103,30 @@ impl ErrorCause {
             _ => Self::kind("driver"),
         }
     }
+}
+
+/// `08` 类是连接异常，PG `57P01`-`57P03` 是服务端关停或尚未接受连接；`25006` 是写到了只读节点，
+/// 主备切换后重连即恢复。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn connection_sqlstate(code: &str) -> bool {
+    code.starts_with("08") || matches!(code, "57P01" | "57P02" | "57P03" | "25006")
+}
+
+/// MySQL 1053 是服务端关停，1290 与 1836 是只读节点拒绝写入；TiDB 9001、9002、9005 是 PD、TiKV 超时与
+/// Region 不可用。它们的 SQLSTATE 只是通用的 `HY000`，只能按错误号识别。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) fn connection_number(number: u16) -> bool {
+    matches!(number, 1053 | 1290 | 1836 | 9001 | 9002 | 9005)
+}
+
+#[cfg(feature = "mysql")]
+fn mysql_number(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
+    error
+        .try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>()
+        .map(|error| error.number())
+}
+
+#[cfg(all(not(feature = "mysql"), any(feature = "postgres", feature = "sqlite")))]
+fn mysql_number(_: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
+    None
 }

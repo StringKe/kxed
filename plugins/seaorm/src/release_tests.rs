@@ -1,49 +1,9 @@
 use super::*;
-use crate::health::bounded_ping;
+use crate::release::{bounded_release, Released};
+use crate::test_metrics::Counters;
 use kxed_core::ConfigLoader;
-use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-
-#[derive(Default)]
-struct Counters(Mutex<BTreeMap<String, Arc<AtomicU64>>>);
-
-impl Counters {
-    fn value(&self, name: &str) -> u64 {
-        let counters = self.0.lock().unwrap();
-        counters
-            .get(name)
-            .map_or(0, |value| value.load(Ordering::Relaxed))
-    }
-}
-
-impl Recorder for Counters {
-    fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
-
-    fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
-
-    fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
-
-    fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
-        let labels: Vec<String> = key
-            .labels()
-            .map(|label| format!("{}={}", label.key(), label.value()))
-            .collect();
-        let name = format!("{}{{{}}}", key.name(), labels.join(","));
-        let mut counters = self.0.lock().unwrap();
-        Counter::from_arc(counters.entry(name).or_default().clone())
-    }
-
-    fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
-        Gauge::noop()
-    }
-
-    fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
-        Histogram::noop()
-    }
-}
 
 fn config(overrides: &[(&str, u64)]) -> Result<Arc<DatabaseConfig>, kxed_core::ConfigError> {
     let mut loader = ConfigLoader::testing()
@@ -53,6 +13,17 @@ fn config(overrides: &[(&str, u64)]) -> Result<Arc<DatabaseConfig>, kxed_core::C
         loader = loader.with_override(key, *value).unwrap();
     }
     loader.load().unwrap().section::<DatabaseConfig>()
+}
+
+fn writable(url: &str, value: bool) -> Result<Arc<DatabaseConfig>, kxed_core::ConfigError> {
+    ConfigLoader::testing()
+        .with_override("database.url", url)
+        .unwrap()
+        .with_override("database.require_writable", value)
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<DatabaseConfig>()
 }
 
 /// 归还 ping 要读完被取消语句的剩余结果，默认期限不能短于业务借连接愿意等待的 acquire 期限。
@@ -82,26 +53,85 @@ fn the_release_ping_bound_is_independent_of_the_health_probe() {
     }
 }
 
-/// 每条因归还 ping 失败被硬关闭的连接都计数，按超时与错误区分，健康归还不计。
+/// 每条被归还检查关闭的连接都按原因计数：超时与错误硬关闭，残留事务与只读节点正常关闭，健康归还不计。
 #[tokio::test]
 async fn closed_releases_are_counted_by_reason() {
     let counters = Counters::default();
     let _guard = metrics::set_default_local_recorder(&counters);
-    let timeout = "kxed_database_release_closed_total{reason=timeout}";
-    let error = "kxed_database_release_closed_total{reason=error}";
+    let limit = Duration::from_secs(1);
 
-    assert!(bounded_ping(Duration::from_secs(1), async { Ok(()) })
+    assert!(bounded_release(limit, async { Ok(Released::Clean) })
         .await
         .unwrap());
-    bounded_ping(Duration::from_millis(20), std::future::pending())
+    bounded_release(Duration::from_millis(20), std::future::pending())
         .await
         .unwrap_err();
-    bounded_ping(Duration::from_secs(1), async {
-        Err(sea_orm::SqlxError::PoolClosed)
-    })
-    .await
-    .unwrap_err();
+    bounded_release(limit, async { Err(sea_orm::SqlxError::PoolClosed) })
+        .await
+        .unwrap_err();
+    for verdict in [Released::Transaction, Released::ReadOnly] {
+        let kept = bounded_release(limit, async move { Ok(verdict) }).await;
+        assert!(!kept.unwrap(), "{verdict:?} must not return to the pool");
+    }
 
-    assert_eq!(counters.value(timeout), 1);
-    assert_eq!(counters.value(error), 1);
+    for reason in ["timeout", "error", "transaction", "read_only"] {
+        let name = format!("kxed_database_release_closed_total{{reason={reason}}}");
+        assert_eq!(counters.value(&name), 1, "{reason}");
+    }
+}
+
+/// 配置文件关闭、`.env` 开启时以环境变量为准，运维只改环境变量就能启用可写检查。
+#[cfg(feature = "postgres")]
+#[test]
+fn require_writable_takes_the_environment_over_the_config_file() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/database.toml"),
+        "url = \"postgres://alice:secret@localhost/example\"\nrequire_writable = false\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__DATABASE__REQUIRE_WRITABLE=true\n",
+    )
+    .unwrap();
+    let load = |dotenv: bool| {
+        ConfigLoader::testing()
+            .root(root.path())
+            .read_files(true)
+            .read_dotenv(dotenv)
+            .load()
+            .unwrap()
+            .section::<DatabaseConfig>()
+            .unwrap()
+            .require_writable
+    };
+    assert!(!load(false));
+    assert!(load(true));
+}
+
+/// URL 可能本来就指向只读副本，可写检查默认关闭；SQLite 没有主备之分，开启时启动前失败且不回显 URL。
+#[test]
+fn require_writable_is_opt_in_and_needs_a_primary_capable_url() {
+    assert!(!config(&[]).unwrap().require_writable);
+    let error = writable("sqlite:secret.db?mode=rwc", true)
+        .err()
+        .expect("require_writable on sqlite must fail closed")
+        .to_string();
+    assert!(error.contains("require_writable"), "{error}");
+    assert!(!error.contains("secret"), "{error}");
+    assert!(writable("sqlite:secret.db?mode=rwc", false).is_ok());
+    #[cfg(feature = "postgres")]
+    assert!(
+        writable("postgres://alice:secret@localhost/example", true)
+            .unwrap()
+            .require_writable
+    );
+    #[cfg(feature = "mysql")]
+    assert!(
+        writable("mysql://alice:secret@localhost/example", true)
+            .unwrap()
+            .require_writable
+    );
 }

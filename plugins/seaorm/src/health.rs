@@ -1,11 +1,17 @@
+use crate::ErrorCause;
 use kxed_core::plugin::PluginError;
-use sea_orm::{ConnAcquireErr, DatabaseConnection, DbErr};
+use sea_orm::{ConnAcquireErr, ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
 use std::time::Duration;
 use tokio::time::timeout;
+
+pub(crate) const MYSQL_READ_ONLY: &str = "SELECT CAST(@@global.read_only AS SIGNED)";
+const POSTGRES_READ_ONLY: &str = "SELECT pg_is_in_recovery()";
 
 pub(crate) enum ProbeError {
     TimedOut,
     Failed(DbErr),
+    /// 开启 `require_writable` 时连到的是只读节点。
+    ReadOnly,
 }
 
 impl ProbeError {
@@ -13,6 +19,7 @@ impl ProbeError {
         match self {
             Self::TimedOut => tracing::warn!(kind = "timeout", "{message}"),
             Self::Failed(error) => crate::cause::warn(message, error),
+            Self::ReadOnly => tracing::warn!(kind = "read_only", "{message}"),
         }
     }
 
@@ -20,6 +27,7 @@ impl ProbeError {
         match self {
             Self::TimedOut => tracing::debug!(kind = "timeout", "{message}"),
             Self::Failed(error) => crate::cause::debug(message, error),
+            Self::ReadOnly => tracing::debug!(kind = "read_only", "{message}"),
         }
     }
 }
@@ -29,6 +37,7 @@ impl From<ProbeError> for PluginError {
         crate::plugin::database_error(match error {
             ProbeError::TimedOut => "database health check timed out",
             ProbeError::Failed(_) => "database health check failed",
+            ProbeError::ReadOnly => "database health check found a read-only server",
         })
     }
 }
@@ -46,19 +55,27 @@ pub(crate) async fn probe(
     connection: &DatabaseConnection,
     fallback: &DatabaseConnection,
     duration: Duration,
+    writable: bool,
 ) -> Result<PoolState, ProbeError> {
-    match timeout(duration, connection.ping()).await {
-        Ok(Err(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout))) | Err(_) => {}
-        Ok(result) => {
-            return result
-                .map(|()| PoolState::Served)
-                .map_err(ProbeError::Failed)
+    match timeout(duration, check(connection, writable)).await {
+        Ok(Err(ProbeError::Failed(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout)))) | Err(_) => {
         }
+        // WHY: 空闲期被服务端或中间设备断开的池内连接只说明这一条连接已死，由复查池判断数据库本身
+        Ok(Err(ProbeError::Failed(error))) if stale(&error) => {
+            timeout(duration, check(fallback, writable))
+                .await
+                .map_err(|_| ProbeError::TimedOut)??;
+            crate::cause::debug(
+                "database pool connection failed; the probe pool answered",
+                &error,
+            );
+            return Ok(PoolState::Served);
+        }
+        Ok(result) => return result.map(|()| PoolState::Served),
     }
-    timeout(duration, fallback.ping())
+    timeout(duration, check(fallback, writable))
         .await
-        .map_err(|_| ProbeError::TimedOut)?
-        .map_err(ProbeError::Failed)?;
+        .map_err(|_| ProbeError::TimedOut)??;
     metrics::counter!("kxed_database_pool_exhausted_total").increment(1);
     tracing::warn!(
         kind = "pool_exhausted",
@@ -67,39 +84,38 @@ pub(crate) async fn probe(
     Ok(PoolState::Exhausted)
 }
 
-/// sqlx 在 `after_release` 之后仍做一次无期限且无法关闭的归还 ping；这次限时 ping 先筛掉已不应答的连接，
-/// 超时返回错误让 sqlx 直接硬关闭，跳过它的 ping 与需要对端应答的正常关闭。
-#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-pub(crate) async fn release_ping<C: sea_orm::sqlx::Connection>(
-    connection: &mut C,
-    limit: Duration,
-) -> Result<bool, sea_orm::SqlxError> {
-    bounded_ping(limit, connection.ping()).await
+/// 池已关闭或占满不是单条连接的问题，复查池仍会应答，不能拿它掩盖。
+fn stale(error: &DbErr) -> bool {
+    let cause = ErrorCause::of(error);
+    cause.connection && !matches!(cause.kind, "pool_timeout" | "pool_closed")
 }
 
-/// 被硬关闭的连接在服务端可能仍在执行被取消的语句，计数让运维看见池外连接的来源。
-#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-pub(crate) async fn bounded_ping(
-    limit: Duration,
-    ping: impl std::future::Future<Output = Result<(), sea_orm::SqlxError>>,
-) -> Result<bool, sea_orm::SqlxError> {
-    let result = match timeout(limit, ping).await {
-        Ok(result) => result.map(|()| true),
-        Err(_) => {
-            release_closed("timeout");
-            return Err(sea_orm::SqlxError::Io(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "connection release ping timed out",
-            )));
-        }
-    };
-    if result.is_err() {
-        release_closed("error");
+async fn check(connection: &DatabaseConnection, writable: bool) -> Result<(), ProbeError> {
+    if !writable {
+        return connection.ping().await.map_err(ProbeError::Failed);
     }
-    result
+    match read_only(connection).await {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(ProbeError::ReadOnly),
+        Err(error) => Err(ProbeError::Failed(error)),
+    }
 }
 
-#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-fn release_closed(reason: &'static str) {
-    metrics::counter!("kxed_database_release_closed_total", "reason" => reason).increment(1);
+/// 主库被降为只读或成了恢复中的备库时连接照常应答，只有查询服务端状态才能发现。
+async fn read_only(connection: &DatabaseConnection) -> Result<bool, DbErr> {
+    let backend = connection.get_database_backend();
+    let sql = match backend {
+        DbBackend::Postgres => POSTGRES_READ_ONLY,
+        DbBackend::MySql => MYSQL_READ_ONLY,
+        _ => return connection.ping().await.map(|()| false),
+    };
+    let row = connection
+        .query_one_raw(Statement::from_string(backend, sql))
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound("read-only state".to_owned()))?;
+    if backend == DbBackend::Postgres {
+        row.try_get_by_index::<bool>(0)
+    } else {
+        row.try_get_by_index::<i64>(0).map(|value| value != 0)
+    }
 }

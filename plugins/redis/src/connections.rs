@@ -39,26 +39,68 @@ impl ConnectionTasks {
 
 const EXIT_POLL: Duration = Duration::from_millis(10);
 
+/// 首次连接失败时报告的文案：业务 pool 在 start 阶段，探测 client 在 ready 阶段。
+pub(crate) struct Stage {
+    pub(crate) failed: &'static str,
+    timed_out: &'static str,
+    exited: &'static str,
+}
+
+pub(crate) const STARTUP: Stage = Stage {
+    failed: "redis connection failed",
+    timed_out: "redis startup timed out",
+    exited: "redis connection task exited during startup",
+};
+
+pub(crate) const PROBE: Stage = Stage {
+    failed: "redis health check failed",
+    timed_out: "redis probe connection timed out",
+    exited: "redis probe connection task exited",
+};
+
 /// Fred 只向已订阅者广播首次连接结果，router task 在订阅前就失败时 `wait_for_connect` 永远等不到；
 /// 因此同时等待任一 task 结束，不把一次拒绝连接拖成完整的 startup timeout。
 pub(crate) async fn await_connected(
     tasks: &ConnectionTasks,
     connect: impl Future<Output = Result<(), Error>>,
     limit: Duration,
+    stage: &Stage,
 ) -> PluginResult {
     tokio::select! {
         result = timeout(limit, connect) => match result {
             Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => Err(fred_error("redis connection failed", &error)),
-            Err(_) => Err(redis_error("redis startup timed out")),
+            Ok(Err(error)) => Err(fred_error(stage.failed, &error)),
+            Err(_) => Err(redis_error(stage.timed_out)),
         },
-        () = tasks.exited() => Err(redis_error("redis connection task exited during startup")),
+        () = tasks.exited() => Err(redis_error(stage.exited)),
+    }
+}
+
+/// 单个 client 的首次连接，与 pool 同样监视 router task 提前结束；失败时回收 task，
+/// 已结束的 task 带回的 Fred 错误比超时或退出信号更具体，取它作首因。
+pub(crate) async fn connect_single(
+    task: ConnectHandle,
+    connect: impl Future<Output = Result<(), Error>>,
+    limit: Duration,
+    stage: &Stage,
+) -> PluginResult<ConnectHandle> {
+    let tasks = ConnectionTasks::default();
+    tasks.hold(vec![task]);
+    let connected = await_connected(&tasks, connect, limit, stage).await;
+    let mut held = tasks.take();
+    match connected {
+        Ok(()) => held.pop().ok_or_else(|| redis_error(stage.exited)),
+        Err(primary) => {
+            let Reclaimed { failure, errors } = abort_and_join(held).await;
+            let primary = failure.map_or(primary, |error| fred_error(stage.failed, &error));
+            Err(with_attached(primary, errors))
+        }
     }
 }
 
 /// 回收结果：`failure` 是已按连接错误结束的 task 带回的 Fred 错误，只有 panic 才算回收失败。
 pub(crate) struct Reclaimed {
-    pub(crate) failure: Option<PluginError>,
+    pub(crate) failure: Option<Error>,
     pub(crate) errors: Vec<PluginError>,
 }
 
@@ -74,7 +116,7 @@ pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Reclaimed {
     for task in tasks {
         match task.await {
             Ok(Err(error)) if reclaimed.failure.is_none() => {
-                reclaimed.failure = Some(fred_error("redis connection failed", &error));
+                reclaimed.failure = Some(error);
             }
             Err(error) if error.is_panic() => {
                 reclaimed

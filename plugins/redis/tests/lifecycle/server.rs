@@ -127,19 +127,25 @@ impl Drop for OpenConnection {
     }
 }
 
+/// 命令读出前后都要检查：已阻塞在读上的连接否则会先应答下一条命令，黑洞不彻底。
+async fn wait_while_held(behaviour: &Behaviour, index: usize) {
+    while behaviour.holding_reads.load(Ordering::SeqCst)
+        || index < behaviour.hold_first.load(Ordering::SeqCst)
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
 async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
     let behaviour = connection.0.clone();
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     loop {
-        while behaviour.holding_reads.load(Ordering::SeqCst)
-            || index < behaviour.hold_first.load(Ordering::SeqCst)
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
+        wait_while_held(&behaviour, index).await;
         let Some(command) = read_command(&mut reader).await else {
             return;
         };
+        wait_while_held(&behaviour, index).await;
         if behaviour.silent.load(Ordering::SeqCst) {
             continue;
         }

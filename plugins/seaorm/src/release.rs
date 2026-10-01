@@ -1,0 +1,137 @@
+use sea_orm::ConnectOptions;
+use std::time::Duration;
+
+/// 归还检查的结论；`Transaction` 与 `ReadOnly` 让 SQLx 关闭连接而不是放回池里。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+#[cfg_attr(not(feature = "postgres"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Released {
+    Clean,
+    Transaction,
+    ReadOnly,
+}
+
+/// 给连接池装上限时的归还检查：被取消的 `BEGIN` 在服务端开启的事务不随连接回池，
+/// 超过 `limit` 不应答的连接直接硬关闭。每个 backend 只能有一个 `after_release`，自建连接池用它代替自己的钩子。
+pub fn bound_release(options: &mut ConnectOptions, limit: Duration) {
+    install(options, limit, false);
+}
+
+#[cfg_attr(
+    not(any(feature = "postgres", feature = "mysql")),
+    allow(unused_variables)
+)]
+pub(crate) fn install(options: &mut ConnectOptions, limit: Duration, writable: bool) {
+    #[cfg(feature = "postgres")]
+    options.map_sqlx_postgres_pool_opts(move |pool| {
+        pool.after_release(move |connection, _| {
+            Box::pin(bounded_release(
+                limit,
+                release_postgres(connection, writable),
+            ))
+        })
+    });
+    #[cfg(feature = "mysql")]
+    options.map_sqlx_mysql_pool_opts(move |pool| {
+        pool.after_release(move |connection, _| {
+            Box::pin(bounded_release(limit, release_mysql(connection, writable)))
+        })
+    });
+    #[cfg(feature = "sqlite")]
+    options.map_sqlx_sqlite_pool_opts(move |pool| {
+        pool.after_release(move |connection, _| {
+            Box::pin(bounded_release(limit, release_sqlite(connection)))
+        })
+    });
+}
+
+/// SQLx 在 `after_release` 之后仍做一次无期限的归还 ping；这里先在期限内筛掉不应答的连接，超时返回错误让 SQLx 硬关闭，
+/// 跳过它的 ping 与需要对端应答的正常关闭。被关闭的连接在服务端可能仍在执行被取消的语句，按原因计数。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) async fn bounded_release(
+    limit: Duration,
+    check: impl std::future::Future<Output = Result<Released, sea_orm::SqlxError>>,
+) -> Result<bool, sea_orm::SqlxError> {
+    let verdict = match tokio::time::timeout(limit, check).await {
+        Ok(verdict) => verdict,
+        Err(_) => {
+            closed("timeout");
+            return Err(sea_orm::SqlxError::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "connection release check timed out",
+            )));
+        }
+    };
+    match verdict {
+        Ok(Released::Clean) => Ok(true),
+        Ok(Released::Transaction) => {
+            closed("transaction");
+            Ok(false)
+        }
+        Ok(Released::ReadOnly) => {
+            closed("read_only");
+            Ok(false)
+        }
+        Err(error) => {
+            closed("error");
+            Err(error)
+        }
+    }
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn closed(reason: &'static str) {
+    metrics::counter!("kxed_database_release_closed_total", "reason" => reason).increment(1);
+}
+
+/// simple query 协议下事务外语句自成事务，两个时刻相同；不同说明被取消的 `BEGIN` 已开了事务而 SQLx 没计深度。
+/// 不用 ROLLBACK：事务外执行会产生 WARNING notice。
+#[cfg(feature = "postgres")]
+async fn release_postgres(
+    connection: &mut sea_orm::sqlx::PgConnection,
+    writable: bool,
+) -> Result<Released, sea_orm::SqlxError> {
+    use sea_orm::sqlx::Row;
+    let row = sea_orm::sqlx::raw_sql("SELECT now() = statement_timestamp(), pg_is_in_recovery()")
+        .fetch_one(connection)
+        .await?;
+    Ok(if !row.try_get::<bool, _>(0)? {
+        Released::Transaction
+    } else if writable && row.try_get::<bool, _>(1)? {
+        Released::ReadOnly
+    } else {
+        Released::Clean
+    })
+}
+
+/// ROLLBACK 结束被取消的 `BEGIN` 留下的事务，事务外执行是空操作；MySQL 与 TiDB 都没有不带副作用的事务状态查询。
+#[cfg(feature = "mysql")]
+async fn release_mysql(
+    connection: &mut sea_orm::sqlx::MySqlConnection,
+    writable: bool,
+) -> Result<Released, sea_orm::SqlxError> {
+    use sea_orm::sqlx::Row;
+    sea_orm::sqlx::raw_sql("ROLLBACK")
+        .execute(&mut *connection)
+        .await?;
+    if !writable {
+        return Ok(Released::Clean);
+    }
+    let row = sea_orm::sqlx::raw_sql(crate::health::MYSQL_READ_ONLY)
+        .fetch_one(connection)
+        .await?;
+    Ok(if row.try_get::<i64, _>(0)? != 0 {
+        Released::ReadOnly
+    } else {
+        Released::Clean
+    })
+}
+
+/// sqlx-sqlite 的 worker 自己回滚未确认的 `BEGIN`，这里只需确认 worker 仍在应答。
+#[cfg(feature = "sqlite")]
+pub(crate) async fn release_sqlite(
+    connection: &mut sea_orm::sqlx::SqliteConnection,
+) -> Result<Released, sea_orm::SqlxError> {
+    use sea_orm::sqlx::Connection;
+    connection.ping().await.map(|()| Released::Clean)
+}

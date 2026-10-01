@@ -26,7 +26,7 @@ fn repository(url: &str) -> kxed_core::ConfigRepository {
 
 #[test]
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-fn config_maps_pool_limits_and_disables_acquire_ping() {
+fn config_maps_pool_limits_and_pings_only_idle_connections_on_acquire() {
     let loader = ConfigLoader::testing()
         .with_override("database.url", CONFIGURED_URL)
         .unwrap()
@@ -71,6 +71,10 @@ fn config_maps_pool_limits_and_disables_acquire_ping() {
     );
     assert!(options.get_sqlx_logging());
     assert!(!options.get_test_before_acquire());
+    assert_eq!(
+        options.get_test_before_acquire_if_idle_for(),
+        Some(crate::config::IDLE_PING_AFTER)
+    );
 }
 
 #[test]

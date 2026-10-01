@@ -122,7 +122,15 @@ impl Plugin for SeaOrmPlugin {
                     database_error("database probe pool setup failed")
                 })?;
             self.probe = Some(fallback.clone());
-            if let Err(error) = probe(&connection, &fallback, config.health_check_timeout()).await {
+            let writable = config.require_writable;
+            if let Err(error) = probe(
+                &connection,
+                &fallback,
+                config.health_check_timeout(),
+                writable,
+            )
+            .await
+            {
                 error.log("database health check failed before ready");
                 return Err(error.into());
             }
@@ -136,7 +144,7 @@ impl Plugin for SeaOrmPlugin {
                     // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
                     let result = tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
-                        result = probe(&connection, &fallback, probe_timeout) => result,
+                        result = probe(&connection, &fallback, probe_timeout, writable) => result,
                     };
                     let was_degraded = gate.degraded();
                     match (gate.record(result.is_ok()), result) {

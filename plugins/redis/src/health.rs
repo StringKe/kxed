@@ -1,5 +1,5 @@
 use crate::config::{fred_error, redis_error};
-use crate::connections::ConnectionTasks;
+use crate::connections::{connect_single, ConnectionTasks, PROBE};
 use crate::RedisConfig;
 use fred::clients::Client;
 use fred::error::Error;
@@ -21,13 +21,14 @@ pub(crate) struct ProbeClient {
 impl ProbeClient {
     pub(crate) async fn connect(config: &RedisConfig) -> PluginResult<Self> {
         let client = config.build_probe()?;
-        let task = client.connect();
-        let probe = Self { client, task };
-        timeout(config.startup_timeout(), probe.client.wait_for_connect())
-            .await
-            .map_err(|_| redis_error("redis probe connection timed out"))?
-            .map_err(|error| fred_error("redis health check failed", &error))?;
-        Ok(probe)
+        let task = connect_single(
+            client.connect(),
+            client.wait_for_connect(),
+            config.startup_timeout(),
+            &PROBE,
+        )
+        .await?;
+        Ok(Self { client, task })
     }
 
     fn exited(&self) -> bool {
