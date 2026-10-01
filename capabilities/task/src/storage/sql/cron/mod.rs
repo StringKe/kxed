@@ -84,7 +84,7 @@ impl SqlTaskStore {
 
 impl CronStore for SqlTaskStore {
     fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
-        self.background(self.database_clock())
+        self.background(|store| async move { store.database_clock().await })
     }
 
     fn register_cron(
@@ -98,11 +98,11 @@ impl CronStore for SqlTaskStore {
         &self,
         id: CronScheduleId,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
-        self.background(self.read_cron(id))
+        self.background(move |store| async move { store.read_cron(id).await })
     }
 
     fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
-        self.background(self.scan_cron_records(request))
+        self.background(move |store| async move { store.scan_cron_records(request).await })
     }
 
     fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
@@ -132,6 +132,6 @@ impl CronStore for SqlTaskStore {
         &self,
         query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
-        self.background(self.read_cron_occurrences(query))
+        self.background(move |store| async move { store.read_cron_occurrences(query).await })
     }
 }

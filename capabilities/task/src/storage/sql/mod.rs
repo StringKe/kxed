@@ -238,25 +238,25 @@ impl TaskStore for SqlTaskStore {
     }
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
-        self.gated(self.read(id))
+        self.gated(move |store| async move { store.read(id).await })
     }
 
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        self.gated(self.snapshot(id))
+        self.gated(move |store| async move { store.snapshot(id).await })
     }
 
     fn settled_among(
         &self,
         ids: Vec<TaskId>,
     ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
-        self.gated(self.settled_records(ids))
+        self.gated(move |store| async move { store.settled_records(ids).await })
     }
 
     fn observe_lease(
         &self,
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<crate::storage::TaskLeaseSnapshot>, TaskStoreError>> {
-        self.background(self.observe_execution_lease(lease))
+        self.background(move |store| async move { store.observe_execution_lease(lease).await })
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {

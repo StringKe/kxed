@@ -133,13 +133,19 @@ impl SqlTaskStore {
             }
         };
         let begin = self.begin_gated(permit, deadline);
-        let Some(deadline) = deadline else {
-            return self
-                .cancel_in(begin.await?, id, result, retention, &by)
-                .await;
+        let mut transaction = match deadline {
+            None => begin.await?,
+            Some(deadline) => super::transaction::begun_before(deadline, begin).await?,
         };
-        let transaction = super::transaction::begun_before(deadline, begin).await?;
-        let cancel = self.cancel_in(transaction, id, result, retention, &by);
+        let permit = transaction.take_permit();
+        let cancel = self.with_permit(permit, move |store| async move {
+            store
+                .cancel_in(transaction, id, result, retention, &by)
+                .await
+        });
+        let Some(deadline) = deadline else {
+            return cancel.await;
+        };
         tokio::time::timeout_at(deadline, cancel)
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
@@ -147,13 +153,12 @@ impl SqlTaskStore {
 
     async fn cancel_in(
         &self,
-        mut transaction: SqlTransaction,
+        transaction: SqlTransaction,
         id: TaskId,
         result: Bytes,
         retention: Duration,
         by: &Stamp,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
-        let _permit = transaction.take_permit();
         let statement = self
             .terminal(
                 TaskStatus::Cancelled,

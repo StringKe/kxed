@@ -23,16 +23,21 @@ fn candidate(row: QueryResult, audit: Audit) -> Result<ClaimCandidate, TaskStore
 impl SqlTaskStore {
     /// 闸门占满时跳过预读，直接进领取事务，领取不排在后台读之后。
     pub(super) async fn has_candidate(&self, declarations: &Cond) -> Result<bool, TaskStoreError> {
-        let _permit = match self.control_gate.as_ref().filter(|_| self.gate_background) {
+        let permit = match self.control_gate.as_ref().filter(|_| self.gate_background) {
             Some(gate) => match gate.clone().try_acquire_owned() {
                 Ok(permit) => Some(permit),
                 Err(_) => return Ok(true),
             },
             None => None,
         };
-        self.candidate_window(&self.database, declarations, None, None, 1)
-            .await
-            .map(|window| !window.is_empty())
+        let declarations = declarations.clone();
+        self.with_permit(permit, move |store| async move {
+            store
+                .candidate_window(&store.database, &declarations, None, None, 1)
+                .await
+                .map(|window| !window.is_empty())
+        })
+        .await
     }
 }
 

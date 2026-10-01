@@ -10,11 +10,13 @@ use std::time::Duration;
 use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit};
 use tokio::time::Instant;
 
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod gate_tests;
 #[cfg(test)]
 mod tests;
 
 /// SQLite 的写事务在提交或回滚前一直占用进程内写闸；取消与图读取的事务另带一个控制面闸门许可。
-/// 字段按声明顺序析构：事务先排队回滚，许可后交还。
+/// 写闸与许可都等事务在数据库上结束才交还，调用方放弃时随回滚留在独立任务里。
 pub(super) struct SqlTransaction {
     transaction: Option<DatabaseTransaction>,
     writer: Option<OwnedMutexGuard<()>>,
@@ -30,7 +32,7 @@ impl SqlTransaction {
         self.end(false).await
     }
 
-    /// 取消在提交后还要读一次状态，许可由调用方持有到整个取消结束。
+    /// 取消在提交后还要读一次状态，许可随整个取消留在独立任务里。
     pub(super) fn take_permit(&mut self) -> Option<OwnedSemaphorePermit> {
         self.permit.take()
     }
@@ -47,11 +49,12 @@ impl SqlTransaction {
                 transaction.rollback().await
             }
         };
-        let Some(writer) = self.writer.take() else {
+        if self.writer.is_none() && self.permit.is_none() {
             return end.await;
-        };
+        }
+        let held = (self.writer.take(), self.permit.take());
         let end = async move {
-            let _writer = writer;
+            let _held = held;
             end.await
         };
         detached(end)
@@ -70,22 +73,21 @@ impl Deref for SqlTransaction {
     }
 }
 
-/// 调用方放弃时 sqlx 的 SQLite worker 仍会跑完已发出的语句，写锁到回滚完成才释放：写闸随回滚留在独立任务里。
+/// 调用方放弃时已发出的语句仍在数据库上跑完，连接到回滚完成才空出：写闸与许可随回滚留在独立任务里。
 impl Drop for SqlTransaction {
     fn drop(&mut self) {
-        let (Some(transaction), Some(writer)) = (self.transaction.take(), self.writer.take())
-        else {
+        let Some(transaction) = self.transaction.take() else {
             return;
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let permit = self.permit.take();
+        let held = (self.writer.take(), self.permit.take());
         runtime.spawn(async move {
             if let Err(error) = transaction.rollback().await {
-                tracing::warn!(%error, "abandoned SQLite Task transaction failed to roll back");
+                tracing::warn!(%error, "abandoned Task transaction failed to roll back");
             }
-            drop((writer, permit));
+            drop(held);
         });
     }
 }
@@ -112,26 +114,56 @@ impl SqlTaskStore {
         self.begin_config(None, None, deadline, permit).await
     }
 
-    /// 闸门在排队等许可时才计入调用方的期限；工作 future 在拿到许可前不会被 poll。
+    /// 闸门在排队等许可时才计入调用方的期限；工作在拿到许可后才构造。
     /// 工作内部不能再取许可：闸门只有 1 个许可时会永远等待。
-    pub(super) fn gated<'a, T: Send + 'a>(
-        &'a self,
-        work: impl Future<Output = T> + Send + 'a,
-    ) -> crate::TaskFuture<'a, T> {
+    pub(super) fn gated<T, F>(
+        &self,
+        work: impl FnOnce(SqlTaskStore) -> F + Send + 'static,
+    ) -> crate::TaskFuture<'_, Result<T, TaskStoreError>>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+    {
         Box::pin(async move {
-            let _permit = self.control_permit().await;
-            work.await
+            let permit = self.control_permit().await;
+            self.with_permit(permit, work).await
         })
     }
 
-    pub(super) fn background<'a, T: Send + 'a>(
-        &'a self,
-        work: impl Future<Output = T> + Send + 'a,
-    ) -> crate::TaskFuture<'a, T> {
+    pub(super) fn background<T, F>(
+        &self,
+        work: impl FnOnce(SqlTaskStore) -> F + Send + 'static,
+    ) -> crate::TaskFuture<'_, Result<T, TaskStoreError>>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+    {
         Box::pin(async move {
-            let _permit = self.background_permit().await;
+            let permit = self.background_permit().await;
+            self.with_permit(permit, work).await
+        })
+    }
+
+    /// 带许可的工作在独立任务里跑完才交还许可：调用方放弃后语句仍占着连接，许可要一直计入闸门。
+    pub(super) async fn with_permit<T, F>(
+        &self,
+        permit: Option<OwnedSemaphorePermit>,
+        work: impl FnOnce(SqlTaskStore) -> F,
+    ) -> Result<T, TaskStoreError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+    {
+        let work = work(self.clone());
+        let Some(permit) = permit else {
+            return work.await;
+        };
+        detached(async move {
+            let _permit = permit;
             work.await
         })
+        .await
+        .unwrap_or(Err(TaskStoreError::Unavailable))
     }
 
     pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
@@ -159,13 +191,7 @@ impl SqlTaskStore {
                 .begin_config(Some(IsolationLevel::RepeatableRead), access, None, permit)
                 .await;
         }
-        let (transaction, permit) =
-            begin_detached(&self.database, None, None, self.begin_limit, None, permit).await?;
-        Ok(SqlTransaction {
-            transaction: Some(transaction),
-            writer: None,
-            permit,
-        })
+        begin_detached(&self.database, None, None, self.begin_limit, None, permit).await
     }
 
     async fn begin_config(
@@ -177,17 +203,15 @@ impl SqlTaskStore {
     ) -> Result<SqlTransaction, TaskStoreError> {
         let writer = self.writer().await;
         let limit = self.begin_limit;
-        let (transaction, permit) =
+        let mut begun =
             begin_detached(&self.database, isolation, access, limit, deadline, permit).await?;
+        begun.writer = writer;
         let limits = self
             .driver
             .session_limits()
             .filter(|_| !self.sessions_limited);
-        Ok(SqlTransaction {
-            transaction: Some(limit_waits(transaction, limits).await?),
-            writer,
-            permit,
-        })
+        limit_waits(&begun, limits).await?;
+        Ok(begun)
     }
 
     /// SQLite 的 sqlx worker 在调用方放弃后仍把语句跑完，写锁到那时才释放。写闸跟语句一起留在独立任务里，
@@ -227,12 +251,16 @@ pub(super) async fn begin(
     database: &DatabaseConnection,
     driver: &dyn Driver,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
-    let (transaction, _) = begin_detached(database, None, None, None, None, None).await?;
-    limit_waits(transaction, driver.session_limits()).await
+    let mut begun = begin_detached(database, None, None, None, None, None).await?;
+    limit_waits(&begun, driver.session_limits()).await?;
+    Ok(begun
+        .transaction
+        .take()
+        .expect("transaction stays open until commit, rollback or drop"))
 }
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
-/// 独立任务让调用方离开后 BEGIN 仍能完成并排队回滚；期限见 `begin_within`。
+/// 独立任务让调用方离开后 BEGIN 仍能完成并带着许可回滚；期限见 `begin_within`。
 async fn begin_detached(
     database: &DatabaseConnection,
     isolation: Option<IsolationLevel>,
@@ -240,9 +268,16 @@ async fn begin_detached(
     limit: Option<Duration>,
     deadline: Option<Instant>,
     permit: Option<OwnedSemaphorePermit>,
-) -> Result<(DatabaseTransaction, Option<OwnedSemaphorePermit>), TaskStoreError> {
+) -> Result<SqlTransaction, TaskStoreError> {
     let begin = begin_within(database.clone(), isolation, access, limit, deadline);
-    detached(async move { begin.await.map(|transaction| (transaction, permit)) })
+    let begun = async move {
+        begin.await.map(|transaction| SqlTransaction {
+            transaction: Some(transaction),
+            writer: None,
+            permit,
+        })
+    };
+    detached(begun)
         .await
         .unwrap_or(Err(TaskStoreError::Unavailable))
 }
@@ -279,9 +314,9 @@ async fn detached<T: Send + 'static>(work: impl Future<Output = T> + Send + 'sta
 }
 
 async fn limit_waits(
-    transaction: DatabaseTransaction,
+    transaction: &DatabaseTransaction,
     limits: Option<&'static str>,
-) -> Result<DatabaseTransaction, TaskStoreError> {
+) -> Result<(), TaskStoreError> {
     // 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     if let Some(statement) = limits {
         transaction
@@ -289,5 +324,5 @@ async fn limit_waits(
             .await
             .map_err(crate::storage::backend::unavailable)?;
     }
-    Ok(transaction)
+    Ok(())
 }
