@@ -436,6 +436,7 @@ ssh 模式的前提：
 | S17 | cache 插件 | 自有 key 的 64B insert 后 get | 16 | 直接使用 moka |
 | S18 | redis 插件 | 自有 key 的 64B SET 后 GET | 16 | 直接使用 fred，池大小相同 |
 | S19 | seaorm 插件 | SQLite WAL 上按主键 upsert 后 select | 16 | 直接使用 sea-orm，池大小与 pragma 相同 |
+| S23 | search 插件 | 每进程 5000 行文档（`tenant_id`、`category`、`title`、`views`）建在独立表或索引前缀下；租户 1 内单词检索取第一页 20 条，每第 8 次改为按 `category` 分组计数取前 10；kxed 为 `DatabaseEngine` 查 `KXED_SURFACES_SEARCH_PG_URL` 指向的 PostgreSQL，连接池 4；`Unavailable` 记为有界拒绝；缺任一连接串时在 setup 失败 | 16 | Meilisearch（`KXED_SURFACES_SEARCH_MEILI_URL`、`_KEY`）、Typesense（`KXED_SURFACES_SEARCH_TYPESENSE_URL`、`_KEY`）、ClickHouse（`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`），同数据同请求，均经 `plugins/search` 对应引擎；PostgreSQL 的检索表达式无法建 GIN 索引，kxed 模式是全表扫描 |
 
 每个面依次测 `KXED_SURFACES_N` 的每个档位，每档每个模式重复 3 次，偶数轮倒序运行各模式。每次预热 300ms、测量 3s。聚合吞吐是各进程完成数之和除以最慢进程的耗时，与第 3.3 节 C 门禁口径一致；N 倍率只衡量主机总容量，不代表单个实体的扩展。分位延迟合并全部进程的对数直方图（每档 5%），报告 p50、p99 与 p999。
 
@@ -578,7 +579,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |
-| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b 与 S18 需要的连接串见 S12、S12b 行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
+| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20、S23（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b、S18 与 S23 需要的连接串见对应行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
 | `kxed-surfaces soak` | 第 3.9 节 S21 两小时混合负载，主机由 `KXED_SOAK_HOSTS` 给出 | `SURFACES PASS` |
 | `kxed-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
 

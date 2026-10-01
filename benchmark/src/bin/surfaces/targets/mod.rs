@@ -10,6 +10,7 @@ mod presence;
 mod redis;
 mod resident;
 mod seaorm;
+mod search;
 pub(crate) mod support;
 mod tasks;
 mod tcp;
@@ -160,6 +161,13 @@ pub(crate) const ALL: &[Surface] = &[
         modes: &["kxed", "sea-orm"],
         clients: 16,
         setup: |mode| Box::pin(seaorm::setup(mode)),
+    },
+    Surface {
+        id: "S23",
+        name: "search plugin retrieval and grouped count",
+        modes: &["kxed", "meilisearch", "typesense", "clickhouse"],
+        clients: 16,
+        setup: |mode| Box::pin(search::setup(mode)),
     },
 ];
 
