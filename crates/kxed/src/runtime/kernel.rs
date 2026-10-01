@@ -5,6 +5,9 @@ use crate::{AppErr, FabricHandle, HandlerSlot, InternalFabricConfig, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Fabric final shutdown 在 plugin 窗口之后的独立窗口。
+pub(crate) const FABRIC_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(3);
+
 #[derive(Clone)]
 pub(crate) struct FabricState {
     pub(crate) fabric: FabricHandle,
@@ -144,7 +147,7 @@ impl RuntimeOwner {
     }
 
     async fn stop_kernel(&mut self) -> std::result::Result<(), String> {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + FABRIC_SHUTDOWN_DEADLINE;
         self.kernel
             .as_mut()
             .expect("Fabric kernel owner is available")

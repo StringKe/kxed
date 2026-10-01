@@ -35,6 +35,8 @@ pub(crate) use http_connections::{
     HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpTimeouts,
     HTTP_CONNECTION_BUFFER_BYTES,
 };
+#[cfg(test)]
+pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
 pub use public_config::RuntimeConfig;
