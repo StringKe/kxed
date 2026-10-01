@@ -549,7 +549,7 @@ fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
 | 入口 | 类别 | 语义 |
 |---|---|---|
 | `PluginStart::spawn` / `PluginReady::spawn` | service | 长期运行。启动期会等它跑到第一次 poll，首次 poll 就失败会让整个 boot 进入 rollback。在 drain 之前正常返回 `Ok(())` 被记为失败 `exited before plugin drain` |
-| `PluginTasks::spawn` | work | 一次性工作，正常完成不算失败。要求 admission 已激活且本 plugin 没有调用过 `fail`，否则返回 `plugin {name} work requires active admission`。`not_ready`、`not_ready_soft` 与 drain 窗口都不拒绝 work，drain 结束、admission 关闭后才拒绝 |
+| `PluginTasks::spawn` | work | 一次性工作，正常完成不算失败。要求 admission 已激活且本 plugin 没有调用过 `fail`，否则返回 `plugin {name} work requires active admission`。`not_ready`、`not_ready_soft` 与 `begin_drain` 一轮都不拒绝 work；manager 在调用本 plugin 的 `drain` 之前关闭它的 managed task scope，此后登记返回 `plugin {name} is no longer accepting managed tasks` |
 | `PluginTasks::spawn_blocking` | 阻塞 work | 在进程级有界 worker 上跑短时阻塞操作，返回 `PluginBlockingTask<T>`，本身是 `Future`。准入条件与 `spawn` 相同。开始执行后无法抢占，操作必须自带硬上限。丢弃 `PluginBlockingTask` 不取消已提交的作业，需要随请求限流的调用方把 permit 移进 closure |
 
 `PluginTasks` 可以 clone、可以放进 state，供 HTTP handler 在运行期登记工作。这也是 `ctx.tasks()?` 存在的原因：`PluginStart` 本身在 hook 返回后就失效了。
@@ -792,7 +792,7 @@ let graphs = sealed.apply(PublicHttpGraphs::new(axum::Router::new(), None));
 let (http, websocket) = graphs.into_parts();
 ```
 
-host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require::<P>()` 或 `after::<P>()` 表达。每个 composition root 只能成功 seal 一次，第二次返回 `PluginError::HttpPipelineAlreadySealed`。完整可运行样例见 `tests/repo/fixtures/ws-plugin-consumer/` 与 `crates/core/tests/open_composition.rs`。
+host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require::<P>()` 或 `after::<P>()` 表达。每个 composition root 只能成功 seal 一次，第二次返回 `PluginError::HttpPipelineAlreadySealed`。完整可运行样例见 `tests/repo/fixtures/ws-plugin-consumer/` 与 `crates/core/tests/integration/open_composition.rs`。
 
 ## 13. 发布 checklist
 
