@@ -26,7 +26,7 @@ time = { version = "0.3", features = ["serde"] }
 tokio = { version = "1", features = ["rt", "time"] }
 tower = "0.5"
 tower-cookies = { version = "0.11.0", default-features = false, features = ["private", "signed"] }
-tower-sessions = { version = "0.14.0", default-features = false, features = ["axum-core", "private", "signed"] }
+tower-sessions = { version = "0.15.0", default-features = false, features = ["axum-core", "private", "signed"] }
 tracing = "0.1"
 zeroize = "1"
 
