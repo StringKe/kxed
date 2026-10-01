@@ -33,7 +33,7 @@ pub struct ErrorCause {
     /// SeaORM 把执行期的这类 sqlx 错误包成 `Query`/`Exec`；执行期断连时语句可能已在服务端生效，
     /// 只有幂等操作可以直接重试，其余先核对结果。
     pub connection: bool,
-    /// 语句因超时、锁等待、死锁、序列化冲突或 SQLite BUSY/LOCKED 被拒，连接仍可用，稍后重试同一语句可能成功。
+    /// 语句因超时、锁等待、死锁、序列化冲突、资源耗尽或 SQLite BUSY/LOCKED 被拒，连接仍可用，稍后重试同一语句可能成功。
     /// 与 `connection` 互相独立：探测池复查只看 `connection`。
     pub transient: bool,
 }
@@ -137,19 +137,23 @@ pub(crate) fn connection_number(number: u16) -> bool {
 }
 
 /// PG `57014` 是语句被取消（含 `statement_timeout`），`55P03` 是 `lock_timeout`，`40001` 与 `40P01`
-/// 是序列化冲突与死锁；MySQL 1213 的 SQLSTATE 同为 `40001`。
+/// 是序列化冲突与死锁，`53100`、`53200`、`53400` 是磁盘满、内存不足与超出配置限制；MySQL 1213 的 SQLSTATE 同为 `40001`。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn transient_sqlstate(code: &str) -> bool {
-    matches!(code, "57014" | "55P03" | "40001" | "40P01")
+    matches!(
+        code,
+        "57014" | "55P03" | "40001" | "40P01" | "53100" | "53200" | "53400"
+    )
 }
 
-/// MySQL 3024 是 `max_execution_time` 超时，1205 是锁等待超时，1213 是死锁，1317 是语句被中断；TiDB 9003 是
-/// TiKV 繁忙，9004 是解锁超时，9007 是写冲突，8022 是事务重试失败，8028 是执行中 schema 变更。
+/// MySQL 3024 是 `max_execution_time` 超时，1205 是锁等待超时，1213 是死锁，1317 是语句被中断，1038 与 1041 是
+/// 排序与服务端内存不足；TiDB 9003 是 TiKV 繁忙，9004 是解锁超时，9007 是写冲突，8022 是事务重试失败，8028 是
+/// 执行中 schema 变更，8175 与 8176 是超出 `tidb_mem_quota_query` 与实例内存上限。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) fn transient_number(number: u16) -> bool {
     matches!(
         number,
-        3024 | 1205 | 1213 | 1317 | 9003 | 9004 | 9007 | 8022 | 8028
+        3024 | 1205 | 1213 | 1317 | 1038 | 1041 | 9003 | 9004 | 9007 | 8022 | 8028 | 8175 | 8176
     )
 }
 
