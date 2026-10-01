@@ -62,7 +62,7 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=access.toml="$KXED_RESOURCE_CONFIG_DIR/access.toml"
 ```
 
-仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的两个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
+仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
 
 不带公网入口，只创建 ClusterIP Service：
 
@@ -192,7 +192,7 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
 
-`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度，代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
+`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `k8s-runtime-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
 
 滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
 

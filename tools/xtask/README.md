@@ -32,6 +32,7 @@ cargo xtask help
 | `ec2-env-contract` | 校验 `deploy/ec2` 的环境变量契约 |
 | `kustomize-contract <overlay>` | 校验 `deploy/k8s` 指定 overlay 渲染结果 |
 | `k8s-runtime-prepare <context>` | 准备指定集群 context 的运行验证，使用边界见部署测试指南 |
+| `k8s-rolling` | 构建 full-backend image，建独占的 kind 集群 `kxed-rolling` 部署 `deploy/k8s/app`，宿主经 NodePort 持续发请求与持久 Task 时执行 `rollout restart`，判定流量、Task、旧 Pod 退出码与终止时长、endpoint 摘除时延，结束删除集群；需要 docker、kind、kubectl，不在 gate 里 |
 | `yaml-parse <path>...` | 解析 YAML 并报告语法错误，供其他门禁复用 |
 
 六个场景命令的负载与判定见 [性能与容量验收](../../docs/BENCH.md) 的场景表（C2 房间、C6 混合、C3 Fly、C4 断连、C5b 写满、C5 慢盘）。

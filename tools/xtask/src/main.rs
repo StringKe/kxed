@@ -9,6 +9,7 @@ mod fabric_failure_smoke;
 mod fly_cluster;
 mod gate;
 mod guide_check;
+mod k8s_rolling;
 mod kustomize;
 mod livecell_cluster_smoke;
 mod mixed_cluster;
@@ -64,6 +65,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             kustomize::run(&overlay)
         }
         "k8s-runtime-prepare" => kustomize::fixtures::prepare(&one_argument(&command, args)?),
+        "k8s-rolling" => no_arguments(&command, args, k8s_rolling::run),
         "yaml-parse" => kustomize::parse_files(&args),
         "help" | "--help" | "-h" => {
             print_help();
@@ -113,6 +115,7 @@ fn print_help() {
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\
+           k8s-rolling\n\
            yaml-parse <path>..."
     );
 }

@@ -1,7 +1,7 @@
 //! 带负载的 SIGTERM 停机与本地滚动替换：真实 full-backend 进程在持续 HTTP、WebSocket 与在途持久 Task 下
 //! 按 SPEC 第 13 节的 20 秒窗口以 0 退出，判据与它不代表什么见 `docs/BENCH.md` 第 4 节。
 
-mod load;
+pub(crate) mod load;
 mod rolling;
 mod single;
 mod ws;
@@ -90,7 +90,7 @@ fn sigterm_and_wait(child: &mut Child) -> Result<Duration> {
     bail!("process did not exit within {EXIT_WINDOW:?} of SIGTERM under load")
 }
 
-fn submit_sleep(client: &Client, port: u16, millis: u64) -> Result<String> {
+pub(crate) fn submit_sleep(client: &Client, port: u16, millis: u64) -> Result<String> {
     let response = client.request(port, "POST", &format!("/tasks/sleep?ms={millis}"), None)?;
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap_or_default();
     ensure!(
@@ -120,7 +120,17 @@ fn wait_status(client: &Client, port: u16, id: &str, expected: &str) -> Result<(
 
 /// 读到终态才返回；503 与连接失败是接手进程还没就绪或还在恢复，重试到窗口结束。
 fn expect_result(client: &Client, port: u16, id: &str, value: u64) -> Result<()> {
-    let deadline = Instant::now() + RESULT_WINDOW;
+    expect_result_within(client, port, id, value, RESULT_WINDOW)
+}
+
+pub(crate) fn expect_result_within(
+    client: &Client,
+    port: u16,
+    id: &str,
+    value: u64,
+    window: Duration,
+) -> Result<()> {
+    let deadline = Instant::now() + window;
     let mut last = String::new();
     while Instant::now() < deadline {
         if let Ok(response) = client.request(port, "GET", &format!("/tasks/{id}/result"), None) {
@@ -137,5 +147,5 @@ fn expect_result(client: &Client, port: u16, id: &str, value: u64) -> Result<()>
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    bail!("persistent Task {id} had no result within {RESULT_WINDOW:?}: {last}")
+    bail!("persistent Task {id} had no result within {window:?}: {last}")
 }

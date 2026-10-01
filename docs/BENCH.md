@@ -409,6 +409,8 @@ ssh 模式的前提：
 - 信号按 worker 自报的 PID 发送。不同机器报告相同 PID 时直接失败，因此每次运行前给各机器设置不重叠的 PID 起点，Linux 上写 `kernel.ns_last_pid`。
 - 跨机器延迟用各机器的墙钟计算，包含 NTP 偏差。接收端时钟慢于发送端时该次延迟记为 0，投递正确性只看 run、sequence 与 payload。
 
+参考环境上满足这些前提的脚本见 [benchmark/aws](../benchmark/aws/README.md)。
+
 `kxed-gates --single-process` 只运行 B 与 F，不运行容量 sweep。多台同规格机器可以同时各运行一次，以平均值作为单实例指标，并同时报告最小值与最大值。这种聚合只适用于不共享外部资源的负载；共享数据源的 D 门禁不能这样做，多个单实例同时运行会改变数据库负载。
 
 ### 3.9 性能面
@@ -535,6 +537,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 | Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
 | 带负载的 SIGTERM 停机 | N=1 full-backend 在 2 路每 40 ms 一次的 `GET /`、2 条持续回显的 WebSocket、一个执行中的 2.5 s 持久 Task 与一个在途的 `/tasks/{id}/result` 长轮询下收到 SIGTERM：20 s 内退出码 0；长轮询以 200 拿到 `succeeded`；WebSocket 收到服务端 Close 帧而不是 reset；SIGTERM 之前发出的 HTTP 请求只见 200 或 503，之后发出的还允许连不上或零字节关闭，任何时刻出现其他状态码或被截断的响应即 FAIL；同一 SQLite 库上重启的进程读到两个 Task 均为 `succeeded`，执行中那个的结果值正确 | `cargo xtask shutdown-load` |
 | 本地滚动替换 | 按 `deploy/k8s/app`（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`）逐个副本：先从进程内负载均衡池摘除，停 1 s 代替 preStop，SIGTERM 后 20 s 内退出码 0，同端口拉起替换进程，三节点收敛且放置面不 degraded 后加回池；全程 2 路负载只见 200，相邻成功响应间隔不超过 2 s，每轮替换前提交的持久 Task 全部 `succeeded` | `cargo xtask shutdown-load` |
+| kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `k8s-runtime-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
 | Fabric task 终局失败的进程退出 | 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 后注入一次 Fabric 自有 task 失败：进程不等信号自行停机，以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>` | `cargo xtask fabric-failure-smoke`、`cargo xtask gate --only test` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
@@ -549,7 +552,9 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
 
-`shutdown-load` 的滚动替换代表的是进程侧合同：endpoint 先于 SIGTERM 摘除时，被替换进程把已接纳的请求与 Task 收尾后以 0 退出，替换进程在剩余两个副本保持 quorum 的前提下加入，客户端看不到失败。它不代表真实 Kubernetes 集群：负载均衡池是 xtask 进程内的列表，摘除同步生效，没有 kube-proxy、Ingress 或 Gateway 的传播延迟，因此 preStop 从 5 s 缩到 1 s；没有 kubelet、探针周期、调度、镜像拉取与 Pod IP 变化；替换进程沿用旧进程的端口与共享 SQLite 文件。真实集群的滚动证据仍需在 kind 或托管集群上运行，部署资产本身的静态约束由 `kustomize-contract` 负责。
+`shutdown-load` 的滚动替换代表的是进程侧合同：endpoint 先于 SIGTERM 摘除时，被替换进程把已接纳的请求与 Task 收尾后以 0 退出，替换进程在剩余两个副本保持 quorum 的前提下加入，客户端看不到失败。它不代表真实 Kubernetes 集群：负载均衡池是 xtask 进程内的列表，摘除同步生效，没有 kube-proxy、Ingress 或 Gateway 的传播延迟，因此 preStop 从 5 s 缩到 1 s；没有 kubelet、探针周期、调度、镜像拉取与 Pod IP 变化；替换进程沿用旧进程的端口与共享 SQLite 文件。部署资产本身的静态约束由 `kustomize-contract` 负责。
+
+`k8s-rolling` 补上真实 Kubernetes 的一段：Deployment controller 的替换顺序、kubelet 执行 preStop 后再发 SIGTERM、宽限期计时、readiness 探针把新 Pod 加入 EndpointSlice、kube-proxy 按 EndpointSlice 更新 NodePort 转发，以及新 Pod 换了 Pod IP 后经 DNS seed 重新组成 quorum。它只代表单节点 kind 上的 NodePort 路径：没有 Ingress、Gateway 或云负载均衡器的摘除传播，没有跨节点调度、镜像拉取与节点故障，负载强度低于限流上限，image 是本机构建而不是 digest 固定的 release。云集群的入口传播仍以该环境自己的滚动发布观测为准。
 
 测试必须调用公开行为或稳定的内部 API。检查源文件文本是否包含某段代码、某个注释或某个字符串，不是产品行为证据。
 
@@ -599,6 +604,8 @@ export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXE
 /data/kxed-ctl/kxed-gates
 KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-orchestrator
 ```
+
+AWS 参考环境上的 ssh 授权、NFS 共享目录、binary 分发与摘要核对、PID 起点、数据库启停、ENA 采集与清理由 [benchmark/aws](../benchmark/aws/README.md) 的脚本完成，该文档列出每个子命令对应的门禁。
 
 各 binary 失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
 
