@@ -603,6 +603,26 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 `AskErr` 与 `AckErr` 各提供 `is_never_delivered()`、`is_backpressure()`、`may_have_executed()` 三个互斥且完备的谓词，判据是一个穷尽 match，新增变体在那里编译失败（见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)）。Resident 接管握手与 Task 远端执行都直接读这三个谓词，不各自抄一份 match。`AskErr::Interrupted` 与 `AckErr::Interrupted` 表示请求已交给传输层、应答到达前 session 或进程关闭；`PeerDead`、`Closed` 仍是发送前拒绝。Resident 把前者映射为终局 `ResidentCallError::Interrupted`（facade result dispatch 映射为 HTTP 502）；后者在选路之后视图 epoch 已变时重定向，视图未变时按 `Unavailable` 退避重试，不消耗重定向预算。owner 侧 handler 超时编码为 `ResidentCallReply::Timeout`（追加在枚举末尾，不移动既有变体编号），映射为 `ResidentCallError::Timeout` 且不重定向；与容量拒绝的 `Busy` 区分开，因为超时时 handler 可能已经部分执行，`Busy` 语义上仍保证从未执行。该变体是不兼容的 wire 变更，滚动升级必须整批替换。handler 执行后 reply 或业务错误超限、编码失败，或调用方解不开应答，编码为同样追加在末尾的 `ResidentCallReply::ReplyUndeliverable`，映射为 `ResidentCallError::ReplyUndeliverable`；`TooLarge`/`Codec` 只保留给 handler 未执行的拒绝，避免调用方把已执行的调用当成被拒后重发。notify 走 `tell_acked`，接收方若按自己视图不是 owner 则以 `hops + 1` 转发恰好一跳，第二跳不命中则丢弃并计入 `kxed_resident_notify_dropped_total{reason}`。
 
+### 12.5 取舍：gossip 成员、HRW 放置与 quorum，不用共识日志
+
+Resident 与显式内存 Cron 的单 owner 放置由三层组成：chitchat gossip 提供成员关系（第 14.1 节），HRW 在候选集上现算归属（第 12.1 节），`fabric.placement.quorum` 个成员在 3 秒内确认同一份视图指纹才放置（第 12.1 节、RESIDENT.md 第 5.2 节）。框架没有 Raft 或选主，也没有复制的归属日志：归属不被存储、复制或 gossip，每个进程从同一份候选集算出同一个 owner（RESIDENT.md 开头），`kxed::prelude` 不导出成员与选主概念（SPEC.md 第 1 节）。
+
+| 方面 | 本机制的行为 | 依据 |
+|---|---|---|
+| 可用性与分区 | 选择一致性优先于可用性。未达 quorum 的一侧 degraded：拒绝新的冷激活与接管、不刷新租约，已激活实体对新调用返回 `Unavailable`；租约失效后全部实体以 `Relocated` 停用。多数派一侧继续放置。2 进程 quorum 为 2，没有容错；间接连通分区让全部成员指纹互不相同，整个集群 degraded 直到 membership 收敛 | RESIDENT.md 第 5.2、7 节 |
+| 归属变更 | 没有日志与领导者任期。成员变化后各进程重算 HRW，加入一个节点只迁移约 `1/N` 的 key。新 owner 先过接管门控：向前任发 release 握手，或等离开保持期（默认 7.5 秒）与接管跨度，才冷激活 | 12.3 节、RESIDENT.md 第 5.1、6 节 |
+| 单 owner 的保证 | 多层叠加：quorum 指纹一致、租约（`lease_ttl`，另记墙钟截止以覆盖整机挂起）、静默排除、接管门控、`OwnershipToken`。最后一道防线是 `ctx.fence()` 加业务存储的 compare-and-set：fence 高 32 位是激活时刻的 unix 秒，跨节点单调，旧 owner 晚到的写入被存储拒绝 | 12.3.1 节、RESIDENT.md 第 3.2、3.3 节 |
+| 配置错误 | quorum 不是活节点数的多数派时，对称分区两侧可以同时成立 agreement 并各自激活同一实体。启动期校验 `seeds` 非空时 `quorum >= 2`，声明 `expected_nodes` 时 `quorum * 2 > expected_nodes`，未声明规模则靠运行期的 `kxed_fabric_placement_quorum_undersized` 与 30 秒 grace 后的 `quorum_undersized` degraded | 12.1 节、RESIDENT.md 第 7 节 |
+
+代价：
+
+- 分区时多数派之外的进程不可用：少数派上的 Resident 与显式内存 Cron 在分区期间拒绝调用，没有降级为读旧值或本地继续执行的路径。静默排除让多数派在少数派 gossip 仍可达时也能接管，但被隔离进程名下的 key 在排除与离开保持期结束之前返回 `Unavailable` 或 `Timeout`。
+- 一致性是有界时间内的，不是线性化：同一份候选集的一致性受 3 秒探针 TTL 与网络延迟约束（12.1 节）。
+- 单 owner 依赖时钟：fence 的跨节点单调在跳过 release 握手的路径上要求集群时钟偏斜小于一个 takeover window（默认 4 秒，下限 1 秒），需要 NTP 或等价同步；虚拟机整体暂停场景的验证状态为 `UNKNOWN`（RESIDENT.md 第 3.3 节）。
+- 持久事实在外部存储：框架不搬运内存状态，新 owner 一律经 `Resident::activate` 从业务存储重建；防止旧 owner 晚到写入的 CAS 由业务存储与业务代码提供，框架只发放 fence（RESIDENT.md 开头与第 3.2 节）。持久 Cron 同样由共享存储协调（12.1 节）。
+- 规模上限：活节点超过 32 时放置面 fail-closed（`OverLimit`），HTTP、WebSocket 与本机 Task 不受影响（14.2 节）。
+- 重启后同一秒内再次激活：进程内 fence 高水位不从存储预读，单进程同一墙钟秒内崩溃重启可能被 CAS 拒绝，至多一秒的写入受影响（12.3.1 节）。
+
 ## 13. Fabric 本机路径
 
 Fabric 的本机投递路径创建与 N>1 相同的 local mailbox、ask table、ack table 和 deadline wheel。零配置进程仍在 loopback 绑定 gossip 和 Fabric TCP listener，但本机目标直接进入 local mailbox，不经过 socket。

@@ -208,6 +208,21 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。
 
+## 不提供的能力
+
+认证不提供密码重置、邮箱验证与邮件 MFA（邮件验证码作为第二因素）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。
+
+应用自行实现时，业务 service 拥有这些数据与流程，认证只提供下面的接口：
+
+| 步骤 | 应用负责 | 使用的认证接口 |
+| --- | --- | --- |
+| 发起重置或验证 | 生成一次性令牌，只存摘要并设到期与使用次数，限流；用自己的 Task 或 Event 发送邮件 | 无 |
+| 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
+| 立即下线 | 改密后调用 `AuthSessions::revoke(subject, RevokeScope::All)`，不等下一次验证 | `revoke` 与 `RevokeScope`，见[撤销与活动](#撤销与活动) |
+| 校验旧密码 | 自己保存 Argon2id PHC 哈希 | `PasswordVerifier::verify`，只校验、不生成哈希 |
+| 重置后登录 | 令牌通过后由业务验证账户与租户资格 | `login` 或 `issue_token`，见[签发与使用](#签发与使用) |
+| 邮箱验证状态、邮件 MFA | 在业务 service 里保存状态，并在 `login` 或 `issue_token` 之前判定 | 无：`AuthPrincipal` 只含 subject、租户与安全戳，不表达验证状态 |
+
 ## 应用责任
 
 cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证；AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议各自验证 CSRF。凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责。

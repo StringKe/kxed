@@ -151,12 +151,15 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | 测试 | features | 环境变量 |
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
-| `elasticsearch_status`、`clickhouse_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类、请求设置与同步期限校验 |
+| `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
+| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、索引缺失逐条 `Failed`；ClickHouse 的请求设置与过载；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，例如 `http://user:pass@127.0.0.1:8123` |
 | `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |
 | `lake` | `lake` | 本地 stub 不需要；真实 Lake 用 `KXED_TEST_SEARCH_LAKE_URL` |
 | `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |
+| `sync_processes` | `elasticsearch` | `KXED_TEST_SEARCH_DATABASE_URL`、`KXED_TEST_SEARCH_ELASTICSEARCH_URL`；三个 relay 子进程共享业务库与 Elasticsearch，期间 SIGKILL 一个、SIGSTOP 另一个超过租约再恢复，排空后索引与业务表逐行一致且没有 dead letter |
 
 `clickhouse` 与 `external_contract` 复用 `tests/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test <name> -- --include-ignored`。
 
