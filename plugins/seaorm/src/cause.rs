@@ -139,10 +139,14 @@ fn transient_sqlstate(code: &str) -> bool {
     matches!(code, "57014" | "55P03" | "40001" | "40P01")
 }
 
-/// MySQL 3024 是 `max_execution_time` 超时，1205 是锁等待超时，1213 是死锁，1317 是语句被中断。
+/// MySQL 3024 是 `max_execution_time` 超时，1205 是锁等待超时，1213 是死锁，1317 是语句被中断；TiDB 9003 是
+/// TiKV 繁忙，9004 是解锁超时，9007 是写冲突，8022 是事务重试失败，8028 是执行中 schema 变更。
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) fn transient_number(number: u16) -> bool {
-    matches!(number, 3024 | 1205 | 1213 | 1317)
+    matches!(
+        number,
+        3024 | 1205 | 1213 | 1317 | 9003 | 9004 | 9007 | 8022 | 8028
+    )
 }
 
 /// SQLite 扩展码：5、261、517、773 是 `SQLITE_BUSY` 族，6、262 是 `SQLITE_LOCKED` 族。

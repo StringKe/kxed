@@ -90,7 +90,7 @@ fn timeouts_locks_and_serialization_conflicts_are_transient_not_connection() {
     for code in ["23505", "42P01", "57P01", "08006", "HY000", "5", "261"] {
         assert!(!ErrorCause::of(&coded(code)).transient, "{code}");
     }
-    for number in [3024, 1205, 1213, 1317] {
+    for number in [3024, 1205, 1213, 1317, 9003, 9004, 9007, 8022, 8028] {
         assert!(transient_number(number), "{number}");
     }
     for number in [1053, 1062, 1290, 9001] {
