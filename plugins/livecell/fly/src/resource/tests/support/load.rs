@@ -1,5 +1,5 @@
 use super::{Notes, NotesData};
-use crate::ResourceAccess;
+use crate::{ResourceAccess, ResourceError};
 use serde_json::json;
 
 /// 同时在途的裁决数与其峰值，用来区分串行、限量并发与无上限并发。
@@ -36,6 +36,11 @@ impl Notes {
             data.access = ResourceAccess::all();
         }
         notes
+    }
+
+    /// 下一次 `create` 照常写入集合后仍返回 `error`，模拟 COMMIT 已生效而回执丢失。
+    pub fn fail_next_create(&self, error: ResourceError) {
+        self.data().create_failure = Some(error);
     }
 
     pub fn access_peak(&self) -> usize {

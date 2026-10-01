@@ -40,6 +40,18 @@ impl std::error::Error for StoreError {
     }
 }
 
+/// 写事务 COMMIT 的非 SQL 错误（连接断开、回执丢失）不能证明事务没有生效。
+pub(super) fn commit_failure(error: DbErr) -> StoreError {
+    if error.sql_err().is_some() {
+        return StoreError::Database(error);
+    }
+    tracing::error!(error = ?error, "Fly database commit outcome unknown");
+    ResourceError::unconfirmed(
+        "The save could not be confirmed. Check the list before trying again.",
+    )
+    .into()
+}
+
 impl From<StoreError> for ResourceError {
     fn from(error: StoreError) -> Self {
         match error {

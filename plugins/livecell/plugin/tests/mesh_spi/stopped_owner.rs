@@ -1,11 +1,13 @@
 //! 转发遇到已停止收发的 owner：Closed 证明请求没有执行，命令在 recovery 开启时与 Draining
 //! 同样迁往存活节点重挂，首屏回落本机渲染；Busy 可能只是 owner 暂时过载，仍回可重试的 503。
+//! Timeout 时重挂可能已在 owner 完成，回可重试的 503，不在本机分叉 session。
 
 use crate::scripted::{plugin, ScriptedMesh, PEER_TAG};
 use axum::body::Body;
 use axum::http::{header, Request, Response, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_livecell::mesh::MeshAskError;
+use kxed_plugin_livecell::LivecellForward;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -59,6 +61,51 @@ async fn a_busy_owner_still_answers_a_retryable_503() {
     let (response, _) = forward_event(MeshAskError::Busy).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(response.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_remount_with_an_unknown_forward_outcome_does_not_fork_the_session() {
+    let livecell = plugin();
+    let runtime = livecell.runtime();
+    let mut running = PluginHarness::new()
+        .state(
+            ScriptedMesh::clustered()
+                .with_failing_peer(MeshAskError::Timeout)
+                .installed(),
+        )
+        .plugin(livecell)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot livecell with http");
+    let router = running.http().expect("http router");
+    let forward = running.require_state::<LivecellForward>().unwrap();
+    let foreign = format!(
+        "{}{}",
+        const_hex::encode(PEER_TAG),
+        "0123456789abcdef".repeat(2)
+    );
+    let remount = json!({"version": 1, "connection": "c", "page": foreign, "csrf": "x",
+                         "revision": 3, "event_id": "remount-1", "kind": "remount", "target": "/probe",
+                         "payload": {}, "updates": [], "calls": []});
+    let pages = runtime.stats().pages;
+    let request = Request::post("/_livecell")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, format!("kxed_livecell_session={foreign}"))
+        .body(Body::from(remount.to_string()))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let after = runtime.stats().pages;
+    let metrics = forward.render_metrics();
+    running.shutdown().await.expect("shutdown livecell");
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(response.headers().contains_key(header::RETRY_AFTER));
+    assert!(!response.headers().contains_key(header::SET_COOKIE));
+    assert_eq!(after, pages);
+    assert!(
+        metrics.contains("kxed_livecell_remount_total{outcome=\"session_forked\"} 0"),
+        "{metrics}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

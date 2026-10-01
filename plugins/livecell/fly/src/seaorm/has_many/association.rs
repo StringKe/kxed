@@ -1,5 +1,5 @@
 use super::{Context, HasMany};
-use crate::seaorm::{crud::key_condition, EntityKey, StoreResult};
+use crate::seaorm::{crud::key_condition, error::commit_failure, EntityKey, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
@@ -47,7 +47,7 @@ where
         self.related
             .find_scoped(&context.db, context.attached_scope().condition, id)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 
@@ -74,7 +74,7 @@ where
         self.related
             .find_scoped(&context.db, context.scope.condition.clone(), id)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 

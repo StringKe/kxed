@@ -1,5 +1,7 @@
 use super::{Context, ManyToMany};
-use crate::seaorm::{crud::key_condition, record_key, EntityKey, RecordKey, StoreResult};
+use crate::seaorm::{
+    crud::key_condition, error::commit_failure, record_key, EntityKey, RecordKey, StoreResult,
+};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
@@ -56,7 +58,7 @@ where
                 .insert_scoped(&context.db, viewer, &context.pivot_scope, pivot)
                 .await?
         };
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(id)
     }
 
@@ -116,7 +118,7 @@ where
             .related
             .insert_scoped(&context.db, viewer, &context.pivot_scope, pivot)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(id)
     }
 
@@ -148,7 +150,7 @@ where
                 pivot,
             )
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 
@@ -176,7 +178,7 @@ where
                 pivot,
             )
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 
@@ -207,7 +209,7 @@ where
         self.related
             .delete_scoped(&context.db, viewer, context.related_scope.condition, id)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 }

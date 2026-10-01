@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_core::AppCtx;
-use kxed_livecell::{LivecellRuntime, MountError, MountedPage, Viewer};
+use kxed_livecell::{LivecellRuntime, MountError, MountedPage, RuntimeError, Viewer};
 use std::sync::Arc;
 
 const COOKIE_NAME: &str = "kxed_livecell_session";
@@ -103,7 +103,7 @@ fn session_token(header: &str) -> Option<&str> {
 }
 
 /// remount 的路由按 session tag 而不是 page tag：触发重挂的那个 page tag 必然
-/// 已死，按它路由会形成 404 死循环；转发失败宁可 session 分叉也不让页面死亡。
+/// 已死，按它路由会形成 404 死循环；确知未送达的转发失败宁可 session 分叉也不让页面死亡。
 pub(super) async fn remount_command(
     runtime: Arc<LivecellRuntime>,
     commands: &CommandTasks,
@@ -162,7 +162,12 @@ pub(super) async fn remount_command(
                         .record_remount(RemountOutcome::SessionForked);
                 }
                 Ok(_) => {}
-                // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
+                // 结果不明时 owner 可能已完成重挂，回 503 让浏览器以同一 event_id 重发，由 owner 幂等回放。
+                Err(failure) if failure.runtime_error() == RuntimeError::OutcomeUnknown => {
+                    forward.record_failure(LcOp::Message, &failure);
+                    return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
+                }
+                // 确知未送达时 owner 上的 session 可能仍然活着，本地新建就是分叉。
                 Err(failure) => {
                     forward.record_failure(LcOp::Message, &failure);
                     forward

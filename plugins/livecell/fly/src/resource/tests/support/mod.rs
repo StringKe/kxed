@@ -31,6 +31,7 @@ pub struct NotesData {
     pub action_failure: bool,
     pub action_authorization_failure: bool,
     pub load_failures: u32,
+    pub create_failure: Option<ResourceError>,
     pub access_failures: u32,
     pub access_failures_after_action: u32,
     pub vanished: std::collections::BTreeSet<u64>,
@@ -250,7 +251,7 @@ impl ResourceContract for Notes {
             let id = notes.next_id;
             notes.next_id += 1;
             notes.rows.push(json!({"id": id, "title": title}));
-            Ok(id)
+            notes.create_failure.take().map_or(Ok(id), Err)
         })
     }
 

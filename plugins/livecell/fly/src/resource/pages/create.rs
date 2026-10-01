@@ -112,6 +112,11 @@ impl<R: ResourceContract> CreatePage<R> {
                 };
                 context.navigate(url);
             }
+            // 记录可能已经落库，留在表单上再点保存会多建一条。
+            Err(error) if error.is_unconfirmed() => {
+                context.notify(error.level(), error.message());
+                context.navigate(self.routes.index());
+            }
             Err(error) => context.notify(error.level(), error.message()),
         }
     }

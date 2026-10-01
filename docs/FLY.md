@@ -125,7 +125,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。写操作（`create`、`update` 与关联的写入）在 COMMIT 阶段遇到非 SQL 错误（连接断开、回执丢失）时，事务可能已经生效，写入日志后映射为 `Unconfirmed`，文案提示保存结果未确认、先在列表中核对再操作；`Unconfirmed` 不可直接重试，`CreatePage` 遇到它时通知后回到列表页，不保留可再次提交的表单。重提去重仍由应用 service 的持久幂等键负责。
 
 ### 审计与软删除
 

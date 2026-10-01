@@ -189,6 +189,15 @@ fn typed_keys_round_trip_without_losing_string_or_tuple_boundaries() {
     assert!("1 trailing".parse::<RecordKey<i64>>().is_err());
 }
 
+#[test]
+fn a_lost_commit_reply_is_unconfirmed_rather_than_retryable() {
+    let lost = sea_orm::DbErr::Conn(sea_orm::RuntimeErr::Internal("connection reset".into()));
+    let error = ResourceError::from(super::error::commit_failure(lost));
+    assert_eq!(error.kind(), crate::ResourceErrorKind::Unconfirmed);
+    assert!(!error.is_retryable());
+    assert!(!error.message().contains("connection reset"), "{error}");
+}
+
 fn viewer(tenant: &str) -> Viewer {
     Viewer::authenticated("member").with_tenant(tenant)
 }

@@ -192,7 +192,11 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
                 record_key::<J>(&link).0,
             )
             .await?;
-        context.db.commit().await?;
+        context
+            .db
+            .commit()
+            .await
+            .map_err(super::error::commit_failure)?;
         Ok(())
     }
 }

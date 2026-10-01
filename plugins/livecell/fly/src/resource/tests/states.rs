@@ -3,8 +3,11 @@
 
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::ResourceAccess;
-use kxed_livecell_sdui::Viewer;
+use super::{call, message, update};
+use crate::resource::ACTION_SAVE;
+use crate::{ResourceAccess, ResourceError};
+use kxed_livecell_sdui::{Effect, Viewer};
+use serde_json::json;
 
 async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
     runtime_for(notes)
@@ -256,6 +259,40 @@ async fn inline_header_operations_keep_delete_after_the_other_actions() {
     let rename = edit.find("rename").expect("record action");
     let delete = edit.find("Delete this Note?").expect("delete confirmation");
     assert!(rename < delete, "{edit}");
+}
+
+#[tokio::test]
+async fn an_unconfirmed_create_leaves_the_form_for_the_list() {
+    let notes = Notes::seed();
+    notes.fail_next_create(ResourceError::unconfirmed("Check the list"));
+    let runtime = runtime_for(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/create", None, viewer.clone())
+        .await
+        .expect("mount create");
+    let saved = runtime
+        .handle(
+            message(
+                &mounted,
+                "save-1",
+                mounted.revision,
+                vec![update("field:title", json!("Third note"))],
+                vec![call(ACTION_SAVE, Vec::new())],
+            ),
+            &viewer,
+        )
+        .await
+        .expect("save event");
+    assert!(
+        saved
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Navigate { url } if url == "/notes")),
+        "{:?}",
+        saved.effects
+    );
+    assert_eq!(notes.titles(), ["First note", "Second note", "Third note"]);
 }
 
 fn header(html: &str) -> String {

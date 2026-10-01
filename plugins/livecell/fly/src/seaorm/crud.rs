@@ -1,3 +1,4 @@
+use super::error::commit_failure;
 use super::{DataScope, EntityKey, RecordKey, SeaOrmStore, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
@@ -104,7 +105,7 @@ where
         let id = self
             .insert_scoped(&transaction, viewer, &scope, data)
             .await?;
-        transaction.commit().await?;
+        transaction.commit().await.map_err(commit_failure)?;
         Ok(id)
     }
 
@@ -138,7 +139,7 @@ where
         let transaction = self.begin().await?;
         self.update_scoped(&transaction, viewer, &scope, id, data)
             .await?;
-        transaction.commit().await?;
+        transaction.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 

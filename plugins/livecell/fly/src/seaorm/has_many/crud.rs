@@ -1,4 +1,5 @@
 use super::HasMany;
+use crate::seaorm::error::commit_failure;
 use crate::seaorm::{EntityKey, RecordKey, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::{record_loader, RecordPage, RecordSource, TableQuery, Viewer};
@@ -33,7 +34,7 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
         self.related
             .delete_scoped(&context.db, viewer, context.attached_scope().condition, id)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 }
@@ -55,7 +56,7 @@ where
             .related
             .insert_scoped(&context.db, viewer, &context.attached_scope(), data)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(id)
     }
 
@@ -70,7 +71,7 @@ where
         self.related
             .update_scoped(&context.db, viewer, &context.attached_scope(), id, data)
             .await?;
-        context.db.commit().await?;
+        context.db.commit().await.map_err(commit_failure)?;
         Ok(())
     }
 }

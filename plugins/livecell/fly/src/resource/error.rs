@@ -1,5 +1,5 @@
-//! Resource 操作的失败面。四类失败对应四种页面反应：找不到渲染空态，无权渲染拒绝，
-//! 冲突提示重试，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
+//! Resource 操作的失败面。五类失败对应五种页面反应：找不到渲染空态，无权渲染拒绝，
+//! 冲突提示重试，结果未确认回列表核对，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
 
 use kxed_livecell_sdui::table::RecordError;
 use std::fmt;
@@ -14,6 +14,8 @@ pub enum ResourceErrorKind {
     Denied,
     /// 并发写冲突、唯一约束冲突这类重试前需要用户介入的失败。
     Conflict,
+    /// 写入的结果未确认，例如 COMMIT 回执丢失：记录可能已经生效，重提前要先核对。
+    Unconfirmed,
     /// 其余失败，重试可能成功。
     Failed,
 }
@@ -45,6 +47,10 @@ impl ResourceError {
         Self::new(ResourceErrorKind::Conflict, message)
     }
 
+    pub fn unconfirmed(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::Unconfirmed, message)
+    }
+
     pub fn failed(message: impl Into<String>) -> Self {
         Self::new(ResourceErrorKind::Failed, message)
     }
@@ -65,10 +71,16 @@ impl ResourceError {
         matches!(self.kind, ResourceErrorKind::Failed)
     }
 
-    /// 通知级别：找不到与无权是终局，按 warning 报；其余按 danger 报。
+    pub(crate) const fn is_unconfirmed(&self) -> bool {
+        matches!(self.kind, ResourceErrorKind::Unconfirmed)
+    }
+
+    /// 通知级别：找不到、无权与结果未确认按 warning 报；其余按 danger 报。
     pub const fn level(&self) -> &'static str {
         match self.kind {
-            ResourceErrorKind::NotFound | ResourceErrorKind::Denied => "warning",
+            ResourceErrorKind::NotFound
+            | ResourceErrorKind::Denied
+            | ResourceErrorKind::Unconfirmed => "warning",
             ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "danger",
         }
     }
@@ -79,7 +91,9 @@ impl ResourceError {
         match self.kind {
             ResourceErrorKind::NotFound => "Record not found",
             ResourceErrorKind::Denied => "Access denied",
-            ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "Unable to load",
+            ResourceErrorKind::Conflict
+            | ResourceErrorKind::Unconfirmed
+            | ResourceErrorKind::Failed => "Unable to load",
         }
     }
 }
@@ -93,7 +107,7 @@ impl fmt::Display for ResourceError {
 impl std::error::Error for ResourceError {}
 
 /// 列表页的数据源与 Resource 操作共用同一批实现，两个错误类型因此互相可转。
-/// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余两类转成 permanent。
+/// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余转成 permanent。
 impl From<ResourceError> for RecordError {
     fn from(error: ResourceError) -> Self {
         match error.kind {
