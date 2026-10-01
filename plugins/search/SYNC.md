@@ -48,7 +48,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 托管循环在一轮返回错误后按 `backoff(连续失败轮数)` 等待再领取，任一轮成功后回到 `poll_interval`；轮次失败、积压统计失败与交还失败的 `warn` 日志每个调用点每 10 秒至多一条，带上被省略的次数，次数本身由指标计数。
 
-托管循环收到 stop 时不丢弃进行中的一轮。`SearchPlugin` 在 drain 中调用 `SyncRelay::stop_by(round, release)` 设定两段期限：进行中的一轮取退出窗口的四分之一（至少 500ms），交还租约再取十分之一（至少 250ms），两者之和不超过剩余退出窗口。自行驱动 `run` 且未调用 `stop_by` 时，一轮以本轮截止时间为界，交还以四分之一租约为界。
+托管循环收到 stop 时不丢弃进行中的一轮。`SearchPlugin` 在 drain 中调用 `SyncRelay::stop_by(round, release)` 设定两段期限：进行中的一轮取退出窗口的四分之一（至少 500ms），交还租约再取十分之一（至少 250ms），两者之和不超过剩余退出窗口。自行驱动 `run` 且未调用 `stop_by` 时，一轮以本轮截止时间为界，交还以四分之一租约为界。stop 可能早于 drain 调用 `stop_by` 到达空闲的循环，交还因此先按四分之一租约开始，期间 `stop_by` 发布后改以 `release` 为界。
 
 - 宽限内本轮结束：按正常结算落库。
 - 宽限到期：放弃这一轮，已结算的索引保持结算结果，其余仍由本轮令牌持有的行被交还，`run` 以 `warn` 记录后返回。`external_versions = false` 的引擎上写入请求仍在途的 chunk 不交还，租约到期后再被重领。
@@ -124,7 +124,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前用一条条件 UPDATE 把进度从 `running` 改为 `switching`（对外仍报告为 `Running`，relay 照常双写）：进度已被放弃（`failed`）时返回错误，不切换到被放弃的索引；进度已是 `switching`（上次调用在切换中途失败或崩溃，或并发的另一次调用正在切换）时接着切换。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
 5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，再用条件 UPDATE 把进度从 `switching` 改为 `done`，双写停止。切换失败时进度保持 `switching`，再次调用 `reindex` 完成它。
-6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done` 之后的 `flush` 失败只记 `warn`，照常删除旧索引并返回成功。
+6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done` 之后的 `flush` 与删除在独立 task 里完成，调用方此时丢弃 future（HTTP 取消、Task drain 到期）不影响删除；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
 
 同一索引可以并发调用 `reindex`：后发起的调用复用进行中的物理索引，各自导入与追平，同一时刻只有一个物理索引在重建。先完成切换的调用写 `done` 并删除旧索引；其余调用发现进度已由同一物理索引切换为 `done` 时直接返回成功，报告同一个 `physical`，`previous` 取进度行记录的切换前指向（互换内容的引擎没有记录，为 `None`），不再切换或删除。两个调用同时处在 `switching` 时都会调用 `swap_alias`，与切换回包丢失后的重试一样按已完成的切换处理，只有把进度改为 `done` 的那一个删除旧索引。
 

@@ -4,7 +4,9 @@ use super::progress::{self, ImportState, SWITCHING};
 use super::sql::now_ms;
 use super::SyncRelay;
 use crate::{IndexWriter, SearchError, Searchable};
+use std::future::Future;
 use std::time::{Duration, Instant};
+use tracing::Instrument;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReindexOptions {
@@ -91,9 +93,13 @@ impl<E: IndexWriter> SyncRelay<E> {
                 if matches!(error, SearchError::Unsupported(_)) {
                     let failed = ImportState::Failed.as_str();
                     progress::transition(&*db, &physical, SWITCHING, failed).await?;
-                    if let Err(cleanup) = engine.drop_index(&physical).await {
-                        tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
-                    }
+                    let (search, unused) = (self.search.clone(), physical.clone());
+                    detached(async move {
+                        if let Err(cleanup) = search.engine().drop_index(&unused).await {
+                            tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
+                        }
+                    })
+                    .await;
                 }
                 return Err(error);
             }
@@ -105,21 +111,27 @@ impl<E: IndexWriter> SyncRelay<E> {
             None => (swapped, M::INDEX),
         };
         report.previous.clone_from(&previous);
+        // 与别名同名的旧索引已在切换时移除。
+        let stale = previous.filter(|old| {
+            !options.keep_previous && old.as_str() != M::INDEX && old.as_str() != live
+        });
         // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。
         if !progress::transition(&*db, &physical, SWITCHING, done).await? {
             return Ok(report);
         }
-        if let Err(error) = engine.flush(M::INDEX).await {
-            tracing::warn!(error = %error, "search reindex could not flush the switched index");
-        }
-        if let Some(old) = previous.as_deref().filter(|_| !options.keep_previous) {
-            // 与别名同名的旧索引已在切换时移除。
-            if old != M::INDEX && old != live {
-                if let Err(error) = engine.drop_index(old).await {
+        let search = self.search.clone();
+        detached(async move {
+            let engine = search.engine();
+            if let Err(error) = engine.flush(M::INDEX).await {
+                tracing::warn!(error = %error, "search reindex could not flush the switched index");
+            }
+            if let Some(old) = stale {
+                if let Err(error) = engine.drop_index(&old).await {
                     tracing::warn!(error = %error, "search reindex could not drop the previous index");
                 }
             }
-        }
+        })
+        .await;
         Ok(report)
     }
 
@@ -157,9 +169,13 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
             return Ok(None);
         }
-        if let Err(error) = engine.drop_index(&rebuild.target).await {
-            tracing::warn!(error = %error, "search rebuild abandon could not drop the unused index");
-        }
+        let (search, unused) = (self.search.clone(), rebuild.target.clone());
+        detached(async move {
+            if let Err(error) = search.engine().drop_index(&unused).await {
+                tracing::warn!(error = %error, "search rebuild abandon could not drop the unused index");
+            }
+        })
+        .await;
         Ok(Some(rebuild.target))
     }
 
@@ -222,6 +238,15 @@ impl<E: IndexWriter> SyncRelay<E> {
             };
             let remaining = deadline.saturating_duration_since(Instant::now());
             tokio::time::sleep(pause.min(remaining)).await;
+        }
+    }
+}
+
+/// 进度已落库后的索引清理跑在独立 task 里：调用方丢弃 future（HTTP 取消、Task drain 到期）时它仍做完并记录失败。
+async fn detached(cleanup: impl Future<Output = ()> + Send + 'static) {
+    if let Err(error) = tokio::spawn(cleanup.in_current_span()).await {
+        if error.is_panic() {
+            std::panic::resume_unwind(error.into_panic());
         }
     }
 }

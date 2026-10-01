@@ -56,8 +56,8 @@ struct Inner {
     missing_unavailable: Mutex<bool>,
     ensure_hold: Mutex<Option<Hold>>,
     ensured: Mutex<Vec<String>>,
-    pause_swap: Mutex<bool>,
-    fail_flush: Mutex<bool>,
+    swap_hold: Mutex<Option<Hold>>,
+    flush_hold: Mutex<Option<Hold>>,
     unversioned: Mutex<bool>,
     entered: Notify,
     resume: Notify,
@@ -120,11 +120,15 @@ impl FaultEngine {
 
     /// 下一次 `swap_alias` 到达时通知 `paused`，等 `resume` 后照常切换。
     pub fn pause_next_swap(&self) {
-        *lock(&self.inner.pause_swap) = true;
+        *lock(&self.inner.swap_hold) = Some(Hold::Pause);
     }
 
     pub fn fail_next_flush(&self) {
-        *lock(&self.inner.fail_flush) = true;
+        *lock(&self.inner.flush_hold) = Some(Hold::Fail);
+    }
+
+    pub fn pause_next_flush(&self) {
+        *lock(&self.inner.flush_hold) = Some(Hold::Pause);
     }
 
     /// 此后声明 `external_versions = false`，与 Typesense、Meilisearch 一样不按版本拒绝旧写入。
@@ -186,6 +190,18 @@ impl FaultEngine {
         keys
     }
 
+    async fn hold(&self, slot: &Mutex<Option<Hold>>) -> Result<(), SearchError> {
+        let hold = lock(slot).take();
+        if hold == Some(Hold::Fail) {
+            return Err(SearchError::Unavailable);
+        }
+        if hold == Some(Hold::Pause) {
+            self.inner.entered.notify_one();
+            self.inner.resume.notified().await;
+        }
+        Ok(())
+    }
+
     fn key_fault(&self, key: &str) -> Option<KeyFault> {
         let mut faults = lock(&self.inner.key_faults);
         let (fault, remaining) = faults.get_mut(key)?;
@@ -223,15 +239,7 @@ impl SearchEngine for FaultEngine {
 
 impl IndexWriter for FaultEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
-        let hold = lock(&self.inner.ensure_hold).take();
-        match hold {
-            Some(Hold::Pause) => {
-                self.inner.entered.notify_one();
-                self.inner.resume.notified().await;
-            }
-            Some(Hold::Fail) => return Err(SearchError::Unavailable),
-            None => {}
-        }
+        self.hold(&self.inner.ensure_hold).await?;
         lock(&self.inner.ensured).push(schema.index().to_owned());
         self.inner.memory.ensure_index(schema).await
     }
@@ -311,18 +319,13 @@ impl IndexWriter for FaultEngine {
     }
 
     async fn flush(&self, index: &str) -> Result<(), SearchError> {
-        if std::mem::take(&mut *lock(&self.inner.fail_flush)) {
-            return Err(SearchError::Unavailable);
-        }
+        self.hold(&self.inner.flush_hold).await?;
         self.inner.memory.flush(index).await
     }
 
     /// 丢失回包时切换已经生效；`echo_target` 时按 Typesense 旧行为把别名当前指向当作旧索引返回。
     async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
-        if std::mem::take(&mut *lock(&self.inner.pause_swap)) {
-            self.inner.entered.notify_one();
-            self.inner.resume.notified().await;
-        }
+        self.hold(&self.inner.swap_hold).await?;
         let before = self.inner.memory.alias_target(alias).await?;
         let swapped = self.inner.memory.swap_alias(alias, physical).await?;
         if std::mem::take(&mut *lock(&self.inner.lose_swap_reply)) {

@@ -5,7 +5,8 @@ use crate::fixture::{Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
 use kxed_plugin_search::sync::{ImportState, ReindexOptions, PROGRESS_TABLE};
 use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 async fn seeded(fixture: &Fixture) {
     for id in 1..=3 {
@@ -121,6 +122,39 @@ pub async fn a_failed_flush_after_the_switch_still_drops_the_previous_index(fixt
     assert_eq!(
         fixture.engine.served(Item::INDEX).await.as_deref(),
         Some(second.physical.as_str())
+    );
+}
+
+/// 写 done 之后调用方丢弃 reindex（HTTP 取消、Task drain 到期）：收尾在独立 task 里继续，旧物理索引照常删除。
+pub async fn a_reindex_cancelled_after_the_switch_still_drops_the_previous_index(
+    fixture: &Fixture,
+) {
+    seeded(fixture).await;
+    let relay = Arc::new(fixture.relay());
+    let first = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    fixture.engine.pause_next_flush();
+    let task = tokio::spawn({
+        let relay = relay.clone();
+        async move { relay.reindex::<Item>(ReindexOptions::default()).await }
+    });
+    fixture.engine.paused().await;
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    fixture.engine.resume();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while fixture.engine.drops().is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the previous index was left behind"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        fixture.engine.drops(),
+        std::slice::from_ref(&first.physical)
     );
 }
 

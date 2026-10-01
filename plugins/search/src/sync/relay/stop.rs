@@ -7,6 +7,7 @@ use crate::sync::sql::now_ms;
 use crate::IndexWriter;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -87,13 +88,22 @@ impl<E: IndexWriter> SyncRelay<E> {
             .flat_map(|(_, _, ids)| ids.iter().copied())
             .collect();
         let tokens: Vec<String> = held.into_iter().map(|(token, _, _)| token).collect();
-        let budget = *self.stop_deadline.borrow();
-        let until = budget.map_or_else(
-            || Instant::now() + self.settings().lease / 4,
-            |budget| budget.release,
-        );
-        self.surrender(&tokens, &kept, until).await;
+        let deadline = self.release_deadline(Instant::now() + self.settings().lease / 4);
+        surrender_by(self.search.database(), &tokens, &kept, deadline).await;
         Ok(())
+    }
+
+    /// 空闲时收到 stop 可能早于 drain 调用 `stop_by`：交还与等待发布并行，发布后以 `release` 为界。
+    async fn release_deadline(&self, fallback: Instant) {
+        let mut published = self.stop_deadline.subscribe();
+        let until = tokio::select! {
+            biased;
+            Ok(budget) = published.wait_for(Option::is_some) => {
+                (*budget).map_or(fallback, |budget| budget.release)
+            }
+            () = tokio::time::sleep_until(fallback.into()) => fallback,
+        };
+        tokio::time::sleep_until(until.into()).await;
     }
 
     /// stop 之后才开始计时；宽限取 `stop_by` 与本轮截止时间中较早的一个。
@@ -112,7 +122,8 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     pub(super) async fn surrender(&self, tokens: &[String], kept: &[i64], until: Instant) {
-        surrender_by(self.search.database(), tokens, kept, until).await;
+        let deadline = tokio::time::sleep_until(until.into());
+        surrender_by(self.search.database(), tokens, kept, deadline).await;
     }
 
     /// stop 之后手动推进不再领取：托管循环已交还租约，新领取的行会在进程退出后停滞一个租约。
@@ -121,17 +132,24 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 }
 
-/// 一条语句交还全部令牌，并受 `until` 期限约束：慢库不能把退出拖到托管任务超时。
+/// 一条语句交还全部令牌，并受 `deadline` 约束：慢库不能把退出拖到托管任务超时。
 /// 交还失败的行在租约到期后被重领，本次尝试不再退还。
-async fn surrender_by(db: &DatabaseConnection, tokens: &[String], kept: &[i64], until: Instant) {
+async fn surrender_by(
+    db: &DatabaseConnection,
+    tokens: &[String],
+    kept: &[i64],
+    deadline: impl Future<Output = ()>,
+) {
     if tokens.is_empty() {
         return;
     }
-    let release = outbox::surrender(db, tokens, kept, now_ms());
-    let error = match tokio::time::timeout_at(until.into(), release).await {
-        Ok(Ok(())) => return,
-        Ok(Err(error)) => error.to_string(),
-        Err(_) => "release deadline elapsed".to_owned(),
+    let error = tokio::select! {
+        biased;
+        result = outbox::surrender(db, tokens, kept, now_ms()) => match result {
+            Ok(()) => return,
+            Err(error) => error.to_string(),
+        },
+        () = deadline => "release deadline elapsed".to_owned(),
     };
     static GATE: LogGate = LogGate::new();
     if let Some(suppressed) = GATE.admit() {
@@ -175,6 +193,9 @@ impl Drop for RoundClaim {
         let tokens = [std::mem::take(&mut self.token)];
         let kept = std::mem::take(&mut self.kept);
         let until = Instant::now() + self.within;
-        runtime.spawn(async move { surrender_by(&db, &tokens, &kept, until).await });
+        runtime.spawn(async move {
+            let deadline = tokio::time::sleep_until(until.into());
+            surrender_by(&db, &tokens, &kept, deadline).await;
+        });
     }
 }

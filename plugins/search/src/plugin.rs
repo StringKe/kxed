@@ -6,14 +6,10 @@ use kxed_core::plugin::{
 };
 use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::sea_orm::{Database, DatabaseConnection};
-use kxed_plugin_seaorm::{DatabaseCapability, SeaOrmPlugin};
+use kxed_plugin_seaorm::{close_budget, DatabaseCapability, SeaOrmPlugin};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
-
-/// 关闭分析连接池只取退出窗口的一小段，剩余期限留给其后的 plugin。
-const CLOSE_FRACTION: f32 = 0.1;
-const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 
 /// relay 收尾进行中的一轮只取退出窗口的一段，并为交还租约留出余量，剩余期限留给其后的 plugin。
 const ROUND_FRACTION: f32 = 0.25;
@@ -161,8 +157,8 @@ impl Plugin for SearchPlugin {
             let Some(analytics) = self.analytics.take() else {
                 return Ok(());
             };
-            let budget = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
-            match timeout(budget, analytics.close_by_ref()).await {
+            let release = ctx.config::<SearchConfig>()?.analytics_acquire_timeout();
+            match timeout(close_budget(&ctx, release), analytics.close_by_ref()).await {
                 Ok(Ok(())) => Ok(()),
                 Ok(Err(_)) => Err(PluginError::message(
                     "search analytics connection close failed",

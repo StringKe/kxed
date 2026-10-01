@@ -15,6 +15,7 @@ mod rebuild;
 mod relay;
 mod retry;
 mod schema;
+mod stop;
 mod switch;
 
 macro_rules! scenarios {
@@ -64,6 +65,7 @@ scenarios!(
     relay::a_database_error_round_refunds_its_claim,
     relay::a_cancelled_manual_round_surrenders_its_claim,
     relay::a_stopping_relay_refuses_manual_rounds,
+    stop::an_idle_relay_surrenders_by_a_release_published_after_stop,
     inflight::an_unversioned_write_in_flight_keeps_its_lease_through_stop,
     inflight::an_unversioned_write_in_flight_survives_a_cancelled_manual_round,
     lease::a_taken_over_lease_settles_no_dead_letter,
@@ -85,6 +87,7 @@ scenarios!(
     switch::a_switching_rebuild_is_neither_abandoned_nor_missed,
     switch::concurrent_reindexes_share_one_physical_index,
     switch::a_failed_flush_after_the_switch_still_drops_the_previous_index,
+    switch::a_reindex_cancelled_after_the_switch_still_drops_the_previous_index,
     switch::a_rebuild_interrupted_at_ensure_resumes_its_target,
     switch::a_rebuild_whose_index_was_never_created_ensures_it_on_resume,
     poison::a_panicking_callback_dead_letters_only_its_row,

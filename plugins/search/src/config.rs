@@ -237,6 +237,11 @@ impl SearchConfig {
         }
     }
 
+    /// 分析连接的取连接期限，同时是归还检查的期限。
+    pub fn analytics_acquire_timeout(&self) -> Duration {
+        Duration::from_millis(self.analytics.acquire_timeout_ms)
+    }
+
     /// 延迟建连：分析库在启动时不可达不阻止启动，调用时返回 `SearchError::Unavailable`。
     /// SeaORM 只把 `statement_timeout` 交给 PostgreSQL 连接；MySQL 与 TiDB 的分析账户需在服务端设置
     /// `max_execution_time`。
@@ -245,7 +250,7 @@ impl SearchConfig {
         if url.is_empty() {
             return None;
         }
-        let acquire = Duration::from_millis(self.analytics.acquire_timeout_ms);
+        let acquire = self.analytics_acquire_timeout();
         let mut options = ConnectOptions::new(url.to_owned());
         options
             .max_connections(self.analytics.max_connections)

@@ -103,7 +103,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.analytics.url` | `""` | 为空时分析复用 SeaORM 连接；设置后指向只读副本或分析库，scheme 为 postgres、postgresql、mysql 或 sqlite，只能与 `engine = database` 同用 |
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
-| `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出，见 kxed-plugin-seaorm README「State 与 lifecycle」 |
+| `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出；shutdown 关闭分析连接池的等待上限不短于这个期限（受剩余退出窗口限制），见 kxed-plugin-seaorm README「State 与 lifecycle」 |
 | `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`。MySQL 与 TiDB 的分析账户需在服务端设置 `max_execution_time`，SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
@@ -136,7 +136,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 `search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，整次写入以它为界，不随 task 个数叠加；其余外部引擎为 `timeout_ms`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
-`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
+`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 
 ## 错误
 
