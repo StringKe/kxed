@@ -29,7 +29,9 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     let settings = &root.shared.settings;
     let started = Instant::now();
     // 执行 future 必须先释放事务，终态提交才能取得同一 root 的锁。
-    if let Some((status, outcome)) = execute(&root).await? {
+    let outcome = execute(&root).await?;
+    let in_hand = outcome.is_some();
+    if let Some((status, outcome)) = outcome {
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let (status, wire) = encode(&root, status, outcome);
         let mut finishes = FinishAttempts::default();
@@ -80,7 +82,9 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
         Some(error) => Err(error),
         None => {
             // 停机打断的 mapper 或 reducer、确认丢失的 started 检查点都不是进程崩溃，交还前写回未开始。
-            if root.shared.stopping.load(Ordering::Acquire) || root.lease.checkpoint_unconfirmed() {
+            // 结果已在手而终态未确认时保留 started，下一个 owner 按接管计 attempt。
+            let stopping = root.shared.stopping.load(Ordering::Acquire);
+            if (stopping && !in_hand) || root.lease.checkpoint_unconfirmed() {
                 root.lease.interrupt().await;
             }
             super::super::failure::release(&root.shared, &*root.lease.store, root.lease.token)

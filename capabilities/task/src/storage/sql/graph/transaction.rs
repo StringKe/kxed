@@ -199,10 +199,10 @@ pub(super) async fn complete<T>(
 ) -> Result<T, TaskStoreError> {
     match result {
         Ok(value) => {
-            transaction
-                .commit()
-                .await
-                .map_err(|_| TaskStoreError::CommitUnknown(root.id))?;
+            transaction.commit().await.map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(root.id)
+            })?;
             Ok(value)
         }
         Err(error) => {

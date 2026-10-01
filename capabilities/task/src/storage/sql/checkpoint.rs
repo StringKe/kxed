@@ -39,7 +39,7 @@ impl SqlTaskStore {
             .execute(&statement)
             .await
             .map_err(|error| {
-                super::driver::read_only::observe(&error);
+                crate::storage::backend::commit_unknown(error);
                 TaskStoreError::CommitUnknown(lease.id)
             })?
             .rows_affected()
@@ -59,7 +59,10 @@ impl SqlTaskStore {
         Ok(connection
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?
+            .map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(lease.id)
+            })?
             .is_some())
     }
 }

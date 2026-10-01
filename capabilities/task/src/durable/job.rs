@@ -258,9 +258,11 @@ async fn settle(
     owned.shared.cancel(&owned.entry);
     stopped(owned).await;
     if owned.shared.stopping.load(Ordering::Acquire) {
-        // 结果已在手时停机先提交终态：写回未开始会让下一个 owner 重跑一次已经完成的 handler。
+        // 结果已在手时停机先提交终态；仍未确认就保留 started 交还，下一个 owner 按接管计 attempt，不当作未开始重跑。
+        let mut in_hand = false;
         if let Some((status, wire)) = result.or_else(|| owned.lease.outcome()) {
             if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
+                in_hand = true;
                 let store = &*owned.lease.store;
                 let finish =
                     store.finish(owned.lease.token, status, wire.clone(), settings.result_ttl);
@@ -276,7 +278,9 @@ async fn settle(
                 }
             }
         }
-        owned.lease.interrupt().await;
+        if !in_hand || owned.lease.checkpoint_unconfirmed() {
+            owned.lease.interrupt().await;
+        }
     } else if owned.lease.checkpoint_unconfirmed() {
         // begin 或 retry 检查点可能已提交而确认丢失：交还前按登记的检查点写回，否则下一个 owner 计成接管或重跑旧 attempt。
         owned.lease.interrupt().await;

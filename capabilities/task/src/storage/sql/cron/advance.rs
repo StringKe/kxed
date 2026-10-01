@@ -30,10 +30,10 @@ impl SqlTaskStore {
             .await;
         match result {
             Ok(true) => {
-                transaction
-                    .commit()
-                    .await
-                    .map_err(|_| TaskStoreError::CronCommitUnknown(advance.id))?;
+                transaction.commit().await.map_err(|error| {
+                    crate::storage::backend::commit_unknown(error);
+                    TaskStoreError::CronCommitUnknown(advance.id)
+                })?;
                 Ok(true)
             }
             other => {
@@ -154,7 +154,10 @@ impl SqlTaskStore {
         let cancelled = self
             .execute_write(&statement)
             .await
-            .map_err(|_| TaskStoreError::CronCommitUnknown(id))?
+            .map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CronCommitUnknown(id)
+            })?
             .rows_affected()
             == 1;
         if !cancelled {

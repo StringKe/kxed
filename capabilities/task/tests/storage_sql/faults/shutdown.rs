@@ -105,6 +105,87 @@ async fn shutdown_commits_a_graph_result_that_is_already_in_hand() {
     assert_eq!(host.stages.reducers.load(Ordering::Acquire), 1);
 }
 
+/// 停机时终态提交仍失败：记录保留 started 交还，下一个 owner 按接管把 attempt 加一，而不是以同一 attempt 重跑。
+#[tokio::test]
+async fn shutdown_keeps_a_started_attempt_when_the_result_in_hand_is_not_committed() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_finishes.store(usize::MAX, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
+    let begun = fixture.store.get(task.id()).await.unwrap().unwrap();
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    let released = fixture.store.get(task.id()).await.unwrap().unwrap();
+    assert!(released.lease.is_none());
+    assert_eq!(released.admission.input, begun.admission.input);
+    let first = host.state.attempts.lock().unwrap().clone();
+    assert_eq!(first.len(), 1);
+    let next = Host::new(std::sync::Arc::new(fixture.store.clone()), 2).await;
+    until(|| !next.state.attempts.lock().unwrap().is_empty()).await;
+    assert_eq!(next.state.attempts.lock().unwrap()[0], first[0] + 1);
+    succeeded(&fixture.store, task.id()).await;
+    next.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn shutdown_keeps_a_started_reducer_when_the_graph_result_in_hand_is_not_committed() {
+    use super::super::graph_service::support::{Fold, Host as GraphHost};
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_finishes.store(usize::MAX, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = GraphHost::new(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(Fold::new(0), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
+    let begun = fixture.store.get(task.id()).await.unwrap().unwrap();
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    let released = fixture.store.get(task.id()).await.unwrap().unwrap();
+    assert!(released.lease.is_none());
+    assert_eq!(released.admission.input, begun.admission.input);
+    assert_eq!(host.stages.reducers.load(Ordering::Acquire), 1);
+    let next = GraphHost::new(std::sync::Arc::new(fixture.store.clone()), 2, settings()).await;
+    succeeded(&fixture.store, task.id()).await;
+    assert_eq!(next.stages.reducers.load(Ordering::Acquire), 1);
+    next.service.shutdown().await.unwrap();
+}
+
+async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while store.inspect(id).await.unwrap().unwrap().status != TaskStatus::Succeeded {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;

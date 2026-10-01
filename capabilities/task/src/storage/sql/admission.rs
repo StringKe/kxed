@@ -36,10 +36,10 @@ impl SqlTaskStore {
         let transaction = super::transaction::begun_before(deadline, begin).await?;
         let admit = async {
             let admitted = self.admit_on(&*transaction, task, by).await?;
-            transaction
-                .commit()
-                .await
-                .map_err(|_| TaskStoreError::CommitUnknown(id))?;
+            transaction.commit().await.map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(id)
+            })?;
             Ok::<_, TaskStoreError>(admitted)
         };
         tokio::time::timeout_at(deadline, admit)

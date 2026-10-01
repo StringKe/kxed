@@ -19,10 +19,10 @@ impl SqlTaskStore {
             .await;
         match result {
             Ok(record) => {
-                transaction
-                    .commit()
-                    .await
-                    .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.id))?;
+                transaction.commit().await.map_err(|error| {
+                    crate::storage::backend::commit_unknown(error);
+                    TaskStoreError::CronCommitUnknown(schedule.id)
+                })?;
                 Ok(record)
             }
             Err(error) => {
@@ -181,10 +181,10 @@ impl SqlTaskStore {
                 return Err(error);
             }
         };
-        transaction
-            .commit()
-            .await
-            .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.id))?;
+        transaction.commit().await.map_err(|error| {
+            crate::storage::backend::commit_unknown(error);
+            TaskStoreError::CronCommitUnknown(schedule.id)
+        })?;
         Ok(Some(record))
     }
 }
