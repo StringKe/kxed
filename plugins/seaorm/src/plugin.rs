@@ -66,11 +66,14 @@ impl Plugin for SeaOrmPlugin {
                     crate::cause::warn("database connection failed", &error);
                     database_error("database connection failed")
                 })?;
+            // 先登记：start 在后面任一 await 处被取消时，回滚调用的 shutdown 仍能关闭这个连接池。
+            self.connection = Some(Arc::new(connection.clone()));
             if is_sqlite_memory(config.url.expose_secret()) {
                 let remaining = startup_timeout.saturating_sub(started.elapsed());
                 match memory::hold(&connection, remaining).await {
                     Ok(keepalive) => self.keepalive = Some(keepalive),
                     Err(error) => {
+                        self.connection = None;
                         let remaining = startup_timeout.saturating_sub(started.elapsed());
                         return Err(abandon_start(&connection, remaining, error).await);
                     }
@@ -91,6 +94,7 @@ impl Plugin for SeaOrmPlugin {
                         }
                     };
                     self.keepalive = None;
+                    self.connection = None;
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
                     return Err(abandon_start(&connection, remaining, error).await);
                 }
@@ -102,6 +106,7 @@ impl Plugin for SeaOrmPlugin {
                 Ok(connection) => connection,
                 Err(error) => {
                     self.keepalive = None;
+                    self.connection = None;
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
                     return Err(abandon_start(&connection, remaining, error).await);
                 }
