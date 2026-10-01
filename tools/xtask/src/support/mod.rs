@@ -3,6 +3,7 @@ pub mod idempotent;
 pub mod jwt;
 pub mod ports;
 pub mod process;
+pub mod rate_limit;
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;

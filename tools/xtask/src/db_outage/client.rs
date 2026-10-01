@@ -1,6 +1,7 @@
 use super::bounds;
 use crate::protocol::http::{request_within, Response};
 use crate::rooms_cluster::client::series;
+use crate::support::rate_limit::retry_rate_limited;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -67,8 +68,12 @@ impl Client {
         if let Some(key) = key {
             headers.push(("Idempotency-Key", key));
         }
-        let started = Instant::now();
-        let response = request_within(port, method, path, &headers, bounds::client_timeout());
+        // 被限流后的重试不计入耗时，`elapsed` 只量最后一次请求。
+        let mut started = Instant::now();
+        let response = retry_rate_limited(|| {
+            started = Instant::now();
+            request_within(port, method, path, &headers, bounds::client_timeout())
+        });
         (response, started.elapsed())
     }
 
@@ -166,8 +171,9 @@ impl Client {
     }
 
     pub fn started(&self, port: u16) -> Result<f64> {
-        let (response, _) = self.send(port, "GET", "/metrics", None);
-        let response = response.with_context(|| format!("metrics on {port}"))?;
+        let (probe, response) = self.probe(port, "GET", "/metrics");
+        let response =
+            response.with_context(|| format!("metrics on {port}: {}", probe.describe()))?;
         ensure!(
             response.status == 200,
             "metrics on {port} returned {}",
@@ -179,6 +185,12 @@ impl Client {
 
 pub fn sleep_path(millis: u64) -> String {
     format!("/tasks/sleep?ms={millis}")
+}
+
+pub fn host_secs() -> u64 {
+    std::time::UNIX_EPOCH
+        .elapsed()
+        .map_or(0, |since| since.as_secs())
 }
 
 pub fn task_id(probe: &Probe) -> Result<String> {

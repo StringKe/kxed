@@ -99,7 +99,9 @@ fn operator_request(port: u16, method: &str, path: &str) -> Result<Response> {
         .context("cluster nodes were not spawned")?;
     let authorization = format!("Bearer {token}");
     let headers = [("Authorization", authorization.as_str())];
-    http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, None)
+    crate::support::rate_limit::retry_rate_limited(|| {
+        http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, None)
+    })
 }
 
 pub(super) fn body_text(response: &Response) -> Result<String> {

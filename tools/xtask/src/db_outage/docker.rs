@@ -1,6 +1,7 @@
 //! 本轮专用的数据源容器。每条 docker 命令都点名这里创建、名字带 `kxed-c4-` 前缀的容器，
 //! 不按镜像或前缀批量操作，因此不会碰到主机上的其他容器。
 
+use super::client::host_secs;
 use crate::support;
 use crate::support::ports::Ports;
 use anyhow::{bail, ensure, Context, Result};
@@ -220,7 +221,8 @@ impl Container {
                 Err(error) => format!("{error:#}"),
             }
         };
-        let mut report = format!("{} TIME={}", self.name, run(&["TIME"]));
+        // 主机休眠后容器墙钟会前跳，保留期按服务器时间提前到期；并列两边时间才看得出来。
+        let mut report = format!("{} TIME={} host={}", self.name, run(&["TIME"]), host_secs());
         for id in ids {
             let pattern = format!("*:task:{id}");
             let keys = run(&["--scan", "--pattern", pattern.as_str()]);

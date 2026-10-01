@@ -1,4 +1,5 @@
 use crate::protocol::http;
+use crate::support::rate_limit::retry_rate_limited;
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 
@@ -30,7 +31,17 @@ impl Client {
         body: Option<&[u8]>,
     ) -> Result<http::Response> {
         let headers = [("Authorization", self.authorization.as_str())];
-        http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, body)
+        retry_rate_limited(|| {
+            http::request_with_headers_to(
+                "127.0.0.1",
+                port,
+                "127.0.0.1",
+                method,
+                path,
+                &headers,
+                body,
+            )
+        })
     }
 
     pub fn request_keyed(
@@ -44,7 +55,17 @@ impl Client {
             ("Authorization", self.authorization.as_str()),
             ("Idempotency-Key", key),
         ];
-        http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, None)
+        retry_rate_limited(|| {
+            http::request_with_headers_to(
+                "127.0.0.1",
+                port,
+                "127.0.0.1",
+                method,
+                path,
+                &headers,
+                None,
+            )
+        })
     }
 
     /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。

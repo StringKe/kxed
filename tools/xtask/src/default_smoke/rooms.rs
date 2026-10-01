@@ -60,7 +60,9 @@ fn check_metrics() -> Result<()> {
 
 fn request(authorization: &str, method: &str, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>> {
     let headers = [("Authorization", authorization)];
-    let response = http::request_with_headers_to(HOST, PORT, HOST, method, path, &headers, body)?;
+    let response = crate::support::rate_limit::retry_rate_limited(|| {
+        http::request_with_headers_to(HOST, PORT, HOST, method, path, &headers, body)
+    })?;
     ensure!(
         response.status == 200,
         "{method} {path} returned {} with {}",

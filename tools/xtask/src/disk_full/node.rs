@@ -95,7 +95,9 @@ impl Node {
             headers.push(("Idempotency-Key", key));
         }
         let host = "127.0.0.1";
-        http::request_with_headers_to(host, self.port, host, method, path, &headers, None)
+        crate::support::rate_limit::retry_rate_limited(|| {
+            http::request_with_headers_to(host, self.port, host, method, path, &headers, None)
+        })
     }
 
     /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。
