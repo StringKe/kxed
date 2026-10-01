@@ -102,6 +102,7 @@ fn request(pending: bool) -> Bytes {
             payload: Bytes::from(postcard::to_allocvec(&PendingTask(pending)).unwrap()),
             affinity: None,
             actor: None,
+            attempt_deadline_unix_millis: None,
         })
         .unwrap(),
     )

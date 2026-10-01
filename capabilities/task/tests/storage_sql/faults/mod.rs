@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod checkpoint;
+mod claim_admission;
 mod confirmation;
 mod counters;
 mod cron;

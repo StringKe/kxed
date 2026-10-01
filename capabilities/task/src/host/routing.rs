@@ -38,7 +38,7 @@ pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
     + 1
     + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
 
-/// 输入必须给 identity、上下文、亲和 key、审计操作者与持久租约留下完整帧空间。
+/// 输入必须给 identity、上下文、亲和 key、审计操作者、attempt 期限与持久租约留下完整帧空间。
 pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
     + (2 + 256)
     + 5
@@ -51,6 +51,7 @@ pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
     + 3
     + crate::AFFINITY_ENVELOPE_OVERHEAD
     + ACTOR_ENVELOPE_OVERHEAD
+    + 11
     + 60;
 
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
@@ -76,6 +77,9 @@ pub struct RemoteExecuteRequest {
     /// 与 `affinity` 同为可补零尾字段，旧 coordinator 的帧解为 `None`，接收端按 `system` 执行。
     #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<kxed_core::audit::Actor>,
+    /// 本次 attempt 的绝对期限（unix millis）。接收端预算取它与 context deadline 中较早的一个；
+    /// 同为可补零尾字段，旧 coordinator 的帧解为 `None`，按原有来源计算预算。
+    pub attempt_deadline_unix_millis: Option<u64>,
 }
 
 /// 远端在执行 handler 之前拒绝这次请求的原因。全部四种都表示 handler 一次也没有

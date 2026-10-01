@@ -37,6 +37,7 @@ fn request() -> RemoteExecuteRequest {
             )
             .unwrap(),
         ),
+        attempt_deadline_unix_millis: Some(u64::MAX),
     }
 }
 
@@ -62,6 +63,10 @@ fn maximum_request_and_lease_fit_the_same_frame_as_the_declared_input() {
     assert_eq!(decoded.origin, request.origin);
     assert_eq!(decoded.idempotency_key, request.idempotency_key);
     assert_eq!(decoded.actor, request.actor);
+    assert_eq!(
+        decoded.attempt_deadline_unix_millis,
+        request.attempt_deadline_unix_millis
+    );
 }
 
 #[test]
@@ -73,7 +78,7 @@ fn a_stored_frame_cannot_be_downgraded_to_an_unfenced_request() {
         assert_eq!(old.kind, 0);
     }
     let mut invalid = wire.to_vec();
-    invalid[1] = 3;
+    invalid[1] = FENCED_FRAME_VERSION + 1;
     assert!(decode(&invalid).is_err());
     assert!(decode(&wire[..wire.len() - 1]).is_err());
     let mut invalid = wire.to_vec();
@@ -111,9 +116,27 @@ fn a_version_one_stored_frame_decodes_without_an_actor() {
 }
 
 #[test]
+fn a_version_two_stored_frame_decodes_without_an_attempt_deadline() {
+    let mut request = request();
+    request.payload = Bytes::from_static(b"payload");
+    let token = lease(request.task_id);
+    let mut wire = encode(&request, Some(token)).unwrap().to_vec();
+    wire[1] = 2;
+    let lease_bytes = postcard::to_stdvec(&token).unwrap();
+    let tail = 11 + lease_bytes.len();
+    wire.truncate(wire.len() - tail);
+    wire.extend_from_slice(&lease_bytes);
+    let (decoded, received) = decode(&wire).unwrap();
+    assert_eq!(received, Some(token));
+    assert_eq!(decoded.actor, request.actor);
+    assert_eq!(decoded.attempt_deadline_unix_millis, None);
+}
+
+#[test]
 fn the_actor_tail_keeps_its_wire_bytes() {
     let mut request = request();
     request.payload = Bytes::new();
+    request.attempt_deadline_unix_millis = None;
     let cases: [(Option<Actor>, &[u8]); 3] = [
         (
             Some(Actor::new("user", "7").unwrap()),
@@ -128,7 +151,7 @@ fn the_actor_tail_keeps_its_wire_bytes() {
     for (actor, tail) in cases {
         request.actor = actor.clone();
         let wire = encode(&request, None).unwrap();
-        assert!(wire.ends_with(tail), "{actor:?}");
+        assert!(wire[..wire.len() - 1].ends_with(tail), "{actor:?}");
         assert_eq!(decode(&wire).unwrap().0.actor, actor);
     }
 }
@@ -138,8 +161,9 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     let mut request = request();
     request.payload = Bytes::new();
     request.actor = None;
+    request.attempt_deadline_unix_millis = None;
     let wire = encode(&request, None).unwrap();
-    let without_actor = &wire[..wire.len() - 1];
+    let without_actor = &wire[..wire.len() - 2];
     assert_eq!(decode(without_actor).unwrap().0.actor, None);
     let tails: [&[u8]; 3] = [
         &[1],

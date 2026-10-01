@@ -27,6 +27,27 @@ impl ChildResult {
     }
 }
 
+impl super::GraphRoot {
+    pub fn next_outcome<C: NormalTask>(
+        &self,
+    ) -> Result<Option<ChildOutcomeOf<C>>, TaskControlError> {
+        let result = {
+            let mut state = self.lock();
+            if state.reduce_next >= state.report.accepted {
+                return Ok(None);
+            }
+            let ordinal = state.reduce_next;
+            let result = state
+                .outcomes
+                .remove(&ordinal)
+                .ok_or(TaskControlError::OwnerUnavailable)?;
+            state.reduce_next += 1;
+            result
+        };
+        result.decode::<C>()
+    }
+}
+
 pub(crate) struct ChildResultInput {
     pub kind: u16,
     pub version: u32,

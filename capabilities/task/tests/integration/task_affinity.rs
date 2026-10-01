@@ -224,6 +224,7 @@ fn a_remote_request_round_trips_its_affinity() {
         payload: Bytes::from_static(b"payload"),
         affinity: Some(room_affinity()),
         actor: None,
+        attempt_deadline_unix_millis: None,
     };
 
     let wire = postcard::to_allocvec(&request).unwrap();

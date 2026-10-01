@@ -83,6 +83,7 @@ pub(in crate::runtime) fn run_worker(
                 context,
                 result_limit,
                 remote_deadline,
+                attempt_timeout,
                 metrics,
                 lease,
             })
@@ -154,7 +155,8 @@ pub(in crate::runtime) fn run_worker(
                     let due = Instant::now() + delay;
                     if work.deadline.is_none_or(|deadline| due < deadline) {
                         work.retry_due = lease.retry(work.attempt + 1, delay).await;
-                        if work.retry_due.is_none() {
+                        // 退避长于存储重试间隔时交还记录，等待期间不占 lane 0 的领取名额；到期由任一进程按检查点领取。
+                        if work.retry_due.is_none() || delay > handoff_delay {
                             result = WorkerResult::Cancelled;
                         }
                     }

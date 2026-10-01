@@ -106,14 +106,17 @@ struct RemoteExecution {
     lease: Option<RemoteLease>,
 }
 
-/// coordinator 给出的 context deadline 是远端兜底时限的第一来源；没有它才用
-/// `remote_execute_deadline`。缺了兜底，coordinator 失联后 handler 会 detach
-/// 并长期占住 ready/result/running 三份额度。
+/// 远端兜底时限取 coordinator 给出的 context deadline 与 attempt 期限中较早的一个，两者都没有才用
+/// `remote_execute_deadline`。缺了兜底，coordinator 失联后 handler 会 detach 并长期占住三份额度。
 fn remote_budget(request: &RemoteExecuteRequest, default: Duration) -> Duration {
-    let Some(deadline) = request
-        .context_deadline_unix_millis
-        .and_then(system_time_from_millis)
-    else {
+    let Some(deadline) = [
+        request.context_deadline_unix_millis,
+        request.attempt_deadline_unix_millis,
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+    .and_then(system_time_from_millis) else {
         return default;
     };
     deadline

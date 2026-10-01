@@ -26,7 +26,7 @@ enum Completed {
         id: crate::TaskId,
         graph: bool,
         lease: Option<TaskLease>,
-        result: Result<(), TaskStoreError>,
+        result: Result<job::Ran, TaskStoreError>,
     },
     Released(Vec<TaskLease>),
     Pruned(Result<u64, TaskStoreError>),
@@ -54,6 +54,7 @@ pub(super) async fn run(
     let mut cron_running = false;
     let mut next_cron = Instant::now();
     let skipped = Arc::new(cron::Skipped::default());
+    let mut rejections = Rejections::default();
     let normal_capacity = if shared.adapter.local_execution_allowed() {
         shared
             .settings
@@ -225,7 +226,14 @@ pub(super) async fn run(
                         active[usize::from(graph)] -= 1;
                         next_claim[usize::from(graph)] = Instant::now();
                         match result {
-                            Ok(()) => signals.settled(id),
+                            Ok(job::Ran::Settled) => signals.settled(id),
+                            Ok(job::Ran::Released) => {},
+                            // 记录已交还而任务没有结束：不发完成提示，这条 lane 按存储退避，免得立即重领又在准入上等满时限。
+                            Ok(job::Ran::Rejected(error)) => {
+                                next_claim[usize::from(graph)] = Instant::now() + shared.settings.storage_retry_backoff();
+                                shared.metrics.record_reject(&error);
+                                rejections.warn(id, error);
+                            },
                             // 检查点在整段租期内只得到瞬时失败，记录已释放：立即重领只会再次失败，这条 lane 按存储退避。
                             Err(TaskStoreError::Unavailable) => {
                                 next_claim[usize::from(graph)] = Instant::now() + shared.settings.storage_retry_backoff();
@@ -283,6 +291,26 @@ pub(super) async fn run(
             () = signals.admitted[1].notified() => next_claim[1] = Instant::now(),
             () = tokio::time::sleep_until(wake) => {},
         }
+    }
+}
+
+/// 准入拒绝在本机容量长期不足时每个退避间隔出现一次，warn 每 30 秒至多一条，其余计入下一条的 `suppressed`。
+#[derive(Default)]
+struct Rejections {
+    next: Option<Instant>,
+    suppressed: u64,
+}
+
+impl Rejections {
+    fn warn(&mut self, id: crate::TaskId, error: crate::TaskSubmitError) {
+        let now = Instant::now();
+        if self.next.is_some_and(|next| now < next) {
+            self.suppressed += 1;
+            return;
+        }
+        let suppressed = std::mem::take(&mut self.suppressed);
+        self.next = Some(now + std::time::Duration::from_secs(30));
+        tracing::warn!(task_id = %id, %error, suppressed, "claimed durable Task was not admitted locally; the record is released and this lane backs off");
     }
 }
 

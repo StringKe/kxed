@@ -25,6 +25,7 @@ mod pause_scenario;
 mod pool_exhaustion;
 #[cfg(unix)]
 mod process;
+mod retry_release;
 mod routing;
 mod scheduling;
 mod schema;

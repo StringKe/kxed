@@ -3,13 +3,13 @@ use crate::entry::{Entry, WorkItem};
 use crate::registry::ErasedReducer;
 use crate::runtime::RuntimeShared;
 use crate::{
-    ChildKey, ChildOutcomeOf, IdempotencyKey, MapReport, NormalTask, RetryPolicy, TaskAffinity,
-    TaskContext, TaskControlError, TaskMode, TaskOrigin, TaskStatus,
+    ChildKey, IdempotencyKey, MapReport, RetryPolicy, TaskAffinity, TaskContext, TaskMode,
+    TaskOrigin, TaskStatus,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 mod admission;
@@ -65,6 +65,8 @@ pub(crate) struct GraphRoot {
     /// item 预算，Map 模式的 child 终态即释放，没有它 `keys` 会无界增长。
     per_root_children: u32,
     root_payload_lease: Mutex<Option<CapacityLease>>,
+    /// mapper 的执行位：emit 等容量时交还，已接纳的 child 才能在同一组执行位上运行。
+    mapper_execution: Mutex<Option<OwnedSemaphorePermit>>,
     state: Mutex<GraphState>,
 }
 
@@ -111,6 +113,7 @@ impl GraphRoot {
             per_root_children: u32::try_from(shared.settings.graph_per_root_children)
                 .unwrap_or(u32::MAX),
             root_payload_lease: Mutex::new(Some(payload_lease)),
+            mapper_execution: Mutex::new(None),
             state: Mutex::new(GraphState {
                 sealed: false,
                 closed: false,
@@ -253,25 +256,6 @@ impl GraphRoot {
         self.notify();
     }
 
-    pub fn next_outcome<C: NormalTask>(
-        &self,
-    ) -> Result<Option<ChildOutcomeOf<C>>, TaskControlError> {
-        let result = {
-            let mut state = self.lock();
-            if state.reduce_next >= state.report.accepted {
-                return Ok(None);
-            }
-            let ordinal = state.reduce_next;
-            let result = state
-                .outcomes
-                .remove(&ordinal)
-                .ok_or(TaskControlError::OwnerUnavailable)?;
-            state.reduce_next += 1;
-            result
-        };
-        result.decode::<C>()
-    }
-
     pub fn take_reducer(self: &Arc<Self>) -> Option<ReducerJob> {
         let mut state = self.lock();
         if state.closed
@@ -321,6 +305,7 @@ impl GraphRoot {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.release_execution();
         self.entry.cancellation.cancel();
     }
 

@@ -127,12 +127,12 @@ pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
         .with_retry(kxed_task::RetryPolicy::fixed(2, backoff).unwrap())
 }
 
-/// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled 且本机仍持有租约。
+/// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled。退避长于存储重试间隔时租约随即交还。
 pub async fn retry_checkpoint(store: &dyn kxed_task::storage::TaskStore, id: TaskId) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let record = store.get(id).await.unwrap().unwrap();
-            if record.status == kxed_task::TaskStatus::Scheduled && record.lease.is_some() {
+            if record.status == kxed_task::TaskStatus::Scheduled {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;

@@ -1,0 +1,119 @@
+use super::SchedulerDone;
+use crate::entry::{Entry, StoredOutcome, WorkItem};
+use crate::graph::{ChildWork, GraphRoot};
+use crate::runtime::execution::graph::{run_child, run_mapper, run_reducer};
+use crate::runtime::execution::worker::run_worker;
+use crate::runtime::execution::ExecutionPermit;
+use crate::runtime::RuntimeShared;
+use crate::{TaskFuture, TaskMode, TaskStatus};
+use std::future::Future;
+use std::sync::Arc;
+use tokio::time::Instant;
+
+pub(super) enum Launch {
+    Worker(TaskFuture<'static, SchedulerDone>),
+    Settled,
+    Idle,
+}
+
+/// 已接纳的 child 先于新 root：先发 root 会让新 mapper 与等容量的 mapper 一起占住执行位，child 拿不到位置。
+/// 连续发出 `running_concurrency` 个 child 后让 ready 先走一次，持续的图负载不会饿死普通任务。
+pub(super) fn launch(
+    shared: &Arc<RuntimeShared>,
+    execution: ExecutionPermit,
+    now: Instant,
+    child_streak: &mut usize,
+) -> Launch {
+    if let Some(job) = shared.pop_reducer() {
+        return worker(execution, async move {
+            SchedulerDone::Graph(run_reducer(job).await)
+        });
+    }
+    if *child_streak < shared.settings.running_concurrency {
+        if let Some((root, work)) = shared.pop_graph_child(now) {
+            *child_streak += 1;
+            return launch_child(shared, execution, root, work);
+        }
+    }
+    if let Some((entry, work)) = shared.pop_ready() {
+        *child_streak = 0;
+        return launch_ready(shared, execution, now, entry, work);
+    }
+    if let Some((root, work)) = shared.pop_graph_child(now) {
+        return launch_child(shared, execution, root, work);
+    }
+    execution.discard();
+    Launch::Idle
+}
+
+fn launch_ready(
+    shared: &Arc<RuntimeShared>,
+    execution: ExecutionPermit,
+    now: Instant,
+    entry: Arc<Entry>,
+    work: WorkItem,
+) -> Launch {
+    if work.deadline.is_some_and(|deadline| now >= deadline) {
+        shared.finish(
+            entry,
+            TaskStatus::DeadlineExceeded,
+            StoredOutcome::DeadlineExceeded,
+        );
+        execution.discard();
+        return Launch::Settled;
+    }
+    shared.start_running(entry.clone());
+    if work.runner.mode() != TaskMode::Normal {
+        let job = shared.start_graph(entry, work);
+        let root = job.root.clone();
+        root.hold_execution(execution.into_raw());
+        return Launch::Worker(Box::pin(async move {
+            let done = run_mapper(job).await;
+            root.release_execution();
+            SchedulerDone::Graph(done)
+        }));
+    }
+    let adapter = shared.adapter.clone();
+    let metrics = shared.metrics.clone();
+    let default_remote_deadline = shared.settings.remote_execute_deadline;
+    let handoff_delay = shared.settings.storage_retry_backoff();
+    let app = shared.app.clone();
+    worker(execution, async move {
+        SchedulerDone::Normal(Box::new(
+            run_worker(
+                entry,
+                work,
+                adapter,
+                metrics,
+                default_remote_deadline,
+                handoff_delay,
+                app,
+            )
+            .await,
+        ))
+    })
+}
+
+fn launch_child(
+    shared: &Arc<RuntimeShared>,
+    execution: ExecutionPermit,
+    root: Arc<GraphRoot>,
+    work: ChildWork,
+) -> Launch {
+    let adapter = shared.adapter.clone();
+    let metrics = shared.metrics.clone();
+    let default_remote_deadline = shared.settings.remote_execute_deadline;
+    worker(execution, async move {
+        SchedulerDone::Graph(run_child(root, work, adapter, metrics, default_remote_deadline).await)
+    })
+}
+
+fn worker(
+    execution: ExecutionPermit,
+    run: impl Future<Output = SchedulerDone> + Send + 'static,
+) -> Launch {
+    Launch::Worker(Box::pin(async move {
+        let _execution = execution;
+        run.await
+    }))
+}

@@ -34,6 +34,7 @@ fn remote_request() -> Bytes {
             payload: Bytes::from(postcard::to_allocvec(&7_u8).unwrap()),
             affinity: None,
             actor: None,
+            attempt_deadline_unix_millis: None,
         })
         .unwrap(),
     )

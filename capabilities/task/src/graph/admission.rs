@@ -1,14 +1,20 @@
 use super::{ChildId, ChildWork, GraphRoot};
+use crate::capacity::{ByteLease, CapacityLease};
 use crate::codec::encode_bounded;
 use crate::context::{duplicate_key, ChildEmitter};
 use crate::registry::ErasedRunner;
 use crate::runtime::RuntimeShared;
 use crate::{ChildKey, MapEmitError, NormalTask, TaskFuture, TaskSubmitError};
 use bytes::Bytes;
+use std::future::{poll_fn, Future};
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::task::Poll;
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::time::Instant;
+
+type Leases = (CapacityLease, CapacityLease, ByteLease, CapacityLease);
 
 pub(crate) struct GraphEmitter<C> {
     root: Arc<GraphRoot>,
@@ -111,20 +117,52 @@ impl GraphRoot {
                 MapEmitError::AdmissionTimeout
             }
         };
-        let acquired = tokio::select! {
-            biased;
-            _ = self.entry.cancellation.cancelled() => return Err(MapEmitError::Cancelled),
-            result = crate::runtime::run_before_deadline(Some(deadline), acquire) => match result {
-                Ok(Ok(leases)) => leases,
-                Ok(Err(error)) => return Err(map_capacity(error)),
-                Err(_) => return Err(deadline_error()),
+        let (acquired, lent) = {
+            let waiting = async {
+                tokio::select! {
+                    biased;
+                    _ = self.entry.cancellation.cancelled() => Err(MapEmitError::Cancelled),
+                    result = crate::runtime::run_before_deadline(Some(deadline), acquire) => match result {
+                        Ok(Ok(leases)) => Ok(leases),
+                        Ok(Err(error)) => Err(map_capacity(error)),
+                        Err(_) => Err(deadline_error()),
+                    }
+                }
+            };
+            tokio::pin!(waiting);
+            let first = poll_fn(|cx| Poll::Ready(waiting.as_mut().poll(cx))).await;
+            match first {
+                Poll::Ready(result) => (result, false),
+                Poll::Pending => {
+                    let lent = self.lend_execution();
+                    (waiting.await, lent)
+                }
             }
         };
+        let deadline_error = deadline_error();
+        let published = acquired.and_then(|leases| {
+            self.publish::<C>(key, payload, runner, leases, deadline, deadline_error)
+        });
+        if lent {
+            self.reclaim_execution(shared).await;
+        }
+        published
+    }
+
+    fn publish<C: NormalTask>(
+        &self,
+        key: ChildKey,
+        payload: Bytes,
+        runner: Arc<dyn ErasedRunner>,
+        leases: Leases,
+        deadline: Instant,
+        deadline_error: MapEmitError,
+    ) -> Result<(), MapEmitError> {
         self.check_open(false)?;
-        let (payload_lease, result_lease, graph_lease, root_lease) = acquired;
+        let (payload_lease, result_lease, graph_lease, root_lease) = leases;
         let mut state = self.lock();
         if Instant::now() >= deadline {
-            return Err(deadline_error());
+            return Err(deadline_error);
         }
         if state.closed {
             return Err(MapEmitError::Closed);
@@ -170,6 +208,37 @@ impl GraphRoot {
         drop(state);
         self.notify();
         Ok(())
+    }
+
+    pub fn hold_execution(&self, permit: Option<OwnedSemaphorePermit>) {
+        *self.execution_slot() = permit;
+    }
+
+    pub fn release_execution(&self) {
+        let permit = self.execution_slot().take();
+        if permit.is_some() {
+            drop(permit);
+            self.notify();
+        }
+    }
+
+    fn lend_execution(&self) -> bool {
+        let lent = self.execution_slot().is_some();
+        self.release_execution();
+        lent
+    }
+
+    async fn reclaim_execution(&self, shared: &RuntimeShared) {
+        self.hold_execution(shared.raw_execution().await);
+        if self.is_closed() {
+            self.release_execution();
+        }
+    }
+
+    fn execution_slot(&self) -> std::sync::MutexGuard<'_, Option<OwnedSemaphorePermit>> {
+        self.mapper_execution
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
     }
 
     fn seal(&self) -> Result<(), MapEmitError> {

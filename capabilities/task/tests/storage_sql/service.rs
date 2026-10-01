@@ -76,7 +76,7 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     let due = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let record = fixture.store.get(task.id()).await.unwrap().unwrap();
-            if record.status == TaskStatus::Scheduled && record.lease.is_some() {
+            if record.status == TaskStatus::Scheduled {
                 break record.admission.due_unix_millis;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;

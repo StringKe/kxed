@@ -45,6 +45,7 @@ pub(in crate::runtime) struct Dispatch {
     pub context: TaskContext,
     pub result_limit: usize,
     pub remote_deadline: Duration,
+    pub attempt_timeout: Option<Duration>,
     pub metrics: Arc<TaskMetrics>,
     pub lease: Option<crate::storage::TaskLease>,
 }
@@ -142,6 +143,10 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         payload: dispatch.payload.clone(),
         affinity: dispatch.affinity.clone(),
         actor: Some(context.actor().clone()),
+        attempt_deadline_unix_millis: dispatch
+            .attempt_timeout
+            .and_then(|timeout| SystemTime::now().checked_add(timeout))
+            .and_then(unix_millis),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
         return fallback(dispatch, affine, false);

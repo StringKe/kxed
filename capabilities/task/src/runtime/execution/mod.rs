@@ -18,6 +18,10 @@ impl ExecutionPermit {
     pub(crate) fn discard(mut self) {
         drop(self.permit.take());
     }
+
+    pub(crate) fn into_raw(mut self) -> Option<OwnedSemaphorePermit> {
+        self.permit.take()
+    }
 }
 
 impl RuntimeShared {
@@ -31,6 +35,10 @@ impl RuntimeShared {
             permit: Some(permit),
             shared: self.clone(),
         })
+    }
+
+    pub(crate) async fn raw_execution(&self) -> Option<OwnedSemaphorePermit> {
+        self.local_running.clone().acquire_owned().await.ok()
     }
 
     pub(crate) async fn execution(self: &Arc<Self>) -> Option<ExecutionPermit> {

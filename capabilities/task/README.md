@@ -65,7 +65,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence` 与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes` 与 `graph_reorder_window`。
 
-远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable` 并把这次 attempt 交给 `RetryPolicy`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
+远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable` 并把这次 attempt 交给 `RetryPolicy`。亲和目标的容量、声明或 runner 拒绝虽然没有运行 handler，在 `TaskOutcome` 中仍表现为 `AttemptTimeout`，`kxed_task_attempt_total` 也计为 `timeout`；要区分它与真实超时，看 `kxed_task_remote_execute_total{outcome="affinity_unavailable"}`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
 
 重试等待在 `RetryPolicy` 的固定 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。
 

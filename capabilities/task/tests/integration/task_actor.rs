@@ -198,8 +198,10 @@ async fn a_frame_without_an_actor_runs_as_system() {
         payload: Bytes::from(postcard::to_allocvec(&WhoRuns).unwrap()),
         affinity: None,
         actor: None,
+        attempt_deadline_unix_millis: None,
     };
     let mut legacy = postcard::to_allocvec(&request).unwrap();
+    assert_eq!(legacy.pop(), Some(0));
     assert_eq!(legacy.pop(), Some(0));
 
     let reply = as_actor(

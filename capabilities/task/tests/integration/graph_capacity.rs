@@ -137,6 +137,66 @@ async fn per_root_graph_bytes_fail_before_accepting_an_oversized_child() {
     service.shutdown().await.unwrap();
 }
 
+async fn all_succeed(service: &TaskService, plans: Vec<MapPlan>) {
+    let mut handles = Vec::new();
+    for plan in plans {
+        handles.push(
+            service
+                .submit(plan, InstanceTrigger::Now, options())
+                .await
+                .unwrap(),
+        );
+    }
+    for handle in handles {
+        let outcome = tokio::time::timeout(Duration::from_secs(5), handle.result())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
+            "{outcome:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn admitted_children_run_before_new_mappers_take_the_execution_slots() {
+    let mut limits = settings();
+    limits.graph_child_items = 2;
+    limits.graph_per_root_children = 2;
+    limits.graph_per_root_in_flight = 1;
+    let service = service(limits);
+    let plans = ["a", "b", "c"]
+        .into_iter()
+        .map(|root| {
+            map(vec![
+                (&*format!("{root}-1"), ChildBehavior::Ok(1)),
+                (&*format!("{root}-2"), ChildBehavior::Ok(2)),
+            ])
+        })
+        .collect();
+    all_succeed(&service, plans).await;
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_mapper_waiting_for_child_capacity_lends_the_only_execution_slot() {
+    let mut limits = settings();
+    limits.running_concurrency = 1;
+    limits.graph_child_items = 3;
+    limits.graph_child_result_items = 1;
+    limits.graph_per_root_children = 3;
+    limits.graph_per_root_in_flight = 1;
+    let service = service(limits);
+    let plan = map(vec![
+        ("one", ChildBehavior::Ok(1)),
+        ("two", ChildBehavior::Ok(2)),
+        ("three", ChildBehavior::Ok(3)),
+    ]);
+    all_succeed(&service, vec![plan]).await;
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn terminal_graph_releases_every_child_capacity_layer() {
     let mut limits = settings();

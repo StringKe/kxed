@@ -35,10 +35,11 @@ pub(in crate::runtime) fn run_child(
         let payload = work.payload.clone();
         let affinity = root.affinity.clone();
         let result_limit = work.result_limit;
+        let attempt_timeout = root.retry.attempt_timeout();
         let remote_deadline = crate::runtime::execution::dispatch::remote_deadline(
             Instant::now(),
             root.deadline,
-            root.retry.attempt_timeout(),
+            attempt_timeout,
             default_remote_deadline,
         );
         let future = Box::pin(async move {
@@ -51,6 +52,7 @@ pub(in crate::runtime) fn run_child(
                 context,
                 result_limit,
                 remote_deadline,
+                attempt_timeout,
                 metrics,
                 lease: None,
             })

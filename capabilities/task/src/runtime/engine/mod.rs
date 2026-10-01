@@ -1,9 +1,7 @@
 use super::cron::background::CronBackground;
 use super::cron::fence::FenceTimer;
-use super::execution::graph::{
-    finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
-};
-use super::execution::worker::{finish_worker, run_worker, WorkerDone};
+use super::execution::graph::{finish_graph_worker, GraphWorkerDone};
+use super::execution::worker::{finish_worker, WorkerDone};
 use super::{admit_occurrence, send_handoff, CronAdmissionDone, RuntimeShared};
 use crate::capacity::{CapacityLease, CapacityPool};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
@@ -15,7 +13,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
+mod launch;
 mod linked;
+use launch::{launch, Launch};
 use linked::{next_linked, wait_linked};
 
 /// schedule 模板的重宣告周期。够慢，不会让 mesh 被模板流量占住；够快，
@@ -36,6 +36,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut next_announce = Instant::now() + CRON_ANNOUNCE_INTERVAL;
     let mut fence = FenceTimer::new(Instant::now());
     let background = CronBackground::new();
+    let mut child_streak = 0;
     loop {
         let now = Instant::now();
         shared.expire_results(now);
@@ -100,72 +101,12 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 background.on_announce(&shared, &mut cron_handoffs);
             }
         }
-        while workers.len() < shared.settings.running_concurrency {
-            let Some(execution) = shared.try_execution() else {
-                break;
-            };
-            if let Some(job) = shared.pop_reducer() {
-                workers.push(Box::pin(async move {
-                    let _execution = execution;
-                    SchedulerDone::Graph(run_reducer(job).await)
-                }));
-                continue;
+        while let Some(execution) = shared.try_execution() {
+            match launch(&shared, execution, now, &mut child_streak) {
+                Launch::Worker(worker) => workers.push(worker),
+                Launch::Settled => {}
+                Launch::Idle => break,
             }
-            if let Some((entry, work)) = shared.pop_ready() {
-                if work.deadline.is_some_and(|deadline| now >= deadline) {
-                    shared.finish(
-                        entry,
-                        TaskStatus::DeadlineExceeded,
-                        StoredOutcome::DeadlineExceeded,
-                    );
-                    execution.discard();
-                    continue;
-                }
-                shared.start_running(entry.clone());
-                if work.runner.mode() == crate::TaskMode::Normal {
-                    let adapter = shared.adapter.clone();
-                    let metrics = shared.metrics.clone();
-                    let default_remote_deadline = shared.settings.remote_execute_deadline;
-                    let handoff_delay = shared.settings.storage_retry_backoff();
-                    let app = shared.app.clone();
-                    workers.push(Box::pin(async move {
-                        let _execution = execution;
-                        SchedulerDone::Normal(Box::new(
-                            run_worker(
-                                entry,
-                                work,
-                                adapter,
-                                metrics,
-                                default_remote_deadline,
-                                handoff_delay,
-                                app,
-                            )
-                            .await,
-                        ))
-                    }));
-                } else {
-                    let job = shared.start_graph(entry, work);
-                    workers.push(Box::pin(async move {
-                        let _execution = execution;
-                        SchedulerDone::Graph(run_mapper(job).await)
-                    }));
-                }
-                continue;
-            }
-            if let Some((root, work)) = shared.pop_graph_child(now) {
-                let adapter = shared.adapter.clone();
-                let metrics = shared.metrics.clone();
-                let default_remote_deadline = shared.settings.remote_execute_deadline;
-                workers.push(Box::pin(async move {
-                    let _execution = execution;
-                    SchedulerDone::Graph(
-                        run_child(root, work, adapter, metrics, default_remote_deadline).await,
-                    )
-                }));
-                continue;
-            }
-            execution.discard();
-            break;
         }
         let timer = [
             shared.next_timer(promotion.is_none(), cron_admissions.is_empty()),

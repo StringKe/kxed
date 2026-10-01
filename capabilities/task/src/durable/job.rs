@@ -10,7 +10,7 @@ use crate::runtime::{
     admit_encoded_root, deadline_after, EncodedRoot, InflightGuard, RuntimeShared,
 };
 use crate::storage::{StoredTask, TaskStore, TaskStoreError};
-use crate::{TaskFuture, TaskMode, TaskStatus};
+use crate::{TaskFuture, TaskMode, TaskStatus, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -29,6 +29,13 @@ impl Drop for OwnedEntry {
     }
 }
 
+/// 只有 `Settled` 可能由本机提交了终态；另两种记录已交还、任务没有结束，不发完成提示。
+pub(super) enum Ran {
+    Settled,
+    Released,
+    Rejected(TaskSubmitError),
+}
+
 pub(super) fn run(
     shared: Arc<RuntimeShared>,
     registry: Arc<Registry>,
@@ -37,7 +44,7 @@ pub(super) fn run(
     record: StoredTask,
     claimed_at: Instant,
     memory: Option<crate::capacity::ByteLease>,
-) -> TaskFuture<'static, Result<(), TaskStoreError>> {
+) -> TaskFuture<'static, Result<Ran, TaskStoreError>> {
     let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
     Box::pin(async move {
         let _inflight = inflight;
@@ -77,7 +84,7 @@ pub(super) fn run(
             shared.lease_stop.child_token(),
         );
         if !lease.is_live() {
-            return Ok(());
+            return Ok(Ran::Released);
         }
         // 接管次数有界，否则每次都让进程崩溃的 handler、mapper 或 reducer 会被无限重领；图 root 不重试，只有一次 attempt。
         let attempts = match envelope.mode {
@@ -107,10 +114,10 @@ pub(super) fn run(
                     shared
                         .metrics
                         .record_storage_error(StorageOperation::Finish);
-                    return record_error(&result).map_or(Ok(()), Err);
+                    return record_error(&result).map_or(Ok(Ran::Settled), Err);
                 }
             }
-            return Ok(());
+            return Ok(Ran::Settled);
         }
         if envelope.mode != TaskMode::Normal {
             return super::graph::run(
@@ -122,7 +129,8 @@ pub(super) fn run(
                 memory.ok_or(TaskStoreError::CorruptRecord)?,
                 actor,
             )
-            .await;
+            .await
+            .map(|()| Ran::Settled);
         }
         let attempt = envelope.attempt;
         let root = EncodedRoot {
@@ -144,10 +152,13 @@ pub(super) fn run(
             actor,
         };
         let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
-        let Ok(admitted) = admit_encoded_root(&shared, root, limit).await else {
-            lease.revoke();
-            release(&shared, &*store, token).await;
-            return Ok(());
+        let admitted = match admit_encoded_root(&shared, root, limit).await {
+            Ok(admitted) => admitted,
+            Err(error) => {
+                lease.revoke();
+                release(&shared, &*store, token).await;
+                return Ok(Ran::Rejected(error));
+            }
         };
         let owned = OwnedEntry {
             shared,
@@ -161,7 +172,7 @@ pub(super) fn run(
 async fn settle(
     owned: &OwnedEntry,
     signals: &super::signals::Signals,
-) -> Result<(), TaskStoreError> {
+) -> Result<Ran, TaskStoreError> {
     let settings = &owned.shared.settings;
     let mut renewal = Instant::now() + settings.storage_lease_duration / 3;
     let mut result = None;
@@ -216,7 +227,7 @@ async fn settle(
                     {
                         owned.shared.record_settled(&owned.entry, *status);
                     }
-                    return Ok(());
+                    return Ok(Ran::Settled);
                 }
                 error => {
                     finishes.observe(&error);
@@ -272,7 +283,7 @@ async fn settle(
                         if finishes.won(won, store, id, (status, &wire), limit).await {
                             owned.shared.record_settled(&owned.entry, status);
                         }
-                        return Ok(());
+                        return Ok(Ran::Settled);
                     }
                     error => storage_error(owned, StorageOperation::Finish, error)?,
                 }
@@ -292,7 +303,7 @@ async fn settle(
     if owned.lease.stalled() {
         return Err(TaskStoreError::Unavailable);
     }
-    Ok(())
+    Ok(Ran::Released)
 }
 
 /// 释放或写回记录前等本机 handler 停下，否则下一个 owner 的 attempt 可能与它重叠；等待以控制时限为界。
