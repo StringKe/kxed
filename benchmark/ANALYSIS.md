@@ -6,7 +6,7 @@
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
 - 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行改为编解码同一请求帧后，1 线程单次调用 CPU 约为原来的 2.5 倍。
 - SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。
-- 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境和最终指标见 [benchmark README](README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
+- 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
 

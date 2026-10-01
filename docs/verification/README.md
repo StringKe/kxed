@@ -2,7 +2,7 @@
 
 本目录保存与具体 revision、环境和命令绑定的验证结果。结果不随后续提交自动更新，也不替代 [验收规范](../BENCH.md) 或 [本地门禁](../../CONTRIBUTING.md#本地门禁)。
 
-性能数据直接展示在 [benchmark README](../../benchmark/README.md)，包含硬件与数据库配置、实例数、完成数量、QPS、Task 吞吐、延迟和内存口径。
+[benchmark README](../../benchmark/README.md) 说明测试配置与运行方法，不保存结果。性能数据在下表各记录中，包含硬件与数据库配置、实例数、完成数量、QPS、Task 吞吐、延迟和内存口径。
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |

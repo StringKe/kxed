@@ -2,7 +2,7 @@
 
 Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后由独立 Tokio task 执行，reader 在接收队列为空时直接分派接收帧。1 vCPU 测试机上，Fabric 单连接往返吞吐为裸 TCP 的 45% 至 71%，每条消息的固定 CPU 成本是跨进程路径的主要限制。共享连接上的流量竞争、全局请求表及发送热路径仍需独立定位；传输协议替换不能代替对这些成本的测量。
 
-源码基线为 [AWS 验收记录](../docs/verification/2026-09-24-aws.md) 中的代码身份。dispatch 与执行隔离的实测见 [benchmark](README.md#dispatch-计算与执行隔离)，通道对照见 [性能分析](ANALYSIS.md#通道对照)。外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面区分已落地机制与候选改动，未测候选的收益为 `UNKNOWN`；wire 与部署拓扑仍遵守 [传输合同](../docs/FABRIC-TRANSPORT.md)。
+源码基线为 [AWS 验收记录](../docs/verification/2026-09-24-aws.md) 中的代码身份。dispatch 与执行隔离的实测见 [验收记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#dispatch-计算与执行隔离)，通道对照见 [性能分析](ANALYSIS.md#通道对照)。外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面区分已落地机制与候选改动，未测候选的收益为 `UNKNOWN`；wire 与部署拓扑仍遵守 [传输合同](../docs/FABRIC-TRANSPORT.md)。
 
 ## 定位与不可丢失的语义
 

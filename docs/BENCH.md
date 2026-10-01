@@ -85,6 +85,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两个驱动的窗口至少为 180s。60s 窗口只覆盖第一次上升，两半比较会把回落前的平台判为增长。
 
+需要时驱动把被测上限调小，使 60s 内的压力足以越限。L24 的 Livecell 驱动把 `LivecellLimits` 的 `max_pages` 由默认 4096 改为 512、`max_pages_per_session` 由默认 32 改为 4，其余字段取默认值。上面的判据只看越限后的拒绝、内存与描述符、p99 和恢复，不依赖上限的具体数值，因此这一调整不改变门禁判定；产品的固定预算仍以上表为准。
+
 持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `running_concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
 
 ### 2.2 生命周期预算
@@ -509,7 +511,7 @@ S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` �
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
-S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定预算：未压缩 `assets/runtime.js` 不超过 102,400 B，计数页 200 次点击的 morph p99 不超过 4ms。基线是 2026-09-29 本机 S22 的 95,218 B 与 morph p99 0.4ms（[记录](verification/2026-09-29-browser-local.md)）。体积预算留约 7% 余量；morph 预算覆盖 debug 构建与 CI 机器的抖动，远低于一帧 16.7ms。
+S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `assets/runtime.js` 不超过 102,400 B，计数页 200 次点击的 morph p99 不超过 4ms。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与 CI 机器的抖动，远低于一帧 16.7ms。
 
 ## 4. 功能门禁
 
@@ -611,7 +613,7 @@ Redis 与 Valkey 分别设置同一变量为 `redis://`、`valkey://` 专用端�
 
 ## 6. 验收记录
 
-当前性能摘要直接展示在 [benchmark README](../benchmark/README.md)，列出机器和数据库配置、实例数、完成数量、吞吐、延迟、内存口径与代码身份。历史运行结果按 revision 保存在 [验收记录目录](verification/README.md)；历史 PASS 不自动延续到当前工作树。
+运行结果不在本文和 [benchmark README](../benchmark/README.md) 维护。结果按 revision 保存在 [验收记录目录](verification/README.md)，记录中的机器和数据库配置、实例数、完成数量、吞吐、延迟、内存口径与代码身份只对该次运行有效；核心通道、数据库查询和扩容限制的归因见 [性能分析](../benchmark/ANALYSIS.md)。历史 PASS 不自动延续到当前工作树。
 
 本文件只维护验收方法、预算和阈值。修改门槛需要明确产品依据，不能根据某次失败样本调低要求。
 
