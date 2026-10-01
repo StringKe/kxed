@@ -18,12 +18,15 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | --- | --- |
 | 公开 API、执行语义、错误和生命周期 | [产品规格](SPEC.md) |
 | Task、Cron、Map 和 MapReduce 的存储与恢复 | [Task 存储协议](../capabilities/task/STORAGE.md) |
+| Task 的 Redis 与 Valkey 存储 | [Redis 存储](../capabilities/task/REDIS.md) |
 | Resident 的归属、接管、fence 和失败语义 | [Resident](RESIDENT.md) |
 | 可撤销 token、session、JWT 与业务账户的职责 | [认证](AUTH.md) |
 | 审计列、统一 actor id 与操作者作用域 | [审计字段](AUDIT.md) |
 | Livecell 生命周期、浏览器事件、协议与多进程恢复 | [Livecell runtime](LIVECELL.md) |
 | 字段、动作、表格、分页、详情与布局 | [SDUI 组件](SDUI.md) |
 | Resource、CRUD、自定义动作、关联与 SeaORM | [Fly 应用层](FLY.md) |
+| 全文检索、分析查询与各引擎能力 | [Search](../plugins/search/README.md) |
+| 业务表到检索引擎的 outbox 同步、重建与乱序 | [Search 同步](../plugins/search/SYNC.md) |
 | 容量、deadline 与 release 性能阈值 | [性能与容量验收](BENCH.md) |
 | 信任边界、密钥与依赖安全 | [安全说明](../SECURITY.md) |
 

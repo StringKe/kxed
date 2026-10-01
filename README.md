@@ -65,7 +65,7 @@ cargo run --locked -p kxed-example-hello
 | Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联和动作 | [应用层](plugins/livecell/fly/README.md) |
 | Plugin | 生命周期、配置、资源管理和 HTTP pipeline | [Plugin 指南](docs/PLUGIN.md) |
 
-官方集成包含 Security、Session、Auth、Authz、Cache、Redis 和 SeaORM。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。
+官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM 和 Search。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。
 
 ```toml
 [dependencies]
