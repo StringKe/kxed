@@ -213,6 +213,69 @@ async fn relocation_interrupts_activate_and_hands_queued_calls_back_unavailable(
     assert_eq!(snapshot.deactivate_relocated, 0);
 }
 
+static LAPSED_ACTIVATIONS: AtomicUsize = AtomicUsize::new(0);
+
+struct Lapsed;
+
+impl Resident for Lapsed {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.lapsed-activate";
+    const KIND: u16 = 40_823;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        LAPSED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(Lapsed) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        Box::pin(async { Ok(Unit) })
+    }
+}
+
+/// 冻结恢复的进程收不到让出信号：slot 提交之后、actor 第一次运行之前租约到期，
+/// `activate` 不得执行，排队的 Call 交回 `Unavailable`。
+#[tokio::test]
+async fn a_lease_that_lapses_before_the_actor_runs_skips_activate() {
+    let local = NodeId(1);
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings(), AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("lapsed").unwrap();
+    let Ok(RouteTarget::Local(handle, _budget)) = service.route::<Lapsed>(&id, 0) else {
+        panic!("本机必须是这个 key 的 owner");
+    };
+    placement.expire_lease();
+    let (reply, answered) = oneshot::channel();
+    handle
+        .inbox
+        .send(Box::new(Envelope::<Lapsed>::Call(PendingCall::new(
+            Unit, reply,
+        ))))
+        .await
+        .expect("邮箱接收投递");
+
+    assert!(matches!(
+        answered.await.expect("actor 必须给出结论"),
+        CallReply::Returned(ResidentCallError::Unavailable, Unit)
+    ));
+    wait_until(|| service.active() == 0, "租约失效的激活没有移除 slot").await;
+    assert_eq!(LAPSED_ACTIVATIONS.load(Ordering::SeqCst), 0);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_interrupted, 1);
+    assert_eq!(snapshot.activate_ok, 0);
+}
+
 #[derive(Default)]
 struct DetachedState {
     ctx: Mutex<Option<ResidentCtx>>,

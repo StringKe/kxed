@@ -135,7 +135,7 @@ impl AuthSessions {
         session.save().await.map_err(cookie_store_failed)?;
         record.cookie_id = session.id().map(|id| id.to_string());
         let Some(current) = record.cookie_id.clone() else {
-            return Err(cookie_store_failed("saved session has no id"));
+            return Err(cookie_store_broken("saved session has no id"));
         };
         self.retire_previous(session, previous, &current, false)
             .await
@@ -304,12 +304,17 @@ impl AuthSessions {
             binding.store.read(cookie, &binding.key),
         )
         .await
-        .map_err(cookie_store_failed)?
+        .map_err(|_| cookie_store_broken("session store read timed out"))?
         .map_err(cookie_store_failed)?;
         Ok(value.as_ref().and_then(|value| value.as_str()) == Some(record.info.id.as_str()))
     }
 }
 
-fn cookie_store_failed(error: impl std::fmt::Display) -> AuthError {
-    AuthError::unavailable_by(UnavailableCause::CookieStore, error)
+/// backend 错误原文可能带出存储地址与键名，session 层已按类别计数并限频记录，这里只写固定说明。
+fn cookie_store_failed<E>(_error: E) -> AuthError {
+    cookie_store_broken("session store call failed")
+}
+
+fn cookie_store_broken(reason: &'static str) -> AuthError {
+    AuthError::unavailable_by(UnavailableCause::CookieStore, reason)
 }

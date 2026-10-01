@@ -104,23 +104,25 @@ impl FabricHandle {
                 self.inner.asks.complete(corr, Err(AskErr::Closed));
                 return receiver.await.unwrap_or(Err(AskErr::Closed));
             };
-            self.inner
-                .handler
-                .admit_envelope_parts(InboundMode::LocalAsk, &mut parts)
-                .and_then(|()| {
-                    let bytes = self
-                        .inner
-                        .local_budget
-                        .try_acquire(encoded_envelope_parts_len(&parts))
-                        .ok_or(Reject::Busy)?;
-                    self.inner
-                        .local_tx
-                        .try_send(Budgeted::new(LocalMsg::Ask(parts, lease), bytes))
-                        .map_err(|error| match error {
-                            TrySendError::Full(_) => Reject::Busy,
-                            TrySendError::Disconnected(_) => Reject::Closed,
-                        })
-                })
+            let Some(admitted) = self.admit_local(InboundMode::LocalAsk, &mut parts) else {
+                let panicked = AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD));
+                self.inner.asks.complete(corr, Err(panicked));
+                return receiver.await.unwrap_or(Err(AskErr::Closed));
+            };
+            admitted.and_then(|()| {
+                let bytes = self
+                    .inner
+                    .local_budget
+                    .try_acquire(encoded_envelope_parts_len(&parts))
+                    .ok_or(Reject::Busy)?;
+                self.inner
+                    .local_tx
+                    .try_send(Budgeted::new(LocalMsg::Ask(parts, lease), bytes))
+                    .map_err(|error| match error {
+                        TrySendError::Full(_) => Reject::Busy,
+                        TrySendError::Disconnected(_) => Reject::Closed,
+                    })
+            })
         };
         if let Err(error) = send_result {
             self.inner.asks.complete(corr, Err(error.into()));

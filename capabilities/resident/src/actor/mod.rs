@@ -95,7 +95,7 @@ enum ActivateFailure<E> {
     Business(E),
     /// 业务错误超过 `MAX_ENCODED_REPLY_BYTES` 或无法编码，远端调用方收不到它，本机按同一结局返回。
     Unencodable(ResidentCallError<E>),
-    /// `activate` 还没返回就收到让出或关停信号。业务回调必须支持被取消，否则
+    /// `activate` 还没返回就收到让出、关停信号或归属失效。业务回调必须支持被取消，否则
     /// 一个永不返回的 `activate` 能把整个进程的退出拖满 `activate_timeout`。
     Interrupted,
 }
@@ -131,7 +131,7 @@ async fn run<R: Resident>(args: ActorArgs) {
 
     let activated = {
         let _timer = metrics.start_activate();
-        run_activate::<R>(activate_ctx, activate_timeout, &shutdown, &relocate).await
+        run_activate::<R>(activate_ctx, activate_timeout, &shutdown, &relocate, &guard).await
     };
     let mut resident = match activated {
         Ok(resident) => {
@@ -183,24 +183,27 @@ async fn run<R: Resident>(args: ActorArgs) {
     deactivate::run_deactivate(&mut resident, reason, deactivate_timeout, &metrics).await;
 }
 
-/// 让出与关停信号与 `activate` 同时参与等待：Activating 也是本次激活的一部分，
-/// 不监听这两条信号会让一个卡住的 `activate` 把归属让出与进程退出拖满
-/// `activate_timeout`，而那段时间新 owner 已经在服务同一个实体。
+/// 让出、关停与归属失效（含冻结恢复后才发现的租约到期）都先于 `activate` 参与等待：
+/// Activating 也是本次激活的一部分，不监听它们会让卡住的 `activate` 把让出与退出拖满
+/// `activate_timeout`，或让已失去归属的进程从存储重建，而新 owner 已经在服务同一个实体。
 async fn run_activate<R: Resident>(
     ctx: ResidentCtx,
     deadline: Duration,
     shutdown: &ShutdownSignal,
     relocate: &Notify,
+    guard: &ActivationGuard,
 ) -> Result<R, ActivateFailure<R::Error>> {
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
     let activating = timeout(
         deadline,
         catch_handler_panic(async { R::activate(ctx).await }),
     );
+    let token = guard.token();
     let outcome = tokio::select! {
         biased;
         _ = shutdown.notified() => return Err(ActivateFailure::Interrupted),
         _ = relocate.notified() => return Err(ActivateFailure::Interrupted),
+        _ = token.lost() => return Err(ActivateFailure::Interrupted),
         outcome = activating => outcome,
     };
     match outcome {

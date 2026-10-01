@@ -203,7 +203,7 @@ pub use hello::{confirm_admission, exchange_hello};
 pub use presence::{PresenceEntry, PresenceTable};
 
 use ask::{
-    drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound,
+    drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound, reject_panicked,
     try_spawn_remote_ask,
 };
 use credit::{ask_charge, inbound_charge, outbound_charge, CreditLease, CreditReturn};

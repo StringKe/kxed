@@ -229,6 +229,43 @@ fn reject_counted(
         .map_err(|_| ())
 }
 
+/// admission 回调 panic 与 Tell route、Ask handler 的 panic 一样只丢这一帧：
+/// Ask 回 handler panic，要回执的 Tell 回 `NoRoute`，session 继续服务。
+pub(super) fn reject_panicked(
+    session: &Session,
+    envelope: &Envelope,
+    ask: bool,
+    reply: Option<ReplyPermit>,
+    credit: CreditLease,
+) -> Result<(), ()> {
+    if session.metrics.warn_permit(envelope.kind) {
+        let (peer, kind) = (session.peer, envelope.kind);
+        tracing::error!(%peer, kind, "fabric inbound admission panicked");
+    }
+    if !ask {
+        return reject_counted(
+            session,
+            envelope,
+            false,
+            Reject::NoRoute,
+            InboundDrop::Panic,
+            reply,
+            credit,
+        );
+    }
+    session.metrics.record_inbound_drop(InboundDrop::Panic);
+    let frame = encode_wire(Frame::Reply {
+        corr: envelope.corr,
+        ok: false,
+        parts: ReplyParts::plain(Bytes::from_static(HANDLER_PANIC_PAYLOAD))
+            .expect("static panic payload"),
+    });
+    reply
+        .ok_or(())?
+        .enqueue(session, frame, credit)
+        .map_err(|_| ())
+}
+
 pub(super) fn drop_oldest_inbound(
     session: &Session,
     dropped: Budgeted<RemoteInbound>,

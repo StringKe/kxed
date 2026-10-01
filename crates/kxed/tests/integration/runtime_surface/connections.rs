@@ -129,10 +129,7 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
     .expect("handler panic was not counted");
     assert_eq!(http_get(running.http, "/healthz").await.0, 200);
     assert_eq!(http_get(running.http, "/readyz").await.0, 200);
-    assert_eq!(
-        app.push(Uid(Bytes::from_static(PANIC_UID)), Notice { value: 9 }),
-        Err(Reject::NoRoute)
-    );
+    wait_for_no_route(&app, PANIC_UID).await;
     running.shutdown().await.expect("panic-isolated shutdown");
 }
 

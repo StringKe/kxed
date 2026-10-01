@@ -11,6 +11,8 @@ mod plugin;
 mod pools;
 mod readiness;
 mod reads;
+#[cfg(feature = "session")]
+mod rebind;
 #[cfg(feature = "storage-sqlite")]
 mod renew;
 #[cfg(feature = "session")]

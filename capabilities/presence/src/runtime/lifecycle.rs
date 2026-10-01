@@ -242,8 +242,11 @@ impl PresenceRuntime {
             return Err(Reject::Closed);
         }
         let local = self.fabric.local_id();
-        if self.fabric.presence().get_owner(uid, local).is_none() || !self.conns.has_live(uid) {
+        if self.fabric.presence().get_owner(uid, local).is_none() || self.conns.empty_for(uid) {
             return Err(Reject::NoRoute);
+        }
+        if !self.conns.has_live(uid) {
+            return Err(Reject::Closed);
         }
         Ok(())
     }

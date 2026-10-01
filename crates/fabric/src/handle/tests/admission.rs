@@ -7,6 +7,63 @@ fn member_of(handle: &FabricHandle) -> LivePeer {
     peer
 }
 
+#[derive(Default)]
+struct PanickingAdmission {
+    told: AtomicU64,
+}
+
+impl MailboxHandler for PanickingAdmission {
+    fn admit(&self, _mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
+        if envelope.kind == 41 {
+            panic!("intentional admission panic");
+        }
+        Ok(())
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {
+        self.told.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn on_ask(
+        &self,
+        _envelope: Envelope,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async { Ok(Bytes::new()) })
+    }
+}
+
+/// 本机投递的 admission panic 与远端入站一样只丢这一帧，不传到发送方。
+#[tokio::test]
+async fn a_local_admission_panic_is_contained_like_a_remote_one() {
+    let handler = Arc::new(PanickingAdmission::default());
+    let handle = FabricHandle::local_only(handler.clone()).await;
+    assert_eq!(
+        handle.tell(Dest::Local, 41, Bytes::new()),
+        Err(Reject::NoRoute)
+    );
+    assert_eq!(
+        handle
+            .ask(Dest::Local, 41, Bytes::new(), Duration::from_secs(1))
+            .await,
+        Err(AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
+    );
+    assert_eq!(
+        handle
+            .metrics()
+            .inbound_drop_count(crate::metrics::InboundDrop::Panic),
+        2
+    );
+    handle.tell(Dest::Local, 40, Bytes::new()).unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while handler.told.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("a later Tell was not delivered");
+    handle.shutdown().await;
+}
+
 /// 已进入停机的节点不再回 ADMITTED：安装阶段一定会拒绝，对端装上的 session 只剩 EOF。
 #[tokio::test]
 async fn a_node_that_began_shutdown_refuses_admission() {

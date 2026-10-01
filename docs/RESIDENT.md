@@ -250,7 +250,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 ## 7. 容错边界
 
 - 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval_ms` 默认 500ms）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
-- 进程冻结（SIGSTOP、GC 停顿，以及第 3.3 节所述墙钟可检测的整机挂起）：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，实体以 `Relocated` 停用，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
+- 进程冻结（SIGSTOP、GC 停顿，以及第 3.3 节所述墙钟可检测的整机挂起）：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在开始 `activate` 之前、在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），`activate` 执行期间租约到期同样打断它；已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，已激活的实体以 `Relocated` 停用，未完成的激活计入 `kxed_resident_activate_total{outcome="interrupted"}` 且不调用 `deactivate`，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
 - 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
 - 多数派：少数派的 gossip 同样到不了多数派时，多数派把它移出 membership，继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线，前提是新实例的 `activate` 已按第 3 节先做过一次 fencing 写。
 - 只断 Fabric session 而 gossip 仍可达，或只断被隔离进程的入站方向（它发出的 gossip 仍到达多数派）：被隔离进程仍在多数派的 gossip membership 里。它收不到推送，约 3 秒后 degraded 并按租约回收实体。多数派在它沉默满 15 秒后各自报告，报告数达到 quorum 时经 gossip 传播把它移出候选集并重新放置；接管方按第 6 节把它当作仍可能持有 key 的前任，默认配置下再等本机在非 degraded 视图里确认排除后的 7.5 秒。在此之前该进程名下的 key 一律 `Unavailable` 或 `Timeout`，`kxed_fabric_placement_silent_peers` 大于 0；排除之后 `kxed_fabric_placement_excluded_peers` 大于 0。分区恢复后推送以不超过 1 秒的间隔连续到达 3 秒报告撤销，它重新进入候选集。一个进程只与部分成员失联、报告数不足 quorum 时它留在候选集里，从失联成员发起的调用不可用，这属于间接连通分区。
@@ -295,7 +295,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_active`、`kxed_resident_instances_limit` | gauge | |
 | `kxed_resident_mailbox_depth` | gauge | 本机全部在册实体 mailbox 中已投递、actor 尚未取走的消息数之和，抓取时按 slot 求和；`ResidentMetricsSnapshot::mailbox_depth` 读同一个值 |
 | `kxed_resident_mailbox_bytes` | gauge | 当前被排队与处理中消息占用的邮箱字节预算，口径与 `residents.capacity.mailbox_bytes` 的计费相同；空闲时回到 0，持续不回落说明许可证泄漏。`ResidentMetricsSnapshot::mailbox_bytes` 读同一个值 |
-| `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未返回就收到让出或关停 |
+| `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未开始或未返回时收到让出、关停或租约失效 |
 | `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale/draining/lease_expired，`draining` 是 `begin_drain` 之后拒绝的冷激活，`lease_expired` 是本机租约失效时拒绝的冷激活；等待接管握手的冷激活不计入，见 `kxed_placement_claim_total` |
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |

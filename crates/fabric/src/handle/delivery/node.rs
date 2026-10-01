@@ -27,6 +27,26 @@ impl FabricHandle {
         Err(reject)
     }
 
+    /// admission 是业务回调，panic 与远端入站一样只丢这一帧，不传到发送方；返回 `None` 表示它 panic 了。
+    pub(in crate::handle) fn admit_local(
+        &self,
+        mode: InboundMode,
+        parts: &mut EnvelopeParts,
+    ) -> Option<Result<(), Reject>> {
+        let admitted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.inner.handler.admit_envelope_parts(mode, parts)
+        }));
+        if admitted.is_err() {
+            self.inner
+                .metrics
+                .record_inbound_drop(crate::metrics::InboundDrop::Panic);
+            if self.inner.metrics.warn_permit(parts.kind) {
+                tracing::error!(kind = parts.kind, "fabric local admission panicked");
+            }
+        }
+        admitted.ok()
+    }
+
     pub(in crate::handle) fn local_tell(&self, mut envelope: Envelope) -> Result<(), Reject> {
         envelope.source = Some(self.inner.local_id);
         envelope.source_generation = Some(self.inner.generation);
@@ -52,9 +72,8 @@ impl FabricHandle {
             return self.record_tell_result(&dest, Err(Reject::Closed));
         };
         let result = self
-            .inner
-            .handler
-            .admit_envelope_parts(InboundMode::LocalTell, &mut parts)
+            .admit_local(InboundMode::LocalTell, &mut parts)
+            .unwrap_or(Err(Reject::NoRoute))
             .and_then(|()| {
                 let bytes = self
                     .inner

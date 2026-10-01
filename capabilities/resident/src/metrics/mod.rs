@@ -16,7 +16,7 @@ use log_gate::LogGate;
 pub(crate) use log_gate::OwnerLog;
 pub use snapshot::ResidentMetricsSnapshot;
 
-/// activate 的五条真实出口。`Interrupted` 是「还没返回就收到让出或关停」，与
+/// activate 的五条真实出口。`Interrupted` 是「还没返回就收到让出、关停或租约失效」，与
 /// `Timeout` 分开：超时说明业务回调自己卡住，中断说明归属或进程先走了。
 #[derive(Clone, Copy)]
 pub(crate) enum ActivateOutcome {

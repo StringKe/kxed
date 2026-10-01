@@ -215,10 +215,22 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     }
                     continue;
                 };
-                if let Err(reason) = handler.admit_envelope_parts(mode, &mut envelope) {
-                    if reject_inbound(&session, &envelope, is_ask, reason, reply.take(), credit)
-                        .is_err()
-                    {
+                let admitted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    handler.admit_envelope_parts(mode, &mut envelope)
+                }));
+                if !matches!(admitted, Ok(Ok(()))) {
+                    let rejected = match admitted {
+                        Ok(Err(reason)) => reject_inbound(
+                            &session,
+                            &envelope,
+                            is_ask,
+                            reason,
+                            reply.take(),
+                            credit,
+                        ),
+                        _ => reject_panicked(&session, &envelope, is_ask, reply.take(), credit),
+                    };
+                    if rejected.is_err() {
                         session.close(CloseReason::Internal);
                         return;
                     }

@@ -108,3 +108,93 @@ async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
     task.await.unwrap();
     session.shutdown().await;
 }
+
+#[derive(Default)]
+struct PanickingAdmission {
+    told: AtomicUsize,
+}
+
+impl MailboxHandler for PanickingAdmission {
+    fn admit(&self, _mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
+        if envelope.kind == 41 {
+            panic!("intentional admission panic");
+        }
+        Ok(())
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {
+        self.told.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn on_ask(
+        &self,
+        _envelope: Envelope,
+    ) -> Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async { Ok(Bytes::new()) })
+    }
+}
+
+fn plain_frame(kind: u16, ask: bool) -> Bytes {
+    let parts = EnvelopeParts::plain(Envelope {
+        id: 7,
+        corr: if ask { 7 } else { 0 },
+        kind,
+        dest: crate::types::Dest::Node(NodeId(1)),
+        payload: Bytes::new(),
+        want_ack: false,
+        source: None,
+        source_generation: None,
+        route_applied: false,
+    })
+    .unwrap();
+    encode(&if ask {
+        Frame::Ask(parts)
+    } else {
+        Frame::Tell(parts)
+    })
+}
+
+/// admission 是业务回调，它的 panic 只丢这一帧：Ask 收到 handler panic，session 不关闭，后续帧照常送达。
+#[tokio::test]
+async fn an_admission_panic_drops_only_that_frame_and_keeps_the_session() {
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
+    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let handler = Arc::new(PanickingAdmission::default());
+    let task = tokio::spawn(reader(
+        session.clone(),
+        output,
+        handler.clone(),
+        ask_handlers,
+    ));
+    input.write_all(&plain_frame(41, true)).await.unwrap();
+
+    let queued = tokio::time::timeout(Duration::from_secs(1), harness.reply_rx.recv_async())
+        .await
+        .expect("the ask was answered")
+        .expect("reply queue open");
+    let wire = queued.release();
+    let frame: Vec<u8> = (0..crate::codec::WIRE_SEGMENTS)
+        .flat_map(|index| wire.segment(index).to_vec())
+        .collect();
+    let rest = read_frame_from_slice(&Bytes::from(frame)).unwrap();
+    assert!(matches!(
+        decode_rest(rest),
+        Ok(Frame::Reply { corr: 7, ok: false, parts })
+            if parts.payload().as_ref() == HANDLER_PANIC_PAYLOAD
+    ));
+    input.write_all(&plain_frame(40, false)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while handler.told.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the tell after the panicking admission was not delivered");
+    assert!(!session.is_closed());
+    assert_eq!(session.metrics.inbound_drop_count(InboundDrop::Panic), 1);
+    drop(input);
+    task.await.unwrap();
+    session.shutdown().await;
+}

@@ -145,6 +145,29 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     assert!(rendered.contains(&line), "{rendered}");
 }
 
+/// 驱动错误原文会带出 SQL 片段、表名与约束键值，日志 detail 只写类别。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn a_database_error_logs_its_category_without_the_driver_text() {
+    use crate::AuthStore;
+    let capture = capture();
+    let mut options = sea_orm::ConnectOptions::new("sqlite::memory:");
+    options.max_connections(1).sqlx_logging(false);
+    let database = sea_orm::Database::connect(options).await.unwrap();
+    let store = crate::SqlAuthStore::new(database.clone(), "causes")
+        .await
+        .unwrap();
+    assert_eq!(
+        store.load("missing", 0, false).await.err(),
+        Some(AuthError::Unavailable)
+    );
+    assert_eq!(
+        capture.causes(),
+        [("store_query".to_string(), Some("query".to_string()))]
+    );
+    database.close().await.unwrap();
+}
+
 /// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。
 #[test]
 fn a_stored_record_that_cannot_form_an_identity_logs_store_corrupt() {

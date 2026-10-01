@@ -194,11 +194,10 @@ impl ConnMap {
                 Err(FrameSendError::Closed) => closed = true,
             }
         }
-        if closed {
-            self.prune_closed(uid);
-        }
+        // termination 窗口里的连接仍持有 Presence 绑定，由连接收尾的 unbind 摘除；这里提前摘会让路由在 writer 写完之前消失。
         match (rejected, live, busy) {
             (Some(error), _, _) => Err(error),
+            (None, false, _) if closed => Err(Reject::Closed.into()),
             (None, false, _) => Err(Reject::NoRoute.into()),
             (None, true, true) => Err(Reject::Busy.into()),
             (None, true, false) => Ok(()),
@@ -211,23 +210,6 @@ impl ConnMap {
             .get(uid)
             .cloned()
             .ok_or(Reject::NoRoute)
-    }
-
-    fn prune_closed(&self, uid: &Uid) {
-        let mut inner = self.shard(uid).lock();
-        let Some(connections) = inner.get(uid).cloned() else {
-            return;
-        };
-        let live: Vec<_> = connections
-            .iter()
-            .filter(|connection| !connection.sink.is_closed())
-            .cloned()
-            .collect();
-        if live.is_empty() {
-            inner.remove(uid);
-        } else if live.len() != connections.len() {
-            inner.insert(uid.clone(), Arc::from(live));
-        }
     }
 
     pub fn empty_for(&self, uid: &Uid) -> bool {

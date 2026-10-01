@@ -83,6 +83,31 @@ async fn newer_local_bind_replaces_remote_route_without_restoring_it_on_unbind()
 
     assert!(fabric.presence().get(&uid).is_none());
 }
+
+/// termination 窗口里的推送返回 `Closed`，本机连接与 canonical route 留给连接收尾的 unbind 摘除。
+#[tokio::test]
+async fn push_to_a_terminating_connection_is_closed_and_keeps_the_route() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let uid = Uid(Bytes::from_static(b"terminating"));
+    let id = presence.conns.alloc();
+    let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
+    presence.bind_user(uid.clone(), id, sender).expect("bind");
+    drop(receiver);
+
+    assert_eq!(presence.validate_local_delivery(&uid), Err(Reject::Closed));
+    let frame = ClientFrame::Bytes(Bytes::from_static(b"late"));
+    assert_eq!(presence.deliver_local(&uid, frame), Err(Reject::Closed));
+    assert_eq!(presence.conns.uid_count(), 1);
+    assert_eq!(fabric.presence().get(&uid).unwrap().node, fabric.local_id());
+
+    presence.unbind_user(&uid, id).expect("unbind");
+    assert_eq!(presence.conns.uid_count(), 0);
+    assert!(fabric.presence().get(&uid).is_none());
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 #[tokio::test]
 async fn uid_admission_guarantees_every_presence_control_frame_fits() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
