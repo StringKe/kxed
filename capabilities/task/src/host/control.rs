@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use futures_util::stream::BoxStream;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -44,7 +45,7 @@ pub type TaskControlReply = (TaskOwnerTag, Result<Bytes, TaskControlUnreachable>
 pub type TaskControlFuture =
     Pin<Box<dyn Future<Output = Result<Bytes, TaskControlUnreachable>> + Send>>;
 
-pub type TaskControlFanout = Pin<Box<dyn Future<Output = Vec<TaskControlReply>> + Send>>;
+pub type TaskControlFanout = BoxStream<'static, TaskControlReply>;
 
 /// 跨进程 Task 控制面的 SPI。请求与应答都是 `kxed-task` 自己编解码的不透明
 /// 字节，实现者只负责路由与并发上限。
@@ -57,9 +58,9 @@ pub trait TaskControlAdapter: Send + Sync + 'static {
         self.notify_storage(wire);
     }
 
-    /// 向除本机以外的全部成员各发一次，实现者自己施加 fan-out 并发上限。
-    /// 少一个成员的结论，`lookup` 就不能断言记录不存在，因此不可达的成员也要
-    /// 出现在结果里，而不是被静默丢弃。
+    /// 向除本机以外的全部成员各发一次，按应答到达顺序逐个产出，并发上限由实现者施加。
+    /// 不可达的成员也要产出一项：少一个成员的结论，`lookup` 就不能断言记录不存在。
+    /// 调用方 drop 流即取消尚未完成的请求。
     fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout;
 
     /// 已经解析出 owner 之后的单目标投递。
@@ -84,7 +85,7 @@ impl TaskControlAdapter for LocalTaskControlAdapter {
         _wire: Bytes,
         _deadline: Duration,
     ) -> TaskControlFanout {
-        Box::pin(async { Vec::new() })
+        Box::pin(futures_util::stream::empty())
     }
 
     fn send_to(
@@ -121,6 +122,7 @@ impl InstalledTaskControlAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::StreamExt;
 
     #[tokio::test]
     async fn the_n1_adapter_reports_no_members_instead_of_a_fake_answer() {
@@ -128,7 +130,7 @@ mod tests {
         let wire = Bytes::from_static(b"x");
         let budget = Duration::from_secs(1);
         let op = TaskControlOp::Status;
-        let fanout = adapter.broadcast(op, wire.clone(), budget).await;
+        let fanout: Vec<_> = adapter.broadcast(op, wire.clone(), budget).collect().await;
         assert!(fanout.is_empty());
         let tag = TaskOwnerTag::from_bytes([0; 16]);
         let single = adapter.send_to(tag, op, wire, budget).await;

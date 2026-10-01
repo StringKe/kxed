@@ -1,20 +1,38 @@
 mod remote;
 pub(super) mod stored;
+#[cfg(test)]
+mod tests;
 mod wire;
 
-use super::ServiceInner;
+use super::{ServiceInner, TaskService};
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::handle::TaskControl;
 use crate::handle::TaskResult;
 use crate::metrics::ResultReadOutcome;
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFailure, TaskFuture, TaskOutcome,
-    TaskSpec, TaskStatus, TaskStatusError,
+    TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
 };
 use std::any::Any;
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::Duration;
+
+impl TaskService {
+    /// drain 超时后为持久任务的 finish、interrupt 与 release 留出的停机收尾预算；
+    /// 没有持久存储时为零。facade 的 Task 屏障与 TaskPlugin 的 drain 用同一算式。
+    pub fn shutdown_reserve(&self, remaining: Duration) -> Duration {
+        if self.inner.durable.get().is_none() {
+            return Duration::ZERO;
+        }
+        Self::shutdown_reserve_for(&self.inner.settings, remaining)
+    }
+
+    pub fn shutdown_reserve_for(settings: &TaskSettings, remaining: Duration) -> Duration {
+        (settings.control_deadline + settings.storage_poll_interval).min(remaining / 2)
+    }
+}
 
 pub(super) struct LocalControl<T: TaskSpec> {
     pub owner: Arc<ServiceInner>,

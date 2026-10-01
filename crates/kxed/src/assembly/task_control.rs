@@ -1,11 +1,11 @@
 use bytes::Bytes;
-use futures_util::stream::StreamExt;
+use futures_util::stream::{Stream, StreamExt};
 use kxed_fabric::{
     AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_SETTLE,
     KIND_TASK_STATUS,
 };
 use kxed_task::{
-    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
+    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskControlReply,
     TaskControlUnreachable, TaskOwnerTag,
 };
 use std::future::Future;
@@ -83,7 +83,7 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
             .collect();
         let fabric = self.fabric.clone();
         let kind = wire_kind(op);
-        Box::pin(fan_out(targets, deadline, move |target, remaining| {
+        fan_out(targets, deadline, move |target, remaining| {
             let fabric = fabric.clone();
             let request = request.clone();
             async move {
@@ -91,7 +91,8 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
                     .ask(Dest::Node(target), kind, request, remaining)
                     .await
             }
-        }))
+        })
+        .boxed()
     }
 
     fn send_to(
@@ -111,18 +112,18 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
     }
 }
 
-async fn fan_out<F, Fut>(
+fn fan_out<F, Fut>(
     targets: Vec<NodeId>,
     deadline: Duration,
     ask: F,
-) -> Vec<(TaskOwnerTag, Result<Bytes, TaskControlUnreachable>)>
+) -> impl Stream<Item = TaskControlReply> + Send + 'static
 where
-    F: Fn(NodeId, Duration) -> Fut,
-    Fut: Future<Output = Result<Bytes, AskErr>>,
+    F: Fn(NodeId, Duration) -> Fut + Send + 'static,
+    Fut: Future<Output = Result<Bytes, AskErr>> + Send + 'static,
 {
     let until = tokio::time::Instant::now() + deadline;
     futures_util::stream::iter(targets)
-        .map(|target| {
+        .map(move |target| {
             let remaining = until.saturating_duration_since(tokio::time::Instant::now());
             let asked = (!remaining.is_zero()).then(|| ask(target, remaining));
             async move {
@@ -134,8 +135,6 @@ where
             }
         })
         .buffer_unordered(FANOUT_CONCURRENCY)
-        .collect()
-        .await
 }
 
 const fn wire_kind(op: TaskControlOp) -> u16 {
@@ -183,10 +182,11 @@ mod tests {
         let stuck = (FANOUT_CONCURRENCY * 2) as u128;
         let targets: Vec<NodeId> = (1..=stuck + 1).map(NodeId).collect();
         let started = tokio::time::Instant::now();
-        let replies = fan_out(targets, deadline, |_target, remaining| async move {
+        let replies: Vec<_> = fan_out(targets, deadline, |_target, remaining| async move {
             tokio::time::sleep(remaining).await;
             Err::<Bytes, _>(AskErr::Timeout)
         })
+        .collect()
         .await;
         assert_eq!(started.elapsed(), deadline);
         let unsent = replies

@@ -232,10 +232,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             if let Some(service) = &self.service {
                 // drain 超时后仍要留出一次 release 往返，让重试等待中的持久任务立即交接；
                 // 预留最多占剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
-                let release = self.store.as_ref().map_or(std::time::Duration::ZERO, |_| {
-                    (self.settings.control_deadline + self.settings.storage_poll_interval)
-                        .min(ctx.remaining() / 2)
-                });
+                let release = service.shutdown_reserve(ctx.remaining());
                 let drain = service
                     .drain_for(ctx.remaining().saturating_sub(release))
                     .await;

@@ -2,9 +2,8 @@ use super::RuntimeViewState;
 use crate::plugin::{PluginDrain, PluginResult};
 use std::time::Duration;
 
-/// barrier 之后还有 RuntimeView、Task、Resident 三个节点要 drain，全额吃掉预算会让实体 actor 的
-/// deactivate 与 resident-placement-watch 直接被 abort 而不是收口。按总窗口的四分之一预留，
-/// 三个节点各拿一份还剩一份给实体 deactivate；floor 保住 1s 下界，短窗口下不至于一点都不留。
+/// barrier 之后 RuntimeView、Task、Resident 还要 drain，全额吃掉预算会让实体 deactivate 与
+/// resident-placement-watch 被 abort。按总窗口的四分之一预留，floor 保住短窗口下的 1s 下界。
 const RESIDUAL_DRAIN_FRACTION: f32 = 0.25;
 const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
 
@@ -18,12 +17,13 @@ pub(super) async fn run_task_barrier(ctx: &PluginDrain) -> PluginResult {
         return Ok(());
     };
     let residual = ctx.slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR);
+    let reserve = service.shutdown_reserve(ctx.remaining());
     let drain = service
-        .drain_for(ctx.remaining().saturating_sub(residual))
+        .drain_for(drain_budget(ctx.remaining(), residual, reserve))
         .await;
     // custom plugin 的 managed service 会在后续 drain 中停止，Task 必须先完成取消与 join。
     let shutdown = service
-        .shutdown_for(ctx.remaining().saturating_sub(residual / 2))
+        .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
         .await;
     match (drain, shutdown) {
         (Ok(()), Ok(())) => Ok(()),
@@ -32,5 +32,35 @@ pub(super) async fn run_task_barrier(ctx: &PluginDrain) -> PluginResult {
         (Err(drain), Err(shutdown)) => {
             Err(format!("Task drain failed: {drain}; cleanup failed: {shutdown}").into())
         }
+    }
+}
+
+fn drain_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
+    remaining.saturating_sub(residual.max(reserve))
+}
+
+fn shutdown_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
+    remaining
+        .saturating_sub(residual / 2)
+        .max(reserve.min(remaining))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::TaskService;
+    use kxed_task::TaskSettings;
+
+    #[test]
+    fn a_timed_out_drain_still_leaves_shutdown_the_task_reserve() {
+        let mut settings = TaskSettings::default();
+        settings.control_deadline = Duration::from_secs(3);
+        let window = Duration::from_secs(12);
+        let residual = window / 4;
+        let reserve = TaskService::shutdown_reserve_for(&settings, window);
+        let after_drain = window - drain_budget(window, residual, reserve);
+        let shutdown = shutdown_budget(after_drain, residual, reserve);
+        assert!(shutdown >= settings.control_deadline + settings.storage_poll_interval);
+        assert!(shutdown <= after_drain);
     }
 }

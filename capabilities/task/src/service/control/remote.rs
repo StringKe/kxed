@@ -11,6 +11,7 @@ use crate::{
     TaskStatus, TaskStatusError,
 };
 use bytes::Bytes;
+use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
@@ -139,7 +140,7 @@ impl<T: TaskSpec> RemoteControl<T> {
 }
 
 impl TaskService {
-    /// 本进程没有这条记录时向全部成员各发一次 Status。命中的成员就是 owner；
+    /// 本进程没有这条记录时向全部成员各发一次 Status，第一个 `Found` 即为 owner 并取消其余请求；
     /// 全员都回 `NotFound` 才是真正的不存在，只要有一个成员没给出结论就报
     /// `OwnerUnavailable`，绝不把「问不到」写成「不存在」。
     pub(in crate::service) async fn lookup_remote<T: TaskSpec>(
@@ -150,14 +151,13 @@ impl TaskService {
         let Some(request) = encode_request::<T>(id, deadline) else {
             return Err(TaskLookupError::OwnerUnavailable);
         };
-        let replies = self
+        let mut replies = self
             .inner
             .control
-            .broadcast(TaskControlOp::Status, request, deadline)
-            .await;
+            .broadcast(TaskControlOp::Status, request, deadline);
         let mut unresolved = false;
         let mut mismatch: Option<TaskControlMismatch> = None;
-        for (tag, reply) in replies {
+        while let Some((tag, reply)) = replies.next().await {
             match reply.and_then(decode_status) {
                 Ok(TaskStatusReply::Found(_)) => return Ok(self.make_remote_handle::<T>(id, tag)),
                 Ok(TaskStatusReply::Mismatch(found)) => mismatch = mismatch.or(Some(found)),

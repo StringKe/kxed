@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use futures_util::stream::FuturesUnordered;
 use kxed_task::{
     InstalledTaskAdapter, LocalCronPlacement, RemoteExecuteError, RemoteExecuteFuture,
     TaskAffinity, TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
@@ -148,22 +149,21 @@ impl TaskControlAdapter for ForwardControlAdapter {
             .iter()
             .map(|peer| (peer.tag, peer.service.clone()))
             .collect();
-        let counts = self.counts.clone();
-        let reachable = self.reachable.clone();
-        Box::pin(async move {
-            let mut replies = Vec::new();
-            for (tag, service) in targets {
-                counts.record(op);
-                match unreachable_for(reachable.load(Ordering::Acquire)) {
-                    Some(error) => replies.push((tag, Err(error))),
-                    None => {
-                        let reply = forward(service, op, request.clone(), deadline).await;
-                        replies.push((tag, reply));
+        let state = unreachable_for(self.reachable.load(Ordering::Acquire));
+        let replies: FuturesUnordered<_> = targets
+            .into_iter()
+            .map(|(tag, service)| {
+                self.counts.record(op);
+                let request = request.clone();
+                async move {
+                    match state {
+                        Some(error) => (tag, Err(error)),
+                        None => (tag, forward(service, op, request, deadline).await),
                     }
                 }
-            }
-            replies
-        })
+            })
+            .collect();
+        Box::pin(replies)
     }
 
     fn send_to(

@@ -3,6 +3,7 @@ use super::{App, Running};
 use crate::{AppErr, Result, ShutdownSignals};
 use std::future::Future;
 use std::ops::Deref;
+use std::time::Instant;
 use tokio::sync::oneshot;
 
 /// 第二个停机信号强制结束进程时的退出码。
@@ -49,13 +50,22 @@ impl App {
             signal = signals.recv() => {
                 signal?;
                 tracing::info!(target: "kxed::plugin", "shutdown signal received during startup, rolling back");
+                let started = Instant::now();
                 drop(abort);
                 match or_force_exit(&mut signals, true, startup).await? {
                     Startup::Ready(running) => {
                         or_force_exit(&mut signals, true, running.shutdown()).await?;
                         Ok(None)
                     }
-                    Startup::Aborted(result) => result.map(|()| None),
+                    Startup::Aborted(result) => {
+                        tracing::info!(
+                            target: "kxed::plugin",
+                            elapsed = ?started.elapsed(),
+                            outcome = if result.is_ok() { "ok" } else { "error" },
+                            "startup rollback finished"
+                        );
+                        result.map(|()| None)
+                    }
                 }
             }
         }
