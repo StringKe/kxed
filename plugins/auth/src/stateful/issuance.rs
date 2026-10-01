@@ -1,0 +1,90 @@
+use super::{AuthError, AuthSessions, RevokeScope, StoredAuthSession};
+
+/// 签发写入可能已经提交、记录却没有交到调用方手里（返回错误，或 future 在中途被丢弃）时撤销它：
+/// 无人持有的记录不能占用账户的会话名额，绑定过的 cookie 也不能停在已登录池里。
+pub(super) struct Issuance {
+    sessions: AuthSessions,
+    subject: String,
+    id: String,
+    written: bool,
+    #[cfg(feature = "session")]
+    cookie: Option<kxed_plugin_session::Session>,
+    armed: bool,
+}
+
+impl Issuance {
+    pub(super) fn new(sessions: &AuthSessions, record: &StoredAuthSession) -> Self {
+        Self {
+            sessions: sessions.clone(),
+            subject: record.principal.subject.clone(),
+            id: record.info.id.clone(),
+            written: false,
+            #[cfg(feature = "session")]
+            cookie: None,
+            armed: true,
+        }
+    }
+
+    #[cfg(feature = "session")]
+    pub(super) fn with_cookie(mut self, session: &kxed_plugin_session::Session) -> Self {
+        self.cookie = Some(session.clone());
+        self
+    }
+
+    /// 之后的写入可能已经落到存储，撤销时要按 id 撤销记录。
+    pub(super) fn writing(&mut self) {
+        self.written = true;
+    }
+
+    pub(super) async fn settle<T>(mut self, result: &Result<T, AuthError>) {
+        self.armed = false;
+        if result.is_err() {
+            self.withdrawal().run().await;
+        }
+    }
+
+    fn withdrawal(&self) -> Withdrawal {
+        Withdrawal {
+            sessions: self.sessions.clone(),
+            revoke: self
+                .written
+                .then(|| (self.subject.clone(), self.id.clone())),
+            #[cfg(feature = "session")]
+            cookie: self.cookie.clone(),
+        }
+    }
+}
+
+impl Drop for Issuance {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(self.withdrawal().run());
+        }
+    }
+}
+
+struct Withdrawal {
+    sessions: AuthSessions,
+    revoke: Option<(String, String)>,
+    #[cfg(feature = "session")]
+    cookie: Option<kxed_plugin_session::Session>,
+}
+
+impl Withdrawal {
+    /// 两步的失败已经在产生 `AuthError` 时计数并限频写 warn；撤销做不完的记录按自身期限过期。
+    async fn run(self) {
+        if let Some((subject, id)) = self.revoke {
+            let _ = self
+                .sessions
+                .revoke(&subject, RevokeScope::Session(id))
+                .await;
+        }
+        #[cfg(feature = "session")]
+        if let Some(session) = self.cookie {
+            let _ = self.sessions.clear(&session).await;
+        }
+    }
+}

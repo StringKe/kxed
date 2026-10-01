@@ -1,3 +1,4 @@
+use super::issuance::Issuance;
 use super::{
     now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
     LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
@@ -73,13 +74,16 @@ impl AuthSessions {
         }
         self.revoke_cookie_record(session).await?;
         self.reset(session).await?;
-        self.bind(session, &mut record).await?;
-        let info = record.info.clone();
-        if let Err(error) = self.persist(record, options.policy).await {
-            self.clear(session).await?;
-            return Err(error);
+        let mut issuance = Issuance::new(self, &record).with_cookie(session);
+        let result = async {
+            self.bind(session, &mut record).await?;
+            let info = record.info.clone();
+            issuance.writing();
+            self.persist(record, options.policy).await.map(|()| info)
         }
-        Ok(info)
+        .await;
+        issuance.settle(&result).await;
+        result
     }
 
     /// 登录后的 session 只带各 guard 的认证 key：匿名阶段的 CSRF token 等数据不跨越登录，
@@ -158,6 +162,8 @@ impl AuthSessions {
             return Ok(None);
         };
         let Some(record) = self.load_record(&id).await? else {
+            // 记录已不存在（撤销、过期，或登录没写成就中断）：key 与已登录标记一并清掉，session 回到匿名池。
+            self.clear(session).await?;
             return Ok(None);
         };
         // 记录 ID 刚从本 session 读出，再核对 session ID 就证明了绑定，不必像长连接复查那样回读
@@ -202,7 +208,7 @@ impl AuthSessions {
         Ok(())
     }
 
-    async fn clear(&self, session: &Session) -> Result<(), AuthError> {
+    pub(super) async fn clear(&self, session: &Session) -> Result<(), AuthError> {
         let binding = self.binding()?;
         session
             .remove_value(&binding.key)
@@ -257,18 +263,21 @@ impl AuthSessions {
             .remove_value(&binding.key)
             .await
             .map_err(cookie_store_failed)?;
-        self.bind(session, &mut replacement).await?;
-        let info = replacement.info.clone();
-        // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
-        let audit = self.audit(Some(&replacement.principal))?;
-        let result = self.store.replace(&current, replacement, &audit).await;
-        if result != Ok(true) {
-            self.clear(session).await?;
+        let mut issuance = Issuance::new(self, &replacement).with_cookie(session);
+        let result = async {
+            self.bind(session, &mut replacement).await?;
+            let info = replacement.info.clone();
+            // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
+            let audit = self.audit(Some(&replacement.principal))?;
+            issuance.writing();
+            match self.store.replace(&current, replacement, &audit).await? {
+                true => Ok(info),
+                false => Err(AuthError::Unauthorized),
+            }
         }
-        match result? {
-            true => Ok(info),
-            false => Err(AuthError::Unauthorized),
-        }
+        .await;
+        issuance.settle(&result).await;
+        result
     }
 
     pub(super) async fn cookie_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {

@@ -22,6 +22,8 @@ mod sql;
 mod store;
 mod timeouts;
 mod token;
+#[cfg(feature = "session")]
+mod withdrawal;
 
 use crate::{
     AuthAudit, AuthError, AuthFuture, AuthSessionValidator, AuthSessions, AuthStore,

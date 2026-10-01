@@ -39,7 +39,11 @@ impl AuthSessions {
         );
         record.token_hash = Some(digest(&token));
         let session = record.info.clone();
-        self.persist(record, options.policy).await?;
+        let mut issuance = super::issuance::Issuance::new(self, &record);
+        issuance.writing();
+        let result = self.persist(record, options.policy).await;
+        issuance.settle(&result).await;
+        result?;
         Ok(IssuedToken {
             token: token.into(),
             session,

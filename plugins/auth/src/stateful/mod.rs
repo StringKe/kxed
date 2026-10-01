@@ -1,6 +1,7 @@
 mod config;
 #[cfg(feature = "session")]
 mod cookie;
+mod issuance;
 mod model;
 pub mod store;
 mod token;
