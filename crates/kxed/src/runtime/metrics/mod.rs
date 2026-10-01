@@ -62,6 +62,7 @@ impl Runtime {
         self.http_request_admission_rejects
             .render(&mut output, "kxed_http_request_admission_reject_total");
         self.http_responses.render(&mut output);
+        self.http_abandoned.render(&mut output);
         let operations_in_flight =
             HTTP_OPERATIONS_CAPACITY.saturating_sub(self.http_operations_slots.available_permits());
         let _ = writeln!(output, "# TYPE kxed_http_operations_in_flight gauge");
@@ -80,7 +81,7 @@ impl Runtime {
         output.push_str(&self.events.render_metrics());
         self.udp_inbound.render(&mut output);
         crate::protocol::render_protocol_busy_metrics(&mut output);
-        crate::protocol::http::render_linger_metrics(&mut output);
+        crate::protocol::render_linger_metrics(&mut output);
         crate::outbound::render_outbound_metrics(&mut output);
         let _ = writeln!(output, "# TYPE kxed_udp_bindings gauge");
         let _ = writeln!(output, "kxed_udp_bindings {}", self.udp_bindings.count());

@@ -143,15 +143,14 @@ where
             Ok(Poll::Ready(Err(never))) => match never {},
             Err(_) => None,
         };
-        let finished = future.take();
-        active.within_request(|| drop(finished));
+        drop_in_handler_scope(active, future.take());
         // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时统一改回 408 并关闭连接，残留请求体不再读取。
         let expired = body_expired
             .as_ref()
             .is_some_and(|expired| expired.load(Ordering::Acquire));
         let response = match response {
             Some(response) if expired => {
-                active.within_request(|| drop(response));
+                drop_in_handler_scope(active, response);
                 Some(request_body_timeout())
             }
             other => other,
@@ -166,7 +165,8 @@ where
     }
 }
 
-/// 与 task-local scope 的 future 一致：客户端断开时 handler future 也在请求操作者作用域内析构。
+/// 响应产生前被丢弃说明连接已断（客户端离开或停机取消），这类请求不进任何状态码类别，单独计数。
+/// 与 task-local scope 的 future 一致：handler future 也在请求操作者作用域内析构。
 impl<F> Drop for AdmittedResponse<F> {
     fn drop(&mut self) {
         if let Self::Running {
@@ -175,9 +175,19 @@ impl<F> Drop for AdmittedResponse<F> {
             ..
         } = self
         {
-            let future = future.take();
-            guard.within_request(|| drop(future));
+            guard.abandoned();
+            drop_in_handler_scope(guard, future.take());
         }
+    }
+}
+
+/// 析构 handler 的状态同样执行用户代码：panic 计入 handler panic，不穿出 hyper 中止整条连接。
+fn drop_in_handler_scope<T>(guard: &HttpRequestGuard, value: T) {
+    let dropped = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        guard.within_request(|| kxed_core::within_handler(|| drop(value)))
+    }));
+    if dropped.is_err() {
+        guard.handler_panicked("request");
     }
 }
 

@@ -81,6 +81,31 @@ impl HttpResponseClasses {
     }
 }
 
+/// 响应产生前连接就被关闭的请求没有状态码可归类；依赖故障拖慢 handler、客户端或 LB 先放弃时，只有这里留痕。
+#[derive(Default)]
+pub(super) struct HttpAbandonedRequests {
+    client_gone: AtomicU64,
+    shutdown_abort: AtomicU64,
+}
+
+impl HttpAbandonedRequests {
+    pub(super) fn render(&self, output: &mut String) {
+        let _ = writeln!(output, "# TYPE kxed_http_requests_abandoned_total counter");
+        for (reason, value) in [
+            ("client_gone", self.client_gone.load(Ordering::Relaxed)),
+            (
+                "shutdown_abort",
+                self.shutdown_abort.load(Ordering::Relaxed),
+            ),
+        ] {
+            let _ = writeln!(
+                output,
+                "kxed_http_requests_abandoned_total{{reason=\"{reason}\"}} {value}"
+            );
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ConnectionAdmissionRejects {
     websocket_busy: std::sync::atomic::AtomicU64,
@@ -133,6 +158,16 @@ impl Runtime {
     pub(crate) fn record_http_response(&self, status: axum::http::StatusCode) {
         let class = usize::from(status.as_u16() / 100).clamp(1, 5) - 1;
         self.http_responses.0[class].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 停机取消 HTTP 连接之后丢弃的请求归 shutdown_abort，其余都是对端先断开。
+    pub(crate) fn record_http_abandoned(&self) {
+        let counter = if self.http_connection_cancel.is_cancelled() {
+            &self.http_abandoned.shutdown_abort
+        } else {
+            &self.http_abandoned.client_gone
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn try_admit_http_request(

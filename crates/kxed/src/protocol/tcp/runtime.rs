@@ -2,13 +2,45 @@ use super::writer::{log_tcp_writer_result, tcp_writer};
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
+use crate::protocol::linger::linger_close;
 use crate::{
     wait_for_watch, ConnInner, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
     RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
 };
 use bytes::BytesMut;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, ReadBuf};
+use tokio::net::tcp::OwnedReadHalf;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
+
+/// handler 丢弃 `Tcp` 时把 read half 交回 owner：写端 shutdown 之后 socket 仍要能读，
+/// 收尾才能读掉对端在途数据，不让带着未读数据的 close 发出 RST 冲掉已排队的尾帧。
+struct ReturnedRead {
+    half: Option<OwnedReadHalf>,
+    back: Option<oneshot::Sender<OwnedReadHalf>>,
+}
+
+impl AsyncRead for ReturnedRead {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let half = self.get_mut().half.as_mut();
+        Pin::new(half.expect("read half is present until drop")).poll_read(context, buf)
+    }
+}
+
+impl Drop for ReturnedRead {
+    fn drop(&mut self) {
+        if let (Some(half), Some(back)) = (self.half.take(), self.back.take()) {
+            let _ = back.send(half);
+        }
+    }
+}
 
 pub(crate) fn spawn_tcp_accept(
     listener: tokio::net::TcpListener,
@@ -52,6 +84,9 @@ pub(crate) fn spawn_tcp_accept(
             };
             crate::protocol::accept::enable_liveness_bounds(&stream, "tcp");
             let (read, write) = stream.into_split();
+            let (read_back, mut returned_read) = oneshot::channel();
+            let lingers = runtime.http_lingers.clone();
+            let linger_cancel = runtime.http_connection_cancel.clone();
             // 业务 TCP 没有 HTTP 认证层，context 只携带 plugin state，identity 恒为 None。
             let request = RequestContext::cancellable(
                 Arc::<str>::from(format!("tcp-{:016x}", runtime.presence.conns.alloc().0)),
@@ -82,17 +117,20 @@ pub(crate) fn spawn_tcp_accept(
                 tokio::pin!(writer);
                 let handler_ctx = ctx.clone();
                 let socket = Tcp {
-                    read: Box::new(read),
+                    read: Box::new(ReturnedRead {
+                        half: Some(read),
+                        back: Some(read_back),
+                    }),
                     buffer: BytesMut::new(),
                     decoder,
                     max_frame_len,
                     ctx: ctx.clone(),
                     shutdown: connection_shutdown,
                 };
-                let writer_finished = tokio::select! {
+                let finished = tokio::select! {
                     biased;
-                    _ = wait_for_watch(&mut connection_close) => false,
-                    _ = wait_for_watch(&mut task_shutdown) => false,
+                    _ = wait_for_watch(&mut connection_close) => None,
+                    _ = wait_for_watch(&mut task_shutdown) => None,
                     result = kxed_core::within_handler_future(kxed_core::audit::within_request(
                         scope,
                         async move { handler(socket, handler_ctx).await },
@@ -101,19 +139,28 @@ pub(crate) fn spawn_tcp_accept(
                             let request_id = ctx.request_context().map(RequestContext::request_id);
                             log_protocol_error("tcp", "connection", "finished", request_id, &error);
                         }
-                        false
+                        None
                     },
-                    result = &mut writer => {
-                        log_tcp_writer_result(result);
-                        true
-                    },
+                    finished = &mut writer => Some(finished),
                 };
                 ctx.inner.terminate();
                 drop(ctx);
-                if !writer_finished {
-                    match tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer).await {
-                        Ok(result) => log_tcp_writer_result(result),
-                        Err(_) => log_connection_drain_timeout("tcp"),
+                let finished = match finished {
+                    Some(finished) => Some(finished),
+                    None => tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer)
+                        .await
+                        .map_err(|_| log_connection_drain_timeout("tcp"))
+                        .ok(),
+                };
+                let Some((write, result)) = finished else {
+                    return;
+                };
+                let shut_down = result.is_ok();
+                log_tcp_writer_result(result);
+                // handler 把 `Tcp` 挪进别的 task 时 read half 不在手里，只能按原样关闭。
+                if let (true, Ok(read)) = (shut_down, returned_read.try_recv()) {
+                    if let Ok(stream) = read.reunite(write) {
+                        linger_close(stream, &lingers, &linger_cancel);
                     }
                 }
             };

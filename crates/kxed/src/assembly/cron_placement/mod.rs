@@ -1,13 +1,14 @@
 use bytes::Bytes;
 use futures_util::StreamExt;
 use kxed_fabric::{
-    placement, AskErr, Dest, FabricHandle, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
+    placement, AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
     KIND_TASK_CRON_SEEN_HANDOFF,
 };
 use kxed_task::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
     CronRound, CronRoundFuture,
 };
+use std::future::Future;
 use std::time::Duration;
 
 /// 串行会把一轮扇出拖成成员数乘以 `control_deadline`，无上限并发又会打满 ask 槽。
@@ -38,23 +39,45 @@ impl FabricCronPlacement {
         });
         let fabric = self.fabric.clone();
         Box::pin(async move {
-            let sent = futures_util::stream::iter(targets.into_iter().map(|target| {
+            fan_out(targets, deadline, |target, remaining| {
                 let fabric = fabric.clone();
                 let payload = payload.clone();
                 async move {
                     fabric
-                        .ask(Dest::Node(target), kind, payload, deadline)
+                        .ask(Dest::Node(target), kind, payload, remaining)
                         .await
                 }
-            }))
-            .buffer_unordered(ROUND_FANOUT)
-            .collect::<Vec<_>>()
-            .await;
-            CronRound {
-                unreachable: sent.iter().filter(|result| result.is_err()).count(),
-                replies: sent.into_iter().flatten().collect(),
+            })
+            .await
+        })
+    }
+}
+
+/// 整轮共用一个期限：停摆成员多于并发上限时，后一波只拿剩余预算，一轮不会按波次累加成数倍 deadline。
+/// 到期仍未发出的成员不再发送，与失败一样计入 unreachable。
+async fn fan_out<F, Fut>(targets: Vec<NodeId>, deadline: Duration, ask: F) -> CronRound
+where
+    F: Fn(NodeId, Duration) -> Fut,
+    Fut: Future<Output = Result<Bytes, AskErr>>,
+{
+    let until = tokio::time::Instant::now() + deadline;
+    let sent = futures_util::stream::iter(targets)
+        .map(|target| {
+            let remaining = until.saturating_duration_since(tokio::time::Instant::now());
+            let asked = (!remaining.is_zero()).then(|| ask(target, remaining));
+            async move {
+                match asked {
+                    Some(asked) => asked.await,
+                    None => Err(AskErr::Timeout),
+                }
             }
         })
+        .buffer_unordered(ROUND_FANOUT)
+        .collect::<Vec<_>>()
+        .await;
+    CronRound {
+        unreachable: sent.iter().filter(|result| result.is_err()).count(),
+        replies: sent.into_iter().flatten().collect(),
     }
 }
 

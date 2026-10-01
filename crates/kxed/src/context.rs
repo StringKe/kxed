@@ -48,6 +48,10 @@ impl HttpRequestGuard {
         self.runtime.record_http_response(status);
     }
 
+    pub(crate) fn abandoned(&self) {
+        self.runtime.record_http_abandoned();
+    }
+
     /// 在本请求的操作者作用域内同步执行，供逐次 poll 的 future 与响应体使用。
     pub(crate) fn within_request<R>(&self, run: impl FnOnce() -> R) -> R {
         kxed_core::audit::poll_within_request(&self.request, run)

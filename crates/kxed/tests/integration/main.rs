@@ -1,4 +1,11 @@
 mod app_slot;
+#[cfg(all(
+    feature = "authz",
+    feature = "auth-session",
+    feature = "session-memory",
+    feature = "testing"
+))]
+mod auth_outage;
 mod codec_rejection;
 mod config_repository;
 mod dispatch_deadline;
@@ -74,6 +81,7 @@ mod task_plugin;
 mod task_shutdown;
 mod task_storage_distribution;
 mod tcp_framer_panic;
+mod tcp_lingering_close;
 #[cfg(feature = "testing")]
 mod testing_harness;
 mod transport_begin_drain;

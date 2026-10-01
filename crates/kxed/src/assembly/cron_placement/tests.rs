@@ -158,6 +158,31 @@ async fn cancel_and_probe_rounds_collect_every_peer_reply_and_count_the_unreacha
     first.shutdown().await;
 }
 
+/// 停摆成员多于并发上限时，排在后一波的成员只拿剩余预算：整轮在一个 deadline 内结束，到期未发出的计入 unreachable。
+#[tokio::test(start_paused = true)]
+async fn a_round_shares_one_deadline_across_fanout_waves() {
+    let stalled = ROUND_FANOUT as u128 + 1;
+    let targets: Vec<NodeId> = (0..=stalled).map(NodeId).collect();
+    let deadline = Duration::from_secs(1);
+    let started = tokio::time::Instant::now();
+    let round = fan_out(targets, deadline, |target, remaining| async move {
+        if target == NodeId(0) {
+            return Ok(Bytes::from_static(b"reply"));
+        }
+        tokio::time::sleep(remaining).await;
+        Err(AskErr::Timeout)
+    })
+    .await;
+
+    assert_eq!(round.replies, vec![Bytes::from_static(b"reply")]);
+    assert_eq!(round.unreachable, ROUND_FANOUT + 1);
+    assert!(
+        started.elapsed() <= deadline,
+        "the second wave waited a full deadline of its own: {:?}",
+        started.elapsed()
+    );
+}
+
 /// 已建 session 却从不应答的成员（SIGSTOP 未判死）：ask 只能等满 deadline。
 struct Stalled;
 

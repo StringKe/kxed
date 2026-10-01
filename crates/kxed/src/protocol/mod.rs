@@ -1,6 +1,7 @@
 mod accept;
 mod connection;
 pub(crate) mod http;
+mod linger;
 mod router;
 mod tcp;
 #[cfg(test)]
@@ -18,6 +19,7 @@ pub(crate) use connection::render_protocol_busy_metrics;
 #[cfg(test)]
 pub(crate) use connection::{new_connection, new_ws_connection};
 pub(crate) use http::track_http_requests;
+pub(crate) use linger::render_linger_metrics;
 pub(crate) use tcp::spawn_tcp_accept;
 pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 pub(crate) use ws::{mount_ws_routes, MAX_WEBSOCKET_PAYLOAD};

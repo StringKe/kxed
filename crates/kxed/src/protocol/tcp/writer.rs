@@ -12,6 +12,7 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::OwnedWriteHalf;
 use tokio::sync::watch;
 
+/// 交回 write half：写端正常 shutdown 后 owner 还要把它与 read half 合回，读掉对端的在途数据再关闭。
 pub(super) async fn tcp_writer(
     mut write: OwnedWriteHalf,
     mut receiver: ClientFrameReceiver,
@@ -19,20 +20,34 @@ pub(super) async fn tcp_writer(
     framer: Arc<dyn TcpFramer>,
     default_framer: bool,
     max_frame_len: usize,
+) -> (OwnedWriteHalf, std::result::Result<(), AppErr>) {
+    let result = if default_framer {
+        default_tcp_writer(&mut write, receiver, termination, |write| {
+            socket_failed(write)
+        })
+        .await
+    } else {
+        custom_and_shutdown(
+            &mut write,
+            &mut receiver,
+            termination,
+            framer,
+            max_frame_len,
+        )
+        .await
+    };
+    (write, result)
+}
+
+async fn custom_and_shutdown(
+    write: &mut OwnedWriteHalf,
+    receiver: &mut ClientFrameReceiver,
+    termination: watch::Receiver<bool>,
+    framer: Arc<dyn TcpFramer>,
+    max_frame_len: usize,
 ) -> std::result::Result<(), AppErr> {
-    if default_framer {
-        return default_tcp_writer(write, receiver, termination, socket_failed).await;
-    }
-    custom_tcp_writer(
-        &mut write,
-        &mut receiver,
-        termination,
-        framer,
-        max_frame_len,
-    )
-    .await?;
-    bounded_write(write.shutdown()).await?;
-    Ok(())
+    custom_tcp_writer(write, receiver, termination, framer, max_frame_len).await?;
+    bounded_write(write.shutdown()).await
 }
 
 fn socket_failed(write: &OwnedWriteHalf) -> bool {

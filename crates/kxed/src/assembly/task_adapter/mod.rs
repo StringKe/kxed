@@ -19,7 +19,7 @@ const _: () = assert!(MAX_REMOTE_ENCODED_BYTES < kxed_fabric::MAX_PAYLOAD);
 /// 陈旧窗口内所有 Task 会打向同一个远端；轮数太多则把一次 attempt 的 deadline 切得过碎。
 const MAX_ROUTE_ATTEMPTS: usize = 3;
 
-/// 亲和重试打的是同一个目标，退避取剩余预算的这一份额：轮数固定，除数比轮数
+/// 视图未变时亲和重试打的是同一个目标，退避取剩余预算的这一份额：轮数固定，除数比轮数
 /// 大一档，三轮退避之和仍留有余量给最后一次 ask 本身。
 const AFFINE_BACKOFF_DIVISOR: u32 = 2 * MAX_ROUTE_ATTEMPTS as u32;
 
@@ -97,8 +97,8 @@ impl FabricTaskAdapter {
         classify(reply)
     }
 
-    /// 亲和投递：目标由 HRW 唯一决定，本轮打不通只在同一个目标上重试。换成最闲节点会让亲和无效且无声，
-    /// 因此耗尽轮数后交回 `RetryPolicy`。目标以 Closed 拒收说明它已退出新工作，剔除它重算 HRW。
+    /// 亲和投递：目标由 HRW 唯一决定，换成最闲节点会让亲和无效且无声，耗尽轮数后交回 `RetryPolicy`。
+    /// 打不通时退避后按当前视图重算 HRW，视图没变目标就不变；目标以 Closed 拒收说明它已退出新工作，剔除它重算。
     async fn execute_affine(
         &self,
         request: Bytes,
@@ -131,6 +131,14 @@ impl FabricTaskAdapter {
                     let remaining =
                         expires_at.saturating_duration_since(tokio::time::Instant::now());
                     tokio::time::sleep(remaining / AFFINE_BACKOFF_DIVISOR).await;
+                    // 退避期间 membership 可能已移走失联目标；算不出判据时留在原目标，不改投最闲节点。
+                    match self.affine_owner(affinity, &withdrawn) {
+                        Some(owner) if owner == self.fabric.local_id() => {
+                            return Err(RemoteExecuteError::LocalOwner)
+                        }
+                        Some(owner) => target = owner,
+                        None => {}
+                    }
                 }
             }
         }
@@ -260,3 +268,6 @@ fn classify(reply: Result<Bytes, AskErr>) -> Attempt {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

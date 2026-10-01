@@ -4,7 +4,6 @@ mod linger;
 mod server;
 
 pub(crate) use admission::track_http_requests;
-pub(crate) use linger::render_linger_metrics;
 pub(crate) use server::serve;
 
 use axum::extract::State;
