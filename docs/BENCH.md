@@ -189,7 +189,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
-O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late join 因此没有多进程运行证据，记为 UNKNOWN。
+O1-O6 默认跑 plain 握手；设置 `KXED_BENCH_FABRIC_PSK` 时全部进程（含 late process）以该值作为 `fabric.psk` 启动，`ORCH_CONFIG` 输出 `"psk":true`。`KXED_N=31` 的 PSK 运行需要 32 个隔离实例位，未在满足该放置的环境上运行，状态为 UNKNOWN；单机共享 CPU 的运行不满足放置前提，结果不能判定 PASS 或 FAIL。
 
 ### 3.5 Resident 多进程门禁
 

@@ -37,6 +37,11 @@ async fn run() -> Result<(), String> {
     if !(10..=31).contains(&count) {
         return Err("KXED_N must be in 10..=31 so the late node remains within 32".into());
     }
+    let psk = match std::env::var("KXED_BENCH_FABRIC_PSK") {
+        Ok(value) => Some(value),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(format!("KXED_BENCH_FABRIC_PSK: {error}")),
+    };
     let node_bin = node_bin()?;
     let launcher = Launcher::from_env()?;
     let allowance = launcher.startup_allowance();
@@ -45,7 +50,7 @@ async fn run() -> Result<(), String> {
     println!(
         "ORCH_CONFIG {}",
         kxed::serde_json::json!({
-            "nodes": count, "late_nodes": 2, "late_slots": 1, "launcher": launcher.kind(),
+            "nodes": count, "late_nodes": 2, "late_slots": 1, "launcher": launcher.kind(), "psk": psk.is_some(),
             "launcher_settings": launcher.settings(), "instances": launcher.instances(count + 1)?,
             "startup_allowance_ms": allowance.as_millis() as u64,
             "startup_allowance_scope": "announce wait, O1, O1c, O4b rejoin and O6 limits; O2-O5 and O4b detection unchanged",
@@ -64,6 +69,7 @@ async fn run() -> Result<(), String> {
         seed: "",
         cluster_id: &cluster_id,
         quorum: 1,
+        psk: psk.as_deref(),
     };
     nodes.push(spawn_node(&launcher, 0, 0, &first)?);
     let first_announce = wait_announce(&mut nodes[0], Duration::from_secs(1) + allowance).await?;

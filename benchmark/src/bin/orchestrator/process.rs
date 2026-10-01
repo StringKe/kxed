@@ -128,6 +128,7 @@ pub(super) struct NodeSpec<'a> {
     pub seed: &'a str,
     pub cluster_id: &'a str,
     pub quorum: usize,
+    pub psk: Option<&'a str>,
 }
 
 /// `slot` 选择实例放置，`index` 命名本进程的控制文件；先后运行的进程可以共用一个 slot。
@@ -143,9 +144,11 @@ pub(super) fn spawn_node(
     let stderr = spec.temp.join(format!("node-{index}.stderr"));
     let stderr_file = std::fs::File::create(&stderr).map_err(|error| error.to_string())?;
     let ephemeral = format!("{}:0", launcher.host(slot)?);
-    let child = launcher
-        .launch(slot, spec.bin)
-        .inherit_env()
+    let mut launch = launcher.launch(slot, spec.bin).inherit_env();
+    if let Some(psk) = spec.psk {
+        launch = launch.env("KXED__FABRIC__PSK", psk);
+    }
+    let child = launch
         .env("KXED__FABRIC__CLUSTER__BIND", ephemeral.as_str())
         .env("KXED__FABRIC__GOSSIP__BIND", ephemeral.as_str())
         .env("KXED__FABRIC__CLUSTER__ADVERTISE", ephemeral.as_str())
