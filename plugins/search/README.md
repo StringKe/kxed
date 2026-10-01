@@ -86,7 +86,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 - PostgreSQL 与 MySQL 在只读事务中执行，数据库拒绝任何写入。
 - TiDB 拒绝 `READ ONLY` 事务，TiDB 与 SQLite 改用语句检查：只接受一条以 `SELECT` 或 `WITH` 开头的语句，拒绝写入关键字、锁定子句、文件导出、休眠与 advisory lock 函数、可执行注释以及引号内的反斜杠。检查是词法级的，不能识别有副作用的用户自定义函数；分析连接应使用只读账户。
 
-框架按 `limit` 截断已取回的行并置 `truncated`，不改写语句；限制扫描量要在 SQL 里写 `LIMIT`。
+框架不改写语句，只取回 `limit + 1` 行判断 `truncated`：数据库引擎流式读取到第 `limit + 1` 行即停止，ClickHouse 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束，Elasticsearch 与 Lake 按同样行数分页取回，OpenSearch 的返回行数受集群 `plugins.query.size_limit` 约束。进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
 
 ## 同步
 

@@ -102,7 +102,12 @@ impl ClickHouseEngine {
         for (position, value) in query.params().iter().enumerate() {
             params.named(&format!("p{}", position + 1), &raw_value(value)?);
         }
-        let mut pairs = super::read_only_settings("1");
+        // 服务端多算一行判断截断后停止，语句没写 `LIMIT` 时其余结果不经网络进入进程内存。
+        let mut pairs = vec![
+            ("max_result_rows".to_owned(), (limit + 1).to_string()),
+            ("result_overflow_mode".to_owned(), "break".to_owned()),
+        ];
+        pairs.extend(super::read_only_settings("1"));
         pairs.push(("database".to_owned(), self.database.clone()));
         pairs.extend(params.into_pairs());
         let text = self

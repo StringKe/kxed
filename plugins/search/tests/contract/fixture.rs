@@ -164,6 +164,11 @@ impl Fixture {
         })
     }
 
+    /// 不带 `LIMIT` 的 900 行结果；MySQL 的递归深度默认上限是 1000。
+    pub fn raw_series_sql(&self) -> &'static str {
+        "WITH RECURSIVE series(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM series WHERE n < 900) SELECT n FROM series"
+    }
+
     /// PostgreSQL `simple` 配置与未用 ngram parser 的 MySQL 索引不切分中文。
     pub fn splits_cjk(&self) -> bool {
         !matches!(

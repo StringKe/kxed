@@ -253,6 +253,20 @@ async fn exchange_tables_swaps_the_alias() {
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEARCH_CLICKHOUSE_URL pointing to an isolated ClickHouse server"]
+async fn raw_results_stop_on_the_server_after_the_limit() {
+    isolated(|prefix| async move {
+        let engine = prepared(&prefix, &[DOCS]).await;
+        let sql = "SELECT number FROM numbers(10000000)";
+        let rows = engine.raw(&RawQuery::new(sql).limit(3)).await.unwrap();
+        assert_eq!(rows.rows.len(), 3);
+        assert_eq!(rows.rows[0][0], serde_json::json!(0));
+        assert!(rows.truncated);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SEARCH_CLICKHOUSE_URL pointing to an isolated ClickHouse server"]
 async fn raw_sql_is_read_only_on_the_server() {
     isolated(|prefix| async move {
         let engine = prepared(&prefix, &[DOCS]).await;

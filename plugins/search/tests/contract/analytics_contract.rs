@@ -193,6 +193,20 @@ pub async fn empty_sources_return_empty_groups(fixture: &Fixture) {
     assert_eq!(values(&totals), json!([[0, null]]));
 }
 
+/// 语句没写 `LIMIT` 时只取回 `limit` 行并置 `truncated`。
+pub async fn raw_rows_stop_at_the_limit(fixture: &Fixture) {
+    if !fixture.search.caps().raw_sql {
+        return;
+    }
+    let result = fixture
+        .search
+        .raw(RawQuery::new(fixture.raw_series_sql()).limit(3))
+        .await
+        .unwrap();
+    assert_eq!(values(&result), json!([[1], [2], [3]]));
+    assert!(result.truncated);
+}
+
 /// 原生 SQL 只接受单条只读语句；不支持原生 SQL 的引擎返回 `Unsupported`。
 pub async fn raw_sql_is_read_only(fixture: &Fixture) {
     let writes = [

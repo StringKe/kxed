@@ -135,18 +135,35 @@ async fn write_ops(
     }
     if !upsert_lines.is_empty() {
         let results = import(engine, index, upsert_lines.join("\n")).await?;
-        for (position, result) in upsert_positions.into_iter().zip(results) {
-            outcomes[position] = if result.success {
-                OpOutcome::Applied
-            } else {
-                OpOutcome::Failed("typesense import rejected the document".to_owned())
-            };
-        }
+        settle_imports(&mut outcomes, &upsert_positions, &results)?;
     }
     if !delete_ids.is_empty() {
         delete_by_ids(engine, index, &delete_ids).await?;
     }
     Ok(outcomes)
+}
+
+/// 结果行与提交的文档逐一对应；行数不符时无法知道哪些文档落了地，整批按失败返回，relay 不结算这批 outbox。
+fn settle_imports(
+    outcomes: &mut [OpOutcome],
+    positions: &[usize],
+    results: &[ImportResult],
+) -> Result<(), SearchError> {
+    if results.len() != positions.len() {
+        return Err(SearchError::Engine(format!(
+            "typesense import returned {} results for {} documents",
+            results.len(),
+            positions.len()
+        )));
+    }
+    for (position, result) in positions.iter().zip(results) {
+        outcomes[*position] = if result.success {
+            OpOutcome::Applied
+        } else {
+            OpOutcome::Failed("typesense import rejected the document".to_owned())
+        };
+    }
+    Ok(())
 }
 
 /// 导入端点固定返回 200，逐行 JSONL 结果对应提交顺序；响应不是单个 JSON 值，
@@ -290,4 +307,27 @@ fn fields_of<'a>(
         locale: "",
     });
     Ok(fields)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{settle_imports, ImportResult};
+    use crate::{OpOutcome, SearchError};
+
+    #[test]
+    fn import_results_must_cover_every_submitted_document() {
+        let mut outcomes = vec![OpOutcome::Applied; 3];
+        let short = [ImportResult { success: true }];
+        assert!(matches!(
+            settle_imports(&mut outcomes, &[0, 2], &short),
+            Err(SearchError::Engine(_))
+        ));
+        let full = [
+            ImportResult { success: true },
+            ImportResult { success: false },
+        ];
+        settle_imports(&mut outcomes, &[0, 2], &full).unwrap();
+        assert_eq!(outcomes[0], OpOutcome::Applied);
+        assert!(matches!(outcomes[2], OpOutcome::Failed(_)));
+    }
 }

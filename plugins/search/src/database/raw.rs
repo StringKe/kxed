@@ -2,9 +2,10 @@ use super::decode::raw_row;
 use crate::analytics::guard::read_only_statement;
 use crate::condition::sql_value;
 use crate::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, SearchError, MAX_ANALYTICS_ROWS};
+use futures_util::{StreamExt, TryStreamExt};
 use kxed_plugin_seaorm::sea_orm::{
-    AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult,
-    Statement, TransactionTrait,
+    AccessMode, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, Statement,
+    StreamTrait, TransactionTrait,
 };
 use kxed_plugin_seaorm::SqlDialect;
 use std::sync::Arc;
@@ -28,27 +29,39 @@ pub(super) async fn execute(
         sql,
         query.params().iter().map(sql_value),
     );
+    let fetch = limit as usize + 1;
     let rows = match dialect {
         SqlDialect::Postgres | SqlDialect::MySql => {
             let transaction = begin_read_only(db)
                 .await
                 .map_err(|error| SearchError::database("raw read-only begin", &error))?;
-            let rows = transaction
-                .query_all_raw(statement)
-                .await
-                .map_err(|error| SearchError::database("raw query", &error))?;
+            let rows = first_rows(&transaction, statement, fetch).await;
             transaction
                 .rollback()
                 .await
                 .map_err(|error| SearchError::database("raw read-only end", &error))?;
-            rows
+            rows?
         }
-        SqlDialect::TiDb | SqlDialect::Sqlite => db
-            .query_all_raw(statement)
-            .await
-            .map_err(|error| SearchError::database("raw query", &error))?,
+        SqlDialect::TiDb | SqlDialect::Sqlite => first_rows(&*db, statement, fetch).await?,
     };
     decode(rows, limit as usize)
+}
+
+/// 只读取 `limit + 1` 行判断截断，语句没写 `LIMIT` 时其余结果不进入进程内存。
+async fn first_rows(
+    connection: &impl StreamTrait,
+    statement: Statement,
+    fetch: usize,
+) -> Result<Vec<QueryResult>, SearchError> {
+    let stream = connection
+        .stream_raw(statement)
+        .await
+        .map_err(|error| SearchError::database("raw query", &error))?;
+    stream
+        .take(fetch)
+        .try_collect()
+        .await
+        .map_err(|error| SearchError::database("raw query", &error))
 }
 
 fn decode(rows: Vec<QueryResult>, limit: usize) -> Result<AnalyticsRows, SearchError> {

@@ -58,4 +58,5 @@ contract!(
     analytics_contract::scope_is_required_and_applied,
     analytics_contract::empty_sources_return_empty_groups,
     analytics_contract::raw_sql_is_read_only,
+    analytics_contract::raw_rows_stop_at_the_limit,
 );
