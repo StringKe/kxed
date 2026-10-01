@@ -78,14 +78,13 @@ impl TaskService {
                 incarnation: None,
             })
             .await?;
-        let (record, fresh) = match inserted {
-            CronInsert::Fresh(record) => (record, true),
-            CronInsert::Present(record) => (record, false),
+        let record = match inserted {
+            CronInsert::Fresh(record) | CronInsert::Present(record) => record,
             // 本机代次由本地高水位在插入的同一个锁区间里推导，按构造严格高于
             // 任何本地已知的取消。真撞上说明本地状态被并发改写，fail-closed。
             CronInsert::Cancelled(_) => return Err(CronScheduleError::AdmissionTimeout),
         };
-        self.publish_new_schedule(&record, fresh).await?;
+        self.publish_new_schedule(&record).await?;
         Ok(self.make_cron_handle(record))
     }
 

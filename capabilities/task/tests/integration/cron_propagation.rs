@@ -5,6 +5,7 @@ use kxed_task::{
 };
 use std::sync::Arc;
 use std::time::Duration;
+use support::cron::scripted::StallFirstAnnounce;
 use support::cron::{every_second, service_with, PeerPlacement};
 use support::{options, settle, EchoTask};
 
@@ -116,6 +117,35 @@ async fn a_schedule_no_process_can_own_fails_closed() {
     }
     source.shutdown().await.unwrap();
     peer.as_ref().shutdown().await.unwrap();
+}
+
+/// 发布扇出被调用方中途丢弃后，同内容重试必须补做发布：本进程不参与调度且无人
+/// 接纳时仍回 `NoScheduler`，而不是把那条从未宣告过的 record 当作已存在返回。
+#[tokio::test]
+async fn a_retry_after_an_abandoned_publish_still_fails_closed() {
+    let mut disabled = settings(2);
+    disabled.scheduling_enabled = false;
+    disabled.control_deadline = Duration::from_secs(5);
+    let placement = StallFirstAnnounce::new();
+    let source = service_with(disabled, placement.clone());
+    source.register_normal::<EchoTask>().unwrap();
+
+    let abandoned = tokio::time::timeout(
+        Duration::from_millis(100),
+        source.schedule_cron(EchoTask(vec![1]), every_second(), options(128)),
+    )
+    .await;
+    assert!(abandoned.is_err(), "第一次发布必须卡在扇出里被丢弃");
+    let error = source
+        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .await
+        .expect_err("重试必须补做发布并 fail-closed");
+    assert!(
+        matches!(error, CronScheduleError::NoScheduler),
+        "实际 {error:?}"
+    );
+    assert_eq!(placement.announced(), 2);
+    source.shutdown().await.unwrap();
 }
 
 /// `scheduling_enabled = false` 且集群里确实有别的调度成员：本进程只是不参与

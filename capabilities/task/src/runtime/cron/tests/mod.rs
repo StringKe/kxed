@@ -28,6 +28,7 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
         incarnation: AtomicU64::new(0),
         suspect: AtomicBool::new(false),
         revoked: AtomicBool::new(false),
+        published: AtomicBool::new(true),
         cancelled: AtomicBool::new(false),
         cancel_notify: Notify::new(),
         last_ownership: AtomicU8::new(0),

@@ -109,19 +109,19 @@ impl TaskService {
         Ok(inserted)
     }
 
-    /// 新建成功后立刻扇出一次模板。集群可能已在更高代次上持有同一份内容（采纳
-    /// 它），也可能取消过这个代次（跳到取消之后重发）；本机没有调度资格且无人
-    /// 接纳时这条 schedule 不可能有 owner，必须 fail-closed。
+    /// 本机发起的 record 完成一次扇出前都要发布，上次发布被中途丢弃时由同内容重试补发。
+    /// 集群可能已在更高代次上持有同一份内容（采纳它），也可能取消过这个代次（跳到取消之后
+    /// 重发）；本机没有调度资格且无人接纳时这条 schedule 不可能有 owner，必须 fail-closed。
     pub(in crate::service) async fn publish_new_schedule(
         &self,
         record: &Arc<CronRecord>,
-        fresh: bool,
     ) -> Result<(), CronScheduleError> {
-        if !fresh {
+        if record.is_published() {
             return Ok(());
         }
         for _ in 0..MAX_PUBLISH_ROUNDS {
             let Some(snapshot) = self.inner.runtime.cron.template_snapshot_of(record) else {
+                record.mark_published();
                 return Ok(());
             };
             let incarnation = snapshot.incarnation;
@@ -138,6 +138,7 @@ impl TaskService {
                 present.filter(|found| *found > incarnation && *found >= cancelled.unwrap_or(0))
             {
                 record.adopt_incarnation(present);
+                record.mark_published();
                 return Ok(());
             }
             if let Some(cancelled) = cancelled.filter(|found| *found >= incarnation) {
@@ -152,6 +153,7 @@ impl TaskService {
                 let _ = self.inner.runtime.cron.cancel(record);
                 return Err(CronScheduleError::NoScheduler);
             }
+            record.mark_published();
             return Ok(());
         }
         let _ = self.inner.runtime.cron.cancel(record);

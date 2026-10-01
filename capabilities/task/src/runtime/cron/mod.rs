@@ -6,7 +6,7 @@ use crate::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -80,6 +80,9 @@ pub(crate) struct CronRecord {
     /// 有人对这一代做过取消决定。本机 admission 永久失败也会停掉 record，
     /// 但那是单机结论，不能向对端回报「这一代已取消」。
     revoked: AtomicBool,
+    /// 本机发起的模板完成过一次发布扇出。发起方在扇出中途被取消时它仍为 false，
+    /// 同内容重试据此补做发布，而不是把一条从未宣告的 record 当成已存在返回。
+    published: AtomicBool,
     cancelled: AtomicBool,
     cancel_notify: Notify,
     /// `owner.rs` 用它检测 `Owned <-> Foreign` 翻转：0 = 尚未观测过，
@@ -142,6 +145,16 @@ pub(crate) struct NewCronRecord {
     /// `None` 表示本机发起，代次由本地已知的最高水位推导；`Some` 是来帧带的
     /// 代次，接收侧必须原样沿用，否则同一条 schedule 在集群里分裂成两代。
     pub incarnation: Option<u64>,
+}
+
+impl CronRecord {
+    pub fn is_published(&self) -> bool {
+        self.published.load(Ordering::Acquire)
+    }
+
+    pub fn mark_published(&self) {
+        self.published.store(true, Ordering::Release);
+    }
 }
 
 pub(crate) struct CronPending {

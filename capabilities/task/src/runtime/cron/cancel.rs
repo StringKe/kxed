@@ -216,6 +216,7 @@ fn record_eviction(evicted: Option<TombstoneState>, metrics: &TaskMetrics) {
 }
 
 fn build_record(new: NewCronRecord, incarnation: u64) -> Arc<CronRecord> {
+    let published = new.incarnation.is_some();
     Arc::new(CronRecord {
         id: new.id,
         kind: new.kind,
@@ -226,6 +227,7 @@ fn build_record(new: NewCronRecord, incarnation: u64) -> Arc<CronRecord> {
         incarnation: AtomicU64::new(incarnation),
         suspect: AtomicBool::new(false),
         revoked: AtomicBool::new(false),
+        published: AtomicBool::new(published),
         cancelled: AtomicBool::new(false),
         cancel_notify: Notify::new(),
         last_ownership: AtomicU8::new(0),
