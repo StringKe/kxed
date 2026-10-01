@@ -113,6 +113,13 @@ pub(crate) const ALL: &[Surface] = &[
         setup: |mode| Box::pin(tasks::setup_shared(mode)),
     },
     Surface {
+        id: "S12b",
+        name: "Task submit and result on shared TiDB storage",
+        modes: &["kxed"],
+        clients: 16,
+        setup: |mode| Box::pin(tasks::setup_tidb(mode)),
+    },
+    Surface {
         id: "S13",
         name: "Resident call throughput and latency",
         modes: &["kxed"],

@@ -57,6 +57,16 @@ pub(super) async fn setup_shared(mode: String) -> Result<Target, String> {
     start_app(&url, Some(format!("s12-{}", std::process::id())), None).await
 }
 
+/// S12b：同一共享存储负载，后端为 TiDB；单独成面使过载与恢复以 TiDB 为容量基线判定。
+pub(super) async fn setup_tidb(mode: String) -> Result<Target, String> {
+    if mode != "kxed" {
+        return Err(format!("S12b has no mode {mode}"));
+    }
+    let url = std::env::var("KXED_SURFACES_TASK_TIDB_URL")
+        .map_err(|_| "KXED_SURFACES_TASK_TIDB_URL is not set".to_string())?;
+    start_app(&url, Some(format!("s12b-{}", std::process::id())), None).await
+}
+
 async fn start_app(
     url: &str,
     namespace: Option<String>,

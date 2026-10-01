@@ -429,6 +429,7 @@ ssh 模式的前提：
 | S10 | Event 本机投递 | `emit` 一个带客户端 id 与序号的事件，本进程 `#[on]` listener 把序号交回该客户端并校验；`Busy` 记为有界拒绝 | 16 | 单个消费任务的 bounded `mpsc` 代替 Event 分发，回送路径相同 |
 | S11 | Task 提交与结果 | 提交一个 Normal Task 并等待结果，结果等于输入序号；`AdmissionTimeout` 记为有界拒绝。kxed 是默认 SQLite 文件持久化（WAL、FULL），配置与 F1d 相同 | 16 | 显式内存 TaskService，`result_ttl=1s`、`result_items=262144` |
 | S12 | Task 共享存储 | 与 S11 相同的提交与结果；kxed 为 PostgreSQL，另测 MySQL 与 Valkey，三者的连接串分别由 `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL`、`KXED_SURFACES_TASK_VALKEY_URL` 给出，缺任一项时 S12 在 setup 失败；存储连接数取默认 4；每个进程独立 namespace，只共享数据库实例 | 16 | 无外部对照，三种后端互比 |
+| S12b | Task 共享存储 TiDB | 与 S12 相同的负载与配置，后端为 `KXED_SURFACES_TASK_TIDB_URL` 指向的 TiDB，缺少时在 setup 失败；单独成面使 TiDB 自己的 2 倍过载与恢复也被判定 | 16 | 无外部对照，与 S12 的 MySQL 对比 |
 | S13 | Resident 调用 | 对本客户端独占 id 的一次 call，回复值严格递增 | 16 | 无 |
 | S15 | dispatch 调用 | 调用一个 `#[dispatch]` 回显函数，回复序号等于请求；503 记为有界拒绝 | 16 | `tokio::spawn` 后等待 JoinHandle |
 | S16 | Livecell 事件往返 | 一次 click event 到 morph 回执，校验计数值；附报每事件回执字节与每 page 内存 | 16 | 无 |
@@ -577,7 +578,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |
-| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12 与 S18 需要的连接串见 S12 行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
+| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b 与 S18 需要的连接串见 S12、S12b 行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
 | `kxed-surfaces soak` | 第 3.9 节 S21 两小时混合负载，主机由 `KXED_SOAK_HOSTS` 给出 | `SURFACES PASS` |
 | `kxed-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
 

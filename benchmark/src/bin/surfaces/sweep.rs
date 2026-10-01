@@ -18,10 +18,11 @@ pub(crate) struct Settings {
 const OVERLOAD_GOODPUT_FLOOR: f64 = 0.5;
 const RECOVERY_FLOOR: f64 = 0.8;
 /// launcher 不继承父进程环境（ssh 与 docker 放置也一样），外部服务地址逐项转发。
-const FORWARDED_ENV: [&str; 4] = [
+const FORWARDED_ENV: [&str; 5] = [
     "KXED_SURFACES_REDIS_URL",
     "KXED_SURFACES_TASK_PG_URL",
     "KXED_SURFACES_TASK_MYSQL_URL",
+    "KXED_SURFACES_TASK_TIDB_URL",
     "KXED_SURFACES_TASK_VALKEY_URL",
 ];
 
