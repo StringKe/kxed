@@ -45,7 +45,10 @@ function decodeLimits(value: unknown): KxedLimits {
   const requestBytes = limits.request_bytes
   const storeBytes = limits.store_bytes
   if (!safePositive(operations) || !safePositive(requestBytes) || !safePositive(storeBytes)) throw new Error('Invalid Livecell capabilities')
-  return { operations: operations as number, request_bytes: requestBytes as number, store_bytes: storeBytes as number }
+  const result: KxedLimits = { operations: operations as number, request_bytes: requestBytes as number, store_bytes: storeBytes as number }
+  // 旧节点不下发 command_timeout_ms：缺失或不合法时按固定节拍判超时，不让整个能力体失效。
+  if (safePositive(limits.command_timeout_ms)) result.command_timeout_ms = limits.command_timeout_ms
+  return result
 }
 
 function safePositive(value: unknown): value is number {

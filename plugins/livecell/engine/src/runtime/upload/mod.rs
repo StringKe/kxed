@@ -1,6 +1,6 @@
 use super::counters::HandlerOutcome;
 use super::*;
-use crate::{UploadRequest, UploadedFile};
+use crate::{UploadError, UploadRequest, UploadedFile};
 
 mod budget;
 mod pending;
@@ -71,9 +71,23 @@ impl LivecellRuntime {
         let counters = &self.inner.counters;
         let uploaded = match uploaded {
             Ok(uploaded) => uploaded,
-            Err(error) => {
+            Err(UploadError::Failed(detail)) => {
                 counters.record_handler(HandlerOutcome::Failed, micros);
-                return Err(RuntimeError::Upload(error));
+                return Err(RuntimeError::Upload(detail));
+            }
+            Err(transient) => {
+                counters.record_handler(HandlerOutcome::Unavailable, micros);
+                if let Some(suppressed) = counters.upload_warnings.admit() {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        error = %transient,
+                        suppressed,
+                        "Livecell upload storage is temporarily unavailable"
+                    );
+                }
+                return Err(RuntimeError::Busy {
+                    resource: "upload storage",
+                });
             }
         };
         if let Err(error) = validate_result(&uploaded) {

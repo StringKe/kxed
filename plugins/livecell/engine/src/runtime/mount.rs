@@ -192,6 +192,7 @@ impl LivecellRuntime {
             collections: std::sync::Arc::new(collections),
             processed: Default::default(),
             retired: false,
+            written_failure: None,
         });
         let registration = {
             let mut pages = self.inner.pages.lock().expect("Livecell pages");

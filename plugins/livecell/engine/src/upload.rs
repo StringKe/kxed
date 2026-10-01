@@ -4,8 +4,33 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-pub type UploadFuture = Pin<Box<dyn Future<Output = Result<UploadedFile, String>> + Send>>;
+pub type UploadFuture = Pin<Box<dyn Future<Output = Result<UploadedFile, UploadError>> + Send>>;
 pub type UploadDiscardFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+/// handler 失败的类别。`Busy` 与 `Unavailable` 是存储的暂时状态：浏览器得到带 `Retry-After`
+/// 的 503，不计入 handler 失败；`Failed` 是对这次上传的终局结论（HTTP 422）。原文只进宿主日志。
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum UploadError {
+    #[error("{0}")]
+    Failed(String),
+    #[error("upload storage is busy: {0}")]
+    Busy(String),
+    #[error("upload storage is unavailable: {0}")]
+    Unavailable(String),
+}
+
+impl From<String> for UploadError {
+    fn from(detail: String) -> Self {
+        Self::Failed(detail)
+    }
+}
+
+impl From<&str> for UploadError {
+    fn from(detail: &str) -> Self {
+        Self::Failed(detail.to_string())
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct UploadRequest {
@@ -37,7 +62,7 @@ impl UploadHandler {
     pub fn new<F, Fut>(handler: F) -> Self
     where
         F: Fn(UploadRequest) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<UploadedFile, String>> + Send + 'static,
+        Fut: Future<Output = Result<UploadedFile, UploadError>> + Send + 'static,
     {
         Self {
             upload: Arc::new(move |request| Box::pin(handler(request))),
@@ -58,7 +83,7 @@ impl UploadHandler {
         self
     }
 
-    pub(crate) async fn upload(&self, request: UploadRequest) -> Result<UploadedFile, String> {
+    pub(crate) async fn upload(&self, request: UploadRequest) -> Result<UploadedFile, UploadError> {
         (self.upload)(request).await
     }
 

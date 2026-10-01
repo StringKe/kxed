@@ -1,4 +1,4 @@
-use kxed::plugins::livecell::{UploadHandler, UploadRequest, UploadedFile};
+use kxed::plugins::livecell::{UploadError, UploadHandler, UploadRequest, UploadedFile};
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,21 +19,26 @@ const STAGING_TTL: Duration = Duration::from_secs(600);
 const MAX_CONCURRENT_WRITES: usize = 16;
 
 /// 共享卷（NFS/EFS）上的同步写可能阻塞数百毫秒，放到阻塞线程池，
-/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即拒绝而不排队，
-/// 排队只会把挂起蔓延到 async 侧。
+/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即回 `Busy`
+/// （浏览器得到带 `Retry-After` 的 503）而不排队，排队只会把挂起蔓延到 async 侧。
 pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
     let writes = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
     UploadHandler::new(move |request| {
         let dir = dir.clone();
         let permit = writes.clone().try_acquire_owned();
         async move {
-            let permit = permit.map_err(|_| "upload storage is busy, retry later".to_owned())?;
-            kxed::tokio::task::spawn_blocking(move || {
+            let Ok(permit) = permit else {
+                return Err(UploadError::Busy(format!(
+                    "all {MAX_CONCURRENT_WRITES} upload writers are in use"
+                )));
+            };
+            let stored = kxed::tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 store(&dir, request)
             })
             .await
-            .map_err(|error| error.to_string())?
+            .map_err(|error| UploadError::Failed(error.to_string()))?;
+            stored.map_err(UploadError::from)
         }
     })
 }
@@ -146,7 +151,8 @@ fn remove(dir: &Path, name: &str) -> Result<(), String> {
     }
 }
 
-/// 先写独占创建的临时文件再 rename，读方不会看到半写的文件。
+/// 先写独占创建的临时文件、落盘后再 rename，读方不会看到半写的文件；目录随后 fsync，
+/// 主机崩溃后正式文件名下不会是空文件或半截文件，rename 本身也不会丢。
 fn publish(dir: &Path, filename: &str, bytes: &[u8]) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
@@ -161,13 +167,18 @@ fn publish(dir: &Path, filename: &str, bytes: &[u8]) -> Result<(), String> {
         .write(true)
         .create_new(true)
         .open(&staging)
-        .and_then(|mut file| file.write_all(bytes))
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
         .and_then(|()| std::fs::rename(&staging, dir.join(filename)));
     if let Err(err) = written {
         let _ = std::fs::remove_file(&staging);
         return Err(err.to_string());
     }
-    Ok(())
+    std::fs::File::open(dir)
+        .and_then(|directory| directory.sync_all())
+        .map_err(|err| err.to_string())
 }
 
 /// 文件名直接拼接客户端给的 page 与 name，只放行不含路径分隔符、也不以 `.` 开头的安全字符集。

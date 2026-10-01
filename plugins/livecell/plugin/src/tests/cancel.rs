@@ -193,6 +193,24 @@ async fn a_command_aborted_by_shutdown_is_not_reported_as_rejected() {
     assert_eq!(outcome, Err(RuntimeError::Interrupted));
 }
 
+/// task group 已停止接纳时命令在执行前回 Busy，与 page 队列满载计入同一指标。
+#[tokio::test]
+async fn a_command_refused_by_the_task_group_counts_as_busy() {
+    let (mut running, commands) = managed().await;
+    let (runtime, _gate, mounted) = gate_page().await;
+    running.shutdown().await.unwrap();
+    let message = command(&mounted, ClientKind::Event, "late");
+    let outcome = handle_detached(&runtime, &commands, message, &Viewer::anonymous()).await;
+
+    assert_eq!(
+        outcome,
+        Err(RuntimeError::Busy {
+            resource: "plugin task group"
+        })
+    );
+    assert_eq!(runtime.stats().command_busy_rejected, 1);
+}
+
 #[derive(Clone, Default)]
 struct SlowDrop {
     entered: Arc<Notify>,

@@ -6,6 +6,7 @@ mod query;
 use super::*;
 use crate::runtime::unwind;
 use crate::{ClientMessage, PROTOCOL_VERSION};
+pub(super) use failure::WrittenFieldFailure;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -69,11 +70,17 @@ impl LivecellRuntime {
             unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline)),
         )
         .await;
-        match outcome {
+        let result = match outcome {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(_)) => Err(self.retire_panicked(&page_token, &mut state, kind).await),
             Err(_) => Err(self.retire_timed_out(&page_token, &mut state, kind).await),
+        };
+        let written_failure = state.written_failure.take();
+        drop(state);
+        if let Some(failure) = written_failure {
+            self.warn_written_failure(failure);
         }
+        result
     }
 
     async fn dispatch_live(

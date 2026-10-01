@@ -72,7 +72,8 @@ pub(crate) async fn remount_detached(
     let runtime = runtime.clone();
     let viewer = viewer.clone();
     let session = session.map(str::to_owned);
-    spawn_tracked(tasks, async move {
+    let busy = runtime.clone();
+    spawn_tracked(&busy, tasks, async move {
         let remounted = runtime.remount(message, &viewer, session.as_deref());
         as_viewer(&viewer, remounted).await
     })
@@ -85,15 +86,17 @@ async fn run_tracked(
     message: ClientMessage,
     viewer: &Viewer,
 ) -> Result<ServerMessage, RuntimeError> {
+    let busy = runtime;
     let runtime = runtime.clone();
     let viewer = viewer.clone();
-    spawn_tracked(tasks, async move {
+    spawn_tracked(busy, tasks, async move {
         as_viewer(&viewer, runtime.handle(message, &viewer)).await
     })
     .await
 }
 
 async fn spawn_tracked<T: Send + 'static>(
+    runtime: &LivecellRuntime,
     tasks: &PluginTasks,
     work: impl Future<Output = Result<T, RuntimeError>> + Send + 'static,
 ) -> Result<T, RuntimeError> {
@@ -109,6 +112,7 @@ async fn spawn_tracked<T: Send + 'static>(
         .spawn("livecell-command", command.in_current_span())
         .is_err()
     {
+        runtime.record_command_busy();
         return Err(RuntimeError::Busy {
             resource: "plugin task group",
         });

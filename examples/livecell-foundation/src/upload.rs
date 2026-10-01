@@ -1,4 +1,4 @@
-use kxed::plugins::livecell::{UploadHandler, UploadRequest, UploadedFile};
+use kxed::plugins::livecell::{UploadError, UploadHandler, UploadRequest, UploadedFile};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -97,7 +97,13 @@ pub(crate) fn handler() -> UploadHandler {
     let store = Arc::new(Mutex::new(UploadStore::default()));
     UploadHandler::new(move |request| {
         let store = store.clone();
-        async move { store.lock().expect("upload store").accept(request) }
+        async move {
+            store
+                .lock()
+                .expect("upload store")
+                .accept(request)
+                .map_err(UploadError::from)
+        }
     })
 }
 

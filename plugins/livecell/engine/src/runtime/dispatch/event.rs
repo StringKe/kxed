@@ -1,4 +1,4 @@
-use super::failure::{field_limit_error, runtime_command_error};
+use super::failure::{field_limit_error, runtime_command_error, WrittenFieldFailure};
 use super::remember_processed;
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::*;
@@ -99,7 +99,13 @@ impl LivecellRuntime {
                     }
                 }
                 Err(detail) if apply == crate::store::FieldApply::Written => {
-                    tracing::warn!(target: "kxed::livecell", operation = operation_index, command_target = %target, detail = %detail, "livecell component failed after a written field update");
+                    if state.written_failure.is_none() {
+                        state.written_failure = Some(WrittenFieldFailure {
+                            operation: operation_index,
+                            target,
+                            detail,
+                        });
+                    }
                     let _ = context.take_return_value();
                 }
                 Err(message) => {

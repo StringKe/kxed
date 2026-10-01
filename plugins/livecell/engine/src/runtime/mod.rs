@@ -130,6 +130,8 @@ struct PageState {
     processed: replay::ReplayRing<String, ProcessedOutcome>,
     /// 已在持锁状态下摘除：排在锁后面的请求据此判定 page 已死，而不是在已 drop 的组件上继续执行。
     retired: bool,
+    /// 本条命令待输出的告警，命令释放页锁后才写日志，慢日志端不拖住同页排队者。
+    written_failure: Option<dispatch::WrittenFieldFailure>,
 }
 
 impl PageState {

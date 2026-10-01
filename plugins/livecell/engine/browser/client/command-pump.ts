@@ -2,11 +2,12 @@ import { BusyState } from '../dom'
 import { KxedHooks } from '../extensions'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
 import type { TransportManager } from '../transports'
-import { claimPostReplay, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
+import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { LivecellPageState } from './page-state'
 
-const EMPTY = Object.freeze({})
+// 握手声明本 runtime 认识接收确认帧；旧节点忽略 connect 的 payload。
+const CONNECT_PAYLOAD = Object.freeze({ ack: true })
 const MAX_CONNECT_RETRIES = 3
 
 type Envelope = (command: Command, id?: string) => WireMessage
@@ -17,6 +18,7 @@ type Envelope = (command: Command, id?: string) => WireMessage
 export class CommandPump {
   private readonly commands = new CommandQueue()
   private readonly busy = new BusyState()
+  private readonly deadline = new CommandDeadline(() => this.transports.capabilities())
   private paused: false | 'remount' | 'fatal' = false
   private closed = false
   // 推送只经 WS 投递且服务端不补发：连接中断期间的推送必然丢失，重连握手后按 lagged 语义告知页面。
@@ -73,7 +75,8 @@ export class CommandPump {
         continue
       }
       const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
-      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport }
+      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started() }
+      this.deadline.prepare()
       this.commands.activate(active)
       this.hooks.emit('message.sent', outgoing)
       if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
@@ -86,8 +89,9 @@ export class CommandPump {
   private commandTimeout(id: string) {
     const active = this.commands.active()
     if (active?.eventId !== id) return
-    // 网络切换后的半开 socket 不会触发 close：改用同一 event_id 走 POST，服务端按 event_id 去重。
-    // 同时弃掉旧 socket 按断线重连，否则之后每条命令都要先等满期限，推送也静默丢失。
+    const remaining = this.deadline.remaining(active)
+    // 8s 内连接收确认都没有，或确认后过了服务端预算仍无回执：socket 已半开，close 事件不会来。
+    // 改用同一 event_id 走 POST，服务端按 event_id 去重；同时弃掉旧 socket 按断线重连。
     if (active.transport === 'websocket' && active.preferredTransport !== 'websocket') {
       active.transport = 'http'
       active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
@@ -97,9 +101,14 @@ export class CommandPump {
       return
     }
     if (claimPostReplay(active)) {
-      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
       this.hooks.emit('message.retrying', active.outgoing)
       void this.transports.replayPost(active.outgoing)
+      return
+    }
+    // QUERY 不能重放、重放过的 POST 不再重发：等满服务端预算，服务端仍在执行时不判超时。
+    if (active.transport !== 'websocket' && remaining !== null && remaining > 0) {
+      active.timer = window.setTimeout(() => this.commandTimeout(id), remaining)
       return
     }
     this.paused = 'fatal'
@@ -129,6 +138,16 @@ export class CommandPump {
     this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
     this.resumeConnect()
     if (continueQueue) this.pump()
+  }
+
+  // 服务端已收到 WS 命令，socket 不是半开：改等服务端预算，慢命令不再断线改走 POST。
+  acknowledged(id: string) {
+    const active = this.commands.active()
+    if (active?.eventId !== id || active.transport !== 'websocket' || active.acked || active.received) return
+    active.acked = true
+    window.clearTimeout(active.timer)
+    const remaining = this.deadline.remaining(active)
+    active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
   }
 
   // deadline 覆盖传输往返与资产下载，之后等 morph 帧的时间不计入：隐藏标签页暂停 rAF 时
@@ -168,7 +187,7 @@ export class CommandPump {
     if (this.connectDeferred) return
     this.connectRevision = this.state.revision
     this.connectEventId = this.hooks.eventId()
-    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: EMPTY, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
+    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: CONNECT_PAYLOAD, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
   }
 
   // connect 回 revision_conflict：分叉来自握手期间经 HTTP 结算的命令时重新握手，只有真正的分叉才重挂。

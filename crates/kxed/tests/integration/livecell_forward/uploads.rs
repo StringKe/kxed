@@ -160,7 +160,7 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
             ("fabric.placement.quorum", serde_json::json!(2)),
         ]),
         plugin_with_upload_handler(UploadHandler::new(|_request| async {
-            Err("shared storage offline".to_string())
+            Err("shared storage offline".into())
         })),
     )
     .await;

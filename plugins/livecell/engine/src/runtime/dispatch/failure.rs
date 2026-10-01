@@ -1,6 +1,28 @@
 use crate::runtime::*;
 use crate::CommandError;
 
+/// 字段已落地后组件返回的错误：持页锁时只记下，释放页锁后由 `handle` 按窗口输出。
+pub(in crate::runtime) struct WrittenFieldFailure {
+    pub(super) operation: usize,
+    pub(super) target: String,
+    pub(super) detail: String,
+}
+
+impl LivecellRuntime {
+    pub(super) fn warn_written_failure(&self, failure: WrittenFieldFailure) {
+        if let Some(suppressed) = self.inner.counters.component_warnings.admit() {
+            tracing::warn!(
+                target: "kxed::livecell",
+                operation = failure.operation,
+                command_target = %failure.target,
+                detail = %failure.detail,
+                suppressed,
+                "livecell component failed after a written field update"
+            );
+        }
+    }
+}
+
 impl LivecellRuntime {
     /// panic 时 store 或组件内部可能已写而 revision 与去重记录未写，留下的 page 会让同一 event_id 重发再执行一次副作用；
     /// query 与授权同样可能半途改了组件内部状态。摘除后重发只得到 page 已回收，浏览器按 `page_gone` 重挂。

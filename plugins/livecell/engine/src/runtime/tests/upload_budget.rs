@@ -1,5 +1,5 @@
 use super::*;
-use crate::{UploadHandler, UploadedFile};
+use crate::{UploadError, UploadHandler, UploadedFile};
 
 fn credentials(name: &str) -> UploadCredentials {
     UploadCredentials {
@@ -16,25 +16,66 @@ fn credentials(name: &str) -> UploadCredentials {
 #[test]
 fn upload_reservations_share_one_process_byte_budget() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
-        max_upload_bytes: 4,
-        max_inflight_upload_bytes: 6,
+        max_upload_bytes: 8192,
+        max_inflight_upload_bytes: 12288,
         ..LivecellLimits::default()
     })
     .unwrap();
-    let first = runtime.upload_reserve(4).unwrap();
+    let first = runtime.upload_reserve(8192).unwrap();
     assert_eq!(
-        runtime.upload_reserve(4).unwrap_err(),
+        runtime.upload_reserve(8192).unwrap_err(),
         RuntimeError::Busy {
             resource: "upload byte budget"
         }
     );
-    let second = runtime.upload_reserve(2).unwrap();
-    assert_eq!(runtime.stats().upload_inflight_bytes, 6);
+    let second = runtime.upload_reserve(4096).unwrap();
+    assert_eq!(runtime.stats().upload_inflight_bytes, 12288);
     assert_eq!(runtime.stats().upload_budget_rejected, 1);
     drop(first);
-    let third = runtime.upload_reserve(4).unwrap();
+    let third = runtime.upload_reserve(8192).unwrap();
     drop((second, third));
     assert_eq!(runtime.stats().upload_inflight_bytes, 0);
+}
+
+/// 申报 0 字节的上传同样占预算与在途名额：否则在途条数只剩宿主 task 名额约束。
+#[test]
+fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_upload_bytes: 8192,
+        max_inflight_upload_bytes: 12288,
+        max_inflight_uploads: 2,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let first = runtime.upload_reserve(0).unwrap();
+    assert_eq!(runtime.stats().upload_inflight_bytes, 4096);
+    let second = runtime.upload_reserve(0).unwrap();
+    assert_eq!(
+        runtime.upload_reserve(0).unwrap_err(),
+        RuntimeError::Busy {
+            resource: "upload byte budget"
+        }
+    );
+    assert_eq!(runtime.stats().upload_inflight_bytes, 8192);
+    drop(first);
+    let third = runtime.upload_reserve(1).unwrap();
+    drop((second, third));
+    assert_eq!(runtime.stats().upload_inflight_bytes, 0);
+    assert_eq!(runtime.stats().upload_budget_rejected, 1);
+}
+
+/// 小于固定开销的 `max_upload_bytes` 仍能放行一次满额上传。
+#[test]
+fn the_fixed_overhead_never_exceeds_one_full_upload() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_upload_bytes: 4,
+        max_inflight_upload_bytes: 4,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let only = runtime.upload_reserve(0).unwrap();
+    assert_eq!(runtime.stats().upload_inflight_bytes, 4);
+    drop(only);
 }
 
 #[test]
@@ -55,7 +96,9 @@ async fn handler_and_discard_outcomes_are_counted() {
     runtime.upload_handler(
         UploadHandler::new(|request| async move {
             match request.name.as_str() {
-                "broken.txt" => Err("disk full".to_string()),
+                "broken.txt" => Err("disk full".into()),
+                "busy.txt" => Err(UploadError::Busy("writer slots full".to_string())),
+                "offline.txt" => Err(UploadError::Unavailable("bucket offline".to_string())),
                 "nameless.txt" => Ok(UploadedFile {
                     token: "stored/nameless".to_string(),
                     name: String::new(),
@@ -78,14 +121,28 @@ async fn handler_and_discard_outcomes_are_counted() {
             .upload_via_handler(credentials(name), b"a".to_vec(), &viewer)
             .await;
     }
+    // 暂时不可用回可重试的 Busy，不计入 failed，告警与失败告警分开。
+    for name in ["busy.txt", "offline.txt"] {
+        let error = runtime
+            .upload_via_handler(credentials(name), b"a".to_vec(), &viewer)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            RuntimeError::Busy {
+                resource: "upload storage"
+            }
+        );
+    }
     let stats = runtime.stats();
     assert_eq!(
         (
             stats.upload_handler_ok,
             stats.upload_handler_failed,
-            stats.upload_handler_invalid
+            stats.upload_handler_invalid,
+            stats.upload_handler_unavailable
         ),
-        (1, 1, 1)
+        (1, 1, 1, 2)
     );
     assert_eq!(
         (stats.upload_discard_ok, stats.upload_discard_failed),

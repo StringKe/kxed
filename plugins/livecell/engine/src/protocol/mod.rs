@@ -1,8 +1,10 @@
+mod ack;
 mod client;
 mod effect;
 mod error;
 mod limits;
 
+pub use ack::{command_ack_frame, command_ack_requested};
 pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate};
 pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
 pub use error::CommandError;

@@ -4,7 +4,7 @@
 use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
 use super::channels::ChannelReceiver;
-use super::chunks::{delivered, send_body};
+use super::chunks::{delivered, send_ack, send_body};
 use super::lease::{handshake, AttachLease};
 use crate::forward::leave_hold;
 use crate::forward::{
@@ -14,7 +14,7 @@ use crate::forward::{ForwardFailure, LcOp, LcReply, LivecellForward};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
-use kxed_livecell::{ClientMessage, LivecellRuntime, Viewer};
+use kxed_livecell::{command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
 use std::sync::Arc;
 use tokio::time::Instant;
 
@@ -63,6 +63,7 @@ pub(super) async fn run(
         lease,
         pushes,
         tracked,
+        ack: command_ack_requested(&message),
     };
     proxy_session(deps).await;
     Ok(())
@@ -77,6 +78,7 @@ struct ProxyDeps {
     lease: AttachLease,
     pushes: ChannelReceiver,
     tracked: TrackedPage,
+    ack: bool,
 }
 
 /// 合成 Remount 信号需要的回显：page 与 revision 来自回程帧，event_id 来自
@@ -163,6 +165,7 @@ async fn proxy_session(deps: ProxyDeps) {
         lease,
         mut pushes,
         mut tracked,
+        ack,
     } = deps;
     let mut membership = forward.subscribe_membership();
     let ttl = forward.connection_ttl();
@@ -180,6 +183,9 @@ async fn proxy_session(deps: ProxyDeps) {
                         break;
                     }
                     if let Some(event_id) = frame_event_id(&bytes) {
+                        if ack && !delivered(send_ack(&socket, &event_id).await) {
+                            break;
+                        }
                         tracked.event_id = event_id;
                     }
                     // 帧级拒绝必须是背压而不是断连：等到令牌可用再转发，等不到才收尾。

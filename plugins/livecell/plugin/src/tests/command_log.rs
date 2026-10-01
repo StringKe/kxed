@@ -154,3 +154,34 @@ async fn a_component_error_after_a_written_field_update_is_logged() {
     .await;
     assert!(logged.contains("hunter2"), "{logged}");
 }
+
+#[tokio::test]
+async fn repeated_written_field_failures_are_logged_once_per_window() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    runtime.page("/failing", || Failing).unwrap();
+    let viewer = Viewer::anonymous();
+    let commands = CommandTasks::default();
+    let mounted = runtime
+        .mount("/failing", None, viewer.clone())
+        .await
+        .unwrap();
+    let warnings = crate::warn_count::WarnCount::default();
+    let guard = tracing::subscriber::set_default(warnings.clone());
+    for index in 0..3_u64 {
+        let update = ClientMessage {
+            event_id: format!("written-{index}"),
+            revision: mounted.revision + index,
+            updates: vec![ComponentUpdate {
+                path: "field:note".to_string(),
+                value: json!(index),
+            }],
+            ..message(&mounted)
+        };
+        let response = handle_detached(&runtime, &commands, update, &viewer)
+            .await
+            .unwrap();
+        assert!(response.error.is_none(), "{response:?}");
+    }
+    drop(guard);
+    assert_eq!(warnings.count(), 1);
+}

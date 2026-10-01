@@ -110,6 +110,7 @@ async fn local_websocket(
         message.revision,
         message.event_id.clone(),
     );
+    let ack = kxed_livecell::command_ack_requested(&message);
     let outcome = match runtime.connect(message, &viewer).await {
         Err(RuntimeError::PageNotFound) => {
             let body = expired_response_body(&page, revision, &event_id);
@@ -141,7 +142,10 @@ async fn local_websocket(
         session: connected.session.clone(),
         page: connected.page.clone(),
     };
-    connected_loop(socket, runtime, commands, viewer, connected, &mut lease).await
+    connected_loop(
+        socket, runtime, commands, viewer, connected, &mut lease, ack,
+    )
+    .await
 }
 
 struct ConnectionLease {
@@ -163,6 +167,7 @@ async fn connected_loop(
     viewer: Viewer,
     connected: ConnectedPage,
     lease: &mut ConnectionLease,
+    ack: bool,
 ) -> Result<(), AppErr> {
     let mut page = connected.page;
     let session = connected.session;
@@ -198,6 +203,9 @@ async fn connected_loop(
                     return Ok(());
                 };
                 let message = decode_frame(runtime.as_ref(), frame)?;
+                if ack && chunks::send_ack(&socket, &message.event_id).await?.is_break() {
+                    return Ok(());
+                }
                 event_id.clone_from(&message.event_id);
                 let echo = Echo::new(&page, revision, &event_id);
                 access::activity(&socket, runtime.as_ref(), &viewer, echo).await?;
@@ -311,7 +319,17 @@ fn decode_frame_bytes(runtime: &LivecellRuntime, bytes: &[u8]) -> Result<ClientM
         .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 
+/// 上传 handler 与 cleanup 各占至多 max_inflight_uploads 个 plugin task；plugin task group
+/// 共 1024 个名额，两者合计不超过一半，命令始终有名额可用。
+const MAX_INFLIGHT_UPLOADS: usize = 256;
+
 pub(super) fn validate_limits(config: LivecellLimits) -> kxed_core::plugin::PluginResult {
+    if config.max_inflight_uploads > MAX_INFLIGHT_UPLOADS {
+        return Err(format!(
+            "Livecell max_inflight_uploads must not exceed {MAX_INFLIGHT_UPLOADS}"
+        )
+        .into());
+    }
     let capacity = chunks::capacity(config.max_websocket_chunks);
     if config.max_response_bytes > capacity {
         return Err(format!(

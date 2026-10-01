@@ -54,6 +54,7 @@ fn render(stats: &LivecellStats) -> String {
         ("ok", stats.upload_handler_ok),
         ("failed", stats.upload_handler_failed),
         ("invalid", stats.upload_handler_invalid),
+        ("unavailable", stats.upload_handler_unavailable),
     ] {
         let _ = writeln!(
             out,
@@ -119,14 +120,14 @@ mod tests {
             size: 1,
         };
         let _ = runtime.upload_discard(file, &Viewer::anonymous()).await;
-        let _reserved = runtime.upload_reserve(7).unwrap();
+        let _reserved = runtime.upload_reserve(8192).unwrap();
         let rendered = runtime_metrics(Some(&runtime));
         assert!(
             rendered.contains("kxed_livecell_upload_discard_total{outcome=\"failed\"} 1"),
             "{rendered}"
         );
         assert!(
-            rendered.contains("kxed_livecell_upload_inflight_bytes 7"),
+            rendered.contains("kxed_livecell_upload_inflight_bytes 8192"),
             "{rendered}"
         );
         let idle = runtime_metrics(None);
@@ -135,6 +136,7 @@ mod tests {
             "kxed_livecell_command_busy_rejected_total 0",
             "kxed_livecell_upload_budget_rejected_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
+            "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",
             "kxed_livecell_upload_handler_micros_total 0",
             "kxed_livecell_upload_cleanup_fallback_total 0",
         ] {

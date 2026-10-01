@@ -11,6 +11,7 @@ export interface KxedLimits {
   operations: number
   request_bytes: number
   store_bytes: number
+  command_timeout_ms?: number
 }
 
 export interface KxedCapabilities {
@@ -123,6 +124,8 @@ export interface ActiveCommand extends Command {
   timer: number
   replayCount: number
   transport: 'websocket' | 'http' | 'query'
+  sentAt: number
+  acked?: boolean
   superseded?: boolean
   received?: boolean
 }

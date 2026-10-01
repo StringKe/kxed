@@ -16,10 +16,10 @@ use crate::mesh::OwnerId;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+pub(super) use cleanup::UploadTasks;
 use cleanup::{Ticket, UploadCleanup};
 use handler::{receive, run_handler, HandlerRun};
 use headers::{declared_length, upload_credentials};
-use kxed_core::plugin::PluginTasks;
 use kxed_core::AppCtx;
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
@@ -27,7 +27,7 @@ use std::sync::Arc;
 pub(super) async fn upload(
     runtime: &LivecellRuntime,
     forward: Option<Arc<LivecellForward>>,
-    tasks: &PluginTasks,
+    tasks: &UploadTasks,
     ctx: AppCtx,
     request: Request,
 ) -> axum::response::Response {
@@ -107,7 +107,7 @@ struct Body {
 async fn forwarded_upload(
     runtime: &LivecellRuntime,
     forward: &Arc<LivecellForward>,
-    tasks: &PluginTasks,
+    tasks: &UploadTasks,
     (node, body): (OwnerId, Body),
     viewer: &Viewer,
 ) -> axum::response::Response {
@@ -157,7 +157,7 @@ async fn forwarded_upload(
 /// 读 body 与 handler 段：预算在读 body 之前预留，handler 写下的文件经 cleanup 的槽位兜底删除。
 async fn written(
     runtime: &LivecellRuntime,
-    tasks: &PluginTasks,
+    tasks: &UploadTasks,
     cleanup: &UploadCleanup,
     body: Body,
     viewer: &Viewer,
@@ -174,7 +174,7 @@ async fn written(
         reservation,
         written: cleanup.written_slot(),
     };
-    run_handler(runtime, tasks, viewer, run)
+    run_handler(runtime, &tasks.tasks, viewer, run)
         .await
         .map_err(|error| Box::new(runtime_error_response(error)))
 }
@@ -242,7 +242,7 @@ fn decode_ticket(body: &[u8]) -> Option<u64> {
 /// 最后凭票据二次校验。凭据不匹配的请求因此不会先把 body 留在内存里。
 async fn local_upload(
     runtime: &LivecellRuntime,
-    tasks: &PluginTasks,
+    tasks: &UploadTasks,
     body: Body,
     request_viewer: &Viewer,
 ) -> axum::response::Response {

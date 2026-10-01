@@ -45,6 +45,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       {
         opened: () => this.pump.transportOpened(),
         disconnected: () => this.pump.transportDisconnected(),
+        acknowledged: (eventId) => this.pump.acknowledged(eventId),
         malformed: (error) => window.dispatchEvent(new CustomEvent('livecell:error', { detail: error })),
         exhausted: (attempts) => {
           // WS 退避耗尽即宣告该部署没有可用 WS：命令泵必须降级为 HTTP-only 继续工作，

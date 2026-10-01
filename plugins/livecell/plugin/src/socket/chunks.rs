@@ -100,6 +100,11 @@ pub(super) async fn write_frames(
     Ok(ControlFlow::Continue(()))
 }
 
+/// 命令帧一到就确认，早于身份复查与执行：慢认证存储与慢 handler 都不会被浏览器误判为半开 socket。
+pub(super) async fn send_ack(socket: &Ws, event_id: &str) -> Result<ControlFlow<()>, AppErr> {
+    write_frames(socket, vec![kxed_livecell::command_ack_frame(event_id)]).await
+}
+
 /// 写出接入节点合成或 owner 产出的 JSON 体：调用方所在回合已复查过身份，这里只写帧。
 pub(super) async fn send_body(
     socket: &Ws,

@@ -6,6 +6,24 @@ use crate::mesh::OwnerId;
 use kxed_core::plugin::PluginTasks;
 use kxed_livecell::{LivecellRuntime, UploadedFile, Viewer};
 use std::sync::{Arc, Mutex};
+use tokio::sync::Semaphore;
+
+/// 上传与命令共用 plugin task group。handler 由 engine 的在途名额约束，cleanup 在请求放弃时
+/// 才产生，另设同样大小的名额：存储挂起时两者合计也占不满命令要用的 task 名额。
+#[derive(Clone)]
+pub(crate) struct UploadTasks {
+    pub(super) tasks: PluginTasks,
+    cleanups: Arc<Semaphore>,
+}
+
+impl UploadTasks {
+    pub(crate) fn new(tasks: PluginTasks, max_cleanups: usize) -> Self {
+        Self {
+            tasks,
+            cleanups: Arc::new(Semaphore::new(max_cleanups)),
+        }
+    }
+}
 
 pub(super) enum Ticket {
     Local(u64),
@@ -51,7 +69,7 @@ impl WrittenSlot {
 
 pub(super) struct UploadCleanup {
     runtime: LivecellRuntime,
-    tasks: PluginTasks,
+    tasks: UploadTasks,
     viewer: Viewer,
     ticket: Option<Ticket>,
     written: WrittenSlot,
@@ -60,7 +78,7 @@ pub(super) struct UploadCleanup {
 impl UploadCleanup {
     pub(super) fn new(
         runtime: &LivecellRuntime,
-        tasks: &PluginTasks,
+        tasks: &UploadTasks,
         viewer: &Viewer,
         ticket: Ticket,
     ) -> Self {
@@ -118,17 +136,25 @@ impl Drop for UploadCleanup {
             written,
         })));
         // 登记进 plugin task group：Livecell drain 在 transport 关完连接之后按剩余窗口 join 它，
-        // 进程退出前慢存储上的删除不会被 Tokio runtime 静默丢弃。
+        // 进程退出前慢存储上的删除不会被 Tokio runtime 静默丢弃。名额随 future 存活到删除结束。
         let tracked = pending.clone();
-        let admitted = self.tasks.spawn("livecell-upload-cleanup", async move {
-            let taken = tracked.lock().expect("Livecell upload cleanup").take();
-            if let Some(cleanup) = taken {
-                cleanup.run().await;
-            }
-            Ok(())
+        let cleanups = self.tasks.cleanups.clone();
+        let admitted = cleanups.try_acquire_owned().is_ok_and(|permit| {
+            let work = async move {
+                let _permit = permit;
+                let taken = tracked.lock().expect("Livecell upload cleanup").take();
+                if let Some(cleanup) = taken {
+                    cleanup.run().await;
+                }
+                Ok(())
+            };
+            self.tasks
+                .tasks
+                .spawn("livecell-upload-cleanup", work)
+                .is_ok()
         });
-        if admitted.is_err() {
-            // task group 已停止接纳或满额：spawn 失败时 future 未被 poll，清理数据仍在槽位里。
+        if !admitted {
+            // cleanup 名额用尽、task group 已停止接纳或满额：future 未被 poll，清理数据仍在槽位里。
             if let Some(cleanup) = pending.lock().expect("Livecell upload cleanup").take() {
                 self.runtime.record_upload_cleanup_fallback();
                 handle.spawn(cleanup.run());

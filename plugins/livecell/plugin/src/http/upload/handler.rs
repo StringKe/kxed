@@ -15,12 +15,13 @@ use std::panic::AssertUnwindSafe;
 pub(super) struct HandlerRun {
     pub(super) credentials: UploadCredentials,
     pub(super) bytes: Vec<u8>,
-    /// 字节预留随 handler 留存到它结束：请求先断开时 body 仍在 handler 手里。
+    /// 字节预留与在途名额随 handler 留存到它结束：请求先断开时 body 仍在 handler 手里，
+    /// 卡住的 handler 也只能占满 max_inflight_uploads，占不满命令共用的 task group。
     pub(super) reservation: UploadReservation,
     pub(super) written: WrittenSlot,
 }
 
-/// 读 body 之前先按申报大小预留进程级字节预算，预算不足回可重试的 503。
+/// 读 body 之前先按申报大小预留进程级字节预算与在途名额，不足回可重试的 503。
 /// 读 body 的上限是申报值而不是 max_upload_bytes，并且读完必须与申报一致：
 /// 申报小、实传大的请求会绕过按申报做出的全部容量与凭据判断。
 pub(super) async fn receive(
@@ -68,12 +69,13 @@ pub(super) async fn run_handler(
             runtime.upload_via_handler(credentials, bytes, &viewer),
         );
         let outcome = AssertUnwindSafe(handled).catch_unwind().await;
-        drop(reservation);
         if let Ok(Ok(file)) = &outcome {
             if let Some(orphan) = written.adopt(file) {
                 let _ = as_viewer(&viewer, runtime.upload_discard(orphan, &viewer)).await;
             }
         }
+        // 在途名额覆盖到孤儿删除结束：存储挂起时卡在删除上的 task 同样受 max_inflight_uploads 约束。
+        drop(reservation);
         if let Err(Err(_panic)) = sender.send(outcome) {
             tracing::error!(target: "kxed::livecell", "livecell upload handler panicked after its request ended");
         }

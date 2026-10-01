@@ -11,7 +11,7 @@ import { WebSocketTransport, type WebSocketLifecycle } from './websocket'
 // 其他 5xx 与 408 可能发生在 handler 写出副作用之后，重发会重复执行。
 const MAX_POST_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
-// 服务端给的 Retry-After 是下限，单次封顶且累计等待不越过命令 8s 期限：更长的等待只会让命令先超时。
+// 服务端给的 Retry-After 是下限，单次封顶且累计等待不越过单段 8s 期限：更长的等待只会让这一段先超时。
 const MAX_RETRY_AFTER_MS = 5000
 
 export class TransportManager {

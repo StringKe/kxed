@@ -14,7 +14,7 @@ pub struct LivecellStats {
     pub capacity_rejected: u64,
     /// 已摘除、等待周期 sweep 或 shutdown 执行 `drop_component` 的组件数。
     pub retiring_components: usize,
-    /// page 命令队列满载时回 Busy 的命令累计次数。
+    /// page 命令队列或宿主 task group 满载时回 Busy 的命令累计次数。
     pub command_busy_rejected: u64,
     /// 上传字节预算不足、读 body 之前被拒的上传累计次数。
     pub upload_budget_rejected: u64,
@@ -22,7 +22,9 @@ pub struct LivecellStats {
     pub upload_handler_ok: u64,
     pub upload_handler_failed: u64,
     pub upload_handler_invalid: u64,
-    /// 上传 handler 累计耗时（微秒），除以三种结局之和即平均耗时。
+    /// handler 以 `UploadError::Busy` 或 `Unavailable` 结束、按可重试 503 拒绝的次数。
+    pub upload_handler_unavailable: u64,
+    /// 上传 handler 累计耗时（微秒），除以四种结局之和即平均耗时。
     pub upload_handler_micros: u64,
     pub upload_discard_ok: u64,
     pub upload_discard_failed: u64,
@@ -68,6 +70,15 @@ impl LivecellRuntime {
         self.inner
             .counters
             .upload_cleanup_fallback
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 宿主的 task group 满额或已停止接纳、命令在执行前回 Busy 时计一次，与 page 队列满载同一指标。
+    #[doc(hidden)]
+    pub fn record_command_busy(&self) {
+        self.inner
+            .counters
+            .command_busy
             .fetch_add(1, Ordering::Relaxed);
     }
 }

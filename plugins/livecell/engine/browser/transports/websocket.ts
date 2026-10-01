@@ -9,6 +9,16 @@ export interface WebSocketLifecycle {
   disconnected(): void
   malformed(error: unknown): void
   exhausted(attempts: number): void
+  acknowledged?(eventId: string): void
+}
+
+interface CommandAck {
+  $kxed: 'ack'
+  id: string
+}
+
+function isCommandAck(value: unknown): value is CommandAck {
+  return Boolean(value && typeof value === 'object' && (value as CommandAck).$kxed === 'ack' && typeof (value as CommandAck).id === 'string')
 }
 
 export class WebSocketTransport {
@@ -131,7 +141,12 @@ export class WebSocketTransport {
     candidate.addEventListener('message', (event) => {
       if (this.socket !== candidate || typeof event.data !== 'string') return
       try {
-        const assembled = this.assembler.accept(JSON.parse(event.data))
+        const frame: unknown = JSON.parse(event.data)
+        if (isCommandAck(frame)) {
+          this.lifecycle.acknowledged?.(frame.id)
+          return
+        }
+        const assembled = this.assembler.accept(frame)
         if (!assembled.handled || assembled.value !== undefined) void Promise.resolve(this.receive(assembled.value)).catch((error) => this.lifecycle.malformed(error))
       } catch (error) {
         this.lifecycle.malformed(error)

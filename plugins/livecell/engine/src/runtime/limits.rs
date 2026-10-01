@@ -45,6 +45,9 @@ pub struct LivecellLimits {
     pub max_retiring_components: usize,
     /// 全进程已申报、尚未交还的上传 body 字节，读 body 之前预留，handler 结束后释放。
     pub max_inflight_upload_bytes: usize,
+    /// 全进程同时在途（读 body 到 handler 结束）的上传条数。存储挂起时 handler 卡住不返回，
+    /// 这个上限让它们占不满宿主执行命令的 task 名额。
+    pub max_inflight_uploads: usize,
     /// 单个 page 同时挂起的上传票据数，防止一个 page 占满全进程的票据表。
     pub max_pending_uploads_per_page: usize,
 }
@@ -81,6 +84,7 @@ impl Default for LivecellLimits {
             drop_timeout: Duration::from_secs(10),
             max_retiring_components: 8192,
             max_inflight_upload_bytes: 256 * 1024 * 1024,
+            max_inflight_uploads: 128,
             max_pending_uploads_per_page: 8,
         }
     }
@@ -126,6 +130,7 @@ impl LivecellLimits {
                 self.max_queued_commands_per_page,
             ),
             ("max_retiring_components", self.max_retiring_components),
+            ("max_inflight_uploads", self.max_inflight_uploads),
             (
                 "max_pending_uploads_per_page",
                 self.max_pending_uploads_per_page,

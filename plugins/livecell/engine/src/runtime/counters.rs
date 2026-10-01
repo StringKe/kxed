@@ -1,11 +1,13 @@
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-/// 上传 handler 的结局：`invalid` 是 handler 成功写入但返回的描述符不合法。
+/// 上传 handler 的结局：`invalid` 是 handler 成功写入但返回的描述符不合法，
+/// `unavailable` 是 handler 声明存储暂时满载或不可用。
 #[derive(Clone, Copy)]
 pub(super) enum HandlerOutcome {
     Ok,
     Failed,
     Invalid,
+    Unavailable,
 }
 
 /// 命令与上传的运行计数，宿主经 `LivecellRuntime::stats` 导出。
@@ -14,7 +16,8 @@ pub(super) struct RuntimeCounters {
     pub(super) command_busy: AtomicU64,
     pub(super) upload_budget_rejected: AtomicU64,
     pub(super) upload_inflight_bytes: AtomicUsize,
-    upload_handler: [AtomicU64; 3],
+    pub(super) upload_inflight: AtomicUsize,
+    upload_handler: [AtomicU64; 4],
     upload_handler_micros: AtomicU64,
     upload_discard_ok: AtomicU64,
     upload_discard_failed: AtomicU64,
@@ -32,6 +35,10 @@ pub(super) struct RuntimeCounters {
     pub(super) timeout_warnings: crate::WarnWindow,
     /// 重挂快照回放的逐字段告警随浏览器重发的快照大小增长。
     pub(super) remount_warnings: crate::WarnWindow,
+    /// 字段已落地后组件失败的告警随命令速率增长。
+    pub(super) component_warnings: crate::WarnWindow,
+    /// 存储暂时不可用时每次上传都会失败，告警随上传速率增长。
+    pub(super) upload_warnings: crate::WarnWindow,
 }
 
 impl RuntimeCounters {
@@ -40,6 +47,7 @@ impl RuntimeCounters {
             HandlerOutcome::Ok => 0,
             HandlerOutcome::Failed => 1,
             HandlerOutcome::Invalid => 2,
+            HandlerOutcome::Unavailable => 3,
         };
         self.upload_handler[index].fetch_add(1, Ordering::Relaxed);
         self.upload_handler_micros
@@ -62,6 +70,7 @@ impl RuntimeCounters {
         stats.upload_handler_ok = self.upload_handler[0].load(Ordering::Relaxed);
         stats.upload_handler_failed = self.upload_handler[1].load(Ordering::Relaxed);
         stats.upload_handler_invalid = self.upload_handler[2].load(Ordering::Relaxed);
+        stats.upload_handler_unavailable = self.upload_handler[3].load(Ordering::Relaxed);
         stats.upload_handler_micros = self.upload_handler_micros.load(Ordering::Relaxed);
         stats.upload_discard_ok = self.upload_discard_ok.load(Ordering::Relaxed);
         stats.upload_discard_failed = self.upload_discard_failed.load(Ordering::Relaxed);
