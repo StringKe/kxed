@@ -55,7 +55,7 @@ async fn record_audit(event: AuditEvent) {
 
 固定容量由 [fanout 模块](src/fanout/mod.rs) 定义：64 个 shard，每个订阅者队列 256 条，单订阅者在途字节 1 MiB，进程级在途字节 64 MiB。
 
-上限触发时那一份投递被丢弃并计入 metrics（`record_subscriber_items` 与 `record_subscriber_bytes`），发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
+上限触发时那一份投递被丢弃并计入 `kxed_event_drop_total{identity}`，同时按原因计入 `kxed_event_admission_reject_total{scope}`：`subscriber_items` 是订阅者队列条数满，`subscriber_bytes` 是单订阅者在途字节满，`process_bytes` 是进程在途字节满、这次 emit 在 fan-out 前整体被拒（按该 identity 的订阅者数计）。发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
 
 `#[on]` handler 没有执行时限，框架不取消运行中的 handler，只有进程 drain 的收尾时间到期时才丢弃在途调用。同一 subscriber 的投递串行执行，一次卡住的调用会让它的队列涨满，后续投递按容量丢弃。耗时长或要等外部资源的工作应交给 Task，或在 handler 内自行加 `tokio::time::timeout`。`kxed_event_handler_inflight{identity}` 报告正在执行的调用数，`kxed_event_handler_total{identity}` 与 `kxed_event_handler_seconds_total{identity}` 累计已结束的调用数与执行秒数（含 decode reject、panic 与 drain 放弃的调用）；在途数持续不归零而完成数不再增长，说明该 identity 的 handler 卡住了。
 

@@ -46,7 +46,7 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 一个进程最多持有 8192 条 canonical route，与单 owner 快照的 count 上限相同。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
 
-`PresenceRuntime::render_metrics()` 输出快照同步的失败次数（按 reason）、完成次数、当前同步失败的对端数、全量对账请求次数与 sequence 领先本机墙钟超过 24 小时而被拒的远端帧数，facade 把它并入 `/metrics`，独立组装的 host 需要自己暴露。某个对端的同步转入失败时记一条 warn，恢复时记一条 info，持续失败期间不重复告警。
+`PresenceRuntime::render_metrics()` 输出快照同步的失败次数（按 reason）、完成次数、当前同步失败的对端数、全量对账请求次数、sequence 领先本机墙钟超过 24 小时而被拒的远端帧数、增量广播漏投的对端次数（`kxed_presence_missed_delivery_total`）与本机 sequence 越过墙钟允许领先量后重新编号的次数（`kxed_presence_clock_rebase_total`），合同见 [SPEC](../../docs/SPEC.md) 第 8 节，facade 把它并入 `/metrics`，独立组装的 host 需要自己暴露。某个对端的同步转入失败时记一条 warn，恢复时记一条 info，持续失败期间不重复告警。
 
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
