@@ -6,7 +6,7 @@ use crate::http::HttpClient;
 use crate::{IndexOp, OpOutcome, SearchError};
 use reqwest::Method;
 use serde_json::Value;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// 这些输入错误针对整个索引，与哪条文档无关，拆批只会把同一错误重复 n 次。
 const INDEX_LEVEL_CODES: &[&str] = &[
@@ -30,7 +30,7 @@ impl Kind {
     }
 }
 
-/// 一批操作按类型拆成新增/更新与删除两类 task，结果按原始下标写回。
+/// 一批操作按类型拆成新增/更新与删除两类 task，结果按原始下标写回；两类 task 与拆批重投共用一个 `timeout`。
 pub(super) async fn write_ops(
     http: &HttpClient,
     timeout: Duration,
@@ -38,6 +38,7 @@ pub(super) async fn write_ops(
     key_field: &str,
     ops: Vec<IndexOp>,
 ) -> Result<Vec<OpOutcome>, SearchError> {
+    let deadline = Instant::now() + timeout;
     let mut outcomes = vec![OpOutcome::Applied; ops.len()];
     let mut upserts = (Vec::new(), Vec::new());
     let mut deletes = (Vec::new(), Vec::new());
@@ -65,14 +66,14 @@ pub(super) async fn write_ops(
             }
         }
     }
-    submit(http, timeout, index, Kind::Upsert, upserts, &mut outcomes).await?;
-    submit(http, timeout, index, Kind::Delete, deletes, &mut outcomes).await?;
+    submit(http, deadline, index, Kind::Upsert, upserts, &mut outcomes).await?;
+    submit(http, deadline, index, Kind::Delete, deletes, &mut outcomes).await?;
     Ok(outcomes)
 }
 
 async fn submit(
     http: &HttpClient,
-    timeout: Duration,
+    deadline: Instant,
     index: &str,
     kind: Kind,
     batch: (Vec<usize>, Vec<Value>),
@@ -82,6 +83,9 @@ async fn submit(
     while let Some((positions, items)) = pending.pop() {
         if items.is_empty() {
             continue;
+        }
+        if Instant::now() >= deadline {
+            return Err(SearchError::Unavailable);
         }
         let reply = http
             .json::<_, task::TaskHandle>(
@@ -93,7 +97,7 @@ async fn submit(
             .await?;
         let handle = reply.ok(http, "upsert_batch")?;
         let task::Outcome::Failed(failure) =
-            task::wait(http, handle.task_uid, timeout, "upsert_batch").await?
+            task::wait_until(http, handle.task_uid, deadline, "upsert_batch").await?
         else {
             continue;
         };

@@ -6,6 +6,7 @@ mod engine;
 mod fixture;
 mod gap;
 mod import;
+mod inflight;
 mod lease;
 mod metrics;
 mod plugin;
@@ -63,6 +64,8 @@ scenarios!(
     relay::a_database_error_round_refunds_its_claim,
     relay::a_cancelled_manual_round_surrenders_its_claim,
     relay::a_stopping_relay_refuses_manual_rounds,
+    inflight::an_unversioned_write_in_flight_keeps_its_lease_through_stop,
+    inflight::an_unversioned_write_in_flight_survives_a_cancelled_manual_round,
     lease::a_taken_over_lease_settles_no_dead_letter,
     lease::a_partly_taken_over_batch_dead_letters_only_held_keys,
     lease::a_blocked_claim_is_bounded_by_the_lease,

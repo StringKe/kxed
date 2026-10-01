@@ -122,7 +122,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.clickhouse.async_insert` | `false` | 布尔 |
 | `search.meilisearch.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
 | `search.meilisearch.timeout_ms` | `10000` | `1..=300000` |
-| `search.meilisearch.task_timeout_ms` | `10000` | `1..=300000`，等待写入与索引管理 task 完成的上限，超过后按 `Unavailable` 处理 |
+| `search.meilisearch.task_timeout_ms` | `10000` | `1..=300000`，等待写入与索引管理 task 完成的上限，一次写入的新增、删除与拆批重投 task 共用它，超过后取消未完成的 task 并按 `Unavailable` 处理 |
 | `search.meilisearch.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
 | `search.typesense.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
 | `search.typesense.timeout_ms` | `10000` | `1..=300000` |
@@ -134,7 +134,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。
 
-`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，其余外部引擎为 `timeout_ms`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
+`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，整次写入以它为界，不随 task 个数叠加；其余外部引擎为 `timeout_ms`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
 `search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池。
 

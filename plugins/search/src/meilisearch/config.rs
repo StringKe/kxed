@@ -30,7 +30,7 @@ impl MeilisearchConfig {
         })
     }
 
-    /// 单次写入的最长耗时：提交请求加等待 task，同步配置据此与租约比较。
+    /// 单次写入的最长耗时，引擎以它为整次写入的期限，同步配置据此与租约比较。
     pub fn write_timeout_ms(&self) -> u64 {
         self.timeout_ms.saturating_add(self.task_timeout_ms)
     }

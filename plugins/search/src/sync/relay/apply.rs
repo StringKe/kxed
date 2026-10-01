@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// 一轮领取共用的上下文。`deadline` 比租约到期早四分之一租约，过了它不再向引擎提交，
-/// 缩小进程暂停后与接手者并发写入的窗口；`kept` 是请求已发出但超时的行，提前交还时排除。
+/// 缩小进程暂停后与接手者并发写入的窗口；`kept` 是请求已发出但超时或仍在途的行，提前交还时排除。
 pub(in crate::sync) struct Round<'a> {
     pub db: &'a Arc<DatabaseConnection>,
     pub token: &'a str,
@@ -26,11 +26,17 @@ impl Round<'_> {
     /// 超时的请求仍可能在引擎生效，这些行保持租约到期，不能被数据库错误或停止提前交还给接手者。
     fn timed_out(&mut self, chunk: &Chunk, keys: &BTreeMap<String, Pending>) {
         self.report.abandoned += chunk.len() as u64;
-        let ids = chunk
-            .iter()
-            .flat_map(|(key, _)| keys[key].ids.iter().copied());
-        self.kept.extend(ids);
+        self.kept.extend(chunk_ids(chunk, keys));
     }
+}
+
+fn chunk_ids<'a>(
+    chunk: &'a Chunk,
+    keys: &'a BTreeMap<String, Pending>,
+) -> impl Iterator<Item = i64> + 'a {
+    chunk
+        .iter()
+        .flat_map(|(key, _)| keys[key].ids.iter().copied())
 }
 
 impl<E: IndexWriter> SyncRelay<E> {
@@ -77,8 +83,14 @@ impl<E: IndexWriter> SyncRelay<E> {
                 continue;
             }
             let ops: Vec<IndexOp> = chunk.iter().map(|(_, op)| op.clone()).collect();
+            // 没有外部版本时在途写入可能覆盖接手者的新写入：这一轮在写入中途被停止或丢弃，这批行也不提前交还。
+            let in_flight = round.kept.len();
+            if !caps.external_versions {
+                round.kept.extend(chunk_ids(&chunk, &keys));
+            }
             let Some(mut outcome) = self.bounded_write(round.deadline, index, ops.clone()).await
             else {
+                round.kept.truncate(in_flight);
                 round.timed_out(&chunk, &keys);
                 continue;
             };
@@ -87,7 +99,9 @@ impl<E: IndexWriter> SyncRelay<E> {
                 self.unprepare(index);
             }
             if matches!(outcome, Ok(_) | Err(SearchError::Unavailable)) {
-                match self.mirror(round, index, &mut targets, &ops).await? {
+                let mirrored = self.mirror(round, index, &mut targets, &ops).await;
+                round.kept.truncate(in_flight);
+                match mirrored? {
                     Mirror::Written => {}
                     Mirror::Unavailable => outcome = Err(SearchError::Unavailable),
                     Mirror::TimedOut => {
@@ -96,6 +110,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                     }
                 }
             }
+            round.kept.truncate(in_flight);
             metrics::counter!("kxed_search_sync_batches_total").increment(1);
             let outcomes = match outcome {
                 Ok(outcomes) => outcomes,

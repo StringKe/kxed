@@ -113,16 +113,29 @@ pub(super) enum Outcome {
     Failed(TaskFailure),
 }
 
-/// 轮询 task 直到 succeeded、failed 或 canceled。连接失败与 5xx/429 已由 `HttpClient` 归类为
-/// `Unavailable`；轮询超过 `timeout` 仍未完成时先尽力取消再按 `Unavailable` 返回，调用方重投整批
-/// 不会在队列里叠加同一批的旧 task。
 pub(super) async fn wait(
     http: &HttpClient,
     task_uid: u64,
     timeout: Duration,
     operation: &'static str,
 ) -> Result<Outcome, SearchError> {
-    let deadline = Instant::now() + timeout;
+    wait_until(http, task_uid, Instant::now() + timeout, operation).await
+}
+
+/// 轮询 task 直到 succeeded、failed 或 canceled。连接失败与 5xx/429 已由 `HttpClient` 归类为
+/// `Unavailable`；过了 `deadline`、轮询失败或等待被调用方丢弃时都尽力取消未完成的 task，
+/// 调用方重投整批不会在队列里叠加同一批的旧 task。
+pub(super) async fn wait_until(
+    http: &HttpClient,
+    task_uid: u64,
+    deadline: Instant,
+    operation: &'static str,
+) -> Result<Outcome, SearchError> {
+    let mut pending = Pending {
+        http: Some(http.clone()),
+        task_uid,
+        operation,
+    };
     let path = format!("tasks/{task_uid}");
     loop {
         let reply = http
@@ -130,15 +143,20 @@ pub(super) async fn wait(
             .await?;
         let status = reply.ok(http, operation)?;
         match status.status.as_str() {
-            "succeeded" => return Ok(Outcome::Succeeded),
+            "succeeded" => {
+                pending.http = None;
+                return Ok(Outcome::Succeeded);
+            }
             // 被取消的 task 没有 error 对象，与文档内容无关，按瞬时失败交给调用方重试。
             "failed" | "canceled" => {
+                pending.http = None;
                 return Ok(Outcome::Failed(status.error.unwrap_or(TaskFailure {
                     code: status.status.clone(),
                     kind: "internal".to_owned(),
-                })))
+                })));
             }
             _ if Instant::now() >= deadline => {
+                pending.http = None;
                 cancel(http, task_uid, operation).await;
                 return Err(SearchError::Unavailable);
             }
@@ -147,7 +165,27 @@ pub(super) async fn wait(
     }
 }
 
-/// 取消失败只记录：task 可能已经结束，或引擎此刻不可达，调用方照常按 `Unavailable` 重试。
+/// 未到终态就被释放的等待在后台取消它的 task。
+struct Pending {
+    http: Option<HttpClient>,
+    task_uid: u64,
+    operation: &'static str,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let Some(http) = self.http.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (task_uid, operation) = (self.task_uid, self.operation);
+        runtime.spawn(async move { cancel(&http, task_uid, operation).await });
+    }
+}
+
+/// 取消失败只记录：task 可能已经结束，或引擎此刻不可达，调用方照常重试。
 async fn cancel(http: &HttpClient, task_uid: u64, operation: &'static str) {
     let path = format!("tasks/cancel?uids={task_uid}");
     let cancelled = http
@@ -162,7 +200,7 @@ async fn cancel(http: &HttpClient, task_uid: u64, operation: &'static str) {
                 task_uid,
                 operation,
                 suppressed,
-                "search engine task could not be cancelled after its wait timed out"
+                "search engine task could not be cancelled after its wait ended unfinished"
             );
         }
     }

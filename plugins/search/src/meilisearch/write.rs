@@ -68,42 +68,38 @@ impl IndexWriter for MeilisearchEngine {
         version: u64,
         document: Value,
     ) -> Result<OpOutcome, SearchError> {
-        let key_field = self.primary_key(index).await?;
         let ops = vec![IndexOp::Upsert {
             key: key.to_owned(),
             version,
             document,
         }];
-        let uid = self.uid(index);
-        let mut outcomes = write_ops(&self.http, self.task_timeout, &uid, &key_field, ops).await?;
+        let mut outcomes = self.upsert_batch(index, ops).await?;
         Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
     }
 
     async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let key_field = self.primary_key(index).await?;
         let ops = vec![IndexOp::Delete {
             key: key.to_owned(),
             version,
         }];
-        let uid = self.uid(index);
-        let mut outcomes = write_ops(&self.http, self.task_timeout, &uid, &key_field, ops).await?;
+        let mut outcomes = self.upsert_batch(index, ops).await?;
         Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
     }
 
+    /// 整次写入以 `timeout + task_timeout` 为界，与同步配置校验的单次写入期限一致；到期丢弃的 task 在后台取消。
     async fn upsert_batch(
         &self,
         index: &str,
         ops: Vec<IndexOp>,
     ) -> Result<Vec<OpOutcome>, SearchError> {
-        let key_field = self.primary_key(index).await?;
-        write_ops(
-            &self.http,
-            self.task_timeout,
-            &self.uid(index),
-            &key_field,
-            ops,
-        )
-        .await
+        let write = async {
+            let key_field = self.primary_key(index).await?;
+            let uid = self.uid(index);
+            write_ops(&self.http, self.task_timeout, &uid, &key_field, ops).await
+        };
+        tokio::time::timeout(self.timeout.saturating_add(self.task_timeout), write)
+            .await
+            .unwrap_or(Err(SearchError::Unavailable))
     }
 
     async fn flush(&self, index: &str) -> Result<(), SearchError> {

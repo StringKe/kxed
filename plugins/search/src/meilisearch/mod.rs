@@ -26,6 +26,7 @@ const DEFAULT_TASK_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct MeilisearchEngine {
     http: HttpClient,
+    timeout: Duration,
     task_timeout: Duration,
     index_prefix: String,
     /// index -> primaryKey 字段名，由 `ensure_index` 填充；`upsert`/`upsert_batch` 只拿到裸
@@ -43,6 +44,7 @@ impl MeilisearchEngine {
         )?;
         Ok(Self {
             http,
+            timeout,
             task_timeout: DEFAULT_TASK_TIMEOUT,
             index_prefix: String::new(),
             primary_keys: RwLock::new(HashMap::new()),

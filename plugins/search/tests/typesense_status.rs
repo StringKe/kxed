@@ -5,27 +5,42 @@ use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use kxed_plugin_search::{IndexOp, IndexSchema, IndexWriter, SearchError, TypesenseEngine};
+use kxed_plugin_search::{
+    IndexOp, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError, SearchRequest,
+    TypesenseEngine,
+};
 use serde_json::json;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// `aliased` 决定别名是否已存在；PUT 别名先以 503 失败 `put_failures` 次；导入一律 404；`exhausted` 时非 GET 请求一律
-/// 以资源耗尽的 422 拒绝；每个请求记为 `方法 路径`。
+/// 以资源耗尽的 422 拒绝；检索回两个 hit，`missing_id` 时第二个缺 `id`；每个请求记为 `方法 路径?查询串`。
 #[derive(Clone)]
 struct Stub {
     aliased: bool,
     exhausted: bool,
+    missing_id: bool,
     put_failures: Arc<AtomicU32>,
     log: Arc<Mutex<Vec<String>>>,
 }
 
 async fn reply(State(stub): State<Stub>, method: Method, uri: Uri) -> Response {
     let path = uri.path().to_owned();
-    stub.log.lock().unwrap().push(format!("{method} {path}"));
+    let target = uri
+        .path_and_query()
+        .map_or(path.as_str(), |target| target.as_str());
+    stub.log.lock().unwrap().push(format!("{method} {target}"));
     let alias = json!({"name": "docs", "collection_name": "docs__1"});
-    let (status, body) = if stub.exhausted && method != Method::GET {
+    let (status, body) = if path.ends_with("/documents/search") {
+        let second = if stub.missing_id {
+            json!({"title": "b"})
+        } else {
+            json!({"id": "2"})
+        };
+        let hits = json!([{"document": {"id": "1"}}, {"document": second}]);
+        (StatusCode::OK, json!({"found": 2, "hits": hits}))
+    } else if stub.exhausted && method != Method::GET {
         let message = "Rejecting write: running out of resource type: OUT_OF_DISK";
         (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -67,14 +82,19 @@ async fn serve(aliased: bool, put_failures: u32) -> (TypesenseEngine, Stub) {
 }
 
 async fn serve_with(aliased: bool, put_failures: u32, exhausted: bool) -> (TypesenseEngine, Stub) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let stub = Stub {
+    start(Stub {
         aliased,
         exhausted,
+        missing_id: false,
         put_failures: Arc::new(AtomicU32::new(put_failures)),
         log: Arc::default(),
-    };
+    })
+    .await
+}
+
+async fn start(stub: Stub) -> (TypesenseEngine, Stub) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(reply).with_state(stub.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
@@ -165,4 +185,35 @@ async fn ensure_index_does_not_shadow_an_existing_alias() {
     let (engine, stub) = serve(false, 0).await;
     engine.ensure_index(&schema).await.unwrap();
     assert_eq!(requests(&stub, "POST /collections"), 1);
+}
+
+async fn search_stub(missing_id: bool) -> (TypesenseEngine, Stub) {
+    start(Stub {
+        aliased: false,
+        exhausted: false,
+        missing_id,
+        put_failures: Arc::default(),
+        log: Arc::default(),
+    })
+    .await
+}
+
+/// 检索只取 `id` 字段，不把整篇文档拉回；缺 `id` 的 hit 让检索按引擎错误失败，不静默少一条。
+#[tokio::test]
+async fn search_fetches_only_ids_and_rejects_hits_without_one() {
+    let schema = IndexSchema::new("docs", "docs", "id").searchable(["title"]);
+    let request = SearchRequest::new(Scope::global()).text("a");
+    let (engine, stub) = search_stub(false).await;
+    let hits = engine.search(&schema, &request).await.unwrap();
+    assert_eq!(hits.keys, vec!["1".to_owned(), "2".to_owned()]);
+    let log = stub.log.lock().unwrap().clone();
+    assert!(
+        log.iter()
+            .any(|line| line.contains("/documents/search?") && line.contains("include_fields=id")),
+        "{log:?}"
+    );
+
+    let (engine, _) = search_stub(true).await;
+    let error = engine.search(&schema, &request).await.unwrap_err();
+    assert!(matches!(error, SearchError::Engine(_)), "{error:?}");
 }

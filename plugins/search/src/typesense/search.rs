@@ -2,7 +2,6 @@ use super::{filter, TypesenseEngine, ID_FIELD};
 use crate::{IndexSchema, SearchEngine, SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::time::Instant;
 
 #[derive(Serialize)]
@@ -16,6 +15,7 @@ struct SearchParams<'a> {
     sort_by: Option<String>,
     offset: u32,
     limit: u32,
+    include_fields: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -24,9 +24,15 @@ struct SearchResponse {
     hits: Vec<Hit>,
 }
 
+/// 缺 `id` 的 hit 让整个回包解码失败，与 Elasticsearch 缺 `_id` 一样按引擎错误返回，不静默少一条。
 #[derive(Deserialize)]
 struct Hit {
-    document: Value,
+    document: Document,
+}
+
+#[derive(Deserialize)]
+struct Document {
+    id: String,
 }
 
 impl SearchEngine for TypesenseEngine {
@@ -47,6 +53,7 @@ impl SearchEngine for TypesenseEngine {
             sort_by: filter::sort_by(request.sorts()),
             offset: request.offset(),
             limit: request.limit(),
+            include_fields: ID_FIELD,
         };
         let path = format!("collections/{}/documents/search", self.name(schema.index()));
         let builder = self.request(Method::GET, &path)?.query(&params);
@@ -55,12 +62,7 @@ impl SearchEngine for TypesenseEngine {
         let keys = response
             .hits
             .into_iter()
-            .filter_map(|hit| {
-                hit.document
-                    .get(ID_FIELD)
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
+            .map(|hit| hit.document.id)
             .collect();
         Ok(SearchHits {
             keys,

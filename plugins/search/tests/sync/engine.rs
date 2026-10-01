@@ -58,6 +58,7 @@ struct Inner {
     ensured: Mutex<Vec<String>>,
     pause_swap: Mutex<bool>,
     fail_flush: Mutex<bool>,
+    unversioned: Mutex<bool>,
     entered: Notify,
     resume: Notify,
 }
@@ -124,6 +125,11 @@ impl FaultEngine {
 
     pub fn fail_next_flush(&self) {
         *lock(&self.inner.fail_flush) = true;
+    }
+
+    /// 此后声明 `external_versions = false`，与 Typesense、Meilisearch 一样不按版本拒绝旧写入。
+    pub fn without_external_versions(&self) {
+        *lock(&self.inner.unversioned) = true;
     }
 
     /// 调用过 `ensure_index` 的不同索引名，按名字排序。
@@ -200,6 +206,7 @@ impl Engine for FaultEngine {
         if let Some(bytes) = *lock(&self.inner.max_batch_bytes) {
             caps.max_batch_bytes = bytes;
         }
+        caps.external_versions &= !*lock(&self.inner.unversioned);
         caps
     }
 }
