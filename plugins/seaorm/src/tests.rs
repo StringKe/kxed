@@ -283,7 +283,6 @@ async fn startup_failure_never_exposes_database_credentials() {
     ));
 }
 
-/// 缺少 `database` 配置时 start 失败，回滚中的 shutdown 没有连接要关，不能再因读不到配置把错误改成回滚失败。
 #[tokio::test]
 async fn a_missing_database_section_fails_at_start_without_a_rollback_error() {
     let repository = ConfigLoader::testing().load().unwrap();
