@@ -55,7 +55,7 @@ pub(super) async fn consume_inbound(
     let mut input_open = true;
     loop {
         if session.is_closed() {
-            return;
+            break;
         }
         if !input_open {
             while ask_futures.next().await.is_some() {}
@@ -69,7 +69,7 @@ pub(super) async fn consume_inbound(
             biased;
             _ = wake.as_mut() => {
                 if session.is_closed() {
-                    return;
+                    break;
                 }
             }
             Some(()) = ask_futures.next(), if !ask_futures.is_empty() => {
@@ -90,6 +90,35 @@ pub(super) async fn consume_inbound(
                 }
                 Err(_) => input_open = false,
             },
+        }
+    }
+    let unstarted_asks = ask_futures.len();
+    drop(ask_futures);
+    drain_closed(&session, handler.as_ref(), &receiver, unstarted_asks).await;
+}
+
+/// 关闭时已接纳的帧不能无声消失。对端宣告离开后的 EOF 说明它已按序写完，剩余 Tell 照常同步路由；
+/// 其余关闭原因下的帧与全部 Ask 都不再执行，计入 `session_closed`。reader 随关闭退出并释放发送端，
+/// 等到通道断开才算取尽，关闭瞬间仍在入队的帧也会被统计。
+async fn drain_closed(
+    session: &Session,
+    handler: &dyn MailboxHandler,
+    receiver: &Receiver<Budgeted<RemoteInbound>>,
+    unstarted_asks: usize,
+) {
+    for _ in 0..unstarted_asks {
+        session
+            .metrics
+            .record_inbound_drop(InboundDrop::SessionClosed);
+    }
+    let deliver_tells = session.peer_departed() && !session.aborted.load(Ordering::Acquire);
+    while let Ok(received) = receiver.recv_async().await {
+        if deliver_tells && !received.item().is_ask {
+            execute_remote_tell(session, handler, received);
+        } else {
+            session
+                .metrics
+                .record_inbound_drop(InboundDrop::SessionClosed);
         }
     }
 }

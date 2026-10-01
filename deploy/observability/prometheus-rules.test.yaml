@@ -258,6 +258,19 @@ tests:
         alertname: KxedFabricUserConvergenceFanout
         exp_alerts: []
 
+  # 对端重启或短暂不可达只留下几次 dial 失败，持续不满 5 分钟不得告警。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_dial_failed_total{job="kxed",instance="public-1"}'
+        values: '0 3 3 3 3 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedFabricDialFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KxedFabricDialFailed
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'kxed_placement_readiness{job="kxed",instance="public-1"}'

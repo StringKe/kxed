@@ -192,6 +192,8 @@ struct Inner {
     local_push: OnceLock<LocalPushFn>,
     user_fanout: delivery::user_fanout::UserFanout,
     dialing: Mutex<HashSet<NodeId>>,
+    dial_backoff: DialBackoff,
+    inbound_warnings: InboundWarnings,
     #[cfg(test)]
     accepted_connections: AtomicU64,
     #[cfg(test)]
@@ -272,6 +274,7 @@ use lifecycle::tasks::{
 };
 use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
 use mesh::accept::accept_loop;
+use mesh::backoff::{DialBackoff, InboundWarnings};
 use mesh::seed::{seed_refresh_loop, system_seed_lookup};
 use mesh::{gossip_ticks, install_session, mesh_loop, session_admissible};
 use placement::probe::{PlacementProbeHandler, PlacementProbes};

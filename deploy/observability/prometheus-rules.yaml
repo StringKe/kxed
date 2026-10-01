@@ -105,7 +105,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed Fabric dropped an inbound frame
-          description: A bounded remote mailbox replaced or rejected work in the last five minutes. Treat the affected at-most-once operation as potentially lost.
+          description: A bounded remote mailbox replaced or rejected work, or a mesh session closed while admitted frames were still queued, in the last five minutes. Treat the affected at-most-once operation as potentially lost. The reason label separates capacity drops from session_closed, which follows a peer crash or a torn-down session.
 
       # 每次 bind 到 Presence Put 之间都会产生一次 fallback，所以判据是比例而不是出现与否。
       - alert: KxedFabricUserConvergenceFanout

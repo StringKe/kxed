@@ -4,7 +4,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 const DESTS: [&str; 4] = ["local", "node", "user", "topic"];
-const DROP_REASONS: [&str; 5] = ["busy", "drop_oldest", "no_route", "rejected", "panic"];
+const DROP_REASONS: [&str; 6] = [
+    "busy",
+    "drop_oldest",
+    "no_route",
+    "rejected",
+    "panic",
+    "session_closed",
+];
 const ASK_REASONS: [&str; 6] = [
     "busy",
     "closed",
@@ -16,7 +23,8 @@ const ASK_REASONS: [&str; 6] = [
 const WARN_SLOTS: usize = 64;
 const WARN_INTERVAL_MS: u64 = 5_000;
 
-/// 入站帧在 handler 之前或之中被丢弃的原因；`Rejected` 是 handler 自己的拒绝，其余是容量、路由与 panic。
+/// 入站帧在 handler 之前或之中被丢弃的原因；`Rejected` 是 handler 自己的拒绝，`SessionClosed` 是
+/// session 关闭时仍在入站队列里、不再执行的帧，其余是容量、路由与 panic。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InboundDrop {
     Busy,
@@ -24,6 +32,7 @@ pub(crate) enum InboundDrop {
     NoRoute,
     Rejected,
     Panic,
+    SessionClosed,
 }
 
 impl InboundDrop {
@@ -86,9 +95,10 @@ pub struct Metrics {
     pub(crate) dial_failed: AtomicU64,
     /// seed 解析失败、超时或解析为空的次数：孤立节点定位 DNS 问题只有这个计数器可见。
     pub(crate) seed_resolve_failed: AtomicU64,
-    /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`。
+    /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`，接纳确认被拒另计 `accept_peer_reject`。
     pub(crate) accept_handshake_failed: AtomicU64,
-    /// 入站握手成功但接纳条件不成立而被拒的次数：对端不在当前 membership、代数过期、本机停机、重复会话或容量已满。
+    /// 入站握手成功但接纳条件不成立的次数：本机拒绝对端（不在当前 membership、代数过期、本机停机、重复会话或容量已满），
+    /// 或发起方在接纳确认里拒绝了本机。
     pub(crate) accept_peer_reject: AtomicU64,
     /// 入站或出站握手因对端 Hello 版本不同而失败的次数：滚动升级跨越 wire 变更时的唯一信号。
     pub(crate) hello_version_mismatch: AtomicU64,

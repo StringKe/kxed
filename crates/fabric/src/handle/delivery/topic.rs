@@ -74,8 +74,9 @@ impl FabricHandle {
         self.tell_topic_to(topic, envelope, peers)
     }
 
-    /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
-    /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
+    /// 部分 peer 失败只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
+    /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败时按优先级返回真实原因，
+    /// 对端断连计入 `peer_dead` 而不是 Busy。
     fn tell_topic_to(
         &self,
         topic: TopicId,
@@ -83,6 +84,7 @@ impl FabricHandle {
         peers: NodeTargets,
     ) -> Result<Vec<NodeId>, Reject> {
         let mut failed = Vec::new();
+        let mut failures = RejectSummary::default();
         let mut delivered = 0usize;
         if !peers.is_empty() {
             let kind = envelope.kind;
@@ -99,18 +101,20 @@ impl FabricHandle {
                 let result = target
                     .session
                     .and_then(|session| session.enqueue_wire(kind, outbound));
-                if result.is_err() {
-                    failed.push(target.peer);
-                } else {
-                    delivered += 1;
+                match result {
+                    Ok(()) => delivered += 1,
+                    Err(error) => {
+                        failed.push(target.peer);
+                        failures.record(Err(error));
+                    }
                 }
             }
         }
         if !failed.is_empty() {
             self.inner.metrics.record_topic_partial_busy();
         }
-        let result = if !failed.is_empty() && delivered == 0 {
-            Err(Reject::Busy)
+        let result = if delivered == 0 && !failures.is_empty() {
+            failures.finish()
         } else {
             Ok(())
         };
@@ -181,7 +185,7 @@ impl FabricHandle {
     }
 }
 
-/// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，全部失败按 Busy 计数；
+/// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，全部失败按聚合原因计数；
 /// 整体 Err 会让调用方按 never-delivered 重发，对已接纳的 peer 重复投递。
 /// 没有 peer 成功时，帧已交出的结局优先于发送前拒绝，不把可能已执行的投递报成从未送达。
 fn topic_acked_outcome(
@@ -202,8 +206,12 @@ fn topic_acked_outcome(
     } else {
         Ok(())
     };
-    match outcome {
+    match &outcome {
         Ok(()) => metrics.record_tell_ok(dest),
+        Err(AckErr::Closed) => metrics.record_reject(Reject::Closed),
+        Err(AckErr::PeerDead) => metrics.record_reject(Reject::PeerDead),
+        Err(AckErr::NoRoute) => metrics.record_reject(Reject::NoRoute),
+        Err(AckErr::TooLarge) => metrics.record_reject(Reject::TooLarge),
         Err(_) => metrics.record_tell_busy(dest),
     }
     outcome

@@ -320,7 +320,7 @@ mod tests {
         assert!(text.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
         assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
         assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"encode\"} 0"));
-        assert!(text.contains("kxed_fabric_inbound_drop_total{reason=\"drop_oldest\"} 0"));
+        assert!(text.contains("kxed_fabric_inbound_drop_total{reason=\"session_closed\"} 0"));
         assert!(text.contains("kxed_fabric_ask_reject_total{reason=\"busy\"} 0"));
         assert!(text.contains("kxed_fabric_ask_peer_quota_full_total 0"));
         assert!(text.contains("kxed_fabric_ack_peer_quota_full_total 0"));

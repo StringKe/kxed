@@ -1,3 +1,4 @@
+use super::backoff::WarnCause;
 use super::enable_liveness_bounds;
 use crate::handle::*;
 
@@ -74,16 +75,21 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     return;
                 }
                 Ok(Err(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {
-                    child_handle
-                        .inner
-                        .metrics
-                        .auth_reject
-                        .fetch_add(1, Ordering::Relaxed);
-                    tracing::warn!(%remote_addr, error = %err, "Fabric inbound handshake rejected");
+                    auth_rejected(&child_handle.inner, remote_addr, &err);
                     return;
                 }
                 Ok(Err(error)) if hello_version_mismatch(&error).is_some() => {
                     version_mismatch(&child_handle.inner, remote_addr, &error);
+                    return;
+                }
+                // 发起方在接纳确认里拒绝了本机，与本机拒绝对端同属接纳条件不成立，不是握手 I/O 失败。
+                Ok(Err(error)) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    child_handle
+                        .inner
+                        .metrics
+                        .accept_peer_reject
+                        .fetch_add(1, Ordering::Relaxed);
+                    tracing::debug!(%remote_addr, error = %error, "Fabric peer refused admission");
                     return;
                 }
                 Ok(Err(error)) => {
@@ -122,17 +128,37 @@ fn handshake_failed(inner: &Inner) {
         .fetch_add(1, Ordering::Relaxed);
 }
 
+fn auth_rejected(inner: &Inner, addr: SocketAddr, error: &std::io::Error) {
+    inner.metrics.auth_reject.fetch_add(1, Ordering::Relaxed);
+    match inner
+        .inbound_warnings
+        .permit(WarnCause::Auth, Instant::now())
+    {
+        Some(suppressed) => {
+            tracing::warn!(%addr, error = %error, suppressed, "Fabric inbound handshake rejected")
+        }
+        None => tracing::debug!(%addr, error = %error, "Fabric inbound handshake rejected"),
+    }
+}
+
 /// 版本不一致不会随重拨自愈，按 warn 报出，否则滚动升级卡住时运维只看到通用握手失败。
-pub(super) fn version_mismatch(inner: &Inner, addr: SocketAddr, error: &std::io::Error) {
+fn version_mismatch(inner: &Inner, addr: SocketAddr, error: &std::io::Error) {
     inner
         .metrics
         .hello_version_mismatch
         .fetch_add(1, Ordering::Relaxed);
-    tracing::warn!(
-        %addr,
-        error = %error,
-        "Fabric Hello version mismatch; nodes on different wire versions cannot connect, replace the whole cluster in one batch"
-    );
+    match inner
+        .inbound_warnings
+        .permit(WarnCause::Version, Instant::now())
+    {
+        Some(suppressed) => tracing::warn!(
+            %addr,
+            error = %error,
+            suppressed,
+            "Fabric Hello version mismatch; nodes on different wire versions cannot connect, replace the whole cluster in one batch"
+        ),
+        None => tracing::debug!(%addr, error = %error, "Fabric Hello version mismatch"),
+    }
 }
 
 /// 这些错误只属于那一条对端连接，listener 本身完好，立即取下一条。

@@ -1,10 +1,15 @@
 use super::*;
 
 pub(super) mod accept;
+pub(super) mod backoff;
+mod dial;
 mod members;
 pub(super) mod seed;
 mod socket;
 
+use dial::dial_due_peers;
+#[cfg(test)]
+pub(super) use dial::dial_peer;
 pub(super) use members::update_members;
 use members::{advance_membership_epoch, has_current_session};
 use socket::enable_liveness_bounds;
@@ -37,6 +42,10 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         update_members(&handle, &observed);
         let peers = handle.inner.members.load_full();
         handle.retain_departed_peers(&peers);
+        handle
+            .inner
+            .dial_backoff
+            .retain(|node| peers.contains_key(node));
         introduced.retain(|node, _| peers.contains_key(node));
         for peer in peers.values() {
             if introduced.insert(peer.id, peer.generation) != Some(peer.generation) {
@@ -104,43 +113,7 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         handle.publish_placement_view(&peers);
         handle.record_silent_peers(&peers);
         handle.reap_silent_sessions();
-
-        for peer in peers.values() {
-            if handle.inner.local_id >= peer.id
-                || !peer_is_current_and_allowed(
-                    &handle.inner,
-                    PeerHello {
-                        node: peer.id,
-                        generation: peer.generation,
-                        capabilities: peer.capabilities,
-                        task_gates: peer.task_gates,
-                    },
-                )
-                || has_current_session(&handle.inner, peer)
-            {
-                continue;
-            }
-            if !handle.inner.dialing.lock().insert(peer.id) {
-                continue;
-            }
-            let dial_handle = handle.clone();
-            let peer_id = peer.id;
-            let peer = peer.clone();
-            let task = async move {
-                if let Err(error) = dial_peer(&dial_handle, peer).await {
-                    dial_handle
-                        .inner
-                        .metrics
-                        .dial_failed
-                        .fetch_add(1, Ordering::Relaxed);
-                    tracing::debug!(peer = %peer_id, error = %error, "Fabric outbound dial failed");
-                }
-                dial_handle.inner.dialing.lock().remove(&peer_id);
-            };
-            if !register_task(&handle.inner, TaskKind::Work, "outbound-dial", task) {
-                handle.inner.dialing.lock().remove(&peer_id);
-            }
-        }
+        dial_due_peers(&handle, &peers);
     }
 }
 
@@ -206,8 +179,14 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
         }
     };
     if accepted {
-        // 重新连上就说明对端还在，上一次的离开记录不再适用。
-        inner.departed_peers.lock().remove(&session.peer);
+        // 重新连上说明对端还在，旧的离开记录作废；握手期已读到的 Departing 由 hook 补记，
+        // 在同一把锁内复核才不会被抹掉：置位先于 hook 取锁，锁内读不到就说明 hook 尚未写入。
+        let mut departed = inner.departed_peers.lock();
+        if !session.peer_departed() {
+            departed.remove(&session.peer);
+        }
+        drop(departed);
+        inner.dial_backoff.clear(session.peer);
         inner.placement_probes.session_installed(session.peer);
     }
     drop(_routing_update);
@@ -225,78 +204,4 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
         "Fabric session running"
     );
     true
-}
-
-pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io::Result<()> {
-    if has_current_session(&handle.inner, &peer) {
-        return Ok(());
-    }
-    #[cfg(test)]
-    handle.inner.dial_attempts.fetch_add(1, Ordering::Relaxed);
-    let mut stream =
-        tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(peer.fabric_addr))
-            .await
-            .map_err(|_| {
-                std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
-            })??;
-    enable_liveness_bounds(&stream);
-    let hello = tokio::time::timeout(Duration::from_secs(2), async {
-        let remote = exchange_hello(
-            &mut stream,
-            local_hello(&handle.inner),
-            handle.inner.auth_key.as_ref(),
-            HandshakeRole::Initiator,
-        )
-        .await?;
-        let admitted = remote.node == peer.id
-            && remote.generation == peer.generation
-            && remote.capabilities == peer.capabilities
-            && session_admissible(&handle.inner, remote);
-        confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
-        Ok::<_, std::io::Error>((remote, admitted))
-    })
-    .await
-    .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
-    let remote = match hello {
-        Ok((remote, true)) => remote,
-        Ok((_, false)) => {
-            tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed Fabric peer was not admitted locally");
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "Fabric peer not admitted locally",
-            ));
-        }
-        Err(error) => {
-            if error.kind() == std::io::ErrorKind::PermissionDenied {
-                handle
-                    .inner
-                    .metrics
-                    .auth_reject
-                    .fetch_add(1, Ordering::Relaxed);
-                tracing::warn!(
-                    peer = %peer.id,
-                    addr = %peer.fabric_addr,
-                    error = %error,
-                    "Fabric outbound handshake rejected"
-                );
-            } else if hello_version_mismatch(&error).is_some() {
-                accept::version_mismatch(&handle.inner, peer.fabric_addr, &error);
-            }
-            return Err(error);
-        }
-    };
-    let session = Session::start(
-        remote,
-        stream,
-        handle.inner.handler.clone(),
-        session_accepting(&handle.inner),
-        handle.inner.inbound.clone(),
-        handle.inner.asks.clone(),
-        handle.inner.acks.clone(),
-        handle.inner.metrics.clone(),
-        handle.inner.ask_handlers.clone(),
-        session_failure_hook(&handle.inner),
-    );
-    install_session(&handle.inner, session);
-    Ok(())
 }

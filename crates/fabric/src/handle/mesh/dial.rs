@@ -1,0 +1,153 @@
+use super::backoff::WarnCause;
+use super::{enable_liveness_bounds, has_current_session, install_session, session_admissible};
+use crate::handle::*;
+
+/// 较小 NodeId 一侧负责 dial。对端已宣告 Departing 的同一代不再重拨：它正在退出，
+/// 重拨只会在 phi 判死之前每 tick 累加 `dial_failed`。
+pub(in crate::handle) fn dial_due_peers(handle: &FabricHandle, peers: &MembershipProjection) {
+    let now = Instant::now();
+    for peer in peers.values() {
+        if handle.inner.local_id >= peer.id
+            || !peer_is_current_and_allowed(
+                &handle.inner,
+                PeerHello {
+                    node: peer.id,
+                    generation: peer.generation,
+                    capabilities: peer.capabilities,
+                    task_gates: peer.task_gates,
+                },
+            )
+            || has_current_session(&handle.inner, peer)
+            || handle.peer_departed(peer.id)
+            || !handle.inner.dial_backoff.due(peer, now)
+        {
+            continue;
+        }
+        if !handle.inner.dialing.lock().insert(peer.id) {
+            continue;
+        }
+        let dial_handle = handle.clone();
+        let peer_id = peer.id;
+        let peer = peer.clone();
+        let task = async move {
+            if let Err(error) = dial_peer(&dial_handle, peer.clone()).await {
+                dial_handle
+                    .inner
+                    .metrics
+                    .dial_failed
+                    .fetch_add(1, Ordering::Relaxed);
+                let cause = WarnCause::of(&error);
+                let warn = dial_handle
+                    .inner
+                    .dial_backoff
+                    .failed(&peer, cause, Instant::now());
+                log_dial_failure(&peer, cause, warn, &error);
+            }
+            dial_handle.inner.dialing.lock().remove(&peer_id);
+        };
+        if !register_task(&handle.inner, TaskKind::Work, "outbound-dial", task) {
+            handle.inner.dialing.lock().remove(&peer_id);
+        }
+    }
+}
+
+fn log_dial_failure(
+    peer: &LivePeer,
+    cause: Option<WarnCause>,
+    warn: Option<u64>,
+    error: &std::io::Error,
+) {
+    let addr = peer.fabric_addr;
+    match (cause, warn) {
+        (Some(WarnCause::Auth), Some(suppressed)) => tracing::warn!(
+            peer = %peer.id,
+            %addr,
+            %error,
+            suppressed,
+            "Fabric outbound handshake rejected"
+        ),
+        (Some(WarnCause::Version), Some(suppressed)) => tracing::warn!(
+            peer = %peer.id,
+            %addr,
+            %error,
+            suppressed,
+            "Fabric Hello version mismatch; nodes on different wire versions cannot connect, replace the whole cluster in one batch"
+        ),
+        _ => tracing::debug!(peer = %peer.id, %addr, %error, "Fabric outbound dial failed"),
+    }
+}
+
+pub(in crate::handle) async fn dial_peer(
+    handle: &FabricHandle,
+    peer: LivePeer,
+) -> std::io::Result<()> {
+    if has_current_session(&handle.inner, &peer) {
+        return Ok(());
+    }
+    #[cfg(test)]
+    handle.inner.dial_attempts.fetch_add(1, Ordering::Relaxed);
+    let mut stream =
+        tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(peer.fabric_addr))
+            .await
+            .map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
+            })??;
+    enable_liveness_bounds(&stream);
+    let hello = tokio::time::timeout(Duration::from_secs(2), async {
+        let remote = exchange_hello(
+            &mut stream,
+            local_hello(&handle.inner),
+            handle.inner.auth_key.as_ref(),
+            HandshakeRole::Initiator,
+        )
+        .await?;
+        let admitted = remote.node == peer.id
+            && remote.generation == peer.generation
+            && remote.capabilities == peer.capabilities
+            && session_admissible(&handle.inner, remote);
+        confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
+        Ok::<_, std::io::Error>((remote, admitted))
+    })
+    .await
+    .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
+    let remote = match hello {
+        Ok((remote, true)) => remote,
+        // 与接收侧拒绝同一口径：gossip 收敛前每次重拨都会走到这里，只计 dial 失败、日志到 debug。
+        Ok((_, false)) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                "dialed Fabric peer was not admitted locally",
+            ));
+        }
+        Err(error) => {
+            if error.kind() == std::io::ErrorKind::PermissionDenied {
+                handle
+                    .inner
+                    .metrics
+                    .auth_reject
+                    .fetch_add(1, Ordering::Relaxed);
+            } else if hello_version_mismatch(&error).is_some() {
+                handle
+                    .inner
+                    .metrics
+                    .hello_version_mismatch
+                    .fetch_add(1, Ordering::Relaxed);
+            }
+            return Err(error);
+        }
+    };
+    let session = Session::start(
+        remote,
+        stream,
+        handle.inner.handler.clone(),
+        session_accepting(&handle.inner),
+        handle.inner.inbound.clone(),
+        handle.inner.asks.clone(),
+        handle.inner.acks.clone(),
+        handle.inner.metrics.clone(),
+        handle.inner.ask_handlers.clone(),
+        session_failure_hook(&handle.inner),
+    );
+    install_session(&handle.inner, session);
+    Ok(())
+}

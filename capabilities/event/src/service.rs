@@ -81,9 +81,9 @@ impl EventService {
             frame_len,
             || encode_event_frame(identity, version, &payload),
         );
-        // 本机已接纳时远端全部 Busy 按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
+        // 本机已接纳时远端任何失败都按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
         match remote {
-            Err(Reject::Busy) if delivered_locally => Ok(()),
+            Err(_) if delivered_locally => Ok(()),
             remote => remote,
         }
     }
