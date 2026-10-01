@@ -2,7 +2,7 @@
 //! `UPDATE ... WHERE fence <= $fence` 的唯一防脑裂依据，跨节点单调性本身就是
 //! 合同，所以发放逻辑独立成 module 而不是散在 `route()` 里。
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 高 32 位放激活时刻的 unix 秒，低 32 位放同一秒内的自增序列。
@@ -22,6 +22,7 @@ pub(crate) struct FenceSource {
     /// 法修正它，但偏斜必须可观测：它一旦发生，业务的乐观锁会持续拒绝新 owner。
     skew_total: AtomicU64,
     skew_max_secs: AtomicU64,
+    runaway_reported: AtomicBool,
 }
 
 /// fence 与墙钟的偏斜快照，单位秒。
@@ -37,6 +38,7 @@ impl FenceSource {
             high_water: AtomicU64::new(0),
             skew_total: AtomicU64::new(0),
             skew_max_secs: AtomicU64::new(0),
+            runaway_reported: AtomicBool::new(false),
         }
     }
 
@@ -103,9 +105,18 @@ impl FenceSource {
         }
     }
 
-    /// 回给接管方的高水位：本进程已经发放过的最大 fence。
+    /// 回给接管方的高水位：本进程已经发放过的最大 fence。高水位只增不减，墙钟前跳期间
+    /// 发放的值在时钟修复后仍领先，越过 [`MAX_FENCE_LEAD_SECS`] 时对端一律拒收，只能重启本进程。
     pub(crate) fn high_water(&self) -> u64 {
-        self.high_water.load(Ordering::Acquire)
+        let high = self.high_water.load(Ordering::Acquire);
+        let lead = (high >> SECOND_SHIFT).saturating_sub(unix_secs());
+        if lead > MAX_FENCE_LEAD_SECS && !self.runaway_reported.swap(true, Ordering::Relaxed) {
+            tracing::error!(
+                lead_secs = lead,
+                "this process issued resident fences more than 24h ahead of its wall clock; peers reject its release replies and every handshake-based activation in the cluster returns Unavailable until this process restarts or real time catches up"
+            );
+        }
+        high
     }
 }
 
@@ -176,6 +187,23 @@ mod tests {
         let next = source.next();
         assert!(next > issued);
         assert!(source.next() > next);
+    }
+
+    /// 墙钟前跳期间发放的高水位在时钟修复后不回落：对端每次握手都拒收它。
+    #[test]
+    fn a_runaway_high_water_keeps_being_rejected_after_the_clock_is_fixed() {
+        let runaway = FenceSource::new();
+        runaway.high_water.store(
+            (unix_secs() + MAX_FENCE_LEAD_SECS + 3_600) << SECOND_SHIFT,
+            Ordering::Release,
+        );
+        runaway.next();
+        let peer = FenceSource::new();
+        let issued = peer.next();
+        for _ in 0..3 {
+            assert!(!peer.observe(runaway.high_water()));
+        }
+        assert_eq!(peer.high_water(), issued);
     }
 
     #[test]
