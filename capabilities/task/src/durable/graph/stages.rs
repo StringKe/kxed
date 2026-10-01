@@ -36,7 +36,8 @@ impl GraphExecution {
             Reservation::Held => {}
             Reservation::Busy => {
                 // 放回后 dispatcher 会立即重领，隔一个轮询间隔再放，本机容纳不下的图才不会与领取形成忙循环。
-                tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+                self.hold_unless_draining(self.shared.settings.storage_poll_interval)
+                    .await;
                 return Err(TaskStoreError::Unavailable);
             }
             Reservation::Exceeds(bytes) => {
@@ -51,7 +52,8 @@ impl GraphExecution {
                     graph_total_bytes = self.shared.settings.graph_total_bytes,
                     "durable graph root needs more coordinator memory than graph_total_bytes allows; released after one lease duration"
                 );
-                tokio::time::sleep(self.shared.settings.storage_lease_duration).await;
+                self.hold_unless_draining(self.shared.settings.storage_lease_duration)
+                    .await;
                 return Err(TaskStoreError::Unavailable);
             }
         }
@@ -241,6 +243,15 @@ impl GraphExecution {
             Ok(Execution::Codec) => self.failed(StoredOutcome::FailedCodec),
             Err(panic) => self.panicked(PanicStage::Reduce, &panic),
         })
+    }
+
+    /// drain 开始后本机不再协调这张图，持有到期只会把 drain 拖到窗口结束。
+    async fn hold_unless_draining(&self, duration: std::time::Duration) {
+        tokio::select! {
+            biased;
+            () = self.shared.drain_started.cancelled() => {}
+            () = tokio::time::sleep(duration) => {}
+        }
     }
 
     fn failed(&self, outcome: StoredOutcome) -> Outcome {

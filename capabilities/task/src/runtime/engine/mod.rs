@@ -58,10 +58,8 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             shared.expire_all();
             break;
         }
-        // drain 只清掉窗口内无论如何都跑不完的定时项，窗口内到期的照常提升并执行；
-        // retry 队列在 drain 期间完全不动，internal gate 仍然接纳它们。
         if shared.draining.load(Ordering::Acquire) {
-            shared.cancel_scheduled_beyond_drain();
+            shared.cancel_waiting_beyond_drain();
         }
         shared.promote_retries(now);
         if promotion.is_none() {

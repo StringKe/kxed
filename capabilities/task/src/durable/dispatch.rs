@@ -40,10 +40,11 @@ pub(super) async fn run(
     registry: Arc<Registry>,
     stop: CancellationToken,
     signals: Arc<signals::Signals>,
+    releases: tokio_util::task::TaskTracker,
 ) -> Result<(), TaskStoreError> {
     let owner = *uuid::Uuid::new_v4().as_bytes();
     // 先于 `pending` 声明：被丢弃时 `pending` 先析构撤销在飞执行，`held` 再交还租约。
-    let mut held = Held::new(shared.clone(), store.clone());
+    let mut held = Held::new(shared.clone(), store.clone(), releases);
     let mut pending: FuturesUnordered<TaskFuture<'static, Completed>> = FuturesUnordered::new();
     let mut active = [0; 2];
     let mut claiming = [false; 2];

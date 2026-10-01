@@ -201,13 +201,13 @@ impl ExecutionLease {
             .then_some(due)
     }
 
-    /// 停机打断的 attempt 与确认丢失的 begin 都不是任务自己的失败：清掉 started，下一个 owner 以同一 attempt 重跑而不计接管。
+    /// 停机打断的 attempt 与确认丢失的 begin 都不是任务自己的失败：清掉 started 回到 `Queued`，下一个 owner 以同一 attempt 重跑而不计接管。
     /// 未确认的 retry 原样重写，否则会抹掉已跑完的失败或覆盖已提交的下一次 attempt 与退避。
     /// 停机先撤销本地租约，这里不看本地租期：记录是否仍归本 token 由存储的租约条件判定。
     pub async fn interrupt(&self) {
         let pending = locked(&self.unconfirmed).take();
-        let (next, due) = match pending {
-            Some((next, due)) if !next.started => (next, due),
+        let (next, due, status) = match pending {
+            Some((next, due)) if !next.started => (next, due, TaskStatus::Scheduled),
             pending => {
                 let mut next =
                     pending.map_or_else(|| locked(&self.envelope).clone(), |(next, _)| next);
@@ -215,10 +215,10 @@ impl ExecutionLease {
                     return;
                 }
                 next.started = false;
-                (next, SystemTime::now())
+                (next, SystemTime::now(), TaskStatus::Queued)
             }
         };
-        let result = match next.checkpoint(due, TaskStatus::Scheduled, self.sequence()) {
+        let result = match next.checkpoint(due, status, self.sequence()) {
             Ok(checkpoint) => {
                 let write = self.store.checkpoint(self.token, checkpoint);
                 tokio::time::timeout(self.timeout, write).await

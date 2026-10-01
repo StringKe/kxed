@@ -1,10 +1,14 @@
 use crate::registry::Registry;
 use crate::runtime::RuntimeShared;
 use crate::storage::{TaskStore, TaskStoreError};
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 mod claim;
 pub(crate) mod cron;
@@ -30,6 +34,10 @@ pub(crate) struct DurableRuntime {
     pub linked: linked::LinkedCancellation,
     stop: CancellationToken,
     handle: Mutex<Option<JoinHandle<Result<(), TaskStoreError>>>>,
+    /// dispatcher 已因非暂时错误退出；关联取消仍在收尾时 handle 尚未结束，准入要立即按关闭处理。
+    failed: Arc<AtomicBool>,
+    releases: TaskTracker,
+    release_limit: Duration,
 }
 
 impl DurableRuntime {
@@ -51,12 +59,18 @@ impl DurableRuntime {
             shared.settings.control_deadline,
         );
         let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
+        let failed = Arc::new(AtomicBool::new(false));
+        let releases = TaskTracker::new();
+        let settings = &shared.settings;
+        let release_limit = settings.control_deadline + settings.storage_poll_interval;
+        let linger = settings.control_deadline + settings.storage_retry_backoff();
         let dispatcher = dispatch::run(
             store.clone(),
             shared.clone(),
             registry,
             stop.clone(),
             signals.clone(),
+            releases.clone(),
         );
         let cancellations = linked::run(
             requests,
@@ -66,10 +80,12 @@ impl DurableRuntime {
             stop.clone(),
         );
         let forwarding = signals::forward(notifications, control, stop.clone());
+        let others = async move { tokio::try_join!(cancellations, forwarding).map(|_| ()) };
+        let halt = (stop.clone(), failed.clone());
         let handle = tokio::spawn(kxed_core::audit::as_actor(
             kxed_core::audit::Actor::scheduler(),
             async move {
-                let result = tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ());
+                let result = join(dispatcher, others, halt, linger).await;
                 // 直接 assembly 没有 supervisor，这条日志是 dispatcher 永久停止的唯一现场。
                 if let Err(error) = &result {
                     tracing::error!(%error, "durable Task dispatcher stopped on a non-transient storage error; Task admission is closed");
@@ -84,15 +100,20 @@ impl DurableRuntime {
             linked,
             stop,
             handle: Mutex::new(Some(handle)),
+            failed,
+            releases,
+            release_limit,
         }
     }
 
     pub fn is_finished(&self) -> bool {
-        self.handle
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .as_ref()
-            .is_none_or(JoinHandle::is_finished)
+        self.failed.load(Ordering::Acquire)
+            || self
+                .handle
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()
+                .is_none_or(JoinHandle::is_finished)
     }
 
     /// 退出原因写进 supervisor 的 health failure，存储错误、panic 与无错误退出的处置不同，不能折叠成同一个 Unavailable。
@@ -120,18 +141,47 @@ impl DurableRuntime {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let Some(mut handle) = handle else {
-            return Ok(());
+        let result = match handle {
+            None => Ok(()),
+            Some(mut handle) => match tokio::time::timeout_at(deadline, &mut handle).await {
+                Ok(Ok(Ok(()))) => Ok(()),
+                Ok(_) => Err(crate::TaskControlError::OwnerUnavailable),
+                Err(_) => {
+                    handle.abort();
+                    let _ = handle.await;
+                    Err(crate::TaskControlError::Timeout)
+                }
+            },
         };
-        match tokio::time::timeout_at(deadline, &mut handle).await {
-            Ok(Ok(Ok(()))) => Ok(()),
-            Ok(_) => Err(crate::TaskControlError::OwnerUnavailable),
-            Err(_) => {
-                handle.abort();
-                let _ = handle.await;
-                Err(crate::TaskControlError::Timeout)
+        // abort 丢弃的 dispatcher 在后台交还租约，调用方随后可能关闭存储，交还必须先完成。
+        self.releases.close();
+        let _ = tokio::time::timeout(self.release_limit, self.releases.wait()).await;
+        result
+    }
+}
+
+/// dispatcher 因非暂时错误退出时，关联取消按停机收尾：排队的接纳答 `Closed`，已触发的取消在控制时限内落库。
+async fn join(
+    dispatcher: impl Future<Output = Result<(), TaskStoreError>>,
+    others: impl Future<Output = Result<(), TaskStoreError>>,
+    (stop, failed): (CancellationToken, Arc<AtomicBool>),
+    linger: Duration,
+) -> Result<(), TaskStoreError> {
+    tokio::pin!(dispatcher, others);
+    tokio::select! {
+        result = &mut dispatcher => match result {
+            Ok(()) => others.await,
+            Err(error) => {
+                failed.store(true, Ordering::Release);
+                stop.cancel();
+                let _ = tokio::time::timeout(linger, others).await;
+                Err(error)
             }
-        }
+        },
+        result = &mut others => match result {
+            Ok(()) => dispatcher.await,
+            Err(error) => Err(error),
+        },
     }
 }
 

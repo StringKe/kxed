@@ -138,6 +138,43 @@ async fn a_graph_opened_with_a_larger_per_root_limit_is_coordinated_by_a_smaller
     smaller.service.shutdown().await.unwrap();
 }
 
+/// 本机容纳不下而持有的 root 在 drain 开始时立即放回，drain 不等这一个租约期。
+#[tokio::test]
+async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_lease() {
+    let fixture = DatabaseFixture::new().await;
+    let id = paused_graph(&fixture, 4096).await;
+    let opener = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+    let mut settings = bounded(256 * 1024);
+    settings.storage_lease_duration = Duration::from_secs(30);
+    let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let lease = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+            if lease.is_some_and(|lease| opener.is_none_or(|opener| opener.owner != lease.owner)) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the smaller process claims the root");
+    small
+        .service
+        .drain_for(Duration::from_secs(3))
+        .await
+        .expect("the root is handed back when the drain starts");
+    assert!(fixture
+        .store
+        .inspect(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .lease
+        .is_none());
+    assert_eq!(small.stages.reducers.load(Ordering::Acquire), 0);
+    small.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the_process() {
     let fixture = DatabaseFixture::new().await;

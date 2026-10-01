@@ -133,8 +133,8 @@ fn record_skipped(metrics: &TaskMetrics, count: usize) {
     }
 }
 
-/// 退出交接的归属依据：drain 时 accepting 已经是 false，实时 placement 查询
-/// 必然算不出 `Owned`，只能以调度器主循环记录的最后一次确定判定为准。
+/// 退出交接的归属依据：退出期间成员视图可能已剔除本机或退化为 `Unavailable`，
+/// 这一刻的实时 placement 不能代表本机持有过哪些 schedule，只能以调度器主循环最后一次确定判定为准。
 pub(in crate::runtime::cron) fn was_owned(record: &CronRecord) -> bool {
     record.last_ownership.load(Ordering::Acquire) == OWNERSHIP_OWNED
 }

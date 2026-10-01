@@ -16,23 +16,47 @@ mod tests;
 /// SQLite 的写事务在提交或回滚前一直占用进程内写闸；取消事务另带一个控制面闸门许可。
 /// 字段按声明顺序析构：事务先排队回滚，许可后交还。
 pub(super) struct SqlTransaction {
-    transaction: DatabaseTransaction,
-    _writer: Option<OwnedMutexGuard<()>>,
+    transaction: Option<DatabaseTransaction>,
+    writer: Option<OwnedMutexGuard<()>>,
     permit: Option<OwnedSemaphorePermit>,
 }
 
 impl SqlTransaction {
     pub(super) async fn commit(self) -> Result<(), DbErr> {
-        self.transaction.commit().await
+        self.end(true).await
     }
 
     pub(super) async fn rollback(self) -> Result<(), DbErr> {
-        self.transaction.rollback().await
+        self.end(false).await
     }
 
     /// 取消在提交后还要读一次状态，许可由调用方持有到整个取消结束。
     pub(super) fn take_permit(&mut self) -> Option<OwnedSemaphorePermit> {
         self.permit.take()
+    }
+
+    async fn end(mut self, commit: bool) -> Result<(), DbErr> {
+        let transaction = self
+            .transaction
+            .take()
+            .expect("transaction stays open until commit, rollback or drop");
+        let end = async move {
+            if commit {
+                transaction.commit().await
+            } else {
+                transaction.rollback().await
+            }
+        };
+        let Some(writer) = self.writer.take() else {
+            return end.await;
+        };
+        let end = async move {
+            let _writer = writer;
+            end.await
+        };
+        detached(end)
+            .await
+            .unwrap_or_else(|| Err(DbErr::Custom("storage write task cancelled".into())))
     }
 }
 
@@ -40,7 +64,29 @@ impl Deref for SqlTransaction {
     type Target = DatabaseTransaction;
 
     fn deref(&self) -> &DatabaseTransaction {
-        &self.transaction
+        self.transaction
+            .as_ref()
+            .expect("transaction stays open until commit, rollback or drop")
+    }
+}
+
+/// 调用方放弃时 sqlx 的 SQLite worker 仍会跑完已发出的语句，写锁到回滚完成才释放：写闸随回滚留在独立任务里。
+impl Drop for SqlTransaction {
+    fn drop(&mut self) {
+        let (Some(transaction), Some(writer)) = (self.transaction.take(), self.writer.take())
+        else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let permit = self.permit.take();
+        runtime.spawn(async move {
+            if let Err(error) = transaction.rollback().await {
+                tracing::warn!(%error, "abandoned SQLite Task transaction failed to roll back");
+            }
+            drop((writer, permit));
+        });
     }
 }
 
@@ -85,8 +131,8 @@ impl SqlTaskStore {
         let (transaction, permit) =
             begin_detached(&self.database, None, None, self.begin_limit, None, None).await?;
         Ok(SqlTransaction {
-            transaction,
-            _writer: None,
+            transaction: Some(transaction),
+            writer: None,
             permit,
         })
     }
@@ -107,8 +153,8 @@ impl SqlTaskStore {
             .session_limits()
             .filter(|_| !self.sessions_limited);
         Ok(SqlTransaction {
-            transaction: limit_waits(transaction, limits).await?,
-            _writer: writer,
+            transaction: Some(limit_waits(transaction, limits).await?),
+            writer,
             permit,
         })
     }

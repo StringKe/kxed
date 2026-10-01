@@ -114,6 +114,30 @@ async fn shutdown_during_an_unconfirmed_retry_keeps_the_next_attempt() {
     next.service.shutdown().await.unwrap();
 }
 
+/// 停机打断正在运行的 attempt：写回未开始并回到 Queued，不显示成等待到期的 Scheduled。
+#[tokio::test]
+async fn an_attempt_interrupted_by_shutdown_returns_to_queued() {
+    let fixture = DatabaseFixture::new().await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    let running = Probe {
+        wait: true,
+        failures: 0,
+    };
+    let task = host
+        .service
+        .submit(running, InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| !host.state.attempts.lock().unwrap().is_empty()).await;
+    host.service
+        .shutdown_for(Duration::from_secs(3))
+        .await
+        .unwrap();
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert_eq!(record.status, TaskStatus::Queued);
+    assert!(record.lease.is_none());
+}
+
 async fn terminal(fixture: &DatabaseFixture, id: TaskId) -> TaskStatus {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {

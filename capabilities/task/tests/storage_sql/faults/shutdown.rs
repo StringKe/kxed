@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[tokio::test]
-async fn plugin_shutdown_releases_a_retry_that_outlasts_the_drain_window() {
+async fn plugin_shutdown_releases_a_retry_due_after_the_drain_window_without_a_timeout() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.reconnect().await);
     store.slow_release_millis.store(100, Ordering::Release);
@@ -37,12 +37,12 @@ async fn plugin_shutdown_releases_a_retry_that_outlasts_the_drain_window() {
         .await
         .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
-    assert!(
-        manager.shutdown().await.is_err(),
-        "the retry outlasts the drain window"
-    );
+    manager
+        .shutdown()
+        .await
+        .expect("a retry due after the drain window is released when the drain starts");
     let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
-    assert!(!record.status.is_terminal());
+    assert_eq!(record.status, TaskStatus::Scheduled);
     assert!(record.lease.is_none());
 }
 

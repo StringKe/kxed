@@ -6,6 +6,7 @@ pub mod cron;
 #[cfg(feature = "storage-sqlite")]
 pub mod durable;
 pub mod graph;
+pub mod logs;
 pub mod metrics;
 
 use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskSpec, TaskStatus};

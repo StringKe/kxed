@@ -19,6 +19,7 @@ mod cron;
 mod cron_claim;
 mod cron_store;
 mod dispatcher;
+mod dispatcher_exit;
 mod drain;
 mod graph;
 mod interrupted_claim;

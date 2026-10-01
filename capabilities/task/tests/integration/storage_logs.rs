@@ -1,3 +1,4 @@
+use crate::support::logs::Logs;
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
@@ -5,61 +6,9 @@ use kxed_task::TaskId;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, Database};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use tracing::field::{Field, Visit};
-use tracing::span::{Attributes, Id, Record};
-use tracing::{Event, Level, Metadata, Subscriber};
+use tracing::Level;
 
-type Entry = (Level, BTreeMap<String, String>);
-
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<Entry>>>);
-
-impl Logs {
-    fn take(&self) -> Vec<Entry> {
-        std::mem::take(&mut *self.0.lock().unwrap())
-    }
-}
-
-#[derive(Default)]
-struct Fields(BTreeMap<String, String>);
-
-impl Visit for Fields {
-    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        self.0.insert(field.name().into(), format!("{value:?}"));
-    }
-
-    fn record_str(&mut self, field: &Field, value: &str) {
-        self.0.insert(field.name().into(), value.into());
-    }
-}
-
-impl Subscriber for Logs {
-    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        *metadata.level() <= Level::WARN && metadata.target().starts_with("kxed_task::")
-    }
-
-    fn event(&self, event: &Event<'_>) {
-        let mut fields = Fields::default();
-        event.record(&mut fields);
-        self.0
-            .lock()
-            .unwrap()
-            .push((*event.metadata().level(), fields.0));
-    }
-
-    fn new_span(&self, _: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
-    }
-
-    fn record(&self, _: &Id, _: &Record<'_>) {}
-
-    fn record_follows_from(&self, _: &Id, _: &Id) {}
-
-    fn enter(&self, _: &Id) {}
-
-    fn exit(&self, _: &Id) {}
-}
+const STORAGE: &str = "kxed_task::storage";
 
 fn admission() -> TaskAdmission {
     TaskAdmission {
@@ -81,7 +30,7 @@ fn admission() -> TaskAdmission {
 /// 错误值只剩 `CorruptRecord` 与 `Unavailable`，要修的是哪条记录、后端到底报了什么只能从日志得知。
 #[tokio::test]
 async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
-    let logs = Logs::default();
+    let logs = Logs::new(STORAGE);
     tracing::subscriber::set_global_default(logs.clone()).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let url = format!(
@@ -166,7 +115,7 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
 async fn an_unparsable_connection_url_is_rejected_without_logging_credentials() {
     use kxed_task::storage::SqlTaskStoreConfig;
 
-    let logs = Logs::default();
+    let logs = Logs::new(STORAGE);
     let _scope = tracing::subscriber::set_default(logs.clone());
     let config = SqlTaskStoreConfig {
         url: "postgres://app:p#ss/sentinel-password@db:5432/app"

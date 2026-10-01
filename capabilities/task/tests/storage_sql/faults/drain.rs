@@ -100,6 +100,38 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
     second.service.shutdown().await.unwrap();
 }
 
+/// 下一次 attempt 晚于 drain 窗口的重试等待随 drain 开始交还：drain 不等到超时，记录保留重试检查点。
+#[tokio::test]
+async fn a_retry_due_after_the_drain_window_is_released_when_the_drain_starts() {
+    use crate::support::{retry_checkpoint, retrying};
+    let fixture = DatabaseFixture::new().await;
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    let host =
+        crate::service_support::Host::with_settings(Arc::new(fixture.store.clone()), 1, config)
+            .await;
+    let failing = Probe {
+        wait: false,
+        failures: 1,
+    };
+    let retry = retrying("drain-releases-retry", Duration::from_secs(30));
+    let task = host
+        .service
+        .submit(failing, InstanceTrigger::Now, retry)
+        .await
+        .unwrap();
+    retry_checkpoint(&fixture.store, task.id()).await;
+    host.service
+        .drain_for(Duration::from_secs(1))
+        .await
+        .expect("the retry cannot run inside the window and must not hold the drain");
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert_eq!(record.status, kxed_task::TaskStatus::Scheduled);
+    assert!(record.lease.is_none());
+    assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
+    host.service.shutdown().await.unwrap();
+}
+
 /// drain 开始时仍在途的领取带回图 root：交还而不在 drain 中启动 mapper，由下一个进程运行。
 #[tokio::test]
 async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {

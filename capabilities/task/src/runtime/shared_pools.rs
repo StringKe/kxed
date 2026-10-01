@@ -1,7 +1,10 @@
+use super::queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 use super::RuntimeShared;
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::{TaskId, TaskStatus};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::time::Instant;
 
 /// `RuntimeShared` 的就绪/延迟/重试队列调度与运行中任务登记：与实体注册、结算方法分开维护，
@@ -135,6 +138,21 @@ impl RuntimeShared {
             .saturating_add(self.remote_running_count())
     }
 
+    /// `inflight` 减去各队列之和，是持久领取、Cron 推进与关联接纳这类不建 Entry 的在途工作。
+    pub(crate) fn log_drain_timeout(&self) {
+        tracing::warn!(
+            inflight = self.inflight.load(Ordering::Acquire),
+            ready = locked_len(&self.ready, ReadyQueue::len),
+            scheduled = locked_len(&self.scheduled, ScheduledQueue::len),
+            retry = locked_len(&self.retry, RetryQueue::len),
+            running = locked_len(&self.running, HashMap::len),
+            remote_running = self.remote_running_count(),
+            linked = locked_len(&self.linked, Vec::len),
+            graphs = locked_len(&self.graphs, HashMap::len),
+            "Task drain timed out with work still in flight"
+        );
+    }
+
     pub(super) fn remote_running_count(&self) -> usize {
         self.settings
             .remote_running_concurrency
@@ -191,4 +209,8 @@ impl RuntimeShared {
             .flatten()
             .min()
     }
+}
+
+fn locked_len<T>(queue: &Mutex<T>, len: impl Fn(&T) -> usize) -> usize {
+    len(&*queue.lock().unwrap_or_else(PoisonError::into_inner))
 }

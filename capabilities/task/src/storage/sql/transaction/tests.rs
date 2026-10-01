@@ -110,6 +110,57 @@ async fn an_abandoned_lease_write_keeps_the_writer_until_sqlite_finishes_it() {
     store.close().await.unwrap();
 }
 
+/// 外部写锁拖住 Cron 推进的事务语句时调用方放弃：写闸要等独立任务里的回滚跑完才交还。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn an_abandoned_cron_advance_keeps_the_writer_until_sqlite_rolls_it_back() {
+    use crate::storage::{CronAdvance, CronStore};
+    use sea_orm::{SqliteTransactionMode, TransactionOptions};
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("tasks.sqlite").display()
+    );
+    let config = super::super::SqlTaskStoreConfig {
+        url: url.clone().into(),
+        ..Default::default()
+    };
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(1).sqlx_logging(false);
+    let other = Database::connect(options).await.unwrap();
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let locked = other.begin_with_options(immediate).await.unwrap();
+    let advance = CronAdvance {
+        id: crate::CronScheduleId::from_bytes([4; 16]),
+        incarnation: [1; 16],
+        scheduled_unix_millis: 0,
+        next_due_unix_millis: Some(1),
+        task: admission(b"cron"),
+        retention: Duration::from_secs(1),
+    };
+    let advanced = store.advance_cron(advance);
+    assert!(tokio::time::timeout(Duration::from_millis(100), advanced)
+        .await
+        .is_err());
+    let group = store.driver.group().unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), group.writer())
+            .await
+            .is_err(),
+        "the writer must stay held until the abandoned transaction is rolled back"
+    );
+    locked.rollback().await.unwrap();
+    let writer = tokio::time::timeout(Duration::from_secs(2), group.writer()).await;
+    assert!(writer.is_ok());
+    drop(writer);
+    other.close().await.unwrap();
+    store.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {

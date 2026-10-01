@@ -105,6 +105,10 @@ impl ScheduledQueue {
         self.entries.remove(&id);
     }
 
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
     pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
         self.entries.drain().map(|(_, entry)| entry)
     }
@@ -112,15 +116,7 @@ impl ScheduledQueue {
     /// 取出 due 时刻晚于 `deadline` 的定时项：drain 窗口内跑不完的那些，
     /// 只能就地结算；窗口内的留在队列里等着被正常提升。
     pub fn drain_beyond(&mut self, deadline: Instant) -> Vec<Arc<Entry>> {
-        let ids = self
-            .order
-            .iter()
-            .filter(|key| key.0.due > deadline)
-            .map(|key| key.0.id)
-            .collect::<Vec<_>>();
-        ids.into_iter()
-            .filter_map(|id| self.entries.remove(&id))
-            .collect()
+        take_beyond(&self.order, &mut self.entries, deadline)
     }
 
     pub fn pop_due(&mut self, now: Instant) -> Option<(Arc<Entry>, WorkItem)> {
@@ -167,8 +163,17 @@ impl RetryQueue {
         self.entries.remove(&id);
     }
 
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
     pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
         self.entries.drain().map(|(_, entry)| entry)
+    }
+
+    /// 取出下一次 attempt 晚于 `deadline` 的重试项：这个进程退出前轮不到它们。
+    pub fn drain_beyond(&mut self, deadline: Instant) -> Vec<Arc<Entry>> {
+        take_beyond(&self.order, &mut self.entries, deadline)
     }
 
     pub fn promote_due(&mut self, now: Instant) -> Vec<Arc<Entry>> {
@@ -198,6 +203,21 @@ impl RetryQueue {
         }
         self.order.peek().map(|key| key.0.due)
     }
+}
+
+fn take_beyond(
+    order: &BinaryHeap<Reverse<ScheduleKey>>,
+    entries: &mut HashMap<TaskId, Arc<Entry>>,
+    deadline: Instant,
+) -> Vec<Arc<Entry>> {
+    let ids = order
+        .iter()
+        .filter(|key| key.0.due > deadline)
+        .map(|key| key.0.id)
+        .collect::<Vec<_>>();
+    ids.into_iter()
+        .filter_map(|id| entries.remove(&id))
+        .collect()
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

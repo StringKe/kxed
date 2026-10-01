@@ -113,9 +113,10 @@ impl TaskService {
             if self.inner.runtime.inflight.load(Ordering::Acquire) == 0 {
                 return Ok(());
             }
-            tokio::time::timeout_at(deadline, idle)
-                .await
-                .map_err(|_| TaskControlError::Timeout)?;
+            if tokio::time::timeout_at(deadline, idle).await.is_err() {
+                self.inner.runtime.log_drain_timeout();
+                return Err(TaskControlError::Timeout);
+            }
         }
     }
 

@@ -4,6 +4,7 @@ use crate::storage::{TaskLease, TaskStore};
 use futures_util::future::join_all;
 use std::future::Future;
 use std::sync::Arc;
+use tokio_util::task::TaskTracker;
 
 /// dispatcher 已领取、尚未结算或释放的租约。dispatcher 因非暂时错误退出、或被兄弟任务的错误与停机 abort
 /// 丢弃时一并交还，否则这些记录要空占一整个租期才能被其他进程接管。
@@ -11,14 +12,21 @@ pub(super) struct Held {
     shared: Arc<RuntimeShared>,
     store: Arc<dyn TaskStore>,
     leases: Vec<TaskLease>,
+    /// 析构时的交还登记在这里，shutdown 等它们结束后才让调用方关闭存储。
+    releases: TaskTracker,
 }
 
 impl Held {
-    pub fn new(shared: Arc<RuntimeShared>, store: Arc<dyn TaskStore>) -> Self {
+    pub fn new(
+        shared: Arc<RuntimeShared>,
+        store: Arc<dyn TaskStore>,
+        releases: TaskTracker,
+    ) -> Self {
         Self {
             shared,
             store,
             leases: Vec::new(),
+            releases,
         }
     }
 
@@ -62,7 +70,8 @@ impl Drop for Held {
         }
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let (shared, store) = (self.shared.clone(), self.store.clone());
-            runtime.spawn(async move { release_all(&shared, &*store, leases).await });
+            let release = async move { release_all(&shared, &*store, leases).await };
+            self.releases.spawn_on(release, &runtime);
         }
     }
 }
