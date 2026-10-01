@@ -163,6 +163,10 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
+    // 与本地路径的过期守卫同一条判定：没人等应答时选路只会冷激活一个用不上的实例。
+    if tokio::time::Instant::now() >= deadline {
+        return ResidentCallReply::Timeout;
+    }
     let (handle, queued_bytes) =
         match route_after_priming::<R>(service, &id, encoded_len, deadline).await {
             Ok(RouteTarget::Local(handle, budget)) => (handle, budget),

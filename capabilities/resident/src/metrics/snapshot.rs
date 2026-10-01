@@ -20,6 +20,8 @@ impl ResidentMetrics {
             self.handle[render::handle_source_index(source)][render::handle_outcome_index(outcome)]
                 .load(Ordering::Relaxed)
         };
+        let call_clock = &self.handle_clock[render::handle_source_index(HandleSource::Call)];
+        let notify_clock = &self.handle_clock[render::handle_source_index(HandleSource::Notify)];
         ResidentMetricsSnapshot {
             active,
             instances_limit,
@@ -132,8 +134,16 @@ impl ResidentMetrics {
             call_abandoned_total: self.call_abandoned.load(Ordering::Relaxed),
             tick_total: self.tick.load(Ordering::Relaxed),
             tick_error_total: self.tick_error.load(Ordering::Relaxed),
-            tick_inflight: self.tick_inflight.load(Ordering::Relaxed),
-            tick_nanos_total: self.tick_nanos.load(Ordering::Relaxed),
+            tick_inflight: self.tick_clock.inflight(),
+            tick_nanos_total: self.tick_clock.nanos(),
+            activate_inflight: self.activate_clock.inflight(),
+            activate_nanos_total: self.activate_clock.nanos(),
+            handle_call_inflight: call_clock.inflight(),
+            handle_call_nanos_total: call_clock.nanos(),
+            handle_notify_inflight: notify_clock.inflight(),
+            handle_notify_nanos_total: notify_clock.nanos(),
+            deactivate_inflight: self.deactivate_clock.inflight(),
+            deactivate_nanos_total: self.deactivate_clock.nanos(),
         }
     }
 }
@@ -203,4 +213,12 @@ pub struct ResidentMetricsSnapshot {
     pub tick_error_total: u64,
     pub tick_inflight: u64,
     pub tick_nanos_total: u64,
+    pub activate_inflight: u64,
+    pub activate_nanos_total: u64,
+    pub handle_call_inflight: u64,
+    pub handle_call_nanos_total: u64,
+    pub handle_notify_inflight: u64,
+    pub handle_notify_nanos_total: u64,
+    pub deactivate_inflight: u64,
+    pub deactivate_nanos_total: u64,
 }

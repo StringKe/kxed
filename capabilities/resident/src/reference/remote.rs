@@ -30,6 +30,10 @@ pub(super) async fn call<R: Resident>(
     call: &R::Call,
     deadline: Duration,
 ) -> RemoteCallOutcome<R> {
+    // `budget_ms` 按毫秒截断，不足 1ms 的剩余到 owner 侧就是零预算，发出去只会白占一次 ask。
+    if deadline < Duration::from_millis(1) {
+        return RemoteCallOutcome::Result(Err(ResidentCallError::Timeout));
+    }
     let reply_limit = R::MAX_ENCODED_REPLY_BYTES as u32;
     let payload = match encode_frame::<R>(id, call, reply_limit, deadline) {
         Ok(payload) => payload,

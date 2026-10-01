@@ -1,6 +1,7 @@
 //! Prometheus 文本渲染，与计数记录方法分开维护：渲染只读取原子计数，不参与
 //! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
 
+use super::clock::{write_clock, write_labeled_clocks};
 use super::{
     ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
     MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics,
@@ -166,17 +167,19 @@ impl ResidentMetrics {
             "kxed_resident_tick_error_total",
             self.tick_error.load(Ordering::Relaxed),
         );
-        let tick_inflight = self.tick_inflight.load(Ordering::Relaxed);
-        write_gauge(
+        write_clock(&mut output, "kxed_resident_tick", &self.tick_clock);
+        write_clock(&mut output, "kxed_resident_activate", &self.activate_clock);
+        write_labeled_clocks(
             &mut output,
-            "kxed_resident_tick_inflight",
-            usize::try_from(tick_inflight).unwrap_or(usize::MAX),
+            "kxed_resident_handle",
+            "source",
+            &HANDLE_SOURCES,
+            &self.handle_clock,
         );
-        let _ = writeln!(output, "# TYPE kxed_resident_tick_seconds_total counter");
-        let _ = writeln!(
-            output,
-            "kxed_resident_tick_seconds_total {}",
-            self.tick_nanos.load(Ordering::Relaxed) as f64 / 1e9
+        write_clock(
+            &mut output,
+            "kxed_resident_deactivate",
+            &self.deactivate_clock,
         );
         output
     }

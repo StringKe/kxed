@@ -6,11 +6,14 @@ use crate::DeactivateReason;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
 
+mod clock;
 mod log_gate;
 mod render;
 mod snapshot;
 
+use clock::{PhaseClock, PhaseTimer};
 use log_gate::LogGate;
+pub(crate) use log_gate::OwnerLog;
 pub use snapshot::ResidentMetricsSnapshot;
 
 /// activate 的五条真实出口。`Interrupted` 是「还没返回就收到让出或关停」，与
@@ -159,23 +162,11 @@ pub(crate) struct ResidentMetrics {
     call_abandoned: AtomicU64,
     tick: AtomicU64,
     tick_error: AtomicU64,
-    tick_inflight: AtomicU64,
-    tick_nanos: AtomicU64,
-    activate_failure_log: LogGate,
-}
-
-/// 一次 tick 从开始到结束或被取消的在途标记；Drop 时累加耗时，取消的 tick 同样计入。
-pub(crate) struct TickTimer<'a> {
-    metrics: &'a ResidentMetrics,
-    started: Instant,
-}
-
-impl Drop for TickTimer<'_> {
-    fn drop(&mut self) {
-        let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        self.metrics.tick_nanos.fetch_add(nanos, Ordering::Relaxed);
-        self.metrics.tick_inflight.fetch_sub(1, Ordering::Relaxed);
-    }
+    tick_clock: PhaseClock,
+    activate_clock: PhaseClock,
+    handle_clock: [PhaseClock; 2],
+    deactivate_clock: PhaseClock,
+    owner_log: LogGate,
 }
 
 impl ResidentMetrics {
@@ -187,10 +178,23 @@ impl ResidentMetrics {
         self.activate_reject[render::activate_reject_index(reason)].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// 激活失败日志的限频闸门：故障实体每次调用都会重新激活，逐次落日志会淹没
-    /// 日志管道；`activate_total` 仍逐次精确计数。放行时返回被压下的条数。
-    pub(crate) fn admit_activate_failure_log(&self, namespace: &'static str) -> Option<u64> {
-        self.activate_failure_log.admit(namespace, Instant::now())
+    /// owner 侧日志的限频闸门：故障实体每次调用都会重新激活或再次失败，逐次落日志会淹没
+    /// 日志管道；结局计数仍逐次精确。放行时返回被压下的条数。
+    pub(crate) fn admit_owner_log(&self, namespace: &'static str, event: OwnerLog) -> Option<u64> {
+        self.owner_log.admit(namespace, event, Instant::now())
+    }
+
+    /// 慢但成功的回调不出现在任何结局计数里，只能从在途数与累计耗时上看出来。
+    pub(crate) fn start_activate(&self) -> PhaseTimer<'_> {
+        self.activate_clock.start()
+    }
+
+    pub(crate) fn start_handle(&self, source: HandleSource) -> PhaseTimer<'_> {
+        self.handle_clock[render::handle_source_index(source)].start()
+    }
+
+    pub(crate) fn start_deactivate(&self) -> PhaseTimer<'_> {
+        self.deactivate_clock.start()
     }
 
     pub fn record_deactivate(&self, reason: DeactivateReason) {
@@ -272,12 +276,8 @@ impl ResidentMetrics {
     }
 
     /// tick 期间 actor 不处理邮箱也不做空闲回收，卡住的 tick 只能从在途数与累计耗时上看出来。
-    pub(crate) fn start_tick(&self) -> TickTimer<'_> {
-        self.tick_inflight.fetch_add(1, Ordering::Relaxed);
-        TickTimer {
-            metrics: self,
-            started: Instant::now(),
-        }
+    pub(crate) fn start_tick(&self) -> PhaseTimer<'_> {
+        self.tick_clock.start()
     }
 
     /// 每次 `Resident::tick` 真正被调用时自增；`tick_error` 只在业务返回 `Err`

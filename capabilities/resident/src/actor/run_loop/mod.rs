@@ -5,7 +5,7 @@
 use super::handle::{run_call, run_notify};
 use super::{downcast, Envelope};
 use crate::error::ResidentCallError;
-use crate::metrics::ResidentMetrics;
+use crate::metrics::{OwnerLog, ResidentMetrics};
 use crate::ownership::ActivationGuard;
 use crate::table::{ResidentEnvelope, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx};
@@ -157,19 +157,21 @@ fn ownership_lost(shutdown: &ShutdownSignal) -> DeactivateReason {
 /// 观察不到它。panic 同样兜住——actor task 死掉会在表里留下一个不可达 slot。
 async fn run_tick<R: Resident>(resident: &mut R, ctx: &ResidentCtx, metrics: &ResidentMetrics) {
     let _timer = metrics.start_tick();
+    let namespace = R::NAMESPACE;
     match catch_handler_panic(async { R::tick(resident, ctx).await }).await {
         Ok(Ok(())) => metrics.record_tick(false),
         Ok(Err(_business)) => {
             metrics.record_tick(true);
-            tracing::warn!(namespace = R::NAMESPACE, "resident tick returned an error");
+            if let Some(suppressed) = metrics.admit_owner_log(namespace, OwnerLog::TickError) {
+                tracing::warn!(namespace, suppressed, "resident tick returned an error");
+            }
         }
         Err(panic) => {
             metrics.record_tick(true);
-            tracing::error!(
-                namespace = R::NAMESPACE,
-                location = panic.location.as_deref(),
-                "resident tick panicked"
-            );
+            if let Some(suppressed) = metrics.admit_owner_log(namespace, OwnerLog::TickPanic) {
+                let location = panic.location.as_deref();
+                tracing::error!(namespace, location, suppressed, "resident tick panicked");
+            }
         }
     }
 }

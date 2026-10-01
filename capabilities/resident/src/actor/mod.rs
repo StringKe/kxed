@@ -4,7 +4,7 @@
 
 use crate::contract::ExitRequest;
 use crate::error::ResidentCallError;
-use crate::metrics::{ActivateOutcome, ResidentMetrics};
+use crate::metrics::{ActivateOutcome, OwnerLog, ResidentMetrics};
 use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::table::{MailboxPermit, ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
@@ -18,6 +18,7 @@ use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 mod cleanup;
+mod deactivate;
 mod handle;
 mod pending;
 mod run_loop;
@@ -128,22 +129,25 @@ async fn run<R: Resident>(args: ActorArgs) {
         metrics.clone(),
     );
 
-    let mut resident =
-        match run_activate::<R>(activate_ctx, activate_timeout, &shutdown, &relocate).await {
-            Ok(resident) => {
-                metrics.record_activate(ActivateOutcome::Ok);
-                resident
+    let activated = {
+        let _timer = metrics.start_activate();
+        run_activate::<R>(activate_ctx, activate_timeout, &shutdown, &relocate).await
+    };
+    let mut resident = match activated {
+        Ok(resident) => {
+            metrics.record_activate(ActivateOutcome::Ok);
+            resident
+        }
+        Err(failure) => {
+            ownership.revoke();
+            report_activate_failure::<R>(&failure, &metrics);
+            receiver.close();
+            while let Ok(envelope) = receiver.try_recv() {
+                reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
             }
-            Err(failure) => {
-                ownership.revoke();
-                report_activate_failure::<R>(&failure, &metrics);
-                receiver.close();
-                while let Ok(envelope) = receiver.try_recv() {
-                    reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
-                }
-                return;
-            }
-        };
+            return;
+        }
+    };
 
     let ctx = ResidentCtx::new(
         id,
@@ -176,33 +180,7 @@ async fn run<R: Resident>(args: ActorArgs) {
     while let Ok(envelope) = receiver.try_recv() {
         settle_unstarted::<R>(downcast::<R>(envelope), reason, &metrics);
     }
-    let deactivated = timeout(
-        deactivate_timeout,
-        catch_handler_panic(async { resident.deactivate(reason).await }),
-    )
-    .await;
-    match deactivated {
-        Ok(Ok(())) => {}
-        // panic 的收尾等于没落盘：接管方随后从存储读到的是上一次成功写入的旧
-        // 状态。这是生命周期里唯一没有调用方能观察到的失败，必须自己出声。
-        Ok(Err(panic)) => {
-            metrics.record_deactivate_panic();
-            tracing::error!(
-                namespace = R::NAMESPACE,
-                location = panic.location.as_deref(),
-                "resident deactivate panicked; entity state may not have been persisted"
-            );
-        }
-        Err(_elapsed) => {
-            metrics.record_deactivate_forced();
-            tracing::warn!(
-                namespace = R::NAMESPACE,
-                ?reason,
-                "resident deactivate exceeded deactivate_timeout and was cancelled; entity state may not have been persisted"
-            );
-        }
-    }
-    metrics.record_deactivate(reason);
+    deactivate::run_deactivate(&mut resident, reason, deactivate_timeout, &metrics).await;
 }
 
 /// 让出与关停信号与 `activate` 同时参与等待：Activating 也是本次激活的一部分，
@@ -245,7 +223,7 @@ fn report_activate_failure<R: Resident>(
     let namespace = R::NAMESPACE;
     let logged = match failure {
         ActivateFailure::Interrupted => None,
-        _ => metrics.admit_activate_failure_log(namespace),
+        _ => metrics.admit_owner_log(namespace, OwnerLog::ActivateFailed),
     };
     let outcome = match failure {
         ActivateFailure::Timeout => {

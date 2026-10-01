@@ -1,5 +1,5 @@
 use crate::error::ResidentCallError;
-use crate::metrics::{HandleOutcome, HandleSource, ResidentMetrics};
+use crate::metrics::{HandleOutcome, HandleSource, OwnerLog, ResidentMetrics};
 use crate::{Resident, ResidentCtx};
 use kxed_core::{catch_handler_panic, CaughtPanic};
 use serde::Serialize;
@@ -19,7 +19,8 @@ pub(super) async fn run_call<R: Resident>(
     metrics: &ResidentMetrics,
 ) -> Result<R::Reply, ResidentCallError<R::Error>> {
     let mut panic = None;
-    let (result, outcome) = match invoke(resident, call, ctx, deadline).await {
+    let invoked = invoke(resident, call, ctx, deadline, metrics, HandleSource::Call).await;
+    let (result, outcome) = match invoked {
         Err(Interrupted::Timeout) => (Err(ResidentCallError::Timeout), HandleOutcome::Timeout),
         Err(Interrupted::Panic(caught)) => {
             panic = Some(caught);
@@ -73,7 +74,8 @@ pub(super) async fn run_notify<R: Resident>(
     deadline: Duration,
     metrics: &ResidentMetrics,
 ) {
-    let (outcome, panic) = match invoke(resident, call, ctx, deadline).await {
+    let invoked = invoke(resident, call, ctx, deadline, metrics, HandleSource::Notify).await;
+    let (outcome, panic) = match invoked {
         Err(Interrupted::Timeout) => (HandleOutcome::Timeout, None),
         Err(Interrupted::Panic(caught)) => (HandleOutcome::Panic, Some(caught)),
         Ok(Err(_business)) => (HandleOutcome::Business, None),
@@ -87,7 +89,10 @@ async fn invoke<R: Resident>(
     call: R::Call,
     ctx: &ResidentCtx,
     deadline: Duration,
+    metrics: &ResidentMetrics,
+    source: HandleSource,
 ) -> Result<Result<R::Reply, R::Error>, Interrupted> {
+    let _timer = metrics.start_handle(source);
     match timeout(
         deadline,
         catch_handler_panic(async { R::handle(resident, call, ctx).await }),
@@ -110,38 +115,59 @@ fn report<R: Resident>(
 ) {
     metrics.record_handle(source, outcome);
     let namespace = R::NAMESPACE;
-    let (source, business_is_silent) = match source {
-        HandleSource::Call => ("call", true),
-        HandleSource::Notify => ("notify", false),
+    let event = match (source, outcome) {
+        (_, HandleOutcome::Ok) | (HandleSource::Call, HandleOutcome::Business) => return,
+        (HandleSource::Notify, HandleOutcome::Business) => OwnerLog::NotifyBusiness,
+        (HandleSource::Call, HandleOutcome::Panic) => OwnerLog::CallPanic,
+        (HandleSource::Notify, HandleOutcome::Panic) => OwnerLog::NotifyPanic,
+        (HandleSource::Call, HandleOutcome::Timeout) => OwnerLog::CallTimeout,
+        (HandleSource::Notify, HandleOutcome::Timeout) => OwnerLog::NotifyTimeout,
+        (HandleSource::Call, HandleOutcome::TooLarge | HandleOutcome::Codec) => {
+            OwnerLog::CallEncode
+        }
+        (HandleSource::Notify, HandleOutcome::TooLarge | HandleOutcome::Codec) => {
+            OwnerLog::NotifyEncode
+        }
+    };
+    let Some(suppressed) = metrics.admit_owner_log(namespace, event) else {
+        return;
+    };
+    let source = match source {
+        HandleSource::Call => "call",
+        HandleSource::Notify => "notify",
     };
     match outcome {
         HandleOutcome::Ok => {}
-        HandleOutcome::Business if business_is_silent => {}
-        HandleOutcome::Business => {
-            tracing::warn!(namespace, source, "resident notify handler returned an error")
-        }
+        HandleOutcome::Business => tracing::warn!(
+            namespace,
+            source,
+            suppressed,
+            "resident notify handler returned an error"
+        ),
         HandleOutcome::Panic => tracing::error!(
             namespace,
             source,
             location = panic.and_then(|caught| caught.location).as_deref(),
+            suppressed,
             "resident handler panicked"
         ),
         HandleOutcome::Timeout => tracing::warn!(
             namespace,
             source,
+            suppressed,
             "resident handler exceeded call_timeout and was cancelled; entity state may be partially updated"
         ),
         HandleOutcome::TooLarge => tracing::warn!(
             namespace,
             source,
+            suppressed,
             "resident reply or business error exceeds MAX_ENCODED_REPLY_BYTES"
         ),
-        HandleOutcome::Codec => {
-            tracing::warn!(
-                namespace,
-                source,
-                "resident reply or business error failed to encode"
-            )
-        }
+        HandleOutcome::Codec => tracing::warn!(
+            namespace,
+            source,
+            suppressed,
+            "resident reply or business error failed to encode"
+        ),
     }
 }

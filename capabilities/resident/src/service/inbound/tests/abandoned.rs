@@ -95,6 +95,28 @@ async fn a_remote_call_whose_caller_budget_ran_out_in_the_queue_never_runs() {
     assert_eq!(service.metrics_snapshot().call_abandoned_total, 1);
 }
 
+/// 发送时预算已耗尽（`budget_ms` 截断成 0）的帧在选路前回 `Timeout`，不冷激活一个没人等应答的实例。
+#[tokio::test(start_paused = true)]
+async fn a_remote_call_with_no_budget_left_never_cold_activates() {
+    let (state, probe) = probed_state();
+    let local = NodeId(1);
+    let settings = release_settings(Duration::from_millis(100));
+    let (service, placement) = ResidentService::for_clustered_test(settings, state, local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+
+    let reply = remote_call(&service, Duration::ZERO).await;
+    assert_eq!(reply, ResidentCallReply::Timeout);
+    assert_eq!(service.active(), 0);
+    assert_eq!(probe.handled.load(SeqCst), 0);
+    assert_eq!(service.metrics_snapshot().activate_ok, 0);
+
+    probe.handled.store(1, SeqCst);
+    let reply = remote_call(&service, PATIENT).await;
+    assert!(matches!(reply, ResidentCallReply::Ok(_)), "{reply:?}");
+    assert_eq!(service.metrics_snapshot().activate_ok, 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_local_call_that_timed_out_in_the_queue_never_runs() {
     let (state, probe) = probed_state();

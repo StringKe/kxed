@@ -57,6 +57,38 @@ async fn an_expired_call_deadline_never_cold_activates() {
     assert_eq!(service.active(), 1);
 }
 
+/// 不足 1ms 的剩余预算在 `budget_ms` 上截断成 0，发送侧直接返回 `Timeout`，不发出这次 ask。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sub_millisecond_remote_budget_is_never_sent() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler = Arc::new(AlwaysNotOwner {
+        calls: calls.clone(),
+    });
+    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler).await.expect("tcp_pair");
+    let service = Arc::new(ResidentService::with_fixed_foreign(
+        retrying_settings(1, Duration::from_secs(2), Duration::from_millis(1)),
+        AppState::default(),
+        fabric_a.clone(),
+        fabric_b.local_id(),
+    ));
+    let counter = service.of::<Counter>(ResidentId::new("room-sub-ms").unwrap());
+
+    assert_eq!(
+        counter
+            .call_until(Call::Increment, Duration::from_micros(500))
+            .await,
+        Err(ResidentCallError::Timeout)
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        counter
+            .call_until(Call::Increment, Duration::from_secs(1))
+            .await,
+        Err(ResidentCallError::Unavailable)
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}
+
 /// 次数取编译期上限时恰好发出这么多次真实 ask，之后以 `Unavailable` 收尾，不再多试一次。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_maximum_retry_budget_makes_exactly_that_many_attempts() {
