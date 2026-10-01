@@ -1,4 +1,4 @@
-use crate::cause::connection_number;
+use crate::cause::{connection_number, transient_number, transient_sqlite};
 use crate::ErrorCause;
 use sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
 use std::borrow::Cow;
@@ -79,6 +79,61 @@ fn connection_class_mysql_error_numbers_are_recognised() {
     for number in [1062, 1205, 1213, 1235, 9007] {
         assert!(!connection_number(number), "{number}");
     }
+}
+
+#[test]
+fn timeouts_locks_and_serialization_conflicts_are_transient_not_connection() {
+    for code in ["57014", "55P03", "40001", "40P01"] {
+        let cause = ErrorCause::of(&coded(code));
+        assert_eq!((cause.transient, cause.connection), (true, false), "{code}");
+    }
+    for code in ["23505", "42P01", "57P01", "08006", "HY000", "5", "261"] {
+        assert!(!ErrorCause::of(&coded(code)).transient, "{code}");
+    }
+    for number in [3024, 1205, 1213, 1317] {
+        assert!(transient_number(number), "{number}");
+    }
+    for number in [1053, 1062, 1290, 9001] {
+        assert!(!transient_number(number), "{number}");
+    }
+    for code in [5, 261, 517, 773, 6, 262] {
+        assert!(transient_sqlite(code), "{code}");
+    }
+    for code in [1, 11, 14, 19, 2067] {
+        assert!(!transient_sqlite(code), "{code}");
+    }
+}
+
+/// 另一连接持有写锁时，`busy_timeout = 0` 的写入立刻得到真实的 `SQLITE_BUSY`。
+#[tokio::test]
+async fn a_real_sqlite_busy_is_transient() {
+    use sea_orm::sqlx::sqlite::SqliteConnectOptions;
+    use sea_orm::sqlx::{Connection, SqliteConnection};
+    let root = tempfile::tempdir().unwrap();
+    let options = SqliteConnectOptions::new()
+        .filename(root.path().join("busy.db"))
+        .create_if_missing(true)
+        .busy_timeout(std::time::Duration::ZERO);
+    let mut holder = SqliteConnection::connect_with(&options).await.unwrap();
+    sqlx::query("CREATE TABLE notes (body TEXT)")
+        .execute(&mut holder)
+        .await
+        .unwrap();
+    let mut writer = SqliteConnection::connect_with(&options).await.unwrap();
+    let mut transaction = holder.begin().await.unwrap();
+    sqlx::query("INSERT INTO notes (body) VALUES ('held')")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+
+    let busy = sqlx::query("INSERT INTO notes (body) VALUES ('blocked')")
+        .execute(&mut writer)
+        .await
+        .unwrap_err();
+    let cause = ErrorCause::of(&DbErr::Exec(RuntimeErr::SqlxError(Arc::new(busy))));
+    transaction.rollback().await.unwrap();
+    assert_eq!((cause.kind, cause.code.as_deref()), ("database", Some("5")));
+    assert_eq!((cause.transient, cause.connection), (true, false));
 }
 
 #[test]

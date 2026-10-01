@@ -4,6 +4,7 @@ mod config;
 mod connections;
 mod health;
 mod plugin;
+mod tls;
 
 pub use config::RedisConfig;
 #[cfg(feature = "replicas")]

@@ -1,0 +1,163 @@
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+use crate::config::fred_error;
+use crate::config::redis_error;
+use crate::RedisConfig;
+use fred::error::Error;
+use fred::prelude::Config;
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+use fred::types::config::TlsConnector;
+use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::ExposeSecret;
+use std::borrow::Cow;
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+use std::time::Duration;
+
+/// Fred 解析 `rediss`/`valkeys` 时会同步读取系统根证书；按明文 scheme 解析，证书只在 start 时另行加载一次。
+pub(crate) fn parse(url: &str) -> Result<Config, Error> {
+    Config::from_url(&plain_scheme(url))
+}
+
+fn plain_scheme(url: &str) -> Cow<'_, str> {
+    for (tls, plain) in [("rediss", "redis"), ("valkeys", "valkey")] {
+        if let Some(rest) = url.strip_prefix(tls) {
+            return Cow::Owned(format!("{plain}{rest}"));
+        }
+    }
+    Cow::Borrowed(url)
+}
+
+fn invalid_url() -> PluginError {
+    redis_error("redis URL is invalid or unsupported")
+}
+
+impl RedisConfig {
+    /// pool 与探测 client 共用的 Fred `Config`。根证书读盘在阻塞线程里完成，受 `startup_timeout_ms` 约束。
+    #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+    pub(crate) async fn client_config(&self) -> PluginResult<Config> {
+        let url = self.url.expose_secret();
+        with_roots(url, self.startup_timeout(), TlsConnector::default_rustls).await
+    }
+
+    #[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
+    pub(crate) async fn client_config(&self) -> PluginResult<Config> {
+        parse(self.url.expose_secret()).map_err(|_| invalid_url())
+    }
+}
+
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+async fn with_roots<L>(url: &str, limit: Duration, load: L) -> PluginResult<Config>
+where
+    L: FnOnce() -> Result<TlsConnector, Error> + Send + 'static,
+{
+    let mut config = parse(url).map_err(|_| invalid_url())?;
+    if !(url.starts_with("rediss") || url.starts_with("valkeys")) {
+        return Ok(config);
+    }
+    // WHY: 超时后阻塞线程仍会读完证书库，但 start 已按期限失败，不再等它
+    let connector = match tokio::time::timeout(limit, tokio::task::spawn_blocking(load)).await {
+        Ok(Ok(Ok(connector))) => connector,
+        Ok(Ok(Err(error))) => {
+            return Err(fred_error(
+                "redis TLS configuration could not be loaded",
+                &error,
+            ))
+        }
+        Ok(Err(_)) => return Err(redis_error("redis TLS root certificate loading panicked")),
+        Err(_) => {
+            return Err(redis_error(
+                "redis TLS root certificates were not loaded within startup_timeout_ms",
+            ))
+        }
+    };
+    config.tls = Some(connector.into());
+    Ok(config)
+}
+
+#[cfg(all(test, any(feature = "rustls", feature = "rustls-ring")))]
+mod tests {
+    use super::{parse, with_roots, TlsConnector};
+    use crate::RedisConfig;
+    use fred::prelude::ClientLike;
+    use kxed_core::ConfigLoader;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// 同时启用 aws-lc-rs 与 ring 时 rustls 无法自选进程级 provider，测试显式安装一个。
+    fn roots() -> Result<TlsConnector, fred::error::Error> {
+        #[cfg(feature = "rustls-ring")]
+        let _ = fred::rustls::crypto::ring::default_provider().install_default();
+        #[cfg(all(feature = "rustls", not(feature = "rustls-ring")))]
+        let _ = fred::rustls::crypto::aws_lc_rs::default_provider().install_default();
+        TlsConnector::default_rustls()
+    }
+
+    #[test]
+    fn tls_schemes_parse_without_loading_roots() {
+        for url in [
+            "rediss://alice:secret@localhost:6380/1",
+            "valkeys://localhost:6380",
+            "rediss-cluster://localhost:30001?node=localhost:30002",
+        ] {
+            let config = parse(url).unwrap();
+            assert!(config.tls.is_none(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_certificate_store_is_bounded_by_the_startup_timeout() {
+        let slow = || {
+            std::thread::sleep(Duration::from_secs(2));
+            roots()
+        };
+        let started = Instant::now();
+        let error = with_roots("rediss://localhost:6380", Duration::from_millis(100), slow)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(started.elapsed() < Duration::from_secs(1), "{error}");
+        assert!(error.contains("startup_timeout_ms"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn the_pool_and_the_probe_share_roots_loaded_once() {
+        let loads = Arc::new(AtomicUsize::new(0));
+        let counted = loads.clone();
+        let load = move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            roots()
+        };
+        let url = "rediss://localhost:6380";
+        let settings = ConfigLoader::testing()
+            .with_override("redis.url", url)
+            .unwrap()
+            .with_override("redis.pool_size", 3)
+            .unwrap()
+            .load()
+            .unwrap()
+            .section::<RedisConfig>()
+            .unwrap();
+        let client = with_roots(url, Duration::from_secs(10), load)
+            .await
+            .unwrap();
+        let pool = settings.build_pool(client.clone()).unwrap();
+        let probe = settings.build_probe(client).unwrap();
+        assert_eq!(loads.load(Ordering::SeqCst), 1);
+        assert!(probe.client_config().uses_rustls());
+        assert!(pool
+            .clients()
+            .iter()
+            .all(|client| client.client_config().uses_rustls()));
+    }
+
+    #[tokio::test]
+    async fn plain_urls_never_load_roots() {
+        let load = || -> Result<TlsConnector, fred::error::Error> {
+            panic!("a plain URL must not load TLS roots")
+        };
+        let config = with_roots("redis://localhost:6379", Duration::from_secs(1), load)
+            .await
+            .unwrap();
+        assert!(config.tls.is_none());
+    }
+}

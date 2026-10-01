@@ -2,8 +2,14 @@ use super::*;
 use kxed_core::plugin::{PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
 
-#[test]
-fn config_builds_the_requested_bounded_pool() {
+async fn pool(config: &RedisConfig) -> fred::clients::Pool {
+    config
+        .build_pool(config.client_config().await.unwrap())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn config_builds_the_requested_bounded_pool() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "redis://localhost:6379/2")
         .unwrap()
@@ -14,12 +20,11 @@ fn config_builds_the_requested_bounded_pool() {
         .load()
         .unwrap();
     let config = repository.section::<RedisConfig>().unwrap();
-    let pool = config.build_pool().unwrap();
-    assert_eq!(pool.size(), 11);
+    assert_eq!(pool(&config).await.size(), 11);
 }
 
-#[test]
-fn pool_detects_black_holed_connections_within_the_command_timeout() {
+#[tokio::test]
+async fn pool_detects_black_holed_connections_within_the_command_timeout() {
     use fred::interfaces::ClientLike;
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "redis://localhost:6379")
@@ -28,11 +33,7 @@ fn pool_detects_black_holed_connections_within_the_command_timeout() {
         .unwrap()
         .load()
         .unwrap();
-    let pool = repository
-        .section::<RedisConfig>()
-        .unwrap()
-        .build_pool()
-        .unwrap();
+    let pool = pool(&repository.section::<RedisConfig>().unwrap()).await;
     for client in pool.clients() {
         let connection = client.connection_config();
         let timeout = std::time::Duration::from_millis(1_500);
@@ -58,8 +59,8 @@ fn bounded(url: &str, pool: u64, buffer: u64) -> Result<std::sync::Arc<RedisConf
         .map_err(|error| error.to_string())
 }
 
-#[test]
-fn url_pool_and_command_buffer_limits_are_inclusive() {
+#[tokio::test]
+async fn url_pool_and_command_buffer_limits_are_inclusive() {
     let host = "redis://alice:secret@";
     let tail = ".invalid:6379";
     let longest = format!(
@@ -67,11 +68,9 @@ fn url_pool_and_command_buffer_limits_are_inclusive() {
         "h".repeat(8_192 - host.len() - tail.len())
     );
     assert_eq!(longest.len(), 8_192);
-    let pool = bounded(&longest, 256, 4_096)
-        .expect("the largest URL, pool and total buffer are accepted")
-        .build_pool()
-        .unwrap();
-    assert_eq!(pool.size(), 256);
+    let largest =
+        bounded(&longest, 256, 4_096).expect("the largest URL, pool and total buffer are accepted");
+    assert_eq!(pool(&largest).await.size(), 256);
     let single = bounded("redis://localhost:6379", 16, 65_536)
         .expect("the largest per-connection buffer within the total budget is accepted");
     assert_eq!(single.max_command_buffer_len, 65_536);
@@ -263,8 +262,8 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
 }
 
 #[cfg(feature = "replicas")]
-#[test]
-fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts() {
+#[tokio::test]
+async fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "redis-cluster://localhost:6379")
         .unwrap()
@@ -274,7 +273,8 @@ fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts() {
         .unwrap();
     let config = repository.section::<RedisConfig>().unwrap();
     assert!(!config.replica.lazy_connections);
-    assert!(config.build_pool().is_ok());
+    let client = config.client_config().await.unwrap();
+    assert!(config.build_pool(client).is_ok());
 
     let conflicting = ConfigLoader::testing()
         .with_override("redis.url", "redis-cluster://localhost:6379")

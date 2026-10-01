@@ -12,13 +12,13 @@ kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 
 ## Config
 
-`redis.url` 使用 `SecretString`，startup、health 和 shutdown 错误不会输出 URL 或 credentials。这些错误保留 Fred 的 error kind 与原文，用来区分网络、认证、TLS 与服务端拒绝；Config 与 URL 类错误可能回显节点地址，只保留 kind。`rediss` 与 `valkeys` 在配置校验时加载系统根证书，证书库读取失败单独报告为 TLS 配置错误。
+`redis.url` 使用 `SecretString`，startup、health 和 shutdown 错误不会输出 URL 或 credentials。这些错误保留 Fred 的 error kind 与原文，用来区分网络、认证、TLS 与服务端拒绝；Config 与 URL 类错误可能回显节点地址，只保留 kind。配置校验只检查 URL，不读证书库。`rediss` 与 `valkeys` 的系统根证书在 start 时于阻塞线程中加载一次，受 `redis.startup_timeout_ms` 约束，业务 pool 与 ready 阶段的探测 client 共用这次加载的 TLS connector；证书库读取失败或超时时 start 以 TLS 配置错误失败，不报告为 URL 错误。超时后后台线程仍会读完证书库，进程退出时 Tokio runtime 会等它结束。
 
 | key | default | contract |
 |---|---:|---|
 | `redis.url` | `""` | 启用 plugin 时必须是 Fred 支持且不超过 8192 bytes 的 URL |
 | `redis.pool_size` | `8` | `1..=256` |
-| `redis.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 connect 与握手 |
+| `redis.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 TLS 根证书加载、connect 与握手 |
 | `redis.connection_timeout_ms` | `5000` | `1..=300000` |
 | `redis.command_timeout_ms` | `5000` | `1..=300000` |
 | `redis.health_check_interval_secs` | `30` | `1..=86400` |

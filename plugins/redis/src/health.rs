@@ -3,7 +3,7 @@ use crate::connections::{connect_single, ConnectionTasks, PROBE};
 use crate::RedisConfig;
 use fred::clients::Client;
 use fred::error::Error;
-use fred::prelude::ClientLike;
+use fred::prelude::{ClientLike, Config};
 use fred::types::config::Server;
 use fred::types::{ConnectHandle, InfoKind};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
@@ -19,8 +19,8 @@ pub(crate) struct ProbeClient {
 }
 
 impl ProbeClient {
-    pub(crate) async fn connect(config: &RedisConfig) -> PluginResult<Self> {
-        let client = config.build_probe()?;
+    pub(crate) async fn connect(config: &RedisConfig, client: Config) -> PluginResult<Self> {
+        let client = config.build_probe(client)?;
         let task = connect_single(
             client.connect(),
             client.wait_for_connect(),

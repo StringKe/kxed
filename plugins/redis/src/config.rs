@@ -1,3 +1,4 @@
+use crate::tls;
 use fred::clients::{Client, Pool};
 use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
@@ -192,25 +193,7 @@ fn validate_url(value: &str) -> Result<(), ConfigError> {
     {
         return Err(invalid());
     }
-    match Config::from_url(value) {
-        Ok(_) => Ok(()),
-        // WHY: rediss/valkeys 在解析 URL 时就加载系统根证书，证书库读取失败不是 URL 写错
-        Err(error) if is_tls(&error) => Err(section_error(format!(
-            "redis TLS configuration could not be loaded: {}",
-            error.details()
-        ))),
-        Err(_) => Err(invalid()),
-    }
-}
-
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
-fn is_tls(error: &Error) -> bool {
-    matches!(error.kind(), ErrorKind::Tls)
-}
-
-#[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
-fn is_tls(_error: &Error) -> bool {
-    false
+    tls::parse(value).map(|_| ()).map_err(|_| invalid())
 }
 
 fn supported_scheme(value: &str) -> bool {
@@ -262,22 +245,20 @@ impl RedisConfig {
         }
     }
 
-    pub(crate) fn build_pool(&self) -> PluginResult<Pool> {
-        self.builder()?
+    pub(crate) fn build_pool(&self, client: Config) -> PluginResult<Pool> {
+        self.builder(client)
             .build_pool(self.pool_size)
             .map_err(|_| redis_error("redis pool configuration is invalid"))
     }
 
     /// 探测独占的单连接 client：业务命令排满 pool 的队列时，探测仍能拿到响应。
-    pub(crate) fn build_probe(&self) -> PluginResult<Client> {
-        self.builder()?
+    pub(crate) fn build_probe(&self, client: Config) -> PluginResult<Client> {
+        self.builder(client)
             .build()
             .map_err(|_| redis_error("redis probe client configuration is invalid"))
     }
 
-    fn builder(&self) -> PluginResult<Builder> {
-        let mut config = Config::from_url(self.url.expose_secret())
-            .map_err(|_| redis_error("redis URL is invalid or unsupported"))?;
+    fn builder(&self, mut config: Config) -> Builder {
         config.fail_fast = true;
         let mut builder = Builder::from_config(config);
         builder
@@ -318,7 +299,7 @@ impl RedisConfig {
                 self.reconnect_max_delay_ms,
                 self.reconnect_backoff_base,
             ));
-        Ok(builder)
+        builder
     }
 }
 

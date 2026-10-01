@@ -33,6 +33,9 @@ pub struct ErrorCause {
     /// SeaORM 把执行期的这类 sqlx 错误包成 `Query`/`Exec`；执行期断连时语句可能已在服务端生效，
     /// 只有幂等操作可以直接重试，其余先核对结果。
     pub connection: bool,
+    /// 语句因超时、锁等待、死锁、序列化冲突或 SQLite BUSY/LOCKED 被拒，连接仍可用，稍后重试同一语句可能成功。
+    /// 与 `connection` 互相独立：探测池复查只看 `connection`。
+    pub transient: bool,
 }
 
 impl ErrorCause {
@@ -58,6 +61,7 @@ impl ErrorCause {
             code: None,
             detail: None,
             connection: false,
+            transient: false,
         }
     }
 
@@ -79,9 +83,18 @@ impl ErrorCause {
         match error {
             SqlxError::Database(error) => {
                 let code = error.code().map(|code| code.into_owned());
+                let number = mysql_number(&**error);
+                let transient = match sqlite_code(&**error) {
+                    Some(code) => transient_sqlite(code),
+                    None => {
+                        code.as_deref().is_some_and(transient_sqlstate)
+                            || number.is_some_and(transient_number)
+                    }
+                };
                 Self {
                     connection: code.as_deref().is_some_and(connection_sqlstate)
-                        || mysql_number(&**error).is_some_and(connection_number),
+                        || number.is_some_and(connection_number),
+                    transient,
                     code,
                     ..Self::kind("database")
                 }
@@ -117,6 +130,38 @@ fn connection_sqlstate(code: &str) -> bool {
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 pub(crate) fn connection_number(number: u16) -> bool {
     matches!(number, 1053 | 1290 | 1836 | 9001 | 9002 | 9005)
+}
+
+/// PG `57014` 是语句被取消（含 `statement_timeout`），`55P03` 是 `lock_timeout`，`40001` 与 `40P01`
+/// 是序列化冲突与死锁；MySQL 1213 的 SQLSTATE 同为 `40001`。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn transient_sqlstate(code: &str) -> bool {
+    matches!(code, "57014" | "55P03" | "40001" | "40P01")
+}
+
+/// MySQL 3024 是 `max_execution_time` 超时，1205 是锁等待超时，1213 是死锁，1317 是语句被中断。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) fn transient_number(number: u16) -> bool {
+    matches!(number, 3024 | 1205 | 1213 | 1317)
+}
+
+/// SQLite 扩展码：5、261、517、773 是 `SQLITE_BUSY` 族，6、262 是 `SQLITE_LOCKED` 族。
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+pub(crate) fn transient_sqlite(code: i32) -> bool {
+    matches!(code, 5 | 261 | 517 | 773 | 6 | 262)
+}
+
+/// `SqliteError::code()` 是十进制扩展码；只认真实的 SQLite 错误，避免与其他 backend 的错误码字符串混淆。
+#[cfg(feature = "sqlite")]
+fn sqlite_code(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<i32> {
+    use sea_orm::sqlx::error::DatabaseError;
+    let error = error.try_downcast_ref::<sea_orm::sqlx::sqlite::SqliteError>()?;
+    DatabaseError::code(error)?.parse().ok()
+}
+
+#[cfg(all(not(feature = "sqlite"), any(feature = "postgres", feature = "mysql")))]
+fn sqlite_code(_: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<i32> {
+    None
 }
 
 #[cfg(feature = "mysql")]
