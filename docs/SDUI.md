@@ -258,6 +258,8 @@ QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
 
 树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染成 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
 
+树形表格的渲染深度硬上限是 `MAX_DEPTH`（32），根行深度为 0。深度 32 的行照常渲染，它的子行一律不输出：既不渲染成行，也不提示被截断，该行的展开按钮仍然显示，展开后看不到任何子行。数据源返回的树不受这个上限约束，超出的层级只是不显示；上限不可配置，需要更深的层级时应在数据源一侧拍平或换用 `Tree`。
+
 `expandable(|row| ...)` 给每行加展开按钮，展开区是跨整行的单元格，闭包收到 `ExpandedRow { ctx, record, detail }`，可以放嵌套 `Table` 或 `Infolist`。`detail` 是事件里经 `RecordSource::detail(query, key)` 预取的值（默认 `null`），闭包本身不取数。单行按钮发 `{"$toggle": key}`，表头的全部展开按钮发 `{"$all": true}` 或空数组，目标都是 `$table.<表>.details`，解析后的 key 数组写回 store；重新取数会丢弃已取回的展开数据，下一次事件或重挂回放时按展开集合重新预取。
 
 虚拟滚动与窗口化不在合同内，大数据集依靠服务端分页：一页上限 `MAX_PER_PAGE`，morph 按行 key 复用 DOM，勾选框的数组收集要求整页行都在 DOM 里，`content-visibility` 对表格行不生效。超过一页上限的连续浏览需求在当前架构下为 `UNKNOWN`。
@@ -758,6 +760,8 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
+
+`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时不截断，词的长度没有字符数限制，与 `Table` 的 `MAX_SEARCH_CHARS` 无关。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的完整词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数，不限制搜索词。
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。
 

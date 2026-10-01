@@ -374,10 +374,21 @@ cargo run --locked
 
 | 页面 | 路由 pattern | 调用的契约方法 |
 |---|---|---|
-| `ListPage` | `/articles` | `table`、`records`、`key_field`、`plural_label`、`label`、`delete` |
-| `CreatePage` | `/articles/create` | `form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label` |
-| `ViewPage` | `/articles/{id}` | `find`、`record_value`、`infolist`、`record_label`、`label` |
-| `EditPage` | `/articles/{id}/edit` | `find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label` |
+| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`records`、`key_field`、`plural_label`、`label`、`delete`、`actions`、`authorize_action`、`run_action` |
+| `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
+| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
+| `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
+
+表里的方法按有没有默认实现分两组。没有默认实现、每个 Resource 都必须写的：`routes`、`label`、`table`、`form`、`infolist`、`record_value`、`record_id`、`access`、`records`、`find`、`create`、`update`、`delete`，`Record` 与 `Id` 两个关联类型也在其中。有默认实现的：`plural_label`（同 `label`）、`record_label`（同 `label`）、`key_field`（`"id"`）、`table_defaults`（`TableQuery::new()`）、`tree_parent`（`None`，不渲染成树形表格）、`validator` 与 `dehydrator`（空，不校验也不改写任何字段）、`blank_form`（空对象）、`mount_form`（原样返回初始值）、`actions`（空列表）、`authorize_action`（一律返回 `false`）、`run_action`（一律返回 `Denied`）。
+
+几个方法的调用方式与页面骨架的名字不完全对应：
+
+- `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。
+- `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
+- `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
+- `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
+- `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装：`load`、`children` 与展开行的 `detail` 每次都用当前 viewer 重新取一次数据源。
+- `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`，它只是契约要求实现的身份映射。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
