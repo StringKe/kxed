@@ -171,6 +171,11 @@ pub(crate) const ALL: &[Driver] = &[
         run: |window| Box::pin(livecell::pages(window)),
     },
     Driver {
+        id: "L24-push",
+        boundary: "Livecell session push channel 128 items/16MiB, lagged marker past the budget",
+        run: |window| Box::pin(livecell::session_push(window)),
+    },
+    Driver {
         id: "L25",
         boundary: "plugin managed tasks 1024, name 256 bytes",
         run: |window| Box::pin(plugins::managed_tasks(window)),
