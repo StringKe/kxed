@@ -23,6 +23,7 @@ pub struct UploadCredentials {
 pub(in crate::runtime) struct PendingUpload {
     pub(super) page: Weak<PageCell>,
     pub(super) credentials: UploadCredentials,
+    nonce: Option<String>,
     created_at: std::time::Instant,
 }
 
@@ -38,6 +39,7 @@ impl PendingUploads {
         &mut self,
         page: &Arc<PageCell>,
         credentials: UploadCredentials,
+        nonce: Option<String>,
         limit: usize,
         per_page: usize,
     ) -> Result<u64, RuntimeError> {
@@ -66,6 +68,7 @@ impl PendingUploads {
             PendingUpload {
                 page: owner,
                 credentials,
+                nonce,
                 created_at: now,
             },
         );
@@ -85,6 +88,12 @@ impl PendingUploads {
 
     pub(in crate::runtime) fn release(&mut self, ticket: u64) {
         self.entries.remove(&ticket);
+    }
+
+    /// 表长受 `max_pending_uploads` 约束，归还只发生在失败路径，线性扫描即可。
+    pub(in crate::runtime) fn release_nonce(&mut self, nonce: &str) {
+        self.entries
+            .retain(|_, entry| entry.nonce.as_deref() != Some(nonce));
     }
 
     #[cfg(test)]

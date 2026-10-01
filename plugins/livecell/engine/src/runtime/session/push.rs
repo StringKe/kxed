@@ -5,6 +5,7 @@ use crate::{Assets, Effect};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use tokio::sync::broadcast;
 
 /// 一条推送仍在 session 通道里或正被 receiver 处理时占用的字节；tokio broadcast 在最后一个
 /// receiver 读走或槽位被覆盖时释放通道里的值，最后一份 clone 释放时字节归还预算。
@@ -52,7 +53,35 @@ impl SessionPush {
     }
 }
 
+/// session 的推送通道与字节预算；可克隆出 sessions 锁外使用。
+#[derive(Clone)]
+pub(in crate::runtime) struct PushChannel {
+    pub(in crate::runtime) sender: broadcast::Sender<SessionPush>,
+    /// 通道里尚未释放的推送字节，上限是 `max_session_push_bytes`。
+    pub(in crate::runtime) retained: Arc<AtomicUsize>,
+}
+
 impl SessionState {
+    pub(in crate::runtime) fn send_push(
+        &self,
+        inner: &RuntimeInner,
+        pages: HashSet<String>,
+        delivery: Arc<EffectDelivery>,
+        bytes: usize,
+    ) -> bool {
+        self.channel.send_push(inner, pages, delivery, bytes)
+    }
+}
+
+impl PushChannel {
+    pub(in crate::runtime) fn new(capacity: usize) -> Self {
+        let (sender, _) = broadcast::channel(capacity);
+        Self {
+            sender,
+            retained: Arc::default(),
+        }
+    }
+
     /// 返回这条推送是否进入了通道。预算按通道里尚未释放的字节计，空通道总接纳一条，
     /// 单条最大的推送不会被永远拒绝；超出时改发落后标记。
     pub(in crate::runtime) fn send_push(

@@ -113,6 +113,55 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
 }
 
 #[tokio::test]
+async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new_page() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: Duration::from_millis(200),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let home = Probe::new(Stall::Drop);
+    let next = Probe::new(Stall::Idle);
+    register(&runtime, "/home", &home);
+    register(&runtime, "/next", &next);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/home", None, viewer.clone()).await.unwrap();
+
+    let mut navigate = message(&mounted);
+    navigate.kind = ClientKind::Navigate;
+    navigate.event_id = "nav-1".to_string();
+    navigate.target = "/next".to_string();
+    navigate.calls.clear();
+    let response = tokio::time::timeout(Duration::from_secs(2), runtime.handle(navigate, &viewer))
+        .await
+        .expect("the stalled old drop is cut off at the command deadline")
+        .expect("the navigation answers with the new page");
+    assert_ne!(response.page, mounted.page);
+    assert!(
+        response.error.is_some(),
+        "the unfinished drop is reported as a finalization error"
+    );
+    assert!(runtime
+        .inner
+        .pages
+        .lock()
+        .unwrap()
+        .contains_key(&response.page));
+    assert!(!runtime
+        .inner
+        .pages
+        .lock()
+        .unwrap()
+        .contains_key(&mounted.page));
+    let stats = runtime.stats();
+    assert_eq!((stats.pages, stats.command_timeouts), (1, 0));
+    assert_eq!(
+        stats.retiring_components, 1,
+        "the old component waits in the retiring queue"
+    );
+    assert_eq!(home.drops.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn a_cancelled_retire_requeues_the_component_and_clears_the_session_entry() {
     let probe = Probe::new(Stall::Drop);
     let runtime = LivecellRuntime::default();

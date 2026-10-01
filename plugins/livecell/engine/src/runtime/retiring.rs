@@ -129,11 +129,18 @@ impl Drop for Requeue<'_> {
     }
 }
 
-async fn drop_one(inner: &RuntimeInner, job: Retiring) {
+/// Requeue 在构造 future 时同步建好：未被 poll 就丢弃的 future 同样把组件放回队列。
+pub(super) fn drop_one(
+    inner: &RuntimeInner,
+    job: Retiring,
+) -> impl std::future::Future<Output = ()> + '_ {
     let page = job.page.clone();
-    if let Err(error) = Requeue::new(inner, job.page, job.component).release().await {
-        if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
-            tracing::warn!(page = %page, error = %error, suppressed, "Livecell component drop failed after expiry");
+    let guard = Requeue::new(inner, job.page, job.component);
+    async move {
+        if let Err(error) = guard.release().await {
+            if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
+                tracing::warn!(page = %page, error = %error, suppressed, "Livecell component drop failed after expiry");
+            }
         }
     }
 }

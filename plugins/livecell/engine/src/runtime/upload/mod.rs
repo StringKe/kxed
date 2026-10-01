@@ -196,6 +196,42 @@ impl LivecellRuntime {
         viewer: &Viewer,
         size: usize,
     ) -> Result<u64, RuntimeError> {
+        self.authorize_ticket(credentials, viewer, size, None).await
+    }
+
+    /// 转发上传的第一段：票据另以接入节点的 nonce 登记，回复在途丢失时接入节点按
+    /// `upload_release_nonce` 归还。
+    pub async fn upload_authorize_with_nonce(
+        &self,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+        size: usize,
+        nonce: String,
+    ) -> Result<u64, RuntimeError> {
+        self.authorize_ticket(credentials, viewer, size, Some(nonce))
+            .await
+    }
+
+    /// 接入节点为一次转发上传生成的票据键，与 page token 同样是 128 位随机数。
+    pub fn upload_nonce(&self) -> Result<String, RuntimeError> {
+        opaque_token().map_err(|_| RuntimeError::Entropy)
+    }
+
+    pub fn upload_release_nonce(&self, nonce: &str) {
+        self.inner
+            .pending_uploads
+            .lock()
+            .expect("Livecell pending uploads")
+            .release_nonce(nonce);
+    }
+
+    async fn authorize_ticket(
+        &self,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+        size: usize,
+        nonce: Option<String>,
+    ) -> Result<u64, RuntimeError> {
         validate_upload(credentials, size, self.inner.config.max_upload_bytes)?;
         let page = self
             .inner
@@ -217,6 +253,7 @@ impl LivecellRuntime {
             .issue(
                 &page,
                 credentials.clone(),
+                nonce,
                 self.inner.max_pending_uploads(),
                 self.inner.config.max_pending_uploads_per_page,
             )

@@ -11,6 +11,7 @@ fn retained(runtime: &LivecellRuntime, session: &str) -> usize {
         .unwrap()
         .get(session)
         .unwrap()
+        .channel
         .retained
         .load(Ordering::Acquire)
 }

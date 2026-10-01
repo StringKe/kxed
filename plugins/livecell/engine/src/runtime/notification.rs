@@ -1,18 +1,38 @@
 use super::delivery::EffectDelivery;
-use super::session::{SessionNotification, SessionState};
+use super::session::{NotificationLane, PushChannel, SessionNotification};
 use super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
 use crate::{
     elements::{HtmlDiv, ToHtml},
     live::NotificationDraft,
     Assets, Effect, Notification,
 };
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
 type PagePush = (String, Arc<EffectDelivery>, usize);
 
 impl RuntimeInner {
+    /// sessions 锁内只取句柄，宿主 renderer 在 lane 锁内运行，不阻塞其他 session 的 connect 与推送。
+    pub(super) fn session_lane(
+        &self,
+        session: &str,
+    ) -> Result<(NotificationLane, PushChannel), RuntimeError> {
+        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
+        Ok((Arc::clone(&state.notifications), state.channel.clone()))
+    }
+
+    fn visible_pages(&self, session: &str) -> Result<HashSet<String>, RuntimeError> {
+        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
+        Ok(state.live_pages(
+            Instant::now(),
+            self.config.resume_ttl,
+            self.config.connection_ttl,
+        ))
+    }
+
     pub(super) fn finalize_navigation_notifications<F>(
         &self,
         session: &str,
@@ -26,16 +46,10 @@ impl RuntimeInner {
     {
         let notifications = self.notifications_from_drafts(drafts)?;
         let added = !notifications.is_empty();
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
-        let state = sessions
-            .get_mut(session)
-            .ok_or(RuntimeError::SessionNotFound)?;
-        let visible_pages = state.live_pages(
-            Instant::now(),
-            self.config.resume_ttl,
-            self.config.connection_ttl,
-        );
-        let mut next = state.notifications.clone();
+        let (lane, channel) = self.session_lane(session)?;
+        let mut committed = lane.lock().expect("Livecell session notifications");
+        let visible_pages = self.visible_pages(session)?;
+        let mut next = committed.clone();
         for notification in notifications {
             next.push_back(SessionNotification {
                 notification,
@@ -60,9 +74,9 @@ impl RuntimeInner {
         } else {
             Vec::new()
         };
-        state.notifications = next;
+        *committed = next;
         self.register_delivery(&delivery);
-        self.send_page_pushes(state, pushes);
+        self.send_page_pushes(&channel, pushes);
         Ok(delivery)
     }
 
@@ -75,40 +89,34 @@ impl RuntimeInner {
         assets: &mut Assets,
     ) -> Result<(), RuntimeError> {
         let notifications = self.notifications_from_drafts(notifications)?;
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
-        let state = sessions
-            .get_mut(session)
-            .ok_or(RuntimeError::SessionNotFound)?;
-        let visible_pages = state.live_pages(
-            Instant::now(),
-            self.config.resume_ttl,
-            self.config.connection_ttl,
-        );
-        let added = !notifications.is_empty();
-        let mut next = state.notifications.clone();
+        let (lane, channel) = self.session_lane(session)?;
+        if notifications.is_empty() {
+            return Ok(());
+        }
+        let mut committed = lane.lock().expect("Livecell session notifications");
+        let visible_pages = self.visible_pages(session)?;
+        let mut next = committed.clone();
         for notification in notifications {
             next.push_back(SessionNotification {
                 notification,
                 visible_pages: visible_pages.clone(),
             });
         }
-        if added {
-            while next.len() > self.config.max_notifications_per_session {
-                next.pop_front();
-            }
-            let current = self.notification_effect_from(&next, page)?;
-            self.check_delivery(&current)?;
-            let pushes = visible_pages
-                .iter()
-                .filter(|target| target.as_str() != page)
-                .map(|target_page| self.page_push(&next, target_page))
-                .collect::<Result<Vec<_>, RuntimeError>>()?;
-            state.notifications = next;
-            assets.extend(&current.assets);
-            effects.push(current.effect.clone());
-            self.register_delivery(&current);
-            self.send_page_pushes(state, pushes);
+        while next.len() > self.config.max_notifications_per_session {
+            next.pop_front();
         }
+        let current = self.notification_effect_from(&next, page)?;
+        self.check_delivery(&current)?;
+        let pushes = visible_pages
+            .iter()
+            .filter(|target| target.as_str() != page)
+            .map(|target_page| self.page_push(&next, target_page))
+            .collect::<Result<Vec<_>, RuntimeError>>()?;
+        *committed = next;
+        assets.extend(&current.assets);
+        effects.push(current.effect.clone());
+        self.register_delivery(&current);
+        self.send_page_pushes(&channel, pushes);
         Ok(())
     }
 
@@ -122,10 +130,10 @@ impl RuntimeInner {
         Ok((page.to_string(), Arc::new(delivery), bytes))
     }
 
-    fn send_page_pushes(&self, state: &SessionState, pushes: Vec<PagePush>) {
+    fn send_page_pushes(&self, channel: &PushChannel, pushes: Vec<PagePush>) {
         for (page, delivery, bytes) in pushes {
             self.register_delivery(&delivery);
-            state.send_push(self, [page].into(), delivery, bytes);
+            channel.send_push(self, [page].into(), delivery, bytes);
         }
     }
 
@@ -146,19 +154,11 @@ impl RuntimeInner {
             .collect()
     }
 
-    pub(super) fn notification_effect(
+    /// 调用方持有该 session 的 lane 锁：宿主 renderer 的 panic 若穿出这里会毒化该锁，
+    /// 此后这个 session 的每个请求都在 `expect` 上 panic，所以就地截住并按组件失败返回。
+    pub(super) fn notification_effect_from(
         &self,
-        state: &SessionState,
-        page: &str,
-    ) -> Result<EffectDelivery, RuntimeError> {
-        self.notification_effect_from(&state.notifications, page)
-    }
-
-    /// 调用方持有 sessions 锁：宿主 renderer 的 panic 若穿出这里会毒化该锁，
-    /// 此后整个 runtime 的每个请求都在 `expect` 上 panic，所以就地截住并按组件失败返回。
-    fn notification_effect_from(
-        &self,
-        notifications: &std::collections::VecDeque<SessionNotification>,
+        notifications: &VecDeque<SessionNotification>,
         page: &str,
     ) -> Result<EffectDelivery, RuntimeError> {
         let notifications: Vec<_> = notifications
@@ -194,22 +194,16 @@ impl LivecellRuntime {
         level: impl Into<String>,
         message: impl Into<String>,
     ) -> Result<Notification, RuntimeError> {
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
-        let state = sessions
-            .get_mut(session)
-            .ok_or(RuntimeError::SessionNotFound)?;
+        let (lane, channel) = self.inner.session_lane(session)?;
         let notification = Notification {
             id: opaque_token().map_err(|_| RuntimeError::Entropy)?,
             level: level.into(),
             message: message.into(),
             read: false,
         };
-        let visible_pages = state.live_pages(
-            Instant::now(),
-            self.inner.config.resume_ttl,
-            self.inner.config.connection_ttl,
-        );
-        let mut next = state.notifications.clone();
+        let mut committed = lane.lock().expect("Livecell session notifications");
+        let visible_pages = self.inner.visible_pages(session)?;
+        let mut next = committed.clone();
         next.push_back(SessionNotification {
             notification: notification.clone(),
             visible_pages: visible_pages.clone(),
@@ -221,8 +215,8 @@ impl LivecellRuntime {
             .iter()
             .map(|page| self.inner.page_push(&next, page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
-        state.notifications = next;
-        self.inner.send_page_pushes(state, pushes);
+        *committed = next;
+        self.inner.send_page_pushes(&channel, pushes);
         Ok(notification)
     }
 
@@ -245,11 +239,9 @@ impl LivecellRuntime {
         id: &str,
         close: bool,
     ) -> Result<EffectDelivery, RuntimeError> {
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
-        let state = sessions
-            .get_mut(session)
-            .ok_or(RuntimeError::SessionNotFound)?;
-        let mut next = state.notifications.clone();
+        let (lane, channel) = self.inner.session_lane(session)?;
+        let mut committed = lane.lock().expect("Livecell session notifications");
+        let mut next = committed.clone();
         let notification = next
             .iter_mut()
             .find(|notification| notification.notification.id == id)
@@ -261,19 +253,15 @@ impl LivecellRuntime {
         }
         let current = self.inner.notification_effect_from(&next, page)?;
         self.inner.check_delivery(&current)?;
-        let visible_pages = state.live_pages(
-            Instant::now(),
-            self.inner.config.resume_ttl,
-            self.inner.config.connection_ttl,
-        );
+        let visible_pages = self.inner.visible_pages(session)?;
         let pushes = visible_pages
             .iter()
             .filter(|target| target.as_str() != page)
             .map(|target_page| self.inner.page_push(&next, target_page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
-        state.notifications = next;
+        *committed = next;
         self.inner.register_delivery(&current);
-        self.inner.send_page_pushes(state, pushes);
+        self.inner.send_page_pushes(&channel, pushes);
         Ok(current)
     }
 }

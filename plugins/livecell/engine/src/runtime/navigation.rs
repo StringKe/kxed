@@ -65,7 +65,7 @@ impl LivecellRuntime {
             &payload,
             &notification_effect,
         );
-        self.complete_navigation(old_page, old_state, response, 0)
+        self.complete_navigation(old_page, old_state, response, 0, deadline)
             .await
             .map(Some)
     }
@@ -130,14 +130,19 @@ impl LivecellRuntime {
 
     /// 调用方全程持有旧 page 的锁：新 page 已挂上后才摘除旧 page，排队的重放与并发导航
     /// 拿到锁时只能看到已退役的旧 page，替换资格因此只被使用一次。
+    /// 旧组件释放到命令截止时刻仍未完成就交给释放队列，按收尾错误返回新 page，不让外层期限丢弃它。
     pub(super) async fn complete_navigation(
         &self,
         old_page: &str,
         old_state: &mut PageState,
         mut response: ServerMessage,
         operation_count: usize,
+        deadline: Instant,
     ) -> Result<ServerMessage, RuntimeError> {
-        if let Err(error) = self.retire_locked(old_page, old_state).await {
+        if let Err(error) = self
+            .retire_locked_until(old_page, old_state, Some(deadline))
+            .await
+        {
             response.error = Some(CommandError::finalization_error(
                 &error,
                 operation_count,
@@ -169,16 +174,31 @@ impl LivecellRuntime {
         page: &str,
         state: &mut PageState,
     ) -> Result<Vec<String>, RuntimeError> {
+        self.retire_locked_until(page, state, None).await
+    }
+
+    pub(super) async fn retire_locked_until(
+        &self,
+        page: &str,
+        state: &mut PageState,
+        deadline: Option<Instant>,
+    ) -> Result<Vec<String>, RuntimeError> {
         self.inner.forget_page(page);
         state.retired = true;
         self.retire_processed(page, state);
         self.inner.remove_page(&state.session, page);
         let topics = std::mem::take(&mut state.topics);
         let component = std::mem::replace(&mut state.component, Box::new(Tombstone));
-        Requeue::new(&self.inner, page.to_string(), component)
-            .release()
-            .await
-            .map_err(RuntimeError::Component)?;
+        let release = Requeue::new(&self.inner, page.to_string(), component).release();
+        let released = match deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline, release)
+                .await
+                .unwrap_or_else(|_| {
+                    Err("drop_component outlived the command deadline; queued for release".into())
+                }),
+            None => release.await,
+        };
+        released.map_err(RuntimeError::Component)?;
         Ok(topics)
     }
 }

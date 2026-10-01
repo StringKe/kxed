@@ -198,6 +198,7 @@ impl LivecellRuntime {
                                         state,
                                         response,
                                         operation_count,
+                                        deadline,
                                     )
                                     .await?;
                                 self.remember_retired(message, page_viewer, response.clone());

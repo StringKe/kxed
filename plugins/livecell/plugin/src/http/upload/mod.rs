@@ -111,13 +111,24 @@ async fn forwarded_upload(
     (node, body): (OwnerId, Body),
     viewer: &Viewer,
 ) -> axum::response::Response {
+    let Ok(nonce) = runtime.upload_nonce() else {
+        return retry_after(StatusCode::SERVICE_UNAVAILABLE);
+    };
     let auth = match serde_json::to_vec(&LcUploadAuth {
         credentials: LcUploadCredentials::from(&body.credentials),
         size: body.declared,
+        nonce: nonce.clone(),
     }) {
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
     };
+    // owner 可能已签票而回复没到：申请失败、超时或请求被取消都由 cleanup 按 nonce 归还。
+    let remote = Ticket::Remote {
+        forward: forward.clone(),
+        node,
+        nonce,
+    };
+    let mut cleanup = UploadCleanup::new(runtime, tasks, viewer, remote);
     let reply = forward
         .ask_owner(node, LcOp::UploadAuth, viewer, auth.into())
         .await;
@@ -134,19 +145,19 @@ async fn forwarded_upload(
             Some(ticket) => ticket,
             None => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
         },
-        Ok((LcReply::Missing, _)) => return runtime_error_response(RuntimeError::PageNotFound),
+        Ok((LcReply::Missing, _)) => {
+            cleanup.ticket_consumed();
+            return runtime_error_response(RuntimeError::PageNotFound);
+        }
         // owner 的 4xx 是对这次上传的终局结论：洗成 503 会让浏览器无限重试
         // 一个永远不会成功的请求。
-        Ok((LcReply::Inline { http_status, .. }, body)) => return owner_verdict(http_status, body),
+        Ok((LcReply::Inline { http_status, .. }, body)) => {
+            cleanup.ticket_consumed();
+            return owner_verdict(http_status, body);
+        }
         Ok(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
         Err(failure) => return failure_response(forward, LcOp::UploadAuth, &failure),
     };
-    let remote = Ticket::Remote {
-        forward: forward.clone(),
-        node,
-        ticket,
-    };
-    let cleanup = UploadCleanup::new(runtime, tasks, viewer, remote);
     let uploaded = match written(runtime, tasks, &cleanup, body, viewer).await {
         Ok(uploaded) => uploaded,
         Err(response) => return *response,

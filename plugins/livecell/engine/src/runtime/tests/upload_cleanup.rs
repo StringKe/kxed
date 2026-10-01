@@ -69,6 +69,41 @@ async fn a_released_ticket_frees_its_pending_upload_slot() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_ticket_released_by_its_nonce_frees_its_slot_without_the_ticket_number() {
+    let runtime = LivecellRuntime::default();
+    runtime.host_limits(256 * 1024, 1).unwrap();
+    let viewer = Viewer::anonymous();
+    let page = mounted(&runtime, &viewer).await;
+    let nonce = runtime.upload_nonce().unwrap();
+    let lost = runtime
+        .upload_authorize_with_nonce(&credentials(&page), &viewer, 3, nonce.clone())
+        .await
+        .unwrap();
+    runtime.upload_release_nonce("another-nonce");
+    assert!(matches!(
+        runtime
+            .upload_authorize(&credentials(&page), &viewer, 3)
+            .await,
+        Err(RuntimeError::Busy { .. })
+    ));
+    runtime.upload_release_nonce(&nonce);
+    runtime
+        .upload_authorize(&credentials(&page), &viewer, 3)
+        .await
+        .expect("the ticket released by its nonce no longer holds the slot");
+    let uploaded = UploadedFile {
+        token: "stored/a".to_string(),
+        name: "a.png".to_string(),
+        content_type: "image/png".to_string(),
+        size: 3,
+    };
+    assert_eq!(
+        runtime.upload_commit(lost, &uploaded, &viewer).await,
+        Err(RuntimeError::UploadRaced)
+    );
+}
+
 /// 慢速 body 加慢 handler 可以远超票据 TTL：只要名额没满，写完字节后的 commit 仍然成立；
 /// 满载时被淘汰的旧票据给 UploadRaced，而不是让浏览器重传的 page_gone。
 #[tokio::test]

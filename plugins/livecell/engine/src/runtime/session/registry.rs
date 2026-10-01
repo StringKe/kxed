@@ -1,11 +1,22 @@
-use super::SessionState;
+use super::{NotificationLane, PushChannel, SessionState};
 use crate::Viewer;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Instant;
-use tokio::sync::broadcast;
 
 use super::super::{LivecellRuntime, RuntimeError, RuntimeInner};
 use super::lease::PageLease;
+
+/// 在 sessions 锁外调用：遵守 lane 先于 sessions 的锁序。
+pub(in super::super) fn forget_visible_page(lane: &NotificationLane, page: &str) {
+    for notification in lane
+        .lock()
+        .expect("Livecell session notifications")
+        .iter_mut()
+    {
+        notification.visible_pages.remove(page);
+    }
+}
 
 impl RuntimeInner {
     pub(in super::super) fn register_page(
@@ -47,7 +58,7 @@ impl RuntimeInner {
             });
         }
         let session = self.mint_session_token()?;
-        let (sender, _) = broadcast::channel(self.config.notification_channel_capacity.max(1));
+        let channel = PushChannel::new(self.config.notification_channel_capacity.max(1));
         let mut pages = HashMap::new();
         pages.insert(
             page.to_string(),
@@ -58,9 +69,8 @@ impl RuntimeInner {
             SessionState {
                 viewer: viewer.clone(),
                 pages,
-                notifications: VecDeque::new(),
-                sender,
-                retained: Default::default(),
+                notifications: Default::default(),
+                channel,
             },
         );
         if previous.is_some() {
@@ -70,19 +80,19 @@ impl RuntimeInner {
     }
 
     pub(in super::super) fn remove_page(&self, session: &str, page: &str) {
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
-        let remove_session = if let Some(state) = sessions.get_mut(session) {
+        let lane = {
+            let mut sessions = self.sessions.lock().expect("Livecell sessions");
+            let Some(state) = sessions.get_mut(session) else {
+                return;
+            };
             state.pages.remove(page);
-            for notification in &mut state.notifications {
-                notification.visible_pages.remove(page);
+            if state.pages.is_empty() {
+                sessions.remove(session);
+                return;
             }
-            state.pages.is_empty()
-        } else {
-            false
+            Arc::clone(&state.notifications)
         };
-        if remove_session {
-            sessions.remove(session);
-        }
+        forget_visible_page(&lane, page);
     }
 
     /// 调用方都已核对本页 connection 与 CSRF：HTTP-only 页面据此得到与 WS 连接相同的

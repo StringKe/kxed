@@ -88,15 +88,8 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
     assert_eq!(response.revision, 1);
     assert_eq!(response.error.as_ref().unwrap().code, "resource_limit");
     assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
-    assert!(runtime
-        .inner
-        .sessions
-        .lock()
-        .unwrap()
-        .get(&mounted.session)
-        .unwrap()
-        .notifications
-        .is_empty());
+    let (lane, _) = runtime.inner.session_lane(&mounted.session).unwrap();
+    assert!(lane.lock().unwrap().is_empty());
     let mut explicit = message(&mounted, "unused", 1, "navigate-explicit");
     explicit.kind = ClientKind::Navigate;
     explicit.target = "/too-large".to_string();

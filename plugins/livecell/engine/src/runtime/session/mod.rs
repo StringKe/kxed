@@ -7,21 +7,23 @@ use super::remount::connect_remount_signal;
 use super::{LivecellRuntime, RuntimeError};
 use crate::{ClientKind, ClientMessage, Notification, ServerMessage, Viewer, PROTOCOL_VERSION};
 use lease::PageLease;
+pub(super) use push::PushChannel;
 pub use push::SessionPush;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::AtomicUsize;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::broadcast;
 
 pub(super) struct SessionState {
     pub(super) viewer: Viewer,
     pub(super) pages: HashMap<String, PageLease>,
-    pub(super) notifications: VecDeque<SessionNotification>,
-    pub(super) sender: broadcast::Sender<SessionPush>,
-    /// 通道里尚未释放的推送字节，上限是 `max_session_push_bytes`。
-    pub(super) retained: Arc<AtomicUsize>,
+    pub(super) notifications: NotificationLane,
+    pub(super) channel: PushChannel,
 }
+
+/// 锁序：持 lane 锁时可以再取 sessions 锁，持 sessions 锁时不取 lane 锁；
+/// 通知渲染只在 lane 锁内进行，不阻塞进程级 sessions 锁。
+pub(super) type NotificationLane = Arc<Mutex<VecDeque<SessionNotification>>>;
 
 impl SessionState {
     pub(super) fn live_pages(
@@ -151,18 +153,18 @@ impl LivecellRuntime {
         {
             return Err(RuntimeError::Unauthorized);
         }
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
-        let session = sessions
-            .get_mut(&page_state.session)
-            .ok_or(RuntimeError::SessionNotFound)?;
-        let notification = if session
-            .notifications
+        let (lane, channel) = self.inner.session_lane(&page_state.session)?;
+        let notifications = lane.lock().expect("Livecell session notifications");
+        let notification = if notifications
             .iter()
             .all(|notification| !notification.visible_pages.contains(&message.page))
         {
             None
         } else {
-            Some(self.inner.notification_effect(session, &message.page)?)
+            Some(
+                self.inner
+                    .notification_effect_from(&notifications, &message.page)?,
+            )
         };
         let (effects, assets) = match &notification {
             Some(delivery) => (
@@ -185,14 +187,19 @@ impl LivecellRuntime {
             effects,
         };
         self.inner.check_response(&response)?;
-        if let Some(delivery) = &notification {
-            self.inner.register_delivery(delivery);
-        }
-        let receiver = session.sender.subscribe();
-        let lease = session
+        // 订阅在仍持 lane 锁时完成：渲染之后的通知推送不会漏掉。
+        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
+        let lease = sessions
+            .get_mut(&page_state.session)
+            .ok_or(RuntimeError::SessionNotFound)?
             .pages
             .get_mut(&message.page)
             .ok_or(RuntimeError::PageNotFound)?;
+        if let Some(delivery) = &notification {
+            self.inner.register_delivery(delivery);
+        }
+        let receiver = channel.sender.subscribe();
+        drop(notifications);
         lease.last_seen = Instant::now();
         lease.connection_seen = Instant::now();
         lease.active_connections = lease.active_connections.saturating_add(1);

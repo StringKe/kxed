@@ -110,6 +110,29 @@ async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled(
 }
 
 #[tokio::test]
+async fn a_retiring_drop_discarded_before_its_first_poll_requeues_the_component() {
+    let runtime = LivecellRuntime::default();
+    let slow = SlowDrop::new();
+    runtime
+        .inner
+        .queue_retiring("p".to_string(), Box::new(slow.clone()));
+    let job = runtime
+        .inner
+        .take_retiring()
+        .pop()
+        .expect("queued component");
+    assert_eq!(runtime.stats().retiring_components, 0);
+
+    drop(crate::runtime::retiring::drop_one(&runtime.inner, job));
+    assert_eq!(runtime.stats().retiring_components, 1);
+
+    slow.release.add_permits(1);
+    runtime.sweep_expired().await;
+    assert_eq!(slow.drops.load(Ordering::SeqCst), 1);
+    assert_eq!(runtime.stats().retiring_components, 0);
+}
+
+#[tokio::test]
 async fn shutdown_releases_components_still_waiting_in_the_retiring_queue() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         resume_ttl: Duration::from_secs(1),

@@ -73,6 +73,70 @@ async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_
         .expect("the session keeps accepting notifications");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_slow_notification_renderer_does_not_block_other_sessions() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/notifications", || Subscribed).unwrap();
+    let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel::<()>(1);
+    let (release_tx, release_rx) = std::sync::mpsc::sync_channel::<()>(1);
+    let gate = std::sync::Mutex::new((entered_tx, release_rx));
+    runtime.notification_renderer(crate::NotificationRenderer::new(move |notifications| {
+        if notifications.iter().any(|item| item.message == "slow") {
+            let gate = gate.lock().unwrap();
+            gate.0.send(()).unwrap();
+            gate.1.recv().unwrap();
+        }
+        Html::text("notifications")
+    }));
+    let (alice, bob) = (Viewer::authenticated("alice"), Viewer::authenticated("bob"));
+    let slow = runtime
+        .mount("/notifications", None, alice.clone())
+        .await
+        .unwrap();
+    let other = runtime
+        .mount("/notifications", None, bob.clone())
+        .await
+        .unwrap();
+    let mut connected = connect_attached(
+        &runtime,
+        message(&slow, ClientKind::Connect, "connect-slow"),
+        &alice,
+    )
+    .await;
+    let notifying = {
+        let (runtime, session) = (runtime.clone(), slow.session.clone());
+        tokio::task::spawn_blocking(move || runtime.notify(&session, "info", "slow"))
+    };
+    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+        .await
+        .unwrap();
+
+    let other_notify = {
+        let (runtime, session) = (runtime.clone(), other.session.clone());
+        tokio::task::spawn_blocking(move || runtime.notify(&session, "info", "fast"))
+    };
+    let other_connect = {
+        let (runtime, connect) = (
+            runtime.clone(),
+            message(&other, ClientKind::Connect, "connect-other"),
+        );
+        tokio::spawn(async move { connect_attached(&runtime, connect, &bob).await.page })
+    };
+    let unblocked = tokio::time::timeout(Duration::from_secs(1), async {
+        (other_notify.await, other_connect.await)
+    })
+    .await;
+    release_tx.send(()).unwrap();
+    let (notified, attached) =
+        unblocked.expect("another session's renderer holds no process-wide lock");
+    notified.unwrap().unwrap();
+    assert_eq!(attached.unwrap(), other.page);
+
+    notifying.await.unwrap().unwrap();
+    let push = connected.receiver.recv().await.unwrap();
+    assert!(push.applies_to(&slow.page));
+}
+
 #[tokio::test]
 async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {

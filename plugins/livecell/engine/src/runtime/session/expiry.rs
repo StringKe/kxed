@@ -1,3 +1,4 @@
+use super::registry::forget_visible_page;
 use crate::runtime::retiring::Tombstone;
 use crate::runtime::{LivecellRuntime, RuntimeInner};
 use std::time::Instant;
@@ -22,27 +23,26 @@ impl RuntimeInner {
     }
 
     fn expire_page_membership(&self, session: &str, page: &str, now: Instant) -> bool {
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
-        let expired = sessions
-            .get(session)
-            .and_then(|state| state.pages.get(page))
-            .is_some_and(|lease| {
-                !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
-            });
-        if !expired {
-            return false;
-        }
-        let remove_session = {
+        let lane = {
+            let mut sessions = self.sessions.lock().expect("Livecell sessions");
+            let expired = sessions
+                .get(session)
+                .and_then(|state| state.pages.get(page))
+                .is_some_and(|lease| {
+                    !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
+                });
+            if !expired {
+                return false;
+            }
             let state = sessions.get_mut(session).expect("checked Livecell session");
             state.pages.remove(page);
-            for notification in &mut state.notifications {
-                notification.visible_pages.remove(page);
+            if state.pages.is_empty() {
+                sessions.remove(session);
+                return true;
             }
-            state.pages.is_empty()
+            std::sync::Arc::clone(&state.notifications)
         };
-        if remove_session {
-            sessions.remove(session);
-        }
+        forget_visible_page(&lane, page);
         true
     }
 

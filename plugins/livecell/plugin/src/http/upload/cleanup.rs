@@ -27,10 +27,11 @@ impl UploadTasks {
 
 pub(super) enum Ticket {
     Local(u64),
+    /// 远端票据按申请时的 nonce 归还：票据申请的回复丢失时接入节点不知道票据号。
     Remote {
         forward: Arc<LivecellForward>,
         node: OwnerId,
-        ticket: u64,
+        nonce: String,
     },
 }
 
@@ -118,8 +119,8 @@ impl Drop for UploadCleanup {
             Some(Ticket::Remote {
                 forward,
                 node,
-                ticket,
-            }) => Some((forward, node, ticket)),
+                nonce,
+            }) => Some((forward, node, nonce)),
             None => None,
         };
         if remote.is_none() && written.is_none() {
@@ -166,7 +167,7 @@ impl Drop for UploadCleanup {
 struct PendingCleanup {
     runtime: LivecellRuntime,
     viewer: Viewer,
-    remote: Option<(Arc<LivecellForward>, OwnerId, u64)>,
+    remote: Option<(Arc<LivecellForward>, OwnerId, String)>,
     written: Option<UploadedFile>,
 }
 
@@ -178,8 +179,8 @@ impl PendingCleanup {
             remote,
             written,
         } = self;
-        if let Some((forward, node, ticket)) = remote {
-            release_remote(&forward, node, ticket, &viewer).await;
+        if let Some((forward, node, nonce)) = remote {
+            release_remote(&forward, node, nonce, &viewer).await;
         }
         if let Some(file) = written {
             // 结局计入 runtime stats，失败由 engine 按窗口合并告警。
@@ -188,8 +189,8 @@ impl PendingCleanup {
     }
 }
 
-async fn release_remote(forward: &LivecellForward, node: OwnerId, ticket: u64, viewer: &Viewer) {
-    let Ok(payload) = serde_json::to_vec(&LcUploadRelease { ticket }) else {
+async fn release_remote(forward: &LivecellForward, node: OwnerId, nonce: String, viewer: &Viewer) {
+    let Ok(payload) = serde_json::to_vec(&LcUploadRelease { nonce }) else {
         return;
     };
     match forward

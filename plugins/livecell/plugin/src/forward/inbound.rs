@@ -270,7 +270,7 @@ impl LivecellInbound {
         let credentials = UploadCredentials::from(request.credentials);
         let ticket = self
             .runtime
-            .upload_authorize(&credentials, &viewer, request.size)
+            .upload_authorize_with_nonce(&credentials, &viewer, request.size, request.nonce)
             .await?;
         let body = serde_json::to_vec(&serde_json::json!({ "ticket": ticket }))
             .map_err(|_| InboundFailure::Payload)?;
@@ -306,7 +306,7 @@ impl LivecellInbound {
     fn upload_release(&self, payload: &[u8]) -> Result<(LcReply, Bytes), InboundFailure> {
         let request: LcUploadRelease =
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        self.runtime.upload_release(request.ticket);
+        self.runtime.upload_release_nonce(&request.nonce);
         Ok((
             LcReply::Inline {
                 http_status: 200,

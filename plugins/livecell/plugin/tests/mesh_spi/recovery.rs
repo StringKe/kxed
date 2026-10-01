@@ -23,7 +23,7 @@ const EPOCH: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 fn header(op: &str, channel: u64) -> Bytes {
     Bytes::from(
-        json!({"version": 4, "epoch": EPOCH, "op": op, "channel": channel,
+        json!({"version": 5, "epoch": EPOCH, "op": op, "channel": channel,
                "guard": null, "subject": null, "tenant": null, "auth_session": null})
         .to_string(),
     )
