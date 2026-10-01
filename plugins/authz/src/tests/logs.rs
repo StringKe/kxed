@@ -1,5 +1,7 @@
-use super::support::{boot, config, request, response, send, GUARD};
+use super::support::{boot, config, harness, request, response, send, GUARD};
 use axum::http::{HeaderValue, Method, StatusCode};
+use axum::routing::get;
+use axum::Router;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tracing::field::{Field, Visit};
@@ -80,6 +82,37 @@ async fn unavailable_decisions_are_logged_with_guard_and_cause() {
     assert_eq!(event["level"], "WARN");
     assert_eq!(event["guard"], "admin");
     assert_eq!(event["error"], "authorization grants are unavailable");
+    assert_eq!(event["timed_out"], "false");
     assert_eq!(event["suppressed"], "0");
+    harness.shutdown().await.unwrap();
+}
+
+/// 超过登记期限与来源返回错误对外同为 503，日志用 `timed_out` 区分慢依赖与故障依赖。
+#[tokio::test]
+async fn a_timed_out_guard_access_is_logged_as_timed_out() {
+    let _second = tracing::Dispatch::new(Logs::default());
+    let logs = Logs::default();
+    let _subscriber = tracing::subscriber::set_default(logs.clone());
+    let main = Router::new().route("/reports", get(|| async { "ok" }));
+    let mut harness = harness(config())
+        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .boot_http(main, None)
+        .await
+        .unwrap();
+    let mut hanging = request(Method::GET, "/reports", Some(("hang", None)));
+    hanging
+        .headers_mut()
+        .insert(&GUARD, HeaderValue::from_static("admin"));
+    let result = send(harness.http(), hanging).await;
+    assert_eq!(response(result).await.0, StatusCode::SERVICE_UNAVAILABLE);
+
+    let events = logs.0.lock().unwrap().clone();
+    let event = events
+        .iter()
+        .find(|fields| fields["message"] == "authorization unavailable")
+        .unwrap_or_else(|| panic!("missing unavailable log: {events:?}"));
+    assert_eq!(event["guard"], "admin");
+    assert_eq!(event["timed_out"], "true");
+    assert!(event["elapsed"].starts_with('1'), "{event:?}");
     harness.shutdown().await.unwrap();
 }

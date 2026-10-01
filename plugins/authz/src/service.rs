@@ -2,7 +2,7 @@ use crate::config::valid_request;
 use crate::engine::{compile, GuardPolicies, Request};
 use crate::unavailable_log::UnavailableLog;
 use crate::AuthorizationConfig;
-use kxed_core::access::{Grants, GuardAccessRegistry};
+use kxed_core::access::{AccessFailure, Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{canonical_path, GuardName, Identity, PathPrefixTable};
 use std::collections::BTreeMap;
@@ -102,9 +102,10 @@ impl AuthorizationService {
             Some(access)
                 if policies.needs_grants() && access.contains(identity.guard().as_str()) =>
             {
-                access.grants(identity).await.map_err(|_| {
-                    self.unavailable(identity, AuthorizationError::GrantsUnavailable)
-                })?
+                access
+                    .grants_detailed(identity)
+                    .await
+                    .map_err(|failure| self.unavailable(identity, failure))?
             }
             _ => Grants::default(),
         };
@@ -117,10 +118,18 @@ impl AuthorizationService {
         }))
     }
 
-    /// 503 对外不带原因，guard 与故障类别只进日志。
-    fn unavailable(&self, identity: &Identity, error: AuthorizationError) -> AuthorizationError {
+    /// 503 对外不带原因，guard、故障类别与是否超时只进日志。
+    fn unavailable(&self, identity: &Identity, failure: AccessFailure) -> AuthorizationError {
+        let error = AuthorizationError::GrantsUnavailable;
         if let Some(suppressed) = self.unavailable_log.admit(identity.guard().as_str()) {
-            tracing::warn!(guard = %identity.guard(), error = %error, suppressed, "authorization unavailable");
+            tracing::warn!(
+                guard = %identity.guard(),
+                error = %error,
+                timed_out = failure.timed_out,
+                elapsed = ?failure.elapsed,
+                suppressed,
+                "authorization unavailable"
+            );
         }
         error
     }

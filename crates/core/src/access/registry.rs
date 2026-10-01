@@ -18,6 +18,15 @@ pub enum AccessError {
     Unavailable,
 }
 
+/// [`GuardAccessRegistry::grants_detailed`] 的失败细节；对外响应仍只按 `error` 处理。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AccessFailure {
+    pub error: AccessError,
+    /// 来源超过注册期限未返回，而不是自己返回了错误。
+    pub timed_out: bool,
+    pub elapsed: Duration,
+}
+
 /// 各 guard 的 `GuardAccess` 与单次调用期限，由认证 plugin 发布到 `AppState`。
 #[derive(Default)]
 pub struct GuardAccessRegistry {
@@ -70,12 +79,28 @@ impl GuardAccessRegistry {
     /// 身份所属 guard 没有注册来源时没有任何角色与权限。
     /// 超过注册期限按 `Unavailable` 处理，所有授权入口因此共用同一个上限。
     pub async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        self.grants_detailed(identity)
+            .await
+            .map_err(|failure| failure.error)
+    }
+
+    /// 与 [`Self::grants`] 相同，失败时另给出是否超过注册期限与耗时，供日志区分慢依赖与故障依赖。
+    pub async fn grants_detailed(&self, identity: &Identity) -> Result<Grants, AccessFailure> {
         let Some(access) = self.sources.get(identity.guard().as_str()) else {
             return Ok(Grants::default());
         };
-        tokio::time::timeout(access.timeout, access.source.grants(identity))
-            .await
-            .unwrap_or(Err(AccessError::Unavailable))
+        let started = tokio::time::Instant::now();
+        let (error, timed_out) =
+            match tokio::time::timeout(access.timeout, access.source.grants(identity)).await {
+                Ok(Ok(grants)) => return Ok(grants),
+                Ok(Err(error)) => (error, false),
+                Err(_) => (AccessError::Unavailable, true),
+            };
+        Err(AccessFailure {
+            error,
+            timed_out,
+            elapsed: started.elapsed(),
+        })
     }
 
     /// 授权依赖故障期间每个请求都会失败，逐条 warn 随请求量放大：每个 guard 每个窗口只放行一条，

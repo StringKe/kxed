@@ -1,6 +1,7 @@
 use super::*;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::Path;
 
 #[test]
 fn projected_volume_layout_reads_each_key_once_through_its_symlink() {
@@ -125,6 +126,68 @@ fn a_toml_syntax_error_reports_its_line_without_echoing_the_file() {
     assert!(matches!(error, ConfigError::ConfigFile { .. }), "{error:?}");
     assert!(message.contains("at line 2, column "), "{message}");
     assert!(!message.contains("hunter2"), "{message}");
+}
+
+/// 以 0o000 运行 `load`，恢复权限后再返回结果；权限不生效（root）时返回 None。
+fn denied<T>(path: &Path, load: impl FnOnce() -> T) -> Option<T> {
+    let metadata = fs::metadata(path).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    let enforced = if metadata.is_dir() {
+        fs::read_dir(path).is_err()
+    } else {
+        fs::read(path).is_err()
+    };
+    let result = enforced.then(load);
+    fs::set_permissions(path, metadata.permissions()).unwrap();
+    result
+}
+
+fn permission_denied(error: &ConfigError) -> bool {
+    matches!(error, ConfigError::Read { source, .. } if source.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+#[test]
+fn unreadable_config_and_dotenv_files_report_their_io_error() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    fs::create_dir_all(&config).unwrap();
+    let file = config.join("server.toml");
+    fs::write(&file, "port = 4800\n").unwrap();
+    let dotenv = root.path().join(".env");
+    fs::write(&dotenv, "KXED__SERVER__PORT=4900\n").unwrap();
+    let loader = || ConfigLoader::testing().root(root.path());
+
+    let Some(files) = denied(&file, || loader().read_files(true).load()) else {
+        return;
+    };
+    let error = files.unwrap_err();
+    assert!(permission_denied(&error), "{error:?}");
+    let error = denied(&dotenv, || loader().read_dotenv(true).load())
+        .unwrap()
+        .unwrap_err();
+    assert!(permission_denied(&error), "{error:?}");
+}
+
+/// 默认 `config` 与 `.env` 允许缺席，但 stat 失败不是缺席：跳过会让进程带默认值启动。
+#[test]
+fn unstatable_default_config_directory_and_dotenv_fail_closed() {
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("app");
+    fs::create_dir_all(app.join("config")).unwrap();
+    fs::write(app.join(".env"), "KXED__SERVER__PORT=4900\n").unwrap();
+    let loader = || ConfigLoader::testing().root(app.as_path());
+
+    let Some((files, dotenv)) = denied(&app, || {
+        (
+            loader().read_files(true).load(),
+            loader().read_dotenv(true).load(),
+        )
+    }) else {
+        return;
+    };
+    for error in [files.unwrap_err(), dotenv.unwrap_err()] {
+        assert!(permission_denied(&error), "{error:?}");
+    }
 }
 
 #[test]

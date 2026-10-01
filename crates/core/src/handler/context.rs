@@ -122,14 +122,24 @@ impl AppCtx {
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
             return Ok(Grants::default());
         };
-        registry.grants(&identity).await.map_err(|error| {
-            // 503 对外不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的授权依赖故障。
-            let guard = identity.guard();
-            if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
-                tracing::warn!(guard = %guard, error = %error, suppressed, "authorization unavailable");
-            }
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
-        })
+        registry
+            .grants_detailed(&identity)
+            .await
+            .map_err(|failure| {
+                // 503 对外不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的授权依赖故障。
+                let guard = identity.guard();
+                if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
+                    tracing::warn!(
+                        guard = %guard,
+                        error = %failure.error,
+                        timed_out = failure.timed_out,
+                        elapsed = ?failure.elapsed,
+                        suppressed,
+                        "authorization unavailable"
+                    );
+                }
+                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
+            })
     }
 }
 

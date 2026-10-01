@@ -4,7 +4,7 @@ mod registry;
 #[cfg(test)]
 mod tests;
 
-pub use registry::{AccessError, AccessFuture, GuardAccess, GuardAccessRegistry};
+pub use registry::{AccessError, AccessFailure, AccessFuture, GuardAccess, GuardAccessRegistry};
 
 use crate::AppErr;
 use axum::http::StatusCode;

@@ -216,6 +216,45 @@ async fn failing_grants_are_logged_once_per_window_with_the_guard() {
     assert_eq!(event["level"], "WARN");
     assert_eq!(event["guard"], "admin");
     assert_eq!(event["error"], "authorization grants are unavailable");
+    assert_eq!(event["timed_out"], "false");
     assert_eq!(event["suppressed"], "0");
     assert!(!event.values().any(|value| value == "2"), "{event:?}");
+}
+
+/// 超时与来源自己返回错误对外同为 503，日志要分得出慢依赖与故障依赖。
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_source_is_logged_with_its_elapsed_time() {
+    let _second = tracing::Dispatch::new(Logs::default());
+    let logs = Logs::default();
+    let _subscriber = tracing::subscriber::set_default(logs.clone());
+    let registry = admin_registry();
+    let failure = registry
+        .grants_detailed(&identity("admin", "hang"))
+        .await
+        .unwrap_err();
+    assert_eq!(failure.error, AccessError::Unavailable);
+    assert!(failure.timed_out);
+    assert!(failure.elapsed >= TIMEOUT);
+    let failure = registry
+        .grants_detailed(&identity("admin", "2"))
+        .await
+        .unwrap_err();
+    assert!(!failure.timed_out);
+
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    let context = RequestContext::new("request", state);
+    context.set_identity(identity("admin", "hang")).unwrap();
+    let checked = AppCtx::with_request(context).require_role("admin").await;
+    assert_eq!(
+        checked.unwrap_err().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let events = logs.0.lock().unwrap().clone();
+    let event = events
+        .iter()
+        .find(|fields| fields["message"] == "authorization unavailable")
+        .unwrap_or_else(|| panic!("missing unavailable log: {events:?}"));
+    assert_eq!(event["timed_out"], "true");
+    assert!(event["elapsed"].starts_with('5'), "{event:?}");
 }

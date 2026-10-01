@@ -1,7 +1,12 @@
+use super::log_gate::LogGate;
 use crate::Reject;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use std::io::ErrorKind;
+use std::mem::{discriminant, Discriminant};
+use std::sync::LazyLock;
+use std::time::Instant;
 
 /// HTTP/application error。Fabric overload 会映射为 HTTP 503，不会在应用代码中混合
 /// 这两个错误域。
@@ -83,10 +88,16 @@ impl From<&str> for AppErr {
     }
 }
 
+static IO_ERRORS: LazyLock<LogGate<ErrorKind>> = LazyLock::new(LogGate::new);
+static CONFIG_ERRORS: LazyLock<LogGate<Discriminant<crate::ConfigError>>> =
+    LazyLock::new(LogGate::new);
+
 impl From<std::io::Error> for AppErr {
     fn from(value: std::io::Error) -> Self {
         // io 错误文本可能含路径、地址与 os errno，只写日志，不进入响应体。
-        tracing::error!(error = %value, kind = ?value.kind(), "handler io error");
+        if let Some(suppressed) = IO_ERRORS.admit(value.kind(), Instant::now()) {
+            tracing::error!(error = %value, kind = ?value.kind(), suppressed, "handler io error");
+        }
         Self::message("internal error")
     }
 }
@@ -94,7 +105,9 @@ impl From<std::io::Error> for AppErr {
 impl From<crate::ConfigError> for AppErr {
     fn from(value: crate::ConfigError) -> Self {
         // 配置诊断带来源文件路径与键名，只写日志，不进入响应体。
-        tracing::error!(error = %value, "handler configuration error");
+        if let Some(suppressed) = CONFIG_ERRORS.admit(discriminant(&value), Instant::now()) {
+            tracing::error!(error = %value, suppressed, "handler configuration error");
+        }
         Self::message("internal error")
     }
 }
@@ -124,5 +137,18 @@ mod tests {
         }
         let response = AppErr::from(Reject::NoRoute).into_response();
         assert!(response.headers().get(RETRY_AFTER).is_none());
+    }
+
+    /// 日志限频不改变响应：同一类错误连续发生时每次都是不带原文的 500。
+    #[test]
+    fn rate_limited_io_and_config_errors_still_answer_internal_error() {
+        for _ in 0..3 {
+            let io = AppErr::from(std::io::Error::new(ErrorKind::StorageFull, "/data/x"));
+            assert_eq!(io.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(io.to_string(), "internal error");
+            let config = AppErr::from(crate::ConfigError::Unavailable);
+            assert_eq!(config.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(config.to_string(), "internal error");
+        }
     }
 }

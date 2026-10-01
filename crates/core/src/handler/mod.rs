@@ -3,6 +3,7 @@
 mod context;
 mod error;
 mod guard;
+mod log_gate;
 
 pub use context::AppCtx;
 pub use error::AppErr;

@@ -1,4 +1,4 @@
-use super::source::add_config_files;
+use super::source::{add_config_files, present};
 use super::{ConfigError, ConfigRepository};
 use config::{Config, Environment};
 use serde::Serialize;
@@ -214,22 +214,31 @@ fn add_dotenv(
     mut builder: config::ConfigBuilder<config::builder::DefaultState>,
     path: &Path,
 ) -> Result<config::ConfigBuilder<config::builder::DefaultState>, ConfigError> {
-    if !path.exists() {
+    if !present(path)? {
         return Ok(builder);
     }
-    let entries = dotenvy::from_path_iter(path).map_err(|_| ConfigError::Dotenv {
-        path: path.to_path_buf(),
-    })?;
+    let entries = dotenvy::from_path_iter(path).map_err(|error| dotenv_error(path, error))?;
     let mut values = config::Map::new();
     for entry in entries {
-        let (key, value) = entry.map_err(|_| ConfigError::Dotenv {
-            path: path.to_path_buf(),
-        })?;
+        let (key, value) = entry.map_err(|error| dotenv_error(path, error))?;
         reject_legacy(&key)?;
         values.insert(key, value);
     }
     builder = builder.add_source(kxed_environment(Some(values)));
     Ok(builder)
+}
+
+/// 解析错误不回显行内容（可能含 secret），io 错误保留 errno。
+fn dotenv_error(path: &Path, error: dotenvy::Error) -> ConfigError {
+    match error {
+        dotenvy::Error::Io(source) => ConfigError::Read {
+            path: path.to_path_buf(),
+            source,
+        },
+        _ => ConfigError::Dotenv {
+            path: path.to_path_buf(),
+        },
+    }
 }
 
 // 不开 try_parsing：它会把 `0010`、`1.10` 这类文本改写成数字再丢掉原文，类型交给 typed schema 决定。

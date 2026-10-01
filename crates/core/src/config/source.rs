@@ -1,6 +1,8 @@
 use super::ConfigError;
 use config::builder::DefaultState;
 use config::{Config, ConfigBuilder, File, FileFormat, Source, Value, ValueKind};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
@@ -30,22 +32,35 @@ pub(crate) fn add_config_files(
     environment: &str,
 ) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
     // 显式选择的目录拼错时静默跳过会让进程带着默认值（如本机 SQLite）起来，只有默认 `config` 允许缺席。
-    if selected && !directory.is_dir() {
+    let exists = present(directory)?;
+    if selected && !(exists && directory.is_dir()) {
         return Err(ConfigError::MissingConfigDir {
             path: directory.to_path_buf(),
         });
     }
-    if !directory.exists() {
+    if !exists {
         return Ok(builder);
     }
     let environment_dir = directory.join("environments").join(environment);
     builder = add_layer(builder, directory, |relative| {
         !relative.starts_with("environments")
     })?;
-    if environment_dir.is_dir() {
+    if present(&environment_dir)? && environment_dir.is_dir() {
         builder = add_layer(builder, &environment_dir, |_| true)?;
     }
     Ok(builder)
+}
+
+/// 只有 NotFound 算缺席：EIO、EACCES、ESTALE 时跳过会让进程带默认值启动。不跟随 symlink，悬空链接留给读取时报错。
+pub(crate) fn present(path: &Path) -> Result<bool, ConfigError> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(ConfigError::Read {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
 }
 
 /// 同层内 namespace 段数少的文件先合并，`x/<子>.toml` 因而覆盖 `x.toml` 里的同名子表。
@@ -79,11 +94,28 @@ fn add_file(
     let source = Config::builder()
         .add_source(File::from(path).format(FileFormat::Toml).required(true))
         .build()
-        .map_err(|error| ConfigError::ConfigFile {
-            path: path.to_path_buf(),
-            message: super::error::file_diagnostic(path, &error),
-        })?;
+        .map_err(|error| file_error(path, error))?;
     Ok(builder.add_source(NamespacedSource { namespace, source }))
+}
+
+/// config-rs 把读文件的 io 错误包成 `Foreign`；降型回 io::Error 才能保留 errno，不被报成文件内容无效。
+fn file_error(path: &Path, error: config::ConfigError) -> ConfigError {
+    let error = match error {
+        config::ConfigError::Foreign(cause) => match cause.downcast::<io::Error>() {
+            Ok(source) => {
+                return ConfigError::Read {
+                    path: path.to_path_buf(),
+                    source: *source,
+                }
+            }
+            Err(cause) => config::ConfigError::Foreign(cause),
+        },
+        error => error,
+    };
+    ConfigError::ConfigFile {
+        path: path.to_path_buf(),
+        message: super::error::file_diagnostic(path, &error),
+    }
 }
 
 fn toml_files(directory: &Path) -> Result<Vec<PathBuf>, ConfigError> {
