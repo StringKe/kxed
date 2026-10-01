@@ -44,7 +44,7 @@ require_command kubectl
 require_command cargo
 require_command rg
 
-shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh)
+shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh benchmark/aws/*.sh)
 bash -n "${shell_files[@]}"
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "${shell_files[@]}"

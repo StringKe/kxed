@@ -56,6 +56,8 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 
 单实例基线在每台测试机上同时运行 `kxed-gates --single-process`，SQLite 临时目录用 `TMPDIR` 指向本地磁盘。
 
+参考环境上的准备、binary 分发、数据库启停、各门禁的运行、日志汇总与清理由 [AWS 运行脚本](aws/README.md) 完成。
+
 | 入口 | 用途 | 验收方法 |
 |---|---|---|
 | `kxed-gates` | 单进程、双端、framework 与 N=1/2/4/8/10 容量验证 | [B/F/C 门禁](../docs/BENCH.md#3-release-性能门禁) |
