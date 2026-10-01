@@ -12,6 +12,7 @@ mod registry;
 mod reindex;
 mod relay;
 mod schema;
+mod snapshot;
 mod sql;
 mod status;
 

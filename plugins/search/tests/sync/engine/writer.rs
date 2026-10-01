@@ -1,0 +1,140 @@
+use super::{lock, BatchFault, FaultEngine, KeyFault, Write};
+use kxed_plugin_search::{IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
+use serde_json::Value;
+
+impl IndexWriter for FaultEngine {
+    async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
+        self.hold(&self.inner.ensure_hold).await?;
+        lock(&self.inner.ensured).push(schema.index().to_owned());
+        self.inner.memory.ensure_index(schema).await
+    }
+
+    async fn upsert(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+        document: Value,
+    ) -> Result<OpOutcome, SearchError> {
+        let op = IndexOp::Upsert {
+            key: key.to_owned(),
+            version,
+            document,
+        };
+        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
+    }
+
+    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
+        let op = IndexOp::Delete {
+            key: key.to_owned(),
+            version,
+        };
+        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
+    }
+
+    async fn upsert_batch(
+        &self,
+        index: &str,
+        ops: Vec<IndexOp>,
+    ) -> Result<Vec<OpOutcome>, SearchError> {
+        let fault = lock(&self.inner.batch_faults).pop_front();
+        match fault {
+            Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
+            Some(BatchFault::Hang) => std::future::pending::<()>().await,
+            Some(BatchFault::Pause | BatchFault::PauseUnavailable) => {
+                self.inner.entered.notify_one();
+                self.inner.resume.notified().await;
+                if fault == Some(BatchFault::PauseUnavailable) {
+                    return Err(SearchError::Unavailable);
+                }
+            }
+            None => {}
+        }
+        let missing_unavailable = *lock(&self.inner.missing_unavailable);
+        if missing_unavailable && self.inner.memory.flush(index).await.is_err() {
+            return Err(SearchError::Unavailable);
+        }
+        lock(&self.inner.batch_sizes).push(ops.len());
+        if lock(&self.inner.rejected).contains(index) {
+            let rejected = OpOutcome::Failed("scripted index rejection".to_owned());
+            return Ok(vec![rejected; ops.len()]);
+        }
+        let mut outcomes = Vec::with_capacity(ops.len());
+        for op in ops {
+            let (key, version, delete) = match &op {
+                IndexOp::Upsert { key, version, .. } => (key.clone(), *version, false),
+                IndexOp::Delete { key, version } => (key.clone(), *version, true),
+            };
+            let outcome = match self.key_fault(&key) {
+                Some(KeyFault::Retryable) => OpOutcome::Retryable("scripted retryable".to_owned()),
+                Some(KeyFault::Failed) => OpOutcome::Failed("scripted failure".to_owned()),
+                None => {
+                    let op = self.arrival_order(op);
+                    let written = self.inner.memory.upsert_batch(index, vec![op]).await?;
+                    let outcome = written.into_iter().next().expect("one outcome per op");
+                    lock(&self.inner.writes).push(Write {
+                        index: index.to_owned(),
+                        key,
+                        version,
+                        delete,
+                        outcome: outcome.clone(),
+                    });
+                    outcome
+                }
+            };
+            outcomes.push(outcome);
+        }
+        Ok(outcomes)
+    }
+
+    async fn flush(&self, index: &str) -> Result<(), SearchError> {
+        self.hold(&self.inner.flush_hold).await?;
+        self.inner.memory.flush(index).await
+    }
+
+    /// 丢失回包时切换已经生效；`echo_target` 时按 Typesense 旧行为把别名当前指向当作旧索引返回。
+    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
+        self.hold(&self.inner.swap_hold).await?;
+        let before = self.inner.memory.alias_target(alias).await?;
+        let swapped = self.inner.memory.swap_alias(alias, physical).await?;
+        if std::mem::take(&mut *lock(&self.inner.lose_swap_reply)) {
+            return Err(SearchError::Unavailable);
+        }
+        Ok(if *lock(&self.inner.echo_target) {
+            before
+        } else {
+            swapped
+        })
+    }
+
+    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
+        self.inner.memory.alias_target(alias).await
+    }
+
+    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        lock(&self.inner.drops).push(index.to_owned());
+        self.inner.memory.drop_index(index).await
+    }
+}
+
+impl FaultEngine {
+    /// 无外部版本时内存引擎按到达顺序生效：版本号换成递增的到达序号，后到的写入总是覆盖先到的。
+    fn arrival_order(&self, op: IndexOp) -> IndexOp {
+        if !*lock(&self.inner.unversioned) {
+            return op;
+        }
+        let version = {
+            let mut arrivals = lock(&self.inner.arrivals);
+            *arrivals += 1;
+            *arrivals
+        };
+        match op {
+            IndexOp::Upsert { key, document, .. } => IndexOp::Upsert {
+                key,
+                version,
+                document,
+            },
+            IndexOp::Delete { key, .. } => IndexOp::Delete { key, version },
+        }
+    }
+}

@@ -115,8 +115,16 @@ impl<E: IndexWriter> SyncRelay<E> {
         let stale = previous.filter(|old| {
             !options.keep_previous && old.as_str() != M::INDEX && old.as_str() != live
         });
-        // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。
-        if !progress::transition(&*db, &physical, SWITCHING, done).await? {
+        // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。写 done 的回执丢失时以重读的进度为准，
+        // 已是 done 即本调用完成了切换。
+        let switched = match progress::transition(&*db, &physical, SWITCHING, done).await {
+            Ok(switched) => switched,
+            Err(error) => match progress::stage(&*db, &physical).await {
+                Ok(Some(stage)) if stage == done => true,
+                _ => return Err(error),
+            },
+        };
+        if !switched {
             return Ok(report);
         }
         let search = self.search.clone();

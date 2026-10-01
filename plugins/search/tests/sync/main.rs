@@ -12,11 +12,13 @@ mod metrics;
 mod plugin;
 mod poison;
 mod rebuild;
+mod receipt;
 mod relay;
 mod retry;
 mod schema;
 mod stop;
 mod switch;
+mod unversioned;
 
 macro_rules! scenarios {
     ($($module:ident::$name:ident),+ $(,)?) => {
@@ -84,6 +86,8 @@ scenarios!(
     import::reindex_retry_after_a_lost_swap_reply_keeps_the_live_index,
     import::reindex_retry_ignores_an_echoed_alias_target,
     import::an_unreachable_rebuild_import_does_not_switch,
+    unversioned::an_unversioned_import_retry_rereads_the_rows,
+    unversioned::an_unversioned_import_requeues_rows_changed_during_its_write,
     switch::a_switching_rebuild_is_neither_abandoned_nor_missed,
     switch::concurrent_reindexes_share_one_physical_index,
     switch::a_failed_flush_after_the_switch_still_drops_the_previous_index,

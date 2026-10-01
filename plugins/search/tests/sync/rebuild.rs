@@ -7,10 +7,10 @@ use kxed_plugin_search::sync::{
 use kxed_plugin_search::{Scope, SearchRequest, Searchable};
 use std::time::Duration;
 
-const TARGET: &str = "sync_items__rebuild";
+pub const TARGET: &str = "sync_items__rebuild";
 
 /// 导入一页后停下，留下一条 running 的重建进度，relay 此后对 `TARGET` 双写。
-async fn start_rebuild(fixture: &Fixture) {
+pub async fn start_rebuild(fixture: &Fixture) {
     for id in 1..=3 {
         fixture.insert(id, "original").await;
     }

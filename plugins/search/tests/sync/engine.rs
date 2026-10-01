@@ -1,11 +1,12 @@
 //! 包装 `MemoryEngine` 的故障注入引擎：按脚本对指定 key 返回 Retryable 或 Failed，
 //! 对整批返回 Unavailable 或永久挂起，并记录每个到达内存引擎的写入。
 
+mod writer;
+
 use kxed_plugin_search::{
-    Engine, EngineCaps, IndexOp, IndexSchema, IndexWriter, MemoryEngine, OpOutcome, Scope,
-    SearchEngine, SearchError, SearchHits, SearchRequest,
+    Engine, EngineCaps, IndexSchema, IndexWriter, MemoryEngine, OpOutcome, Scope, SearchEngine,
+    SearchError, SearchHits, SearchRequest,
 };
-use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Notify;
@@ -22,6 +23,8 @@ pub enum BatchFault {
     Hang,
     /// 到达时通知 `paused`，等 `resume` 后照常写入。
     Pause,
+    /// 到达时通知 `paused`，等 `resume` 后整批返回 Unavailable。
+    PauseUnavailable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +62,7 @@ struct Inner {
     swap_hold: Mutex<Option<Hold>>,
     flush_hold: Mutex<Option<Hold>>,
     unversioned: Mutex<bool>,
+    arrivals: Mutex<u64>,
     entered: Notify,
     resume: Notify,
 }
@@ -234,116 +238,5 @@ impl SearchEngine for FaultEngine {
         request: &SearchRequest,
     ) -> Result<SearchHits, SearchError> {
         self.inner.memory.search(schema, request).await
-    }
-}
-
-impl IndexWriter for FaultEngine {
-    async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
-        self.hold(&self.inner.ensure_hold).await?;
-        lock(&self.inner.ensured).push(schema.index().to_owned());
-        self.inner.memory.ensure_index(schema).await
-    }
-
-    async fn upsert(
-        &self,
-        index: &str,
-        key: &str,
-        version: u64,
-        document: Value,
-    ) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Upsert {
-            key: key.to_owned(),
-            version,
-            document,
-        };
-        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
-    }
-
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Delete {
-            key: key.to_owned(),
-            version,
-        };
-        Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
-    }
-
-    async fn upsert_batch(
-        &self,
-        index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
-        let fault = lock(&self.inner.batch_faults).pop_front();
-        match fault {
-            Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
-            Some(BatchFault::Hang) => std::future::pending::<()>().await,
-            Some(BatchFault::Pause) => {
-                self.inner.entered.notify_one();
-                self.inner.resume.notified().await;
-            }
-            None => {}
-        }
-        let missing_unavailable = *lock(&self.inner.missing_unavailable);
-        if missing_unavailable && self.inner.memory.flush(index).await.is_err() {
-            return Err(SearchError::Unavailable);
-        }
-        lock(&self.inner.batch_sizes).push(ops.len());
-        if lock(&self.inner.rejected).contains(index) {
-            let rejected = OpOutcome::Failed("scripted index rejection".to_owned());
-            return Ok(vec![rejected; ops.len()]);
-        }
-        let mut outcomes = Vec::with_capacity(ops.len());
-        for op in ops {
-            let (key, version, delete) = match &op {
-                IndexOp::Upsert { key, version, .. } => (key.clone(), *version, false),
-                IndexOp::Delete { key, version } => (key.clone(), *version, true),
-            };
-            let outcome = match self.key_fault(&key) {
-                Some(KeyFault::Retryable) => OpOutcome::Retryable("scripted retryable".to_owned()),
-                Some(KeyFault::Failed) => OpOutcome::Failed("scripted failure".to_owned()),
-                None => {
-                    let written = self.inner.memory.upsert_batch(index, vec![op]).await?;
-                    let outcome = written.into_iter().next().expect("one outcome per op");
-                    lock(&self.inner.writes).push(Write {
-                        index: index.to_owned(),
-                        key,
-                        version,
-                        delete,
-                        outcome: outcome.clone(),
-                    });
-                    outcome
-                }
-            };
-            outcomes.push(outcome);
-        }
-        Ok(outcomes)
-    }
-
-    async fn flush(&self, index: &str) -> Result<(), SearchError> {
-        self.hold(&self.inner.flush_hold).await?;
-        self.inner.memory.flush(index).await
-    }
-
-    /// 丢失回包时切换已经生效；`echo_target` 时按 Typesense 旧行为把别名当前指向当作旧索引返回。
-    async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
-        self.hold(&self.inner.swap_hold).await?;
-        let before = self.inner.memory.alias_target(alias).await?;
-        let swapped = self.inner.memory.swap_alias(alias, physical).await?;
-        if std::mem::take(&mut *lock(&self.inner.lose_swap_reply)) {
-            return Err(SearchError::Unavailable);
-        }
-        Ok(if *lock(&self.inner.echo_target) {
-            before
-        } else {
-            swapped
-        })
-    }
-
-    async fn alias_target(&self, alias: &str) -> Result<Option<String>, SearchError> {
-        self.inner.memory.alias_target(alias).await
-    }
-
-    async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
-        lock(&self.inner.drops).push(index.to_owned());
-        self.inner.memory.drop_index(index).await
     }
 }

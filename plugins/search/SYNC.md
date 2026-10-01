@@ -40,7 +40,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned`，到期后被任意 relay 重领。慢引擎因此不会在租约被接手之后才把旧读取写进去。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense、Lake）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned`，到期后被任意 relay 重领。本轮截止只约束 relay 对引擎写入的这层期限：引擎自身的 `timeout_ms` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense、Lake）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
 
 数据库语句没有客户端期限，整轮（领取、读进度、回读与结算）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
 
@@ -99,7 +99,7 @@ Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把�
 - 领取时排除同一 key 已有有效租约的行。两个 relay 的候选查询与 UPDATE 之间仍有竞态窗口，可能同时领到同一 key 的不同行。
 - 租约将尽时停止提交，缩小进程暂停后恢复、与接手者并发写入的窗口。暂停发生在提交请求已发出之后时，这个窗口无法用租约关闭。
 
-在这些窗口里，旧读取可能覆盖新读取。后续任一变更会再次写入当前状态；对不能容忍短暂旧值的数据，应选择支持外部版本的引擎，或让写入量低到同一 key 几乎不并发。
+在这些窗口里，旧读取可能覆盖新读取。导入写入不在这些窗口里：导入读到的快照晚于 relay 写入的新状态落地时，导入按「导入」一节的写后重读把该 key 重新交给 relay，最终写入的是当前状态。后续任一变更会再次写入当前状态；对不能容忍短暂旧值的数据，应选择支持外部版本的引擎，或让写入量低到同一 key 几乎不并发。
 
 MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重启会复用已发放的序号，已写入引擎的更高版本会压住之后的变更。MySQL 8、TiDB、PostgreSQL 与 SQLite `AUTOINCREMENT` 不复用序号。
 
@@ -110,6 +110,8 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 导入版本 `started_seq` 通过插入再删除一行 outbox 占位取得，高于此前分配的全部序号；用 `MAX(id)` 不行，已处理的行被删除后最大值会回退。序号与进度行在同一事务写入。
 
 导入开始前已分配序号的事务，可能在导入读过这一页之后才提交；它的变更若按原序号写入，会被更高的导入版本压住而丢失。relay 因此把序号不超过该索引导入版本的变更换发新序号再处理，新序号高于导入版本，写入的是业务库的最新状态。
+
+`external_versions = false` 的引擎（Meilisearch、Typesense）不按版本拒绝导入写入。导入一页从读取业务行到写入完成之间，relay 可能已把导入开始后的新变更写进去，导入随后写入的旧快照会覆盖它，重试退避把这个窗口拉长到分钟级。这类引擎上导入做两件事：页内整批不可达或条目 `Retryable` 时，每次重试前按待写的 key 重读业务行再生成写入；每页写入成功后、提交断点之前，再按本页写入成功的 key 重读业务行，与写入的文档不同、行已删除或文档无法序列化的 key 以新序号写入 outbox，与断点同一事务提交。新序号高于导入版本，relay 在导入写入之后按当前业务行再写一次；重建期间这次写入同样经双写进入重建目标。`external_versions = true` 的引擎由版本拒绝晚到的旧快照，不做这两次重读。
 
 每页写入成功后在同一事务里写入本页的 dead letter 并记录 `last_key` 与累计行数，断连后续传重做这一页时不会重复写 dead letter。中断或 `max_pages` 达到后返回 `completed = false`，下一次调用从断点继续同一个 `started_seq`；已完成的导入再次调用会从头开始新的导入。页内的 `Retryable` 在 `max_attempts` 内退避重试，超出与 `Failed` 进 dead letter；整批不可达用尽次数时返回错误，断点停在上一页。
 
@@ -123,7 +125,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 2. 导入新物理索引，进度保持 `running`。relay 在进度为 `running` 与 `switching` 期间对它双写，导入期间的新变更不会丢失。
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前用一条条件 UPDATE 把进度从 `running` 改为 `switching`（对外仍报告为 `Running`，relay 照常双写）：进度已被放弃（`failed`）时返回错误，不切换到被放弃的索引；进度已是 `switching`（上次调用在切换中途失败或崩溃，或并发的另一次调用正在切换）时接着切换。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
-5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，再用条件 UPDATE 把进度从 `switching` 改为 `done`，双写停止。切换失败时进度保持 `switching`，再次调用 `reindex` 完成它。
+5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，再用条件 UPDATE 把进度从 `switching` 改为 `done`，双写停止。切换失败时进度保持 `switching`，再次调用 `reindex` 完成它。写 `done` 的语句报错时重读进度：已是 `done` 说明更新已提交、只是回执丢失，按本调用完成切换继续第 6 步并返回成功；重读不是 `done` 或重读失败时返回原错误。
 6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done` 之后的 `flush` 与删除在独立 task 里完成，调用方此时丢弃 future（HTTP 取消、Task drain 到期）不影响删除；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
 
 同一索引可以并发调用 `reindex`：后发起的调用复用进行中的物理索引，各自导入与追平，同一时刻只有一个物理索引在重建。先完成切换的调用写 `done` 并删除旧索引；其余调用发现进度已由同一物理索引切换为 `done` 时直接返回成功，报告同一个 `physical`，`previous` 取进度行记录的切换前指向（互换内容的引擎没有记录，为 `None`），不再切换或删除。两个调用同时处在 `switching` 时都会调用 `swap_alias`，与切换回包丢失后的重试一样按已完成的切换处理，只有把进度改为 `done` 的那一个删除旧索引。
@@ -134,7 +136,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 - 目标整批 `Unavailable`：这一批按不可达退避、不计 attempts，保证目标不漏写。
 - 目标写入超过本轮截止时间：这一批按租约将尽处理。
-- 目标返回其他错误，或任一条目为 `Retryable`、`Failed`：放弃该重建，进度改为 `failed`，本 relay 与此后各轮不再双写，以 `error` 日志与 `kxed_search_sync_rebuilds_abandoned_total{index}` 记录；主索引照常结算，不因目标被删除或映射不兼容而把变更推进 dead letter。漏写的目标不会被切换，再次调用 `reindex` 从新的物理索引开始。
+- 目标返回其他错误，或任一条目为 `Retryable`、`Failed`：放弃该重建，进度改为 `failed`，本 relay 与此后各轮不再双写，以 `error` 日志与 `kxed_search_sync_rebuilds_abandoned_total{index}` 记录。日志与计数只由把进度改为 `failed` 的 relay 记一次：改进度的语句报错时重读进度，已是 `failed` 即按本 relay 完成放弃记录，否则这一轮返回错误；进度已被其他 relay 放弃时只停止双写。主索引照常结算，不因目标被删除或映射不兼容而把变更推进 dead letter。漏写的目标不会被切换，再次调用 `reindex` 从新的物理索引开始。
 - 目标已进入 `switching` 时拒绝写入：它即将服务别名，不能放弃，这一批按不可达退避、不计 attempts；切换完成后重领的变更经别名写入，得到的结果按主索引的规则结算。进程在 `switching` 中崩溃时这些变更一直退避，直到再次调用 `reindex` 完成切换。
 
 `SyncRelay::abandon_rebuild(index)` 供运维放弃进行中的重建，例如调用方在重建中途崩溃、进度一直停在 `running` 而 relay 持续双写：进度改为 `failed`，删除未切换的物理索引，返回它的名字；没有进行中的重建时返回 `None`。进度为 `switching`、改指向的引擎上别名已经服务该索引、或别名与同名索引都不存在（目标是唯一的副本）时拒绝放弃，再次调用 `reindex` 即可完成它。放弃只接受 `running` 的进度，切换只从 `running` 或 `switching` 出发，两者由同一行的条件 UPDATE 互斥：放弃成功后切换不会发生，切换开始后放弃不会生效。`Search::sync_status(index).import.updated_at` 显示重建最近一次推进的时间。
@@ -199,7 +201,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃且停止时不交还超时的行、无外部版本的引擎写入在途时停止或被丢弃不交还这批行、数据库被锁住时一轮以租约为界、租约被接手后结算不写 dead letter（含一批中部分 key 被接手）、索引被删除后重新 ensure、重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、导入断点续传、导入与旧变更、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、切换中拒绝放弃且不漏写、并发重建共用一个物理索引、切换后 flush 失败仍删除旧索引、建索引前后中断续传同一目标、回读时应用实现 panic 与单行解码失败只让该 key 失败、积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行，导入 dead letter 与断点同一事务提交只在 SQLite 上执行（用触发器让断点更新失败）；回表遇到 `SQLITE_BUSY` 不计 attempts、追平阶段数据库忙时退避后仍切换，也只在 SQLite 上执行（另一连接持锁，relay 连接限定等锁时长）。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃且停止时不交还超时的行、无外部版本的引擎写入在途时停止或被丢弃不交还这批行、数据库被锁住时一轮以租约为界、租约被接手后结算不写 dead letter（含一批中部分 key 被接手）、索引被删除后重新 ensure、重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、导入断点续传、导入与旧变更、无外部版本的引擎上导入重试与写入后不覆盖 relay 的新状态、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、切换中拒绝放弃且不漏写、并发重建共用一个物理索引、切换后 flush 失败仍删除旧索引、建索引前后中断续传同一目标、回读时应用实现 panic 与单行解码失败只让该 key 失败、积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行，导入 dead letter 与断点同一事务提交只在 SQLite 上执行（用触发器让断点更新失败），写 `done` 与放弃重建的回执丢失也只在 SQLite 上执行（用触发器让已生效的进度更新报错）；回表遇到 `SQLITE_BUSY` 不计 attempts、追平阶段数据库忙时退避后仍切换，也只在 SQLite 上执行（另一连接持锁，relay 连接限定等锁时长）。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
 
 `tests/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 

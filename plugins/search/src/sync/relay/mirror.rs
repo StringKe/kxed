@@ -2,7 +2,7 @@
 
 use super::apply::Round;
 use super::SyncRelay;
-use crate::sync::progress;
+use crate::sync::progress::{self, ImportState};
 use crate::{IndexOp, IndexWriter, OpOutcome, SearchError};
 
 pub(super) enum Mirror {
@@ -39,14 +39,24 @@ impl<E: IndexWriter> SyncRelay<E> {
                     Some(reason) => reason,
                 },
             };
-            // 切换中的目标即将服务别名，不能放弃；这一批按不可达退避，切换后经别名重写得到真实结果。
-            if !progress::abandon(&**round.db, &targets[position]).await?
-                && progress::stage(&**round.db, &targets[position])
-                    .await?
-                    .as_deref()
-                    == Some(progress::SWITCHING)
-            {
-                return Ok(Mirror::Unavailable);
+            let db = &**round.db;
+            let failed = ImportState::Failed.as_str();
+            let abandoned = match progress::abandon(db, &targets[position]).await {
+                Ok(abandoned) => abandoned,
+                Err(error) => match progress::stage(db, &targets[position]).await {
+                    Ok(Some(stage)) if stage == failed => true,
+                    _ => return Err(error),
+                },
+            };
+            if !abandoned {
+                // 切换中的目标即将服务别名，不能放弃；这一批按不可达退避，切换后经别名重写得到真实结果。
+                // 已被他人放弃或已切换完成的目标只移出双写，放弃由改动进度的那一方记录。
+                let stage = progress::stage(db, &targets[position]).await?;
+                if stage.as_deref() == Some(progress::SWITCHING) {
+                    return Ok(Mirror::Unavailable);
+                }
+                targets.remove(position);
+                continue;
             }
             let target = targets.remove(position);
             tracing::error!(

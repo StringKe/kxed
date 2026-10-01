@@ -9,7 +9,7 @@ use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
 use std::sync::Arc;
 use std::time::Duration;
 
-fn sample(handle: &PrometheusHandle, name: &str, labels: &str) -> Option<f64> {
+pub fn sample(handle: &PrometheusHandle, name: &str, labels: &str) -> Option<f64> {
     let prefix = format!("{name}{{{labels}}} ");
     handle
         .render()

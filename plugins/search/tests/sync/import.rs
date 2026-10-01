@@ -9,7 +9,7 @@ use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::time::Duration;
 
 /// 直接写业务表、不登记变更，模拟接入同步之前就存在的数据。
-async fn seed(fixture: &Fixture, ids: std::ops::RangeInclusive<i64>) {
+pub async fn seed(fixture: &Fixture, ids: std::ops::RangeInclusive<i64>) {
     for id in ids {
         item::ActiveModel {
             id: Set(id),

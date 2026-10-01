@@ -1,13 +1,15 @@
 use super::config::MAX_IMPORT_PAGE_SIZE;
 use super::dead_letter::{self, Entry};
 use super::progress::{self, ImportState};
+use super::snapshot::Rows;
 use super::sql::{begin, failed};
-use super::{batch, SyncSettings};
+use super::{batch, outbox};
 use crate::hydrate::key_value;
-use crate::{IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
+use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
 use kxed_plugin_seaorm::sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
 
 const MAX_TARGET_BYTES: usize = 160;
+const UNSERIALIZABLE: &str = "document is not serializable";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportOptions {
@@ -40,6 +42,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
 ) -> Result<ImportReport, SearchError> {
     let db = search.database().clone();
     let settings = *search.sync_settings();
+    let unversioned = !search.engine().caps().external_versions;
     let target = options
         .target
         .clone()
@@ -50,7 +53,6 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         )));
     }
     let column = super::registry::single_key::<M>("import")?;
-    let column_type = column.def().get_column_type().clone();
     let schema = if target == M::INDEX {
         M::schema()
     } else {
@@ -75,6 +77,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         }
     };
     let version = progress.started_seq;
+    let rows = Rows::<M>::new(column, version);
     let page_size = options
         .page_size
         .unwrap_or(settings.import_page_size)
@@ -93,14 +96,16 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         if options.max_pages.is_some_and(|max| pages >= max) {
             return Ok(report);
         }
-        let mut select = M::find().order_by_asc(column).limit(u64::from(page_size));
+        let mut select = M::find()
+            .order_by_asc(rows.column)
+            .limit(u64::from(page_size));
         if let Some(last) = &last_key {
-            let Some(value) = key_value(&column_type, last)? else {
+            let Some(value) = key_value(&rows.column_type, last)? else {
                 return Err(SearchError::invalid(
                     "stored import position does not match the primary key type",
                 ));
             };
-            select = select.filter(column.gt(value));
+            select = select.filter(rows.column.gt(value));
         }
         let models = select
             .all(&*db)
@@ -118,32 +123,30 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         let mut ops = Vec::with_capacity(models.len());
         let mut dead = Vec::new();
         for model in &models {
-            let key = M::key(model);
-            match M::document(model).map(serde_json::to_value) {
-                Some(Ok(document)) => ops.push(IndexOp::Upsert {
-                    key,
-                    version,
-                    document,
-                }),
-                None => ops.push(IndexOp::Delete { key, version }),
-                Some(Err(_)) => {
-                    dead.push(entry::<M>(key, version, "document is not serializable", 1))
-                }
+            match rows.op(model) {
+                Ok(op) => ops.push(op),
+                Err(key) => dead.push(entry::<M>(key, version, UNSERIALIZABLE, 1)),
             }
         }
-        write_page::<E, M>(search, &target, ops, &settings, version, &mut dead).await?;
-        let rows = report.rows + models.len() as u64;
-        // 断点与本页的 dead letter 同一事务提交：断连后续传重做这一页时不会重复写 dead letter。
+        let written = write_page::<E, M>(search, &target, &rows, ops, &mut dead).await?;
+        let changed = if unversioned {
+            rows.stale(&db, &written).await?
+        } else {
+            Vec::new()
+        };
+        let scanned = report.rows + models.len() as u64;
+        // 断点与本页的 dead letter、重新入队的变更同一事务提交：断连后续传重做这一页时不会重复写 dead letter。
         let transaction = begin(&db).await?;
         dead_letter::insert(&transaction, &dead).await?;
-        progress::advance(&transaction, &target, &next_key, rows).await?;
+        outbox::record(&transaction, &changed).await?;
+        progress::advance(&transaction, &target, &next_key, scanned).await?;
         transaction
             .commit()
             .await
             .map_err(failed("search import progress write"))?;
         dead_letter::counted(&dead);
         report.failed += dead.len() as u64;
-        report.rows = rows;
+        report.rows = scanned;
         metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
             .increment(models.len() as u64);
         last_key = Some(next_key);
@@ -151,68 +154,94 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     }
 }
 
-/// 重试一页里的可重试项直到 `max_attempts`；整批不可达用尽次数时返回错误，断点停在上一页。
+/// 重试一页里的可重试项直到 `max_attempts`，返回写入成功的 op；整批不可达用尽次数时返回错误，断点停在上一页。
+/// 引擎不按版本拒绝旧写入时，每次重试前按 key 重读业务行，不把读页时的旧快照再写一遍。
 async fn write_page<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
     target: &str,
+    rows: &Rows<M>,
     ops: Vec<IndexOp>,
-    settings: &SyncSettings,
-    version: u64,
     dead: &mut Vec<Entry>,
-) -> Result<(), SearchError> {
+) -> Result<Vec<IndexOp>, SearchError> {
+    let settings = *search.sync_settings();
     let caps = search.engine().caps();
+    let mut written = Vec::with_capacity(ops.len());
+    let mut work = chunks::<M>(ops, caps, rows.version, 0, dead);
+    while let Some((pending, attempt)) = work.pop() {
+        let attempt = attempt + 1;
+        let expected = pending.len();
+        let retry = match search.engine().upsert_batch(target, pending.clone()).await {
+            Ok(outcomes) if outcomes.len() == expected => {
+                let mut retry = Vec::new();
+                for (op, outcome) in pending.into_iter().zip(outcomes) {
+                    match outcome {
+                        OpOutcome::Applied | OpOutcome::Ignored => written.push(op),
+                        OpOutcome::Retryable(_) if attempt < settings.max_attempts => {
+                            retry.push(op)
+                        }
+                        OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => {
+                            let key = batch::key(&op).to_owned();
+                            dead.push(entry::<M>(key, rows.version, &reason, attempt));
+                        }
+                    }
+                }
+                retry
+            }
+            Ok(_) => {
+                return Err(SearchError::Engine(
+                    "engine returned a mismatched batch result".to_owned(),
+                ))
+            }
+            Err(error) if attempt >= settings.max_attempts => return Err(error),
+            Err(_) => pending,
+        };
+        if retry.is_empty() {
+            continue;
+        }
+        tokio::time::sleep(settings.backoff(attempt)).await;
+        let retry = if caps.external_versions {
+            retry
+        } else {
+            let keys = retry.iter().map(|op| batch::key(op).to_owned()).collect();
+            let mut current = Vec::with_capacity(retry.len());
+            for (key, op) in rows.reload(search.database(), keys).await? {
+                match op {
+                    Some(op) => current.push(op),
+                    None => dead.push(entry::<M>(key, rows.version, UNSERIALIZABLE, attempt)),
+                }
+            }
+            current
+        };
+        work.extend(chunks::<M>(retry, caps, rows.version, attempt, dead));
+    }
+    Ok(written)
+}
+
+/// 按引擎单批上限切分，倒序返回供出栈；单个就超过字节上限的进 dead letter。
+fn chunks<M: Searchable>(
+    ops: Vec<IndexOp>,
+    caps: EngineCaps,
+    version: u64,
+    attempt: u32,
+    dead: &mut Vec<Entry>,
+) -> Vec<(Vec<IndexOp>, u32)> {
     let mut items = Vec::with_capacity(ops.len());
     for op in ops {
         let size = batch::size(&op);
         if size > caps.max_batch_bytes {
             let key = batch::key(&op).to_owned();
-            dead.push(entry::<M>(
-                key,
-                version,
-                "document exceeds the engine batch limit",
-                1,
-            ));
+            let reason = "document exceeds the engine batch limit";
+            dead.push(entry::<M>(key, version, reason, attempt.max(1)));
         } else {
             items.push((op, size));
         }
     }
-    for chunk in batch::split(items, caps) {
-        let mut pending = chunk;
-        let mut attempt = 0_u32;
-        while !pending.is_empty() {
-            attempt += 1;
-            let expected = pending.len();
-            let outcomes = match search.engine().upsert_batch(target, pending.clone()).await {
-                Ok(outcomes) if outcomes.len() == expected => outcomes,
-                Ok(_) => {
-                    return Err(SearchError::Engine(
-                        "engine returned a mismatched batch result".to_owned(),
-                    ))
-                }
-                Err(error) if attempt >= settings.max_attempts => return Err(error),
-                Err(_) => {
-                    tokio::time::sleep(settings.backoff(attempt)).await;
-                    continue;
-                }
-            };
-            let mut retry = Vec::new();
-            for (op, outcome) in pending.into_iter().zip(outcomes) {
-                match outcome {
-                    OpOutcome::Applied | OpOutcome::Ignored => {}
-                    OpOutcome::Retryable(_) if attempt < settings.max_attempts => retry.push(op),
-                    OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => {
-                        let key = batch::key(&op).to_owned();
-                        dead.push(entry::<M>(key, version, &reason, attempt));
-                    }
-                }
-            }
-            if !retry.is_empty() {
-                tokio::time::sleep(settings.backoff(attempt)).await;
-            }
-            pending = retry;
-        }
-    }
-    Ok(())
+    let mut split: Vec<_> = batch::split(items, caps)
+        .into_iter()
+        .map(|chunk| (chunk, attempt))
+        .collect();
+    split.reverse();
+    split
 }
 
 fn entry<M: Searchable>(key: String, version: u64, reason: &str, attempts: u32) -> Entry {
