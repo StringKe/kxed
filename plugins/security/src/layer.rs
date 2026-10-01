@@ -87,7 +87,7 @@ where
     })
 }
 
-// handler 超时时请求早已完整收到，副作用可能已提交；408 会让浏览器在复用连接上
+// 计时覆盖读 body 与 handler，超时时副作用可能已提交；408 会让浏览器在复用连接上
 // 自动重发 POST，所以按服务端不可用返回 503。body limit 的 413 既可能来自 limit 层，
 // 也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
 async fn deadline(
