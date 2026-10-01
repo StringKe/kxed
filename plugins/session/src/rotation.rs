@@ -1,11 +1,17 @@
-use axum::extract::Request;
+use crate::config::SessionCookieConfig;
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{from_fn, from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::Route;
 use kxed_core::plugin::PublicHttpGraphs;
 use std::convert::Infallible;
-use tower_sessions::Session;
+use std::sync::Arc;
+use time::OffsetDateTime;
+use tower_cookies::{Cookie, Cookies, Key};
+use tower_sessions::cookie::SameSite;
+use tower_sessions::session::Id;
+use tower_sessions::{Expiry, Session};
 
 /// tower-sessions 对 5xx 响应不保存也不下发 cookie。handler 已经轮换并保存了新 ID 时，
 /// 旧 ID 在存储里已被删除，不下发新 ID 会让浏览器留在失效的旧 cookie 上，同 cookie 的其他登录随之失效。
@@ -13,7 +19,64 @@ use tower_sessions::Session;
 #[derive(Clone, Copy)]
 struct DeferredStatus(StatusCode);
 
-pub(crate) fn around<L>(graphs: PublicHttpGraphs, session: L) -> PublicHttpGraphs
+/// 新 ID 的 cookie，属性与 tower-sessions 自己下发的一致。
+pub(crate) struct RotatedCookie {
+    name: String,
+    path: String,
+    domain: Option<String>,
+    same_site: SameSite,
+    secure: bool,
+    http_only: bool,
+    protection: Protection,
+}
+
+pub(crate) enum Protection {
+    Plaintext,
+    Signed(Key),
+    Private(Key),
+}
+
+impl RotatedCookie {
+    pub(crate) fn new(config: &SessionCookieConfig, protection: Protection) -> Self {
+        Self {
+            name: config.name.clone(),
+            path: config.path.clone(),
+            domain: config.domain.clone(),
+            same_site: config.same_site.into_tower(),
+            secure: config.secure,
+            http_only: config.http_only,
+            protection,
+        }
+    }
+
+    fn add(&self, cookies: &Cookies, id: Id, expiry: Option<Expiry>) {
+        let mut builder = Cookie::build((self.name.clone(), id.to_string()))
+            .http_only(self.http_only)
+            .same_site(self.same_site)
+            .secure(self.secure)
+            .path(self.path.clone());
+        builder = match expiry {
+            Some(Expiry::OnInactivity(duration)) => builder.max_age(duration),
+            Some(Expiry::AtDateTime(at)) => builder.max_age(at - OffsetDateTime::now_utc()),
+            Some(Expiry::OnSessionEnd) | None => builder,
+        };
+        if let Some(domain) = &self.domain {
+            builder = builder.domain(domain.clone());
+        }
+        let cookie = builder.build();
+        match &self.protection {
+            Protection::Plaintext => cookies.add(cookie),
+            Protection::Signed(key) => cookies.signed(key).add(cookie),
+            Protection::Private(key) => cookies.private(key).add(cookie),
+        }
+    }
+}
+
+pub(crate) fn around<L>(
+    graphs: PublicHttpGraphs,
+    session: L,
+    cookie: RotatedCookie,
+) -> PublicHttpGraphs
 where
     L: tower::Layer<Route> + Clone + Send + Sync + 'static,
     L::Service: tower::Service<Request> + Clone + Send + Sync + 'static,
@@ -22,21 +85,33 @@ where
     <L::Service as tower::Service<Request>>::Future: Send + 'static,
 {
     graphs
-        .layer_all(from_fn(deliver_rotated_id))
+        .layer_all(from_fn_with_state(Arc::new(cookie), deliver_rotated_id))
         .layer_all(session)
         .layer_all(from_fn(restore_status))
         .layer_all(from_fn(crate::failure::unavailable_as_503))
 }
 
-async fn deliver_rotated_id(request: Request, next: Next) -> Response {
+/// 新 ID 在 handler 内已经 create 成功，响应阶段 tower-sessions 的再次保存仍可能失败并换成不带 cookie 的空 500。
+/// 先把新 ID 写进外层 CookieManager 的 jar：它对任何响应都写出 jar，浏览器因此总能拿到新 ID。
+async fn deliver_rotated_id(
+    State(cookie): State<Arc<RotatedCookie>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let Some(session) = request.extensions().get::<Session>().cloned() else {
         return next.run(request).await;
     };
+    let cookies = request.extensions().get::<Cookies>().cloned();
     let before = session.id();
     let mut response = next.run(request).await;
+    let Some(after) = session.id().filter(|after| Some(*after) != before) else {
+        return response;
+    };
+    if let Some(cookies) = &cookies {
+        cookie.add(cookies, after, session.expiry());
+    }
     let status = response.status();
-    let after = session.id();
-    if status.is_server_error() && after.is_some() && after != before {
+    if status.is_server_error() {
         response.extensions_mut().insert(DeferredStatus(status));
         *response.status_mut() = StatusCode::OK;
     }

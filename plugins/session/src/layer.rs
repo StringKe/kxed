@@ -1,5 +1,5 @@
 use crate::metrics::EvictionCounters;
-use crate::rotation;
+use crate::rotation::{self, Protection, RotatedCookie};
 use crate::{CookieProtection, SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -43,15 +43,23 @@ pub(crate) fn build_transform(
         layer = layer.with_domain(domain.clone());
     }
 
+    let rotated = |protection| RotatedCookie::new(&config.cookie, protection);
     let transform: HttpTransform = match &config.cookie.protection {
-        CookieProtection::Plaintext => Box::new(move |graphs| rotation::around(graphs, layer)),
+        CookieProtection::Plaintext => {
+            let cookie = rotated(Protection::Plaintext);
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
+        }
         CookieProtection::Signed { key_base64 } => {
-            let layer = layer.with_signed(decode_key(key_base64)?);
-            Box::new(move |graphs| rotation::around(graphs, layer))
+            let key = decode_key(key_base64)?;
+            let cookie = rotated(Protection::Signed(key.clone()));
+            let layer = layer.with_signed(key);
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
         }
         CookieProtection::Private { key_base64 } => {
-            let layer = layer.with_private(decode_key(key_base64)?);
-            Box::new(move |graphs| rotation::around(graphs, layer))
+            let key = decode_key(key_base64)?;
+            let cookie = rotated(Protection::Private(key.clone()));
+            let layer = layer.with_private(key);
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
         }
     };
     Ok(InstalledStore {

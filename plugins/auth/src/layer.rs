@@ -156,8 +156,10 @@ async fn resolve(
                 .insert(Arc::new(identity))
                 .map_err(|_| Rejection::Conflict)?,
             Ok(None) => {}
-            // 匿名路径不依赖 cookie 身份：某个 guard 的存储故障只让该身份缺席，不把整条请求拖成 503。
-            Err(AuthError::Unavailable | AuthError::Capacity) if !required => {}
+            // 匿名路径不依赖 cookie 身份：存储故障只让该身份缺席并记下标记，读身份的一方据此回 503 而不是 401。
+            Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
+                identities.mark_unavailable(sessions.guard().clone());
+            }
             Err(error) => return Err(error.into()),
         }
     }
@@ -167,11 +169,13 @@ async fn resolve(
             .insert(identity)
             .map_err(|_| Rejection::Conflict)?;
     }
-    if identities.is_empty() {
-        return Ok(());
-    }
     if context.has_identity() {
-        return Err(Rejection::Conflict);
+        // 只有不可用标记时保留上游写入的身份。
+        return if identities.is_empty() {
+            Ok(())
+        } else {
+            Err(Rejection::Conflict)
+        };
     }
     context
         .set_identities(identities)

@@ -17,9 +17,18 @@ use tower_sessions::session_store::{self, Error};
 struct FlakyBackend {
     inner: MokaStore,
     down: Arc<AtomicBool>,
+    save_down: Arc<AtomicBool>,
 }
 
 impl FlakyBackend {
+    fn new(down: Arc<AtomicBool>, save_down: Arc<AtomicBool>) -> Self {
+        Self {
+            inner: MokaStore::new(8, 8),
+            down,
+            save_down,
+        }
+    }
+
     fn check(&self) -> session_store::Result<()> {
         if self.down.load(Ordering::SeqCst) {
             Err(Error::Backend("scripted outage".to_owned()))
@@ -38,6 +47,9 @@ impl SessionBackend for FlakyBackend {
 
     async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
         self.check()?;
+        if self.save_down.load(Ordering::SeqCst) {
+            return Err(Error::Backend("scripted save outage".to_owned()));
+        }
         self.inner.save(id, record).await
     }
 
@@ -64,10 +76,7 @@ async fn mark(session: Session) -> StatusCode {
 #[tokio::test]
 async fn backend_outages_answer_503_and_are_counted_by_operation() {
     let down = Arc::new(AtomicBool::new(false));
-    let backend = FlakyBackend {
-        inner: MokaStore::new(8, 8),
-        down: down.clone(),
-    };
+    let backend = FlakyBackend::new(down.clone(), Arc::default());
     let mut running = PluginHarness::new()
         .plugin(SessionPlugin::with_backend(backend))
         .boot_http(Router::new().route("/", get(mark)), None)
@@ -109,5 +118,73 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();
     assert_eq!(recovered.status(), StatusCode::OK);
     assert_eq!(metrics.backend_errors("load"), 1);
+    running.shutdown().await.unwrap();
+}
+
+async fn keep_peer(session: Session) -> &'static str {
+    session.insert("peer", true).await.unwrap();
+    "peer"
+}
+
+/// 与登录一样轮换 ID 并保存：新 ID 已 create 成功，旧 ID 已删除。
+async fn rotate(session: Session) -> &'static str {
+    session.cycle_id().await.unwrap();
+    session.insert("own", true).await.unwrap();
+    session.save().await.unwrap();
+    "rotated"
+}
+
+async fn read(session: Session) -> String {
+    let peer = session.get::<bool>("peer").await.unwrap();
+    let own = session.get::<bool>("own").await.unwrap();
+    format!("{peer:?}|{own:?}")
+}
+
+fn at(path: &str, cookie: Option<&str>) -> axum::extract::Request {
+    let mut request = request(cookie);
+    *request.uri_mut() = path.parse().unwrap();
+    request
+}
+
+fn cookie_of(response: &axum::response::Response) -> String {
+    let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap();
+    set_cookie.split(';').next().unwrap().to_owned()
+}
+
+/// handler 轮换并保存后，tower-sessions 响应阶段的再次保存失败：响应是 503，但仍下发新 ID 的 cookie，
+/// 浏览器不会留在已删除的旧 ID 上，轮换前同一 session 里其他 guard 的数据仍可读。
+#[tokio::test]
+async fn failed_response_save_after_rotation_still_delivers_the_new_id() {
+    let save_down = Arc::new(AtomicBool::new(false));
+    let backend = FlakyBackend::new(Arc::default(), save_down.clone());
+    let routes = Router::new()
+        .route("/peer", get(keep_peer))
+        .route("/rotate", get(rotate))
+        .route("/read", get(read));
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::with_backend(backend))
+        .boot_http(routes, None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let first = router.clone().oneshot(at("/peer", None)).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let old = cookie_of(&first);
+
+    save_down.store(true, Ordering::SeqCst);
+    let rotated = router
+        .clone()
+        .oneshot(at("/rotate", Some(&old)))
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let new = cookie_of(&rotated);
+    assert_ne!(new, old);
+
+    save_down.store(false, Ordering::SeqCst);
+    let read = router.oneshot(at("/read", Some(&new))).await.unwrap();
+    assert_eq!(read.status(), StatusCode::OK);
+    let body = super::support::body(read.into_body()).await;
+    assert_eq!(body, "Some(true)|Some(true)");
     running.shutdown().await.unwrap();
 }

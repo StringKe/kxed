@@ -7,7 +7,11 @@ use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::RequestContext;
-use kxed_plugin_session::{Session, SessionPlugin};
+use kxed_plugin_session::tower_sessions::session::Id;
+use kxed_plugin_session::tower_sessions::session_store::{self, Error};
+use kxed_plugin_session::{
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, StoredRecord,
+};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,6 +68,10 @@ fn routes() -> Router {
         )
         .route("/who", get(who))
         .route("/admin/who", get(who))
+        .route(
+            "/marks",
+            get(|c: RequestContext| async move { c.identity_unavailable_for("admin").to_string() }),
+        )
 }
 
 async fn send(
@@ -129,13 +137,81 @@ async fn one_guard_outage_does_not_fail_anonymous_paths_of_the_shared_cookie() {
     let anonymous = send(&router, "/who", Some(&both)).await;
     assert_eq!(anonymous.0, StatusCode::OK);
     assert_eq!(anonymous.1, "user");
+    // 缺席的 admin 身份带不可用标记，读它的一方据此回 503 而不是 401。
+    assert_eq!(send(&router, "/marks", Some(&both)).await.1, "true");
     let required = send(&router, "/admin/who", Some(&both)).await;
     assert_eq!(required.0, StatusCode::SERVICE_UNAVAILABLE);
 
     outage.0.store(false, Ordering::SeqCst);
+    assert_eq!(send(&router, "/marks", Some(&both)).await.1, "false");
     assert_eq!(
         send(&router, "/admin/who", Some(&both)).await.1,
         "admin,user"
     );
+    running.shutdown().await.unwrap();
+}
+
+/// session backend 的 save 失败而 create 与 delete 正常，用来复现登录轮换后响应阶段的再次保存失败。
+#[derive(Debug)]
+struct SaveOutage {
+    inner: MokaStore,
+    down: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl SessionBackend for SaveOutage {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(id, record).await
+    }
+
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(Error::Backend("scripted save outage".to_owned()));
+        }
+        self.inner.save(id, record).await
+    }
+
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(id, max_bytes).await
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.inner.delete(id).await
+    }
+}
+
+/// 登录已轮换并保存新 cookie ID 后响应阶段保存失败：503 仍下发新 ID，旧 ID 上的 user 登录随新 ID 迁移，不被登出。
+#[tokio::test]
+async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
+    let down = Arc::new(AtomicBool::new(false));
+    let backend = SaveOutage {
+        inner: MokaStore::new(16, 16),
+        down: down.clone(),
+    };
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_sessions();
+    let plugin = AuthPlugin::new()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_sessions()
+        .guard(admin);
+    let mut running = super::harness()
+        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(plugin)
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let user = send(&router, "/login/user", None).await.2.unwrap();
+
+    down.store(true, Ordering::SeqCst);
+    let (status, _, rotated) = send(&router, "/login/admin", Some(&user)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let rotated = rotated.expect("the 503 must still carry the rotated cookie id");
+    assert_ne!(rotated, user);
+
+    down.store(false, Ordering::SeqCst);
+    assert_eq!(send(&router, "/who", Some(&rotated)).await.1, "admin,user");
     running.shutdown().await.unwrap();
 }

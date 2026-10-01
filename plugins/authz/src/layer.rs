@@ -7,7 +7,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
-use kxed_core::{canonical_path, RequestContext};
+use kxed_core::{canonical_path, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 type LayerState = (Arc<AuthorizationService>, Arc<AuthorizationMetrics>);
@@ -45,6 +45,12 @@ pub(crate) async fn authorize(
         return next.run(request).await;
     }
     let Some(identity) = context.identity() else {
+        // auth 标记了认证存储故障时身份缺席不是未登录，回 401 会让已登录用户被当成匿名。
+        if context.identity_unavailable() {
+            let guard = context.identities().and_then(IdentitySet::primary_guard);
+            metrics.record(guard, Outcome::Unavailable);
+            return Rejection::Unavailable.into_response();
+        }
         metrics.record(None, Outcome::Unauthorized);
         return Rejection::Unauthorized.into_response();
     };
