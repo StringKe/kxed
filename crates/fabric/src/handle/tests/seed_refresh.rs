@@ -96,6 +96,18 @@ async fn a_hung_seed_lookup_does_not_hold_back_other_seeds() {
     isolated.shutdown().await;
 }
 
+/// 系统 resolver 走独立线程，解析结果原样带回。
+#[tokio::test]
+async fn the_system_seed_lookup_resolves_a_literal_address() {
+    let resolved = crate::handle::mesh::seed::system_seed_lookup("127.0.0.1:7901".to_string())
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved,
+        vec!["127.0.0.1:7901".parse::<SocketAddr>().unwrap()]
+    );
+}
+
 /// 集群形成后 hostname seed 降到 60 秒一轮；继续按 gossip 节奏跑就是每个进程
 /// 对 seed 解析出的全部地址做 DNS 查询并发 Syn，负载随 N^2 增长。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -5,10 +5,20 @@ const FORMED_SEED_REFRESH: Duration = Duration::from_secs(60);
 /// 系统 resolver 挂起可达 30 秒；限时后本轮放弃这个 seed，下一轮再试。
 const SEED_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// 系统 resolver 不可取消：放在独立 OS 线程上，挂起的解析不占 tokio blocking 池，runtime 退出也不等它。
 pub(in crate::handle) async fn system_seed_lookup(
     seed: String,
 ) -> std::io::Result<Vec<SocketAddr>> {
-    tokio::net::lookup_host(seed).await.map(Iterator::collect)
+    use std::net::ToSocketAddrs;
+    let (resolved, receiver) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("kxed-fabric-seed-dns".to_string())
+        .spawn(move || {
+            let _ = resolved.send(seed.to_socket_addrs().map(Iterator::collect));
+        })?;
+    receiver
+        .await
+        .unwrap_or_else(|_| Err(std::io::Error::other("seed resolver thread exited")))
 }
 
 /// hostname seed 只由这条受 shutdown 管理的循环解析：交给 chitchat 会让 boot 在绑定 UDP 前等一次系统 DNS，
