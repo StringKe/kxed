@@ -69,7 +69,7 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
     let command = event_body(&token, &connection, &csrf, 0);
     let envelope = serde_json::json!({ "session": null, "body": serde_json::from_str::<serde_json::Value>(&command).unwrap() });
 
-    let header = r#"{"version":4,"epoch":[0,0,0,0,0,0,0,0],"op":"Message","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
+    let header = r#"{"version":5,"epoch":[0,0,0,0,0,0,0,0],"op":"Message","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     let reply = ask_until_ready(
         &peer,
         app_node,
@@ -94,7 +94,7 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
     let mut assembled = Vec::new();
     for index in 0..chunks {
         let fetch = format!(
-            r#"{{"version":4,"epoch":[0,0,0,0,0,0,0,0],"op":{{"Fetch":{{"stream":{stream_id},"index":{index}}}}},"channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
+            r#"{{"version":5,"epoch":[0,0,0,0,0,0,0,0],"op":{{"Fetch":{{"stream":{stream_id},"index":{index}}}}},"channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
         );
         let chunk = ask_until_ready(
             &peer,
