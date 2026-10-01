@@ -75,10 +75,43 @@ pub(super) fn try_spawn_remote_ask(
     None
 }
 
-fn spawn_remote_ask(
+/// 控制面 ask 不进业务 ask 的 FIFO，也不等额度：取不到独立额度就回 Busy，由调用方退避重发。
+pub(super) fn spawn_control_ask(
+    session: &Arc<Session>,
+    handler: &Arc<dyn MailboxHandler>,
+    ask_handlers: &Arc<Semaphore>,
+    received: Budgeted<RemoteInbound>,
+) {
+    let permits = session
+        .session_control_asks
+        .clone()
+        .try_acquire_owned()
+        .and_then(|local| Ok((local, ask_handlers.clone().try_acquire_owned()?)));
+    let reason = match permits {
+        Ok(permits) => {
+            return spawn_remote_ask(session.clone(), handler.clone(), permits, received)
+        }
+        Err(tokio::sync::TryAcquireError::NoPermits) => Reject::Busy,
+        Err(tokio::sync::TryAcquireError::Closed) => Reject::Closed,
+    };
+    let (
+        RemoteInbound {
+            envelope,
+            reply,
+            credit,
+            ..
+        },
+        _bytes,
+    ) = received.into_parts();
+    if reject_inbound(session, envelope.envelope(), true, reason, reply, credit).is_err() {
+        session.close(CloseReason::Internal);
+    }
+}
+
+fn spawn_remote_ask<P: Send + 'static>(
     session: Arc<Session>,
     handler: Arc<dyn MailboxHandler>,
-    permits: (OwnedSemaphorePermit, OwnedSemaphorePermit),
+    permits: P,
     received: Budgeted<RemoteInbound>,
 ) {
     let (inbound, bytes) = received.into_parts();

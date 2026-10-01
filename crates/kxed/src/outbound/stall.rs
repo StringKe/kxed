@@ -124,6 +124,33 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_send_waiting_for_the_process_budget_leaves_the_remainder_to_try_send() {
+        let process = Arc::new(tokio::sync::Semaphore::new(100 * 1024));
+        let (holder, mut held) = channel(&process);
+        holder
+            .try_send_local_websocket_text(Utf8Bytes::from("x".repeat(90 * 1024)))
+            .unwrap();
+        let (waiter, _waiter_queue) = channel(&process);
+        let waiting = tokio::spawn(async move {
+            waiter
+                .send_local_websocket_text(Utf8Bytes::from("y".repeat(64 * 1024)))
+                .await
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        assert_eq!(process.available_permits(), 10 * 1024);
+
+        let (other, _other_queue) = channel(&process);
+        assert_eq!(
+            other.try_send_local_websocket_text(Utf8Bytes::from("z".repeat(8 * 1024))),
+            Ok(())
+        );
+        drop(held.recv().await);
+        assert_eq!(waiting.await.unwrap(), Ok(()));
+        assert_eq!(process.available_permits(), (100 - 8 - 64) * 1024);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_draining_queue_within_the_limit_is_delivered() {
         let process = Arc::new(tokio::sync::Semaphore::new(1 << 20));
         let (sender, mut receiver) = channel(&process);

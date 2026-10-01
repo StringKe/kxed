@@ -32,7 +32,7 @@ const CALL_OUTCOMES: [&str; 14] = [
 ];
 const HANDLE_SOURCES: [&str; 2] = ["call", "notify"];
 const HANDLE_OUTCOMES: [&str; 6] = ["ok", "business", "timeout", "panic", "too_large", "codec"];
-const MAILBOX_REJECT_REASONS: [&str; 3] = ["full", "closed", "bytes"];
+const MAILBOX_REJECT_REASONS: [&str; 4] = ["full", "closed", "bytes", "remote_calls"];
 const NOTIFY_DROP_REASONS: [&str; 8] = [
     "relocated",
     "unavailable",
@@ -270,6 +270,7 @@ pub(super) fn mailbox_reject_index(reason: MailboxRejectReason) -> usize {
         MailboxRejectReason::Full => 0,
         MailboxRejectReason::Closed => 1,
         MailboxRejectReason::Bytes => 2,
+        MailboxRejectReason::RemoteCalls => 3,
     }
 }
 

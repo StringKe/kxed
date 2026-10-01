@@ -7,11 +7,15 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::futures::Notified;
-use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit};
+use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::AbortHandle;
 
 /// 一条排队消息占用的进程级邮箱字节预算。
 pub(crate) type MailboxPermit = OwnedSemaphorePermit;
+
+/// 同一实体同时在等的远端 call 上限。远小于 Fabric 每 session 的 24 个入站 ask 额度，
+/// 一个慢实体占不满它，同一 peer 发往其他实体的 call 不必排在它后面。
+pub(crate) const REMOTE_CALLS_PER_ENTITY: usize = 4;
 
 /// 表内定位一个实体的复合键；`kind` 来自 `Resident::KIND`，与业务 id 一起
 /// 区分同一进程里挂载的不同 Resident 类型。
@@ -64,6 +68,7 @@ pub(crate) struct ResidentSlot {
     /// join，否则业务状态是被进程退出丢弃而不是析构；`OnceLock` 是因为 slot 要
     /// 先提交、释放分片锁之后才 spawn，句柄只能在那之后回填。
     pub abort: Arc<OnceLock<AbortHandle>>,
+    remote_calls: Arc<Semaphore>,
     _instance: OwnedSemaphorePermit,
     _id_bytes: OwnedSemaphorePermit,
 }
@@ -91,6 +96,7 @@ impl ResidentSlot {
             key_digest,
             verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
             abort,
+            remote_calls: Arc::new(Semaphore::new(REMOTE_CALLS_PER_ENTITY)),
             _instance: instance,
             _id_bytes: id_bytes,
         }
@@ -106,6 +112,7 @@ impl ResidentSlot {
             verified_epoch: self.verified_epoch.clone(),
             relocate: self.relocate.clone(),
             ownership: self.ownership.clone(),
+            remote_calls: self.remote_calls.clone(),
         }
     }
 }
@@ -151,6 +158,7 @@ pub(crate) struct ResidentHandle {
     pub verified_epoch: Arc<AtomicU64>,
     pub relocate: Arc<Notify>,
     pub ownership: Arc<OwnershipGuard>,
+    pub remote_calls: Arc<Semaphore>,
 }
 
 impl ResidentHandle {

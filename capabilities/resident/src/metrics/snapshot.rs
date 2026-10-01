@@ -100,6 +100,9 @@ impl ResidentMetrics {
             mailbox_reject_bytes: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::Bytes)]
             .load(Ordering::Relaxed),
+            mailbox_reject_remote_calls: self.mailbox_reject
+                [render::mailbox_reject_index(MailboxRejectReason::RemoteCalls)]
+            .load(Ordering::Relaxed),
             mailbox_dropped: self.mailbox_dropped.load(Ordering::Relaxed),
             notify_forwarded: self.notify_forwarded.load(Ordering::Relaxed),
             notify_dropped_relocated: self.notify_dropped
@@ -193,6 +196,7 @@ pub struct ResidentMetricsSnapshot {
     pub handle_notify_panic: u64,
     pub mailbox_reject_full: u64,
     pub mailbox_reject_bytes: u64,
+    pub mailbox_reject_remote_calls: u64,
     pub mailbox_dropped: u64,
     pub notify_forwarded: u64,
     pub notify_dropped_relocated: u64,

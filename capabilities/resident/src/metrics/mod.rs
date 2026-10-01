@@ -103,12 +103,14 @@ pub(crate) enum HandleOutcome {
     Codec,
 }
 
-/// 邮箱投递失败的真实原因：单实体深度满、actor 已经退出，或进程级邮箱字节预算耗尽。
+/// 邮箱投递失败的真实原因：单实体深度满、actor 已经退出、进程级邮箱字节预算耗尽，
+/// 或同一实体的远端在途 call 已达上限。
 #[derive(Clone, Copy)]
 pub(crate) enum MailboxRejectReason {
     Full,
     Closed,
     Bytes,
+    RemoteCalls,
 }
 
 /// 跨节点 notify 在接收侧被丢弃的原因；`Relocated` 是「已转发一跳仍不是 owner」。
@@ -150,7 +152,7 @@ pub(crate) struct ResidentMetrics {
     deactivate_panic: AtomicU64,
     call: [AtomicU64; 14],
     handle: [[AtomicU64; 6]; 2],
-    mailbox_reject: [AtomicU64; 3],
+    mailbox_reject: [AtomicU64; 4],
     mailbox_dropped: AtomicU64,
     notify_forwarded: AtomicU64,
     notify_dropped: [AtomicU64; 8],

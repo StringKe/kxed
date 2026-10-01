@@ -20,6 +20,7 @@ pub(crate) const PROCESS_OUTBOUND_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 /// 进程预算余量低于保留区即进入紧张状态；推导见 docs/DESIGN.md 的出站公平份额一节。
 pub(crate) const PROCESS_OUTBOUND_RESERVE: usize = PROCESS_OUTBOUND_BYTE_CAPACITY / 4;
 pub(crate) const CONNECTION_OUTBOUND_FAIR_SHARE: usize = 256 * 1024;
+const PROCESS_BUDGET_RETRY: std::time::Duration = std::time::Duration::from_millis(5);
 
 pub(crate) struct BytePermits {
     _connection: Option<tokio::sync::OwnedSemaphorePermit>,
@@ -80,11 +81,18 @@ impl BytePermits {
             .acquire_many_owned(bytes)
             .await
             .map_err(|_| kxed_presence::FrameSendError::Closed)?;
-        let process = process
-            .clone()
-            .acquire_many_owned(bytes)
-            .await
-            .map_err(|_| kxed_presence::FrameSendError::Closed)?;
+        // 进程预算不排队：排队的 acquire 会把其他连接陆续释放的许可先划给自己，期间所有 try_send 都拿不到。
+        let process = loop {
+            match process.clone().try_acquire_many_owned(bytes) {
+                Ok(permit) => break permit,
+                Err(tokio::sync::TryAcquireError::Closed) => {
+                    return Err(kxed_presence::FrameSendError::Closed)
+                }
+                Err(tokio::sync::TryAcquireError::NoPermits) => {
+                    tokio::time::sleep(PROCESS_BUDGET_RETRY).await
+                }
+            }
+        };
         Ok(Self {
             _connection: Some(connection),
             _process: Some(process),

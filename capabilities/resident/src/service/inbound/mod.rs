@@ -184,6 +184,12 @@ pub(crate) async fn accept_call<R: Resident>(
     if tokio::time::Instant::now() >= deadline {
         return ResidentCallReply::Timeout;
     }
+    let Ok(_in_flight) = handle.remote_calls.clone().try_acquire_owned() else {
+        service
+            .metrics()
+            .record_mailbox_reject(MailboxRejectReason::RemoteCalls);
+        return ResidentCallReply::Busy;
+    };
     let (reply_tx, reply_rx) = oneshot::channel();
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
         PendingCall::new(call, reply_tx).with_budget(queued_bytes),
@@ -192,7 +198,9 @@ pub(crate) async fn accept_call<R: Resident>(
         // 邮箱关闭说明这次激活正在停用，与本地路径的 `Unavailable` 同义：让调用方重新选路。
         return match record_mailbox_reject(service, error) {
             MailboxRejectReason::Closed => ResidentCallReply::NotOwner,
-            MailboxRejectReason::Full | MailboxRejectReason::Bytes => ResidentCallReply::Busy,
+            MailboxRejectReason::Full
+            | MailboxRejectReason::Bytes
+            | MailboxRejectReason::RemoteCalls => ResidentCallReply::Busy,
         };
     }
     // 到期即丢弃接收端：actor 出队时据此跳过这次调用，不为已放弃的调用方执行 handler。

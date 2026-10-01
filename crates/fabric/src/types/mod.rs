@@ -27,6 +27,7 @@ pub(crate) const HANDSHAKE_SLOTS: usize = 256;
 /// 每 session 的 ask handler 并发上限。31 个远端 peer × 24 = 744 < ASK_SLOTS，
 /// 余下的额度留给本机 `Dest::Local` ask 与突发。
 pub(crate) const SESSION_ASK_HANDLERS: usize = 24;
+pub(crate) const SESSION_CONTROL_ASK_HANDLERS: usize = 4;
 pub(crate) const TASK_FAILURE_MESSAGES: usize = 64;
 pub(crate) const TASK_FAILURE_MESSAGE_BYTES: usize = 512;
 pub const CTRL_Q: usize = 32;
@@ -323,6 +324,11 @@ pub const fn is_resident_kind(kind: u16) -> bool {
         kind,
         KIND_RESIDENT_CALL | KIND_RESIDENT_NOTIFY | KIND_RESIDENT_RELEASE
     )
+}
+
+/// 接管握手的 release 询问不排在业务 ask 之后：慢实体占满业务额度时，它仍要在 `release_timeout` 内得到回答。
+pub(crate) const fn is_control_ask_kind(kind: u16) -> bool {
+    kind == KIND_RESIDENT_RELEASE
 }
 
 /// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽

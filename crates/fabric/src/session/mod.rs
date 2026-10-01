@@ -7,11 +7,12 @@ use crate::codec::{
 use crate::inbound::{InboundLease, InboundTracker};
 use crate::metrics::{InboundDrop, Metrics};
 use crate::types::{
-    is_credit_floor_kind, AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
-    MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND,
-    BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT,
-    KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD, PROBE_CREDIT_RESERVE, REPLY_Q, SESSION_APP_BYTES,
-    SESSION_ASK_HANDLERS,
+    is_control_ask_kind, is_credit_floor_kind, AckErr, AskErr, AskHandlerError, Envelope,
+    EnvelopeParts, InboundMode, MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts,
+    ACK_BATCH_IDS, APP_INBOUND, BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q,
+    HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT, KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD,
+    PROBE_CREDIT_RESERVE, REPLY_Q, SESSION_APP_BYTES, SESSION_ASK_HANDLERS,
+    SESSION_CONTROL_ASK_HANDLERS,
 };
 use crate::TaskAdmissionGates;
 use bytes::{Buf, Bytes, BytesMut};
@@ -121,6 +122,7 @@ pub struct Session {
     /// 每 session 的 ask handler 并发上限，叠在全局 ASK_SLOTS 之上：
     /// 没有它，一个对端的慢 handler 就能占满全局池并卡住所有 session 的信用归还。
     session_ask_handlers: Arc<Semaphore>,
+    session_control_asks: Arc<Semaphore>,
     ask_tasks: crate::executor::AskExecutor,
     reply_budget: ByteBudget,
     aborted: AtomicBool,
@@ -204,7 +206,7 @@ pub use presence::{PresenceEntry, PresenceTable};
 
 use ask::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound, reject_panicked,
-    try_spawn_remote_ask,
+    spawn_control_ask, try_spawn_remote_ask,
 };
 use credit::{ask_charge, inbound_charge, outbound_charge, CreditLease, CreditReturn};
 use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound};

@@ -2,6 +2,7 @@ use super::*;
 
 /// 返回 `Some` 表示帧必须交给 consumer 排队。backlog 统计已交给 consumer 但尚未处理完的帧；
 /// 只有它为零且未暂停时才能绕过队列，否则直接执行的 Tell 会越过更早的 Tell，Ask 会插到排队 Ask 前面。
+/// 控制面 ask 是例外：它不看 backlog，直接取独立额度或回 Busy。
 pub(super) fn dispatch_direct(
     session: &Arc<Session>,
     handler: &Arc<dyn MailboxHandler>,
@@ -9,7 +10,14 @@ pub(super) fn dispatch_direct(
     backlog: &AtomicUsize,
     received: Budgeted<RemoteInbound>,
 ) -> Option<Budgeted<RemoteInbound>> {
-    if backlog.load(Ordering::Acquire) != 0 || session.pause_app.load(Ordering::Acquire) {
+    if session.pause_app.load(Ordering::Acquire) {
+        return Some(received);
+    }
+    if is_control_ask(&received) {
+        spawn_control_ask(session, handler, ask_handlers, received);
+        return None;
+    }
+    if backlog.load(Ordering::Acquire) != 0 {
         return Some(received);
     }
     if received.item().is_ask {
@@ -18,6 +26,11 @@ pub(super) fn dispatch_direct(
         execute_remote_tell(session.as_ref(), handler.as_ref(), received);
         None
     }
+}
+
+fn is_control_ask(received: &Budgeted<RemoteInbound>) -> bool {
+    let inbound = received.item();
+    inbound.is_ask && is_control_ask_kind(inbound.envelope.envelope().kind)
 }
 
 pub(super) fn enqueue_inbound(
@@ -76,6 +89,10 @@ pub(super) async fn consume_inbound(
                 backlog.fetch_sub(1, Ordering::AcqRel);
             }
             received = receiver.recv_async(), if !paused => match received {
+                Ok(received) if is_control_ask(&received) => {
+                    spawn_control_ask(&session, &handler, &ask_handlers, received);
+                    backlog.fetch_sub(1, Ordering::AcqRel);
+                }
                 Ok(received) if received.item().is_ask => {
                     ask_futures.push(execute_remote_ask(
                         session.clone(),

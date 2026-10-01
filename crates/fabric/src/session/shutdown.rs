@@ -22,6 +22,7 @@ impl Session {
     /// 对端只能结算成 Interrupted。已在执行的 handler 不受影响。
     pub(crate) fn refuse_queued_asks(&self) {
         self.session_ask_handlers.close();
+        self.session_control_asks.close();
     }
 
     pub(super) fn take_pending_departure(&self) -> bool {
