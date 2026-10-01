@@ -86,7 +86,7 @@ example check、`guide-check`、`plugin-stack` 测试、三个 smoke 与 `packag
 
 根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info，以限制测试产物大小。调整这两项会触发重新构建，不作为临时加速手段。
 
-门禁里最贵的是 `--all-features` 的 clippy、test、doc 与七个 example check。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
+门禁里最贵的是 `--all-features` 的 clippy、test、doc，以及 default features 的八个 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
 
