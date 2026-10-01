@@ -118,20 +118,46 @@ async fn a_bulk_where_every_item_is_overloaded_is_unavailable() {
     );
 }
 
+/// 只有部分条目过载时这些条目逐条 `Unavailable`：relay 按不可达退避、不计 attempts，不在约三分钟后进 dead letter。
 #[tokio::test]
-async fn a_partially_overloaded_bulk_keeps_per_item_outcomes() {
-    let body = r#"{"errors":true,"items":[{"index":{"status":429,"error":{"type":"es_rejected_execution_exception"}}},{"delete":{"status":200,"result":"deleted"}}]}"#;
+async fn a_partially_overloaded_bulk_marks_overloaded_items_unavailable() {
+    let items = [
+        r#"{"index":{"status":429,"error":{"type":"es_rejected_execution_exception"}}}"#,
+        r#"{"index":{"status":503,"error":{"type":"unavailable_shards_exception"}}}"#,
+        r#"{"index":{"status":500,"error":{"type":"es_rejected_execution_exception"}}}"#,
+        r#"{"index":{"status":500,"error":{"type":"exception"}}}"#,
+        r#"{"delete":{"status":200,"result":"deleted"}}"#,
+    ];
+    let body = format!(r#"{{"errors":true,"items":[{}]}}"#, items.join(","));
     let engine = engine(Stub {
         head: 200,
         bulk: 200,
-        bulk_body: body,
+        bulk_body: Box::leak(body.into_boxed_str()),
     })
     .await;
-    let outcomes = engine.upsert_batch("docs", two_ops()).await.unwrap();
+    let mut ops = Vec::new();
+    for key in ["1", "2", "3", "4"] {
+        ops.push(IndexOp::Upsert {
+            key: key.into(),
+            version: 1,
+            document: json!({"title": "a"}),
+        });
+    }
+    ops.push(IndexOp::Delete {
+        key: "5".into(),
+        version: 1,
+    });
+    let outcomes = engine.upsert_batch("docs", ops).await.unwrap();
     assert!(
         matches!(
             outcomes.as_slice(),
-            [OpOutcome::Retryable(_), OpOutcome::Applied]
+            [
+                OpOutcome::Unavailable,
+                OpOutcome::Unavailable,
+                OpOutcome::Unavailable,
+                OpOutcome::Retryable(_),
+                OpOutcome::Applied
+            ]
         ),
         "{outcomes:?}"
     );

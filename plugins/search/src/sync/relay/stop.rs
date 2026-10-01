@@ -29,7 +29,8 @@ impl<E: IndexWriter> SyncRelay<E> {
         }));
     }
 
-    /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错时按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
+    /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错或没有批写成功且出现不可达时
+    /// 按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
         static FAILED: LogGate = LogGate::new();
         let mut held: Vec<(String, Instant, Vec<i64>)> = Vec::new();
@@ -49,11 +50,16 @@ impl<E: IndexWriter> SyncRelay<E> {
             held.retain(|(_, since, _)| since.elapsed() < lease);
             let busy = match outcome {
                 Some(Ok(report)) => {
-                    failures = 0;
                     if report.abandoned > 0 {
                         held.push((token, started, kept));
                     }
-                    report.claimed >= u64::from(self.settings().batch_size)
+                    if report.stalled() {
+                        failures = failures.saturating_add(1);
+                        false
+                    } else {
+                        failures = 0;
+                        report.claimed >= u64::from(self.settings().batch_size)
+                    }
                 }
                 Some(Err(error)) => {
                     failures = failures.saturating_add(1);

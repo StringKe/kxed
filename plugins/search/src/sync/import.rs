@@ -188,7 +188,7 @@ async fn prepare<E: IndexWriter, M: Searchable>(
     }
 }
 
-/// 重试一页里的可重试项直到 `max_attempts`，返回写入成功的 op；整批不可达用尽次数时返回错误，断点停在上一页。
+/// 重试一页里的可重试项直到 `max_attempts`，返回写入成功的 op；整批或条目不可达用尽次数时返回错误、不写 dead letter，断点停在上一页。
 /// 引擎不按版本拒绝旧写入时，每次重试前按 key 重读业务行，不把读页时的旧快照再写一遍。
 async fn write_page<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
@@ -210,6 +210,10 @@ async fn write_page<E: IndexWriter, M: Searchable>(
                 for (op, outcome) in pending.into_iter().zip(outcomes) {
                     match outcome {
                         OpOutcome::Applied | OpOutcome::Ignored => written.push(op),
+                        OpOutcome::Unavailable if attempt >= settings.max_attempts => {
+                            return Err(SearchError::Unavailable)
+                        }
+                        OpOutcome::Unavailable => retry.push(op),
                         OpOutcome::Retryable(_) if attempt < settings.max_attempts => {
                             retry.push(op)
                         }

@@ -7,7 +7,7 @@ use crate::{IndexOp, IndexWriter, OpOutcome, SearchError};
 
 pub(super) enum Mirror {
     Written,
-    /// 目标整体不可达：这一批按不可达退避，保证目标不漏写，也不消耗尝试次数。
+    /// 目标整体不可达或有条目回 `Unavailable`：这一批按不可达退避，保证目标不漏写，也不消耗尝试次数。
     Unavailable,
     TimedOut,
 }
@@ -31,6 +31,9 @@ impl<E: IndexWriter> SyncRelay<E> {
                 None => return Ok(Mirror::TimedOut),
                 Some(Err(SearchError::Unavailable)) => return Ok(Mirror::Unavailable),
                 Some(Err(error)) => error.to_string(),
+                Some(Ok(outcomes)) if outcomes.contains(&OpOutcome::Unavailable) => {
+                    return Ok(Mirror::Unavailable);
+                }
                 Some(Ok(outcomes)) => match rejection(outcomes) {
                     None => {
                         position += 1;
@@ -77,7 +80,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
 fn rejection(outcomes: Vec<OpOutcome>) -> Option<String> {
     outcomes.into_iter().find_map(|outcome| match outcome {
-        OpOutcome::Applied | OpOutcome::Ignored => None,
+        OpOutcome::Applied | OpOutcome::Ignored | OpOutcome::Unavailable => None,
         OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => Some(reason),
     })
 }

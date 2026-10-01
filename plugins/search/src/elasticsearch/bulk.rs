@@ -183,7 +183,8 @@ impl Cluster {
             (200 | 201, None) => OpOutcome::Applied,
             (404, None) if item.result.as_deref() == Some("not_found") => OpOutcome::Applied,
             (409, Some("version_conflict_engine_exception")) => OpOutcome::Ignored,
-            (429 | 500..=599, kind) => OpOutcome::Retryable(self.item_message(item.status, kind)),
+            (429 | 503, _) | (_, Some("es_rejected_execution_exception")) => OpOutcome::Unavailable,
+            (500..=599, kind) => OpOutcome::Retryable(self.item_message(item.status, kind)),
             (status, kind) => OpOutcome::Failed(self.item_message(status, kind)),
         }
     }

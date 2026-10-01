@@ -2,25 +2,11 @@
 //! 平时重新 ensure，重建进行中则不重建别名名下的索引并继续双写。
 
 use crate::fixture::{Fixture, Item};
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Statement};
-use kxed_plugin_search::sync::{ImportOptions, OUTBOX_TABLE};
+use kxed_plugin_search::sync::ImportOptions;
 use kxed_plugin_search::{IndexWriter, Scope, SearchRequest, Searchable};
 use std::time::Duration;
 
 const TARGET: &str = "sync_items__gap";
-
-async fn attempts(fixture: &Fixture) -> Vec<i32> {
-    let backend = fixture.db.get_database_backend();
-    let sql = format!("SELECT attempts FROM {OUTBOX_TABLE} ORDER BY id");
-    let rows = fixture
-        .db
-        .query_all_raw(Statement::from_string(backend, sql))
-        .await
-        .unwrap();
-    rows.iter()
-        .map(|row| row.try_get_by_index::<i32>(0).unwrap())
-        .collect()
-}
 
 /// 索引被外部删除后写入不可达：本轮退还 attempts，下一轮重新 ensure 并写入，不进 dead letter。
 pub async fn a_dropped_index_is_ensured_again(fixture: &Fixture) {
@@ -33,7 +19,7 @@ pub async fn a_dropped_index_is_ensured_again(fixture: &Fixture) {
     fixture.insert(2, "two").await;
     let lost = relay.run_once().await.unwrap();
     assert_eq!((lost.applied, lost.dead_lettered), (0, 0));
-    assert_eq!(attempts(fixture).await, [0]);
+    assert_eq!(fixture.attempts().await, [0]);
 
     tokio::time::sleep(Duration::from_millis(60)).await;
     assert_eq!(relay.run_once().await.unwrap().applied, 1);
@@ -73,7 +59,7 @@ pub async fn a_rebuild_gap_keeps_double_writing(fixture: &Fixture) {
     let relay = fixture.relay();
     let report = relay.run_once().await.unwrap();
     assert_eq!((report.applied, report.dead_lettered), (0, 0));
-    assert_eq!(attempts(fixture).await, [0]);
+    assert_eq!(fixture.attempts().await, [0]);
     assert_eq!(fixture.engine.served(Item::INDEX).await, None);
 
     fixture

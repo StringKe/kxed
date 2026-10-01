@@ -1,6 +1,6 @@
 use crate::changes::max_seq;
 use crate::engine::{BatchFault, KeyFault};
-use crate::fixture::{item, Fixture, Item};
+use crate::fixture::{item, settings, Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, EntityTrait,
 };
@@ -106,6 +106,30 @@ pub async fn an_oversized_document_is_dead_lettered_by_import(fixture: &Fixture)
         "{}",
         letters[0].reason
     );
+}
+
+/// 页内条目持续过载：用尽 `max_attempts` 时导入返回 `Unavailable`、不写 dead letter，恢复后从断点续传。
+pub async fn an_overloaded_import_item_fails_the_page_without_dead_letters(fixture: &Fixture) {
+    seed(fixture, 1..=2).await;
+    let attempts = settings().max_attempts;
+    fixture
+        .engine
+        .fail_key("1", KeyFault::Unavailable, attempts);
+    let error = fixture
+        .search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error, SearchError::Unavailable);
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.dead_letters, 0);
+    let report = fixture
+        .search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap();
+    assert!(report.completed);
+    assert_eq!(fixture.keys().await, ["1", "2"]);
 }
 
 /// 导入前已登记、导入后才处理的变更换发新序号，最终写入的是业务库的最新状态而不是被导入版本压住。

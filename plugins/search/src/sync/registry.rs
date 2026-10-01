@@ -2,8 +2,10 @@ use crate::hydrate::key_value;
 use crate::{IndexSchema, SearchError, Searchable};
 use kxed_plugin_seaorm::sea_orm::sea_query::ColumnType;
 use kxed_plugin_seaorm::sea_orm::{
-    ColumnTrait, DatabaseConnection, Iterable, PrimaryKeyToColumn, QueryFilter, Value as DbValue,
+    ColumnTrait, DatabaseConnection, DbErr, Iterable, PrimaryKeyToColumn, QueryFilter,
+    Value as DbValue,
 };
+use kxed_plugin_seaorm::ErrorCause;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -83,9 +85,15 @@ async fn load<M: Searchable + 'static>(
     }
     let mut found = match fetch::<M>(&db, column, values, None).await {
         Ok(Some(found)) => found,
-        Err(error) if keys.len() < 2 || error == SearchError::Unavailable => return Err(error),
+        Err(failure) if keys.len() < 2 || failure.error == SearchError::Unavailable => {
+            return Err(failure.error)
+        }
         // 整批语句失败或某行的 `key()` panic 时逐行重读，只让坏行计入失败。
-        Ok(None) | Err(_) => isolate::<M>(&db, column, &column_type, &keys).await?,
+        Ok(None) => isolate::<M>(&db, column, &column_type, &keys, None).await?,
+        Err(failure) => {
+            let code = failure.code.as_deref();
+            isolate::<M>(&db, column, &column_type, &keys, code).await?
+        }
     };
     Ok(keys
         .into_iter()
@@ -96,6 +104,22 @@ async fn load<M: Searchable + 'static>(
         .collect())
 }
 
+/// 回读语句的失败；`code` 只在数据库服务端返回了错误码时有值，解码失败等客户端错误为 `None`。
+struct Failure {
+    error: SearchError,
+    code: Option<String>,
+}
+
+impl Failure {
+    fn of(error: &DbErr) -> Self {
+        let cause = ErrorCause::of(error);
+        Self {
+            error: SearchError::database("search sync load", error),
+            code: (cause.kind == "database").then_some(cause.code).flatten(),
+        }
+    }
+}
+
 /// 用 `M::find()` 而不是 `visible()`：软删除行也要读到，交给 `document()` 决定删除。
 /// 返回 `None` 表示某行的 `key()` panic，无法对应到输入 key；`input` 是逐行重读时的那个 key。
 async fn fetch<M: Searchable>(
@@ -103,7 +127,7 @@ async fn fetch<M: Searchable>(
     column: M::Column,
     values: Vec<DbValue>,
     input: Option<&str>,
-) -> Result<Option<HashMap<String, Loaded>>, SearchError> {
+) -> Result<Option<HashMap<String, Loaded>>, Failure> {
     let mut found = HashMap::with_capacity(values.len());
     if values.is_empty() {
         return Ok(Some(found));
@@ -112,7 +136,7 @@ async fn fetch<M: Searchable>(
         .filter(column.is_in(values))
         .all(db)
         .await
-        .map_err(|error| SearchError::database("search sync load", &error))?;
+        .map_err(|error| Failure::of(&error))?;
     for model in rows {
         let Ok(key) = guard::<M, _>("key", input.unwrap_or_default(), || M::key(&model)) else {
             return Ok(None);
@@ -133,27 +157,36 @@ async fn fetch<M: Searchable>(
     Ok(Some(found))
 }
 
-/// 连接层与暂时性错误仍按整批不可达返回，其余单行错误只记在该 key 上。
+/// 连接层与暂时性错误仍按整批不可达返回，其余单行错误只记在该 key 上。第一条单行重读回与整批相同的
+/// 服务端错误码时，错误与行无关（例如资源耗尽），整批按不可达返回，不再逐行放大。
 async fn isolate<M: Searchable>(
     db: &DatabaseConnection,
     column: M::Column,
     column_type: &ColumnType,
     keys: &[String],
+    batch_code: Option<&str>,
 ) -> Result<HashMap<String, Loaded>, SearchError> {
     let mut found = HashMap::with_capacity(keys.len());
+    let mut first = true;
     for key in keys {
         let Some(value) = key_value(column_type, key)? else {
             continue;
         };
-        match fetch::<M>(db, column, vec![value], Some(key.as_str())).await {
+        let fetched = fetch::<M>(db, column, vec![value], Some(key.as_str())).await;
+        let shared = std::mem::take(&mut first)
+            && batch_code.is_some()
+            && matches!(&fetched, Err(failure) if failure.code.as_deref() == batch_code);
+        match fetched {
             Ok(Some(rows)) => found.extend(rows),
             Ok(None) => {
                 let reason = format!("key for {} panicked", M::INDEX);
                 found.insert(key.clone(), Loaded::Broken(reason));
             }
-            Err(SearchError::Unavailable) => return Err(SearchError::Unavailable),
-            Err(error) => {
-                found.insert(key.clone(), Loaded::Failed(error.to_string()));
+            Err(failure) if shared || failure.error == SearchError::Unavailable => {
+                return Err(SearchError::Unavailable)
+            }
+            Err(failure) => {
+                found.insert(key.clone(), Loaded::Failed(failure.error.to_string()));
             }
         }
     }

@@ -70,6 +70,8 @@ pub enum OpOutcome {
     Ignored,
     Retryable(String),
     Failed(String),
+    /// 引擎因过载暂时拒绝这一条，与文档内容无关；同步方按不可达退避，不计尝试次数。
+    Unavailable,
 }
 
 /// 可写索引，只由需要从业务库同步数据的引擎实现；只读引擎不实现它，

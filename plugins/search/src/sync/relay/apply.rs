@@ -77,7 +77,14 @@ impl<E: IndexWriter> SyncRelay<E> {
         };
         let caps = self.search.engine().caps();
         let mut targets = fence.map_or_else(Vec::new, |fence| fence.targets.clone());
+        let mut unreachable = false;
         for chunk in chunks(index, loaded, &keys, caps, &mut settle, max_attempts) {
+            if unreachable {
+                for (key, _) in &chunk {
+                    settle.unavailable(&keys[key]);
+                }
+                continue;
+            }
             if Instant::now() >= round.deadline {
                 round.report.abandoned += chunk.len() as u64;
                 continue;
@@ -95,8 +102,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 continue;
             };
             // 引擎把写入缺失索引归为不可达：下一轮重新 ensure；主索引缺失时重建目标仍须双写，不能漏掉缺口期的变更。
+            // 同索引余下的批次不再发送，按不可达退避。
             if outcome == Err(SearchError::Unavailable) {
                 self.unprepare(index);
+                unreachable = true;
             }
             if matches!(outcome, Ok(_) | Err(SearchError::Unavailable)) {
                 let mirrored = self.mirror(round, index, &mut targets, &ops).await;
@@ -121,7 +130,15 @@ impl<E: IndexWriter> SyncRelay<E> {
                     continue;
                 }
             };
-            self.reachable();
+            if outcomes
+                .iter()
+                .any(|outcome| *outcome != OpOutcome::Unavailable)
+            {
+                round.report.written += 1;
+            }
+            if !outcomes.contains(&OpOutcome::Unavailable) {
+                self.reachable(index);
+            }
             for ((key, _), outcome) in chunk.iter().zip(outcomes) {
                 let pending = &keys[key];
                 match outcome {
@@ -131,6 +148,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                         settle.retry(index, key, pending, error, max_attempts);
                     }
                     OpOutcome::Failed(reason) => settle.dead(index, key, pending, reason),
+                    OpOutcome::Unavailable => settle.unavailable(pending),
                 }
             }
         }
@@ -205,7 +223,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     ) -> Result<(), SearchError> {
         settle.report(index, round.report);
         let backoff = if settle.has_unavailable() {
-            self.unavailable_backoff()
+            self.unavailable_backoff(index)
         } else {
             Duration::ZERO
         };

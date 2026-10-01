@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 
 const ROWS: i64 = 60;
 
-async fn insert_many(fixture: &Fixture) {
+pub async fn insert_many(fixture: &Fixture, rows: i64) {
     let transaction = fixture.db.begin().await.unwrap();
     let mut keys = Vec::new();
-    for id in 1..=ROWS {
+    for id in 1..=rows {
         item::ActiveModel {
             id: Set(id),
             title: Set(format!("item {id}")),
@@ -36,7 +36,7 @@ async fn insert_many(fixture: &Fixture) {
 
 /// 同一数据库上的两个 relay 同时排空：租约让每一行只被一个 relay 处理。
 pub async fn concurrent_relays_process_each_row_once(fixture: &Fixture) {
-    insert_many(fixture).await;
+    insert_many(fixture, ROWS).await;
     let small = SyncSettings {
         batch_size: 7,
         ..settings()
@@ -107,19 +107,6 @@ pub async fn expired_leases_are_taken_over(fixture: &Fixture) {
     task.abort();
 }
 
-async fn attempts(fixture: &Fixture) -> Vec<i32> {
-    let backend = fixture.db.get_database_backend();
-    let sql = format!("SELECT attempts FROM {OUTBOX_TABLE} ORDER BY id");
-    let rows = fixture
-        .db
-        .query_all_raw(Statement::from_string(backend, sql))
-        .await
-        .unwrap();
-    rows.iter()
-        .map(|row| row.try_get_by_index::<i32>(0).unwrap())
-        .collect()
-}
-
 /// 托管循环在一轮卡在引擎调用时收到 stop：宽限期过后放弃这一轮，交还租约并退还尝试次数，
 /// 其他 relay 无需等待租约到期即可领取。
 pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
@@ -134,7 +121,7 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
     let rescuer = fixture.relay();
     let early = rescuer.run_once().await.unwrap();
     assert_eq!(early.claimed, 0, "the round holds the lease");
-    assert_eq!(attempts(fixture).await, [1]);
+    assert_eq!(fixture.attempts().await, [1]);
 
     let now = Instant::now();
     relay.stop_by(
@@ -147,7 +134,7 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
         .expect("stop is bounded by the grace")
         .unwrap()
         .unwrap();
-    assert_eq!(attempts(fixture).await, [0]);
+    assert_eq!(fixture.attempts().await, [0]);
 
     let taken = rescuer.run_once().await.unwrap();
     assert_eq!((taken.claimed, taken.applied), (1, 1));
@@ -175,7 +162,7 @@ pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fi
         (report.claimed, report.abandoned, report.applied),
         (1, 1, 0)
     );
-    assert_eq!(attempts(fixture).await, [1]);
+    assert_eq!(fixture.attempts().await, [1]);
 
     tokio::time::sleep(Duration::from_millis(400)).await;
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
@@ -211,7 +198,7 @@ pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
         .expect("stop is bounded by the grace")
         .unwrap()
         .unwrap();
-    assert_eq!(attempts(fixture).await, [1]);
+    assert_eq!(fixture.attempts().await, [1]);
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
 
@@ -239,7 +226,7 @@ pub async fn a_database_error_round_refunds_its_claim(fixture: &Fixture) {
     for _ in 0..3 {
         relay.run_once().await.unwrap_err();
     }
-    assert_eq!(attempts(fixture).await, [0]);
+    assert_eq!(fixture.attempts().await, [0]);
 
     fixture
         .db
@@ -261,7 +248,7 @@ pub async fn a_cancelled_manual_round_surrenders_its_claim(fixture: &Fixture) {
     assert!(cancelled.is_err(), "the round hangs in the engine");
 
     let deadline = Instant::now() + Duration::from_secs(2);
-    while attempts(fixture).await != [0] {
+    while fixture.attempts().await != [0] {
         assert!(Instant::now() < deadline, "the claim was not surrendered");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -282,7 +269,7 @@ pub async fn a_stopping_relay_refuses_manual_rounds(fixture: &Fixture) {
         relay.drain(Duration::from_secs(1)).await,
         Err(SearchError::Unavailable)
     );
-    assert_eq!(attempts(fixture).await, [0]);
+    assert_eq!(fixture.attempts().await, [0]);
 
     let taken = fixture.relay().run_once().await.unwrap();
     assert_eq!((taken.claimed, taken.applied), (1, 1));

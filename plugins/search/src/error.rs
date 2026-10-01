@@ -142,7 +142,9 @@ mod tests {
     #[test]
     fn transient_database_errors_are_unavailable() {
         let coded = |code: &'static str| sqlx_query(sqlx::Error::Database(Box::new(Coded(code))));
-        for code in ["57014", "55P03", "40001", "40P01"] {
+        for code in [
+            "57014", "55P03", "40001", "40P01", "53100", "53200", "53400",
+        ] {
             let classified = SearchError::database("test", &coded(code));
             assert_eq!(classified, SearchError::Unavailable, "{code}");
         }

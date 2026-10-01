@@ -25,7 +25,7 @@ pub mod row {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
-use row::Entity as Poison;
+pub use row::Entity as Poison;
 
 impl Searchable for Poison {
     const INDEX: &'static str = "sync_poison";
@@ -51,7 +51,7 @@ impl Searchable for Poison {
 }
 
 /// `title` 可为 NULL，而实体声明为 `String`：NULL 行在回读时解码失败。
-async fn create_table(fixture: &Fixture) {
+pub async fn create_table(fixture: &Fixture) {
     let statement = Table::create()
         .table(POISON_TABLE)
         .col(ColumnDef::new("id").big_integer().not_null().primary_key())
@@ -60,7 +60,7 @@ async fn create_table(fixture: &Fixture) {
     fixture.db.execute(&statement).await.unwrap();
 }
 
-async fn insert(fixture: &Fixture, id: i64, title: Option<&str>) {
+pub async fn insert(fixture: &Fixture, id: i64, title: Option<&str>) {
     let transaction = fixture.db.begin().await.unwrap();
     let title = title.map_or_else(|| "NULL".to_owned(), |title| format!("'{title}'"));
     let sql = format!("INSERT INTO {POISON_TABLE} (id, title) VALUES ({id}, {title})");

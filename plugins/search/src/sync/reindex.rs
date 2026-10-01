@@ -245,6 +245,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 return Ok(false);
             }
             let pause = match self.run_once().await {
+                Ok(report) if report.stalled() => {
+                    failures = failures.saturating_add(1);
+                    self.settings().backoff(failures)
+                }
                 Ok(report) if report.claimed > 0 => {
                     failures = 0;
                     continue;

@@ -17,6 +17,7 @@ pub(super) struct Settle {
     retry: BTreeMap<i64, (Vec<i64>, String)>,
     retried: u64,
     unavailable: Vec<i64>,
+    unavailable_keys: u64,
     dead: Vec<(Entry, Vec<i64>)>,
 }
 
@@ -60,6 +61,7 @@ impl Settle {
 
     pub fn unavailable(&mut self, pending: &Pending) {
         self.unavailable.extend_from_slice(&pending.ids);
+        self.unavailable_keys += 1;
     }
 
     pub fn has_unavailable(&self) -> bool {
@@ -71,12 +73,13 @@ impl Settle {
         report.ignored += self.ignored;
         report.retried += self.retried;
         report.dead_lettered += self.dead.len() as u64;
+        report.unavailable += self.unavailable_keys;
         let outcomes = [
             ("applied", self.applied),
             ("ignored", self.ignored),
             ("retryable", self.retried),
             ("failed", self.dead.len() as u64),
-            ("unavailable", self.unavailable.len() as u64),
+            ("unavailable", self.unavailable_keys),
         ];
         for (outcome, count) in outcomes {
             if count > 0 {

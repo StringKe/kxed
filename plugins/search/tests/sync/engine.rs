@@ -1,5 +1,5 @@
-//! 包装 `MemoryEngine` 的故障注入引擎：按脚本对指定 key 返回 Retryable 或 Failed，
-//! 对整批返回 Unavailable 或永久挂起，并记录每个到达内存引擎的写入。
+//! 包装 `MemoryEngine` 的故障注入引擎：按脚本对指定 key 返回 Retryable、Failed 或 Unavailable，
+//! 对整批或指定索引返回 Unavailable 或永久挂起，并记录每个到达内存引擎的写入。
 
 mod writer;
 
@@ -15,6 +15,8 @@ use tokio::sync::Notify;
 pub enum KeyFault {
     Retryable,
     Failed,
+    /// 与 Elasticsearch bulk 中单条 `429` 一样按条回 `OpOutcome::Unavailable`。
+    Unavailable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,7 @@ struct Inner {
     echo_target: Mutex<bool>,
     drops: Mutex<Vec<String>>,
     rejected: Mutex<HashSet<String>>,
+    unreachable: Mutex<HashSet<String>>,
     missing_unavailable: Mutex<bool>,
     ensure_hold: Mutex<Option<Hold>>,
     ensured: Mutex<Vec<String>>,
@@ -84,6 +87,15 @@ impl FaultEngine {
     pub fn fail_batches(&self, fault: BatchFault, times: usize) {
         let mut faults = lock(&self.inner.batch_faults);
         faults.extend(std::iter::repeat_n(fault, times));
+    }
+
+    pub fn clear_batch_faults(&self) {
+        lock(&self.inner.batch_faults).clear();
+    }
+
+    /// 此后写入 `index` 整批返回 `Unavailable`，其他索引照常写入。
+    pub fn unreachable_index(&self, index: &str) {
+        lock(&self.inner.unreachable).insert(index.to_owned());
     }
 
     pub fn limit_batch_docs(&self, docs: u32) {

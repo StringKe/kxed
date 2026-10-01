@@ -5,7 +5,7 @@ use kxed_plugin_seaorm::sea_orm::sqlx::{
 };
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
-    DatabaseConnection, EntityTrait, Select, TransactionTrait,
+    DatabaseConnection, EntityTrait, Select, Statement, TransactionTrait,
 };
 use kxed_plugin_search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugin_search::{IndexSchema, Search, Searchable};
@@ -176,6 +176,20 @@ impl Fixture {
 
     pub async fn keys(&self) -> Vec<String> {
         self.engine.keys(&Item::schema()).await
+    }
+
+    /// outbox 全部行的 attempts，按序号排列。
+    pub async fn attempts(&self) -> Vec<i32> {
+        let backend = self.db.get_database_backend();
+        let sql = format!("SELECT attempts FROM {} ORDER BY id", sync::OUTBOX_TABLE);
+        let rows = self
+            .db
+            .query_all_raw(Statement::from_string(backend, sql))
+            .await
+            .unwrap();
+        rows.iter()
+            .map(|row| row.try_get_by_index::<i32>(0).unwrap())
+            .collect()
     }
 }
 

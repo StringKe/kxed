@@ -9,6 +9,7 @@ mod import;
 mod inflight;
 mod lease;
 mod metrics;
+mod overload;
 mod plugin;
 mod poison;
 mod rebuild;
@@ -58,6 +59,9 @@ scenarios!(
     retry::unavailable_engine_does_not_consume_attempts,
     retry::an_oversized_document_goes_to_dead_letter,
     retry::batches_follow_engine_limits,
+    overload::overloaded_items_do_not_consume_attempts,
+    overload::an_unreachable_batch_holds_back_the_rest_of_its_index,
+    overload::an_unreachable_index_backs_off_on_its_own_count,
     relay::concurrent_relays_process_each_row_once,
     relay::expired_leases_are_taken_over,
     relay::stopped_relay_surrenders_its_round,
@@ -81,6 +85,7 @@ scenarios!(
     rebuild::abandon_rebuild_stops_double_writes_and_drops_the_target,
     import::import_resumes_from_its_checkpoint,
     import::an_oversized_document_is_dead_lettered_by_import,
+    import::an_overloaded_import_item_fails_the_page_without_dead_letters,
     import::changes_older_than_an_import_are_reissued,
     import::reindex_switches_the_alias_without_losing_writes,
     import::reindex_retry_after_a_lost_swap_reply_keeps_the_live_index,

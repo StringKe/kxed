@@ -1,5 +1,6 @@
 use crate::engine::BatchFault;
 use crate::fixture::{settings, sqlite, Item};
+use crate::relay::insert_many;
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugin_seaorm::sea_orm::sea_query::Table;
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
@@ -202,6 +203,42 @@ async fn failing_rounds_back_off_in_the_managed_loop() {
     assert!(running.is_err(), "the loop runs until stopped");
     let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failures_total").unwrap();
     assert!((1.0..=12.0).contains(&failures), "{failures}");
+}
+
+/// 引擎整体不可达时托管循环即使每轮领满一批也按连续停滞轮数退避：一秒内提交的批次是小常数，
+/// 不随积压线性增长；恢复后全部送达，没有 dead letter。
+#[tokio::test]
+async fn an_unreachable_engine_slows_the_managed_loop() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    insert_many(&fixture, 200).await;
+    fixture.engine.fail_batches(BatchFault::Unavailable, 1_000);
+    let patient = SyncSettings {
+        batch_size: 5,
+        poll_interval: Duration::from_millis(10),
+        max_backoff: Duration::from_secs(1),
+        ..settings()
+    };
+    let relay = Arc::new(SyncRelay::new(
+        fixture.handle(patient),
+        fixture.registry.clone(),
+    ));
+    let (signal, stop) = PluginStopSignal::new();
+    let task = tokio::spawn(relay.clone().run(stop));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    signal.cancel();
+    task.await.unwrap().unwrap();
+    let batches = sample_plain(&handle, "kxed_search_sync_batches_total").unwrap();
+    assert!((1.0..=12.0).contains(&batches), "{batches}");
+
+    fixture.engine.clear_batch_faults();
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    relay.drain(Duration::from_secs(30)).await.unwrap();
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (0, 0));
+    assert_eq!(fixture.keys().await.len(), 200);
 }
 
 fn sample_plain(handle: &PrometheusHandle, name: &str) -> Option<f64> {

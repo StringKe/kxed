@@ -140,7 +140,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
 
 ## 测试
 

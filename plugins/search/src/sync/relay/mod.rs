@@ -12,8 +12,8 @@ use super::{status, SyncRegistry, SyncSettings};
 use crate::log_gate::LogGate;
 use crate::{IndexSchema, IndexWriter, Search, SearchBackend, SearchError};
 use apply::Round;
-use std::collections::{BTreeMap, HashSet};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use stop::{RoundClaim, StopBudget};
@@ -37,6 +37,17 @@ pub struct RelayReport {
     pub reissued: u64,
     /// 租约将尽或引擎写入超过本轮截止时间而放弃、留待租约过期后重领的 key。
     pub abandoned: u64,
+    /// 引擎接受的批次，不含全部条目都回 `Unavailable` 的批次。
+    pub written: u64,
+    /// 按不可达退避、不计 attempts 的 key。
+    pub unavailable: u64,
+}
+
+impl RelayReport {
+    /// 没有任何批写成功且出现过不可达：托管循环与追平据此退避，不因批满而立即继续。
+    pub(in crate::sync) fn stalled(&self) -> bool {
+        self.written == 0 && self.unavailable > 0
+    }
 }
 
 /// 同一 key 在一次领取里的全部行，合并后只写一次，版本取最大序号。
@@ -51,7 +62,7 @@ pub struct SyncRelay<E = SearchBackend> {
     pub(super) registry: Arc<SyncRegistry>,
     owner: String,
     claims: AtomicU64,
-    unavailable: AtomicU32,
+    unavailable: Mutex<HashMap<String, u32>>,
     prepared: Mutex<HashSet<String>>,
     published: Mutex<Option<Instant>>,
     status_interval: Duration,
@@ -70,7 +81,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             registry,
             owner: format!("{:x}-{:x}-{sequence}", std::process::id(), nanos),
             claims: AtomicU64::new(0),
-            unavailable: AtomicU32::new(0),
+            unavailable: Mutex::new(HashMap::new()),
             prepared: Mutex::new(HashSet::new()),
             published: Mutex::new(None),
             status_interval: STATUS_INTERVAL,
@@ -258,14 +269,25 @@ impl<E: IndexWriter> SyncRelay<E> {
             .remove(index);
     }
 
-    /// 引擎整体不可达的连续次数决定退避，任一批成功后归零。
-    fn unavailable_backoff(&self) -> Duration {
-        let failures = self.unavailable.fetch_add(1, Ordering::Relaxed) + 1;
+    /// 按索引计连续不可达次数：缺失的 collection 或表只让该索引不可达，健康索引的成功不能清零它的退避。
+    fn unavailable_backoff(&self, index: &str) -> Duration {
+        let failures = {
+            let mut counts = self
+                .unavailable
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let count = counts.entry(index.to_owned()).or_default();
+            *count = count.saturating_add(1);
+            *count
+        };
         self.settings().backoff(failures)
     }
 
-    fn reachable(&self) {
-        self.unavailable.store(0, Ordering::Relaxed);
+    fn reachable(&self, index: &str) {
+        self.unavailable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(index);
     }
 }
 
@@ -297,4 +319,6 @@ fn accumulate(total: &mut RelayReport, report: &RelayReport) {
     total.dead_lettered += report.dead_lettered;
     total.reissued += report.reissued;
     total.abandoned += report.abandoned;
+    total.written += report.written;
+    total.unavailable += report.unavailable;
 }

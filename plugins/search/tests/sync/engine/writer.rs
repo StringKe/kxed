@@ -50,6 +50,9 @@ impl IndexWriter for FaultEngine {
             }
             None => {}
         }
+        if lock(&self.inner.unreachable).contains(index) {
+            return Err(SearchError::Unavailable);
+        }
         let missing_unavailable = *lock(&self.inner.missing_unavailable);
         if missing_unavailable && self.inner.memory.flush(index).await.is_err() {
             return Err(SearchError::Unavailable);
@@ -68,6 +71,7 @@ impl IndexWriter for FaultEngine {
             let outcome = match self.key_fault(&key) {
                 Some(KeyFault::Retryable) => OpOutcome::Retryable("scripted retryable".to_owned()),
                 Some(KeyFault::Failed) => OpOutcome::Failed("scripted failure".to_owned()),
+                Some(KeyFault::Unavailable) => OpOutcome::Unavailable,
                 None => {
                     let op = self.arrival_order(op);
                     let written = self.inner.memory.upsert_batch(index, vec![op]).await?;
