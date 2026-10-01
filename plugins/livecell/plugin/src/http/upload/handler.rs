@@ -2,6 +2,7 @@
 //! 请求被取消（安全超时、客户端断开）时它写下的文件仍交回 `on_discard`。
 
 use super::cleanup::WrittenSlot;
+use crate::forward::Admission;
 use crate::{as_viewer, runtime_error_response};
 use axum::extract::Request;
 use axum::response::Response;
@@ -28,10 +29,12 @@ pub(super) async fn receive(
     runtime: &LivecellRuntime,
     request: Request,
     declared: usize,
+    admission: Option<Admission>,
 ) -> Result<(Vec<u8>, UploadReservation), Box<Response>> {
     let reservation = runtime
         .upload_reserve(declared)
         .map_err(|error| Box::new(runtime_error_response(error)))?;
+    drop(admission);
     let bytes = axum::body::to_bytes(request.into_body(), declared)
         .await
         .map_err(|_| {

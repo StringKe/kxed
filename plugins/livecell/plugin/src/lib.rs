@@ -195,8 +195,12 @@ impl Plugin for LivecellPlugin {
         // 占位，start 期填充。N=1 / forward 关闭时槽位恒空，走纯本地路径。
         let forward_slot = ctx.provide(socket::ForwardSlot::new())?;
         let slot = forward_slot.clone();
-        let capability =
-            capability::body(&self.runtime.config(), section.recovery().max_store_bytes);
+        let uploads = capability::upload_deadlines(&*ctx.config_repository()?)?;
+        let capability = capability::body(
+            &self.runtime.config(),
+            section.recovery().max_store_bytes,
+            uploads,
+        );
         let routes = ctx.state::<WsRoutes>()?;
         routes.ws_with_get(
             &self.endpoint,

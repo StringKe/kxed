@@ -8,6 +8,7 @@ mod recovery;
 mod scripted;
 mod stopped_owner;
 mod undelivered;
+mod upload_admission;
 mod upload_release;
 
 use kxed_core::testing::PluginHarness;

@@ -1,9 +1,46 @@
 use super::*;
 use sea_orm::{
     sea_query::{LockBehavior, LockType},
-    DatabaseBackend, QuerySelect, TransactionTrait,
+    ConnectOptions, DatabaseBackend, QuerySelect, TransactionTrait,
 };
 use std::time::{Duration, Instant};
+
+/// 池里只有一条连接：冷 store 的 attach 与 create 若在事务内才查 VERSION()，会等满 acquire_timeout 后失败。
+pub(in super::super) async fn single_connection_writes(url: &str) {
+    if url.starts_with("sqlite:") {
+        return;
+    }
+    let mut options = ConnectOptions::new(url);
+    options
+        .max_connections(1)
+        .min_connections(1)
+        .acquire_timeout(Duration::from_secs(2));
+    let db = Database::connect(options).await.unwrap();
+    let viewer = viewer("many-single-connection");
+    let owner = owner(&db, &viewer, "Single").await;
+    let tag = tags(&db)
+        .create(&viewer, &json!({"name":"Single"}))
+        .await
+        .unwrap();
+    let attached = tokio::time::timeout(
+        Duration::from_secs(10),
+        relation(&db, admitted()).attach(&viewer, owner, tag.0, &json!({"rank":1})),
+    )
+    .await;
+    assert!(matches!(attached, Ok(Ok(_))), "cold attach: {attached:?}");
+    let created = tokio::time::timeout(
+        Duration::from_secs(10),
+        relation(&db, admitted()).create(
+            &viewer,
+            owner,
+            &json!({"name":"Single created"}),
+            &json!({"rank":2}),
+        ),
+    )
+    .await;
+    assert!(matches!(created, Ok(Ok(_))), "cold create: {created:?}");
+    db.close().await.unwrap();
+}
 
 /// 两个写者在同一目标与同一中间行上排队：先共享锁再写同一行时，数据库会判死锁
 /// 并中止其中一方，调用方拿到 Failed。blocker 让两个写者在同一时刻越过目标锁。

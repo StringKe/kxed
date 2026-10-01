@@ -9,13 +9,13 @@ use sea_orm::{
 const VERSION_QUERY: &str = "SELECT CAST(VERSION() AS CHAR) AS version";
 
 impl<E: EntityTrait> SeaOrmStore<E> {
-    /// TiDB 默认拒绝 `LOCK IN SHARE MODE`，共享锁在 TiDB 上改取排他锁：
-    /// 同一行的并发读改为排队，写入互斥与死锁规避不变。
+    /// TiDB 默认拒绝 `LOCK IN SHARE MODE`，共享锁在 TiDB 上改取排他锁。
+    /// 任何锁类型都先完成后端判定：事务开启后再从池里取连接查 VERSION()，池满时会自锁。
     pub(super) async fn row_lock(&self, lock: LockType) -> Result<LockType, DbErr> {
+        let tidb = self.tidb.get_or_try_init(|| is_tidb(&self.db)).await?;
         if !matches!(lock, LockType::Share) {
             return Ok(lock);
         }
-        let tidb = self.tidb.get_or_try_init(|| is_tidb(&self.db)).await?;
         Ok(if *tidb {
             LockType::Update
         } else {

@@ -8,7 +8,7 @@ mod scopes;
 pub(super) use composite::composite_keys;
 pub(super) use crud::crud_and_pivot;
 pub(super) use cursor::cursor_pagination;
-pub(super) use locking::{concurrent_writers, target_lock};
+pub(super) use locking::{concurrent_writers, single_connection_writes, target_lock};
 pub(super) use scopes::scope_and_concurrency;
 
 use super::*;

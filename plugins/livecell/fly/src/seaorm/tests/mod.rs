@@ -120,6 +120,7 @@ async fn backend(url: &str) {
     let db = Database::connect(url).await.unwrap();
     cleanup(&db).await;
     let working = db.clone();
+    let url = url.to_owned();
     let result = tokio::spawn(async move {
         schema(&working).await;
         cases::crud_and_query(&working).await;
@@ -140,6 +141,7 @@ async fn backend(url: &str) {
         many_to_many::scope_and_concurrency(&working).await;
         many_to_many::target_lock(&working).await;
         many_to_many::concurrent_writers(&working).await;
+        many_to_many::single_connection_writes(&url).await;
         many_to_many::cursor_pagination(&working).await;
         audit::stamps_and_soft_delete(&working).await;
         audit::visibility_and_scope(&working).await;

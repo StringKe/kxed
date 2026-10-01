@@ -56,7 +56,7 @@ export class HttpChannel {
 }
 
 // Retry-After 可以是秒数或 HTTP 日期；解析不了按 0，退回客户端自己的退避。
-function retryAfterMs(value: string | null): number {
+export function retryAfterMs(value: string | null): number {
   if (value === null || value.trim() === '') return 0
   const seconds = Number(value)
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)

@@ -5,7 +5,7 @@ mod handler;
 mod headers;
 
 use super::super::forward::{
-    LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,
+    Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,
 };
 use super::super::placement::Locality;
 use super::super::{as_viewer, guard_viewer, runtime_error_response};
@@ -44,9 +44,9 @@ pub(super) async fn upload(
         Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };
-    // 闸门必须在读 body 之前：上传是唯一带 max_upload_bytes 缓冲的写入端点，
-    // 放它绕过准入就等于给每个未认证请求预留 32MiB。
-    let _admission = match forward.as_ref() {
+    // 准入闸只覆盖到字节预留成功：此后读 body 与 handler 由 max_inflight_uploads 与字节预算约束，
+    // 慢存储不再占着与命令共用的准入名额。
+    let admission = match forward.as_ref() {
         Some(forward) => {
             let caller = Caller {
                 headers: &headers,
@@ -77,6 +77,7 @@ pub(super) async fn upload(
         credentials,
         declared,
         request,
+        admission,
     };
     as_viewer(&request_viewer, async {
         let Some(forward) = forward else {
@@ -99,6 +100,7 @@ struct Body {
     credentials: UploadCredentials,
     declared: usize,
     request: Request,
+    admission: Option<Admission>,
 }
 
 /// 外来 page 的上传三段式（final_design §3.5）：owner 校验凭据并挂票据，
@@ -177,8 +179,9 @@ async fn written(
         credentials,
         declared,
         request,
+        admission,
     } = body;
-    let (bytes, reservation) = receive(runtime, request, declared).await?;
+    let (bytes, reservation) = receive(runtime, request, declared, admission).await?;
     let run = HandlerRun {
         credentials,
         bytes,

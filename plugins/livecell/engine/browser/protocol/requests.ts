@@ -12,6 +12,8 @@ export interface KxedLimits {
   request_bytes: number
   store_bytes: number
   command_timeout_ms?: number
+  upload_idle_timeout_ms?: number
+  upload_response_timeout_ms?: number
 }
 
 export interface KxedCapabilities {

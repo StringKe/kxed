@@ -48,6 +48,8 @@ function decodeLimits(value: unknown): KxedLimits {
   const result: KxedLimits = { operations: operations as number, request_bytes: requestBytes as number, store_bytes: storeBytes as number }
   // 旧节点不下发 command_timeout_ms：缺失或不合法时按固定节拍判超时，不让整个能力体失效。
   if (safePositive(limits.command_timeout_ms)) result.command_timeout_ms = limits.command_timeout_ms
+  if (safePositive(limits.upload_idle_timeout_ms)) result.upload_idle_timeout_ms = limits.upload_idle_timeout_ms
+  if (safePositive(limits.upload_response_timeout_ms)) result.upload_response_timeout_ms = limits.upload_response_timeout_ms
   return result
 }
 
