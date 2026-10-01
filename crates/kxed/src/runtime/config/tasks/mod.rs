@@ -142,8 +142,8 @@ impl TasksSection {
         Ok(settings)
     }
 
-    /// `TaskSettings::validate` 只保证运行期自洽，这四个公开常量才是 kxed
-    /// 对外承诺的配置上限；不在这里强制，consumer 读到的常量就是空承诺。
+    /// `TaskSettings::validate` 只保证运行期自洽，`MAX_TASK_*` 与 `MIN_TASK_CRON_RESUME_FENCE`
+    /// 这些公开常量才是 kxed 对外承诺的配置边界；不在这里强制，consumer 读到的常量就是空承诺。
     fn validate_public_limits(&self) -> Result<(), ConfigError> {
         if self.scheduled.items > MAX_TASK_SCHEDULED_CAPACITY_LIMIT {
             return Err(limit_error(

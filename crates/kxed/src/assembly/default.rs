@@ -19,7 +19,6 @@ pub(crate) struct AssemblySettings {
 impl DefaultAssembly {
     pub(crate) fn validate(app: &App) -> PluginResult {
         EventPlugin::validate(&app.events)?;
-        kxed_task::validate_registry().map_err(|error| error.to_string())?;
         crate::check_kind_collision().map_err(|error| error.to_string().into())
     }
 

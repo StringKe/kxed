@@ -84,20 +84,23 @@ async fn main() -> kxed::Result<()> {
 | `on_udp` | 注册业务 UDP 数据报 handler |
 | `events` | 配置 `#[event]` 订阅注册表 |
 | `http_bind`、`ws_bind`、`tcp_bind`、`udp_bind` | 用代码覆盖协议监听地址 |
+| `management_bind` | 用代码覆盖运维端口（`/metrics`、`/healthz`、`/readyz`）的监听地址，同 `server.management.bind` |
 | `runtime_config` | 接收 facade-owned `RuntimeConfig`，供测试、嵌入或显式 Config Repository 使用 |
+| `task_store` | 注入应用自己构造的 `TaskStore`，替代按 `tasks.storage` 建立的存储（第 7 节） |
 | `task_concurrency` | 覆盖 `tasks.concurrency`，设置本进程 Normal Task 并发上限；范围 1..=4096 且不低于 `tasks.map.per_root_in_flight`，不满足时 `start` 在注册 plugin 前返回指名配置键的错误 |
 | `udp_idle_timeout` | 设置 UDP Presence 空闲回收时间，范围大于 0 且不超过 1 小时 |
 | `metrics_renderer`、`metrics_text` | 向核心 `/metrics` 追加应用指标文本；renderer 在 async worker 上同步调用，必须廉价且不得阻塞 |
 | `plugin` | 注册一个静态链接的 custom `Plugin` 实例 |
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
-| `run` | 启动并等待 SIGINT 或 SIGTERM，然后完整退出 |
+| `run` | 启动并等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出（第 13 节） |
+| `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |
 | `start` | 启动并返回 `Running`，供测试、嵌入和显式退出使用 |
 
 宏通过 inventory 注册类型和 handler。`#[task]` 与 `#[event]` 的 inventory 声明集在 App 启动时由默认 assembly 无条件校验，不需要 builder 调用；不生成文件，也不创建第二套 runtime。Task、result dispatch 和 Event 的内部身份都包含 `module_path`，同一 binary 中不同 module 的同名声明不会误注册或交叉投递。`kxed-task` 缓存并校验完整 `Tasks` declaration set；直接 package consumer 与 facade 获得相同的 reserved kind、duplicate identity、声明总数（`MAX_STORE_DECLARATIONS`，1024，超出返回 `TooManyDeclarations`）、Task mode、Trigger、Cron 数量、id 长度和 5/6/7-field expression拒绝。facade 只增加跨 capability wire kind collision 和 builder 声明一致性校验。未注册类型、重复日程和 128-bit Event codec collision都在启动时返回明确错误，不 panic，并列出完整身份。
 
 `RuntimeConfig` 由 facade 持有且字段不公开。`RuntimeConfig::load()` 使用统一配置入口；`RuntimeConfig::from_repository(repository)` 使用应用已经组装的 Repository；`RuntimeConfig::ephemeral()` 为测试和嵌入分配 loopback 临时端口。`kxed` facade 与 `kxed::prelude` 不公开 FabricConfig、NodeId、generation、成员地址、路由操作或节点职责类型，默认 assembly 只从第 11 节 typed config 派生执行能力，facade 不提供任何读取 Fabric 状态的 typed accessor。直接依赖 `kxed-core` 或 `kxed-fabric` 的 low-level assembly 可以使用公开的 `ProcessCapabilities`、`NodeCapabilities` 和 `FabricConfig`；这些类型不进入 `kxed::prelude` 或 facade 根命名空间。任何显式把 `kxed-fabric` 列入自己 Cargo.toml 的 crate（包括 custom Plugin）都能从通用 `AppState` 经 `TypeId` 取回同一份 `FabricHandle`。这条路径与 direct assembly 同级，不受 N=1/N>1 一致性承诺保护。
 
-`App::start()` 成功后，`Running` 提供实际绑定的 HTTP、WebSocket、TCP 和 UDP 地址以及 `app_ctx()`。`Running::shutdown()` 与 signal 退出使用同一条生命周期。
+`App::start()` 成功后，`Running` 提供实际绑定的 HTTP、WebSocket、TCP 和 UDP 地址、配置了运维端口时的 `management_addr()`，以及 `app_ctx()`。`Running::shutdown()` 与 signal 退出使用同一条生命周期。
 
 ### 3.1 Plugin 系统
 
@@ -681,7 +684,7 @@ Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前�
 
 持久图使用 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}` 记录各阶段累计墙钟时间与次数。固定标签 `prepare|map|children|reduce|settle` 分别表示恢复和容量检查、Mapper 与持久接纳及检查点、子任务终态等待、Map 汇总或 Reducer、根结果持久提交。计数在阶段退出时更新，包含失败和取消，也包含阶段内的容量等待与存储往返。并行图的阶段时间可以重叠，不能用其总和代替整批耗时或 CPU 时间。
 
-Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 等依赖探测失败会把对应 plugin health 置为 not ready，并使全局 readiness fail closed；恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
+Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 的依赖探测连续失败达到 `redis.health_failure_threshold` 或 `database.health_failure_threshold`（默认 3）次后，对应 plugin health 以 `not_ready_soft` 降级：`/readyz` 返回 503、`kxed_plugin_ready` 为 0，进程 admission 不关闭，已接纳与新请求照常处理；单次失败不改变 readiness。恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
 
 运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed，同时触发第 13 节的终局失败停机，进程非零退出。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，TCP 与 WebSocket 的协议错误另记连接的 `request_id`，handler panic 另记 `location`（panic 的源码 `file:line:column`，含 handler 在返回 future 之前的同步段），不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId、声明 identity 和 `location`，不包含 panic message、Task payload、result 或 body；远端执行的 panic 由执行进程另记一条带 `location` 的 ERROR，协调者的计数日志没有 `location`。Event handler、Resident `activate`/`handle`/`tick`/`deactivate` 与 `#[dispatch]` handler 的 panic 同样记录 ERROR 与 `location`，不渲染 panic message 或 payload。应用 handler 自己负责业务日志脱敏。
 
