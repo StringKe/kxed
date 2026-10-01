@@ -85,7 +85,7 @@ HTTP 引擎（Elasticsearch、OpenSearch、Meilisearch、Typesense、Lake）把 
 
 引擎整体过载同样按整批 `Unavailable` 处理：Elasticsearch 与 OpenSearch 的 bulk 回包里每一条都是 `429` 或 `5xx` 时整批返回 `Unavailable`；只有部分条目为 `429`、`503` 或错误类型为 `es_rejected_execution_exception` 时，这些条目逐条返回 `OpOutcome::Unavailable`，relay 按不可达退避、不计 attempts，导入按整批不可达重试，其余 `5xx` 条目逐条 `Retryable`；ClickHouse 的写入是一条 INSERT，可重试的异常码（过载、超时、副本暂不可用，以及磁盘空间不足 `243` 与写盘 IO 失败 `75`、`204`、`275`、`294`）整批返回 `Unavailable`。Typesense 在磁盘或内存越过阈值后以 `422` 和 `running out of resource type` 拒绝写入，导入、按 id 删除、建 collection 与 `PUT /aliases` 同样返回 `Unavailable`。过载与资源耗尽不是文档的问题，不应在约三分钟的退避序列后把正常变更推进 dead letter。导入与重建也一样：一页整批不可达或条目 `Unavailable` 用尽 `max_attempts` 时导入返回错误、不写 dead letter，重建不切换别名、不删除旧索引，进度保持 `running`，资源恢复后再次调用从断点续传。
 
-Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。等待 task 超过 `meilisearch.task_timeout_ms` 时先尽力 `POST /tasks/cancel?uids=<uid>` 再返回 `Unavailable`；轮询 task 失败，或等待被调用方丢弃（relay 的本轮截止、停止宽限、整次写入期限）时，同样在后台尽力取消这个未完成的 task。取消失败只记 `warn`；relay 或导入重投整批时队列里不会叠加同一批的旧 task。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
+Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。等待 task 超过 `meilisearch.task_timeout_ms` 时先尽力 `POST /tasks/cancel?uids=<uid>` 再返回 `Unavailable`，这个取消请求途中被丢弃时在后台补发；轮询 task 失败，或等待被调用方丢弃（relay 的本轮截止、停止宽限、整次写入期限）时，同样在后台尽力取消这个未完成的 task。取消失败只记 `warn`；relay 或导入重投整批时队列里不会叠加同一批的旧 task。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
 
 删除与释放都带 `lease_owner = token` 条件：租约过期后被他人接手的行，由接手者决定去向。移入 dead letter 时先在事务里用一条带 `lease_owner = token` 的语句删除这一批的全部行，删除行数等于行数时整批写入 dead letter；不相等说明有行已被接手，回滚后逐个 key 删除，只为删除到行的 key 写入 dead letter。结算晚于租约到期、行已被接手时不会多出一条 dead letter；没有行被接手的常见情况下，整批 dead letter 只用一条删除语句，慢库上满批结算不会拖过租约。
 
@@ -111,7 +111,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 导入开始前已分配序号的事务，可能在导入读过这一页之后才提交；它的变更若按原序号写入，会被更高的导入版本压住而丢失。relay 因此把序号不超过该索引导入版本的变更换发新序号再处理，新序号高于导入版本，写入的是业务库的最新状态。
 
-`external_versions = false` 的引擎（Meilisearch、Typesense）不按版本拒绝导入写入。导入一页从读取业务行到写入完成之间，relay 可能已把导入开始后的新变更写进去，导入随后写入的旧快照会覆盖它，重试退避把这个窗口拉长到分钟级。这类引擎上导入做两件事：页内整批不可达或条目 `Retryable`、`Unavailable` 时，每次重试前按待写的 key 重读业务行再生成写入；每页写入成功后、提交断点之前，再按本页写入成功的 key 重读业务行，与写入的文档不同、行已删除或文档无法序列化的 key 以新序号写入 outbox，与断点同一事务提交。新序号高于导入版本，relay 在导入写入之后按当前业务行再写一次；重建期间这次写入同样经双写进入重建目标。`external_versions = true` 的引擎由版本拒绝晚到的旧快照，不做这两次重读。
+`external_versions = false` 的引擎（Meilisearch、Typesense）不按版本拒绝导入写入。导入一页从读取业务行到写入完成之间，relay 可能已把导入开始后的新变更写进去，导入随后写入的旧快照会覆盖它，重试退避把这个窗口拉长到分钟级。这类引擎上导入做两件事：页内整批不可达或条目 `Retryable`、`Unavailable` 时，每次重试前按待写的 key 重读业务行再生成写入；每页写入成功后、提交断点之前，再按本页写入成功的 key 重读业务行，与写入的文档不同、行已删除或文档无法序列化的 key 以新序号写入 outbox，与断点同一事务提交。一页因不可达用尽次数而返回错误时，已写入的 chunk 同样重读，变化的 key 单独提交进 outbox，断点不推进。每页的写入、写后重读与断点提交在独立 task 里完成，调用方中途丢弃 future（HTTP 取消、Task drain 到期）时这一段照常做完。新序号高于导入版本，relay 在导入写入之后按当前业务行再写一次；重建期间这次写入同样经双写进入重建目标。`external_versions = true` 的引擎由版本拒绝晚到的旧快照，不做这两次重读。
 
 每页写入成功后在同一事务里写入本页的 dead letter 并记录 `last_key` 与累计行数，断连后续传重做这一页时不会重复写 dead letter。中断或 `max_pages` 达到后返回 `completed = false`，下一次调用从断点继续同一个 `started_seq`；已完成的导入再次调用会从头开始新的导入。页内的 `Retryable` 在 `max_attempts` 内退避重试，超出与 `Failed` 进 dead letter；整批不可达或条目 `Unavailable` 用尽次数时返回错误、不写 dead letter，断点停在上一页。
 
@@ -126,7 +126,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前用一条条件 UPDATE 把进度从 `running` 改为 `switching`（对外仍报告为 `Running`，relay 照常双写）：进度已被放弃（`failed`）时返回错误，不切换到被放弃的索引；进度已是 `switching`（上次调用在切换中途失败或崩溃，或并发的另一次调用正在切换）时接着切换。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
 5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，再用条件 UPDATE 把进度从 `switching` 改为 `done`，双写停止。切换失败时进度保持 `switching`，再次调用 `reindex` 完成它。写 `done` 的语句报错时重读进度：已是 `done` 说明更新已提交、只是回执丢失，按本调用完成切换继续第 6 步并返回成功；重读不是 `done` 或重读失败时返回原错误。
-6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done` 之后的 `flush` 与删除在独立 task 里完成，调用方此时丢弃 future（HTTP 取消、Task drain 到期）不影响删除；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
+6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done`、报错时的进度重读、`flush` 与删除在同一个独立 task 里完成，调用方此时丢弃 future（HTTP 取消、Task drain 到期），包括写 `done` 已提交而回执未到时，不影响删除；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
 
 同一索引可以并发调用 `reindex`：后发起的调用复用进行中的物理索引，各自导入与追平，同一时刻只有一个物理索引在重建。先完成切换的调用写 `done` 并删除旧索引；其余调用发现进度已由同一物理索引切换为 `done` 时直接返回成功，报告同一个 `physical`，`previous` 取进度行记录的切换前指向（互换内容的引擎没有记录，为 `None`），不再切换或删除。两个调用同时处在 `switching` 时都会调用 `swap_alias`，与切换回包丢失后的重试一样按已完成的切换处理，只有把进度改为 `done` 的那一个删除旧索引。
 
@@ -139,7 +139,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 - 目标返回其他错误，或任一条目为 `Retryable`、`Failed`：放弃该重建，进度改为 `failed`，本 relay 与此后各轮不再双写，以 `error` 日志与 `kxed_search_sync_rebuilds_abandoned_total{index}` 记录。日志与计数只由把进度改为 `failed` 的 relay 记一次：改进度的语句报错时重读进度，已是 `failed` 即按本 relay 完成放弃记录，否则这一轮返回错误；进度已被其他 relay 放弃时只停止双写。主索引照常结算，不因目标被删除或映射不兼容而把变更推进 dead letter。漏写的目标不会被切换：进行中的 `reindex` 在切换前发现进度已是 `failed`，在独立 task 里删除该目标后返回错误，再次调用 `reindex` 从新的物理索引开始。
 - 目标已进入 `switching` 时拒绝写入：它即将服务别名，不能放弃，这一批按不可达退避、不计 attempts；切换完成后重领的变更经别名写入，得到的结果按主索引的规则结算。进程在 `switching` 中崩溃时这些变更一直退避，直到再次调用 `reindex` 完成切换。
 
-`SyncRelay::abandon_rebuild(index)` 供运维放弃进行中的重建，例如调用方在重建中途崩溃、进度一直停在 `running` 而 relay 持续双写：进度改为 `failed`，删除未切换的物理索引，返回它的名字；没有进行中的重建时返回 `None`。进度为 `switching`、改指向的引擎上别名已经服务该索引、或别名与同名索引都不存在（目标是唯一的副本）时拒绝放弃，再次调用 `reindex` 即可完成它。放弃只接受 `running` 与 `preparing` 的进度（relay 的放弃只接受 `running`），切换只从 `running` 或 `switching` 出发，两者由同一行的条件 UPDATE 互斥：放弃成功后切换不会发生，切换开始后放弃不会生效。放弃 `preparing` 的重建时导入可能仍在建索引，它建完后发现进度已是 `failed`，删除刚建的目标并返回错误。`Search::sync_status(index).import.updated_at` 显示重建最近一次推进的时间。
+`SyncRelay::abandon_rebuild(index)` 供运维放弃进行中的重建，例如调用方在重建中途崩溃、进度一直停在 `running` 而 relay 持续双写：进度改为 `failed`，删除未切换的物理索引，返回它的名字；没有进行中的重建时返回 `None`。进度为 `switching`、改指向的引擎上别名已经服务该索引、或别名与同名索引都不存在（目标是唯一的副本）时拒绝放弃，再次调用 `reindex` 即可完成它。放弃只接受 `running` 与 `preparing` 的进度（relay 的放弃只接受 `running`），切换只从 `running` 或 `switching` 出发，两者由同一行的条件 UPDATE 互斥：放弃成功后切换不会发生，切换开始后放弃不会生效。放弃 `preparing` 的重建时导入可能仍在建索引，它建完后发现进度已是 `failed`，删除刚建的目标并返回错误；建索引、改进度与这次删除在独立 task 里完成，调用方中途丢弃 future 时目标同样被删除。`Search::sync_status(index).import.updated_at` 显示重建最近一次推进的时间。
 
 各引擎的切换方式：
 

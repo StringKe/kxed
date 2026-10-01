@@ -67,6 +67,8 @@ pub struct SyncRelay<E = SearchBackend> {
     published: Mutex<Option<Instant>>,
     status_interval: Duration,
     stop_deadline: watch::Sender<Option<StopBudget>>,
+    /// 托管循环与手动推进的轮次中留有租约的令牌、开始时间与仍在途的行，停止时一并交还。
+    held: Mutex<Vec<(String, Instant, Vec<i64>)>>,
 }
 
 impl<E: IndexWriter> SyncRelay<E> {
@@ -86,6 +88,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             published: Mutex::new(None),
             status_interval: STATUS_INTERVAL,
             stop_deadline: watch::channel(None).0,
+            held: Mutex::new(Vec::new()),
         }
     }
 
@@ -108,7 +111,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         *self.search.sync_settings()
     }
 
-    /// 领取并处理一批。数据库错误与调用方取消都立即交还本轮行并退还尝试次数；
+    /// 领取并处理一批。数据库错误与调用方取消都立即交还本轮行并退还尝试次数，因租约将尽留下的租约由托管循环停止时交还；
     /// `stop_by` 之后返回 `Unavailable`，不再领取。
     pub async fn run_once(&self) -> Result<RelayReport, SearchError> {
         if self.stopping() {
@@ -120,7 +123,11 @@ impl<E: IndexWriter> SyncRelay<E> {
             token.clone(),
             self.settings().lease / 4,
         );
-        let result = self.round(&token, Instant::now(), &mut claim.kept).await;
+        let started = Instant::now();
+        let result = self.round(&token, started, &mut claim.kept).await;
+        if matches!(&result, Ok(report) if report.abandoned > 0) {
+            self.hold(token, started, std::mem::take(&mut claim.kept));
+        }
         claim.settle();
         result
     }

@@ -64,6 +64,7 @@ struct Inner {
     ensured: Mutex<Vec<String>>,
     swap_hold: Mutex<Option<Hold>>,
     flush_hold: Mutex<Option<Hold>>,
+    drop_hold: Mutex<Option<Hold>>,
     unversioned: Mutex<bool>,
     arrivals: Mutex<u64>,
     entered: Notify,
@@ -145,6 +146,11 @@ impl FaultEngine {
 
     pub fn pause_next_flush(&self) {
         *lock(&self.inner.flush_hold) = Some(Hold::Pause);
+    }
+
+    /// 下一次 `drop_index` 到达时通知 `paused`，等 `resume` 后才记录并删除。
+    pub fn pause_next_drop(&self) {
+        *lock(&self.inner.drop_hold) = Some(Hold::Pause);
     }
 
     /// 此后声明 `external_versions = false`，与 Typesense、Meilisearch 一样不按版本拒绝旧写入。

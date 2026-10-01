@@ -116,6 +116,7 @@ impl IndexWriter for FaultEngine {
     }
 
     async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
+        self.hold(&self.inner.drop_hold).await?;
         lock(&self.inner.drops).push(index.to_owned());
         self.inner.memory.drop_index(index).await
     }

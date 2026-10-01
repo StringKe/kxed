@@ -1,8 +1,8 @@
 //! 重建切换别名的进度判定：切换中不可放弃、并发调用共用一个物理索引、写 done 之后的收尾与断点前的建索引。
 
 use crate::engine::{BatchFault, FaultEngine};
-use crate::fixture::{Fixture, Item};
-use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use crate::fixture::{Fixture, Item, TABLE};
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_search::sync::{ImportState, ReindexOptions, SyncRelay, PROGRESS_TABLE};
 use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::sync::Arc;
@@ -156,6 +156,49 @@ pub async fn a_reindex_cancelled_after_the_switch_still_drops_the_previous_index
         fixture.engine.drops(),
         std::slice::from_ref(&first.physical)
     );
+}
+
+/// 写 done 的语句被另一连接的写锁挡住时调用方丢弃 reindex：语句随后提交，旧物理索引仍由独立 task 删除。
+/// 另一连接持写锁、relay 连接等待锁，只在 SQLite 上成立。
+#[tokio::test]
+async fn a_reindex_dropped_while_writing_done_still_drops_the_previous_index() {
+    let fixture = crate::fixture::sqlite().await;
+    seeded(&fixture).await;
+    let relay = Arc::new(fixture.relay());
+    let first = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    fixture.engine.pause_next_swap();
+    let task = tokio::spawn({
+        let relay = relay.clone();
+        async move { relay.reindex::<Item>(ReindexOptions::default()).await }
+    });
+    fixture.engine.paused().await;
+    let holder = fixture.db.begin().await.unwrap();
+    let write = format!("INSERT INTO {TABLE} (id, title, hidden) VALUES (99, 'lock', 0)");
+    holder.execute_unprepared(&write).await.unwrap();
+    fixture.engine.resume();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert!(fixture.engine.drops().is_empty());
+
+    holder.rollback().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while fixture.engine.drops().is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the previous index was left behind"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        fixture.engine.drops(),
+        std::slice::from_ref(&first.physical)
+    );
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.import.unwrap().state, ImportState::Done);
 }
 
 /// 建物理索引时进度表被移走：进度行先于物理索引登记，恢复后重调续传同一个目标，不留孤儿索引。

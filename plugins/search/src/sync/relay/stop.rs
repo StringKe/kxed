@@ -8,7 +8,7 @@ use crate::IndexWriter;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// stop 之后的两段期限：进行中的一轮最多运行到 `round`，交还租约最多等到 `release`。
@@ -33,7 +33,6 @@ impl<E: IndexWriter> SyncRelay<E> {
     /// 按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
         static FAILED: LogGate = LogGate::new();
-        let mut held: Vec<(String, Instant, Vec<i64>)> = Vec::new();
         let mut failures = 0_u32;
         while !stop.is_cancelled() {
             let token = self.next_token();
@@ -46,12 +45,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 () = self.stop_grace(&stop, started) => None,
             };
             drop(round);
-            let lease = self.settings().lease;
-            held.retain(|(_, since, _)| since.elapsed() < lease);
             let busy = match outcome {
                 Some(Ok(report)) => {
                     if report.abandoned > 0 {
-                        held.push((token, started, kept));
+                        self.hold(token, started, kept);
                     }
                     if report.stalled() {
                         failures = failures.saturating_add(1);
@@ -66,12 +63,12 @@ impl<E: IndexWriter> SyncRelay<E> {
                     if let Some(suppressed) = FAILED.admit() {
                         tracing::warn!(error = %error, suppressed, "search sync relay round failed");
                     }
-                    held.push((token, started, kept));
+                    self.hold(token, started, kept);
                     false
                 }
                 None => {
                     tracing::warn!("search sync relay stopped before its round finished");
-                    held.push((token, started, kept));
+                    self.hold(token, started, kept);
                     break;
                 }
             };
@@ -89,6 +86,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 () = tokio::time::sleep(pause) => {}
             }
         }
+        let held = self.take_held();
         let kept: Vec<i64> = held
             .iter()
             .flat_map(|(_, _, ids)| ids.iter().copied())
@@ -125,6 +123,23 @@ impl<E: IndexWriter> SyncRelay<E> {
             () = tokio::time::sleep_until(fallback.into()) => fallback,
         };
         tokio::time::sleep_until(until.into()).await;
+    }
+
+    pub(super) fn hold(&self, token: String, started: Instant, kept: Vec<i64>) {
+        let mut held = self.unexpired_held();
+        held.push((token, started, kept));
+    }
+
+    fn take_held(&self) -> Vec<(String, Instant, Vec<i64>)> {
+        std::mem::take(&mut *self.unexpired_held())
+    }
+
+    /// 开始于一个租约之前的轮次，租约已到期，不再交还。
+    fn unexpired_held(&self) -> MutexGuard<'_, Vec<(String, Instant, Vec<i64>)>> {
+        let lease = self.settings().lease;
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|(_, since, _)| since.elapsed() < lease);
+        held
     }
 
     pub(super) async fn surrender(&self, tokens: &[String], kept: &[i64], until: Instant) {

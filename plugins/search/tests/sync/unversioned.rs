@@ -1,9 +1,9 @@
 use crate::engine::BatchFault;
-use crate::fixture::{Fixture, Item};
+use crate::fixture::{settings, Fixture, Item};
 use crate::import::seed;
-use kxed_plugin_search::sync::ImportOptions;
-use kxed_plugin_search::{Scope, SearchRequest, Searchable};
-use std::time::Duration;
+use kxed_plugin_search::sync::{ImportOptions, SyncSettings};
+use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
+use std::time::{Duration, Instant};
 
 async fn titled(fixture: &Fixture, text: &str) -> Vec<String> {
     let request = SearchRequest::new(Scope::global()).text(text);
@@ -64,4 +64,74 @@ pub async fn an_unversioned_import_requeues_rows_changed_during_its_write(fixtur
         .unwrap();
     assert_eq!(titled(fixture, "renamed").await, ["1"]);
     assert_eq!(pending(fixture).await, 0);
+}
+
+/// 一页拆成单条 chunk，第一个 chunk 到达引擎时停住。
+async fn seed_single_chunks(fixture: &Fixture) {
+    fixture.engine.without_external_versions();
+    fixture.engine.limit_batch_docs(1);
+    seed(fixture, 1..=2).await;
+    fixture.engine.fail_batches(BatchFault::Pause, 1);
+}
+
+/// 第一个 chunk 停住期间 relay 写入 key 1 的新值，放行后导入用旧快照覆盖它；`next` 是第二个 chunk 的故障。
+async fn overwrite_the_first_chunk(fixture: &Fixture, next: BatchFault) {
+    fixture.engine.paused().await;
+    fixture.update(1, "renamed", false).await;
+    assert_eq!(fixture.relay().run_once().await.unwrap().applied, 1);
+    fixture.engine.fail_batches(next, 1);
+    fixture.engine.resume();
+}
+
+/// 第一个 chunk 覆盖了 relay 的新值、第二个 chunk 停住时调用方丢弃导入：写后重读与断点仍在独立 task 里提交，key 1 交给 relay 再写一次。
+pub async fn a_dropped_unversioned_import_still_requeues_overwritten_rows(fixture: &Fixture) {
+    seed_single_chunks(fixture).await;
+    let import = fixture.search.import::<Item>(ImportOptions::default());
+    let overwrite = async {
+        overwrite_the_first_chunk(fixture, BatchFault::Pause).await;
+        fixture.engine.paused().await;
+    };
+    tokio::select! {
+        biased;
+        () = overwrite => {}
+        report = import => panic!("the import finished while a chunk was paused: {report:?}"),
+    }
+    assert!(titled(fixture, "renamed").await.is_empty());
+    fixture.engine.resume();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while pending(fixture).await == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the overwritten key was not requeued"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    fixture
+        .relay()
+        .drain(Duration::from_secs(10))
+        .await
+        .unwrap();
+    assert_eq!(titled(fixture, "renamed").await, ["1"]);
+}
+
+/// 第二个 chunk 不可达且 `max_attempts = 1`：导入返回错误、断点不推进，第一个 chunk 覆盖掉的 key 1 仍以新序号交给 relay。
+pub async fn a_failed_unversioned_import_page_requeues_its_written_chunks(fixture: &Fixture) {
+    seed_single_chunks(fixture).await;
+    let once = fixture.handle(SyncSettings {
+        max_attempts: 1,
+        ..settings()
+    });
+    let import = once.import::<Item>(ImportOptions::default());
+    let overwrite = overwrite_the_first_chunk(fixture, BatchFault::Unavailable);
+    let (failed, ()) = tokio::join!(import, overwrite);
+    assert_eq!(failed, Err(SearchError::Unavailable));
+    assert!(titled(fixture, "renamed").await.is_empty());
+    assert_eq!(pending(fixture).await, 1);
+
+    fixture
+        .relay()
+        .drain(Duration::from_secs(10))
+        .await
+        .unwrap();
+    assert_eq!(titled(fixture, "renamed").await, ["1"]);
 }

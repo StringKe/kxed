@@ -3,6 +3,7 @@ use super::import::{self, ImportOptions, ImportReport};
 use super::{outbox, status, SyncStatus};
 use crate::{IndexWriter, Search, SearchError, Searchable};
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use std::sync::Arc;
 
 impl<E: IndexWriter> Search<E> {
     /// 在调用方的事务里登记一次变更，必须写在业务行之后：业务行的行锁让同一 key 的序号按提交顺序分配。
@@ -62,9 +63,9 @@ impl<E: IndexWriter> Search<E> {
     }
 
     /// 按主键 keyset 分页全量导入，版本号高于导入开始前的全部 outbox 序号；
-    /// 进度逐页落库，中断后再次调用从断点继续。
+    /// 进度逐页落库，中断后再次调用从断点继续。每页的写入与断点在独立 task 里完成，因此接收 `Arc`。
     pub async fn import<M: Searchable + 'static>(
-        &self,
+        self: &Arc<Self>,
         options: ImportOptions,
     ) -> Result<ImportReport, SearchError> {
         import::run::<E, M>(self, options, true).await

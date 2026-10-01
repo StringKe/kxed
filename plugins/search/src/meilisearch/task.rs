@@ -155,9 +155,10 @@ pub(super) async fn wait_until(
                     kind: "internal".to_owned(),
                 })));
             }
+            // 取消请求途中被丢弃时由 `Pending` 在后台补发，重复取消无害。
             _ if Instant::now() >= deadline => {
-                pending.http = None;
                 cancel(http, task_uid, operation).await;
+                pending.http = None;
                 return Err(SearchError::Unavailable);
             }
             _ => tokio::time::sleep(POLL_INTERVAL).await,

@@ -32,3 +32,18 @@ pub use sql::{
     DEAD_LETTER as DEAD_LETTER_TABLE, OUTBOX as OUTBOX_TABLE, PROGRESS as PROGRESS_TABLE,
 };
 pub use status::SyncStatus;
+
+use crate::SearchError;
+use std::future::Future;
+use tracing::Instrument;
+
+/// 落库与随后的索引清理跑在独立 task 里：调用方丢弃 future（HTTP 取消、Task drain 到期）时它仍做完。
+async fn detached<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> Result<T, SearchError> {
+    match tokio::spawn(work.in_current_span()).await {
+        Ok(output) => Ok(output),
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => Err(SearchError::Unavailable),
+    }
+}

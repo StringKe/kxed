@@ -2,11 +2,9 @@ use super::import::{self, ImportOptions};
 use super::outbox;
 use super::progress::{self, ImportState, PREPARING, SWITCHING};
 use super::sql::now_ms;
-use super::SyncRelay;
+use super::{detached, SyncRelay};
 use crate::{IndexWriter, SearchError, Searchable};
-use std::future::Future;
 use std::time::{Duration, Instant};
-use tracing::Instrument;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReindexOptions {
@@ -88,7 +86,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                             tracing::warn!(error = %error, "search reindex could not drop the abandoned index");
                         }
                     })
-                    .await;
+                    .await?;
                 }
                 return Err(SearchError::Engine(format!(
                     "rebuild {physical} was abandoned before the alias switch; run reindex again"
@@ -108,7 +106,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                             tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
                         }
                     })
-                    .await;
+                    .await?;
                 }
                 return Err(error);
             }
@@ -125,19 +123,20 @@ impl<E: IndexWriter> SyncRelay<E> {
             !options.keep_previous && old.as_str() != M::INDEX && old.as_str() != live
         });
         // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。写 done 的回执丢失时以重读的进度为准，
-        // 已是 done 即本调用完成了切换。
-        let switched = match progress::transition(&*db, &physical, SWITCHING, done).await {
-            Ok(switched) => switched,
-            Err(error) => match progress::stage(&*db, &physical).await {
-                Ok(Some(stage)) if stage == done => true,
-                _ => return Err(error),
-            },
-        };
-        if !switched {
-            return Ok(report);
-        }
+        // 已是 done 即本调用完成了切换；写 done 已提交而回执未到时调用方被丢弃，独立 task 仍删除旧索引。
         let search = self.search.clone();
         detached(async move {
+            let db = search.database().clone();
+            let switched = match progress::transition(&*db, &physical, SWITCHING, done).await {
+                Ok(switched) => switched,
+                Err(error) => match progress::stage(&*db, &physical).await {
+                    Ok(Some(stage)) if stage == done => true,
+                    _ => return Err(error),
+                },
+            };
+            if !switched {
+                return Ok(());
+            }
             let engine = search.engine();
             if let Err(error) = engine.flush(M::INDEX).await {
                 tracing::warn!(error = %error, "search reindex could not flush the switched index");
@@ -147,8 +146,9 @@ impl<E: IndexWriter> SyncRelay<E> {
                     tracing::warn!(error = %error, "search reindex could not drop the previous index");
                 }
             }
+            Ok(())
         })
-        .await;
+        .await??;
         Ok(report)
     }
 
@@ -195,7 +195,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 tracing::warn!(error = %error, "search rebuild abandon could not drop the unused index");
             }
         })
-        .await;
+        .await?;
         Ok(Some(rebuild.target))
     }
 
@@ -262,15 +262,6 @@ impl<E: IndexWriter> SyncRelay<E> {
             };
             let remaining = deadline.saturating_duration_since(Instant::now());
             tokio::time::sleep(pause.min(remaining)).await;
-        }
-    }
-}
-
-/// 进度已落库后的索引清理跑在独立 task 里：调用方丢弃 future（HTTP 取消、Task drain 到期）时它仍做完并记录失败。
-async fn detached(cleanup: impl Future<Output = ()> + Send + 'static) {
-    if let Err(error) = tokio::spawn(cleanup.in_current_span()).await {
-        if error.is_panic() {
-            std::panic::resume_unwind(error.into_panic());
         }
     }
 }

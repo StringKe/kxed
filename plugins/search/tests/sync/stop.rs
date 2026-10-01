@@ -50,3 +50,39 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
         "surrender waited {elapsed:?} instead of the published release deadline"
     );
 }
+
+/// 手动推进的一轮越过本轮截止：未发出的 key 因租约将尽留下租约，托管循环停止时一并交还并退还尝试次数；
+/// 请求已发出而超时的 key 仍保持租约到期。
+pub async fn a_manual_round_past_its_deadline_is_surrendered_at_stop(fixture: &Fixture) {
+    let short = SyncSettings {
+        lease: Duration::from_secs(3),
+        ..settings()
+    };
+    fixture.engine.limit_batch_docs(1);
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    fixture.insert(2, "two").await;
+    let relay = Arc::new(SyncRelay::new(
+        fixture.handle(short),
+        fixture.registry.clone(),
+    ));
+    let report = relay.run_once().await.unwrap();
+    assert_eq!((report.claimed, report.abandoned), (2, 2));
+    assert_eq!(fixture.attempts().await, [1, 1]);
+
+    let (signal, stop) = PluginStopSignal::new();
+    let task = tokio::spawn(relay.clone().run(stop));
+    let now = Instant::now();
+    relay.stop_by(now, now + Duration::from_secs(1));
+    signal.cancel();
+    tokio::time::timeout(Duration::from_secs(2), task)
+        .await
+        .expect("stop is bounded by the release deadline")
+        .unwrap()
+        .unwrap();
+    assert_eq!(fixture.attempts().await, [1, 0]);
+    let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["2"]);
+}

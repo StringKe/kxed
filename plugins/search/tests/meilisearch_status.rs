@@ -148,6 +148,53 @@ async fn a_dropped_write_cancels_its_queued_task() {
     assert_eq!(posts, 1, "{log:?}");
 }
 
+/// 与 `stalled` 相同，但取消请求在 500ms 后才应答；请求到达时即记录。
+async fn slow_cancel(State(log): State<Log>, method: Method, uri: Uri) -> Response {
+    if uri.path() != "/tasks/cancel" {
+        return stalled(State(log), method, uri).await;
+    }
+    let query = uri.query().unwrap_or_default();
+    log.lock()
+        .unwrap()
+        .push(format!("{method} {}?{query}", uri.path()));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    (
+        StatusCode::ACCEPTED,
+        [("content-type", "application/json")],
+        json!({"taskUid": 9}).to_string(),
+    )
+        .into_response()
+}
+
+/// task 等待超时后的取消请求途中，外层期限先到而丢弃写入：取消在后台补发，不随同步路径一起丢失。
+#[tokio::test]
+async fn a_cancel_dropped_in_flight_is_sent_again() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let log = Log::default();
+    let app = Router::new().fallback(slow_cancel).with_state(log.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
+        .unwrap()
+        .with_task_timeout(Duration::from_millis(100));
+    let write = engine.upsert("docs", "1", 1, json!({"title": "a"}));
+    let dropped = tokio::time::timeout(Duration::from_millis(400), write).await;
+    assert!(dropped.is_err(), "the cancel request is still in flight");
+    let cancels = || {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|line| *line == "POST /tasks/cancel?uids=7")
+            .count()
+    };
+    assert_eq!(cancels(), 1);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while cancels() < 2 {
+        assert!(Instant::now() < deadline, "{:?}", log.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// 新增 task 用掉大半期限后删除 task 卡住：两类 task 共用一个 `task_timeout`，整次写入不按 task 个数叠加期限。
 #[tokio::test]
 async fn upsert_and_delete_tasks_share_one_wait_budget() {
