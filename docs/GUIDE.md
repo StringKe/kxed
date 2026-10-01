@@ -17,7 +17,7 @@ cargo new chat-backend
 cd chat-backend
 ```
 
-`Cargo.toml` 只有一个依赖：
+`Cargo.toml` 只有一个依赖，完整内容是：
 
 ```toml
 [package]
@@ -524,7 +524,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
 
-`schedule_cron` 需要一个已经启动的 `TaskService`，所以 `main` 不能直接调用 `App::run()`，改用 `App::supervise()`：它在启动之前注册 SIGINT 和 SIGTERM，全部 plugin ready 之后返回 `Supervised`。`Supervised` 可以当作 `Running` 使用，排程完成后调用 `wait()` 进入与 `run()` 相同的退出路径：收到信号或任一 plugin 终局失败时停机，终局失败返回错误让进程非零退出，停机中再收到一次信号强制退出。启动期收到信号时启动回滚，`supervise()` 返回 `None`。
+`schedule_cron` 需要一个已经启动的 `TaskService`，所以 `main` 不能直接调用 `App::run()`，改用 `App::supervise()`：它在启动之前注册 SIGINT 和 SIGTERM，全部 plugin ready 之后返回 `Supervised`。`Supervised` 可以当作 `Running` 使用，排程完成后调用 `wait()` 进入与 `run()` 相同的退出路径：收到信号或发生终局失败（任一 plugin 终局失败，或 Fabric 自有 task 失败，见 [SPEC 第 13 节](SPEC.md)）时停机，终局失败返回错误让进程非零退出，停机中再收到一次信号强制退出。启动期收到信号时启动回滚，`supervise()` 返回 `None`。
 
 两个开关决定这个进程排不排、跑不跑：
 
@@ -864,15 +864,24 @@ fn call_error(error: ResidentCallError<String>) -> AppErr {
 }
 ```
 
-`src/main.rs` 加模块声明：
+`src/main.rs` 加上 `mod rooms;`，路由闭包补上两条房间路由，成为最终形态。到这一步 `src/main.rs` 的完整内容是：
 
 ```rust
+mod jobs;
 mod rooms;
-```
+mod web;
+mod ws;
 
-路由闭包补上两条，成为最终形态：
+use kxed::prelude::*;
 
-```rust
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
         .routes(|router| {
             router
                 .route("/", get(index))
@@ -882,6 +891,25 @@ mod rooms;
                 .route("/rooms/{room}", get(rooms::snapshot))
                 .route("/rooms/{room}/say", post(rooms::say));
         })
+        .ws("/ws", ws::chat)
+        .events(|events| {
+            events.register::<ws::ChatPosted>();
+        })
+        .metrics_renderer(jobs::render_metrics);
+    let Some(app) = app.supervise().await? else {
+        return Ok(());
+    };
+
+    if let Err(error) = jobs::schedule_heartbeat(&app).await {
+        app.shutdown().await?;
+        return Err(error);
+    }
+    app.wait().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
 ```
 
 `kxed::resident::<R>(id)` 是 `ResidentRef::<R>::new(id)` 的自由函数形式，和 `#[kxed::resident]` 属性宏共用一个名字，不冲突。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until` 显式指定。
