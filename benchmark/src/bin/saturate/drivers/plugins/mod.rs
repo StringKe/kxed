@@ -1,6 +1,7 @@
 mod auth;
 mod cache;
 mod db;
+mod head;
 mod http;
 mod proxy;
 mod redis;
@@ -11,6 +12,7 @@ mod tasks;
 pub(super) use auth::password;
 pub(super) use cache::local_cache;
 pub(super) use db::seaorm_pool;
+pub(super) use head::request_heads;
 pub(super) use redis::command_buffer;
 pub(super) use security::request_limits;
 pub(super) use session::memory_store;

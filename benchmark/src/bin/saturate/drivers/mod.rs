@@ -191,6 +191,11 @@ pub(crate) const ALL: &[Driver] = &[
         run: |window| Box::pin(plugins::request_limits(window)),
     },
     Driver {
+        id: "L32-head",
+        boundary: "HTTP/1 connection read/write buffer 16KiB, oversized request head 431",
+        run: |window| Box::pin(plugins::request_heads(window)),
+    },
+    Driver {
         id: "L33",
         boundary: "session record 1MiB, memory pools 256MiB",
         run: |window| Box::pin(plugins::memory_store(window)),
