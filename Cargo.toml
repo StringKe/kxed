@@ -92,7 +92,8 @@ license = "MIT"
 # 依赖的 debug info 从不被读取，工作区保留行号表就够 backtrace 定位。
 [profile.dev]
 debug = "line-tables-only"
-split-debuginfo = "unpacked"
+# unpacked 会在 deps 里保留全部 .rcgu.o，目录涨到百万级后 macOS syspolicyd 首次执行新二进制要扫整个目录，全机进程创建被拖慢。
+split-debuginfo = "packed"
 
 [profile.dev.package."*"]
 debug = false
