@@ -78,6 +78,32 @@ async fn corrupt_retention_entries_are_quarantined_and_do_not_block_pruning() {
     fixture.close().await;
 }
 
+/// 字段类型不符让清理脚本出 Lua 运行时错误：同样归于这一条并隔离，不让它停在队首挡住后续清理。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn a_mistyped_retention_entry_is_quarantined_instead_of_failing_the_prune() {
+    let fixture = Fixture::new().await;
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let retention = Duration::from_millis(10);
+    let cancelled = fixture
+        .store
+        .cancel(task.id, "cancelled".into(), retention, Actor::system())
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Some(TaskStatus::Cancelled));
+    let key = format!("{}:task:{}", fixture.base(), task.id);
+    let _: i64 = fixture.client.eval("local m = cjson.decode(redis.call('HGET', KEYS[1], 'm')); m.parent = {depth = 1}; return redis.call('HSET', KEYS[1], 'm', cjson.encode(m))", vec![key], Vec::<String>::new()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    assert_eq!(
+        quarantined(&fixture).await,
+        vec![format!("task:{}", task.id)]
+    );
+    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    fixture.close().await;
+}
+
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn a_missing_format_marker_beside_existing_data_fails_closed() {

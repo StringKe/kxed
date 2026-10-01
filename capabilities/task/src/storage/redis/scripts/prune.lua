@@ -69,7 +69,8 @@ while removed < request.limit and scanned < 128 do
     scanned = scanned + 1
     local ok, err = pcall(prune_entry, entry)
     if not ok then
-        if not corrupted(err) then error(err) end
+        -- 字段类型不符是 Lua 运行时错误（字符串），归于该条目；服务端错误（如写入时 OOM）是 table，照常抛出。
+        if type(err) == 'table' and not corrupted(err) then error(err) end
         redis.call('ZREM', base .. ':expires', entry)
         quarantine(entry)
         table.insert(isolated, entry)
