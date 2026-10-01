@@ -28,7 +28,66 @@ groups:
           severity: warning
         annotations:
           summary: kxed Resident mailboxes keep rejecting calls
-          description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, the handler duration metrics, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+          description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, kxed_resident_handle_inflight and kxed_resident_handle_seconds_total for a slow handler, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+
+      # 与 deactivate panic 后果相同：状态可能没落盘，接管方从上一次成功写入重建；后者在 KxedRuntimePanic 里是 critical，这里同级。
+      - alert: KxedResidentDeactivateForced
+        expr: increase(kxed_resident_deactivate_forced_total[10m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: a kxed Resident deactivate exceeded residents.deactivate_timeout and was cancelled
+          description: A Resident deactivate callback ran past residents.deactivate_timeout in the last ten minutes and was cancelled, so the entity state it was persisting may not have been written and the next activation rebuilds from the last successful write. The warn log "resident deactivate exceeded deactivate_timeout" names the namespace and the deactivate reason. Inspect the store the deactivate writes to and kxed_resident_deactivate_inflight with kxed_resident_deactivate_seconds_total, then verify the business state of the affected entities.
+
+      # 超时是终局且可能已部分执行；最小速率让低流量下零星的一两次超时不触发，按执行回调的 owner 进程聚合。
+      - alert: KxedResidentTimeoutRatioHigh
+        expr: |
+          (
+            sum without (outcome) (rate(kxed_resident_activate_total{outcome="timeout"}[5m]))
+            / sum without (outcome) (rate(kxed_resident_activate_total[5m])) > 0.05
+            and sum without (outcome) (rate(kxed_resident_activate_total[5m])) > 0.05
+          )
+          or
+          (
+            sum without (source, outcome) (rate(kxed_resident_handle_total{outcome="timeout"}[5m]))
+            / sum without (source, outcome) (rate(kxed_resident_handle_total[5m])) > 0.05
+            and sum without (source, outcome) (rate(kxed_resident_handle_total[5m])) > 0.05
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident activate or handle callbacks keep timing out
+          description: More than 5 percent of Resident activate callbacks exceeded residents.activate_timeout, or more than 5 percent of handle callbacks exceeded residents.call_timeout, on this owner process for ten minutes. Callers receive Timeout, which is terminal, and a timed-out handle may have partially updated the entity. Compare kxed_resident_activate_inflight, kxed_resident_handle_inflight and their *_seconds_total counters to find the slow callback, then inspect the store or downstream service it waits on.
+
+      # tick 没有执行时限，卡住只表现为在途数不归零而完成数不再增长。
+      - alert: KxedResidentTickStuck
+        expr: (kxed_resident_tick_inflight > 0) and on (job, instance) (increase(kxed_resident_tick_total[10m]) == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed Resident tick has not finished for fifteen minutes
+          description: kxed_resident_tick_inflight stayed above zero while kxed_resident_tick_total did not grow for fifteen minutes, so a tick on this process is stuck and no other tick has finished. A tick has no time limit and blocks the calls of its entity, so callers of that entity receive Timeout. Find the blocking await in the tick handler and move long or externally bound work into a Task or a background task spawned from activate.
+
+      # #[on] handler 没有执行时限，卡住只表现为同一 identity 的在途数不归零而完成数不再增长。
+      - alert: KxedEventHandlerStuck
+        expr: (kxed_event_handler_inflight > 0) and on (job, instance, identity) (increase(kxed_event_handler_total[10m]) == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed Event handler has not finished for fifteen minutes ({{ $labels.identity }})
+          description: kxed_event_handler_inflight for this identity stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
+
+      # 计数记在 runtime 停顿过的进程自己身上；对端在同一时段把它报成 silent，所以它是 silent 回收的首要排查点。
+      - alert: KxedFabricMeshTickStall
+        expr: increase(kxed_fabric_mesh_tick_stall_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed runtime stalled longer than the placement probe TTL
+          description: The Fabric mesh tick on this process ran later than the placement probe TTL in the last ten minutes, so its async runtime was blocked by SIGSTOP, CPU throttling or starvation, or blocking code on a runtime worker. During the stall peers saw no placement probe from this process, which explains KxedPlacementSilentPeers and KxedFabricSilentSessionReaped on other instances without any network fault. Inspect CPU limits and throttling, host steal time, and handlers that block the runtime.
 
       # 阈值取每秒 1 次：公网上零星的限流拒绝是常态，只有持续的高比率才需要调整限额或排查来源。
       - alert: KxedSecurityRateLimitSustained
@@ -50,6 +109,16 @@ groups:
           summary: kxed database business pool is exhausted
           description: The health probe found no responsive connection in the business pool for ten minutes while the dedicated probe pool still answered, so the database is up but every pooled connection is busy. Look for slow queries and lock waits, raise the database max_connections within the server limit, or scale out. Requests queue and time out on the pool before they fail.
 
+      # transaction 与 read_only 是归还检查发现残留事务或只读节点后的正常关闭，不计入。
+      - alert: KxedDatabaseReleaseCheckFailing
+        expr: sum without (reason) (rate(kxed_database_release_closed_total{reason=~"timeout|error"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps hard-closing database connections whose release check timed out or failed
+          description: The check that runs when a connection returns to the pool has timed out or failed in every five-minute window for ten minutes, so those connections were hard-closed on the client side. The database keeps running a cancelled statement until it finishes or notices the disconnect, so the server can hold more connections than database.max_connections. Statements are often cancelled mid-flight on a slow database; raise database.release_ping_timeout_ms or, on PostgreSQL, set database.statement_timeout_ms, and reserve server-side connection headroom for the hard-closed connections.
+
       - alert: KxedSearchSyncLagHigh
         expr: kxed_search_sync_lag_seconds > 300
         for: 10m
@@ -68,6 +137,22 @@ groups:
         annotations:
           summary: kxed search sync relay keeps failing and has not completed a round for five minutes
           description: Search sync relay rounds have been failing and no round has succeeded for more than five minutes, sustained for ten minutes. kxed_search_sync_lag_seconds stays frozen at its last value while rounds fail, so it understates the backlog. Check the outbox database availability and credentials, then the relay warn logs; indexed search results miss every write made since the last successful round.
+
+      # 积压统计失败时 lag 与 pending 冻结而 relay 轮次照常成功，上两条都不成立；relay 停滞由上一条覆盖，所以前置条件是 relay 最近成功过。
+      - alert: KxedSearchSyncStatusStale
+        expr: |
+          (
+            (time() - kxed_search_sync_status_last_success_timestamp_seconds > 300)
+            or
+            ((increase(kxed_search_sync_status_failures_total[5m]) > 0) unless on (job, instance) kxed_search_sync_status_last_success_timestamp_seconds)
+          )
+          and on (job, instance) (time() - kxed_search_sync_relay_last_success_timestamp_seconds < 300)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync backlog statistics have not refreshed for five minutes
+          description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failures_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
 
       - alert: KxedSearchDeadLettered
         expr: increase(kxed_search_dead_letters_total[10m]) > 0
@@ -96,3 +181,24 @@ groups:
         annotations:
           summary: kxed Livecell keeps rejecting mounts, commands or uploads
           description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+
+      # 分母只取 ok 与 failed，invalid（描述符不合法）是应用缺陷，混入会稀释存储故障的比值；最小速率让低流量下的单次失败不触发。
+      - alert: KxedLivecellUploadFailing
+        expr: |
+          sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome="failed"}[5m]))
+          / sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome=~"ok|failed"}[5m])) > 0.1
+          and sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome=~"ok|failed"}[5m])) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell upload handler failure ratio exceeds 10 percent
+          description: More than 10 percent of Livecell UploadHandler runs failed for ten minutes. The browser receives the upload as rejected with 422, which does not appear in 5xx metrics. Typical causes are a full or read-only shared upload volume, revoked object store credentials, or an unreachable object store. Inspect the storage behind the UploadHandler, its free space and permissions, and the application error logs.
+
+      - alert: KxedLivecellUploadDiscardFailed
+        expr: sum without (outcome) (increase(kxed_livecell_upload_discard_total{outcome="failed"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell could not delete an orphaned upload
+          description: The on_discard callback of the UploadHandler failed in the last ten minutes, so an uploaded file that never reached the page stays on the upload storage and is left to the storage reclamation policy. Inspect the coalesced warn log of the discard callback and the delete permissions of the upload storage.

@@ -82,7 +82,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Resident mailboxes keep rejecting calls
-              description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, the handler duration metrics, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+              description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, kxed_resident_handle_inflight and kxed_resident_handle_seconds_total for a slow handler, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
 
   # app-1 平均 2 次每秒；app-2 平均 0.5 次每秒低于阈值，app-3 只持续 3 分钟，都必须静默。
   - interval: 1m

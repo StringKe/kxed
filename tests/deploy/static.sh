@@ -84,15 +84,11 @@ if find deploy/k8s -type d \( -iname 'role*' -o -iname 'gateway' -o -iname 'work
   exit 1
 fi
 
+rule_tests=(deploy/observability/prometheus-*.test.yaml)
 # 版本管理器的 shim 在未选版本时也能被 command -v 找到，只有能实际运行才算本机可用。
 if promtool --version >/dev/null 2>&1; then
   promtool check rules deploy/observability/prometheus-rules.yaml deploy/observability/prometheus-overload.yaml
-  promtool test rules deploy/observability/prometheus-rules.test.yaml \
-    deploy/observability/prometheus-overload.test.yaml \
-    deploy/observability/prometheus-placement.test.yaml \
-    deploy/observability/prometheus-session.test.yaml \
-    deploy/observability/prometheus-storage.test.yaml \
-    deploy/observability/prometheus-availability.test.yaml
+  promtool test rules "${rule_tests[@]}"
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
@@ -106,12 +102,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     --volume "$repo_root:/workspace:ro" \
     --workdir /workspace \
     "$prometheus_image" \
-    test rules deploy/observability/prometheus-rules.test.yaml \
-    deploy/observability/prometheus-overload.test.yaml \
-    deploy/observability/prometheus-placement.test.yaml \
-    deploy/observability/prometheus-session.test.yaml \
-    deploy/observability/prometheus-storage.test.yaml \
-    deploy/observability/prometheus-availability.test.yaml
+    test rules "${rule_tests[@]}"
 else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
