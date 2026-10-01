@@ -14,7 +14,7 @@ impl LivecellRuntime {
     }
 
     /// 各 page 并发 drop：一个卡住的 page 不拖住其余 page 的 `drop_component`。
-    /// `window` 结束时仍未完成的 page 计数告警后放弃，返回的错误是第一个失败的 page。
+    /// `window` 结束时仍未完成的 page 计数告警后放弃，单个 page 的 drop 失败同样只告警，与 sweep 一致。
     pub async fn shutdown_until(
         &self,
         window: impl Future<Output = ()>,
@@ -42,7 +42,6 @@ impl LivecellRuntime {
             dropping.push(retiring::retire_component(job).boxed());
         }
         let mut window = std::pin::pin!(window);
-        let mut first_error = None;
         loop {
             let step = match select(dropping.next(), window.as_mut()).await {
                 Either::Left((next, _)) => Some(next),
@@ -57,13 +56,9 @@ impl LivecellRuntime {
             };
             if let Err(error) = result {
                 tracing::warn!(page = %page, error = %error, "Livecell component drop failed during shutdown");
-                first_error.get_or_insert(RuntimeError::Component(error));
             }
         }
-        match first_error {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        Ok(())
     }
 }
 
@@ -189,6 +184,44 @@ mod tests {
             .await
             .expect("a page skipped at the window end is not a drop failure");
         assert_eq!(drops.load(Ordering::Acquire), 2);
+        assert_eq!(runtime.stats().pages, 0);
+    }
+
+    struct FailingDropComponent;
+
+    impl LiveComponent for FailingDropComponent {
+        fn event<'a>(
+            &'a mut self,
+            _event: ComponentEvent,
+            _context: &'a mut EventContext<'_>,
+        ) -> ComponentFuture<'a> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn render(&self, _context: RenderContext<'_>) -> Html {
+            Html::text("failing")
+        }
+
+        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+            Box::pin(async { Err("drop failed".to_string()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_drop_is_a_warning_like_a_skipped_page() {
+        let runtime = LivecellRuntime::default();
+        runtime
+            .page("/failing", || FailingDropComponent)
+            .expect("register failing page");
+        runtime
+            .mount("/failing", None, Viewer::anonymous())
+            .await
+            .expect("mount failing page");
+
+        runtime
+            .shutdown()
+            .await
+            .expect("a failed drop does not fail shutdown");
         assert_eq!(runtime.stats().pages, 0);
     }
 }

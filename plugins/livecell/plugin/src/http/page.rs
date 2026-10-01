@@ -193,19 +193,31 @@ async fn forwarded_render(
         Ok((LcReply::Missing, _)) | Ok((LcReply::Draining, _)) => {
             // owner 上的 session 已消失或 owner 在 drain：本机全新 mount 兜底，
             // 这正是首屏永不 5xx 的关键回落。
-            local_render(
-                runtime,
-                layout,
-                target.path,
-                target.query,
-                target.viewer,
-                target.headers,
-            )
-            .await
+            local_render_target(runtime, layout, &target).await
         }
         Ok((LcReply::Busy, _)) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Err(failure) if failure.owner_stopped() => {
+            forward.record_failure(LcOp::Render, &failure);
+            local_render_target(runtime, layout, &target).await
+        }
         Err(failure) => failure_response(&forward, LcOp::Render, &failure),
     }
+}
+
+async fn local_render_target(
+    runtime: Arc<LivecellRuntime>,
+    layout: Layout,
+    target: &RenderTarget<'_>,
+) -> Response {
+    local_render(
+        runtime,
+        layout,
+        target.path,
+        target.query,
+        target.viewer,
+        target.headers,
+    )
+    .await
 }
 
 async fn local_render(

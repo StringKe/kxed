@@ -1,5 +1,5 @@
-//! 转发命令遇到已停止收发的 owner：Closed 证明命令没有执行，recovery 开启时与 Draining
-//! 同样迁往存活节点重挂；Busy 可能只是 owner 暂时过载，仍回可重试的 503。
+//! 转发遇到已停止收发的 owner：Closed 证明请求没有执行，命令在 recovery 开启时与 Draining
+//! 同样迁往存活节点重挂，首屏回落本机渲染；Busy 可能只是 owner 暂时过载，仍回可重试的 503。
 
 use crate::scripted::{plugin, ScriptedMesh, PEER_TAG};
 use axum::body::Body;
@@ -59,4 +59,49 @@ async fn a_busy_owner_still_answers_a_retryable_503() {
     let (response, _) = forward_event(MeshAskError::Busy).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(response.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_first_screen_refused_by_a_stopped_owner_renders_locally() {
+    let livecell = plugin();
+    let runtime = livecell.runtime();
+    let mut running = PluginHarness::new()
+        .state(
+            ScriptedMesh::clustered()
+                .with_failing_peer(MeshAskError::Closed)
+                .installed(),
+        )
+        .plugin(livecell)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot livecell with http");
+    let router = running.http().expect("http router");
+    let foreign = format!(
+        "{}{}",
+        const_hex::encode(PEER_TAG),
+        "0123456789abcdef".repeat(2)
+    );
+    let request = Request::get("/probe")
+        .header(header::COOKIE, format!("kxed_livecell_session={foreign}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let pages = runtime.stats().pages;
+    running.shutdown().await.expect("shutdown livecell");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .expect("a fresh local session cookie")
+        .to_string();
+    assert!(cookie.starts_with("kxed_livecell_session="), "{cookie}");
+    assert!(!cookie.contains(&foreign), "{cookie}");
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = String::from_utf8(body.to_vec()).unwrap();
+    assert!(body.contains("mesh-spi-probe"), "{body}");
+    assert_eq!(pages, 1);
 }
