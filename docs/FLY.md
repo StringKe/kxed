@@ -16,7 +16,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 `brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
 
-Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 的 Mantine 默认主题；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，页头与表单底部按钮区里的 `Link` 按按钮呈现（带语义色的是 filled，其余是 default variant），表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
+Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，页头与表单底部按钮区里的 `Link` 按按钮呈现（带语义色的是 filled，其余是 default variant），表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
 ## 账户与会话
 

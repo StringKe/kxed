@@ -42,15 +42,19 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 ## 2. assets/app.css
 
 ```css
-/* 主色换成 Mantine 的 teal 色阶：filled、hover、文字与 light 底一起换，焦点环跟随主色。
+/* 主色换成 Mantine 的 teal 色阶，档位与 color.css 的 .kxed-color-teal 相同：实心 teal-9，文字 --kxed-teal-text。
    深浅两档共用同一条声明，light-dark() 按 color-scheme 选值。 */
 .kxed-fly {
-  --kxed-primary: light-dark(var(--kxed-teal-6), var(--kxed-teal-8));
-  --kxed-primary-hover: light-dark(var(--kxed-teal-7), var(--kxed-teal-9));
-  --kxed-primary-text: light-dark(var(--kxed-teal-6), var(--kxed-teal-4));
-  --kxed-primary-light: color-mix(in srgb, var(--kxed-teal-6) 10%, transparent);
-  --kxed-primary-light-color: light-dark(var(--kxed-teal-6), var(--kxed-teal-3));
+  --kxed-primary: var(--kxed-teal-9);
+  --kxed-primary-hover: color-mix(in srgb, var(--kxed-teal-9) 88%, black);
+  --kxed-primary-fg: var(--kxed-white);
+  --kxed-primary-text: var(--kxed-teal-text);
+  --kxed-primary-light: light-dark(color-mix(in srgb, var(--kxed-teal-6) 10%, transparent), color-mix(in srgb, var(--kxed-teal-6) 15%, transparent));
+  --kxed-primary-light-hover: light-dark(color-mix(in srgb, var(--kxed-teal-6) 12%, transparent), color-mix(in srgb, var(--kxed-teal-6) 20%, transparent));
+  --kxed-primary-light-color: var(--kxed-teal-text);
+  --kxed-primary-outline-hover: light-dark(color-mix(in srgb, var(--kxed-teal-6) 5%, transparent), color-mix(in srgb, var(--kxed-teal-4) 5%, transparent));
   --kxed-ring: var(--kxed-primary);
+  --kxed-focus-outline: 2px solid var(--kxed-ring);
 }
 
 /* 应用自有的语义 class，只在本工程的页面里使用。 */
@@ -61,7 +65,7 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 }
 ```
 
-`tokens.css` 在 `:root` 由基础色派生出语义色，只改 `--kxed-primary` 一个变量时 hover、light 底与焦点环仍是原来的蓝色，因此换主色要把整组一起换。色阶、阴影与圆角的取值见 [Livecell 主题 token](LIVECELL.md#主题-token)。
+`tokens.css` 在 `:root` 由基础色派生出语义色。自定义属性里的 `var()` 在声明它的元素上求值后再继承，`--kxed-ring` 与 `--kxed-focus-outline` 在 `:root` 已经算成蓝色，只改 `--kxed-primary` 时 hover、light 底与焦点环仍是原来的蓝色，因此换主色要在同一作用域把上面这组变量连同焦点环一起重新声明。按钮的 `--kxed-role-*` 声明在 `.kxed-color-primary` 元素上，会读到这里的新值。色阶、阴影与圆角的取值见 [Livecell 主题 token](LIVECELL.md#主题-token)。
 
 样式使用普通 CSS 文件与语义 class。不使用 Tailwind CSS、utility CSS framework 或 PostCSS。
 

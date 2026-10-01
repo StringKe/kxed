@@ -1,6 +1,6 @@
 # Fly 设计规范
 
-Fly 的视觉取值全部来自 Mantine 8 默认主题，页面方法论来自 Ant Design spec。颜色、色阶、阴影、圆角、边框、hover、焦点环、深浅色切换与配色按 Mantine；布局、字阶、间距、动效、交互、反馈与文案按 Ant Design。两者不混用：Fly 不使用 Ant Design 的任何色值、阴影值或圆角值。
+Fly 的视觉取值来自 Mantine 8 默认主题的色阶、阴影与圆角，页面方法论来自 Ant Design spec。颜色、色阶、阴影、圆角、边框、hover、焦点环、深浅色切换与配色按 Mantine；布局、字阶、间距、动效、交互、反馈与文案按 Ant Design。两者不混用：Fly 不使用 Ant Design 的任何色值、阴影值或圆角值。
 
 Fly 面向 Panel、Dashboard、Manager 和 Admin 等企业后台。设计服务于查找信息、判断状态、录入数据和完成业务操作。计划管理、审批、调度等具体业务由应用定义，Fly 提供一致的页面结构和操作规则。
 
@@ -8,7 +8,7 @@ Fly 面向 Panel、Dashboard、Manager 和 Admin 等企业后台。设计服务�
 
 ## 依据与分层
 
-视觉依据是 Mantine 8 默认主题，取值已经落在 `plugins/livecell/engine/assets/tokens.css` 与 `color.css`。light 方案 primaryShade 为 6，dark 方案统一取 8 档。Fly 的 `ADMIN_STYLE` 只引用这些 `--kxed-*` token，不写字面色值、阴影值或圆角值。
+视觉依据是 Mantine 8 默认主题，色板、阴影与圆角取值已经落在 `plugins/livecell/engine/assets/tokens.css` 与 `color.css`。实心色与文字色不用 Mantine 固定的 primaryShade，而是在同一色阶里取满足 WCAG AA 对比度的最浅一档，明暗两种方案取同一档；成功与警告按 Mantine autoContrast 配深色字。Fly 的 `ADMIN_STYLE` 只引用这些 `--kxed-*` token，不写字面色值、阴影值或圆角值。
 
 方法论依据是 Ant Design [docs/spec 全目录](https://github.com/ant-design/ant-design/tree/2835f19ded08f5171a8316880df01aa943fb0968/docs/spec)，固定到 commit `2835f19ded08f5171a8316880df01aa943fb0968`。该目录有 42 个主题，源码通过 `gh api repos/ant-design/ant-design/contents/docs/spec/<name>.zh-CN.md` 读取，主题与 Fly 要求的对照见本文末尾。Ant 文档里的色板、阴影参数、6px 圆角和示意图配色只用来理解用法，不进入 Fly 的取值。研究文档里的模块数量和业务示例用于判断场景，不作为强制要求。
 
@@ -32,12 +32,12 @@ Fly 采用 Ant Design 的四条设计价值观，用它们判断页面取舍。
 
 ## 全局视觉
 
-视觉项全部取 Mantine 默认值，通过 token 引用。
+视觉项取 Mantine 色阶与默认值，通过 token 引用；实心色与文字色的档位按上一节的对比度规则选取。
 
 | 项目 | 规则 | token |
 | --- | --- | --- |
-| 主色 | Mantine blue；light 方案 blue-6，dark 方案 blue-8 | `--kxed-primary` 及 `-hover`、`-light`、`-text` |
-| 语义色 | 成功 green、警告 orange、错误 red、信息 cyan，按 Mantine variant 算法派生 | `--kxed-{success,warning,danger,info}*` |
+| 主色 | Mantine blue；实心 blue-8、hover blue-9、前景白色，light 背景取 blue-6 的 10%（dark 15%），文字 light blue-9、dark blue-3 | `--kxed-primary` 及 `-hover`、`-fg`、`-light`、`-light-hover`、`-text`、`-outline-hover` |
+| 语义色 | 错误 red-8、信息 cyan-9，前景白色；成功 green-6、警告 orange-6，前景 gray-9；light 背景与 hover 透明度规则同主色 | `--kxed-{success,warning,danger,info}*` |
 | 中性色 | 白底黑字；边框 gray-4；次要文字 gray-6；dark 方案用 dark 色阶 | `--kxed-body`、`--kxed-surface`、`--kxed-text`、`--kxed-muted`、`--kxed-border` |
 | 按钮外观 | filled、light、outline、subtle 与 default 五种 variant；中性次要按钮、取消、表头与工具栏操作用 `Color::Default` | `.kxed-color-*` 的 `--kxed-role-*` |
 | 圆角 | 默认 sm 4px；更大的圆角只用于确实需要的组件 | `--kxed-radius`、`--kxed-radius-xs..xl` |
