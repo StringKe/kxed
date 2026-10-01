@@ -289,3 +289,38 @@ async fn rollback_close_failure_keeps_the_start_error_as_primary() {
     assert_eq!(errors.len(), 1);
     assert!(errors[0].to_string().contains("database close timed out"));
 }
+
+/// 被取消语句的归还检查要等它剩余的结果，名额最迟在归还检查期限处让出；关池等到这时，比十分之一窗口更长也不报超时。
+#[tokio::test]
+async fn shutdown_waits_for_a_release_check_behind_a_cancelled_statement() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.max_connections", 1)
+        .unwrap()
+        .with_override("database.release_ping_timeout_ms", 1_000)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(Duration::from_secs(3));
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+    let slow = Statement::from_string(
+        DbBackend::Sqlite,
+        "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 50000000) SELECT COUNT(*) FROM n",
+    );
+    let cancelled =
+        tokio::time::timeout(Duration::from_millis(100), connection.query_one_raw(slow)).await;
+    assert!(
+        cancelled.is_err(),
+        "the slow statement must still be running"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    manager
+        .shutdown()
+        .await
+        .expect("close waits for the release check instead of timing out after 300 ms");
+}

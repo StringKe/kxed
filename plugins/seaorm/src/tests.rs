@@ -178,15 +178,20 @@ async fn shutdown_closes_the_published_sqlite_pool() {
     assert!(connection.ping().await.is_err());
 }
 
-/// 借出未还的连接让连接池关闭一直等下去；shutdown 只等自己的切片，不耗尽其后 plugin 的预算。
+/// 借出未还的连接让连接池关闭一直等下去；shutdown 只等到归还检查期限之后，不耗尽其后 plugin 的预算。
 #[cfg(feature = "sqlite")]
 #[tokio::test]
 async fn a_leaked_connection_does_not_hold_shutdown_until_the_deadline() {
     use sea_orm::TransactionTrait;
-    let mut manager = PluginManager::new();
-    manager
-        .provide_framework_state(repository("sqlite::memory:"))
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.release_ping_timeout_ms", 2_000)
+        .unwrap()
+        .load()
         .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
     manager.register(SeaOrmPlugin::new()).unwrap();
     manager.boot().await.unwrap();
     let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
@@ -196,7 +201,7 @@ async fn a_leaked_connection_does_not_hold_shutdown_until_the_deadline() {
     let error = manager.shutdown().await.unwrap_err();
     let elapsed = started.elapsed();
     assert!(
-        elapsed < Duration::from_secs(4),
+        elapsed >= Duration::from_secs(2) && elapsed < Duration::from_secs(4),
         "database close waited {elapsed:?} for a connection that is never returned"
     );
     assert!(

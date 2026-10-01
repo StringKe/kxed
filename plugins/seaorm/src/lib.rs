@@ -14,7 +14,7 @@ pub use config::{DatabaseConfig, SqliteJournalMode};
 pub use dialect::dialect;
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
-pub use plugin::{DatabaseCapability, SeaOrmPlugin};
+pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;

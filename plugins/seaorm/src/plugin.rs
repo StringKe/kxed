@@ -14,10 +14,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::{sleep, timeout};
 
-/// 连接池关闭要等全部借出连接归还，泄漏的连接会让它等满剩余期限；只给总窗口的一小段，
-/// 期限共享给其后所有 plugin 的 shutdown。
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
+
+/// 关池要等在途的归还检查让出名额，它们最迟在 `release` 后被硬关闭；泄漏的连接只让关池等到这个上界，
+/// 剩余期限留给其后 plugin 的 shutdown。
+pub fn close_budget(ctx: &PluginShutdown, release: Duration) -> Duration {
+    ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR)
+        .max(release + CLOSE_FLOOR)
+        .min(ctx.remaining())
+}
 
 /// 启动时从连接检测出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
 pub struct DatabaseCapability {
@@ -178,7 +184,8 @@ impl Plugin for SeaOrmPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            let deadline = Instant::now() + ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
+            let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
+            let deadline = Instant::now() + close_budget(&ctx, release);
             let left = || deadline.saturating_duration_since(Instant::now());
             let probe = match self.probe.take() {
                 Some(probe) => close_connection(&probe, left()).await,

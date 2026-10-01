@@ -9,8 +9,8 @@ use std::pin::pin;
 use std::task::Poll;
 use std::time::Duration;
 
-/// 两条连接的池在 MySQL 方言检测处被取消：manager 回滚调用的 shutdown 拿得到连接池并立即关掉空闲连接，
-/// 不留给卡住的归还检查去等满 `release_ping_timeout`。
+/// 两条连接的池在 MySQL 方言检测处被取消：manager 回滚调用的 shutdown 拿得到连接池并关掉空闲连接，
+/// 空闲连接不随卡住的归还检查留到 `release_ping_timeout`。
 #[tokio::test]
 #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated MySQL or TiDB test database"]
 async fn a_start_cancelled_during_dialect_detection_closes_its_pool_on_shutdown() {
