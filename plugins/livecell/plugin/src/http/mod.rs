@@ -301,7 +301,10 @@ async fn deliver_owner(
                     forward.record_ok(op);
                     status_with_cookie(http_status, body, session.as_deref())
                 }
-                Err(failure) => failure_response(&forward, op, &failure),
+                Err(failure) => {
+                    let failure = failure.after_reply(probe.kind != ClientKind::Query);
+                    failure_response(&forward, op, &failure)
+                }
             }
         }
         Ok((LcReply::Missing, _)) => {
