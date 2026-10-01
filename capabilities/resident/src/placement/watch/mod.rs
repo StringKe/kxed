@@ -11,6 +11,7 @@ use kxed_fabric::placement::hrw_winner;
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 /// 差分 pass 每轮最多检查这么多个已激活 slot（设计 §4.3 的「有界」上限）。
@@ -45,7 +46,7 @@ pub(crate) async fn run(
     stop: PluginStopToken,
 ) {
     let lease_tick = settings.placement_lease_tick;
-    let mut epoch_rx = fabric.subscribe_membership();
+    let mut epoch_rx = Some(fabric.subscribe_membership());
     let mut sweep_pending = false;
     loop {
         let outcome = tick(
@@ -64,11 +65,36 @@ pub(crate) async fn run(
         } else {
             lease_tick
         };
-        tokio::select! {
-            _ = epoch_rx.changed() => {}
-            () = tokio::time::sleep(sleep_for) => {}
-            () = stop.cancelled() => return,
+        if !wait_next(&mut epoch_rx, sleep_for, &stop).await {
+            return;
         }
+    }
+}
+
+/// 等到下一次重算的时机；`stop` 被取消时返回 false。Fabric 停止后 membership 发送端
+/// 已被取走，`changed()` 每次都立即返回 Err，继续轮询它会让 tick 空转，因此丢掉接收端只等定时器。
+async fn wait_next(
+    epoch_rx: &mut Option<watch::Receiver<u64>>,
+    sleep_for: Duration,
+    stop: &PluginStopToken,
+) -> bool {
+    let membership_closed = tokio::select! {
+        changed = membership_changed(epoch_rx.as_mut()) => changed.is_err(),
+        () = tokio::time::sleep(sleep_for) => false,
+        () = stop.cancelled() => return false,
+    };
+    if membership_closed {
+        *epoch_rx = None;
+    }
+    true
+}
+
+async fn membership_changed(
+    epoch_rx: Option<&mut watch::Receiver<u64>>,
+) -> Result<(), watch::error::RecvError> {
+    match epoch_rx {
+        Some(receiver) => receiver.changed().await,
+        None => std::future::pending().await,
     }
 }
 

@@ -1,6 +1,6 @@
 //! `ResidentRef` 出站的远端半：编码 `ResidentCallFrame`、走 `fabric.ask` /
 //! `tell_acked`，再解回业务类型。只有 [`RemoteCallOutcome::Redirect`] 值得立刻重新 `route`，
-//! 背压退避后重试；`Timeout` 与 `Interrupted` 不证明 owner 没有执行，永远是终局。
+//! 不可达在视图变了时才重新 `route`，背压退避后重试；`Timeout` 与 `Interrupted` 永远是终局。
 
 use crate::error::ResidentCallError;
 use crate::wire::{self, ResidentCallFrame, ResidentCallReply};
@@ -10,11 +10,14 @@ use kxed_fabric::{
 };
 use std::time::Duration;
 
-/// [`call`] 的结局：终局结果、「视图已经变了，回去重新 `route`」，或传输层背压。
-/// 三者的判别只发生在这一层，`reference` 的重定向循环不解释任何 wire 细节。
+/// [`call`] 的结局：终局结果、owner 回 `NotOwner`、对端不可达，或传输层背压。
+/// 四者的判别只发生在这一层，`reference` 的重定向循环不解释任何 wire 细节。
 pub(super) enum RemoteCallOutcome<R: Resident> {
     Result(Result<R::Reply, ResidentCallError<R::Error>>),
     Redirect,
+    /// 对端已退休、session 未建立或 Fabric 已关闭，handler 未执行。本机视图没变时
+    /// 重新 `route` 仍选中同一个节点，零等待重定向只会耗光预算，调用方据此改走退避。
+    Unreachable,
     /// 本机或对端的 peer credit、在途上限已满（`AskErr::is_backpressure`），handler 未执行。
     /// 视图没变时重新 `route` 只会立刻撞上同一个饱和节点，所以交给退避重试而不是重定向。
     Backpressure,
@@ -52,8 +55,7 @@ pub(super) fn outcome_of<R: Resident>(asked: Result<bytes::Bytes, AskErr>) -> Re
             RemoteCallOutcome::Result(Err(ResidentCallError::ReplyUndeliverable))
         }
         Err(AskErr::Busy | AskErr::Overloaded) => RemoteCallOutcome::Backpressure,
-        // 这些结局都能确认业务 handler 未执行，因此允许重新选路。
-        Err(AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute) => RemoteCallOutcome::Redirect,
+        Err(AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute) => RemoteCallOutcome::Unreachable,
     }
 }
 

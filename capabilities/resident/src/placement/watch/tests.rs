@@ -6,6 +6,7 @@ use super::*;
 use crate::ownership::OwnershipGuard;
 use crate::table::{ResidentKey, ResidentSlot, ShutdownSignal};
 use crate::ResidentId;
+use kxed_core::plugin::PluginStopSignal;
 use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId};
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
@@ -222,4 +223,27 @@ async fn a_lease_lapse_tears_down_every_entity_even_while_the_view_is_degraded()
     }
     // 续约仍然只发生在视图健康时：degraded 期间租约必须保持失效。
     assert!(placement.lease_lapsed(Instant::now()));
+}
+
+/// Fabric 停止后 membership 接收端每次都立即返回 Err，重算必须退回定时器节奏：
+/// 一个窗口内的唤醒次数以 `window / sleep_for` 为上界，不能空转。
+#[tokio::test]
+async fn a_stopped_fabric_does_not_spin_the_watch_loop() {
+    let fabric = FabricHandle::local_only(Arc::new(Silent)).await;
+    fabric.shutdown().await;
+    let (_signal, stop) = PluginStopSignal::new();
+    let mut epoch_rx = Some(fabric.subscribe_membership());
+    let sleep_for = Duration::from_millis(10);
+    let window = Duration::from_millis(100);
+    let started = Instant::now();
+    let mut wakes = 0_u32;
+    while started.elapsed() < window {
+        assert!(wait_next(&mut epoch_rx, sleep_for, &stop).await);
+        wakes += 1;
+        assert!(
+            wakes <= 12,
+            "Fabric 关闭后 watch loop 在空转：{wakes} 次唤醒"
+        );
+    }
+    assert!(epoch_rx.is_none(), "关闭的 membership 接收端必须被丢弃");
 }

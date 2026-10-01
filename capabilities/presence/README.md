@@ -40,7 +40,7 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 某个对端永久拒绝最终 Empty snapshot，不会取消其他对端仍在原期限内的发送和 Busy 重试。各目标尝试结束后返回收集到的错误；单个错误保留原类型，多个错误汇总为 `PresenceShutdownError::Multiple`。Empty 的 Ack 表示待清扫状态已接纳，旧路由仍由远端 reconcile task 分批删除。
 
-TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead` 和 `Interrupted`；期限内没有取得 Ack 就返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。对端在关闭 session 之前发过 `Departing`，或本机已接纳它这一代 generation 的最终 Empty 时除外：它的 Presence 已不可逆地关闭并清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。后一条不依赖 `Departing` 能否在 session 关闭前被读到，单核整批退出时先退出者的 `Departing` 可能丢失。
+TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead`、`Interrupted` 和 `Busy`；失败后发现对端已被 membership 移出或已换代时不再重试，该目标视为完成，因为对端从空表重建、不持有本机旧路由。期限内没有取得 Ack 且对端仍是同一代成员时返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。对端在关闭 session 之前发过 `Departing`，或本机已接纳它这一代 generation 的最终 Empty 时除外：它的 Presence 已不可逆地关闭并清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。后一条不依赖 `Departing` 能否在 session 关闭前被读到，单核整批退出时先退出者的 `Departing` 可能丢失。
 
 单登录默认关闭，同一 uid 可以同时有多条连接。`PresenceRuntime::set_single_connection(true)` 打开后，同一 uid 的新 bind 在 canonical Put 提交后关闭其余连接：本机旧连接由这次 bind 摘下，其他进程上的旧连接在该进程接纳这次 Put 或 snapshot Entry 时摘下，被摘下的 sink 收到 `FrameSink::close`。关闭旧连接的是旧连接所在的进程，判断依据是该进程自己的开关，所以这是集群级设置：每个进程都要在接受连接之前打开，只在部分进程打开时，旧连接落在未打开进程上的 uid 不会被抢占。使用 kxed facade 的应用在自定义 Plugin 的 `start` 里通过 `ctx.state::<PresenceService>()` 取得 runtime 后调用。
 

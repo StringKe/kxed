@@ -21,7 +21,7 @@ impl PlacementWatch {
         *self.receiver.borrow()
     }
 
-    /// 等待下一次视图发布。发送端随 `ResidentService` 一起消失后每次都立即返回
+    /// 等待下一次视图发布。`ResidentService` drain、shutdown 或被 drop 后每次都立即返回
     /// `Err(ResidentError::Closed)`，调用方据此退出扫描循环，不会空转。
     pub async fn changed(&mut self) -> Result<(), ResidentError> {
         self.receiver
@@ -46,5 +46,16 @@ mod tests {
         drop(state);
         assert_eq!(watch.changed().await, Err(ResidentError::Closed));
         assert_eq!(watch.changed().await, Err(ResidentError::Closed));
+    }
+
+    #[tokio::test]
+    async fn changed_reports_closed_once_subscriptions_close_while_the_state_lives() {
+        let state = PlacementState::fixed_foreign(NodeId(1), NodeId(2));
+        let mut watch = PlacementWatch::new(state.subscribe_epoch());
+        state.close_subscriptions();
+        assert_eq!(watch.changed().await, Err(ResidentError::Closed));
+        let mut late = PlacementWatch::new(state.subscribe_epoch());
+        assert_eq!(late.epoch(), state.epoch());
+        assert_eq!(late.changed().await, Err(ResidentError::Closed));
     }
 }

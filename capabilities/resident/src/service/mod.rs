@@ -190,6 +190,7 @@ impl ResidentService {
     /// 里不等待。`send_replace` 的旧值保证重复调用只广播一次，天然幂等。
     pub fn drain(&self) {
         self.begin_drain();
+        self.placement.close_subscriptions();
         if !self.closed.send_replace(true) {
             self.table.notify_shutdown_all();
         }
@@ -231,6 +232,10 @@ impl ResidentService {
     /// 机且尚未激活的 key 发一次 `notify` 触发 `activate`。
     pub fn subscribe_placement(&self) -> PlacementWatch {
         PlacementWatch::new(self.placement.subscribe_epoch())
+    }
+
+    pub(crate) fn placement_epoch(&self) -> u64 {
+        self.placement.epoch()
     }
 
     /// `drain` 与 `shutdown` 在本 slice 是同一件事：没有跨节点交接协议要

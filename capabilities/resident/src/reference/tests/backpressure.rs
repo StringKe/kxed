@@ -76,7 +76,7 @@ fn backpressure_maps_to_busy_and_never_to_a_redirect() {
     for error in [AskErr::PeerDead, AskErr::Closed, AskErr::NoRoute] {
         assert!(matches!(
             outcome_of::<Counter>(Err(error)),
-            RemoteCallOutcome::Redirect
+            RemoteCallOutcome::Unreachable
         ));
     }
     for error in [AckErr::Busy, AckErr::Overloaded] {

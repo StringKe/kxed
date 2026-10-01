@@ -241,6 +241,17 @@ fn removed_slots_do_not_stall_the_rotation() {
     );
 }
 
+#[test]
+fn a_completed_round_releases_its_snapshot_and_keeps_rotating() {
+    let table = ResidentTable::new(16, 4_096);
+    let expected: HashSet<[u8; 16]> = (0..4).map(|index| install(&table, index).digest).collect();
+    assert!(!table.sample_active(3).completed);
+    assert_eq!(table.sweep_snapshot_len(), 4);
+    assert!(table.sample_active(3).completed);
+    assert_eq!(table.sweep_snapshot_len(), 0, "走完一圈后不再持有 key 克隆");
+    assert_eq!(digests(table.sample_active(8)), expected);
+}
+
 /// 提交点复核失败时既不装 slot 也不动计数：`route()` 的冷激活路径靠这条把
 /// 「判定之后、插入之前被挂起」的窗口堵死。
 #[test]

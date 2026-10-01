@@ -196,8 +196,8 @@ impl<R: Resident> ResidentRef<R> {
     }
 
     /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照（见 `service::route`）；
-    /// 只在收到 `NotOwner` 或对端已退休、session 未建立时立刻重新 `route`，背压按 `Busy` 交给外层退避，
-    /// `Timeout` 永远终局，全程共享同一个 `deadline`。
+    /// 收到 `NotOwner`，或对端不可达且选路后视图已变，才立刻重新 `route`；视图未变的不可达按 `Unavailable`、
+    /// 背压按 `Busy` 交给外层退避，`Timeout` 永远终局，全程共享同一个 `deadline`。
     async fn call_attempt(
         &self,
         call: R::Call,
@@ -213,6 +213,7 @@ impl<R: Resident> ResidentRef<R> {
             if Instant::now() >= call_deadline {
                 return Err(AttemptError::Final(ResidentCallError::Timeout));
             }
+            let epoch = self.service.placement_epoch();
             // `resolve_route` 可能因为等待 `primed` 而消耗掉 deadline 里的一
             // 部分时间，因此 `remaining` 必须在它返回之后重新计算。
             let routed =
@@ -240,7 +241,13 @@ impl<R: Resident> ResidentRef<R> {
                         remote::RemoteCallOutcome::Backpressure => {
                             return Err(AttemptError::Retry(ResidentCallError::Busy, call))
                         }
-                        remote::RemoteCallOutcome::Redirect => {
+                        remote::RemoteCallOutcome::Unreachable
+                            if self.service.placement_epoch() == epoch =>
+                        {
+                            return Err(AttemptError::Retry(ResidentCallError::Unavailable, call))
+                        }
+                        remote::RemoteCallOutcome::Redirect
+                        | remote::RemoteCallOutcome::Unreachable => {
                             if redirects_left == 0 {
                                 return Err(AttemptError::Retry(
                                     ResidentCallError::Unavailable,

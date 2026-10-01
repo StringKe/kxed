@@ -78,7 +78,12 @@ pub(crate) struct PlacementState {
     primed_notify: tokio::sync::Notify,
     /// `publish` 发布的视图 epoch，只在 epoch 变化时推进。业务要在「获得归属」时重建实体，需要
     /// 一个「归属可能变了」的唤醒点；框架不保存实体清单，只能给出这个信号。
-    epoch_tx: tokio::sync::watch::Sender<u64>,
+    /// service drain 时取走：订阅循环自己持有 service，只靠 drop 发送端永远等不到关闭。
+    epoch_tx: parking_lot::Mutex<Option<tokio::sync::watch::Sender<u64>>>,
+}
+
+fn epoch_channel() -> parking_lot::Mutex<Option<tokio::sync::watch::Sender<u64>>> {
+    parking_lot::Mutex::new(Some(tokio::sync::watch::channel(0).0))
 }
 
 impl PlacementState {
@@ -97,7 +102,7 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
-            epoch_tx: tokio::sync::watch::channel(0).0,
+            epoch_tx: epoch_channel(),
         };
         // 没有集群就没有 bootstrap 阶段：`primed` 一开始就是真，指标必须与状态
         // 一致，否则单进程部署的面板永远显示「放置面还没就绪」。
@@ -119,7 +124,7 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
-            epoch_tx: tokio::sync::watch::channel(0).0,
+            epoch_tx: epoch_channel(),
         }
     }
 
@@ -280,15 +285,30 @@ impl PlacementState {
         *self.view.write() = Arc::new(next);
         self.view_epoch.store(epoch, Ordering::Release);
         // watch loop 每个 lease_tick 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
-        self.epoch_tx.send_if_modified(|current| {
-            let changed = *current != epoch;
-            *current = epoch;
-            changed
-        });
+        if let Some(sender) = self.epoch_tx.lock().as_ref() {
+            sender.send_if_modified(|current| {
+                let changed = *current != epoch;
+                *current = epoch;
+                changed
+            });
+        }
     }
 
+    /// 当前发布的视图 epoch；出站调用据此判断一次失败前后视图是否变过。
+    pub(crate) fn epoch(&self) -> u64 {
+        self.view_epoch.load(Ordering::Acquire)
+    }
+
+    /// 关闭之后的订阅拿到发送端已不存在的接收端，第一次 `changed()` 即返回 Err。
     pub(crate) fn subscribe_epoch(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.epoch_tx.subscribe()
+        if let Some(sender) = self.epoch_tx.lock().as_ref() {
+            return sender.subscribe();
+        }
+        tokio::sync::watch::channel(self.epoch()).1
+    }
+
+    pub(crate) fn close_subscriptions(&self) {
+        self.epoch_tx.lock().take();
     }
 
     /// 冷激活提交点的复核（在 `ResidentTable` 的分片写锁内求值）：判定与插入之

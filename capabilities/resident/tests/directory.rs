@@ -121,7 +121,22 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     .await;
     assert_eq!(account.owned_locally(), Err(ResidentError::Unavailable));
 
+    // 订阅循环自己持有 service：关闭信号只能来自 drain 与 shutdown，不能等 service 被 drop。
     manager.begin_shutdown();
     manager.shutdown().await.unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if let Err(error) = placement.changed().await {
+                return error;
+            }
+        }
+    })
+    .await
+    .expect("service 仍被持有时 shutdown 也必须让订阅返回 Err");
+    assert_eq!(closed, ResidentError::Closed);
+    assert_eq!(
+        service.subscribe_placement().changed().await,
+        Err(ResidentError::Closed)
+    );
     fabric.shutdown().await;
 }

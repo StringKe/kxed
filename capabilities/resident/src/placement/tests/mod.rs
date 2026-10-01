@@ -36,7 +36,7 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
-            epoch_tx: tokio::sync::watch::channel(0).0,
+            epoch_tx: epoch_channel(),
         }
     }
 

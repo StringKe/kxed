@@ -72,9 +72,16 @@ impl ResidentTable {
         }
         let completed = plan.visited >= plan.keys.len();
         if completed {
+            // 下一次采样一定重拍快照；这里释放 key 克隆，稳定视图下不再持有一整份快照，`resume_after` 保留进度。
+            plan.keys = Vec::new();
             self.advance_round();
         }
         SweepBatch { entries, completed }
+    }
+
+    #[cfg(test)]
+    pub(super) fn sweep_snapshot_len(&self) -> usize {
+        self.sweep_plan.lock().keys.len()
     }
 
     fn snapshot_keys(&self) -> Vec<SweepKey> {

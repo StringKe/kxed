@@ -5,10 +5,12 @@ mod frames;
 mod identity;
 mod orphans;
 mod preemption;
+mod preemptor_departure;
 mod publication;
 mod reconcile;
 mod recovery;
 mod sink_close;
+mod snapshot_preemption;
 mod snapshots;
 mod support;
 
