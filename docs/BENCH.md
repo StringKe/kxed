@@ -281,23 +281,25 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 进程配置取 external overlay 与各 plugin 默认值，只覆盖四项：`security.request_timeout_ms = 10000`（默认 30000，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`tasks.storage.lease_duration = 6s`。流程：
 
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
-2. 对故障主体依次注入 `docker stop -t 0` 与 `docker pause`。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中每个进程并行发两轮 `/plugins` 与 Task 提交，随后等 `/readyz` 转为 503。
-3. `docker start` 或 `docker unpause`，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
+2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中每个进程并行发两轮 `/plugins` 与 Task 提交，随后等 `/readyz` 转为 503。
+3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
+
+黑洞由一个辅助容器注入：它以 `--network container:<数据源容器>` 共享数据源的网络命名空间，持 `NET_ADMIN` 执行 `iptables -I INPUT -p tcp --dport <服务端口> -j DROP`，撤销时 `-D` 同一条规则，数据源容器本身不获得改防火墙的权限。与 pause 不同，数据源内核不再确认报文，已建连接和新建连接都得不到任何应答。镜像由 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 指定，须是提供 `iptables` 的本地镜像；未设置时黑洞格子不运行，输出 `UNKNOWN`。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器也运行在 Linux 内核里，同样适用。macOS 上客户端经宿主端口代理连接，代理在本机确认报文，客户端内核看不到丢包，这时覆盖的是 Fred unresponsive 检查与各期限，`TCP_USER_TIMEOUT` 只有 Linux 宿主经 iptables DNAT 直连容器时才被触发，其余情况记 UNKNOWN。
 4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复；这时故障中的 Task 提交必须照常成功。
 
 判定如下，括号里是上限的推导：
 
-- 故障中 `/plugins` 返回 5xx，Task 存储故障时提交返回 503，每次耗时不超过 12s（request timeout 10s 加 2s）。pause 下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条请求由 request timeout 取消并返回 503；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
+- 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（request timeout 10s 加 2s）。pause 下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条请求由 request timeout 取消并返回 503；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
 - `/readyz` 对全部进程转为 503。合同见 [`PLUGIN.md`](PLUGIN.md) 的 `not_ready_soft`：SeaORM 与 Redis plugin 连续 `health_failure_threshold`（3）次探测失败才降级，只摘 readiness，不关 admission；Task 存储故障本身不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。上限是 `(3 + 1) × 一轮探测 + 5s`，SQL 一轮为 `interval + 2 × health_check_timeout_ms`（业务池 ping 超时后再用独立探测池复查），Redis 一轮为 `interval + health_check_timeout_ms`，即 SQL 25s、Redis 17s。
 - 故障中与恢复后所有进程都存活。
-- 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 43s。
+- 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 43s。黑洞期间 TCP 重传间隔按指数退避，规则撤销后下一次重传最迟在故障持续时长之后才到，黑洞的恢复上限与 Task 上限各加上本次故障持续时长。
 - Task 上限为恢复上限加租期 6s、最长 sleep 10s 与 5s，即 SQL 36s、Redis 64s。故障前后提交的每个 Task 终态都是 `succeeded`，结果等于提交的毫秒数，每个进程读回同一结果。全集群 `kxed_task_started_total{mode="normal",trigger="now"}` 的增量不小于 Task 数；多出的执行来自租约丢失后的重新领取，或确认丢失但已经接纳的提交，只报告。
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 
 C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 让写入立即返回 ENOSPC。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，Task 存储是放在 16 MiB 专用卷上的 SQLite 文件，`tasks.admission_timeout` 设为 5s。Linux 挂 tmpfs，需要 root 或免密码 `sudo`；macOS 建 RAM disk，不需要 root。卷在结束或失败时卸载，不碰其他挂载点。判定如下：
 
 - 基线 Task 成功，结果等于提交的毫秒数。
-- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交返回 503，且每次耗时不超过 2s。已有 WAL 空间可能吸收前几次提交，所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
+- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交失败，且每次耗时不超过 2s；失败是 503，或语句已发出后失败时带 TaskId 的 504 `commit_unknown`。已有 WAL 空间可能吸收前几次提交，所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
 - 写满期间进程存活，`/healthz` 与 `/readyz` 仍为 200：运行期存储错误折叠为 `Unavailable`，不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。`kxed_task_storage_errors_total` 与 `kxed_task_reject_total{reason="storage"}` 之和大于写满前，与 `KxedTaskStorageFailing` 同口径。
 - 删除填充文件后不重启进程，20s 内提交恢复为 200，新 Task 成功且结果正确，`/readyz` 仍为 200，进程用 SIGTERM 在 20s 内以 0 退出。
 
@@ -517,8 +519,8 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败与离线 push，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
-| 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200；释放空间后不重启即恢复，判据见 C5b | `cargo xtask disk-full` |
-| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop 与 pause：请求在 12s 内以 5xx 失败，`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
+| 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200；释放空间后不重启即恢复，判据见 C5b | `cargo xtask disk-full` |
+| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |

@@ -50,7 +50,7 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
-认证层逐个认证 cookie session 上登录的每个 guard。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+认证层逐个认证 cookie session 上登录的每个 guard。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
 
 ### 身份合同
 
@@ -71,7 +71,7 @@ let plugin = AuthPlugin::new()
 
 只按 subject 分桶时，一个 guard 的用户可以耗尽另一个 guard 同名用户的配额，或读到对方的缓存结果。
 
-`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
+`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401，该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
 
 ## 角色与权限
 
@@ -90,7 +90,7 @@ impl GuardAccess for AdminAccess {
 }
 ```
 
-handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，来源返回错误或超过登记期限未返回时返回 503。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，身份因认证存储故障缺席时返回 503，来源返回错误或超过登记期限未返回时返回 503，并按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
@@ -102,7 +102,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
-`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。登录后的 cookie session 只保留各 guard 的认证 key，匿名阶段写入的应用数据（CSRF token、购物车、跳转地址等）一律丢弃，与其他 guard 是否已登录无关；需要跨越登录的数据由调用方在 `login` 前读出、成功后写回。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key，同一 cookie 上没有其他 guard 登录时清空整个 cookie session；存储故障不能降级成匿名签发或 JWT。轮换后返回的 5xx 响应仍会下发新 cookie ID，其他 guard 保持登录（见 `kxed-plugin-session` README）。客户端在响应到达前断开时，新 ID 无法送达，同一 cookie 上的其他 guard 需要重新登录。绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl_seconds` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一规则迁移；直接调用 `Session::cycle_id` 会让其他 guard 的登录失效。
+`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。登录后的 cookie session 只保留各 guard 的认证 key，匿名阶段写入的应用数据（CSRF token、购物车、跳转地址等）一律丢弃，与其他 guard 是否已登录无关；需要跨越登录的数据由调用方在 `login` 前读出、成功后写回。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key，同一 cookie 上没有其他 guard 登录时清空整个 cookie session；存储故障不能降级成匿名签发或 JWT。轮换后返回的 5xx 响应仍会下发新 cookie ID，响应阶段 session 层再次保存失败而回 503 时同样下发，其他 guard 保持登录（见 `kxed-plugin-session` README）。客户端在响应到达前断开时，新 ID 无法送达，同一 cookie 上的其他 guard 需要重新登录。绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl_seconds` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一规则迁移；直接调用 `Session::cycle_id` 会让其他 guard 的登录失效。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。abilities 只由 `allows` 读取：`AuthorizationPlugin` 的裁决、`GuardAccess` 返回的 grants 与 `AppCtx::require_role`、`require_permission` 都按账户裁决，token 身份与 session 身份在这些检查中等价。要把 token 限制在 abilities 内，接受 token 的 handler 在执行操作前调用 `allows`，或按 `identity.scheme()`（`token` 或 `session`）拒绝不该由 token 访问的路由。abilities 不能替代业务行级、租户和操作权限。
 

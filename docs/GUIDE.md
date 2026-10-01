@@ -254,9 +254,10 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 | `WsExt::send::<E: Event>(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 
-连接存活上限对 WebSocket 与业务 TCP 相同，handler 是否在 `recv` 都成立：
+连接存活上限如下，handler 是否在 `recv` 都成立；WebSocket 与业务 TCP 只在对端静默消失时不同：
 
-- 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
+- 业务 TCP 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
+- WebSocket 对端静默消失：writer 空闲 15 秒写出的 Ping 成为待确认出站数据，keepalive 不再探测，改由下面的 `TCP_USER_TIMEOUT` 从首个 Ping 起算。Linux 上 `recv` 型 handler 约 75 秒断开，只推送的 handler 约 90 秒断开；macOS 上的时长未实测（UNKNOWN），取决于内核重传放弃，可能是数分钟级。
 - handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现。writer 空闲满 15 秒就检查一次：WebSocket 发送 Ping，对端已关闭或 close 握手已完成时写失败，约 30 秒内断开；业务 TCP 读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。
 - 半关闭只对从不 `recv` 的只推送 handler 存在。`Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃，协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。只推送的业务 TCP 连接在客户端正常关闭（FIN）后仍占着连接槽：handler 继续推送时，客户端已关闭的 socket 以 RST 回应，下一次写或空闲检查即结束连接；一直不推送时，要等客户端 FIN_WAIT_2 socket 被回收（Linux `tcp_fin_timeout` 默认 60 秒）后，下一次 keepalive 探测换来 RST，再经最多 15 秒空闲检查，Linux 客户端合计约 75 到 90 秒。客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
 - 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。

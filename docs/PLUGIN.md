@@ -312,7 +312,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 `AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
 
-每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
+每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
 
@@ -550,7 +550,7 @@ fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
 |---|---|---|
 | `PluginStart::spawn` / `PluginReady::spawn` | service | 长期运行。启动期会等它跑到第一次 poll，首次 poll 就失败会让整个 boot 进入 rollback。在 drain 之前正常返回 `Ok(())` 被记为失败 `exited before plugin drain` |
 | `PluginTasks::spawn` | work | 一次性工作，正常完成不算失败。要求 admission 已激活且本 plugin 没有调用过 `fail`，否则返回 `plugin {name} work requires active admission`。`not_ready`、`not_ready_soft` 与 drain 窗口都不拒绝 work，drain 结束、admission 关闭后才拒绝 |
-| `PluginTasks::spawn_blocking` | 阻塞 work | 在进程级有界 worker 上跑短时阻塞操作，返回 `PluginBlockingTask<T>`，本身是 `Future`。准入条件与 `spawn` 相同。开始执行后无法抢占，操作必须自带硬上限 |
+| `PluginTasks::spawn_blocking` | 阻塞 work | 在进程级有界 worker 上跑短时阻塞操作，返回 `PluginBlockingTask<T>`，本身是 `Future`。准入条件与 `spawn` 相同。开始执行后无法抢占，操作必须自带硬上限。丢弃 `PluginBlockingTask` 不取消已提交的作业，需要随请求限流的调用方把 permit 移进 closure |
 
 `PluginTasks` 可以 clone、可以放进 state，供 HTTP handler 在运行期登记工作。这也是 `ctx.tasks()?` 存在的原因：`PluginStart` 本身在 hook 返回后就失效了。
 
