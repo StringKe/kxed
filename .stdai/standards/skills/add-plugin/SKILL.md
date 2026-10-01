@@ -21,10 +21,10 @@ capability crate 放在 `capabilities/<name>/`，package 名 `kxed-<name>`，由
 ```text
 dependencies -> build -> start -> ready -> admission
                                          |
-shutdown <- reverse shutdown <- reverse drain <- stop admission
+shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 ```
 
-`build` 只做同步校验和 state 提供，`start` 获取资源并注册 managed task，`ready` 完成真实探测，失败逆序 rollback。typed state 属于当前 App 并以 `Arc<T>` 共享，不使用 global registry。HTTP 阶段固定为 `Security -> Session -> Authentication -> Authorization -> ApplicationHooks`，注册冲突在启动期失败。plugin 不得把无限阻塞操作放入 blocking 边界。
+`build` 只做同步校验和 state 提供，`start` 获取资源并注册 managed task，`ready` 完成真实探测。退出是共享一个 deadline 的逆拓扑遍历：`begin_drain` 整轮只停止接纳新工作、给客户端发最后一帧，跑完才进入 `drain` 轮等待在途工作，最后 `shutdown` 释放资源。`start` 或 `ready` 失败走同一套退出遍历回滚全部进入过 `start` 的 plugin，含失败者自己，所以 `start` 一拿到资源就要登记到能被 `shutdown` 释放的位置。细节以 `docs/PLUGIN.md` 第 4 节为准。typed state 属于当前 App 并以 `Arc<T>` 共享，不使用 global registry。HTTP 阶段固定为 `Security -> Session -> Authentication -> Authorization -> ApplicationHooks`，注册冲突在启动期失败。plugin 不得把无限阻塞操作放入 blocking 边界。
 
 ## 测试
 
