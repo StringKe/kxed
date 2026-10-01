@@ -105,8 +105,8 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 | `AppErr::message(m)` | 500 |
 | `AppErr::new(status, m)` | 由 `status` 指定 |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503（响应带 `Retry-After: 1`），`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500 |
-| `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志 |
-| `AppErr::from(config_error)` | 500，同上；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
+| `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志；同一 `ErrorKind` 全进程每 10 秒至多一条，字段 `suppressed` 是窗口内省略的条数 |
+| `AppErr::from(config_error)` | 500，同上，按 `ConfigError` 变体限频；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
 
 `AppErr::message` 与 `AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本。
 
