@@ -33,6 +33,7 @@ pub use config::{
 pub(crate) use http_connections::HTTP_HEADER_READ_TIMEOUT;
 pub(crate) use http_connections::{
     HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpTimeouts,
+    HTTP_CONNECTION_BUFFER_BYTES,
 };
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};

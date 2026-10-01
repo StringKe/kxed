@@ -18,6 +18,10 @@ pub(crate) enum HttpListener {
 /// 每个请求头（含 keep-alive 连接等待下一个请求的空闲期）必须在这段时间内读完。
 pub(crate) const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// 每条 HTTP/1 连接的读写缓冲上限；请求行加全部请求头超过它时返回 431 并关闭连接。
+/// 取 hyper 首次扩容后的容量（8 KiB 的 2 倍），更大的值会被 BytesMut 扩容越过，上限不再精确。
+pub(crate) const HTTP_CONNECTION_BUFFER_BYTES: usize = 16 * 1024;
+
 /// request permit 从请求头解析完一直占到响应体写完，慢速发送 body 或慢速读取响应的对端
 /// 都不能无限期持有它；三项来自 `server.http` 配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

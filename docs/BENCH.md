@@ -39,7 +39,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Reply queue | 每 session 256 条（等于信用窗口），每条预留 67630 字节，字节上界约 16.5MiB | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/session/core.rs` |
 | Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
-| HTTP listener 连接 | 业务端口与独立 WS 端口各 `2 × server.http.max_in_flight`（默认 8192）；业务端口同时提供探针时另加 16 条探针预留；运维端口 128，其请求容量 64 中 48 给 scrape、16 留给探针 | `crates/kxed/src/runtime/http_connections.rs`、`crates/kxed/src/runtime/admission.rs` |
+| HTTP listener 连接 | 业务端口与独立 WS 端口各 `2 × server.http.max_in_flight`（默认 8192）；业务端口同时提供探针时另加 16 条探针预留；运维端口 128，其请求容量 64 中 48 给 scrape、16 留给探针；每条 HTTP/1 连接读写缓冲 16 KiB，请求行加请求头超出时 431 | `crates/kxed/src/runtime/http_connections.rs`、`crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
 | 每个 WS/TCP/UDP destination outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
 | 进程 outbound retained bytes | 64MiB | `crates/kxed/src/outbound/mod.rs` |

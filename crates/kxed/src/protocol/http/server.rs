@@ -1,5 +1,6 @@
 use super::deadline::WriteDeadline;
 use super::linger::LingeringClose;
+use crate::runtime::HTTP_CONNECTION_BUFFER_BYTES;
 use crate::{wait_for_watch, AxumRouter, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
 use axum::response::IntoResponse;
@@ -125,6 +126,7 @@ async fn serve_connection(
     let connection = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(header_read_timeout)
+        .max_buf_size(HTTP_CONNECTION_BUFFER_BYTES)
         .keep_alive(keep_alive)
         .serve_connection(
             TokioIo::new(WriteDeadline::new(

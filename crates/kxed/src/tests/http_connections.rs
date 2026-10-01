@@ -1,7 +1,7 @@
 //! HTTP listener 的连接边界：请求头读取超时覆盖慢速请求头与空闲连接，连接上限在
 //! request permit 之前生效。
 
-use crate::runtime::HTTP_HEADER_READ_TIMEOUT;
+use crate::runtime::{HTTP_CONNECTION_BUFFER_BYTES, HTTP_HEADER_READ_TIMEOUT};
 use crate::{http_serve, AxumRouter, HttpConnectionLimit};
 use axum::routing::get;
 use std::net::SocketAddr;
@@ -118,6 +118,33 @@ async fn one_request_until_close(addr: SocketAddr, path: &str) -> Vec<u8> {
         .expect("a probe-reserve connection was kept alive")
         .unwrap();
     response
+}
+
+/// 请求行加请求头合计恰好 `total` 字节的 GET。
+fn request_of(total: usize) -> Vec<u8> {
+    let head = b"GET / HTTP/1.1\r\nHost: kxed\r\nConnection: close\r\nx-pad: \r\n\r\n";
+    let mut request = head[..head.len() - 4].to_vec();
+    request.resize(total - 4, b'a');
+    request.extend_from_slice(b"\r\n\r\n");
+    request
+}
+
+#[tokio::test]
+async fn request_heads_up_to_the_connection_buffer_are_served_and_one_byte_more_is_rejected() {
+    let served = serve_with(8, HTTP_HEADER_READ_TIMEOUT).await;
+    for (total, status) in [
+        (HTTP_CONNECTION_BUFFER_BYTES, &b"HTTP/1.1 200"[..]),
+        (HTTP_CONNECTION_BUFFER_BYTES + 1, &b"HTTP/1.1 431"[..]),
+    ] {
+        let mut stream = TcpStream::connect(served.addr).await.unwrap();
+        stream.write_all(&request_of(total)).await.unwrap();
+        let mut response = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+            .await
+            .expect("the connection stayed open after the response")
+            .unwrap();
+        assert!(response.starts_with(status), "{total}: {response:?}");
+    }
 }
 
 #[tokio::test]
