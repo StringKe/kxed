@@ -1,12 +1,16 @@
 use super::delivery::EffectDelivery;
-use super::session::{SessionNotification, SessionPush, SessionState};
+use super::session::{SessionNotification, SessionState};
 use super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
 use crate::{
     elements::{HtmlDiv, ToHtml},
     live::NotificationDraft,
     Assets, Effect, Notification,
 };
+use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::Instant;
+
+type PagePush = (String, Arc<EffectDelivery>, usize);
 
 impl RuntimeInner {
     pub(super) fn finalize_navigation_notifications<F>(
@@ -51,25 +55,14 @@ impl RuntimeInner {
             visible_pages
                 .iter()
                 .filter(|target| target.as_str() != old_page && target.as_str() != new_page)
-                .map(|target_page| {
-                    let delivery = self.notification_effect_from(&next, target_page)?;
-                    self.check_delivery(&delivery)?;
-                    Ok((target_page.clone(), delivery))
-                })
+                .map(|target_page| self.page_push(&next, target_page))
                 .collect::<Result<Vec<_>, RuntimeError>>()?
         } else {
             Vec::new()
         };
         state.notifications = next;
         self.register_delivery(&delivery);
-        for (target_page, delivery) in pushes {
-            self.register_delivery(&delivery);
-            let _ = state.sender.send(SessionPush {
-                exclude_page: None,
-                include_pages: Some([target_page].into()),
-                delivery,
-            });
-        }
+        self.send_page_pushes(state, pushes);
         Ok(delivery)
     }
 
@@ -108,26 +101,32 @@ impl RuntimeInner {
             let pushes = visible_pages
                 .iter()
                 .filter(|target| target.as_str() != page)
-                .map(|target_page| {
-                    let delivery = self.notification_effect_from(&next, target_page)?;
-                    self.check_delivery(&delivery)?;
-                    Ok((target_page.clone(), delivery))
-                })
+                .map(|target_page| self.page_push(&next, target_page))
                 .collect::<Result<Vec<_>, RuntimeError>>()?;
             state.notifications = next;
             assets.extend(&current.assets);
             effects.push(current.effect.clone());
             self.register_delivery(&current);
-            for (target_page, delivery) in pushes {
-                self.register_delivery(&delivery);
-                let _ = state.sender.send(SessionPush {
-                    exclude_page: None,
-                    include_pages: Some([target_page].into()),
-                    delivery,
-                });
-            }
+            self.send_page_pushes(state, pushes);
         }
         Ok(())
+    }
+
+    fn page_push(
+        &self,
+        notifications: &VecDeque<SessionNotification>,
+        page: &str,
+    ) -> Result<PagePush, RuntimeError> {
+        let delivery = self.notification_effect_from(notifications, page)?;
+        let bytes = self.delivery_bytes(&delivery)?;
+        Ok((page.to_string(), Arc::new(delivery), bytes))
+    }
+
+    fn send_page_pushes(&self, state: &SessionState, pushes: Vec<PagePush>) {
+        for (page, delivery, bytes) in pushes {
+            self.register_delivery(&delivery);
+            state.send_push(self, [page].into(), delivery, bytes);
+        }
     }
 
     fn notifications_from_drafts(
@@ -220,21 +219,10 @@ impl LivecellRuntime {
         }
         let pushes = visible_pages
             .iter()
-            .map(|page| {
-                let delivery = self.inner.notification_effect_from(&next, page)?;
-                self.inner.check_delivery(&delivery)?;
-                Ok((page.clone(), delivery))
-            })
+            .map(|page| self.inner.page_push(&next, page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
         state.notifications = next;
-        for (page, delivery) in pushes {
-            self.inner.register_delivery(&delivery);
-            let _ = state.sender.send(SessionPush {
-                exclude_page: None,
-                include_pages: Some([page].into()),
-                delivery,
-            });
-        }
+        self.inner.send_page_pushes(state, pushes);
         Ok(notification)
     }
 
@@ -281,22 +269,11 @@ impl LivecellRuntime {
         let pushes = visible_pages
             .iter()
             .filter(|target| target.as_str() != page)
-            .map(|target_page| {
-                let delivery = self.inner.notification_effect_from(&next, target_page)?;
-                self.inner.check_delivery(&delivery)?;
-                Ok((target_page.clone(), delivery))
-            })
+            .map(|target_page| self.inner.page_push(&next, target_page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
         state.notifications = next;
         self.inner.register_delivery(&current);
-        for (target_page, delivery) in pushes {
-            self.inner.register_delivery(&delivery);
-            let _ = state.sender.send(SessionPush {
-                exclude_page: None,
-                include_pages: Some([target_page].into()),
-                delivery,
-            });
-        }
+        self.inner.send_page_pushes(state, pushes);
         Ok(current)
     }
 }

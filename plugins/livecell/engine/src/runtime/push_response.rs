@@ -22,7 +22,10 @@ impl LivecellRuntime {
         viewer: &Viewer,
         push: &SessionPush,
     ) -> Result<ServerMessage, RuntimeError> {
-        self.delivery_response(session, page, viewer, &push.delivery)
+        let Some(delivery) = push.delivery() else {
+            return Err(RuntimeError::InvalidResponse("lagged session push"));
+        };
+        self.delivery_response(session, page, viewer, delivery)
             .await
     }
 

@@ -42,6 +42,8 @@ pub struct LivecellStats {
     pub mount_timeouts: u64,
     /// 导航授权后端不可用、按可重试 Busy 拒绝的累计次数。
     pub navigation_unavailable: u64,
+    /// session 推送字节预算已满、推送改发落后标记的累计次数。
+    pub session_push_lagged: u64,
 }
 
 impl LivecellRuntime {

@@ -40,6 +40,10 @@ fn try_new_rejects_every_zero_runtime_budget() {
             ..base
         },
         LivecellLimits {
+            max_session_push_bytes: 0,
+            ..base
+        },
+        LivecellLimits {
             resume_ttl: Duration::ZERO,
             ..base
         },

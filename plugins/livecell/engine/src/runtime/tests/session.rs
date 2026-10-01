@@ -154,7 +154,7 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
         let push = receiver.recv().await.unwrap();
         if push.applies_to(&navigated.page) {
             assert!(
-                matches!(push.effect(), Effect::Morph { html, .. } if html.contains(&notification.id))
+                matches!(push.effect(), Some(Effect::Morph { html, .. }) if html.contains(&notification.id))
             );
             break;
         }

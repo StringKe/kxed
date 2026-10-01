@@ -1,4 +1,4 @@
-//! engine 容量与运行指标：page、session、全局回放环字节、满载拒绝、待释放组件与上传结局。
+//! engine 容量与运行指标：page、session、全局回放环字节、满载拒绝、session 推送落后、待释放组件与上传结局。
 
 use kxed_livecell::{LivecellRuntime, LivecellStats};
 use std::fmt::Write as _;
@@ -38,6 +38,11 @@ fn render(stats: &LivecellStats) -> String {
         &mut out,
         "kxed_livecell_command_busy_rejected_total",
         stats.command_busy_rejected,
+    );
+    counter(
+        &mut out,
+        "kxed_livecell_session_push_lagged_total",
+        stats.session_push_lagged,
     );
     gauge(
         &mut out,
@@ -134,6 +139,7 @@ mod tests {
         for family in [
             "kxed_livecell_retiring_components 0",
             "kxed_livecell_command_busy_rejected_total 0",
+            "kxed_livecell_session_push_lagged_total 0",
             "kxed_livecell_upload_budget_rejected_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",

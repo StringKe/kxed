@@ -38,7 +38,7 @@ async fn notification_actions_render_each_target_page_visibility() {
     let push = first_connection.receiver.recv().await.unwrap();
     assert!(push.applies_to(&first.page));
     assert!(
-        matches!(push.effect(), Effect::Morph { html, .. } if html.contains(&first_only.id) && !html.contains(&shared.id))
+        matches!(push.effect(), Some(Effect::Morph { html, .. }) if html.contains(&first_only.id) && !html.contains(&shared.id))
     );
 }
 

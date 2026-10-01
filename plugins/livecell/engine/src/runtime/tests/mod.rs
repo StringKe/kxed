@@ -21,6 +21,7 @@ mod notification;
 mod outbound;
 mod overload;
 mod panic_boundary;
+mod push_budget;
 mod query;
 mod realtime;
 mod redirect;

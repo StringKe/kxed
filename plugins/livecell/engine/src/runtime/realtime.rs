@@ -1,8 +1,8 @@
 use super::delivery::EffectDelivery;
 use super::relay::RelayTarget;
-use super::session::SessionPush;
 use super::{LivecellRuntime, RuntimeError};
 use crate::{Effect, Html};
+use std::sync::Arc;
 use std::time::Instant;
 
 impl LivecellRuntime {
@@ -19,7 +19,8 @@ impl LivecellRuntime {
         topic: &str,
         delivery: EffectDelivery,
     ) -> Result<usize, RuntimeError> {
-        self.inner.check_delivery(&delivery)?;
+        let bytes = self.inner.delivery_bytes(&delivery)?;
+        let delivery = Arc::new(delivery);
         let targets = self
             .inner
             .topics
@@ -46,12 +47,10 @@ impl LivecellRuntime {
             if include_pages.is_empty() {
                 continue;
             }
-            delivered += include_pages.len();
-            let _ = state.sender.send(SessionPush {
-                exclude_page: None,
-                include_pages: Some(include_pages),
-                delivery: delivery.clone(),
-            });
+            let pages = include_pages.len();
+            if state.send_push(&self.inner, include_pages, Arc::clone(&delivery), bytes) {
+                delivered += pages;
+            }
         }
         self.inner.register_delivery(&delivery);
         // 本地投递完成后交给宿主向其余 live 节点扇出；未注入 ClusterRelay（N=1）时是 no-op。
@@ -74,7 +73,8 @@ impl LivecellRuntime {
     /// 计数不回填，禁止用它推断全集群在线页面数。
     pub fn broadcast(&self, effect: Effect) -> Result<usize, RuntimeError> {
         reject_remount(&effect)?;
-        self.inner.check_effect(&effect)?;
+        let delivery = Arc::new(EffectDelivery::new(effect));
+        let bytes = self.inner.delivery_bytes(&delivery)?;
         let sessions = self.inner.sessions.lock().expect("Livecell sessions");
         let mut delivered = 0;
         let now = Instant::now();
@@ -87,15 +87,12 @@ impl LivecellRuntime {
             if include_pages.is_empty() {
                 continue;
             }
-            delivered += include_pages.len();
-            let _ = state.sender.send(SessionPush {
-                exclude_page: None,
-                include_pages: Some(include_pages),
-                delivery: EffectDelivery::new(effect.clone()),
-            });
+            let pages = include_pages.len();
+            if state.send_push(&self.inner, include_pages, Arc::clone(&delivery), bytes) {
+                delivered += pages;
+            }
         }
-        self.inner
-            .relay_delivery(RelayTarget::All, &EffectDelivery::new(effect.clone()));
+        self.inner.relay_delivery(RelayTarget::All, &delivery);
         Ok(delivered)
     }
 }

@@ -28,6 +28,7 @@ pub(super) struct RuntimeCounters {
     pub(super) command_lock_timeouts: AtomicU64,
     pub(super) mount_timeouts: AtomicU64,
     pub(super) navigation_unavailable: AtomicU64,
+    pub(super) session_push_lagged: AtomicU64,
     /// 删除失败按存储故障的速率出现：每个窗口只放行一条 warn，逐次计数由 metrics 承担。
     pub(super) discard_warnings: crate::WarnWindow,
     /// 释放队列溢出与释放超时都随卡住的组件数量增长，与上面同理按窗口合并。
@@ -81,5 +82,6 @@ impl RuntimeCounters {
         stats.command_lock_timeouts = self.command_lock_timeouts.load(Ordering::Relaxed);
         stats.mount_timeouts = self.mount_timeouts.load(Ordering::Relaxed);
         stats.navigation_unavailable = self.navigation_unavailable.load(Ordering::Relaxed);
+        stats.session_push_lagged = self.session_push_lagged.load(Ordering::Relaxed);
     }
 }

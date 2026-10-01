@@ -216,9 +216,9 @@ async fn pushed_effect_uses_the_current_page_revision() {
             .unwrap(),
         1
     );
-    let push = connected.receiver.recv().await.unwrap();
+    let effect = connected.receiver.recv().await.unwrap().effect().unwrap();
     let response = runtime
-        .effect_response(&connected.session, &connected.page, &viewer, push.effect())
+        .effect_response(&connected.session, &connected.page, &viewer, effect)
         .await
         .unwrap();
     assert_eq!(response.revision, 1);

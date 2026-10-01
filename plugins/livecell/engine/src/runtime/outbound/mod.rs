@@ -44,7 +44,7 @@ pub(super) fn validate_delivery(
     effect: &Effect,
     assets: &[AssetDescriptor],
     config: &LivecellLimits,
-) -> Result<(), RuntimeError> {
+) -> Result<usize, RuntimeError> {
     check_len(
         assets.len(),
         config.max_assets_per_response.min(MAX_BROWSER_ASSETS),
@@ -56,7 +56,7 @@ pub(super) fn validate_delivery(
     }
     effect_fields(effect, &mut budget, config)?;
     let limit = response_limit(config).saturating_sub(RESPONSE_RESERVE_BYTES);
-    serialized_len(&(assets, effect), limit, "effect delivery bytes").map(|_| ())
+    serialized_len(&(assets, effect), limit, "effect delivery bytes")
 }
 
 pub(super) fn validate_response(

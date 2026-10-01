@@ -22,7 +22,7 @@ impl ClusterRelay {
 /// 接收节点的 ServerMessage.assets 为空，浏览器 morph 进无样式 DOM。
 pub struct RelayFrame {
     pub target: RelayTarget,
-    pub delivery: EffectDelivery,
+    pub delivery: Arc<EffectDelivery>,
 }
 
 /// 扇出目标：Topic 只达订阅该 topic 的 page，All 达全部 live page。
@@ -35,7 +35,7 @@ pub enum RelayTarget {
 
 impl RuntimeInner {
     /// 注入 ClusterRelay 时把本地投递交给宿主扇出；未注入（N=1）时是零构造 no-op。
-    pub(super) fn relay_delivery(&self, target: RelayTarget, delivery: &EffectDelivery) {
+    pub(super) fn relay_delivery(&self, target: RelayTarget, delivery: &Arc<EffectDelivery>) {
         let relay = self
             .cluster_relay
             .lock()
@@ -46,7 +46,7 @@ impl RuntimeInner {
         };
         relay.relay(RelayFrame {
             target,
-            delivery: delivery.clone(),
+            delivery: Arc::clone(delivery),
         });
     }
 }

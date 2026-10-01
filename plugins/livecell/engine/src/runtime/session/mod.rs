@@ -1,16 +1,16 @@
 mod expiry;
 mod lease;
+mod push;
 mod registry;
 
-use super::delivery::EffectDelivery;
 use super::remount::connect_remount_signal;
 use super::{LivecellRuntime, RuntimeError};
-use crate::{
-    Assets, ClientKind, ClientMessage, Effect, Notification, ServerMessage, Viewer,
-    PROTOCOL_VERSION,
-};
+use crate::{ClientKind, ClientMessage, Notification, ServerMessage, Viewer, PROTOCOL_VERSION};
 use lease::PageLease;
+pub use push::SessionPush;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::AtomicUsize;
+use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::broadcast;
 
@@ -19,6 +19,8 @@ pub(super) struct SessionState {
     pub(super) pages: HashMap<String, PageLease>,
     pub(super) notifications: VecDeque<SessionNotification>,
     pub(super) sender: broadcast::Sender<SessionPush>,
+    /// 通道里尚未释放的推送字节，上限是 `max_session_push_bytes`。
+    pub(super) retained: Arc<AtomicUsize>,
 }
 
 impl SessionState {
@@ -40,31 +42,6 @@ impl SessionState {
 pub(super) struct SessionNotification {
     pub(super) notification: Notification,
     pub(super) visible_pages: HashSet<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct SessionPush {
-    pub(super) exclude_page: Option<String>,
-    pub(super) include_pages: Option<HashSet<String>>,
-    pub(super) delivery: EffectDelivery,
-}
-
-impl SessionPush {
-    pub fn applies_to(&self, page: &str) -> bool {
-        self.exclude_page.as_deref() != Some(page)
-            && self
-                .include_pages
-                .as_ref()
-                .is_none_or(|pages| pages.contains(page))
-    }
-
-    pub fn effect(&self) -> Effect {
-        self.delivery.effect.clone()
-    }
-
-    pub fn assets(&self) -> &Assets {
-        &self.delivery.assets
-    }
 }
 
 #[derive(Debug)]

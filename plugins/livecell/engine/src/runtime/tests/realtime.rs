@@ -7,7 +7,7 @@ async fn next_push(connection: &mut ConnectedPage) -> Effect {
     loop {
         let push = connection.receiver.recv().await.unwrap();
         if push.applies_to(&connection.page) {
-            return push.effect();
+            return push.effect().unwrap();
         }
     }
 }

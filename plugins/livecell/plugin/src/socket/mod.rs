@@ -238,7 +238,8 @@ async fn connected_loop(
                 }
             }
             push = receiver.recv() => match push {
-                Ok(push) if push.applies_to(&page) => {
+                Ok(push) if !push.applies_to(&page) => {}
+                Ok(push) if !push.is_lagged() => {
                     let echo = Echo::new(&page, revision, &event_id);
                     access::authorize_push(&socket, runtime.as_ref(), &viewer, echo, &mut push_gate).await?;
                     runtime
@@ -253,8 +254,7 @@ async fn connected_loop(
                         return Ok(());
                     }
                 }
-                Ok(_) => {}
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     let echo = Echo::new(&page, revision, &event_id);
                     access::authorize_push(&socket, runtime.as_ref(), &viewer, echo, &mut push_gate).await?;
                     let response = runtime

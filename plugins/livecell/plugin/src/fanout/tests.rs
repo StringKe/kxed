@@ -5,7 +5,7 @@ use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{Effect, EffectDelivery, RelayFrame, RelayTarget};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -86,10 +86,10 @@ impl LivecellMesh for Recorder {
 fn large_frame() -> RelayFrame {
     RelayFrame {
         target: RelayTarget::Topic("room".to_string()),
-        delivery: EffectDelivery::new(Effect::Morph {
+        delivery: Arc::new(EffectDelivery::new(Effect::Morph {
             target: "#room".to_string(),
             html: "x".repeat(LC_INLINE_BYTES + 1),
-        }),
+        })),
     }
 }
 

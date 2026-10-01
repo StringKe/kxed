@@ -2,6 +2,7 @@
 //! session 扇出（notify / notification_action）单跳转发与 N=1 零变化。
 
 mod failures;
+mod lagged;
 mod relay;
 mod support;
 

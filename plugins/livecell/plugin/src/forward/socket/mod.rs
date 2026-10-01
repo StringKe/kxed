@@ -183,6 +183,10 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         if !push.applies_to(&page) {
             continue;
         }
+        if push.is_lagged() {
+            skipped = true;
+            continue;
+        }
         // 回推面自带配额：逐帧 tell 会与 Task/Resident 抢同一份 per-peer 信用，
         // 拿不到配额就整条丢弃并记账，下一次成功时先补一条 lagged。
         let Ok(_permit) = budget.clone().try_acquire_owned() else {

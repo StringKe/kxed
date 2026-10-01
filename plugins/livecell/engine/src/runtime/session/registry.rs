@@ -60,6 +60,7 @@ impl RuntimeInner {
                 pages,
                 notifications: VecDeque::new(),
                 sender,
+                retained: Default::default(),
             },
         );
         if previous.is_some() {
