@@ -86,6 +86,7 @@ pub(crate) async fn connect_single(
 ) -> PluginResult<ConnectHandle> {
     let tasks = ConnectionTasks::default();
     tasks.hold(vec![task]);
+    let _held = AbortHeldOnDrop(&tasks);
     let connected = await_connected(&tasks, connect, limit, stage).await;
     let mut held = tasks.take();
     match connected {
@@ -94,6 +95,17 @@ pub(crate) async fn connect_single(
             let Reclaimed { failure, errors } = abort_and_join(held).await;
             let primary = failure.map_or(primary, |error| fred_error(stage.failed, &error));
             Err(with_attached(primary, errors))
+        }
+    }
+}
+
+/// 等待首次连接的 future 被丢弃时，abort 尚未取回的 router task。
+struct AbortHeldOnDrop<'a>(&'a ConnectionTasks);
+
+impl Drop for AbortHeldOnDrop<'_> {
+    fn drop(&mut self) {
+        for task in self.0.take() {
+            task.abort();
         }
     }
 }

@@ -290,3 +290,31 @@ async fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts()
         .to_string();
     assert!(message.contains("primary_fallback"), "{message}");
 }
+
+#[tokio::test]
+async fn a_cancelled_probe_connect_aborts_the_router_task() {
+    use tokio::io::AsyncReadExt;
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("redis://127.0.0.1:{}", silent.local_addr().unwrap().port());
+    let repository = ConfigLoader::testing()
+        .with_override("redis.url", url)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<RedisConfig>().unwrap();
+    let client = config.client_config().await.unwrap();
+    let connect = crate::health::ProbeClient::connect(&config, client);
+    let (mut socket, _) = tokio::select! {
+        accepted = silent.accept() => accepted.unwrap(),
+        _ = connect => panic!("a server that never answers PING must not complete the probe connection"),
+    };
+    let mut buffer = [0u8; 256];
+    let closed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while matches!(socket.read(&mut buffer).await, Ok(read) if read > 0) {}
+    })
+    .await;
+    assert!(
+        closed.is_ok(),
+        "the probe router task kept its connection open after ready was cancelled"
+    );
+}
