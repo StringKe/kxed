@@ -4,7 +4,7 @@
 use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
 use super::channels::ChannelReceiver;
-use super::chunks::send_body;
+use super::chunks::{delivered, send_body};
 use super::lease::{handshake, AttachLease};
 use crate::forward::leave_hold;
 use crate::forward::{
@@ -51,10 +51,7 @@ pub(super) async fn run(
         tracked.page = next.0;
         tracked.revision = next.1;
     }
-    if send_body(&socket, runtime.as_ref(), &handshake)
-        .await
-        .is_err()
-    {
+    if !delivered(send_body(&socket, runtime.as_ref(), &handshake).await) {
         return Ok(());
     }
     let deps = ProxyDeps {
@@ -168,8 +165,11 @@ async fn proxy_session(deps: ProxyDeps) {
         mut tracked,
     } = deps;
     let mut membership = forward.subscribe_membership();
-    let mut absence = OwnerAbsence::new(leave_hold(forward.connection_ttl()));
-    let mut keepalive = tokio::time::interval(forward.connection_ttl() / 3);
+    let ttl = forward.connection_ttl();
+    let mut absence = OwnerAbsence::new(leave_hold(ttl), ttl);
+    // 握手期间 owner 可能已离开视图：此后不再有成员变化时，只能靠这一次观察起算离开保持期。
+    absence.observe(forward.owner_live(owner), Instant::now());
+    let mut keepalive = tokio::time::interval(ttl / 3);
     keepalive.tick().await;
     loop {
         tokio::select! {
@@ -225,7 +225,7 @@ async fn proxy_session(deps: ProxyDeps) {
                 }
                 if pushes.take_lagged() {
                     let lagged = lagged_push_body(&tracked.page, tracked.revision);
-                    if send_body(&socket, runtime.as_ref(), &lagged).await.is_err() {
+                    if !delivered(send_body(&socket, runtime.as_ref(), &lagged).await) {
                         break;
                     }
                 }
@@ -255,7 +255,8 @@ async fn proxy_session(deps: ProxyDeps) {
                 if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
-                let _ = forward.tell_socket(owner, LcOp::Message, lease.channel(), Bytes::new());
+                let sent = forward.tell_socket(owner, LcOp::Message, lease.channel(), Bytes::new());
+                absence.observe_delivery(sent.is_ok(), Instant::now());
             }
             // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：关闭连接让浏览器重连，
             // 重连握手要么重新附着并派发 livecell:realtime-lagged，要么拿到 page 失效的重挂信号。
@@ -305,7 +306,7 @@ async fn deliver_reply(
                 tracked.page = next.0;
                 tracked.revision = next.1;
             }
-            send_body(socket, runtime, &body).await.is_ok()
+            delivered(send_body(socket, runtime, &body).await)
         }
         Outcome::Remount(body) => {
             let _ = send_body(socket, runtime, &body).await;

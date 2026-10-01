@@ -40,7 +40,10 @@ pub(super) async fn upload(
     let guard = headers
         .get("x-kxed-guard")
         .and_then(|value| value.to_str().ok());
-    let request_viewer = guard_viewer(ctx.request_context(), guard);
+    let request_viewer = match guard_viewer(ctx.request_context(), guard) {
+        Ok(viewer) => viewer,
+        Err(error) => return error.into_response(),
+    };
     // 闸门必须在读 body 之前：上传是唯一带 max_upload_bytes 缓冲的写入端点，
     // 放它绕过准入就等于给每个未认证请求预留 32MiB。
     let _admission = match forward.as_ref() {

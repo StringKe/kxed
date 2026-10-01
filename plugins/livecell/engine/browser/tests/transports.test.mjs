@@ -43,8 +43,8 @@ test('websocket transport owns reconnect and framing', () => {
   globalThis.window = {
     location: { href: 'https://example.test/page' },
     addEventListener() {},
-    setTimeout(callback) {
-      timers.push(callback)
+    setTimeout(callback, delay) {
+      timers.push({ callback, delay })
       return timers.length
     },
     clearTimeout() {},
@@ -90,8 +90,10 @@ test('websocket transport owns reconnect and framing', () => {
   first.emit('close')
   assert.equal(disconnected, 1)
   assert.equal(transport.currentState(), 'backoff')
-  assert.equal(timers.length, 1)
-  timers.shift()()
+  // 建连与握手期限计时器（10s）之外只有一条重连退避。
+  const backoffs = timers.filter((timer) => timer.delay !== 10000)
+  assert.equal(backoffs.length, 1)
+  backoffs[0].callback()
   assert.equal(FakeWebSocket.instances.length, 2)
 
   transport.stop()

@@ -38,6 +38,16 @@ impl ForwardFailure {
         matches!(self, ForwardFailure::Ask(MeshAskError::Closed))
     }
 
+    /// Timeout 与 Interrupted 时请求可能已在 owner 执行，只有确知没有执行的失败才能回可重试的 Addressing。
+    pub(crate) fn runtime_error(&self) -> RuntimeError {
+        match self {
+            ForwardFailure::Ask(MeshAskError::Timeout | MeshAskError::Interrupted) => {
+                RuntimeError::OutcomeUnknown
+            }
+            _ => RuntimeError::Addressing,
+        }
+    }
+
     pub(crate) fn http_status(&self) -> u16 {
         match self {
             ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => 503,
@@ -206,6 +216,27 @@ mod tests {
         }
         fn enter(&self, _: &Id) {}
         fn exit(&self, _: &Id) {}
+    }
+
+    #[test]
+    fn only_undelivered_ask_failures_are_reported_as_retryable_addressing() {
+        for unknown in [MeshAskError::Timeout, MeshAskError::Interrupted] {
+            assert_eq!(
+                ForwardFailure::Ask(unknown).runtime_error(),
+                RuntimeError::OutcomeUnknown
+            );
+        }
+        for undelivered in [
+            MeshAskError::NoRoute,
+            MeshAskError::PeerDead,
+            MeshAskError::Busy,
+            MeshAskError::Closed,
+        ] {
+            assert_eq!(
+                ForwardFailure::Ask(undelivered).runtime_error(),
+                RuntimeError::Addressing
+            );
+        }
     }
 
     #[test]

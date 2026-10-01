@@ -19,6 +19,7 @@ mod page;
 mod reply;
 mod upload;
 
+use admit::admit_command;
 pub(super) use admit::{admit, peer_addr, rejection_response, Caller, LocalGate};
 use reply::{decode_error_response, draining_reply, remount_reply};
 pub(super) use reply::{
@@ -42,10 +43,12 @@ pub(super) fn router(
     let upload_forward = forward.clone();
     let post_commands = CommandTasks::installed(tasks.clone());
     let query_commands = post_commands.clone();
+    let post_gate = local_gate.clone();
     let methods = post(move |ctx: AppCtx, request: Request| {
         let target = Target {
             runtime: post_runtime.clone(),
             commands: post_commands.clone(),
+            local_gate: post_gate.clone(),
             recovery,
         };
         let forward = post_forward.clone();
@@ -55,6 +58,7 @@ pub(super) fn router(
         let target = Target {
             runtime: query_runtime.clone(),
             commands: query_commands.clone(),
+            local_gate: None,
             recovery,
         };
         let forward = query_forward.clone();
@@ -103,10 +107,11 @@ pub(super) fn router(
     router
 }
 
-/// 命令在本机执行所需的 runtime、执行面与 recovery 开关。
+/// 命令在本机执行所需的 runtime、执行面、forward 关闭时的本机准入闸与 recovery 开关。
 struct Target {
     runtime: Arc<LivecellRuntime>,
     commands: CommandTasks,
+    local_gate: Option<Arc<LocalGate>>,
     recovery: bool,
 }
 
@@ -129,20 +134,18 @@ async fn command(
     let peer = peer_addr(request.extensions());
     // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
     // 此时还没有消息里的 guard，来源取请求的 primary 身份。
-    let _admission = match &forward {
-        Some(forward) => {
-            let viewer = guard_viewer(ctx.request_context(), None);
-            let caller = Caller {
-                headers: &headers,
-                viewer: &viewer,
-                peer,
-            };
-            match admit(forward, caller).await {
-                Ok(admission) => Some(admission),
-                Err(rejected) => return rejection_response(&rejected),
-            }
-        }
-        None => None,
+    let viewer = guard_viewer(ctx.request_context(), None).unwrap_or_default();
+    let caller = Caller {
+        headers: &headers,
+        viewer: &viewer,
+        peer,
+    };
+    let local_gate = (recovery && !require_query)
+        .then_some(target.local_gate.as_deref())
+        .flatten();
+    let _admission = match admit_command(forward.as_ref(), local_gate, caller).await {
+        Ok(admission) => admission,
+        Err(rejected) => return rejection_response(&rejected),
     };
     let limit = runtime.config().max_request_bytes;
     let body = match axum::body::to_bytes(request.into_body(), limit).await {
@@ -168,7 +171,9 @@ async fn command(
     if require_query && probe.kind != ClientKind::Query {
         return decode_error_response(runtime.as_ref(), &body);
     }
-    let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
+    let Ok(viewer) = guard_viewer(ctx.request_context(), probe.guard.as_deref()) else {
+        return super::identity_unavailable().into_response();
+    };
     if probe.kind == ClientKind::Remount {
         let commands = &target.commands;
         return session_cookie::remount_command(
@@ -190,7 +195,9 @@ async fn handle_local(
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
     };
-    let viewer = guard_viewer(ctx.request_context(), message.guard.as_deref());
+    let Ok(viewer) = guard_viewer(ctx.request_context(), message.guard.as_deref()) else {
+        return super::identity_unavailable().into_response();
+    };
     let dead_page = (
         message.page.clone(),
         message.revision,
@@ -272,7 +279,9 @@ async fn deliver_owner(
             limit: MAX_MESH_PAYLOAD,
         });
     }
-    let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
+    let Ok(viewer) = guard_viewer(ctx.request_context(), probe.guard.as_deref()) else {
+        return super::identity_unavailable().into_response();
+    };
     let reply = forward.ask_owner(node, op, &viewer, payload.into()).await;
     if let Ok((reply, _)) = &reply {
         forward.record_reply(op, reply);

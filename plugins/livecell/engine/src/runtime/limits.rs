@@ -25,8 +25,9 @@ pub struct LivecellLimits {
     pub max_notifications_per_session: usize,
     pub notification_channel_capacity: usize,
     pub resume_ttl: Duration,
-    /// 从未建立过 WebSocket 连接的 page 的存活上限，与 `resume_ttl` 取较小值。首屏 GET 不带凭据也会
-    /// 占一个 page 名额，浏览器通常在几秒内连上，未连接的 page 没有理由按恢复窗口保留。
+    /// 浏览器从未出示过本页凭据（WS 握手或带凭据的 HTTP 命令）的 page 的存活上限，与 `resume_ttl`
+    /// 取较小值。首屏 GET 不带凭据也会占一个 page 名额，浏览器通常在几秒内连上，无人认领的 page
+    /// 没有理由按恢复窗口保留。
     pub unconnected_ttl: Duration,
     pub sweep_interval: Duration,
     /// 活跃连接被视为存活的窗口；本地连接每帧刷新，远端连接由宿主 keepalive 刷新。

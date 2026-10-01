@@ -144,7 +144,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             .await
             {
                 self.error = Some(error);
-                return Ok(());
+                return super::mount_outcome(context, self.error.as_ref());
             }
             let blank = self.resource.blank_form();
             let prepared = self
@@ -166,7 +166,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                     self.error = Some(error);
                 }
             }
-            Ok(())
+            super::mount_outcome(context, self.error.as_ref())
         })
     }
 

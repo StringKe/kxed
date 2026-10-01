@@ -4,6 +4,7 @@ import { PageSession } from '../client/page-session.ts'
 import { RemountController } from '../client/page-remount.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { LivecellHttpError } from '../transports/http.ts'
+import { LivecellTimeoutError } from '../client/command-deadline.ts'
 import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, remountResponse, settleFrames } from './support/remount-harness.mjs'
 
 test('remount carries the store snapshot with dirty overrides and adopts the new page', async () => {
@@ -89,7 +90,7 @@ test('remount without a store snapshot degrades to an empty restore and still re
   )
 })
 
-function budgetHarness() {
+function budgetHarness(jitter = () => 1) {
   const events = []
   const scheduled = []
   const delays = []
@@ -116,14 +117,17 @@ function budgetHarness() {
   }
 
   const hooks = new KxedHooks()
-  const controller = new RemountController({
-    hooks,
-    state: { root: () => null, page: 'page-a', read: () => true },
-    pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (state.enqueued += 1) },
-    interactions: { flushPendingTimers: () => [] },
-    transports: { capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024 } }), start() {}, stop() {} },
-    abortUploads() {},
-  })
+  const controller = new RemountController(
+    {
+      hooks,
+      state: { root: () => null, page: 'page-a', read: () => true },
+      pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (state.enqueued += 1) },
+      interactions: { flushPendingTimers: () => [] },
+      transports: { capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024 } }), start() {}, stop() {} },
+      abortUploads() {},
+    },
+    jitter,
+  )
   const fail = async (attempt, error) => {
     const pending = controller.request()
     await flush()
@@ -154,10 +158,35 @@ test('remounts rejected before execution keep retrying on Retry-After without sp
     await fail(attempt, new LivecellHttpError(503, true, '', 1000))
     assert.equal(scheduled.length, attempt + 1, 'every transient rejection schedules another remount')
   }
-  assert.deepEqual(delays, [1000, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
+  // Retry-After 是下限，其上叠加整档退避的 full jitter（测试抖动取 1），封顶 30s。
+  assert.deepEqual(delays, [1500, 2000, 3000, 5000, 9000, 17000, 30000, 30000])
   assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 0)
   const pending = controller.request()
   await flush()
   assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 0, 'the budget is still intact')
   void pending
+})
+
+test('gateway errors, network failures and timeouts keep a remount retrying without spending the budget', async () => {
+  const { events, scheduled, delays, state, controller, fail } = budgetHarness(() => 0.5)
+  const unreachable = [new LivecellHttpError(502), new LivecellHttpError(504), new LivecellHttpError(503), new TypeError('Failed to fetch'), new LivecellTimeoutError(), new LivecellHttpError(502, true, '', 2000)]
+  for (const [attempt, error] of unreachable.entries()) {
+    await fail(attempt, error)
+    assert.equal(scheduled.length, attempt + 1)
+  }
+  assert.deepEqual(delays, [250, 500, 1000, 2000, 4000, 2000 + 8000])
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 0)
+
+  // 结构性失败照常计入预算：三次之后页面过期。
+  for (let attempt = 0; attempt < 3; attempt += 1) await fail(unreachable.length + attempt, new LivecellHttpError(500))
+  assert.equal(await controller.request(), false)
+  assert.equal(state.enqueued, unreachable.length + 3)
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
+})
+
+test('structural remount retries spread their backoff with jitter', async () => {
+  const { delays, fail } = budgetHarness(() => 0)
+  await fail(0, new LivecellHttpError(422))
+  await fail(1, new LivecellHttpError(422))
+  assert.deepEqual(delays, [250, 500])
 })

@@ -138,7 +138,7 @@ pub(super) async fn remount_command(
                     );
                 }
                 // 大响应必须按块拉回：owner 已经完成重挂，这里放弃就等于把一次
-                // 成功的重挂洗成永久 502，浏览器带着旧 revision 卡死。
+                // 成功的重挂洗成失败。拉取失败回可重试的 503，重发由 owner 的重挂回放给出同一结果。
                 Ok((reply @ LcReply::Stream { .. }, _)) => {
                     match forward.fetch_stream(node, &reply, request_viewer).await {
                         Ok((http_status, session, reply_body)) => {
@@ -151,7 +151,7 @@ pub(super) async fn remount_command(
                         }
                         Err(failure) => {
                             forward.record_failure(LcOp::Message, &failure);
-                            return super::http::retry_after(StatusCode::BAD_GATEWAY);
+                            return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
                         }
                     }
                 }
@@ -217,7 +217,10 @@ async fn local_remount(
         Err(error) => return protocol_error_response(error),
     };
     let retired = message.page.clone();
-    let request_viewer = guard_viewer(ctx.request_context(), message.guard.as_deref());
+    let request_viewer = match guard_viewer(ctx.request_context(), message.guard.as_deref()) {
+        Ok(viewer) => viewer,
+        Err(error) => return error.into_response(),
+    };
     let remounted = remount_detached(&runtime, commands, message, &request_viewer, session);
     match remounted.await {
         Ok(remounted) => {

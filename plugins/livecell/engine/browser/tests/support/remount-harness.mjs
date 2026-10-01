@@ -103,6 +103,8 @@ export function bootBrowser(root) {
   const windowEvents = listenerRegistry()
   const documentEvents = listenerRegistry()
   FakeWebSocket.instances.length = 0
+  // 退避与即时重连的抖动取固定中值：WS 首档退避 125ms、online/visible 重连 500ms，用例按这两个 delay 推进。
+  Math.random = () => 0.5
 
   globalThis.CustomEvent = BrowserEvent
   globalThis.WebSocket = FakeWebSocket

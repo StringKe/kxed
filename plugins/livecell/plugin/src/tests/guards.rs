@@ -3,6 +3,7 @@ use axum::http::StatusCode;
 use kxed_core::audit::Actor;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
+use std::sync::atomic::Ordering;
 
 fn actor(guard: &str, subject: &str) -> Actor {
     Actor::new(guard, subject).unwrap()
@@ -192,6 +193,42 @@ async fn navigation_is_authorized_by_the_policies_of_the_viewer_guard() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_ne!(body["page"], json!(admin.page));
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// admin 认证存储故障时 admin 身份缺席但被标为不可用：命令回可重试的 503 而不是 403，浏览器不整页重载，
+/// 其他 guard 的页面照常执行。
+#[tokio::test]
+async fn commands_answer_503_while_the_page_guard_store_is_unavailable() {
+    let mut fixture = Fixture::boot(PluginHarness::new()).await;
+    fixture.browser.login("user", "7").await;
+    fixture.browser.login("admin", "1").await;
+    let admin = fixture.browser.open("/admin").await;
+    let desk = fixture.browser.open("/desk").await;
+
+    fixture.outage.0.store(true, Ordering::SeqCst);
+    let (status, body) = fixture
+        .browser
+        .command(&admin, Some("admin"), "event", "go", None)
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(
+        fixture.browser.upload(&admin, Some("admin")).await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let (status, body) = fixture
+        .browser
+        .command(&desk, Some("user"), "event", "go", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    fixture.outage.0.store(false, Ordering::SeqCst);
+    let (status, body) = fixture
+        .browser
+        .command(&admin, Some("admin"), "event", "go", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(fixture.actors(), [actor("user", "7"), actor("admin", "1")]);
     fixture.running.shutdown().await.unwrap();
 }
 

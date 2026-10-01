@@ -14,11 +14,13 @@ use kxed_livecell::{
     UploadHandler, UploadedFile,
 };
 use kxed_plugin_auth::{
-    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
+    AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
@@ -53,10 +55,27 @@ impl LiveComponent for Probe {
     }
 }
 
+/// 置位后 admin guard 的认证存储报不可用。
+#[derive(Default)]
+pub(super) struct Outage(pub AtomicBool);
+
+impl AuthSessionValidator for Outage {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            if self.0.load(Ordering::SeqCst) {
+                Err(AuthError::Unavailable)
+            } else {
+                Ok(true)
+            }
+        })
+    }
+}
+
 pub(super) struct Fixture {
     pub running: RunningPluginHarness,
     pub browser: Browser,
     pub seen: Seen,
+    pub outage: Arc<Outage>,
 }
 
 impl Fixture {
@@ -80,9 +99,11 @@ impl Fixture {
                 })
             }
         }));
+        let outage = Arc::new(Outage::default());
         let admin = AuthGuard::new("admin")
             .unwrap()
             .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+            .with_validator(outage.clone())
             .with_sessions();
         let running = harness
             .config_override(
@@ -111,6 +132,7 @@ impl Fixture {
             running,
             browser,
             seen,
+            outage,
         }
     }
 

@@ -196,7 +196,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             if let Err(error) = loaded {
                 self.fail(error);
             }
-            Ok(())
+            super::mount_outcome(context, self.error.as_ref())
         })
     }
 

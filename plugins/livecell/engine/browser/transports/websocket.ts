@@ -16,9 +16,14 @@ export class WebSocketTransport {
   private static readonly MAX_RECONNECT_ATTEMPTS = 8
   private static readonly BASE_BACKOFF_MS = 250
   private static readonly MAX_BACKOFF_MS = 30000
+  // 黑洞网络上的建连与握手可能既不成功也不报错：超过期限按断线弃掉，进入重连退避与 HTTP-only 降级。
+  private static readonly HANDSHAKE_TIMEOUT_MS = 10000
+  // 网络恢复与回到可见常在大量标签页上同时发生，即时重连也要错开，避免同一时刻压向服务端。
+  private static readonly RESUME_SPREAD_MS = 1000
   private readonly assembler = new MessageAssembler()
   private socket: WebSocket | null = null
   private reconnectTimer: number | null = null
+  private deadlineTimer: number | null = null
   private reconnectAttempt = 0
   private state: WebSocketTransportState = 'idle'
   // degraded 是「本部署 WS 不可用」的结论，只有握手成功才撤销；probeArmed 让降级后的首次交互再探一次。
@@ -46,10 +51,23 @@ export class WebSocketTransport {
     this.state = 'stopped'
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
+    this.clearDeadline()
     this.assembler.clear()
     const socket = this.socket
     this.socket = null
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
+  }
+
+  // 半开 socket 的 close 事件可能迟迟不来：先摘下再关，立即按断线处理并进入重连退避。
+  abandon() {
+    const socket = this.socket
+    if (!socket || this.state === 'stopped') return
+    this.socket = null
+    this.clearDeadline()
+    this.assembler.clear()
+    if (socket.readyState < WebSocket.CLOSING) socket.close()
+    this.lifecycle.disconnected()
+    this.scheduleReconnect()
   }
 
   ready() {
@@ -67,6 +85,7 @@ export class WebSocketTransport {
   markReady() {
     if (this.state !== 'handshaking' || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false
     this.state = 'ready'
+    this.clearDeadline()
     this.reconnectAttempt = 0
     this.degraded = false
     this.probeArmed = false
@@ -81,6 +100,8 @@ export class WebSocketTransport {
     const frame = JSON.stringify(message)
     try {
       this.socket!.send(frame)
+      // 期限从 connect 帧真正发出算起：握手推迟到在途 HTTP 命令结算期间不计时。
+      if (handshake) this.armDeadline(this.socket!)
       return true
     } catch {
       this.socket?.close()
@@ -100,8 +121,10 @@ export class WebSocketTransport {
       return
     }
     this.socket = candidate
+    this.armDeadline(candidate)
     candidate.addEventListener('open', () => {
       if (this.socket !== candidate) return
+      this.clearDeadline()
       this.state = 'handshaking'
       this.lifecycle.opened()
     })
@@ -118,6 +141,7 @@ export class WebSocketTransport {
     candidate.addEventListener('close', () => {
       if (this.socket !== candidate) return
       this.socket = null
+      this.clearDeadline()
       this.assembler.clear()
       if (this.state === 'stopped') return
       this.lifecycle.disconnected()
@@ -136,30 +160,47 @@ export class WebSocketTransport {
     }
     this.state = 'backoff'
     const base = Math.min(WebSocketTransport.MAX_BACKOFF_MS, WebSocketTransport.BASE_BACKOFF_MS * 2 ** this.reconnectAttempt++)
-    const delay = Math.round(base * (0.75 + this.jitter() / 2))
+    // full jitter：节点重启后整批连接在同一刻断开，窄幅抖动会让它们按指数节拍成团重连。
+    this.reconnectAfter(Math.round(base * this.jitter()))
+  }
+
+  private reconnectAfter(delay: number) {
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null
       this.connect()
     }, delay)
   }
 
+  private armDeadline(socket: WebSocket) {
+    this.clearDeadline()
+    this.deadlineTimer = window.setTimeout(() => {
+      this.deadlineTimer = null
+      if (this.socket === socket && (this.state === 'connecting' || this.state === 'handshaking')) this.abandon()
+    }, WebSocketTransport.HANDSHAKE_TIMEOUT_MS)
+  }
+
+  private clearDeadline() {
+    if (this.deadlineTimer !== null) window.clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = null
+  }
+
   // 三个即时重试触发点：网络恢复、回到可见、以及降级后的首次用户交互；
-  // 命中时清零退避立即重连，避免可恢复的传输故障拖满整个退避周期。
+  // 命中时清零退避提前重连，避免可恢复的传输故障拖满整个退避周期。
   private bindRetryTriggers() {
     if (this.triggersBound) return
     this.triggersBound = true
-    window.addEventListener('online', () => this.resumeImmediate())
+    window.addEventListener('online', () => this.resumeImmediate(true))
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.resumeImmediate()
+      if (document.visibilityState === 'visible') this.resumeImmediate(true)
     })
     const interaction = () => {
-      if (this.probeArmed) this.resumeImmediate()
+      if (this.probeArmed) this.resumeImmediate(false)
     }
     document.addEventListener('pointerdown', interaction)
     document.addEventListener('keydown', interaction)
   }
 
-  private resumeImmediate() {
+  private resumeImmediate(spread: boolean) {
     if (this.state !== 'backoff') return
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer)
@@ -167,7 +208,8 @@ export class WebSocketTransport {
     }
     this.reconnectAttempt = 0
     this.probeArmed = false
-    this.connect()
+    if (spread) this.reconnectAfter(Math.round(this.jitter() * WebSocketTransport.RESUME_SPREAD_MS))
+    else this.connect()
   }
 
   private url() {

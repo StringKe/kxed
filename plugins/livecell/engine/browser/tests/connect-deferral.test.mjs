@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
-import { FakeWebSocket, bootBrowser, flush, makeRoot } from './support/remount-harness.mjs'
+import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from './support/remount-harness.mjs'
 
 const reply = (page, eventId, revision) => JSON.stringify({ version: 1, page, event_id: eventId, revision, returns: [], assets: [], effects: [] })
 const conflict = (eventId, revision) => JSON.stringify({ version: 1, page: 'page-a', event_id: eventId, revision, assets: [], effects: [], error: { code: 'revision_conflict', message: 'revision_conflict', operation_index: 0, target: '$runtime' } })
@@ -11,18 +11,21 @@ const named = (events, type) => events.filter((event) => event.type === type)
 
 async function connectedSession() {
   const browser = bootBrowser(makeRoot('{}', []))
+  const timers = manualTimers()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
   socket.emit('message', { data: reply('page-a', socket.sent[0].event_id, 3) })
   await flush()
-  return browser
+  return { ...browser, timers }
 }
 
-async function reconnect(windowEvents) {
+// online 之后的重连错开 0-1s，测试抖动固定为中值 500ms。
+async function reconnect(windowEvents, timers) {
   FakeWebSocket.instances.at(-1).emit('close')
   windowEvents.fire('online')
+  timers.fire(500)
   const socket = FakeWebSocket.instances.at(-1)
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
@@ -31,11 +34,12 @@ async function reconnect(windowEvents) {
 }
 
 test('a reconnect waits for the command resent over POST and then connects with the advanced revision', async () => {
-  const { httpRequests, events, windowEvents } = await connectedSession()
+  const { httpRequests, events, windowEvents, timers } = await connectedSession()
   const pending = window.$kxed.send('save')
   const sent = FakeWebSocket.instances[0].sent.at(-1)
 
-  const socket = await reconnect(windowEvents)
+  const socket = await reconnect(windowEvents, timers)
+  assert.equal(FakeWebSocket.instances.length, 2)
   assert.equal(httpRequests.length, 1, 'the unanswered command is resent over POST')
   assert.equal(httpRequests[0].request.event_id, sent.event_id)
   assert.equal(socket.sent.length, 0, 'the handshake waits for the resent command')
@@ -54,8 +58,8 @@ test('a reconnect waits for the command resent over POST and then connects with 
 })
 
 test('a connect conflict caused by a command settled over HTTP during the handshake retries the handshake', async () => {
-  const { httpRequests, events, windowEvents } = await connectedSession()
-  const socket = await reconnect(windowEvents)
+  const { httpRequests, events, windowEvents, timers } = await connectedSession()
+  const socket = await reconnect(windowEvents, timers)
   assert.equal(socket.sent[0].revision, 3)
 
   const pending = window.$kxed.send('save')

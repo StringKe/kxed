@@ -159,8 +159,10 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         RuntimeError::NotificationNotFound => StatusCode::NOT_FOUND,
         RuntimeError::Revision { .. } | RuntimeError::EventIdConflict => StatusCode::CONFLICT,
         // handler 已写完字节后 page 才被替换：可重试会重复上传副作用，独立成 409。
-        // 被停机中止的命令同理：409 让浏览器重挂对齐状态，而不是重发。
-        RuntimeError::UploadRaced | RuntimeError::Interrupted => StatusCode::CONFLICT,
+        // 被停机中止的命令与等不到 owner 回执的跨节点调用同理：409 让调用方对齐状态，而不是重发。
+        RuntimeError::UploadRaced | RuntimeError::Interrupted | RuntimeError::OutcomeUnknown => {
+            StatusCode::CONFLICT
+        }
         RuntimeError::InvalidNavigation
         | RuntimeError::InvalidNotification
         | RuntimeError::InvalidUpload
@@ -266,11 +268,17 @@ mod tests {
 
     #[test]
     fn an_interrupted_command_asks_for_a_resync_instead_of_a_resend() {
-        let response = runtime_error_response(RuntimeError::Interrupted);
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert!(!response
-            .headers()
-            .contains_key(axum::http::header::RETRY_AFTER));
+        for error in [RuntimeError::Interrupted, RuntimeError::OutcomeUnknown] {
+            let label = format!("{error:?}");
+            let response = runtime_error_response(error);
+            assert_eq!(response.status(), StatusCode::CONFLICT, "{label}");
+            assert!(
+                !response
+                    .headers()
+                    .contains_key(axum::http::header::RETRY_AFTER),
+                "{label}"
+            );
+        }
     }
 
     #[test]

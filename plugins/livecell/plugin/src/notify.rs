@@ -259,7 +259,7 @@ impl LivecellFanout {
                     Ok((LcReply::Missing, body)) => Err(not_found_from_reply(&body)),
                     Ok((LcReply::Busy | LcReply::Draining, _)) => Err(RuntimeError::Addressing),
                     Ok(_) => Err(RuntimeError::Serialization("livecell notify reply".into())),
-                    Err(_) => Err(RuntimeError::Addressing),
+                    Err(failure) => Err(failure.runtime_error()),
                 }
             }
         }
@@ -313,7 +313,7 @@ impl LivecellFanout {
                     Ok(_) => Err(RuntimeError::Serialization(
                         "livecell notification action reply".into(),
                     )),
-                    Err(_) => Err(RuntimeError::Addressing),
+                    Err(failure) => Err(failure.runtime_error()),
                 }
             }
         }

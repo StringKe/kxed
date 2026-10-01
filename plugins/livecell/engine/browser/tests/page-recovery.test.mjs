@@ -194,9 +194,44 @@ test('a websocket command without an answer is posted again under the same event
   timers.fire(8000)
   assert.equal(browser.httpRequests.length, 1)
   assert.equal(browser.httpRequests[0].request.event_id, sent.event_id)
-  assert.equal(socket.readyState, FakeWebSocket.OPEN, 'the socket is left alone while a slow handler may still run')
+  assert.equal(socket.readyState, FakeWebSocket.CLOSING, 'the half-open socket is abandoned')
+  assert.equal(named(browser.events, 'livecell:disconnected').length, 1)
 
   browser.httpRequests[0].resolve(wireResponse(browser.httpRequests[0].request, 4))
   assert.equal((await pending).value, 'save')
   assert.equal(named(browser.events, 'livecell:error').length, 0)
+
+  // 弃掉旧 socket 后按首档退避重连，握手完成时补报推送缺口。
+  timers.fire(125)
+  assert.equal(FakeWebSocket.instances.length, 2)
+  const fresh = FakeWebSocket.instances[1]
+  fresh.readyState = FakeWebSocket.OPEN
+  fresh.emit('open')
+  await flush()
+  assert.equal(fresh.sent[0].kind, 'connect')
+  assert.equal(fresh.sent[0].revision, 4)
+  fresh.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: fresh.sent[0].event_id, revision: 4, assets: [], effects: [] }) })
+  await flush()
+  assert.equal(named(browser.events, 'livecell:realtime-lagged').length, 1)
+})
+
+test('a websocket stuck before its handshake answer is abandoned at the client deadline', async () => {
+  const browser = bootBrowser(makeRoot('{}', []))
+  const timers = manualTimers()
+  new PageSession(new KxedHooks()).start()
+  const socket = FakeWebSocket.instances[0]
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  assert.equal(socket.sent[0].kind, 'connect')
+
+  timers.fire(10000)
+  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
+  assert.equal(named(browser.events, 'livecell:disconnected').length, 1)
+  timers.fire(125)
+  assert.equal(FakeWebSocket.instances.length, 2)
+
+  // 建连阶段同样有期限：黑洞网络上 open 永远不来。
+  timers.fire(10000)
+  assert.equal(FakeWebSocket.instances[1].readyState, FakeWebSocket.CLOSING)
+  assert.equal(named(browser.events, 'livecell:disconnected').length, 2)
 })

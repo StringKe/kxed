@@ -1,4 +1,4 @@
-//! forward 关闭时首屏 mount 的来源准入。
+//! forward 关闭时首屏 mount 与重挂的来源准入。
 
 use crate::LivecellPlugin;
 use axum::body::Body;
@@ -62,6 +62,48 @@ async fn cookieless_first_screens_are_rate_limited_per_source_without_forward() 
         ]
     );
     assert!(retry_after.is_some());
+    assert_eq!(runtime.stats().pages, 2);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cookieless_remounts_are_rate_limited_per_source_without_forward() {
+    let livecell = LivecellPlugin::new();
+    let runtime = livecell.runtime();
+    runtime.page("/p", || Plain).unwrap();
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.forward.source_rps", json!(1))
+        .config_override("livecell.recovery", json!("true"))
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+
+    let mut statuses = Vec::new();
+    for attempt in 0..3 {
+        let page = format!("{attempt:032x}");
+        let body = json!({
+            "version": 1, "connection": "c", "page": page, "csrf": "x", "revision": 0,
+            "event_id": format!("r{attempt}"), "kind": "remount", "target": "/p",
+            "updates": [], "calls": [],
+        });
+        let request = Request::post("/_livecell")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        statuses.push(router.clone().oneshot(request).await.unwrap().status());
+    }
+    // 重挂 POST 不带 cookie 也会在本机铸造 page：第三个在读 body 之前被拒，不占 page 名额。
+    assert_eq!(
+        statuses,
+        [
+            StatusCode::OK,
+            StatusCode::OK,
+            StatusCode::TOO_MANY_REQUESTS
+        ]
+    );
     assert_eq!(runtime.stats().pages, 2);
     running.shutdown().await.unwrap();
 }

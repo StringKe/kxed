@@ -125,6 +125,9 @@ pub enum RuntimeError {
     /// 命令开始执行后被停机中止：handler 可能已写出副作用，不能当作执行前被拒而重发。
     #[error("the livecell command was interrupted by shutdown and its outcome is unknown")]
     Interrupted,
+    /// 跨节点调用已发出但等不到 owner 回执：owner 可能已执行，重发会重复副作用。
+    #[error("the livecell owner did not confirm the call in time and its outcome is unknown")]
+    OutcomeUnknown,
 }
 
 pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {

@@ -190,6 +190,59 @@ async fn touch_connection_requires_a_live_session_and_page() {
         .unwrap();
 }
 
+fn age_lease(runtime: &LivecellRuntime, session: &str, page: &str) {
+    runtime
+        .inner
+        .sessions
+        .lock()
+        .unwrap()
+        .get_mut(session)
+        .unwrap()
+        .pages
+        .get_mut(page)
+        .unwrap()
+        .last_seen = Instant::now() - Duration::from_secs(2);
+}
+
+#[tokio::test]
+async fn http_only_pages_with_page_credentials_keep_the_full_resume_window() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        unconnected_ttl: Duration::from_secs(1),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.page("/a", || Subscribed).unwrap();
+    runtime.page("/b", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let forged = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    let mut wrong = message(&forged, ClientKind::Event, "save");
+    wrong.csrf = "forged".to_string();
+    assert_eq!(
+        runtime.handle(wrong, &viewer).await,
+        Err(RuntimeError::Unauthorized)
+    );
+    let polled = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    runtime
+        .handle(message(&polled, ClientKind::Event, "save"), &viewer)
+        .await
+        .unwrap();
+    let moved = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    let navigated = runtime
+        .handle(message(&moved, ClientKind::Navigate, "/b"), &viewer)
+        .await
+        .unwrap();
+    age_lease(&runtime, &forged.session, &forged.page);
+    age_lease(&runtime, &polled.session, &polled.page);
+    age_lease(&runtime, &moved.session, &navigated.page);
+
+    // 没有 WS 的页面靠带凭据的 HTTP 命令认领；凭据不符的命令不算认领。
+    assert_eq!(runtime.sweep_expired().await, 1);
+    let pages = runtime.inner.pages.lock().unwrap();
+    assert!(!pages.contains_key(&forged.page));
+    assert!(pages.contains_key(&polled.page));
+    assert!(pages.contains_key(&navigated.page));
+}
+
 #[tokio::test]
 async fn commands_leave_unrelated_stale_pages_to_the_periodic_sweep() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {

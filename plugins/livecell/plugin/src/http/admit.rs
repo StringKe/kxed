@@ -27,8 +27,22 @@ pub(crate) async fn admit(
     forward.admit(source.as_deref()).await
 }
 
-/// forward 关闭时首屏 mount 的来源准入：参数沿用 `forward.max_inflight` 与 `forward.source_rps`。
-/// 没有它，不带 cookie 的 GET 不限速地各占一个 page 名额。
+/// 命令入口的准入：forward 开启时全部命令经转发闸；forward 关闭时由调用方决定是否给出本机闸，
+/// recovery 开启的 POST 可能是不带 cookie 的重挂，同样会在本机铸造 page。
+pub(crate) async fn admit_command(
+    forward: Option<&Arc<LivecellForward>>,
+    local_gate: Option<&LocalGate>,
+    caller: Caller<'_>,
+) -> Result<Option<Admission>, AdmissionRejected> {
+    match (forward, local_gate) {
+        (Some(forward), _) => admit(forward, caller).await.map(Some),
+        (None, Some(gate)) => gate.admit(caller).await.map(Some),
+        (None, None) => Ok(None),
+    }
+}
+
+/// forward 关闭时首屏 mount 与重挂的来源准入：参数沿用 `forward.max_inflight` 与 `forward.source_rps`。
+/// 没有它，不带 cookie 的 GET 与重挂 POST 不限速地各占一个 page 名额。
 pub(crate) struct LocalGate {
     gate: Arc<AdmissionGate>,
     trusts_forwarded: bool,

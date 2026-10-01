@@ -46,6 +46,27 @@ function busyManager() {
   return state
 }
 
+test('a network failure fails a remount at once but leaves other commands to the command deadline', async () => {
+  bootWindow()
+  const failures = []
+  globalThis.fetch = async () => {
+    throw new TypeError('Failed to fetch')
+  }
+  const manager = new TransportManager(
+    () => '/_livecell',
+    () => undefined,
+    (eventId, error) => failures.push({ eventId, error }),
+    { opened() {}, disconnected() {}, malformed() {}, exhausted() {} },
+  )
+  await manager.post({ ...message('remount-1'), kind: 'remount', target: '/a' })
+  await manager.post(message('event-1'))
+  assert.deepEqual(
+    failures.map((failure) => failure.eventId),
+    ['remount-1'],
+  )
+  assert.ok(failures[0].error instanceof TypeError)
+})
+
 for (const [name, cancel] of [
   ['cancelPost', (manager) => manager.cancelPost('e1')],
   ['stop', (manager) => manager.stop()],

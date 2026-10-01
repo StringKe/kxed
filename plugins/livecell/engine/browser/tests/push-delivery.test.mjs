@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
-import { FakeWebSocket, bootBrowser, flush, makeRoot } from './support/remount-harness.mjs'
+import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from './support/remount-harness.mjs'
 
 const connectResponse = (socket, revision) => ({ data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision, assets: [], effects: [] }) })
 
@@ -45,8 +45,10 @@ test('a websocket reconnect reports the push gap once its handshake completes', 
   const { events, windowEvents } = await connectedSession()
   assert.equal(named(events, 'livecell:realtime-lagged').length, 0, 'the first connection has no gap')
 
+  const timers = manualTimers()
   FakeWebSocket.instances[0].emit('close')
   windowEvents.fire('online')
+  timers.fire(500)
   const socket = FakeWebSocket.instances.at(-1)
   assert.equal(FakeWebSocket.instances.length, 2)
   socket.readyState = FakeWebSocket.OPEN

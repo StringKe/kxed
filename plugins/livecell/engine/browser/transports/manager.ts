@@ -90,6 +90,10 @@ export class TransportManager {
     return this.websocket.send(message)
   }
 
+  websocketAbandon() {
+    this.websocket.abandon()
+  }
+
   private async deliver(message: WireMessage, response: Promise<unknown>) {
     try {
       await this.receive(await response)
@@ -108,8 +112,9 @@ export class TransportManager {
         const wait = this.retryDelay(error, attempt, deadline)
         if (wait === null) {
           // 重试已经用尽、等不进命令期限或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，
-          // 静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与网络断开交给 commandTimeout 或重挂路径。
-          if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError) this.fail(message.event_id, error)
+          // 静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与其他命令的网络断开交给 commandTimeout 重放；
+          // 重挂的网络断开（fetch 抛 TypeError）立即交给重挂退避，不空等两轮命令期限。
+          if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError || (message.kind === 'remount' && error instanceof TypeError)) this.fail(message.event_id, error)
           return
         }
         if (!(await this.backoff(message.event_id, wait))) return

@@ -10,6 +10,7 @@ use kxed_livecell::{
     ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellLimits,
     LivecellRuntime, RuntimeError, ServerMessage, Viewer,
 };
+use std::ops::ControlFlow;
 use std::sync::{Arc, OnceLock};
 
 mod absence;
@@ -62,8 +63,9 @@ pub(super) async fn websocket(
     };
     let raw = frame_bytes(frame);
     let message = decode_frame_bytes(runtime.as_ref(), &raw)?;
-    // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面。
-    let viewer = guard_viewer(socket.request_context(), message.guard.as_deref());
+    // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面；
+    // 认证存储不可用时与 access 的 503 一样按断线处理，浏览器退避重连。
+    let viewer = guard_viewer(socket.request_context(), message.guard.as_deref())?;
     let echo = Echo::new(&message.page, message.revision, &message.event_id);
     access::authorize(&socket, runtime.as_ref(), &viewer, echo).await?;
     let scope = viewer.clone();
@@ -81,8 +83,9 @@ pub(super) async fn websocket(
             Locality::Gone if forward.recovery_enabled() => {
                 let body =
                     gone_response_body(&message.page, message.revision, Some(&message.event_id));
-                chunks::send_body(&socket, runtime.as_ref(), &body).await?;
-                Ok(())
+                chunks::send_body(&socket, runtime.as_ref(), &body)
+                    .await
+                    .map(drop)
             }
             // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
             Locality::Unsettled => Ok(()),
@@ -110,7 +113,9 @@ async fn local_websocket(
     let outcome = match runtime.connect(message, &viewer).await {
         Err(RuntimeError::PageNotFound) => {
             let body = expired_response_body(&page, revision, &event_id);
-            return chunks::send_body(&socket, runtime.as_ref(), &body).await;
+            return chunks::send_body(&socket, runtime.as_ref(), &body)
+                .await
+                .map(drop);
         }
         // revision 分叉回一条冲突回执：裸关闭只会让浏览器带着同一个旧 revision 反复重连。
         Err(error) => {
@@ -118,14 +123,15 @@ async fn local_websocket(
             let Some(body) = echo.rejection(ClientKind::Connect, &error) else {
                 return Err(runtime_app_error(error));
             };
-            return chunks::send_body(&socket, runtime.as_ref(), &body).await;
+            return chunks::send_body(&socket, runtime.as_ref(), &body)
+                .await
+                .map(drop);
         }
         Ok(outcome) => outcome,
     };
     let connected = match outcome {
         ConnectOutcome::Remount(signal) => {
-            send(&socket, runtime.as_ref(), &signal).await?;
-            return Ok(());
+            return send(&socket, runtime.as_ref(), &signal).await.map(drop);
         }
         ConnectOutcome::Attached(connected) => connected,
         _ => return Ok(()),
@@ -164,7 +170,12 @@ async fn connected_loop(
     // 认证失效回执回显的是最近一条出站帧的 revision 与最近一条入站命令的 event_id。
     let mut revision = connected.response.revision;
     let mut event_id = connected.response.event_id.clone().unwrap_or_default();
-    send(&socket, runtime.as_ref(), &connected.response).await?;
+    if send(&socket, runtime.as_ref(), &connected.response)
+        .await?
+        .is_break()
+    {
+        return Ok(());
+    }
     // 本地连接的可达性由 socket 自身证明：不周期刷新 connection_seen，engine 会
     // 按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
     // 下限只防止极小 ttl 把刷新变成热循环，必须始终短于它保护的 connection_ttl。
@@ -198,7 +209,9 @@ async fn connected_loop(
                     Ok(response) => response,
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {
-                            chunks::send_body(&socket, runtime.as_ref(), &body).await?;
+                            if chunks::send_body(&socket, runtime.as_ref(), &body).await?.is_break() {
+                                return Ok(());
+                            }
                             continue;
                         }
                         None => return Err(runtime_app_error(error)),
@@ -212,7 +225,9 @@ async fn connected_loop(
                     lease.page.clone_from(&response.page);
                 }
                 page = response.page.clone();
-                send(&socket, runtime.as_ref(), &response).await?;
+                if send(&socket, runtime.as_ref(), &response).await?.is_break() {
+                    return Ok(());
+                }
             }
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
@@ -226,7 +241,9 @@ async fn connected_loop(
                         .await
                         .map_err(runtime_app_error)?;
                     revision = response.revision;
-                    send(&socket, runtime.as_ref(), &response).await?;
+                    if send(&socket, runtime.as_ref(), &response).await?.is_break() {
+                        return Ok(());
+                    }
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -240,7 +257,9 @@ async fn connected_loop(
                         .await
                         .map_err(runtime_app_error)?;
                     revision = response.revision;
-                    send(&socket, runtime.as_ref(), &response).await?;
+                    if send(&socket, runtime.as_ref(), &response).await?.is_break() {
+                        return Ok(());
+                    }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),
             }
@@ -254,7 +273,7 @@ async fn send(
     socket: &Ws,
     runtime: &LivecellRuntime,
     response: &ServerMessage,
-) -> Result<(), AppErr> {
+) -> Result<ControlFlow<()>, AppErr> {
     let json = String::from_utf8(
         runtime
             .encode_response(response)
@@ -272,13 +291,7 @@ async fn send(
             format!("Livecell response requires {total} WebSocket chunks"),
         )
     })?;
-    for frame in frames {
-        socket
-            .send_text_wait(frame)
-            .await
-            .map_err(super::reject_app_error)?;
-    }
-    Ok(())
+    chunks::write_frames(socket, frames).await
 }
 
 pub(super) fn frame_bytes(frame: WsFrame) -> Vec<u8> {

@@ -2,7 +2,7 @@ import { BusyState } from '../dom'
 import { KxedHooks } from '../extensions'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
 import type { TransportManager } from '../transports'
-import { claimPostReplay, COMMAND_TIMEOUT_MS } from './command-deadline'
+import { claimPostReplay, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { LivecellPageState } from './page-state'
 
@@ -87,11 +87,12 @@ export class CommandPump {
     const active = this.commands.active()
     if (active?.eventId !== id) return
     // 网络切换后的半开 socket 不会触发 close：改用同一 event_id 走 POST，服务端按 event_id 去重。
-    // 不关旧 socket，慢 handler 可能仍在执行，断开会让包装层丢弃它的 future。
+    // 同时弃掉旧 socket 按断线重连，否则之后每条命令都要先等满期限，推送也静默丢失。
     if (active.transport === 'websocket' && active.preferredTransport !== 'websocket') {
       active.transport = 'http'
       active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
       this.hooks.emit('message.retrying', active.outgoing)
+      this.transports.websocketAbandon()
       void this.transports.post(active.outgoing)
       return
     }
@@ -102,7 +103,7 @@ export class CommandPump {
       return
     }
     this.paused = 'fatal'
-    const error = new Error('Livecell command timed out')
+    const error = new LivecellTimeoutError()
     if (active.transport === 'http') this.transports.cancelPost(id)
     this.failActive(id, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))

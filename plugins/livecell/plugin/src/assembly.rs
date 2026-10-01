@@ -6,7 +6,7 @@ use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::{AppState, PluginResult, PluginStart};
-use kxed_core::{Identity, ProcessTopology, RequestContext};
+use kxed_core::{AppErr, Identity, ProcessTopology, RequestContext};
 use kxed_livecell::Viewer;
 use std::sync::Arc;
 
@@ -109,9 +109,20 @@ pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
 }
 
 /// 页面按 guard 取 viewer：给定 guard 时只看该 guard 的身份，未登录也记下 guard；
-/// 没有 guard 时取请求的 primary 身份。
-pub(crate) fn guard_viewer(request: Option<&RequestContext>, guard: Option<&str>) -> Viewer {
-    match guard {
+/// 没有 guard 时取请求的 primary 身份。auth 标记该 guard 的认证存储不可用时返回 503，
+/// 不构造匿名 viewer，否则 page 比对失败成 403，浏览器把已登录用户整页重载。
+pub(crate) fn guard_viewer(
+    request: Option<&RequestContext>,
+    guard: Option<&str>,
+) -> Result<Viewer, AppErr> {
+    let unavailable = request.is_some_and(|request| match guard {
+        Some(guard) => request.identity_unavailable_for(guard),
+        None => request.identity_unavailable(),
+    });
+    if unavailable {
+        return Err(identity_unavailable());
+    }
+    Ok(match guard {
         Some(guard) => {
             let identity = request.and_then(|request| request.identity_for(guard));
             match identity {
@@ -120,7 +131,14 @@ pub(crate) fn guard_viewer(request: Option<&RequestContext>, guard: Option<&str>
             }
         }
         None => viewer(request.and_then(RequestContext::identity).as_deref()),
-    }
+    })
+}
+
+pub(crate) fn identity_unavailable() -> AppErr {
+    AppErr::new(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        "authentication unavailable",
+    )
 }
 
 /// 首屏路径所属的 guard：由 AuthPlugin 的 `auth.guard_paths` 决定；

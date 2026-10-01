@@ -6,8 +6,9 @@ pub(in crate::runtime) struct PageLease {
     /// 最近一次证明连接仍然可达的时刻。远端连接没有命令流量，
     /// 只靠 keepalive 刷新；缺失它会让 sweep 永远回收不了泄漏的远端连接。
     pub(in crate::runtime) connection_seen: Instant,
-    /// 是否建立过 WebSocket 连接。没连过的 page 只按 `unconnected_ttl` 保留。
-    pub(in crate::runtime) connected: bool,
+    /// 浏览器是否出示过本页凭据（WS 握手或带 connection 与 CSRF 的 HTTP 命令）。
+    /// 从未出示过的 page 只按 `unconnected_ttl` 保留，降级为 HTTP-only 的页面不受它限制。
+    pub(in crate::runtime) claimed: bool,
     unconnected_ttl: Duration,
 }
 
@@ -18,7 +19,7 @@ impl PageLease {
             last_seen: now,
             active_connections: 0,
             connection_seen: now,
-            connected: false,
+            claimed: false,
             unconnected_ttl,
         }
     }
@@ -29,7 +30,7 @@ impl PageLease {
         ttl: Duration,
         connection_ttl: Duration,
     ) -> bool {
-        let ttl = if self.connected {
+        let ttl = if self.claimed {
             ttl
         } else {
             ttl.min(self.unconnected_ttl)

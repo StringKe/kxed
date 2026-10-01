@@ -237,7 +237,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 Some(id) => self.load(context.viewer(), id, reason).await,
                 None => self.error = Some(ResourceError::not_found("Record id is missing")),
             }
-            Ok(())
+            super::mount_outcome(context, self.error.as_ref())
         })
     }
 

@@ -4,8 +4,8 @@
 use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ResourceAccess};
 use kxed_livecell_sdui::{
-    ClientKind, ClientMessage, ComponentUpdate, Effect, LivecellRuntime, MountReason, MountedPage,
-    ServerMessage, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentUpdate, Effect, LivecellRuntime, MountError, MountReason,
+    MountedPage, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 
@@ -178,5 +178,69 @@ async fn remount_rechecks_revoked_permissions_before_loading_the_record() {
     assert!(html.contains("This operation is not allowed"));
     assert!(!html.contains("Second note"));
     assert_eq!(notes.drafts(), 1);
+    assert_eq!(notes.mounts(), [MountReason::Initial]);
+}
+
+/// 重挂遇权限查询暂时故障：整次重挂按依赖不可用失败，浏览器据此保留表单再试，
+/// 不换成错误页吃掉离线期间的输入；故障消失后同一请求恢复输入。
+#[tokio::test]
+async fn remount_defers_transient_failures_and_keeps_the_offline_input() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    for path in ["/notes/create", "/notes/2/edit"] {
+        let mounted = runtime
+            .mount(path, None, viewer.clone())
+            .await
+            .expect("mount");
+        let message = || {
+            let input = field_update("field:title", json!("kept while offline"));
+            remount_message(&mounted, path, vec![input])
+        };
+        notes.fail_access(1);
+        let deferred = runtime
+            .remount(message(), &viewer, Some(&mounted.session))
+            .await
+            .err();
+        assert!(
+            matches!(
+                deferred,
+                Some(RuntimeError::Navigation(MountError::Unavailable(_)))
+            ),
+            "{path}: {deferred:?}"
+        );
+        let retried = runtime
+            .remount(message(), &viewer, Some(&mounted.session))
+            .await
+            .expect("retry after the dependency recovers");
+        let html = morph_html(&retried.response);
+        assert!(html.contains("kept while offline"), "{path}: {html}");
+    }
+}
+
+/// 站内导航遇暂时故障同样整次失败，当前页保持原样，不跳到一张错误页。
+#[tokio::test]
+async fn navigation_defers_transient_failures() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/create", None, viewer.clone())
+        .await
+        .expect("mount create");
+    let mut navigate = remount_message(&mounted, "/notes/2/edit", Vec::new());
+    navigate.kind = ClientKind::Navigate;
+    navigate.event_id = "navigate-1".to_string();
+    notes.fail_access(1);
+
+    let deferred = runtime.handle(navigate, &viewer).await.err();
+
+    assert!(
+        matches!(
+            deferred,
+            Some(RuntimeError::Navigation(MountError::Unavailable(_)))
+        ),
+        "{deferred:?}"
+    );
     assert_eq!(notes.mounts(), [MountReason::Initial]);
 }

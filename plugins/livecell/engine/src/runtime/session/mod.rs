@@ -219,7 +219,7 @@ impl LivecellRuntime {
         lease.last_seen = Instant::now();
         lease.connection_seen = Instant::now();
         lease.active_connections = lease.active_connections.saturating_add(1);
-        lease.connected = true;
+        lease.claimed = true;
         Ok(ConnectOutcome::Attached(ConnectedPage {
             page: message.page.clone(),
             session: page_state.session.clone(),
@@ -281,7 +281,7 @@ impl LivecellRuntime {
         new.active_connections = new.active_connections.saturating_add(1);
         new.last_seen = Instant::now();
         new.connection_seen = Instant::now();
-        new.connected = true;
+        new.claimed = true;
         Ok(())
     }
 }

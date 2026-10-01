@@ -50,7 +50,10 @@ pub(super) fn page_route(
                         Ok(guard) => guard,
                         Err(status) => return status.into_response(),
                     };
-                    let viewer = guard_viewer(ctx.request_context(), guard.as_deref());
+                    let viewer = match guard_viewer(ctx.request_context(), guard.as_deref()) {
+                        Ok(viewer) => viewer,
+                        Err(error) => return error.into_response(),
+                    };
                     let ingress = Ingress {
                         peer: peer_addr(&extensions),
                         headers,

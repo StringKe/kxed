@@ -190,19 +190,16 @@ impl<R: ResourceContract> ListPage<R> {
 
     async fn authorize_rows(&mut self, viewer: &Viewer) -> Result<(), ResourceError> {
         // 取数失败由表格自己呈现：永久失败（如无效游标）已清空快照，页面保持可操作以便改查询；
-        // 拒权只由 authorize_list 判定。
-        let rows = self
+        // 拒权只由 authorize_list 判定。主键解析不了的行是数据缺陷，重试不会变好：只收回该行的权限与动作。
+        let rows: Vec<(String, R::Id)> = self
             .table
             .loaded_records()
             .into_iter()
-            .map(|row| {
+            .filter_map(|row| {
                 let key = cell_text(row.value().get(R::key_field()));
-                let id = key
-                    .parse::<R::Id>()
-                    .map_err(|_| ResourceError::failed("Invalid record id"))?;
-                Ok((key, id))
+                key.parse::<R::Id>().ok().map(|id| (key, id))
             })
-            .collect::<Result<Vec<_>, ResourceError>>()?;
+            .collect();
         let resource = self.resource.as_ref();
         let grants = authorize_bounded(rows.iter().map(|(_, id)| {
             FutureExt::map(resource.access(viewer, Some(id)), |decision| {
@@ -277,7 +274,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 Ok(false) => return Ok(()),
                 Err(error) => {
                     self.reject(error);
-                    return Ok(());
+                    return super::mount_outcome(context, self.error.as_ref());
                 }
             }
             self.table.set_source(ScopedRecords::source(
@@ -288,7 +285,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             if let Err(error) = self.authorize_rows(context.viewer()).await {
                 self.reject(error);
             }
-            Ok(())
+            super::mount_outcome(context, self.error.as_ref())
         })
     }
 

@@ -1,18 +1,25 @@
 import type { KxedInteractions } from '../dom/interactions'
 import type { TransportManager } from '../transports'
-import { rejectedBeforeExecution } from '../transports/http'
+import { LivecellHttpError, rejectedBeforeExecution } from '../transports/http'
+import { LivecellTimeoutError } from './command-deadline'
 import type { KxedHooks } from '../extensions'
 import type { CommandPump } from './command-pump'
 import { announceExpired } from './expired-notice'
 import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
 import type { LivecellPageState } from './page-state'
 
-// 预算只统计结构性失败的重挂，成功重置计数；WS 重连退避永远不熄火命令泵。执行前被拒（429、503 + Retry-After）
-// 是服务端暂时状态，按 Retry-After 与封顶退避一直重试，否则节点崩溃后的批量重挂几秒内就让页面永久过期。
+// 预算只统计结构性失败的重挂，成功重置计数；WS 重连退避永远不熄火命令泵。暂时不可达（429、502、503、504、
+// 网络中断与超时）按 Retry-After 与封顶退避一直重试，否则节点崩溃或网络中断几十秒就让页面永久过期。
 const MAX_FAILED_REMOUNTS = 3
 const FAILED_REMOUNT_WINDOW_MS = 60_000
 const RETRY_BASE_MS = 500
 const MAX_TRANSIENT_DELAY_MS = 30_000
+
+// 重挂由服务端 MountReason::Remount 保护，重发安全：网关错误、网络中断与超时都只说明暂时到不了服务端。
+function remountUnreachable(error: unknown) {
+  if (error instanceof LivecellHttpError) return rejectedBeforeExecution(error) || error.status === 502 || error.status === 503 || error.status === 504
+  return error instanceof TypeError || error instanceof LivecellTimeoutError
+}
 
 export interface RemountHost {
   hooks: KxedHooks
@@ -41,7 +48,10 @@ export class RemountController {
   private storeTruncated = false
   private restored = 0
 
-  constructor(private readonly host: RemountHost) {
+  constructor(
+    private readonly host: RemountHost,
+    private readonly jitter: () => number = Math.random,
+  ) {
     host.hooks.core('message.sent', (detail) => {
       const message = detail as { kind?: string; event_id?: string } | null
       if (message?.kind === 'remount' && typeof message.event_id === 'string') this.eventId = message.event_id
@@ -161,14 +171,14 @@ export class RemountController {
       return
     }
     const error = (detail as { error?: unknown } | null)?.error
-    const transient = rejectedBeforeExecution(error)
+    const transient = remountUnreachable(error)
     if (!transient) this.recordFailure()
     // 失败也要解除 'remount' 态：卡死在暂停比失败更糟。'fatal' 态（超时/morph 恢复
     // 已接管）只能靠 WS 重连握手解除，这里确保 transport 一定在重连路上。
     this.host.pump.resumeFromRemount()
     this.host.transports.start()
     this.resolveWaiters(false)
-    if (transient) this.scheduleTransientRetry(error.retryAfterMs)
+    if (transient) this.scheduleTransientRetry(error instanceof LivecellHttpError ? error.retryAfterMs : 0)
     else this.scheduleRetry()
   }
 
@@ -193,13 +203,15 @@ export class RemountController {
 
   private scheduleRetry() {
     if (this.failures.length >= MAX_FAILED_REMOUNTS) return
-    this.retryAfter(RETRY_BASE_MS * 2 ** (this.failures.length - 1))
+    const backoff = RETRY_BASE_MS * 2 ** (this.failures.length - 1)
+    this.retryAfter(Math.round(backoff * (0.5 + this.jitter() / 2)))
   }
 
+  // 节点崩溃后整批页面同时重挂：Retry-After 是下限，再叠加 full jitter 把它们错开。
   private scheduleTransientRetry(retryAfterMs: number) {
     const backoff = RETRY_BASE_MS * 2 ** Math.min(this.transient, 6)
     this.transient += 1
-    this.retryAfter(Math.min(Math.max(backoff, retryAfterMs), MAX_TRANSIENT_DELAY_MS))
+    this.retryAfter(Math.min(Math.round(retryAfterMs + backoff * this.jitter()), MAX_TRANSIENT_DELAY_MS))
   }
 
   private retryAfter(ms: number) {

@@ -2,9 +2,10 @@ use crate::mesh::MAX_MESH_PAYLOAD;
 use crate::reject_app_error;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use kxed_core::{AppErr, Ws};
+use kxed_core::{AppErr, Reject, Ws};
 use kxed_livecell::LivecellRuntime;
 use serde::Serialize;
+use std::ops::ControlFlow;
 
 /// 原始字节按 3 的倍数切分，除末块外每块 base64 都不带 `=` 填充，编码后 32 KiB。
 const CHUNK_BYTES: usize = 24 * 1024;
@@ -72,12 +73,39 @@ pub(crate) fn frames_with(
         .collect())
 }
 
+/// 浏览器已断开（Closed/PeerDead）时写失败是连接的正常结束：以 Break 交给调用方回 Ok，
+/// 不回 503，也不让 host 计入 protocol busy。
+pub(super) fn written(result: Result<(), Reject>) -> Result<ControlFlow<()>, AppErr> {
+    match result {
+        Ok(()) => Ok(ControlFlow::Continue(())),
+        Err(Reject::Closed | Reject::PeerDead) => Ok(ControlFlow::Break(())),
+        Err(reject) => Err(reject_app_error(reject)),
+    }
+}
+
+/// 代理路径只关心整条回复是否写到了浏览器：浏览器已断开与写失败同样结束帧循环。
+pub(super) fn delivered(result: Result<ControlFlow<()>, AppErr>) -> bool {
+    matches!(result, Ok(ControlFlow::Continue(())))
+}
+
+pub(super) async fn write_frames(
+    socket: &Ws,
+    frames: Vec<String>,
+) -> Result<ControlFlow<()>, AppErr> {
+    for frame in frames {
+        if written(socket.send_text_wait(frame).await)?.is_break() {
+            return Ok(ControlFlow::Break(()));
+        }
+    }
+    Ok(ControlFlow::Continue(()))
+}
+
 /// 写出接入节点合成或 owner 产出的 JSON 体：调用方所在回合已复查过身份，这里只写帧。
 pub(super) async fn send_body(
     socket: &Ws,
     runtime: &LivecellRuntime,
     body: &[u8],
-) -> Result<(), AppErr> {
+) -> Result<ControlFlow<()>, AppErr> {
     let Ok(json) = String::from_utf8(body.to_vec()) else {
         return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
     };
@@ -88,13 +116,7 @@ pub(super) async fn send_body(
                 format!("Livecell proxy response requires {total} WebSocket chunks"),
             )
         })?;
-    for frame in frames {
-        socket
-            .send_text_wait(frame)
-            .await
-            .map_err(reject_app_error)?;
-    }
-    Ok(())
+    write_frames(socket, frames).await
 }
 
 #[cfg(test)]
@@ -115,6 +137,16 @@ mod tests {
             decoded.extend(STANDARD.decode(data).unwrap());
         }
         assert_eq!(String::from_utf8(decoded).unwrap(), original);
+    }
+
+    #[test]
+    fn a_departed_browser_ends_the_connection_instead_of_reporting_overload() {
+        for gone in [Reject::Closed, Reject::PeerDead] {
+            assert!(matches!(written(Err(gone)), Ok(ControlFlow::Break(()))));
+        }
+        assert!(matches!(written(Ok(())), Ok(ControlFlow::Continue(()))));
+        let busy = written(Err(Reject::Busy)).unwrap_err();
+        assert_eq!(busy.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[test]
