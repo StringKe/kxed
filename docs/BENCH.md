@@ -552,7 +552,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression` 里有固定�
 
 需要维护 deployment examples 时单独运行 `tests/deploy/static.sh`。本机 Kubernetes server-side dry-run 只允许显式 `--context orbstack`，不能访问或切换其他 context。
 
-运行 release 性能与多进程门禁。终端输出包含指标和判定，本地执行不要求为每条命令创建独立日志文件：
+本节是 release 性能与多进程门禁的唯一完整清单，[贡献指南](../CONTRIBUTING.md) 与 bench-gate skill 都引用这里。终端输出包含指标和判定，本地执行不要求为每条命令创建独立日志文件：
 
 ```bash
 cargo build --locked --release -p kxed-bench --bins
@@ -560,7 +560,26 @@ cargo build --locked --release -p kxed-bench --bins
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-event-orchestrator
+./target/release/kxed-task-orchestrator
+./target/release/kxed-saturate all
+./target/release/kxed-surfaces all
+./target/release/kxed-surfaces soak
+./target/release/kxed-browser
 ```
+
+| binary | 覆盖 | 成功标记 |
+| --- | --- | --- |
+| `kxed-gates` | 第 3.1、3.2 节单进程与 framework 门禁 | `GATES PASS` |
+| `kxed-orchestrator` | 第 3.3、3.4 节容量与多进程 Fabric 门禁 | `ORCH PASS` |
+| `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置且设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行） | `RESIDENT PASS` |
+| `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
+| `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
+| `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |
+| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12 与 S18 需要的连接串见 S12 行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
+| `kxed-surfaces soak` | 第 3.9 节 S21 两小时混合负载，主机由 `KXED_SOAK_HOSTS` 给出 | `SURFACES PASS` |
+| `kxed-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
+
+`kxed-dispatch-orchestrator` 是 dispatch 与 Tokio 对照的诊断入口，输出 `DISPATCH PASS`，不替代上表任何门禁。
 
 多机运行时，把 binary 复制到每台机器的同一目录，控制进程从另一目录启动，例如：
 
@@ -572,7 +591,7 @@ export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXE
 KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-orchestrator
 ```
 
-四个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS`、`RESIDENT PASS` 与 `EVENTS PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
+各 binary 失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
 
 将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
 

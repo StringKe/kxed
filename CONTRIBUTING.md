@@ -111,14 +111,7 @@ deploy/compose/smoke.sh n1
 
 Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API schema 使用固定 v1.6.1 standard CRD；真实 Gateway runtime、Ingress、EC2 proxy 和 N=1 rollback 按对应部署 README 复现。
 
-性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出：
-
-```bash
-cargo build --locked --release -p kxed-bench --bins
-./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-orchestrator
-./target/release/kxed-resident-orchestrator
-```
+性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出，完整命令、覆盖范围与成功标记见 [性能与容量验收第 5 节](docs/BENCH.md#5-可重复运行命令)。
 
 Resident 放置、租约、接管门控或 fence 变化必须包含 `kxed-resident-orchestrator`：它是唯一用 3 个真实进程覆盖 SIGSTOP 接管、SIGCONT 残留回收、SIGKILL 接管与 fence 单调的门禁，并在 `KXED__FABRIC__PSK` 下运行。
 
