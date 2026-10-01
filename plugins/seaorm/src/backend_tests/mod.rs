@@ -2,6 +2,8 @@
 //! 代理只扣住服务端回包，不丢字节，因此被取消的 `BEGIN` 一定已送达服务端。
 
 mod proxy;
+#[cfg(feature = "mysql")]
+mod start_cancel;
 
 use crate::health::{probe, PoolState};
 use crate::test_metrics::Counters;
