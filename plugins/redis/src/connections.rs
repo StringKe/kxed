@@ -153,12 +153,24 @@ pub(crate) async fn abort_on_shutdown(tasks: Vec<ConnectHandle>) -> PluginResult
     first_as_primary(abort_and_join(tasks).await.errors)
 }
 
+/// 关闭 future 被外层期限丢弃时 JoinHandle 只会 detach，由它在 drop 时逐个 abort，router task 不脱离生命周期。
+struct AbortOnDrop(Vec<ConnectHandle>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        for task in &self.0 {
+            task.abort();
+        }
+    }
+}
+
 /// `quit` 由调用方传入 `Pool::quit()`；quit 失败时首因是 quit 错误，abort 后回收到的 task panic 作附带错误。
 pub(crate) async fn close_pool(
     quit: impl Future<Output = Result<(), Error>>,
     tasks: Vec<ConnectHandle>,
     duration: Duration,
 ) -> PluginResult {
+    let mut pending = AbortOnDrop(tasks);
     let started = Instant::now();
     let remaining = || duration.saturating_sub(started.elapsed());
     let quit = match timeout(remaining(), quit).await {
@@ -167,12 +179,12 @@ pub(crate) async fn close_pool(
         Err(_) => Some(redis_error("redis shutdown timed out")),
     };
     if let Some(primary) = quit {
-        let Reclaimed { errors, .. } = abort_and_join(tasks).await;
+        let Reclaimed { errors, .. } = abort_and_join(std::mem::take(&mut pending.0)).await;
         return Err(with_attached(primary, errors));
     }
     let mut errors = Vec::new();
-    for mut task in tasks {
-        match timeout(remaining(), &mut task).await {
+    for task in &mut pending.0 {
+        match timeout(remaining(), &mut *task).await {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(error))) => {
                 errors.push(fred_error("redis connection task failed", &error));
@@ -180,7 +192,7 @@ pub(crate) async fn close_pool(
             Ok(Err(_)) => errors.push(redis_error("redis connection task panicked")),
             Err(_) => {
                 task.abort();
-                let _ = task.await;
+                let _ = (&mut *task).await;
                 errors.push(redis_error("redis shutdown timed out"));
             }
         }

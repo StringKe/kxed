@@ -183,6 +183,25 @@ mod tests {
         }
     }
 
+    /// 外层期限在 quit 之后的逐个 join 处丢弃关闭 future：尚未 join 的 router task 也必须被 abort。
+    #[tokio::test]
+    async fn a_close_dropped_mid_join_still_aborts_every_connection_task() {
+        let first = Arc::new(AtomicBool::new(false));
+        let second = Arc::new(AtomicBool::new(false));
+        let tasks = vec![pending_task(&first).await, pending_task(&second).await];
+        let close = close_pool(async { Ok(()) }, tasks, Duration::from_secs(10));
+        assert!(tokio::time::timeout(Duration::from_millis(50), close)
+            .await
+            .is_err());
+        for _ in 0..100 {
+            if first.load(Ordering::Acquire) && second.load(Ordering::Acquire) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("a connection task outlived the dropped close");
+    }
+
     #[tokio::test]
     async fn emergency_drop_aborts_every_client_connection_task() {
         let first = Arc::new(AtomicBool::new(false));
