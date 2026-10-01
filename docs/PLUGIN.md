@@ -157,6 +157,7 @@ tower = { version = "0.5", features = ["util"] }
 ```rust
 pub trait Plugin: Send + 'static {
     fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
+    fn cleanup_barrier(&self) -> CleanupBarrier { CleanupBarrier::None }
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
     fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> { .. }
     fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> { .. }
@@ -173,6 +174,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 | 方法 | 同步性 | 调用时机 | 失败后果 |
 |---|---|---|---|
 | `dependencies` | 同步 | 注册时立刻调用一次 | panic 转成 `PluginError::Lifecycle{ phase: Register }` |
+| `cleanup_barrier` | 同步 | 注册时读取一次 | 声明 `Drain` 或 `Shutdown` 的那个 hook 是 completion barrier：manager 不再用外层超时丢弃它的 future，hook 必须自己按 `ctx.remaining()` 收尾；用于持有业务 future、需要 abort 并 join 完的 plugin |
 | `build` | 同步 | 拓扑顺序，全部 plugin 依次执行 | 立即清空 app state 并进入 `LifecyclePhase::Failed`；不执行任何 drain/shutdown hook |
 | `start` | async，无单独超时 | 拓扑顺序 | 触发 rollback |
 | `ready` | async，无单独超时 | 拓扑顺序，之后才放行 admission | 触发 rollback |
@@ -191,6 +193,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 | `app_state()` | 有 | 有 | 有 | 有 |
 | `config::<T>()`、`config_repository()` | 有 | 有 | 有 | 有 |
 | `health()` | 无 | 有 | 有 | 无 |
+| `activation()`（全图 Active 的只读信号，业务准入以它为准，而不是本 plugin 的 `ready` 返回） | 无 | 有 | 有 | 无 |
 | `stop_token()` | 无 | 有 | 有 | 有 |
 | `tasks()`、`spawn(name, future)` | 无 | 有 | 有 | 无 |
 | `http_transform(stage, transform)` | 无 | 有 | 有 | 无 |
@@ -365,6 +368,7 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它
 | `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
 | `close()` | 请求关闭连接 |
 | `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id、state 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
+| `identity_unavailable_for(guard)` | 升级请求时该 guard 的认证存储不可用：身份缺席不代表未登录，连接应按暂时不可用处理而不是按匿名处理 |
 
 `Ws::send_text` 与 `send_text_wait` 接受 `impl Into<Utf8Bytes>`（Axum 的 `axum::extract::ws::Utf8Bytes`），`ConnectionSink::send_text` 与 `send_text_wait` 直接接收 `Utf8Bytes`：文本的 UTF-8 性质由类型保证，实现只判帧长与队列，不再校验一次。
 
@@ -571,7 +575,7 @@ managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 rea
 | `not_ready(reason)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 是 |
 | `fail(message)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 否，终局 |
 
-drain 开始后进程 admission 只由 manager 在全部 `drain` hook 结束、进入 `shutdown` 之前关闭：它同时表达「本机仍是有效的放置与执行成员」，drain 中的失败只记入该 plugin 的 health 与退出错误。激活被拒（`ready` 阶段仍有 plugin 未 ready）时 admission 不会因之后的 `ready()` 自行打开。
+这里的「进程 admission」指 `PluginReadiness::accepting`，即本机是否仍是有效的放置与执行成员。它和 facade 对外的请求准入是两件事：drain 一开始 readiness 就进入 draining，facade 随即停止接纳新的 HTTP、WS、TCP 与 UDP 请求，`/readyz` 返回 503（[SPEC](SPEC.md) 第 13 节第 1 步）；而 `accepting` 只由 manager 在全部 `drain` hook 结束、进入 `shutdown` 之前关闭，drain 期间已接纳的 Resident 调用、Event 与本机 Task 仍能收尾，drain 中的失败只记入该 plugin 的 health 与退出错误。激活被拒（`ready` 阶段仍有 plugin 未 ready）时 admission 不会因之后的 `ready()` 自行打开。
 
 依赖探测抖动用 `not_ready_soft`：进程 readiness fail closed，负载均衡摘掉本进程的流量，但 admission 保持打开，已建连接与直接到达的请求仍被服务，本进程也留在放置候选集里。`not_ready` 和 `fail` 会关闭 admission，等于把本进程移出放置候选集并触发实体冷迁移，一次数据库抖动不值得付这个代价。`kxed_core::plugin::HealthGate` 实现这条去抖规则：`record(healthy)` 在连续失败达到阈值时返回 `HealthVerdict::NotReady`，降级后一次成功返回 `HealthVerdict::Ready`，其余探测返回 `None`，调用方据此分别调 `not_ready_soft` 与 `ready()`。官方 `RedisPlugin` 与 `SeaOrmPlugin` 的健康轮询都用它。
 

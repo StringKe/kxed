@@ -77,6 +77,7 @@ facade 是便利面，公开：
 ```rust
 pub trait Plugin: Send + 'static {
     fn dependencies(&self, deps: &mut PluginDependencies) {}
+    fn cleanup_barrier(&self) -> CleanupBarrier { CleanupBarrier::None }
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult { Ok(()) }
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a>;
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a>;
@@ -107,12 +108,14 @@ service 完成首次受控 poll 后，等待 Active 的 select 优先读取 acti
 ```text
 register -> resolve graph -> build -> start -> ready -> activate services -> admit
                        failure -> reverse begin_drain -> reverse quiesce+finish -> shutdown -> failed
-active -> admission false -> reverse begin_drain -> reverse quiesce+finish -> shutdown -> stopped
+active -> draining (request admission false) -> reverse begin_drain -> reverse quiesce+finish -> accepting false -> shutdown -> stopped
 ```
+
+两个闸门分开：draining 一翻转，facade 就停止接纳新的外部请求；`PluginReadiness::accepting` 表示本机仍是有效的放置与执行成员，要等全部 drain hook 结束才关闭，期间已接纳的工作照常收尾。
 
 `begin_drain` 与 `drain` 是两轮独立的逆拓扑遍历，整轮 `begin_drain` 返回之后才执行第一个 `drain`。`begin_drain` 的语义是「停止接纳，但已接纳的工作继续」：只关闭本 plugin 的入口，不等待、不释放资源。单轮 drain 把「停止接纳」和「收尾」绑在一起，一个 plugin 还在服务已接纳工作时它的下游可能已经关掉入口；两轮把这两件事分开。`begin_drain` 的本轮总预算是剩余时间的 25%，按本轮 plugin 数均分成单体上限并被总 deadline 夹住，卡死的 `begin_drain` 吃不掉 `drain` 的窗口；失败进入该 plugin 的 health 并汇总到退出错误，不跳过其余 hook。内建实现有三个：Transport 关闭 HTTP request semaphore 与新连接准入，`TaskPlugin` 让 supervisor 不再把随后的 dispatcher 停止判为故障，`ResidentPlugin` 拒绝新的冷激活与接管握手但保留 `resident_hosting` 到自己的 `drain`。等待在途 HTTP 请求是收尾，放在 Transport 的 `drain`。
 
-build、start 和 ready 按依赖拓扑正序执行。全部 ready 成功后 manager 先打开 Services，等待所有 service 首次受控 poll 并再次检查全局 health，最后才打开 Active 和 admission。退出时先关闭 admission，再对每个节点按逆拓扑执行 `close task scope -> drain hook -> finish task observation`；dependent 的 async task 完成或 abort 后 join，blocking task 则等待到共享 deadline、取消排队项并停止观察已经运行的 closure，随后才进入 dependency 的 drain。全部节点完成 drain 后再按逆拓扑 shutdown 释放 manager 持有的 state；运行中 blocking closure 捕获的 owned value 可以延长自身资源寿命。没有依赖边的节点保持注册顺序。start、ready 或 service startup barrier 失败时，当前 plugin 和所有已启动 plugin 都进入同一路 rollback；一个 hook 失败不阻止其他 plugin 释放资源，最终错误保留 primary failure 和全部 cleanup failure。shutdown 幂等，`PluginDrain::deadline/remaining` 与 `PluginShutdown::deadline/remaining` 来自同一个 manager deadline，不能按 plugin 或 task 串行叠加超时。两个 context 另外暴露 `total_budget()`（等于 `shutdown_timeout`）与 `slice(fraction, floor)`（`total_budget() * fraction`，不小于 `floor`，不超过 `remaining()`，`fraction` 为负、`NaN` 或过大时按 `floor` 与 `remaining()` 夹住）。需要「主体收尾加一段兜底 grace」的 cleanup 从这里派生子预算：`ResidentPlugin` 的停用屏障用 `call_timeout + deactivate_timeout + slice(0.1, 250ms)`，`PresencePlugin` 的 drain 与 shutdown 各取 `min(remaining(), 1s)`。下游不再写死常量，`shutdown_timeout` 调小时子预算随之缩小。即使 deadline 已耗尽，bounded hook 也先创建并 biased poll 一次；同步 cleanup 可以完成，返回 Pending 才被取消并形成 timeout error，所以不会因前序 hook 耗尽时间而完全跳过其余 hook body。
+build、start 和 ready 按依赖拓扑正序执行。全部 ready 成功后 manager 先打开 Services，等待所有 service 首次受控 poll 并再次检查全局 health，最后才打开 Active 和 admission。退出时先进入 draining、关闭外部请求准入，再对每个节点按逆拓扑执行 `close task scope -> drain hook -> finish task observation`；dependent 的 async task 完成或 abort 后 join，blocking task 则等待到共享 deadline、取消排队项并停止观察已经运行的 closure，随后才进入 dependency 的 drain。全部节点完成 drain 后再按逆拓扑 shutdown 释放 manager 持有的 state；运行中 blocking closure 捕获的 owned value 可以延长自身资源寿命。没有依赖边的节点保持注册顺序。start、ready 或 service startup barrier 失败时，当前 plugin 和所有已启动 plugin 都进入同一路 rollback；一个 hook 失败不阻止其他 plugin 释放资源，最终错误保留 primary failure 和全部 cleanup failure。shutdown 幂等，`PluginDrain::deadline/remaining` 与 `PluginShutdown::deadline/remaining` 来自同一个 manager deadline，不能按 plugin 或 task 串行叠加超时。两个 context 另外暴露 `total_budget()`（等于 `shutdown_timeout`）与 `slice(fraction, floor)`（`total_budget() * fraction`，不小于 `floor`，不超过 `remaining()`，`fraction` 为负、`NaN` 或过大时按 `floor` 与 `remaining()` 夹住）。需要「主体收尾加一段兜底 grace」的 cleanup 从这里派生子预算：`ResidentPlugin` 的停用屏障用 `call_timeout + deactivate_timeout + slice(0.1, 250ms)`，`PresencePlugin` 的 drain 与 shutdown 各取 `min(remaining(), 1s)`。下游不再写死常量，`shutdown_timeout` 调小时子预算随之缩小。即使 deadline 已耗尽，bounded hook 也先创建并 biased poll 一次；同步 cleanup 可以完成，返回 Pending 才被取消并形成 timeout error，所以不会因前序 hook 耗尽时间而完全跳过其余 hook body。
 
 shutdown 和 rollback 共用 `cleanup_deadline`：可表示的窗口使用 `Instant::checked_add`，溢出时取 Tokio duration timer 的远期 deadline。两条路径不会在 begin_shutdown 后因时间加法 panic 而跳过实际 cleanup。context 的总预算保留原值，剩余预算按实际 deadline 计算；slice 使用与当前标准库 mul_f32 一致的 f64 计算精度和 fallible Duration 转换，浮点舍入溢出时回退到整数总预算，再被 remaining 夹住，不放大实际退出窗口。
 
@@ -637,13 +640,15 @@ conn_count
 
 | 项 | 值 |
 |---|---|
-| gossip interval | 500ms |
-| phi threshold | 8.0 |
+| gossip interval | `fabric.detector.gossip_interval_ms`，默认 500ms |
+| phi threshold | `fabric.detector.phi_threshold`，默认 8.0 |
 | sampling window | 1000 |
-| max interval | 5s |
-| initial interval | 500ms |
-| dead node grace | 3600s |
+| max interval | gossip interval 的 10 倍，默认 5s |
+| initial interval | 等于 gossip interval，默认 500ms |
+| dead node grace | `fabric.detector.dead_node_grace_secs`，默认 3600s |
 | marked-for-deletion grace | 15min |
+
+三个配置键的取值范围见 [配置参考](CONFIGURATION.md)，max 与 initial interval 由 gossip interval 派生，不单独配置。
 
 extra liveness predicate 要求 `fabric_addr` 可解析且不是 unspecified 或 multicast。相同 NodeId 只保留最大 generation。成员 view 是 session 创建和销毁的事实来源，TCP EOF 本身不伪造成员存活结论。
 
@@ -683,7 +688,7 @@ bytes metadata
 bytes payload
 ```
 
-frame type 包含 Tell、Ask、Reply、ReplyTooLarge、CancelAsk、AckBatch、Reject、Credit 和 Departing。Departing 无 payload，只在优雅退出关闭 session 之前发送一次，接收方据此标记对端已离开；abort 与 emergency stop 没有这一帧。Reject 只编码 Busy、Closed、NoRoute 和 TooLarge；PeerDead、Encode、Overloaded 和 Timeout 是本机状态，不上 wire。接收侧 admission 若返回 PeerDead 或 Encode，reject frame 按 Closed 发送，表示 handler 未执行；Fabric 自身不产生 Encode，`AskErr`/`AckErr` 从 `Reject::Encode` 转换时同样得到 Closed，本机与跨节点结果一致。Node destination 是 16 bytes；User 和 Topic 是变长 key。Ask/Reply/CancelAsk 的 corr 是 correlation id；普通 Tell 的 corr 为 0，只有保留的 `KIND_CONNECTION_EVENT` 和 `KIND_BROADCAST_EVENT` 把它作为 128-bit Event codec tag。CancelAsk 禁止 destination、kind、id 和 payload；任何多余字段都是 protocol error。payload 不得超过 65536 bytes，destination key 独立受 u16 长度约束；wire length 不得超过固定 header、实际 destination key 和 65536-byte payload 之和。
+frame type 包含 Tell、Ask、Reply、ReplyTooLarge、CancelAsk、AckBatch、Reject、Credit 和 Departing。Departing 无 payload，只在优雅退出关闭 session 之前发送一次，接收方据此标记对端已离开；abort 与 emergency stop 没有这一帧。Reject 只编码 Busy、Closed、NoRoute 和 TooLarge；PeerDead、Encode、Overloaded 和 Timeout 是本机状态，不上 wire。接收侧 admission 若返回 PeerDead 或 Encode，reject frame 按 Closed 发送，表示 handler 未执行；Fabric 自身不产生 Encode，`AskErr`/`AckErr` 从 `Reject::Encode` 转换时同样得到 Closed，本机与跨节点结果一致。Node destination 是 16 bytes；User 和 Topic 是变长 key。Ask/Reply/CancelAsk 的 corr 是 correlation id；普通 Tell 的 corr 为 0，只有保留的 `KIND_CONNECTION_EVENT` 和 `KIND_BROADCAST_EVENT` 把它作为 128-bit Event codec tag。CancelAsk 禁止 destination、kind、id 和 payload；任何多余字段都是 protocol error。payload 不得超过 65536 bytes，destination key 独立受 u16 长度约束；metadata 段最多 2048 bytes；wire length 不得超过固定 header、实际 destination key、实际 metadata 和 65536-byte payload 之和。
 
 生产路径的 Tell、Ask 和 Reply 是 4 段的 wire frame：固定 header、destination、metadata 和原始 payload。header 与 Node destination 只分配固定小块；User/Topic key、metadata 和 payload 通过移动或 `Bytes` 的 O(1) clone 共享，不 flatten 成新 contiguous buffer；metadata 分段上限 2KiB，只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION` 上。control frame 保持 contiguous。fan-out 只 clone 分段 frame；向不同 Node 发送同一 payload 时，每个目标只构造小 header/destination。count 与 byte budget 按完整 wire 长度保留。writer 使用固定最多 `32 × 4 = 128` 个栈上 `IoSlice`，跳过空 segment，并在跨 frame、跨 segment partial write 后精确推进；write zero 关闭 session，不分配临时 Vec 或整批 flatten。
 
