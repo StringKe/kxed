@@ -63,7 +63,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 
 Meilisearch 用分页模式取精确总数，`ensure_index` 把 `pagination.maxTotalHits` 设为 `MAX_WINDOW`；过滤与聚合字段都登记为 filterable。数值主键保持原类型。
 
-Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexSchema::types` 声明类型；可搜索字段按字符串建并带 `locale`。保留字段 `id` 不能排序。facet 的取值个数受引擎自身上限约束。
+Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexSchema::types` 声明类型；可搜索字段按字符串建并带 `locale`。保留字段 `id` 不能排序。Meilisearch 与 Typesense 的分组计数一次取回至多 `MAX_ANALYTICS_ROWS + 1` 个取值（Meilisearch 由 `ensure_index` 把 `maxValuesPerFacet` 设为这个值，Typesense 按请求的 `max_facet_values`），在本地按查询排序后截断，结果集合与数据库引擎一致；取值更多时 `truncated` 为 true，且这时的结果只覆盖引擎返回的那部分取值。
 
 ### TiDB Cloud Lake
 

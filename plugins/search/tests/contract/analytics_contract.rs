@@ -42,6 +42,19 @@ pub async fn groups_count_rows(fixture: &Fixture) {
     assert_eq!(result.value(1, "count"), Some(&json!(3)));
 }
 
+/// 截断发生在按查询排序之后：默认按维度升序取前 N，按计数降序时取计数最多的 N 个。
+pub async fn grouped_counts_truncate_after_ordering(fixture: &Fixture) {
+    let grouped = query(tenant(1))
+        .group_by(Dimension::field("status"))
+        .metric(Metric::Count);
+    let first = rows(fixture, grouped.clone().limit(1)).await;
+    assert_eq!(values(&first), json!([["draft", 1]]));
+    assert!(first.truncated);
+    let top = rows(fixture, grouped.order_by("count", SortOrder::Desc).limit(1)).await;
+    assert_eq!(values(&top), json!([["published", 3]]));
+    assert!(top.truncated);
+}
+
 pub async fn counts_distinct_values(fixture: &Fixture) {
     let result = rows(
         fixture,

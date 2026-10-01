@@ -1,7 +1,9 @@
 use super::batch::write_ops;
 use super::{missing_index, task, MeilisearchEngine};
 use crate::http::{HttpClient, Reply};
-use crate::{IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError, MAX_WINDOW};
+use crate::{
+    IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError, MAX_ANALYTICS_ROWS, MAX_WINDOW,
+};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +25,7 @@ struct Settings<'a> {
     #[serde(rename = "sortableAttributes")]
     sortable_attributes: &'a [String],
     pagination: Pagination,
+    faceting: Faceting,
 }
 
 /// 默认 `maxTotalHits` 是 1000，低于 `MAX_WINDOW` 时深分页取不到结果，总数也会被截断。
@@ -30,6 +33,13 @@ struct Settings<'a> {
 struct Pagination {
     #[serde(rename = "maxTotalHits")]
     max_total_hits: u32,
+}
+
+/// 默认 `maxValuesPerFacet` 是 100：分组计数要取回全部候选再按查询排序截断，取值集合才与数据库引擎一致。
+#[derive(Serialize)]
+struct Faceting {
+    #[serde(rename = "maxValuesPerFacet")]
+    max_values_per_facet: u32,
 }
 
 #[derive(Deserialize)]
@@ -147,6 +157,9 @@ async fn ensure_index(
             max_total_hits: MAX_WINDOW,
         },
         sortable_attributes: schema.sortable_fields(),
+        faceting: Faceting {
+            max_values_per_facet: MAX_ANALYTICS_ROWS + 1,
+        },
     };
     let path = format!("indexes/{uid}/settings");
     let reply = http

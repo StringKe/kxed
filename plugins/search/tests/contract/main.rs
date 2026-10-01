@@ -49,6 +49,7 @@ contract!(
     engine_contract::hydrate_keeps_engine_order,
     engine_contract::cjk_text_matches_substrings,
     analytics_contract::groups_count_rows,
+    analytics_contract::grouped_counts_truncate_after_ordering,
     analytics_contract::counts_distinct_values,
     analytics_contract::sums_and_averages_numbers,
     analytics_contract::time_buckets_split_at_utc_boundaries,

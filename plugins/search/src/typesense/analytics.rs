@@ -7,6 +7,9 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Typesense 按计数取前 N 个 facet 值；取回全部候选再按查询排序截断，结果集合才与数据库引擎一致。
+const MAX_FACET_VALUES: u32 = MAX_ANALYTICS_ROWS + 1;
+
 #[derive(Serialize)]
 struct FacetParams {
     q: &'static str,
@@ -69,7 +72,7 @@ impl AnalyticsEngine for TypesenseEngine {
             q: "*",
             filter_by: filter::expression(query.all_filters())?,
             facet_by: (!facet_fields.is_empty()).then(|| facet_fields.join(",")),
-            max_facet_values: matches!(&plan, Plan::Group(_)).then_some(query.row_limit()),
+            max_facet_values: matches!(&plan, Plan::Group(_)).then_some(MAX_FACET_VALUES),
             limit: 0,
         };
         let path = format!(
