@@ -182,7 +182,7 @@ async fn import(
         .await
         .map_err(|_| SearchError::Unavailable)?;
     // collection 缺失出现在重建切换的缺口期或被外部删除之后，relay 重新 ensure 或等别名建好即可恢复，不消耗 attempts。
-    if status == StatusCode::NOT_FOUND {
+    if status == StatusCode::NOT_FOUND || super::out_of_resource(status, &text) {
         return Err(SearchError::Unavailable);
     }
     if !status.is_success() {

@@ -130,6 +130,12 @@ impl Engine for TypesenseEngine {
     }
 }
 
+/// 磁盘或内存越过阈值后写入回 422 并带此原文；资源释放后重试即可成功，按不可达退避而不进 dead letter。
+pub(crate) fn out_of_resource(status: reqwest::StatusCode, text: &str) -> bool {
+    status == reqwest::StatusCode::UNPROCESSABLE_ENTITY
+        && text.contains("running out of resource type")
+}
+
 fn missing_index(index: &str) -> SearchError {
     SearchError::invalid(format!(
         "index {index} does not exist; call ensure_index first"

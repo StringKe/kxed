@@ -169,24 +169,29 @@ pub(crate) async fn release<C: ConnectionTrait>(
     Ok(())
 }
 
-/// relay 停止时交还这些令牌仍持有的全部行：立即可领，并退还本次领取计入的尝试次数。
-/// `last_error` 保持原值，停止不是这些变更的失败原因。
+/// relay 停止或轮次出错时交还这些令牌仍持有的行：立即可领，并退还本次领取计入的尝试次数。
+/// `kept` 是请求已发出但超时的行，保持租约到期；`last_error` 保持原值，交还不是这些变更的失败原因。
 pub(crate) async fn surrender<C: ConnectionTrait>(
     db: &C,
     tokens: &[String],
+    kept: &[i64],
     now: i64,
 ) -> Result<(), SearchError> {
     if tokens.is_empty() {
         return Ok(());
     }
     let backend = db.get_database_backend();
-    let sql = format!(
+    let mut sql = format!(
         "UPDATE {OUTBOX} SET lease_owner = NULL, lease_until = ?, attempts = attempts - 1 \
          WHERE lease_owner IN ({})",
         placeholders(tokens.len())
     );
+    if !kept.is_empty() {
+        sql.push_str(&format!(" AND id NOT IN ({})", placeholders(kept.len())));
+    }
     let mut values = vec![Value::from(now)];
     values.extend(tokens.iter().map(|token| Value::from(token.as_str())));
+    values.extend(kept.iter().copied().map(Value::from));
     db.execute_raw(statement(backend, &sql, values))
         .await
         .map_err(failed("search outbox release"))?;

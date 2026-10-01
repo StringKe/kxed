@@ -81,6 +81,16 @@ async fn an_overloaded_insert_is_unavailable_for_the_whole_batch() {
     );
 }
 
+/// 磁盘写满（243 NOT_ENOUGH_SPACE）与写盘 IO 失败同样整批不可达，写满窗口内的变更与导入页不进 dead letter。
+#[tokio::test]
+async fn a_full_disk_insert_is_unavailable_for_the_whole_batch() {
+    for code in ["243", "75", "204", "275", "294"] {
+        let (engine, _) = engine_with((StatusCode::INSUFFICIENT_STORAGE, code)).await;
+        let written = engine.upsert_batch("docs", ops()).await;
+        assert_eq!(written, Err(SearchError::Unavailable), "{code}");
+    }
+}
+
 /// 表在写入之间被删除（UNKNOWN_TABLE）：整批 `Unavailable`，并丢弃列缓存，下一次写入重新读表结构。
 #[tokio::test]
 async fn a_dropped_table_is_unavailable_and_forgets_its_columns() {

@@ -38,11 +38,11 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 4. 序号不超过 `fence` 的 key 换发新序号：追加新行后删除旧行，本轮不写入。原因见「导入」。
 5. 首次遇到的索引调用 `ensure_index`，再按 key 批量回读业务行生成 `IndexOp`。主索引写入整批 `Unavailable` 时（引擎把写入缺失索引也归为这一类，见下文）丢掉该索引已 ensure 的记录，下一轮重新调用，索引被外部删除或端点换了实例后由此自愈。该索引有进行中的重建时不调用 `ensure_index`，原因见「重建」。
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
-7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔；统计失败只记 `warn` 与计数，不改变已结算的本轮结果。
+7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned`，到期后被任意 relay 重领。慢引擎因此不会在租约被接手之后才把旧读取写进去。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned`，到期后被任意 relay 重领。慢引擎因此不会在租约被接手之后才把旧读取写进去。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。
 
-数据库语句没有客户端期限，整轮（领取、读进度、回读、结算与积压统计）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
+数据库语句没有客户端期限，整轮（领取、读进度、回读与结算）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
 
 ### 停止
 
@@ -55,17 +55,17 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 手动推进的 `run_once`、`drain` 与 `reindex` 的追平阶段由调用方驱动，调用方可能在一轮中途丢弃 future，例如 HTTP 连接在退出窗口到期时被取消，或 Task 在 drain 到期时被取消。被丢弃的一轮在后台以四分之一租约为期限交还本轮令牌，与宽限到期相同。`stop_by` 之后这三个入口返回 `SearchError::Unavailable`，不再领取：托管循环已经交还租约，此时新领取的行会在进程退出后停滞一个租约。
 
-交还执行一条 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner IN (tokens)`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。`tokens` 是本轮令牌，加上本 relay 近一个租约内因租约将尽、写入超时或数据库错误而留下租约的轮次。一轮因数据库错误（领取后的回读、导入进度、重新入队或结算失败）返回错误时，relay 不等停机，立即以四分之一租约为期限交还本轮令牌；数据库抖动不是这些变更的失败，反复抖动不会消耗 attempts，也不会把正常变更推向 dead letter。这次交还同样失败时，这些行在租约到期后回到 pending，本次领取计入 attempts。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还以 `release` 为期限，失败或超时只记 `warn`，`run` 照常返回，这些行在租约到期后被重领；慢库不会把退出拖到托管任务超时。
+交还执行一条 `UPDATE ... SET lease_owner = NULL, lease_until = now, attempts = attempts - 1 WHERE lease_owner IN (tokens)`：这些行立即可被任何 relay 领取，本次领取不计入 attempts，`last_error` 保持原值。`tokens` 是本轮令牌，加上本 relay 近一个租约内因租约将尽、写入超时或数据库错误而留下租约的轮次。一轮因数据库错误（领取后按令牌读回 outbox、导入进度、重新入队或结算失败）返回错误时，relay 不等停机，立即以四分之一租约为期限交还本轮令牌；数据库抖动不是这些变更的失败，反复抖动不会消耗 attempts，也不会把正常变更推向 dead letter。这次交还同样失败时，这些行在租约到期后回到 pending，本次领取计入 attempts。被放弃时已发给引擎的请求仍可能生效，接手者会再写一次同一 key，与至少一次投递一致。交还以 `release` 为期限，失败或超时只记 `warn`，`run` 照常返回，这些行在租约到期后被重领；慢库不会把退出拖到托管任务超时。
 
 ### 状态机
 
 ```text
 pending --claim--> leased
 leased --Applied / Ignored--> 删除（只删仍由本令牌持有的行）
-leased --Retryable、回读失败、单批错误--> backoff：lease_owner 清空，lease_until = now + backoff(attempts)
+leased --Retryable、回读业务行的语句错误、单批错误--> backoff：lease_owner 清空，lease_until = now + backoff(attempts)
 leased --Retryable 且 attempts >= max_attempts--> dead letter
 leased --Failed、文档无法序列化、单文档超过字节上限--> dead letter
-leased --引擎整批 Unavailable--> backoff，本次领取不计入 attempts
+leased --引擎整批 Unavailable，或回读业务行遇到连接层、暂时性数据库错误--> backoff，不计 attempts
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽、引擎写入超过本轮截止时间--> 租约到期后回到 pending
 leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
@@ -77,13 +77,15 @@ dead letter --replay_dead_letters--> pending（新序号）
 
 `backoff(n)` 从 `poll_interval` 起按 2 的幂增长，封顶 `max_backoff`。引擎整批 `Unavailable` 的退避按本 relay 连续不可达次数计算，任一批成功后归零；长时间故障不会把正常变更推进 dead letter。未注册的索引按可重试处理，滚动发布期间旧进程领到新索引的行不会立即进 dead letter。
 
+回读业务行的数据库错误按 `kxed_plugin_seaorm::ErrorCause` 分类：`connection`（取不到连接、执行中断连、服务端关停等）与 `transient`（语句超时、锁等待超时、死锁、序列化冲突、SQLite BUSY/LOCKED）都归为 `Unavailable`，与引擎整批 `Unavailable` 走同一退避，不计 attempts；其余语句错误消耗 attempts，达到 `max_attempts` 进 dead letter。代价是确定性的超时：某一行的回读语句总是超过 `statement_timeout`（或 MySQL `max_execution_time`）时，这些行会一直退避重试，不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，处理方式是给回读查询补索引或放宽语句超时。
+
 HTTP 引擎（Elasticsearch、OpenSearch、Meilisearch、Typesense、Lake）把 `401`、`403` 归为整批 `Unavailable`，并以 `error` 级日志记录引擎名、操作和状态码，不含凭据与回包原文。凭据错误或授权缺失只有改配置后才恢复，按 `Unavailable` 退避、不计 attempts，变更留在 outbox，不会因错误凭据在 `max_attempts` 后进 dead letter；日志和 `unavailable` 计数是发现它的途径。Elasticsearch 与 OpenSearch 的 bulk 单条 `401`、`403` 同样整批按 `Unavailable` 处理。Elasticsearch 与 OpenSearch 的 `404` 表示索引不存在，`write_batch` 逐条返回 `Failed`（提示先 `ensure_index`）；bulk 中删除不存在的文档返回 `404 not_found`，按 `Applied` 处理。Typesense 写入缺失的 collection（导入与按 id 删除回 `404`）和 ClickHouse 写入缺失的表（`UNKNOWN_TABLE`，同时丢掉列缓存）整批返回 `Unavailable`：缺失多发生在 Typesense 重建切换的缺口期或索引被外部删除之后，relay 重新 ensure 或等别名建好即可恢复，不计 attempts。relay 区分不出真不可达与缺失索引，任一批不可达之后都会在下一轮重新 `ensure_index`，Meilisearch 每次恢复因此多两个 task（建索引与 settings）。
 
-引擎整体过载同样按整批 `Unavailable` 处理：Elasticsearch 与 OpenSearch 的 bulk 回包里每一条都是 `429` 或 `5xx` 时整批返回 `Unavailable`，只有部分条目为 `429`、`5xx` 时这些条目逐条 `Retryable`；ClickHouse 的写入是一条 INSERT，可重试的异常码（过载、超时、副本暂不可用）整批返回 `Unavailable`。过载不是文档的问题，不应在约三分钟的退避序列后把正常变更推进 dead letter。
+引擎整体过载同样按整批 `Unavailable` 处理：Elasticsearch 与 OpenSearch 的 bulk 回包里每一条都是 `429` 或 `5xx` 时整批返回 `Unavailable`，只有部分条目为 `429`、`5xx` 时这些条目逐条 `Retryable`；ClickHouse 的写入是一条 INSERT，可重试的异常码（过载、超时、副本暂不可用，以及磁盘空间不足 `243` 与写盘 IO 失败 `75`、`204`、`275`、`294`）整批返回 `Unavailable`。Typesense 在磁盘或内存越过阈值后以 `422` 和 `running out of resource type` 拒绝写入，导入、按 id 删除、建 collection 与 `PUT /aliases` 同样返回 `Unavailable`。过载与资源耗尽不是文档的问题，不应在约三分钟的退避序列后把正常变更推进 dead letter。导入与重建也一样：一页整批不可达用尽 `max_attempts` 时导入返回错误，重建不切换别名、不删除旧索引，进度保持 `running`，资源恢复后再次调用从断点续传。
 
-Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
+Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。等待 task 超过 `meilisearch.task_timeout_ms` 时先尽力 `POST /tasks/cancel?uids=<uid>` 再返回 `Unavailable`，取消失败只记 `warn`；relay 或导入重投整批时队列里不会叠加同一批的旧 task。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
 
-删除与释放都带 `lease_owner = token` 条件：租约过期后被他人接手的行，由接手者决定去向。移入 dead letter 时逐个 key 删除 outbox 行，只为删除到行的 key 写入 dead letter；结算晚于租约到期、行已被接手时不会多出一条 dead letter。
+删除与释放都带 `lease_owner = token` 条件：租约过期后被他人接手的行，由接手者决定去向。移入 dead letter 时先在事务里用一条带 `lease_owner = token` 的语句删除这一批的全部行，删除行数等于行数时整批写入 dead letter；不相等说明有行已被接手，回滚后逐个 key 删除，只为删除到行的 key 写入 dead letter。结算晚于租约到期、行已被接手时不会多出一条 dead letter；没有行被接手的常见情况下，整批 dead letter 只用一条删除语句，慢库上满批结算不会拖过租约。
 
 ## 版本与乱序
 
@@ -117,7 +119,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 1. 新物理索引名为 `{index}__{毫秒时间戳}`；已有进行中的重建时复用它，从断点继续。
 2. 导入新物理索引，进度保持 `running`。relay 在进度为 `running` 期间对它双写，导入期间的新变更不会丢失。
-3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。切换前重读进度，已不是 `running` 时返回错误，不切换到被放弃的索引。
+3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前重读进度，已不是 `running` 时返回错误，不切换到被放弃的索引。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
 5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，进度改为 `done`，双写停止。
 6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。
@@ -162,12 +164,13 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名。�
 | `kxed_search_sync_batches_total` | counter | 提交给引擎的批次数 |
 | `kxed_search_sync_relay_round_failures_total` | counter | 返回错误的 relay 轮次，多为数据库不可用 |
 | `kxed_search_sync_relay_last_success_timestamp_seconds` | gauge | 最近一次成功轮次结束的 Unix 秒 |
-| `kxed_search_sync_status_failures_total` | counter | 积压统计查询失败的次数 |
+| `kxed_search_sync_status_failures_total` | counter | 积压统计查询失败或超时的次数 |
+| `kxed_search_sync_status_last_success_timestamp_seconds` | gauge | 最近一次积压统计成功的 Unix 秒，只在成功时更新 |
 | `kxed_search_sync_rebuilds_abandoned_total{index}` | counter | 因目标拒绝写入而放弃的重建 |
 | `kxed_search_dead_letters_total{index}` | counter | 进入 dead letter 的 key 数 |
 | `kxed_search_import_rows_total{index}` | counter | 导入扫描的业务行数 |
 
-轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failures_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。
+轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failures_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。relay 轮次成功而积压统计持续失败时 gauge 同样冻结，`KxedSearchSyncStatusStale` 按 `time() - kxed_search_sync_status_last_success_timestamp_seconds` 与 `kxed_search_sync_status_failures_total` 的增量判定。
 
 `Search::sync_status(index)` 返回积压行数、最旧积压年龄、dead letter 数与最近一次导入进度。
 
@@ -191,7 +194,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃、数据库被锁住时一轮以租约为界、租约被接手后结算不写 dead letter、索引被删除后重新 ensure、重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、导入断点续传、导入与旧变更、重建期间写入与别名切换、重建目标拒绝写入与放弃重建、积压指标节流、轮次失败指标、连续失败轮退避与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行，导入 dead letter 与断点同一事务提交只在 SQLite 上执行（用触发器让断点更新失败）。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+`cargo test --locked -p kxed-plugin-search --test sync` 在 SQLite 上运行全部场景：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、引擎不可达、批次切分、两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃且停止时不交还超时的行、数据库被锁住时一轮以租约为界、租约被接手后结算不写 dead letter（含一批中部分 key 被接手）、索引被删除后重新 ensure、重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、导入断点续传、导入与旧变更、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。迁移等锁 fail-closed 只在 PostgreSQL 上执行，导入 dead letter 与断点同一事务提交只在 SQLite 上执行（用触发器让断点更新失败）；回表遇到 `SQLITE_BUSY` 不计 attempts、追平阶段数据库忙时退避后仍切换，也只在 SQLite 上执行（另一连接持锁，relay 连接限定等锁时长）。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
 
 `tests/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 

@@ -160,6 +160,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     /// 等到序号不超过 `horizon` 的变更全部处理完。本 relay 参与处理，其他进程的 relay 同时推进。
+    /// 计数与轮次的暂时失败（慢盘超时、引擎不可达）退避后继续，到 `timeout` 仍按未追平切换。
     async fn catch_up(
         &self,
         index: &str,
@@ -167,18 +168,36 @@ impl<E: IndexWriter> SyncRelay<E> {
         timeout: Duration,
     ) -> Result<bool, SearchError> {
         let db = self.search.database().clone();
-        let started = Instant::now();
+        let deadline = Instant::now() + timeout;
+        let mut failures = 0_u32;
         loop {
-            if outbox::pending_upto(&*db, index, horizon).await? == 0 {
-                return Ok(true);
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let count = outbox::pending_upto(&*db, index, horizon);
+            match tokio::time::timeout(remaining, count).await {
+                Ok(Ok(0)) => return Ok(true),
+                Ok(Ok(_) | Err(SearchError::Unavailable)) | Err(_) => {}
+                Ok(Err(error)) => return Err(error),
             }
-            if started.elapsed() >= timeout {
+            if self.stopping() {
+                return Err(SearchError::Unavailable);
+            }
+            if Instant::now() >= deadline {
                 return Ok(false);
             }
-            let report = self.run_once().await?;
-            if report.claimed == 0 {
-                tokio::time::sleep(self.settings().poll_interval).await;
-            }
+            let pause = match self.run_once().await {
+                Ok(report) if report.claimed > 0 => {
+                    failures = 0;
+                    continue;
+                }
+                Ok(_) => self.settings().poll_interval,
+                Err(SearchError::Unavailable) => {
+                    failures = failures.saturating_add(1);
+                    self.settings().backoff(failures)
+                }
+                Err(error) => return Err(error),
+            };
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            tokio::time::sleep(pause.min(remaining)).await;
         }
     }
 }

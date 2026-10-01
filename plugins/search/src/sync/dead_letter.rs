@@ -69,6 +69,7 @@ pub(crate) fn counted(entries: &[Entry]) {
 
 /// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。租约到期后
 /// 已被他人接手的条目删除 0 行，去向由接手者决定，这里不为它写 dead letter。
+/// 常见情况是全部仍持有，一条整批 DELETE 就够；逐 key 删除只在有行被接手时执行，慢库上满批不会拖过租约。
 pub(crate) async fn move_claimed(
     db: &DatabaseConnection,
     token: &str,
@@ -77,6 +78,25 @@ pub(crate) async fn move_claimed(
     if dead.is_empty() {
         return Ok(());
     }
+    let ids: Vec<i64> = dead
+        .iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    let transaction = begin(db).await?;
+    if outbox::delete(&transaction, token, &ids).await? == ids.len() as u64 {
+        let held: Vec<Entry> = dead.into_iter().map(|(entry, _)| entry).collect();
+        insert(&transaction, &held).await?;
+        transaction
+            .commit()
+            .await
+            .map_err(failed("search dead letter commit"))?;
+        counted(&held);
+        return Ok(());
+    }
+    transaction
+        .rollback()
+        .await
+        .map_err(failed("search dead letter rollback"))?;
     let transaction = begin(db).await?;
     let mut held = Vec::with_capacity(dead.len());
     for (entry, ids) in dead {

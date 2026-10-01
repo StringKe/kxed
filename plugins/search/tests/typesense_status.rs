@@ -11,10 +11,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// `aliased` 决定别名是否已存在；PUT 别名先以 503 失败 `put_failures` 次；导入一律 404；每个请求记为 `方法 路径`。
+/// `aliased` 决定别名是否已存在；PUT 别名先以 503 失败 `put_failures` 次；导入一律 404；`exhausted` 时非 GET 请求一律
+/// 以资源耗尽的 422 拒绝；每个请求记为 `方法 路径`。
 #[derive(Clone)]
 struct Stub {
     aliased: bool,
+    exhausted: bool,
     put_failures: Arc<AtomicU32>,
     log: Arc<Mutex<Vec<String>>>,
 }
@@ -23,7 +25,13 @@ async fn reply(State(stub): State<Stub>, method: Method, uri: Uri) -> Response {
     let path = uri.path().to_owned();
     stub.log.lock().unwrap().push(format!("{method} {path}"));
     let alias = json!({"name": "docs", "collection_name": "docs__1"});
-    let (status, body) = if path.starts_with("/aliases/") && method == Method::GET {
+    let (status, body) = if stub.exhausted && method != Method::GET {
+        let message = "Rejecting write: running out of resource type: OUT_OF_DISK";
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"message": message}),
+        )
+    } else if path.starts_with("/aliases/") && method == Method::GET {
         if stub.aliased {
             (StatusCode::OK, alias)
         } else {
@@ -55,10 +63,15 @@ async fn reply(State(stub): State<Stub>, method: Method, uri: Uri) -> Response {
 }
 
 async fn serve(aliased: bool, put_failures: u32) -> (TypesenseEngine, Stub) {
+    serve_with(aliased, put_failures, false).await
+}
+
+async fn serve_with(aliased: bool, put_failures: u32, exhausted: bool) -> (TypesenseEngine, Stub) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let stub = Stub {
         aliased,
+        exhausted,
         put_failures: Arc::new(AtomicU32::new(put_failures)),
         log: Arc::default(),
     };
@@ -102,6 +115,41 @@ async fn writes_to_a_missing_collection_are_unavailable() {
     }];
     assert_eq!(
         engine.upsert_batch("docs", delete).await,
+        Err(SearchError::Unavailable)
+    );
+}
+
+/// 磁盘或内存越过阈值时的 422 写入拒绝是暂时的：导入、删除、建 collection 与别名切换都按不可达返回，不进 dead letter。
+#[tokio::test]
+async fn resource_exhaustion_rejections_are_unavailable() {
+    let (engine, stub) = serve_with(true, 0, true).await;
+    let upsert = vec![IndexOp::Upsert {
+        key: "1".into(),
+        version: 1,
+        document: json!({"title": "a"}),
+    }];
+    assert_eq!(
+        engine.upsert_batch("docs", upsert).await,
+        Err(SearchError::Unavailable)
+    );
+    let delete = vec![IndexOp::Delete {
+        key: "1".into(),
+        version: 1,
+    }];
+    assert_eq!(
+        engine.upsert_batch("docs", delete).await,
+        Err(SearchError::Unavailable)
+    );
+    assert_eq!(
+        engine.swap_alias("docs", "docs__2").await,
+        Err(SearchError::Unavailable)
+    );
+    assert_eq!(requests(&stub, "PUT /aliases/docs"), 1);
+
+    let (engine, _) = serve_with(false, 0, true).await;
+    let schema = IndexSchema::new("docs", "docs", "id").searchable(["title"]);
+    assert_eq!(
+        engine.ensure_index(&schema).await,
         Err(SearchError::Unavailable)
     );
 }

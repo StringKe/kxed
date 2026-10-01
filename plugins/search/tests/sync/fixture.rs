@@ -1,5 +1,8 @@
 use crate::engine::FaultEngine;
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
+use kxed_plugin_seaorm::sea_orm::sqlx::{
+    self, sqlite::SqliteConnectOptions, Connection, SqliteConnection,
+};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
     DatabaseConnection, EntityTrait, Select, TransactionTrait,
@@ -7,6 +10,7 @@ use kxed_plugin_seaorm::sea_orm::{
 use kxed_plugin_search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugin_search::{IndexSchema, Search, Searchable};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::TempDir;
@@ -63,7 +67,7 @@ pub struct Fixture {
     pub engine: FaultEngine,
     pub search: Arc<Search<FaultEngine>>,
     pub registry: Arc<SyncRegistry>,
-    _dir: Option<TempDir>,
+    dir: Option<TempDir>,
 }
 
 pub fn settings() -> SyncSettings {
@@ -86,6 +90,41 @@ impl Fixture {
     pub fn handle(&self, settings: SyncSettings) -> Arc<Search<FaultEngine>> {
         let search = Search::new(self.engine.clone(), self.db.clone()).with_sync_settings(settings);
         Arc::new(search)
+    }
+
+    fn file(&self) -> PathBuf {
+        let dir = self
+            .dir
+            .as_ref()
+            .expect("only the SQLite fixture has a file");
+        dir.path().join("sync.db")
+    }
+
+    /// 同一个 SQLite 文件上的另一组连接：锁被占用时最多等 `busy_timeout`，之后得到 `SQLITE_BUSY`。
+    pub async fn busy_handle(
+        &self,
+        settings: SyncSettings,
+        busy_timeout: Duration,
+    ) -> Arc<Search<FaultEngine>> {
+        let url = format!("sqlite://{}?mode=rwc", self.file().display());
+        let mut options = ConnectOptions::new(url);
+        options
+            .max_connections(4)
+            .sqlx_logging(false)
+            .map_sqlx_sqlite_opts(move |sqlite| sqlite.busy_timeout(busy_timeout));
+        let db = Arc::new(Database::connect(options).await.unwrap());
+        Arc::new(Search::new(self.engine.clone(), db).with_sync_settings(settings))
+    }
+
+    /// 独立连接上的 `BEGIN EXCLUSIVE`：回滚日志模式下其他连接的读写都会遇到锁，直到这条连接 ROLLBACK。
+    pub async fn lock_exclusively(&self) -> SqliteConnection {
+        let options = SqliteConnectOptions::new().filename(self.file());
+        let mut holder = SqliteConnection::connect_with(&options).await.unwrap();
+        sqlx::query("BEGIN EXCLUSIVE")
+            .execute(&mut holder)
+            .await
+            .unwrap();
+        holder
     }
 
     pub async fn insert(&self, id: i64, title: &str) {
@@ -140,14 +179,25 @@ impl Fixture {
 }
 
 pub async fn sqlite() -> Fixture {
+    sqlite_with(true).await
+}
+
+/// 回滚日志模式：持锁连接的 `BEGIN EXCLUSIVE` 同时挡住其他连接的读，WAL 下读不受写锁影响。
+pub async fn sqlite_rollback_journal() -> Fixture {
+    sqlite_with(false).await
+}
+
+async fn sqlite_with(wal: bool) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let url = format!("sqlite://{}?mode=rwc", dir.path().join("sync.db").display());
     let mut options = ConnectOptions::new(url);
     options.max_connections(4).sqlx_logging(false);
     let db = Database::connect(options).await.unwrap();
-    db.execute_unprepared("PRAGMA journal_mode=WAL")
-        .await
-        .unwrap();
+    if wal {
+        db.execute_unprepared("PRAGMA journal_mode=WAL")
+            .await
+            .unwrap();
+    }
     build(Arc::new(db), Some(dir)).await
 }
 
@@ -180,7 +230,7 @@ async fn build(db: Arc<DatabaseConnection>, dir: Option<TempDir>) -> Fixture {
         engine,
         search,
         registry,
-        _dir: dir,
+        dir,
     }
 }
 

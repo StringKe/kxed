@@ -21,6 +21,8 @@ use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
+/// 慢盘大积压时全表统计可能持续超时，独立的短期限让它不拖住下一轮领取。
+const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// 一轮 `run_once` 的计数。`claimed` 是领取的 outbox 行数，`keys` 是合并后的 key 数。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,12 +104,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             return Err(SearchError::Unavailable);
         }
         let token = self.next_token();
-        let claim = RoundClaim::new(
+        let mut claim = RoundClaim::new(
             self.search.database().clone(),
             token.clone(),
             self.settings().lease / 4,
         );
-        let result = self.round(&token, Instant::now()).await;
+        let result = self.round(&token, Instant::now(), &mut claim.kept).await;
         claim.settle();
         result
     }
@@ -124,30 +126,37 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// 轮次失败计数与最近成功时间让数据库故障期间的停滞可告警，积压 gauge 此时停在旧值。
     /// 数据库语句没有客户端期限，整轮以租约到期为界，超时与数据库错误一样交还本轮租约。
-    async fn round(&self, token: &str, started: Instant) -> Result<RelayReport, SearchError> {
+    /// `kept` 收集请求已发出但超时的行，交还时排除它们。
+    async fn round(
+        &self,
+        token: &str,
+        started: Instant,
+        kept: &mut Vec<i64>,
+    ) -> Result<RelayReport, SearchError> {
         let expiry = started + self.settings().lease;
-        let result = tokio::time::timeout_at(expiry.into(), self.claim_and_apply(token, started))
+        let applying = self.claim_and_apply(token, started, kept);
+        let result = tokio::time::timeout_at(expiry.into(), applying)
             .await
             .unwrap_or(Err(SearchError::Unavailable));
         match &result {
             Ok(_) => {
                 metrics::gauge!("kxed_search_sync_relay_last_success_timestamp_seconds")
                     .set(now_ms() as f64 / 1_000.0);
-                self.publish_status(expiry).await;
+                self.publish_status().await;
             }
             Err(_) => {
                 metrics::counter!("kxed_search_sync_relay_round_failures_total").increment(1);
                 // 数据库错误不是这些变更的失败：立即交还并退还本次尝试，反复抖动不能把正常变更推向 dead letter。
                 let until = Instant::now() + self.settings().lease / 4;
-                self.surrender(&[token.to_owned()], until).await;
+                self.surrender(&[token.to_owned()], kept, until).await;
             }
         }
         result
     }
 
-    /// 积压统计要扫描整个 outbox（GROUP BY），空闲轮询与批满连续领取都按 `status_interval` 节流。
-    /// 统计失败只记录，不改变已结算的本轮结果。
-    async fn publish_status(&self, until: Instant) {
+    /// 积压统计要扫描整个 outbox（GROUP BY），空闲轮询与批满连续领取都按 `status_interval` 节流；
+    /// 失败同样计入节流，否则统计持续超时时每个成功轮次都重跑全表扫描。失败只记录，不改变已结算的本轮结果。
+    async fn publish_status(&self) {
         let last = *self
             .published
             .lock()
@@ -155,17 +164,19 @@ impl<E: IndexWriter> SyncRelay<E> {
         if last.is_some_and(|at| at.elapsed() < self.status_interval) {
             return;
         }
+        let budget = STATUS_TIMEOUT.min(self.settings().lease / 4);
         let refresh = status::publish(&**self.search.database(), &self.registry);
-        let refreshed = tokio::time::timeout_at(until.into(), refresh)
+        let refreshed = tokio::time::timeout(budget, refresh)
             .await
             .unwrap_or(Err(SearchError::Unavailable));
+        *self
+            .published
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
         match refreshed {
             Ok(()) => {
-                let mut published = self
-                    .published
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                *published = Some(Instant::now());
+                metrics::gauge!("kxed_search_sync_status_last_success_timestamp_seconds")
+                    .set(now_ms() as f64 / 1_000.0);
             }
             Err(error) => {
                 static GATE: LogGate = LogGate::new();
@@ -181,6 +192,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         &self,
         token: &str,
         started: Instant,
+        kept: &mut Vec<i64>,
     ) -> Result<RelayReport, SearchError> {
         let db = self.search.database().clone();
         let settings = self.settings();
@@ -198,6 +210,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             token,
             deadline: self.round_deadline(started),
             report: &mut report,
+            kept,
         };
         for (index, keys) in group(rows) {
             round.report.keys += keys.len() as u64;

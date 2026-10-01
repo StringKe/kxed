@@ -206,6 +206,10 @@ impl HttpClient {
                 "search engine rejected a request"
             );
         }
+        #[cfg(feature = "typesense")]
+        if self.engine == "typesense" && crate::typesense::out_of_resource(status, &text) {
+            return Err(SearchError::Unavailable);
+        }
         #[cfg(any(feature = "elasticsearch", feature = "opensearch", feature = "lake"))]
         let other = Reply::Status(status, text);
         #[cfg(not(any(feature = "elasticsearch", feature = "opensearch", feature = "lake")))]

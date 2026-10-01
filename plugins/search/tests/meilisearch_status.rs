@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{IndexSchema, IndexWriter, MeilisearchEngine, OpOutcome, SearchError};
 use serde_json::json;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const SECRET: &str = "field value hunter2";
@@ -48,6 +49,56 @@ async fn engine(kind: &'static str, code: &'static str) -> MeilisearchEngine {
 
 fn schema() -> IndexSchema {
     IndexSchema::new("docs", "docs", "id").searchable(["title"])
+}
+
+type Log = Arc<Mutex<Vec<String>>>;
+
+/// 每个写操作都受理为 task 7，task 7 永远停在 enqueued；非 GET 请求记为 `方法 路径?查询串`。
+async fn stalled(State(log): State<Log>, method: Method, uri: Uri) -> Response {
+    let body = if method != Method::GET {
+        let query = uri.query().unwrap_or_default();
+        log.lock()
+            .unwrap()
+            .push(format!("{method} {}?{query}", uri.path()));
+        json!({"taskUid": 7})
+    } else if uri.path() == "/tasks/7" {
+        json!({"status": "enqueued"})
+    } else {
+        json!({"uid": "docs", "primaryKey": "id"})
+    };
+    (
+        StatusCode::ACCEPTED,
+        [("content-type", "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// 文档写入的 task 等待超时：先尽力取消该 task 再返回 `Unavailable`，重投整批不会在队列里叠加旧 task。
+#[tokio::test]
+async fn a_timed_out_write_task_is_cancelled() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let log = Log::default();
+    let app = Router::new().fallback(stalled).with_state(log.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
+        .unwrap()
+        .with_task_timeout(Duration::from_millis(100));
+    for _ in 0..2 {
+        let written = engine.upsert("docs", "1", 1, json!({"title": "a"})).await;
+        assert_eq!(written, Err(SearchError::Unavailable));
+    }
+    let log = log.lock().unwrap().clone();
+    let posts = log
+        .iter()
+        .filter(|line| line.starts_with("POST /indexes/docs/documents?"))
+        .count();
+    let cancels = log
+        .iter()
+        .filter(|line| *line == "POST /tasks/cancel?uids=7")
+        .count();
+    assert_eq!((posts, cancels), (2, 2), "{log:?}");
 }
 
 #[tokio::test]

@@ -11,15 +11,27 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// 一轮领取共用的上下文。`deadline` 比租约到期早四分之一租约，过了它不再向引擎提交，
-/// 缩小进程暂停后与接手者并发写入的窗口。
+/// 缩小进程暂停后与接手者并发写入的窗口；`kept` 是请求已发出但超时的行，提前交还时排除。
 pub(in crate::sync) struct Round<'a> {
     pub db: &'a Arc<DatabaseConnection>,
     pub token: &'a str,
     pub deadline: Instant,
     pub report: &'a mut RelayReport,
+    pub kept: &'a mut Vec<i64>,
 }
 
 type Chunk = Vec<(String, IndexOp)>;
+
+impl Round<'_> {
+    /// 超时的请求仍可能在引擎生效，这些行保持租约到期，不能被数据库错误或停止提前交还给接手者。
+    fn timed_out(&mut self, chunk: &Chunk, keys: &BTreeMap<String, Pending>) {
+        self.report.abandoned += chunk.len() as u64;
+        let ids = chunk
+            .iter()
+            .flat_map(|(key, _)| keys[key].ids.iter().copied());
+        self.kept.extend(ids);
+    }
+}
 
 impl<E: IndexWriter> SyncRelay<E> {
     pub(super) async fn process(
@@ -67,7 +79,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             let ops: Vec<IndexOp> = chunk.iter().map(|(_, op)| op.clone()).collect();
             let Some(mut outcome) = self.bounded_write(round.deadline, index, ops.clone()).await
             else {
-                round.report.abandoned += chunk.len() as u64;
+                round.timed_out(&chunk, &keys);
                 continue;
             };
             // 引擎把写入缺失索引归为不可达：下一轮重新 ensure；主索引缺失时重建目标仍须双写，不能漏掉缺口期的变更。
@@ -79,7 +91,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                     Mirror::Written => {}
                     Mirror::Unavailable => outcome = Err(SearchError::Unavailable),
                     Mirror::TimedOut => {
-                        round.report.abandoned += chunk.len() as u64;
+                        round.timed_out(&chunk, &keys);
                         continue;
                     }
                 }

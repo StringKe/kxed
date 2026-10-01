@@ -90,7 +90,7 @@ impl ClickHouseEngine {
             pairs.push(("async_insert".into(), "1".into()));
             pairs.push(("wait_for_async_insert".into(), "1".into()));
         }
-        // 一条 INSERT 没有逐条结果，可重试的异常码都是节点过载、超时或副本不可用，按整批不可达退避、不计 attempts。
+        // 一条 INSERT 没有逐条结果，可重试的异常码都是节点过载、超时、副本不可用或磁盘空间与 IO 失败，按整批不可达退避、不计 attempts。
         let failed = match self.send(pairs, body, "insert").await {
             Ok(_) => return Ok(outcomes),
             Err(Failure::Unreachable | Failure::Retryable) => return Err(SearchError::Unavailable),

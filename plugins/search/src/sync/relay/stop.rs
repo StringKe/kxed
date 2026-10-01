@@ -31,12 +31,13 @@ impl<E: IndexWriter> SyncRelay<E> {
     /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错时按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
         static FAILED: LogGate = LogGate::new();
-        let mut held: Vec<(String, Instant)> = Vec::new();
+        let mut held: Vec<(String, Instant, Vec<i64>)> = Vec::new();
         let mut failures = 0_u32;
         while !stop.is_cancelled() {
             let token = self.next_token();
             let started = Instant::now();
-            let mut round = Box::pin(self.round(&token, started));
+            let mut kept = Vec::new();
+            let mut round = Box::pin(self.round(&token, started, &mut kept));
             let outcome = tokio::select! {
                 biased;
                 result = &mut round => Some(result),
@@ -44,12 +45,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             };
             drop(round);
             let lease = self.settings().lease;
-            held.retain(|(_, since)| since.elapsed() < lease);
+            held.retain(|(_, since, _)| since.elapsed() < lease);
             let busy = match outcome {
                 Some(Ok(report)) => {
                     failures = 0;
                     if report.abandoned > 0 {
-                        held.push((token, started));
+                        held.push((token, started, kept));
                     }
                     report.claimed >= u64::from(self.settings().batch_size)
                 }
@@ -58,12 +59,12 @@ impl<E: IndexWriter> SyncRelay<E> {
                     if let Some(suppressed) = FAILED.admit() {
                         tracing::warn!(error = %error, suppressed, "search sync relay round failed");
                     }
-                    held.push((token, started));
+                    held.push((token, started, kept));
                     false
                 }
                 None => {
                     tracing::warn!("search sync relay stopped before its round finished");
-                    held.push((token, started));
+                    held.push((token, started, kept));
                     break;
                 }
             };
@@ -81,13 +82,17 @@ impl<E: IndexWriter> SyncRelay<E> {
                 () = tokio::time::sleep(pause) => {}
             }
         }
-        let tokens: Vec<String> = held.into_iter().map(|(token, _)| token).collect();
+        let kept: Vec<i64> = held
+            .iter()
+            .flat_map(|(_, _, ids)| ids.iter().copied())
+            .collect();
+        let tokens: Vec<String> = held.into_iter().map(|(token, _, _)| token).collect();
         let budget = *self.stop_deadline.borrow();
         let until = budget.map_or_else(
             || Instant::now() + self.settings().lease / 4,
             |budget| budget.release,
         );
-        self.surrender(&tokens, until).await;
+        self.surrender(&tokens, &kept, until).await;
         Ok(())
     }
 
@@ -106,23 +111,23 @@ impl<E: IndexWriter> SyncRelay<E> {
         tokio::time::sleep_until(until.into()).await;
     }
 
-    pub(super) async fn surrender(&self, tokens: &[String], until: Instant) {
-        surrender_by(self.search.database(), tokens, until).await;
+    pub(super) async fn surrender(&self, tokens: &[String], kept: &[i64], until: Instant) {
+        surrender_by(self.search.database(), tokens, kept, until).await;
     }
 
     /// stop 之后手动推进不再领取：托管循环已交还租约，新领取的行会在进程退出后停滞一个租约。
-    pub(super) fn stopping(&self) -> bool {
+    pub(in crate::sync) fn stopping(&self) -> bool {
         self.stop_deadline.borrow().is_some()
     }
 }
 
 /// 一条语句交还全部令牌，并受 `until` 期限约束：慢库不能把退出拖到托管任务超时。
 /// 交还失败的行在租约到期后被重领，本次尝试不再退还。
-async fn surrender_by(db: &DatabaseConnection, tokens: &[String], until: Instant) {
+async fn surrender_by(db: &DatabaseConnection, tokens: &[String], kept: &[i64], until: Instant) {
     if tokens.is_empty() {
         return;
     }
-    let release = outbox::surrender(db, tokens, now_ms());
+    let release = outbox::surrender(db, tokens, kept, now_ms());
     let error = match tokio::time::timeout_at(until.into(), release).await {
         Ok(Ok(())) => return,
         Ok(Err(error)) => error.to_string(),
@@ -136,10 +141,12 @@ async fn surrender_by(db: &DatabaseConnection, tokens: &[String], until: Instant
 
 /// 手动推进的一轮被调用方丢弃（HTTP 连接取消、Task drain 到期）时交还本轮租约并退还尝试次数，
 /// 与托管循环停止时一致；正常结束的一轮先 `settle`，保留放弃写入时有意持有的租约。
+/// `kept` 由这一轮填入请求已发出但超时的行，交还时排除。
 pub(super) struct RoundClaim {
     db: Option<Arc<DatabaseConnection>>,
     token: String,
     within: Duration,
+    pub(super) kept: Vec<i64>,
 }
 
 impl RoundClaim {
@@ -148,6 +155,7 @@ impl RoundClaim {
             db: Some(db),
             token,
             within,
+            kept: Vec::new(),
         }
     }
 
@@ -165,7 +173,8 @@ impl Drop for RoundClaim {
             return;
         };
         let tokens = [std::mem::take(&mut self.token)];
+        let kept = std::mem::take(&mut self.kept);
         let until = Instant::now() + self.within;
-        runtime.spawn(async move { surrender_by(&db, &tokens, until).await });
+        runtime.spawn(async move { surrender_by(&db, &tokens, &kept, until).await });
     }
 }

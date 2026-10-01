@@ -1,5 +1,9 @@
-use crate::fixture::{Fixture, Item};
-use kxed_plugin_search::sync::{ImportOptions, ImportState, ReindexOptions};
+use crate::engine::BatchFault;
+use crate::fixture::{settings, Fixture, Item, TABLE};
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
+use kxed_plugin_search::sync::{
+    ImportOptions, ImportState, ReindexOptions, SyncRelay, SyncSettings,
+};
 use kxed_plugin_search::{Scope, SearchRequest, Searchable};
 use std::time::Duration;
 
@@ -52,6 +56,64 @@ pub async fn a_rejecting_rebuild_target_is_abandoned_without_failing_the_index(f
     let before = fixture.engine.batch_sizes().len();
     assert_eq!(relay.run_once().await.unwrap().applied, 1);
     assert_eq!(fixture.engine.batch_sizes().len(), before + 1);
+}
+
+/// 追平阶段的轮次因数据库忙失败（`Unavailable`）时退避后继续，到 `catch_up_timeout` 按未追平切换，
+/// 留下的变更由 relay 在租约到期后写入新索引。另一连接持有写锁、relay 连接不等待锁，只在 SQLite 上成立。
+#[tokio::test]
+async fn an_unavailable_catch_up_round_backs_off_and_still_switches() {
+    let fixture = crate::fixture::sqlite().await;
+    let leased = SyncSettings {
+        lease: Duration::from_secs(2),
+        ..settings()
+    };
+    let relay = SyncRelay::new(
+        fixture.busy_handle(leased, Duration::ZERO).await,
+        fixture.registry.clone(),
+    );
+    fixture.insert(1, "original").await;
+    fixture.insert(2, "original").await;
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    let options = ImportOptions {
+        target: Some(TARGET.to_owned()),
+        max_pages: Some(1),
+        ..ImportOptions::default()
+    };
+    fixture.search.import::<Item>(options).await.unwrap();
+    fixture.update(1, "changed", false).await;
+    fixture.engine.fail_batches(BatchFault::Pause, 1);
+
+    let reindex = ReindexOptions {
+        catch_up_timeout: Duration::from_millis(600),
+        ..ReindexOptions::default()
+    };
+    let lock = async {
+        fixture.engine.paused().await;
+        let holder = fixture.db.begin().await.unwrap();
+        let write = format!("INSERT INTO {TABLE} (id, title, hidden) VALUES (99, 'lock', 0)");
+        holder.execute_unprepared(&write).await.unwrap();
+        fixture.engine.resume();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        holder.rollback().await.unwrap();
+    };
+    let (report, ()) = tokio::join!(relay.reindex::<Item>(reindex), lock);
+    let report = report.unwrap();
+    assert_eq!(report.physical, TARGET);
+    assert!(!report.caught_up, "{report:?}");
+    assert_eq!(
+        fixture.engine.served(Item::INDEX).await.as_deref(),
+        Some(TARGET)
+    );
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (0, 0));
+    let changed = SearchRequest::new(Scope::global()).text("changed");
+    assert_eq!(
+        fixture.search.keys::<Item>(changed).await.unwrap().keys,
+        ["1"]
+    );
 }
 
 /// 运维放弃进行中的重建：进度改为 failed，目标被删除，relay 停止双写，之后可以开始新的重建。

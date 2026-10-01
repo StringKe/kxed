@@ -184,6 +184,43 @@ pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fi
     assert_eq!(fixture.keys().await, ["1"]);
 }
 
+/// 请求已发出但超过本轮截止时间的行在停止时不交还：不带外部版本的引擎上在途的旧写入
+/// 可能覆盖接手者的新写入，这些行保持租约到期后再被重领。
+pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
+    let short = SyncSettings {
+        lease: Duration::from_millis(2_000),
+        ..settings()
+    };
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    let relay = Arc::new(SyncRelay::new(
+        fixture.handle(short),
+        fixture.registry.clone(),
+    ));
+    let (signal, stop) = PluginStopSignal::new();
+    let task = tokio::spawn(relay.clone().run(stop));
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
+    let now = Instant::now();
+    relay.stop_by(
+        now + Duration::from_millis(100),
+        now + Duration::from_secs(1),
+    );
+    signal.cancel();
+    tokio::time::timeout(Duration::from_secs(2), task)
+        .await
+        .expect("stop is bounded by the grace")
+        .unwrap()
+        .unwrap();
+    assert_eq!(attempts(fixture).await, [1]);
+    let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
+
+    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!((taken.claimed, taken.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["1"]);
+}
+
 /// 领取之后数据库出错的一轮立即交还本轮行并退还尝试次数：反复抖动不会把正常变更推向 dead letter，
 /// 恢复后不必等租约到期即可写入。
 pub async fn a_database_error_round_refunds_its_claim(fixture: &Fixture) {

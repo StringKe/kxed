@@ -23,8 +23,8 @@ impl SearchError {
         Self::Unsupported(message.into())
     }
 
-    /// `DbErr` 的 Display 可能带连接串或 SQL，日志与返回值都只保留类别。执行期断连被 SeaORM
-    /// 包成 `Query`/`Exec`，按连接层故障归为 `Unavailable`，relay 不因数据库抖动消耗重试次数。
+    /// `DbErr` 的 Display 可能带连接串或 SQL，日志与返回值都只保留类别。连接层故障与语句超时、锁等待、
+    /// BUSY 这类暂时性错误都归为 `Unavailable`，relay 不因数据库抖动或慢盘消耗重试次数。
     pub(crate) fn database(operation: &'static str, error: &DbErr) -> Self {
         static GATE: LogGate = LogGate::new();
         let cause = ErrorCause::of(error);
@@ -34,12 +34,13 @@ impl SearchError {
                 code = cause.code.as_deref(),
                 detail = cause.detail.as_deref(),
                 connection = cause.connection,
+                transient = cause.transient,
                 operation,
                 suppressed,
                 "search database call failed"
             );
         }
-        if cause.connection {
+        if cause.connection || cause.transient {
             Self::Unavailable
         } else {
             Self::Engine(format!("{operation} failed"))
@@ -135,6 +136,16 @@ mod tests {
         }
         let unique = SearchError::database("test", &coded("23505"));
         assert_eq!(unique, SearchError::Engine("test failed".to_owned()));
+    }
+
+    /// 语句超时、锁等待、死锁与序列化冲突同样按不可用退避，不让慢库把正常变更推进 dead letter。
+    #[test]
+    fn transient_database_errors_are_unavailable() {
+        let coded = |code: &'static str| sqlx_query(sqlx::Error::Database(Box::new(Coded(code))));
+        for code in ["57014", "55P03", "40001", "40P01"] {
+            let classified = SearchError::database("test", &coded(code));
+            assert_eq!(classified, SearchError::Unavailable, "{code}");
+        }
     }
 
     #[test]

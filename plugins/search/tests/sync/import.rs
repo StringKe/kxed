@@ -1,5 +1,5 @@
 use crate::changes::max_seq;
-use crate::engine::KeyFault;
+use crate::engine::{BatchFault, KeyFault};
 use crate::fixture::{item, Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, EntityTrait,
@@ -152,6 +152,47 @@ pub async fn reindex_switches_the_alias_without_losing_writes(fixture: &Fixture)
     assert!(imported.iter().any(|write| write.index == report.physical));
     let physical = Item::schema().with_index(report.physical.clone());
     assert_eq!(fixture.engine.keys(&physical).await, db_keys(fixture).await);
+}
+
+/// 导入整批不可达用尽重试（如磁盘写满）：重建报错、进度保持 running、别名不切换、旧索引不删，恢复后续传同一个物理索引。
+pub async fn an_unreachable_rebuild_import_does_not_switch(fixture: &Fixture) {
+    for id in 1..=3 {
+        fixture.insert(id, "original").await;
+    }
+    let relay = fixture.relay();
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    let attempts = fixture.search.sync_settings().max_attempts as usize;
+    fixture
+        .engine
+        .fail_batches(BatchFault::Unavailable, attempts);
+    let failed = relay.reindex::<Item>(ReindexOptions::default()).await;
+    assert!(
+        matches!(failed, Err(SearchError::Unavailable)),
+        "{failed:?}"
+    );
+    let progress = fixture
+        .search
+        .sync_status(Item::INDEX)
+        .await
+        .unwrap()
+        .import
+        .unwrap();
+    assert_eq!(progress.state, ImportState::Running);
+    assert_ne!(progress.target, Item::INDEX);
+    assert_eq!(
+        fixture.engine.served(Item::INDEX).await.as_deref(),
+        Some(Item::INDEX)
+    );
+    assert!(fixture.engine.drops().is_empty());
+    assert_eq!(fixture.keys().await, db_keys(fixture).await);
+
+    let retry = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(retry.physical, progress.target);
+    assert_eq!(retry.failed, 0);
+    assert_eq!(fixture.keys().await, db_keys(fixture).await);
 }
 
 /// 别名切换生效但回包丢失：重试沿用首次切换前记录的旧索引，正在服务的新索引不被删除，旧索引只删一次。

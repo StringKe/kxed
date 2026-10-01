@@ -47,6 +47,7 @@ struct Inner {
     drops: Mutex<Vec<String>>,
     rejected: Mutex<HashSet<String>>,
     missing_unavailable: Mutex<bool>,
+    pause_ensure: Mutex<bool>,
     entered: Notify,
     resume: Notify,
 }
@@ -91,6 +92,11 @@ impl FaultEngine {
     /// 此后写入不存在的索引整批返回 `Unavailable`，与 Typesense、ClickHouse 的缺失索引分类一致。
     pub fn missing_is_unavailable(&self) {
         *lock(&self.inner.missing_unavailable) = true;
+    }
+
+    /// 下一次 `ensure_index` 到达时通知 `paused`，等 `resume` 后照常执行；relay 在领取之后、回表之前调用它。
+    pub fn pause_next_ensure(&self) {
+        *lock(&self.inner.pause_ensure) = true;
     }
 
     pub async fn paused(&self) {
@@ -172,6 +178,10 @@ impl SearchEngine for FaultEngine {
 
 impl IndexWriter for FaultEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
+        if std::mem::take(&mut *lock(&self.inner.pause_ensure)) {
+            self.inner.entered.notify_one();
+            self.inner.resume.notified().await;
+        }
         self.inner.memory.ensure_index(schema).await
     }
 

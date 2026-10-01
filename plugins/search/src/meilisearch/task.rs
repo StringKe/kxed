@@ -1,7 +1,9 @@
 use crate::http::HttpClient;
+use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::Method;
 use serde::Deserialize;
+use serde_json::Value;
 use std::time::{Duration, Instant};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -112,7 +114,8 @@ pub(super) enum Outcome {
 }
 
 /// 轮询 task 直到 succeeded、failed 或 canceled。连接失败与 5xx/429 已由 `HttpClient` 归类为
-/// `Unavailable`；轮询超过 `timeout` 仍未完成也按 `Unavailable` 处理，调用方据此决定是否重试整批。
+/// `Unavailable`；轮询超过 `timeout` 仍未完成时先尽力取消再按 `Unavailable` 返回，调用方重投整批
+/// 不会在队列里叠加同一批的旧 task。
 pub(super) async fn wait(
     http: &HttpClient,
     task_uid: u64,
@@ -135,8 +138,32 @@ pub(super) async fn wait(
                     kind: "internal".to_owned(),
                 })))
             }
-            _ if Instant::now() >= deadline => return Err(SearchError::Unavailable),
+            _ if Instant::now() >= deadline => {
+                cancel(http, task_uid, operation).await;
+                return Err(SearchError::Unavailable);
+            }
             _ => tokio::time::sleep(POLL_INTERVAL).await,
+        }
+    }
+}
+
+/// 取消失败只记录：task 可能已经结束，或引擎此刻不可达，调用方照常按 `Unavailable` 重试。
+async fn cancel(http: &HttpClient, task_uid: u64, operation: &'static str) {
+    let path = format!("tasks/cancel?uids={task_uid}");
+    let cancelled = http
+        .json::<(), Value>(Method::POST, &path, None, operation)
+        .await
+        .and_then(|reply| reply.ok(http, operation));
+    if let Err(error) = cancelled {
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                error = %error,
+                task_uid,
+                operation,
+                suppressed,
+                "search engine task could not be cancelled after its wait timed out"
+            );
         }
     }
 }

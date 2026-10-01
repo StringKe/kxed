@@ -106,6 +106,42 @@ async fn backlog_refresh_is_throttled_on_every_round() {
     );
 }
 
+/// 积压统计失败同样按间隔节流，不在每个成功轮次重跑；统计成功时间只在成功时更新。
+/// 一行 `created_at` 不是整数的 outbox 行让统计解码失败，SQLite 的动态类型才允许写入它。
+#[tokio::test]
+async fn a_failing_backlog_refresh_is_throttled_and_tracked() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    let broken = format!(
+        "INSERT INTO {} (index_name, item_key, created_at, lease_owner, lease_until) \
+         VALUES ('broken', 'x', 'not a number', 'elsewhere', 9000000000000000)",
+        sync::OUTBOX_TABLE
+    );
+    fixture.db.execute_unprepared(&broken).await.unwrap();
+    let relay = fixture
+        .relay()
+        .with_status_interval(Duration::from_millis(500));
+    for _ in 0..3 {
+        relay.run_once().await.unwrap();
+    }
+    let failures = "kxed_search_sync_status_failures_total";
+    let success = "kxed_search_sync_status_last_success_timestamp_seconds";
+    assert_eq!(sample_plain(&handle, failures), Some(1.0));
+    assert_eq!(sample_plain(&handle, success), None);
+
+    let repair = format!(
+        "DELETE FROM {} WHERE index_name = 'broken'",
+        sync::OUTBOX_TABLE
+    );
+    fixture.db.execute_unprepared(&repair).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    relay.run_once().await.unwrap();
+    assert_eq!(sample_plain(&handle, failures), Some(1.0));
+    assert!(sample_plain(&handle, success).unwrap() > 1.0e9);
+}
+
 /// 轮次失败计数与最近成功时间：数据库故障期间积压 gauge 停在旧值，失败计数与成功时间仍可告警。
 #[tokio::test]
 async fn relay_round_failures_and_last_success_are_exported() {
