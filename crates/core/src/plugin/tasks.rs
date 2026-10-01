@@ -1,9 +1,8 @@
 use super::health::PluginActivation;
 use super::PluginResult;
+use crate::transport::{catch_handler_panic, CaughtPanic};
 use futures_util::future::poll_fn;
-use futures_util::FutureExt;
 use std::future::Future;
-use std::panic::AssertUnwindSafe;
 use std::task::Poll;
 use tokio::sync::{oneshot, watch};
 
@@ -58,7 +57,7 @@ where
     if !activated {
         return None;
     }
-    let mut future = Box::pin(AssertUnwindSafe(future).catch_unwind());
+    let mut future = Box::pin(catch_handler_panic(future));
     let first = poll_fn(|context| {
         Poll::Ready(match future.as_mut().poll(context) {
             Poll::Pending => None,
@@ -89,12 +88,12 @@ pub(crate) async fn run_work<F>(future: F) -> Option<String>
 where
     F: Future<Output = PluginResult> + Send + 'static,
 {
-    let result = AssertUnwindSafe(future).catch_unwind().await;
+    let result = catch_handler_panic(future).await;
     task_failure(&result, true, false)
 }
 
 fn task_failure(
-    result: &Result<PluginResult, Box<dyn std::any::Any + Send>>,
+    result: &Result<PluginResult, CaughtPanic>,
     completion_allowed: bool,
     stopped: bool,
 ) -> Option<String> {
@@ -102,12 +101,17 @@ fn task_failure(
         Ok(Ok(())) if completion_allowed || stopped => None,
         Ok(Ok(())) => Some("exited before plugin drain".to_string()),
         Ok(Err(error)) => Some(error.to_string()),
-        Err(payload) => Some(format!(
-            "panicked: {}",
-            crate::transport::panic_message(payload.as_ref())
-        )),
+        Err(caught) => Some(panicked(caught)),
     };
     failure.map(bounded_failure)
+}
+
+/// panic payload 可能含业务数据，与 handler panic 同一口径只留源码位置。
+pub(super) fn panicked(caught: &CaughtPanic) -> String {
+    match &caught.location {
+        Some(location) => format!("panicked at {location}"),
+        None => "panicked".to_string(),
+    }
 }
 
 pub(super) fn bounded_failure(mut message: String) -> String {

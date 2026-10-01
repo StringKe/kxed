@@ -564,7 +564,7 @@ fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
 
 service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`，同时以 target `kxed::plugin` 写一条 warn，`tasks` 字段列出仍在运行的 task 名。
 
-managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 readiness，还当场以 target `kxed::plugin` 写一条 error，字段为 `plugin`、`task`、`status="failed"` 与 `error`；panic 的 `error` 是 `panicked: <panic 原文>`。lifecycle hook panic 的错误同样带 panic 原文。
+managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 readiness，还当场以 target `kxed::plugin` 写一条 error，字段为 `plugin`、`task`、`status="failed"` 与 `error`；panic 的 `error` 是 `panicked at <源码位置>`（位置不可得时只有 `panicked`），不含 panic 原文：payload 可能带业务数据，与 handler panic 同一脱敏口径。lifecycle hook 与 `spawn_blocking` operation 的 panic 同样只留位置。
 
 ## 10. health 与 readiness
 

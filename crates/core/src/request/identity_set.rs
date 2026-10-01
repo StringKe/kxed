@@ -31,8 +31,9 @@ impl IdentitySet {
     }
 
     /// 该 guard 带了凭据但认证存储暂时不可用：身份缺席不等于未登录，读身份的一方应回 503 而不是 401。
+    /// 与身份同样至多记 [`MAX_REQUEST_GUARDS`] 个，超出的标记被忽略。
     pub fn mark_unavailable(&mut self, guard: GuardName) {
-        if !self.unavailable.contains(&guard) {
+        if self.unavailable.len() < MAX_REQUEST_GUARDS && !self.unavailable.contains(&guard) {
             self.unavailable.push(guard);
         }
     }
@@ -175,5 +176,15 @@ mod tests {
         assert!(set.primary_unavailable());
         assert!(set.primary().is_none());
         assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn unavailable_marks_are_bounded_like_identities() {
+        let mut set = IdentitySet::new(None);
+        for index in 0..MAX_REQUEST_GUARDS + 4 {
+            set.mark_unavailable(GuardName::new(format!("g{index}")).unwrap());
+        }
+        assert!(set.is_unavailable(&format!("g{}", MAX_REQUEST_GUARDS - 1)));
+        assert!(!set.is_unavailable(&format!("g{MAX_REQUEST_GUARDS}")));
     }
 }

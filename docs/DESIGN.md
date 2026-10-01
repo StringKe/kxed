@@ -97,7 +97,7 @@ pub trait Plugin: Send + 'static {
 
 service 完成首次受控 poll 后，等待 Active 的 select 优先读取 activation，再检查 stop。两者同时就绪且 activation 已经 Active 时，继续运行原 service future，由其关闭队列并排空已接纳工作；未提交 Active 的 rollback 仍可由 stop 结束等待。此顺序防止 ready 返回后立即 shutdown，把已经可接纳工作的 consumer 当成 staged task 丢弃。
 
-`PluginTasks::spawn_blocking` 把短时同步 operation 提交到 process-scoped worker pool。pool 使用容量 1024 的 `sync_channel`，worker 数是 `available_parallelism` 并限制在 1..=32；提交使用 `try_send`，global queue 或所属 plugin 的 1024 项 managed task 配额满时同步失败。每个 entry 保存取消标记、完成 observation 和 result channel，不占 Tokio blocking pool。worker 执行前检查取消标记；panic 在 worker boundary 转成固定 `TaskFailed` 并更新 health。
+`PluginTasks::spawn_blocking` 把短时同步 operation 提交到 process-scoped worker pool。pool 使用容量 1024 的 `sync_channel`，worker 数是 `available_parallelism` 并限制在 1..=32；提交使用 `try_send`，global queue 或所属 plugin 的 1024 项 managed task 配额满时同步失败。每个 entry 保存取消标记、完成 observation 和 result channel，不占 Tokio blocking pool。worker 执行前检查取消标记；panic 在 worker boundary 转成 `TaskFailed` 并更新 health，消息只含 `panicked` 与源码位置，不含 panic 原文。
 
 已经开始的 Rust `FnOnce` 无法被抢占。blocking operation 必须自行限制输入、计算量和最长耗时，且不能依赖 App、Fabric 或 plugin shutdown hook 才能结束。manager 在共享 deadline 前等待 observation；deadline 到达后标记仍排队的 operation 取消，丢弃运行中 operation 的 observation，记录 timeout 并继续 cleanup。运行中的 closure 可以越过 App 和 Fabric shutdown，捕获的 owned value 保留到 closure 返回；process worker 是其最终 owner。这个例外不改变 async future 必须 abort 并 join 的合同。
 

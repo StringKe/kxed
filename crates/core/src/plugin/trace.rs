@@ -1,25 +1,20 @@
+use super::tasks::panicked;
 use super::{PluginError, PluginFuture, PluginPhase, PluginResult};
-use futures_util::FutureExt;
-use std::any::Any;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use crate::transport::{catch_handler_panic, catch_handler_panic_sync, CaughtPanic};
 
 pub(super) fn catch_sync(f: impl FnOnce() -> PluginResult) -> PluginResult {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|payload| Err(hook_panicked(payload)))
+    catch_handler_panic_sync(f).unwrap_or_else(|caught| Err(hook_panicked(caught)))
 }
 
 pub(super) async fn run_hook<'a>(factory: impl FnOnce() -> PluginFuture<'a>) -> PluginResult {
-    let future = catch_unwind(AssertUnwindSafe(factory)).map_err(hook_panicked)?;
-    AssertUnwindSafe(future)
-        .catch_unwind()
+    let future = catch_handler_panic_sync(factory).map_err(hook_panicked)?;
+    catch_handler_panic(future)
         .await
-        .unwrap_or_else(|payload| Err(hook_panicked(payload)))
+        .unwrap_or_else(|caught| Err(hook_panicked(caught)))
 }
 
-fn hook_panicked(payload: Box<dyn Any + Send>) -> PluginError {
-    PluginError::message(format!(
-        "plugin lifecycle hook panicked: {}",
-        crate::transport::panic_message(payload.as_ref())
-    ))
+fn hook_panicked(caught: CaughtPanic) -> PluginError {
+    PluginError::message(format!("plugin lifecycle hook {}", panicked(&caught)))
 }
 
 pub(super) fn hook_started(plugin: &'static str, phase: PluginPhase) {

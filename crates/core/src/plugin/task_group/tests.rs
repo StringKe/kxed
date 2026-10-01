@@ -97,9 +97,11 @@ async fn a_failed_managed_task_is_logged_with_its_plugin_task_and_panic_message(
     assert_eq!(event["level"], "ERROR");
     assert!(event["plugin"].ends_with("Exploding"), "{event:?}");
     assert_eq!(event["task"], "ticker");
-    assert_eq!(event["error"], "panicked: ticker exploded");
+    assert!(event["error"].starts_with("panicked"), "{event:?}");
+    assert!(!event["error"].contains("ticker exploded"), "{event:?}");
     let error = manager.shutdown().await.unwrap_err().to_string();
-    assert!(error.contains("ticker exploded"), "{error}");
+    assert!(error.contains("panicked"), "{error}");
+    assert!(!error.contains("ticker exploded"), "{error}");
 }
 
 struct Stuck;

@@ -1,7 +1,7 @@
 use super::{finish_task, OwnedTask, PluginTasks, TaskGroup, TaskKind, MANAGED_TASK_CAPACITY};
-use crate::plugin::tasks::bounded_failure;
+use crate::plugin::tasks::{bounded_failure, panicked};
 use crate::plugin::{PluginError, PluginResult};
-use crate::transport::panic_message;
+use crate::transport::catch_handler_panic_sync;
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
@@ -125,9 +125,8 @@ impl TaskGroup {
                 let _ = completion_tx.send(());
                 return;
             }
-            let output = catch_unwind(AssertUnwindSafe(operation)).map_err(|payload| {
-                bounded_failure(format!("panicked: {}", panic_message(payload.as_ref())))
-            });
+            let output = catch_handler_panic_sync(operation)
+                .map_err(|caught| bounded_failure(panicked(&caught)));
             let failure = output.as_ref().err().cloned();
             finish_task(weak_state, plugin, task_name.clone(), health, failure);
             let output = output.map_err(|message| PluginError::TaskFailed {
