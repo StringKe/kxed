@@ -82,11 +82,21 @@ impl RoleCut {
     }
 }
 
+/// 持续饥饿时每个 tick 都可能判定停顿，warn 按窗口限频，次数看 `kxed_fabric_mesh_tick_stall_total`。
+const STALL_LOG_WINDOW: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+struct StallLog {
+    logged_at: Option<Instant>,
+    suppressed: u64,
+}
+
 #[derive(Default)]
 pub(in crate::handle) struct SilenceLedger {
     heard: Mutex<HashMap<NodeId, Heard>>,
     reports: Mutex<Vec<NodeId>>,
     last_observe: Mutex<Option<Instant>>,
+    stall_log: Mutex<StallLog>,
 }
 
 impl SilenceLedger {
@@ -103,15 +113,17 @@ impl SilenceLedger {
         }
     }
 
-    /// 按当前 membership 更新记账并重算本机报告，返回报告是否变化。
-    fn observe(&self, members: &MembershipProjection) -> bool {
+    /// 按当前 membership 更新记账并重算本机报告，返回报告是否变化与本机 tick 停顿的时长。
+    fn observe(&self, members: &MembershipProjection) -> (bool, Option<Duration>) {
         let now = Instant::now();
         // 本机 tick 自己停过（SIGSTOP、长时间调度饥饿）时，这段沉默不能算到对端头上。
-        let stalled = self
+        let stall = self
             .last_observe
             .lock()
             .replace(now)
-            .is_some_and(|previous| now.duration_since(previous) > PLACEMENT_PROBE_TTL);
+            .map(|previous| now.duration_since(previous))
+            .filter(|gap| *gap > PLACEMENT_PROBE_TTL);
+        let stalled = stall.is_some();
         let mut heard = self.heard.lock();
         heard.retain(|node, _| members.contains_key(node));
         for peer in members.values() {
@@ -138,11 +150,26 @@ impl SilenceLedger {
         let mut current = self.reports.lock();
         let changed = *current != reports;
         *current = reports;
-        changed
+        (changed, stall)
     }
 
     fn reports(&self) -> Vec<NodeId> {
         self.reports.lock().clone()
+    }
+
+    /// 返回 `Some(窗口内省略的次数)` 表示本次应写日志。
+    fn admit_stall_log(&self) -> Option<u64> {
+        let now = Instant::now();
+        let mut log = self.stall_log.lock();
+        if log
+            .logged_at
+            .is_some_and(|logged_at| now.duration_since(logged_at) < STALL_LOG_WINDOW)
+        {
+            log.suppressed += 1;
+            return None;
+        }
+        log.logged_at = Some(now);
+        Some(std::mem::take(&mut log.suppressed))
     }
 }
 
@@ -169,7 +196,21 @@ impl FabricHandle {
         &self,
         members: &MembershipProjection,
     ) -> bool {
-        let changed = self.inner.placement_probes.silence.observe(members);
+        let silence = &self.inner.placement_probes.silence;
+        let (changed, stall) = silence.observe(members);
+        if let Some(stall) = stall {
+            self.inner
+                .metrics
+                .mesh_tick_stall
+                .fetch_add(1, Ordering::Relaxed);
+            if let Some(suppressed) = silence.admit_stall_log() {
+                tracing::warn!(
+                    stall_ms = stall.as_millis() as u64,
+                    suppressed,
+                    "fabric mesh tick stalled; peers may report this node as placement silent"
+                );
+            }
+        }
         let excluded = self.placement_excluded(members);
         self.inner
             .metrics

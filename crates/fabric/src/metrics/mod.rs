@@ -106,6 +106,8 @@ pub struct Metrics {
     pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
     pub(crate) silent_session_reaped: AtomicU64,
+    /// 本机 mesh tick 间隔超过 `PLACEMENT_PROBE_TTL` 的次数：对端把本机报成静默时，据此区分本机阻塞与链路故障。
+    pub(crate) mesh_tick_stall: AtomicU64,
     /// `Dest::User` 没有 canonical route 时退化成向全部活成员扇出的次数。
     pub(crate) user_convergence_fanout: AtomicU64,
     /// 同一 uid 在窗口内超出扇出次数上限而被短路成 NoRoute 的推送数。
@@ -164,6 +166,7 @@ impl Default for Metrics {
             hello_version_mismatch: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
+            mesh_tick_stall: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),
             user_convergence_suppressed: AtomicU64::new(0),
             user_convergence_acked_full: AtomicU64::new(0),
@@ -244,10 +247,14 @@ impl Metrics {
 
     /// 同一 kind 的 handler 拒绝与 panic 日志按固定间隔放行一条；kind 按槽位取模共享，冲突只会更保守。
     pub(crate) fn warn_permit(&self, kind: u16) -> bool {
-        let now = self.started.elapsed().as_millis() as u64 + 1;
+        self.warn_permit_at(kind, self.started.elapsed().as_millis() as u64 + 1)
+    }
+
+    /// 先取时刻再读槽位，并发调用者可能已写入更晚的时刻，差值必须饱和。
+    fn warn_permit_at(&self, kind: u16, now: u64) -> bool {
         let slot = &self.tell_warn_at[kind as usize % WARN_SLOTS];
         let last = slot.load(Ordering::Relaxed);
-        if last != 0 && now - last < WARN_INTERVAL_MS {
+        if last != 0 && now.saturating_sub(last) < WARN_INTERVAL_MS {
             return false;
         }
         slot.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
@@ -311,27 +318,4 @@ fn reject_index(reject: Reject) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn handler_rejection_warnings_are_limited_per_kind() {
-        let metrics = Metrics::default();
-        assert!(metrics.warn_permit(40));
-        assert!(!metrics.warn_permit(40));
-        assert!(metrics.warn_permit(41));
-    }
-
-    #[test]
-    fn only_capacity_and_routing_rejects_get_their_own_drop_reason() {
-        assert_eq!(InboundDrop::from_reject(Reject::Busy), InboundDrop::Busy);
-        assert_eq!(
-            InboundDrop::from_reject(Reject::NoRoute),
-            InboundDrop::NoRoute
-        );
-        assert_eq!(
-            InboundDrop::from_reject(Reject::Closed),
-            InboundDrop::Rejected
-        );
-    }
-}
+mod tests;

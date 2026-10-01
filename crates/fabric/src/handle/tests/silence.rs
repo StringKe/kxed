@@ -149,6 +149,13 @@ async fn a_stalled_local_tick_does_not_blame_its_peers() {
     tokio::time::advance(PLACEMENT_PROBE_SILENCE * 2).await;
     handle.observe_placement_silence(&handle.inner.members.load());
     assert!(handle.placement_silent_reports().is_empty());
+    // 后台 mesh tick 共用同一份记账，也可能先判到这次停顿，只能断言至少一次。
+    let stalls = handle
+        .render_metrics()
+        .lines()
+        .find_map(|line| line.strip_prefix("kxed_fabric_mesh_tick_stall_total "))
+        .and_then(|value| value.parse::<u64>().ok());
+    assert!(stalls.is_some_and(|count| count >= 1), "{stalls:?}");
     tick_for(
         &handle,
         &[],
