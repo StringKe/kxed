@@ -4,6 +4,7 @@ mod fabric_session;
 mod livecell;
 mod network;
 mod plugins;
+mod search;
 mod task;
 
 use crate::run::Report;
@@ -204,6 +205,16 @@ pub(crate) const ALL: &[Driver] = &[
         id: "L32-head",
         boundary: "HTTP/1 connection read/write buffer 16KiB, oversized request head 431",
         run: |window| Box::pin(plugins::request_heads(window)),
+    },
+    Driver {
+        id: "L48-search",
+        boundary: "search page limit 1000, offset + limit 10000, raw SQL row cap",
+        run: |window| Box::pin(search::query_limits(window)),
+    },
+    Driver {
+        id: "L49-search",
+        boundary: "search sync outbox key 255 bytes, engine batch bytes, dead letter",
+        run: |window| Box::pin(search::outbox_batches(window)),
     },
     Driver {
         id: "L33",
