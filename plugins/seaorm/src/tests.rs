@@ -283,6 +283,26 @@ async fn startup_failure_never_exposes_database_credentials() {
     ));
 }
 
+/// 缺少 `database` 配置时 start 失败，回滚中的 shutdown 没有连接要关，不能再因读不到配置把错误改成回滚失败。
+#[tokio::test]
+async fn a_missing_database_section_fails_at_start_without_a_rollback_error() {
+    let repository = ConfigLoader::testing().load().unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    let error = manager.boot().await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            kxed_core::plugin::PluginError::Lifecycle {
+                phase: PluginPhase::Start,
+                ..
+            }
+        ),
+        "{error}"
+    );
+}
+
 #[test]
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {

@@ -184,6 +184,9 @@ impl Plugin for SeaOrmPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
+            if self.probe.is_none() && self.connection.is_none() {
+                return Ok(());
+            }
             let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
             let deadline = Instant::now() + close_budget(&ctx, release);
             let left = || deadline.saturating_duration_since(Instant::now());
