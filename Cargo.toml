@@ -87,7 +87,7 @@ edition = "2021"
 rust-version = "1.98"
 license = "MIT"
 
-# 门禁在 --all-targets --all-features 下要链接四百多个测试二进制。关掉依赖的 debug info
+# 门禁在 --all-targets --all-features 下要链接约一百个测试二进制。关掉依赖的 debug info
 # 并把工作区降到行号表，单个二进制从 126 MB 降到 114 MB，链接与磁盘开销随之下降；
 # 依赖的 debug info 从不被读取，工作区保留行号表就够 backtrace 定位。
 [profile.dev]
@@ -96,4 +96,8 @@ debug = "line-tables-only"
 split-debuginfo = "packed"
 
 [profile.dev.package."*"]
+debug = false
+
+# 测试二进制不带 debug info，macOS 上每个二进制省掉一次 dsymutil；断言与 panic 的 file:line 来自 Location，不受影响。
+[profile.test]
 debug = false
