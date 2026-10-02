@@ -83,6 +83,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 内存在 Linux 取 `/proc/self/statm` 的 RSS，在 macOS 取 `phys_footprint`（resident size 会计入 malloc 已释放未归还的页）。驱动清单用 `kxed-saturate --list` 查看；不能在单进程里越限的边界（需要多进程排队、或回环上不会阻塞的 UDP 发送）不在清单内。
 
+Linux 上被测进程与部署模板同样设 `MALLOC_ARENA_MAX=2`：AWS 的 `benchmark/aws/env.sh` 为控制机上直接运行的 binary 设置，launcher 为它拉起的每个进程设置。glibc 默认 arena 数下 L14 的 RSS 按 arena 数分台阶上涨，测到的是分配器保留而不是框架预算，原因与对照数据见 [deploy/README.md](../deploy/README.md#内存分配器)。
+
 L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两个驱动的窗口至少为 180s。60s 窗口只覆盖第一次上升，两半比较会把回落前的平台判为增长。
 
 需要时驱动把被测上限调小，使 60s 内的压力足以越限。L24 的 Livecell 驱动把 `LivecellLimits` 的 `max_pages` 由默认 4096 改为 512、`max_pages_per_session` 由默认 32 改为 4，其余字段取默认值；被测 App 设 `livecell.forward.trusted_proxy = forwarded_headers`，驱动的每个请求在 `X-Forwarded-For` 里换一个 `10.0.0.0/8` 来源，模拟大量浏览器经可信代理到达，首屏准入闸的 `source_rps` 保持默认 32。L24 只把 page 预算的拒绝（全局满载的 503 与 session 满载的 413）计为有界拒绝，准入闸的 429 与 503 记为错误，驱动随之 FAIL。上面的判据只看越限后的拒绝、内存与描述符、p99 和恢复，不依赖上限的具体数值，因此这一调整不改变门禁判定；产品的固定预算仍以上表为准。

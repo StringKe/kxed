@@ -6,6 +6,8 @@ export KXED_BENCH_SSH_HOSTS="${KXED_BENCH_SSH_HOSTS:-10.50.0.11,10.50.0.12,10.50
 export KXED_BENCH_SSH_USER="${KXED_BENCH_SSH_USER:-ec2-user}"
 export KXED_BENCH_SSH_BINARY_DIR="${KXED_BENCH_SSH_BINARY_DIR:-/data/kxed-bin}"
 export KXED_BENCH_SHARED_DIR="${KXED_BENCH_SHARED_DIR:-/data/kxed-shared}"
+# 控制机上直接运行的 kxed-saturate、kxed-surfaces 与 deploy 模板同一 glibc 配置；launcher 拉起的进程由 launcher 设置。
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 
 : "${KXED_AWS_CTL_HOST:=10.50.0.10}"
 : "${KXED_AWS_CTL_DIR:=/data/kxed-ctl}"

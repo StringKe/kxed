@@ -23,6 +23,8 @@ use std::time::Duration;
 
 /// worker 从这里读取监听与通告地址，local 模式固定为 127.0.0.1。
 pub const HOST_ENV: &str = "KXED_BENCH_HOST";
+/// 与 deploy 模板一致的 glibc arena 上限，被测进程按生产配置运行（见 deploy/README.md「内存分配器」）。
+const ARENA_ENV: (&str, &str) = ("MALLOC_ARENA_MAX", "2");
 const LOCAL_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 /// 容器启动、ssh 建连与网络接入的耗时不属于被测对象，只加在启动屏障与启动超时上。
 const ISOLATED_STARTUP_ALLOWANCE: Duration = Duration::from_secs(5);
@@ -218,7 +220,7 @@ impl Launcher {
             index,
             program: program.into(),
             args: Vec::new(),
-            env: Vec::new(),
+            env: vec![(ARENA_ENV.0.to_owned(), ARENA_ENV.1.into())],
             inherit_env: false,
             workdir: None,
             stdio: [Stdio::inherit(), Stdio::inherit(), Stdio::inherit()],
