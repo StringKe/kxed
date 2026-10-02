@@ -38,13 +38,16 @@ impl AuthSessions {
         let current = current.to_owned();
         let store = binding.store.clone();
         let retiring = tokio::spawn(async move {
-            let (rebound, stranded) = match sessions
-                .rebind_peers(&session, &previous.to_string(), &current, include_self)
-                .await
-            {
-                Ok(stranded) => (Ok(()), stranded),
-                Err(error) => (Err(error), Vec::new()),
-            };
+            let mut stranded = Vec::new();
+            let rebound = sessions
+                .rebind_peers(
+                    &session,
+                    &previous.to_string(),
+                    &current,
+                    include_self,
+                    &mut stranded,
+                )
+                .await;
             // 改绑成功的认证记录只认新 ID，残留的旧 record 到期后由存储清除；失败已由 session 存储计数并限频记录。
             if store.delete(previous).await.is_err() && !stranded.is_empty() {
                 sessions.retry_retirement(previous, stranded);
@@ -59,17 +62,18 @@ impl AuthSessions {
     }
 
     /// 各 guard 的改绑并发执行，耗时不随 guard 数累加；改绑失败的 guard 从 session 中移除，按未登录处理，
-    /// 它们仍绑定旧 ID 的认证记录随结果返回。
+    /// 它们仍绑定旧 ID 的认证记录记入 `dropped`；返回错误时 `dropped` 里仍是已确定改绑失败的那些。
     pub(super) async fn rebind_peers(
         &self,
         session: &Session,
         from: &str,
         to: &str,
         include_self: bool,
-    ) -> Result<Vec<Stranded>, AuthError> {
+        dropped: &mut Vec<Stranded>,
+    ) -> Result<(), AuthError> {
         let binding = self.binding()?;
         let Some(peers) = binding.peers.get() else {
-            return Ok(Vec::new());
+            return Ok(());
         };
         let now = now()?;
         let mut rebinds = Vec::new();
@@ -92,7 +96,6 @@ impl AuthSessions {
             let rebind = tokio::spawn(async move { store.rebind(&id, &from, &to, now).await });
             rebinds.push((peer.key.clone(), stranded, rebind));
         }
-        let mut dropped = Vec::new();
         for (key, stranded, rebind) in rebinds {
             let rebound = match rebind.await {
                 Ok(rebound) => rebound == Ok(true),
@@ -100,11 +103,11 @@ impl AuthSessions {
                 Err(_) => false,
             };
             if !rebound {
+                dropped.push(stranded);
                 session
                     .remove_value(&key)
                     .await
                     .map_err(cookie_store_failed)?;
-                dropped.push(stranded);
             }
         }
         if !dropped.is_empty() {
@@ -116,7 +119,7 @@ impl AuthSessions {
             }
             session.save().await.map_err(cookie_store_failed)?;
         }
-        Ok(dropped)
+        Ok(())
     }
 
     pub(super) async fn any_guard_bound(&self, session: &Session) -> Result<bool, AuthError> {

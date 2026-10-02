@@ -1,11 +1,13 @@
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthStore, LoginPolicy, MemoryAuthStore, RevokeScope,
+    AuthAudit, AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal,
+    AuthSessions, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
     StoredAuthSession,
 };
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionRecords, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, SessionRecords, StoredRecord,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -138,6 +140,102 @@ impl SessionBackend for FailingDelete {
             return Err(Error::Backend("scripted delete outage".to_owned()));
         }
         self.inner.delete(id).await
+    }
+}
+
+/// `down` 时 save 直接失败，create 照常：轮换时新 ID 仍能建成，只有之后的保存失败。
+#[derive(Debug)]
+pub(super) struct FailingSave {
+    inner: MokaStore,
+    down: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl SessionBackend for FailingSave {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(id, record).await
+    }
+
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(Error::Backend("scripted save outage".to_owned()));
+        }
+        self.inner.save(id, record).await
+    }
+
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(id, max_bytes).await
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.inner.delete(id).await
+    }
+}
+
+/// user 与 admin 已在 `session` 上登录；plugin 的 session 后端按 `delete_down` 删除失败，
+/// `session` 自己的保存按 `save_down` 失败，`user_gate` 控制 user 存储的改绑与撤销。
+pub(super) struct TwoGuards {
+    pub(super) running: RunningPluginHarness,
+    pub(super) user: Arc<AuthSessions>,
+    pub(super) admin: Arc<AuthSessions>,
+    pub(super) user_gate: Arc<Gate>,
+    pub(super) cookies: MokaStore,
+    pub(super) session: Session,
+    pub(super) delete_down: Arc<AtomicBool>,
+    pub(super) save_down: Arc<AtomicBool>,
+}
+
+pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
+    let cookies = MokaStore::new(16, 16);
+    let (user_gate, admin_gate) = (Gate::new(), Gate::new());
+    let delete_down = Arc::new(AtomicBool::new(false));
+    let save_down = Arc::new(AtomicBool::new(false));
+    let admin_guard = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(gated(&admin_gate, 16))
+        .with_sessions();
+    let backend = FailingDelete {
+        inner: cookies.clone(),
+        down: delete_down.clone(),
+    };
+    let running = harness
+        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(gated(&user_gate, 16))
+                .with_sessions()
+                .guard(admin_guard),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let guards = running.state::<AuthGuards>().unwrap();
+    let user = guards.get("user").unwrap().clone();
+    let admin = guards.get("admin").unwrap().clone();
+    let caller = FailingSave {
+        inner: cookies.clone(),
+        down: save_down.clone(),
+    };
+    let session = Session::new(None, Arc::new(SessionRecords::new(caller)), None);
+    for (guard, subject) in [(&user, "alice"), (&admin, "root")] {
+        guard
+            .login(
+                &session,
+                AuthPrincipal::new(subject),
+                LoginOptions::default(),
+            )
+            .await
+            .unwrap();
+    }
+    TwoGuards {
+        running,
+        user,
+        admin,
+        user_gate,
+        cookies,
+        session,
+        delete_down,
+        save_down,
     }
 }
 

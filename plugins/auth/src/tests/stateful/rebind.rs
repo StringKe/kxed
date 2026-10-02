@@ -1,7 +1,7 @@
-use super::rebind_fixtures::{gated, open, FailingDelete, Gate};
+use super::rebind_fixtures::{gated, open, two_guards, FailingDelete, Gate};
 use crate::stateful::RETRY_LIMIT;
 use crate::{
-    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, PasswordVerifier,
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, PasswordVerifier,
     UnavailableCause,
 };
 use argon2::{Argon2, PasswordHasher as _};
@@ -172,6 +172,46 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     let moved = admin.authenticate_session(&open(current, &cookies)).await;
     assert!(moved.unwrap().is_some());
     running.shutdown().await.unwrap();
+}
+
+/// user 改绑失败后 session 保存也失败、旧 ID 删除再失败时，轮换报错仍安排重试，
+/// 存储恢复后旧 cookie 不再认证 user。
+#[tokio::test]
+async fn a_failed_save_after_a_failed_rebind_still_retires_the_old_id() {
+    let mut fixture = two_guards(super::harness()).await;
+    let (user, gate) = (fixture.user.clone(), fixture.user_gate.clone());
+    let old = fixture.session.id().unwrap();
+
+    for down in [&gate.down, &fixture.delete_down, &fixture.save_down] {
+        down.store(true, Ordering::SeqCst);
+    }
+    let revokes = gate.revokes.load(Ordering::SeqCst);
+    let cycled = fixture.admin.cycle_session(&fixture.session).await;
+    assert_eq!(cycled, Err(AuthError::Unavailable));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while gate.revokes.load(Ordering::SeqCst) == revokes {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("no retirement retry was scheduled after the session save failed");
+
+    for down in [&gate.down, &fixture.delete_down, &fixture.save_down] {
+        down.store(false, Ordering::SeqCst);
+    }
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while user
+            .authenticate_session(&open(old, &fixture.cookies))
+            .await
+            .unwrap()
+            .is_some()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the old cookie id still authenticates the guard whose rebind failed");
+    fixture.running.shutdown().await.unwrap();
 }
 
 /// 存储故障期间在飞的退避重试到上限后，超出的改绑失败不再登记重试而是计入 `cookie_store`，密码验证仍可用。
