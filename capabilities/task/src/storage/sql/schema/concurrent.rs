@@ -54,7 +54,6 @@ async fn build(
 ) -> Result<(), TaskStoreError> {
     use crate::storage::sql::driver::{create_index, pgsql};
     use sea_orm::sqlx::{raw_sql, AssertSqlSafe, Row};
-    use sea_orm::{ConnectionTrait, DbBackend, Statement};
     let unavailable = |error: sea_orm::sqlx::Error| crate::storage::backend::unavailable(error);
     // 非 0 的 client_connection_check_interval 会在客户端断开后中止语句；PostgreSQL 14 以下没有这个参数，查询无行。
     raw_sql("SET statement_timeout = 0; SET lock_timeout = 0; SELECT set_config(name, '0', false) FROM pg_settings WHERE name = 'client_connection_check_interval'")
@@ -75,22 +74,22 @@ async fn build(
         .indexes
     {
         // 上一次 CONCURRENTLY 被中断会留下同名的 INVALID 索引，IF NOT EXISTS 会跳过它，必须先删掉。
-        let invalid = Statement::from_string(
-            DbBackend::Postgres,
-            format!(
-                "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = '{}' AND NOT i.indisvalid) AS invalid",
-                index.name
-            ),
+        let invalid = format!(
+            "SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = '{}' AND NOT i.indisvalid",
+            index.name
         );
-        let invalid = database
-            .query_one_raw(invalid)
-            .await
-            .map_err(crate::storage::backend::unavailable)?
-            .map(|row| row.try_get::<bool>("", "invalid"))
-            .transpose()
-            .map_err(crate::storage::backend::unavailable)?
-            .unwrap_or(false);
-        if invalid {
+        if exists(database, invalid).await? {
+            // 别处正在构建的索引同样是 INVALID，删掉会白费那次构建；不删，启动返回 Unavailable。
+            let building = format!(
+                "SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p JOIN pg_catalog.pg_class c ON c.oid = p.relid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = '{}'",
+                super::super::TABLE
+            );
+            if exists(database, building).await? {
+                return Err(crate::storage::backend::unavailable(format!(
+                    "another session is building an index on {}",
+                    super::super::TABLE
+                )));
+            }
             let statement = format!("DROP INDEX CONCURRENTLY IF EXISTS {}", index.name);
             raw_sql(AssertSqlSafe(statement))
                 .execute(&mut *session)
@@ -111,4 +110,21 @@ async fn build(
         .await
         .map(drop)
         .map_err(unavailable)
+}
+
+#[cfg(feature = "storage-postgres")]
+async fn exists(database: &DatabaseConnection, query: String) -> Result<bool, TaskStoreError> {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let statement = Statement::from_string(
+        DbBackend::Postgres,
+        format!("SELECT EXISTS ({query}) AS found"),
+    );
+    database
+        .query_one_raw(statement)
+        .await
+        .map_err(crate::storage::backend::unavailable)?
+        .map(|row| row.try_get::<bool>("", "found"))
+        .transpose()
+        .map(|found| found.unwrap_or(false))
+        .map_err(crate::storage::backend::unavailable)
 }

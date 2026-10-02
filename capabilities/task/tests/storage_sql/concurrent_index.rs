@@ -1,4 +1,4 @@
-use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig};
+use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStoreError};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
@@ -102,4 +102,69 @@ async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_fo
     database.close().await.unwrap();
     let _ddl = INDEX_DDL.lock().await;
     cut_off_build_completes(checked).await;
+}
+
+/// 手工预建的 `CONCURRENTLY` 进行中时启动：启动返回 `Unavailable`，不删除那个尚未生效的索引，手工构建照常建完。
+#[tokio::test]
+async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone() {
+    let Some(url) = postgres_url() else { return };
+    let _ddl = INDEX_DDL.lock().await;
+    let config = SqlTaskStoreConfig {
+        url: url.clone().into(),
+        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
+        ..Default::default()
+    };
+    SqlTaskStore::connect(&config)
+        .await
+        .unwrap()
+        .close()
+        .await
+        .unwrap();
+    let database = sea_orm::Database::connect(&url).await.unwrap();
+    database
+        .execute_unprepared("DROP INDEX IF EXISTS kxed_task_other_format")
+        .await
+        .unwrap();
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("LOCK TABLE kxed_task_records IN ROW EXCLUSIVE MODE")
+        .await
+        .unwrap();
+    let operator = sea_orm::Database::connect(&url).await.unwrap();
+    let manual = tokio::spawn(async move {
+        let built = operator
+            .execute_unprepared("CREATE INDEX CONCURRENTLY IF NOT EXISTS kxed_task_other_format ON kxed_task_records (namespace) WHERE format_version <> 1")
+            .await
+            .map(drop);
+        operator.close().await.unwrap();
+        built
+    });
+    let index = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_other_format'";
+    let started = tokio::time::timeout(Duration::from_secs(10), async {
+        while scalar(&database, &format!("SELECT COUNT(*) AS value {index}")).await == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(started.await.is_ok(), "the manual build never created its index");
+    let oid = format!("SELECT c.oid::bigint AS value {index}");
+    let manual_index = scalar(&database, &oid).await;
+    assert!(!format_index_valid(&database).await);
+
+    let truncated = SqlTaskStoreConfig {
+        startup_timeout: Duration::from_secs(1),
+        ..config.clone()
+    };
+    assert!(matches!(
+        SqlTaskStore::connect(&truncated).await,
+        Err(TaskStoreError::Unavailable)
+    ));
+    let queued_drop = "SELECT COUNT(*) AS value FROM pg_catalog.pg_stat_activity WHERE pid <> pg_catalog.pg_backend_pid() AND state = 'active' AND query LIKE 'DROP INDEX CONCURRENTLY%kxed_task_other_format%'";
+    assert_eq!(scalar(&database, queued_drop).await, 0);
+    writer.rollback().await.unwrap();
+    manual.await.unwrap().unwrap();
+    assert!(format_index_valid(&database).await);
+    assert_eq!(scalar(&database, &oid).await, manual_index);
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    store.close().await.unwrap();
+    database.close().await.unwrap();
 }
