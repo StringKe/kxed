@@ -5,7 +5,7 @@ import { RemountController } from '../client/page-remount.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { LivecellHttpError } from '../transports/http.ts'
 import { LivecellTimeoutError } from '../client/command-deadline.ts'
-import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, remountResponse, settleFrames } from './support/remount-harness.mjs'
+import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers, remountResponse, settleFrames } from './support/remount-harness.mjs'
 
 test('remount carries the store snapshot with dirty overrides and adopts the new page', async () => {
   const dirty = new FakeInput()
@@ -90,10 +90,42 @@ test('remount without a store snapshot degrades to an empty restore and still re
   )
 })
 
+test('a transiently failed remount waits out its backoff although the reconnected socket reports Remount again', async () => {
+  const root = makeRoot(null, [])
+  const { httpRequests } = bootBrowser(root)
+  const timers = manualTimers()
+  const session = new PageSession(new KxedHooks())
+  session.start()
+  const remounts = () => httpRequests.filter((entry) => entry.request.kind === 'remount')
+  const connectToDeadPage = async (socket) => {
+    socket.readyState = FakeWebSocket.OPEN
+    socket.emit('open')
+    socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [{ kind: 'remount', reason: 'unavailable' }] }) })
+    await flush()
+  }
+
+  await connectToDeadPage(FakeWebSocket.instances[0])
+  assert.equal(remounts().length, 1)
+  remounts()[0].resolve({ ok: false, status: 502, headers: { get: () => null }, json: async () => ({}) })
+  await flush()
+
+  // 暂时失败后 WS 立即用旧 page token 重连，connect 再回 Remount 信号。
+  assert.equal(FakeWebSocket.instances.length, 2)
+  await connectToDeadPage(FakeWebSocket.instances[1])
+  assert.equal(remounts().length, 1, 'the Remount signal must not cut the transient backoff short')
+
+  // 首档退避：Retry-After 0 加 500ms 的 full jitter（抖动取 0.5）。
+  timers.fire(250)
+  await flush()
+  assert.equal(remounts().length, 2)
+  assert.equal(remounts()[1].request.event_id, remounts()[0].request.event_id)
+})
+
 function budgetHarness(jitter = () => 1) {
   const events = []
   const scheduled = []
   const delays = []
+  const live = new Map()
   const state = { enqueued: 0, commands: [] }
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
@@ -110,9 +142,10 @@ function budgetHarness(jitter = () => 1) {
     setTimeout: (callback, ms) => {
       scheduled.push(callback)
       delays.push(ms)
+      live.set(scheduled.length, callback)
       return scheduled.length
     },
-    clearTimeout() {},
+    clearTimeout: (id) => live.delete(id),
     addEventListener() {},
   }
 
@@ -138,6 +171,12 @@ function budgetHarness(jitter = () => 1) {
   )
   const fail = async (attempt, error) => {
     const pending = controller.request()
+    await flush()
+    // 暂时失败后的重挂只由退避计时器发出，退避期内的 request() 只登记等待。
+    for (const [id, callback] of live) {
+      live.delete(id)
+      callback()
+    }
     await flush()
     assert.equal(state.enqueued, attempt + 1)
     hooks.emit('message.sent', { kind: 'remount', event_id: 'r' + attempt })

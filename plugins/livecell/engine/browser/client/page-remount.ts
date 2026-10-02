@@ -79,7 +79,8 @@ export class RemountController {
   async request(): Promise<boolean> {
     if (this.stopped) return false
     // 并发的请求方（上传 Gone、revision 分叉、服务端信号）等同一次重挂的结论，而不是各自当作失败。
-    if (this.active) return new Promise<boolean>((resolve) => this.waiters.push(resolve))
+    // 暂时失败的退避期内同样只登记：死 page 的 connect 与命令都会回 Remount 信号，提前发送会绕过退避。
+    if (this.active || (this.resend && this.retryTimer !== null)) return new Promise<boolean>((resolve) => this.waiters.push(resolve))
     this.pruneFailures()
     if (this.failures.length >= MAX_FAILED_REMOUNTS) {
       if (!this.budgetNotified) {
