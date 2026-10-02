@@ -66,6 +66,16 @@ fn blocking_remote_request() -> Bytes {
 /// 领取后本机准入失败：记录交还但任务没有结束，不发完成提示，这条 lane 按存储退避而不是立即重领。
 #[tokio::test]
 async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() {
+    rejected_claims_back_off(false).await;
+}
+
+/// 退避期间持续提交，每次接纳提示都唤醒 dispatcher，领取轮数仍受退避约束。
+#[tokio::test]
+async fn admission_hints_during_a_rejection_backoff_keep_the_backoff() {
+    rejected_claims_back_off(true).await;
+}
+
+async fn rejected_claims_back_off(keep_submitting: bool) {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let hints = Arc::new(SettledHints::default());
@@ -111,9 +121,22 @@ async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() 
         .unwrap();
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
     let first = store.claimed.load(Ordering::Acquire);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let window = tokio::time::Instant::now() + Duration::from_millis(1500);
+    while keep_submitting && tokio::time::Instant::now() < window {
+        let probe = Probe {
+            wait: false,
+            failures: 0,
+        };
+        service
+            .submit(probe, InstanceTrigger::Now, options())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep_until(window).await;
     let rounds = store.claimed.load(Ordering::Acquire) - first;
     // 存储退避 400ms（poll 500ms 与 control 400ms 取小）加准入时限 100ms：1.5s 内约 3 轮；立即重领时每轮只隔准入时限，约 15 轮。
+    // 每 50ms 一次的接纳提示若清掉退避，被拒后下一次提示即重领，约 10 轮。
     assert!((1..=5).contains(&rounds), "claim rounds in 1.5s: {rounds}");
     assert!(hints.0.lock().unwrap().is_empty());
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);

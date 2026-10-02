@@ -49,6 +49,7 @@ pub(super) async fn run(
     let mut active = [0; 2];
     let mut claiming = [false; 2];
     let mut next_claim = [Instant::now(); 2];
+    let mut backoff_until = [Instant::now(); 2];
     let mut next_prune = Instant::now();
     let mut pruning = false;
     let mut cron_running = false;
@@ -231,13 +232,17 @@ pub(super) async fn run(
                             Ok(job::Ran::Released) => {},
                             // 记录已交还而任务没有结束：不发完成提示，这条 lane 按存储退避，免得立即重领又在准入上等满时限。
                             Ok(job::Ran::Rejected(error)) => {
-                                next_claim[usize::from(graph)] = Instant::now() + shared.settings.storage_retry_backoff();
+                                let lane = usize::from(graph);
+                                backoff_until[lane] = Instant::now() + shared.settings.storage_retry_backoff();
+                                next_claim[lane] = backoff_until[lane];
                                 shared.metrics.record_reject(&error);
                                 rejections.warn(id, error);
                             },
                             // 检查点在整段租期内只得到瞬时失败，记录已释放：立即重领只会再次失败，这条 lane 按存储退避。
                             Err(TaskStoreError::Unavailable) => {
-                                next_claim[usize::from(graph)] = Instant::now() + shared.settings.storage_retry_backoff();
+                                let lane = usize::from(graph);
+                                backoff_until[lane] = Instant::now() + shared.settings.storage_retry_backoff();
+                                next_claim[lane] = backoff_until[lane];
                                 tracing::warn!(task_id = %id, "durable Task checkpoint stayed unavailable for its lease; the record is released and this lane backs off");
                             },
                             // 非暂时错误只属于这条记录：租约留到期满作为退避，其他进程之后再试，本机继续领取。
@@ -288,8 +293,9 @@ pub(super) async fn run(
                     None => {},
                 }
             },
-            () = signals.admitted[0].notified() => next_claim[0] = Instant::now(),
-            () = signals.admitted[1].notified() => next_claim[1] = Instant::now(),
+            // 接纳提示不早于 lane 的退避结束时刻，持续提交不能清掉准入拒绝与检查点失败设下的退避。
+            () = signals.admitted[0].notified() => next_claim[0] = backoff_until[0].max(Instant::now()),
+            () = signals.admitted[1].notified() => next_claim[1] = backoff_until[1].max(Instant::now()),
             () = tokio::time::sleep_until(wake) => {},
         }
     }
