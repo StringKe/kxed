@@ -80,6 +80,7 @@ audit_fields!(account_fields, account::Model, i64);
 audit_fields!(ticket_fields, ticket::Model, Uuid);
 audit_fields!(note_fields, note::Model, String);
 
-fn main() {
+#[test]
+fn compiles_and_runs() {
     let _ = (account_fields, ticket_fields, note_fields);
 }
