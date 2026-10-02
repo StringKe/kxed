@@ -2326,6 +2326,7 @@ dependencies = [
  "fnv",
  "futures-util",
  "getrandom 0.3.4",
+ "kxed-core",
  "percent-encoding",
  "serde",
  "serde_json",

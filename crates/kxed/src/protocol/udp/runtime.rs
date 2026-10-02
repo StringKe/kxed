@@ -249,7 +249,7 @@ mod tests {
         use std::io::ErrorKind;
         let (subscriber, warnings) = EventCount::at(tracing::Level::WARN);
         let _subscriber = tracing::subscriber::set_default(subscriber);
-        tracing::callsite::rebuild_interest_cache();
+        kxed_core::testing::pin_callsite_interest();
         let warned = || warnings.load(Ordering::SeqCst);
         let mut failures = SendFailures::default();
         let start = tokio::time::Instant::now();

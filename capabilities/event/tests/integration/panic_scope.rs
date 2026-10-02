@@ -86,7 +86,7 @@ async fn event_handler_panic_payload_stays_off_the_process_hook_and_logs_its_loc
     record_hook_payloads();
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();

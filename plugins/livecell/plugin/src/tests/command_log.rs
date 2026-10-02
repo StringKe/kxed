@@ -68,7 +68,7 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
         .unwrap();
     let warnings = Warnings::default();
     let guard = tracing::subscriber::set_default(warnings.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let commands = CommandTasks::default();
     let response = handle_detached(&runtime, &commands, message(&mounted), &viewer)
         .await

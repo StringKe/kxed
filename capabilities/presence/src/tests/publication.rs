@@ -79,7 +79,7 @@ async fn repeated_missed_publications_warn_once_but_count_every_miss() {
     fabric.begin_shutdown();
     {
         let _guard = tracing::subscriber::set_default(warns.clone());
-        tracing::callsite::rebuild_interest_cache();
+        kxed_core::testing::pin_callsite_interest();
         for index in 0..5_u8 {
             let uid = Uid(Bytes::from(vec![b'u', index]));
             let (sender, _receiver) = mpsc::channel::<ClientFrame>(1);
@@ -112,7 +112,7 @@ async fn a_blocking_log_sink_does_not_hold_the_presence_mutation_lock() {
     let (sender, _receiver) = mpsc::channel::<ClientFrame>(1);
     let bound = {
         let _guard = tracing::subscriber::set_default(sink.clone());
-        tracing::callsite::rebuild_interest_cache();
+        kxed_core::testing::pin_callsite_interest();
         presence.bind_user(uid, presence.conns.alloc(), sender)
     };
 

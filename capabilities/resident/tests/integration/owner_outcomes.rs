@@ -177,7 +177,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     record_hook_payloads();
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
     let probe = service.of::<Probe>(ResidentId::new("room").unwrap());
 
@@ -244,7 +244,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
 async fn owner_logs_failed_activation_and_forced_deactivation() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
 
     let refused = service.of::<Probe>(ResidentId::new("refuse").unwrap());

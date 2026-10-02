@@ -105,7 +105,7 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
     let subscriber = PanicEvents::default();
     let events = subscriber.events.clone();
     let _subscriber = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())

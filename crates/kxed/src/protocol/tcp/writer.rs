@@ -228,7 +228,7 @@ mod tests {
     async fn a_departed_peer_ends_the_writer_without_an_error_log() {
         let (subscriber, errors) = EventCount::at(Level::ERROR);
         let _subscriber = tracing::subscriber::set_default(subscriber);
-        tracing::callsite::rebuild_interest_cache();
+        kxed_core::testing::pin_callsite_interest();
         let termination = ConnectionTermination::new();
         let (sender, receiver) = ClientFrameSender::channel(
             Arc::new(tokio::sync::Semaphore::new(1 << 20)),
@@ -251,7 +251,7 @@ mod tests {
     fn a_writer_frame_reject_is_an_error_only_for_server_failures() {
         let (subscriber, errors) = EventCount::at(Level::ERROR);
         let _subscriber = tracing::subscriber::set_default(subscriber);
-        tracing::callsite::rebuild_interest_cache();
+        kxed_core::testing::pin_callsite_interest();
         crate::protocol::connection::log_writer_reject("websocket", Reject::TooLarge);
         assert_eq!(errors.load(Ordering::SeqCst), 0);
         crate::protocol::connection::log_writer_reject("websocket", Reject::Encode);

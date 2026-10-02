@@ -39,7 +39,7 @@ async fn a_failed_first_ping_rolls_back_and_joins_every_connection() {
 async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
     let logs = Logs::default();
     let _logs = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let server = FakeRedis::start().await;
     let mut manager = manager(
         server.url(),
@@ -234,7 +234,7 @@ async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
 async fn failed_pool_reconnects_are_logged() {
     let logs = Logs::default();
     let _logs = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let server = FakeRedis::start().await;
     let mut manager = manager(
         server.url(),

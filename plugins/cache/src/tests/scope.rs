@@ -91,7 +91,7 @@ async fn a_member_joining_after_start_turns_the_scope_degraded() {
 async fn the_degraded_warning_is_written_once_at_start_in_a_cluster() {
     let warnings = Warnings::default();
     let _guard = tracing::subscriber::set_default(warnings.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
 
     boot_scope(ProcessTopology::single_process(), false).await;
     assert_eq!(warnings.count(), 0);
@@ -105,7 +105,7 @@ async fn the_degraded_warning_is_written_once_at_start_in_a_cluster() {
 async fn a_late_join_writes_the_degraded_warning_exactly_once() {
     let warnings = Warnings::default();
     let _guard = tracing::subscriber::set_default(warnings.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let topology = ProcessTopology::single_process();
     boot_scope(topology.clone(), false).await;
     assert_eq!(warnings.count(), 0);
@@ -120,7 +120,7 @@ async fn a_late_join_writes_the_degraded_warning_exactly_once() {
 async fn an_acknowledged_cache_never_writes_the_degraded_warning() {
     let warnings = Warnings::default();
     let _guard = tracing::subscriber::set_default(warnings.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     boot_scope(ProcessTopology::cluster(), true).await;
 
     let topology = ProcessTopology::single_process();

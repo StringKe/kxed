@@ -160,7 +160,7 @@ async fn a_retry_due_after_the_window_is_cancelled_when_the_drain_starts() {
 async fn a_drain_timeout_logs_the_work_still_in_flight() {
     let logs = support::logs::Logs::new("kxed_task::runtime");
     let _scope = tracing::subscriber::set_default(logs.clone());
-    tracing::callsite::rebuild_interest_cache();
+    kxed_core::testing::pin_callsite_interest();
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<GateTask>().unwrap();
     service
