@@ -1,8 +1,7 @@
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginFuture, PluginManager,
-    PluginStart,
+    LifecyclePhase, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginStart,
 };
-use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
+use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
     EventContext, Html, LiveComponent, LivecellRuntime, MountContext, RenderContext, Viewer,
@@ -16,9 +15,7 @@ struct ConsumerState {
     cache: Arc<LocalCache>,
 }
 
-struct ConsumerPlugin {
-    repository: Option<ConfigRepository>,
-}
+struct ConsumerPlugin;
 
 struct DirectPage {
     visits: u64,
@@ -54,14 +51,6 @@ impl Plugin for ConsumerPlugin {
         dependencies.require::<CachePlugin>();
     }
 
-    fn build(&mut self, ctx: &mut PluginBuild) -> kxed_core::plugin::PluginResult {
-        let repository = self.repository.take().expect("config repository");
-        ctx.provide(repository)?;
-        // 没有 Fabric 的 assembly 就是 N=1，官方 plugin 的进程内 store 据此判定自己不是降级语义。
-        ctx.provide(ProcessTopology::default())?;
-        Ok(())
-    }
-
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let cache = ctx.state::<LocalCache>()?;
@@ -79,10 +68,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .read_process_environment(false)
         .load()?;
     let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository)?;
+    // 没有 Fabric 的 assembly 就是 N=1，官方 plugin 的进程内 store 据此判定自己不是降级语义。
+    manager.provide(ProcessTopology::default())?;
     manager.register(CachePlugin::new())?;
-    manager.register(ConsumerPlugin {
-        repository: Some(repository),
-    })?;
+    manager.register(ConsumerPlugin)?;
     manager.boot().await?;
 
     assert!(manager.readiness().is_ready());

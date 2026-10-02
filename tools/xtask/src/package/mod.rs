@@ -1,5 +1,6 @@
 mod consumers;
 mod manifest;
+mod sync;
 
 use crate::support;
 use anyhow::{bail, Result};

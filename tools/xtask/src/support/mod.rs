@@ -32,9 +32,15 @@ pub fn command_display(command: &Command) -> String {
 
 pub fn run(command: &mut Command) -> Result<()> {
     println!("+ {}", command_display(command));
+    let started = std::time::Instant::now();
     let status = command
         .status()
         .with_context(|| format!("could not run {}", command_display(command)))?;
+    println!(
+        "= {:.1}s {}",
+        started.elapsed().as_secs_f64(),
+        command_display(command)
+    );
     if !status.success() {
         bail!("{} returned {status}", command_display(command));
     }
