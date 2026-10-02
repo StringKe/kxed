@@ -160,7 +160,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 只有 `Unavailable` 与 `Busy` 会被重试。这两类都证明本次调用没有进过任何 owner 的 handler：`Unavailable` 是放置面还没收敛或没有可用 owner，`Busy` 是容量或 mailbox 满、请求被就地拒绝。本机 owner 停用、激活被中断或出队时已失去归属，已排进 mailbox 但还没执行的调用由 actor 原样交回，同样按 `Unavailable` 重试；远端 owner 的同一情况回 `NotOwner`，调用方视图已变时重定向，未变时按 `Unavailable` 重试。`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 绝不重试，它们的 owner 可能已经执行；`Business`、`Activate`、`Superseded`、`TooLarge`、`Codec`、`NotRegistered`、`Closed`、`Panic` 都是终局，框架同样不重试。其中 `Superseded` 确定未进入 handler，是否重新调用由业务决定，见上表。
 
-退避从 `initial_backoff` 按指数增长到 `max_backoff`，并叠加半程抖动：实际等待落在基数的 50% 到 100% 之间，被同一次视图变化唤醒的一批调用因此不会在同一毫秒再次一起撞上放置面。抖动的熵源是这个 key 自己的放置 digest 而不是随机数，同一个实体的重试节奏可复现，事后能解释「这个房间为什么慢」。
+退避从 `initial_backoff` 按指数增长到 `max_backoff`，并叠加半程抖动：实际等待落在基数的 50% 到 100% 之间，被同一次视图变化唤醒的一批调用因此不会在同一时刻再次一起撞上放置面。抖动的熵源是这个 key 的放置 digest 加进程内逐次调用的序号，不用随机数：同一个 key 的并发调用方也各自错开，重试节奏因此不可复现。
 
 重试全程受同一个调用 deadline 约束。次数没用完不代表还等得起：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而让调用超时。`call` 每次真正发生的重试让 `kxed_resident_call_retried_total` 加一。
 

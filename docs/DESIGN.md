@@ -595,7 +595,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 ### 12.3.3 调用侧的有界重试
 
-`ResidentRef::call` 与 `call_until` 在 `call_attempt` 之外套一层有界重试。`retry::is_retryable` 只接受 `Unavailable` 与 `Busy`：这两类确定没有进过任何 handler，其余全部终局，`Timeout` 与 `Interrupted` 的 owner 可能已经执行。重试要求把 `R::Call` 原样交回：`R::Call` 不要求 `Clone`，本地 mailbox 的 `try_send` 两个失败变体都原样归还被拒的值，远端路径同理；交不回来的路径就没有第二次尝试。退避是指数增长加半程抖动，实际等待落在基数的 50% 到 100% 之间，熵源是这个 key 自己的放置 digest 而不是 `rand`，同一实体的重试节奏可复现。整个循环受同一个 `call_deadline` 约束：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而超时。每次真正发生的重试计 `kxed_resident_call_retried_total`。
+`ResidentRef::call` 与 `call_until` 在 `call_attempt` 之外套一层有界重试。`retry::is_retryable` 只接受 `Unavailable` 与 `Busy`：这两类确定没有进过任何 handler，其余全部终局，`Timeout` 与 `Interrupted` 的 owner 可能已经执行。重试要求把 `R::Call` 原样交回：`R::Call` 不要求 `Clone`，本地 mailbox 的 `try_send` 两个失败变体都原样归还被拒的值，远端路径同理；交不回来的路径就没有第二次尝试。退避是指数增长加半程抖动，实际等待落在基数的 50% 到 100% 之间，熵源是这个 key 的放置 digest 加进程内逐次调用的序号而不是 `rand`，同一 key 的并发调用方各自错开，重试节奏不可复现。整个循环受同一个 `call_deadline` 约束：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而超时。每次真正发生的重试计 `kxed_resident_call_retried_total`。
 
 入站路径的 `route_after_priming` 做对称的事：`RouteError::Bootstrapping`（本机还不知道自己是不是 owner）不是终局，在 `placement_release_timeout` 内等 `wait_primed` 后重判一次。`validate()` 保证该值严格小于 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`。折成 `NotOwner` 会让调用方在启动窗口里空耗退避与尝试次数（视图未变时 `NotOwner` 按 `Unavailable` 退避，不重定向），而这段窗口每次成员变化后都必然出现一次。notify 走同一条判定，等满仍未就绪时计 `kxed_resident_notify_dropped_total{reason="bootstrapping"}`，与「已知没有可用 owner」的 `unavailable` 分开。
 
