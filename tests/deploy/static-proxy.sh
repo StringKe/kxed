@@ -3,6 +3,8 @@
 
 require_match 'server 127\.0\.0\.1:19443;' deploy/ec2/nginx/nginx.conf
 require_match 'server 127\.0\.0\.1:19444;' deploy/ec2/nginx/nginx.conf
+require_match '^        server 127\.0\.0\.1:8080 max_fails=0;$' deploy/ec2/nginx/nginx.conf
+require_match '^        server 127\.0\.0\.1:9090 max_fails=0 backup;$' deploy/ec2/nginx/nginx.conf
 require_match 'proxy_timeout 60s;' deploy/ec2/nginx/nginx.conf
 require_match '^worker_rlimit_nofile 65536;$' deploy/ec2/nginx/nginx.conf
 require_match '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf

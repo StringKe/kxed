@@ -168,7 +168,7 @@ sudo systemctl reload-or-restart caddy
 
 Caddy 默认无限等待在途请求，Caddyfile 全局 `grace_period 15s` 让它最多等长轮询等在途请求 15s，到期强制关闭剩余连接。stock `caddy.service` 的 `TimeoutStopSec=5s` 短于这个期限，drop-in `kxed.conf` 把它改为 `20s`，与应用的停止窗口相同，Caddy 因此在 systemd 发 SIGKILL 之前自行退出。
 
-Caddy 对唯一的 upstream 既不做 `/readyz` 主动检查，也不做被动检查：Caddy 的被动检查把任何往返错误都计为失败，应用连接数达到上限后「接入即关」时，几次 EOF 就会摘掉唯一的 upstream，本机全部请求回 503；不摘时 loopback 上应用进程不在会立即拒绝连接，Caddy 直接回 502，应用回来后无需重启 Caddy。依赖断连时应用 readiness 转为 503，摘流交给 target group 按代理端口的 `/readyz` 完成；Caddy 若也按 readiness 摘掉唯一的 upstream，本机全部请求都返回 503，不依赖故障数据源的路由也一起失效。NGINX preset 对单个 upstream 同样不做健康判定，两种入口行为一致。
+Caddy 对唯一的 upstream 既不做 `/readyz` 主动检查，也不做被动检查：Caddy 的被动检查把任何往返错误都计为失败，应用连接数达到上限后「接入即关」时，几次 EOF 就会摘掉唯一的 upstream，本机全部请求回 503；不摘时 loopback 上应用进程不在会立即拒绝连接，Caddy 直接回 502，应用回来后无需重启 Caddy。依赖断连时应用 readiness 转为 503，摘流交给 target group 按代理端口的 `/readyz` 完成；Caddy 若也按 readiness 摘掉唯一的 upstream，本机全部请求都返回 503，不依赖故障数据源的路由也一起失效。NGINX preset 同样不做健康判定：业务 upstream 只有一台 server，`/readyz` 用的 `kxed_ready` 有 8080 与 backup 9090 两台，两台都设 `max_fails=0`，连接失败只用于转到下一台、不把 server 判为不可用，否则重启期间的连接被拒会让应用就绪后 `/readyz` 继续回 502 至多 10s；两种入口行为一致。
 
 Caddy systemd drop-in 同样固定 `LimitNOFILE=65536`，安装后用 `systemctl show caddy -p LimitNOFILE` 确认生效。
 
