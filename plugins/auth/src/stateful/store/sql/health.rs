@@ -76,7 +76,28 @@ pub(super) fn probe_pool(database: &DatabaseConnection) -> Option<DatabaseConnec
     feature = "storage-mysql"
 ))]
 fn single<DB: sea_orm::sqlx::Database>(pool: &sea_orm::sqlx::Pool<DB>) -> sea_orm::sqlx::Pool<DB> {
+    use sea_orm::sqlx::Connection;
     sea_orm::sqlx::pool::PoolOptions::new()
         .max_connections(1)
+        .after_release(|connection: &mut DB::Connection, _| {
+            Box::pin(async move {
+                match tokio::time::timeout(PROBE_RELEASE, connection.ping()).await {
+                    Ok(pinged) => pinged.map(|()| true),
+                    Err(_) => Err(sea_orm::SqlxError::Io(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "probe connection release check timed out",
+                    ))),
+                }
+            })
+        })
         .connect_lazy_with((*pool.connect_options()).clone())
 }
+
+/// SQLx 归还连接时还有一次无期限的 ping，被期限打断的复查会让它占住唯一连接；先在期限内确认应答，超时返回错误让 SQLx 硬关闭。
+/// 期限取最小 `operation_timeout_seconds`（1 秒）的一半，任何配置下都不超过本次期限的一半。
+#[cfg(any(
+    feature = "storage-sqlite",
+    feature = "storage-postgres",
+    feature = "storage-mysql"
+))]
+const PROBE_RELEASE: std::time::Duration = std::time::Duration::from_millis(500);

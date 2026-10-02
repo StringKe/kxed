@@ -1,11 +1,13 @@
+use crate::stateful::store::timed::{StoreTimeouts, TimedAuthStore};
 use crate::{
     AuthAudit, AuthError, AuthFuture, AuthMetrics, AuthPlugin, AuthPrincipal, AuthStore,
     LoginOptions, LoginPolicy, RevokeScope, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
     UnavailableCause,
 };
+use kxed_core::audit::AUDIT_COLUMNS;
 use kxed_core::testing::RunningPluginHarness;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -208,4 +210,78 @@ async fn a_saturated_pool_over_a_broken_store_still_degrades() {
     drop(held);
     running.shutdown().await.unwrap();
     database.close().await.unwrap();
+}
+
+static TRAP_ARMED: AtomicBool = AtomicBool::new(false);
+static TRAP_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// 布下后第一次比较卡住所在连接的 worker 线程直到用例结束，模拟单条连接的对端不再应答而存储本身已恢复。
+fn trap(left: &str, right: &str) -> std::cmp::Ordering {
+    if TRAP_ARMED.swap(false, Ordering::SeqCst) {
+        while !TRAP_OPEN.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    left.cmp(right)
+}
+
+/// 复查被外层期限打断后，探测连接的归还检查在期限内硬关闭卡住的连接，存储恢复时下一次复查成功。
+#[tokio::test]
+async fn a_recheck_cut_by_the_deadline_succeeds_once_the_store_recovers() {
+    // 内存库的 shared cache 下卡住的 worker 持有 btree 互斥，新连接也读不了，所以用文件库。
+    let path = std::env::temp_dir().join(format!("kxed-auth-probe-{}.db", std::process::id()));
+    let mut options = ConnectOptions::new(format!("sqlite:{}?mode=rwc", path.display()));
+    options.max_connections(1).sqlx_logging(false);
+    options.map_sqlx_sqlite_opts(|sqlite| sqlite.collation("trap", trap));
+    let database = Database::connect(options).await.unwrap();
+    SqlAuthStore::migrate(&database, super::TEXT_IDS)
+        .await
+        .unwrap();
+    let audit = AUDIT_COLUMNS
+        .map(|column| format!(", {column} TEXT"))
+        .concat();
+    for statement in [
+        "DROP TABLE kxed_auth_subjects".to_owned(),
+        format!(
+            "CREATE TABLE kxed_auth_subjects (namespace TEXT COLLATE trap, account TEXT{audit})"
+        ),
+        "INSERT INTO kxed_auth_subjects (namespace, account) VALUES ('probe', 'alice')".to_owned(),
+    ] {
+        database.execute_unprepared(&statement).await.unwrap();
+    }
+    let store = TimedAuthStore {
+        inner: Arc::new(SqlAuthStore::new(database.clone(), "probe").await.unwrap()),
+        timeout: Duration::from_secs(1),
+        timeouts: Arc::new(StoreTimeouts::default()),
+    };
+    let held = database
+        .get_sqlite_connection_pool()
+        .acquire()
+        .await
+        .unwrap();
+
+    TRAP_ARMED.store(true, Ordering::SeqCst);
+    assert!(matches!(store.health().await, Err(AuthError::Unavailable)));
+    assert!(
+        !TRAP_ARMED.load(Ordering::SeqCst),
+        "the recheck never reached the probe connection"
+    );
+    let recovered = tokio::time::timeout(Duration::from_secs(5), async {
+        while store.health().await.is_err() {}
+    })
+    .await;
+
+    TRAP_OPEN.store(true, Ordering::SeqCst);
+    drop(held);
+    drop(store);
+    database.close().await.unwrap();
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut file = path.clone().into_os_string();
+        file.push(suffix);
+        let _ = std::fs::remove_file(file);
+    }
+    assert!(
+        recovered.is_ok(),
+        "a recheck cut by the deadline left the probe connection stuck in its release ping"
+    );
 }
