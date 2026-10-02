@@ -21,11 +21,19 @@ pub(super) fn conditions<'a>(
                 conditions.push(format!("{column} = {}", bind(kind, value, params)?));
             }
             Filter::In(_, values) => {
-                let placeholders = values
+                let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
+                for value in values {
+                    let (ty, text) = literal(kind, value)?;
+                    match groups.iter_mut().find(|(seen, _)| *seen == ty) {
+                        Some((_, texts)) => texts.push(text),
+                        None => groups.push((ty, vec![text])),
+                    }
+                }
+                let any: Vec<String> = groups
                     .iter()
-                    .map(|value| bind(kind, value, params))
-                    .collect::<Result<Vec<_>, _>>()?;
-                conditions.push(format!("{column} IN ({})", placeholders.join(", ")));
+                    .map(|(ty, texts)| format!("{column} IN {}", params.array(ty, texts)))
+                    .collect();
+                conditions.push(format!("({})", any.join(" OR ")));
             }
             Filter::Range { lower, upper, .. } => {
                 for (bound, inclusive, exclusive) in [(lower, ">=", ">"), (upper, "<=", "<")] {
@@ -43,28 +51,34 @@ pub(super) fn conditions<'a>(
     Ok(conditions)
 }
 
-/// 时间列上的文本值先换算成 UTC 的 DateTime64，其余按值的类型绑定。
 fn bind(
     kind: Option<FieldType>,
     value: &FilterValue,
     params: &mut Params,
 ) -> Result<String, SearchError> {
+    let (ty, text) = literal(kind, value)?;
+    Ok(params.bind(ty, &text))
+}
+
+/// 时间列上的文本值先换算成 UTC 的 DateTime64，其余按值的类型绑定。
+fn literal(
+    kind: Option<FieldType>,
+    value: &FilterValue,
+) -> Result<(&'static str, String), SearchError> {
     Ok(match (kind, value) {
         (Some(FieldType::Timestamp), FilterValue::Text(text)) => {
             let at = timestamp(text).ok_or_else(|| {
                 SearchError::invalid("a timestamp filter value must be RFC 3339 text")
             })?;
-            params.bind(TIMESTAMP_PARAM, &at)
+            (TIMESTAMP_PARAM, at)
         }
-        (_, FilterValue::Bool(flag)) => params.bind("Bool", if *flag { "true" } else { "false" }),
-        (_, FilterValue::Int(number)) => params.bind("Int64", &number.to_string()),
-        (_, FilterValue::Float(number)) if number.is_finite() => {
-            params.bind("Float64", &number.to_string())
-        }
+        (_, FilterValue::Bool(flag)) => ("Bool", flag.to_string()),
+        (_, FilterValue::Int(number)) => ("Int64", number.to_string()),
+        (_, FilterValue::Float(number)) if number.is_finite() => ("Float64", number.to_string()),
         (_, FilterValue::Float(_)) => {
             return Err(SearchError::invalid("a float filter value must be finite"))
         }
-        (_, FilterValue::Text(text)) => params.bind("String", text),
+        (_, FilterValue::Text(text)) => ("String", text.clone()),
     })
 }
 

@@ -57,6 +57,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 - 数据库必须是 Atomic 引擎，重建依赖 `EXCHANGE TABLES`。
 - `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
 - 每个请求带 `max_execution_time`（`timeout_ms` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
+- 写入前的版本预查每 1000 个 key 一条查询，key 列表与 In 过滤的取值按值类型各作为一个 `Array` 查询参数传入：HTTP 接口每个请求最多解析 1000 个 URL 参数，逐值绑定会在 key 或取值较多时被服务端拒绝。
 - 写入是一条 INSERT，没有逐条结果；过载、超时与副本不可用这类可重试异常码整批返回 `Unavailable`。
 
 ### Meilisearch 与 Typesense
@@ -146,16 +147,16 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 `cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
 
-外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引：
+外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引。本机服务由仓库根 `compose.yaml` 的 `search` profile 提供，下表的环境变量由 `cargo xtask services env` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)：
 
 | 测试 | features | 环境变量 |
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
-| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、索引缺失逐条 `Failed`；ClickHouse 的请求设置与过载；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、索引缺失逐条 `Failed`；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
-| `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，例如 `http://user:pass@127.0.0.1:8123` |
+| `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，带 userinfo 的 HTTP 地址 |
 | `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |
 | `lake` | `lake` | 本地 stub 不需要；真实 Lake 用 `KXED_TEST_SEARCH_LAKE_URL` |
 | `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |

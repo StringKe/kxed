@@ -1,4 +1,4 @@
-//! ClickHouse 的请求设置与过载分类，用本地 stub 回包与记录请求，不需要真实服务器。
+//! ClickHouse 的请求设置、URL 参数个数与过载分类，用本地 stub 回包与记录请求，不需要真实服务器。
 #![cfg(feature = "clickhouse")]
 
 use axum::extract::State;
@@ -6,8 +6,8 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{
-    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, IndexOp, IndexSchema, IndexWriter,
-    RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
+    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, FieldType, Filter, IndexOp, IndexSchema,
+    IndexWriter, RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -107,6 +107,80 @@ async fn a_dropped_table_is_unavailable_and_forgets_its_columns() {
         .filter(|body| body.contains("system.columns"))
         .count();
     assert_eq!(lookups, 2, "{bodies:?}");
+}
+
+/// ClickHouse HTTP 接口每个请求最多解析 1000 个 URL 参数，超出时以 code 1000 返回 500。
+const FORM_FIELD_LIMIT: usize = 1_000;
+
+fn decoded(query: &str) -> Vec<(String, String)> {
+    let url = reqwest::Url::parse(&format!("http://stub/?{query}")).unwrap();
+    url.query_pairs().into_owned().collect()
+}
+
+fn array_params(query: &str) -> Vec<String> {
+    let pairs = decoded(query);
+    assert!(pairs.len() <= FORM_FIELD_LIMIT, "{} fields", pairs.len());
+    pairs
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("param_"))
+        .map(|(_, value)| value)
+        .collect()
+}
+
+/// 版本预查的 key 列表每块只占一个数组参数，2500 个不同 key 不越过表单字段上限。
+#[tokio::test]
+async fn version_lookups_pass_keys_as_one_array_parameter() {
+    let (engine, stub) = engine_with((StatusCode::INTERNAL_SERVER_ERROR, "252")).await;
+    let mut ops: Vec<IndexOp> = (0..2_500)
+        .map(|n| IndexOp::Delete {
+            key: format!("k{n}"),
+            version: 1,
+        })
+        .collect();
+    ops.push(IndexOp::Delete {
+        key: "a'b\\c\td".into(),
+        version: 1,
+    });
+    engine.upsert_batch("docs", ops).await.unwrap_err();
+
+    let queries = stub.queries.lock().unwrap().clone();
+    let bodies = stub.bodies.lock().unwrap().clone();
+    let lookups: Vec<Vec<String>> = queries
+        .iter()
+        .zip(&bodies)
+        .filter(|(_, body)| body.contains("max(`_version`)"))
+        .map(|(query, body)| {
+            assert!(body.contains("IN {p0:Array(String)}"), "{body}");
+            array_params(query)
+        })
+        .collect();
+    assert_eq!(lookups.len(), 3);
+    assert!(lookups.iter().all(|params| params.len() == 1));
+    assert!(lookups[0][0].starts_with(r"['a\'b\\c\td','k0','k1',"));
+}
+
+/// In 过滤的 1000 个值同类型时只占一个数组参数。
+#[tokio::test]
+async fn in_filters_pass_values_as_one_array_parameter() {
+    let (engine, stub) = engine_with((StatusCode::INTERNAL_SERVER_ERROR, "252")).await;
+    let schema = IndexSchema::new("docs", "unused", "id")
+        .filterable(["tenant_id"])
+        .types([("tenant_id", FieldType::Int)]);
+    let tenants = Filter::any_of("tenant_id", 0..1_000);
+    let request = SearchRequest::new(Scope::global()).filter(tenants);
+    engine.search(&schema, &request).await.unwrap();
+
+    let queries = stub.queries.lock().unwrap().clone();
+    let bodies = stub.bodies.lock().unwrap().clone();
+    assert_eq!(queries.len(), 1, "{queries:?}");
+    assert!(
+        bodies[0].contains("(`tenant_id` IN {p0:Array(Int64)})"),
+        "{}",
+        bodies[0]
+    );
+    let params = array_params(&queries[0]);
+    assert_eq!(params.len(), 1);
+    assert!(params[0].starts_with("[0,1,2,"), "{}", params[0]);
 }
 
 /// 查询带服务端执行上限，只读查询在客户端断开时由服务端取消。

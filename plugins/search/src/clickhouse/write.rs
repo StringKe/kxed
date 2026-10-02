@@ -5,7 +5,7 @@ use crate::{IndexOp, OpOutcome, SearchError};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// 版本预查按主键分块，控制 URL 中 `param_*` 的总长度。
+/// 每块 key 作为一个数组参数，分块控制 URL 长度。
 const LOOKUP_CHUNK: usize = 1_000;
 
 impl ClickHouseEngine {
@@ -132,11 +132,10 @@ impl ClickHouseEngine {
         let mut stored = HashMap::with_capacity(keys.len());
         for chunk in keys.chunks(LOOKUP_CHUNK) {
             let mut params = Params::default();
-            let placeholders: Vec<String> =
-                chunk.iter().map(|key| params.bind("String", key)).collect();
+            let chunk: Vec<String> = chunk.iter().map(|key| (*key).to_owned()).collect();
+            let placeholder = params.array("String", &chunk);
             let sql = format!(
-                "SELECT `{KEY}`, max(`{VERSION}`) FROM {table} WHERE `{KEY}` IN ({}) GROUP BY `{KEY}`",
-                placeholders.join(", ")
+                "SELECT `{KEY}`, max(`{VERSION}`) FROM {table} WHERE `{KEY}` IN {placeholder} GROUP BY `{KEY}`"
             );
             let rows = self.select(index, sql, params, "version lookup").await?;
             for row in rows.rows {

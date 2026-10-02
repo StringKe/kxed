@@ -54,6 +54,25 @@ impl Params {
         format!("{{{name}:{ty}}}")
     }
 
+    /// 整组值只占一个 URL 参数：ClickHouse HTTP 接口每个请求最多解析 1000 个参数。
+    pub(super) fn array(&mut self, ty: &str, values: &[String]) -> String {
+        let quoted = ty == "String" || ty.starts_with("DateTime");
+        let items: Vec<String> = values
+            .iter()
+            .map(|value| {
+                if quoted {
+                    format!("'{}'", escape(value).replace('\'', "\\'"))
+                } else {
+                    value.clone()
+                }
+            })
+            .collect();
+        let name = format!("p{}", self.pairs.len());
+        let literal = format!("[{}]", items.join(","));
+        self.pairs.push((format!("param_{name}"), literal));
+        format!("{{{name}:Array({ty})}}")
+    }
+
     pub(super) fn named(&mut self, name: &str, value: &str) {
         self.pairs.push((format!("param_{name}"), escape(value)));
     }

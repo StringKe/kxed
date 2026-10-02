@@ -1,10 +1,12 @@
-//! ClickHouse 引擎在真实服务器上的合同：复用 `tests/contract` 的检索与分析场景，另测版本乱序、墓碑、
+//! ClickHouse 引擎在真实服务器上的合同：复用 `tests/contract` 的检索与分析场景，另测版本乱序、大批量版本预查、墓碑、
 //! 表互换、服务端只读的原生 SQL 与 UTC 分桶。`KXED_TEST_SEARCH_CLICKHOUSE_URL` 指向隔离的测试服务器，
-//! 例如 `http://default:pass@127.0.0.1:18123`；每个场景使用随机表名前缀，结束时删除该前缀下的全部表。
+//! 例如根 `compose.yaml` 的 `http://default:pass@127.0.0.1:25123`；每个场景使用随机表名前缀，结束时删除该前缀下的全部表。
 
 #[allow(dead_code)]
 #[path = "contract/analytics_contract.rs"]
 mod analytics_contract;
+#[path = "clickhouse/bulk.rs"]
+mod bulk;
 #[allow(dead_code)]
 #[path = "contract/engine_contract.rs"]
 mod engine_contract;
