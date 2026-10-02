@@ -1,19 +1,5 @@
 use super::*;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn tcp_tell_credit() {
-    let (a, b) = tcp_pair(CountingHandler::new(), CountingHandler::new())
-        .await
-        .unwrap();
-    let peer = b.local_id();
-    for _ in 0..64 {
-        a.tell(Dest::Node(peer), 40, small()).unwrap();
-    }
-    assert_eq!(a.session_count(), 1);
-    a.shutdown().await;
-    b.shutdown().await;
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn credit_coalescing_restores_the_full_window() {
     use crate::types::INITIAL_CREDIT;

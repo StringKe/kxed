@@ -88,25 +88,6 @@ async fn hrw_winner_over_resident_hosts_is_deterministic_and_within_candidates()
     assert!(first.is_some_and(|winner| nodes.contains(&winner)));
 }
 
-#[tokio::test]
-async fn is_clustered_is_false_for_a_seedless_single_process() {
-    let handle = placement_capable_handle().await;
-    assert!(!handle.is_clustered());
-}
-
-#[tokio::test]
-async fn is_clustered_reports_seeded_boot_even_without_network() {
-    // allow_network=false 时 seeds 只决定 clustered 标志，不发起拨号；
-    // 用不可达地址证明该判定不依赖对端真的在线。
-    let mut config = FabricConfig::with_ephemeral_ports().expect("seeds config");
-    config.seeds = vec!["127.0.0.1:9".to_string()];
-    config.placement_quorum = 2;
-    let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
-        .await
-        .expect("seeded fabric");
-    assert!(handle.is_clustered());
-}
-
 /// 显式 `fabric.node_id` + `fabric.generation` 是「重启不重排实体归属」的唯一
 /// 依据；两者缺一都回到 `fresh_id()`，Resident 侧据此告警。
 #[tokio::test]

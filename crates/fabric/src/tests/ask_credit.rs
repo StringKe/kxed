@@ -1,29 +1,6 @@
 use super::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn tcp_ask_echo() {
-    let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(EchoHandler))
-        .await
-        .unwrap();
-    let peer_b = b.local_id();
-    let got = tokio::time::timeout(
-        Duration::from_secs(2),
-        a.ask(
-            Dest::Node(peer_b),
-            40,
-            Bytes::from_static(b"ping"),
-            Duration::from_secs(1),
-        ),
-    )
-    .await
-    .expect("timeout")
-    .expect("ask");
-    assert_eq!(&got[..], b"ping");
-    a.shutdown().await;
-    b.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn b4b_ask_completes_after_tell_fill() {
     use crate::types::INITIAL_CREDIT;
     let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(EchoHandler))

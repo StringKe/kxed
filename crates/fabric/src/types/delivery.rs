@@ -69,6 +69,7 @@ impl AckErr {
 
 #[cfg(test)]
 mod tests {
+    use super::Delivery::{Backpressure, MayHaveExecuted, NeverDelivered};
     use super::{AckErr, AskErr};
     use bytes::Bytes;
 
@@ -100,34 +101,34 @@ mod tests {
     }
 
     #[test]
-    fn every_ask_error_lands_in_exactly_one_class() {
-        for error in ask_variants() {
-            let classes = [
-                error.is_never_delivered(),
-                error.is_backpressure(),
-                error.may_have_executed(),
-            ];
-            assert_eq!(
-                classes.iter().filter(|held| **held).count(),
-                1,
-                "{error:?} 必须恰好落进一类：{classes:?}"
-            );
+    fn every_error_maps_to_its_delivery_class() {
+        for (error, expected) in [
+            (AskErr::Busy, Backpressure),
+            (AskErr::Overloaded, Backpressure),
+            (AskErr::Timeout, MayHaveExecuted),
+            (AskErr::PeerDead, NeverDelivered),
+            (AskErr::Closed, NeverDelivered),
+            (AskErr::NoRoute, NeverDelivered),
+            (AskErr::TooLarge, MayHaveExecuted),
+            (
+                AskErr::Handler(Bytes::from_static(b"boom")),
+                MayHaveExecuted,
+            ),
+            (AskErr::Interrupted, MayHaveExecuted),
+        ] {
+            assert!(error.delivery() == expected, "{error:?}");
         }
-    }
-
-    #[test]
-    fn every_ack_error_lands_in_exactly_one_class() {
-        for error in ack_variants() {
-            let classes = [
-                error.is_never_delivered(),
-                error.is_backpressure(),
-                error.may_have_executed(),
-            ];
-            assert_eq!(
-                classes.iter().filter(|held| **held).count(),
-                1,
-                "{error:?} 必须恰好落进一类：{classes:?}"
-            );
+        for (error, expected) in [
+            (AckErr::Busy, Backpressure),
+            (AckErr::Overloaded, Backpressure),
+            (AckErr::Timeout, MayHaveExecuted),
+            (AckErr::PeerDead, NeverDelivered),
+            (AckErr::Closed, NeverDelivered),
+            (AckErr::NoRoute, NeverDelivered),
+            (AckErr::TooLarge, NeverDelivered),
+            (AckErr::Interrupted, MayHaveExecuted),
+        ] {
+            assert!(error.delivery() == expected, "{error:?}");
         }
     }
 
