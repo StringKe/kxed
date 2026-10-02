@@ -200,6 +200,17 @@ fn a_lost_commit_reply_is_unconfirmed_rather_than_retryable() {
     assert!(!error.message().contains("connection reset"), "{error}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_commit_stalled_past_its_deadline_is_unconfirmed() {
+    let started = tokio::time::Instant::now();
+    let stalled = std::future::pending::<Result<(), sea_orm::DbErr>>();
+    let outcome = super::error::settle(stalled, super::error::COMMIT_TIMEOUT).await;
+    let error = ResourceError::from(outcome.unwrap_err());
+    assert_eq!(error.kind(), crate::ResourceErrorKind::Unconfirmed);
+    assert!(!error.is_retryable());
+    assert!(started.elapsed() >= super::error::COMMIT_TIMEOUT);
+}
+
 fn viewer(tenant: &str) -> Viewer {
     Viewer::authenticated("member").with_tenant(tenant)
 }
