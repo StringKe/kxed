@@ -34,9 +34,9 @@
 
 测试必须通过 API、编译结果、进程行为、协议 round-trip、状态、错误、指标或退出结果证明合同。不得读取产品源码文本、注释或函数拼写来断言实现存在，也不得用生成一段 consumer source string 代替真实 facade package 和行为验证。
 
-Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::PluginHarness`，也可以直接通过 `kxed-core` testing feature 使用同一 harness。跨 crate consumer 使用 `cargo xtask package` 从真实 crate tarball 在仓库外分别编译默认 `kxed` 组装和 direct `kxed-core`/官方 Plugin 组合。
+Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::PluginHarness`，也可以直接通过 `kxed-core` testing feature 使用同一 harness。跨 crate consumer 使用 `cargo xtask package` 从真实 crate tarball 编译默认 `kxed` 组装和 direct `kxed-core`/官方 Plugin 组合：每个 consumer 是 target 目录下的独立工程，只用自己声明的 feature 解析，共用持久的 `package-consumers/target`。
 
-宏的依赖改名 consumer 位于 `crates/macros/tests/fixtures/`，作为 workspace member 共享根 `Cargo.lock`，不维护独立锁文件。测试分别运行这些真实 package，构建缓存共用 `target/macro-consumers`，避免与 workspace 的 all-features 构建互相失效。
+宏的依赖改名 consumer 位于 `crates/macros/tests/fixtures/`，作为 workspace member 共享根 `Cargo.lock`，不维护独立锁文件。每个 consumer 的 `main` 断言由同名 bin 的测试运行，随 gate 的 nextest 执行；gate 的 examples 步另以 default features 检查它们能编译。
 
 修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。
 
@@ -91,7 +91,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 `test` 步用 nextest（`cargo install cargo-nextest --locked`）：`cargo test` 逐个串行运行约一百个测试 binary，nextest 跨 binary 并行，并在 `--no-fail-fast` 下一次给出全部失败清单。nextest 不执行 doctest，rustdoc 示例由紧随其后的 `doctest` 步验证，单独诊断时用 `cargo xtask gate --only doctest`。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
-根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info，以限制测试产物大小。调整这两项会触发重新构建，不作为临时加速手段。
+根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info；`[profile.test]` 完全关闭 debug info，省掉每个测试二进制的 dsymutil，代价是 backtrace 帧没有行号，断言与 panic 的 file:line 不受影响。调整这两项会触发重新构建，不作为临时加速手段。
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
@@ -140,10 +140,10 @@ Task SQL 轮次用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_
 | SeaORM | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --test audit -- --ignored`（TiDB 用 `mysql`） |
 | auth | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | Fly | `--sql pg`、`mysql`、`tidb` | 见 [Fly README](plugins/livecell/fly/README.md) 的共享数据库验证 |
-| Search 数据库与同步 | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-search --test contract -- --ignored` 与 `--test sync -- --ignored` |
+| Search 数据库与同步 | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored` 与 `--test search shared_database_sync -- --ignored` |
 | Search 外部引擎 | 任意，需启动 `search` profile | 见 [Search README](plugins/search/README.md#测试) 的引擎表 |
 | session | 任意 | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
-| plugin-stack | `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test notes_schema -- --include-ignored` |
+| plugin-stack | `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
 | benchmark 本机诊断 | `--bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
 
 `cargo xtask db-outage` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。

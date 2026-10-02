@@ -3,7 +3,7 @@
 //! payload；`ResidentCallFrame` 同时服务 call 与 notify。
 
 //! 这些类型技术上是 `pub`（`#[doc(hidden)]`），只为了让
-//! `capabilities/resident/tests/wire.rs` 与跨 crate 边界（宏展开、facade 路由）
+//! `capabilities/resident/tests/integration/wire.rs` 与跨 crate 边界（宏展开、facade 路由）
 //! 能直接构造/编解码；不进入 `kxed_resident::prelude` 意义上的业务 API。
 
 use crate::ResidentId;
