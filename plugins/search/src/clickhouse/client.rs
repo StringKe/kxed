@@ -200,7 +200,7 @@ pub(super) async fn send(
     Err(classify(status, code, operation))
 }
 
-/// 老版本或流式输出中途失败时没有异常码头，回包正文以 `Code: N.` 开头。
+/// 老版本没有异常码头，回包正文以 `Code: N.` 开头。流式输出中途的异常追加在已输出的结果之后，由解码失败报错。
 fn body_code(text: &str) -> Option<u32> {
     let rest = text.trim_start().strip_prefix("Code: ")?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();

@@ -16,6 +16,8 @@ type Log = Arc<Mutex<Vec<String>>>;
 
 const COLUMNS: &str = r#"{"meta":[{"name":"name","type":"String"},{"name":"type","type":"String"}],"data":[["_key","String"],["_version","UInt64"],["_deleted","UInt8"],["title","String"]]}"#;
 const EMPTY: &str = r#"{"meta":[{"name":"x","type":"String"}],"data":[]}"#;
+/// 已发出 200 与部分行之后服务端失败：异常以文本追加在截断的结果之后。
+const TRUNCATED: &str = "{\"meta\":[{\"name\":\"x\",\"type\":\"String\"}],\"data\":[[\"a\"],\nCode: 241. DB::Exception: Memory limit exceeded";
 
 /// INSERT 按 `insert` 给出的状态与异常码失败，其余查询按正文返回列信息或空结果；查询串与正文分别记入日志。
 #[derive(Clone)]
@@ -36,6 +38,8 @@ async fn reply(State(stub): State<Stub>, uri: Uri, body: String) -> Response {
     }
     let text = if body.contains("system.columns") {
         COLUMNS
+    } else if body.contains("midstream") {
+        TRUNCATED
     } else {
         EMPTY
     };
@@ -193,6 +197,13 @@ async fn in_filters_pass_values_as_one_array_parameter() {
     assert!(params[0].starts_with("[0,1,2,"), "{}", params[0]);
 }
 
+#[tokio::test]
+async fn a_result_truncated_by_a_midstream_failure_is_an_error() {
+    let (engine, _) = engine().await;
+    let raw = engine.raw(&RawQuery::new("SELECT 'midstream'")).await;
+    assert!(raw.is_err(), "{raw:?}");
+}
+
 /// 查询带服务端执行上限，只读查询在客户端断开时由服务端取消。
 #[tokio::test]
 async fn queries_carry_a_server_side_time_limit_and_cancel_on_disconnect() {
@@ -212,6 +223,10 @@ async fn queries_carry_a_server_side_time_limit_and_cancel_on_disconnect() {
     for (query, readonly) in queries.iter().zip(["readonly=2", "readonly=1"]) {
         let pairs: Vec<&str> = query.split('&').collect();
         assert!(pairs.contains(&"max_execution_time=10"), "{query}");
+        assert!(
+            pairs.contains(&"http_write_exception_in_output_format=0"),
+            "{query}"
+        );
         assert!(
             pairs.contains(&"cancel_http_readonly_queries_on_client_close=1"),
             "{query}"

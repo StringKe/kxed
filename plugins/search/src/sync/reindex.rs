@@ -59,7 +59,6 @@ impl<E: IndexWriter> SyncRelay<E> {
         let caught_up = self
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
             .await?;
-        let engine = self.search.engine();
         let mut report = ReindexReport {
             alias: M::INDEX.to_owned(),
             physical: physical.clone(),
@@ -94,7 +93,11 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
-        let swapped = match engine.swap_alias(M::INDEX, &physical).await {
+        // Typesense 首次切换先删同名 collection 再建 alias，中途取消会让主索引缺失到下次 reindex。
+        let (search, target) = (self.search.clone(), physical.clone());
+        let switching =
+            detached(async move { search.engine().swap_alias(M::INDEX, &target).await });
+        let swapped = match switching.await? {
             Ok(swapped) => swapped,
             Err(error) => {
                 if matches!(error, SearchError::Unsupported(_)) {

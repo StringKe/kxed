@@ -160,9 +160,11 @@ pub(super) struct OpenCursor {
 }
 
 impl OpenCursor {
+    /// 关闭请求完成后才清空 cursor：途中被取消时由 Drop 补发。
     pub(super) async fn close(&mut self) {
-        if let Some(cursor) = self.cursor.take() {
+        if let Some(cursor) = self.cursor.clone() {
             close_cursor(&self.http, self.close, cursor).await;
+            self.cursor = None;
         }
     }
 }

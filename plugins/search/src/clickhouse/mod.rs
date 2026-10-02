@@ -125,10 +125,17 @@ impl ClickHouseEngine {
         body: String,
         operation: &'static str,
     ) -> Result<String, Failure> {
-        let mut settings = vec![(
-            "max_execution_time".to_owned(),
-            self.max_execution_secs.to_string(),
-        )];
+        // 设置按顺序生效，排在 `readonly=1` 之前；异常不写进 JSON 正文，途中失败的截断结果才会解析失败而不是按成功返回。
+        let mut settings = vec![
+            (
+                "max_execution_time".to_owned(),
+                self.max_execution_secs.to_string(),
+            ),
+            (
+                "http_write_exception_in_output_format".to_owned(),
+                "0".to_owned(),
+            ),
+        ];
         settings.extend(pairs);
         client::send(&self.http, settings, body, operation).await
     }
