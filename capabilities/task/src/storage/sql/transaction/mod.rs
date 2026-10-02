@@ -1,5 +1,6 @@
 use super::driver::Driver;
 use super::{SqlTaskStore, TaskStoreError};
+use detached::{detached, detached_with_grace};
 use sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, ExecResult,
     IsolationLevel, StatementBuilder, TransactionTrait,
@@ -10,6 +11,7 @@ use std::time::Duration;
 use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit};
 use tokio::time::Instant;
 
+mod detached;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod gate_tests;
 #[cfg(test)]
@@ -21,6 +23,7 @@ pub(super) struct SqlTransaction {
     transaction: Option<DatabaseTransaction>,
     writer: Option<OwnedMutexGuard<()>>,
     permit: Option<OwnedSemaphorePermit>,
+    grace: Option<Duration>,
 }
 
 impl SqlTransaction {
@@ -57,7 +60,7 @@ impl SqlTransaction {
             let _held = held;
             end.await
         };
-        detached(end)
+        detached_with_grace(end, self.grace)
             .await
             .unwrap_or_else(|| Err(DbErr::Custom("storage write task cancelled".into())))
     }
@@ -83,8 +86,16 @@ impl Drop for SqlTransaction {
             return;
         };
         let held = (self.writer.take(), self.permit.take());
+        let grace = self.grace;
         runtime.spawn(async move {
-            if let Err(error) = transaction.rollback().await {
+            let rollback = transaction.rollback();
+            let rolled_back = match grace {
+                Some(grace) => tokio::time::timeout(grace, rollback)
+                    .await
+                    .unwrap_or_else(|_| Err(DbErr::Custom("rollback timed out".into()))),
+                None => rollback.await,
+            };
+            if let Err(error) = rolled_back {
                 tracing::warn!(%error, "abandoned Task transaction failed to roll back");
             }
             drop(held);
@@ -164,12 +175,13 @@ impl SqlTaskStore {
         let Some(permit) = permit else {
             return work.await;
         };
-        detached(async move {
+        let work = async move {
             let _permit = permit;
             work.await
-        })
-        .await
-        .unwrap_or(Err(TaskStoreError::Unavailable))
+        };
+        detached_with_grace(work, self.begin_limit)
+            .await
+            .unwrap_or(Err(TaskStoreError::Unavailable))
     }
 
     pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
@@ -281,6 +293,7 @@ async fn begin_detached(
             transaction: Some(transaction),
             writer: None,
             permit,
+            grace: limit,
         })
     };
     detached(begun)
@@ -307,15 +320,6 @@ async fn begin_within(
         Ok(begun) => begun.map_err(crate::storage::backend::unavailable),
         Err(_) if stop < until => Err(TaskStoreError::Overloaded),
         Err(elapsed) => Err(crate::storage::backend::unavailable(elapsed)),
-    }
-}
-
-/// 独立任务 panic 时在调用方重新抛出；runtime 关闭取消了任务时返回 `None`。
-async fn detached<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Option<T> {
-    match tokio::spawn(work).await {
-        Ok(done) => Some(done),
-        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-        Err(_) => None,
     }
 }
 
