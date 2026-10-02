@@ -1,6 +1,6 @@
 use super::driver::Driver;
 use super::{SqlTaskStore, TaskStoreError};
-use detached::{detached, detached_with_grace};
+use detached::{detached, detached_until, Cutoff};
 use sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, ExecResult,
     IsolationLevel, StatementBuilder, TransactionTrait,
@@ -13,9 +13,12 @@ use tokio::time::Instant;
 
 #[cfg(test)]
 mod admission_tests;
+#[cfg(test)]
+mod cancel_tests;
 mod detached;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod gate_tests;
+mod permit;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +29,7 @@ pub(super) struct SqlTransaction {
     writer: Option<OwnedMutexGuard<()>>,
     permit: Option<OwnedSemaphorePermit>,
     grace: Option<Duration>,
+    pub(super) cutoff: Cutoff,
 }
 
 impl SqlTransaction {
@@ -62,7 +66,7 @@ impl SqlTransaction {
             let _writer = writer;
             end.await.map(|()| permit)
         };
-        detached_with_grace(end, self.grace)
+        detached_until(end, self.grace, self.cutoff.clone())
             .await
             .unwrap_or_else(|| Err(DbErr::Custom("storage write task cancelled".into())))
     }
@@ -88,11 +92,11 @@ impl Drop for SqlTransaction {
             return;
         };
         let held = (self.writer.take(), self.permit.take());
-        let grace = self.grace;
+        let (grace, cutoff) = (self.grace, self.cutoff.clone());
         runtime.spawn(async move {
             let rollback = transaction.rollback();
             let rolled_back = match grace {
-                Some(grace) => tokio::time::timeout(grace, rollback)
+                Some(grace) => tokio::time::timeout_at(cutoff.after(grace), rollback)
                     .await
                     .unwrap_or_else(|_| Err(DbErr::Custom("rollback timed out".into()))),
                 None => rollback.await,
@@ -133,76 +137,23 @@ impl SqlTaskStore {
             .await
     }
 
-    /// 闸门在排队等许可时才计入调用方的期限；工作在拿到许可后才构造。
-    /// 工作内部不能再取许可：闸门只有 1 个许可时会永远等待。
-    pub(super) fn gated<T, F>(
-        &self,
-        work: impl FnOnce(SqlTaskStore) -> F + Send + 'static,
-    ) -> crate::TaskFuture<'_, Result<T, TaskStoreError>>
-    where
-        T: Send + 'static,
-        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
-    {
-        Box::pin(async move {
-            let permit = self.control_permit().await;
-            self.with_permit(permit, work).await
-        })
-    }
-
-    pub(super) fn background<T, F>(
-        &self,
-        work: impl FnOnce(SqlTaskStore) -> F + Send + 'static,
-    ) -> crate::TaskFuture<'_, Result<T, TaskStoreError>>
-    where
-        T: Send + 'static,
-        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
-    {
-        Box::pin(async move {
-            let permit = self.background_permit().await;
-            self.with_permit(permit, work).await
-        })
-    }
-
-    /// 带许可的工作在独立任务里跑完才交还许可：调用方放弃后语句仍占着连接，许可要一直计入闸门。
-    pub(super) async fn with_permit<T, F>(
-        &self,
-        permit: Option<OwnedSemaphorePermit>,
-        work: impl FnOnce(SqlTaskStore) -> F,
-    ) -> Result<T, TaskStoreError>
-    where
-        T: Send + 'static,
-        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
-    {
-        let work = work(self.clone());
-        let Some(permit) = permit else {
-            return work.await;
-        };
-        self.detach(async move {
-            let _permit = permit;
-            work.await
-        })
-        .await
-    }
-
     /// 调用方期限到了只停止等待，事务体在独立任务里继续到提交；重试靠 fence 读到已提交的结果。
     pub(super) async fn detach<T: Send + 'static>(
         &self,
         work: impl Future<Output = Result<T, TaskStoreError>> + Send + 'static,
     ) -> Result<T, TaskStoreError> {
-        detached_with_grace(work, self.begin_limit)
+        self.detach_until(work, Cutoff::default()).await
+    }
+
+    /// 事务体带着事务续跑时传入事务的 `cutoff`：放弃后事务体、提交、回滚合计只续跑一个 `begin_limit`。
+    pub(super) async fn detach_until<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+        cutoff: Cutoff,
+    ) -> Result<T, TaskStoreError> {
+        detached_until(work, self.begin_limit, cutoff)
             .await
             .unwrap_or(Err(TaskStoreError::Unavailable))
-    }
-
-    pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
-        self.control_gate.as_ref()?.foreground().await
-    }
-
-    pub(super) async fn background_permit(&self) -> Option<OwnedSemaphorePermit> {
-        if !self.gate_background {
-            return None;
-        }
-        self.control_gate.as_ref()?.background().await
     }
 
     /// 多条语句读同一提交点，不取行锁；控制面许可随事务持有到结束。SQLite 用 WAL 读事务取快照，
@@ -303,6 +254,7 @@ async fn begin_detached(
             writer: None,
             permit,
             grace: limit,
+            cutoff: Cutoff::default(),
         })
     };
     detached(begun)

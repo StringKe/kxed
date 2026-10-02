@@ -139,11 +139,15 @@ impl SqlTaskStore {
             Some(deadline) => super::transaction::begun_before(deadline, begin).await?,
         };
         let store = self.clone();
-        let cancel = self.detach(async move {
-            store
-                .cancel_in(transaction, id, result, retention, &by)
-                .await
-        });
+        let cutoff = transaction.cutoff.clone();
+        let cancel = self.detach_until(
+            async move {
+                store
+                    .cancel_in(transaction, id, result, retention, &by)
+                    .await
+            },
+            cutoff,
+        );
         let Some(deadline) = deadline else {
             return cancel.await;
         };
@@ -205,8 +209,9 @@ impl SqlTaskStore {
         if updated {
             return Ok(Some(TaskStatus::Cancelled));
         }
-        let read = self.with_permit(permit, move |store| async move { store.read(id).await });
-        Ok(read.await?.map(|record| record.status))
+        // 尾读已在续跑任务里，随它在同一截止时刻被丢弃，不再另起一层续跑。
+        let _permit = permit;
+        Ok(self.read(id).await?.map(|record| record.status))
     }
 
     pub(super) async fn prune_records(&self, limit: usize) -> Result<u64, TaskStoreError> {
