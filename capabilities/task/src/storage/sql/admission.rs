@@ -25,6 +25,7 @@ impl SqlTaskStore {
 
     /// 先在期限内取到接纳许可、连接并开事务，这一段到期时语句还没发出，确定未写入；许可随事务持有到结束。
     /// 事务用 READ COMMITTED：MySQL 的 REPEATABLE READ 会把清理与插入的间隙锁持有到提交，并发接纳互相死锁。
+    /// COMMIT 前的语句失败随事务回滚，确定未写入，返回 `Unavailable`；只有 COMMIT 失败与期限到期结果未知。
     async fn admit_before(
         &self,
         task: &TaskAdmission,
@@ -42,7 +43,13 @@ impl SqlTaskStore {
         let begin = self.begin_gated(permit, Some(deadline));
         let transaction = super::transaction::begun_before(deadline, begin).await?;
         let admit = async {
-            let admitted = self.admit_on(&*transaction, task, by).await?;
+            let admitted =
+                self.admit_on(&*transaction, task, by)
+                    .await
+                    .map_err(|error| match error {
+                        TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
+                        error => error,
+                    })?;
             transaction.commit().await.map_err(|error| {
                 crate::storage::backend::commit_unknown(error);
                 TaskStoreError::CommitUnknown(id)

@@ -1,9 +1,10 @@
 use super::support::{admission, DatabaseFixture};
-use kxed_core::audit::{Actor, ActorIdKind};
+use kxed_core::audit::{Actor, ActorIdKind, SqlDialect, MYSQL_VERSION_QUERY};
 use kxed_task::storage::{SqlTaskStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use std::time::Duration;
 
 #[tokio::test]
 async fn admission_survives_reconnection_and_preserves_bytes() {
@@ -214,6 +215,68 @@ async fn rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
         fixture.store.admit(conflicting.clone()).await,
         Ok(conflicting.id)
     );
+}
+
+/// 带期限的接纳在 COMMIT 前语句失败，事务随之回滚，确定未写入。
+#[tokio::test]
+async fn a_statement_failing_inside_a_deadline_admission_returns_unavailable() {
+    let fixture = DatabaseFixture::new().await;
+    let backend = fixture.database.get_database_backend();
+    if backend == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite admissions run in group commit, not in a deadline transaction");
+        return;
+    }
+    if backend == DbBackend::MySql {
+        let row = fixture
+            .database
+            .query_one_raw(Statement::from_string(backend, MYSQL_VERSION_QUERY))
+            .await
+            .unwrap()
+            .unwrap();
+        let version: String = row.try_get("", "version").unwrap();
+        if SqlDialect::from_mysql_version(&version) == SqlDialect::TiDb {
+            eprintln!("SKIP: TiDB does not support triggers");
+            return;
+        }
+    }
+    let task = admission();
+    let name = format!("kxed_test_refuse_{}", uuid::Uuid::new_v4().simple());
+    let (create, cleanup) = if backend == DbBackend::Postgres {
+        (
+            vec![
+                format!("CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = '{}' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$", task.id),
+                format!("CREATE TRIGGER {name} BEFORE INSERT ON kxed_task_records FOR EACH ROW EXECUTE FUNCTION {name}()"),
+            ],
+            vec![
+                format!("DROP TRIGGER {name} ON kxed_task_records"),
+                format!("DROP FUNCTION {name}()"),
+            ],
+        )
+    } else {
+        (
+            vec![format!("CREATE TRIGGER {name} BEFORE INSERT ON kxed_task_records FOR EACH ROW BEGIN IF NEW.id = '{}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'; END IF; END", task.id)],
+            vec![format!("DROP TRIGGER {name}")],
+        )
+    };
+    for statement in &create {
+        fixture
+            .database
+            .execute_unprepared(statement)
+            .await
+            .unwrap();
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let admitted = fixture.store.admit_within(task.clone(), deadline).await;
+    let stored = fixture.store.get(task.id).await;
+    for statement in &cleanup {
+        fixture
+            .database
+            .execute_unprepared(statement)
+            .await
+            .unwrap();
+    }
+    assert_eq!(admitted, Err(TaskStoreError::Unavailable));
+    assert!(stored.unwrap().is_none());
 }
 
 #[tokio::test]
