@@ -138,6 +138,32 @@ async fn control_frames_are_consumed_by_the_pump_and_close_ends_recv() {
 }
 
 #[tokio::test]
+async fn the_pump_keeps_reading_after_a_failure_with_or_without_a_receiver() {
+    for keep_receiver in [true, false] {
+        let violation = tungstenite::error::ProtocolError::NonZeroReservedBits;
+        let events: Vec<Result<Message, axum::Error>> = vec![
+            Err(axum::Error::new(tungstenite::Error::Protocol(violation))),
+            Ok(Message::Ping(Bytes::new())),
+            Ok(Message::Close(None)),
+        ];
+        let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = read.clone();
+        let stream = futures_util::stream::iter(events).inspect(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        let (pump, receiver) = pump::ReadPump::new(stream);
+        let receiver = keep_receiver.then_some(receiver);
+        pump.run().await;
+        assert_eq!(
+            read.load(Ordering::SeqCst),
+            3,
+            "receiver kept: {keep_receiver}"
+        );
+        drop(receiver);
+    }
+}
+
+#[tokio::test]
 async fn a_dropped_ws_does_not_stop_the_pump_from_reading() {
     let events: Vec<Result<Message, axum::Error>> = vec![
         Ok(Message::Text("unread".into())),

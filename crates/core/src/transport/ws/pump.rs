@@ -52,11 +52,11 @@ impl ReadPump {
                     if let Some(permit) = permit {
                         permit.send(Err(error));
                     }
-                    return;
+                    break;
                 }
             }
         }
-        // 收到 close 后回复要到下一次读才写出；继续读到流结束，不需要 handler 配合。
+        // close 的回复与协议违规排队的 close 帧都要到下一次读才写出；继续读到流结束，不需要 handler 配合。
         while let Some(Ok(_)) = self.stream.next().await {}
     }
 }
