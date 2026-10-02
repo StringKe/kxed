@@ -302,18 +302,21 @@ mod slot_parts_tests {
     #[tokio::test]
     async fn closed_slot_rejects_parts_frames_with_lifecycle_guards() {
         let slot = HandlerSlot::new();
+        slot.install(Arc::new(Recorder::default()))
+            .expect("install recorder");
         slot.close();
         let parts = segmented_parts();
 
         assert_eq!(
-            slot.admit_parts(InboundMode::LocalTell, &parts),
-            Err(Reject::Busy)
+            slot.admit_parts(InboundMode::LocalAsk, &parts),
+            Err(Reject::Closed)
         );
-        assert_eq!(slot.route_tell_parts(parts.clone()), Err(Reject::Busy));
+        let mut commit = parts.clone();
         assert_eq!(
-            slot.on_ask_parts(parts).await,
-            Err(AskHandlerError::from(Bytes::from_static(b"runtime closed")))
+            slot.admit_envelope_parts(InboundMode::LocalAsk, &mut commit),
+            Err(Reject::Closed)
         );
+        assert_eq!(slot.route_tell_parts(parts), Err(Reject::Closed));
     }
 
     #[tokio::test]

@@ -38,19 +38,17 @@ impl HandlerSlot {
         self.closed.store(true, Ordering::Release);
     }
 
-    // presence 控制帧的豁免口径与 MailboxRouter 和 fabric kind_policy 一致：退出中的进程仍要收下对端的最终快照，
-    // 否则对端只能一路 Busy 重试到 lifecycle 预算耗尽。
+    // presence 控制帧的豁免口径与 MailboxRouter 和 fabric kind_policy 一致：退出中的进程仍要收下对端的最终快照。
+    // 关闭是终局，回 Closed 让对端按未送达处理，而不是当成背压退避。
     fn route(&self, kind: u16) -> Result<&Arc<dyn MailboxHandler>, Reject> {
         if self.closed.load(Ordering::Acquire) && !is_presence_control_kind(kind) {
-            return Err(Reject::Busy);
+            return Err(Reject::Closed);
         }
         self.inner.get().ok_or(Reject::Busy)
     }
 
-    fn ask_route(&self, kind: u16) -> Result<&Arc<dyn MailboxHandler>, &'static [u8]> {
-        if self.closed.load(Ordering::Acquire) && !is_presence_control_kind(kind) {
-            return Err(b"runtime closed");
-        }
+    // 关闭只在 admission 判定：handler 错误无法表达未送达，已接纳的 ask 照常交给 handler。
+    fn ask_route(&self) -> Result<&Arc<dyn MailboxHandler>, &'static [u8]> {
         self.inner.get().ok_or(&b"runtime booting"[..])
     }
 }
@@ -98,18 +96,17 @@ impl MailboxHandler for HandlerSlot {
     }
 
     fn on_ask(&self, envelope: Envelope) -> DispatchFut {
-        match self.ask_route(envelope.kind) {
+        match self.ask_route() {
             Ok(handler) => handler.on_ask(envelope),
             Err(reason) => ask_rejection(reason),
         }
     }
 
-    // lifecycle 守卫沿用 on_ask 的字面错误，segmented 与否不影响关闭/启动期的回答。
     fn on_ask_parts(
         &self,
         parts: EnvelopeParts,
     ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
-        match self.ask_route(parts.envelope().kind) {
+        match self.ask_route() {
             Ok(handler) => handler.on_ask_parts(parts),
             Err(reason) => {
                 Box::pin(async move { Err(AskHandlerError::from(Bytes::from_static(reason))) })
@@ -121,8 +118,8 @@ impl MailboxHandler for HandlerSlot {
 #[cfg(test)]
 mod tests {
     use super::{DispatchFut, HandlerSlot};
-    use crate::{AskHandlerError, Bytes, Dest, Envelope, MailboxHandler, Reject};
-    use kxed_fabric::{InboundMode, KIND_EVENT, KIND_PRESENCE_PUT};
+    use crate::{Bytes, Dest, Envelope, MailboxHandler, Reject};
+    use kxed_fabric::{InboundMode, KIND_EVENT, KIND_PRESENCE_PUT, KIND_RESIDENT_RELEASE};
     use std::sync::{Arc, Mutex};
 
     #[derive(Default)]
@@ -135,8 +132,9 @@ mod tests {
             self.routed.lock().unwrap().push(envelope.kind);
         }
 
-        fn on_ask(&self, _envelope: Envelope) -> DispatchFut {
-            Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(b"unused"))) })
+        fn on_ask(&self, envelope: Envelope) -> DispatchFut {
+            self.routed.lock().unwrap().push(envelope.kind);
+            Box::pin(async { Ok(Bytes::from_static(b"served")) })
         }
     }
 
@@ -168,12 +166,48 @@ mod tests {
 
         assert_eq!(
             slot.admit(InboundMode::RemoteTell, &envelope(KIND_EVENT)),
-            Err(Reject::Busy)
+            Err(Reject::Closed)
         );
-        assert_eq!(slot.route_tell(envelope(KIND_EVENT)), Err(Reject::Busy));
+        assert_eq!(slot.route_tell(envelope(KIND_EVENT)), Err(Reject::Closed));
         assert_eq!(
             recorder.routed.lock().unwrap().as_slice(),
             [KIND_PRESENCE_PUT]
+        );
+    }
+
+    #[test]
+    fn a_closed_slot_refuses_resident_release_asks_as_never_delivered() {
+        let slot = HandlerSlot::new();
+        slot.install(Arc::new(Recorder::default()))
+            .expect("install recorder");
+        slot.close();
+
+        let mut release = envelope(KIND_RESIDENT_RELEASE);
+        assert_eq!(
+            slot.admit(InboundMode::RemoteAsk, &release),
+            Err(Reject::Closed)
+        );
+        assert_eq!(
+            slot.admit_envelope(InboundMode::RemoteAsk, &mut release),
+            Err(Reject::Closed)
+        );
+    }
+
+    #[tokio::test]
+    async fn an_ask_admitted_before_close_still_reaches_the_handler() {
+        let slot = HandlerSlot::new();
+        let recorder = Arc::new(Recorder::default());
+        slot.install(recorder.clone()).expect("install recorder");
+        slot.admit(InboundMode::RemoteAsk, &envelope(KIND_RESIDENT_RELEASE))
+            .expect("关闭前的 release 被接纳");
+        slot.close();
+
+        let reply = slot.on_ask(envelope(KIND_RESIDENT_RELEASE)).await;
+
+        assert_eq!(reply, Ok(Bytes::from_static(b"served")));
+        assert_eq!(
+            recorder.routed.lock().unwrap().as_slice(),
+            [KIND_RESIDENT_RELEASE]
         );
     }
 }
