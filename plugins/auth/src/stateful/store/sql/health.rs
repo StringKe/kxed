@@ -6,6 +6,7 @@ use sea_orm::{ConnAcquireErr, ConnectionTrait, DatabaseConnection, DbErr};
 
 impl SqlAuthStore {
     /// 业务池在一半期限内给不出连接时改由探测连接复查：池被负载占满不算存储故障，存储本身无应答仍失败。
+    /// 借出的池内连接已被对端断开时同样复查，但这不是池被占满，不计 pool_exhausted。
     pub(super) async fn check_health(&self) -> Result<(), AuthError> {
         let Some(probe) = &self.probe else {
             return self.check(&self.database).await.map_err(unavailable);
@@ -17,11 +18,19 @@ impl SqlAuthStore {
         };
         match outcome {
             None | Some(Err(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout))) => {}
+            Some(Err(error)) if stale(&error) => {
+                return self.check(probe).await.map_err(unavailable);
+            }
             Some(result) => return result.map_err(unavailable),
         }
         self.check(probe).await.map_err(unavailable)?;
         crate::stateful::store::exhausted::record();
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rechecks_connection_failure(error: &DbErr) -> bool {
+        stale(error)
     }
 
     async fn check(&self, database: &DatabaseConnection) -> Result<(), DbErr> {
@@ -42,6 +51,27 @@ impl SqlAuthStore {
             .to_owned();
         database.query_one(&query).await?;
         Ok(())
+    }
+}
+
+/// 连接层的快速失败（建连失败、连接被重置或读到 EOF、TLS 与协议错乱）；取连接超时与池已关闭不属于单条连接。
+fn stale(error: &DbErr) -> bool {
+    match error {
+        DbErr::Conn(_) => true,
+        #[cfg(any(
+            feature = "storage-sqlite",
+            feature = "storage-postgres",
+            feature = "storage-mysql"
+        ))]
+        DbErr::Exec(sea_orm::RuntimeErr::SqlxError(error))
+        | DbErr::Query(sea_orm::RuntimeErr::SqlxError(error)) => matches!(
+            **error,
+            sea_orm::SqlxError::Io(_)
+                | sea_orm::SqlxError::Tls(_)
+                | sea_orm::SqlxError::Protocol(_)
+                | sea_orm::SqlxError::WorkerCrashed
+        ),
+        _ => false,
     }
 }
 

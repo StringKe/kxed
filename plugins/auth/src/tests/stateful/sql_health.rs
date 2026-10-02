@@ -6,7 +6,10 @@ use crate::{
 };
 use kxed_core::audit::AUDIT_COLUMNS;
 use kxed_core::testing::RunningPluginHarness;
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
+use sea_orm::{
+    ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr,
+    RuntimeErr, SqlxError,
+};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -210,6 +213,50 @@ async fn a_saturated_pool_over_a_broken_store_still_degrades() {
     drop(held);
     running.shutdown().await.unwrap();
     database.close().await.unwrap();
+}
+
+fn query(error: SqlxError) -> DbErr {
+    DbErr::Query(RuntimeErr::SqlxError(Arc::new(error)))
+}
+
+/// 主备切换或代理重置后借出的空闲死连接以 RST、EOF 快速失败，只说明这一条连接已死，交探测连接复查；
+/// 取连接超时走计 pool_exhausted 的那条复查，池已关闭与语句错误直接计为失败。
+#[test]
+fn a_dead_pooled_connection_is_rechecked_by_the_probe_connection() {
+    use std::io::ErrorKind;
+    for kind in [
+        ErrorKind::ConnectionReset,
+        ErrorKind::UnexpectedEof,
+        ErrorKind::BrokenPipe,
+    ] {
+        let error = query(SqlxError::Io(kind.into()));
+        assert!(
+            SqlAuthStore::rechecks_connection_failure(&error),
+            "{kind:?}"
+        );
+    }
+    for error in [
+        DbErr::Exec(RuntimeErr::SqlxError(Arc::new(SqlxError::WorkerCrashed))),
+        DbErr::Conn(RuntimeErr::Internal("connect".to_owned())),
+    ] {
+        assert!(
+            SqlAuthStore::rechecks_connection_failure(&error),
+            "{error:?}"
+        );
+    }
+    for error in [
+        DbErr::ConnectionAcquire(ConnAcquireErr::Timeout),
+        DbErr::ConnectionAcquire(ConnAcquireErr::ConnectionClosed),
+        query(SqlxError::PoolTimedOut),
+        query(SqlxError::PoolClosed),
+        query(SqlxError::RowNotFound),
+        DbErr::Query(RuntimeErr::Internal("syntax".to_owned())),
+    ] {
+        assert!(
+            !SqlAuthStore::rechecks_connection_failure(&error),
+            "{error:?}"
+        );
+    }
 }
 
 static TRAP_ARMED: AtomicBool = AtomicBool::new(false);
