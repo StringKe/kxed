@@ -1,4 +1,5 @@
 use super::*;
+use crate::metrics::WARN_INTERVAL;
 use std::pin::Pin;
 
 struct PendingAsk {
@@ -80,22 +81,30 @@ async fn a_peer_session_cannot_settle_a_local_ask() {
         .get(&left.local_id())
         .cloned()
         .expect("peer session");
-    session
-        .enqueue_app(
-            KIND_RESIDENT_CALL,
-            crate::codec::encode(&Frame::Reply {
-                corr,
-                ok: true,
-                parts: ReplyParts::plain(Bytes::from_static(b"forged")).expect("forged reply"),
-            }),
-        )
-        .expect("forged reply enqueued");
+    for _ in 0..3 {
+        session
+            .enqueue_app(
+                KIND_RESIDENT_CALL,
+                crate::codec::encode(&Frame::Reply {
+                    corr,
+                    ok: true,
+                    parts: ReplyParts::plain(Bytes::from_static(b"forged")).expect("forged reply"),
+                }),
+            )
+            .expect("forged reply enqueued");
+    }
 
-    wait_for("forged reply was not counted", || {
-        left.metrics().foreign_settle.load(Ordering::Relaxed) > 0
+    wait_for("every forged reply must be counted", || {
+        left.metrics().foreign_settle.load(Ordering::Relaxed) == 3
     })
     .await;
     assert!(!ask.is_finished(), "a forged Reply settled a local ask");
+    assert_eq!(
+        left.metrics()
+            .record_foreign_settle(Instant::now() + WARN_INTERVAL),
+        Some(2),
+        "three forged replies must leave one warn and two suppressed"
+    );
 
     ask.abort();
     left.shutdown().await;

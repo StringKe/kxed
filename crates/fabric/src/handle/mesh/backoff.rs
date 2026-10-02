@@ -1,5 +1,6 @@
 use super::MESH_TICK;
 use crate::membership::LivePeer;
+use crate::metrics::WarnWindow;
 use crate::session::hello_version_mismatch;
 use crate::types::{NodeCapabilities, NodeId};
 use parking_lot::Mutex;
@@ -8,8 +9,6 @@ use std::time::{Duration, Instant};
 
 /// 持续失败的对端最多每 5 秒重拨一次：既不每 tick 刷日志和计数，也不让恢复后的重连等太久。
 pub(in crate::handle) const DIAL_BACKOFF_CEILING: Duration = Duration::from_secs(5);
-/// 同一类 warn 每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`。
-pub(in crate::handle) const WARN_INTERVAL: Duration = Duration::from_secs(30);
 
 /// 只有不会随重拨自愈、需要运维介入的握手失败才写 warn。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,27 +26,6 @@ impl WarnCause {
         } else {
             None
         }
-    }
-}
-
-#[derive(Default)]
-pub(in crate::handle) struct WarnWindow {
-    warned_at: Option<Instant>,
-    suppressed: u64,
-}
-
-impl WarnWindow {
-    /// `Some(suppressed)` 表示这一条写 warn，并带上自上一条以来被降级的条数。
-    pub(in crate::handle) fn permit(&mut self, now: Instant, force: bool) -> Option<u64> {
-        let quiet = self
-            .warned_at
-            .is_some_and(|at| now.saturating_duration_since(at) < WARN_INTERVAL);
-        if quiet && !force {
-            self.suppressed += 1;
-            return None;
-        }
-        self.warned_at = Some(now);
-        Some(std::mem::take(&mut self.suppressed))
     }
 }
 

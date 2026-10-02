@@ -38,6 +38,20 @@ fn concurrent_warn_permits_admit_one_per_interval() {
     assert_eq!(permitted.load(Ordering::Relaxed), 1);
 }
 
+/// 已认证对端持续发伪造结算时每帧都计数，warn 每个窗口只留一条并带上被降级的条数。
+#[test]
+fn repeated_foreign_settlements_warn_once_per_window_and_count_every_frame() {
+    let metrics = Metrics::default();
+    let now = Instant::now();
+    assert_eq!(metrics.record_foreign_settle(now), Some(0));
+    for _ in 0..4 {
+        assert_eq!(metrics.record_foreign_settle(now), None);
+    }
+    assert_eq!(metrics.foreign_settle.load(Ordering::Relaxed), 5);
+    assert_eq!(metrics.record_foreign_settle(now + WARN_INTERVAL), Some(4));
+    assert_eq!(metrics.foreign_settle.load(Ordering::Relaxed), 6);
+}
+
 #[test]
 fn only_capacity_and_routing_rejects_get_their_own_drop_reason() {
     assert_eq!(InboundDrop::from_reject(Reject::Busy), InboundDrop::Busy);

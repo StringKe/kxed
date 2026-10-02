@@ -1,6 +1,7 @@
 use super::*;
-use crate::handle::mesh::backoff::{retry_delay, WarnCause, DIAL_BACKOFF_CEILING, WARN_INTERVAL};
+use crate::handle::mesh::backoff::{retry_delay, WarnCause, DIAL_BACKOFF_CEILING};
 use crate::handle::mesh::MESH_TICK;
+use crate::metrics::WARN_INTERVAL;
 use tokio::io::AsyncWriteExt;
 
 async fn wait_until(label: &str, condition: impl Fn() -> bool) {

@@ -1,5 +1,6 @@
 use crate::session::CloseReason;
 use crate::types::{AskErr, Dest, Reject};
+use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -81,6 +82,7 @@ pub struct Metrics {
     pub(crate) auth_reject: AtomicU64,
     pub(crate) gossip_auth_reject: AtomicU64,
     pub(crate) foreign_settle: AtomicU64,
+    foreign_settle_warnings: Mutex<WarnWindow>,
     pub(crate) placement_quorum_undersized: AtomicU64,
     /// membership 里 `PLACEMENT_PROBE_TTL` 内没有探针到达的对端数。
     pub(crate) placement_silent_peers: AtomicU64,
@@ -154,6 +156,7 @@ impl Default for Metrics {
             auth_reject: AtomicU64::new(0),
             gossip_auth_reject: AtomicU64::new(0),
             foreign_settle: AtomicU64::new(0),
+            foreign_settle_warnings: Mutex::new(WarnWindow::default()),
             placement_quorum_undersized: AtomicU64::new(0),
             placement_silent_peers: AtomicU64::new(0),
             placement_excluded_peers: AtomicU64::new(0),
@@ -284,6 +287,11 @@ impl Metrics {
 }
 
 mod render;
+mod warn;
+
+pub(crate) use warn::WarnWindow;
+#[cfg(test)]
+pub(crate) use warn::WARN_INTERVAL;
 
 fn dest_index(dest: &Dest) -> usize {
     match dest {
