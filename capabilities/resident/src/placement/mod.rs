@@ -10,6 +10,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 pub(crate) mod claim;
+pub(crate) mod handover;
 mod lease;
 mod metrics;
 mod subscribe;

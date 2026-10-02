@@ -104,6 +104,14 @@ impl ResidentHosts {
     }
 }
 
+fn hosts_residents(peer: &LivePeer, excluded: &[NodeId]) -> bool {
+    peer.accepting
+        && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
+        && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
+        && peer.resident_hosting
+        && excluded.binary_search(&peer.id).is_err()
+}
+
 /// 被排除的成员按不 hosting、不具备 `TASK_SCHEDULING` 计入：候选集不同的两个进程指纹也必须不同。
 fn masked(facts: MemberFacts, excluded: &PlacementExclusion) -> MemberFacts {
     let mut capabilities = facts.capabilities;
@@ -232,13 +240,7 @@ impl FabricHandle {
         let excluded_nodes = exclusion.hosting;
         let mut candidates: Vec<(NodeId, u64)> = members
             .values()
-            .filter(|peer| {
-                peer.accepting
-                    && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
-                    && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
-                    && peer.resident_hosting
-                    && excluded_nodes.binary_search(&peer.id).is_err()
-            })
+            .filter(|peer| hosts_residents(peer, &excluded_nodes))
             .map(|peer| (peer.id, peer.generation))
             .collect();
         if self.is_accepting()
@@ -270,6 +272,22 @@ impl FabricHandle {
             degraded,
             agreement,
         }
+    }
+
+    /// 返回（探针指纹与本机当前视图一致的 Resident 候选对端数，候选对端总数）。本机撤销 hosting 后两者相等，
+    /// 说明对端的放置已不再选中本机，停机中的旧 owner 据此等待接任者发来的 release 询问。
+    #[doc(hidden)]
+    pub fn resident_peers_adopted(&self) -> (usize, usize) {
+        let members = self.inner.members.load();
+        let exclusion = self.placement_excluded(&members);
+        let view = self.projection_digest_of(&members, &exclusion);
+        members
+            .values()
+            .filter(|peer| hosts_residents(peer, &exclusion.hosting))
+            .fold((0, 0), |(adopted, total), peer| {
+                let agrees = self.inner.placement_probes.agrees(peer.id, view);
+                (adopted + usize::from(agrees), total + 1)
+            })
     }
 
     /// 是否把本机纳入放置候选集。默认 false：只有真正装了 Resident runtime 或

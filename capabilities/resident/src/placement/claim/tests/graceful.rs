@@ -255,9 +255,12 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
         successor.placement(),
         owner_fabric.local_id(),
     ));
+    // 与 facade kernel 同序：plugin 全部停完立即停 Fabric，此后到达的 release 只能回 Closed。
     let stopping = async {
         manager.begin_shutdown();
-        manager.shutdown().await
+        let stopped = manager.shutdown().await;
+        owner_fabric.shutdown().await;
+        stopped
     };
     let handover = drive_handover(&owner, &successor, &id, hold / 2);
     let (stopped, activated) = tokio::join!(stopping, handover);

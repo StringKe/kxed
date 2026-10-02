@@ -3,7 +3,7 @@
 //! 定 `default-process-smoke` 的固定端口占用假设不受影响。
 
 use crate::declaration::{validate_residents, ResidentDecl};
-use crate::placement::watch;
+use crate::placement::{handover, watch};
 use crate::service::{clear_active, install_active};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
@@ -191,6 +191,12 @@ impl Plugin for ResidentPlugin {
                     "resident drain budget exhausted with {remaining} active entities \
                      (aborted, joined={joined})"
                 )));
+            }
+            if let Some(fabric) = &self.fabric {
+                let budget = ctx.remaining().saturating_sub(reserve);
+                if !handover::await_successors(fabric, &self.settings, budget).await {
+                    tracing::warn!("resident drain: peers did not drop this process from placement before the handover wait ended; successors fall back to lease_wait");
+                }
             }
             // 指标与日志在进程退出前多半来不及被抓取，退出码是发布流程唯一可靠的信号。
             let unfinished = service.metrics().deactivate_unfinished() - unfinished_before;
