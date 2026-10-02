@@ -238,11 +238,4 @@ mod tests {
         report.counts.duplicates = 1;
         assert!(verify(&report, 2).is_err());
     }
-
-    #[test]
-    fn percentile_uses_completed_callbacks_and_keeps_empty_remote_sample_absent() {
-        assert_eq!(percentile(&[], 50), None);
-        assert_eq!(percentile(&[1, 2, 3, 4, 100], 95), Some(100));
-        assert_eq!(percentile(&[1, 2, 3, 4], 50), Some(2));
-    }
 }

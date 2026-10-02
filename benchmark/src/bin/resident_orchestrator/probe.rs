@@ -145,20 +145,14 @@ mod tests {
     use super::single_holder;
 
     #[test]
-    fn exactly_one_active_process_is_the_holder() {
-        let samples = [(0, Some(0.0)), (1, Some(1.0)), (2, Some(0.0))];
-        assert_eq!(single_holder(&samples), Some(1));
-    }
-
-    #[test]
-    fn two_active_processes_are_not_a_single_holder() {
-        let samples = [(0, Some(1.0)), (1, Some(1.0)), (2, Some(0.0))];
-        assert_eq!(single_holder(&samples), None);
-    }
-
-    #[test]
-    fn a_process_whose_metrics_could_not_be_read_blocks_convergence() {
-        let samples = [(0, Some(1.0)), (1, None), (2, Some(0.0))];
-        assert_eq!(single_holder(&samples), None);
+    fn only_one_readable_active_process_is_the_single_holder() {
+        let cases = [
+            ([(0, Some(0.0)), (1, Some(1.0)), (2, Some(0.0))], Some(1)),
+            ([(0, Some(1.0)), (1, Some(1.0)), (2, Some(0.0))], None),
+            ([(0, Some(1.0)), (1, None), (2, Some(0.0))], None),
+        ];
+        for (samples, expected) in cases {
+            assert_eq!(single_holder(&samples), expected, "{samples:?}");
+        }
     }
 }
