@@ -144,27 +144,28 @@ pub(crate) async fn running_rebuild<C: ConnectionTrait>(
     Ok(rows.into_iter().next())
 }
 
-/// 只在进度仍属于 `started_seq` 这次导入、且累计行数小于 `rows` 时推进，返回是否改动。
+/// 只在进度仍属于 `started_seq` 这次导入、且累计行数仍是本页开始时的 `from` 时推进到 `rows`，返回是否改动。
 /// 累计行数每页严格增加，比较它不依赖主键类型；改动时 `rows_done` 必然变化，MySQL 的影响行数也可靠。
 pub(crate) async fn advance<C: ConnectionTrait>(
     db: &C,
     target: &str,
     started_seq: u64,
     last_key: &str,
+    from: u64,
     rows: u64,
 ) -> Result<bool, SearchError> {
     let sql = format!(
         "UPDATE {PROGRESS} SET last_key = ?, rows_done = ?, updated_at = ? \
-         WHERE target_index = ? AND started_seq = ? AND rows_done < ?"
+         WHERE target_index = ? AND started_seq = ? AND rows_done = ?"
     );
-    let rows = i64::try_from(rows).unwrap_or(i64::MAX);
+    let column = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
     let values = vec![
         last_key.into(),
-        rows.into(),
+        column(rows).into(),
         now_ms().into(),
         target.into(),
-        i64::try_from(started_seq).unwrap_or(i64::MAX).into(),
-        rows.into(),
+        column(started_seq).into(),
+        column(from).into(),
     ];
     let result = db
         .execute_raw(statement(db.get_database_backend(), &sql, values))

@@ -62,7 +62,17 @@ async fn commit<E: IndexWriter, M: Searchable>(
     let transaction = begin(&db).await?;
     dead_letter::insert(&transaction, &dead).await?;
     outbox::record(&transaction, &changed).await?;
-    if !progress::advance(&transaction, &target, rows.version, &next_key, scanned).await? {
+    let from = scanned - read;
+    if !progress::advance(
+        &transaction,
+        &target,
+        rows.version,
+        &next_key,
+        from,
+        scanned,
+    )
+    .await?
+    {
         transaction
             .rollback()
             .await
