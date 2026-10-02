@@ -99,35 +99,7 @@ fn is_safe_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_safe_url, markdown_body, markdown_to_html};
-
-    #[test]
-    fn drops_raw_html_blocks_and_keeps_markdown_structure() {
-        let html = markdown_to_html("<script>alert(1)</script>\n\n**bold**");
-        assert!(!html.contains("<script"));
-        assert!(!html.contains("alert(1)"));
-        assert!(html.contains("<strong>bold</strong>"));
-    }
-
-    #[test]
-    fn drops_inline_html_without_dropping_surrounding_text() {
-        let html = markdown_to_html("before <img src=x onerror=alert(1)> after");
-        assert!(!html.contains("onerror"));
-        assert!(html.contains("before"));
-        assert!(html.contains("after"));
-    }
-
-    #[test]
-    fn drops_links_and_images_that_carry_script_urls() {
-        let html = markdown_to_html("[click](javascript:alert)\n\n![alt](data:text/html,x)");
-        assert!(!html.contains("javascript:"));
-        assert!(!html.contains("data:text/html"));
-        assert!(!html.contains("<a "));
-        assert!(!html.contains("</a>"));
-        assert!(!html.contains("<img"));
-        assert!(html.contains("click"));
-        assert!(html.contains("alt"));
-    }
+    use super::{is_safe_url, markdown_to_html};
 
     #[test]
     fn nested_link_and_image_verdicts_close_their_own_tags() {
@@ -150,14 +122,6 @@ mod tests {
     }
 
     #[test]
-    fn keeps_allowed_schemes_and_relative_destinations() {
-        let html = markdown_to_html("[a](https://example.com) [b](/docs/a.md) [c](mailto:x@y.z)");
-        assert!(html.contains("href=\"https://example.com\""));
-        assert!(html.contains("href=\"/docs/a.md\""));
-        assert!(html.contains("href=\"mailto:x@y.z\""));
-    }
-
-    #[test]
     fn scheme_check_ignores_whitespace_control_characters_and_case() {
         assert!(!is_safe_url("java\u{9}script:alert(1)"));
         assert!(!is_safe_url("JavaScript:alert(1)"));
@@ -166,27 +130,5 @@ mod tests {
         assert!(is_safe_url("./notes/a:b"));
         assert!(is_safe_url("#section"));
         assert!(is_safe_url("//cdn.example.com/x.png"));
-    }
-
-    #[test]
-    fn escapes_code_block_content_and_language() {
-        let html = markdown_to_html("```rust\nlet tag = \"<b>\";\n```");
-        assert!(html.contains("class=\"language-rust\""));
-        assert!(html.contains("&lt;b&gt;"));
-        assert!(!html.contains("<b>"));
-    }
-
-    #[test]
-    fn renders_the_enabled_extensions() {
-        assert!(markdown_to_html("| a | b |\n| - | - |\n| 1 | 2 |").contains("<table>"));
-        assert!(markdown_to_html("- [x] done").contains("type=\"checkbox\""));
-        assert!(markdown_to_html("~~gone~~").contains("<del>"));
-        assert!(markdown_to_html("text[^1]\n\n[^1]: note").contains("footnote-reference"));
-    }
-
-    #[test]
-    fn body_container_stays_out_of_the_dom_for_blank_sources() {
-        assert!(markdown_body("   ").as_str().is_empty());
-        assert!(markdown_body("hi").as_str().contains("kxed-markdown-body"));
     }
 }

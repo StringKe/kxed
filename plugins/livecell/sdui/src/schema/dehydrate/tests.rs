@@ -1,6 +1,6 @@
 use super::*;
-use crate::schema::{ElementKind, Field};
-use crate::{HtmlDiv, RenderOperation, ToHtml, Viewer};
+use crate::schema::{AsField, ElementKind, Field};
+use crate::{RenderOperation, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -23,20 +23,28 @@ fn the_declarative_pipeline_runs_before_the_author_closure() {
     let viewer = Viewer::anonymous();
     let ctx = render_ctx(&errors, &state, &viewer);
 
-    let mut field = text_field("code");
-    field.dehydrate.trim = true;
-    field.dehydrate.strip_characters = vec!['-'];
-    field.dehydrate.transform = Some(TextTransform::Uppercase);
+    let normalised = || {
+        TextInput::make("code")
+            .trim()
+            .strip_characters(['-'])
+            .transform(TextTransform::Uppercase)
+    };
     assert_eq!(
-        field.dehydrated(state.get("code"), &ctx),
+        normalised().as_field().dehydrated(state.get("code"), &ctx),
         Some(json!("AB12"))
     );
+    assert_eq!(
+        normalised()
+            .as_field()
+            .dehydrated(Some(&json!("  ship-it  ")), &ctx),
+        Some(json!("SHIPIT"))
+    );
 
-    field.dehydrate.state_using = Some(Closure::new(|ctx| {
+    let authored = normalised().dehydrate_state_using(Closure::new(|ctx| {
         json!(format!("<{}>", ctx.state().unwrap_or_default()))
     }));
     assert_eq!(
-        field.dehydrated(state.get("code"), &ctx),
+        authored.as_field().dehydrated(state.get("code"), &ctx),
         Some(json!("<AB12>"))
     );
 }
@@ -62,33 +70,6 @@ fn disabled_fields_stay_out_of_the_submission_surface() {
     let mut excluded = text_field("plan");
     excluded.dehydrate.saved = Some(Closure::value(false));
     assert_eq!(excluded.dehydrated(state.get("plan"), &ctx), None);
-}
-
-#[test]
-fn disabled_controls_carry_no_restore_marker() {
-    let errors = BTreeMap::new();
-    let state = json!({"plan": "enterprise"});
-    let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
-
-    let open = text_field("plan");
-    let attributes = HtmlDiv::new()
-        .with_attributes(open.prepare(&ctx).control_attributes())
-        .to_html()
-        .into_string();
-    assert!(attributes.contains("data-livecell-restore=\"field:plan\""));
-
-    let mut locked = text_field("plan");
-    locked.disabled = Closure::value(true);
-    let attributes = HtmlDiv::new()
-        .with_attributes(locked.prepare(&ctx).control_attributes())
-        .to_html()
-        .into_string();
-    assert!(
-        !attributes.contains("data-livecell-restore"),
-        "{attributes}"
-    );
-    assert!(attributes.contains(" disabled"), "{attributes}");
 }
 
 #[test]

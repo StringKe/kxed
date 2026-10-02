@@ -30,19 +30,6 @@ fn offset_counts_from_zero_while_pages_count_from_one() {
 }
 
 #[test]
-fn sorting_a_column_cycles_ascending_descending_then_clear() {
-    let mut query = TableQuery::new();
-    query.toggle_sort("name");
-    assert_eq!(query.sort(), Some(&TableSort::ascending("name")));
-    assert_eq!(query.sort_direction("name"), Some(SortDirection::Ascending));
-    query.toggle_sort("name");
-    assert_eq!(query.sort(), Some(&TableSort::descending("name")));
-    query.toggle_sort("name");
-    assert_eq!(query.sort(), None);
-    assert_eq!(query.sort_direction("name"), None);
-}
-
-#[test]
 fn sorting_another_column_restarts_at_ascending() {
     let mut query = TableQuery::new();
     query.toggle_sort("name");

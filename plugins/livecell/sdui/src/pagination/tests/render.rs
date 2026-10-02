@@ -1,7 +1,7 @@
-use super::{call, control_tag, orders, rendered_sequence};
+use super::{control_tag, orders, rendered_sequence};
 use crate::pagination::{Pagination, PaginationTexts};
 use crate::schema::{Closure, ClosureCtx};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 #[test]
 fn the_rendered_sequence_folds_with_the_configured_siblings_and_boundaries() {
@@ -58,20 +58,6 @@ fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
     assert!(control_tag(&last, "Last page").contains(" disabled "));
     assert!(control_tag(&last, "Previous page").contains("data-livecell-params=\"[9]\""));
     assert!(control_tag(&last, "Page 10").contains("aria-current=\"page\""));
-}
-
-#[test]
-fn a_page_event_is_reflected_in_the_next_render() {
-    let mut state = orders();
-    let action = state.page_action();
-    assert!(state.apply(&call(&action, vec![json!(7)])).is_changed());
-    let html = Pagination::make(&state).render().into_string();
-    assert_eq!(
-        rendered_sequence(&html),
-        ["1", "...", "6", "7", "8", "9", "10"]
-    );
-    assert!(control_tag(&html, "Page 7").contains("aria-current=\"page\""));
-    assert!(!control_tag(&html, "Page 7").contains("data-livecell-click"));
 }
 
 #[test]

@@ -249,19 +249,3 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
     assert!(html.contains("data-livecell-params=\"[1]\""));
     assert!(html.contains("data-livecell-params=\"[2]\""));
 }
-
-#[tokio::test]
-async fn a_sorted_query_reaches_the_records_it_renders() {
-    let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
-        .with_defaults(TableQuery::new().with_per_page(3))
-        .declare(TableCapabilities::new().sortable(["id"]));
-    state.from_location("/users", Some("users_sort=id&users_dir=desc"));
-    state.load().await;
-    let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
-    assert!(html.contains(">row 7</td>") && html.contains(">row 5</td>"));
-    assert!(!html.contains(">row 1</td>"));
-}

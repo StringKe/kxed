@@ -1,14 +1,17 @@
 use crate::display::{format_number, NumberFormatter};
 
 #[test]
-fn default_formatting_groups_by_thousands() {
-    assert_eq!(format_number(1_234_567.0, None, ",", "."), "1,234,567");
-}
-
-#[test]
-fn precision_pads_and_negative_numbers_keep_their_sign() {
-    assert_eq!(format_number(-9876.5, Some(2), ".", ","), "-9.876,50");
-    assert_eq!(format_number(1000.0, Some(0), ",", "."), "1,000");
+fn grouping_precision_and_sign_follow_the_declared_separators() {
+    for (value, precision, thousands, decimal, expected) in [
+        (1_234_567.0, None, ",", ".", "1,234,567"),
+        (-9876.5, Some(2), ".", ",", "-9.876,50"),
+        (1000.0, Some(0), ",", ".", "1,000"),
+    ] {
+        assert_eq!(
+            format_number(value, precision, thousands, decimal),
+            expected
+        );
+    }
 }
 
 #[test]

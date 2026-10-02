@@ -1,7 +1,7 @@
 //! 字段通用外壳的合同：内容槽位次序、跨列变量、tooltip 的无障碍关联、复制按钮、
 //! 状态钩子与星号开关。断言全部基于渲染出的 HTML 与公开 API。
 
-use crate::schema::{ClosureCtx, Rule, TextTransform};
+use crate::schema::{ClosureCtx, Rule};
 use crate::{Html, RenderOperation, SchemaComponent, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -253,22 +253,5 @@ fn a_disabled_control_carries_no_restore_marker_and_leaves_the_submission_surfac
         crate::AsField::as_field(&opted_in).dehydrated(Some(&value), &ctx),
         Some(value.clone()),
         "saved(true) 是显式逃生口"
-    );
-}
-
-#[test]
-fn the_dehydration_pipeline_normalises_before_the_author_closure_sees_the_value() {
-    let field = TextInput::make("motto")
-        .trim()
-        .strip_characters(['-'])
-        .transform(TextTransform::Uppercase);
-    let errors = BTreeMap::new();
-    let state = json!({});
-    let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
-    let value = json!("  ship-it  ");
-    assert_eq!(
-        crate::AsField::as_field(&field).dehydrated(Some(&value), &ctx),
-        Some(Value::String("SHIPIT".to_string()))
     );
 }

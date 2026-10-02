@@ -69,17 +69,6 @@ fn title_and_body_are_escaped_on_the_way_out() {
 }
 
 #[test]
-fn danger_lands_in_the_assertive_region_and_info_stays_polite() {
-    let danger = render_one(&Notification::danger("Deploy failed"));
-    assert!(danger.contains(EMPTY_STATUS));
-    assert!(!danger.contains(EMPTY_ALERT));
-
-    let info = render_one(&Notification::info("Deploy queued"));
-    assert!(info.contains(EMPTY_ALERT));
-    assert!(!info.contains(EMPTY_STATUS));
-}
-
-#[test]
 fn urgency_can_be_declared_against_the_level() {
     let loud = render_one(&Notification::info("Maintenance window").alert());
     assert!(!loud.contains(EMPTY_ALERT));

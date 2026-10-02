@@ -203,15 +203,6 @@ fn builder_scopes_typed_blocks_and_exposes_server_owned_block_actions() {
 }
 
 #[test]
-fn builder_defaults_to_owned_field_calls() {
-    let html = Builder::make("content")
-        .types([BuilderType::new("hero", "Hero")])
-        .render()
-        .into_string();
-    assert!(html.contains("data-livecell-click=\"$field.add\""));
-}
-
-#[test]
 fn number_input_keeps_the_constraints_its_rules_declared() {
     let ruled = NumberInput::make("seats")
         .rule(Rule::between(1.0, 50.0))

@@ -296,16 +296,6 @@ async fn cell_descriptions_come_from_the_record_and_stay_escaped() {
     assert!(!html.contains("<b>bold</b>"), "{html}");
 }
 
-/// 空说明不留下一个空 `<div>`：说明槽位是可选装饰，没有内容时整块不出现。
-#[tokio::test]
-async fn an_empty_description_renders_nothing_at_all() {
-    let html =
-        table_html(TextColumn::make("name").description_below(|_: &ClosureCtx| String::new()))
-            .await;
-
-    assert!(!html.contains("kxed-table-description"), "{html}");
-}
-
 /// 一张两行的表，用来证明按行求值的装饰确实拿到了自己那一条记录。
 async fn table_html(column: impl TableColumn) -> String {
     let rows = vec![

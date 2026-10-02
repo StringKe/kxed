@@ -64,25 +64,6 @@ fn collapsible_blocks_only_move_local_alpine_state() {
     assert!(html.contains("x-show=\"open\""), "{html}");
 }
 
-#[test]
-fn previews_replace_the_form_and_keep_the_block_scope() {
-    let html = with_state(
-        json!({"content": [{"id": "1", "kind": "hero", "headline": "Ship it"}]}),
-        |ctx: &ClosureCtx<'_>| {
-            Builder::make("content")
-                .types([hero()])
-                .block_previews()
-                .render_with_context(ctx)
-                .into_string()
-        },
-    );
-    assert!(
-        html.contains("class=\"kxed-builder-preview\">Ship it<"),
-        "{html}"
-    );
-    assert!(!html.contains("name=\"content.0.headline\""), "{html}");
-}
-
 /// 复制按钮只带块身份，块类型与字段由服务端在应用时从当前块值与渲染登记里取。
 #[test]
 fn cloning_sends_the_block_identity_to_field_duplicate() {

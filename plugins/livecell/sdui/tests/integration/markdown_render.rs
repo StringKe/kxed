@@ -67,6 +67,7 @@ fn extensions_that_stay_off_leave_the_source_text_alone() {
 fn raw_html_is_dropped_inside_block_inline_and_table_positions() {
     let block = markdown_to_html("<script>alert(1)</script>\n\n**bold**");
     assert!(!block.contains("<script"), "{block}");
+    assert!(!block.contains("alert(1)"), "{block}");
     assert!(block.contains("<strong>bold</strong>"), "{block}");
 
     let inline = markdown_to_html("before <img src=x onerror=alert(1)> after");
