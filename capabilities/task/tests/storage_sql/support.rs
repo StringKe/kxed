@@ -8,7 +8,7 @@ use std::time::Duration;
 
 static MIGRATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 // 每个用例会创建多个连接池与进程，限制用例间竞争以保留故障注入的时间预算。
-// 只约束同一进程内的 `cargo test`；nextest 每个用例一个进程，由 `.config/nextest.toml` 的 `task-sql` 组限制并发。
+// 只约束同一进程内的 `cargo test`；nextest 每个用例一个进程，连真实服务器时由 `.config/nextest.toml` 的 `sql` profile 限制并发。
 pub static DATABASE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 pub struct DatabaseFixture {

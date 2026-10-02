@@ -20,7 +20,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 本地测试服务由仓库根 `compose.yaml` 提供，测试变量用 `cargo xtask services env --sql <pg|mysql|tidb> --kv <redis|valkey>` 生成，只在子 shell 里 `eval`，不与 gate 共用 shell；启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。
 
-Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。用 `--sql pg`、`--sql mysql` 各生成一轮 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::tests::/))'`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。用 `--sql pg`、`--sql mysql` 各生成一轮 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::tests::/))'`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端。每轮先 `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` 重建容器，再用 `--kv redis`、`--kv valkey` 各生成一轮 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`，运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 

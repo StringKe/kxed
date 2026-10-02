@@ -19,8 +19,11 @@ filter = '''
 '''
 priority = 100
 
-# storage_sql 进程内的 DATABASE_SLOTS 只限制同一进程；nextest 每个用例一个进程，跨进程的数据库并发由这个组限制。
-[[profile.default.overrides]]
+# 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
+# gate 的 SQLite 运行每个用例一个临时文件，不限并发。
+[profile.sql]
+
+[[profile.sql.overrides]]
 filter = 'package(kxed-task) & binary(storage_sql)'
 test-group = "task-sql"
 
