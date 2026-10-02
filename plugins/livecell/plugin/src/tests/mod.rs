@@ -1,5 +1,6 @@
 mod cancel;
 mod command_log;
+mod command_panic;
 mod cookie;
 mod first_screen;
 mod guards;

@@ -62,7 +62,7 @@ impl LiveComponent for Gate {
 }
 
 /// 从真实 plugin lifecycle 取一份 PluginTasks：命令 task 与生产路径登记进同一种 task group。
-struct TaskScope;
+pub(super) struct TaskScope;
 
 impl Plugin for TaskScope {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {

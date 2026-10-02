@@ -8,6 +8,7 @@ use kxed_livecell::{
 };
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument;
 
@@ -95,13 +96,37 @@ async fn run_tracked(
     .await
 }
 
-async fn spawn_tracked<T: Send + 'static>(
+/// 调用方在命令结束前离开时置位：此后的 panic 已无人接收，只能记日志。
+/// 置位在 `Drop` 里先于字段析构，命令转交 task group 之前标记已经可见。
+struct Departure<F> {
+    left: Option<Arc<AtomicBool>>,
+    command: F,
+}
+
+impl<F> Drop for Departure<F> {
+    fn drop(&mut self) {
+        if let Some(left) = self.left.take() {
+            left.store(true, Ordering::Release);
+        }
+    }
+}
+
+pub(crate) async fn spawn_tracked<T: Send + 'static>(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
     work: impl Future<Output = Result<T, RuntimeError>> + Send + 'static,
 ) -> Result<T, RuntimeError> {
     // 命令 panic 只回给发起它的调用方：转交 task group 后的 panic 不算 plugin task 失败，不让 readiness 变红。
-    let work = AssertUnwindSafe(work).catch_unwind().in_current_span();
+    let left = Arc::new(AtomicBool::new(false));
+    let caller_left = left.clone();
+    let work = async move {
+        let outcome = AssertUnwindSafe(work).catch_unwind().await;
+        if outcome.is_err() && caller_left.load(Ordering::Acquire) {
+            tracing::error!(target: "kxed::livecell", "livecell command panicked after its caller left");
+        }
+        outcome
+    }
+    .in_current_span();
     // task group 满额或已停止接纳：命令没有开始执行，回可重试的 Busy。
     let Ok(command) = tasks.detachable("livecell-command", work) else {
         runtime.record_command_busy();
@@ -109,7 +134,13 @@ async fn spawn_tracked<T: Send + 'static>(
             resource: "plugin task group",
         });
     };
-    match command.await {
+    let mut departure = Departure {
+        left: Some(left),
+        command,
+    };
+    let outcome = (&mut departure.command).await;
+    departure.left = None;
+    match outcome {
         Ok(Ok(response)) => response,
         Ok(Err(panic)) => std::panic::resume_unwind(panic),
         Err(PluginTaskAborted) => Err(RuntimeError::Interrupted),
