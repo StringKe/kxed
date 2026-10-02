@@ -54,9 +54,13 @@ const BUDGETS: [(&str, f64); 5] = [
     ("fleet_memory_ratio", 1.2),
 ];
 
+/// 绝对内存上限按 macOS `phys_footprint` 设定，Linux 的 RSS 含共享库常驻页，这两项只报告。
+const MACOS_ONLY: [&str; 2] = ["idle_memory_bytes", "memory_per_connection_bytes"];
+
 fn over_budget(report: &Value) -> Vec<String> {
     BUDGETS
         .iter()
+        .filter(|(key, _)| cfg!(target_os = "macos") || !MACOS_ONLY.contains(key))
         .filter_map(|(key, limit)| {
             let value = report[*key].as_f64().unwrap_or(f64::INFINITY);
             (value > *limit).then(|| format!("S20 kxed {key} {value} exceeds {limit}"))

@@ -494,6 +494,8 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 
 基线是 2026-09-29 本机 macOS（Apple M5 Max）在 `77b504c7` 上的 3 次运行（[记录](verification/2026-09-29-cost-local.md)）。
 
+空闲 RSS 与每条空闲 WebSocket 的 RSS 增量这两项的上限按 macOS `phys_footprint` 口径设定，只在 macOS 上判定。Linux 上同一测量取 `/proc/self/statm` 的 RSS，包含共享库常驻页，与 `phys_footprint` 不可比，这两项只报告，其余三项照常判定：2026-10-02 `cb9cede9` 在 AWS 控制机上 kxed 空闲 RSS 23.9 MB，axum 对照 9.1 MB（[记录](verification/2026-10-02-aws-cb9c.md)）。
+
 - 就绪约 200ms 来自 Prometheus recorder 构造时的 `quanta` 时钟校准，它在 Apple Silicon 上跑满 200ms 上限，上限取约 2 倍。
 - 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。
 - 空闲 CPU 上限取基线的约 2.5 倍。`f7bec0c8` 上是 0.55%，本基线已翻倍，比例低的量在轮次与主机之间波动更大。
