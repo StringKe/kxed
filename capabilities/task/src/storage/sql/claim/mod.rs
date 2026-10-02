@@ -19,12 +19,12 @@ pub(in crate::storage::sql) use candidate::{decode_all, decode_rows};
 pub(in crate::storage::sql) use quarantine::Quarantine;
 pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 
-/// root 锁只在 emit、seal 与结算的短事务里持有；被它跳过的图在本次调用内短退避重领，
+/// 图行锁只在其他领取者与写图行的 emit、seal、阶段推进短事务里持有；被它跳过的图在本次调用内短退避重领，
 /// 否则触发领取的提示已被这次空领取消费，图要等到下一次存储轮询。
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
 
-/// 整窗加锁的数据库在一个事务内翻页，root 行锁持有到提交；慢库下翻页累计耗时会让协调者续租一直等锁而丢租约。
+/// 整窗加锁的数据库在一个事务内翻页，图行锁与 child 行锁持有到提交；慢库下翻页累计耗时会让同图的其他领取者与结算一直被挡。
 /// 单个领取事务翻页超过这个预算就提交已领到的租约，余下的页由新事务接着翻。
 const PAGING_BUDGET: Duration = Duration::from_millis(250);
 
@@ -49,7 +49,7 @@ struct Admitted {
     candidates: Vec<ClaimCandidate>,
     skipped: Vec<GraphKey>,
     contended: bool,
-    /// 本批有 child 经 root 锁放行，root 锁持有到事务提交。
+    /// 本批有 child 经图行锁放行，图行锁持有到事务提交。
     rooted: bool,
 }
 
@@ -57,7 +57,7 @@ struct Admitted {
 struct Pass {
     leased: Vec<StoredTask>,
     contended: bool,
-    /// 未领满且还有后续页时提前提交，把 root 锁交还给其他领取者；余额由新事务从这里接着翻页。
+    /// 未领满且还有后续页时提前提交，把图行锁交还给其他领取者；余额由新事务从这里接着翻页。
     resume: Option<Cursor>,
 }
 
@@ -196,7 +196,7 @@ impl SqlTaskStore {
             if window.len() < size || leased.len() >= claim.limit {
                 break;
             }
-            // 不整窗加锁时每页只推进几十行，root 锁若一直持有到最后一页，同图的其他领取者整轮都被跳过。
+            // 不整窗加锁时每页只推进几十行，图行锁若一直持有到最后一页，同图的其他领取者整轮都被跳过。
             let exhausted = budget.is_some_and(|budget| started.elapsed() >= budget);
             if exhausted || (rooted && !self.driver.locks_whole_window()) {
                 pass.resume = Some(Cursor {
@@ -308,7 +308,7 @@ impl SqlTaskStore {
             });
         }
         let (children, skipped, contended) = self.admit_graph_children(transaction, graphs).await?;
-        // 没拿到锁的 root 在本次领取的后续页整图排除，否则每页都会再挑到它的 child 并被跳过；重领在新事务里重新尝试。
+        // 没拿到图行锁的 root 在本次领取的后续页整图排除，否则每页都会再挑到它的 child 并被跳过；重领在新事务里重新尝试。
         for root in &skipped {
             blocked.update(*root, Some(0));
         }

@@ -1,9 +1,8 @@
 use super::super::claim::ClaimCandidate;
 use super::links::GraphKey;
-use super::{record, SqlTaskStore, StoredGraph, TaskStoreError, GRAPHS};
+use super::{SqlTaskStore, StoredGraph, TaskStoreError};
 use crate::TaskId;
-use sea_orm::sea_query::Query;
-use sea_orm::{ConnectionTrait, DatabaseTransaction, QueryResult};
+use sea_orm::{DatabaseTransaction, QueryResult};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(in crate::storage::sql) struct ChildPlacement {
@@ -19,7 +18,7 @@ struct ClaimGraph {
 }
 
 impl SqlTaskStore {
-    /// 配额在 root 行锁之后的新语句中统计，因此能看到先前持有该 root 的领取者已提交的租约。
+    /// 配额在图行锁之后的新语句中统计，因此能看到先前持有该图的领取者已提交的租约。
     /// 返回没拿到锁的 root，以及其中是否有仍可推进的 root 因被其他事务锁住而跳过，后者需要调用方很快重领。
     pub(in crate::storage::sql) async fn admit_graph_children(
         &self,
@@ -27,18 +26,32 @@ impl SqlTaskStore {
         graphs: BTreeMap<GraphKey, Vec<(u32, ClaimCandidate)>>,
     ) -> Result<(Vec<ClaimCandidate>, Vec<GraphKey>, bool), TaskStoreError> {
         let roots = graphs.keys().copied().collect::<Vec<_>>();
-        let locked = self.lock_claim_roots(transaction, &roots).await?;
+        let mut held = self.lock_claim_graphs(transaction, &roots).await?;
+        let live = self.live_claim_roots(transaction, &roots).await?;
+        held.retain(|root, _| live.contains(root));
         let mut skipped = roots
             .iter()
-            .filter(|root| !locked.contains(root))
+            .filter(|root| !held.contains_key(root))
             .copied()
             .collect::<Vec<_>>();
-        let contended =
-            !skipped.is_empty() && self.live_claim_roots(transaction, &roots).await? > locked.len();
-        if locked.is_empty() {
+        let unlocked = skipped
+            .iter()
+            .filter(|root| live.contains(root))
+            .copied()
+            .collect::<Vec<_>>();
+        let mut contended = false;
+        if !unlocked.is_empty() {
+            let present = self.present_graphs(transaction, &unlocked).await?;
+            for root in unlocked.iter().filter(|root| !present.contains(root)) {
+                self.quarantine.hold_root(*root);
+            }
+            contended = !present.is_empty();
+        }
+        if held.is_empty() {
             return Ok((Vec::new(), skipped, contended));
         }
-        let mut states = self.read_claim_graphs(transaction, &locked).await?;
+        let locked = held.keys().copied().collect::<HashSet<_>>();
+        let mut states = self.claim_graph_states(transaction, held).await?;
         let mut admitted = Vec::new();
         for (key, mut children) in graphs {
             if !locked.contains(&key) {
@@ -74,31 +87,16 @@ impl SqlTaskStore {
         Ok((admitted, skipped, contended))
     }
 
-    async fn read_claim_graphs(
+    /// 损坏的图不放进结果，由调用方按缺失的图隔离。
+    async fn claim_graph_states(
         &self,
         transaction: &DatabaseTransaction,
-        roots: &HashSet<GraphKey>,
+        held: HashMap<GraphKey, Option<StoredGraph>>,
     ) -> Result<HashMap<GraphKey, ClaimGraph>, TaskStoreError> {
-        let roots = roots.iter().copied().collect::<Vec<_>>();
-        let query = Query::select()
-            .columns(record::COLUMNS.map(|column| (GRAPHS, column)))
-            .from(GRAPHS)
-            .cond_where(self.graph_keys(GRAPHS, &roots))
-            .to_owned();
-        let rows = transaction
-            .query_all(&query)
-            .await
-            .map_err(crate::storage::backend::unavailable)?;
-        let mut decoded = Vec::with_capacity(rows.len());
-        for row in rows {
-            let key = graph_key(&row)?;
-            match record::decode(row) {
-                Ok(graph) => decoded.push((key, graph)),
-                // 损坏的图不放进结果，由调用方按缺失的图隔离。
-                Err(TaskStoreError::CorruptRecord) => {}
-                Err(error) => return Err(error),
-            }
-        }
+        let decoded = held
+            .into_iter()
+            .filter_map(|(key, graph)| Some((key, graph?)))
+            .collect::<Vec<_>>();
         let windows = decoded
             .iter()
             .map(|(key, graph)| (*key, graph.definition.reorder_window))

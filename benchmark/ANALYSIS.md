@@ -5,7 +5,7 @@
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
 - 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行改为编解码同一请求帧后，1 线程单次调用 CPU 约为原来的 2.5 倍。
-- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前，瓶颈是领取事务持有到提交的 root 行锁。
+- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
@@ -378,7 +378,11 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - 每次矩阵约 410 个采样里有 49 至 56 个出现行锁等待，合计 140 至 148 行，全部是 `kxed_task_records` 主键的 `X,REC_NOT_GAP` 记录锁。被阻塞的语句约三分之二是 root 记录的检查点 `UPDATE ... SET input`（`checkpoint.rs`），其余主要是 `UPDATE ... SET state` 的结算与状态写入。64% 至 84% 的等待行里持锁事务处于两条语句之间，其余持锁方是领取窗口、候选加锁与图 child 统计这三条领取语句。
 - slow log 每次 2 至 14 条，都是按主键的单行写入，`Lock_time` 0.20 至 0.27s 几乎等于 `Query_time`；领取语句本身没有超过 0.2s。
 
-领取提前提交与会话上限只设置一次缩短了每次领取的往返，让 N=4 回升，但领取事务仍持有 root 行锁直到提交，同图的检查点与结算排在后面，这是 N≥4 的串行点。继续扩容需要缩短领取事务对 root 行锁的持有，或让检查点与结算不经同一行锁，具体方案为 UNKNOWN。
+领取提前提交与会话上限只设置一次缩短了每次领取的往返，让 N=4 回升，但领取事务仍持有 root 行锁直到提交，同图的检查点与结算排在后面，这是 N≥4 的串行点。
+
+根因在图配额的互斥方式。领取 child 时，原 `lock_claim_roots` 对 `kxed_task_records` 里 root 的任务行执行 `SELECT id, incarnation ... WHERE namespace = ? AND id IN (...) AND (id, incarnation) IN (...) AND format_version = ? AND state IN (0, 1, 2, 3, 4, 5) FOR UPDATE SKIP LOCKED`，InnoDB 在主键上加 `X,REC_NOT_GAP`，READ COMMITTED 下持有到领取事务提交。这把锁只用于在领取者之间串行化 `max_in_flight` 与 `reorder_window` 的核对，与任务行的内容无关；但 root 的检查点 `UPDATE ... SET input`、续租与状态写入都要同一行的 X 锁，于是排在每个领取了该图 child 的事务之后。MySQL 每页只推进几十个候选键，领取事务比 PostgreSQL 长，排队更明显，与采样中「持锁方处于两条语句之间」和领取语句持锁的分布一致。
+
+修复把领取侧的配额锁移到 `kxed_task_graphs` 中这张图的记录行：按图主键 `FOR UPDATE SKIP LOCKED`，同一条语句读回图记录，再无锁读取 root 任务行判断 root 是否仍在推进。领取不再锁 root 任务行，root 的检查点、续租与结算不等待领取事务；领取者之间仍经图行互斥，打开图、接纳、封口、map 检查点与进入 reduce 写图行时与领取互斥，锁序与 fence 不变。PostgreSQL 与 TiDB 走同一算法，同样不再让 root 写入排在领取之后；SQLite 的领取仍在 group commit 写事务内完成。修复后的 MySQL N≥4 吞吐与锁等待采样为 UNKNOWN，需要在同一 AWS 环境复测。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 
@@ -404,7 +408,7 @@ ALTER TABLE kxed_task_records DROP CONSTRAINT kxed_task_records_pkey, ADD CONSTR
 
 最后一条短暂持有 ACCESS EXCLUSIVE 锁。`kxed_cron_schedules` 按同样方式替换主键。MySQL 与 TiDB 的旧表没有观测到这个双峰，不需要迁移。
 
-另一项成本是 root 锁。协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。两者现在在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。
+另一项成本是 root 锁。协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。两者现在在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。领取后来改为锁图记录行，见上文 MySQL 的根因段。
 
 AWS 上改动前后的 release binary 交替各运行 5 次完整矩阵，锁统计来自 `pg_stat_statements` 中阻塞的 root 锁语句：
 

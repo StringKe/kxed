@@ -1,9 +1,10 @@
+use super::links::GraphKey;
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
 use crate::storage::sql::transaction::SqlTransaction;
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 impl SqlTaskStore {
     pub(super) fn graph_by_root(&self, id: TaskId, incarnation: [u8; 16]) -> Cond {
@@ -28,7 +29,7 @@ impl SqlTaskStore {
         Ok(Some(transaction))
     }
 
-    /// 进度与结果页只读，在同一快照里校验 fence 后读取；持有 root 锁会让领取者跳过整图，也会排在领取事务之后。
+    /// 进度与结果页只读，在同一快照里校验 fence 后读取；持有 root 锁会与 emit、检查点和续租互相排队。
     pub(super) async fn graph_snapshot(
         &self,
         root: TaskLease,
@@ -97,19 +98,19 @@ impl SqlTaskStore {
             .is_some())
     }
 
-    /// 领取路径不等待 root：被其他事务持有的 root 不出现在结果中，本轮跳过整图。
-    pub(super) async fn lock_claim_roots(
+    /// 领取的配额互斥锁在图记录行上，不锁 root 任务行：root 的检查点与续租不排在领取事务之后。
+    /// 被其他事务持有的图行不出现在结果中，本轮跳过整图；无法解码的图记为 `None`，由调用方隔离。
+    pub(super) async fn lock_claim_graphs(
         &self,
         transaction: &DatabaseTransaction,
-        roots: &[(TaskId, [u8; 16])],
-    ) -> Result<HashSet<(TaskId, [u8; 16])>, TaskStoreError> {
-        let condition = self.claim_roots(roots);
+        roots: &[GraphKey],
+    ) -> Result<HashMap<GraphKey, Option<StoredGraph>>, TaskStoreError> {
         if !self.driver.row_locks() {
             // SQLite 先取得写锁，root 状态与图统计都在串行化的写事务中读取。
             let lock = Query::update()
                 .table(super::super::TABLE)
                 .value("lease_until", Expr::col("lease_until"))
-                .cond_where(condition.clone())
+                .cond_where(self.claim_roots(roots))
                 .to_owned();
             transaction
                 .execute(&lock)
@@ -117,15 +118,44 @@ impl SqlTaskStore {
                 .map_err(crate::storage::backend::unavailable)?;
         }
         let base = Query::select()
-            .columns(["id", "incarnation"])
-            .from(super::super::TABLE)
+            .columns(record::COLUMNS.map(|column| (GRAPHS, column)))
+            .from(GRAPHS)
             .to_owned();
         let rows = roots
             .iter()
-            .map(|root| self.claim_roots(std::slice::from_ref(root)))
+            .map(|root| self.graph_keys(GRAPHS, std::slice::from_ref(root)))
             .collect();
-        self.driver
-            .lock_skipping(transaction, base, condition, rows)
+        let mut locked = HashMap::with_capacity(roots.len());
+        for row in self
+            .driver
+            .lock_skipping(transaction, base, self.graph_keys(GRAPHS, roots), rows)
+            .await
+            .map_err(crate::storage::backend::unavailable)?
+        {
+            let key = super::claim::graph_key(&row)?;
+            let graph = match record::decode(row) {
+                Ok(graph) => Some(graph),
+                Err(TaskStoreError::CorruptRecord) => None,
+                Err(error) => return Err(error),
+            };
+            locked.insert(key, graph);
+        }
+        Ok(locked)
+    }
+
+    /// 无锁读仍在推进中的 root；读已提交下不等待正在写 root 行的检查点或续租。
+    pub(super) async fn live_claim_roots(
+        &self,
+        transaction: &DatabaseTransaction,
+        roots: &[GraphKey],
+    ) -> Result<HashSet<GraphKey>, TaskStoreError> {
+        let query = Query::select()
+            .columns(["id", "incarnation"])
+            .from(super::super::TABLE)
+            .cond_where(self.claim_roots(roots))
+            .to_owned();
+        transaction
+            .query_all(&query)
             .await
             .map_err(crate::storage::backend::unavailable)?
             .into_iter()
@@ -140,22 +170,24 @@ impl SqlTaskStore {
             .collect()
     }
 
-    /// 无锁读仍在推进中的 root 数；与已锁数量之差就是被其他事务短暂持有而跳过的图。
-    pub(super) async fn live_claim_roots(
+    /// 无锁读已存在的图记录，区分被其他事务持有的图与缺失的图。
+    pub(super) async fn present_graphs(
         &self,
         transaction: &DatabaseTransaction,
-        roots: &[(TaskId, [u8; 16])],
-    ) -> Result<usize, TaskStoreError> {
+        roots: &[GraphKey],
+    ) -> Result<HashSet<GraphKey>, TaskStoreError> {
         let query = Query::select()
-            .column("id")
-            .from(super::super::TABLE)
-            .cond_where(self.claim_roots(roots))
+            .columns(["root_id", "root_incarnation"])
+            .from(GRAPHS)
+            .cond_where(self.graph_keys(GRAPHS, roots))
             .to_owned();
         transaction
             .query_all(&query)
             .await
-            .map(|rows| rows.len())
-            .map_err(crate::storage::backend::unavailable)
+            .map_err(crate::storage::backend::unavailable)?
+            .iter()
+            .map(super::claim::graph_key)
+            .collect()
     }
 
     fn claim_roots(&self, roots: &[(TaskId, [u8; 16])]) -> Cond {

@@ -13,6 +13,7 @@ mod concurrency;
 mod integrity;
 mod lifecycle;
 mod retention;
+mod root_writes;
 mod state_rules;
 
 fn definition(mode: TaskMode) -> GraphDefinition {

@@ -72,7 +72,7 @@ impl Driver for MySql {
         &DIALECT
     }
 
-    /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照，root 锁后的配额统计必须看到最新提交。
+    /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照，图行锁后的配额统计必须看到最新提交。
     fn claim_isolation(&self) -> Option<IsolationLevel> {
         Some(IsolationLevel::ReadCommitted)
     }

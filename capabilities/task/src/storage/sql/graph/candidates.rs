@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 pub(in crate::storage::sql) type Placements = HashMap<TaskKey, ChildPlacement>;
 
 impl SqlTaskStore {
-    /// 在加锁前过滤整图配额与顺序窗口，避免 LIMIT 被暂不可领的 child 占满；真正领取仍在锁住 root 后重新核验。
+    /// 在加锁前过滤整图配额与顺序窗口，避免 LIMIT 被暂不可领的 child 占满；真正领取仍在锁住图行后重新核验。
     /// 每一步都是只带常量键的单表读取，统计过期时每条语句至多扫描一次 namespace；child 只读结束前缀之后的一段。
     /// 被挡住的范围记入 `blocked`，同一次领取的后续窗口在数据库内跳过它们。
     pub(in crate::storage::sql) async fn admissible_window(

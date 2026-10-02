@@ -1,15 +1,30 @@
 use super::{admission, child, child_claim, children, definition, root, DatabaseFixture};
 use kxed_task::storage::{
-    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskStore, GRAPH_APPEND_BATCH,
+    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskLease, TaskStore,
+    GRAPH_APPEND_BATCH,
 };
 use kxed_task::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, TransactionTrait};
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
+/// 领取者之间的配额互斥锁在 `kxed_task_graphs` 行上；外部事务持有它模拟另一个领取事务。
+pub(super) async fn lock_graph(fixture: &DatabaseFixture, root: TaskLease) -> DatabaseTransaction {
+    let blocker = fixture.database.begin().await.unwrap();
+    let lock = Query::select()
+        .column("root_id")
+        .from("kxed_task_graphs")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("root_id").eq(root.id.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    blocker
+}
+
 #[tokio::test]
-async fn a_claim_skips_a_graph_whose_root_is_locked_elsewhere() {
+async fn a_claim_skips_a_graph_locked_by_another_claimer() {
     let fixture = DatabaseFixture::new().await;
     if fixture.database.get_database_backend() == DbBackend::Sqlite {
         eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
@@ -26,19 +41,11 @@ async fn a_claim_skips_a_graph_whose_root_is_locked_elsewhere() {
     let mut unrelated = admission();
     unrelated.task_type = definition(TaskMode::Map).child_type;
     fixture.store.admit(unrelated.clone()).await.unwrap();
-    let blocker = fixture.database.begin().await.unwrap();
-    let lock = Query::select()
-        .column("id")
-        .from("kxed_task_records")
-        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
-        .and_where(Expr::col("id").eq(root.id.to_string()))
-        .lock_exclusive()
-        .to_owned();
-    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let blocker = lock_graph(&fixture, root).await;
     let claimer = fixture.reconnect().await;
     let claimed = tokio::time::timeout(Duration::from_secs(2), claimer.claim(child_claim(2)))
         .await
-        .expect("claim waited for a graph root locked elsewhere")
+        .expect("claim waited for a graph locked elsewhere")
         .unwrap();
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].admission.id, unrelated.id);
@@ -47,7 +54,7 @@ async fn a_claim_skips_a_graph_whose_root_is_locked_elsewhere() {
     assert_eq!(children.len(), 2);
 }
 
-/// 被锁住 root 的 child 排在队头时，领取不能逐页重新挑到它们，排在其后的就绪任务要在一次领取内拿到。
+/// 被锁住图的 child 排在队头时，领取不能逐页重新挑到它们，排在其后的就绪任务要在一次领取内拿到。
 #[tokio::test]
 async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     let fixture = DatabaseFixture::new().await;
@@ -79,15 +86,7 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     let mut ready = admission();
     ready.due_unix_millis = 1;
     fixture.store.admit(ready.clone()).await.unwrap();
-    let blocker = fixture.database.begin().await.unwrap();
-    let lock = Query::select()
-        .column("id")
-        .from("kxed_task_records")
-        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
-        .and_where(Expr::col("id").eq(root.id.to_string()))
-        .lock_exclusive()
-        .to_owned();
-    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let blocker = lock_graph(&fixture, root).await;
     let mut request = child_claim(2);
     request
         .declarations
@@ -105,7 +104,7 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     blocker.rollback().await.unwrap();
 }
 
-/// 首页放行 child 后 MySQL 先提交以交还 root 锁；同一次领取仍要越过配额已满的 child 领满余额。
+/// 首页放行 child 后 MySQL 先提交以交还图行锁；同一次领取仍要越过配额已满的 child 领满余额。
 #[tokio::test]
 async fn one_claim_fills_its_limit_after_committing_children_of_a_root_it_locked() {
     let fixture = DatabaseFixture::new().await;
