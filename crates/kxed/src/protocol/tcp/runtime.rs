@@ -124,6 +124,7 @@ pub(crate) fn spawn_tcp_accept(
                     buffer: BytesMut::new(),
                     decoder,
                     max_frame_len,
+                    termination: ctx.inner.termination.subscribe(),
                     ctx: ctx.clone(),
                     shutdown: connection_shutdown,
                 };
@@ -157,7 +158,7 @@ pub(crate) fn spawn_tcp_accept(
                 };
                 let shut_down = result.is_ok();
                 log_tcp_writer_result(result);
-                // handler 把 `Tcp` 挪进别的 task 时 read half 不在手里，只能按原样关闭。
+                // handler 把 `Tcp` 挪进别的 task 时 read half 不在手里，不做 lingering close。
                 if let (true, Ok(read)) = (shut_down, returned_read.try_recv()) {
                     if let Ok(stream) = read.reunite(write) {
                         linger_close(stream, &lingers, &linger_cancel);

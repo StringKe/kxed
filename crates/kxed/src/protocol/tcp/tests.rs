@@ -48,6 +48,7 @@ fn connection(runtime: &Arc<Runtime>, peer: EndingPeer) -> Tcp {
         buffer: BytesMut::new(),
         decoder: Box::new(LengthPrefixTcpFramer),
         max_frame_len: LengthPrefixTcpFramer.max_frame_len(),
+        termination: ctx.inner.termination.subscribe(),
         ctx,
         shutdown: runtime.shutdown_tx.subscribe(),
     }
@@ -183,4 +184,52 @@ async fn a_connection_refused_by_admission_never_builds_a_decoder() {
     drop(held);
 
     assert_eq!(built.load(Ordering::SeqCst), 0);
+}
+
+type SpawnedRecv = tokio::task::JoinHandle<std::result::Result<Option<Bytes>, StatusCode>>;
+
+#[tokio::test]
+async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_closes() {
+    let runtime = test_runtime().await;
+    runtime.ready.store(true, Ordering::Release);
+    let (handed_tx, mut handed) = tokio::sync::mpsc::unbounded_channel::<(ConnCtx, SpawnedRecv)>();
+    let handler: TcpFn = Arc::new(move |mut tcp: Tcp, ctx: ConnCtx| {
+        let handed_tx = handed_tx.clone();
+        Box::pin(async move {
+            let reading = tokio::spawn(async move { receive(&mut tcp).await });
+            let _ = handed_tx.send((ctx, reading));
+            std::future::pending::<()>().await;
+            Ok(())
+        })
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let accept = spawn_tcp_accept(
+        listener,
+        Some(handler),
+        Arc::new(LengthPrefixTcpFramer),
+        true,
+        LengthPrefixTcpFramer.max_frame_len(),
+        runtime.clone(),
+    );
+    let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+    let (ctx, reading) = tokio::time::timeout(Duration::from_secs(5), handed.recv())
+        .await
+        .expect("the handler hands over its spawned recv")
+        .expect("handler is running");
+
+    ctx.close().expect("close");
+
+    let received = tokio::time::timeout(Duration::from_secs(5), reading)
+        .await
+        .expect("recv in the spawned task returns once the connection terminates")
+        .expect("the spawned task finishes");
+    assert_eq!(received, Ok(None));
+    let mut buffer = [0u8; 1];
+    let read = tokio::time::timeout(Duration::from_secs(5), client.read(&mut buffer))
+        .await
+        .expect("the peer reads EOF")
+        .expect("read");
+    assert_eq!(read, 0);
+    accept.abort();
 }

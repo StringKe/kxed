@@ -63,6 +63,7 @@ pub struct Tcp {
     pub(crate) max_frame_len: usize,
     pub(crate) ctx: ConnCtx,
     pub(crate) shutdown: watch::Receiver<bool>,
+    pub(crate) termination: watch::Receiver<bool>,
 }
 
 impl Tcp {
@@ -96,6 +97,7 @@ impl Tcp {
             self.buffer.reserve(read_len);
             let mut limited = (&mut self.read).take(read_len as u64);
             let read = tokio::select! {
+                _ = wait_for_watch(&mut self.termination) => return Ok(None),
                 _ = wait_for_watch(&mut self.shutdown) => {
                     self.ctx.inner.terminate();
                     return Ok(None);
