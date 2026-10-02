@@ -71,7 +71,7 @@ impl Launcher {
 }
 
 /// 同时匹配目的端口与源端口：本机主动建立与对端主动建立的 session 都要切断。
-fn filter_table(sources: &[IpAddr], plane: Plane) -> String {
+pub(super) fn filter_table(sources: &[IpAddr], plane: Plane) -> String {
     let mut table =
         String::from("*filter\n:INPUT ACCEPT [0:0]\n:FORWARD ACCEPT [0:0]\n:OUTPUT ACCEPT [0:0]\n");
     for source in sources {

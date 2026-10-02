@@ -77,7 +77,7 @@ impl Launcher {
             }
             Ok("ssh") => {
                 let config = SshConfig::from_env()?;
-                let cleaned = config.remove_leftovers();
+                let cleaned = config.remove_leftovers()?;
                 if cleaned > 0 {
                     eprintln!("LAUNCHER killed leftover benchmark processes on {cleaned} hosts");
                 }
@@ -230,8 +230,10 @@ impl Launcher {
 
 impl Drop for Launcher {
     fn drop(&mut self) {
-        if let Mode::Docker(_, registry) = &self.mode {
-            registry.release_all();
+        match &self.mode {
+            Mode::Docker(_, registry) => registry.release_all(),
+            Mode::Ssh(config) => config.release(),
+            Mode::Local => {}
         }
     }
 }

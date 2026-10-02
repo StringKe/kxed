@@ -219,7 +219,7 @@ R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视�
 
 R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。
 
-R10 只在 docker 放置且设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行：辅助容器共享实例的网络命名空间，用 `iptables-restore` 丢弃来自对侧的 7900/tcp 或 7901/udp 入站包，发送方看到的是静默丢包；双向分区由两侧各自丢弃对方的入站包组成。local 放置共用一个网络命名空间，ssh 放置不管理主机防火墙，两者打印 `R10 partition=SKIP`。只切 session 或只切 owner 入站时被隔离进程的 gossip 仍到达多数派，多数派要等它被静默排除后才接管，机制见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节与第 7 节。只丢 owner 发出的 gossip 时多数派按 gossip 判死，owner 仍收得到多数派的推送与 session，要到多数派改视图后最后一批旧指纹探针过期才失去 agreement；多数派在判死之前与 owner 看到的是同一份集群，两侧同时成立 agreement 不算分裂，这个场景只断言接管之后 owner 不再执行调用。
+R10 在 docker 放置设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行：辅助容器共享实例的网络命名空间，用 `iptables-restore` 丢弃来自对侧的 7900/tcp 或 7901/udp 入站包，发送方看到的是静默丢包；双向分区由两侧各自丢弃对方的入站包组成。ssh 放置在设置 `KXED_BENCH_SSH_NETFILTER=1` 时以 `sudo -n iptables-restore` 替换各主机的 filter 表注入同样的规则，启动前与 launcher 释放时把每台主机恢复成不含分区规则的空表，只适用于没有其他防火墙规则的专用测试机；未设置时与 local 放置（共用一个网络命名空间）一样打印 `R10 partition=SKIP`。只切 session 或只切 owner 入站时被隔离进程的 gossip 仍到达多数派，多数派要等它被静默排除后才接管，机制见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节与第 7 节。只丢 owner 发出的 gossip 时多数派按 gossip 判死，owner 仍收得到多数派的推送与 session，要到多数派改视图后最后一批旧指纹探针过期才失去 agreement；多数派在判死之前与 owner 看到的是同一份集群，两侧同时成立 agreement 不算分裂，这个场景只断言接管之后 owner 不再执行调用。
 
 C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 local 放置。node 的 `Account` 实体在 `activate` 里连上 orchestrator 内置的假账号服务，发送带 fence 与 pid 的 HELLO，再在后台每 20ms 发一次心跳。心跳循环按 [`RESIDENT.md`](RESIDENT.md) 第 3.3 节的写法编写：与 `lost()` 竞争，每次写之前先调用 `is_lost()`。假账号服务只记录，不踢连接。N=1 依次执行冻结 2s 后恢复、SIGKILL、跨过秒边界后同身份重启。N=3 依次执行 owner SIGSTOP、其余进程接管、500ms 后 SIGCONT、对当前 owner 执行 SIGKILL、SIGTERM 清退。
 
@@ -589,7 +589,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | --- | --- | --- |
 | `kxed-gates` | 第 3.1、3.2 节单进程与 framework 门禁 | `GATES PASS` |
 | `kxed-orchestrator` | 第 3.3、3.4 节容量与多进程 Fabric 门禁 | `ORCH PASS` |
-| `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置且设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行） | `RESIDENT PASS` |
+| `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`，或 ssh 放置设置 `KXED_BENCH_SSH_NETFILTER=1` 时运行） | `RESIDENT PASS` |
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |

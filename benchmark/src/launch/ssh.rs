@@ -113,18 +113,38 @@ impl SshConfig {
         Ok(())
     }
 
-    /// 上一次运行被中断时，远端 worker 仍占着固定端口。
-    pub(super) fn remove_leftovers(&self) -> usize {
+    /// 上一次运行被中断时，远端 worker 仍占着固定端口，R10 的分区规则也还留在主机 filter 表里。
+    pub(super) fn remove_leftovers(&self) -> Result<usize, String> {
         let pattern = format!("^{}/", self.binary_dir.display());
         let command = format!("pkill -KILL -f {}", quote(&pattern));
-        self.targets
+        let killed = self
+            .targets
             .iter()
             .filter(|target| {
                 target
                     .run(&command)
                     .is_ok_and(|output| output.status.success())
             })
-            .count()
+            .count();
+        self.clear_partitions()?;
+        Ok(killed)
+    }
+
+    pub(super) fn release(&self) {
+        if let Err(error) = self.clear_partitions() {
+            eprintln!("LAUNCHER could not clear partition rules: {error}");
+        }
+    }
+
+    fn clear_partitions(&self) -> Result<(), String> {
+        if !self.netfilter {
+            return Ok(());
+        }
+        let empty = super::partition::filter_table(&[], super::partition::Plane::Both);
+        let tables: Vec<_> = (0..self.targets.len())
+            .map(|index| (index, empty.clone()))
+            .collect();
+        self.netfilter(&tables)
     }
 
     pub(super) fn target(&self, index: usize) -> Result<Arc<Target>, String> {
@@ -183,19 +203,24 @@ impl SshConfig {
             drop(stdin);
             children.push((target, child));
         }
-        for (target, child) in children {
-            let output = child
-                .wait_with_output()
-                .map_err(|error| format!("iptables-restore on {}: {error}", target.host))?;
-            if !output.status.success() {
-                return Err(format!(
+        // 等完全部主机再报告：提前返回会让其余主机的规则状态无人确认。
+        let failures: Vec<String> = children
+            .into_iter()
+            .filter_map(|(target, child)| match child.wait_with_output() {
+                Ok(output) if output.status.success() => None,
+                Ok(output) => Some(format!(
                     "iptables-restore on {} failed: {}",
                     target.host,
                     String::from_utf8_lossy(&output.stderr).trim()
-                ));
-            }
+                )),
+                Err(error) => Some(format!("iptables-restore on {}: {error}", target.host)),
+            })
+            .collect();
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(failures.join("; "))
         }
-        Ok(())
     }
 
     pub(super) fn command(

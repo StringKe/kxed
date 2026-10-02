@@ -93,7 +93,7 @@
 | `run.sh single one <label> [args]` | 第 1 台测试机运行 `kxed-gates`，默认 `--single-process` | 同机 A/B 对照；`--channel-control` 等只需一台机器的对照 |
 | `run.sh multi <label> gates [args]` | `kxed-gates`，可加 `--http-control`、`--network-control` | 3.1 至 3.3 |
 | `run.sh multi <label> orch` | `kxed-orchestrator`，主机列表追加控制机 | 3.3、3.4 |
-| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 只在 docker 放置运行） |
+| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 需要 `KXED_BENCH_SSH_NETFILTER=1`） |
 | `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 诊断入口，不替代门禁 |
 | `run.sh multi <label> surfaces [args]` | `kxed-surfaces`，S12、S18 等所需连接串按 [benchmark README](../README.md) 另行设置；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面 | 3.9 |
