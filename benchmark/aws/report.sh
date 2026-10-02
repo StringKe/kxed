@@ -130,8 +130,10 @@ cmd_ena() {
   done
 }
 
+# slow log 与行锁采样里有二进制列值，按字节处理，避免 UTF-8 locale 下的多字节告警。
 cmd_mysql() {
-  local l=${1:?label required} slow locks
+  local LC_ALL=C l=${1:?label required} slow locks
+  export LC_ALL
   slow="$KXED_AWS_LOG_DIR/slow-$l.log" locks="$KXED_AWS_LOG_DIR/locks-$l.txt"
   echo "== $l slow log: entries=$(grep -c '^# Query_time' "$slow" || true)"
   awk '/^# Query_time/ { qt=$3; lt=$5; getline; while ($0 ~ /^(SET timestamp|use )/) getline;

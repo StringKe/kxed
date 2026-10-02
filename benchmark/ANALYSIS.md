@@ -5,7 +5,7 @@
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
 - 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行改为编解码同一请求帧后，1 线程单次调用 CPU 约为原来的 2.5 倍。
-- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。
+- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前，瓶颈是领取事务持有到提交的 root 行锁。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
@@ -360,7 +360,25 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - root 行锁的持有时间。MySQL 不整窗加锁，窗口不放大，每页只推进几十个候选键；root 锁一直持有到最后一页提交，同图的其他领取者整轮 SKIP LOCKED 跳过，3 次短退避后等下一次轮询。慢日志中 0.2 至 0.49s 的行锁等待也落在 root 与 child 的单行写入上。
 - 每个事务的额外往返。MySQL 的 `SET TRANSACTION` 在 `BEGIN` 前单独发送，每个事务还单独执行一次 `SET SESSION` 等待上限，连接池每次取出连接都 ping。
 
-据此改为：MySQL 领取在已有 child 经 root 锁放行、未领满且还有后续页时先提交，余额在新事务里领取；`connect` 创建的 MySQL 连接池在建立连接时设置一次会话上限，事务开始不再执行 `SET SESSION`，只对空闲 1s 以上的连接 ping。改动后的 N=4 与 N=10 吞吐、root 锁等待与 App CPU 都没有测量，为 UNKNOWN，需要按上表的矩阵在 AWS 重测，同时采集 slow log 与 `performance_schema.data_lock_waits`。
+据此改为：MySQL 领取在已有 child 经 root 锁放行、未领满且还有后续页时先提交，余额在新事务里领取；`connect` 创建的 MySQL 连接池在建立连接时设置一次会话上限，事务开始不再执行 `SET SESSION`，只对空闲 1s 以上的连接 ping。
+
+`cb9cede9` 在 AWS 上新建的 MySQL 实例连续运行 4 次完整矩阵，同时采集 slow log 与每 0.5s 一次的 `performance_schema.data_lock_waits`，见 [2026-10-02 `cb9cede9` 记录](../docs/verification/2026-10-02-aws-cb9c.md#b65mysql-mapreduce-扩容复测)：
+
+| 测量 | 领取修复前较早 binary | `4ce8a5ab`，3 次 | `cb9cede9`，4 次 | 同批 PostgreSQL |
+| --- | ---: | ---: | ---: | ---: |
+| MapReduce N=1，child/s | 105.92 | 107.17 至 111.07 | 95.78 至 107.14 | 113.00 |
+| MapReduce N=4，child/s | 372.13 | 169.74 至 180.10 | 220.01 至 244.30 | 359.22 |
+| MapReduce N=10，child/s | 385.53 | 246.11 至 293.62 | 243.16 至 302.58 | 595.53 |
+| N=10 map 阶段，ms | | 158.62 | 67.30 至 120.75 | 60.18 |
+| N=10 children 阶段，ms | | | 1,290.1 至 1,769.8 | 737.7 |
+| 稳态 MapReduce N=10 的 App CPU，% | | | 231.5 至 273.0 | |
+
+- N=4 比 `4ce8a5ab` 高 22% 至 44%，N=10 持平，N=8 到 N=10 只增长 -1% 至 11%。N=4 与 N=10 仍只有较早 binary 的 0.59 至 0.66 与 0.63 至 0.78 倍，扩容问题仍未修复。
+- map 阶段已接近 PostgreSQL，差距转到 children 阶段，为 PostgreSQL 的 1.7 至 2.4 倍。10 个 App 合计只用 2.3 至 2.7 核，大部分时间在等数据库。
+- 每次矩阵约 410 个采样里有 49 至 56 个出现行锁等待，合计 140 至 148 行，全部是 `kxed_task_records` 主键的 `X,REC_NOT_GAP` 记录锁。被阻塞的语句约三分之二是 root 记录的检查点 `UPDATE ... SET input`（`checkpoint.rs`），其余主要是 `UPDATE ... SET state` 的结算与状态写入。64% 至 84% 的等待行里持锁事务处于两条语句之间，其余持锁方是领取窗口、候选加锁与图 child 统计这三条领取语句。
+- slow log 每次 2 至 14 条，都是按主键的单行写入，`Lock_time` 0.20 至 0.27s 几乎等于 `Query_time`；领取语句本身没有超过 0.2s。
+
+领取提前提交与会话上限只设置一次缩短了每次领取的往返，让 N=4 回升，但领取事务仍持有 root 行锁直到提交，同图的检查点与结算排在后面，这是 N≥4 的串行点。继续扩容需要缩短领取事务对 root 行锁的持有，或让检查点与结算不经同一行锁，具体方案为 UNKNOWN。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 
@@ -372,7 +390,7 @@ PostgreSQL MapReduce 的扩容随 N 不单调，例如一次矩阵的稳态 N=8 
 
 部分索引只解决了按主键读取，领取反过来会误选主键。新 namespace 被估为 1 行时，主键 `(namespace, id)` 以 namespace 为索引条件的方案估价 6.20，due 部分索引方案 6.19。两者之间的选择随统计变化翻转，走主键时领取的 6 个状态分支都逐行扫描整个 namespace。AWS 上开启 `auto_explain` 后，低档窗口有 27 条超过 100ms 的领取计划，高档窗口为 0 条；低档窗口数据库活动会话的 CPU 采样是高档的 2.4 倍。
 
-新建的 `kxed_task_records` 与 `kxed_cron_schedules` 因此把主键改为 `(id, namespace)`。唯一性不变，按 id 读取仍走主键；只给 namespace 的条件无法再用主键，同一复现中主键方案估价约 3,410，领取固定走 due 索引。AWS 上同一 PostgreSQL 实例连续 20 次矩阵，修复前 N=8 有 11 次低于 400 child/s，修复后 N=8 为 457 至 566 child/s，N=10 为 457 至 623 child/s，没有低档，记录见 [2026-09-29 `6d3ac394`](../docs/verification/2026-09-29-aws-b633-6d3ac394.md)。
+新建的 `kxed_task_records` 与 `kxed_cron_schedules` 因此把主键改为 `(id, namespace)`。唯一性不变，按 id 读取仍走主键；只给 namespace 的条件无法再用主键，同一复现中主键方案估价约 3,410，领取固定走 due 索引。AWS 上同一 PostgreSQL 实例连续 20 次矩阵，修复前 N=8 有 11 次低于 400 child/s，修复后 N=8 为 457 至 566 child/s，N=10 为 457 至 623 child/s，没有低档，记录见 [2026-09-29 `6d3ac394`](../docs/verification/2026-09-29-aws-b633-6d3ac394.md)。`cb9cede9` 用同样方法连续 20 次，N=8 为 461 至 555 child/s，N=10 为 465 至 616 child/s，最低值与中位数之比分别为 0.936 与 0.865，仍没有低档。N=10 分成 465 至 525 与 551 至 616 两段，同一次矩阵的 N=8 与 N=10 常一高一低，两段之差远小于修复前的低档，原因为 UNKNOWN，见 [2026-10-02 记录](../docs/verification/2026-10-02-aws-cb9c.md#postgresql-mapreduce-连续-20-次)。
 
 已有部署的表保留原索引与主键，启动时不做 DDL。PostgreSQL 上要消除双峰，在维护窗口依次执行：
 

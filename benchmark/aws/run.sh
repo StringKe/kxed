@@ -30,7 +30,9 @@ q() {
   printf '%q' "$1"
 }
 
-ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$KXED_AWS_SSH_KEY" -l "$KXED_BENCH_SSH_USER")
+# scp 的 -l 是限速，登录用户只能写在目标地址里。
+scp_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$KXED_AWS_SSH_KEY")
+ssh_opts=("${scp_opts[@]}" -l "$KXED_BENCH_SSH_USER")
 
 rsh() {
   ssh "${ssh_opts[@]}" "$@"
@@ -89,7 +91,7 @@ push_one() {
   d=$(q "$KXED_BENCH_SSH_BINARY_DIR")
   for n in "${bin_names[@]}"; do names+=("$(q "$n")"); done
   rsh "$1" "mkdir -p $d"
-  scp -q "${ssh_opts[@]}" "${bin_files[@]}" "$1:$KXED_BENCH_SSH_BINARY_DIR/"
+  scp -q "${scp_opts[@]}" "${bin_files[@]}" "$KXED_BENCH_SSH_USER@$1:$KXED_BENCH_SSH_BINARY_DIR/"
   got=$(rsh "$1" "cd $d && sha256sum -- ${names[*]}")
   [[ "$got" == "$bin_sums" ]] || die "sha256 mismatch on $1"
   echo "PASS: sha256 $1"

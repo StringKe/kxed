@@ -57,10 +57,11 @@
    docker run -d --name kxed-al2023-build --platform linux/arm64 \
      -v "$PWD":/work -v kxed-al2023-target:/target -v kxed-al2023-cargo:/root/.cargo/registry \
      amazonlinux:2023 sleep infinity
+   docker exec kxed-al2023-build bash -lc 'dnf install -y gcc gcc-c++ make perl-core openssl-devel pkgconf-pkg-config cmake git clang && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none'
    docker exec kxed-al2023-build bash -lc 'cd /work && CARGO_TARGET_DIR=/target cargo build --release --locked -p kxed-bench --bins'
    ```
 
-   容器内的 Rust 工具链（`rust-toolchain.toml` 固定的版本）与 C 编译器的安装命令没有记录，为 UNKNOWN；首次创建容器时需要自行安装，之后复用同一容器。
+   rustup 不装默认工具链，在 `/work` 下由 `rust-toolchain.toml` 选定并自动安装固定版本。之后复用同一容器与两个卷。`target/release` 里与 binary 同名的 `.d` 依赖文件不要复制。
 2. 把 binary 放到控制机的 `KXED_AWS_CTL_DIR`，把本目录放到控制机，例如 `/data/kxed-run`：
 
    ```bash
@@ -94,7 +95,7 @@
 | `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 只在 docker 放置运行） |
 | `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 诊断入口，不替代门禁 |
-| `run.sh multi <label> surfaces [args]` | `kxed-surfaces`，S12、S18 等所需连接串按 [benchmark README](../README.md) 另行设置 | 3.9 |
+| `run.sh multi <label> surfaces [args]` | `kxed-surfaces`，S12、S18 等所需连接串按 [benchmark README](../README.md) 另行设置；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面 | 3.9 |
 | `run.sh multi <label> saturate [args]` | `kxed-saturate` | 2.1 |
 | `run.sh db up\|down <kind>` | 无；启停数据库容器，`up` 打印实际配置 | 3.6 的数据源配置 |
 | `run.sh task <kind> <label> [args]` | `kxed-task-orchestrator`；MySQL 另采 slow log 与行锁等待 | 3.6，四种数据源各一次 |
