@@ -11,6 +11,7 @@ use kxed_plugin_search::{
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 type Log = Arc<Mutex<Vec<String>>>;
 
@@ -111,6 +112,35 @@ async fn a_dropped_table_is_unavailable_and_forgets_its_columns() {
         .filter(|body| body.contains("system.columns"))
         .count();
     assert_eq!(lookups, 2, "{bodies:?}");
+}
+
+/// 每个请求都在客户端超时以内回包，列信息、版本预查与 INSERT 三个请求合计越过它。
+async fn slow(uri: Uri, body: String) -> Response {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let text = if uri.query().unwrap_or_default().contains("INSERT") {
+        ""
+    } else if body.contains("system.columns") {
+        COLUMNS
+    } else {
+        EMPTY
+    };
+    text.to_owned().into_response()
+}
+
+/// 整次写入以 `timeout` 为界，多个请求合计越过它时返回 `Unavailable`，不越过同步配置校验过的单次写入期限。
+#[tokio::test]
+async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let mut options = ClickHouseOptions::new(url);
+    options.timeout = Duration::from_millis(500);
+    let app = Router::new().fallback(slow);
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = ClickHouseEngine::new(options).unwrap();
+    assert_eq!(
+        engine.upsert_batch("docs", ops()).await,
+        Err(SearchError::Unavailable)
+    );
 }
 
 /// ClickHouse HTTP 接口每个请求最多解析 1000 个 URL 参数，超出时以 code 1000 返回 500。

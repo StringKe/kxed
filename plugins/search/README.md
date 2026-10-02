@@ -135,7 +135,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。
 
-`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，整次写入以它为界，不随 task 个数叠加；其余外部引擎为 `timeout_ms`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
+`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，其余外部引擎为 `timeout_ms`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
 `search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 

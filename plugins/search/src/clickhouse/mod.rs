@@ -68,6 +68,7 @@ pub struct ClickHouseEngine {
     max_batch_docs: u32,
     max_batch_bytes: u64,
     async_insert: bool,
+    timeout: Duration,
     /// 与客户端超时相同的服务端执行上限，客户端放弃等待后服务端不再继续执行。
     max_execution_secs: u64,
     /// 写入按列类型规整文档；其他进程建的表在首次写入时从 `system.columns` 读回。
@@ -99,6 +100,7 @@ impl ClickHouseEngine {
             max_batch_docs: options.max_batch_docs,
             max_batch_bytes: options.max_batch_bytes,
             async_insert: options.async_insert,
+            timeout: options.timeout,
             max_execution_secs,
             columns: RwLock::new(HashMap::new()),
         })
@@ -255,13 +257,15 @@ impl IndexWriter for ClickHouseEngine {
         self.single(index, op).await
     }
 
+    /// 列信息、版本预查与 INSERT 合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     async fn upsert_batch(
         &self,
         index: &str,
         ops: Vec<IndexOp>,
     ) -> Result<Vec<OpOutcome>, SearchError> {
         let count = ops.len();
-        match self.write(index, ops).await {
+        let written = tokio::time::timeout(self.timeout, self.write(index, ops)).await;
+        match written.unwrap_or(Err(SearchError::Unavailable)) {
             Ok(outcomes) => Ok(outcomes),
             Err(SearchError::Unavailable) => Err(SearchError::Unavailable),
             Err(error) => Ok(vec![OpOutcome::Failed(error.to_string()); count]),

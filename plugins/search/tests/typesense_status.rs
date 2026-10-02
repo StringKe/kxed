@@ -187,6 +187,42 @@ async fn ensure_index_does_not_shadow_an_existing_alias() {
     assert_eq!(requests(&stub, "POST /collections"), 1);
 }
 
+/// 每个请求都在客户端超时以内回包，导入与删除两个请求合计越过它。
+async fn slow(uri: Uri) -> Response {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let body = if uri.path().ends_with("/documents/import") {
+        r#"{"success":true}"#
+    } else {
+        r#"{"num_deleted":1}"#
+    };
+    (StatusCode::OK, [("content-type", "application/json")], body).into_response()
+}
+
+/// 整次写入以 `timeout` 为界，多个请求合计越过它时返回 `Unavailable`，不越过同步配置校验过的单次写入期限。
+#[tokio::test]
+async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(slow);
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = TypesenseEngine::new(&url, "key", Duration::from_millis(500)).unwrap();
+    let ops = vec![
+        IndexOp::Upsert {
+            key: "1".into(),
+            version: 1,
+            document: json!({"title": "a"}),
+        },
+        IndexOp::Delete {
+            key: "2".into(),
+            version: 1,
+        },
+    ];
+    assert_eq!(
+        engine.upsert_batch("docs", ops).await,
+        Err(SearchError::Unavailable)
+    );
+}
+
 async fn search_stub(missing_id: bool) -> (TypesenseEngine, Stub) {
     start(Stub {
         aliased: false,

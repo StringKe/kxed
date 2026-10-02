@@ -74,12 +74,16 @@ impl IndexWriter for TypesenseEngine {
         Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
     }
 
+    /// 导入与删除两个请求合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     async fn upsert_batch(
         &self,
         index: &str,
         ops: Vec<IndexOp>,
     ) -> Result<Vec<OpOutcome>, SearchError> {
-        write_ops(self, &self.name(index), ops).await
+        let name = self.name(index);
+        tokio::time::timeout(self.timeout, write_ops(self, &name, ops))
+            .await
+            .unwrap_or(Err(SearchError::Unavailable))
     }
 
     async fn flush(&self, index: &str) -> Result<(), SearchError> {

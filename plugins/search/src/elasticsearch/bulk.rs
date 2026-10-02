@@ -69,6 +69,7 @@ impl Cluster {
     }
 
     /// 索引不存在时逐条 `Failed`，与 trait 默认实现对单条错误的处理一致；超出批次上限整批拒绝。
+    /// 索引探测与 bulk 合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     pub(crate) async fn write_batch(
         &self,
         index: &str,
@@ -84,13 +85,18 @@ impl Cluster {
             )));
         }
         let physical = self.physical(index)?;
-        match self.require(index, &physical).await {
-            Ok(()) => self.bulk(&physical, ops).await,
-            Err(SearchError::InvalidRequest(message)) => {
-                Ok(vec![OpOutcome::Failed(message); ops.len()])
+        let write = async {
+            match self.require(index, &physical).await {
+                Ok(()) => self.bulk(&physical, ops).await,
+                Err(SearchError::InvalidRequest(message)) => {
+                    Ok(vec![OpOutcome::Failed(message); ops.len()])
+                }
+                Err(error) => Err(error),
             }
-            Err(error) => Err(error),
-        }
+        };
+        tokio::time::timeout(self.options.timeout, write)
+            .await
+            .unwrap_or(Err(SearchError::Unavailable))
     }
 
     /// 版本号按 `version_type=external` 写入：集群只接受严格更大的版本，其余返回 409 并计为 `Ignored`。

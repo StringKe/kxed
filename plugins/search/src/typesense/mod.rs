@@ -29,6 +29,7 @@ pub struct TypesenseEngine {
     api_key: String,
     index_prefix: String,
     locale: String,
+    timeout: Duration,
 }
 
 impl TypesenseEngine {
@@ -39,6 +40,7 @@ impl TypesenseEngine {
             api_key: api_key.to_owned(),
             index_prefix: String::new(),
             locale: String::new(),
+            timeout,
         })
     }
 

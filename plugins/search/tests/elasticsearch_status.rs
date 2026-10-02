@@ -10,6 +10,7 @@ use kxed_plugin_search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexOp, IndexWriter, OpOutcome, SearchError,
 };
 use serde_json::json;
+use std::time::Duration;
 
 #[derive(Clone, Copy)]
 struct Stub {
@@ -175,6 +176,32 @@ async fn a_missing_index_fails_each_operation_permanently() {
     assert!(
         matches!(outcomes.as_slice(), [OpOutcome::Failed(_)]),
         "{outcomes:?}"
+    );
+}
+
+/// 每个请求都在客户端超时以内回包，索引探测与 bulk 两个请求合计越过它。
+async fn slow(method: Method) -> Response {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let body = if method == Method::HEAD {
+        ""
+    } else {
+        r#"{"errors":false,"items":[{"index":{"status":201}}]}"#
+    };
+    (StatusCode::OK, [("content-type", "application/json")], body).into_response()
+}
+
+/// 整次写入以 `timeout` 为界，多个请求合计越过它时返回 `Unavailable`，不越过同步配置校验过的单次写入期限。
+#[tokio::test]
+async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(slow);
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let options = ElasticsearchOptions::new().timeout(Duration::from_millis(500));
+    let engine = ElasticsearchEngine::new(&url, options).unwrap();
+    assert_eq!(
+        engine.upsert_batch("docs", ops()).await,
+        Err(SearchError::Unavailable)
     );
 }
 
