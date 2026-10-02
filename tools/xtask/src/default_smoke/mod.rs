@@ -30,7 +30,7 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-fn build_examples() -> Result<PathBuf> {
+pub fn build_examples() -> Result<PathBuf> {
     let root = support::workspace_root();
     support::run(Command::new("cargo").current_dir(&root).args([
         "build",
@@ -54,23 +54,29 @@ fn run_full_backend(binary: &Path) -> Result<()> {
     let log = temporary.path().join("process.log");
     let signer = Signer::local_example()?;
     let mut process = launch(binary, &log)?;
+    let options = Options {
+        signer: signer.clone(),
+        host: "127.0.0.1".to_owned(),
+        http_host: "127.0.0.1".to_owned(),
+        public_only: false,
+        public_metrics_denied: false,
+        min_mapper_pids: 1,
+        http_port: 8080,
+        tcp_port: 9443,
+        udp_port: 9444,
+        management_host: "127.0.0.1".to_owned(),
+        management_port: None,
+        wait_for_cron: false,
+    };
     let result = (|| {
-        protocol::run(&Options {
-            signer: signer.clone(),
-            host: "127.0.0.1".to_owned(),
-            http_host: "127.0.0.1".to_owned(),
-            public_only: false,
-            public_metrics_denied: false,
-            min_mapper_pids: 1,
-            http_port: 8080,
-            tcp_port: 9443,
-            udp_port: 9444,
-            management_host: "127.0.0.1".to_owned(),
-            management_port: None,
-            wait_for_cron: true,
+        protocol::run(&options)?;
+        // 示例启动时注册的心跳是 0/30，首次触发要等到墙钟 :00/:30；改用每秒一次的计划证明 Cron 触发。
+        protocol::retry("cron tick schedule", Duration::from_secs(10), || {
+            http::ok(&options, "POST", "/cron/tick", None)
         })?;
         ensure_running(&mut process, "full-backend")?;
         rooms::check(&signer)?;
+        http::check_cron(&options)?;
         assert_single_node_metrics()?;
         assert_tcp_bound(7900)?;
         assert_udp_bound(7901)?;
