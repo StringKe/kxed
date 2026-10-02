@@ -214,6 +214,21 @@ impl AskTable {
         }
     }
 
+    /// 结算还没开始执行的本机 ask：handler 从未运行，调用方可以按 never-delivered 处理。
+    pub fn fail_unstarted_local(&self, err: AskErr) {
+        let failed = {
+            let mut g = self.inner.lock();
+            let slots = g.extract_if(|_, slot| {
+                slot.owner == AskOwner::Local && slot.local_handler.is_none()
+            });
+            self.metrics.set_ask_inflight(g.len());
+            slots
+        };
+        for slot in failed {
+            let _ = slot.tx.send(Err(err.clone()));
+        }
+    }
+
     pub fn fail_all(&self, err: AskErr) {
         let failed: Vec<_> = {
             let mut g = self.inner.lock();

@@ -35,6 +35,21 @@ async fn failing_one_session_keeps_other_asks() {
     );
 }
 
+#[tokio::test]
+async fn shutdown_closes_unstarted_local_asks_and_interrupts_the_rest() {
+    let table = AskTable::new(Arc::new(Metrics::default()));
+    let second = Duration::from_secs(1);
+    let queued = table.insert(1, AskOwner::Local, second).unwrap();
+    let running = table.insert(2, AskOwner::Local, second).unwrap();
+    let remote = table.insert(3, session(1, 7), second).unwrap();
+    assert!(table.local_handler_cancellation(2).is_some());
+    table.fail_unstarted_local(AskErr::Closed);
+    table.fail_all(AskErr::Interrupted);
+    assert_eq!(queued.await.unwrap(), Err(AskErr::Closed));
+    assert_eq!(running.await.unwrap(), Err(AskErr::Interrupted));
+    assert_eq!(remote.await.unwrap(), Err(AskErr::Interrupted));
+}
+
 /// 同 peer 的另一条 session 被退休时，健康 session 上的在途 ask 必须存活。
 #[tokio::test]
 async fn retiring_a_duplicate_session_keeps_the_healthy_session_asks() {

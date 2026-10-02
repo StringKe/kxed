@@ -32,6 +32,8 @@ impl FabricHandle {
         self.inner.close_notify.notify_waiters();
         close_fabric_sessions(&self.inner);
         drain_tasks(&self.inner).await;
+        // 等执行额度的本机 ask 收到关闭信号后可能还没来得及回 Closed 就被 abort。
+        self.inner.asks.fail_unstarted_local(AskErr::Closed);
         self.inner.local_ask_tasks.wait().await;
         graceful &= deadline.is_none_or(|deadline| Instant::now() < deadline);
 
