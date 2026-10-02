@@ -81,6 +81,25 @@ async fn notifications_batch_at_capacity_without_blocking_local_completion_or_ec
 }
 
 #[tokio::test]
+async fn signals_buffered_when_producers_finish_are_forwarded_before_returning() {
+    let (signals, receiver) = Signals::new();
+    let id = TaskId::from_bytes([5; 16]);
+    signals.settled(id);
+    let recorder = Arc::new(Recorder::default());
+    let producers_done = CancellationToken::new();
+    producers_done.cancel();
+    forward(receiver, recorder.clone(), producers_done)
+        .await
+        .unwrap();
+    let frames = recorder.0.lock().unwrap().clone();
+    assert_eq!(frames.len(), 1);
+    let (destination, _) = Signals::new();
+    let mut completed = destination.subscribe(id);
+    destination.receive(&frames[0]).unwrap();
+    assert!(completed.changed().now_or_never().is_some());
+}
+
+#[tokio::test]
 async fn malformed_and_oversized_notifications_do_not_wake_readers() {
     let (signals, _receiver) = Signals::new();
     let mut completed = signals.subscribe(TaskId::from_bytes([1; 16]));

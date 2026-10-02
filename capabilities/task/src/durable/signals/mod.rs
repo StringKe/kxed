@@ -107,18 +107,25 @@ impl Signals {
     }
 }
 
+/// `producers_done` 在 dispatcher 与关联取消都结束后触发，停机收尾时提交的终态与取消提示先转发完再返回。
 pub(super) async fn forward(
     mut receiver: mpsc::Receiver<Signal>,
     adapter: Arc<dyn TaskControlAdapter>,
-    stop: CancellationToken,
+    producers_done: CancellationToken,
 ) -> Result<(), crate::storage::TaskStoreError> {
     let mut pending = Vec::with_capacity(MAX_STORE_CLAIM_BATCH);
     loop {
         tokio::select! {
             biased;
-            () = stop.cancelled() => return Ok(()),
             count = receiver.recv_many(&mut pending, MAX_STORE_CLAIM_BATCH) => {
                 if count == 0 { return Ok(()); }
+            }
+            () = producers_done.cancelled() => {
+                while pending.len() < MAX_STORE_CLAIM_BATCH {
+                    let Ok(signal) = receiver.try_recv() else { break };
+                    pending.push(signal);
+                }
+                if pending.is_empty() { return Ok(()); }
             }
         }
         let mut notification = Notification::default();
