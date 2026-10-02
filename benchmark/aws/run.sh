@@ -49,7 +49,10 @@ parallel() {
   for p in "${pids[@]}"; do
     wait "$p" || rc=1
   done
-  ((rc == 0)) || die "$fn failed on at least one host"
+  ((rc == 0)) || {
+    echo "FAIL: $fn failed on at least one host" >&2
+    return 1
+  }
 }
 
 mysql_exec() {
@@ -208,33 +211,35 @@ gates_cmd() {
   local t args=() a
   t=$(q "$KXED_AWS_TMP_DIR")
   for a in "$@"; do args+=("$(q "$a")"); done
-  printf 'cd %s && TMPDIR=%s %s/kxed-gates %s; echo EXIT=$?' "$t" "$t" "$(q "$KXED_BENCH_SSH_BINARY_DIR")" "${args[*]}"
+  printf "cd %s && TMPDIR=%s %s/kxed-gates %s; ec=\$?; echo EXIT=\$ec; exit \$ec" "$t" "$t" "$(q "$KXED_BENCH_SSH_BINARY_DIR")" "${args[*]}"
 }
 
 single_one_host() {
   rsh "$1" "$(gates_cmd --single-process)" >"$single_dir/$1.log" 2>&1
 }
 
+# 远端 kxed-gates 的退出码经 ssh 带回；batch 在 `||` 里调用本函数，set -e 不生效，失败必须显式返回。
 cmd_single() {
-  local mode=${1:-} label=${2:?label required}
+  local mode=${1:-} label=${2:?label required} ec=0
   case "$mode" in
   all)
     single_dir="$KXED_AWS_LOG_DIR/$label"
     mkdir -p "$single_dir"
-    parallel single_one_host "${hosts[@]}"
-    grep -H EXIT= "$single_dir"/*.log
+    parallel single_one_host "${hosts[@]}" || ec=1
+    grep -H EXIT= "$single_dir"/*.log || ec=1
     ;;
   one)
     shift 2
     (($# > 0)) || set -- --single-process
     sleep "$KXED_AWS_IDLE_SECS"
-    cmd_pids
+    cmd_pids || ec=1
     echo "$label start $(now) bin=$KXED_BENCH_SSH_BINARY_DIR"
-    rsh "${hosts[0]}" "$(gates_cmd "$@")" >"$KXED_AWS_LOG_DIR/$label.log" 2>&1
+    rsh "${hosts[0]}" "$(gates_cmd "$@")" >"$KXED_AWS_LOG_DIR/$label.log" 2>&1 || ec=1
     grep -E '^(B1|F1d|F2|F3) |EXIT=|GATES' "$KXED_AWS_LOG_DIR/$label.log" || true
     ;;
   *) die "single mode must be all or one" ;;
   esac
+  return "$ec"
 }
 
 cmd_multi() {
