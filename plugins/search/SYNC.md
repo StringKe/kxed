@@ -193,7 +193,7 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名。�
 | `search.sync.max_attempts` | `10` | `1..=1000` |
 | `search.sync.import_page_size` | `500` | `1..=10000` |
 
-租约应远大于一轮领取、回读与引擎写入的耗时；否则 relay 会频繁放弃提交，行在租约到期后被重复处理。启用同步时，选中引擎的单次写入期限（Meilisearch 为 `meilisearch.timeout_ms + meilisearch.task_timeout_ms`，Elasticsearch、OpenSearch、ClickHouse、Typesense 为各自的 `timeout_ms`）必须短于 `lease_ms` 的四分之三，否则配置加载失败；默认值为 20 秒与 10 秒，低于默认租约的 22.5 秒。Meilisearch 的一次写入可能提交新增与删除两个 task，输入类失败还会拆批重投更多 task：这些 task 的等待共用一个 `task_timeout_ms`，整次写入（含读取主键与提交请求）以 `timeout_ms + task_timeout_ms` 为界，到期返回 `Unavailable` 并取消未完成的 task，期限不随 task 个数叠加。ClickHouse 的一次写入依次发出列信息、版本预查与 INSERT 请求，Typesense 依次发出导入与删除请求，整次写入同样以 `timeout_ms` 为界，到期返回 `Unavailable`。
+租约应远大于一轮领取、回读与引擎写入的耗时；否则 relay 会频繁放弃提交，行在租约到期后被重复处理。启用同步时，选中引擎的单次写入期限（Meilisearch 为 `meilisearch.timeout_ms + meilisearch.task_timeout_ms`，Elasticsearch、OpenSearch、ClickHouse、Typesense 为各自的 `timeout_ms`）必须短于 `lease_ms` 的四分之三，否则配置加载失败；默认值为 20 秒与 10 秒，低于默认租约的 22.5 秒。Meilisearch 的一次写入可能提交新增与删除两个 task，输入类失败还会拆批重投更多 task：这些 task 的等待共用一个 `task_timeout_ms`，整次写入（含读取主键与提交请求）以 `timeout_ms + task_timeout_ms` 为界，到期返回 `Unavailable` 并取消未完成的 task，期限不随 task 个数叠加。ClickHouse 的一次写入依次发出列信息、版本预查与 INSERT 请求，Typesense 依次发出导入与删除请求，Elasticsearch、OpenSearch 首次写入某个索引时依次发出索引探测与 bulk 请求，整次写入同样以 `timeout_ms` 为界，到期返回 `Unavailable`。
 
 ## 为什么不经过 kxed-task
 
