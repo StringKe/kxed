@@ -53,6 +53,14 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, rel
     });
 }
 
+/// 与 `migration_lock` 是同一把锁的会话级写法，事务外的 `CONCURRENTLY` 补建持有它直到显式释放。
+#[cfg_attr(not(feature = "storage-postgres"), allow(dead_code))]
+pub(in crate::storage::sql) const SESSION_MIGRATION_LOCK: &str =
+    "SELECT pg_try_advisory_lock(1803052388, 1952543595)";
+#[cfg_attr(not(feature = "storage-postgres"), allow(dead_code))]
+pub(in crate::storage::sql) const SESSION_MIGRATION_UNLOCK: &str =
+    "SELECT pg_advisory_unlock(1803052388, 1952543595)";
+
 pub(in crate::storage::sql) struct Postgres;
 
 impl Driver for Postgres {
@@ -99,6 +107,11 @@ impl Driver for Postgres {
     /// PostgreSQL 的 IF NOT EXISTS 不排除并发首次创建时的系统目录冲突。
     fn migration_lock(&self) -> Option<&'static str> {
         Some("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
+    }
+
+    #[cfg(feature = "storage-postgres")]
+    fn concurrent_indexes(&self) -> bool {
+        true
     }
 
     /// PostgreSQL 的 `LIMIT` 位于 `LockRows` 之上，有序扫描可以跳过被持有的行继续取候选。

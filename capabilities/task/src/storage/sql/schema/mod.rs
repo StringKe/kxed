@@ -5,6 +5,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
 mod catalog;
 mod columns;
+mod concurrent;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests;
 
@@ -48,7 +49,15 @@ pub(super) async fn initialize(
     driver: &dyn Driver,
     kind: ActorIdKind,
 ) -> Result<(), TaskStoreError> {
-    if catalog::inspect(database, driver, kind).await?.complete() {
+    let catalog = catalog::inspect(database, driver, kind).await?;
+    if catalog.complete() {
+        return Ok(());
+    }
+    if catalog.objects
+        && !catalog.indexes.is_empty()
+        && concurrent::add(database, driver, kind).await?
+        && catalog.missing.is_empty()
+    {
         return Ok(());
     }
     let lock = driver.migration_lock();

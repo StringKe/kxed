@@ -124,15 +124,13 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
 
     /// 在已存在的表上补建一个索引；调用方已从目录确认它缺失。
     fn add_index(&self, table: &str, index: &Index) -> String {
-        let unique = if index.unique { "UNIQUE " } else { "" };
-        let only = index
-            .only
-            .map(|predicate| format!(" WHERE {predicate}"))
-            .unwrap_or_default();
-        format!(
-            "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
-            index.name, index.columns
-        )
+        create_index(table, index, false)
+    }
+
+    /// 已有表上的补建是否在迁移事务外用 `CREATE INDEX CONCURRENTLY` 执行。
+    #[cfg(feature = "storage-postgres")]
+    fn concurrent_indexes(&self) -> bool {
+        false
     }
 
     /// 迁移取锁前解除等待上限：大表补建索引与等待它的其他进程都会超过语句与锁等待上限，启动因此永远失败。
@@ -183,6 +181,23 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         keys: &'a [WindowKey],
         limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>>;
+}
+
+pub(in crate::storage::sql) fn create_index(
+    table: &str,
+    index: &Index,
+    concurrently: bool,
+) -> String {
+    let unique = if index.unique { "UNIQUE " } else { "" };
+    let concurrently = if concurrently { "CONCURRENTLY " } else { "" };
+    let only = index
+        .only
+        .map(|predicate| format!(" WHERE {predicate}"))
+        .unwrap_or_default();
+    format!(
+        "CREATE {unique}INDEX {concurrently}IF NOT EXISTS {} ON {table} ({}){only}",
+        index.name, index.columns
+    )
 }
 
 /// 只用于框架常量名，调用方不传入外部输入。
