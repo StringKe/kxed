@@ -175,10 +175,18 @@ impl SqlTaskStore {
         let Some(permit) = permit else {
             return work.await;
         };
-        let work = async move {
+        self.detach(async move {
             let _permit = permit;
             work.await
-        };
+        })
+        .await
+    }
+
+    /// 调用方期限到了只停止等待，事务体在独立任务里继续到提交；重试靠 fence 读到已提交的结果。
+    pub(super) async fn detach<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+    ) -> Result<T, TaskStoreError> {
         detached_with_grace(work, self.begin_limit)
             .await
             .unwrap_or(Err(TaskStoreError::Unavailable))

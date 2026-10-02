@@ -24,13 +24,17 @@ impl SqlTaskStore {
         batch: GraphChildBatch,
     ) -> Result<GraphAppendOutcome, TaskStoreError> {
         batch.validate()?;
-        let Some(transaction) = self.graph_transaction(batch.root).await? else {
-            return Ok(GraphAppendOutcome::Fenced);
-        };
-        let result = self
-            .append_graph_children_transaction(&transaction, &batch)
-            .await;
-        transaction::complete(transaction, batch.root, result).await
+        let store = self.clone();
+        self.detach(async move {
+            let Some(transaction) = store.graph_transaction(batch.root).await? else {
+                return Ok(GraphAppendOutcome::Fenced);
+            };
+            let result = store
+                .append_graph_children_transaction(&transaction, &batch)
+                .await;
+            transaction::complete(transaction, batch.root, result).await
+        })
+        .await
     }
 
     async fn append_graph_children_transaction(

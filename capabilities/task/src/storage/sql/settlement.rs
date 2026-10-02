@@ -64,15 +64,19 @@ impl SqlTaskStore {
             };
             return self.grouped_finish(group, finish).await;
         }
-        let transaction = self.begin_locked_read().await?;
-        let updated = self
-            .finish_on(&transaction, &statement, lease, status, retention)
-            .await?;
-        transaction.commit().await.map_err(|error| {
-            crate::storage::backend::commit_unknown(error);
-            TaskStoreError::CommitUnknown(lease.id)
-        })?;
-        Ok(updated)
+        let store = self.clone();
+        self.detach(async move {
+            let transaction = store.begin_locked_read().await?;
+            let updated = store
+                .finish_on(&transaction, &statement, lease, status, retention)
+                .await?;
+            transaction.commit().await.map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(lease.id)
+            })?;
+            Ok(updated)
+        })
+        .await
     }
 
     pub(super) async fn finish_on(

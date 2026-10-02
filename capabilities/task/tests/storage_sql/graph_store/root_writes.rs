@@ -136,3 +136,50 @@ async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile()
     let row = fixture.database.query_one(&linked).await.unwrap().unwrap();
     assert_eq!(row.try_get_by_index::<i64>(0).unwrap(), 0);
 }
+
+/// emit 在 root 行锁上越过调用方期限：事务继续到提交，同一批的重试读到 `Existing`。
+#[tokio::test]
+async fn an_emit_past_its_caller_deadline_still_commits() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
+        return;
+    }
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    let blocker = fixture.database.begin().await.unwrap();
+    let lock = Query::select()
+        .column("id")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(root.id.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let emitted = child(root, 0, "0");
+    let emit = fixture.store.append_graph_child(emitted.clone());
+    assert!(tokio::time::timeout(Duration::from_millis(300), emit)
+        .await
+        .is_err());
+    blocker.rollback().await.unwrap();
+    let linked = Query::select()
+        .expr(Expr::col("root_id").count())
+        .from("kxed_task_graph_children")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("root_id").eq(root.id.to_string()))
+        .to_owned();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        loop {
+            let row = fixture.database.query_one(&linked).await.unwrap().unwrap();
+            if row.try_get_by_index::<i64>(0).unwrap() == 1 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the abandoned emit was rolled back");
+    assert_eq!(
+        fixture.store.append_graph_child(emitted).await.unwrap(),
+        GraphAppendOutcome::Existing
+    );
+}

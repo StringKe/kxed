@@ -4,7 +4,7 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -241,4 +241,61 @@ async fn terminal_retention_uses_database_time() {
     .await
     .unwrap();
     assert_eq!(fixture.store.prune(1).await.unwrap(), 1);
+}
+
+/// 终态提交在行锁上越过调用方期限：事务继续到提交，同一租约的重试按 fence 返回 false。
+#[tokio::test]
+async fn a_finish_past_its_caller_deadline_still_commits() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
+        return;
+    }
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let lease = fixture
+        .store
+        .claim(claim(1))
+        .await
+        .unwrap()
+        .remove(0)
+        .lease
+        .unwrap();
+    let blocker = fixture.database.begin().await.unwrap();
+    let row = Query::select()
+        .column("id")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(task.id.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&row).await.unwrap().is_some());
+    let ttl = Duration::from_secs(10);
+    let finish = fixture
+        .store
+        .finish(lease, TaskStatus::Succeeded, "done".into(), ttl);
+    assert!(tokio::time::timeout(Duration::from_millis(300), finish)
+        .await
+        .is_err());
+    blocker.rollback().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while !fixture
+            .store
+            .inspect(task.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .status
+            .is_terminal()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the abandoned finish was rolled back");
+    assert!(!fixture
+        .store
+        .finish(lease, TaskStatus::Succeeded, "done".into(), ttl)
+        .await
+        .unwrap());
 }

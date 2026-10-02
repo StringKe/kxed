@@ -24,26 +24,30 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         advance.validate()?;
         let task = self.audit.stamp(&advance.task.actor)?;
-        let transaction = self.begin_transaction().await?;
-        let result = self
-            .advance_cron_transaction(&transaction, &advance, &task)
-            .await;
-        match result {
-            Ok(true) => {
-                transaction.commit().await.map_err(|error| {
-                    crate::storage::backend::commit_unknown(error);
-                    TaskStoreError::CronCommitUnknown(advance.id)
-                })?;
-                Ok(true)
+        let store = self.clone();
+        self.detach(async move {
+            let transaction = store.begin_transaction().await?;
+            let result = store
+                .advance_cron_transaction(&transaction, &advance, &task)
+                .await;
+            match result {
+                Ok(true) => {
+                    transaction.commit().await.map_err(|error| {
+                        crate::storage::backend::commit_unknown(error);
+                        TaskStoreError::CronCommitUnknown(advance.id)
+                    })?;
+                    Ok(true)
+                }
+                other => {
+                    transaction
+                        .rollback()
+                        .await
+                        .map_err(crate::storage::backend::unavailable)?;
+                    other
+                }
             }
-            other => {
-                transaction
-                    .rollback()
-                    .await
-                    .map_err(crate::storage::backend::unavailable)?;
-                other
-            }
-        }
+        })
+        .await
     }
 
     async fn advance_cron_transaction(

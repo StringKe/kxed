@@ -2,7 +2,8 @@ use super::{advance, occurrences, schedule};
 use crate::support::{declaration, DatabaseFixture};
 use kxed_task::storage::{CronScan, CronStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use std::time::Duration;
 
 #[tokio::test]
 async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
@@ -174,4 +175,44 @@ async fn invalid_requests_and_unknown_formats_fail_closed() {
             .await,
         Err(TaskStoreError::CorruptRecord)
     );
+}
+
+/// 推进在计划行锁上越过调用方期限：事务继续到提交，同一推进的重试按游标返回 false。
+#[tokio::test]
+async fn an_advance_past_its_caller_deadline_still_commits() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
+        return;
+    }
+    let record = fixture.store.register_cron(schedule(0)).await.unwrap();
+    let blocker = fixture.database.begin().await.unwrap();
+    let lock = Query::select()
+        .column("id")
+        .from("kxed_cron_schedules")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(record.admission.id.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let request = advance(&record, Some(1_000));
+    let advanced = fixture.store.advance_cron(request.clone());
+    assert!(tokio::time::timeout(Duration::from_millis(300), advanced)
+        .await
+        .is_err());
+    blocker.rollback().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while fixture
+            .store
+            .cron_occurrences(occurrences(&record))
+            .await
+            .unwrap()
+            .is_empty()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the abandoned advance was rolled back");
+    assert!(!fixture.store.advance_cron(request).await.unwrap());
 }
