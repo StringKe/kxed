@@ -1,15 +1,19 @@
-//! Elasticsearch 与 OpenSearch 对 HTTP 状态的分类：凭据类错误与已删除索引整批 `Unavailable`，探测到索引缺失逐条 `Failed`。
+//! Elasticsearch 与 OpenSearch 对 HTTP 状态的分类：凭据类错误与已删除索引整批 `Unavailable`，探测到从未确认过的索引缺失逐条 `Failed`。
 //! 用本地 stub 回包，不需要真实集群。
 
+use crate::sync::fixture::{settings, sqlite, Item};
+use crate::sync::import::seed;
 use axum::extract::State;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use kxed_plugin_search::sync::{ImportOptions, ImportState};
 use kxed_plugin_search::{
-    ElasticsearchEngine, ElasticsearchOptions, IndexOp, IndexWriter, OpOutcome, SearchError,
+    ElasticsearchEngine, ElasticsearchOptions, IndexOp, IndexWriter, OpOutcome, Search,
+    SearchError, Searchable,
 };
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -180,34 +184,98 @@ async fn a_missing_index_fails_each_operation_permanently() {
     );
 }
 
-async fn deleted_index(State(heads): State<Arc<AtomicUsize>>, method: Method) -> Response {
-    let body = if method == Method::HEAD {
-        heads.fetch_add(1, Ordering::SeqCst);
-        ""
-    } else {
-        r#"{"errors":true,"items":[{"index":{"status":404,"error":{"type":"index_not_found_exception"}}}]}"#
-    };
-    (StatusCode::OK, [("content-type", "application/json")], body).into_response()
+/// 前 `kept` 次 bulk 照常写入，之后的 bulk 条目回 `index_not_found_exception`，HEAD 从此回 404：集群不自动建索引时索引被外部删除。
+#[derive(Default)]
+struct Deleted {
+    kept: usize,
+    heads: AtomicUsize,
+    bulks: AtomicUsize,
+    gone: AtomicBool,
 }
 
-/// 已确认的索引被外部删除、集群不自动建索引：整批 `Unavailable` 不进 dead letter，下一次写入重新探测索引。
-#[tokio::test]
-async fn a_bulk_item_on_a_deleted_index_is_unavailable_and_forgets_the_index() {
+async fn deleted_index(
+    State(cluster): State<Arc<Deleted>>,
+    method: Method,
+    body: String,
+) -> Response {
+    let (status, reply) = if method == Method::HEAD {
+        cluster.heads.fetch_add(1, Ordering::SeqCst);
+        let status = if cluster.gone.load(Ordering::SeqCst) {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::OK
+        };
+        (status, String::new())
+    } else if method == Method::PUT {
+        (StatusCode::OK, r#"{"acknowledged":true}"#.to_owned())
+    } else {
+        let item = if cluster.bulks.fetch_add(1, Ordering::SeqCst) < cluster.kept {
+            r#"{"index":{"status":201}}"#
+        } else {
+            cluster.gone.store(true, Ordering::SeqCst);
+            r#"{"index":{"status":404,"error":{"type":"index_not_found_exception"}}}"#
+        };
+        let sent = body
+            .lines()
+            .filter(|line| line.contains("version_type"))
+            .count();
+        let items = vec![item; sent].join(",");
+        (
+            StatusCode::OK,
+            format!(r#"{{"errors":true,"items":[{items}]}}"#),
+        )
+    };
+    (status, [("content-type", "application/json")], reply).into_response()
+}
+
+async fn deleted_engine(kept: usize) -> (ElasticsearchEngine, Arc<Deleted>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let heads = Arc::new(AtomicUsize::new(0));
+    let cluster = Arc::new(Deleted {
+        kept,
+        ..Deleted::default()
+    });
     let app = Router::new()
         .fallback(deleted_index)
-        .with_state(heads.clone());
+        .with_state(cluster.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
+    (engine, cluster)
+}
+
+/// 已确认的索引被外部删除：整批 `Unavailable` 不进 dead letter，下一次写入重新探测，探测到缺失仍是 `Unavailable` 而不是逐条 `Failed`。
+#[tokio::test]
+async fn a_bulk_item_on_a_deleted_index_is_unavailable_and_reprobes_it_on_the_next_write() {
+    let (engine, cluster) = deleted_engine(0).await;
     for _ in 0..2 {
         assert_eq!(
             engine.upsert_batch("docs", ops()).await,
             Err(SearchError::Unavailable)
         );
     }
-    assert_eq!(heads.load(Ordering::SeqCst), 2);
+    assert_eq!(cluster.heads.load(Ordering::SeqCst), 2);
+    assert_eq!(cluster.bulks.load(Ordering::SeqCst), 1);
+}
+
+/// 导入写过页之后索引被外部删除：用尽 `max_attempts` 后返回 `Unavailable`，不写 dead letter，断点停在上一页。
+#[tokio::test]
+async fn an_import_whose_index_is_deleted_midway_fails_without_dead_letters() {
+    let fixture = sqlite().await;
+    seed(&fixture, 1..=4).await;
+    let (engine, cluster) = deleted_engine(1).await;
+    let search = Search::new(engine, fixture.db.clone()).with_sync_settings(settings());
+    let search = Arc::new(search);
+    let error = search
+        .import::<Item>(ImportOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error, SearchError::Unavailable);
+    assert_eq!(cluster.bulks.load(Ordering::SeqCst), 2);
+    let status = search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.dead_letters, 0);
+    let progress = status.import.unwrap();
+    assert_eq!((progress.state, progress.rows), (ImportState::Running, 2));
+    assert_eq!(progress.last_key.as_deref(), Some("2"));
 }
 
 /// 每个请求都在客户端超时以内回包，索引探测与 bulk 两个请求合计越过它。

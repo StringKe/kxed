@@ -23,7 +23,7 @@ use crate::{EngineCaps, SearchError};
 use options::name_byte;
 use reqwest::Method;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{PoisonError, RwLock};
 
 const MAX_INDEX_BYTES: usize = 255;
@@ -38,14 +38,20 @@ pub(crate) enum Flavor {
     OpenSearch,
 }
 
-/// 两个公开引擎共用的实现。`known` 记录本进程已确认存在的物理索引，写入前据此拒绝未 `ensure_index` 的索引。
-/// 确认之后被外部删除的索引，只有集群的 `action.auto_create_index` 排除 `index_prefix` 时 bulk 才回 `index_not_found_exception`
-/// 并移出 `known`；否则集群按动态 mapping 自动重建它。
+/// 本进程对一个物理索引的认知。确认之后 bulk 回 `index_not_found_exception` 的记为 `Deleted`，
+/// 只有集群的 `action.auto_create_index` 排除 `index_prefix` 时才会出现；否则集群按动态 mapping 自动重建它。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Presence {
+    Confirmed,
+    Deleted,
+}
+
+/// 两个公开引擎共用的实现。未记为 `Confirmed` 的索引写入前先探测，据此拒绝未 `ensure_index` 的索引。
 pub(crate) struct Cluster {
     http: HttpClient,
     flavor: Flavor,
     options: ElasticsearchOptions,
-    known: RwLock<HashSet<String>>,
+    known: RwLock<HashMap<String, Presence>>,
 }
 
 impl Cluster {
@@ -64,7 +70,7 @@ impl Cluster {
             http,
             flavor,
             options,
-            known: RwLock::new(HashSet::new()),
+            known: RwLock::new(HashMap::new()),
         })
     }
 
@@ -104,9 +110,17 @@ impl Cluster {
             .to_owned()
     }
 
-    fn remember(&self, physical: &str) {
+    fn mark(&self, physical: &str, presence: Presence) {
         let mut known = self.known.write().unwrap_or_else(PoisonError::into_inner);
-        known.insert(physical.to_owned());
+        known.insert(physical.to_owned(), presence);
+    }
+
+    fn remember(&self, physical: &str) {
+        self.mark(physical, Presence::Confirmed);
+    }
+
+    fn lose(&self, physical: &str) {
+        self.mark(physical, Presence::Deleted);
     }
 
     fn forget(&self, physical: &str) {
@@ -114,14 +128,16 @@ impl Cluster {
         known.remove(physical);
     }
 
-    fn is_known(&self, physical: &str) -> bool {
+    fn presence(&self, physical: &str) -> Option<Presence> {
         let known = self.known.read().unwrap_or_else(PoisonError::into_inner);
-        known.contains(physical)
+        known.get(physical).copied()
     }
 
-    /// 索引或别名存在时记入 `known`；不存在返回 `InvalidRequest`。
+    /// 索引或别名存在时记为已确认。不存在时，确认后被外部删除的返回 `Unavailable`（relay 重新 `ensure_index` 即恢复），
+    /// 从未确认过的返回 `InvalidRequest`。
     async fn require(&self, index: &str, physical: &str) -> Result<(), SearchError> {
-        if self.is_known(physical) {
+        let presence = self.presence(physical);
+        if presence == Some(Presence::Confirmed) {
             return Ok(());
         }
         let reply = self
@@ -133,12 +149,13 @@ impl Cluster {
                 self.remember(physical);
                 Ok(())
             }
+            Reply::NotFound if presence == Some(Presence::Deleted) => Err(SearchError::Unavailable),
             Reply::NotFound => Err(missing_index(index)),
             other => other.ok(&self.http, "index exists").map(drop),
         }
     }
 
-    /// 删除物理索引，供别名切换后清理旧索引与测试收尾；索引不存在时视为成功。
+    /// 删除物理索引，供别名切换后清理旧索引与测试收尾；索引不存在时视为成功。之后再写它按从未确认处理。
     pub(crate) async fn drop_index(&self, index: &str) -> Result<(), SearchError> {
         let physical = self.physical(index)?;
         self.forget(&physical);

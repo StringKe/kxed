@@ -4,9 +4,9 @@
 mod changes;
 mod checkpoint;
 mod engine;
-mod fixture;
+pub(crate) mod fixture;
 mod gap;
-mod import;
+pub(crate) mod import;
 mod inflight;
 mod lease;
 mod metrics;

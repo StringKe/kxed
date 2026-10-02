@@ -68,7 +68,7 @@ impl Cluster {
             .ok_or_else(|| self.malformed("bulk returned no item"))
     }
 
-    /// 探测到索引不存在时逐条 `Failed`，与 trait 默认实现对单条错误的处理一致；超出批次上限整批拒绝。
+    /// 探测到从未确认过的索引不存在时逐条 `Failed`，与 trait 默认实现对单条错误的处理一致；超出批次上限整批拒绝。
     /// 索引探测与 bulk 合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     pub(crate) async fn write_batch(
         &self,
@@ -160,7 +160,7 @@ impl Cluster {
                         .is_some_and(|error| error.kind == "index_not_found_exception")
             });
             if missing {
-                self.forget(physical);
+                self.lose(physical);
                 return Err(SearchError::Unavailable);
             }
             // 每一条都是 429 或 5xx 说明集群整体过载或不可用，与文档内容无关，按整批不可达退避、不计 attempts。

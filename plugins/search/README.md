@@ -155,7 +155,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
-| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 整批 `Unavailable`；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `opensearch_sql` | `opensearch` | `KXED_TEST_SEARCH_OPENSEARCH_URL`；集群默认 `size_limit` 下写入 10001 条，验证翻页取全与 LIMIT、聚合被截断时的 `truncated` |
