@@ -1,5 +1,4 @@
-mod support;
-
+use crate::support;
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
 use kxed::{Identity, Running};

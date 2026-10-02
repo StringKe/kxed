@@ -108,7 +108,7 @@ curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
 cargo test --locked -p kxed-example-plugin-stack
 cargo clippy --locked -p kxed-example-plugin-stack --all-targets -- -D warnings
 KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
-  cargo test --locked -p kxed-example-plugin-stack --test notes_schema -- --include-ignored
+  cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored
 ```
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 表并让 8 个连接同时执行 `ensure_table`，证明多副本首次启动不会因建表竞争失败。

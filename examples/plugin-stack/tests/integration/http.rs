@@ -1,8 +1,5 @@
-#[path = "support/http_client.rs"]
-mod http_client;
-mod support;
-
-use http_client::request;
+use crate::http_client::request;
+use crate::support;
 use kxed::prelude::*;
 use kxed::serde_json::Value;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
