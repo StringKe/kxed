@@ -4,6 +4,7 @@ mod codec;
 mod contract;
 mod fanout;
 mod handler;
+mod log_gate;
 mod metrics;
 mod plugin;
 mod registry;

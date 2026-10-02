@@ -1,5 +1,6 @@
 use crate::codec::event_postcard_bytes;
 use crate::fanout::EventFanout;
+use crate::log_gate::RejectLog;
 use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
 use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
 use kxed_core::plugin::{PluginActivation, PluginError, PluginHealth, PluginResult};
@@ -88,9 +89,8 @@ impl EventService {
         }
     }
 
-    /// 跨进程入口。identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本
-    /// 尽力解析：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝，把错
-    /// 误回传给本机 mailbox 只会污染日志而救不回那一帧。
+    /// 跨进程入口。identity 命中但 version 不匹配时丢弃并计数、限频写 warn，不按旧版本尽力解析：
+    /// Event 是 fire-and-forget，发送方没有应答通道能承接拒绝，回错给本机 mailbox 救不回那一帧。
     pub fn accept(&self, identity: &str, frame: Bytes) -> Result<(), Reject> {
         if identity.is_empty() || identity.len() > u16::MAX as usize {
             return Err(Reject::NoRoute);
@@ -108,15 +108,19 @@ impl EventService {
             return Ok(());
         };
         if route.version != decoded.version {
-            self.fanout.metrics().record_version_mismatch(identity);
-            tracing::warn!(
-                category = "delivery",
-                status = "rejected",
-                protocol = "event",
-                lifecycle = "version",
-                event_identity = identity,
-                "event frame carries a schema version this process does not serve"
-            );
+            let metrics = self.fanout.metrics();
+            metrics.record_version_mismatch(identity);
+            if let Some(suppressed) = metrics.admit_reject_log(identity, RejectLog::Version) {
+                tracing::warn!(
+                    category = "delivery",
+                    status = "rejected",
+                    protocol = "event",
+                    lifecycle = "version",
+                    event_identity = identity,
+                    suppressed,
+                    "event frame carries a schema version this process does not serve"
+                );
+            }
             return Ok(());
         }
         self.fanout
@@ -127,16 +131,20 @@ impl EventService {
     /// 坏帧只由 Event 计数与告警：回 Err 会让 Fabric 再 warn 一次并计入表示容量淘汰的
     /// `kxed_fabric_inbound_drop_total`，而 tell 的发送方收不到这个结果。
     fn reject_frame(&self, identity: &str, reason: &'static str) {
-        self.fanout.metrics().record_wire_reject();
-        tracing::warn!(
-            category = "decode",
-            status = "rejected",
-            protocol = "event",
-            lifecycle = "decode",
-            event_identity = identity,
-            reason,
-            "event frame was not decodable as a versioned envelope"
-        );
+        let metrics = self.fanout.metrics();
+        metrics.record_wire_reject();
+        if let Some(suppressed) = metrics.admit_reject_log(identity, RejectLog::Frame) {
+            tracing::warn!(
+                category = "decode",
+                status = "rejected",
+                protocol = "event",
+                lifecycle = "decode",
+                event_identity = identity,
+                reason,
+                suppressed,
+                "event frame was not decodable as a versioned envelope"
+            );
+        }
     }
 
     pub fn metrics(&self) -> EventMetricsSnapshot {

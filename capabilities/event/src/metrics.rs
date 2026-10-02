@@ -1,3 +1,4 @@
+use crate::log_gate::{RejectLog, RejectLogGate};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -72,6 +73,7 @@ pub(crate) struct EventMetrics {
     drop_by_identity: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,
     handler_by_identity: HashMap<&'static str, HandlerCounters>,
+    reject_log: RejectLogGate,
 }
 
 impl EventMetrics {
@@ -90,8 +92,14 @@ impl EventMetrics {
                 .iter()
                 .map(|identity| (*identity, HandlerCounters::default()))
                 .collect(),
+            reject_log: RejectLogGate::with_identities(&identities),
             ..Self::default()
         }
+    }
+
+    /// 放行时返回同一 identity、同一类拒绝在窗口内被压下的条数，`None` 表示这条 warn 不写。
+    pub(crate) fn admit_reject_log(&self, identity: &str, kind: RejectLog) -> Option<u64> {
+        self.reject_log.admit(identity, kind, Instant::now())
     }
 
     pub(crate) fn start_handler(&self, identity: &'static str) -> HandlerTimer<'_> {

@@ -1,3 +1,4 @@
+use crate::log_gate::RejectLog;
 use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn, EventOnOutcome};
 use kxed_core::audit::{as_actor, Actor};
@@ -21,15 +22,19 @@ pub(crate) async fn invoke_event_on(
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::DecodeRejected) => {
             metrics.record_decode_reject();
-            tracing::warn!(
-                category = "decode",
-                status = "rejected",
-                handler = "subscriber",
-                protocol = "event",
-                lifecycle = "decode",
-                event_identity = handler.identity,
-                "event subscriber rejected an invalid payload"
-            );
+            if let Some(suppressed) = metrics.admit_reject_log(handler.identity, RejectLog::Decode)
+            {
+                tracing::warn!(
+                    category = "decode",
+                    status = "rejected",
+                    handler = "subscriber",
+                    protocol = "event",
+                    lifecycle = "decode",
+                    event_identity = handler.identity,
+                    suppressed,
+                    "event subscriber rejected an invalid payload"
+                );
+            }
         }
         Err(panic) => {
             metrics.record_panic();

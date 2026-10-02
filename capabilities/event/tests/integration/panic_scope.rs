@@ -1,14 +1,11 @@
 //! Event handler 的 panic 由 capability 兜住并计数：payload 不经进程 panic hook 外泄，ERROR 日志只带源码位置。
 
+use crate::log_capture::Logs;
 use kxed_core::plugin::PluginManager;
 use kxed_event::{event, on, Event, EventPlugin, EventService};
 use kxed_fabric::{CountingHandler, FabricHandle};
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
-use tracing::field::{Field, Visit};
-use tracing::span::{Attributes, Id, Record};
-use tracing::{Metadata, Subscriber};
 
 const PANIC_SENTINEL: &str = "private-event-panic-sentinel";
 
@@ -40,51 +37,10 @@ fn record_hook_payloads() {
     kxed_core::install_handler_panic_hook();
 }
 
-type Fields = BTreeMap<String, String>;
-
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<Fields>>>);
-
-struct Visitor(Fields);
-
-impl Visit for Visitor {
-    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        self.0.insert(field.name().into(), format!("{value:?}"));
-    }
-
-    fn record_str(&mut self, field: &Field, value: &str) {
-        self.0.insert(field.name().into(), value.into());
-    }
-}
-
-impl Subscriber for Logs {
-    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.target().starts_with("kxed_event") && *metadata.level() == tracing::Level::ERROR
-    }
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        let mut visitor = Visitor(Fields::new());
-        event.record(&mut visitor);
-        self.0.lock().unwrap().push(visitor.0);
-    }
-
-    fn new_span(&self, _: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
-    }
-
-    fn record(&self, _: &Id, _: &Record<'_>) {}
-
-    fn record_follows_from(&self, _: &Id, _: &Id) {}
-
-    fn enter(&self, _: &Id) {}
-
-    fn exit(&self, _: &Id) {}
-}
-
 #[tokio::test]
 async fn event_handler_panic_payload_stays_off_the_process_hook_and_logs_its_location() {
     record_hook_payloads();
-    let logs = Logs::default();
+    let logs = Logs::at(tracing::Level::ERROR);
     let _subscriber = tracing::subscriber::set_default(logs.clone());
     kxed_core::testing::pin_callsite_interest();
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
@@ -105,7 +61,7 @@ async fn event_handler_panic_payload_stays_off_the_process_hook_and_logs_its_loc
     manager.shutdown().await.unwrap();
     fabric.shutdown().await;
 
-    let logged = logs.0.lock().unwrap().clone();
+    let logged = logs.entries();
     let panicked = logged
         .iter()
         .find(|fields| fields.get("message").map(String::as_str) == Some("Event handler panicked"))
