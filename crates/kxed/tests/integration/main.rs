@@ -61,6 +61,8 @@ mod livecell_sessions;
 #[cfg(feature = "livecell")]
 mod livecell_socket_detach;
 #[cfg(feature = "livecell")]
+mod livecell_socket_probe;
+#[cfg(feature = "livecell")]
 mod livecell_socket_rejection;
 #[cfg(feature = "livecell")]
 mod livecell_upload;
