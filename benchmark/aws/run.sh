@@ -211,7 +211,7 @@ gates_cmd() {
   local t args=() a
   t=$(q "$KXED_AWS_TMP_DIR")
   for a in "$@"; do args+=("$(q "$a")"); done
-  printf "cd %s && TMPDIR=%s %s/kxed-gates %s; ec=\$?; echo EXIT=\$ec; exit \$ec" "$t" "$t" "$(q "$KXED_BENCH_SSH_BINARY_DIR")" "${args[*]}"
+  printf "cd %s && TMPDIR=%s MALLOC_ARENA_MAX=2 %s/kxed-gates %s; ec=\$?; echo EXIT=\$ec; exit \$ec" "$t" "$t" "$(q "$KXED_BENCH_SSH_BINARY_DIR")" "${args[*]}"
 }
 
 single_one_host() {

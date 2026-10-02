@@ -140,6 +140,7 @@ require_match '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
 require_match '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
 require_match '^LimitNOFILE=65536$' deploy/ec2/kxed.service
 require_match '^MemoryMax=512M$' deploy/ec2/kxed.service
+require_match '^Environment=MALLOC_ARENA_MAX=2$' deploy/ec2/kxed.service
 require_match '--maxmemory 256mb --maxmemory-policy noeviction' deploy/compose/full-stack/compose.yaml
 require_match '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
 require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/tasks\.toml$' deploy/ec2/kxed.service
@@ -207,6 +208,7 @@ if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingr
   exit 1
 fi
 require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
+require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
 require_match '^ENTRYPOINT \["/usr/local/bin/kxed-full-backend"\]$' examples/full-backend/Dockerfile
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
 stages=()

@@ -572,8 +572,11 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 
 本节是 release 性能与多进程门禁的唯一完整清单，[贡献指南](../CONTRIBUTING.md) 与 bench-gate skill 都引用这里。终端输出包含指标和判定，本地执行不要求为每条命令创建独立日志文件：
 
+直接运行的 binary 与部署模板一样设 `MALLOC_ARENA_MAX=2`（第 2 节），launcher 拉起的进程由它自己设置；macOS 不读这个变量。
+
 ```bash
 cargo build --locked --release -p kxed-bench --bins
+export MALLOC_ARENA_MAX=2
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
