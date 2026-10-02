@@ -47,6 +47,8 @@ pub struct SqlTaskStore {
     control_gate: Option<Arc<tokio::sync::Semaphore>>,
     /// 单连接池里闸门预留不出连接，后台读不再排进闸门，否则高频进度轮询串成一队、超过控制期限。
     gate_background: bool,
+    /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。
+    admission_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
 }
 
@@ -79,6 +81,7 @@ impl SqlTaskStore {
             begin_limit: None,
             control_gate: None,
             gate_background: false,
+            admission_gate: None,
             keepalive: None,
         })
     }

@@ -23,7 +23,7 @@ impl SqlTaskStore {
         }
     }
 
-    /// 连接池耗尽时等连接就会用完期限；先在期限内取到连接并开事务，这一段到期时语句还没发出，确定未写入。
+    /// 先在期限内取到接纳许可、连接并开事务，这一段到期时语句还没发出，确定未写入；许可随事务持有到结束。
     /// 事务用 READ COMMITTED：MySQL 的 REPEATABLE READ 会把清理与插入的间隙锁持有到提交，并发接纳互相死锁。
     async fn admit_before(
         &self,
@@ -32,7 +32,14 @@ impl SqlTaskStore {
         deadline: tokio::time::Instant,
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
-        let begin = self.begin_with(self.driver.locked_read_isolation(), Some(deadline));
+        let permit = match &self.admission_gate {
+            None => None,
+            Some(gate) => tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
+                .await
+                .map_err(|_| TaskStoreError::Overloaded)?
+                .ok(),
+        };
+        let begin = self.begin_gated(permit, Some(deadline));
         let transaction = super::transaction::begun_before(deadline, begin).await?;
         let admit = async {
             let admitted = self.admit_on(&*transaction, task, by).await?;

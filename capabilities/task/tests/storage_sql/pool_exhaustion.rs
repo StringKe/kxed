@@ -1,6 +1,6 @@
 use super::graph_service::support::{result, Fold, Host as GraphHost};
 use super::metrics::sample;
-use super::support::{admission, DatabaseFixture, DATABASE_SLOTS};
+use super::support::{admission, claim, DatabaseFixture, DATABASE_SLOTS};
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{
     SqlTaskStore, SqlTaskStoreConfig, TaskSnapshot, TaskStore, TaskStoreError,
@@ -8,7 +8,7 @@ use kxed_task::storage::{
 use kxed_task::{
     InstanceTrigger, TaskHandle, TaskOptions, TaskOutcome, TaskStatus, TaskStatusError,
 };
-use sea_orm::{ConnectOptions, Database, TransactionTrait};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, TransactionTrait};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -50,6 +50,71 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
     let snapshot = store.inspect(admitted).await.unwrap().unwrap();
     assert!(!snapshot.status.is_terminal());
     database.close().await.unwrap();
+}
+
+/// 接纳全卡在行锁上时至多占 `max_connections - 1` 条连接，续租仍在 `control_deadline` 内确认。
+/// SQLite 的接纳走 group commit 队列份额，不经这道许可，用例只在 PostgreSQL、MySQL 与 TiDB 上执行。
+#[tokio::test]
+async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
+    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
+        return;
+    };
+    if url.starts_with("sqlite:") {
+        return;
+    }
+    let fixture = DatabaseFixture::new().await;
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: url.clone().into(),
+        namespace: fixture.namespace.clone(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    store.admit(admission()).await.unwrap();
+    let claimed = store.claim(claim(1)).await.unwrap();
+    let lease = claimed[0].lease.unwrap();
+    let blocked = admission();
+    store.admit(blocked.clone()).await.unwrap();
+    let lock = fixture.database.begin().await.unwrap();
+    let statement = format!(
+        "UPDATE kxed_task_records SET generation = generation + 1 WHERE namespace = '{}' AND id = '{}'",
+        fixture.namespace, blocked.id
+    );
+    lock.execute_unprepared(&statement).await.unwrap();
+    let stop = Instant::now() + Duration::from_secs(2);
+    let flood: Vec<_> = (0..16)
+        .map(|_| {
+            let (store, blocked) = (store.clone(), blocked.clone());
+            tokio::spawn(async move {
+                while Instant::now() < stop {
+                    let deadline = Instant::now() + Duration::from_secs(1);
+                    let admitted = store.admit_within(blocked.clone(), deadline).await;
+                    assert!(
+                        matches!(
+                            admitted,
+                            Ok(_)
+                                | Err(TaskStoreError::Overloaded | TaskStoreError::CommitUnknown(_))
+                        ),
+                        "{admitted:?}"
+                    );
+                }
+            })
+        })
+        .collect();
+    let control_deadline = Duration::from_secs(1);
+    while Instant::now() < stop {
+        let renew = store.renew(lease, Duration::from_secs(30));
+        assert_eq!(
+            tokio::time::timeout(control_deadline, renew).await,
+            Ok(Ok(true))
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    lock.rollback().await.unwrap();
+    for admitter in flood {
+        admitter.await.unwrap();
+    }
+    store.close().await.unwrap();
 }
 
 /// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_deadline` 内返回。

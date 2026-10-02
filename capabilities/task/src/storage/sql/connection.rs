@@ -119,6 +119,11 @@ impl SqlTaskStore {
             control_reads(config.max_connections),
         )));
         store.gate_background = config.max_connections > 1;
+        store.admission_gate = (config.max_connections > 1).then(|| {
+            std::sync::Arc::new(tokio::sync::Semaphore::new(
+                config.max_connections as usize - 1,
+            ))
+        });
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;
