@@ -142,13 +142,22 @@ pub(crate) fn mount_ws_routes(
 
 /// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧：
 /// 该帧占住预读位时读泵停读，后面的控制帧推迟到 `recv` 取走它。读泵先结束不结束连接，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
-/// 读泵先于 handler 轮询，刚读到的帧在同一次 poll 里交给 handler，不多等一轮调度。
+/// 两者共用一个 task 的 coop 预算，轮流先 poll：对端控制帧洪泛时读泵总有活干，固定先 poll 它会每次吃光预算、handler 永远拿不到。
 async fn alongside<F: Future>(handler: F, read_pump: impl Future<Output = ()>) -> F::Output {
     let mut handler = std::pin::pin!(handler);
     let mut read_pump = std::pin::pin!(read_pump.fuse());
+    let mut pump_first = false;
     std::future::poll_fn(|cx| {
-        let _ = read_pump.as_mut().poll(cx);
-        handler.as_mut().poll(cx)
+        pump_first = !pump_first;
+        if pump_first {
+            let _ = read_pump.as_mut().poll(cx);
+            return handler.as_mut().poll(cx);
+        }
+        let output = handler.as_mut().poll(cx);
+        if output.is_pending() {
+            let _ = read_pump.as_mut().poll(cx);
+        }
+        output
     })
     .await
 }
@@ -179,4 +188,27 @@ fn websocket_admission_rejection(reject: Reject) -> Response {
         _ => "application is not accepting traffic",
     };
     AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::alongside;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_read_pump_flooded_with_control_frames_does_not_starve_the_handler() {
+        let flooded = async {
+            loop {
+                tokio::task::consume_budget().await;
+            }
+        };
+        let handler = async {
+            for _ in 0..1_000 {
+                tokio::task::consume_budget().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), alongside(handler, flooded))
+            .await
+            .expect("the handler finishes while the pump always has work");
+    }
 }
