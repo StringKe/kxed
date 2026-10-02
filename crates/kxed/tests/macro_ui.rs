@@ -1,0 +1,21 @@
+// 能编译并运行的宏用例作为本二进制的模块由主构建编译；trybuild 只剩 compile_fail，走 cargo check。
+// 不并进 integration：那里启动真实 App，这些用例的注册会进入每个 App 的 inventory。
+#[test]
+fn macro_contract_diagnostics() {
+    trybuild::TestCases::new().compile_fail("tests/ui/fail/*.rs");
+}
+
+#[path = "ui/pass/dispatch_attributes.rs"]
+#[allow(clippy::let_underscore_future)]
+mod dispatch_attributes;
+
+#[path = "ui/pass/facade_surface.rs"]
+#[allow(dead_code, clippy::unused_unit)]
+mod facade_surface;
+
+#[path = "ui/pass/raw_identifiers.rs"]
+#[allow(dead_code, clippy::let_underscore_future)]
+mod raw_identifiers;
+
+#[path = "ui/pass/resident_default_namespace.rs"]
+mod resident_default_namespace;

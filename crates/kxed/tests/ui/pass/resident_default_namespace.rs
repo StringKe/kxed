@@ -25,6 +25,7 @@ impl Resident for game::Room {
     }
 }
 
-fn main() {
+#[test]
+fn compiles_and_runs() {
     assert_eq!(<game::Room as Resident>::NAMESPACE, "Room");
 }

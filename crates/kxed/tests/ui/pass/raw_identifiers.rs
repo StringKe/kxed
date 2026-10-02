@@ -14,7 +14,8 @@ async fn r#type(value: u32) -> std::result::Result<u32, AppErr> {
 #[on(Matched)]
 async fn r#match(_event: Matched) {}
 
-fn main() {
+#[test]
+fn compiles_and_runs() {
     let _ = r#type(1);
     let _ = r#match;
     let _ = Matched { value: 1 }.emit();

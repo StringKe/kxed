@@ -43,7 +43,8 @@ async fn local_handler() -> &'static str {
     "ok"
 }
 
-fn main() {
+#[test]
+fn compiles_and_runs() {
     let _ = Ping { value: 1 }.emit();
     let _ = Work { value: 1 };
     let _ = add;

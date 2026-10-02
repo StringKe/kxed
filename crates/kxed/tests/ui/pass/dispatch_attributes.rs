@@ -16,7 +16,8 @@ pub async fn sort_items(mut items: Vec<u32>) -> std::result::Result<Vec<u32>, Ap
     Ok(items)
 }
 
-fn main() {
+#[test]
+fn compiles_and_runs() {
     #[allow(deprecated)]
     let _ = legacy_call(1);
     let _ = sort_items(vec![2, 1]);
