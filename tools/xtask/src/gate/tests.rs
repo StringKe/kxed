@@ -77,7 +77,7 @@ static SECOND_PART_RAN: AtomicBool = AtomicBool::new(false);
 
 #[test]
 fn a_concurrent_group_runs_every_part_and_reports_every_failure() {
-    let members = vec![
+    let members = [
         Step {
             name: "first",
             action: Action::InProcess(|| anyhow::bail!("first broke")),
