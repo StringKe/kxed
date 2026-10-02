@@ -231,7 +231,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | 前任回复 | 处理 |
 |---|---|
 | `Released`、`Absent` | 已清除 |
-| `Retained`（对方视图仍判定自己是 owner）、`Busy`（排空未完成） | 按指数退避加半程抖动重试，以接管跨度为上限，绝不退化为等租约 |
+| `Retained`（对方视图仍判定自己是 owner）、`Busy`（排空未完成） | 按指数退避加半程抖动重试，单次退避不超过 1 秒，截止前留一次探测，绝不退化为等租约 |
 | 传输层背压（`AskErr::is_backpressure`） | 在同一前任上按同一套指数退避加半程抖动重试（`backpressure`）；背压不证明清除也不证明持有 |
 | 联系不上（`AskErr::is_never_delivered`）且已离开视图或被静默排除 | 等到本机确认它离开的时刻加离开保持期后视为清除（`lease_wait`）；离开尚未在非 degraded 视图里确认时只能重试。被静默排除成员的离开记录被有界环挤掉时，以当前非 degraded 视图的确认时刻为起点 |
 | 联系不上但仍在视图里 | 只能重试同一个 ask |
@@ -244,7 +244,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 
 同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个接管跨度长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
 
-单个 key 向多个前任的探测另有并发上限 `residents.placement.claim_concurrency`：任意时刻在途的前任探测不超过该值，任一前任未清除即短路，不再等其余结果。一次再平衡会让大量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit，握手集体退化成背压。前任回 `Retained`、`Busy` 或背压（对端过载，`AskErr::is_backpressure`）时在同一个前任上退避重试：退避从 120ms 起按指数增长，以接管跨度为上限，并叠加半程抖动，实际等待落在基数的 50% 到 100% 之间。抖动的熵源是 key 的放置 digest、前任 `NodeId` 与本轮握手序号，不用随机数；同一次再平衡唤醒的、指向同一前任的一批 key 因此各自错开，重试节奏不可复现。仍在视图里却联系不上的前任不进它的 handler，按固定 120ms 重试。背压既不是「前任仍持有 key」也不是「前任已清干净」的证据，所以它既不算清除，也不退化为等租约过期。
+单个 key 向多个前任的探测另有并发上限 `residents.placement.claim_concurrency`：任意时刻在途的前任探测不超过该值，任一前任未清除即短路，不再等其余结果。一次再平衡会让大量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit，握手集体退化成背压。前任回 `Retained`、`Busy` 或背压（对端过载，`AskErr::is_backpressure`）时在同一个前任上退避重试：退避从 120ms 起按指数增长，基数以接管跨度的四分之一与 1 秒中较小者为上限（接管跨度不短于 4 秒，合法配置下即 1 秒），并叠加半程抖动，实际等待落在基数的 50% 到 100% 之间；前任合法 Retained 数秒后才让出时，下一次探测至多再晚 1 秒。会越过「截止时刻减 `release_timeout`」的退避改在那一刻醒来，最后一次探测留足 `release_timeout` 等前任停用完回答；被截到截止时刻的退避醒来即判 `timeout`，不再探测。抖动的熵源是 key 的放置 digest、前任 `NodeId` 与本轮握手序号，不用随机数；同一次再平衡唤醒的、指向同一前任的一批 key 因此各自错开，重试节奏不可复现。仍在视图里却联系不上的前任不进它的 handler，按固定 120ms 重试。背压既不是「前任仍持有 key」也不是「前任已清干净」的证据，所以它既不算清除，也不退化为等租约过期。
 
 `KIND_RESIDENT_RELEASE` 的应答结构是 `{outcome, fence}`。这是不兼容的 wire 变更：集群内不能同时运行携带 fence 与不携带 fence 的两种 binary，滚动升级必须整批替换。
 

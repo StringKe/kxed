@@ -101,8 +101,12 @@ fn transport_failures_map_to_exactly_one_handshake_conclusion() {
 }
 
 #[test]
-fn handshake_backoff_doubles_with_half_jitter_up_to_the_claim_span() {
-    let ceiling = claim_span(&settings());
+fn handshake_backoff_doubles_with_half_jitter_up_to_one_second() {
+    for settings in [settings(), ResidentSettings::default()] {
+        assert_eq!(backoff_ceiling(&settings), Duration::from_secs(1));
+        assert!(backoff_ceiling(&settings) * 4 <= claim_span(&settings));
+    }
+    let ceiling = backoff_ceiling(&settings());
     for entropy in [0, 7, u64::MAX] {
         for attempt in 0..12 {
             let base = RETRY_BACKOFF.saturating_mul(1 << attempt).min(ceiling);
@@ -118,7 +122,7 @@ fn handshake_backoff_doubles_with_half_jitter_up_to_the_claim_span() {
 #[test]
 fn keys_waiting_on_one_predecessor_do_not_retry_in_lockstep() {
     let predecessor = node(7);
-    let ceiling = claim_span(&settings());
+    let ceiling = backoff_ceiling(&settings());
     let claims: Vec<ClaimRound> = (0..32u64)
         .map(|round| ClaimRound {
             key: room_key(),

@@ -20,6 +20,9 @@ use tokio::time::Instant;
 /// 来自「绝不把未明确清除的前任当成已清除」。
 const RETRY_BACKOFF: Duration = Duration::from_millis(120);
 
+/// 握手退避的上限；前任让出之后至多再过这么久就有下一次探测。
+const MAX_HANDSHAKE_BACKOFF: Duration = Duration::from_secs(1);
+
 /// fence 的高 32 位是激活时刻的 unix 秒。凡是拿不到前任 fence 高水位就放行的
 /// 路径（零 RTT 跳过、`lease_wait`），必须等满一整秒才能保证接管方的激活秒严格
 /// 大于前任的激活秒，否则同一秒内接管会发出比前任更小的 fence。
@@ -218,7 +221,8 @@ async fn resolve_predecessor(
     settings: &ResidentSettings,
 ) -> bool {
     let entropy = backoff_entropy(claim, predecessor);
-    let ceiling = claim_span(settings);
+    let ceiling = backoff_ceiling(settings);
+    let reserve = settings.placement_release_timeout;
     let mut attempt = 0u32;
     loop {
         let now = Instant::now();
@@ -239,14 +243,24 @@ async fn resolve_predecessor(
             // 不上」的场景，混用会把有界双写变成无界双写。
             ReleaseAskOutcome::Retry => {
                 placement.metrics().record_claim(ClaimOutcome::Retained);
-                sleep_bounded(deadline, handshake_backoff(entropy, attempt, ceiling)).await;
+                back_off(
+                    deadline,
+                    reserve,
+                    handshake_backoff(entropy, attempt, ceiling),
+                )
+                .await;
                 attempt = attempt.saturating_add(1);
             }
             // 背压既不是「前任仍持有 key」也不是「前任已清干净」的证据：对端
             // 过载而已，退避重试同一个前任是安全且必要的。
             ReleaseAskOutcome::Backpressure => {
                 placement.metrics().record_claim(ClaimOutcome::Backpressure);
-                sleep_bounded(deadline, handshake_backoff(entropy, attempt, ceiling)).await;
+                back_off(
+                    deadline,
+                    reserve,
+                    handshake_backoff(entropy, attempt, ceiling),
+                )
+                .await;
                 attempt = attempt.saturating_add(1);
             }
             // 对端可能已经执行过这次释放，也可能根本没收到：两种都不能证明它
@@ -278,12 +292,29 @@ fn backoff_entropy(claim: &ClaimRound, predecessor: NodeId) -> u64 {
     jitter::entropy(&claim.digest, claim.round ^ predecessor.0 as u64)
 }
 
-/// 前任活着却没清除（`Retained`、应答 `Busy`、传输背压）时的退避：指数增长加半程抖动，以接管跨度为上限。
+/// 接管跨度不短于 `PLACEMENT_PROBE_TTL + FENCE_SECOND`，合法配置下恒为 [`MAX_HANDSHAKE_BACKOFF`]。
+fn backoff_ceiling(settings: &ResidentSettings) -> Duration {
+    (claim_span(settings) / 4).min(MAX_HANDSHAKE_BACKOFF)
+}
+
+/// 前任活着却没清除（`Retained`、应答 `Busy`、传输背压）时的退避：指数增长加半程抖动，以 [`backoff_ceiling`] 为上限。
 fn handshake_backoff(entropy: u64, attempt: u32, ceiling: Duration) -> Duration {
     let base = RETRY_BACKOFF
         .saturating_mul(1u32 << attempt.min(16))
         .min(ceiling);
     jitter::half_jitter(base, entropy, attempt)
+}
+
+/// 截到截止时刻的退避醒来就判超时，不再探测；所以会越过 `deadline - reserve` 的退避改在那一刻醒来，
+/// 最后一次探测留足 `reserve` 等前任停用完回答。
+async fn back_off(deadline: Instant, reserve: Duration, wanted: Duration) {
+    let now = Instant::now();
+    match deadline.checked_sub(reserve) {
+        Some(last_probe) if now < last_probe && now + wanted > last_probe => {
+            tokio::time::sleep_until(last_probe).await;
+        }
+        _ => sleep_bounded(deadline, wanted).await,
+    }
 }
 
 async fn sleep_bounded(deadline: Instant, wanted: Duration) {
