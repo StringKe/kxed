@@ -1,4 +1,4 @@
-//! Elasticsearch 与 OpenSearch 对 HTTP 状态的分类：凭据类错误整批 `Unavailable`，索引缺失逐条 `Failed`。
+//! Elasticsearch 与 OpenSearch 对 HTTP 状态的分类：凭据类错误与已删除索引整批 `Unavailable`，探测到索引缺失逐条 `Failed`。
 //! 用本地 stub 回包，不需要真实集群。
 
 use axum::extract::State;
@@ -9,6 +9,8 @@ use kxed_plugin_search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexOp, IndexWriter, OpOutcome, SearchError,
 };
 use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]
@@ -176,6 +178,36 @@ async fn a_missing_index_fails_each_operation_permanently() {
         matches!(outcomes.as_slice(), [OpOutcome::Failed(_)]),
         "{outcomes:?}"
     );
+}
+
+async fn deleted_index(State(heads): State<Arc<AtomicUsize>>, method: Method) -> Response {
+    let body = if method == Method::HEAD {
+        heads.fetch_add(1, Ordering::SeqCst);
+        ""
+    } else {
+        r#"{"errors":true,"items":[{"index":{"status":404,"error":{"type":"index_not_found_exception"}}}]}"#
+    };
+    (StatusCode::OK, [("content-type", "application/json")], body).into_response()
+}
+
+/// 已确认的索引被外部删除、集群不自动建索引：整批 `Unavailable` 不进 dead letter，下一次写入重新探测索引。
+#[tokio::test]
+async fn a_bulk_item_on_a_deleted_index_is_unavailable_and_forgets_the_index() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let heads = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .fallback(deleted_index)
+        .with_state(heads.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            engine.upsert_batch("docs", ops()).await,
+            Err(SearchError::Unavailable)
+        );
+    }
+    assert_eq!(heads.load(Ordering::SeqCst), 2);
 }
 
 /// 每个请求都在客户端超时以内回包，索引探测与 bulk 两个请求合计越过它。

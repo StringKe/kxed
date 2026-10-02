@@ -38,8 +38,9 @@ pub(crate) enum Flavor {
     OpenSearch,
 }
 
-/// 两个公开引擎共用的实现。`known` 记录本进程已确认存在的物理索引，
-/// 写入前据此拒绝未 `ensure_index` 的索引，避免集群按动态 mapping 自动建错索引。
+/// 两个公开引擎共用的实现。`known` 记录本进程已确认存在的物理索引，写入前据此拒绝未 `ensure_index` 的索引。
+/// 确认之后被外部删除的索引，只有集群的 `action.auto_create_index` 排除 `index_prefix` 时 bulk 才回 `index_not_found_exception`
+/// 并移出 `known`；否则集群按动态 mapping 自动重建它。
 pub(crate) struct Cluster {
     http: HttpClient,
     flavor: Flavor,
