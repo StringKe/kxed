@@ -42,15 +42,15 @@ impl Launcher {
         match &self.mode {
             Mode::Docker(config, _) => config.netfilter_unsupported(),
             Mode::Local => Some("local instances share one network namespace".into()),
-            Mode::Ssh(_) => Some("the ssh launcher does not manage host firewalls".into()),
+            Mode::Ssh(config) => config.netfilter_unsupported(),
         }
     }
 
     /// 替换每个 `Cut` 实例的全部分区规则。
     pub fn partition(&self, cuts: &[Cut], plane: Plane) -> Result<(), String> {
-        let Mode::Docker(config, _) = &self.mode else {
-            return Err(self.partition_unsupported().unwrap_or_default());
-        };
+        if let Some(reason) = self.partition_unsupported() {
+            return Err(reason);
+        }
         let tables = cuts
             .iter()
             .map(|cut| {
@@ -62,7 +62,11 @@ impl Launcher {
                 Ok((cut.index, filter_table(&sources, plane)))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        config.netfilter(&tables)
+        match &self.mode {
+            Mode::Docker(config, _) => config.netfilter(&tables),
+            Mode::Ssh(config) => config.netfilter(&tables),
+            Mode::Local => unreachable!("local launcher reports partitions as unsupported"),
+        }
     }
 }
 

@@ -1,15 +1,17 @@
 use super::vars::{absolute, optional, required};
 use kxed::serde_json::{json, Value};
 use std::ffi::OsString;
+use std::io::Write;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 
-pub(super) const VARIABLES: [&str; 3] = [
+pub(super) const VARIABLES: [&str; 4] = [
     "KXED_BENCH_SSH_HOSTS",
     "KXED_BENCH_SSH_USER",
     "KXED_BENCH_SSH_BINARY_DIR",
+    "KXED_BENCH_SSH_NETFILTER",
 ];
 
 /// 不分配终端：worker 的 stdin/stdout 就是控制协议，终端会改写换行并回显输入。
@@ -34,6 +36,7 @@ pub(super) struct SshConfig {
     user: Option<String>,
     binary_dir: PathBuf,
     shared_dir: Option<PathBuf>,
+    netfilter: bool,
 }
 
 pub(super) struct Target {
@@ -55,6 +58,15 @@ impl SshConfig {
             shared_dir: optional("KXED_BENCH_SHARED_DIR")?
                 .map(|value| absolute("KXED_BENCH_SHARED_DIR", value))
                 .transpose()?,
+            netfilter: match optional("KXED_BENCH_SSH_NETFILTER")?.as_deref() {
+                None | Some("0") => false,
+                Some("1") => true,
+                Some(other) => {
+                    return Err(format!(
+                        "KXED_BENCH_SSH_NETFILTER must be 0 or 1, got {other:?}"
+                    ))
+                }
+            },
         };
         config.check_controller()?;
         config.check_hosts()?;
@@ -139,8 +151,51 @@ impl SshConfig {
         let hosts: Vec<_> = self.targets.iter().map(|target| target.host).collect();
         json!({
             "hosts": hosts, "user": self.user, "binary_dir": self.binary_dir,
-            "shared_dir": self.shared_dir, "pid_namespace": "per host",
+            "shared_dir": self.shared_dir, "pid_namespace": "per host", "netfilter": self.netfilter,
         })
+    }
+
+    pub(super) fn netfilter_unsupported(&self) -> Option<String> {
+        (!self.netfilter).then(|| {
+            "set KXED_BENCH_SSH_NETFILTER=1 on hosts with passwordless sudo iptables-restore and no other filter rules".into()
+        })
+    }
+
+    /// `iptables-restore` 替换整张主机 filter 表，只适用于除分区规则外没有防火墙规则的专用测试机。
+    /// 先在全部主机上启动再逐个等待，各主机规则生效时刻只差一次 ssh 建连的并发抖动。
+    pub(super) fn netfilter(&self, tables: &[(usize, String)]) -> Result<(), String> {
+        let mut children = Vec::with_capacity(tables.len());
+        for (index, table) in tables {
+            let target = self.target(*index)?;
+            let mut child = Command::new("ssh")
+                .args(SSH_OPTIONS)
+                .arg(&target.destination)
+                .arg("sudo -n iptables-restore")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|error| format!("ssh {} iptables-restore: {error}", target.destination))?;
+            let mut stdin = child.stdin.take().ok_or("iptables-restore stdin")?;
+            stdin
+                .write_all(table.as_bytes())
+                .map_err(|error| format!("iptables-restore stdin: {error}"))?;
+            drop(stdin);
+            children.push((target, child));
+        }
+        for (target, child) in children {
+            let output = child
+                .wait_with_output()
+                .map_err(|error| format!("iptables-restore on {}: {error}", target.host))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "iptables-restore on {} failed: {}",
+                    target.host,
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn command(

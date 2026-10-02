@@ -397,7 +397,7 @@ E7 与 D1/D2 复用 `benchmark/src/cpu.rs` 的计算内核，每次计算分 64 
 |---|---|---|
 | `local`（默认） | 本机子进程，回环地址与临时端口 | 无；同时设置 docker 或 ssh 变量时拒绝启动 |
 | `docker` | 每实例一个容器，独立网络命名空间、固定 IP 与专属 cpuset；控制进程须与容器共享 PID namespace | 必需 `KXED_BENCH_DOCKER_IMAGE`、`KXED_BENCH_DOCKER_NETWORK`、`KXED_BENCH_DOCKER_SUBNET`、`KXED_BENCH_DOCKER_CPU_BASE`；可选 `KXED_BENCH_DOCKER_CPUS_PER_NODE`（默认 1）、`KXED_BENCH_DOCKER_MEMORY`、`KXED_BENCH_DOCKER_VOLUMES`、`KXED_BENCH_DOCKER_BINARY_DIR`（默认 `/target/release`）、`KXED_BENCH_DOCKER_NETFILTER_IMAGE`（提供 `iptables-restore` 的本地镜像，设置后才能注入网络分区） |
-| `ssh` | 实例 i 固定在 `KXED_BENCH_SSH_HOSTS` 的第 i 台机器，监听该机器的内网 IP | 必需 `KXED_BENCH_SSH_HOSTS`（逗号分隔、不重复的 IPv4）与 `KXED_BENCH_SSH_BINARY_DIR`；可选 `KXED_BENCH_SSH_USER` |
+| `ssh` | 实例 i 固定在 `KXED_BENCH_SSH_HOSTS` 的第 i 台机器，监听该机器的内网 IP | 必需 `KXED_BENCH_SSH_HOSTS`（逗号分隔、不重复的 IPv4）与 `KXED_BENCH_SSH_BINARY_DIR`；可选 `KXED_BENCH_SSH_USER`、`KXED_BENCH_SSH_NETFILTER`（设为 `1` 才能注入网络分区：经 ssh 在测试机上执行 `sudo -n iptables-restore`，整张 filter 表被替换，只用于除分区规则外没有防火墙规则的专用测试机） |
 
 隔离模式使用固定端口：集群 7900、gossip 7901、HTTP 8080、业务 TCP 9000、UDP 9001、echo 7000。容器启动与 ssh 建连只推迟共同起跑时刻和启动超时，额外 5s，测量窗口不变。`KXED_BENCH_SHARED_DIR` 是控制进程与全部实例在同一路径可读写的目录；Resident 等需要共享工作目录的编排在隔离模式下必须设置，docker 模式下它必须位于可写的 `KXED_BENCH_DOCKER_VOLUMES` 挂载内。
 

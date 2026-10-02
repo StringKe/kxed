@@ -20,6 +20,7 @@
 | `KXED_BENCH_SSH_HOSTS` | `10.50.0.11` 至 `10.50.0.20` | 测试机内网 IP，逗号分隔；主机数同时决定 `orch` 的 `KXED_N`、PID 起点、ENA 采集与 NFS 挂载范围 |
 | `KXED_BENCH_SSH_USER` | `ec2-user` | |
 | `KXED_BENCH_SSH_BINARY_DIR` | `/data/kxed-bin` | 每台测试机与控制机上的实例 binary 目录 |
+| `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 在测试机上用 `iptables-restore` 注入分区（C7b），测试机需安装 `iptables-nft` 并允许免密 `sudo`，结束后卸载 |
 | `KXED_BENCH_SHARED_DIR` | `/data/kxed-shared` | 控制机导出、测试机以同一路径挂载的 NFS 目录 |
 | `KXED_N` | 主机数 | 只影响 `multi ... orch` |
 
