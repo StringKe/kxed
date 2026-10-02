@@ -190,31 +190,8 @@ else
 fi
 
 cargo xtask ec2-env-contract
-require_match 'server 127\.0\.0\.1:19443;' deploy/ec2/nginx/nginx.conf
-require_match 'server 127\.0\.0\.1:19444;' deploy/ec2/nginx/nginx.conf
-require_match 'proxy_timeout 60s;' deploy/ec2/nginx/nginx.conf
-require_match '^worker_rlimit_nofile 65536;$' deploy/ec2/nginx/nginx.conf
-require_match '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf
-require_match 'location = /metrics' deploy/ec2/nginx/nginx.conf
-require_match 'access_log /var/log/nginx/access\.log combined buffer=64k flush=5s;' deploy/ec2/nginx/nginx.conf
-require_match '^            proxy_request_buffering off;$' deploy/ec2/nginx/nginx.conf
-require_match '^            proxy_max_temp_file_size 0;$' deploy/ec2/nginx/nginx.conf
-require_match '^            proxy_request_buffering off;$' deploy/compose/nginx/nginx.conf
-require_match '^            proxy_max_temp_file_size 0;$' deploy/compose/nginx/nginx.conf
-require_match '^            proxy_request_buffering off;$' deploy/compose/full-stack/nginx.conf
-require_match '^            proxy_max_temp_file_size 0;$' deploy/compose/full-stack/nginx.conf
-require_match '^    nginx\.ingress\.kubernetes\.io/proxy-request-buffering: "off"$' deploy/k8s/ingress/resources/ingress.yaml
-require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
-require_match 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
-require_match '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf
-require_match '^TimeoutStopSec=20s$' deploy/ec2/caddy/kxed.conf
-require_match '^\tgrace_period 15s$' deploy/ec2/caddy/Caddyfile
-require_match '^\tgrace_period 15s$' deploy/compose/caddy/Caddyfile
-if rg -n 'server 127\.0\.0\.1:944[34];' deploy/ec2/nginx/nginx.conf; then
-  echo "FAIL: NGINX upstream ports must not conflict with public listen ports" >&2
-  exit 1
-fi
-require_match 'upstream-keepalive-timeout: "20"' deploy/k8s/README.md
+# shellcheck source=tests/deploy/static-proxy.sh
+source tests/deploy/static-proxy.sh
 if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingress; then
   echo "FAIL: public Kubernetes routes must not expose /metrics" >&2
   exit 1
