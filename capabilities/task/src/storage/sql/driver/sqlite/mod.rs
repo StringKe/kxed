@@ -4,9 +4,7 @@ use crate::storage::sql::{SqlTaskStore, TaskStoreError, TABLE};
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
-use sea_orm::{
-    ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, RuntimeErr, Statement,
-};
+use sea_orm::{ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, Statement};
 use std::sync::Arc;
 
 mod group;
@@ -140,9 +138,15 @@ pub(in crate::storage::sql) async fn hold(
     Err(TaskStoreError::UnsupportedBackend)
 }
 
+#[cfg(not(feature = "storage-sqlite"))]
+pub(in crate::storage::sql) fn busy(_: &DbErr) -> bool {
+    false
+}
+
+#[cfg(feature = "storage-sqlite")]
 pub(in crate::storage::sql) fn busy(error: &DbErr) -> bool {
     match error {
-        DbErr::Conn(RuntimeErr::SqlxError(error)) => error
+        DbErr::Conn(sea_orm::RuntimeErr::SqlxError(error)) => error
             .as_database_error()
             .and_then(|error| error.code())
             .and_then(|code| code.parse::<u32>().ok())
