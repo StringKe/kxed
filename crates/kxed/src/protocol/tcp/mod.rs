@@ -105,7 +105,7 @@ impl Tcp {
             match read {
                 Ok(0) => return self.peer_left(),
                 Ok(_) => {}
-                Err(error) if peer_departed(error.kind()) => return self.peer_left(),
+                Err(error) if kxed_core::peer_departed_io(&error) => return self.peer_left(),
                 Err(error) => {
                     self.ctx.inner.terminate();
                     return Err(AppErr::message(error.to_string()));
@@ -165,24 +165,6 @@ impl Tcp {
     pub fn close(&self) -> std::result::Result<(), Reject> {
         self.ctx.close()
     }
-}
-
-/// keepalive 或 `TCP_USER_TIMEOUT` 断开静默消失的客户端时读到 `TimedOut`，路由失效时读到不可达，
-/// 与 RST 一样只说明对端已不在，不是本端故障。
-fn peer_departed(kind: std::io::ErrorKind) -> bool {
-    use std::io::ErrorKind;
-    matches!(
-        kind,
-        ErrorKind::ConnectionReset
-            | ErrorKind::ConnectionAborted
-            | ErrorKind::BrokenPipe
-            | ErrorKind::UnexpectedEof
-            | ErrorKind::NotConnected
-            | ErrorKind::TimedOut
-            | ErrorKind::HostUnreachable
-            | ErrorKind::NetworkUnreachable
-            | ErrorKind::NetworkDown
-    )
 }
 
 use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
