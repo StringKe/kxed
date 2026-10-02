@@ -57,6 +57,7 @@ pub(crate) mod notify;
 mod placement;
 mod route_authz;
 mod session_cookie;
+mod shutdown;
 mod socket;
 mod sweep;
 #[cfg(all(test, feature = "fly"))]
@@ -335,10 +336,7 @@ impl Plugin for LivecellPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            // 窗口与 manager 的截断时刻相同：卡住的 page 被计数跳过，而不是整个 hook 被静默丢弃。
-            let window = tokio::time::sleep_until(ctx.deadline().into());
-            self.runtime
-                .shutdown_until(window)
+            shutdown::run(&self.runtime, ctx)
                 .await
                 .map_err(|error| error.to_string().into())
         })

@@ -36,10 +36,10 @@ impl LivecellRuntime {
         let mut dropping: FuturesUnordered<BoxFuture<'static, (String, Result<(), String>)>> =
             pages
                 .into_iter()
-                .map(|(page, state)| retire(page, state).boxed())
+                .map(|(page, state)| retire(self.inner.clone(), page, state).boxed())
                 .collect();
         for job in self.inner.take_retiring() {
-            dropping.push(retiring::retire_component(job).boxed());
+            dropping.push(retiring::retire_component(self.inner.clone(), job).boxed());
         }
         let mut window = std::pin::pin!(window);
         loop {
@@ -62,13 +62,17 @@ impl LivecellRuntime {
     }
 }
 
-async fn retire(page: String, state: Arc<PageCell>) -> (String, Result<(), String>) {
+async fn retire(
+    inner: Arc<RuntimeInner>,
+    page: String,
+    state: Arc<PageCell>,
+) -> (String, Result<(), String>) {
     let mut state = state.lock().await;
     if state.retired {
         return (page, Ok(()));
     }
     state.retired = true;
-    let result = unwind::drop_component(state.component.as_mut()).await;
+    let result = inner.release(state.component.as_mut()).await;
     (page, result)
 }
 

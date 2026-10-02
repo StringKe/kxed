@@ -889,7 +889,8 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort | abort 后 join |
 | shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `release_ping_timeout_ms` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
 | shutdown | cache pending task | 自有切片 10%（至少 250 ms） | 返回 `cache shutdown timed out` |
-| shutdown | Livecell 页面 `drop_component` 等其余 hook | 全局剩余 | drop hook future |
+| shutdown | Livecell 页面 `drop_component` | 自有切片 25%（至少 500 ms）；每次调用另受 `drop_timeout` 约束 | 超时计入 `drop_timeouts`；窗口结束跳过剩余 page 并告警 |
+| shutdown | 其余 hook | 全局剩余 | drop hook future |
 | Fabric | final shutdown | 独立 3 秒 deadline | abort owned task |
 
 `crates/kxed/tests/residents/shutdown_budget_matrix.rs` 让流式 HTTP 响应、UDP handler、TCP handler、Task 与 `#[on]` handler 逐个挂住并同时挂住，验证 Resident 仍以 `Shutdown` 停用、停机在窗口内返回且没有步骤越过全局 deadline。

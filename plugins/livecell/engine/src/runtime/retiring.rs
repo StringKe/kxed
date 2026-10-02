@@ -5,6 +5,7 @@ use super::{unwind, LivecellRuntime, RuntimeInner};
 use crate::{ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 pub(super) struct Retiring {
     pub(super) page: String,
@@ -146,11 +147,14 @@ pub(super) fn drop_one(
 }
 
 /// shutdown 窗口内的释放：窗口结束仍未完成的组件由调用方计数后放弃，不再回队列。
-pub(super) async fn retire_component(job: Retiring) -> (String, Result<(), String>) {
+pub(super) async fn retire_component(
+    inner: Arc<RuntimeInner>,
+    job: Retiring,
+) -> (String, Result<(), String>) {
     let Retiring {
         page,
         mut component,
     } = job;
-    let result = unwind::drop_component(component.as_mut()).await;
+    let result = inner.release(component.as_mut()).await;
     (page, result)
 }
