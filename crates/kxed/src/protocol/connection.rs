@@ -174,6 +174,7 @@ mod tests {
         let window = LogWindow::new(Duration::from_secs(3600));
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
+            tracing::callsite::rebuild_interest_cache();
             for _ in 0..50 {
                 log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
             }
@@ -184,6 +185,7 @@ mod tests {
         let window = LogWindow::new(Duration::from_secs(3600));
         let (warnings, warn_count) = EventCount::at(tracing::Level::WARN);
         tracing::subscriber::with_default(warnings, || {
+            tracing::callsite::rebuild_interest_cache();
             for _ in 0..50 {
                 log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
             }
@@ -199,6 +201,7 @@ mod tests {
         let window = LogWindow::new(Duration::from_secs(3600));
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
+            tracing::callsite::rebuild_interest_cache();
             log_protocol_error_in(
                 &window,
                 "udp",

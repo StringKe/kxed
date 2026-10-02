@@ -79,6 +79,7 @@ impl Plugin for Exploding {
 async fn a_failed_managed_task_is_logged_with_its_plugin_task_and_panic_message() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let mut manager = PluginManager::new();
     manager.register(Exploding).unwrap();
     manager.boot().await.unwrap();
@@ -122,6 +123,7 @@ impl Plugin for Stuck {
 async fn a_shutdown_timeout_names_the_managed_tasks_that_were_still_running() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let mut manager = PluginManager::new();
     manager.set_shutdown_timeout(Duration::from_millis(100));
     manager.register(Stuck).unwrap();

@@ -84,6 +84,7 @@ fn manager(loader: ConfigLoader) -> PluginManager {
 async fn connection_failures_log_the_driver_cause_without_the_url() {
     let logs = Logs::default();
     let _guard = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("missing").join("secret.db");
     let url = format!("sqlite:{}?mode=ro", path.display());
@@ -107,6 +108,7 @@ async fn connection_failures_log_the_driver_cause_without_the_url() {
 async fn degraded_probes_log_the_cause_once() {
     let logs = Logs::default();
     let _guard = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let mut manager = manager(
         ConfigLoader::testing()
             .with_override("database.url", "sqlite::memory:")

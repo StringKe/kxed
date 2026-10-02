@@ -80,6 +80,7 @@ async fn snapshot_entry_warnings_are_merged_into_one_per_window() {
     );
     let warnings = WarnCount::default();
     let guard = tracing::subscriber::set_default(warnings.clone());
+    tracing::callsite::rebuild_interest_cache();
     let remounted = runtime
         .remount(message, &Viewer::anonymous(), None)
         .await

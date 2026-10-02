@@ -74,6 +74,7 @@ async fn a_vanished_peer_ends_recv_as_a_departure_without_an_error_log() {
     let runtime = test_runtime().await;
     let (subscriber, errors) = EventCount::at(Level::ERROR);
     let _subscriber = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
     for kind in DEPARTURES {
         let peer = EndingPeer {
             received: Some(b"\x05\x00\x00\x00hello"),
@@ -93,6 +94,7 @@ async fn a_partial_frame_is_rejected_alike_whatever_way_the_peer_left() {
     let runtime = test_runtime().await;
     let (subscriber, errors) = EventCount::at(Level::ERROR);
     let _subscriber = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
     for end in std::iter::once(None).chain(DEPARTURES.map(Some)) {
         let peer = EndingPeer {
             received: Some(b"\x05\x00\x00\x00he"),

@@ -58,8 +58,10 @@ struct Capture {
 fn capture() -> Capture {
     let second = Dispatch::new(Logs::default());
     let logs = Logs::default();
+    let default = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     Capture {
-        _default: tracing::subscriber::set_default(logs.clone()),
+        _default: default,
         logs,
         _second: second,
     }

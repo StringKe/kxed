@@ -60,6 +60,7 @@ async fn unavailable_decisions_are_logged_with_guard_and_cause() {
     let _second = tracing::Dispatch::new(Logs::default());
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let mut harness = boot(config()).await;
     for _ in 0..3 {
         let mut request = request(Method::GET, "/reports", Some(("3", None)));
@@ -93,6 +94,7 @@ async fn a_timed_out_guard_access_is_logged_as_timed_out() {
     let _second = tracing::Dispatch::new(Logs::default());
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let main = Router::new().route("/reports", get(|| async { "ok" }));
     let mut harness = harness(config())
         .config_override("auth.stateful.operation_timeout_seconds", 1)

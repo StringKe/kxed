@@ -194,6 +194,7 @@ async fn failing_grants_are_logged_once_per_window_with_the_guard() {
     let _second = tracing::Dispatch::new(Logs::default());
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let state = AppState::default();
     state.insert("test", admin_registry()).unwrap();
     for _ in 0..3 {
@@ -227,6 +228,7 @@ async fn a_timed_out_source_is_logged_with_its_elapsed_time() {
     let _second = tracing::Dispatch::new(Logs::default());
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
+    tracing::callsite::rebuild_interest_cache();
     let registry = admin_registry();
     let failure = registry
         .grants_detailed(&identity("admin", "hang"))

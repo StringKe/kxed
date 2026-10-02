@@ -256,6 +256,7 @@ impl Subscriber for Warnings {
 async fn failed_and_overdue_claims_are_logged_with_their_cause() {
     let warnings = Warnings::default();
     let _scope = tracing::subscriber::set_default(warnings.clone());
+    tracing::callsite::rebuild_interest_cache();
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let config = settings();
