@@ -197,7 +197,9 @@ impl Plugin for ResidentPlugin {
                 .as_ref()
                 .filter(|_| service.placement().was_hosted())
             {
-                let budget = ctx.remaining().saturating_sub(reserve);
+                // 交接之后 Event、Presence 等还要收尾，留出一份 drain 宽限给它们。
+                let tail = ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR);
+                let budget = ctx.remaining().saturating_sub(reserve).saturating_sub(tail);
                 if !handover::await_successors(fabric, &self.settings, budget).await {
                     tracing::warn!("resident drain: the handover wait ended before every successor adopted a view without this process and finished its release handshake; successors fall back to lease_wait");
                 }
