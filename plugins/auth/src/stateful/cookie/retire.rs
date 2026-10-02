@@ -4,12 +4,23 @@ use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::SessionStoreHandle;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 const FIRST_DELAY: Duration = Duration::from_millis(100);
 const MAX_DELAY: Duration = Duration::from_secs(10);
 const ATTEMPTS: u32 = 8;
 const WINDOW: Duration = Duration::from_secs(60);
+pub(crate) const RETRY_LIMIT: usize = 64;
+
+#[derive(Clone)]
+pub(crate) struct RetrySlots(Arc<Semaphore>);
+
+impl Default for RetrySlots {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(RETRY_LIMIT)))
+    }
+}
 
 /// 改绑失败的 guard 仍绑定旧 cookie ID 的认证记录。
 pub(super) struct Stranded {
@@ -24,10 +35,15 @@ impl AuthSessions {
         let Ok(binding) = self.binding() else {
             return;
         };
+        let Ok(slot) = binding.retries.0.clone().try_acquire_owned() else {
+            let _ = cookie_store_broken("old cookie id retirement retry limit reached");
+            return;
+        };
         let sessions = self.clone();
         let store = binding.store.clone();
         let stop = binding.tasks.stop_token();
         let retry = async move {
+            let _slot = slot;
             let settled = tokio::select! {
                 biased;
                 _ = stop.cancelled() => true,

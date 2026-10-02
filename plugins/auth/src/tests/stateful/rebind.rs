@@ -1,155 +1,15 @@
+use super::rebind_fixtures::{gated, open, FailingDelete, Gate};
+use crate::stateful::RETRY_LIMIT;
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore,
-    LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
+    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, PasswordVerifier,
+    UnavailableCause,
 };
-use kxed_plugin_session::tower_sessions::session::Id;
-use kxed_plugin_session::tower_sessions::session_store::{self, Error};
-use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, SessionRecords, SessionStore,
-    StoredRecord,
-};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use argon2::{Argon2, PasswordHasher as _};
+use kxed_core::SecretString;
+use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords, SessionStore};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Semaphore;
-
-/// `held` 时 rebind 停在写入之前，直到 `open` 被关闭；`entered` 是同时停在这里的改绑数。
-/// `down` 时 rebind 与 revoke 直接失败，`revokes` 是 revoke 的调用次数。
-struct Gate {
-    held: AtomicBool,
-    entered: AtomicUsize,
-    open: Semaphore,
-    down: AtomicBool,
-    revokes: AtomicUsize,
-}
-
-impl Gate {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            held: AtomicBool::new(false),
-            entered: AtomicUsize::new(0),
-            open: Semaphore::new(0),
-            down: AtomicBool::new(false),
-            revokes: AtomicUsize::new(0),
-        })
-    }
-}
-
-struct GatedRebind {
-    inner: MemoryAuthStore,
-    gate: Arc<Gate>,
-}
-
-impl AuthStore for GatedRebind {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        self.inner.health()
-    }
-    fn issue<'a>(
-        &'a self,
-        record: StoredAuthSession,
-        policy: LoginPolicy,
-        limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        self.inner.issue(record, policy, limit, audit)
-    }
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
-        record: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        self.inner.replace(current, record, audit)
-    }
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.gate.down.load(Ordering::SeqCst) {
-                return Err(AuthError::Unavailable);
-            }
-            if self.gate.held.load(Ordering::SeqCst) {
-                self.gate.entered.fetch_add(1, Ordering::SeqCst);
-                let _ = self.gate.open.acquire().await;
-            }
-            self.inner.rebind(id, from, to, now).await
-        })
-    }
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
-        now: i64,
-        touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        self.inner.load(id, now, touch)
-    }
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        self.inner.list(subject, now)
-    }
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
-        scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        self.gate.revokes.fetch_add(1, Ordering::SeqCst);
-        if self.gate.down.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(AuthError::Unavailable) });
-        }
-        self.inner.revoke(subject, scope, audit)
-    }
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        self.inner.prune(now, limit)
-    }
-}
-
-fn gated(gate: &Arc<Gate>) -> Arc<GatedRebind> {
-    Arc::new(GatedRebind {
-        inner: MemoryAuthStore::new(16).unwrap(),
-        gate: gate.clone(),
-    })
-}
-
-/// `down` 时 delete 直接失败，其余操作照常。
-#[derive(Debug)]
-struct FailingDelete {
-    inner: MokaStore,
-    down: Arc<AtomicBool>,
-}
-
-#[async_trait::async_trait]
-impl SessionBackend for FailingDelete {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
-    }
-
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.inner.save(id, record).await
-    }
-
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.inner.load(id, max_bytes).await
-    }
-
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        if self.down.load(Ordering::SeqCst) {
-            return Err(Error::Backend("scripted delete outage".to_owned()));
-        }
-        self.inner.delete(id).await
-    }
-}
-
-fn open(id: Id, cookies: &MokaStore) -> Session {
-    Session::new(
-        Some(id),
-        Arc::new(SessionRecords::new(cookies.clone())),
-        None,
-    )
-}
 
 /// 两个 guard 的改绑同时在飞而不是逐个执行；调用方在改绑途中被丢弃，两个 guard 仍都迁到新 ID，旧 ID 被删除。
 #[tokio::test]
@@ -158,13 +18,13 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
     let gate = Gate::new();
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&gate))
+        .with_store(gated(&gate, 16))
         .with_sessions();
     let mut running = super::harness()
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&gate))
+                .with_store(gated(&gate, 16))
                 .with_sessions()
                 .guard(admin_guard),
         )
@@ -241,7 +101,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&admin_gate))
+        .with_store(gated(&admin_gate, 16))
         .with_sessions();
     let backend = FailingDelete {
         inner: cookies.clone(),
@@ -251,7 +111,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&user_gate))
+                .with_store(gated(&user_gate, 16))
                 .with_sessions()
                 .guard(admin_guard),
         )
@@ -311,5 +171,71 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     .expect("the old cookie id still authenticates the guard whose rebind failed");
     let moved = admin.authenticate_session(&open(current, &cookies)).await;
     assert!(moved.unwrap().is_some());
+    running.shutdown().await.unwrap();
+}
+
+/// 存储故障期间在飞的退避重试到上限后，超出的改绑失败不再登记重试而是计入 `cookie_store`，密码验证仍可用。
+#[tokio::test]
+async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_verification_stays_available(
+) {
+    let excess = 3;
+    let cycles = RETRY_LIMIT + excess;
+    let cookies = MokaStore::new(512, 512);
+    let delete_down = Arc::new(AtomicBool::new(false));
+    let (user_gate, admin_gate) = (Gate::new(), Gate::new());
+    let admin_guard = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(gated(&admin_gate, 256))
+        .with_sessions();
+    let backend = FailingDelete {
+        inner: cookies.clone(),
+        down: delete_down.clone(),
+    };
+    let mut running = super::harness()
+        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(gated(&user_gate, 256))
+                .with_sessions()
+                .guard(admin_guard),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let guards = running.state::<AuthGuards>().unwrap();
+    let user = guards.get("user").unwrap().clone();
+    let admin = guards.get("admin").unwrap().clone();
+    let mut sessions = Vec::new();
+    for index in 0..cycles {
+        let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
+        let alice = AuthPrincipal::new(format!("alice-{index}"));
+        user.login(&session, alice, LoginOptions::default())
+            .await
+            .unwrap();
+        let root = AuthPrincipal::new(format!("root-{index}"));
+        admin
+            .login(&session, root, LoginOptions::default())
+            .await
+            .unwrap();
+        sessions.push(session);
+    }
+
+    user_gate.down.store(true, Ordering::SeqCst);
+    delete_down.store(true, Ordering::SeqCst);
+    let rejected = UnavailableCause::CookieStore.count();
+    for session in &sessions {
+        admin.cycle_session(session).await.unwrap();
+    }
+    assert!(UnavailableCause::CookieStore.count() - rejected >= excess as u64);
+
+    let verifier = running.state::<PasswordVerifier>().unwrap();
+    let hash = Argon2::default()
+        .hash_password(b"correct horse")
+        .unwrap()
+        .to_string();
+    let verified = verifier
+        .verify(SecretString::from("correct horse"), hash)
+        .await;
+    assert_eq!(verified, Ok(true));
     running.shutdown().await.unwrap();
 }

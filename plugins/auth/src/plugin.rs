@@ -139,6 +139,8 @@ impl Plugin for AuthPlugin {
             }
             #[cfg(feature = "session")]
             let peers = crate::stateful::CookiePeers::default();
+            #[cfg(feature = "session")]
+            let retries = crate::stateful::RetrySlots::default();
             let names = declared.keys().cloned().collect();
             let mut access = GuardAccessRegistry::new();
             let mut built = BTreeMap::new();
@@ -183,6 +185,7 @@ impl Plugin for AuthPlugin {
                         ctx.state::<kxed_plugin_session::SessionStoreHandle>()?,
                         peers.clone(),
                         ctx.tasks()?,
+                        retries.clone(),
                     );
                 }
                 sessions.health().await.map_err(|error| error.to_string())?;

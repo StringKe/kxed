@@ -8,8 +8,10 @@ mod token;
 mod unavailable;
 
 pub use config::StatefulAuthConfig;
+#[cfg(all(feature = "session", test))]
+pub(crate) use cookie::RETRY_LIMIT;
 #[cfg(feature = "session")]
-pub(crate) use cookie::CookiePeers;
+pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use model::*;
 #[cfg(feature = "storage-sql")]
 pub use store::SqlAuthStore;

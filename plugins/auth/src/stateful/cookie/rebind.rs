@@ -20,7 +20,7 @@ impl AuthSessions {
     }
 
     /// 新 ID 已 create 成功后才改绑并删除旧 ID：create 失败时旧 ID 与其他 guard 的登录原样保留。
-    /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效；删除失败时交给有界的 `retry_retirement`。
+    /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效；删除失败时交给 `retry_retirement`：plugin 内在飞至多 `RETRY_LIMIT`（64）个且至多 60s，与密码验证共用的受管 task 名额只占这些；超出时计入 `cookie_store`，旧 cookie 到记录到期或被撤销前仍可认证。
     /// 改绑与删除在独立 task 里跑完：调用方中途被丢弃也不会留下一部分 guard 在旧 ID、旧 ID 仍可用。
     pub(super) async fn retire_previous(
         &self,

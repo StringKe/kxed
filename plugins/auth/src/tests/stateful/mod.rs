@@ -13,6 +13,8 @@ mod readiness;
 mod reads;
 #[cfg(feature = "session")]
 mod rebind;
+#[cfg(feature = "session")]
+mod rebind_fixtures;
 #[cfg(feature = "storage-sqlite")]
 mod renew;
 #[cfg(feature = "session")]

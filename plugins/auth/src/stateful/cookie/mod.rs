@@ -13,6 +13,10 @@ use std::sync::{Arc, OnceLock};
 mod rebind;
 mod retire;
 
+pub(crate) use retire::RetrySlots;
+#[cfg(test)]
+pub(crate) use retire::RETRY_LIMIT;
+
 /// 各 guard 在同一个 cookie session 里各用一个 key。登录轮换 cookie ID 防会话固定，
 /// 同一 session 里其他 guard 的记录随之改绑到新 ID，否则它们的 cookie 复查会失败。
 #[derive(Clone)]
@@ -21,6 +25,7 @@ pub(crate) struct CookieBinding {
     key: Arc<str>,
     peers: CookiePeers,
     tasks: PluginTasks,
+    retries: RetrySlots,
 }
 
 pub(crate) type CookiePeers = Arc<OnceLock<Arc<[CookiePeer]>>>;
@@ -40,12 +45,14 @@ impl AuthSessions {
         store: Arc<SessionStoreHandle>,
         peers: CookiePeers,
         tasks: PluginTasks,
+        retries: RetrySlots,
     ) -> Self {
         self.cookie = Some(CookieBinding {
             store,
             key: Arc::from(session_key(self.guard.as_str())),
             peers,
             tasks,
+            retries,
         });
         self
     }
