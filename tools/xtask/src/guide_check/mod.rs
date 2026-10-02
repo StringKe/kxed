@@ -7,8 +7,9 @@ mod tests;
 
 use crate::support;
 use anyhow::{Context, Result};
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// （工程目录名, 教程路径）。工程目录名同时是 `target/guide-check/` 下的子目录。
@@ -46,18 +47,45 @@ fn write_project(root: &Path, root_manifest: &str, document: &str, project: &Pat
     let rewritten = manifest::rewrite(manifest, &root.join("crates/kxed"), root_manifest, root)
         .with_context(|| format!("rewrite the Cargo.toml of {document}"))?;
     files.insert("Cargo.toml".to_owned(), rewritten);
+    let lock = project.join("Cargo.lock");
+    let wanted: BTreeSet<PathBuf> = files
+        .keys()
+        .map(|path| project.join(path))
+        .chain([lock.clone()])
+        .collect();
     if project.exists() {
-        fs::remove_dir_all(project).with_context(|| format!("clear {}", project.display()))?;
+        remove_stale(project, &wanted)?;
     }
+    // 内容不变的文件保留原 mtime，教程与 kxed 都没改时 `cargo check` 是 fresh no-op。
     for (path, content) in &files {
         let target = project.join(path);
+        if fs::read(&target).is_ok_and(|existing| existing == content.as_bytes()) {
+            continue;
+        }
         let parent = target.parent().context("project file without parent")?;
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
         fs::write(&target, content).with_context(|| format!("write {}", target.display()))?;
     }
-    let lock = project.join("Cargo.lock");
     fs::copy(root.join("Cargo.lock"), &lock)
         .with_context(|| format!("write {}", lock.display()))?;
+    Ok(())
+}
+
+/// 删除上一轮生成、本轮教程已不再产出的文件与空目录。
+fn remove_stale(directory: &Path, wanted: &BTreeSet<PathBuf>) -> Result<()> {
+    let entries =
+        fs::read_dir(directory).with_context(|| format!("read {}", directory.display()))?;
+    for entry in entries {
+        let path = entry?.path();
+        if path.is_dir() {
+            remove_stale(&path, wanted)?;
+            if fs::read_dir(&path)?.next().is_none() {
+                fs::remove_dir(&path).with_context(|| format!("remove {}", path.display()))?;
+            }
+        } else if !wanted.contains(&path) {
+            fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+        }
+    }
     Ok(())
 }
 

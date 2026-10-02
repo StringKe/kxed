@@ -155,3 +155,18 @@ fn root_patch_and_profile_sections_are_carried_over_with_absolute_paths() {
     assert!(!rewritten.contains("members"), "{rewritten}");
     assert!(!rewritten.contains("# why"), "{rewritten}");
 }
+
+#[test]
+fn files_the_guide_no_longer_produces_are_removed_and_the_rest_kept() {
+    let project = tempfile::tempdir().unwrap();
+    let keep = project.path().join("src/main.rs");
+    let stale = project.path().join("src/old/gone.rs");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&keep, "fn main() {}\n").unwrap();
+    std::fs::write(&stale, "fn gone() {}\n").unwrap();
+    let wanted = std::collections::BTreeSet::from([keep.clone()]);
+    super::remove_stale(project.path(), &wanted).unwrap();
+    assert!(keep.is_file());
+    assert!(!stale.exists());
+    assert!(!project.path().join("src/old").exists());
+}
