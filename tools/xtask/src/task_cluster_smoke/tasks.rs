@@ -1,5 +1,5 @@
 use super::spawn::{ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
-use super::{body_text, delete, get, json_string, json_u64, metric, post};
+use super::{body_text, cron, delete, get, json_string, json_u64, metric, post};
 use crate::support;
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 const UNKNOWN_TASK_ID: &str = "00000000000000000000000000000001";
 const NON_TERMINAL: [&str; 3] = ["scheduled", "queued", "running"];
 
-pub(super) fn assert_cross_process_control(nodes: &mut ClusterNodes) -> Result<u16> {
+const RECOVERED_SLEEP_MS: u64 = 2_000;
+
+pub(super) fn assert_cross_process_control() -> Result<()> {
     let long = submit_sleep(PORT_HTTP_A, 8_000)?;
     assert_peer_sees_non_terminal_status(&long)?;
     assert_peer_cancel_is_authoritative(&long)?;
     assert_peer_reads_real_result()?;
-    assert_unknown_id_is_not_found()?;
-    assert_executor_failure_is_recovered(nodes)
+    assert_unknown_id_is_not_found()
 }
 
 fn submit_sleep(port: u16, millis: u64) -> Result<String> {
@@ -98,7 +99,7 @@ fn assert_peer_reads_real_result() -> Result<()> {
             "peer result returned {} body {body}",
             response.status
         );
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -133,8 +134,9 @@ fn assert_unknown_id_is_not_found() -> Result<()> {
     Ok(())
 }
 
-fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<u16> {
-    let id = submit_sleep(PORT_HTTP_A, 4_000)?;
+/// 返回存活进程端口与它在 SIGKILL 之后的 Cron tick 基线。
+pub(super) fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<(u16, f64)> {
+    let id = submit_sleep(PORT_HTTP_A, RECOVERED_SLEEP_MS)?;
     let executor = wait_for_sleep_executor(&id)?;
     let (process, survivor) = if executor == PORT_HTTP_A {
         (&mut nodes.process_a, PORT_HTTP_B)
@@ -143,31 +145,41 @@ fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<u16>
     };
     support::process::send_sigkill(process)?;
     process.wait()?;
+    let ticks_at_kill = cron::survivor_ticks(survivor)?;
     let deadline = Instant::now() + Duration::from_secs(15);
+    let first = survivor_status(survivor, &id)?;
+    ensure!(
+        NON_TERMINAL.contains(&first.as_str()),
+        "task {id} was already {first} when executor {executor} was killed, so recovery was not exercised"
+    );
     while Instant::now() < deadline {
-        let response = get(survivor, &format!("/tasks/{id}"))?;
-        let body = body_text(&response)?;
-        ensure!(
-            response.status == 200,
-            "survivor lost persistent task {id}: {} {body}",
-            response.status
-        );
-        let status = json_string(&body, "status")?;
+        let status = survivor_status(survivor, &id)?;
         if status == "succeeded" {
             let response = get(survivor, &format!("/tasks/{id}/result"))?;
             let body = body_text(&response)?;
             ensure!(response.status == 200, "recovered result: {body}");
             ensure!(json_string(&body, "outcome")? == "succeeded");
-            ensure!(json_u64(&body, "value")? == 4_000);
-            return Ok(survivor);
+            ensure!(json_u64(&body, "value")? == RECOVERED_SLEEP_MS);
+            return Ok((survivor, ticks_at_kill));
         }
         ensure!(
             NON_TERMINAL.contains(&status.as_str()),
             "unexpected recovered status: {status}"
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50));
     }
     bail!("task {id} did not recover within 15s after executor {executor} was killed")
+}
+
+fn survivor_status(survivor: u16, id: &str) -> Result<String> {
+    let response = get(survivor, &format!("/tasks/{id}"))?;
+    let body = body_text(&response)?;
+    ensure!(
+        response.status == 200,
+        "survivor lost persistent task {id}: {} {body}",
+        response.status
+    );
+    json_string(&body, "status")
 }
 
 fn wait_for_sleep_executor(id: &str) -> Result<u16> {

@@ -7,12 +7,17 @@ const TICKS: &str = "full_backend_cron_ticks_total";
 
 const CANCEL_OBSERVATION: Duration = Duration::from_secs(3);
 
-pub(super) fn assert_cluster_wide_cancellation() -> Result<()> {
+/// `during_observation` 不得产生 CronTick；它与取消后的观察窗口重叠，窗口仍不短于 `CANCEL_OBSERVATION`。
+pub(super) fn assert_cluster_wide_cancellation(
+    during_observation: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     let id = create_schedule(PORT_HTTP_A)?;
     wait_for_ticks(3.0, Duration::from_secs(20))?;
     expect_cancel(PORT_HTTP_B, &id, "cancelled")?;
     let settled = ticks()?;
-    std::thread::sleep(CANCEL_OBSERVATION);
+    let observing = Instant::now();
+    during_observation()?;
+    std::thread::sleep(CANCEL_OBSERVATION.saturating_sub(observing.elapsed()));
     let grown = ticks()? - settled;
     // 取消瞬间可能已有一次 occurrence 在飞，允许 1 次；再多就是旧计划复活。
     ensure!(
@@ -64,15 +69,23 @@ fn assert_repeat_cancel_is_idempotent(id: &str) -> Result<()> {
     expect_cancel(PORT_HTTP_A, id, "already_cancelled")
 }
 
-pub(super) fn assert_survivor_continues_schedule(port: u16, id: &str) -> Result<()> {
-    let baseline = metric(port, TICKS)?;
+/// 被 kill 的进程不会再给存活进程的计数加数，基线取在 SIGKILL 之后即可，tick 等待与 Task 恢复重叠。
+pub(super) fn survivor_ticks(port: u16) -> Result<f64> {
+    metric(port, TICKS)
+}
+
+pub(super) fn assert_survivor_continues_schedule(
+    port: u16,
+    ticks_at_kill: f64,
+    id: &str,
+) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(10);
-    while metric(port, TICKS)? < baseline + 3.0 {
+    while metric(port, TICKS)? < ticks_at_kill + 3.0 {
         ensure!(
             Instant::now() < deadline,
             "survivor did not continue persisted Cron {id}"
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50));
     }
     expect_cancel(port, id, "cancelled")?;
     let cancelled = metric(port, TICKS)?;
@@ -102,6 +115,6 @@ fn wait_for_ticks(target: f64, timeout: Duration) -> Result<()> {
                 timeout.as_secs()
             );
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(50));
     }
 }

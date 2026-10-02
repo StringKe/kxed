@@ -38,10 +38,10 @@ pub fn run() -> Result<()> {
 
 fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     wait_for_cluster()?;
-    cron::assert_cluster_wide_cancellation()?;
+    cron::assert_cluster_wide_cancellation(tasks::assert_cross_process_control)?;
     let schedule = cron::create_schedule(spawn::PORT_HTTP_A)?;
-    let survivor = tasks::assert_cross_process_control(nodes)?;
-    cron::assert_survivor_continues_schedule(survivor, &schedule)?;
+    let (survivor, ticks_at_kill) = tasks::assert_executor_failure_is_recovered(nodes)?;
+    cron::assert_survivor_continues_schedule(survivor, ticks_at_kill, &schedule)?;
     // 关停预算是进程级 shutdown_timeout，断言窗口必须比它宽。
     let process = if survivor == spawn::PORT_HTTP_A {
         &mut nodes.process_a
@@ -60,7 +60,7 @@ fn wait_for_cluster() -> Result<()> {
                 converged = true;
                 break;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(50));
         }
         ensure!(
             converged,
