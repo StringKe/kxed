@@ -39,6 +39,9 @@ pub struct LivecellLimits {
     pub max_field_store_bytes: usize,
     /// 单 page 同时在途的命令数（含持锁执行的一条），超出直接回 Busy，慢 page 的锁队列因此有界。
     pub max_queued_commands_per_page: usize,
+    /// 单 session 全部 page 同时在途的命令数，计法同上。宿主的命令 task 名额全进程共用，
+    /// 这个上限让一个 session 的慢命令占不满它，同进程其他 session 的命令仍被接纳。
+    pub max_queued_commands_per_session: usize,
     /// 单个命令、mount 与只读 query 的执行期限，也是等页锁的期限。超时后 page 被摘除，
     /// 卡住的组件不再占着页锁与名额；命令与排队者回可重试的 Busy。
     pub command_timeout: Duration,
@@ -84,6 +87,7 @@ impl Default for LivecellLimits {
             connection_ttl: Duration::from_secs(30),
             max_field_store_bytes: 1024 * 1024,
             max_queued_commands_per_page: 8,
+            max_queued_commands_per_session: 32,
             command_timeout: Duration::from_secs(20),
             drop_timeout: Duration::from_secs(10),
             max_retiring_components: 8192,
@@ -133,6 +137,10 @@ impl LivecellLimits {
             (
                 "max_queued_commands_per_page",
                 self.max_queued_commands_per_page,
+            ),
+            (
+                "max_queued_commands_per_session",
+                self.max_queued_commands_per_session,
             ),
             ("max_retiring_components", self.max_retiring_components),
             ("max_inflight_uploads", self.max_inflight_uploads),

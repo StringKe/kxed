@@ -1,6 +1,7 @@
 use super::{NotificationLane, PushChannel, SessionState};
 use crate::Viewer;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -25,7 +26,7 @@ impl RuntimeInner {
         page: &str,
         viewer: &Viewer,
         replacing_page: Option<&str>,
-    ) -> Result<String, RuntimeError> {
+    ) -> Result<(String, Arc<AtomicUsize>), RuntimeError> {
         let mut sessions = self.sessions.lock().expect("Livecell sessions");
         if let Some(session) = requested {
             let state = sessions
@@ -49,7 +50,7 @@ impl RuntimeInner {
             let mut lease = PageLease::new(self.config.unconnected_ttl);
             lease.claimed = claimed;
             state.pages.insert(page.to_string(), lease);
-            return Ok(session.to_string());
+            return Ok((session.to_string(), Arc::clone(&state.queued_commands)));
         }
         if self.config.max_pages_per_session == 0 {
             return Err(RuntimeError::ResourceLimit {
@@ -64,6 +65,7 @@ impl RuntimeInner {
             page.to_string(),
             PageLease::new(self.config.unconnected_ttl),
         );
+        let queued_commands = Arc::new(AtomicUsize::new(0));
         let previous = sessions.insert(
             session.clone(),
             SessionState {
@@ -71,12 +73,13 @@ impl RuntimeInner {
                 pages,
                 notifications: Default::default(),
                 channel,
+                queued_commands: Arc::clone(&queued_commands),
             },
         );
         if previous.is_some() {
             return Err(RuntimeError::TokenCollision);
         }
-        Ok(session)
+        Ok((session, queued_commands))
     }
 
     pub(in super::super) fn remove_page(&self, session: &str, page: &str) {

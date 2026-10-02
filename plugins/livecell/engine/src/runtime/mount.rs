@@ -207,10 +207,11 @@ impl LivecellRuntime {
                     .inner
                     .register_page(session, &page, &viewer, replacing_page)
                 {
-                    Ok(session) => {
+                    Ok((session, queued_commands)) => {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();
-                        pages.insert(page.clone(), Arc::new(PageCell::new(page_state)));
+                        let cell = PageCell::new(page_state, queued_commands);
+                        pages.insert(page.clone(), Arc::new(cell));
                         self.inner
                             .topics
                             .lock()

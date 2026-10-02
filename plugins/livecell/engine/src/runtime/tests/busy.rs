@@ -110,6 +110,71 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
 }
 
 #[tokio::test]
+async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitted() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_queued_commands_per_session: 2,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let slow = Slow {
+        entered: Arc::new(Notify::new()),
+        release: Arc::new(Semaphore::new(0)),
+    };
+    let factory = slow.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let first = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    let session = Some(first.session.as_str());
+    let second = runtime
+        .mount_in_session("/slow", None, viewer.clone(), session)
+        .await
+        .unwrap();
+    let third = runtime
+        .mount_in_session("/slow", None, viewer.clone(), session)
+        .await
+        .unwrap();
+    let other = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    assert_ne!(other.session, first.session);
+
+    let mut parked = Vec::new();
+    for page in [&first, &second] {
+        parked.push(spawn_handle(&runtime, event(page, "parked"), &viewer));
+        slow.entered.notified().await;
+    }
+    let rejected = tokio::time::timeout(
+        Duration::from_secs(1),
+        runtime.handle(event(&third, "retried"), &viewer),
+    )
+    .await
+    .expect("a full session queue answers without waiting on any page lock");
+    assert_eq!(
+        rejected,
+        Err(RuntimeError::Busy {
+            resource: "session command queue"
+        })
+    );
+    assert_eq!(runtime.stats().command_busy_rejected, 1);
+
+    parked.push(spawn_handle(&runtime, event(&other, "admitted"), &viewer));
+    tokio::time::timeout(Duration::from_secs(1), slow.entered.notified())
+        .await
+        .expect("another session's command reaches its handler");
+
+    slow.release.add_permits(4);
+    for handle in parked {
+        let response = handle.await.unwrap();
+        assert!(response.is_ok(), "{response:?}");
+    }
+    let retried = tokio::time::timeout(
+        Duration::from_secs(1),
+        runtime.handle(event(&third, "retried"), &viewer),
+    )
+    .await
+    .expect("finished commands return their session queue slots");
+    assert!(retried.is_ok(), "{retried:?}");
+}
+
+#[tokio::test]
 async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apart() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         command_timeout: Duration::from_millis(50),

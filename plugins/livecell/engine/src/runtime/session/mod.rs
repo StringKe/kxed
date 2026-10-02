@@ -10,6 +10,7 @@ use lease::PageLease;
 pub(super) use push::PushChannel;
 pub use push::SessionPush;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::broadcast;
@@ -19,6 +20,8 @@ pub(super) struct SessionState {
     pub(super) pages: HashMap<String, PageLease>,
     pub(super) notifications: NotificationLane,
     pub(super) channel: PushChannel,
+    /// 本 session 全部 page 同时排队或执行的命令数，按 `max_queued_commands_per_session` 封顶。
+    pub(super) queued_commands: Arc<AtomicUsize>,
 }
 
 /// 锁序：持 lane 锁时可以再取 sessions 锁，持 sessions 锁时不取 lane 锁；

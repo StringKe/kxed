@@ -41,7 +41,10 @@ impl LivecellRuntime {
         // 凭据与排队名额都在等页锁之前判定：慢 page 的锁队列只容纳本页持有者的有限条命令。
         page.authorize(&message.connection, &message.csrf, viewer)?;
         let _queued = page
-            .enqueue(self.inner.config.max_queued_commands_per_page)
+            .enqueue(
+                self.inner.config.max_queued_commands_per_page,
+                self.inner.config.max_queued_commands_per_session,
+            )
             .inspect_err(|_| {
                 self.inner
                     .counters
