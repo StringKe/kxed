@@ -1,3 +1,28 @@
-# 最长的正常用例约 70s；挂住的用例在 5 个周期后被终止并记为失败，不再无限拖住 gate。
+nextest-version = { required = "0.9.91" }
+
+# 单个用例超过 60s 即判失败并终止。
 [profile.default]
-slow-timeout = { period = "60s", terminate-after = 5 }
+slow-timeout = { period = "20s", terminate-after = 3 }
+
+# 耗时 10s 以上的用例先启动，墙钟不再被晚开始的长用例拖长。
+[[profile.default.overrides]]
+filter = '''
+(package(kxed-resident) & binary(claim))
+| (package(kxed-example-full-backend) & test(compute_serves))
+| (package(kxed) & binary(macro_ui) & test(macro_contract_diagnostics))
+| (package(kxed-plugin-seaorm) & binary(audit_ui) & test(audit_macro_contract))
+| (package(kxed) & binary(integration) & (test(/^livecell_socket_detach::/) | test(/^runtime_surface::peer_departure::/)))
+| (package(kxed-resident) & binary(inbound_saturation))
+| (package(kxed-smoke) & binary(process) & test(one_signal_during_terminal_failure_shutdown_does_not_force_exit))
+| (package(kxed) & binary(residents) & (test(/^resident_shutdown_result::/) | test(/^shutdown_budget_matrix::/)))
+| (package(kxed) & kind(lib) & test(an_affine_retry_recomputes_the_owner))
+'''
+priority = 100
+
+# storage_sql 进程内的 DATABASE_SLOTS 只限制同一进程；nextest 每个用例一个进程，跨进程的数据库并发由这个组限制。
+[[profile.default.overrides]]
+filter = 'package(kxed-task) & binary(storage_sql)'
+test-group = "task-sql"
+
+[test-groups]
+task-sql = { max-threads = 4 }
