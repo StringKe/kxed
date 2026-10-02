@@ -29,3 +29,8 @@ async fn main() {
     );
     service.shutdown().await.unwrap();
 }
+
+#[test]
+fn renamed_dependency_owns_macro_expansion() {
+    main();
+}

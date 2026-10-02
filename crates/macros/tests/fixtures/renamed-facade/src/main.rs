@@ -21,3 +21,8 @@ fn main() {
         Err(backend::Reject::Closed)
     );
 }
+
+#[test]
+fn renamed_dependency_owns_macro_expansion() {
+    main();
+}

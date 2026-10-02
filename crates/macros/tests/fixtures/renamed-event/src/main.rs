@@ -46,3 +46,8 @@ fn main() {
     );
     assert_eq!(SERIALIZE_CALLS.load(Ordering::Relaxed), 0);
 }
+
+#[test]
+fn renamed_dependency_owns_macro_expansion() {
+    main();
+}

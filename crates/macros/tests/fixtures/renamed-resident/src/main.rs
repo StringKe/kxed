@@ -85,3 +85,8 @@ async fn main() {
         "ResidentDecl must be submitted to the inventory registry"
     );
 }
+
+#[test]
+fn renamed_dependency_owns_macro_expansion() {
+    main();
+}
