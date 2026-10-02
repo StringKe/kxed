@@ -28,4 +28,4 @@ filter = 'package(kxed-task) & binary(storage_sql)'
 test-group = "task-sql"
 
 [test-groups]
-task-sql = { max-threads = 4 }
+task-sql = { max-threads = 6 }

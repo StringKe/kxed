@@ -127,14 +127,14 @@ PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，
 测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL` 与 `_CONTAINER`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_TASK_BENCH_DATABASE_URL`；检索引擎、session、netfilter 镜像与 `benchmark/` 的 `KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
 
 ```bash
-( eval "$(cargo xtask services env --sql mysql --kv valkey)"; CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::tests::/))' )
+( eval "$(cargo xtask services env --sql mysql --kv valkey)"; CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests)::/))' )
 ```
 
-Task SQL 轮次用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction::tests`；其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
+Task SQL 轮次用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction::tests` 与 `cancel_tests`；其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
 
 | 轮次 | 生成参数 | 测试命令 |
 |---|---|---|
-| Task SQL | `--sql pg`，`--sql mysql` 各一轮 | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) \| (kind(lib) & test(/^storage::sql::transaction::tests::/))'` |
+| Task SQL | `--sql pg`，`--sql mysql` 各一轮 | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests)::/))'` |
 | Task SQL 冻结 | `--sql pg`，`--sql mysql` 各一轮 | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause kxed-test-pg` 或 `kxed-test-mysql`，运行期间不并行其他轮次 |
 | Task Redis/Valkey | `--kv redis`，`--kv valkey` 各一轮，每轮前重建 `task` profile | `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
 | SeaORM | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --test audit -- --ignored`（TiDB 用 `mysql`） |

@@ -3,11 +3,11 @@ use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
-use kxed_task::storage::TaskStore;
+use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
     InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest, TaskControlAdapter,
     TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin, TaskOutcome,
-    TaskOwnerTag, TaskPlugin, TaskService, TaskSpec,
+    TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -181,10 +181,11 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
             wait: false,
             failures: 0,
         };
-        service
-            .submit(probe, InstanceTrigger::Now, options())
-            .await
-            .unwrap();
+        // 提交写入同样受 100ms 准入时限约束，数据库忙时得到 CommitUnknown 属合同内结果；这里只需要接纳提示。
+        match service.submit(probe, InstanceTrigger::Now, options()).await {
+            Ok(_) | Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
+            Err(error) => panic!("{error:?}"),
+        }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     tokio::time::sleep_until(window).await;
