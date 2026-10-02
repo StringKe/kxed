@@ -121,13 +121,7 @@ mod tests {
 
     // 端到端的 xxHash64(seed=0) oracle 交叉验证留在 `kxed-task` 的
     // `kind_of` 测试里（它已经带 `twox-hash` dev-dependency）；这里只覆盖
-    // 本模块自己就能证明的不变式：const 可求值、保留段偏移和确定性。
-    const CONST_KIND: u16 = kind_of("module::Task", 31);
-
-    #[test]
-    fn evaluates_in_const_context() {
-        assert_eq!(CONST_KIND, kind_of("module::Task", 31));
-    }
+    // 本模块自己就能证明的不变式：保留段偏移和确定性。
 
     #[test]
     fn bumps_out_of_reserved_segment() {

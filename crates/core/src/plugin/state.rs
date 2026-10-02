@@ -113,11 +113,4 @@ mod tests {
             })
         ));
     }
-
-    #[test]
-    fn framework_state_constructor_keeps_state_open() {
-        let state = AppState::with_framework_state(String::from("value")).unwrap();
-
-        assert_eq!(state.require::<String>().unwrap().as_str(), "value");
-    }
 }

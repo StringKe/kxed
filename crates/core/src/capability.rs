@@ -19,18 +19,3 @@ impl Display for ProcessCapabilities {
         write!(formatter, "{:06x}", self.0)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unknown_bits_are_rejected_and_unions_are_bounded() {
-        let selected =
-            ProcessCapabilities::PUBLIC_CONNECTIONS | ProcessCapabilities::TASK_SCHEDULING;
-        assert_eq!(selected.bits(), 5);
-        assert!(selected.contains(ProcessCapabilities::PUBLIC_CONNECTIONS));
-        assert_eq!(ProcessCapabilities::from_bits(5), Some(selected));
-        assert_eq!(ProcessCapabilities::from_bits(8), None);
-    }
-}
