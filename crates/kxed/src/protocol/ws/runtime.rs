@@ -15,7 +15,6 @@ use futures_util::{FutureExt, StreamExt};
 use kxed_core::ConnectionSink;
 use std::future::Future;
 use std::sync::Arc;
-use std::task::Poll;
 
 pub(crate) fn mount_ws_routes(
     mut router: AxumRouter,
@@ -143,15 +142,13 @@ pub(crate) fn mount_ws_routes(
 
 /// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧：
 /// 该帧占住预读位时读泵停读，后面的控制帧推迟到 `recv` 取走它。读泵先结束不结束连接，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
+/// 读泵先于 handler 轮询，刚读到的帧在同一次 poll 里交给 handler，不多等一轮调度。
 async fn alongside<F: Future>(handler: F, read_pump: impl Future<Output = ()>) -> F::Output {
     let mut handler = std::pin::pin!(handler);
     let mut read_pump = std::pin::pin!(read_pump.fuse());
     std::future::poll_fn(|cx| {
-        if let Poll::Ready(output) = handler.as_mut().poll(cx) {
-            return Poll::Ready(output);
-        }
         let _ = read_pump.as_mut().poll(cx);
-        Poll::Pending
+        handler.as_mut().poll(cx)
     })
     .await
 }
