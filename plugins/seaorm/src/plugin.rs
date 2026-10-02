@@ -62,6 +62,12 @@ impl Plugin for SeaOrmPlugin {
             let config = ctx.config::<DatabaseConfig>()?;
             let started = Instant::now();
             let startup_timeout = config.startup_timeout();
+            // 超时失败时 startup 预算已经用完，关闭新 pool 至少还有一次归还检查的期限。
+            let rollback = || {
+                startup_timeout
+                    .saturating_sub(started.elapsed())
+                    .max(config.release_ping_timeout())
+            };
             let connection = timeout(startup_timeout, Database::connect(config.connect_options()))
                 .await
                 .map_err(|_| {
@@ -80,8 +86,7 @@ impl Plugin for SeaOrmPlugin {
                     Ok(keepalive) => self.keepalive = Some(keepalive),
                     Err(error) => {
                         self.connection = None;
-                        let remaining = startup_timeout.saturating_sub(started.elapsed());
-                        return Err(abandon_start(&connection, remaining, error).await);
+                        return Err(abandon_start(&connection, rollback(), error).await);
                     }
                 }
             }
@@ -101,8 +106,7 @@ impl Plugin for SeaOrmPlugin {
                     };
                     self.keepalive = None;
                     self.connection = None;
-                    let remaining = startup_timeout.saturating_sub(started.elapsed());
-                    return Err(abandon_start(&connection, remaining, error).await);
+                    return Err(abandon_start(&connection, rollback(), error).await);
                 }
             };
             let provided = ctx
@@ -113,8 +117,7 @@ impl Plugin for SeaOrmPlugin {
                 Err(error) => {
                     self.keepalive = None;
                     self.connection = None;
-                    let remaining = startup_timeout.saturating_sub(started.elapsed());
-                    return Err(abandon_start(&connection, remaining, error).await);
+                    return Err(abandon_start(&connection, rollback(), error).await);
                 }
             };
             self.connection = Some(connection);
