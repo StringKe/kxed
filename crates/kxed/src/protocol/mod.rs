@@ -7,6 +7,7 @@ mod tcp;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod udp;
+mod write_timeout;
 mod ws;
 
 pub use router::{PluginRoutes, Router};
@@ -22,4 +23,5 @@ pub(crate) use http::track_http_requests;
 pub(crate) use linger::render_linger_metrics;
 pub(crate) use tcp::spawn_tcp_accept;
 pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
+pub(crate) use write_timeout::render_write_timeout_metrics;
 pub(crate) use ws::{mount_ws_routes, MAX_WEBSOCKET_PAYLOAD};

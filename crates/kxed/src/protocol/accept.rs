@@ -1,3 +1,4 @@
+use super::write_timeout::record_write_timeout;
 use crate::wait_for_watch;
 use socket2::{SockRef, TcpKeepalive};
 use std::future::Future;
@@ -55,6 +56,7 @@ pub(crate) async fn write_before_deadline<F: Future>(
         .await
         .ok();
     if result.is_none() {
+        record_write_timeout(protocol, "write");
         tracing::warn!(
             category = "io",
             status = "timeout",
@@ -116,6 +118,26 @@ pub(crate) async fn retry_after(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::connection::log_connection_drain_timeout;
+    use crate::protocol::write_timeout::{render_write_timeout_metrics, write_timeouts};
+
+    #[tokio::test(start_paused = true)]
+    async fn write_and_drain_timeouts_are_counted_per_protocol() {
+        let writes = write_timeouts("tcp", "write");
+        let drains = write_timeouts("websocket", "drain");
+
+        assert!(write_before_deadline(std::future::pending::<()>(), "tcp")
+            .await
+            .is_none());
+        log_connection_drain_timeout("websocket");
+
+        assert!(write_timeouts("tcp", "write") > writes);
+        assert!(write_timeouts("websocket", "drain") > drains);
+        let mut rendered = String::new();
+        render_write_timeout_metrics(&mut rendered);
+        assert!(rendered
+            .contains("kxed_outbound_write_timeout_total{protocol=\"tcp\",lifecycle=\"write\"}"));
+    }
 
     #[tokio::test]
     async fn an_accepted_connection_probes_a_silent_peer_within_a_minute() {

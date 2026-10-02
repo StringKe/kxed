@@ -1,3 +1,4 @@
+use crate::protocol::write_timeout::record_write_timeout;
 use crate::HttpTimeouts;
 use axum::body::{Body, HttpBody};
 use bytes::Bytes;
@@ -121,6 +122,7 @@ impl<IO> WriteDeadline<IO> {
             return Poll::Pending;
         }
         self.stalled = None;
+        record_write_timeout("http", "write");
         tracing::warn!(
             category = "io",
             status = "timeout",
@@ -181,5 +183,24 @@ impl<IO: AsyncWrite + Unpin> AsyncWrite for WriteDeadline<IO> {
         let this = self.get_mut();
         let polled = Pin::new(&mut this.inner).poll_shutdown(context);
         this.bound(context, polled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::write_timeout::write_timeouts;
+    use tokio::io::AsyncWriteExt;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_stalled_past_the_idle_deadline_fails_and_is_counted() {
+        let before = write_timeouts("http", "write");
+        let (peer, _unread) = tokio::io::duplex(1);
+        let mut writer = WriteDeadline::new(peer, Duration::from_secs(5));
+
+        let error = writer.write_all(&[0; 2]).await.unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(write_timeouts("http", "write") > before);
     }
 }

@@ -1,3 +1,4 @@
+use super::write_timeout::record_write_timeout;
 use crate::log_window::LogWindow;
 use crate::{
     create_connection, AppErr, ClientFrameReceiver, ConnCtx, ConnectionAdmission, ConnectionWire,
@@ -148,6 +149,7 @@ pub(super) fn log_writer_reject(protocol: &'static str, reject: Reject) {
 }
 
 pub(super) fn log_connection_drain_timeout(protocol: &'static str) {
+    record_write_timeout(protocol, "drain");
     tracing::warn!(
         category = "timeout",
         status = "aborted",
