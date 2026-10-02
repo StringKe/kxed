@@ -138,7 +138,7 @@ Plugin hook 固定为：
 
 `PluginStart::tasks()` 返回可保存的 `PluginTasks` scope，用于同一 plugin 在 admission active 期间登记有限 work task。每个 plugin 的 managed service 加 work 总计最多同时持有 1024 个 task，task name 最多 256 bytes；达到上限同步返回 `PluginError`。work 的接纳点要求 global activation 仍为 Active 且 plugin health 仍通过；接纳成功后进入 owned registry 并参与 drain，不因随后关闭 admission 而静默遗失，deadline 到期时仍可按合同取消。Staged、Services、Closed 或 failed health 阶段明确返回错误。`PluginTasks::spawn` 和 lifecycle `spawn` 的每个 async future 只创建一个 Tokio task，TaskGroup 直接拥有其 `JoinHandle`；future 每次 poll 必须有界且不得执行 blocking I/O。finish 超时先 abort 仍 pending 的 async handle，再逐一 join 后才继续 dependency cleanup，不留下未受管的 async task。
 
-同一约束适用于全部业务 handler：HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、Resident 的 handler 与 `metrics_renderer` 和 Fabric 共用同一批 Tokio worker，future 每次 poll 必须有界，不得执行 blocking I/O、同步查库或长时间持锁。deadline、cancel 与 shutdown 只能在 `.await` 处生效，无法抢占没有让出的 poll；阻塞工作交给 `spawn_blocking` 或异步驱动。
+同一约束适用于全部业务 handler：HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、Resident 的 handler 与 `metrics_renderer` 和 Fabric 共用同一批 Tokio worker，future 每次 poll 必须有界，不得执行 blocking I/O、同步查库或长时间持锁。deadline、cancel 与 shutdown 只能在 `.await` 处生效，无法抢占没有让出的 poll；阻塞工作交给 `PluginTasks::spawn_blocking`、`tokio::task::spawn_blocking`（`tokio::fs` 也建在它上面）或异步驱动。这两种 `spawn_blocking` 的停机边界不同：前者跑在框架自有的有界 worker 上，停机到期后不再等待已运行的 closure，不拦进程退出；后者跑在 Tokio 阻塞线程池，`App::run()` 返回后 runtime 析构会一直等它们结束，采用者要按第 13 节在 `run()` 之后有界收尾。
 
 已经提交 Active 的 service，即使下一次 poll 才同时观察到 Active 和 stop，也必须进入自身的 drain 路径处理已接纳工作。stop 只阻止尚未提交的启动继续，不把已 Active 的 consumer 当成未启动任务直接丢弃。退出窗口到期仍按 managed async task 合同取消并等待析构。
 
@@ -642,7 +642,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 ## 13. 生命周期
 
-`App::supervise()` 在启动之前注册 SIGINT 和 SIGTERM，启动完成后返回持有这组信号的 `Supervised`（可当作 `Running` 使用）；`App::run()` 等价于 `supervise()` 后立即 `Supervised::wait()`。启动期收到信号时中止启动，已启动 plugin 走有界 drain/shutdown、kernel 停机后以回滚结果退出，`supervise()` 返回 `None`；启动已经失败、回滚进行中时收到信号不打断回滚，进程返回启动错误。`wait()` 等待停机信号或 `Running::terminal_failure()`，两者都执行完整停机。终局失败包括任一 plugin 在 drain 之外的 `PluginHealth::fail`，以及 Fabric 自有 task 失败：service 在停机前退出（membership、mesh、accept 等循环结束）、任一 owned task 或 Session reader/writer/consumer panic、本机 Ask 执行器失败；Fabric 失败的来源记为 `fabric`。终局失败返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给进程管理器重启。信号触发的停机过程中再收到一次信号立即以退出码 1 结束进程，不再等下面的 deadline；终局失败触发的停机与 `Supervised::shutdown()` 都不是由信号发起，第一个信号只记录，第二个信号才强制退出。收到停机信号和停机完成（带耗时）各记一条 info 日志。`Running::shutdown()` 执行相同阶段，但不处理信号。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内：
+`App::supervise()` 在启动之前注册 SIGINT 和 SIGTERM，启动完成后返回持有这组信号的 `Supervised`（可当作 `Running` 使用）；`App::run()` 等价于 `supervise()` 后立即 `Supervised::wait()`。启动期收到信号时中止启动，已启动 plugin 走有界 drain/shutdown、kernel 停机后以回滚结果退出，`supervise()` 返回 `None`；启动已经失败、回滚进行中时收到信号不打断回滚，进程返回启动错误。`wait()` 等待停机信号或 `Running::terminal_failure()`，两者都执行完整停机。终局失败包括任一 plugin 在 drain 之外的 `PluginHealth::fail`，以及 Fabric 自有 task 失败：service 在停机前退出（membership、mesh、accept 等循环结束）、任一 owned task 或 Session reader/writer/consumer panic、本机 Ask 执行器失败；Fabric 失败的来源记为 `fabric`。终局失败返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给进程管理器重启。信号触发的停机过程中再收到一次信号立即以退出码 1 结束进程，不再等下面的 deadline；终局失败触发的停机与 `Supervised::shutdown()` 都不是由信号发起，第一个信号只记录，第二个信号才强制退出。收到停机信号和停机完成（带耗时）各记一条 info 日志。`Running::shutdown()` 执行相同阶段，但不处理信号。PluginManager 的 drain 和 shutdown 共用一个 12 秒绝对 deadline；manager 完成 hook、async task cleanup 和 state 清理后，Fabric final shutdown 使用独立 3 秒 deadline。部署示例的 20 秒退出窗口为这 15 秒生命周期等待保留 5 秒 signal、调度和收尾余量。已经开始的 `PluginTasks::spawn_blocking` closure 不受 15 秒上限约束，因此 operation 自身的硬上限必须落在采用者的进程终止预算内；Tokio 阻塞线程池上的工作见本列表之后的说明。停机按以下阶段执行：
 
 1. admission 立即关闭，`/readyz` 变为 503。本机经 gossip kv `work_intake=false` 退出 dispatch 与 Task 执行候选，对端随后不再向它选路，亲和 Task 按剔除它之后的 HRW 改投；Resident 放置候选不变。gossip 送达前的陈旧选路由接收侧兜底：新的远端 dispatch ask 与 Task 远端执行在 handler 前以 `Closed` 拒收，调用方把它当作未执行。dispatch 含首次投递最多走 3 个路由，仅对 Closed、PeerDead、NoRoute 这类确定未送达的结局改投剩余候选，没有候选时回落本机执行，Busy 与 Overloaded 只回落本机；Task 改投其他候选或回落本机执行。Fabric `accepting` 保持为真直到全部 plugin drain 结束。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳新工作，不等待也不释放资源。`ResidentPlugin` 在这一步拒绝新的冷激活与接管，保留 `resident_hosting`，已激活实体继续接受调用；`resident_hosting` 到 Resident 自己的 `drain` 才撤销。这一轮全部返回之后才执行第一个 `drain`。
@@ -652,6 +652,21 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 6. Mailbox 的 Task completion barrier 先等待工作完成，期限到达后取消并 join 剩余 handler；清理完成后才停止业务路由并在剩余窗口内等待已接纳的 tell 和 ask。Resident 的调用、通知与 release 不在停止之列，也不计入这段等待：已激活实体继续服务远端调用，直到 Resident drain 撤销归属并排空在途调用。drain 超时保留为退出错误，不能跳过清理。custom plugin 的 managed service 在 Task 清理之后才进入 drain。async service/work 在进入 dependency drain 前完成或 abort 后 join；blocking work 到期后取消排队项并停止观察已运行 closure。
 7. 全部 plugin node 完成 drain 后按逆拓扑执行 shutdown；Presence、Event 和 custom state 只在其 dependent 的 async work 结束后释放。已运行 blocking closure 捕获的 owned value 可以保留到该 closure 自行返回，不能依赖这些 shutdown hook。
 8. PluginManager 清空 per-App state 后，`FabricKernel` 最后关闭 Fabric session、等待中的 ask/ack、成员和全部 owned task；失败与 plugin cleanup error 一起汇总为 shutdown error。
+
+上面的退出窗口和「第二个信号以退出码 1 结束」只覆盖 `App` 自身的停机，到 `run()` 返回为止。handler 交给 `tokio::task::spawn_blocking` 或 `tokio::fs` 的工作在 handler future 被丢弃后照常运行；`run()` 返回后 `#[kxed::tokio::main]` 生成的 runtime 析构会无限等待这些阻塞线程，而 SIGINT 与 SIGTERM 仍由 Tokio 的信号处理器接管、不恢复默认动作，再发信号也不能结束进程，只能等编排器 SIGKILL。用到 Tokio 阻塞线程池的采用者显式构建 runtime，在 `run()` 返回后用 `Runtime::shutdown_timeout` 给阻塞线程一个有界等待，到期即放弃它们、进程正常退出；这段等待同样计入进程终止预算，20 秒部署窗口下取 5 秒以内：
+
+```rust
+fn main() -> kxed::Result<()> {
+    let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let served = runtime.block_on(serve());
+    runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+    served
+}
+```
+
+`serve()` 是原先 `#[kxed::tokio::main]` 里构建并 `run()` App 的 async 函数。被放弃的阻塞工作可能停在任意位置，留下的半成品（临时文件等）由业务自己回收；完整示例见 [`examples/livecell-cluster`](../examples/livecell-cluster/src/main.rs)。
 
 Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`：即使对端持续 Busy，Presence 也不能吃掉 12 秒全局退出预算。它在该窗口内流式发布本机 Evict，不按 uid 排序，也不缓存全部编码 payload；每 256 项检查 deadline 并让出 executor，随后以 AckBatch 确认最终 Empty snapshot。这样退出内存峰值只包含 canonical route 的 O(1) `Bytes` key snapshot 和单个编码 frame，不再额外复制全部 uid payload。Presence 的 Put/Evict/Sync 是集群状态同步而不是新工作：admission 已关闭或 Mailbox 已 drain 的进程仍在 reader 内同步应用它们，因此多个进程同时收到 SIGTERM 时，对端的最终 Empty snapshot 仍能取得 Ack，退出不会因为对端也在退出而报错。
 

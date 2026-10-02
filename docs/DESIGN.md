@@ -854,7 +854,7 @@ runtime 使用 tracing 记录 plugin、phase、成员、session、listener、han
 
 ## 19. 退出设计
 
-signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Plugin drain 与 shutdown 共用 12 秒绝对 deadline，manager lifecycle cleanup 完成后 Fabric final shutdown 使用独立 3 秒 deadline。已经运行的 `spawn_blocking` closure 可能越过这 15 秒，因此 blocking operation 必须把自身硬上限纳入进程终止预算：
+signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Plugin drain 与 shutdown 共用 12 秒绝对 deadline，manager lifecycle cleanup 完成后 Fabric final shutdown 使用独立 3 秒 deadline。已经运行的 `PluginTasks::spawn_blocking` closure 可能越过这 15 秒，因此 blocking operation 必须把自身硬上限纳入进程终止预算；`tokio::task::spawn_blocking` 与 `tokio::fs` 的工作在 `App::run()` 返回后由 runtime 析构等待，采用者用 `Runtime::shutdown_timeout` 给它有界收尾，见 [`SPEC.md`](SPEC.md) 第 13 节。停机按以下阶段执行：
 
 1. lifecycle 进入 draining：`is_draining()` 立即为真，外部新 HTTP/WS/TCP/UDP 连接与请求随即拒绝，readiness 同步变为 false；但 Fabric `accepting` 保持真直到 `drain_nodes` 全部完成、进入 `shutdown_nodes` 之前才翻假：它同时表达「本机是有效的放置与执行成员」，提前关掉会让 drain 窗口内的 Resident 调用、Event emit 与本机 Task 执行在收尾前就被判失效。执行资格与 `accepting` 分开：同一时刻 Fabric `work_intake` 关闭并经 gossip 发布，对端把本机移出 dispatch 与 Task 负载快照和亲和 HRW 输入，Resident 放置候选不变（见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md) 的 gossip KV 表）；gossip 送达前的陈旧选路被 facade mailbox 以 `Closed` 在 handler 前拒收，dispatch 调用方改投剩余候选或回落本机，Task adapter 剔除该目标重算亲和 owner。shutdown 开始时全部已启动 plugin 的 health 一起被标记 `not_ready_soft`（只影响 readiness，不动 accepting 与 work 准入）；drain 期间 hook 失败或 health `fail` 同样不动 accepting，只记入 health 与退出错误。activation 关闭尚未启动的 staged task，operational 保持开启。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳：Transport 关闭 HTTP request semaphore，已建连接保持可写；`ResidentPlugin` 拒绝新的冷激活与接管握手，保留 `resident_hosting`，已激活实体继续服务，`resident_hosting` 到 Resident 自己的 `drain` 才撤销。本轮预算是剩余时间的 25% 按 plugin 数均分并被总 deadline 夹住。整轮返回后才执行第一个 `drain`。
