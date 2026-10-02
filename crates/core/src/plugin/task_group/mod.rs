@@ -81,7 +81,9 @@ impl OwnedTask {
             Some(OwnedTaskKind::Blocking(task)) => {
                 task.cancel_handle().store(true, Ordering::Release);
             }
-            Some(OwnedTaskKind::Detachable(task)) => task.cancel(),
+            Some(OwnedTaskKind::Detachable(task)) => {
+                task.cancel();
+            }
             None => {}
         }
     }

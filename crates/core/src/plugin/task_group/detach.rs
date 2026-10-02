@@ -37,13 +37,15 @@ impl DetachableObservation {
         Self(self.0.clone())
     }
 
-    /// 还在调用方里执行的部分在下一次 poll 中止并回 `PluginTaskAborted`，已转交的直接 abort。
-    pub(super) fn cancel(&self) {
+    /// 还在调用方里执行的部分在下一次 poll 中止并回 `PluginTaskAborted`，已转交的直接 abort；返回是否已转交。
+    pub(super) fn cancel(&self) -> bool {
         self.0.cancelled.store(true, Ordering::Release);
         self.0.caller.wake();
-        if let Some(task) = self.0.detached.lock().as_ref() {
+        let detached = self.0.detached.lock();
+        if let Some(task) = detached.as_ref() {
             task.abort();
         }
+        detached.is_some()
     }
 
     pub(super) fn joined(&self) -> impl Future<Output = ()> + Send + 'static {
@@ -149,15 +151,31 @@ impl<T: Send + 'static> Drop for PluginDetachable<T> {
         let group = self.group.clone();
         let (id, plugin, health) = (self.id, self.plugin, self.health.clone());
         let name = std::mem::take(&mut self.name);
-        let task = self.handle.spawn(async move {
-            let _completion = completion;
-            let failure = catch_handler_panic(future)
-                .await
-                .err()
-                .map(|caught| bounded_failure(panicked(&caught)));
-            finish_task(group, id, plugin, name, health, failure);
+        let task = self.handle.spawn(Handover {
+            future: Box::pin(async move {
+                let failure = catch_handler_panic(future)
+                    .await
+                    .err()
+                    .map(|caught| bounded_failure(panicked(&caught)));
+                finish_task(group, id, plugin, name, health, failure);
+            }),
+            _completion: completion,
         });
         *detached = Some(task.abort_handle());
+    }
+}
+
+/// 字段按声明顺序析构：被 abort 时 future 先析构，`joined()` 返回时它已不在。
+struct Handover {
+    future: Pin<Box<dyn Future<Output = ()> + Send>>,
+    _completion: Completion,
+}
+
+impl Future for Handover {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        self.future.as_mut().poll(context)
     }
 }
 

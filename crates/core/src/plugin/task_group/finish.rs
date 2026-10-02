@@ -107,9 +107,11 @@ impl TaskGroup {
             }
             drop(blocking_pending);
             drop(detachable_pending);
-            for task in detachable_cancellations {
-                task.cancel();
-            }
+            let mut handed_over = detachable_cancellations
+                .into_iter()
+                .filter(|task| task.cancel())
+                .map(|task| task.joined())
+                .collect::<FuturesUnordered<_>>();
             for abort in async_aborts {
                 abort.abort();
             }
@@ -118,6 +120,7 @@ impl TaskGroup {
                     record_join_error(&mut owner_failures, error);
                 }
             }
+            while handed_over.next().await.is_some() {}
         }
         owner.finished = true;
         finish_errors(self, owner_failures, timed_out, timeout)

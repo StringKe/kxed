@@ -1,5 +1,5 @@
 use super::PluginTaskAborted;
-use crate::plugin::{Plugin, PluginFuture, PluginManager, PluginStart, PluginTasks};
+use crate::plugin::{Plugin, PluginError, PluginFuture, PluginManager, PluginStart, PluginTasks};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +41,36 @@ async fn shutdown_aborts_work_still_running_in_its_caller() {
         .unwrap()
         .unwrap();
     assert_eq!(outcome, Err(PluginTaskAborted));
+}
+
+struct DropFlag(Arc<AtomicBool>);
+
+impl Drop for DropFlag {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// 已转交 task group 的 work 在收尾期限到达时被 abort，finish 返回前它的 future 已经析构。
+#[tokio::test(start_paused = true)]
+async fn finish_joins_handed_over_work_it_aborts_at_the_deadline() {
+    let (_manager, tasks) = scoped(Duration::from_secs(5)).await;
+    let dropped = Arc::new(AtomicBool::new(false));
+    let flag = DropFlag(dropped.clone());
+    let mut work = tasks
+        .detachable("handed-over", async move {
+            let _flag = flag;
+            std::future::pending::<()>().await
+        })
+        .unwrap();
+    assert!(futures_util::poll!(&mut work).is_pending());
+    drop(work);
+    let errors = tasks.group.finish(Duration::from_millis(100)).await;
+    assert!(dropped.load(Ordering::Acquire));
+    assert!(matches!(
+        errors.as_slice(),
+        [PluginError::TaskTimeout { .. }]
+    ));
 }
 
 /// 同一 task 里另一个分支 panic 时，未完成的 work 仍转交 task group 跑完。
