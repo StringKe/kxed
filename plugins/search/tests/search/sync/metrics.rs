@@ -1,14 +1,15 @@
 use crate::sync::engine::BatchFault;
 use crate::sync::fixture::{settings, sqlite, Item};
+use crate::sync::import::seed;
 use crate::sync::relay::insert_many;
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugin_seaorm::sea_orm::sea_query::Table;
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
-use kxed_plugin_search::sync::{self, SyncRelay, SyncSettings};
+use kxed_plugin_search::sync::{self, ImportOptions, SyncRelay, SyncSettings};
 use kxed_plugin_search::Searchable;
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub fn sample(handle: &PrometheusHandle, name: &str, labels: &str) -> Option<f64> {
     let prefix = format!("{name}{{{labels}}} ");
@@ -261,6 +262,33 @@ async fn an_unreachable_engine_slows_the_managed_loop() {
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
     assert_eq!(fixture.keys().await.len(), 200);
+}
+
+/// 调用方在一页写入引擎期间丢弃导入：这一页在独立 task 里提交后照常计入扫描行数。
+#[tokio::test]
+async fn a_dropped_import_page_still_counts_its_rows() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    seed(&fixture, 1..=2).await;
+    fixture.engine.fail_batches(BatchFault::Pause, 1);
+    let import = fixture.search.import::<Item>(ImportOptions::default());
+    tokio::select! {
+        biased;
+        () = fixture.engine.paused() => {}
+        report = import => panic!("the import finished while its page was paused: {report:?}"),
+    }
+    fixture.engine.resume();
+    let index = "index=\"sync_items\"";
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while sample(&handle, "kxed_search_import_rows_total", index) != Some(2.0) {
+        assert!(
+            Instant::now() < deadline,
+            "the dropped page was not counted"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 fn sample_plain(handle: &PrometheusHandle, name: &str) -> Option<f64> {

@@ -1,4 +1,5 @@
 use super::{entry, UNSERIALIZABLE};
+use crate::log_gate::LogGate;
 use crate::sync::dead_letter::{self, Entry};
 use crate::sync::progress;
 use crate::sync::snapshot::Rows;
@@ -13,13 +14,32 @@ pub(super) struct Page {
     pub ops: Vec<IndexOp>,
     pub dead: Vec<Entry>,
     pub next_key: String,
+    /// 本页扫描的业务行数。
+    pub read: u64,
     pub scanned: u64,
 }
 
-/// 写入、写后重读与断点在独立 task 里做完：调用方丢弃 future 时，已写进引擎的旧快照仍会把变化的 key 交给 relay。
+/// 写入、写后重读与断点在独立 task 里做完：调用方丢弃 future 时，已写进引擎的旧快照仍会把变化的 key 交给 relay，
+/// 扫描行数照常计数，失败照常记日志。
+pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
+    search: Arc<Search<E>>,
+    rows: Arc<Rows<M>>,
+    page: Page,
+) -> Result<Option<u64>, SearchError> {
+    let target = page.target.clone();
+    let committed = commit::<E, M>(search, rows, page).await;
+    if let Err(error) = &committed {
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(index = M::INDEX, target = %target, error = %error, suppressed, "search import page failed");
+        }
+    }
+    committed
+}
+
 /// 断点与本页的 dead letter、重新入队的变更同一事务提交。断点已被同一导入的另一次提交推过本页时整页回滚、返回 `None`，
 /// 只把写后重读发现变化的 key 单独交给 relay：本页的旧快照已经写进引擎。
-pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
+async fn commit<E: IndexWriter, M: Searchable>(
     search: Arc<Search<E>>,
     rows: Arc<Rows<M>>,
     page: Page,
@@ -29,6 +49,7 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
         ops,
         mut dead,
         next_key,
+        read,
         scanned,
     } = page;
     let db = search.database().clone();
@@ -54,6 +75,7 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
         .await
         .map_err(failed("search import progress write"))?;
     dead_letter::counted(&dead);
+    metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX).increment(read);
     Ok(Some(dead.len() as u64))
 }
 

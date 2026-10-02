@@ -132,20 +132,20 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
                 Err(key) => dead.push(entry::<M>(key, version, UNSERIALIZABLE, 1)),
             }
         }
-        let scanned = report.rows + models.len() as u64;
+        let read = models.len() as u64;
+        let scanned = report.rows + read;
         let page = Page {
             target: target.clone(),
             ops,
             dead,
             next_key: next_key.clone(),
+            read,
             scanned,
         };
         match detached(commit_page(search.clone(), rows.clone(), page)).await?? {
             Some(failed) => {
                 report.failed += failed;
                 report.rows = scanned;
-                metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
-                    .increment(models.len() as u64);
                 last_key = Some(next_key);
             }
             None => {
