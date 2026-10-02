@@ -1,0 +1,89 @@
+use super::super::*;
+use super::support::remount_message;
+use crate::ClientKind;
+use serde_json::json;
+use std::time::Duration;
+use tokio::sync::Notify;
+
+#[derive(Clone, Default)]
+struct Parked {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl LiveComponent for Parked {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut crate::EventContext<'_>,
+    ) -> crate::ComponentFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Ok(())
+        })
+    }
+
+    fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
+        crate::Html::text("parked")
+    }
+}
+
+#[tokio::test]
+async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends() {
+    let runtime = LivecellRuntime::default();
+    runtime.recovery(true);
+    let parked = Parked::default();
+    let factory = parked.clone();
+    runtime.page("/parked", move || factory.clone()).unwrap();
+    let viewer = Viewer::anonymous();
+    let old = runtime
+        .mount("/parked", None, viewer.clone())
+        .await
+        .unwrap();
+    let event = crate::ClientMessage {
+        version: crate::PROTOCOL_VERSION,
+        connection: old.connection.clone(),
+        page: old.page.clone(),
+        guard: None,
+        csrf: old.csrf.clone(),
+        revision: old.revision,
+        event_id: "slow".to_string(),
+        kind: ClientKind::Event,
+        target: "go".to_string(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: vec![crate::ComponentCall {
+            method: "go".to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+    };
+    let (handling, entered) = (runtime.clone(), parked.entered.clone());
+    let command = tokio::spawn({
+        let viewer = viewer.clone();
+        async move { handling.handle(event, &viewer).await }
+    });
+    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+        .await
+        .expect("the command reaches the component");
+
+    let remount = remount_message(&old.page, old.revision, "r1", "/parked", Vec::new());
+    let remounted = runtime
+        .remount(remount, &viewer, Some(&old.session))
+        .await
+        .unwrap();
+    assert_ne!(remounted.response.page, old.page);
+    assert_eq!(runtime.stats().pages, 2);
+
+    parked.release.notify_one();
+    let _ = command.await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while runtime.stats().pages != 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the old page outlived its command"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

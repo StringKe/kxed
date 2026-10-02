@@ -59,6 +59,10 @@ impl LivecellRuntime {
         // 才允许被摘除并让位，否则伪造 token 既能摘别人的页也能绕过 max_pages。
         // 旧页锁从这里一直持有到摘除，并发重挂拿不到锁就不能再用同一份容量豁免。
         let replacing = self.replaceable_page(&message.page, viewer, session);
+        let busy = replacing
+            .is_none()
+            .then(|| self.busy_page(&message.page))
+            .flatten();
         let replacing_page = replacing.as_ref().map(|_| message.page.as_str());
         let limit = self.inner.config.command_timeout;
         let mounted = match self
@@ -117,6 +121,14 @@ impl LivecellRuntime {
             restored,
         };
         self.remember_remount(&message, viewer, &remounted);
+        if let Some(old) = busy {
+            self.retire_after_command(
+                message.page,
+                old,
+                viewer.clone(),
+                session.map(str::to_owned),
+            );
+        }
         Ok(remounted)
     }
 

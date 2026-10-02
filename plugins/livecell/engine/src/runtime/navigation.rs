@@ -9,6 +9,8 @@ use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::Value;
+use std::sync::Arc;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
 
 #[derive(Clone, Default)]
@@ -165,6 +167,37 @@ impl LivecellRuntime {
         let mut state = state.lock().await;
         state.ensure_live()?;
         self.retire_locked(page, &mut state).await
+    }
+
+    pub(super) fn busy_page(&self, page: &str) -> Option<Arc<AsyncMutex<PageState>>> {
+        let pages = self.inner.pages.lock().expect("Livecell pages");
+        let shared = pages.get(page)?.shared();
+        let busy = shared.try_lock().is_err();
+        busy.then_some(shared)
+    }
+
+    /// 旧页还在执行命令时重挂拿不到它的锁：命令结束后再按同一 viewer 与 session 摘除，
+    /// 否则它占着 session 槽位到 resume_ttl。等锁以 command_timeout 为界。
+    pub(super) fn retire_after_command(
+        &self,
+        page: String,
+        old: Arc<AsyncMutex<PageState>>,
+        viewer: Viewer,
+        session: Option<String>,
+    ) {
+        let runtime = self.clone();
+        let limit = self.inner.config.command_timeout;
+        tokio::spawn(async move {
+            let Ok(mut state) = tokio::time::timeout(limit, old.lock_owned()).await else {
+                return;
+            };
+            if !state.retired
+                && state.viewer == viewer
+                && session.as_deref() == Some(state.session.as_str())
+            {
+                let _ = runtime.retire_locked(&page, &mut state).await;
+            }
+        });
     }
 
     /// 在已持有页锁时摘除 page：page 表、topic 索引与 session 登记同步摘除，组件换出后再释放；

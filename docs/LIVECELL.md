@@ -361,13 +361,13 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
-`Locality::Gone` 是活性超时，不证明 owner 已经终止。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
+`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后（至多等 `command_timeout`）按同一 viewer 与 session 摘除，不留到 `resume_ttl`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
 
 因此短暂的页面并存仍然可能发生。页面 mount 不能承担全局唯一资源占用；业务副作用需要 service 的持久幂等约束。有状态实体的唯一归属与接管由独立的 [Resident 合同](RESIDENT.md) 保证。
 
 ### 8.2 跨节点透明代理与集群扇出
 
-当网关或轮询负载均衡把后续请求打到非 owner 节点时，adapter 自动进行 Locality 判定并透明代理：
+当网关或轮询负载均衡把后续请求打到非 owner 节点时，adapter 自动进行 Locality 判定并透明代理（路由与协议对浏览器不变；时限不同：外来 page 的命令受 `livecell.forward.timeout` 约束，执行超过它的写命令在 owner 上照常完成，代理侧按结果未知回 409，见第 7 节）：
 
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
 2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。接入节点每 `connection_ttl / 3` 发一次空载 keepalive tell，会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`；`Detach` 先于 `Connect` 落地时 owner 留下存活 `connection_ttl` 的墓碑，随后的 `Connect` 回 Busy 而不附着。owner 在三种情况下主动摘除 attachment：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s）且缺席期间没有收到该连接的任何帧、keepalive 停止超过 `connection_ttl`、plugin drain。摘除后 owner 以接入节点自己的 epoch 回告一条 `Detach` tell，接入节点收到后关闭该浏览器连接；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告。浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。反方向对称：接入节点看到 owner 离开 live 集合后同样等满保持期，期间 owner 回到集合就继续代理，满期仍缺席才向浏览器发 `page_gone` 并关闭连接；握手完成时按当时的 live 集合起算一次，握手期间已离开的 owner 不必等下一次成员变化。keepalive tell 连续被拒满 `connection_ttl` 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活。mesh 单向半开（tell 被接受却送不到）不在此判据内。
