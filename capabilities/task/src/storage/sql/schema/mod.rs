@@ -24,6 +24,12 @@ const LEASE_INDEX: Index = Index {
     ..Index::new("kxed_task_lease", "namespace, state, lease_until, id")
 };
 
+/// 主键以 id 开头、其余索引都是部分索引，启动格式扫描只有靠它才不读其他 namespace 的行。
+const FORMAT_INDEX: Index = Index::new("kxed_task_format", "namespace, format_version");
+
+/// 晚于其余索引加入的索引，在已有表上逐个补建。
+const ADDED_INDEXES: [&Index; 2] = [&LEASE_INDEX, &FORMAT_INDEX];
+
 /// 表、索引与审计列都齐全时只读目录，不执行 DDL。
 pub(super) async fn initialize(
     database: &DatabaseConnection,
@@ -82,8 +88,10 @@ async fn migrate_all(
         migrate(database, driver, kind).await?;
         super::cron::schema::migrate(database, driver, kind).await?;
         super::graph::schema::migrate(database, driver, kind).await?;
-    } else if catalog.lease_missing {
-        add_lease_index(database, driver, kind).await?;
+    } else {
+        for index in &catalog.indexes {
+            add_index(database, driver, kind, index).await?;
+        }
     }
     columns::add(database, driver, kind, &catalog.missing).await?;
     if catalog::inspect(database, driver, kind).await?.complete() {
@@ -121,6 +129,7 @@ async fn migrate(
                 ..Index::new("kxed_task_retention", "namespace, expires, id")
             },
             LEASE_INDEX,
+            FORMAT_INDEX,
         ],
     );
     let statement = format!(
@@ -160,19 +169,18 @@ async fn migrate(
     Ok(())
 }
 
-/// 只给其余索引齐全的表补租约索引，不改动其他索引。
-async fn add_lease_index(
+/// 只给其余索引齐全的表补建缺少的后加索引，不改动其他索引。
+async fn add_index(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
     kind: ActorIdKind,
+    index: &Index,
 ) -> Result<(), TaskStoreError> {
-    let statement = driver.add_index("kxed_task_records", &LEASE_INDEX);
+    let statement = driver.add_index("kxed_task_records", index);
     if let Err(error) = database.execute_unprepared(&statement).await {
         // 没有迁移锁的数据库上另一个进程可能刚建了同一索引，复查到索引已存在即视为成功。
         if driver.migration_lock().is_some()
-            || catalog::inspect(database, driver, kind)
-                .await?
-                .lease_missing
+            || catalog::inspect(database, driver, kind).await?.lacks(index)
         {
             return Err(crate::storage::backend::unavailable(error));
         }

@@ -1,4 +1,5 @@
-use crate::storage::sql::driver::Driver;
+use super::ADDED_INDEXES;
+use crate::storage::sql::driver::{Driver, Index};
 use crate::storage::TaskStoreError;
 use kxed_core::audit::{actor_id_type, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
 use sea_orm::sea_query::{Expr, Query};
@@ -7,8 +8,8 @@ use std::collections::HashMap;
 
 const TABLES: &str = "'kxed_task_records', 'kxed_cron_schedules', 'kxed_cron_occurrences', 'kxed_task_graphs', 'kxed_task_graph_children'";
 const INDEXES: &str = "'kxed_task_idempotency', 'kxed_task_due', 'kxed_task_retention', 'kxed_cron_due', 'kxed_cron_expiry'";
-const CURRENT_INDEXES: &str = "'kxed_task_idempotency', 'kxed_task_due', 'kxed_task_retention', 'kxed_task_lease', 'kxed_cron_due', 'kxed_cron_expiry'";
 /// 表级幂等约束加完整 lease、expiry 索引的表同样可用；在已有大表上增删索引会长时间阻塞写入。
+/// 这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描不需要补建格式索引。
 const WIDE_INDEXES: &str =
     "'kxed_task_due', 'kxed_task_lease', 'kxed_task_expiry', 'kxed_cron_due', 'kxed_cron_expiry'";
 const AUDITED: [&str; 5] = [
@@ -21,15 +22,21 @@ const AUDITED: [&str; 5] = [
 
 pub(super) struct Catalog {
     pub(super) objects: bool,
-    /// 表与其余索引齐全，只缺租约索引。
-    pub(super) lease_missing: bool,
+    /// 表与其余索引齐全的 `kxed_task_records` 上仍缺的后加索引。
+    pub(super) indexes: Vec<&'static Index>,
     /// 已存在的表上缺少的审计列；尚未建立的表随建表带上全部审计列。
     pub(super) missing: Vec<(&'static str, &'static str)>,
 }
 
 impl Catalog {
     pub(super) fn complete(&self) -> bool {
-        self.objects && !self.lease_missing && self.missing.is_empty()
+        self.objects && self.indexes.is_empty() && self.missing.is_empty()
+    }
+
+    pub(super) fn lacks(&self, index: &Index) -> bool {
+        self.indexes
+            .iter()
+            .any(|missing| missing.name == index.name)
     }
 }
 
@@ -39,10 +46,10 @@ pub(super) async fn inspect(
     driver: &dyn Driver,
     kind: ActorIdKind,
 ) -> Result<Catalog, TaskStoreError> {
-    let (objects, lease_missing) = objects(database, driver).await?;
+    let (objects, indexes) = objects(database, driver).await?;
     Ok(Catalog {
         objects,
-        lease_missing,
+        indexes,
         missing: missing_columns(database, driver, kind).await?,
     })
 }
@@ -50,22 +57,25 @@ pub(super) async fn inspect(
 async fn objects(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
-) -> Result<(bool, bool), TaskStoreError> {
+) -> Result<(bool, Vec<&'static Index>), TaskStoreError> {
     // 已有 schema 上的 CREATE INDEX IF NOT EXISTS 仍会锁表，扩容时必须避开 DDL。
-    let query = Query::select()
+    let mut query = Query::select()
         .expr_as(
             Expr::cust(format!("({})", driver.catalog(TABLES, INDEXES))),
             "narrow_count",
-        )
-        .expr_as(
-            Expr::cust(format!("({})", driver.catalog(TABLES, CURRENT_INDEXES))),
-            "current_count",
         )
         .expr_as(
             Expr::cust(format!("({})", driver.catalog(TABLES, WIDE_INDEXES))),
             "wide_count",
         )
         .to_owned();
+    for index in ADDED_INDEXES {
+        let name = format!("'{}'", index.name);
+        query.expr_as(
+            Expr::cust(format!("({})", driver.catalog(TABLES, &name))),
+            index.name,
+        );
+    }
     let row = database
         .query_one(&query)
         .await
@@ -77,8 +87,15 @@ async fn objects(
     };
     let narrow = count("narrow_count")? == 10;
     let wide = count("wide_count")? == 10;
-    let current = count("current_count")? == 11;
-    Ok((narrow || wide, narrow && !current && !wide))
+    let mut missing = Vec::new();
+    if narrow && !wide {
+        for index in ADDED_INDEXES {
+            if count(index.name)? != 6 {
+                missing.push(index);
+            }
+        }
+    }
+    Ok((narrow || wide, missing))
 }
 
 async fn missing_columns(

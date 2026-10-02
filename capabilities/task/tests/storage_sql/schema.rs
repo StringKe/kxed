@@ -12,15 +12,79 @@ const WIDE_TASK_TABLE: [&str; 5] = [
     "CREATE INDEX kxed_task_expiry ON kxed_task_records (namespace, state, expires, id)",
 ];
 
-async fn lease_index(database: &sea_orm::DatabaseConnection) -> Option<String> {
+async fn index(database: &sea_orm::DatabaseConnection, name: &str) -> Option<String> {
     database
-        .query_one_raw(Statement::from_string(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = 'kxed_task_lease'",
+            "SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?",
+            [name.into()],
         ))
         .await
         .unwrap()
         .map(|row| row.try_get::<String>("", "sql").unwrap())
+}
+
+async fn lease_index(database: &sea_orm::DatabaseConnection) -> Option<String> {
+    index(database, "kxed_task_lease").await
+}
+
+async fn health_scan_plan(database: &sea_orm::DatabaseConnection) -> String {
+    database
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "EXPLAIN QUERY PLAN SELECT * FROM kxed_task_records WHERE namespace = 'tasks' AND format_version <> 1 LIMIT 1",
+        ))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.try_get::<String>("", "detail").unwrap())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// 主键以 id 开头、其余索引都是部分索引；启动格式扫描靠格式索引只读本 namespace，缺它的已有表在连接时补建。
+#[tokio::test]
+async fn the_format_scan_reads_one_namespace_and_tables_missing_added_indexes_gain_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("tasks.sqlite").display()
+    );
+    let config = SqlTaskStoreConfig {
+        url: url.clone().into(),
+        ..Default::default()
+    };
+    SqlTaskStore::connect(&config)
+        .await
+        .unwrap()
+        .close()
+        .await
+        .unwrap();
+    let database = sea_orm::Database::connect(&url).await.unwrap();
+    let created = index(&database, "kxed_task_format")
+        .await
+        .expect("new tables carry the format index");
+    assert!(created.contains("(namespace, format_version)"), "{created}");
+    let plan = health_scan_plan(&database).await;
+    assert!(plan.contains("USING INDEX kxed_task_format"), "{plan}");
+
+    for statement in ["DROP INDEX kxed_task_format", "DROP INDEX kxed_task_lease"] {
+        database.execute_unprepared(statement).await.unwrap();
+    }
+    assert!(index(&database, "kxed_task_format").await.is_none());
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    assert!(index(&database, "kxed_task_format").await.is_some());
+    assert!(lease_index(&database).await.is_some());
+    store.close().await.unwrap();
+
+    database
+        .execute_unprepared("DROP INDEX kxed_task_format")
+        .await
+        .unwrap();
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    assert!(index(&database, "kxed_task_format").await.is_some());
+    store.close().await.unwrap();
+    database.close().await.unwrap();
 }
 
 /// 过期租约的接管分段按 (state, lease_until) 只读过期的行；早先建出的缺租约索引的表在连接时补建。
