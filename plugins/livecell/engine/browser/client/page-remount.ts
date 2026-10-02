@@ -5,6 +5,7 @@ import { LivecellHttpError, rejectedBeforeExecution } from '../transports/http'
 import { LivecellTimeoutError } from './command-deadline'
 import type { KxedHooks } from '../extensions'
 import type { CommandPump } from './command-pump'
+import { reportError } from './errors'
 import { announceExpired } from './expired-notice'
 import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
 import type { LivecellPageState } from './page-state'
@@ -83,7 +84,7 @@ export class RemountController {
     if (this.failures.length >= MAX_FAILED_REMOUNTS) {
       if (!this.budgetNotified) {
         this.budgetNotified = true
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Livecell remount budget exhausted') }))
+        reportError(new Error('Livecell remount budget exhausted'))
         announceExpired('remount')
       }
       return false
@@ -105,7 +106,7 @@ export class RemountController {
       await this.begin(attempt)
     } catch (error) {
       // 抓取或中止阶段抛错时命令泵已暂停：不复位就永远停在 'remount' 态。
-      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+      reportError(error)
       this.abandon(attempt)
     }
     return settled

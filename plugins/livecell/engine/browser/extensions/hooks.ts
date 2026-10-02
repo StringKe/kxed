@@ -1,3 +1,4 @@
+import { reportError } from '../client/errors'
 import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
 
@@ -94,7 +95,7 @@ class KxedFrameScheduler {
       try {
         task()
       } catch (error) {
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+        reportError(error)
       }
     }
   }
@@ -164,7 +165,7 @@ export class KxedHooks {
         try {
           entry.handler(detail)
         } catch (error) {
-          window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+          reportError(error)
         }
       }
     }
@@ -232,7 +233,7 @@ export class KxedHooks {
       try {
         directive.handler(element, event, element.dataset[this.datasetName(name)] || '')
       } catch (error) {
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+        reportError(error)
       }
     }
   }

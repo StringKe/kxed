@@ -7,6 +7,7 @@ import type { KxedBrowser, KxedDispose } from '../extensions'
 import { createWireMessage, type Command, type DispatchRequest, type KxedCapabilities, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
+import { reportError } from './errors'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
 import { LivecellPageState } from './page-state'
@@ -46,7 +47,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         opened: () => this.pump.transportOpened(),
         disconnected: () => this.pump.transportDisconnected(),
         acknowledged: (eventId) => this.pump.acknowledged(eventId),
-        malformed: (error) => window.dispatchEvent(new CustomEvent('livecell:error', { detail: error })),
+        malformed: reportError,
         exhausted: (attempts) => {
           // WS 退避耗尽即宣告该部署没有可用 WS：命令泵必须降级为 HTTP-only 继续工作，
           // 否则 'fatal' 只剩一条永远走不通的 WS 握手出口。
@@ -79,7 +80,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     document.addEventListener('alpine:init', () => this.initializeAlpine())
     window.addEventListener('popstate', () => {
       void this.navigate(window.location.pathname + window.location.search).catch((error) => {
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+        reportError(error)
         window.location.assign(window.location.href)
       })
     })

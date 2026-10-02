@@ -4,7 +4,7 @@ import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireResponse } from '../protocol'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
-import { KxedCommandError } from './errors'
+import { KxedCommandError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 import { BUSY, PAGE_GONE, REVISION_CONFLICT, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
@@ -25,11 +25,7 @@ export class ResponseApply {
   ) {}
 
   receive(response: unknown) {
-    this.responses = this.responses
-      .then(() => this.apply(response))
-      .catch((error) => {
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
-      })
+    this.responses = this.responses.then(() => this.apply(response)).catch(reportError)
     return this.responses
   }
 
@@ -45,7 +41,7 @@ export class ResponseApply {
     const connecting = response.event_id === this.pump.connectEventId
     const code = response.error?.code
     if (!response.event_id && response.page !== this.state.page) {
-      this.report(new Error('Livecell push belongs to a different page'))
+      reportError(new Error('Livecell push belongs to a different page'))
       return
     }
     if (connecting && response.page !== this.state.page) {
@@ -68,7 +64,7 @@ export class ResponseApply {
     if (code === BUSY && this.pump.retryBusy(response.event_id)) return
     if (response.event_id && !connecting && !command) {
       if (this.pump.finished(response.event_id)) return
-      this.report(new Error('Unexpected Livecell response event'))
+      reportError(new Error('Unexpected Livecell response event'))
       return
     }
     // event 里的 `EventContext::navigate` 在同一回执中挂载新 page，并以 navigate effect 声明目标地址，与 navigate 命令同样换页。
@@ -139,7 +135,7 @@ export class ResponseApply {
     } catch (error) {
       const failure = error instanceof Error ? error : new Error('Livecell morph failed')
       if (command) this.recoverCommand(response, command, failure)
-      else this.report(failure)
+      else reportError(failure)
       return
     }
     this.hooks.emit('message.received', response)
@@ -153,7 +149,7 @@ export class ResponseApply {
   private rejectResponse(response: unknown, error: Error) {
     const eventId = wireResponseEventId(response)
     if (eventId && this.pump.has(eventId)) this.pump.failActive(eventId, error)
-    else this.report(error)
+    else reportError(error)
   }
 
   private recoverCommand(response: WireResponse, command: ActiveCommand, error: Error) {
@@ -162,12 +158,8 @@ export class ResponseApply {
     try {
       recoverNavigationLocation(response.effects)
     } catch (recoveryError) {
-      this.report(recoveryError)
+      reportError(recoveryError)
     }
-  }
-
-  private report(error: unknown) {
-    window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
   }
 
   private transitionPage(from: string, to: string) {

@@ -4,6 +4,7 @@ import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } fr
 import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
+import { reportError } from './errors'
 import { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 认识接收确认帧；旧节点忽略 connect 的 payload。
@@ -63,7 +64,7 @@ export class CommandPump {
       const invalid = serializationError(outgoing)
       if (invalid) {
         this.rejectCommand(command, invalid)
-        window.dispatchEvent(new CustomEvent('livecell:error', { detail: invalid }))
+        reportError(invalid)
         continue
       }
       const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
@@ -134,7 +135,7 @@ export class CommandPump {
     window.clearTimeout(entry.timer)
     this.busy.set(entry.loading, false)
     ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
-    window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+    reportError(error)
     this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
     this.resumeConnect()
     if (continueQueue) this.pump()
@@ -244,7 +245,7 @@ export class CommandPump {
 
   completeHandshake() {
     if (!this.transports.websocketMarkReady()) {
-      window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Livecell WebSocket handshake completed in an invalid state') }))
+      reportError(new Error('Livecell WebSocket handshake completed in an invalid state'))
       return
     }
     this.paused = false

@@ -1,4 +1,4 @@
-import { KxedCommandError } from '../client/errors'
+import { KxedCommandError, reportError } from '../client/errors'
 import type { KxedResult } from '../protocol'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
@@ -81,7 +81,7 @@ export class KxedInteractions {
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell submit arguments')
       void this.host.call(target, form, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
     } catch (error) {
-      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+      reportError(error)
     }
   }
 
@@ -109,7 +109,7 @@ export class KxedInteractions {
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
       void this.host.call(target, action, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
     } catch (error) {
-      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+      reportError(error)
     }
   }
 
@@ -154,7 +154,7 @@ export class KxedInteractions {
         void this.host.call(action.method, element, action.params, action.metadata, this.flushPendingTimers()).catch(() => {})
       })
     } catch (error) {
-      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+      reportError(error)
     }
     return true
   }

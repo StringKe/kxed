@@ -22,3 +22,7 @@ export class KxedCommandError extends Error {
     this.revision = revision
   }
 }
+
+export function reportError(detail: unknown) {
+  window.dispatchEvent(new CustomEvent('livecell:error', { detail }))
+}

@@ -1,3 +1,4 @@
+import { reportError } from '../client/errors'
 import { KxedHooks } from './hooks'
 import type { KxedDispose } from './hooks'
 
@@ -45,7 +46,7 @@ export class KxedEffects {
         try {
           handler(effect)
         } catch (error) {
-          window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+          reportError(error)
         }
       } else window.dispatchEvent(new CustomEvent('kxed:effect', { detail: effect }))
     }
@@ -54,12 +55,12 @@ export class KxedEffects {
   private redirect(url: string) {
     const target = new URL(url, window.location.href)
     if (target.protocol === 'http:' || target.protocol === 'https:') window.location.assign(target.href)
-    else window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Unsafe redirect protocol') }))
+    else reportError(new Error('Unsafe redirect protocol'))
   }
 
   private history(url: string) {
     const target = new URL(url, window.location.href)
-    if (target.origin !== window.location.origin || target.hash) window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Unsafe navigate URL') }))
+    if (target.origin !== window.location.origin || target.hash) reportError(new Error('Unsafe navigate URL'))
     else if (window.location.pathname + window.location.search !== target.pathname + target.search) history.pushState({}, '', target.pathname + target.search)
   }
 
