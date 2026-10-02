@@ -28,7 +28,7 @@ impl SqlAuthStore {
         Ok(())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "storage-sqlite"))]
     pub(crate) fn rechecks_connection_failure(error: &DbErr) -> bool {
         stale(error)
     }
