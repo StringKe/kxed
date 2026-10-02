@@ -74,7 +74,7 @@ async fn an_affine_retry_recomputes_the_owner_once_the_dead_target_leaves_the_vi
     let outcome = adapter
         .execute_remote(
             Bytes::from_static(b"task"),
-            Duration::from_secs(60),
+            Duration::from_secs(30),
             Some(affinity),
         )
         .await;
