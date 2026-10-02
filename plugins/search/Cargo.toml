@@ -13,13 +13,14 @@ default = []
 http = ["dep:reqwest", "dep:base64"]
 elasticsearch = ["http"]
 opensearch = ["http"]
-clickhouse = ["http"]
+clickhouse = ["http", "dep:form_urlencoded"]
 meilisearch = ["http"]
 typesense = ["http"]
 lake = ["http", "dep:percent-encoding"]
 
 [dependencies]
 base64 = { version = "0.22", optional = true }
+form_urlencoded = { version = "1.2.2", optional = true }
 percent-encoding = { version = "2", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2", "query"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std"] }

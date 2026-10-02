@@ -57,7 +57,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 - 数据库必须是 Atomic 引擎，重建依赖 `EXCHANGE TABLES`。
 - `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
 - 每个请求带 `max_execution_time`（`timeout_ms` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
-- 写入前的版本预查每 1000 个 key 一条查询，key 列表与 In 过滤的取值按值类型各作为一个 `Array` 查询参数传入：HTTP 接口每个请求最多解析 1000 个 URL 参数，逐值绑定会在 key 或取值较多时被服务端拒绝。
+- 写入前的版本预查每 1000 个 key 一条查询，key 列表与 In 过滤的取值按值类型装进 `Array` 查询参数，多个参数之间用 `OR` 连接：HTTP 接口每个请求最多解析 1000 个 URL 参数，逐值绑定会在 key 或取值较多时被服务端拒绝；单个参数值按 URL 编码后的长度受 `http_max_field_value_size`（默认 128 KiB）限制，长 key 与非 ASCII key 编码后膨胀，所以每个数组参数编码后不超过 64 KiB，超出时拆成下一个参数。
 - 写入是一条 INSERT，没有逐条结果；过载、超时与副本不可用这类可重试异常码整批返回 `Unavailable`。
 
 ### Meilisearch 与 Typesense

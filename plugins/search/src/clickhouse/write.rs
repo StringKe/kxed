@@ -133,9 +133,14 @@ impl ClickHouseEngine {
         for chunk in keys.chunks(LOOKUP_CHUNK) {
             let mut params = Params::default();
             let chunk: Vec<String> = chunk.iter().map(|key| (*key).to_owned()).collect();
-            let placeholder = params.array("String", &chunk);
+            let any: Vec<String> = params
+                .arrays("String", &chunk)
+                .into_iter()
+                .map(|placeholder| format!("`{KEY}` IN {placeholder}"))
+                .collect();
             let sql = format!(
-                "SELECT `{KEY}`, max(`{VERSION}`) FROM {table} WHERE `{KEY}` IN {placeholder} GROUP BY `{KEY}`"
+                "SELECT `{KEY}`, max(`{VERSION}`) FROM {table} WHERE {} GROUP BY `{KEY}`",
+                any.join(" OR ")
             );
             let rows = self.select(index, sql, params, "version lookup").await?;
             for row in rows.rows {

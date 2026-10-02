@@ -117,9 +117,19 @@ fn decoded(query: &str) -> Vec<(String, String)> {
     url.query_pairs().into_owned().collect()
 }
 
+/// 服务端在 URL 解码前逐字符比较单个参数值与 `http_max_field_value_size` 的默认值。
+const FIELD_VALUE_LIMIT: usize = 131_072;
+
 fn array_params(query: &str) -> Vec<String> {
     let pairs = decoded(query);
     assert!(pairs.len() <= FORM_FIELD_LIMIT, "{} fields", pairs.len());
+    for (name, raw) in query.split('&').filter_map(|pair| pair.split_once('=')) {
+        assert!(
+            raw.len() < FIELD_VALUE_LIMIT,
+            "{name} is {} bytes encoded",
+            raw.len()
+        );
+    }
     pairs
         .into_iter()
         .filter(|(name, _)| name.starts_with("param_"))

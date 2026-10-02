@@ -54,19 +54,34 @@ impl Params {
         format!("{{{name}:{ty}}}")
     }
 
-    /// 整组值只占一个 URL 参数：ClickHouse HTTP 接口每个请求最多解析 1000 个参数。
-    pub(super) fn array(&mut self, ty: &str, values: &[String]) -> String {
+    /// 一组值按编码后长度装进尽量少的数组参数：ClickHouse HTTP 接口每个请求最多解析 1000 个参数，
+    /// 单个参数值按 URL 编码后的长度受 `http_max_field_value_size`（默认 128 KiB）限制。
+    pub(super) fn arrays(&mut self, ty: &str, values: &[String]) -> Vec<String> {
         let quoted = ty == "String" || ty.starts_with("DateTime");
-        let items: Vec<String> = values
-            .iter()
-            .map(|value| {
-                if quoted {
-                    format!("'{}'", escape(value).replace('\'', "\\'"))
-                } else {
-                    value.clone()
-                }
-            })
-            .collect();
+        let mut placeholders = Vec::new();
+        let mut items = Vec::new();
+        let mut encoded = 0;
+        for value in values {
+            let item = if quoted {
+                format!("'{}'", escape(value).replace('\'', "\\'"))
+            } else {
+                value.clone()
+            };
+            let size = encoded_len(&item) + ENCODED_SEPARATOR;
+            if !items.is_empty() && encoded + size > ARRAY_PARAM_BYTES {
+                placeholders.push(self.array(ty, std::mem::take(&mut items)));
+                encoded = 0;
+            }
+            encoded += size;
+            items.push(item);
+        }
+        if !items.is_empty() {
+            placeholders.push(self.array(ty, items));
+        }
+        placeholders
+    }
+
+    fn array(&mut self, ty: &str, items: Vec<String>) -> String {
         let name = format!("p{}", self.pairs.len());
         let literal = format!("[{}]", items.join(","));
         self.pairs.push((format!("param_{name}"), literal));
@@ -80,6 +95,17 @@ impl Params {
     pub(super) fn into_pairs(self) -> Vec<(String, String)> {
         self.pairs
     }
+}
+
+/// 低于服务端默认上限一半，留出方括号与其他参数的余量。
+const ARRAY_PARAM_BYTES: usize = 64 * 1024;
+/// 元素之间的逗号编码后是 `%2C`。
+const ENCODED_SEPARATOR: usize = 3;
+
+fn encoded_len(text: &str) -> usize {
+    form_urlencoded::byte_serialize(text.as_bytes())
+        .map(str::len)
+        .sum()
 }
 
 /// 参数值按 escaped 文本格式解析，反斜杠与控制字符必须转义。
@@ -282,3 +308,7 @@ pub(super) fn text_cell(value: &Value) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "client_tests.rs"]
+mod tests;

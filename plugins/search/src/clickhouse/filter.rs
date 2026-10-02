@@ -31,7 +31,8 @@ pub(super) fn conditions<'a>(
                 }
                 let any: Vec<String> = groups
                     .iter()
-                    .map(|(ty, texts)| format!("{column} IN {}", params.array(ty, texts)))
+                    .flat_map(|(ty, texts)| params.arrays(ty, texts))
+                    .map(|placeholder| format!("{column} IN {placeholder}"))
                     .collect();
                 conditions.push(format!("({})", any.join(" OR ")));
             }
