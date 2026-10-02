@@ -37,8 +37,8 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
     committed
 }
 
-/// 断点与本页的 dead letter、重新入队的变更同一事务提交。断点已被同一导入的另一次提交推过本页时整页回滚、返回 `None`，
-/// 只把写后重读发现变化的 key 单独交给 relay：本页的旧快照已经写进引擎。
+/// 断点与本页的 dead letter、重新入队的变更同一事务提交。断点已被同一导入的另一次提交推过本页时不写 dead letter、返回 `None`，
+/// 写后重读发现变化的 key 仍在这个事务里交给 relay：本页的旧快照已经写进引擎。
 async fn commit<E: IndexWriter, M: Searchable>(
     search: Arc<Search<E>>,
     rows: Arc<Rows<M>>,
@@ -60,10 +60,9 @@ async fn commit<E: IndexWriter, M: Searchable>(
         rows.stale(&db, &written).await?
     };
     let transaction = begin(&db).await?;
-    dead_letter::insert(&transaction, &dead).await?;
     outbox::record(&transaction, &changed).await?;
     let from = scanned - read;
-    if !progress::advance(
+    let advanced = progress::advance(
         &transaction,
         &target,
         rows.version,
@@ -71,19 +70,17 @@ async fn commit<E: IndexWriter, M: Searchable>(
         from,
         scanned,
     )
-    .await?
-    {
-        transaction
-            .rollback()
-            .await
-            .map_err(failed("search import progress rollback"))?;
-        requeue(&db, &changed).await?;
-        return Ok(None);
+    .await?;
+    if advanced {
+        dead_letter::insert(&transaction, &dead).await?;
     }
     transaction
         .commit()
         .await
         .map_err(failed("search import progress write"))?;
+    if !advanced {
+        return Ok(None);
+    }
     dead_letter::counted(&dead);
     metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX).increment(read);
     Ok(Some(dead.len() as u64))

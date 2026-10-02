@@ -1,7 +1,8 @@
-use crate::sync::engine::BatchFault;
+use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::fixture::{settings, Fixture, Item};
 use crate::sync::import::seed;
-use kxed_plugin_search::sync::{ImportOptions, SyncSettings};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_search::sync::{ImportOptions, SyncSettings, DEAD_LETTER_TABLE};
 use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,45 @@ pub async fn an_unversioned_import_requeues_rows_changed_during_its_write(fixtur
         .unwrap();
     assert_eq!(titled(fixture, "renamed").await, ["1"]);
     assert_eq!(pending(fixture).await, 0);
+}
+
+/// 一页的写入停在引擎里，期间另一次调用导入完这一页、relay 写入 key 2 的新值，旧页随后用旧快照覆盖它：
+/// 后到的提交不写 dead letter，变化的 key 与断点判定同一事务进 outbox。用 SQLite 触发器让 dead letter 写入失败，只在 SQLite 上运行。
+#[tokio::test]
+async fn a_late_unversioned_page_requeues_without_writing_dead_letters() {
+    let fixture = crate::sync::fixture::sqlite().await;
+    fixture.engine.without_external_versions();
+    seed(&fixture, 1..=2).await;
+    fixture.engine.fail_key("1", KeyFault::Failed, 2);
+    fixture.engine.fail_batches(BatchFault::Pause, 1);
+    let stale = fixture.search.import::<Item>(ImportOptions::default());
+    let winner = async {
+        fixture.engine.paused().await;
+        let report = fixture.search.import::<Item>(ImportOptions::default());
+        assert!(report.await.unwrap().completed);
+        let block = format!(
+            "CREATE TRIGGER kxed_test_block_dead_letter BEFORE INSERT ON {DEAD_LETTER_TABLE} \
+             BEGIN SELECT RAISE(ABORT, 'scripted'); END"
+        );
+        fixture.db.execute_unprepared(&block).await.unwrap();
+        fixture.update(2, "renamed", false).await;
+        assert_eq!(fixture.relay().run_once().await.unwrap().applied, 1);
+        fixture.engine.resume();
+    };
+    let (stale, ()) = tokio::join!(stale, winner);
+    stale.unwrap();
+    assert!(titled(&fixture, "renamed").await.is_empty());
+    assert_eq!(pending(&fixture).await, 1);
+
+    fixture
+        .relay()
+        .drain(Duration::from_secs(10))
+        .await
+        .unwrap();
+    assert_eq!(titled(&fixture, "renamed").await, ["2"]);
+    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let keys: Vec<_> = letters.into_iter().map(|letter| letter.key).collect();
+    assert_eq!(keys, ["1"]);
 }
 
 /// 一页拆成单条 chunk，第一个 chunk 到达引擎时停住。
