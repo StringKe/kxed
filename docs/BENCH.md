@@ -41,7 +41,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
 | HTTP listener 连接 | 业务端口与独立 WS 端口各 `2 × server.http.max_in_flight`（默认 8192）；业务端口同时提供探针时另加 16 条探针预留；运维端口 128，其请求容量 64 中 48 给 scrape、16 留给探针；每条 HTTP/1 连接读写缓冲 16 KiB，请求行加请求头超出时 431 | `crates/kxed/src/runtime/http_connections.rs`、`crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
-| 每个 WS/TCP/UDP destination outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
+| 每条 WS/TCP 连接 outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
+| UDP outbound | 全进程一条 256 项队列；direct reply 路径与每个地址绑定各有 retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/datagram.rs` |
 | 进程 outbound retained bytes | 64MiB | `crates/kxed/src/outbound/mod.rs` |
 | Event subscriber | 256 项且 1MiB；进程合计 64MiB | `capabilities/event/src/fanout/mod.rs` |
 | Task ready | 默认 1024 items、encoded payload 精确合计 64MiB；Normal concurrency 默认 64、范围 1..=4096 | `tasks.ready.*`、`tasks.concurrency` |
@@ -56,7 +57,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Livecell page | 每进程 4096、每 session 32；每 page field store 1MiB，已处理 outcome 回放 128 条且 1MiB（最新一条总保留）；全局 retired 与 remount 回放各 4096 条且 64MiB；每 session 推送通道 128 条且 16MiB（空通道总接纳一条，超出改投 `livecell:realtime-lagged`）；接入节点每条 WS 回推通道排队与组装中合计 32MiB（空通道总接纳一条）；component 自身 state 不计量 | `plugins/livecell/engine/src/runtime/limits.rs`、`plugins/livecell/plugin/src/socket/channels/mod.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |
 | Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `capabilities/resident/src/settings/mod.rs` |
-| Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/mod.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
+| Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n log n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/sweep.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
 | Resident 接管握手并发 | 单个 key 同时探测的前任数 `residents.placement.claim_concurrency`，默认 4、上限 64 | `capabilities/resident/src/placement/claim/mod.rs` |
 | Resident 调用重试 | `residents.call_retry.attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
 | Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
