@@ -1,4 +1,4 @@
-use super::helpers::{contract, display_name, first, resources, sequence, text};
+use super::helpers::{contract, display_name, first, integer, resources, sequence, text};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
@@ -8,6 +8,8 @@ pub(crate) const MANAGEMENT_PORT: i64 = 9090;
 
 const MANAGEMENT_KEY: &str = "KXED__SERVER__MANAGEMENT__BIND";
 const PSK_KEY: &str = "KXED__FABRIC__PSK";
+/// `/healthz` 要等全部 plugin start 跑完才应答，预算须大于各 startup_timeout 之和；与 EC2 liveness 的 60 秒启动宽限一致。
+const STARTUP_PROBE_BUDGET_SECS: i64 = 60;
 
 /// 配了独立运维端口的进程会把 `/healthz`、`/readyz` 与 `/metrics` 从公网 HTTP router
 /// 上摘掉，所以探针与 Prometheus 抓取必须一起搬过去，否则整批 Pod 探针 404。
@@ -85,6 +87,16 @@ fn validate_probes(container: &Value, port: &str, name: &str) -> Result<()> {
     contract(
         actual == expected,
         format!("Deployment/{name} must serve the complete probe contract on the {port} port"),
+    )?;
+    let startup = |key: &str| integer(container, &["startupProbe", key]);
+    contract(
+        startup("timeoutSeconds").is_some_and(|seconds| seconds > 0),
+        format!("Deployment/{name} startupProbe must set timeoutSeconds explicitly"),
+    )?;
+    let budget = startup("failureThreshold").unwrap_or(3) * startup("periodSeconds").unwrap_or(10);
+    contract(
+        budget >= STARTUP_PROBE_BUDGET_SECS,
+        format!("Deployment/{name} startupProbe failureThreshold * periodSeconds must be at least {STARTUP_PROBE_BUDGET_SECS} seconds"),
     )
 }
 
@@ -153,4 +165,41 @@ pub(crate) fn require_cluster_authentication(
         env.contains_key(MANAGEMENT_KEY),
         format!("Deployment/{name} must isolate operations endpoints with {MANAGEMENT_KEY}"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_probes;
+    use serde_json::{json, Value};
+
+    fn probes(mut startup: Value) -> anyhow::Result<()> {
+        startup["httpGet"] = json!({ "path": "/healthz", "port": "http" });
+        let container = serde_yaml_ng::to_value(json!({
+            "startupProbe": startup,
+            "readinessProbe": { "httpGet": { "path": "/readyz", "port": "http" } },
+            "livenessProbe": { "httpGet": { "path": "/healthz", "port": "http" } },
+        }))
+        .unwrap();
+        validate_probes(&container, "http", "kxed-test")
+    }
+
+    #[test]
+    fn startup_probe_covers_the_sixty_second_start_budget() {
+        probes(json!({ "timeoutSeconds": 2, "periodSeconds": 2, "failureThreshold": 30 })).unwrap();
+        for short in [
+            json!({ "timeoutSeconds": 1, "periodSeconds": 1, "failureThreshold": 30 }),
+            json!({ "timeoutSeconds": 1 }),
+        ] {
+            let error = probes(short.clone()).unwrap_err().to_string();
+            assert!(error.contains("at least 60 seconds"), "{short}: {error}");
+        }
+    }
+
+    #[test]
+    fn startup_probe_states_its_timeout() {
+        let error = probes(json!({ "periodSeconds": 2, "failureThreshold": 30 }))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("timeoutSeconds explicitly"), "{error}");
+    }
 }

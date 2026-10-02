@@ -125,8 +125,9 @@ spec:
             httpGet:
               path: /healthz
               port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
             failureThreshold: 30
-            periodSeconds: 1
           readinessProbe:
             httpGet:
               path: /readyz
