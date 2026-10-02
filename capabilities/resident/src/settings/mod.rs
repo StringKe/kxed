@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+mod release;
 mod skip;
 
 /// `residents.capacity.instances` 的编译期上限。
@@ -92,7 +93,7 @@ pub struct ResidentSettings {
     pub placement_lease_ttl: Duration,
     /// 新 owner 等待前任释放确认的宽限期。
     pub placement_claim_grace: Duration,
-    /// 释放确认 ask 的截止时间；必须 `< call_timeout`。
+    /// 释放确认 ask 的截止时间；必须小于 `call_timeout` 与接管跨度。
     pub placement_release_timeout: Duration,
     /// 单次调用允许被重定向的最大次数。
     pub placement_max_redirects: usize,
@@ -132,6 +133,7 @@ impl ResidentSettings {
         self.validate_capacity()?;
         self.validate_timeouts()?;
         self.validate_placement()?;
+        self.validate_release_window()?;
         self.validate_handshake_skip()?;
         self.validate_call_retry()?;
         Ok(())

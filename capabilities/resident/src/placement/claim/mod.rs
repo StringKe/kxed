@@ -234,7 +234,7 @@ async fn resolve_predecessor(
         if now >= deadline {
             return false;
         }
-        // 前任最多等满 `release_timeout` 才回 Busy，ask 以严格更大的 `call_timeout` 为界才收得到这个回答。
+        // 前任最多等满 `release_timeout` 才回 Busy；只有剩余接管跨度大于它时，这个回答才先于 ask 超时到达。
         let remaining = deadline
             .saturating_duration_since(now)
             .min(settings.call_timeout);
