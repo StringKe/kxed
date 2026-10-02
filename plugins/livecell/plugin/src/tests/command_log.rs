@@ -68,6 +68,7 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
         .unwrap();
     let warnings = Warnings::default();
     let guard = tracing::subscriber::set_default(warnings.clone());
+    tracing::callsite::rebuild_interest_cache();
     let commands = CommandTasks::default();
     let response = handle_detached(&runtime, &commands, message(&mounted), &viewer)
         .await
@@ -117,8 +118,7 @@ async fn repeated_component_errors_are_logged_once_per_window() {
     runtime.page("/failing", || Failing).unwrap();
     let viewer = Viewer::anonymous();
     let commands = CommandTasks::default();
-    let warnings = crate::warn_count::WarnCount::default();
-    let guard = tracing::subscriber::set_default(warnings.clone());
+    let (warnings, guard) = crate::warn_count::WarnCount::install();
     for index in 0..3 {
         let mounted = runtime
             .mount("/failing", None, viewer.clone())
@@ -165,8 +165,7 @@ async fn repeated_written_field_failures_are_logged_once_per_window() {
         .mount("/failing", None, viewer.clone())
         .await
         .unwrap();
-    let warnings = crate::warn_count::WarnCount::default();
-    let guard = tracing::subscriber::set_default(warnings.clone());
+    let (warnings, guard) = crate::warn_count::WarnCount::install();
     for index in 0..3_u64 {
         let update = ClientMessage {
             event_id: format!("written-{index}"),

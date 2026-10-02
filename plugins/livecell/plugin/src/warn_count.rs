@@ -10,6 +10,15 @@ use tracing::{Event, Metadata, Subscriber};
 pub(crate) struct WarnCount(Arc<AtomicUsize>);
 
 impl WarnCount {
+    /// 进程里还没有 scoped dispatcher 时，并发首次注册的 callsite 可能在 set_default 的重建之后
+    /// 才写回 never（tracing-core 0.1.36 callsite.rs:308-341），装上之后再重建一次覆盖它。
+    pub(crate) fn install() -> (Self, tracing::subscriber::DefaultGuard) {
+        let warnings = Self::default();
+        let guard = tracing::subscriber::set_default(warnings.clone());
+        tracing::callsite::rebuild_interest_cache();
+        (warnings, guard)
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.0.load(Ordering::SeqCst)
     }

@@ -308,9 +308,8 @@ mod tests {
 
     #[test]
     fn redaction_warnings_are_merged_into_one_per_window() {
-        let warnings = crate::warn_count::WarnCount::default();
         let window = kxed_livecell::WarnWindow::default();
-        let guard = tracing::subscriber::set_default(warnings.clone());
+        let (warnings, guard) = crate::warn_count::WarnCount::install();
         for _ in 0..50 {
             assert_eq!(
                 redact_in(&window, "livecell component failed", &SECRET),

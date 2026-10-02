@@ -113,6 +113,7 @@ fn an_owner_side_document_failure_logs_its_cause_but_answers_with_the_fixed_text
     let warnings = Warnings::default();
     let window = kxed_livecell::WarnWindow::default();
     let body = tracing::subscriber::with_default(warnings.clone(), || {
+        tracing::callsite::rebuild_interest_cache();
         error_body_in(
             &window,
             &InboundFailure::Document(DocumentError::InvalidTag("bad tag".to_string())),
