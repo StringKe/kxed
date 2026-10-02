@@ -62,3 +62,20 @@ test('a websocket reconnect reports the push gap once its handshake completes', 
   assert.deepEqual(lagged[0].detail, {})
   assert.ok(events.indexOf(named(events, 'livecell:connected').at(-1)) < events.indexOf(lagged[0]))
 })
+
+test('online on a ready connection abandons the socket and reports the push gap after reconnecting', async () => {
+  const { events, windowEvents } = await connectedSession()
+  const timers = manualTimers()
+  windowEvents.fire('online')
+  assert.equal(FakeWebSocket.instances[0].readyState, FakeWebSocket.CLOSING, 'a ready socket may be half-open once the network returns')
+  assert.equal(named(events, 'livecell:disconnected').length, 1)
+
+  timers.fire(500)
+  assert.equal(FakeWebSocket.instances.length, 2)
+  const socket = FakeWebSocket.instances[1]
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  socket.emit('message', connectResponse(socket, 3))
+  await flush()
+  assert.equal(named(events, 'livecell:realtime-lagged').length, 1)
+})
