@@ -48,7 +48,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 22 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部步骤，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -58,25 +58,30 @@ cargo test --locked -p xtask
 cargo xtask code-shape
 tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
-CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation -p kxed-example-fly-tenant
+cargo check --locked -p 'kxed-example-*'
 cargo xtask guide-check
-cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
-cargo xtask package
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 cargo build --locked -p kxed-example-livecell-foundation && KXED_EXAMPLE_HTTP_BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
+```
+
+发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
+
+```bash
+cargo xtask package
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
 
-`--all-features` 四条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
+`package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行。gate 不生成 rustdoc HTML：文档示例由 `doctest` 步编译运行，HTML 由 docs.rs 在发布时构建。
 
-example check、`guide-check`、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
+`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
+
+example check、`guide-check` 与三个 smoke 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
 教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 与 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 重建两个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与标题 `## N. P` 给出整份文件；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证两份教程。
 
@@ -86,7 +91,7 @@ example check、`guide-check`、`plugin-stack` 测试、三个 smoke 与 `packag
 
 根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info，以限制测试产物大小。调整这两项会触发重新构建，不作为临时加速手段。
 
-门禁里最贵的是 `--all-features` 的 clippy、test、doc，以及 default features 的八个 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
+门禁里最贵的是 `--all-features` 的 clippy 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
 

@@ -1,4 +1,4 @@
-use super::manifest::PACKAGES;
+use super::manifest::Package;
 use crate::support;
 use anyhow::{bail, Context, Result};
 use flate2::read::GzDecoder;
@@ -9,23 +9,25 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tar::Archive;
 
-pub(super) fn check_external_consumers(root: &Path) -> Result<()> {
+pub(super) fn check_external_consumers(
+    root: &Path,
+    metadata: &Value,
+    packages: &[Package],
+) -> Result<()> {
     let temporary = tempfile::Builder::new().prefix("kxed-package-").tempdir()?;
-    let unpacked = unpack_all(root, &temporary.path().join("crates"))?;
+    let unpacked = unpack_all(metadata, packages, &temporary.path().join("crates"))?;
     let target = temporary.path().join("target");
-    for fixture in [
-        "package-consumer",
-        "plugin-consumer",
-        "official-plugin-consumer",
-        "direct-plugin-consumer",
-        "renamed-facade-consumer",
-        "ws-plugin-consumer",
-        "fly-consumer",
-        "fly-seaorm-consumer",
-        "task-redis-consumer",
-    ] {
-        let consumer = temporary.path().join(fixture);
-        copy_directory(&root.join("tests/repo/fixtures").join(fixture), &consumer)?;
+    let fixtures = root.join("tests/repo/fixtures");
+    let mut entries = std::fs::read_dir(&fixtures)
+        .with_context(|| format!("could not read {}", fixtures.display()))?
+        .collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let consumer = temporary.path().join(entry.file_name());
+        copy_directory(&entry.path(), &consumer)?;
         std::fs::create_dir(consumer.join(".cargo"))?;
         std::fs::write(
             consumer.join(".cargo/config.toml"),
@@ -39,28 +41,19 @@ pub(super) fn check_external_consumers(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn unpack_all(root: &Path, destination: &Path) -> Result<BTreeMap<String, PathBuf>> {
+fn unpack_all(
+    metadata: &Value,
+    packages: &[Package],
+    destination: &Path,
+) -> Result<BTreeMap<String, PathBuf>> {
     std::fs::create_dir_all(destination)?;
-    let metadata = support::cargo_metadata(root)?;
-    let package_dir = support::metadata_target_directory(&metadata)?.join("package");
+    let package_dir = support::metadata_target_directory(metadata)?.join("package");
     let mut unpacked = BTreeMap::new();
-    for package in PACKAGES {
-        // 每个 crate 独立读取 cargo metadata 里的实际 version，而不是假设与 xtask 自身编译时
-        // 的 workspace version 一致：一旦某个 crate 未来把 `version.workspace = true` 换成
-        // 显式 version，archive 文件名会分叉，此处的错误要直接点出分叉而不是让人去猜文件去哪了。
-        let published_version = package_version(&metadata, package.name)?;
-        let folder = format!("{}-{}", package.name, published_version);
+    for package in packages {
+        let folder = format!("{}-{}", package.name, package.version);
         let archive_path = package_dir.join(format!("{folder}.crate"));
         if !archive_path.is_file() {
-            bail!(
-                "missing package archive: {} (cargo metadata reports {} at version {}; \
-                 confirm `cargo package -p {}` ran and its Cargo.toml version has not diverged \
-                 from the workspace version used to build this archive name)",
-                archive_path.display(),
-                package.name,
-                published_version,
-                package.name,
-            );
+            bail!("missing package archive: {}", archive_path.display());
         }
         let archive = File::open(&archive_path)
             .with_context(|| format!("could not open {}", archive_path.display()))?;
@@ -71,20 +64,9 @@ fn unpack_all(root: &Path, destination: &Path) -> Result<BTreeMap<String, PathBu
         if !folder.join("README.md").is_file() {
             bail!("{} package archive omitted README.md", package.name);
         }
-        unpacked.insert(package.name.to_owned(), folder);
+        unpacked.insert(package.name.clone(), folder);
     }
     Ok(unpacked)
-}
-
-fn package_version<'a>(metadata: &'a Value, name: &str) -> Result<&'a str> {
-    metadata["packages"]
-        .as_array()
-        .context("cargo metadata omitted packages")?
-        .iter()
-        .find(|package| package["name"].as_str() == Some(name))
-        .with_context(|| format!("cargo metadata omitted {name}"))?["version"]
-        .as_str()
-        .with_context(|| format!("{name} is missing a version in cargo metadata"))
 }
 
 fn consumer_command(arguments: &[&str], consumer: &Path, target: &Path) -> Result<()> {

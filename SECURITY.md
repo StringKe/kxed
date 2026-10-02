@@ -95,4 +95,4 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 ## 发布与响应
 
-使用者应运行最新已修复 release，并在发布前执行 `cargo xtask gate`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark。安全修复公告必须写清受影响版本、攻击前提、修复版本、配置或部署缓解措施，以及是否需要 secret rotation 或数据复核。
+使用者应运行最新已修复 release，并在发布前执行 `cargo xtask gate`、`cargo xtask release`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark。安全修复公告必须写清受影响版本、攻击前提、修复版本、配置或部署缓解措施，以及是否需要 secret rotation 或数据复核。

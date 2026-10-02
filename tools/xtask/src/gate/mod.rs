@@ -13,7 +13,14 @@ use std::time::{Duration, Instant};
 use steps::{Action, Step};
 
 pub fn run(args: Vec<String>) -> Result<()> {
-    let all = steps::all();
+    run_steps("gate", steps::all(), args)
+}
+
+pub fn release(args: Vec<String>) -> Result<()> {
+    run_steps("release", steps::release(), args)
+}
+
+fn run_steps(command: &str, all: Vec<Step>, args: Vec<String>) -> Result<()> {
     if args.iter().any(|arg| arg == "--list") {
         for step in &all {
             println!("{}", step.name);
@@ -22,9 +29,9 @@ pub fn run(args: Vec<String>) -> Result<()> {
     }
     let plan = plan(&all, &args)?;
     if plan.is_empty() {
-        bail!("no gate step selected");
+        bail!("no {command} step selected");
     }
-    execute(plan)
+    execute(command, plan)
 }
 
 /// `--from` 与 `--only` 存在的理由是门禁很贵：一处失败修好之后重跑整条会白烧几十分钟。
@@ -59,7 +66,7 @@ fn position(all: &[Step], name: &str) -> Result<usize> {
         .ok_or_else(|| anyhow::anyhow!("unknown gate step: {name}; run `--list` for the names"))
 }
 
-fn execute(plan: Vec<&Step>) -> Result<()> {
+fn execute(command: &str, plan: Vec<&Step>) -> Result<()> {
     let total = plan.len();
     let mut timings = Vec::new();
     for (ordinal, step) in plan.iter().enumerate() {
@@ -69,13 +76,13 @@ fn execute(plan: Vec<&Step>) -> Result<()> {
         let elapsed = started.elapsed();
         timings.push((step.name, elapsed, outcome.is_ok()));
         if let Err(error) = outcome {
-            report(&timings);
+            report(command, &timings);
             eprintln!("FAIL at {}: {error:#}", step.name);
-            eprintln!("resume with: cargo xtask gate --from {}", step.name);
-            bail!("gate failed at {}", step.name);
+            eprintln!("resume with: cargo xtask {command} --from {}", step.name);
+            bail!("{command} failed at {}", step.name);
         }
     }
-    report(&timings);
+    report(command, &timings);
     Ok(())
 }
 
@@ -100,8 +107,8 @@ fn invoke(step: &Step) -> Result<()> {
     }
 }
 
-fn report(timings: &[(&str, Duration, bool)]) {
-    println!("--- gate summary ---");
+fn report(command: &str, timings: &[(&str, Duration, bool)]) {
+    println!("--- {command} summary ---");
     let mut total = Duration::ZERO;
     for (name, elapsed, passed) in timings {
         total += *elapsed;

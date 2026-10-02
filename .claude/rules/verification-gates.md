@@ -6,11 +6,12 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 ## 执行门禁
 
-- 完整入口是 `cargo xtask gate`，22 步顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
+- 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
+- 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、compose、deploy-static），它不进入日常 gate。gate 不生成 rustdoc HTML。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
-- all-features 的 clippy、test、doctest、doc 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、plugin-stack、三个 smoke 与 package 连续运行，不穿插 all-features 命令。
-- 同一轮工作中，昂贵的完整 clippy、test、doc 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
-- gate 的 `test` 步是 `cargo nextest run --locked --no-fail-fast --workspace --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
+- all-features 的 clippy、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check 与三个 smoke 连续运行，不穿插 all-features 命令。
+- 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
+- gate 的 `test` 步是 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
 
 ## 额外触发

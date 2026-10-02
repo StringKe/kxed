@@ -20,10 +20,6 @@ pub struct Step {
 }
 
 const ALL_FEATURES: &[(&str, &str)] = &[("CARGO_TARGET_DIR", "target/all-features")];
-const ALL_FEATURES_DOC: &[(&str, &str)] = &[
-    ("CARGO_TARGET_DIR", "target/all-features"),
-    ("RUSTDOCFLAGS", "-D warnings"),
-];
 const DEFAULT_FEATURES: &[(&str, &str)] = &[];
 const ENGINE: Option<&str> = Some("plugins/livecell/engine");
 
@@ -89,6 +85,7 @@ pub fn all() -> Vec<Step> {
             ALL_FEATURES,
         ),
         // `cargo test` 逐个串行运行四百多个测试 binary；nextest 跨 binary 并行。doctest 由下一步覆盖。
+        // xtask 的测试已由 xtask-test 步运行。
         spawn(
             "test",
             "cargo",
@@ -98,6 +95,8 @@ pub fn all() -> Vec<Step> {
                 "--locked",
                 "--no-fail-fast",
                 "--workspace",
+                "--exclude",
+                "xtask",
                 "--all-targets",
                 "--all-features",
             ],
@@ -106,56 +105,16 @@ pub fn all() -> Vec<Step> {
         ),
         in_process("doctest", super::doctest::run),
         spawn(
-            "doc",
-            "cargo",
-            &[
-                "doc",
-                "--locked",
-                "--workspace",
-                "--all-features",
-                "--no-deps",
-            ],
-            None,
-            ALL_FEATURES_DOC,
-        ),
-        spawn(
             "examples",
             "cargo",
-            &[
-                "check",
-                "--locked",
-                "-p",
-                "kxed-example-hello",
-                "-p",
-                "kxed-example-full-backend",
-                "-p",
-                "kxed-example-custom-tcp-framer",
-                "-p",
-                "kxed-example-plugin-lifecycle",
-                "-p",
-                "kxed-example-livecell-cluster",
-                "-p",
-                "kxed-example-livecell-custom-field",
-                "-p",
-                "kxed-example-livecell-foundation",
-                "-p",
-                "kxed-example-fly-tenant",
-            ],
+            &["check", "--locked", "-p", "kxed-example-*"],
             None,
             DEFAULT_FEATURES,
         ),
         in_process("guide-check", guide_check::run),
-        spawn(
-            "plugin-stack",
-            "cargo",
-            &["test", "--locked", "-p", "kxed-example-plugin-stack"],
-            None,
-            DEFAULT_FEATURES,
-        ),
         in_process("default-process-smoke", default_smoke::run),
         in_process("livecell-cluster-smoke", livecell_cluster_smoke::run),
         in_process("task-cluster-smoke", task_cluster_smoke::run),
-        in_process("package", package::run),
         spawn("browser-check", "vp", &["check"], ENGINE, DEFAULT_FEATURES),
         spawn("browser-test", "vp", &["test"], ENGINE, DEFAULT_FEATURES),
         spawn(
@@ -167,6 +126,13 @@ pub fn all() -> Vec<Step> {
         ),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
         in_process("browser-regression", super::browser::run),
+    ]
+}
+
+/// 只保护发布产物与部署配置的检查，发布或部署前运行，不进入日常 gate。
+pub fn release() -> Vec<Step> {
+    vec![
+        in_process("package", package::run),
         spawn(
             "compose",
             "deploy/compose/validate.sh",

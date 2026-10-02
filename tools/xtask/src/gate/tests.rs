@@ -31,7 +31,10 @@ fn the_default_plan_runs_every_step_in_the_declared_order() {
 fn from_resumes_at_the_named_step_and_keeps_the_tail() {
     let selected = names(&["--from", "examples"]);
     assert_eq!(selected.first().map(String::as_str), Some("examples"));
-    assert_eq!(selected.last().map(String::as_str), Some("deploy-static"));
+    assert_eq!(
+        selected.last().map(String::as_str),
+        Some("browser-regression")
+    );
     assert!(!selected.contains(&"clippy".to_string()));
 }
 
@@ -106,7 +109,6 @@ fn the_doctest_step_runs_inside_the_all_features_block() {
             .unwrap_or_else(|| panic!("gate is missing {name}"))
     };
     assert_eq!(index("doctest"), index("test") + 1);
-    assert_eq!(index("doc"), index("doctest") + 1);
 }
 
 /// 真实 workspace 里 resident 的 README 带 Rust 示例，选择逻辑漏掉它就等于 doctest 步骤空跑。
@@ -139,9 +141,16 @@ fn the_task_cluster_smoke_stays_inside_the_default_features_block() {
             .position(|step| step == name)
             .unwrap_or_else(|| panic!("gate is missing {name}"))
     };
-    let livecell = index("livecell-cluster-smoke");
+    let examples = index("examples");
     let task = index("task-cluster-smoke");
-    let package = index("package");
-    assert!(livecell < task);
-    assert!(task < package);
+    let browser = index("browser-regression");
+    assert!(examples < task);
+    assert!(task < browser);
+}
+
+#[test]
+fn release_checks_stay_out_of_the_daily_gate() {
+    let gate: Vec<&str> = steps::all().iter().map(|step| step.name).collect();
+    let release: Vec<&str> = steps::release().iter().map(|step| step.name).collect();
+    assert!(release.iter().all(|name| !gate.contains(name)), "{gate:?}");
 }

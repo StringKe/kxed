@@ -41,6 +41,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     match command.as_str() {
         "code-shape" => code_shape::run(args),
         "gate" => gate::run(args),
+        "release" => gate::release(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "services" => services::run(args),
@@ -97,6 +98,7 @@ fn print_help() {
          commands:\n\
            code-shape\n\
            gate [--from <step>] [--only <step>] [--list]\n\
+           release [--from <step>] [--only <step>] [--list]\n\
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\

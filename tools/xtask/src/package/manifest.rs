@@ -1,32 +1,47 @@
+use anyhow::{Context, Result};
+use serde_json::Value;
+use std::path::PathBuf;
+
 pub(super) struct Package {
-    pub(super) name: &'static str,
-    pub(super) path: &'static str,
+    pub(super) name: String,
+    pub(super) version: String,
+    pub(super) dir: PathBuf,
+    pub(super) documentation: Option<String>,
+    pub(super) readme: Option<String>,
 }
 
-const fn package(name: &'static str, path: &'static str) -> Package {
-    Package { name, path }
+/// workspace 成员里没有 `publish = false` 的包就是要发布到 crates.io 的包。
+pub(super) fn published(metadata: &Value) -> Result<Vec<Package>> {
+    let members = metadata["workspace_members"]
+        .as_array()
+        .context("cargo metadata omitted workspace_members")?;
+    let packages = metadata["packages"]
+        .as_array()
+        .context("cargo metadata omitted packages")?;
+    let mut published = Vec::new();
+    for package in packages {
+        if !members.contains(&package["id"]) || !package["publish"].is_null() {
+            continue;
+        }
+        let name = text(package, "name")?;
+        let manifest = PathBuf::from(text(package, "manifest_path")?);
+        published.push(Package {
+            version: text(package, "version")?,
+            dir: manifest
+                .parent()
+                .with_context(|| format!("{name} manifest has no parent"))?
+                .to_path_buf(),
+            documentation: package["documentation"].as_str().map(str::to_owned),
+            readme: package["readme"].as_str().map(str::to_owned),
+            name,
+        });
+    }
+    Ok(published)
 }
 
-pub(super) const PACKAGES: &[Package] = &[
-    package("kxed-core", "crates/core"),
-    package("kxed-fabric", "crates/fabric"),
-    package("kxed-resident", "capabilities/resident"),
-    package("kxed-macros", "crates/macros"),
-    package("kxed-task", "capabilities/task"),
-    package("kxed-event", "capabilities/event"),
-    package("kxed-presence", "capabilities/presence"),
-    package("kxed-plugin-auth", "plugins/auth"),
-    package("kxed-plugin-authz", "plugins/authz"),
-    package("kxed-plugin-cache", "plugins/cache"),
-    package("kxed-plugin-redis", "plugins/redis"),
-    package("kxed-plugin-seaorm-macros", "plugins/seaorm/macros"),
-    package("kxed-plugin-seaorm", "plugins/seaorm"),
-    package("kxed-plugin-search", "plugins/search"),
-    package("kxed-plugin-security", "plugins/security"),
-    package("kxed-plugin-session", "plugins/session"),
-    package("kxed-livecell", "plugins/livecell/engine"),
-    package("kxed-livecell-sdui", "plugins/livecell/sdui"),
-    package("kxed-livecell-fly", "plugins/livecell/fly"),
-    package("kxed-plugin-livecell", "plugins/livecell/plugin"),
-    package("kxed", "crates/kxed"),
-];
+fn text(package: &Value, field: &str) -> Result<String> {
+    package[field]
+        .as_str()
+        .map(str::to_owned)
+        .with_context(|| format!("cargo metadata package omitted {field}"))
+}
