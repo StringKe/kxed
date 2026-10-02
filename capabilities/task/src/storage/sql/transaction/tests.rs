@@ -7,7 +7,7 @@ use sea_orm::sea_query::Query;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
-fn admission(input: &'static [u8]) -> TaskAdmission {
+pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
     TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: StoredTaskType {

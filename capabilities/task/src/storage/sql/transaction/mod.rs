@@ -11,6 +11,8 @@ use std::time::Duration;
 use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit};
 use tokio::time::Instant;
 
+#[cfg(test)]
+mod admission_tests;
 mod detached;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod gate_tests;
