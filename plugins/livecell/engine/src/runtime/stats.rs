@@ -36,7 +36,7 @@ pub struct LivecellStats {
     pub drop_timeouts: u64,
     /// 命令或只读 query 超过 `command_timeout`、page 被摘除的累计次数。
     pub command_timeouts: u64,
-    /// 排队命令等页锁超过 `command_timeout`、回 Busy 的累计次数；page 不因此摘除。
+    /// 排队命令、WS connect 与上传凭据校验等页锁超过 `command_timeout`、回 Busy 的累计次数；page 不因此摘除。
     pub command_lock_timeouts: u64,
     /// 组件 mount 超过 `command_timeout` 的累计次数。
     pub mount_timeouts: u64,

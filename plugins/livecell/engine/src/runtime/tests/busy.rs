@@ -145,3 +145,70 @@ async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apa
     );
     drop(held);
 }
+
+#[tokio::test]
+async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the_page_lock_wait() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: Duration::from_millis(50),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime
+        .page("/slow", || Slow {
+            entered: Arc::new(Notify::new()),
+            release: Arc::new(Semaphore::new(0)),
+        })
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let held = cell.lock().await;
+    let bounded = Duration::from_secs(1);
+    let deadline = || RuntimeError::Busy {
+        resource: "page command deadline",
+    };
+
+    let mut forged = message(&mounted, ClientKind::Connect, "connect");
+    forged.csrf = "forged".to_string();
+    let forged = tokio::time::timeout(bounded, runtime.connect(forged, &viewer))
+        .await
+        .expect("forged connect credentials are refused without waiting on the page lock");
+    assert!(
+        matches!(forged, Err(RuntimeError::Unauthorized)),
+        "{forged:?}"
+    );
+    let connect = message(&mounted, ClientKind::Connect, "connect");
+    let connect = tokio::time::timeout(bounded, runtime.connect(connect, &viewer))
+        .await
+        .expect("connect waits for the page lock at most command_timeout");
+    assert!(
+        matches!(&connect, Err(error) if *error == deadline()),
+        "{connect:?}"
+    );
+
+    let credentials = super::upload::credentials(&mounted);
+    let mut forged = credentials.clone();
+    forged.connection = "forged".to_string();
+    let forged = tokio::time::timeout(bounded, runtime.upload_authorize(&forged, &viewer, 3))
+        .await
+        .expect("forged upload credentials are refused without waiting on the page lock");
+    assert_eq!(forged, Err(RuntimeError::Unauthorized));
+    let ticket = tokio::time::timeout(bounded, runtime.upload_authorize(&credentials, &viewer, 3))
+        .await
+        .expect("an upload ticket waits for the page lock at most command_timeout");
+    assert_eq!(ticket, Err(deadline()));
+    let uploaded =
+        tokio::time::timeout(bounded, runtime.upload(credentials, vec![1, 2, 3], &viewer))
+            .await
+            .expect("a local upload waits for the page lock at most command_timeout");
+    assert_eq!(uploaded.map(|file| file.token), Err(deadline()));
+
+    let stats = runtime.stats();
+    assert_eq!(
+        (stats.command_lock_timeouts, stats.command_busy_rejected),
+        (3, 0),
+        "lock waits are bounded without taking per-page command queue slots"
+    );
+    assert_eq!(stats.pages, 1);
+    drop(held);
+}

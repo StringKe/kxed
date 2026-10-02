@@ -4,10 +4,12 @@ use crate::{UploadError, UploadRequest, UploadedFile};
 
 mod budget;
 mod pending;
+mod validate;
 
 pub use budget::UploadReservation;
 pub(super) use pending::PendingUploads;
 pub use pending::UploadCredentials;
+use validate::{validate_result, validate_upload};
 
 impl LivecellRuntime {
     pub async fn upload(
@@ -29,11 +31,8 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        {
-            let state = page.lock().await;
-            verify(&state, &credentials, viewer)?;
-            self.inner.touch_page(&state.session, &credentials.page)?;
-        }
+        self.verify_within_deadline(&page, &credentials, viewer)
+            .await?;
         let uploaded = self.run_handler(&credentials, bytes, viewer).await?;
         if let Err(error) = self.recheck(&page, &credentials, viewer).await {
             let _ = self.upload_discard(uploaded, viewer).await;
@@ -146,6 +145,20 @@ impl LivecellRuntime {
         result
     }
 
+    /// handler 之前的凭据校验：凭据不符不排进慢 page 的锁队列，等页锁超过 `command_timeout` 回 Busy，
+    /// 宿主据此回带 `Retry-After` 的 503。不占每 page 的命令排队名额。
+    async fn verify_within_deadline(
+        &self,
+        page: &PageCell,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+    ) -> Result<(), RuntimeError> {
+        page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
+        let state = self.lock_within_deadline(page, &credentials.page).await?;
+        verify(&state, credentials, viewer)?;
+        self.inner.touch_page(&state.session, &credentials.page)
+    }
+
     /// handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，
     /// 因此 handler 之后的 page 丢失独立成 UploadRaced。
     async fn recheck(
@@ -241,11 +254,8 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        {
-            let state = page.lock().await;
-            verify(&state, credentials, viewer)?;
-            self.inner.touch_page(&state.session, &credentials.page)?;
-        }
+        self.verify_within_deadline(&page, credentials, viewer)
+            .await?;
         self.inner
             .pending_uploads
             .lock()
@@ -298,50 +308,6 @@ fn verify(
             expected: state.revision,
             actual: credentials.revision,
         });
-    }
-    Ok(())
-}
-
-fn validate_upload(
-    credentials: &UploadCredentials,
-    size: usize,
-    limit: usize,
-) -> Result<(), RuntimeError> {
-    if size > limit {
-        return Err(RuntimeError::ResourceLimit {
-            resource: "upload_bytes",
-            limit,
-        });
-    }
-    if credentials.field.is_empty()
-        || credentials.field.len() > 512
-        || credentials.name.is_empty()
-        || credentials.name.len() > 1024
-        || credentials.content_type.len() > 255
-        || credentials
-            .field
-            .bytes()
-            .any(|byte| byte.is_ascii_control())
-        || credentials.name.bytes().any(|byte| byte.is_ascii_control())
-        || credentials
-            .content_type
-            .bytes()
-            .any(|byte| byte.is_ascii_control())
-    {
-        return Err(RuntimeError::InvalidUpload);
-    }
-    Ok(())
-}
-
-fn validate_result(uploaded: &UploadedFile) -> Result<(), RuntimeError> {
-    if uploaded.token.is_empty()
-        || uploaded.token.len() > 4096
-        || uploaded.name.is_empty()
-        || uploaded.name.len() > 1024
-        || uploaded.content_type.len() > 255
-        || uploaded.token.bytes().any(|byte| byte.is_ascii_control())
-    {
-        return Err(RuntimeError::InvalidUpload);
     }
     Ok(())
 }

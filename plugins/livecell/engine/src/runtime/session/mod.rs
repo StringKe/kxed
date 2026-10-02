@@ -113,8 +113,13 @@ impl LivecellRuntime {
             .expect("Livecell pages")
             .get(&message.page)
             .cloned();
+        // 与命令同样先比对不可变凭据再限期等页锁；connect 不占每 page 的排队名额。
         let page_state = match &page {
-            Some(page) => Some(page.lock().await).filter(|state| !state.retired),
+            Some(page) => {
+                page.authorize(&message.connection, &message.csrf, viewer)?;
+                let state = self.lock_within_deadline(page, &message.page).await?;
+                Some(state).filter(|state| !state.retired)
+            }
             None => None,
         };
         let Some(page_state) = page_state else {
@@ -127,12 +132,6 @@ impl LivecellRuntime {
             }
             return Err(RuntimeError::PageNotFound);
         };
-        if page_state.connection != message.connection
-            || page_state.csrf != message.csrf
-            || &page_state.viewer != viewer
-        {
-            return Err(RuntimeError::Unauthorized);
-        }
         // 凭据相符而 revision 分叉不是越权：浏览器据此重挂成与服务端一致的新 page。
         if page_state.revision != message.revision {
             return Err(RuntimeError::Revision {

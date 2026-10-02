@@ -62,8 +62,21 @@ impl LivecellRuntime {
         }
     }
 
-    /// 页锁在期限内没有拿到：持锁的命令仍在跑，由它自己的期限收尾，这里只拒绝排队者，page 不摘除。
-    pub(super) fn command_lock_timed_out(&self, page: &str) -> RuntimeError {
+    /// 命令、connect 与上传凭据校验等页锁都以 `command_timeout` 为界。期限内没有拿到时持锁的命令仍在跑，
+    /// 由它自己的期限收尾，这里只拒绝等锁者，page 不摘除。
+    pub(in crate::runtime) async fn lock_within_deadline<'a>(
+        &self,
+        cell: &'a PageCell,
+        page: &str,
+    ) -> Result<tokio::sync::MutexGuard<'a, PageState>, RuntimeError> {
+        let limit = self.inner.config.command_timeout;
+        match tokio::time::timeout(limit, cell.lock()).await {
+            Ok(state) => Ok(state),
+            Err(_) => Err(self.lock_timed_out(page)),
+        }
+    }
+
+    fn lock_timed_out(&self, page: &str) -> RuntimeError {
         let counters = &self.inner.counters;
         counters
             .command_lock_timeouts
