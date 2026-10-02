@@ -131,6 +131,8 @@ sudo nginx -t -c "$PWD/deploy/ec2/nginx/nginx.conf"
 
 `worker_shutdown_timeout 15s` 限制 graceful shutdown 等待现有连接的时间。NGINX 与应用的停止窗口均至少为 20 秒，避免 UDP session 的 60 秒空闲超时导致代理被强制终止。`tests/deploy/ec2-proxy-smoke.sh` 验证协议后分别检查代理和应用的退出码为 0。
 
+NGINX 与 SQLite WAL、journald 共用根盘。脏页回写节流、jbd2 提交或 fsfreeze 时，worker 对磁盘的同步写会阻塞，同一 worker 上的 HTTP、WebSocket 与 stream 连接一起停顿，target group 经 `80` 探测 `/readyz` 超时会摘掉健康实例。因此访问日志以 `buffer=64k flush=5s` 批量写入，`/readyz` 不写访问日志；`location /` 设 `proxy_request_buffering off` 与 `proxy_max_temp_file_size 0`，请求体与响应体都直接在客户端和应用之间流转，不落临时文件。
+
 将配置安装后验证并 reload NGINX：
 
 ```bash
