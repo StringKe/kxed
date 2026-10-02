@@ -64,7 +64,7 @@ impl SqlTaskStore {
             };
             return self.grouped_finish(group, finish).await;
         }
-        let transaction = self.begin_transaction().await?;
+        let transaction = self.begin_locked_read().await?;
         let updated = self
             .finish_on(&transaction, &statement, lease, status, retention)
             .await?;

@@ -67,8 +67,8 @@ impl Driver for TiDb {
         &DIALECT
     }
 
-    fn claim_isolation(&self) -> Option<IsolationLevel> {
-        MySql.claim_isolation()
+    fn locked_read_isolation(&self) -> Option<IsolationLevel> {
+        MySql.locked_read_isolation()
     }
 
     /// TiDB 拒绝 `SET TRANSACTION READ ONLY`；REPEATABLE READ 已是只读一致快照。

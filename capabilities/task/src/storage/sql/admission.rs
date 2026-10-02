@@ -32,7 +32,7 @@ impl SqlTaskStore {
         deadline: tokio::time::Instant,
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
-        let begin = self.begin_with(self.driver.claim_isolation(), Some(deadline));
+        let begin = self.begin_with(self.driver.locked_read_isolation(), Some(deadline));
         let transaction = super::transaction::begun_before(deadline, begin).await?;
         let admit = async {
             let admitted = self.admit_on(&*transaction, task, by).await?;

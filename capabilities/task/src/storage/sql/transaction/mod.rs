@@ -97,6 +97,11 @@ impl SqlTaskStore {
         self.begin_with(None, None).await
     }
 
+    pub(super) async fn begin_locked_read(&self) -> Result<SqlTransaction, TaskStoreError> {
+        self.begin_with(self.driver.locked_read_isolation(), None)
+            .await
+    }
+
     pub(super) async fn begin_with(
         &self,
         isolation: Option<IsolationLevel>,
@@ -111,7 +116,8 @@ impl SqlTaskStore {
         permit: Option<OwnedSemaphorePermit>,
         deadline: Option<Instant>,
     ) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_config(None, None, deadline, permit).await
+        self.begin_config(self.driver.locked_read_isolation(), None, deadline, permit)
+            .await
     }
 
     /// 闸门在排队等许可时才计入调用方的期限；工作在拿到许可后才构造。

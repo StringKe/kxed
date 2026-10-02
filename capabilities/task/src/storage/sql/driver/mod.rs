@@ -67,7 +67,8 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         true
     }
 
-    fn claim_isolation(&self) -> Option<IsolationLevel> {
+    /// 领取、图写入与结算在取得行锁之后读取状态，这些事务用它开启。
+    fn locked_read_isolation(&self) -> Option<IsolationLevel> {
         None
     }
 

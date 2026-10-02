@@ -17,7 +17,7 @@ impl SqlTaskStore {
         &self,
         root: TaskLease,
     ) -> Result<Option<SqlTransaction>, TaskStoreError> {
-        let transaction = self.begin_transaction().await?;
+        let transaction = self.begin_locked_read().await?;
         let condition = self.live_lease(root)?;
         if !self.lock_graph_root(&transaction, condition).await? {
             transaction

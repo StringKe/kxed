@@ -72,8 +72,8 @@ impl Driver for MySql {
         &DIALECT
     }
 
-    /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照，图行锁后的配额统计必须看到最新提交。
-    fn claim_isolation(&self) -> Option<IsolationLevel> {
+    /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照（TiDB 是事务开始时的快照），加锁之后的读必须看到最新提交。
+    fn locked_read_isolation(&self) -> Option<IsolationLevel> {
         Some(IsolationLevel::ReadCommitted)
     }
 

@@ -102,7 +102,7 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 - PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
 - MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次统计只返回每张图一行，不需要把整图 child 读回进程。
 
-PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环：领取按 child 行 -> 图行加锁，两步都不等待。打开图、接纳 child、封口、map 检查点与进入 reduce 仍通过阻塞的 root 任务行锁遵循 root -> 图行 -> child 锁序，锁等待后重新核对租约与 fence；它们写图行时才与领取者互斥。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁，不与 emit、检查点和续租互相排队。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁。两者都先在控制面闸门取许可再开事务，许可持有到事务结束，慢读占不满连接池，见[连接与 schema](#连接与-schema) 的控制面闸门。
+PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环：领取按 child 行 -> 图行加锁，两步都不等待。打开图、接纳 child、封口、map 检查点与进入 reduce 仍通过阻塞的 root 任务行锁遵循 root -> 图行 -> child 锁序，锁等待后重新核对租约与 fence；它们写图行时才与领取者互斥。这些图事务与结束、取消事务在 MySQL 与 TiDB 上同样使用 READ COMMITTED：锁等待后的租约核对、图记录与 child 列表必须读到等待期间其他事务的提交，TiDB 的 REPEATABLE READ 普通读停在事务开始时的快照，会放过已被接管或已结束的 root，结束事务也会漏关刚提交的 child。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁，不与 emit、检查点和续租互相排队。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁。两者都先在控制面闸门取许可再开事务，许可持有到事务结束，慢读占不满连接池，见[连接与 schema](#连接与-schema) 的控制面闸门。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
@@ -161,7 +161,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。四种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs`、`mysql.rs` 和 `tidb.rs`。
 
-TiDB 使用 MySQL 协议、`storage-mysql` feature 和 `mysql://` URL。SeaORM 把它报告为 MySQL，因此 `new`、`migrate` 与 `connect` 会在 MySQL 协议连接上执行一次 `VERSION()`，版本含 `-TiDB-` 时选用 TiDB `Driver`。TiDB `Driver` 与 MySQL 共用列类型、索引声明、目录查询和 READ COMMITTED 领取隔离，只有四处不同：
+TiDB 使用 MySQL 协议、`storage-mysql` feature 和 `mysql://` URL。SeaORM 把它报告为 MySQL，因此 `new`、`migrate` 与 `connect` 会在 MySQL 协议连接上执行一次 `VERSION()`，版本含 `-TiDB-` 时选用 TiDB `Driver`。TiDB `Driver` 与 MySQL 共用列类型、索引声明、目录查询和加锁事务（领取、图写入、结束与取消）的 READ COMMITTED 隔离，只有四处不同：
 
 - 领取和图行锁用上述 `NOWAIT` 路径。
 - 审计列默认值写 `CURRENT_TIMESTAMP(6)`，因为 TiDB 不接受 `DEFAULT (UTC_TIMESTAMP(6))`。SQLx 连接的会话时区是 `+00:00`，所以该值就是 UTC。
