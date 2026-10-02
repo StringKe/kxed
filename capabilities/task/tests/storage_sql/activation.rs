@@ -212,23 +212,23 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
     }
 }
 
-const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, identity, version, input, due_unix_millis, scheduled, state, idempotency, fingerprint, generation, owner, lease_until, result, expires";
+const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, identity, version, input, fingerprint, first_due, next_due, state, expires";
 
-/// 格式扫描沿 `(namespace, format_version)` 读完本 namespace 的索引项，耗时随行数线性增长；
-/// SQLite 读得最快，要更多行才超过 5 个 control_deadline。
+/// Task 表的格式扫描只读旧格式行；Cron 计划的健康条件是几项 OR，没有索引能跳过有效行，
+/// 扫描读完本 namespace 的全部计划。批量行是保留期内的已取消计划，不会被领取或回收。
 #[tokio::test]
 async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline() {
     let fixture = DatabaseFixture::new().await;
     let backend = fixture.database.get_database_backend();
     let rows = match backend {
-        DbBackend::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 0, 0, 6, NULL, 'f', 1, NULL, 0, x'00', 0 FROM n",
-        DbBackend::Postgres => "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 0, 0, 6, NULL, 'f', 1, NULL, 0, '\\x00'::bytea, 0 FROM generate_series(1, 1000000) AS i",
+        DbBackend::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 'f', 0, NULL, 1, 4102444800000 FROM n",
+        DbBackend::Postgres => "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 'f', 0, NULL, 1, 4102444800000 FROM generate_series(1, 1000000) AS i",
         _ => {
             eprintln!("SKIP: bulk rows use SQLite and PostgreSQL row generators");
             return;
         }
     };
-    let bulk = format!("INSERT INTO kxed_task_records ({BULK_COLUMNS}) {rows}");
+    let bulk = format!("INSERT INTO kxed_cron_schedules ({BULK_COLUMNS}) {rows}");
     fixture
         .database
         .execute_raw(Statement::from_sql_and_values(
@@ -244,7 +244,7 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
     // SQLite 库随 fixture 的临时目录删除；共享服务器上的表不清理会每轮多出这些行。
     if backend != DbBackend::Sqlite {
         let cleanup = Query::delete()
-            .from_table("kxed_task_records")
+            .from_table("kxed_cron_schedules")
             .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
             .to_owned();
         fixture.database.execute(&cleanup).await.unwrap();
