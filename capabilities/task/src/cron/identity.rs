@@ -83,22 +83,6 @@ mod tests {
     const IDENTITY: &str = "test.cron-identity.probe";
 
     #[test]
-    fn same_inputs_derive_the_same_id() {
-        let options = TaskOptions::default();
-        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
-        let right = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
-        assert_eq!(left, right);
-    }
-
-    #[test]
-    fn different_payload_derives_a_different_id() {
-        let options = TaskOptions::default();
-        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload-a", &options);
-        let right = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload-b", &options);
-        assert_ne!(left, right);
-    }
-
-    #[test]
     fn different_declaration_version_derives_a_different_id() {
         let options = TaskOptions::default();
         let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);

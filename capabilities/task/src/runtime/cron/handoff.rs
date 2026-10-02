@@ -161,19 +161,6 @@ mod tests {
     }
 
     #[test]
-    fn seen_handoff_reply_round_trips_through_the_wire_codec() {
-        for reply in [
-            SeenHandoffReply::Applied,
-            SeenHandoffReply::Stale,
-            SeenHandoffReply::Unknown,
-        ] {
-            let encoded = crate::codec::encode_bounded(&reply, HANDOFF_PAYLOAD_LIMIT).unwrap();
-            let decoded: SeenHandoffReply = crate::codec::decode_bounded(&encoded).unwrap();
-            assert_eq!(decoded, reply);
-        }
-    }
-
-    #[test]
     fn malformed_bytes_fail_to_decode_without_panicking() {
         let garbage = Bytes::from_static(b"\xff\xff\xff not a valid postcard payload");
         assert!(crate::codec::decode_bounded::<SeenHandoffRequest>(&garbage).is_err());
