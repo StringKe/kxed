@@ -140,7 +140,7 @@ docker compose -f deploy/compose/nginx/compose.yaml down
 
 换镜像或单独重建 app（`docker compose up -d app`）时不需要重启入口。NGINX 的 upstream 放在共享内存 zone 里，`server app:... resolve` 通过 Docker 内置 DNS `127.0.0.11` 每 5s 重新解析一次，新容器换了 IP 后 HTTP、WebSocket、TCP 和 UDP 在一个解析周期内转到新地址。Caddy 每次拨号都重新解析，HTTP 与 WebSocket 同样跟随新容器，业务 TCP、UDP 由 app 直接发布，不经过 Caddy。
 
-两个入口都不按 `/readyz` 摘掉唯一的 app upstream：依赖断连时 app 的 readiness 转为 503，但入口照常转发，不依赖故障数据源的路由继续可用，摘流由外层负载均衡按 readiness 决定。Caddy 只做被动检查（`fail_duration 5s`、`max_fails 3`），5s 内有 3 次请求连不上 app 时暂停转发，直到最早的失败超过 5s 被遗忘；NGINX 对单个 upstream 不做健康判定。
+两个入口都不按 `/readyz` 摘掉唯一的 app upstream：依赖断连时 app 的 readiness 转为 503，但入口照常转发，不依赖故障数据源的路由继续可用，摘流由外层负载均衡按 readiness 决定。Caddy 与 NGINX 对单个 upstream 都不做健康判定：Caddy 的被动检查把任何往返错误都计为失败，app 连接数达到上限后「接入即关」时会摘掉唯一的 upstream，连同 `/readyz` 一起回 503。
 
 ## 验证
 
