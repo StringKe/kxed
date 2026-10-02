@@ -1,5 +1,6 @@
 mod decode;
 mod envelope;
+mod frame_retry;
 mod lifecycle;
 mod owner_version;
 mod preempt;
@@ -14,6 +15,7 @@ mod sync_health;
 pub use lifecycle::PresenceRuntime;
 
 use decode::{decode_evict, decode_put, decode_sync};
+pub(crate) use frame_retry::FrameRetry;
 use owner_version::{current_version, OwnerVersion};
 use preempt::Preempted;
 use publication::Publication;

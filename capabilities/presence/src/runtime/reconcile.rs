@@ -235,6 +235,9 @@ impl PresenceRuntime {
         ack: FrameAck,
     ) -> Result<(), Option<SyncFailure>> {
         let started = Instant::now();
+        let mut retry = FrameRetry::new(peer);
+        let mut next_delay =
+            || retry.next_delay(FRAME_RETRY_LIMIT.saturating_sub(started.elapsed()));
         loop {
             // `notify_waiters` 不留许可：先登记等待再检查 `closed`，否则两步之间的关闭要等满 ack 期限。
             let mut closing = std::pin::pin!(self.close_notify.notified());
@@ -257,7 +260,7 @@ impl PresenceRuntime {
                     Err(AckErr::Busy | AckErr::Overloaded)
                         if started.elapsed() < FRAME_RETRY_LIMIT =>
                     {
-                        if !self.retry_delay().await {
+                        if !self.retry_delay(next_delay()).await {
                             return Err(None);
                         }
                         continue;
@@ -274,7 +277,7 @@ impl PresenceRuntime {
             {
                 Ok(()) => return Ok(()),
                 Err(Reject::Busy) if started.elapsed() < FRAME_RETRY_LIMIT => {
-                    if !self.retry_delay().await {
+                    if !self.retry_delay(next_delay()).await {
                         return Err(None);
                     }
                 }
@@ -284,18 +287,6 @@ impl PresenceRuntime {
                 }
                 Err(reject) => return Err(Some(SyncFailure::from_reject(reject))),
             }
-        }
-    }
-
-    async fn retry_delay(&self) -> bool {
-        let mut closing = std::pin::pin!(self.close_notify.notified());
-        closing.as_mut().enable();
-        if self.closed.load(Ordering::Acquire) {
-            return false;
-        }
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_millis(2)) => true,
-            _ = closing => false,
         }
     }
 }

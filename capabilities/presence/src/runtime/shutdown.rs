@@ -129,9 +129,14 @@ impl PresenceRuntime {
         payload: Bytes,
         deadline: TokioInstant,
     ) -> Result<(), PresenceShutdownError> {
+        let mut retry = FrameRetry::new(peer);
         loop {
             let remaining = deadline.saturating_duration_since(TokioInstant::now());
             if remaining.is_zero() {
+                // 末次退避可能一直睡到 deadline，期间对端宣告离开或换代仍算完成。
+                if self.peer_released(peer, generation) {
+                    return Ok(());
+                }
                 return Err(PresenceShutdownError::FinalSnapshot(format!(
                     "peer {peer}: shutdown deadline elapsed"
                 )));
@@ -163,12 +168,11 @@ impl PresenceRuntime {
                 ) => {
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
-                    if self.peer_finished(peer, generation)
-                        || self.fabric.live_node_generation(peer) != Some(generation)
-                    {
+                    if self.peer_released(peer, generation) {
                         return Ok(());
                     }
-                    tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;
+                    let remaining = deadline.saturating_duration_since(TokioInstant::now());
+                    tokio::time::sleep(retry.next_delay(remaining)).await;
                 }
                 Err(error) => {
                     return Err(PresenceShutdownError::FinalSnapshot(format!(
@@ -181,6 +185,11 @@ impl PresenceRuntime {
 
     fn peer_finished(&self, peer: NodeId, generation: u64) -> bool {
         self.fabric.peer_departed(peer) || self.peer_drained(peer, generation)
+    }
+
+    fn peer_released(&self, peer: NodeId, generation: u64) -> bool {
+        self.peer_finished(peer, generation)
+            || self.fabric.live_node_generation(peer) != Some(generation)
     }
 
     pub async fn shutdown(&self) -> Result<(), PresenceShutdownError> {

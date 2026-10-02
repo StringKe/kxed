@@ -1,6 +1,7 @@
 mod bind_race;
 mod bindings;
 mod clock;
+mod frame_retry;
 mod frames;
 mod identity;
 mod orphans;
