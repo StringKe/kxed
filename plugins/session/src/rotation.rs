@@ -1,14 +1,16 @@
 use crate::config::SessionCookieConfig;
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{from_fn, from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::Route;
 use kxed_core::plugin::PublicHttpGraphs;
+use kxed_core::DeadlineSetCookie;
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::sync::Arc;
 use time::OffsetDateTime;
+use tower_cookies::cookie::CookieJar;
 use tower_cookies::{Cookie, Cookies, Key};
 use tower_sessions::cookie::SameSite;
 use tower_sessions::session::{Error, Id};
@@ -76,7 +78,7 @@ impl RotatedCookie {
         }
     }
 
-    fn add(&self, cookies: &Cookies, id: Id, expiry: Option<Expiry>) {
+    fn build(&self, id: Id, expiry: Option<Expiry>) -> Cookie<'static> {
         let mut builder = Cookie::build((self.name.clone(), id.to_string()))
             .http_only(self.http_only)
             .same_site(self.same_site)
@@ -90,12 +92,28 @@ impl RotatedCookie {
         if let Some(domain) = &self.domain {
             builder = builder.domain(domain.clone());
         }
-        let cookie = builder.build();
+        builder.build()
+    }
+
+    fn add(&self, cookies: &Cookies, id: Id, expiry: Option<Expiry>) {
+        let cookie = self.build(id, expiry);
         match &self.protection {
             Protection::Plaintext => cookies.add(cookie),
             Protection::Signed(key) => cookies.signed(key).add(cookie),
             Protection::Private(key) => cookies.private(key).add(cookie),
         }
+    }
+
+    fn header_value(&self, id: Id, expiry: Option<Expiry>) -> Option<HeaderValue> {
+        let cookie = self.build(id, expiry);
+        let mut jar = CookieJar::new();
+        match &self.protection {
+            Protection::Plaintext => jar.add(cookie),
+            Protection::Signed(key) => jar.signed_mut(key).add(cookie),
+            Protection::Private(key) => jar.private_mut(key).add(cookie),
+        }
+        let encoded = jar.delta().next()?.to_string();
+        HeaderValue::from_str(&encoded).ok()
     }
 }
 
@@ -130,6 +148,15 @@ async fn deliver_rotated_id(
     };
     let cookies = request.extensions().get::<Cookies>().cloned();
     let before = session.id();
+    if let Some(slot) = request.extensions().get::<DeadlineSetCookie>() {
+        let session = session.clone();
+        let cookie = Arc::clone(&cookie);
+        // tower-sessions 只在新 id 的 create 成功后才写入 id，id 变了就说明新 id 已落盘。
+        slot.register(move || {
+            let after = session.id().filter(|after| Some(*after) != before)?;
+            cookie.header_value(after, session.expiry())
+        });
+    }
     let mut response = next.run(request).await;
     let Some(after) = session.id().filter(|after| Some(*after) != before) else {
         return response;

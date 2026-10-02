@@ -1,4 +1,5 @@
 mod context;
+mod deadline;
 mod guard;
 mod identity;
 mod identity_set;
@@ -6,6 +7,7 @@ mod path;
 mod pipeline;
 
 pub use context::RequestContext;
+pub use deadline::DeadlineSetCookie;
 pub(crate) use guard::{is_type_name, validate_guard_name};
 pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
 pub use identity::{

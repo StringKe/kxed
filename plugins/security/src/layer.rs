@@ -11,6 +11,7 @@ use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{from_fn, Next};
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use kxed_core::DeadlineSetCookie;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_governor::governor::GovernorConfigBuilder;
@@ -97,6 +98,8 @@ async fn deadline(
     next: Next,
 ) -> Response {
     let probe = BodyLimitProbe::attach(&mut request);
+    let set_cookie = DeadlineSetCookie::default();
+    request.extensions_mut().insert(set_cookie.clone());
     match tokio::time::timeout(timeout, next.run(request)).await {
         Ok(response) => {
             if response.status() == StatusCode::PAYLOAD_TOO_LARGE && probe.rejected() {
@@ -106,7 +109,11 @@ async fn deadline(
         }
         Err(_) => {
             metrics.record(SecurityReject::Timeout);
-            StatusCode::SERVICE_UNAVAILABLE.into_response()
+            let mut response = StatusCode::SERVICE_UNAVAILABLE.into_response();
+            if let Some(cookie) = set_cookie.take() {
+                response.headers_mut().append(SET_COOKIE, cookie);
+            }
+            response
         }
     }
 }

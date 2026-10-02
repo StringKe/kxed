@@ -32,7 +32,7 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 
 Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。body limit、rate limit、timeout、CORS、response header 与 sensitive header marking 都在 startup 构建，请求热路径不扫描 plugin registry。
 
-`security.request_timeout_ms` 从请求进入 security 层开始计时，覆盖 rate limit、读取请求体与 handler 的全部时间；超时时请求被取消并返回 503。请求体此时可能还没读完，副作用也可能已提交，因此不用 408：浏览器会在复用连接上自动重发收到 408 的请求，包括 POST。它通常比 `server.http.body_timeout`（默认 5m）短，装了 SecurityPlugin 的路由上，上传耗时超过它的请求先得到这个 503；需要接收大请求体的部署按「`body_limit_bytes` 除以客户端最低上传速率」调大它。
+`security.request_timeout_ms` 从请求进入 security 层开始计时，覆盖 rate limit、读取请求体与 handler 的全部时间；超时时请求被取消并返回 503；handler 已轮换并创建了新 session id 时，这个 503 带上 session 层经 `kxed_core::DeadlineSetCookie` 登记的新 id cookie，同一 cookie 上的其他登录不因超时失效。请求体此时可能还没读完，副作用也可能已提交，因此不用 408：浏览器会在复用连接上自动重发收到 408 的请求，包括 POST。它通常比 `server.http.body_timeout`（默认 5m）短，装了 SecurityPlugin 的路由上，上传耗时超过它的请求先得到这个 503；需要接收大请求体的部署按「`body_limit_bytes` 除以客户端最低上传速率」调大它。
 
 `allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。`CorsLayer` 只决定响应头，不拒绝请求；浏览器的 WebSocket 握手根本不走 CORS，所以 `allow_origins` 本身不构成 upgrade 的来源门禁。打开 `security.cors.enforce_websocket_origin` 后，带 `Connection: Upgrade` 与 `Upgrade: websocket` 且 `Origin` 不在 allowlist 的请求在 CORS 之前直接返回 403；没有 `Origin` 头的非浏览器客户端与普通 HTTP 请求不受影响。保持关闭时，跨源 WebSocket 防护依赖 session cookie 的 `SameSite=strict` 或业务自己在 ws handler 里校验 `Origin`。
 
