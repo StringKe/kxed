@@ -175,14 +175,14 @@ fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
     connection
 }
 
-fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
+pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
     headers
         .get(axum::http::header::UPGRADE)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
 }
 
-fn websocket_admission_rejection(reject: Reject) -> Response {
+pub(crate) fn websocket_admission_rejection(reject: Reject) -> Response {
     let message = match reject {
         Reject::Busy => "WebSocket connection capacity is exhausted",
         _ => "application is not accepting traffic",

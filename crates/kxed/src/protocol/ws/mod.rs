@@ -1,7 +1,7 @@
 mod runtime;
 mod writer;
 
-pub(crate) use runtime::mount_ws_routes;
+pub(crate) use runtime::{is_websocket_upgrade, mount_ws_routes, websocket_admission_rejection};
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 
 use crate::{event_json_result, Event, EventJsonError, Reject};

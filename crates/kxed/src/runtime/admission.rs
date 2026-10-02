@@ -261,6 +261,19 @@ impl Runtime {
         }
         Ok(ConnectionAdmission { _permit: permit })
     }
+
+    /// 只看余量不占槽：upgrade 在进用户 pipeline 前据此提前拒绝，占槽仍由 `try_admit_connection` 完成。
+    pub(crate) fn connection_slots_exhausted(&self, protocol: ConnectionProtocol) -> bool {
+        let exhausted = self.connection_slots.available_permits() == 0
+            && (self.completed_child_tasks.load(Ordering::Acquire) == 0
+                || self.reap_finished_child_tasks_if_hint() == 0
+                || self.connection_slots.available_permits() == 0);
+        if exhausted {
+            self.connection_admission_rejects
+                .record(protocol, Reject::Busy);
+        }
+        exhausted
+    }
 }
 
 #[cfg(test)]

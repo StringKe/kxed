@@ -1,5 +1,9 @@
 use super::deadline::DeadlineBody;
-use crate::{AppErr, AxumRouter, HttpRequestBody, HttpRequestGuard, HttpTimeouts, Runtime};
+use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
+use crate::{
+    AppErr, AxumRouter, ConnectionProtocol, HttpRequestBody, HttpRequestGuard, HttpTimeouts,
+    Reject, Runtime,
+};
 use axum::body::{Body, HttpBody};
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -74,6 +78,15 @@ where
                 "application is not accepting traffic",
             )
             .into_response();
+            return AdmittedResponse::finished(attach_request_guard(response, guard));
+        }
+        if !operations
+            && is_websocket_upgrade(request.headers())
+            && self
+                .runtime
+                .connection_slots_exhausted(ConnectionProtocol::WebSocket)
+        {
+            let response = websocket_admission_rejection(Reject::Busy);
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         request.extensions_mut().insert(guard.request_context());
