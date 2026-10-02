@@ -18,4 +18,5 @@ if curl --fail --silent --output /dev/null --max-time 3 \
   exit 0
 fi
 echo "kxed did not answer http://${bind}/healthz after 3 attempts; restarting ${unit}" >&2
-exec systemctl restart "$unit"
+# 探测期间运维可能已发起 stop：try-restart 不拉起已停的 unit，job-mode=fail 不取消排队中的 stop。
+exec systemctl --job-mode=fail try-restart "$unit"

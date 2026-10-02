@@ -151,7 +151,7 @@ require_match '^Type=oneshot$' deploy/ec2/kxed-liveness.service
 require_match '^ExecStart=/opt/kxed/bin/kxed-liveness\.sh$' deploy/ec2/kxed-liveness.service
 require_match '^OnUnitInactiveSec=15s$' deploy/ec2/kxed-liveness.timer
 require_match 'http://\$\{bind\}/healthz' deploy/ec2/kxed-liveness.sh
-require_match 'systemctl restart' deploy/ec2/kxed-liveness.sh
+require_match '^exec systemctl --job-mode=fail try-restart "[$]unit"$' deploy/ec2/kxed-liveness.sh
 if rg -n '^WatchdogSec=' deploy/ec2/kxed.service; then
   echo "FAIL: kxed.service must not set WatchdogSec: the application does not send sd_notify watchdog pings" >&2
   exit 1

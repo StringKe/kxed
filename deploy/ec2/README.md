@@ -213,7 +213,7 @@ curl --fail http://127.0.0.1/readyz
 `Restart=on-failure` 只处理进程退出。进程卡死但不退出时，systemd 看不到异常，N=1 也没有其他节点接管。应用不实现 sd_notify，`WatchdogSec` 无从收到心跳，设置后 systemd 会在超时后杀掉健康的进程，所以 `kxed.service` 不设它。存活探测改由独立的 `kxed-liveness.timer` 与 `kxed-liveness.service` 承担：
 
 - timer 开机 90s 后首次触发，之后每次探测结束 15s 再触发。
-- [`kxed-liveness.sh`](kxed-liveness.sh) 在 `kxed.service` 处于 active 且已运行满 60s 时，向 `/healthz` 请求，单次超时 3s，共 3 次尝试。3 次都失败就执行 `systemctl restart kxed.service`。启动后的 60s 内不探测，避免慢启动被反复重启。
+- [`kxed-liveness.sh`](kxed-liveness.sh) 在 `kxed.service` 处于 active 且已运行满 60s 时，向 `/healthz` 请求，单次超时 3s，共 3 次尝试。3 次都失败就执行 `systemctl --job-mode=fail try-restart kxed.service`：探测期间运维已停止 unit 时不会把它重新拉起，排队中的 stop 也不会被重启取消，这时脚本以非零码结束并在 journal 留下记录。启动后的 60s 内不探测，避免慢启动被反复重启。
 - 探测地址取 `KXED__SERVER__MANAGEMENT__BIND`，未设置时取 `KXED__SERVER__HTTP__BIND`，因此 split public 与 background 走 `9090`，其余 preset 走 `8080`。两个变量来自同一个 `/etc/kxed/kxed.env`。
 - 只探测 `/healthz`，不探测 `/readyz`：依赖故障或放置面降级会让 readiness 变 503，重启进程不能修复它们。
 

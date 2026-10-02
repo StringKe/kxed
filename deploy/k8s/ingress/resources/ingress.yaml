@@ -3,7 +3,7 @@ kind: Ingress
 metadata:
   name: kxed-http
   annotations:
-    # 服务端不发 WebSocket Ping，与 EC2、Compose 的 NGINX 一致放宽到 3600s，避免空闲 60s 被代理断开。
+    # 服务端在连接空闲 15s 时发 WebSocket Ping，默认 60s 也不会断开空闲连接；放宽到 3600s 与 EC2、Compose 的 NGINX 一致。
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
 spec:
