@@ -85,13 +85,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_empty_and_oversized_ids() {
-        assert_eq!(ResidentId::new(""), Err(ResidentIdError::Empty));
-        assert!(ResidentId::new("room-1").is_ok());
-        assert!(ResidentId::new("x".repeat(MAX_RESIDENT_ID_BYTES + 1)).is_err());
-    }
-
-    #[test]
     fn round_trips_through_serde_json() {
         let id = ResidentId::new("room-1").expect("valid id");
         let json = serde_json::to_string(&id).expect("serialize");

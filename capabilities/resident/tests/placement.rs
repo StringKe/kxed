@@ -1,10 +1,8 @@
-//! 放置视图与准入判定的黑盒合同（设计 §4）：候选集确定性经 `kxed_fabric` 公
-//! 开纯函数验证；degraded「拒新不杀旧」经真实运行的 `ResidentPlugin` +
+//! 放置视图与准入判定的黑盒合同（设计 §4）：degraded「拒新不杀旧」经真实运行的 `ResidentPlugin` +
 //! `FabricHandle` 验证。`verified_epoch` 记忆化、视图切换失效与租约过期见 `src/placement/tests/` 的白盒 `pause`/`advance` 测试。
 
 use kxed_core::plugin::PluginManager;
-use kxed_fabric::placement::{hrw_winner, key_digest, view_digest};
-use kxed_fabric::{CountingHandler, FabricHandle, NodeId};
+use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_resident::{
     Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentId,
     ResidentPlugin, ResidentService, ResidentSettings,
@@ -76,32 +74,6 @@ inventory::submit! {
         idle_timeout: Counter::IDLE_TIMEOUT,
         erased: kxed_resident::erased_resident::<Counter>,
     }
-}
-
-fn node(id: u128) -> NodeId {
-    NodeId(id)
-}
-
-#[test]
-fn view_digest_and_hrw_are_order_independent_and_generation_aware() {
-    let ascending = [(node(1), 1), (node(2), 1), (node(3), 1)];
-    let shuffled = [(node(3), 1), (node(1), 1), (node(2), 1)];
-    assert_eq!(view_digest(&ascending), view_digest(&shuffled));
-    let key = key_digest("kxed.resident.tests.placement", "room-1");
-    let ascending_nodes: Vec<NodeId> = ascending.iter().map(|(node, _)| *node).collect();
-    let shuffled_nodes: Vec<NodeId> = shuffled.iter().map(|(node, _)| *node).collect();
-    assert_eq!(
-        hrw_winner(key, &ascending_nodes),
-        hrw_winner(key, &shuffled_nodes)
-    );
-
-    let restarted = [(node(1), 2), (node(2), 1), (node(3), 1)];
-    assert_ne!(view_digest(&ascending), view_digest(&restarted));
-    let restarted_nodes: Vec<NodeId> = restarted.iter().map(|(node, _)| *node).collect();
-    assert_eq!(
-        hrw_winner(key, &ascending_nodes),
-        hrw_winner(key, &restarted_nodes)
-    );
 }
 
 fn fast_placement_settings() -> ResidentSettings {

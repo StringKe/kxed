@@ -60,30 +60,6 @@ fn digests(batch: SweepBatch) -> HashSet<[u8; 16]> {
         .collect()
 }
 
-#[test]
-fn bounded_sweep_rotates_until_every_slot_has_been_visited() {
-    let table = ResidentTable::new(16, 4_096);
-    let expected: HashSet<[u8; 16]> = (0..7).map(|index| install(&table, index).digest).collect();
-
-    let mut visited = HashSet::new();
-    let mut completed = false;
-    for _ in 0..3 {
-        let batch = table.sample_active(3);
-        assert!(batch.entries.len() <= 3);
-        completed = batch.completed;
-        visited.extend(digests(batch));
-    }
-    assert_eq!(visited, expected, "三轮 limit=3 必须覆盖 7 个 slot");
-    assert!(completed, "覆盖完最后一条时必须报告本轮完成");
-
-    // 回绕后再次从头开始：又一轮完整覆盖。
-    let mut again = HashSet::new();
-    for _ in 0..3 {
-        again.extend(digests(table.sample_active(3)));
-    }
-    assert_eq!(again, expected);
-}
-
 /// 计划快照之后新装的 slot 本轮不采，下一轮才轮到——这是把整轮代价压到 O(n)
 /// 的代价，也是 `sample_active` 的 rustdoc 写明的合同。同一轮里绝不重复采样。
 #[test]

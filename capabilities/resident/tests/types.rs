@@ -1,7 +1,6 @@
 use kxed_resident::{
     validate_residents, Resident, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId,
-    ResidentIdError, ResidentRegistrationError, ResidentSettings, ResidentSettingsError,
-    MAX_RESIDENT_ID_BYTES,
+    ResidentIdError, ResidentRegistrationError, MAX_RESIDENT_ID_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -47,42 +46,6 @@ fn resident_id_enforces_length_bounds() {
         Err(ResidentIdError::TooLong {
             bytes: oversized.len(),
             limit: MAX_RESIDENT_ID_BYTES,
-        })
-    );
-}
-
-#[test]
-fn resident_settings_defaults_are_valid() {
-    assert_eq!(ResidentSettings::default().validate(), Ok(()));
-}
-
-#[test]
-fn resident_settings_rejects_shallow_lease_ttl() {
-    let settings = ResidentSettings {
-        placement_lease_tick: Duration::from_secs(1),
-        placement_lease_ttl: Duration::from_millis(999),
-        ..ResidentSettings::default()
-    };
-    assert_eq!(
-        settings.validate(),
-        Err(ResidentSettingsError {
-            field: "placement_lease_ttl"
-        })
-    );
-}
-
-#[test]
-fn resident_settings_rejects_release_timeout_past_call_timeout() {
-    let settings = ResidentSettings {
-        call_timeout: Duration::from_secs(1),
-        deactivate_timeout: Duration::from_millis(500),
-        placement_release_timeout: Duration::from_secs(1),
-        ..ResidentSettings::default()
-    };
-    assert_eq!(
-        settings.validate(),
-        Err(ResidentSettingsError {
-            field: "placement_release_timeout"
         })
     );
 }

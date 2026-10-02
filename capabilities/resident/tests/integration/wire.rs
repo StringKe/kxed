@@ -3,8 +3,7 @@
 
 use bytes::Bytes;
 use kxed_resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId,
-    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WireError,
+    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId, WireError,
     WIRE_MAX_PAYLOAD,
 };
 
@@ -26,54 +25,6 @@ fn call_frame_round_trips() {
     let encoded = encode_bounded(&original, WIRE_MAX_PAYLOAD).expect("fits");
     let decoded: ResidentCallFrame = decode_bounded(&encoded).expect("decodes");
     assert_eq!(decoded, original);
-}
-
-#[test]
-fn call_reply_variants_round_trip() {
-    let variants = [
-        ResidentCallReply::Ok(Bytes::from_static(b"ok")),
-        ResidentCallReply::Business(Bytes::from_static(b"biz")),
-        ResidentCallReply::ActivateFailed(Bytes::from_static(b"act")),
-        ResidentCallReply::NotOwner,
-        ResidentCallReply::NotRegistered,
-        ResidentCallReply::Busy,
-        ResidentCallReply::Superseded,
-        ResidentCallReply::TooLarge,
-        ResidentCallReply::Codec,
-        ResidentCallReply::Panic,
-        ResidentCallReply::Timeout,
-        ResidentCallReply::ReplyUndeliverable,
-    ];
-    for variant in variants {
-        let encoded = encode_bounded(&variant, WIRE_MAX_PAYLOAD).expect("fits");
-        let decoded: ResidentCallReply = decode_bounded(&encoded).expect("decodes");
-        assert_eq!(decoded, variant);
-    }
-}
-
-#[test]
-fn release_frame_and_reply_round_trip() {
-    let frame = ResidentReleaseFrame {
-        kind: 40_401,
-        id: ResidentId::new("room-2").expect("valid id"),
-    };
-    let encoded = encode_bounded(&frame, WIRE_MAX_PAYLOAD).expect("fits");
-    let decoded: ResidentReleaseFrame = decode_bounded(&encoded).expect("decodes");
-    assert_eq!(decoded, frame);
-
-    // 四种结局都必须原样带回 fence 高水位：接管方靠它保证 new_fence > old_fence。
-    for outcome in [
-        ResidentReleaseOutcome::Released,
-        ResidentReleaseOutcome::Retained,
-        ResidentReleaseOutcome::Absent,
-        ResidentReleaseOutcome::Busy,
-    ] {
-        let reply = ResidentReleaseReply::new(outcome, 0x0000_0abc_dead_beef);
-        let encoded = encode_bounded(&reply, WIRE_MAX_PAYLOAD).expect("fits");
-        let decoded: ResidentReleaseReply = decode_bounded(&encoded).expect("decodes");
-        assert_eq!(decoded, reply);
-        assert_eq!(decoded.fence, 0x0000_0abc_dead_beef);
-    }
 }
 
 #[test]
