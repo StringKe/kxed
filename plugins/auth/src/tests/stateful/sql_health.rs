@@ -278,7 +278,9 @@ async fn a_recheck_cut_by_the_deadline_succeeds_once_the_store_recovers() {
     for suffix in ["", "-wal", "-shm", "-journal"] {
         let mut file = path.clone().into_os_string();
         file.push(suffix);
-        let _ = std::fs::remove_file(file);
+        if let Err(error) = std::fs::remove_file(file) {
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+        }
     }
     assert!(
         recovered.is_ok(),
