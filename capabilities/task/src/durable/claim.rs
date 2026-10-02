@@ -6,6 +6,7 @@ use futures_util::future::join_all;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
+use tokio_util::task::TaskTracker;
 
 type Claimed = Result<ClaimedTasks, TaskStoreError>;
 
@@ -13,8 +14,9 @@ pub(super) async fn claim(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
     request: TaskClaim,
+    releases: &TaskTracker,
 ) -> Result<Vec<StoredTask>, TaskStoreError> {
-    let claimed = claim_rounds(shared, store, request).await?;
+    let claimed = claim_rounds(shared, store, request, releases).await?;
     // 部分领取照常交给 dispatcher 执行，被打断的后续轮单独计数，否则存储故障在指标上不可见。
     if let Some(error) = claimed.interrupted {
         shared.metrics.record_storage_error(StorageOperation::Claim);
@@ -25,16 +27,17 @@ pub(super) async fn claim(
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。
 /// 领取在独立 task 中完成；调用方超时或被丢弃而收不到结果时由该 task 释放租约，否则这些 Task 要等整段租期。
-/// 超时后 lane 仍等该 task 结束以免堆积领取，drain 开始后不再等；该 task 最多等一个租期，停机时随 `lease_stop` 放弃。
+/// 超时后 lane 仍等该 task 结束以免堆积领取，drain 开始后不再等；该 task 最多等一个租期，停机时随 `lease_stop` 放弃，登记在 releases 里让停机在关闭存储前等它交还租约。
 async fn claim_rounds(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
     request: TaskClaim,
+    releases: &TaskTracker,
 ) -> Claimed {
     let (mut reply, mut outcome) = oneshot::channel::<Claimed>();
     let owner = shared.clone();
     let store = store.clone();
-    let task = tokio::spawn(async move {
+    let task = releases.spawn(async move {
         let bound = request.lease_for;
         let started = tokio::time::Instant::now();
         let claim = tokio::time::timeout(bound, store.claim_rounds(request));

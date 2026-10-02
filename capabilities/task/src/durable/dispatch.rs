@@ -44,7 +44,7 @@ pub(super) async fn run(
 ) -> Result<(), TaskStoreError> {
     let owner = *uuid::Uuid::new_v4().as_bytes();
     // 先于 `pending` 声明：被丢弃时 `pending` 先析构撤销在飞执行，`held` 再交还租约。
-    let mut held = Held::new(shared.clone(), store.clone(), releases);
+    let mut held = Held::new(shared.clone(), store.clone(), releases.clone());
     let mut pending: FuturesUnordered<TaskFuture<'static, Completed>> = FuturesUnordered::new();
     let mut active = [0; 2];
     let mut claiming = [false; 2];
@@ -151,9 +151,10 @@ pub(super) async fn run(
                     };
                     let store = store.clone();
                     let shared = shared.clone();
+                    let releases = releases.clone();
                     pending.push(Box::pin(async move {
                         let started = Instant::now();
-                        let result = claim::claim(&shared, &store, request).await;
+                        let result = claim::claim(&shared, &store, request, &releases).await;
                         Completed::Claimed {
                             graph,
                             limit,
