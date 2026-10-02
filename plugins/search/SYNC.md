@@ -40,7 +40,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。本轮截止只约束 relay 对引擎写入的这层期限：引擎自身的 `timeout_ms` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout_ms` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
 
 数据库语句没有客户端期限，整轮（领取、读进度、回读与结算）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
 
@@ -48,7 +48,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 托管循环在一轮返回错误后按 `backoff(连续失败轮数)` 等待再领取，任一轮成功后回到 `poll_interval`。一轮没有任何批写成功（`RelayReport::written` 为 0）且出现不可达或放弃（`RelayReport::unavailable` 或 `RelayReport::abandoned` 大于 0）时同样计为失败轮，即使领满一批也不立即继续：引擎整体不可达期间领取与写入按退避减速，不随积压线性增长。`reindex` 的追平阶段按同一规则退避。轮次失败、积压统计失败与交还失败的 `warn` 日志每个调用点每 10 秒至多一条，带上被省略的次数，次数本身由指标计数。
 
-托管循环收到 stop 时不丢弃进行中的一轮。`SearchPlugin` 在 drain 中调用 `SyncRelay::stop_by(round, release)` 设定两段期限：进行中的一轮取退出窗口的四分之一（至少 500ms），交还租约再取十分之一（至少 250ms），两者之和不超过剩余退出窗口。自行驱动 `run` 且未调用 `stop_by` 时，一轮以本轮截止时间为界，交还以四分之一租约为界。stop 可能早于 drain 调用 `stop_by` 到达空闲的循环，交还因此先按四分之一租约开始，期间 `stop_by` 发布后改以 `release` 为界。
+托管循环收到 stop 时不丢弃进行中的一轮。`SearchPlugin` 在 drain 中调用 `SyncRelay::stop_by(round, release)` 设定两段期限：进行中的一轮取退出窗口的四分之一（至少 500ms），且不晚于本轮截止时间，交还租约再取十分之一（至少 250ms），两者之和不超过剩余退出窗口。已过本轮截止仍在结算的一轮收到 stop 即被放弃，按宽限到期处理：交还令牌、退还 attempts，已发给引擎的写入按至少一次投递由接手者重写。自行驱动 `run` 且未调用 `stop_by` 时，一轮以本轮截止时间为界，交还以四分之一租约为界。stop 可能早于 drain 调用 `stop_by` 到达空闲的循环，交还因此先按四分之一租约开始，期间 `stop_by` 发布后改以 `release` 为界。
 
 - 宽限内本轮结束：按正常结算落库。
 - 宽限到期：放弃这一轮，已结算的索引保持结算结果，其余仍由本轮令牌持有的行被交还，`run` 以 `warn` 记录后返回。`external_versions = false` 的引擎上写入请求仍在途的 chunk 不交还，租约到期后再被重领。
