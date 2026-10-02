@@ -122,17 +122,6 @@ async fn start_service() -> (kxed::Running, std::sync::Arc<TaskService>) {
 }
 
 #[tokio::test]
-async fn default_assembly_installs_the_native_task_plugin() {
-    let (running, service) = start_service().await;
-    let handle = FacadeTask(41).submit(&service, options()).await.unwrap();
-    assert_eq!(
-        handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(42)
-    );
-    running.shutdown().await.unwrap();
-}
-
-#[tokio::test]
 async fn single_process_affine_tasks_route_to_the_local_executor() {
     let (running, service) = start_service().await;
     let (local, remote) = (

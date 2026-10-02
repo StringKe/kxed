@@ -22,15 +22,6 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
     assert_eq!(handler.to_string(), "handler failure");
 }
 
-#[test]
-fn internal_fabric_config_can_be_injected_for_unit_tests() {
-    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    let node_id = config.node_id;
-    let app = App::new().fabric_config(config);
-    let injected = app.runtime_config.expect("runtime config").into_inner();
-    assert_eq!(injected.node_id, node_id);
-}
-
 #[tokio::test(start_paused = true)]
 async fn child_shutdown_timeout_is_shared_across_all_tasks() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

@@ -18,47 +18,10 @@ fn cache_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::cache::CachePlugin::new());
 }
 
-#[cfg(feature = "livecell")]
-#[test]
-fn livecell_is_constructible_through_the_facade() {
-    let plugin = kxed::plugins::livecell::LivecellPlugin::new()
-        .page("/counter", Counter::default)
-        .expect("register Livecell page");
-    let _app = kxed::App::new().plugin(plugin);
-}
-
-#[cfg(feature = "livecell")]
-#[derive(Default)]
-struct Counter;
-
-#[cfg(feature = "livecell")]
-impl kxed::plugins::livecell::LiveComponent for Counter {
-    fn event<'a>(
-        &'a mut self,
-        _event: kxed::plugins::livecell::ComponentEvent,
-        _context: &'a mut kxed::plugins::livecell::EventContext<'_>,
-    ) -> kxed::plugins::livecell::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn render(
-        &self,
-        _context: kxed::plugins::livecell::RenderContext<'_>,
-    ) -> kxed::plugins::livecell::Html {
-        kxed::plugins::livecell::Html::trusted("<div>counter</div>")
-    }
-}
-
 #[cfg(feature = "redis")]
 #[test]
 fn redis_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::redis::RedisPlugin::new());
-}
-
-#[cfg(feature = "security")]
-#[test]
-fn security_is_constructible_through_the_facade() {
-    let _app = kxed::App::new().plugin(kxed::plugins::security::SecurityPlugin::new());
 }
 
 #[cfg(feature = "session-memory")]

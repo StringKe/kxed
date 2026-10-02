@@ -17,17 +17,20 @@ async fn process_without_job_executor_rejects_misrouted_work() {
         connection_push_rejects: runtime.connection_push_rejects.clone(),
         runtime: Arc::downgrade(&runtime),
     };
-    mailbox.on_tell(Envelope {
-        id: 1,
-        corr: 0,
-        kind: 4300,
-        dest: Dest::Local,
-        payload: Bytes::new(),
-        want_ack: false,
-        source: None,
-        source_generation: None,
-        route_applied: false,
-    });
+    assert_eq!(
+        mailbox.route_tell(Envelope {
+            id: 1,
+            corr: 0,
+            kind: 4300,
+            dest: Dest::Local,
+            payload: Bytes::new(),
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        }),
+        Err(Reject::NoRoute)
+    );
     runtime.shutdown().await.expect("shutdown");
 }
 

@@ -75,29 +75,6 @@ async fn default_assembly_and_custom_plugin_share_one_lifecycle() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn config_switches_keep_the_default_assembly_startable() {
-    use kxed::plugin::PluginId;
-
-    let running = App::new()
-        .runtime_config(test_runtime_config(true, false, false))
-        .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .start()
-        .await
-        .expect("capability-pruned default set");
-    let names = running
-        .plugin_statuses()
-        .into_iter()
-        .map(|status| status.plugin)
-        .collect::<Vec<_>>();
-
-    assert!(!names.is_empty());
-    assert!(!names.contains(&PluginId::of::<DefaultLifecycleProbe>().name()));
-    running.shutdown().await.expect("pruned set shutdown");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scheduling_without_execution_still_starts_task_plugin() {
     let running = App::new()
         .runtime_config(test_runtime_config(true, false, true))

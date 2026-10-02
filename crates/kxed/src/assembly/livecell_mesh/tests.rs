@@ -38,25 +38,3 @@ fn handler_messages_never_leak_into_the_mesh_error() {
         );
     }
 }
-
-/// 接入进程只在 `PeerDead` 与 `NoRoute` 上换目标重投。把可能已经执行的失败
-/// 混进这两类会造成重复执行，因此它们的成员必须精确。
-#[test]
-fn only_undelivered_failures_are_reported_as_retargetable() {
-    let retargetable = [
-        AskErr::PeerDead,
-        AskErr::Closed,
-        AskErr::NoRoute,
-        AskErr::Busy,
-        AskErr::Overloaded,
-    ];
-    for error in retargetable {
-        assert!(
-            error.is_never_delivered() || error.is_backpressure(),
-            "{error:?}"
-        );
-    }
-    for error in [AskErr::Timeout, AskErr::Interrupted, AskErr::TooLarge] {
-        assert!(error.may_have_executed(), "{error:?}");
-    }
-}

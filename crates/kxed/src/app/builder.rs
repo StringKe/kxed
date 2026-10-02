@@ -4,8 +4,6 @@ use crate::{
     AppErr, AxumRouter, ConnCtx, Datagram, Events, LengthPrefixTcpFramer, Router, RuntimeConfig,
     Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
 };
-#[cfg(test)]
-use kxed_fabric::FabricConfig as InternalFabricConfig;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -143,14 +141,6 @@ impl App {
 
     pub fn runtime_config(mut self, config: RuntimeConfig) -> Self {
         self.runtime_config = Some(config);
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fabric_config(mut self, config: InternalFabricConfig) -> Self {
-        let mut runtime = RuntimeConfig::ephemeral().expect("test runtime config");
-        runtime.inner = config;
-        self.runtime_config = Some(runtime);
         self
     }
 
