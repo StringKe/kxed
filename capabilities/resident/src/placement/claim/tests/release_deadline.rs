@@ -2,7 +2,7 @@
 //! Busy 才会走退避重试，而不是超时成「可能已执行」放弃整轮握手。
 
 use super::super::*;
-use super::{node, room_key, settings, AskFuture};
+use super::{node, room_round, settings, AskFuture};
 use crate::wire::{self, ResidentReleaseOutcome, ResidentReleaseReply};
 use kxed_fabric::{Envelope, MailboxHandler};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -59,7 +59,7 @@ async fn a_busy_reply_after_the_full_release_window_is_retried_not_abandoned() {
         &fabric,
         &placement,
         &FenceSource::new(),
-        &room_key(),
+        &room_round(1),
         predecessor,
         Instant::now() + Duration::from_secs(4),
         &settings,

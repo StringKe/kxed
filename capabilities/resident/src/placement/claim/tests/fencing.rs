@@ -2,7 +2,7 @@
 //! 里失效过一次时整轮握手作废——那段缺席时间里别的进程完全可能已经接管。
 
 use super::super::*;
-use super::{fast_settings, node, room_key, ScriptedRelease};
+use super::{fast_settings, node, room_key, room_round, ScriptedRelease};
 use crate::table::{ClaimAdmission, ResidentTable};
 use crate::wire::ResidentReleaseOutcome;
 use std::sync::atomic::AtomicUsize;
@@ -45,9 +45,8 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
         placement.clone(),
         table.clone(),
         fence.clone(),
-        key.clone(),
+        room_round(round),
         fast_settings(),
-        round,
     )
     .await;
 
@@ -85,7 +84,7 @@ async fn a_predecessor_fence_far_ahead_of_the_clock_is_rejected_and_not_cleared(
         &fabric,
         &placement,
         &fence,
-        &room_key(),
+        &room_round(1),
         predecessor,
         Instant::now() + Duration::from_secs(5),
         &fast_settings(),
@@ -134,9 +133,8 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
         placement.clone(),
         table.clone(),
         Arc::new(FenceSource::new()),
-        key.clone(),
+        room_round(round),
         fast_settings(),
-        round,
     ));
 
     // 冻结恢复：视图指纹与 epoch 都没变，只有租约代次前进了——而缺席的这段

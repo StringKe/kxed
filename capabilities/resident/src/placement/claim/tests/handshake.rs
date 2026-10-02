@@ -2,7 +2,7 @@
 //! 启动静默期、epoch 绑定与视图变化时的放弃。
 
 use super::super::*;
-use super::{fast_settings, node, room_key, settings, AskFuture, ScriptedRelease};
+use super::{fast_settings, node, room_key, room_round, settings, AskFuture, ScriptedRelease};
 use crate::table::{ClaimAdmission, ResidentTable};
 use crate::wire::ResidentReleaseOutcome;
 use kxed_fabric::{Envelope, MailboxHandler};
@@ -43,7 +43,6 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
         now,
     );
     placement.publish(view);
-    let key = room_key();
     let deadline = Instant::now() + Duration::from_secs(5);
 
     let fence = FenceSource::new();
@@ -51,7 +50,7 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
         &fabric,
         &placement,
         &fence,
-        &key,
+        &room_round(1),
         predecessor,
         deadline,
         &settings(),
@@ -100,9 +99,8 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         placement.clone(),
         table.clone(),
         fence.clone(),
-        key.clone(),
+        room_round(round),
         fast_settings(),
-        round,
     )
     .await;
 
@@ -165,9 +163,8 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
         placement.clone(),
         table.clone(),
         Arc::new(FenceSource::new()),
-        key.clone(),
+        room_round(round),
         fast_settings(),
-        round,
     ));
     // 握手在静默期内：此时视图多出一个成员。
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -225,7 +222,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
 
     let settings = settings();
     let safe_at = recorded_departure + departed_hold(&settings);
-    let key = room_key();
+    let claim = room_round(1);
     let handle = tokio::spawn({
         let placement = placement.clone();
         let deadline = safe_at + Duration::from_secs(10);
@@ -235,7 +232,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
                 &fabric,
                 &placement,
                 &fence,
-                &key,
+                &claim,
                 predecessor,
                 deadline,
                 &settings,
@@ -291,7 +288,7 @@ async fn lease_wait_starts_when_a_healthy_view_confirms_the_departure() {
 
     let settings = settings();
     let hold = departed_hold(&settings);
-    let key = room_key();
+    let claim = room_round(1);
     let handle = tokio::spawn({
         let placement = placement.clone();
         let deadline = t0 + Duration::from_secs(60);
@@ -301,7 +298,7 @@ async fn lease_wait_starts_when_a_healthy_view_confirms_the_departure() {
                 &fabric,
                 &placement,
                 &fence,
-                &key,
+                &claim,
                 predecessor,
                 deadline,
                 &settings,

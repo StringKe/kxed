@@ -193,7 +193,6 @@ fn hrw_rank_does_not_prune_predecessors() {
     let current = PlacementView::build(local, &previous, &nodes, false, t0, t0);
     let found = predecessors(&current, local, t0);
     assert_eq!(found.len(), 7);
-    let _ = digest("unused-by-predecessors");
 }
 
 #[test]
@@ -321,6 +320,14 @@ fn room_key() -> ResidentKey {
     ResidentKey {
         kind: 40_900,
         id: ResidentId::new("room-1").expect("valid id"),
+    }
+}
+
+fn room_round(round: u64) -> ClaimRound {
+    ClaimRound {
+        key: room_key(),
+        digest: digest("room-1"),
+        round,
     }
 }
 

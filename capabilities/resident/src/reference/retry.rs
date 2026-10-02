@@ -4,6 +4,7 @@
 
 use crate::actor::Envelope;
 use crate::error::ResidentCallError;
+use crate::jitter;
 use crate::settings::ResidentCallRetry;
 use crate::table::ResidentEnvelope;
 use crate::{Resident, ResidentId};
@@ -99,34 +100,18 @@ pub(super) fn recover_local<R: Resident>(
     }
 }
 
-/// 熵混入逐次调用序号：只取 key 的 digest 时，同一 key 的并发调用方会同刻退避、
-/// 同刻重试。`rand` 不在依赖里，序号经 splitmix64 打散即可。
 fn entropy<R: Resident>(id: &ResidentId) -> u64 {
     static CALL_SEQ: AtomicU64 = AtomicU64::new(0);
-    let digest = id.digest::<R>();
-    let base = u64::from_le_bytes([
-        digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
-    ]);
-    let mut z = CALL_SEQ
-        .fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed)
-        .wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    base ^ (z ^ (z >> 31))
+    jitter::entropy(&id.digest::<R>(), CALL_SEQ.fetch_add(1, Ordering::Relaxed))
 }
 
-/// 指数退避加半程抖动：真正等待落在基数的 50% 到 100% 之间，被同一次视图变化
-/// 唤醒的一批调用因此不会在同一毫秒再次一起撞上放置面。
 fn backoff(retry: &ResidentCallRetry, attempt: u32, entropy: u64) -> Duration {
     let shift = attempt.saturating_sub(1).min(16);
     let base = retry
         .initial_backoff
         .saturating_mul(1u32 << shift)
         .min(retry.max_backoff);
-    let mix = entropy.rotate_left(attempt % 64) ^ u64::from(attempt);
-    let percent = 50 + (mix % 51);
-    let nanos = u64::try_from(base.as_nanos()).unwrap_or(u64::MAX);
-    Duration::from_nanos(nanos.saturating_mul(percent) / 100)
+    jitter::half_jitter(base, entropy, attempt)
 }
 
 #[cfg(test)]

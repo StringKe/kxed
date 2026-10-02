@@ -3,7 +3,7 @@
 
 use super::super::ask::{ask_failure, ReleaseAskOutcome};
 use super::super::*;
-use super::{node, room_key, settings, AskFuture};
+use super::{digest, node, room_key, room_round, settings, AskFuture};
 use crate::table::{ClaimAdmission, ResidentTable};
 use kxed_fabric::{AskErr, AskHandlerError, Envelope, MailboxHandler};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -100,18 +100,46 @@ fn transport_failures_map_to_exactly_one_handshake_conclusion() {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn backpressure_backoff_grows_but_stays_bounded_and_jittered() {
-    let mut previous = Duration::ZERO;
-    for attempt in 0..8 {
-        let waited = backpressure_backoff(node(7), attempt);
-        assert!(waited >= RETRY_BACKOFF / 2, "{attempt}: {waited:?}");
-        assert!(waited <= RETRY_BACKOFF * 32, "{attempt}: {waited:?}");
-        if attempt < 5 {
-            assert!(waited >= previous / 2, "{attempt}: {waited:?}");
+#[test]
+fn handshake_backoff_doubles_with_half_jitter_up_to_the_claim_span() {
+    let ceiling = claim_span(&settings());
+    for entropy in [0, 7, u64::MAX] {
+        for attempt in 0..12 {
+            let base = RETRY_BACKOFF.saturating_mul(1 << attempt).min(ceiling);
+            let waited = handshake_backoff(entropy, attempt, ceiling);
+            assert!(waited >= base / 2, "{attempt}: {waited:?}");
+            assert!(waited <= base, "{attempt}: {waited:?}");
         }
-        previous = waited;
     }
+}
+
+/// 一次再平衡唤醒的一批 key 都指向同一个前任，被 `Retained` 或 `Busy` 拒绝后各自的退避互不相同，
+/// 不会同刻再打到前任；同一个 key 的后一轮握手也不重复上一轮的节奏。
+#[test]
+fn keys_waiting_on_one_predecessor_do_not_retry_in_lockstep() {
+    let predecessor = node(7);
+    let ceiling = claim_span(&settings());
+    let claims: Vec<ClaimRound> = (0..32u64)
+        .map(|round| ClaimRound {
+            key: room_key(),
+            digest: digest(&format!("room-{round}")),
+            round: round + 1,
+        })
+        .collect();
+    for attempt in 0..3 {
+        let waits: std::collections::HashSet<Duration> = claims
+            .iter()
+            .map(|claim| handshake_backoff(backoff_entropy(claim, predecessor), attempt, ceiling))
+            .collect();
+        assert_eq!(waits.len(), claims.len(), "attempt {attempt}");
+    }
+    let rounds: std::collections::HashSet<Duration> = (1..=32)
+        .map(|round| {
+            let entropy = backoff_entropy(&room_round(round), predecessor);
+            handshake_backoff(entropy, 0, ceiling)
+        })
+        .collect();
+    assert_eq!(rounds.len(), 32);
 }
 
 /// 前任回了一个 handler 级错误：它可能已经执行过这次释放，也可能没有。重试换
@@ -153,7 +181,7 @@ async fn a_predecessor_that_may_have_executed_is_never_asked_twice() {
         &fabric,
         &placement,
         &fence,
-        &room_key(),
+        &room_round(1),
         predecessor,
         Instant::now() + Duration::from_secs(5),
         &settings(),
@@ -206,9 +234,8 @@ async fn a_handshake_that_never_clears_abandons_the_claim_at_its_deadline() {
         placement.clone(),
         table.clone(),
         Arc::new(FenceSource::new()),
-        key.clone(),
+        room_round(round),
         settings(),
-        round,
     )
     .await;
 

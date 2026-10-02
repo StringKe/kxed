@@ -6,6 +6,7 @@ mod ask;
 
 use super::{ClaimOutcome, PlacementState, PlacementView};
 use crate::fence::FenceSource;
+use crate::jitter;
 use crate::settings::ResidentSettings;
 use crate::table::{ClaimStamp, ResidentKey, ResidentTable};
 use ask::{ask_release, ReleaseAskOutcome};
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// 单个前任 ask 之间的退避；只影响重试节奏，不影响正确性——正确性完全
+/// 单个前任 ask 之间的退避基数；只影响重试节奏，不影响正确性——正确性完全
 /// 来自「绝不把未明确清除的前任当成已清除」。
 const RETRY_BACKOFF: Duration = Duration::from_millis(120);
 
@@ -119,6 +120,13 @@ fn lease_wait_until(
         .map(|confirmed| confirmed + departed_hold(settings))
 }
 
+/// 一轮握手的对象。`round` 由 `claim_begin` 发放、表内单调递增，同时是退避熵里的逐轮序号。
+pub(crate) struct ClaimRound {
+    pub(crate) key: ResidentKey,
+    pub(crate) digest: [u8; 16],
+    pub(crate) round: u64,
+}
+
 /// 后台握手任务体：并发解析每一个前任；全部清除后再等 [`wait_quiet`]（覆盖启动前就已离开、
 /// 本进程从未见过的前任），且放置代次未变，才把 `key` 标记为该代次下 `Cleared`。
 /// 任何一步失败都放弃这次门控，`route()` 的下一次冷激活重新发起。
@@ -127,10 +135,10 @@ pub(crate) async fn run_handshake(
     placement: Arc<PlacementState>,
     table: Arc<ResidentTable>,
     fence: Arc<FenceSource>,
-    key: ResidentKey,
+    claim: ClaimRound,
     settings: ResidentSettings,
-    round: u64,
 ) {
+    let (key, round) = (&claim.key, claim.round);
     let view = placement.view();
     let local = view.local();
     let stamp = stamp_of(&placement);
@@ -147,7 +155,7 @@ pub(crate) async fn run_handshake(
                 &fabric,
                 &placement,
                 &fence,
-                &key,
+                &claim,
                 predecessor,
                 deadline,
                 &settings,
@@ -157,15 +165,15 @@ pub(crate) async fn run_handshake(
     .await;
     if !cleared {
         placement.metrics().record_claim(ClaimOutcome::Timeout);
-        table.claim_abandon(&key, round);
+        table.claim_abandon(key, round);
         return;
     }
     if !wait_quiet(&placement, stamp, claim_span(&settings)).await {
         placement.metrics().record_claim(ClaimOutcome::Stale);
-        table.claim_abandon(&key, round);
+        table.claim_abandon(key, round);
         return;
     }
-    table.claim_mark_cleared(&key, round, stamp, Instant::now() + window);
+    table.claim_mark_cleared(key, round, stamp, Instant::now() + window);
 }
 
 /// 有上限的并发解析：任意时刻在途的前任探测不超过 `limit`。一次再平衡会让大
@@ -204,11 +212,13 @@ async fn resolve_predecessor(
     fabric: &FabricHandle,
     placement: &Arc<PlacementState>,
     fence: &FenceSource,
-    key: &ResidentKey,
+    claim: &ClaimRound,
     predecessor: NodeId,
     deadline: Instant,
     settings: &ResidentSettings,
 ) -> bool {
+    let entropy = backoff_entropy(claim, predecessor);
+    let ceiling = claim_span(settings);
     let mut attempt = 0u32;
     loop {
         let now = Instant::now();
@@ -219,7 +229,7 @@ async fn resolve_predecessor(
         let remaining = deadline
             .saturating_duration_since(now)
             .min(settings.call_timeout);
-        match ask_release(fabric, fence, predecessor, key, remaining).await {
+        match ask_release(fabric, fence, predecessor, &claim.key, remaining).await {
             ReleaseAskOutcome::Cleared(outcome) => {
                 placement.metrics().record_claim(outcome);
                 return true;
@@ -229,13 +239,14 @@ async fn resolve_predecessor(
             // 不上」的场景，混用会把有界双写变成无界双写。
             ReleaseAskOutcome::Retry => {
                 placement.metrics().record_claim(ClaimOutcome::Retained);
-                sleep_bounded(deadline, RETRY_BACKOFF).await;
+                sleep_bounded(deadline, handshake_backoff(entropy, attempt, ceiling)).await;
+                attempt = attempt.saturating_add(1);
             }
             // 背压既不是「前任仍持有 key」也不是「前任已清干净」的证据：对端
             // 过载而已，退避重试同一个前任是安全且必要的。
             ReleaseAskOutcome::Backpressure => {
                 placement.metrics().record_claim(ClaimOutcome::Backpressure);
-                sleep_bounded(deadline, backpressure_backoff(predecessor, attempt)).await;
+                sleep_bounded(deadline, handshake_backoff(entropy, attempt, ceiling)).await;
                 attempt = attempt.saturating_add(1);
             }
             // 对端可能已经执行过这次释放，也可能根本没收到：两种都不能证明它
@@ -262,14 +273,17 @@ async fn resolve_predecessor(
     }
 }
 
-/// 背压退避的指数增长与抖动。熵源取前任 `NodeId` 的低位而不是 `rand`：同一批
-/// 被同一次再平衡唤醒的握手必须错开，但错开方式要可复现，否则「这次接管为什么
-/// 慢」在事后无从解释。
-fn backpressure_backoff(predecessor: NodeId, attempt: u32) -> Duration {
-    let base = RETRY_BACKOFF.saturating_mul(1u32 << attempt.min(5));
-    let mix = (predecessor.0 as u64).rotate_left(attempt % 64) ^ u64::from(attempt);
-    let nanos = u64::try_from(base.as_nanos()).unwrap_or(u64::MAX);
-    Duration::from_nanos(nanos.saturating_mul(50 + (mix % 51)) / 100)
+/// 熵来自 key digest、前任与本轮握手序号：同一次再平衡唤醒的、指向同一前任的一批 key 因此错开重试。
+fn backoff_entropy(claim: &ClaimRound, predecessor: NodeId) -> u64 {
+    jitter::entropy(&claim.digest, claim.round ^ predecessor.0 as u64)
+}
+
+/// 前任活着却没清除（`Retained`、应答 `Busy`、传输背压）时的退避：指数增长加半程抖动，以接管跨度为上限。
+fn handshake_backoff(entropy: u64, attempt: u32, ceiling: Duration) -> Duration {
+    let base = RETRY_BACKOFF
+        .saturating_mul(1u32 << attempt.min(16))
+        .min(ceiling);
+    jitter::half_jitter(base, entropy, attempt)
 }
 
 async fn sleep_bounded(deadline: Instant, wanted: Duration) {

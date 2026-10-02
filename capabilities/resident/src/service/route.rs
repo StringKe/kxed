@@ -117,7 +117,7 @@ impl ResidentService {
                 return Err(ResidentError::Busy.into());
             }
         };
-        let claimed = self.admit_claim(&key, verified_epoch, now)?;
+        let claimed = self.admit_claim(&key, &digest, verified_epoch, now)?;
         let fence = self.fence.next();
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
         let shutdown = Arc::new(ShutdownSignal::default());
@@ -211,6 +211,7 @@ impl ResidentService {
     fn admit_claim(
         &self,
         key: &ResidentKey,
+        digest: &[u8; 16],
         epoch: u64,
         now: tokio::time::Instant,
     ) -> Result<bool, ResidentError> {
@@ -225,7 +226,7 @@ impl ResidentService {
         match self.table.claim_begin(key, stamp, now, ttl) {
             ClaimAdmission::Proceed => Ok(true),
             ClaimAdmission::Started(round) => {
-                self.spawn_claim_handshake(key.clone(), round);
+                self.spawn_claim_handshake(key.clone(), *digest, round);
                 Err(ResidentError::Unavailable)
             }
             ClaimAdmission::Pending => Err(ResidentError::Unavailable),
@@ -240,7 +241,7 @@ impl ResidentService {
     /// 唯一的握手发起点：只在 `admit_claim` 把这个 key 从「无记录」转成
     /// `InFlight` 的那一次调用触发，克隆出的资源与 `route()` 本身完全解
     /// 耦——即使这次调用的 `ResidentRef` 早已放弃等待，握手仍然独立完成。
-    fn spawn_claim_handshake(&self, key: ResidentKey, round: u64) {
+    fn spawn_claim_handshake(&self, key: ResidentKey, digest: [u8; 16], round: u64) {
         let Some(fabric) = self.fabric.clone() else {
             // `can_skip_probe` 在没有集群（未接 fabric）时恒为真，不会走
             // 到这里；防御性兜底，避免真的发生时把 key 卡死在 InFlight。
@@ -252,13 +253,18 @@ impl ResidentService {
         let fence = self.fence.clone();
         let settings = self.settings.clone();
         let mut closed = self.closed_signal();
+        let target = claim::ClaimRound {
+            key: key.clone(),
+            digest,
+            round,
+        };
         self.table.tracker().spawn(async move {
             // 握手任务不在 managed task 组里（每实体一条，逐个注册会把关停变
             // 成 O(n)），改由 drain 信号取消：取消时必须撤掉自己的 InFlight，
             // 否则这个 key 留下一条永不消费的死条目。join 点是表的 tracker。
             tokio::select! {
                 _ = closed.wait_for(|closed| *closed) => table.claim_abandon(&key, round),
-                () = claim::run_handshake(fabric, placement, table.clone(), fence, key.clone(), settings, round) => {}
+                () = claim::run_handshake(fabric, placement, table.clone(), fence, target, settings) => {}
             }
         });
     }

@@ -6,6 +6,7 @@ mod declaration;
 mod error;
 mod fence;
 mod id;
+mod jitter;
 mod kind;
 mod metrics;
 mod ownership;
