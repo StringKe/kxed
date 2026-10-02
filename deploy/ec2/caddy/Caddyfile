@@ -1,3 +1,7 @@
+{
+	grace_period 15s
+}
+
 {$KXED_SITE_ADDRESS:http://localhost} {
 	encode zstd gzip
 	route {
