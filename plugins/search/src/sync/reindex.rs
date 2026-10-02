@@ -93,43 +93,37 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
-        // Typesense 首次切换先删同名 collection 再建 alias，中途取消会让主索引缺失到下次 reindex。
-        let (search, target) = (self.search.clone(), physical.clone());
-        let switching =
-            detached(async move { search.engine().swap_alias(M::INDEX, &target).await });
-        let swapped = match switching.await? {
-            Ok(swapped) => swapped,
-            Err(error) => {
-                if matches!(error, SearchError::Unsupported(_)) {
-                    let failed = ImportState::Failed.as_str();
-                    progress::transition(&*db, &physical, SWITCHING, failed).await?;
-                    let (search, unused) = (self.search.clone(), physical.clone());
-                    detached(async move {
-                        if let Err(cleanup) = search.engine().drop_index(&unused).await {
+        // 切换、写 done 与删旧索引在同一个独立 task 里：调用方在切换中被丢弃时进度仍落到 done，
+        // Typesense 也不会停在删掉同名 collection 之后的缺口期。
+        let (search, keep_previous) = (self.search.clone(), options.keep_previous);
+        report.previous = detached(async move {
+            let db = search.database().clone();
+            let engine = search.engine();
+            let swapped = match engine.swap_alias(M::INDEX, &physical).await {
+                Ok(swapped) => swapped,
+                Err(error) => {
+                    if matches!(error, SearchError::Unsupported(_)) {
+                        let failed = ImportState::Failed.as_str();
+                        progress::transition(&*db, &physical, SWITCHING, failed).await?;
+                        if let Err(cleanup) = engine.drop_index(&physical).await {
                             tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
                         }
-                    })
-                    .await?;
+                    }
+                    return Err(error);
                 }
-                return Err(error);
-            }
-        };
-        // 改指向的引擎以切换前记录的指向为准，别名此后服务 `physical`；互换内容的引擎由 `swap_alias`
-        // 给出持有旧数据的名字，别名名本身继续服务。
-        let (previous, live) = match recorded {
-            Some(recorded) => (recorded.filter(|name| *name != physical), physical.as_str()),
-            None => (swapped, M::INDEX),
-        };
-        report.previous.clone_from(&previous);
-        // 与别名同名的旧索引已在切换时移除。
-        let stale = previous.filter(|old| {
-            !options.keep_previous && old.as_str() != M::INDEX && old.as_str() != live
-        });
-        // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。写 done 的回执丢失时以重读的进度为准，
-        // 已是 done 即本调用完成了切换；写 done 已提交而回执未到时调用方被丢弃，独立 task 仍删除旧索引。
-        let search = self.search.clone();
-        detached(async move {
-            let db = search.database().clone();
+            };
+            // 改指向的引擎以切换前记录的指向为准，别名此后服务 `physical`；互换内容的引擎由 `swap_alias`
+            // 给出持有旧数据的名字，别名名本身继续服务。
+            let (previous, live) = match recorded {
+                Some(recorded) => (recorded.filter(|name| *name != physical), physical.as_str()),
+                None => (swapped, M::INDEX),
+            };
+            // 与别名同名的旧索引已在切换时移除。
+            let stale = previous.clone().filter(|old| {
+                !keep_previous && old.as_str() != M::INDEX && old.as_str() != live
+            });
+            // 并发的另一次调用已写 done 时由它收尾，这里不再重复删除旧索引。写 done 的回执丢失时以重读的进度为准，
+            // 已是 done 即本调用完成了切换。
             let switched = match progress::transition(&*db, &physical, SWITCHING, done).await {
                 Ok(switched) => switched,
                 Err(error) => match progress::stage(&*db, &physical).await {
@@ -138,9 +132,8 @@ impl<E: IndexWriter> SyncRelay<E> {
                 },
             };
             if !switched {
-                return Ok(());
+                return Ok(previous);
             }
-            let engine = search.engine();
             if let Err(error) = engine.flush(M::INDEX).await {
                 tracing::warn!(error = %error, "search reindex could not flush the switched index");
             }
@@ -149,7 +142,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                     tracing::warn!(error = %error, "search reindex could not drop the previous index");
                 }
             }
-            Ok(())
+            Ok(previous)
         })
         .await??;
         Ok(report)

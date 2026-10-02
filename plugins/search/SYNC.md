@@ -126,7 +126,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前用一条条件 UPDATE 把进度从 `running` 改为 `switching`（对外仍报告为 `Running`，relay 照常双写）：进度已被放弃（`failed`）时返回错误，不切换到被放弃的索引；进度已是 `switching`（上次调用在切换中途失败或崩溃，或并发的另一次调用正在切换）时接着切换。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。
 5. `IndexWriter::swap_alias(index, physical)` 原子切换别名，再用条件 UPDATE 把进度从 `switching` 改为 `done`，双写停止。切换失败时进度保持 `switching`，再次调用 `reindex` 完成它。写 `done` 的语句报错时重读进度：已是 `done` 说明更新已提交、只是回执丢失，按本调用完成切换继续第 6 步并返回成功；重读不是 `done` 或重读失败时返回原错误。
-6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。写 `done`、报错时的进度重读、`flush` 与删除在同一个独立 task 里完成，调用方此时丢弃 future（HTTP 取消、Task drain 到期），包括写 `done` 已提交而回执未到时，不影响删除；进程在这期间退出等同崩溃，`done` 未写入时再次调用 `reindex` 从 `switching` 继续，已写入时旧索引留待人工清理；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
+6. 默认删除旧物理索引，`keep_previous = true` 时保留。改指向的引擎以第 4 步的记录为旧索引，互换内容的引擎以 `swap_alias` 的返回值为旧索引；别名此后服务的名字（改指向时是 `physical`，互换时是别名本身）永远不删除。第 5 步的 `swap_alias`、写 `done`、报错时的进度重读、`flush` 与删除在同一个独立 task 里完成，调用方在这期间丢弃 future（HTTP 取消、Task drain 到期），包括 `swap_alias` 尚未返回、写 `done` 已提交而回执未到时，进度照常改为 `done` 并删除旧索引；进程在这期间退出等同崩溃，`done` 未写入时再次调用 `reindex` 从 `switching` 继续，已写入时旧索引留待人工清理；`flush` 失败只记 `warn`，照常删除旧索引并返回成功，删除失败记 `warn`，旧索引留待人工清理。重建失败或被放弃时删除未切换的目标同样在独立 task 里完成。
 
 同一索引可以并发调用 `reindex`：后发起的调用复用进行中的物理索引，各自导入与追平，同一时刻只有一个物理索引在重建。先完成切换的调用写 `done` 并删除旧索引；其余调用发现进度已由同一物理索引切换为 `done` 时直接返回成功，报告同一个 `physical`，`previous` 取进度行记录的切换前指向（互换内容的引擎没有记录，为 `None`），不再切换或删除。两个调用同时处在 `switching` 时都会调用 `swap_alias`，与切换回包丢失后的重试一样按已完成的切换处理，只有把进度改为 `done` 的那一个删除旧索引。
 
@@ -155,7 +155,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 导入先以 `preparing` 写入进度行再调用 `ensure_index`，建索引前后中断都留有进度行，relay 在此期间不会放弃它，有写入流量时物理索引同样总能续传或由 `abandon_rebuild` 放弃。续传时进度为 `preparing` 就重新调用 `ensure_index`（首次建索引可能没有完成），成功后改为 `running`；进度为 `running` 且断点为空时同样重新调用；写过页或进入 `switching` 之后不再调用。ClickHouse 与 Meilisearch 在互换完成、进度改为 `done` 之前崩溃时，新物理索引名下已是旧数据，续传只把断点之后的少量行写进它，随后的切换识别为已完成，并删除这份旧数据。Meilisearch 超过 100 万条 task 后会自动清理最早的记录，识别依赖该互换仍在最近的 1000 条 `indexSwap` 记录中。
 
-Typesense 首次重建时先删除与别名同名的 collection 再建别名。两步之间是缺口期：检索返回索引不存在，主索引写入按 `Unavailable` 退避、不计 attempts，变更照常写入重建目标，不进 dead letter。`swap_alias` 在删除之后对不可达的 `PUT /aliases` 退避重试至多 30 秒；仍失败时返回错误，进度保持 `switching`，缺口持续到别名建好。切换在独立 task 里执行，调用方中途丢弃 future 不会停在缺口期；进程在两步之间退出时缺口同样留到再次调用 `reindex`。恢复步骤：确认 Typesense 可达后再次调用 `reindex`，它沿用同一个物理索引与第 4 步的记录，导入续传后直接建别名；不要调用 `abandon_rebuild`，它在缺口期拒绝放弃，否则会删除唯一的副本。`ensure_index` 遇到同名别名时直接返回，不再建出遮蔽别名的 collection。
+Typesense 首次重建时先删除与别名同名的 collection 再建别名。两步之间是缺口期：检索返回索引不存在，主索引写入按 `Unavailable` 退避、不计 attempts，变更照常写入重建目标，不进 dead letter。`swap_alias` 在删除之后对不可达的 `PUT /aliases` 退避重试至多 30 秒；仍失败时返回错误，进度保持 `switching`，缺口持续到别名建好。切换与随后写 `done` 在同一个独立 task 里执行，调用方中途丢弃 future 不会停在缺口期，进度也不会停在 `switching`；进程在两步之间退出时缺口同样留到再次调用 `reindex`。恢复步骤：确认 Typesense 可达后再次调用 `reindex`，它沿用同一个物理索引与第 4 步的记录，导入续传后直接建别名；不要调用 `abandon_rebuild`，它在缺口期拒绝放弃，否则会删除唯一的副本。`ensure_index` 遇到同名别名时直接返回，不再建出遮蔽别名的 collection。
 
 ## dead letter
 

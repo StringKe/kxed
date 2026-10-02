@@ -1,4 +1,4 @@
-//! 重建切换别名的进度判定：切换中不可放弃、并发调用共用一个物理索引、写 done 之后的收尾与断点前的建索引。
+//! 重建切换别名的进度判定：切换中不可放弃、并发调用共用一个物理索引、切换中与写 done 之后的收尾与断点前的建索引。
 
 use crate::sync::engine::{BatchFault, FaultEngine};
 use crate::sync::fixture::{Fixture, Item, TABLE};
@@ -156,6 +156,39 @@ pub async fn a_reindex_cancelled_after_the_switch_still_drops_the_previous_index
         fixture.engine.drops(),
         std::slice::from_ref(&first.physical)
     );
+}
+
+/// 切换别名期间调用方丢弃 reindex：切换、写 done 与删除旧物理索引在同一个独立 task 里做完。
+pub async fn a_reindex_cancelled_during_the_swap_still_finishes_the_switch(fixture: &Fixture) {
+    seeded(fixture).await;
+    let relay = Arc::new(fixture.relay());
+    let first = relay
+        .reindex::<Item>(ReindexOptions::default())
+        .await
+        .unwrap();
+    fixture.engine.pause_next_swap();
+    let task = tokio::spawn({
+        let relay = relay.clone();
+        async move { relay.reindex::<Item>(ReindexOptions::default()).await }
+    });
+    fixture.engine.paused().await;
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    fixture.engine.resume();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while fixture.engine.drops().is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the previous index was left behind"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        fixture.engine.drops(),
+        std::slice::from_ref(&first.physical)
+    );
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.import.unwrap().state, ImportState::Done);
 }
 
 /// 写 done 的语句被另一连接的写锁挡住时调用方丢弃 reindex：语句随后提交，旧物理索引仍由独立 task 删除。

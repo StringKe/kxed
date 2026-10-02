@@ -103,6 +103,7 @@ scenarios!(
     switch::concurrent_reindexes_share_one_physical_index,
     switch::a_failed_flush_after_the_switch_still_drops_the_previous_index,
     switch::a_reindex_cancelled_after_the_switch_still_drops_the_previous_index,
+    switch::a_reindex_cancelled_during_the_swap_still_finishes_the_switch,
     switch::a_rebuild_interrupted_at_ensure_resumes_its_target,
     switch::a_rebuild_whose_index_was_never_created_ensures_it_on_resume,
     switch::a_rebuild_ignores_changes_until_its_index_is_created,
