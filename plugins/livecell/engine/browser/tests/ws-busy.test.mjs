@@ -75,6 +75,41 @@ test('a websocket command still busy after the bounded retries fails as a comman
   assertConnectionKept(browser, socket)
 })
 
+test('a websocket command busy again once the budget cannot cover another lock wait fails as a busy command error without moving to POST', async () => {
+  const { browser, timers, socket } = await attached()
+  const now = Date.now
+  let clock = 1_000_000
+  Date.now = () => clock
+  const base = globalThis.fetch
+  globalThis.fetch = (url, init) => (init?.body ? base(url, init) : Promise.resolve({ ok: true, json: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'], limits: { operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 } }) }))
+  try {
+    const pending = window.$kxed.send('save')
+    const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
+    await flush()
+    const sent = socket.sent.at(-1)
+    socket.emit('message', frame({ $kxed: 'ack', id: sent.event_id }))
+
+    // 服务端每回一次 busy 都先等满 20s 页锁：第一次时剩余预算还容得下再等一轮，第二次已容不下。
+    clock += 20000
+    socket.emit('message', busy(sent.event_id))
+    await flush()
+    clock += 250
+    timers.fire(250)
+    assert.equal(socket.sent.length, 3)
+
+    clock += 20000
+    socket.emit('message', busy(sent.event_id))
+    await flush()
+    timers.fire()
+    assert.equal(socket.sent.length, 3, 'the command is not resent once the budget cannot cover another lock wait')
+    assertConnectionKept(browser, socket)
+    await failure
+  } finally {
+    Date.now = now
+    globalThis.fetch = base
+  }
+})
+
 test('a busy answer applied after the command fell back to POST is dropped and the POST result settles it', async () => {
   const { browser, socket } = await attached()
   const pending = window.$kxed.send('save')

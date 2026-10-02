@@ -151,14 +151,15 @@ export class CommandPump {
   }
 
   // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
-  // 重试用尽时返回 false，由调用方按命令错误结算；命令原有的超时计时照常运行，退避期间到期仍按半开 socket 改走 POST。
+  // 重试用尽，或剩余命令预算容不下退避加服务端再等一轮页锁时返回 false，由调用方按命令错误结算，不等计时器到期弃掉连接。
   // 命令已以同一 event_id 改走 POST 时这条回执作废，结果由 POST 结算。
   retryBusy(id: string | undefined) {
     const active = this.commands.active()
     if (active?.eventId !== id) return false
     if (active.transport !== 'websocket') return true
     const wait = rejectionRetryDelay(active.busyRetries++, 0, Math.random)
-    if (!wait) return false
+    const left = this.deadline.remaining(active, 1)
+    if (!wait || (left !== null && left < wait)) return false
     window.setTimeout(() => {
       if (this.commands.active() !== active || active.transport !== 'websocket') return
       this.hooks.emit('message.retrying', active.outgoing)

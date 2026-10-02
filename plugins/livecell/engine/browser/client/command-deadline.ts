@@ -22,7 +22,7 @@ export function claimPostReplay(command: ActiveCommand) {
 // 服务端经 capability 下发 command_timeout，浏览器据此给每条命令留够服务端的最坏应答时间。
 // 首条命令发出时取一次，失败的下一条命令再取；未取到或旧节点不下发时 remaining 为 null，沿用固定的 8s 节拍。
 export class CommandDeadline {
-  private budgetMs: number | null = null
+  private timeout: number | null = null
   private requested = false
 
   constructor(
@@ -39,7 +39,7 @@ export class CommandDeadline {
       .then(
         (capabilities) => {
           const timeout = capabilities.limits?.command_timeout_ms
-          if (timeout) this.budgetMs = 2 * timeout + SERVER_BUDGET_MARGIN_MS
+          if (timeout) this.timeout = timeout
         },
         () => {
           this.requested = false
@@ -51,7 +51,8 @@ export class CommandDeadline {
     return this.now()
   }
 
-  remaining(command: ActiveCommand): number | null {
-    return this.budgetMs === null ? null : command.sentAt + this.budgetMs - this.now()
+  // rounds 是预算里留给服务端的 command_timeout 轮数，默认按等锁与执行各一轮。
+  remaining(command: ActiveCommand, rounds = 2): number | null {
+    return this.timeout === null ? null : command.sentAt + rounds * this.timeout + SERVER_BUDGET_MARGIN_MS - this.now()
   }
 }
