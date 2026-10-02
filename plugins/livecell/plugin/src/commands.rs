@@ -2,7 +2,7 @@
 
 use crate::{as_viewer, assembly::log_command_error};
 use futures_util::FutureExt;
-use kxed_core::plugin::PluginTasks;
+use kxed_core::plugin::{PluginTaskAborted, PluginTasks};
 use kxed_livecell::{
     ClientKind, ClientMessage, LivecellRuntime, Remounted, RuntimeError, ServerMessage, Viewer,
 };
@@ -109,7 +109,9 @@ async fn spawn_tracked<T: Send + 'static>(
             resource: "plugin task group",
         });
     };
-    command
-        .await
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    match command.await {
+        Ok(Ok(response)) => response,
+        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        Err(PluginTaskAborted) => Err(RuntimeError::Interrupted),
+    }
 }
