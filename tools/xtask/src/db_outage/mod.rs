@@ -12,7 +12,7 @@ mod run;
 
 use crate::rooms_cluster::{session_key, spawn::Cluster};
 use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly};
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use client::{Client, Visits};
 use docker::{Container, Kind};
 use outage::Fault;
@@ -96,9 +96,7 @@ pub fn run(names: &[String]) -> Result<()> {
         .ok()
         .filter(|image| !image.is_empty());
     for cell in selected {
-        for count in [1, 3] {
-            run_cell(&binary, cell, count, netfilter.as_deref())?;
-        }
+        run_counts(&binary, cell, netfilter.as_deref())?;
     }
     match netfilter {
         Some(_) => println!("PASS: db-outage"),
@@ -107,10 +105,40 @@ pub fn run(names: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// N=1 与 N=3 各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
+fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()> {
+    let results: Vec<Result<()>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = [1, 3]
+            .into_iter()
+            .map(|count| scope.spawn(move || run_cell(binary, cell, count, netfilter)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err(anyhow!("C4 {} thread panicked", cell.name)))
+            })
+            .collect()
+    });
+    let mut errors = results.into_iter().filter_map(Result::err);
+    let Some(first) = errors.next() else {
+        return Ok(());
+    };
+    for other in errors {
+        eprintln!("{other:?}");
+    }
+    Err(first)
+}
+
 /// 每个格子与进程数都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
 fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -> Result<()> {
-    let mut sql = Container::start(cell.sql)?;
-    let mut kv = Container::start(cell.kv)?;
+    let (sql, kv) = std::thread::scope(|scope| {
+        let kv = scope.spawn(|| Container::start(cell.kv));
+        (Container::start(cell.sql), kv.join())
+    });
+    let kv = kv.map_err(|_| anyhow!("{} container start panicked", cell.kv.name()))?;
+    let (mut sql, mut kv) = (sql?, kv?);
     let tasks = if cell.tasks_on_sql {
         sql.url()
     } else {
@@ -145,7 +173,7 @@ fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -
         cluster.cleanup();
         for log in cluster.logs() {
             eprintln!(
-                "=== {} ===\n{}",
+                "=== C4 {label} {} ===\n{}",
                 log.display(),
                 support::failure_log_tail(&log)
             );

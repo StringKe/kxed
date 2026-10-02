@@ -14,7 +14,8 @@ const DATABASE_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
 const DATABASE_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 const REDIS_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
 const REDIS_CONNECTION_TIMEOUT: Duration = Duration::from_millis(5_000);
-const REDIS_RECONNECT_MAX_DELAY: Duration = Duration::from_millis(30_000);
+/// 覆盖 `redis.reconnect_max_delay_ms`（external 为 30000）：恢复要等 Fred 的下一次退避重连，封顶压低后恢复耗时不再随故障时长跳到下一档。
+const REDIS_RECONNECT_MAX_DELAY: Duration = Duration::from_millis(2_000);
 const TASK_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const LEASE: Duration = Duration::from_secs(6);
 pub const SLEEPS_MS: [u64; 6] = [500, 2_000, 4_000, 6_000, 8_000, 10_000];
@@ -33,6 +34,10 @@ pub fn overrides() -> Vec<(String, String)> {
         (
             "KXED__REDIS__HEALTH_CHECK_INTERVAL_SECS",
             HEALTH_INTERVAL.as_secs().to_string(),
+        ),
+        (
+            "KXED__REDIS__RECONNECT_MAX_DELAY_MS",
+            REDIS_RECONNECT_MAX_DELAY.as_millis().to_string(),
         ),
         (
             "KXED__TASKS__STORAGE__LEASE_DURATION",

@@ -1,7 +1,7 @@
-use super::client::task_id;
+use super::client::{task_id, Client};
 use super::outage::PROBE_MS;
 use super::run::{Run, Task, POLL};
-use anyhow::{bail, ensure, Result};
+use anyhow::{anyhow, bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 const READS_AFTER_RECOVERY: usize = 20;
@@ -93,7 +93,7 @@ impl Run<'_> {
                 let port = ports[turn % ports.len()].1;
                 turn += 1;
                 match self.client.status(port, &task.id).as_deref() {
-                    Some("succeeded") => self.verify(port, task)?,
+                    Some("succeeded") => verify(&self.client, port, task)?,
                     Some(status @ ("failed" | "cancelled" | "deadline_exceeded" | "lost")) => {
                         bail!("task {} ({}ms) ended {status}", task.id, task.millis)
                     }
@@ -106,27 +106,40 @@ impl Run<'_> {
             }
         }
         // 终态只提交一次：每个进程反复读到的必须是同一个成功结果，恢复后任何一次读丢记录都算失败。
-        for _ in 0..READS_AFTER_RECOVERY {
-            for task in tasks {
-                for &(_, port) in &ports {
-                    self.verify(port, task)?;
-                }
-            }
-        }
-        Ok(())
+        let client = &self.client;
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = ports
+                .iter()
+                .map(|&(_, port)| {
+                    scope.spawn(move || -> Result<()> {
+                        for _ in 0..READS_AFTER_RECOVERY {
+                            for task in tasks {
+                                verify(client, port, task)?;
+                            }
+                        }
+                        Ok(())
+                    })
+                })
+                .collect();
+            handles.into_iter().try_for_each(|handle| {
+                handle
+                    .join()
+                    .map_err(|_| anyhow!("read-back thread panicked"))?
+            })
+        })
     }
+}
 
-    fn verify(&self, port: u16, task: &Task) -> Result<()> {
-        let body = self.client.result(port, &task.id).map_err(|error| {
-            let status = self.client.status(port, &task.id);
-            error.context(format!("status re-read right after: {status:?}"))
-        })?;
-        ensure!(
-            body["outcome"] == "succeeded" && body["value"].as_u64() == Some(task.millis),
-            "task {} ({}ms) on {port}: {body}",
-            task.id,
-            task.millis
-        );
-        Ok(())
-    }
+fn verify(client: &Client, port: u16, task: &Task) -> Result<()> {
+    let body = client.result(port, &task.id).map_err(|error| {
+        let status = client.status(port, &task.id);
+        error.context(format!("status re-read right after: {status:?}"))
+    })?;
+    ensure!(
+        body["outcome"] == "succeeded" && body["value"].as_u64() == Some(task.millis),
+        "task {} ({}ms) on {port}: {body}",
+        task.id,
+        task.millis
+    );
+    Ok(())
 }

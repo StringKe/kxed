@@ -149,7 +149,8 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// 每个进程在独立线程里各发一次 `/plugins` 与一次带新键的提交，hang 场景下各进程的等待并行发生。
+    /// 每轮里每个进程的 `/plugins` 与带新键的提交各占一个线程同时发出，hang 场景下的等待互相重叠；
+    /// 下一轮在上一轮全部结束后才开始。
     fn probe_rounds(&self, rounds: usize) -> Result<Vec<(usize, Probe, Probe, String)>> {
         let ports = self.ports();
         let client = &self.client;
@@ -160,18 +161,20 @@ impl Run<'_> {
                     .iter()
                     .map(|&(node, port)| {
                         let key = self.keys.next();
-                        scope.spawn(move || {
-                            let plugins = client.plugins(port);
-                            let submit = client.submit(port, PROBE_MS, &key);
-                            (node, plugins, submit, key)
-                        })
+                        let submitted = key.clone();
+                        let plugins = scope.spawn(move || client.plugins(port));
+                        let submit = scope.spawn(move || client.submit(port, PROBE_MS, &submitted));
+                        (node, plugins, submit, key)
                     })
                     .collect();
-                for handle in handles {
-                    let outcome = handle
+                for (node, plugins, submit, key) in handles {
+                    let plugins = plugins
                         .join()
                         .map_err(|_| anyhow!("probe thread panicked"))?;
-                    outcomes.push(outcome);
+                    let submit = submit
+                        .join()
+                        .map_err(|_| anyhow!("probe thread panicked"))?;
+                    outcomes.push((node, plugins, submit, key));
                 }
                 Ok(())
             })?;

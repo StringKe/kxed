@@ -282,10 +282,10 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 | redis | PostgreSQL | Redis | 同一 Redis | Redis |
 | valkey | PostgreSQL | Valkey | 同一 Valkey | Valkey |
 
-进程配置取 external overlay 与各 plugin 默认值，只覆盖四项：`security.request_timeout_ms = 10000`（默认 30000，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`tasks.storage.lease_duration = 6s`。流程：
+进程配置取 external overlay 与各 plugin 默认值，只覆盖六项：`security.request_timeout_ms = 10000`（默认 30000，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`redis.reconnect_max_delay_ms = 2000`（external 为 30000，缩短恢复时等 Fred 下一次退避重连的时间），`tasks.storage.lease_duration = 6s`，`tasks.storage.poll_interval = 100ms`。N=1 与 N=3 各用自己的容器、端口与临时目录，同时运行。流程：
 
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
-2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中每个进程并行发两轮 `/plugins` 与 Task 提交，随后等 `/readyz` 转为 503。
+2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
 
 黑洞由一个辅助容器注入：它以 `--network container:<数据源容器>` 共享数据源的网络命名空间，持 `NET_ADMIN` 执行 `iptables -I INPUT -p tcp --dport <服务端口> -j DROP`，撤销时 `-D` 同一条规则，数据源容器本身不获得改防火墙的权限。与 pause 不同，数据源内核不再确认报文，已建连接和新建连接都得不到任何应答。镜像由 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 指定，须是提供 `iptables` 的本地镜像；未设置时黑洞格子不运行，输出 `UNKNOWN`。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器也运行在 Linux 内核里，同样适用。macOS 上客户端经宿主端口代理连接，代理在本机确认报文，客户端内核看不到丢包，这时覆盖的是 Fred unresponsive 检查与各期限，`TCP_USER_TIMEOUT` 只有 Linux 宿主经 iptables DNAT 直连容器时才被触发，其余情况记 UNKNOWN。
@@ -296,8 +296,8 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 - 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（request timeout 10s 加 2s）。pause 下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条请求由 request timeout 取消并返回 503；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
 - `/readyz` 对全部进程转为 503。合同见 [`PLUGIN.md`](PLUGIN.md) 的 `not_ready_soft`：SeaORM 与 Redis plugin 连续 `health_failure_threshold`（3）次探测失败才降级，只摘 readiness，不关 admission；Task 存储故障本身不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。上限是 `(3 + 1) × 一轮探测 + 5s`，SQL 一轮为 `interval + 2 × health_check_timeout_ms`（业务池 ping 超时后再用独立探测池复查），Redis 一轮为 `interval + health_check_timeout_ms`，即 SQL 25s、Redis 17s。
 - 故障中与恢复后所有进程都存活。
-- 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 43s。黑洞期间 TCP 重传间隔按指数退避，规则撤销后下一次重传最迟在故障持续时长之后才到，黑洞的恢复上限与 Task 上限各加上本次故障持续时长。
-- Task 上限为恢复上限加租期 6s、最长 sleep 10s 与 5s，即 SQL 36s、Redis 64s。故障前后提交的每个 Task 终态都是 `succeeded`，结果等于提交的毫秒数，每个进程读回同一结果。全集群 `kxed_task_started_total{mode="normal",trigger="now"}` 的增量不小于 Task 数；多出的执行来自租约丢失后的重新领取，或确认丢失但已经接纳的提交，只报告。
+- 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 15s。黑洞期间 TCP 重传间隔按指数退避，规则撤销后下一次重传最迟在故障持续时长之后才到，黑洞的恢复上限与 Task 上限各加上本次故障持续时长。
+- Task 上限为恢复上限加租期 6s、最长 sleep 10s 与 5s，即 SQL 与 Redis 都是 36s。故障前后提交的每个 Task 终态都是 `succeeded`，结果等于提交的毫秒数，每个进程读回同一结果。全集群 `kxed_task_started_total{mode="normal",trigger="now"}` 的增量不小于 Task 数；多出的执行来自租约丢失后的重新领取，或确认丢失但已经接纳的提交，只报告。
 - 每次 Task 提交带本轮唯一的 `Idempotency-Key`。故障中收到 504 的提交在恢复后用原键原样重提，得到 TaskId R：R 等于 504 里的候选 id（原写入已落盘），或者 R 成功之后经任一进程查候选 id 都是 404（原写入没有落盘）。候选 id 查得到而 R 不同，说明同一个键产生了两个 Task，判失败。候选 id 只在重提被接纳之后查：确认未知窗口内的 404 不是结论，已开始的写入可能在故障恢复后才提交；重提被接纳后唯一键约束保证候选不会再出现。两种结局分别计数，以 `commit_unknown landed=<n> replaced=<n>` 报告。
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 
