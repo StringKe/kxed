@@ -18,6 +18,8 @@ mod rebind_fixtures;
 #[cfg(feature = "storage-sqlite")]
 mod renew;
 #[cfg(feature = "session")]
+mod retirement;
+#[cfg(feature = "session")]
 mod session;
 #[cfg(feature = "session")]
 mod session_outage;

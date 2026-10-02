@@ -44,13 +44,16 @@ impl AuthSessions {
         let stop = binding.tasks.stop_token();
         let retry = async move {
             let _slot = slot;
-            let settled = tokio::select! {
+            tokio::select! {
                 biased;
-                _ = stop.cancelled() => true,
-                settled = sessions.retire(&store, previous, stranded) => settled,
-            };
-            if !settled {
-                let _ = cookie_store_broken("old cookie id retirement retries exhausted");
+                _ = stop.cancelled() => {
+                    let _ = cookie_store_broken("old cookie id retirement abandoned at shutdown");
+                }
+                settled = sessions.retire(&store, previous, stranded) => {
+                    if !settled {
+                        let _ = cookie_store_broken("old cookie id retirement retries exhausted");
+                    }
+                }
             }
             Ok(())
         };
