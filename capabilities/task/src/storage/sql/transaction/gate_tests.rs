@@ -1,7 +1,12 @@
 use super::super::gate::ControlGate;
-use super::super::{SqlTaskStore, SqlTaskStoreConfig};
-use crate::storage::TaskStore;
+use super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
+use super::tests::admission;
+use crate::storage::{TaskStore, TaskStoreError};
 use crate::TaskId;
+use bytes::Bytes;
+use kxed_core::audit::Actor;
+use sea_orm::sea_query::Query;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -87,5 +92,45 @@ async fn an_abandoned_gated_read_keeps_its_permit_until_the_query_ends() {
         "the permit must stay with the query the caller abandoned"
     );
     assert!(returned(&gate).await);
+    store.close().await.unwrap();
+}
+
+/// 取消在事务内到期被放弃，许可留在续跑的取消里，卡住的语句结束、取消提交后才交还。
+#[tokio::test]
+async fn an_abandoned_cancel_keeps_its_permit_until_it_finishes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tasks.sqlite");
+    let config = SqlTaskStoreConfig {
+        url: format!("sqlite://{}?mode=rwc", path.display()).into(),
+        ..SqlTaskStoreConfig::default()
+    };
+    let mut store = SqlTaskStore::connect(&config).await.unwrap();
+    let control = ControlGate::new(1);
+    let gate = control.shared.clone();
+    store.control_gate = Some(control);
+    let id = store.admit(admission(b"cancel")).await.unwrap();
+    let lock = store.database.begin().await.unwrap();
+    let statement = Query::update()
+        .table(TABLE)
+        .value("input", b"locked".to_vec())
+        .cond_where(store.by_id(id))
+        .to_owned();
+    lock.execute(&statement).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
+    let retention = Duration::from_secs(60);
+    let cancel = store.cancel_within(id, Bytes::new(), retention, Actor::system(), deadline);
+    assert_eq!(cancel.await, Err(TaskStoreError::CommitUnknown(id)));
+    assert_eq!(
+        gate.available_permits(),
+        0,
+        "the permit must stay with the abandoned cancel while it still runs"
+    );
+    lock.rollback().await.unwrap();
+    assert!(returned(&gate).await);
+    let snapshot = store.inspect(id).await.unwrap().unwrap();
+    assert!(
+        snapshot.status == crate::TaskStatus::Cancelled,
+        "the abandoned cancel keeps running to its commit in the background"
+    );
     store.close().await.unwrap();
 }

@@ -134,12 +134,12 @@ impl SqlTaskStore {
                 .map_err(|_| TaskStoreError::Overloaded)?,
         };
         let begin = self.begin_gated(permit, deadline);
-        let mut transaction = match deadline {
+        let transaction = match deadline {
             None => begin.await?,
             Some(deadline) => super::transaction::begun_before(deadline, begin).await?,
         };
-        let permit = transaction.take_permit();
-        let cancel = self.with_permit(permit, move |store| async move {
+        let store = self.clone();
+        let cancel = self.detach(async move {
             store
                 .cancel_in(transaction, id, result, retention, &by)
                 .await
@@ -198,14 +198,15 @@ impl SqlTaskStore {
             )
             .await?;
         }
-        transaction.commit().await.map_err(|error| {
+        let permit = transaction.commit_keeping_permit().await.map_err(|error| {
             crate::storage::backend::commit_unknown(error);
             TaskStoreError::CommitUnknown(id)
         })?;
         if updated {
             return Ok(Some(TaskStatus::Cancelled));
         }
-        Ok(self.read(id).await?.map(|record| record.status))
+        let read = self.with_permit(permit, move |store| async move { store.read(id).await });
+        Ok(read.await?.map(|record| record.status))
     }
 
     pub(super) async fn prune_records(&self, limit: usize) -> Result<u64, TaskStoreError> {

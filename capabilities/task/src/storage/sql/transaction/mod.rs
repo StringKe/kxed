@@ -30,19 +30,19 @@ pub(super) struct SqlTransaction {
 
 impl SqlTransaction {
     pub(super) async fn commit(self) -> Result<(), DbErr> {
-        self.end(true).await
+        self.end(true).await.map(drop)
     }
 
     pub(super) async fn rollback(self) -> Result<(), DbErr> {
-        self.end(false).await
+        self.end(false).await.map(drop)
     }
 
-    /// 取消在提交后还要读一次状态，许可随整个取消留在独立任务里。
-    pub(super) fn take_permit(&mut self) -> Option<OwnedSemaphorePermit> {
-        self.permit.take()
+    /// 取消在提交后还要读一次状态：提交结束后许可交回调用方，留给尾读。
+    pub(super) async fn commit_keeping_permit(self) -> Result<Option<OwnedSemaphorePermit>, DbErr> {
+        self.end(true).await
     }
 
-    async fn end(mut self, commit: bool) -> Result<(), DbErr> {
+    async fn end(mut self, commit: bool) -> Result<Option<OwnedSemaphorePermit>, DbErr> {
         let transaction = self
             .transaction
             .take()
@@ -55,12 +55,12 @@ impl SqlTransaction {
             }
         };
         if self.writer.is_none() && self.permit.is_none() {
-            return end.await;
+            return end.await.map(|()| None);
         }
-        let held = (self.writer.take(), self.permit.take());
+        let (writer, permit) = (self.writer.take(), self.permit.take());
         let end = async move {
-            let _held = held;
-            end.await
+            let _writer = writer;
+            end.await.map(|()| permit)
         };
         detached_with_grace(end, self.grace)
             .await
