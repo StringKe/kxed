@@ -1,3 +1,5 @@
+#![cfg(feature = "storage-sqlite")]
+
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};

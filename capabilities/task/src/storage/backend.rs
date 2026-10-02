@@ -18,6 +18,7 @@ pub(super) fn unavailable(error: impl Display + 'static) -> TaskStoreError {
 }
 
 /// 写入语句失败但调用方只拿到 `CommitUnknown` 或批次回滚后的 `Unavailable`，驱动原文只能从这条日志里找到。与 [`unavailable`] 共用限频。
+#[cfg(feature = "storage-sql")]
 pub(super) fn commit_unknown(error: impl Display + 'static) {
     log(error, true);
 }
