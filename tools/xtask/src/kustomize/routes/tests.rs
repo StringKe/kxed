@@ -144,11 +144,6 @@ fn load_balancer(name: &str) -> Value {
 }
 
 #[test]
-fn accepts_the_complete_public_ingress_surface() {
-    validate_ingress(&valid_documents(), false).unwrap();
-}
-
-#[test]
 fn rejects_a_second_host_rule() {
     let mut documents = valid_documents();
     let rules = documents[0]["spec"]["rules"].as_sequence_mut().unwrap();

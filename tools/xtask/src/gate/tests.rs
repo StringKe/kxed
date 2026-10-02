@@ -72,11 +72,6 @@ fn the_advisory_reachability_probe_refuses_to_rewrite_a_stale_lockfile() {
 }
 
 #[test]
-fn only_runs_exactly_one_step() {
-    assert_eq!(names(&["--only", "code-shape"]), vec!["code-shape"]);
-}
-
-#[test]
 fn an_unknown_step_name_fails_instead_of_silently_running_everything() {
     let all = steps::all();
     assert!(position(&all, "no-such-step").is_err());

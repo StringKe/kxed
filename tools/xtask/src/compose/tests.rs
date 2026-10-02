@@ -80,6 +80,7 @@ fn rejects_an_application_without_an_injected_cookie_key() {
     );
 }
 
+/// N=1 拓扑没有第二个进程，进程内语义不需要声明，不能被这条判据误伤。
 #[test]
 fn accepts_normalized_n1_model() {
     let model = json!({"services": {"app": hardened("application:test")}});
@@ -312,13 +313,6 @@ fn rejects_a_process_local_scope_that_is_not_a_boolean_decision() {
         json!("");
     let error = validate_model("split", &model, "application:test").unwrap_err();
     assert!(error.to_string().contains("true or false"), "{error}");
-}
-
-/// N=1 拓扑没有第二个进程，进程内语义不需要声明，不能被这条判据误伤。
-#[test]
-fn does_not_require_a_process_local_scope_on_a_single_process_topology() {
-    let model = json!({"services": {"app": hardened("application:test")}});
-    validate_model("n1", &model, "application:test").unwrap();
 }
 
 #[test]
