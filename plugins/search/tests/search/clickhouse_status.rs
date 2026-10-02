@@ -95,11 +95,11 @@ async fn a_full_disk_insert_is_unavailable_for_the_whole_batch() {
     }
 }
 
-/// 配额超限（201）、只读（164）与凭据或授权错误改配置、等配额窗口过去或副本恢复后才恢复，INSERT 被拒时整批不可达，不进 dead letter。
+/// CPU 过载（745）、配额超限（201）、只读（164）与凭据或授权错误改配置、等配额窗口过去或副本恢复后才恢复，INSERT 被拒时整批不可达，不进 dead letter。
 #[tokio::test]
 async fn quota_and_credential_rejections_of_the_insert_are_unavailable() {
     for code in [
-        "201", "164", "192", "193", "194", "195", "291", "497", "516",
+        "745", "201", "164", "192", "193", "194", "195", "291", "497", "516",
     ] {
         let (engine, _) = engine_with((StatusCode::FORBIDDEN, code)).await;
         let written = engine.upsert_batch("docs", ops()).await;
@@ -107,10 +107,11 @@ async fn quota_and_credential_rejections_of_the_insert_are_unavailable() {
     }
 }
 
-/// 版本预查先撞上配额或凭据错误时同样整批不可达，relay 不计 attempts。
+/// 版本预查先撞上过载、配额或凭据错误时同样整批不可达，relay 不计 attempts。
 #[tokio::test]
 async fn quota_and_credential_rejections_of_the_version_lookup_are_unavailable() {
     for (status, code) in [
+        (StatusCode::SERVICE_UNAVAILABLE, Some("745")),
         (StatusCode::INTERNAL_SERVER_ERROR, Some("201")),
         (StatusCode::INTERNAL_SERVER_ERROR, Some("164")),
         (StatusCode::UNAUTHORIZED, Some("516")),
