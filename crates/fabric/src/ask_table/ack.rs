@@ -134,15 +134,26 @@ impl AckTable {
         self.metrics.set_ack_inflight(g.len());
     }
 
-    pub fn complete_batch(&self, peer: NodeId, route: u64, ids: impl IntoIterator<Item = u128>) {
-        let completed = {
+    /// 返回登记在别的 session 上、因而没有结算的 id 个数。
+    pub fn complete_batch(
+        &self,
+        peer: NodeId,
+        route: u64,
+        ids: impl IntoIterator<Item = u128>,
+    ) -> usize {
+        let (slots, count, foreign) = {
             let mut g = self.inner.lock();
             let mut slots: [Option<AckSlot>; crate::types::ACK_BATCH_IDS] =
                 std::array::from_fn(|_| None);
-            let mut count = 0;
+            let (mut count, mut foreign) = (0, 0);
             for id in ids {
-                if g.get(&(peer, id)).is_none_or(|slot| slot.route != route) {
-                    continue;
+                match g.get(&(peer, id)) {
+                    None => continue,
+                    Some(slot) if slot.route != route => {
+                        foreign += 1;
+                        continue;
+                    }
+                    Some(_) => {}
                 }
                 if let Some(slot) = g.remove(&(peer, id)) {
                     slots[count] = Some(slot);
@@ -150,11 +161,12 @@ impl AckTable {
                 }
             }
             self.metrics.set_ack_inflight(g.len());
-            (slots, count)
+            (slots, count, foreign)
         };
-        for slot in completed.0.into_iter().take(completed.1).flatten() {
+        for slot in slots.into_iter().take(count).flatten() {
             let _ = slot.tx.send(Ok(()));
         }
+        foreign
     }
 
     /// 由发起方自己结算（入队失败、同批其他目标失败），不校验来源。

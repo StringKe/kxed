@@ -59,7 +59,10 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
             Ok(Frame::Departing) => session.mark_peer_departed(),
             Ok(Frame::AckBatch(ids)) => {
                 if let Some(route) = session.settle_route() {
-                    session.acks.complete_batch(session.peer, route, ids.iter());
+                    let foreign = session.acks.complete_batch(session.peer, route, ids.iter());
+                    for _ in 0..foreign {
+                        record_foreign(&session, None);
+                    }
                 }
             }
             Ok(Frame::Reject { id, ask, reason }) => {
@@ -281,9 +284,12 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
 /// corr 由发起方从 1 起自增，完全可预测；只要有一条 session 的对端就能猜到它。
 /// 因此非本 session 登记的结算一律丢弃并计数，不给业务返回伪造结果。
 fn record_settle(session: &Session, outcome: Settle, corr: u128) {
-    if outcome != Settle::Foreign {
-        return;
+    if outcome == Settle::Foreign {
+        record_foreign(session, Some(corr));
     }
+}
+
+fn record_foreign(session: &Session, corr: Option<u128>) {
     match session.metrics.record_foreign_settle(Instant::now()) {
         Some(suppressed) => tracing::warn!(
             peer = %session.peer,

@@ -113,9 +113,9 @@ async fn ack_batch_only_completes_the_registering_session() {
     let mut b = table
         .insert(NodeId(2), 4, 7, Duration::from_secs(1))
         .unwrap();
-    table.complete_batch(NodeId(1), 99, [7]);
+    assert_eq!(table.complete_batch(NodeId(1), 99, [7, 8]), 1);
     assert!(a.try_recv().is_err());
-    table.complete_batch(NodeId(1), 3, [7]);
+    assert_eq!(table.complete_batch(NodeId(1), 3, [7]), 0);
     assert_eq!(a.await.unwrap(), Ok(()));
     table.fail_session(NodeId(2), 5, AckErr::PeerDead);
     assert!(b.try_recv().is_err());

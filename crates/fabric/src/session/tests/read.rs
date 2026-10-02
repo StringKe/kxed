@@ -109,6 +109,52 @@ async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
     session.shutdown().await;
 }
 
+/// 同一 peer 的新旧两条 session 并存时，旧 session 登记的 ack 不得被新 session 上回来的 AckBatch 结算，
+/// 每个这样的 id 都计入 foreign_settle；同一帧里本 session 登记的 id 照常结算。
+#[tokio::test]
+async fn an_ack_batch_from_another_session_is_counted_and_leaves_its_ack_pending() {
+    const OWN_ROUTE: u64 = 1;
+    const OTHER_ROUTE: u64 = 2;
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    session.set_route_token(OWN_ROUTE);
+    let deadline = Duration::from_secs(30);
+    let mut other = session
+        .acks
+        .insert(session.peer, OTHER_ROUTE, 7, deadline)
+        .unwrap();
+    let own = session
+        .acks
+        .insert(session.peer, OWN_ROUTE, 8, deadline)
+        .unwrap();
+    let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
+    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let handler = crate::CountingHandler::new();
+    let task = tokio::spawn(reader(session.clone(), output, handler, ask_handlers));
+    input
+        .write_all(&crate::codec::encode_ack_batch(&[7, 8]))
+        .await
+        .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while session.metrics.foreign_settle.load(Ordering::Relaxed) == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("an AckBatch id registered by another session was not counted");
+    assert_eq!(own.await.unwrap(), Ok(()));
+    assert!(
+        other.try_recv().is_err(),
+        "an AckBatch from another session settled its ack"
+    );
+    assert_eq!(session.metrics.foreign_settle.load(Ordering::Relaxed), 1);
+    assert!(!session.is_closed());
+    drop(input);
+    task.await.unwrap();
+    session.shutdown().await;
+}
+
 #[derive(Default)]
 struct PanickingAdmission {
     told: AtomicUsize,
