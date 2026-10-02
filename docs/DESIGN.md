@@ -589,7 +589,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 ### 12.3.2 tick
 
-`Resident::TICK_INTERVAL` 非零时 actor loop 里多一条 `Interval` 分支。tick 与 `handle`、shutdown、relocate、idle 在同一个 `biased` `select!` 里竞争，因此 `&mut R` 的独占性对 tick 与 `handle` 同时成立。tick 执行期间继续等待 shutdown 与 relocate；任一信号到达时先取消 tick future，再进入 `deactivate`。等待外部事件的 tick 不能阻止实体让出与进程退出。取消只停止 future 后续执行，已经提交的外部写入仍由业务通过存储 fencing 保护。
+`Resident::TICK_INTERVAL` 非零时 actor loop 里多一条 `Interval` 分支。tick 与 `handle`、shutdown、relocate、idle 在同一个 `biased` `select!` 里竞争，因此 `&mut R` 的独占性对 tick 与 `handle` 同时成立。tick 执行期间继续等待 shutdown、relocate 与 `OwnershipToken::lost()`（租约按时钟到期即醒）；任一信号到达时先取消 tick future，再进入 `deactivate`。等待外部事件的 tick 不能阻止实体让出与进程退出。取消只停止 future 后续执行，已经提交的外部写入仍由业务通过存储 fencing 保护。
 
 空闲判定用循环外维护的绝对截止点，只有真正收到 envelope 才前移；tick 分支绝不碰它。当前回调结束后，已到期的 idle 优先于下一次 tick，持续逾期的 ticker 不会阻止空闲回收。每次进入事件选择前统一检查 `ctx.stop()` 与 `ctx.supersede()`，tick 请求停用后无需再等一个业务调用。tick 的 `Err` 与 panic 只增加 `kxed_resident_tick_error_total` 并写日志，不停用实体；panic 边界同时覆盖回调构造与 future 执行，避免 actor 退出后留下不可达 slot。ticker 用 `MissedTickBehavior::Delay` 并从 `now + interval` 起算，恢复后不连续补跑积压的 tick。
 

@@ -72,10 +72,12 @@ pub(super) async fn active_loop<R: Resident>(
             Event::Tick if !guard.holds() => return ownership_lost(shutdown),
             Event::Tick => {
                 // tick 可能一直等待外部事件，停用不能依赖业务 future 自行返回。
+                let token = guard.token();
                 tokio::select! {
                     biased;
                     _ = shutdown.notified() => return DeactivateReason::Shutdown,
                     _ = relocate.notified() => return DeactivateReason::Relocated,
+                    _ = token.lost() => return ownership_lost(shutdown),
                     _ = run_tick::<R>(resident, ctx, metrics) => {},
                 }
                 continue;

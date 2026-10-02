@@ -13,6 +13,7 @@ use std::time::Duration;
 
 mod callback_metrics;
 mod interruption;
+mod tick_interruption;
 mod tick_metrics;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

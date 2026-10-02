@@ -84,11 +84,11 @@ tick 与 `handle` 在同一个 actor loop 的同一个 `select!` 里竞争，因
 
 tick 不重置空闲计时。空闲判定用循环外维护的绝对截止点，只有真正收到调用才前移；tick 分支不碰它。当前回调结束后，已到期的 idle 优先于下一次 tick，连续逾期的 tick 不会阻止空闲回收。需要常驻必须显式声明 `idle = "0s"` 或把进程级 `residents.idle_timeout` 设为 `0s`。tick 内调用 `ctx.stop()` 或 `ctx.supersede()` 时，在本次回调结束后立即按对应原因停用，不等待下一次业务调用。
 
-tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号与 shutdown 信号会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_inflight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
+tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号、shutdown 信号与归属失效会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_inflight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
 
 tick 返回 `Err` 只让 `kxed_resident_tick_error_total` 加一并写一条 warn，不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也观察不到它。tick 里 panic 被独立的 unwind boundary 兜住，同样只计数并写 error，因为 actor task 死掉会在本机表里留下一个不可达 slot。
 
-失去归属或开始 shutdown 时，框架停止后续 tick，并取消正在等待的 tick future，再进入 `deactivate`。让出信号与 shutdown 信号同时参与 tick 执行期间的等待，停用不依赖 tick 自行返回。tick 必须支持 future 被取消；取消不能撤回已经提交到外部系统的副作用，外部写入仍须使用归属检查与存储 fencing。
+失去归属或开始 shutdown 时，框架停止后续 tick，并取消正在等待的 tick future，再进入 `deactivate`。让出信号、shutdown 信号与归属失效同时参与 tick 执行期间的等待，停用不依赖 tick 自行返回；租约按时钟到期即算归属失效，不等 watch loop 下一轮发出让出信号。tick 必须支持 future 被取消；取消不能撤回已经提交到外部系统的副作用，外部写入仍须使用归属检查与存储 fencing。
 
 ticker 使用 `MissedTickBehavior::Delay`。进程被节流、被一次长调用卡住或刚从冻结恢复时，不补跑一串积压的 tick，那只会让刚恢复的实体被自己压垮；恢复后从当前时刻重新起算一个完整间隔。第一次 tick 也要等满一个间隔，不在 `activate` 之后立刻触发。
 
@@ -251,7 +251,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 ## 7. 容错边界
 
 - 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval_ms` 默认 500ms）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
-- 进程冻结（SIGSTOP、GC 停顿，以及第 3.3 节所述墙钟可检测的整机挂起）：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在开始 `activate` 之前、在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），`activate` 执行期间租约到期同样打断它；已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，已激活的实体以 `Relocated` 停用，未完成的激活计入 `kxed_resident_activate_total{outcome="interrupted"}` 且不调用 `deactivate`，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
+- 进程冻结（SIGSTOP、GC 停顿，以及第 3.3 节所述墙钟可检测的整机挂起）：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在开始 `activate` 之前、在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），`activate` 或 `tick` 执行期间租约到期同样打断它；已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，已激活的实体以 `Relocated` 停用，未完成的激活计入 `kxed_resident_activate_total{outcome="interrupted"}` 且不调用 `deactivate`，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
 - 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
 - 多数派：少数派的 gossip 同样到不了多数派时，多数派把它移出 membership，继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线，前提是新实例的 `activate` 已按第 3 节先做过一次 fencing 写。
 - 只断 Fabric session 而 gossip 仍可达，或只断被隔离进程的入站方向（它发出的 gossip 仍到达多数派）：被隔离进程仍在多数派的 gossip membership 里。它收不到推送，约 3 秒后 degraded 并按租约回收实体。多数派在它沉默满 15 秒后各自报告，报告数达到 quorum 时经 gossip 传播把它移出候选集并重新放置；接管方按第 6 节把它当作仍可能持有 key 的前任，默认配置下再等本机在非 degraded 视图里确认排除后的 7.5 秒。在此之前该进程名下的 key 一律 `Unavailable` 或 `Timeout`，`kxed_fabric_placement_silent_peers` 大于 0；排除之后 `kxed_fabric_placement_excluded_peers` 大于 0。分区恢复后推送以不超过 1 秒的间隔连续到达 3 秒报告撤销，它重新进入候选集。一个进程只与部分成员失联、报告数不足 quorum 时它留在候选集里，从失联成员发起的调用不可用，这属于间接连通分区。
@@ -313,7 +313,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_call_abandoned_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
 | `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数，tick 结束后计数 |
 | `kxed_resident_tick_inflight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |
-| `kxed_resident_tick_seconds_total` | counter | 全部 tick 的累计执行秒数，含被让出或关停取消的 tick；与 `kxed_resident_tick_total` 的增量之比是平均单次耗时 |
+| `kxed_resident_tick_seconds_total` | counter | 全部 tick 的累计执行秒数，含被让出、关停或归属失效取消的 tick；与 `kxed_resident_tick_total` 的增量之比是平均单次耗时 |
 | `kxed_resident_activate_inflight`、`kxed_resident_deactivate_inflight` | gauge | 本机正在执行的 `activate` 与 `deactivate` 数 |
 | `kxed_resident_activate_seconds_total`、`kxed_resident_deactivate_seconds_total` | counter | `activate` 与 `deactivate` 的累计执行秒数，含超时、panic 与被打断的回调；与 `kxed_resident_activate_total`、`kxed_resident_deactivate_total` 的增量之比是平均单次耗时，慢但成功的回调只在这里可见 |
 | `kxed_resident_handle_inflight` | gauge | `source` = call/notify，本机正在执行的 handler 数，记在 owner 进程 |
@@ -354,6 +354,6 @@ owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的
 验证资产：
 
 - `crates/fabric`：quorum 判定、投影指纹忽略负载只跟踪放置事实、两个真实进程收敛到同一指纹、`AskErr::Interrupted` 与发送前拒绝的区分。
-- `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限、跳过握手对 window 覆盖探针 TTL 的前提、跳过握手时超时与接管跨度的配置交叉校验、墙钟检测整机挂起后的租约失效、租约失效后已排队调用的拒绝、`activate` 被关停或让出打断及排队 Call 交回 `Unavailable`、notify 派生任务预算、drain 预算耗尽后的 abort 与 join 以及 plugin shutdown 返回前 actor future 已析构；真实 gossip 上的 release 握手、单次 notify 等到握手清除并激活冷 key、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
+- `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限、跳过握手对 window 覆盖探针 TTL 的前提、跳过握手时超时与接管跨度的配置交叉校验、墙钟检测整机挂起后的租约失效、租约失效后已排队调用的拒绝、`activate` 被关停或让出打断及排队 Call 交回 `Unavailable`、执行中的 tick 被关停、让出或租约按时钟到期打断、notify 派生任务预算、drain 预算耗尽后的 abort 与 join 以及 plugin shutdown 返回前 actor future 已析构；真实 gossip 上的 release 握手、单次 notify 等到握手清除并激活冷 key、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
 - `crates/kxed`：facade 编译面、`residents` 配置 section、显式内存 Cron owner 在 quorum 未成立时返回 `Unavailable`、放置面持续 degraded 后 `/readyz` 与 `kxed_placement_readiness` 的翻转。
 - 多进程 harness `kxed-resident-orchestrator`（`benchmark/`，门禁表见 `BENCH.md` 第 3.5 节）：3 个真实进程上的稳态单 owner、SIGSTOP 接管、SIGCONT 恢复后的残留回收与重新握手、SIGKILL 接管、SIGTERM 清退，以全局计数账本断言不回退不重复，并断言同一 key 的每次接管 fence 严格递增；该 harness 开启 `fabric.psk`。docker 放置下另注入 5 种网络分区（R10），多机分区 `UNKNOWN`。
