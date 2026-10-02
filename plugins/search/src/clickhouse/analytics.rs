@@ -111,9 +111,13 @@ impl ClickHouseEngine {
         pairs.push(("database".to_owned(), self.database.clone()));
         pairs.extend(params.into_pairs());
         let text = self
-            .send(pairs, format!("{sql}\nFORMAT JSONCompact"), "raw query")
+            .send(
+                pairs,
+                format!("{sql}\nFORMAT JSONCompact"),
+                client::RAW_QUERY,
+            )
             .await?;
-        let decoded = client::decode(&text, "raw query")?;
+        let decoded = client::decode(&text, client::RAW_QUERY)?;
         let limit = limit as usize;
         let truncated = decoded.rows.len() > limit;
         let mut rows = decoded.rows;

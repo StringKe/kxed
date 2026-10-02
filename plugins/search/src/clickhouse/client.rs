@@ -19,11 +19,15 @@ const RETRYABLE: &[u32] = &[
 /// 与 HTTP 引擎的 401、403 一样按整批不可达处理，不消耗 attempts。
 const CREDENTIALS: &[u32] = &[192, 193, 194, 195, 291, 497, 516];
 
-/// 语句、参数、类型或对象名不成立，由调用方修正请求；只读模式下的写入（164）也在此类。
+/// 语句、参数、类型或对象名不成立，由调用方修正请求。
 const CLIENT: &[u32] = &[
-    6, 10, 16, 26, 27, 36, 38, 41, 43, 44, 46, 47, 53, 60, 62, 69, 70, 72, 81, 115, 117, 164, 184,
-    215, 352, 386, 456, 457,
+    6, 10, 16, 26, 27, 36, 38, 41, 43, 44, 46, 47, 53, 60, 62, 69, 70, 72, 81, 115, 117, 184, 215,
+    352, 386, 456, 457,
 ];
+
+/// 原生 SQL 带 `readonly=1`，它的 164 是调用方语句要写；其余请求的 164 来自用户 profile 只读或副本不活跃，按授权缺失处理。
+const READONLY: u32 = 164;
+pub(super) const RAW_QUERY: &str = "raw query";
 
 pub(super) const UNKNOWN_TABLE: u32 = 60;
 pub(super) const NOT_IMPLEMENTED: u32 = 48;
@@ -192,7 +196,7 @@ pub(super) async fn send(
     let code = header_code.or_else(|| body_code(&text));
     static AUTH_GATE: LogGate = LogGate::new();
     static REJECT_GATE: LogGate = LogGate::new();
-    if is_credentials(status, code) {
+    if is_credentials(status, code, operation) {
         if let Some(suppressed) = AUTH_GATE.admit() {
             tracing::error!(
                 engine = http.engine(),
@@ -223,20 +227,21 @@ fn body_code(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-fn is_credentials(status: StatusCode, code: Option<u32>) -> bool {
+fn is_credentials(status: StatusCode, code: Option<u32>, operation: &'static str) -> bool {
     match code {
+        Some(READONLY) => operation != RAW_QUERY,
         Some(code) => CREDENTIALS.contains(&code),
         None => matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
     }
 }
 
 fn classify(status: StatusCode, code: Option<u32>, operation: &'static str) -> Failure {
-    if is_credentials(status, code) {
+    if is_credentials(status, code, operation) {
         return Failure::Retryable;
     }
     match code {
         Some(code) if RETRYABLE.contains(&code) => Failure::Retryable,
-        Some(code) if CLIENT.contains(&code) => Failure::Rejected(
+        Some(code) if code == READONLY || CLIENT.contains(&code) => Failure::Rejected(
             Some(code),
             SearchError::InvalidRequest(format!(
                 "clickhouse rejected the {operation} request (code {code})"

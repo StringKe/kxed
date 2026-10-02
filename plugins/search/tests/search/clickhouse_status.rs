@@ -95,10 +95,12 @@ async fn a_full_disk_insert_is_unavailable_for_the_whole_batch() {
     }
 }
 
-/// 配额超限（201）与凭据或授权错误改配置、等配额窗口过去后才恢复，INSERT 被拒时整批不可达，不进 dead letter。
+/// 配额超限（201）、只读（164）与凭据或授权错误改配置、等配额窗口过去或副本恢复后才恢复，INSERT 被拒时整批不可达，不进 dead letter。
 #[tokio::test]
 async fn quota_and_credential_rejections_of_the_insert_are_unavailable() {
-    for code in ["201", "192", "193", "194", "195", "291", "497", "516"] {
+    for code in [
+        "201", "164", "192", "193", "194", "195", "291", "497", "516",
+    ] {
         let (engine, _) = engine_with((StatusCode::FORBIDDEN, code)).await;
         let written = engine.upsert_batch("docs", ops()).await;
         assert_eq!(written, Err(SearchError::Unavailable), "{code}");
@@ -110,6 +112,7 @@ async fn quota_and_credential_rejections_of_the_insert_are_unavailable() {
 async fn quota_and_credential_rejections_of_the_version_lookup_are_unavailable() {
     for (status, code) in [
         (StatusCode::INTERNAL_SERVER_ERROR, Some("201")),
+        (StatusCode::INTERNAL_SERVER_ERROR, Some("164")),
         (StatusCode::UNAUTHORIZED, Some("516")),
         (StatusCode::UNAUTHORIZED, None),
         (StatusCode::FORBIDDEN, None),
@@ -132,6 +135,28 @@ async fn quota_and_credential_rejections_of_the_version_lookup_are_unavailable()
         let written = engine.upsert_batch("docs", ops()).await;
         assert_eq!(written, Err(SearchError::Unavailable), "{status} {code:?}");
     }
+}
+
+/// 原生 SQL 以 `readonly=1` 执行，它的 164 是调用方语句要写，属于请求错误而不是不可达。
+#[tokio::test]
+async fn a_readonly_rejection_of_raw_sql_is_an_invalid_request() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(|| async {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            [("x-clickhouse-exception-code", "164")],
+            "readonly",
+        )
+            .into_response()
+    });
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = ClickHouseEngine::new(ClickHouseOptions::new(url)).unwrap();
+    let error = engine
+        .raw(&RawQuery::new("INSERT INTO t VALUES (1)"))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, SearchError::InvalidRequest(_)), "{error:?}");
 }
 
 /// 表在写入之间被删除（UNKNOWN_TABLE）：整批 `Unavailable`，并丢弃列缓存，下一次写入重新读表结构。
