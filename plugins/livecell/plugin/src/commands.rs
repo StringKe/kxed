@@ -2,7 +2,7 @@
 
 use crate::{as_viewer, assembly::log_command_error};
 use futures_util::FutureExt;
-use kxed_core::plugin::{PluginResult, PluginTasks};
+use kxed_core::plugin::PluginTasks;
 use kxed_livecell::{
     ClientKind, ClientMessage, LivecellRuntime, Remounted, RuntimeError, ServerMessage, Viewer,
 };
@@ -32,8 +32,8 @@ impl CommandTasks {
 }
 
 /// 调用方会在 handler await 中途被丢弃（HTTP 断开、转发超时后的 CancelAsk）。handler 已写的 store
-/// 这时还没记入 revision 与 processed，同一 event_id 重放会再执行一次副作用，所以命令在登记进
-/// task group 的独立 task 里跑完；drain 按剩余窗口 join 它们，排队上限由 engine 按 page 执行。
+/// 这时还没记入 revision 与 processed，同一 event_id 重放会再执行一次副作用，所以命令登记进 task group：
+/// 调用方 await 时就地执行，中途被丢弃时剩余部分转交 task group 跑完；drain 按剩余窗口 join 它们，排队上限由 engine 按 page 执行。
 pub(crate) async fn handle_detached(
     runtime: &LivecellRuntime,
     commands: &CommandTasks,
@@ -100,26 +100,16 @@ async fn spawn_tracked<T: Send + 'static>(
     tasks: &PluginTasks,
     work: impl Future<Output = Result<T, RuntimeError>> + Send + 'static,
 ) -> Result<T, RuntimeError> {
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    let command = async move {
-        let outcome = AssertUnwindSafe(work).catch_unwind().await;
-        let _ = sender.send(outcome);
-        let finished: PluginResult = Ok(());
-        finished
-    };
+    // 命令 panic 只回给发起它的调用方：转交 task group 后的 panic 不算 plugin task 失败，不让 readiness 变红。
+    let work = AssertUnwindSafe(work).catch_unwind().in_current_span();
     // task group 满额或已停止接纳：命令没有开始执行，回可重试的 Busy。
-    if tasks
-        .spawn("livecell-command", command.in_current_span())
-        .is_err()
-    {
+    let Ok(command) = tasks.detachable("livecell-command", work) else {
         runtime.record_command_busy();
         return Err(RuntimeError::Busy {
             resource: "plugin task group",
         });
-    }
-    match receiver.await {
-        Ok(Ok(response)) => response,
-        Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        Err(_) => Err(RuntimeError::Interrupted),
-    }
+    };
+    command
+        .await
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }

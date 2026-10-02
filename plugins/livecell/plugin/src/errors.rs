@@ -61,7 +61,14 @@ pub(super) fn document_error_response(error: &DocumentError) -> axum::response::
 
 /// 本地首屏与 owner 侧转发首屏共用：浏览器文案同形，原因都进渲染所在进程的日志。
 pub(crate) fn public_document_message(error: &DocumentError) -> String {
-    redact("livecell document render failed", error)
+    public_document_message_in(redaction_window(), error)
+}
+
+pub(crate) fn public_document_message_in(
+    warnings: &kxed_livecell::WarnWindow,
+    error: &DocumentError,
+) -> String {
+    redact_in(warnings, "livecell document render failed", error)
 }
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
@@ -80,32 +87,50 @@ pub(super) fn mount_error_response(error: MountError) -> axum::response::Respons
 /// 组件、上传 handler 与序列化失败携带的是业务方的原始错误串，里面常见连接串、
 /// 主机名与凭据；HTTP 出口只给固定文案，原文进本进程日志。
 pub(crate) fn public_runtime_message(error: &RuntimeError) -> String {
+    public_runtime_message_in(redaction_window(), error)
+}
+
+pub(crate) fn public_runtime_message_in(
+    warnings: &kxed_livecell::WarnWindow,
+    error: &RuntimeError,
+) -> String {
     match error {
-        RuntimeError::Component(detail) => redact("livecell component failed", detail),
-        RuntimeError::Upload(detail) => redact("livecell upload handler failed", detail),
+        RuntimeError::Component(detail) => redact_in(warnings, "livecell component failed", detail),
+        RuntimeError::Upload(detail) => {
+            redact_in(warnings, "livecell upload handler failed", detail)
+        }
         RuntimeError::Serialization(detail) => {
-            redact("livecell internal serialization error", detail)
+            redact_in(warnings, "livecell internal serialization error", detail)
         }
         RuntimeError::Navigation(
             mount @ (MountError::Component(_) | MountError::Unavailable(_)),
-        ) => public_mount_message(mount),
+        ) => public_mount_message_in(warnings, mount),
         other => other.to_string(),
     }
 }
 
 pub(crate) fn public_mount_message(error: &MountError) -> String {
+    public_mount_message_in(redaction_window(), error)
+}
+
+pub(crate) fn public_mount_message_in(
+    warnings: &kxed_livecell::WarnWindow,
+    error: &MountError,
+) -> String {
     match error {
-        MountError::Component(detail) => redact("livecell component failed", detail),
-        MountError::Unavailable(detail) => redact("livecell page dependency unavailable", detail),
+        MountError::Component(detail) => redact_in(warnings, "livecell component failed", detail),
+        MountError::Unavailable(detail) => {
+            redact_in(warnings, "livecell page dependency unavailable", detail)
+        }
         other => other.to_string(),
     }
 }
 
-/// 业务错误按请求速率出现，原文进日志但按窗口合并，逐次的失败由各出口的计数承担。
-fn redact(public: &str, detail: &impl std::fmt::Display) -> String {
+/// 业务错误按请求速率出现，原文进日志但按进程级窗口合并，逐次的失败由各出口的计数承担。
+pub(crate) fn redaction_window() -> &'static kxed_livecell::WarnWindow {
     static WARNINGS: std::sync::LazyLock<kxed_livecell::WarnWindow> =
         std::sync::LazyLock::new(Default::default);
-    redact_in(&WARNINGS, public, detail)
+    &WARNINGS
 }
 
 fn redact_in(

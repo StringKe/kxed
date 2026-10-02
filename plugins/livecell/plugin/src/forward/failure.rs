@@ -150,10 +150,16 @@ impl From<&InboundFailure> for LcReply {
 /// owner 侧失败的 JSON body：与本地 runtime_error_response 同形，文案同样经过
 /// 脱敏，接入节点原样透传即可给浏览器一个可解析的响应。
 pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
+    error_body_in(errors::redaction_window(), error)
+}
+
+fn error_body_in(warnings: &kxed_livecell::WarnWindow, error: &InboundFailure) -> Bytes {
     let message = match error {
-        InboundFailure::Mount(mount) => errors::public_mount_message(mount),
-        InboundFailure::Runtime(runtime) => errors::public_runtime_message(runtime),
-        InboundFailure::Document(document) => errors::public_document_message(document),
+        InboundFailure::Mount(mount) => errors::public_mount_message_in(warnings, mount),
+        InboundFailure::Runtime(runtime) => errors::public_runtime_message_in(warnings, runtime),
+        InboundFailure::Document(document) => {
+            errors::public_document_message_in(warnings, document)
+        }
         InboundFailure::Payload => "livecell payload invalid".to_string(),
         InboundFailure::Wire => ForwardWireError::Payload.message().to_string(),
         InboundFailure::StreamGone => "livecell stream expired".to_string(),
