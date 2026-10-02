@@ -71,18 +71,32 @@ mod tests {
         DbErr::Query(RuntimeErr::SqlxError(Arc::new(error)))
     }
 
+    fn coded(code: &'static str) -> DbErr {
+        sqlx_query(sqlx::Error::Database(Box::new(Coded(code))))
+    }
+
+    /// 连接层故障、服务端关停与连接异常的 SQLSTATE，以及语句超时、锁等待、死锁与序列化冲突，
+    /// 都按不可用退避，不消耗 relay 的 attempts。
     #[test]
     fn connection_failures_during_a_query_are_unavailable() {
         let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
         let exec = DbErr::Exec(RuntimeErr::SqlxError(Arc::new(sqlx::Error::PoolClosed)));
-        for error in [
+        let mut errors = vec![
             sqlx_query(sqlx::Error::Io(reset)),
             sqlx_query(sqlx::Error::Protocol("unexpected message".to_owned())),
             sqlx_query(sqlx::Error::PoolTimedOut),
             sqlx_query(sqlx::Error::WorkerCrashed),
             exec,
             DbErr::ConnectionAcquire(ConnAcquireErr::Timeout),
-        ] {
+        ];
+        errors.extend(
+            [
+                "57P01", "08006", "08S01", "25006", "57014", "55P03", "40001", "40P01", "53100",
+                "53200", "53400",
+            ]
+            .map(coded),
+        );
+        for error in errors {
             let classified = SearchError::database("test", &error);
             assert_eq!(classified, SearchError::Unavailable, "{error:?}");
         }
@@ -126,30 +140,6 @@ mod tests {
         }
     }
 
-    /// 服务端关停或连接异常的错误码不消耗 relay 的 attempts；语句本身的错误码仍是引擎错误。
-    #[test]
-    fn connection_class_database_errors_are_unavailable() {
-        let coded = |code: &'static str| sqlx_query(sqlx::Error::Database(Box::new(Coded(code))));
-        for code in ["57P01", "08006", "08S01", "25006"] {
-            let classified = SearchError::database("test", &coded(code));
-            assert_eq!(classified, SearchError::Unavailable, "{code}");
-        }
-        let unique = SearchError::database("test", &coded("23505"));
-        assert_eq!(unique, SearchError::Engine("test failed".to_owned()));
-    }
-
-    /// 语句超时、锁等待、死锁与序列化冲突同样按不可用退避，不让慢库把正常变更推进 dead letter。
-    #[test]
-    fn transient_database_errors_are_unavailable() {
-        let coded = |code: &'static str| sqlx_query(sqlx::Error::Database(Box::new(Coded(code))));
-        for code in [
-            "57014", "55P03", "40001", "40P01", "53100", "53200", "53400",
-        ] {
-            let classified = SearchError::database("test", &coded(code));
-            assert_eq!(classified, SearchError::Unavailable, "{code}");
-        }
-    }
-
     #[test]
     fn statement_failures_stay_engine_errors() {
         for error in [
@@ -157,6 +147,7 @@ mod tests {
             sqlx_query(sqlx::Error::ColumnNotFound("title".to_owned())),
             DbErr::Query(RuntimeErr::Internal("bad statement".to_owned())),
             DbErr::RecordNotFound("item".to_owned()),
+            coded("23505"),
         ] {
             let classified = SearchError::database("test", &error);
             assert_eq!(

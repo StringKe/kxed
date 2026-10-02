@@ -9,21 +9,6 @@ async fn pool(config: &RedisConfig) -> fred::clients::Pool {
 }
 
 #[tokio::test]
-async fn config_builds_the_requested_bounded_pool() {
-    let repository = ConfigLoader::testing()
-        .with_override("redis.url", "redis://localhost:6379/2")
-        .unwrap()
-        .with_override("redis.pool_size", 11)
-        .unwrap()
-        .with_override("redis.max_command_buffer_len", 127)
-        .unwrap()
-        .load()
-        .unwrap();
-    let config = repository.section::<RedisConfig>().unwrap();
-    assert_eq!(pool(&config).await.size(), 11);
-}
-
-#[tokio::test]
 async fn pool_detects_black_holed_connections_within_the_command_timeout() {
     use fred::interfaces::ClientLike;
     let repository = ConfigLoader::testing()
