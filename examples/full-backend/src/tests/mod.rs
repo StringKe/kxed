@@ -45,25 +45,50 @@ fn text_body(text: &str) -> String {
     kxed::serde_json::json!({ "text": text }).to_string()
 }
 
+fn assert_compute_serves(input: String, expected: String) {
+    run(|running| async move {
+        let operator = token::operator();
+        let response = post_json(
+            running.http_addr(),
+            "/compute",
+            &text_body(&input),
+            Some(&operator),
+        )
+        .await;
+        assert_eq!(response.status, 200, "{}", response.body);
+        assert_eq!(response.body, format!("{expected}\n"));
+        running.shutdown().await.unwrap();
+    });
+}
+
 #[test]
-fn compute_serves_the_documented_budget_and_rejects_the_rest_with_413() {
+fn compute_serves_the_documented_budget_of_1024_ascii_characters() {
+    assert_compute_serves("a".repeat(1024), "A".repeat(1024));
+}
+
+#[test]
+fn compute_serves_the_documented_budget_of_1024_cjk_characters() {
+    assert_compute_serves("汉".repeat(1024), "汉".repeat(1024));
+}
+
+#[test]
+fn compute_serves_the_documented_budget_of_1024_emoji() {
+    assert_compute_serves("😀".repeat(1024), "😀".repeat(1024));
+}
+
+#[test]
+fn compute_trims_padding_before_uppercasing_eszett() {
+    assert_compute_serves(
+        format!("{}ß{}", " ".repeat(10_000), " ".repeat(10_000)),
+        "SS".to_owned(),
+    );
+}
+
+#[test]
+fn compute_rejects_input_over_the_documented_budget_with_413() {
     run(|running| async move {
         let address = running.http_addr();
         let operator = token::operator();
-        for (input, expected) in [
-            ("a".repeat(1024), "A".repeat(1024)),
-            ("汉".repeat(1024), "汉".repeat(1024)),
-            ("😀".repeat(1024), "😀".repeat(1024)),
-            (
-                format!("{}ß{}", " ".repeat(10_000), " ".repeat(10_000)),
-                "SS".to_owned(),
-            ),
-        ] {
-            let response =
-                post_json(address, "/compute", &text_body(&input), Some(&operator)).await;
-            assert_eq!(response.status, 200, "{}", response.body);
-            assert_eq!(response.body, format!("{expected}\n"));
-        }
         for input in ["a".repeat(1025), "汉".repeat(3000), "a".repeat(5000)] {
             let response =
                 post_json(address, "/compute", &text_body(&input), Some(&operator)).await;
