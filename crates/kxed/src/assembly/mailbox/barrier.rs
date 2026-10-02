@@ -16,7 +16,7 @@ pub(super) async fn run_task_barrier(ctx: &PluginDrain) -> PluginResult {
     let Some(service) = view.runtime.plugin_state.get::<crate::TaskService>() else {
         return Ok(());
     };
-    let residual = ctx.slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR);
+    let residual = residual(ctx);
     let reserve = service.shutdown_reserve(ctx.remaining());
     let drain = service
         .drain_for(drain_budget(ctx.remaining(), residual, reserve))
@@ -33,6 +33,10 @@ pub(super) async fn run_task_barrier(ctx: &PluginDrain) -> PluginResult {
             Err(format!("Task drain failed: {drain}; cleanup failed: {shutdown}").into())
         }
     }
+}
+
+pub(super) fn residual(ctx: &PluginDrain) -> Duration {
+    ctx.slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
 }
 
 fn drain_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {

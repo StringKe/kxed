@@ -1,8 +1,11 @@
 //! 停机预算矩阵：运行业务代码的收尾阶段逐个挂住以及同时挂住，Resident 的 `deactivate`
 //! 仍拿到预算，停机总耗时仍在窗口内。各阶段的预算归属见 `docs/DESIGN.md` 第 19 节。
 
+mod remote_caller;
+
 use kxed::prelude::*;
 use kxed::ResidentService;
+use remote_caller::RemoteCaller;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,7 +17,7 @@ const LIFECYCLE_WINDOW: Duration = Duration::from_secs(12);
 /// 只挂住一个切片式阶段时，停机远短于窗口。
 const SLICED_BOUND: Duration = Duration::from_secs(8);
 
-static ENTERED: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+static ENTERED: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
 static DEACTIVATED: Mutex<Vec<(String, DeactivateReason)>> = Mutex::new(Vec::new());
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +27,13 @@ enum Phase {
     Tcp,
     Task,
     Event,
+    Dispatch,
+}
+
+/// 挂住的阶段持有的对端，必须活到停机结束。
+enum Held {
+    Connection(TcpStream),
+    Caller(RemoteCaller),
 }
 
 fn enter(phase: Phase) {
@@ -134,8 +144,8 @@ async fn entered(phase: Phase, before: usize) {
     .unwrap_or_else(|_| panic!("{phase:?} work never started"));
 }
 
-/// 让该阶段的业务代码开始运行并挂住；返回的连接必须活到停机结束。
-async fn hang(running: &Running, phase: Phase) -> Option<TcpStream> {
+/// 让该阶段的业务代码开始运行并挂住。
+async fn hang(running: &Running, phase: Phase) -> Option<Held> {
     let before = ENTERED[phase as usize].load(Ordering::Acquire);
     let held = match phase {
         Phase::Http => {
@@ -154,7 +164,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<TcpStream> {
             })
             .await
             .expect("first event");
-            Some(client)
+            Some(Held::Connection(client))
         }
         Phase::Udp => {
             let target = running.udp.expect("UDP listener");
@@ -168,11 +178,11 @@ async fn hang(running: &Running, phase: Phase) -> Option<TcpStream> {
             }
             None
         }
-        Phase::Tcp => Some(
+        Phase::Tcp => Some(Held::Connection(
             TcpStream::connect(running.tcp.expect("TCP listener"))
                 .await
                 .unwrap(),
-        ),
+        )),
         Phase::Task => {
             let service = running.state::<TaskService>().expect("task service");
             let options = TaskOptions::new(128).unwrap();
@@ -182,6 +192,10 @@ async fn hang(running: &Running, phase: Phase) -> Option<TcpStream> {
         Phase::Event => {
             Stall.emit().expect("emit");
             None
+        }
+        Phase::Dispatch => {
+            let started = || ENTERED[phase as usize].load(Ordering::Acquire) != before;
+            Some(Held::Caller(remote_caller::hang(running, started).await))
         }
     };
     entered(phase, before).await;
@@ -209,7 +223,13 @@ async fn shutdown_with(case: &str, phases: &[Phase]) -> (Duration, String) {
         .await
         .expect("shutdown returns");
     let elapsed = started.elapsed();
-    drop(held);
+    let mut callers = Vec::new();
+    for held in held {
+        match held {
+            Held::Connection(connection) => drop(connection),
+            Held::Caller(caller) => callers.push(caller),
+        }
+    }
 
     let reasons: Vec<_> = DEACTIVATED
         .lock()
@@ -234,6 +254,9 @@ async fn shutdown_with(case: &str, phases: &[Phase]) -> (Duration, String) {
     );
     assert!(!message.contains("resident drain"), "{case}: {message}");
     assert!(!message.contains("tasks exceeded"), "{case}: {message}");
+    for caller in callers {
+        caller.expect_cut_at_receiver_limit(case).await;
+    }
     (elapsed, message)
 }
 
@@ -278,6 +301,15 @@ async fn a_stalled_task_leaves_the_resident_reserve() {
     let (elapsed, message) = shutdown_with("task", &[Phase::Task]).await;
     assert!(elapsed < LIFECYCLE_WINDOW, "Task drain waited {elapsed:?}");
     assert!(message.contains("Task drain failed"), "{message}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_remote_dispatch_whose_cancel_is_lost_leaves_the_resident_budget() {
+    let (elapsed, _) = shutdown_with("dispatch", &[Phase::Dispatch]).await;
+    assert!(
+        elapsed < LIFECYCLE_WINDOW,
+        "Mailbox drain waited {elapsed:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

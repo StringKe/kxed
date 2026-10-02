@@ -473,7 +473,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。信封的操作者是尾字段：滚动升级期旧进程发来的帧没有它，函数以 `system` 执行；新帧多出的尾字节被旧进程忽略。
 
-本机 dispatch 在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。
+本机 dispatch 在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。远端 dispatch 在接收侧另受 5 秒本地上限，不依赖调用方的取消送达：到期丢弃业务 future，调用方得到 504，不改投其他进程。
 
 业务函数 panic 时，本机调用与远端执行得到同一结局：调用方收到 500 `AppErr`，调用方所在的 HTTP、WebSocket 或 TCP 连接不受影响；panic 所在的执行进程增加 `kxed_handler_panic_total`，并写一条带 dispatch identity 的 error 日志。
 

@@ -172,6 +172,9 @@ fn decode_request(frame: &[u8]) -> Option<DispatchRequest> {
 /// 版本不符的应答体，在 handler 之前发出；旧版本进程回的是同一串字节，调用方据此确认调用未执行。
 pub(super) const SCHEMA_MISMATCH_PAYLOAD: &[u8] = b"dispatch schema mismatch";
 
+/// 执行侧本地上限到期的应答体：handler 可能已有副作用，调用方按超时处理、不重投。
+pub(super) const DISPATCH_TIMEOUT_PAYLOAD: &[u8] = b"dispatch timed out";
+
 fn schema_mismatch() -> DispatchFut {
     DISPATCH_SCHEMA_MISMATCH.fetch_add(1, Ordering::Relaxed);
     Box::pin(async {

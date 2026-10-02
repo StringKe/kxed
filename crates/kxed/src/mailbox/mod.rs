@@ -35,6 +35,8 @@ use crate::{
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
+use dispatch::DEFAULT_DISPATCH_TIMEOUT;
+use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Weak};
@@ -175,11 +177,17 @@ impl MailboxHandler for AppMailbox {
             let active = self.dispatch_load.enter();
             let future = dispatch_wire::invoke_dispatch(registration, envelope.payload);
             let runtime = self.runtime.clone();
+            // 调用方的 CancelAsk 是尽力而为，接收侧按调用方同一期限自行截断，Mailbox drain 才有上界。
             return Box::pin(async move {
                 let _active = active;
-                let outcome = AssertUnwindSafe(kxed_core::within_handler_future(future))
-                    .catch_unwind()
-                    .await;
+                let handler = AssertUnwindSafe(kxed_core::within_handler_future(future));
+                let Ok(outcome) =
+                    tokio::time::timeout(DEFAULT_DISPATCH_TIMEOUT, handler.catch_unwind()).await
+                else {
+                    return Err(AskHandlerError::from(Bytes::from_static(
+                        DISPATCH_TIMEOUT_PAYLOAD,
+                    )));
+                };
                 outcome.unwrap_or_else(|_| {
                     if let Some(runtime) = runtime.upgrade() {
                         runtime.handler_panicked("dispatch", registration.name);

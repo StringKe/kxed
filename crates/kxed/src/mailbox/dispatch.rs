@@ -1,5 +1,5 @@
 use super::dispatch_load::DispatchReservation;
-use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
+use super::dispatch_wire::{invoke_dispatch, DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 inventory::collect!(DispatchReg);
 
-const DEFAULT_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const DEFAULT_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub type DispatchFut =
     Pin<Box<dyn Future<Output = std::result::Result<Bytes, AskHandlerError>> + Send>>;
@@ -147,6 +147,9 @@ pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
         // 对端在 handler 之前拒绝，调用未执行，可以安全重试。
         AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch schema mismatch")
+        }
+        AskErr::Handler(bytes) if bytes.as_ref() == DISPATCH_TIMEOUT_PAYLOAD => {
+            dispatch_timeout_error()
         }
         AskErr::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
     }
@@ -322,27 +325,4 @@ pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
 }
 
 #[cfg(test)]
-mod reroute_tests {
-    use super::*;
-
-    #[test]
-    fn only_never_delivered_outcomes_reroute_to_other_peers() {
-        for error in [AskErr::Closed, AskErr::PeerDead, AskErr::NoRoute] {
-            assert!(error.is_never_delivered(), "{error:?}");
-        }
-        for error in [
-            AskErr::Busy,
-            AskErr::Overloaded,
-            AskErr::Timeout,
-            AskErr::Interrupted,
-            AskErr::TooLarge,
-            AskErr::Handler(Bytes::new()),
-        ] {
-            assert!(!error.is_never_delivered(), "{error:?}");
-        }
-        for error in [AskErr::Busy, AskErr::Overloaded] {
-            let app = app_error_from_ask(error);
-            assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
-        }
-    }
-}
+mod reroute_tests;
