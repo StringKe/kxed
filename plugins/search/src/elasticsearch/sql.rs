@@ -7,10 +7,13 @@ use crate::{
 };
 use kxed_plugin_seaorm::SqlDialect;
 use reqwest::Method;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-const FETCH_SIZE: u32 = 1_000;
+pub(super) const FETCH_SIZE: u32 = 1_000;
+const ES_SQL: &str = "_sql?format=json";
+const ES_CLOSE: &str = "_sql/close";
 
 /// Elasticsearch `_sql?format=json` 的回包；后续页只有 `rows` 与 `cursor`。
 #[derive(Deserialize)]
@@ -28,20 +31,22 @@ struct EsColumn {
     name: String,
 }
 
-/// OpenSearch SQL plugin 的 jdbc 回包；带 `AS` 的列名在 `alias` 里。
-#[derive(Deserialize)]
-struct JdbcPage {
-    #[serde(default)]
-    schema: Vec<JdbcColumn>,
-    #[serde(default)]
-    datarows: Vec<Vec<Value>>,
+/// 一页 SQL 回包里的行与续页 cursor。
+pub(super) trait SqlPage: DeserializeOwned {
+    fn into_rows(self) -> (Vec<Vec<Value>>, Option<String>);
 }
 
-#[derive(Deserialize)]
-struct JdbcColumn {
-    name: String,
-    #[serde(default)]
-    alias: Option<String>,
+impl SqlPage for EsPage {
+    fn into_rows(self) -> (Vec<Vec<Value>>, Option<String>) {
+        (self.rows, self.cursor)
+    }
+}
+
+/// 列名与取回的行；`capped` 表示服务端上限截掉了行，与是否多取到一行无关。
+pub(super) struct SqlRows {
+    pub(super) names: Vec<String>,
+    pub(super) rows: Vec<Vec<Value>>,
+    pub(super) capped: bool,
 }
 
 impl Cluster {
@@ -54,11 +59,15 @@ impl Cluster {
             )));
         }
         let sql = read_only_statement(query.sql(), SqlDialect::Postgres)?;
-        let (names, mut rows) = match self.flavor {
+        let SqlRows {
+            names,
+            mut rows,
+            capped,
+        } = match self.flavor {
             Flavor::Elasticsearch => self.es_sql(sql, query.params(), limit).await?,
-            Flavor::OpenSearch => self.opensearch_sql(sql, query.params()).await?,
+            Flavor::OpenSearch => self.opensearch_sql(sql, query.params(), limit).await?,
         };
-        let truncated = rows.len() > limit as usize;
+        let truncated = capped || rows.len() > limit as usize;
         rows.truncate(limit as usize);
         Ok(AnalyticsRows {
             columns: names
@@ -73,94 +82,87 @@ impl Cluster {
         })
     }
 
-    /// 按 cursor 翻页直到多取一行或结果耗尽，提前停止、翻页出错或调用方取消时都关闭 cursor 释放集群端上下文。
     async fn es_sql(
         &self,
         sql: &str,
         params: &[FilterValue],
         limit: u32,
-    ) -> Result<(Vec<String>, Vec<Vec<Value>>), SearchError> {
+    ) -> Result<SqlRows, SearchError> {
         let params = params
             .iter()
             .map(plain_param)
             .collect::<Result<Vec<_>, _>>()?;
-        let mut body = json!({
+        let body = json!({
             "query": sql,
             "params": params,
             "fetch_size": FETCH_SIZE.min(limit + 1),
         });
-        let mut names = Vec::new();
-        let mut rows = Vec::new();
+        let first = self.sql_page::<EsPage>(ES_SQL, &body).await?;
+        let names = first
+            .columns
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
+        let rows = self.follow(ES_SQL, ES_CLOSE, first, limit).await?;
+        Ok(SqlRows {
+            names,
+            rows,
+            capped: false,
+        })
+    }
+
+    pub(super) async fn sql_page<P: SqlPage>(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> Result<P, SearchError> {
+        self.http
+            .json::<Value, P>(Method::POST, path, Some(body), "sql")
+            .await?
+            .ok(&self.http, "sql")
+    }
+
+    /// 按 cursor 翻页直到多取一行或结果耗尽，提前停止、翻页出错或调用方取消时都关闭 cursor 释放集群端上下文。
+    pub(super) async fn follow<P: SqlPage>(
+        &self,
+        path: &str,
+        close: &'static str,
+        first: P,
+        limit: u32,
+    ) -> Result<Vec<Vec<Value>>, SearchError> {
+        let (mut rows, cursor) = first.into_rows();
         let mut open = OpenCursor {
             http: self.http.clone(),
-            cursor: None,
+            close,
+            cursor: cursor.filter(|cursor| !cursor.is_empty()),
         };
-        loop {
-            let reply = self
-                .http
-                .json::<Value, EsPage>(Method::POST, "_sql?format=json", Some(&body), "sql")
-                .await?;
-            let page = reply.ok(&self.http, "sql")?;
-            if names.is_empty() {
-                names = page.columns.into_iter().map(|column| column.name).collect();
-            }
-            rows.extend(page.rows);
-            open.cursor = page.cursor.filter(|cursor| !cursor.is_empty());
-            let Some(cursor) = open.cursor.clone() else {
-                break;
-            };
+        while let Some(cursor) = open.cursor.clone() {
             if rows.len() > limit as usize {
                 open.close().await;
                 break;
             }
-            body = json!({ "cursor": cursor });
+            let page = self
+                .sql_page::<P>(path, &json!({ "cursor": cursor }))
+                .await?;
+            let (more, next) = page.into_rows();
+            rows.extend(more);
+            open.cursor = next.filter(|cursor| !cursor.is_empty());
         }
-        Ok((names, rows))
-    }
-
-    /// 不传 `fetch_size`：OpenSearch 只对无聚合查询分页，返回行数受 `plugins.query.size_limit` 约束。
-    async fn opensearch_sql(
-        &self,
-        sql: &str,
-        params: &[FilterValue],
-    ) -> Result<(Vec<String>, Vec<Vec<Value>>), SearchError> {
-        let parameters = params
-            .iter()
-            .map(typed_param)
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut body = json!({ "query": sql });
-        if !parameters.is_empty() {
-            body["parameters"] = json!(parameters);
-        }
-        let reply = self
-            .http
-            .json::<Value, JdbcPage>(
-                Method::POST,
-                "_plugins/_sql?format=jdbc",
-                Some(&body),
-                "sql",
-            )
-            .await?;
-        let page = reply.ok(&self.http, "sql")?;
-        let names = page
-            .schema
-            .into_iter()
-            .map(|column| column.alias.unwrap_or(column.name))
-            .collect();
-        Ok((names, page.datarows))
+        Ok(rows)
     }
 }
 
 /// 结果耗尽时集群自行释放 cursor；其余情况未显式关闭就被 drop（翻页出错、调用方取消）时在当前 runtime 上补发关闭。
-struct OpenCursor {
-    http: HttpClient,
-    cursor: Option<String>,
+pub(super) struct OpenCursor {
+    pub(super) http: HttpClient,
+    pub(super) close: &'static str,
+    pub(super) cursor: Option<String>,
 }
 
 impl OpenCursor {
-    async fn close(&mut self) {
+    pub(super) async fn close(&mut self) {
         if let Some(cursor) = self.cursor.take() {
-            close_cursor(&self.http, cursor).await;
+            close_cursor(&self.http, self.close, cursor).await;
         }
     }
 }
@@ -174,15 +176,16 @@ impl Drop for OpenCursor {
             return;
         };
         let http = self.http.clone();
-        runtime.spawn(async move { close_cursor(&http, cursor).await });
+        let close = self.close;
+        runtime.spawn(async move { close_cursor(&http, close, cursor).await });
     }
 }
 
 /// 关闭失败不影响已取到的行：集群在 `page_timeout` 无访问后自行回收。
-async fn close_cursor(http: &HttpClient, cursor: String) {
+async fn close_cursor(http: &HttpClient, path: &str, cursor: String) {
     let body = json!({ "cursor": cursor });
     let closed = match http
-        .json::<Value, Value>(Method::POST, "_sql/close", Some(&body), "sql close")
+        .json::<Value, Value>(Method::POST, path, Some(&body), "sql close")
         .await
     {
         Ok(reply) => reply.ok(http, "sql close").is_ok(),
@@ -200,16 +203,6 @@ async fn close_cursor(http: &HttpClient, cursor: String) {
     }
 }
 
-fn plain_param(value: &FilterValue) -> Result<Value, SearchError> {
+pub(super) fn plain_param(value: &FilterValue) -> Result<Value, SearchError> {
     super::query::filter_value(value)
-}
-
-fn typed_param(value: &FilterValue) -> Result<Value, SearchError> {
-    let kind = match value {
-        FilterValue::Bool(_) => "boolean",
-        FilterValue::Int(_) => "long",
-        FilterValue::Float(_) => "double",
-        FilterValue::Text(_) => "string",
-    };
-    Ok(json!({"type": kind, "value": plain_param(value)?}))
 }

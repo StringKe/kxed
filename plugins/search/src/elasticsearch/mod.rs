@@ -11,6 +11,7 @@ mod options;
 mod query;
 mod rows;
 mod sql;
+mod sql_opensearch;
 
 pub use config::{ClusterConfig, RefreshSetting};
 #[cfg(feature = "opensearch")]

@@ -87,7 +87,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 - PostgreSQL 与 MySQL 在只读事务中执行，数据库拒绝任何写入。
 - TiDB 拒绝 `READ ONLY` 事务，TiDB 与 SQLite 改用语句检查：只接受一条以 `SELECT` 或 `WITH` 开头的语句，拒绝写入关键字、锁定子句、文件导出、休眠与 advisory lock 函数、可执行注释以及引号内的反斜杠。检查是词法级的，不能识别有副作用的用户自定义函数；分析连接应使用只读账户。
 
-框架只取回 `limit + 1` 行判断 `truncated`。PostgreSQL 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行。MySQL 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务，连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭，这段时间仍占一个池名额，服务端在连接关闭后停止发送。TiDB 与 SQLite 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池。调用方因此不等剩余结果；自建连接池时要装 `kxed_plugin_seaorm::bound_release`，否则 MySQL 与 TiDB 的归还检查没有期限。ClickHouse 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束，Elasticsearch 与 Lake 按同样行数分页取回，OpenSearch 的返回行数受集群 `plugins.query.size_limit` 约束。进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
+框架只取回 `limit + 1` 行判断 `truncated`。PostgreSQL 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行。MySQL 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务，连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭，这段时间仍占一个池名额，服务端在连接关闭后停止发送。TiDB 与 SQLite 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池。调用方因此不等剩余结果；自建连接池时要装 `kxed_plugin_seaorm::bound_release`，否则 MySQL 与 TiDB 的归还检查没有期限。ClickHouse 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束，Elasticsearch 与 Lake 按同样行数分页取回，OpenSearch 先不带 `fetch_size` 查询，因为聚合查询带上它会退回旧引擎、只回 200 组；回包带 cursor 时改用 `fetch_size` 重查并翻页，无 LIMIT 的查询能翻过集群 `plugins.query.size_limit`，带 LIMIT 的查询与聚合查询仍止于 `min(size_limit, plugins.query.buckets)`。这两个上限从 `GET _cluster/settings?include_defaults=true` 读取，行数恰好等于上限时置 `truncated`（恰好等于上限的完整结果同样报告为截断）；账号没有读集群设置的权限时 `raw` 返回 `SearchError::Engine`，不猜测结果是否完整。进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
 
 ## 同步
 
@@ -156,6 +156,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、索引缺失逐条 `Failed`；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
+| `opensearch_sql` | `opensearch` | `KXED_TEST_SEARCH_OPENSEARCH_URL`；集群默认 `size_limit` 下写入 10001 条，验证翻页取全与 LIMIT、聚合被截断时的 `truncated` |
 | `clickhouse` | `clickhouse` | `KXED_TEST_SEARCH_CLICKHOUSE_URL`，带 userinfo 的 HTTP 地址 |
 | `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |
 | `lake` | `lake` | 本地 stub 不需要；真实 Lake 用 `KXED_TEST_SEARCH_LAKE_URL` |
