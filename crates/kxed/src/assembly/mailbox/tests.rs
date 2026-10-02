@@ -104,6 +104,47 @@ async fn registered_ask_parts_kind_receives_full_metadata_and_payload() {
     assert_eq!(reply.payload(), &Bytes::from_static(b"ask-payload"));
 }
 
+/// 路由 handler 的 panic 在 handler 作用域内：hook 只记位置，payload 不经默认 hook 写到 stderr。
+#[tokio::test]
+async fn route_handler_panics_are_caught_inside_the_handler_scope() {
+    use futures_util::FutureExt;
+    use std::panic::AssertUnwindSafe;
+
+    kxed_core::install_handler_panic_hook();
+    let mut router = bare_router();
+    router
+        .register_ask_parts(
+            kxed_fabric::KIND_PLUGIN_SESSION,
+            PluginId::of::<Owner>(),
+            |_parts| Box::pin(async { panic!("secret ask payload") }),
+        )
+        .expect("register ask_parts");
+    router
+        .register_tell_parts(
+            kxed_fabric::KIND_PLUGIN_SESSION,
+            PluginId::of::<Owner>(),
+            |_parts| panic!("secret tell payload"),
+        )
+        .expect("register tell_parts");
+    let parts = || {
+        EnvelopeParts::segmented(
+            envelope(kxed_fabric::KIND_PLUGIN_SESSION, Bytes::from_static(b"p")),
+            Bytes::from_static(b"m"),
+        )
+        .expect("segmented parts allowed for KIND_PLUGIN_SESSION")
+    };
+
+    let asked = AssertUnwindSafe(router.on_ask_parts(parts()))
+        .catch_unwind()
+        .await;
+    assert!(asked.is_err());
+    assert!(kxed_core::take_handler_panic_location().is_some());
+
+    let told = std::panic::catch_unwind(AssertUnwindSafe(|| router.route_tell_parts(parts())));
+    assert!(told.is_err());
+    assert!(kxed_core::take_handler_panic_location().is_some());
+}
+
 #[tokio::test]
 async fn unregistered_kind_with_metadata_keeps_original_reject_behavior() {
     let router = bare_router();

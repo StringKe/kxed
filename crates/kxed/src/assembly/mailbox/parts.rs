@@ -110,7 +110,7 @@ impl MailboxRouter {
             return self.route_tell(parts.into_envelope());
         }
         match self.tell_parts.get(&parts.envelope().kind) {
-            Some(route) => (route.handler)(parts),
+            Some(route) => kxed_core::within_handler(|| (route.handler)(parts)),
             None => Err(Reject::NoRoute),
         }
     }
@@ -121,7 +121,10 @@ impl MailboxRouter {
             return Box::pin(async move { future.await.and_then(ReplyParts::plain) });
         }
         match self.ask_parts.get(&parts.envelope().kind) {
-            Some(route) => (route.handler)(parts),
+            Some(route) => {
+                let future = kxed_core::within_handler(|| (route.handler)(parts));
+                Box::pin(kxed_core::within_handler_future(future))
+            }
             None => {
                 tracing::warn!(
                     target: "kxed::mailbox",

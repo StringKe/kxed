@@ -239,7 +239,7 @@ impl MailboxHandler for MailboxRouter {
 
     fn route_tell(&self, envelope: Envelope) -> Result<(), Reject> {
         match self.tell.get(&envelope.kind) {
-            Some(route) => (route.handler)(envelope),
+            Some(route) => kxed_core::within_handler(|| (route.handler)(envelope)),
             None => Err(Reject::NoRoute),
         }
     }
@@ -250,7 +250,10 @@ impl MailboxHandler for MailboxRouter {
 
     fn on_ask(&self, envelope: Envelope) -> AskFuture {
         match self.ask.get(&envelope.kind) {
-            Some(route) => (route.handler)(envelope),
+            Some(route) => {
+                let future = kxed_core::within_handler(|| (route.handler)(envelope));
+                Box::pin(kxed_core::within_handler_future(future))
+            }
             None => {
                 tracing::warn!(
                     target: "kxed::mailbox",
