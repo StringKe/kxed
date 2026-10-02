@@ -3,12 +3,25 @@ use crate::{
     TaskRouteAdapter, TaskService, TaskSettings,
 };
 use std::sync::Arc;
+use std::time::Duration;
 
 /// 自建存储的关闭只拿总窗口的一小段：期限共享给其后所有 plugin 的 shutdown。
 #[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 const STORE_CLOSE_FRACTION: f32 = 0.1;
 #[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
-const STORE_CLOSE_FLOOR: std::time::Duration = std::time::Duration::from_millis(250);
+const STORE_CLOSE_FLOOR: Duration = Duration::from_millis(250);
+const RESIDUAL_DRAIN_FRACTION: f32 = 0.25;
+const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
+
+fn drain_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
+    remaining.saturating_sub(residual.max(reserve))
+}
+
+fn shutdown_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
+    remaining
+        .saturating_sub(residual / 2)
+        .max(reserve.min(remaining))
+}
 
 pub struct TaskPlugin {
     settings: TaskSettings,
@@ -230,13 +243,18 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = &self.service {
-                // drain 超时后仍要留出一次 release 往返，让重试等待中的持久任务立即交接；
-                // 预留最多占剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
-                let release = service.shutdown_reserve(ctx.remaining());
+                // drain 超时后仍为一次 release 往返留出预留，并为其后 plugin 留出四分之一总窗口（至少 1s）；
+                // 两份各不超过剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
+                let residual = ctx
+                    .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
+                    .min(ctx.remaining() / 2);
+                let reserve = service.shutdown_reserve(ctx.remaining());
                 let drain = service
-                    .drain_for(ctx.remaining().saturating_sub(release))
+                    .drain_for(drain_budget(ctx.remaining(), residual, reserve))
                     .await;
-                let shutdown = service.shutdown_for(ctx.remaining()).await;
+                let shutdown = service
+                    .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
+                    .await;
                 return match (drain, shutdown) {
                     (Ok(()), Ok(())) => Ok(()),
                     (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),

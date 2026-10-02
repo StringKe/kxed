@@ -53,7 +53,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。进程内队列的 scheduler 异常退出时，本机将未完成任务结算为 `Lost`；coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`。持久模式以数据库终态为准，未提交终态的任务在租约到期后可被其他进程恢复。
 
-`TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
+`TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出；等待窗口为其后的 plugin 留出四分之一总窗口（至少 1s，且不超过剩余预算的一半），划分见 [STORAGE.md](STORAGE.md)。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
 `TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，超出即 `TaskOptionsError`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
 

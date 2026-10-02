@@ -38,6 +38,7 @@ pub(crate) struct DurableRuntime {
     failed: Arc<AtomicBool>,
     releases: TaskTracker,
     release_limit: Duration,
+    control_deadline: Duration,
 }
 
 impl DurableRuntime {
@@ -62,7 +63,8 @@ impl DurableRuntime {
         let failed = Arc::new(AtomicBool::new(false));
         let releases = TaskTracker::new();
         let settings = &shared.settings;
-        let release_limit = settings.control_deadline + settings.storage_poll_interval;
+        let control_deadline = settings.control_deadline;
+        let release_limit = control_deadline + settings.storage_poll_interval;
         let linger = settings.control_deadline + settings.storage_retry_backoff();
         let dispatcher = dispatch::run(
             store.clone(),
@@ -109,6 +111,7 @@ impl DurableRuntime {
             failed,
             releases,
             release_limit,
+            control_deadline,
         }
     }
 
@@ -159,9 +162,14 @@ impl DurableRuntime {
                 }
             },
         };
-        // abort 丢弃的 dispatcher 在后台交还租约，调用方随后可能关闭存储，交还必须先完成。
+        // abort 丢弃的 dispatcher 在后台交还租约，调用方随后可能关闭存储，交还必须先完成；
+        // 这段等待越过调用方期限不超过一个 control_deadline。
         self.releases.close();
-        let _ = tokio::time::timeout(self.release_limit, self.releases.wait()).await;
+        let overrun = deadline
+            .checked_add(self.control_deadline)
+            .unwrap_or(deadline);
+        let release_deadline = (Instant::now() + self.release_limit).min(overrun);
+        let _ = tokio::time::timeout_at(release_deadline, self.releases.wait()).await;
         result
     }
 }

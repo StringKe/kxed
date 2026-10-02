@@ -1,5 +1,7 @@
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginShutdown};
+use kxed_core::plugin::{
+    Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager, PluginShutdown,
+};
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
     TaskContext, TaskFuture, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService,
@@ -33,6 +35,20 @@ impl Plugin for BusinessResource {
     fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async {
             CLOSED_AFTER_HANDLER.store(DROPPED.load(Ordering::Acquire), Ordering::Release);
+            Ok(())
+        })
+    }
+}
+
+static LATER_DRAIN_BUDGET: std::sync::Mutex<Option<Duration>> = std::sync::Mutex::new(None);
+
+/// 先于 TaskPlugin 注册、后于它 drain，记录轮到自己时剩下的停机预算。
+struct LaterDrain;
+
+impl Plugin for LaterDrain {
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            *LATER_DRAIN_BUDGET.lock().unwrap() = Some(ctx.remaining());
             Ok(())
         })
     }
@@ -263,4 +279,39 @@ async fn zero_budget_cleanup_joins_local_and_remote_handlers_before_resource_shu
         running.await.unwrap();
         assert_eq!(RUNS.load(Ordering::Acquire), 1);
     }
+}
+
+#[tokio::test]
+async fn a_timed_out_plugin_drain_leaves_budget_for_later_plugins() {
+    let _serial = SERIAL.lock().await;
+    reset_observers();
+    let mut manager = PluginManager::new();
+    manager.register(LaterDrain).unwrap();
+    manager
+        .register(TaskPlugin::new(TaskSettings::default()))
+        .unwrap();
+    manager.set_shutdown_timeout(Duration::from_secs(2));
+    manager.boot().await.unwrap();
+    let service = manager.app_state().require::<TaskService>().unwrap();
+    service.register_normal::<PendingTask>().unwrap();
+    let _running = service
+        .submit(
+            PendingTask(true),
+            InstanceTrigger::Now,
+            TaskOptions::new(128).unwrap(),
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        .await
+        .unwrap();
+
+    let cleanup = manager.shutdown().await;
+    let budget = LATER_DRAIN_BUDGET.lock().unwrap().take();
+    // 2s 总窗口：Task 的 drain 留出 1s，自己的 shutdown 再用掉其中至多一半。
+    assert!(
+        budget.is_some_and(|budget| budget >= Duration::from_millis(400)),
+        "budget={budget:?}, cleanup={cleanup:?}"
+    );
+    assert!(DROPPED.load(Ordering::Acquire));
 }
