@@ -1,0 +1,3 @@
+# 最长的正常用例约 70s；挂住的用例在 5 个周期后被终止并记为失败，不再无限拖住 gate。
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
