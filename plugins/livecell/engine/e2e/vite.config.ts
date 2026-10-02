@@ -7,6 +7,8 @@ export default defineConfig({
     include: ['**/*.test.mjs'],
     testTimeout: 120_000,
     hookTimeout: 60_000,
+    // 页面用例各用独立 context，文件内并发；文件之间串行，interactions 的 morph 预算不与页面用例争 CPU。
     fileParallelism: false,
+    maxConcurrency: 6,
   },
 })

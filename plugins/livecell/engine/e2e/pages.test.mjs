@@ -16,7 +16,7 @@ afterAll(async () => {
 
 for (const mode of MODES) {
   for (const path of PAGES) {
-    test(`${path} in ${mode.name} connects without errors, overflow or axe violations`, async () => {
+    test.concurrent(`${path} in ${mode.name} connects without errors, overflow or axe violations`, async () => {
       const opened = await open(browser, path, mode)
       try {
         assert.deepEqual(await opened.failures(), [])
