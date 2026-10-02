@@ -32,18 +32,22 @@ impl AuthSessionValidator for Outage {
     }
 }
 
-async fn login(context: RequestContext, session: Session, guard: &str, subject: &str) -> String {
+async fn login(
+    context: RequestContext,
+    session: Session,
+    guard: &str,
+    subject: &str,
+) -> (StatusCode, &'static str) {
     let guards = context.state::<AuthGuards>().unwrap();
     let sessions = guards.get(guard).unwrap().clone();
-    sessions
-        .login(
-            &session,
-            AuthPrincipal::new(subject),
-            LoginOptions::default(),
-        )
+    let principal = AuthPrincipal::new(subject);
+    match sessions
+        .login(&session, principal, LoginOptions::default())
         .await
-        .unwrap();
-    "ok".into()
+    {
+        Ok(_) => (StatusCode::OK, "ok"),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+    }
 }
 
 pub(super) async fn who(context: RequestContext) -> String {
@@ -180,7 +184,8 @@ impl SessionBackend for SaveOutage {
     }
 }
 
-/// 登录已轮换并保存新 cookie ID 后响应阶段保存失败：503 仍下发新 ID，旧 ID 上的 user 登录随新 ID 迁移，不被登出。
+/// 登录已轮换并保存新 cookie ID 后写入认证 key 的保存失败：503 仍下发新 ID，旧 ID 上的 user 登录随新 ID 迁移，不被登出；
+/// 失败的 admin 登录已撤销，新 ID 上没有它的 key。
 #[tokio::test]
 async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
     let down = Arc::new(AtomicBool::new(false));
@@ -212,6 +217,6 @@ async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
     assert_ne!(rotated, user);
 
     down.store(false, Ordering::SeqCst);
-    assert_eq!(send(&router, "/who", Some(&rotated)).await.1, "admin,user");
+    assert_eq!(send(&router, "/who", Some(&rotated)).await.1, "user");
     running.shutdown().await.unwrap();
 }

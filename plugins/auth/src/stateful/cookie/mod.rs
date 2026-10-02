@@ -81,7 +81,9 @@ impl AuthSessions {
             self.bind(session, &mut record).await?;
             let info = record.info.clone();
             issuance.writing();
-            self.persist(record, options.policy).await.map(|()| info)
+            self.persist(record, options.policy).await?;
+            self.attach(session, &info.id).await?;
+            Ok(info)
         }
         .await;
         issuance.settle(&result).await;
@@ -115,17 +117,13 @@ impl AuthSessions {
         Ok(())
     }
 
+    /// 换出新的 session id 并落盘，record 由此带上 cookie id；认证 key 等记录写入确认后由 `attach` 写入。
     async fn bind(
         &self,
         session: &Session,
         record: &mut StoredAuthSession,
     ) -> Result<(), AuthError> {
-        let binding = self.binding()?;
         let previous = cycle_id_keep_old(session)
-            .await
-            .map_err(cookie_store_failed)?;
-        session
-            .insert(&binding.key, &record.info.id)
             .await
             .map_err(cookie_store_failed)?;
         // 登录后的 record 进入 SessionStore 的已登录池，匿名流量的容量淘汰和存活上限不再作用于它。
@@ -139,6 +137,16 @@ impl AuthSessions {
         };
         self.retire_previous(session, previous, &current, false)
             .await
+    }
+
+    /// 记录写入回执不确定且撤销失败时，cookie 上没有指向它的 key，存储恢复后它也不能用于认证。
+    async fn attach(&self, session: &Session, record: &str) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        session
+            .insert(&binding.key, record)
+            .await
+            .map_err(cookie_store_failed)?;
+        session.save().await.map_err(cookie_store_failed)
     }
 
     pub async fn authenticate_session(
@@ -281,10 +289,11 @@ impl AuthSessions {
             // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
             let audit = self.audit(Some(&replacement.principal))?;
             issuance.writing();
-            match self.store.replace(&current, replacement, &audit).await? {
-                true => Ok(info),
-                false => Err(AuthError::Unauthorized),
+            if !self.store.replace(&current, replacement, &audit).await? {
+                return Err(AuthError::Unauthorized);
             }
+            self.attach(session, &info.id).await?;
+            Ok(info)
         }
         .await;
         issuance.settle(&result).await;

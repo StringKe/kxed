@@ -114,7 +114,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 device 是应用提供的管理标签，不是可信设备指纹。设备标签逐字节匹配，大小写与尾部空格都参与区分。一个账户跨租户的记录共享 subject 容量与全端撤销范围。多个账户域需要不同 namespace，或使用域内唯一 subject。
 
-签发返回错误不代表认证记录未写入。`issue_token`、`login` 与 `change_session_tenant` 的存储调用超过 `operation_timeout_seconds` 或返回错误时，写入可能已经提交：返回错误之前按记录 id 撤销这条记录，cookie 登录同时移除本 guard 的 key，最后一个 guard 移除时 session 回到匿名池。调用在 cookie 已绑定之后、结果返回之前被丢弃（客户端断开、外层超时）时，同样的撤销与清理在后台 task 中执行；该 task 不受停机 drain 等待，停机期间被取消的签发不保证完成撤销。返回错误之前的撤销与清理也在独立 task 中执行，调用在等待它时被丢弃，撤销照常完成。撤销本身失败或没有执行时记录不能用于认证，在到期前仍计入 `max_sessions_per_subject`；`ReplaceDevice` 与 `ReplaceAll` 返回 503 时，同一 subject 的旧记录可能已被撤销。cookie 上的 key 指向已不存在的记录（撤销、过期或进程在写入中途退出）时，下一次 cookie 认证移除这个 key，没有其他 guard 登录时清除已登录标记；cookie session 与应用写入的其他数据保留。
+签发返回错误不代表认证记录未写入。`issue_token`、`login` 与 `change_session_tenant` 的存储调用超过 `operation_timeout_seconds` 或返回错误时，写入可能已经提交：返回错误之前按记录 id 撤销这条记录，cookie 登录先轮换 session id 并保存，记录写入成功后才把本 guard 的 key 写进 session，所以写入结果不确定时 cookie 上没有指向这条记录的 key，撤销与清理都失败也不能凭这个 cookie 认证；失败时同时移除本 guard 的 key，最后一个 guard 移除时 session 回到匿名池。调用在 cookie 已绑定之后、结果返回之前被丢弃（客户端断开、外层超时）时，同样的撤销与清理在后台 task 中执行；该 task 不受停机 drain 等待，停机期间被取消的签发不保证完成撤销。返回错误之前的撤销与清理也在独立 task 中执行，调用在等待它时被丢弃，撤销照常完成。撤销本身失败或没有执行时记录不能用于认证，在到期前仍计入 `max_sessions_per_subject`；`ReplaceDevice` 与 `ReplaceAll` 返回 503 时，同一 subject 的旧记录可能已被撤销。cookie 上的 key 指向已不存在的记录（撤销、过期或进程在写入中途退出）时，下一次 cookie 认证移除这个 key，没有其他 guard 登录时清除已登录标记；cookie session 与应用写入的其他数据保留。
 
 ## 撤销与活动
 
