@@ -116,6 +116,15 @@ impl SessionRecords {
         let deleted = self.backend.delete(session_id);
         self.call(BackendOp::Delete, deleted).await
     }
+
+    /// 删除失败同样算作本次请求里该 id 的 load 失败，其余 guard 不再重读重删。
+    async fn discard(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
+        if let Err(error) = self.remove(session_id).await {
+            crate::failure::note_load_failure(session_id);
+            return Err(error);
+        }
+        Ok(None)
+    }
 }
 
 #[async_trait::async_trait]
@@ -155,8 +164,7 @@ impl SessionStore for SessionRecords {
             LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
                 self.metrics.record_reject(true);
                 // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
-                self.remove(session_id).await?;
-                return Ok(None);
+                return self.discard(session_id).await;
             }
         };
         let mut record: Record = match serde_json::from_slice(&bytes) {
@@ -169,8 +177,7 @@ impl SessionStore for SessionRecords {
                     class = ?error.classify(),
                     "session record cannot be decoded, treating it as absent"
                 );
-                self.remove(session_id).await?;
-                return Ok(None);
+                return self.discard(session_id).await;
             }
         };
         record.id = *session_id;

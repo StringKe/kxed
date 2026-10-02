@@ -9,7 +9,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tower::ServiceExt;
@@ -106,6 +106,96 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     hung.store(false, Ordering::SeqCst);
     let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();
     assert_eq!(recovered.status(), StatusCode::OK);
+    running.shutdown().await.unwrap();
+}
+
+/// `oversized` 后 load 一律返回超限、delete 卡住不返回；统计两者的调用次数。
+#[derive(Debug)]
+struct StuckOversized {
+    inner: MokaStore,
+    oversized: Arc<AtomicBool>,
+    loads: Arc<AtomicUsize>,
+    deletes: Arc<AtomicUsize>,
+}
+
+#[async_trait::async_trait]
+impl SessionBackend for StuckOversized {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(id, record).await
+    }
+
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(id, record).await
+    }
+
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        if self.oversized.load(Ordering::SeqCst) {
+            return Ok(LoadedRecord::Oversized);
+        }
+        self.inner.load(id, max_bytes).await
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.deletes.fetch_add(1, Ordering::SeqCst);
+        if self.oversized.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        self.inner.delete(id).await
+    }
+}
+
+/// 两个 guard 依次读同一个 cookie session。
+async fn read_twice(session: Session) -> StatusCode {
+    if session.id().is_none() {
+        session.insert("seen", true).await.unwrap();
+        return StatusCode::OK;
+    }
+    let first = session.get::<bool>("seen").await;
+    let second = session.get::<bool>("seen").await;
+    if first.is_ok() || second.is_ok() {
+        StatusCode::OK
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
+    }
+}
+
+/// 超限记录的删除超时后，同一请求的第二次读取不再调用 backend：load 与 delete 各一次，请求只等一轮期限。
+#[tokio::test]
+async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_guard() {
+    let backend = StuckOversized {
+        inner: MokaStore::new(8, 8),
+        oversized: Arc::default(),
+        loads: Arc::default(),
+        deletes: Arc::default(),
+    };
+    let (oversized, loads, deletes) = (
+        backend.oversized.clone(),
+        backend.loads.clone(),
+        backend.deletes.clone(),
+    );
+    let mut running = PluginHarness::new()
+        .config_override("session.backend_timeout_ms", 100)
+        .plugin(SessionPlugin::with_backend(backend))
+        .boot_http(Router::new().route("/", get(read_twice)), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let first = router.clone().oneshot(request(None)).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap();
+    let cookie = set_cookie.split(';').next().unwrap().to_owned();
+
+    oversized.store(true, Ordering::SeqCst);
+    let (loaded, deleted) = (loads.load(Ordering::SeqCst), deletes.load(Ordering::SeqCst));
+    let pending = router.oneshot(request(Some(&cookie)));
+    let response = tokio::time::timeout(Duration::from_secs(5), pending)
+        .await
+        .expect("a stuck delete must not hold the request past its timeout")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(loads.load(Ordering::SeqCst) - loaded, 1);
+    assert_eq!(deletes.load(Ordering::SeqCst) - deleted, 1);
     running.shutdown().await.unwrap();
 }
 
