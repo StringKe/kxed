@@ -3,6 +3,7 @@ use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
+use kxed_task::storage::TaskStore;
 use kxed_task::{
     InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest, TaskControlAdapter,
     TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin, TaskOutcome,
@@ -73,6 +74,59 @@ async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() 
 #[tokio::test]
 async fn admission_hints_during_a_rejection_backoff_keep_the_backoff() {
     rejected_claims_back_off(true).await;
+}
+
+/// 已领取的记录还在等本机容量时 drain 关闭了准入：记录照常交还，不计入准入拒绝。
+#[tokio::test]
+async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut config = settings();
+    config.running_concurrency = 1;
+    config.graph_per_root_in_flight = 1;
+    config.ready_items = 1;
+    config.result_items = 1;
+    config.admission_deadline = Duration::from_secs(5);
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.remote_execute_deadline = Duration::from_secs(30);
+    let mut harness = PluginHarness::new()
+        .state(ProbeState::new(1))
+        .plugin(TaskPlugin::new(config).with_storage(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    let service = harness.require_state::<TaskService>().unwrap();
+    service.register_normal::<Probe>().unwrap();
+    let state = harness.require_state::<ProbeState>().unwrap();
+    let executor = service.clone();
+    let remote = tokio::spawn(async move {
+        executor
+            .accept_remote_execution(blocking_remote_request())
+            .await
+    });
+    until(|| !state.attempts.lock().unwrap().is_empty()).await;
+    let probe = Probe {
+        wait: false,
+        failures: 0,
+    };
+    let task = service
+        .submit(probe, InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
+    service.close_external();
+    state.gate.add_permits(1);
+    remote.await.unwrap().unwrap();
+    harness.shutdown().await.unwrap();
+    let metrics = service.render_metrics();
+    for reason in ["closed", "timeout"] {
+        let line = format!("kxed_task_reject_total{{scope=\"admission\",reason=\"{reason}\"}} 0");
+        assert!(metrics.lines().any(|metric| metric == line), "{metrics}");
+    }
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert!(record.lease.is_none());
+    assert_eq!(record.status, kxed_task::TaskStatus::Queued);
+    assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
 }
 
 async fn rejected_claims_back_off(keep_submitting: bool) {

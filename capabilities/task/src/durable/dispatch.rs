@@ -230,6 +230,9 @@ pub(super) async fn run(
                         match result {
                             Ok(job::Ran::Settled) => signals.settled(id),
                             Ok(job::Ran::Released) => {},
+                            // drain 或停机关闭了本机准入：记录已交还，属于正常摘流，不计拒绝也不退避。
+                            Ok(job::Ran::Rejected(crate::TaskSubmitError::Closed | crate::TaskSubmitError::AdmissionTimeout))
+                                if stopping || !shared.external_open.load(Ordering::Acquire) => {},
                             // 记录已交还而任务没有结束：不发完成提示，这条 lane 按存储退避，免得立即重领又在准入上等满时限。
                             Ok(job::Ran::Rejected(error)) => {
                                 let lane = usize::from(graph);
