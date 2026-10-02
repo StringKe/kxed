@@ -1,0 +1,74 @@
+//! OpenSearch 原生 SQL 在集群默认 `plugins.query.size_limit`（10000）下的截断报告，需要 `KXED_TEST_SEARCH_OPENSEARCH_URL`。
+
+use kxed_plugin_search::{
+    AnalyticsEngine, ElasticsearchOptions, FieldType, IndexOp, IndexSchema, IndexWriter,
+    OpenSearchEngine, RawQuery, Refresh,
+};
+use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const INDEX: &str = "rows";
+const DOCS: u64 = 10_001;
+
+async fn seeded() -> (OpenSearchEngine, String) {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let prefix = format!("kxedsql{}x{nanos}_", std::process::id());
+    let options = ElasticsearchOptions::new()
+        .index_prefix(prefix.clone())
+        .refresh(Refresh::WaitFor)
+        .max_batch(1_000, 16 * 1024 * 1024);
+    let url = std::env::var("KXED_TEST_SEARCH_OPENSEARCH_URL")
+        .expect("set KXED_TEST_SEARCH_OPENSEARCH_URL");
+    let engine = OpenSearchEngine::new(&url, options).unwrap();
+    let schema = IndexSchema::new(INDEX, INDEX, "id")
+        .filterable(["n"])
+        .types([("n", FieldType::Int)]);
+    engine.ensure_index(&schema).await.unwrap();
+    let ops: Vec<IndexOp> = (0..DOCS)
+        .map(|n| IndexOp::Upsert {
+            key: n.to_string(),
+            version: 1,
+            document: json!({ "n": n }),
+        })
+        .collect();
+    for batch in ops.chunks(1_000) {
+        engine.upsert_batch(INDEX, batch.to_vec()).await.unwrap();
+    }
+    engine.flush(INDEX).await.unwrap();
+    (engine, format!("{prefix}{INDEX}"))
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SEARCH_OPENSEARCH_URL"]
+async fn rows_cut_by_the_cluster_limit_are_reported_as_truncated() {
+    let (engine, table) = seeded().await;
+
+    let paged = RawQuery::new(format!("SELECT n FROM {table}")).limit(20_000);
+    let paged = engine.raw(&paged).await.unwrap();
+    assert_eq!(paged.rows.len(), DOCS as usize);
+    assert!(!paged.truncated);
+
+    let limited = RawQuery::new(format!("SELECT n FROM {table} LIMIT 20000")).limit(20_000);
+    let limited = engine.raw(&limited).await.unwrap();
+    assert!(limited.truncated, "{} rows", limited.rows.len());
+
+    let grouped =
+        RawQuery::new(format!("SELECT n, count(*) FROM {table} GROUP BY n")).limit(20_000);
+    let grouped = engine.raw(&grouped).await.unwrap();
+    assert!(grouped.truncated, "{} groups", grouped.rows.len());
+
+    let small = RawQuery::new(format!("SELECT n FROM {table}")).limit(5);
+    let small = engine.raw(&small).await.unwrap();
+    assert_eq!(small.rows.len(), 5);
+    assert!(small.truncated);
+
+    let counted = RawQuery::new(format!("SELECT count(*) FROM {table}"));
+    let counted = engine.raw(&counted).await.unwrap();
+    assert_eq!(counted.rows.len(), 1);
+    assert!(!counted.truncated);
+
+    engine.drop_index(INDEX).await.unwrap();
+}

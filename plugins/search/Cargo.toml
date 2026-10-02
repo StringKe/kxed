@@ -40,35 +40,3 @@ axum = "0.8"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
-
-[[test]]
-name = "clickhouse"
-required-features = ["clickhouse"]
-
-[[test]]
-name = "lake"
-required-features = ["lake"]
-
-[[test]]
-name = "meilisearch"
-required-features = ["meilisearch"]
-
-[[test]]
-name = "typesense"
-required-features = ["typesense"]
-
-[[test]]
-name = "external_contract"
-required-features = ["meilisearch", "typesense"]
-
-[[test]]
-name = "reindex_engines"
-required-features = ["elasticsearch", "opensearch", "clickhouse", "meilisearch", "typesense"]
-
-[[test]]
-name = "sync_processes"
-required-features = ["elasticsearch"]
-
-[[test]]
-name = "engines"
-required-features = ["elasticsearch", "opensearch", "clickhouse", "meilisearch", "typesense", "lake"]

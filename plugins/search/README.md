@@ -145,11 +145,11 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
+`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test search contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
 
 外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引。本机服务由仓库根 `compose.yaml` 的 `search` profile 提供，下表的环境变量由 `cargo xtask services env` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)：
 
-| 测试 | features | 环境变量 |
+| 模块 | features | 环境变量 |
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
@@ -163,6 +163,6 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |
 | `sync_processes` | `elasticsearch` | `KXED_TEST_SEARCH_DATABASE_URL`、`KXED_TEST_SEARCH_ELASTICSEARCH_URL`；三个 relay 子进程共享业务库与 Elasticsearch，期间 SIGKILL 一个、SIGSTOP 另一个超过租约再恢复，排空后索引与业务表逐行一致且没有 dead letter |
 
-`clickhouse` 与 `external_contract` 复用 `tests/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test <name> -- --include-ignored`。
+全部测试编进一个测试二进制 `search`（`tests/search/main.rs`），上表每一行是其中一个模块，按 features 条件编译。`clickhouse` 与 `external_contract` 复用 `tests/search/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test search <模块>:: -- --include-ignored`；过滤串按测试路径的子串匹配，`meilisearch::` 与 `typesense::` 也会选中 `external_contract` 下的同名场景。
 
 API 文档：https://docs.rs/kxed-plugin-search
