@@ -11,6 +11,7 @@ enum Stall {
     Idle,
     Mount,
     Drop,
+    EventAndDrop,
 }
 
 #[derive(Clone)]
@@ -47,7 +48,13 @@ impl LiveComponent for Probe {
         _event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        let stall = self.stall == Stall::EventAndDrop;
+        Box::pin(async move {
+            if stall {
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        })
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -56,7 +63,7 @@ impl LiveComponent for Probe {
 
     fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
         self.drops.fetch_add(1, Ordering::SeqCst);
-        let stall = self.stall == Stall::Drop;
+        let stall = matches!(self.stall, Stall::Drop | Stall::EventAndDrop);
         Box::pin(async move {
             if stall {
                 std::future::pending::<()>().await;
@@ -159,6 +166,41 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
         "the old component waits in the retiring queue"
     );
     assert_eq!(home.drops.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_command_past_its_deadline_hands_a_stalled_drop_to_the_retiring_queue() {
+    let limit = Duration::from_millis(100);
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: limit,
+        drop_timeout: Duration::from_secs(5),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let probe = Probe::new(Stall::EventAndDrop);
+    register(&runtime, "/p", &probe);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/p", None, viewer.clone()).await.unwrap();
+
+    let answered = tokio::time::timeout(
+        limit + Duration::from_millis(600),
+        runtime.handle(message(&mounted), &viewer),
+    )
+    .await
+    .expect("the answer does not wait on drop_component past the command deadline");
+    assert_eq!(
+        answered,
+        Err(RuntimeError::Busy {
+            resource: "page command deadline"
+        })
+    );
+    assert_eq!(probe.drops.load(Ordering::SeqCst), 1);
+    let stats = runtime.stats();
+    assert_eq!((stats.pages, stats.command_timeouts), (0, 1));
+    assert_eq!(
+        stats.retiring_components, 1,
+        "the stalled component waits in the retiring queue"
+    );
 }
 
 #[tokio::test]

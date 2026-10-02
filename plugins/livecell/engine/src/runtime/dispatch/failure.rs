@@ -1,5 +1,6 @@
 use crate::runtime::*;
 use crate::CommandError;
+use tokio::time::Instant;
 
 /// 字段已落地后组件返回的错误：持页锁时只记下，释放页锁后由 `handle` 按窗口输出。
 pub(in crate::runtime) struct WrittenFieldFailure {
@@ -34,7 +35,10 @@ impl LivecellRuntime {
     ) -> RuntimeError {
         tracing::error!(target: "kxed::livecell", page = %page, kind = ?kind, "livecell component panicked; retiring the page");
         if !state.retired {
-            if let Err(error) = self.retire_locked(page, state).await {
+            if let Err(error) = self
+                .retire_locked_until(page, state, Some(Instant::now()))
+                .await
+            {
                 tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
             }
         }
@@ -54,7 +58,8 @@ impl LivecellRuntime {
         let dropped = if state.retired {
             Ok(Vec::new())
         } else {
-            self.retire_locked(page, state).await
+            self.retire_locked_until(page, state, Some(Instant::now()))
+                .await
         };
         self.record_command_timeout(page, kind, dropped.err());
         RuntimeError::Busy {
