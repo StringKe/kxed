@@ -94,3 +94,34 @@ test('a busy answer applied after the command fell back to POST is dropped and t
   assert.equal(result.revision, 4)
   assert.equal(result.value, 'save')
 })
+
+test('a socket lost during the busy backoff hands the command to POST and the timer does not resend it', async () => {
+  const { browser, timers, socket } = await attached()
+  const pending = window.$kxed.send('save')
+  const sent = socket.sent.at(-1)
+  socket.emit('message', busy(sent.event_id))
+  await flush()
+  socket.emit('close')
+  timers.fire(250)
+  assert.equal(socket.sent.length, 2, 'the woken backoff does not resend on any socket')
+  assert.equal(browser.httpRequests.length, 1)
+
+  const { request, resolve } = browser.httpRequests[0]
+  assert.equal(request.event_id, sent.event_id)
+  resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['save'], assets: [], effects: [] }) })
+  assert.equal((await pending).revision, 4)
+})
+
+test('a page hidden during the busy backoff rejects the command and the timer does not resend it', async () => {
+  const { browser, timers, socket } = await attached()
+  Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
+  const pending = window.$kxed.send('save')
+  const closed = assert.rejects(pending, /Livecell page closed/)
+  socket.emit('message', busy(socket.sent.at(-1).event_id))
+  await flush()
+  browser.windowEvents.fire('pagehide', { persisted: false })
+  await closed
+  timers.fire(250)
+  assert.equal(socket.sent.length, 2)
+  assert.equal(browser.httpRequests.length, 0)
+})
