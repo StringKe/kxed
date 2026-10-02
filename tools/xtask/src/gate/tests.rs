@@ -1,4 +1,6 @@
-use super::{plan, position, steps};
+use super::steps::{Action, Step};
+use super::{invoke_concurrently, parts, plan, position, steps};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn names(args: &[&str]) -> Vec<String> {
     let all = steps::all();
@@ -10,14 +12,22 @@ fn names(args: &[&str]) -> Vec<String> {
         .collect()
 }
 
+fn group(name: &str) -> Vec<&'static str> {
+    let all = steps::all();
+    let step = all
+        .iter()
+        .find(|step| step.name == name)
+        .unwrap_or_else(|| panic!("gate is missing {name}"));
+    parts(step).iter().map(|part| part.name).collect()
+}
+
 #[test]
 fn every_step_name_is_unique_so_from_and_only_resolve_to_one_step() {
     let all = steps::all();
     let mut seen = std::collections::BTreeSet::new();
-    for step in &all {
+    for step in all.iter().chain(all.iter().flat_map(parts)) {
         assert!(seen.insert(step.name), "duplicate gate step: {}", step.name);
     }
-    assert_eq!(seen.len(), all.len());
 }
 
 #[test]
@@ -29,13 +39,72 @@ fn the_default_plan_runs_every_step_in_the_declared_order() {
 
 #[test]
 fn from_resumes_at_the_named_step_and_keeps_the_tail() {
-    let selected = names(&["--from", "examples"]);
-    assert_eq!(selected.first().map(String::as_str), Some("examples"));
+    let selected = names(&["--from", "examples-and-guides"]);
+    assert_eq!(
+        selected.first().map(String::as_str),
+        Some("examples-and-guides")
+    );
     assert_eq!(
         selected.last().map(String::as_str),
         Some("browser-regression")
     );
     assert!(!selected.contains(&"clippy".to_string()));
+}
+
+#[test]
+fn from_a_grouped_step_resumes_at_its_concurrent_group() {
+    let selected = names(&["--from", "task-cluster-smoke"]);
+    assert_eq!(
+        selected,
+        vec![
+            "cluster-smokes".to_string(),
+            "browser-regression".to_string()
+        ]
+    );
+}
+
+#[test]
+fn only_selects_one_part_of_a_concurrent_group_or_the_whole_group() {
+    assert_eq!(
+        names(&["--only", "task-cluster-smoke"]),
+        vec!["task-cluster-smoke"]
+    );
+    assert_eq!(names(&["--only", "guide-check"]), vec!["guide-check"]);
+    assert_eq!(names(&["--only", "cluster-smokes"]), vec!["cluster-smokes"]);
+}
+
+static SECOND_PART_RAN: AtomicBool = AtomicBool::new(false);
+
+#[test]
+fn a_concurrent_group_runs_every_part_and_reports_every_failure() {
+    let members = vec![
+        Step {
+            name: "first",
+            action: Action::InProcess(|| anyhow::bail!("first broke")),
+        },
+        Step {
+            name: "second",
+            action: Action::InProcess(|| {
+                SECOND_PART_RAN.store(true, Ordering::SeqCst);
+                Ok(())
+            }),
+        },
+        Step {
+            name: "third",
+            action: Action::InProcess(|| anyhow::bail!("third broke")),
+        },
+    ];
+    let error = invoke_concurrently(&members).unwrap_err().to_string();
+    assert!(error.contains("first: first broke"), "{error}");
+    assert!(error.contains("third: third broke"), "{error}");
+    assert!(SECOND_PART_RAN.load(Ordering::SeqCst));
+}
+
+#[test]
+fn the_test_build_step_compiles_right_before_the_test_run() {
+    let selected = names(&[]);
+    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
+    assert_eq!(index("test-build") + 1, index("test"));
 }
 
 #[test]
@@ -119,16 +188,18 @@ fn the_doctest_step_selects_the_resident_readme_example() {
 }
 
 #[test]
-fn the_guide_check_step_follows_the_example_check() {
-    let selected = names(&[]);
-    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
-    assert_eq!(index("guide-check"), index("examples") + 1);
+fn the_guide_check_runs_alongside_the_example_check() {
+    assert_eq!(
+        group("examples-and-guides"),
+        vec!["examples", "guide-check"]
+    );
 }
 
-/// Task 多进程 smoke 用 default features 构建 example，必须留在 default features
-/// 连续段内；插进 all-features 步骤之间会让两套 fingerprint 互相失效缓存。
+/// smoke 用 default features 构建 example，必须留在 default features 连续段内；
+/// 插进 all-features 步骤之间会让两套 fingerprint 互相失效缓存。bundle 会重写
+/// `assets/`，smoke-build 排在它之后才不会构建两遍内嵌 assets 的 example。
 #[test]
-fn the_task_cluster_smoke_stays_inside_the_default_features_block() {
+fn the_smokes_build_after_the_bundle_and_stay_inside_the_default_features_block() {
     let selected = names(&[]);
     let index = |name: &str| {
         selected
@@ -136,11 +207,18 @@ fn the_task_cluster_smoke_stays_inside_the_default_features_block() {
             .position(|step| step == name)
             .unwrap_or_else(|| panic!("gate is missing {name}"))
     };
-    let examples = index("examples");
-    let task = index("task-cluster-smoke");
-    let browser = index("browser-regression");
-    assert!(examples < task);
-    assert!(task < browser);
+    assert!(index("doctest") < index("examples-and-guides"));
+    assert!(index("browser-assets-clean") < index("smoke-build"));
+    assert_eq!(index("smoke-build") + 1, index("cluster-smokes"));
+    assert!(index("cluster-smokes") < index("browser-regression"));
+    assert_eq!(
+        group("cluster-smokes"),
+        vec![
+            "default-process-smoke",
+            "livecell-cluster-smoke",
+            "task-cluster-smoke"
+        ]
+    );
 }
 
 #[test]

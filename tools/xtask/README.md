@@ -10,7 +10,7 @@ cargo xtask help
 
 | 命令 | 作用 |
 |---|---|
-| `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行完整门禁，在失败处停止并支持续跑 |
+| `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行完整门禁，在失败处停止并支持续跑；`examples-and-guides` 与 `cluster-smokes` 两步并发运行各自的子步骤并汇总全部失败，`--list` 缩进列出子步骤，`--only <子步骤>` 单独运行它，`--from <子步骤>` 从所在的并发步开始 |
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
 | `compose-secrets <split\|full-stack>` | 为指定本地 Compose 拓扑准备配置与 secret |

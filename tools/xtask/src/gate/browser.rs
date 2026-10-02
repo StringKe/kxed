@@ -5,6 +5,7 @@ use crate::support::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::fs::File;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -18,14 +19,7 @@ pub fn run() -> Result<()> {
         bail!("browser-regression requires POSIX SIGTERM semantics");
     }
     let root = support::workspace_root();
-    support::run(
-        Command::new("cargo")
-            .current_dir(&root)
-            .args(["build", "--locked", "-p", EXAMPLE]),
-    )?;
-    let binary = support::target_directory(&root)?
-        .join("debug")
-        .join(EXAMPLE);
+    let binary = build()?;
     let port = support::ports::Ports::new()?.tcp()?;
     let temporary = tempfile::Builder::new()
         .prefix("kxed-browser-regression-")
@@ -63,4 +57,16 @@ pub fn run() -> Result<()> {
     }
     println!("PASS: browser regression against {EXAMPLE}");
     Ok(())
+}
+
+pub(super) fn build() -> Result<PathBuf> {
+    let root = support::workspace_root();
+    support::run(
+        Command::new("cargo")
+            .current_dir(&root)
+            .args(["build", "--locked", "-p", EXAMPLE]),
+    )?;
+    Ok(support::target_directory(&root)?
+        .join("debug")
+        .join(EXAMPLE))
 }

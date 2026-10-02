@@ -24,6 +24,9 @@ fn run_steps(command: &str, all: Vec<Step>, args: Vec<String>) -> Result<()> {
     if args.iter().any(|arg| arg == "--list") {
         for step in &all {
             println!("{}", step.name);
+            for part in parts(step) {
+                println!("  {}", part.name);
+            }
         }
         return Ok(());
     }
@@ -35,6 +38,7 @@ fn run_steps(command: &str, all: Vec<Step>, args: Vec<String>) -> Result<()> {
 }
 
 /// `--from` 与 `--only` 存在的理由是门禁很贵：一处失败修好之后重跑整条会白烧几十分钟。
+/// 并发组里的子步骤可用 `--only` 单独运行；`--from` 子步骤从它所在的组开始。
 fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {
     let mut selected: Vec<&Step> = all.iter().collect();
     let mut index = 0;
@@ -49,7 +53,11 @@ fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {
                 selected = if flag == "--from" {
                     all[at..].iter().collect()
                 } else {
-                    vec![&all[at]]
+                    let step = &all[at];
+                    vec![parts(step)
+                        .iter()
+                        .find(|part| part.name == name)
+                        .unwrap_or(step)]
                 };
                 index += 1;
             }
@@ -60,10 +68,18 @@ fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {
     Ok(selected)
 }
 
+/// 返回名为 `name` 的顶层步骤，或包含同名子步骤的并发组的下标。
 fn position(all: &[Step], name: &str) -> Result<usize> {
     all.iter()
-        .position(|step| step.name == name)
+        .position(|step| step.name == name || parts(step).iter().any(|part| part.name == name))
         .ok_or_else(|| anyhow::anyhow!("unknown gate step: {name}; run `--list` for the names"))
+}
+
+fn parts(step: &Step) -> &[Step] {
+    match &step.action {
+        Action::Concurrent(parts) => parts,
+        _ => &[],
+    }
 }
 
 fn execute(command: &str, plan: Vec<&Step>) -> Result<()> {
@@ -89,6 +105,7 @@ fn execute(command: &str, plan: Vec<&Step>) -> Result<()> {
 fn invoke(step: &Step) -> Result<()> {
     match &step.action {
         Action::InProcess(run) => run(),
+        Action::Concurrent(parts) => invoke_concurrently(parts),
         Action::Spawn {
             program,
             args,
@@ -105,6 +122,44 @@ fn invoke(step: &Step) -> Result<()> {
             support::run(&mut command)
         }
     }
+}
+
+/// 等全部子步骤结束再汇总，一个失败不打断其余子步骤，单次运行给出全部失败。
+fn invoke_concurrently(parts: &[Step]) -> Result<()> {
+    let outcomes: Vec<(&str, Duration, Result<()>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = parts
+            .iter()
+            .map(|part| {
+                scope.spawn(move || {
+                    let started = Instant::now();
+                    let outcome = invoke(part);
+                    (started.elapsed(), outcome)
+                })
+            })
+            .collect();
+        parts
+            .iter()
+            .zip(handles)
+            .map(|(part, handle)| {
+                let (elapsed, outcome) = handle
+                    .join()
+                    .unwrap_or_else(|_| (Duration::ZERO, Err(anyhow::anyhow!("panicked"))));
+                (part.name, elapsed, outcome)
+            })
+            .collect()
+    });
+    let mut failures = Vec::new();
+    for (name, elapsed, outcome) in outcomes {
+        let verdict = if outcome.is_ok() { "PASS" } else { "FAIL" };
+        println!("{verdict} {name} {:.0}s", elapsed.as_secs_f64());
+        if let Err(error) = outcome {
+            failures.push(format!("{name}: {error:#}"));
+        }
+    }
+    if !failures.is_empty() {
+        bail!("{}", failures.join("\n"));
+    }
+    Ok(())
 }
 
 fn report(command: &str, timings: &[(&str, Duration, bool)]) {

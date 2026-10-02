@@ -7,6 +7,8 @@ mod ws;
 use anyhow::{bail, Result};
 use std::path::Path;
 
+pub use spawn::build_example;
+
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("livecell-cluster-smoke requires POSIX signal semantics");

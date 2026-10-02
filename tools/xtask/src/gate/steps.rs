@@ -12,6 +12,8 @@ pub enum Action {
         cwd: Option<&'static str>,
         env: &'static [(&'static str, &'static str)],
     },
+    /// 子步骤同时运行并汇总全部失败；子步骤名仍可用 `--only` 单独选择。
+    Concurrent(Vec<Step>),
 }
 
 pub struct Step {
@@ -48,8 +50,26 @@ fn in_process(name: &'static str, run: fn() -> Result<()>) -> Step {
     }
 }
 
+fn concurrent(name: &'static str, parts: Vec<Step>) -> Step {
+    Step {
+        name,
+        action: Action::Concurrent(parts),
+    }
+}
+
+/// 每个 example 单独一次 cargo 调用，与各 smoke 自己的构建命令相同：
+/// 合成一次调用会统一 feature，产出与 smoke 实际运行的不同的二进制。
+fn smoke_build() -> Result<()> {
+    default_smoke::build_examples()?;
+    task_cluster_smoke::spawn::build_example()?;
+    livecell_cluster_smoke::build_example()?;
+    super::browser::build()?;
+    Ok(())
+}
+
 /// 顺序与 `CONTRIBUTING.md` 一致。`--all-features` 各步用独立 `CARGO_TARGET_DIR`，
 /// 其余 default features 的步骤必须连续，中间插入 all-features 会互相失效缓存。
+/// `smoke-build` 排在 bundle 之后：Livecell example 经 `include_str!` 内嵌 `assets/`。
 pub fn all() -> Vec<Step> {
     vec![
         spawn(
@@ -84,7 +104,26 @@ pub fn all() -> Vec<Step> {
             None,
             ALL_FEATURES,
         ),
-        // `cargo test` 逐个串行运行四百多个测试 binary；nextest 跨 binary 并行。doctest 由下一步覆盖。
+        // 构建与运行分两步计时，`test` 复用 `test-build` 的产物。
+        spawn(
+            "test-build",
+            "cargo",
+            &[
+                "nextest",
+                "run",
+                "--locked",
+                "--no-fail-fast",
+                "--workspace",
+                "--exclude",
+                "xtask",
+                "--all-targets",
+                "--all-features",
+                "--no-run",
+            ],
+            None,
+            ALL_FEATURES,
+        ),
+        // `cargo test` 逐个串行运行约一百个测试 binary；nextest 跨 binary 并行。doctest 由下一步覆盖。
         // xtask 的测试已由 xtask-test 步运行。
         spawn(
             "test",
@@ -104,17 +143,33 @@ pub fn all() -> Vec<Step> {
             ALL_FEATURES,
         ),
         in_process("doctest", super::doctest::run),
-        spawn(
-            "examples",
-            "cargo",
-            &["check", "--locked", "-p", "kxed-example-*"],
-            None,
-            DEFAULT_FEATURES,
+        // 两者用不同的 target 目录，互不等 cargo 锁。
+        concurrent(
+            "examples-and-guides",
+            vec![
+                spawn(
+                    "examples",
+                    "cargo",
+                    &[
+                        "check",
+                        "--locked",
+                        "-p",
+                        "kxed-example-*",
+                        "-p",
+                        "renamed-event-consumer",
+                        "-p",
+                        "renamed-facade-consumer",
+                        "-p",
+                        "renamed-resident-consumer",
+                        "-p",
+                        "renamed-task-consumer",
+                    ],
+                    None,
+                    DEFAULT_FEATURES,
+                ),
+                in_process("guide-check", guide_check::run),
+            ],
         ),
-        in_process("guide-check", guide_check::run),
-        in_process("default-process-smoke", default_smoke::run),
-        in_process("livecell-cluster-smoke", livecell_cluster_smoke::run),
-        in_process("task-cluster-smoke", task_cluster_smoke::run),
         spawn("browser-check", "vp", &["check"], ENGINE, DEFAULT_FEATURES),
         spawn("browser-test", "vp", &["test"], ENGINE, DEFAULT_FEATURES),
         spawn(
@@ -125,6 +180,16 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
+        in_process("smoke-build", smoke_build),
+        // 三者固定端口互不相交（8080 等默认端口、181xx、182xx），各自的构建在 smoke-build 之后是 no-op。
+        concurrent(
+            "cluster-smokes",
+            vec![
+                in_process("default-process-smoke", default_smoke::run),
+                in_process("livecell-cluster-smoke", livecell_cluster_smoke::run),
+                in_process("task-cluster-smoke", task_cluster_smoke::run),
+            ],
+        ),
         in_process("browser-regression", super::browser::run),
     ]
 }
