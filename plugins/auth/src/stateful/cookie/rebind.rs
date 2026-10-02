@@ -1,3 +1,4 @@
+use super::retire::Stranded;
 use super::{cookie_store_broken, cookie_store_failed};
 use crate::stateful::{now, AuthError, AuthSessions};
 use kxed_plugin_session::tower_sessions::session::Id;
@@ -19,7 +20,7 @@ impl AuthSessions {
     }
 
     /// 新 ID 已 create 成功后才改绑并删除旧 ID：create 失败时旧 ID 与其他 guard 的登录原样保留。
-    /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效。
+    /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效；删除失败时交给有界的 `retry_retirement`。
     /// 改绑与删除在独立 task 里跑完：调用方中途被丢弃也不会留下一部分 guard 在旧 ID、旧 ID 仍可用。
     pub(super) async fn retire_previous(
         &self,
@@ -37,11 +38,17 @@ impl AuthSessions {
         let current = current.to_owned();
         let store = binding.store.clone();
         let retiring = tokio::spawn(async move {
-            let rebound = sessions
+            let (rebound, stranded) = match sessions
                 .rebind_peers(&session, &previous.to_string(), &current, include_self)
-                .await;
+                .await
+            {
+                Ok(stranded) => (Ok(()), stranded),
+                Err(error) => (Err(error), Vec::new()),
+            };
             // 改绑成功的认证记录只认新 ID，残留的旧 record 到期后由存储清除；失败已由 session 存储计数并限频记录。
-            let _ = store.delete(previous).await;
+            if store.delete(previous).await.is_err() && !stranded.is_empty() {
+                sessions.retry_retirement(previous, stranded);
+            }
             rebound
         });
         match retiring.await {
@@ -51,17 +58,18 @@ impl AuthSessions {
         }
     }
 
-    /// 各 guard 的改绑并发执行，耗时不随 guard 数累加；改绑失败的 guard 从 session 中移除，按未登录处理。
+    /// 各 guard 的改绑并发执行，耗时不随 guard 数累加；改绑失败的 guard 从 session 中移除，按未登录处理，
+    /// 它们仍绑定旧 ID 的认证记录随结果返回。
     pub(super) async fn rebind_peers(
         &self,
         session: &Session,
         from: &str,
         to: &str,
         include_self: bool,
-    ) -> Result<(), AuthError> {
+    ) -> Result<Vec<Stranded>, AuthError> {
         let binding = self.binding()?;
         let Some(peers) = binding.peers.get() else {
-            return Ok(());
+            return Ok(Vec::new());
         };
         let now = now()?;
         let mut rebinds = Vec::new();
@@ -76,12 +84,16 @@ impl AuthSessions {
             else {
                 continue;
             };
+            let stranded = Stranded {
+                store: peer.store.clone(),
+                record: id.clone(),
+            };
             let (store, from, to) = (peer.store.clone(), from.to_owned(), to.to_owned());
             let rebind = tokio::spawn(async move { store.rebind(&id, &from, &to, now).await });
-            rebinds.push((peer.key.clone(), rebind));
+            rebinds.push((peer.key.clone(), stranded, rebind));
         }
-        let mut dropped = false;
-        for (key, rebind) in rebinds {
+        let mut dropped = Vec::new();
+        for (key, stranded, rebind) in rebinds {
             let rebound = match rebind.await {
                 Ok(rebound) => rebound == Ok(true),
                 Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
@@ -92,10 +104,10 @@ impl AuthSessions {
                     .remove_value(&key)
                     .await
                     .map_err(cookie_store_failed)?;
-                dropped = true;
+                dropped.push(stranded);
             }
         }
-        if dropped {
+        if !dropped.is_empty() {
             // 最后一个登录被移除后 record 回到匿名池，不能凭残留标记继续占用已登录容量。
             if !self.any_guard_bound(session).await? {
                 clear_authenticated(session)
@@ -104,7 +116,7 @@ impl AuthSessions {
             }
             session.save().await.map_err(cookie_store_failed)?;
         }
-        Ok(())
+        Ok(dropped)
     }
 
     pub(super) async fn any_guard_bound(&self, session: &Session) -> Result<bool, AuthError> {

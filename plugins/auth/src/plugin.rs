@@ -182,6 +182,7 @@ impl Plugin for AuthPlugin {
                     sessions = sessions.with_cookie_store(
                         ctx.state::<kxed_plugin_session::SessionStoreHandle>()?,
                         peers.clone(),
+                        ctx.tasks()?,
                     );
                 }
                 sessions.health().await.map_err(|error| error.to_string())?;

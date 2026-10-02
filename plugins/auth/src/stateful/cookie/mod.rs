@@ -3,6 +3,7 @@ use super::{
     now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
     LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
 };
+use kxed_core::plugin::PluginTasks;
 use kxed_core::Identity;
 use kxed_plugin_session::{
     clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionStoreHandle,
@@ -10,6 +11,7 @@ use kxed_plugin_session::{
 use std::sync::{Arc, OnceLock};
 
 mod rebind;
+mod retire;
 
 /// 各 guard 在同一个 cookie session 里各用一个 key。登录轮换 cookie ID 防会话固定，
 /// 同一 session 里其他 guard 的记录随之改绑到新 ID，否则它们的 cookie 复查会失败。
@@ -18,6 +20,7 @@ pub(crate) struct CookieBinding {
     store: Arc<SessionStoreHandle>,
     key: Arc<str>,
     peers: CookiePeers,
+    tasks: PluginTasks,
 }
 
 pub(crate) type CookiePeers = Arc<OnceLock<Arc<[CookiePeer]>>>;
@@ -36,11 +39,13 @@ impl AuthSessions {
         mut self,
         store: Arc<SessionStoreHandle>,
         peers: CookiePeers,
+        tasks: PluginTasks,
     ) -> Self {
         self.cookie = Some(CookieBinding {
             store,
             key: Arc::from(session_key(self.guard.as_str())),
             peers,
+            tasks,
         });
         self
     }
