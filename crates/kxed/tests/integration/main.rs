@@ -11,6 +11,7 @@ mod config_repository;
 mod dispatch_deadline;
 mod dispatch_instrument;
 mod dispatch_local;
+mod dispatch_reroute;
 mod dispatch_wire;
 mod drain_semantics;
 mod event_identity;
