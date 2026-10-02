@@ -121,8 +121,8 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(15);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_lease_duration = Duration::from_secs(9);
+    config.storage_poll_interval = Duration::from_secs(3);
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -138,7 +138,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     store.fail_renewals.store(2, Ordering::Release);
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         while store.fail_renewals.load(Ordering::Acquire) == 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -151,7 +151,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
         }
     })
     .await
-    .expect("续租未确认后必须短退避重试，不能等待 5 秒 idle poll");
+    .expect("续租未确认后必须短退避重试，不能等待 3 秒 idle poll");
     host.state.gate.add_permits(1);
     let outcome = tokio::time::timeout(Duration::from_secs(2), settled(&task))
         .await

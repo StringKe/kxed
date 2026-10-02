@@ -4,7 +4,7 @@ use kxed_task::{IdempotencyKey, InstanceTrigger, RetryPolicy, TaskOutcome};
 use std::sync::Arc;
 use std::time::Duration;
 
-const BACKOFF: Duration = Duration::from_secs(4);
+const BACKOFF: Duration = Duration::from_millis(1500);
 
 /// 长退避的重试等待交还记录，不占 lane 0 的领取名额；到期后由领取按检查点继续下一次 attempt。
 #[tokio::test]
@@ -43,7 +43,7 @@ async fn a_long_retry_backoff_releases_its_claim_slot_and_resumes_at_the_next_at
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(3), settled(&unrelated))
+    let outcome = tokio::time::timeout(Duration::from_secs(1), settled(&unrelated))
         .await
         .expect("an unrelated task must not wait behind the retry backoff")
         .unwrap();

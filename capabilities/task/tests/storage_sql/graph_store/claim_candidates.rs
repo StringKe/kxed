@@ -185,7 +185,7 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
     fixture.database.execute(&set_format(99)).await.unwrap();
     let mut request = child_claim(2);
     request.limit = 8;
-    request.lease_for = Duration::from_secs(5);
+    request.lease_for = Duration::from_secs(1);
     let claimed = fixture.store.claim(request.clone()).await.unwrap();
     assert_eq!(
         claimed
@@ -213,7 +213,7 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
         .await
         .unwrap()
         .is_empty());
-    tokio::time::sleep(Duration::from_millis(5300)).await;
+    tokio::time::sleep(request.lease_for + Duration::from_millis(300)).await;
     let retried = fixture.store.claim(request).await.unwrap();
     assert_eq!(
         retried
