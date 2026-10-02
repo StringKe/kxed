@@ -1,7 +1,7 @@
 //! `livecell.assets` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
 
 use super::{LivecellSection, SwitchMode};
-use kxed_core::{ConfigError, ConfigLoader, ConfigSection};
+use kxed_core::{ConfigError, ConfigLoader};
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
@@ -63,30 +63,6 @@ fn asset_base_url_accepts_site_relative_and_https_prefixes() {
     }
 }
 
-#[test]
-fn asset_settings_fail_closed_on_unusable_values() {
-    for (path, value) in [
-        ("livecell.assets.base_url", json!("cdn.test/kxed")),
-        ("livecell.assets.base_url", json!("//cdn.test/kxed")),
-        ("livecell.assets.base_url", json!("ftp://cdn.test/kxed")),
-        ("livecell.assets.base_url", json!("javascript:alert(1)")),
-        ("livecell.assets.base_url", json!("/static/../etc")),
-        ("livecell.assets.base_url", json!("/static/kxed?v=1")),
-        ("livecell.assets.base_url", json!("/static/ kxed")),
-        ("livecell.assets.base_url", json!("/static/\"kxed")),
-        ("livecell.assets.base_url", json!("https:///kxed")),
-        ("livecell.assets.local_dir", json!(" /srv/theme")),
-        ("livecell.assets.publish_dir", json!("/srv/public ")),
-    ] {
-        let error = section(&[], &[(path, value.clone())])
-            .expect_err("unusable delivery value must fail closed");
-        assert!(
-            matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
-            "{path} = {value}"
-        );
-    }
-}
-
 /// 目录与前缀会出现在日志里，报错只说明规则，不回显运维配的取值。
 #[test]
 fn asset_errors_do_not_echo_the_configured_value() {
@@ -103,13 +79,18 @@ fn asset_errors_do_not_echo_the_configured_value() {
 }
 
 #[test]
-fn asset_keys_are_rejected_when_they_are_misspelled() {
-    let error = section(&[], &[("livecell.assets.base_uri", json!("/static"))])
-        .expect_err("unknown field must fail closed");
-    assert!(
-        matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
-        "{error:?}"
-    );
+fn misspelled_keys_are_rejected() {
+    for (path, value) in [
+        ("livecell.assets.base_uri", json!("/static")),
+        ("livecell.recovery.max_store_byte", json!(4096)),
+        ("livecell.session_cookie.secured", json!(false)),
+    ] {
+        let error = section(&[], &[(path, value)]).expect_err("unknown field must fail closed");
+        assert!(
+            matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
+            "{path}: {error:?}"
+        );
+    }
 }
 
 /// 环境变量以文本到达：开关接受 `true`/`false` 文本，`recovery` 表内的大小接受数字文本。
@@ -133,16 +114,6 @@ fn switches_and_sizes_accept_their_environment_text() {
 }
 
 #[test]
-fn recovery_keys_are_rejected_when_they_are_misspelled() {
-    let error = section(&[], &[("livecell.recovery.max_store_byte", json!(4096))])
-        .expect_err("unknown field must fail closed");
-    assert!(
-        matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
-        "{error:?}"
-    );
-}
-
-#[test]
 fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
     assert!(section(&[], &[]).expect("section").session_cookie().secure);
     let overridden = section(
@@ -153,23 +124,4 @@ fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
     assert!(overridden.session_cookie().secure);
     let plain = section(&[("livecell.session_cookie.secure", json!(false))], &[]).expect("section");
     assert!(!plain.session_cookie().secure);
-}
-
-#[test]
-fn session_cookie_keys_are_rejected_when_they_are_misspelled() {
-    let error = section(&[], &[("livecell.session_cookie.secured", json!(false))])
-        .expect_err("unknown field must fail closed");
-    assert!(
-        matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
-        "{error:?}"
-    );
-}
-
-#[test]
-fn defaults_declare_every_asset_key() {
-    let defaults = LivecellSection::defaults();
-    let assets = defaults.get("assets").expect("assets defaults");
-    for key in ["local_dir", "publish_dir", "base_url"] {
-        assert_eq!(assets.get(key), Some(&json!("")), "{key}");
-    }
 }

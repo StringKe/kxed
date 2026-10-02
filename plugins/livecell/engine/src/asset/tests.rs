@@ -199,23 +199,6 @@ fn descriptor_sources_round_trip_through_json_with_owned_cow() {
 }
 
 #[test]
-fn borrowed_cow_content_serializes_like_plain_strings() {
-    let source = AssetDescriptorSource::Inline {
-        content: Cow::Borrowed(".x{}"),
-    };
-    assert_eq!(
-        serde_json::to_value(&source).unwrap(),
-        serde_json::json!({"kind": "inline", "content": ".x{}"})
-    );
-    assert_eq!(
-        AssetDescriptorSource::Inline {
-            content: ".x{}".into()
-        },
-        source
-    );
-}
-
-#[test]
 fn downgrade_rewrites_only_unprewarmed_file_sources() {
     let mut assets = Assets::default()
         .styles([

@@ -171,10 +171,6 @@ mod tests {
             None
         );
         assert_eq!(pinned_tag_of("0123456789abcdef0123456789abcdef"), None);
-    }
-
-    #[test]
-    fn short_and_legacy_tokens_are_always_local_shape() {
         assert_eq!(pinned_tag_of(""), None);
         assert_eq!(pinned_tag_of("zzzz"), None);
     }

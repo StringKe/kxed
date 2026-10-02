@@ -181,6 +181,7 @@ fn a_site_absolute_base_url_keeps_the_assets_on_the_same_origin() {
 #[test]
 fn an_unusable_base_url_is_rejected_when_the_section_is_read() {
     for value in [
+        "cdn.test/kxed",
         "javascript:alert(1)",
         "//cdn.test/kxed",
         "ftp://cdn.test/kxed",
@@ -200,9 +201,17 @@ fn an_unusable_base_url_is_rejected_when_the_section_is_read() {
 /// 路径找不到，而不是「这个配置项写错了」。
 #[test]
 fn a_directory_with_surrounding_whitespace_is_rejected_before_it_is_opened() {
-    for key in ["livecell.assets.local_dir", "livecell.assets.publish_dir"] {
-        let message = section_error(key, " /srv/kxed/assets ");
-        assert!(message.contains("surrounding whitespace"), "{message}");
+    for (key, value) in [
+        ("livecell.assets.local_dir", " /srv/kxed/assets "),
+        ("livecell.assets.publish_dir", " /srv/kxed/assets "),
+        ("livecell.assets.local_dir", " /srv/theme"),
+        ("livecell.assets.publish_dir", "/srv/public "),
+    ] {
+        let message = section_error(key, value);
+        assert!(
+            message.contains("surrounding whitespace"),
+            "{key} = {value:?}: {message}"
+        );
     }
 }
 

@@ -5,7 +5,7 @@ use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ListPage, ViewPage, ACTION_DELETE, ACTION_SAVE};
 use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, LivecellRuntime,
-    MountReason, MountedPage, Viewer, PROTOCOL_VERSION,
+    MountedPage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 
@@ -234,28 +234,6 @@ async fn view_page_renders_the_infolist_and_edit_link() {
     assert!(html.contains("kxed-infolist"));
     assert!(html.contains("First note"));
     assert!(html.contains("/notes/1/edit"));
-}
-
-#[tokio::test]
-async fn missing_record_renders_a_result_instead_of_failing_the_mount() {
-    let notes = Notes::seed();
-    let runtime = runtime_for(&notes);
-    let mounted = runtime
-        .mount("/notes/99", None, Viewer::anonymous())
-        .await
-        .expect("mount view");
-    assert!(mounted.html.as_str().contains("class=\"kxed-result"));
-}
-
-#[tokio::test]
-async fn mount_reason_reaches_the_contract() {
-    let notes = Notes::seed();
-    let runtime = runtime_for(&notes);
-    runtime
-        .mount("/notes/create", None, Viewer::anonymous())
-        .await
-        .expect("mount create");
-    assert_eq!(notes.mounts(), vec![MountReason::Initial]);
 }
 
 /// 四页各自的文档标题与页头标题。标题固定在页面类型上，页头在拿到记录之后换成

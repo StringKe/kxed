@@ -61,6 +61,31 @@ fn theme_bootstrap_is_inlined_in_head_before_the_body_opens() {
 }
 
 #[test]
+fn component_css_cannot_close_its_style_element() {
+    let assets = crate::Assets::default().styles([
+        crate::style!(inline: ".a{}</style><script>alert(1)</script>"),
+        crate::style!(inline: ".b{}</STYLE ><script>alert(2)</script>"),
+    ]);
+    let mut document = document();
+    document.head = assets.head_tags("/_livecell");
+    let rendered = document.to_html().unwrap();
+    let lower = rendered.to_ascii_lowercase();
+
+    assert_eq!(lower.matches("<style").count(), 2);
+    assert_eq!(lower.matches("</style").count(), 2);
+    assert!(rendered.contains(".a{}\\3C /style><script>alert(1)</script></style>"));
+    assert!(rendered.contains(".b{}\\3C /STYLE ><script>alert(2)</script></style>"));
+    for payload in ["alert(1)", "alert(2)"] {
+        let at = rendered.find(payload).expect(payload);
+        let open = lower[..at]
+            .rfind("<style")
+            .expect("style opens before the payload");
+        let close = open + lower[open..].find("</style").expect("style closes");
+        assert!(at < close, "{payload} escaped its style element");
+    }
+}
+
+#[test]
 fn chrome_slots_are_optional_and_keep_document_order() {
     let bare = document().to_html().unwrap();
     assert!(!bare.contains("<aside"));

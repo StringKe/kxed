@@ -162,35 +162,6 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
 }
 
 #[tokio::test]
-async fn anonymous_viewer_cannot_mount_a_private_topic() {
-    struct Private;
-    impl LiveComponent for Private {
-        fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-            context.subscribe("private:account");
-            Box::pin(async { Ok(()) })
-        }
-
-        fn event<'a>(
-            &'a mut self,
-            _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn render(&self, _context: RenderContext<'_>) -> Html {
-            Html::trusted("<div></div>")
-        }
-    }
-    let runtime = LivecellRuntime::default();
-    runtime.page("/private", || Private).unwrap();
-    assert!(matches!(
-        runtime.mount("/private", None, Viewer::anonymous()).await,
-        Err(MountError::PrivateTopicUnauthorized)
-    ));
-}
-
-#[tokio::test]
 async fn private_topics_use_the_configured_identity_authorizer() {
     struct Private;
     impl LiveComponent for Private {

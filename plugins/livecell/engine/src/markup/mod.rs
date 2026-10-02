@@ -68,12 +68,6 @@ mod tests {
     }
 
     #[test]
-    fn style_macro_supports_component_css_without_closing_style_injection() {
-        let style = crate::style!(inline: ".counter { color: red; }");
-        assert_eq!(style.source.content(), ".counter { color: red; }");
-    }
-
-    #[test]
     fn html_macro_keeps_child_asset_metadata() {
         let child = Html::text("child").style(crate::style!(inline: ".child{}"));
         let html = crate::html!("<div>", @html child, "</div>");
