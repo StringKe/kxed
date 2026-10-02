@@ -14,6 +14,7 @@ cargo xtask help
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
 | `compose-secrets <split\|full-stack>` | 为指定本地 Compose 拓扑准备配置与 secret |
+| `services env [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--bench pg\|mysql\|redis\|valkey]` | 从根 `.env` 读口令，输出连接仓库根 `compose.yaml` 本地测试服务的 `export` 行，用法与轮次见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
 | `guide-check` | 按固定句式从 `docs/GUIDE.md` 与 `docs/FLY-GUIDE.md` 重建独立工程到 `target/guide-check/<guide>`，`kxed` 改为本仓库 path 依赖后 `cargo check --offline`；句式与报错规则见 [贡献指南](../../CONTRIBUTING.md#本地门禁) |
 | `protocol-smoke [options]` | 作为 client 连接已运行的 full-backend 端点（`--http-port`、`--tcp-port`、`--udp-port` 必填），执行 HTTP、WebSocket、业务 TCP、业务 UDP、Task、MapReduce、Cron 与 Event 的 round-trip；不启动被测进程 |

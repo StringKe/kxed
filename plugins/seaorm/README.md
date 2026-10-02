@@ -125,6 +125,6 @@ pub enum Relation {}
 
 ### 本地验证
 
-SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库，运行 `cargo test --locked -p kxed-plugin-seaorm --features mysql --test audit -- --ignored`（PostgreSQL 用 `--features postgres`）。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-seaorm --features mysql --test audit -- --ignored`（PostgreSQL 用 `--features postgres`）。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
 
 API 文档：https://docs.rs/kxed-plugin-seaorm

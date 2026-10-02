@@ -16,6 +16,7 @@ mod mixed_cluster;
 mod package;
 mod protocol;
 mod rooms_cluster;
+mod services;
 mod shutdown_load;
 #[cfg(unix)]
 mod slow_disk;
@@ -42,6 +43,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "gate" => gate::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
+        "services" => services::run(args),
         "package" => no_arguments(&command, args, package::run),
         "guide-check" => no_arguments(&command, args, guide_check::run),
         "protocol-smoke" => protocol::run_cli(args),
@@ -97,6 +99,7 @@ fn print_help() {
            gate [--from <step>] [--only <step>] [--list]\n\
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
+           services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\
            package\n\
            guide-check\n\
            protocol-smoke [options]\n\

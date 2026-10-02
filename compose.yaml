@@ -1,0 +1,223 @@
+name: kxed-test
+
+configs:
+  pg-databases:
+    content: |
+      CREATE DATABASE kxed_search_test;
+      CREATE DATABASE kxed_seaorm_test;
+      CREATE DATABASE kxed_auth_test;
+      CREATE DATABASE kxed_plugin_stack_test;
+      CREATE DATABASE kxed_bench;
+  mysql-databases:
+    content: |
+      CREATE DATABASE IF NOT EXISTS kxed_search_test;
+      CREATE DATABASE IF NOT EXISTS kxed_seaorm_test;
+      CREATE DATABASE IF NOT EXISTS kxed_auth_test;
+      CREATE DATABASE IF NOT EXISTS kxed_plugin_stack_test;
+      CREATE DATABASE IF NOT EXISTS kxed_bench;
+
+services:
+  pg:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/postgres:18.6-alpine
+    container_name: kxed-test-pg
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=100"]
+    environment:
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD: ${KXED_SERVICES_PG_PASSWORD:?set in .env}
+      POSTGRES_DB: kxed_task_test
+    configs:
+      - source: pg-databases
+        target: /docker-entrypoint-initdb.d/10-databases.sql
+    ports: ["127.0.0.1:25432:5432"]
+    volumes: ["pg-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kxed", "-d", "kxed_task_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mysql:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:8.4.11
+    container_name: kxed-test-mysql
+    command:
+      - --innodb-buffer-pool-size=134217728
+      - --max-connections=151
+      - --innodb-flush-log-at-trx-commit=1
+      - --sync-binlog=1
+    environment:
+      MYSQL_ROOT_PASSWORD: ${KXED_SERVICES_MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: kxed_task_test
+    configs:
+      - source: mysql-databases
+        target: /docker-entrypoint-initdb.d/10-databases.sql
+    ports: ["127.0.0.1:25306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  redis:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+    container_name: kxed-test-redis
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  task-redis:
+    profiles: ["task"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+    container_name: kxed-task-test-redis
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  task-valkey:
+    profiles: ["task"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/valkey/valkey:9.0.4-alpine
+    container_name: kxed-task-test-valkey
+    command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      VALKEYCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25381:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tidb:
+    profiles: ["tidb"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:v8.5.8
+    container_name: kxed-test-tidb
+    command: ["--store=unistore", "--path=/data/tidb"]
+    ports: ["127.0.0.1:25400:4000"]
+    volumes: ["tidb-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:10080/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  tidb-init:
+    profiles: ["tidb"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:8.4.11
+    container_name: kxed-test-tidb-init
+    depends_on:
+      tidb: { condition: service_healthy }
+    restart: "no"
+    entrypoint: ["mysql", "-h", "tidb", "-P", "4000", "-uroot", "-e"]
+    command: ["CREATE DATABASE IF NOT EXISTS kxed_task_test; CREATE DATABASE IF NOT EXISTS kxed_search_test; CREATE DATABASE IF NOT EXISTS kxed_seaorm_test; CREATE DATABASE IF NOT EXISTS kxed_auth_test; CREATE DATABASE IF NOT EXISTS kxed_plugin_stack_test; CREATE DATABASE IF NOT EXISTS kxed_bench;"]
+
+  meili:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/getmeili/meilisearch:v1.54.3
+    container_name: kxed-test-meili
+    environment:
+      MEILI_MASTER_KEY: ${KXED_SERVICES_MEILI_MASTER_KEY:?set in .env}
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: "true"
+    ports: ["127.0.0.1:25700:7700"]
+    volumes: ["meili-data:/meili_data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  typesense:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/typesense/typesense:30.2
+    container_name: kxed-test-typesense
+    command: ["--data-dir", "/data", "--api-key", "${KXED_SERVICES_TYPESENSE_API_KEY:?set in .env}"]
+    ports: ["127.0.0.1:25108:8108"]
+    volumes: ["typesense-data:/data"]
+
+  clickhouse:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/clickhouse/clickhouse-server:26.8.15.10
+    container_name: kxed-test-clickhouse
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${KXED_SERVICES_CLICKHOUSE_PASSWORD:?set in .env}
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    ports: ["127.0.0.1:25123:8123"]
+    volumes: ["clickhouse-data:/var/lib/clickhouse"]
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  elasticsearch:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/elasticsearch:9.5.3
+    container_name: kxed-test-elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    ports: ["127.0.0.1:25920:9200"]
+    volumes: ["elasticsearch-data:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  opensearch:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/opensearchproject/opensearch:3.9.0
+    container_name: kxed-test-opensearch
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    ports: ["127.0.0.1:25921:9200"]
+    volumes: ["opensearch-data:/usr/share/opensearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  netfilter:
+    profiles: ["tools"]
+    image: kxed-test-netfilter:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/alpine:3.24.2
+        RUN apk add --no-cache iptables
+
+volumes:
+  pg-data:
+  mysql-data:
+  redis-data:
+  tidb-data:
+  meili-data:
+  typesense-data:
+  clickhouse-data:
+  elasticsearch-data:
+  opensearch-data:

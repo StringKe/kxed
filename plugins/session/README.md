@@ -86,6 +86,6 @@ async fn handler(session: Session) -> Result<String, tower_sessions::session::Er
 }
 ```
 
-Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey，运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。
+Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。
 
 API 文档：https://docs.rs/kxed-plugin-session

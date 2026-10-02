@@ -101,6 +101,44 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
 
+## 本地测试服务
+
+ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `compose.yaml`（project `kxed-test`）统一提供，端口只绑 `127.0.0.1:25xxx`。部署用的 Compose 拓扑在 `deploy/compose/`，与它无关。
+
+先准备口令：把 `.env.example` 复制为 `.env`，每个口令用 `openssl rand -hex 24` 生成；口令只允许 `[A-Za-z0-9._~-]`，这样放进 URL 和 shell 都不需要转义。走镜像源时把 `KXED_SERVICES_REGISTRY` 改成镜像前缀。`.env` 不进版本库，只由 Compose 读取，不要让 shell、direnv 或 mise 自动加载它。
+
+| 命令 | 启动的服务（端口） | 用途 |
+|---|---|---|
+| `docker compose up -d --wait` | `pg`（25432）、`mysql`（25306）、`redis`（25379） | Task SQL、SeaORM、auth、Fly、Search 同步、plugin-stack 与 session 轮次 |
+| `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` | `task-redis`（25380）、`task-valkey`（25381） | Task 的 Redis/Valkey 轮次。套件会 SIGKILL、pause 和重启容器，每轮都用这条命令重建，拿到本轮专用的干净实例 |
+| `docker compose --profile tidb up -d` | `tidb`（25400）、一次性的 `tidb-init` | TiDB 轮次，`tidb-init` 建好测试库后退出 |
+| `docker compose --profile search up -d` | `meili`（25700）、`typesense`（25108）、`clickhouse`（25123）、`elasticsearch`（25920）、`opensearch`（25921） | 外部检索引擎，占内存较多，按需启动 |
+| `docker compose --profile tools build netfilter` | 只构建镜像 `kxed-test-netfilter:local` | 黑洞用例与 `cargo xtask db-outage` 需要的 iptables 镜像 |
+
+PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，Fly 只认这个库名）、`kxed_search_test`、`kxed_seaorm_test`、`kxed_auth_test`、`kxed_plugin_stack_test`、`kxed_bench`，各轮次可以并行。PostgreSQL 与 MySQL 的建库脚本只在数据卷首次初始化时执行，需要新库时先 `docker compose rm -sf pg` 再 `docker volume rm kxed-test_pg-data`（MySQL 同理），然后重新 `up`。
+
+测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL` 与 `_CONTAINER`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_TASK_BENCH_DATABASE_URL`；检索引擎、session、netfilter 镜像与 `benchmark/` 的 `KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
+
+```bash
+( eval "$(cargo xtask services env --sql mysql --kv valkey)"; CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql )
+```
+
+| 轮次 | 生成参数 | 测试命令 |
+|---|---|---|
+| Task SQL | `--sql pg`，`--sql mysql` 各一轮 | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql` |
+| Task SQL 冻结 | `--sql pg`，`--sql mysql` 各一轮 | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause kxed-test-pg` 或 `kxed-test-mysql`，运行期间不并行其他轮次 |
+| Task Redis/Valkey | `--kv redis`，`--kv valkey` 各一轮，每轮前重建 `task` profile | `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
+| SeaORM | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --test audit -- --ignored`（TiDB 用 `mysql`） |
+| auth | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
+| Fly | `--sql pg`、`mysql`、`tidb` | 见 [Fly README](plugins/livecell/fly/README.md) 的共享数据库验证 |
+| Search 数据库与同步 | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-search --test contract -- --ignored` 与 `--test sync -- --ignored` |
+| Search 外部引擎 | 任意，需启动 `search` profile | 见 [Search README](plugins/search/README.md#测试) 的引擎表 |
+| session | 任意 | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
+| plugin-stack | `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test notes_schema -- --include-ignored` |
+| benchmark 本机诊断 | `--bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
+
+`cargo xtask db-outage` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。
+
 ## 部署和性能验证
 
 Docker 或部署资产变化还要构建真实 image，并运行受影响 topology 的协议与退出测试：
