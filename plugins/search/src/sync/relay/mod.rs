@@ -341,6 +341,10 @@ mod tests {
             ..RelayReport::default()
         };
         assert!(abandoned.stalled());
-        assert!(!RelayReport { written: 1, ..abandoned }.stalled());
+        assert!(!RelayReport {
+            written: 1,
+            ..abandoned
+        }
+        .stalled());
     }
 }

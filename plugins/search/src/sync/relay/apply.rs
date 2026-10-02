@@ -1,9 +1,9 @@
 use super::mirror::Mirror;
 use super::settle::Settle;
 use super::{Pending, RelayReport, SyncRelay};
+use crate::log_gate::LogGate;
 use crate::sync::progress::Fence;
 use crate::sync::registry::Loaded;
-use crate::log_gate::LogGate;
 use crate::sync::{batch, outbox};
 use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchError};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
