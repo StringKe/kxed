@@ -260,10 +260,10 @@ pub(super) async fn run(
                             }
                         }
                         pruning = false;
-                        next_prune = if result == Ok(MAX_STORE_CLAIM_BATCH as u64) {
-                            Instant::now()
-                        } else {
-                            Instant::now() + shared.settings.result_ttl.min(std::time::Duration::from_secs(60))
+                        next_prune = match result {
+                            Ok(pruned) if pruned == MAX_STORE_CLAIM_BATCH as u64 => Instant::now(),
+                            Ok(_) => Instant::now() + shared.settings.result_ttl.min(std::time::Duration::from_secs(60)),
+                            Err(_) => Instant::now() + shared.settings.storage_retry_backoff(),
                         };
                     },
                     Some(Completed::Cron(result)) => {

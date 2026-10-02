@@ -86,6 +86,7 @@ pub(crate) struct FaultStore {
     fail_finishes: AtomicUsize,
     lose_finish_replies: AtomicUsize,
     claimed: AtomicUsize,
+    fail_prunes: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
 }
@@ -146,6 +147,7 @@ impl FaultStore {
             fail_finishes: AtomicUsize::new(0),
             lose_finish_replies: AtomicUsize::new(0),
             claimed: AtomicUsize::new(0),
+            fail_prunes: AtomicUsize::new(0),
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
         })
@@ -337,6 +339,9 @@ impl TaskStore for FaultStore {
         })
     }
     fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        if take(&self.fail_prunes) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.prune(limit)
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {

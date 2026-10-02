@@ -89,3 +89,14 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     .expect("the raised cancellation is committed after the dispatcher stops");
     let _ = host.service.shutdown().await;
 }
+
+/// 清理的瞬时失败按存储重试间隔重排，不等无积压时的 60 秒清理间隔。
+#[tokio::test]
+async fn a_failed_prune_retries_after_the_storage_backoff() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_prunes.store(3, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    until(|| store.fail_prunes.load(Ordering::Acquire) == 0).await;
+    assert_eq!(host.service.shutdown().await, Ok(()));
+}
