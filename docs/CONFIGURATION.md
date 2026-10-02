@@ -67,7 +67,7 @@ ConfigLoader::with_default
 | `tasks.map.total_bytes` | `KXED__TASKS__MAP__TOTAL_BYTES` | `256MiB`，范围 1..=`u32::MAX` |
 | `tasks.map.reorder_window` | `KXED__TASKS__MAP__REORDER_WINDOW` | `64`，范围 `map.per_root_in_flight`..=`map.per_root_children` |
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
-| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不截断 lifecycle 给的退出窗口 |
+| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；就是 [Task 存储合同](../capabilities/task/STORAGE.md) 里的 `control_deadline`：持久 Task 的单次后台存储调用（续租、领取、开始与重试检查点、终态提交、Cron 扫描与推进、图协调写入、关联取消、结果批量读取与停机 release）以它为期限，超时按 `Unavailable` 重试，慢盘下是最先撞到的期限；同时约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h）；只在任务既没有 deadline 也没有声明 attempt 超时时使用：协调端等待远端应答的时限先取 attempt 超时，其次取 deadline 的剩余时间；接收端执行 handler 的时限取 context deadline 与请求携带的 attempt 期限中较早的一个 |
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md) |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
