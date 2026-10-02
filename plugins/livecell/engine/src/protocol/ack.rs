@@ -77,9 +77,18 @@ mod tests {
             probe_frame_id(&frame(json!({ "$kxed": "ping", "id": "p-1" }))).as_deref(),
             Some("p-1")
         );
-        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ping", "id": "" }))), None);
-        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ping", "id": 1 }))), None);
-        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ack", "id": "p-1" }))), None);
+        assert_eq!(
+            probe_frame_id(&frame(json!({ "$kxed": "ping", "id": "" }))),
+            None
+        );
+        assert_eq!(
+            probe_frame_id(&frame(json!({ "$kxed": "ping", "id": 1 }))),
+            None
+        );
+        assert_eq!(
+            probe_frame_id(&frame(json!({ "$kxed": "ack", "id": "p-1" }))),
+            None
+        );
         let command = serde_json::to_vec(&connect(json!({ "id": "p-1" }))).unwrap();
         assert_eq!(probe_frame_id(&command), None);
     }

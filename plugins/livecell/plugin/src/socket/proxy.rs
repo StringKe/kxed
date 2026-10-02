@@ -7,7 +7,6 @@ use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
 use super::channels::ChannelReceiver;
 use super::chunks::{answer_probe, delivered, send_ack, send_body};
-use peek::{frame_event_id, reply_probe};
 use super::lease::{handshake, AttachLease};
 use crate::forward::leave_hold;
 use crate::forward::{
@@ -18,6 +17,7 @@ use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
+use peek::{frame_event_id, reply_probe};
 use std::sync::Arc;
 use tokio::time::Instant;
 
