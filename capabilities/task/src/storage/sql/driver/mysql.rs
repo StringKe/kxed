@@ -102,6 +102,10 @@ impl Driver for MySql {
         true
     }
 
+    fn partial_indexes(&self) -> bool {
+        false
+    }
+
     /// MySQL 没有 CREATE INDEX IF NOT EXISTS，索引随建表声明。
     fn indexes(&self, _table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let inline = indexes

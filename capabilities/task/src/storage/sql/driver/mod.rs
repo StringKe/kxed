@@ -45,6 +45,8 @@ pub(in crate::storage::sql) struct Index {
     pub unique: bool,
     /// 部分索引只收录满足谓词的行，查询须带同一字面谓词才会选用；不支持部分索引的数据库建完整索引。
     pub only: Option<&'static str>,
+    /// 不支持部分索引的数据库不建这个索引。
+    pub partial_only: bool,
 }
 
 impl Index {
@@ -54,6 +56,7 @@ impl Index {
             columns,
             unique: false,
             only: None,
+            partial_only: false,
         }
     }
 }
@@ -104,6 +107,10 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
     /// `ON CONFLICT DO NOTHING` 冲突时受影响行数是否仍可能为 1。
     fn ignored_insert_counts(&self) -> bool {
         false
+    }
+
+    fn partial_indexes(&self) -> bool {
+        true
     }
 
     /// 返回建表语句内联的索引片段和建表后单独执行的语句。

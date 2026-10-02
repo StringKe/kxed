@@ -24,11 +24,23 @@ const LEASE_INDEX: Index = Index {
     ..Index::new("kxed_task_lease", "namespace, state, lease_until, id")
 };
 
-/// 主键以 id 开头、其余索引都是部分索引，启动格式扫描只有靠它才不读其他 namespace 的行。
-const FORMAT_INDEX: Index = Index::new("kxed_task_format", "namespace, format_version");
+/// 字面量须与 `FORMAT` 相同；启动格式扫描带上这条字面谓词才能使用格式索引。
+pub(super) const OTHER_FORMAT: &str = "format_version <> 1";
+
+/// 收录全部记录且以 namespace 开头的索引会被新 namespace 的领取选中，所以只建只收录其他格式的部分索引，
+/// 正常时为空；不支持部分索引的数据库不建，那里的全索引都以 namespace 开头，格式扫描本就只读本 namespace。
+const FORMAT_INDEX: Index = Index {
+    only: Some(OTHER_FORMAT),
+    partial_only: true,
+    ..Index::new("kxed_task_other_format", "namespace")
+};
 
 /// 晚于其余索引加入的索引，在已有表上逐个补建。
 const ADDED_INDEXES: [&Index; 2] = [&LEASE_INDEX, &FORMAT_INDEX];
+
+fn builds(driver: &dyn Driver, index: &Index) -> bool {
+    !index.partial_only || driver.partial_indexes()
+}
 
 /// 表、索引与审计列都齐全时只读目录，不执行 DDL。
 pub(super) async fn initialize(
@@ -112,26 +124,27 @@ async fn migrate(
     let audit = audit_column_definitions(dialect.audit, kind);
     // 部分索引让无幂等键的接纳不写幂等与保留索引；同步提交每多改一棵 B-tree 就多写一页。
     // 主键以 id 开头：以 namespace 开头时，新 namespace 统计过期下主键与 due 索引估价相同，领取会扫整个 namespace。
-    let (indexes, statements) = driver.indexes(
-        "kxed_task_records",
-        &[
-            Index {
-                unique: true,
-                only: Some("idempotency IS NOT NULL"),
-                ..Index::new("kxed_task_idempotency", "namespace, idempotency")
-            },
-            Index {
-                only: Some(PENDING),
-                ..Index::new("kxed_task_due", "namespace, state, due_unix_millis, id")
-            },
-            Index {
-                only: Some(RETAINED),
-                ..Index::new("kxed_task_retention", "namespace, expires, id")
-            },
-            LEASE_INDEX,
-            FORMAT_INDEX,
-        ],
-    );
+    let indexes: Vec<Index> = [
+        Index {
+            unique: true,
+            only: Some("idempotency IS NOT NULL"),
+            ..Index::new("kxed_task_idempotency", "namespace, idempotency")
+        },
+        Index {
+            only: Some(PENDING),
+            ..Index::new("kxed_task_due", "namespace, state, due_unix_millis, id")
+        },
+        Index {
+            only: Some(RETAINED),
+            ..Index::new("kxed_task_retention", "namespace, expires, id")
+        },
+        LEASE_INDEX,
+        FORMAT_INDEX,
+    ]
+    .into_iter()
+    .filter(|index| builds(driver, index))
+    .collect();
+    let (indexes, statements) = driver.indexes("kxed_task_records", &indexes);
     let statement = format!(
         "CREATE TABLE IF NOT EXISTS kxed_task_records (
             namespace VARCHAR(128) NOT NULL,

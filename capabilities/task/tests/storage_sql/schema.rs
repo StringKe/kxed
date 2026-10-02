@@ -28,11 +28,11 @@ async fn lease_index(database: &sea_orm::DatabaseConnection) -> Option<String> {
     index(database, "kxed_task_lease").await
 }
 
-async fn health_scan_plan(database: &sea_orm::DatabaseConnection) -> String {
+async fn plan(database: &sea_orm::DatabaseConnection, query: &str) -> String {
     database
         .query_all_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "EXPLAIN QUERY PLAN SELECT * FROM kxed_task_records WHERE namespace = 'tasks' AND format_version <> 1 LIMIT 1",
+            format!("EXPLAIN QUERY PLAN {query}"),
         ))
         .await
         .unwrap()
@@ -42,9 +42,9 @@ async fn health_scan_plan(database: &sea_orm::DatabaseConnection) -> String {
         .join("\n")
 }
 
-/// 主键以 id 开头、其余索引都是部分索引；启动格式扫描靠格式索引只读本 namespace，缺它的已有表在连接时补建。
+/// 格式索引只收录其他格式的行：启动格式扫描按它只读旧格式行，带 `format_version = 1` 的领取选不中它；缺它的已有表在连接时补建。
 #[tokio::test]
-async fn the_format_scan_reads_one_namespace_and_tables_missing_added_indexes_gain_them() {
+async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_indexes_gain_them() {
     let directory = tempfile::tempdir().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",
@@ -61,28 +61,44 @@ async fn the_format_scan_reads_one_namespace_and_tables_missing_added_indexes_ga
         .await
         .unwrap();
     let database = sea_orm::Database::connect(&url).await.unwrap();
-    let created = index(&database, "kxed_task_format")
+    let created = index(&database, "kxed_task_other_format")
         .await
         .expect("new tables carry the format index");
-    assert!(created.contains("(namespace, format_version)"), "{created}");
-    let plan = health_scan_plan(&database).await;
-    assert!(plan.contains("USING INDEX kxed_task_format"), "{plan}");
+    assert!(created.contains("WHERE format_version <> 1"), "{created}");
+    let scan = plan(
+        &database,
+        "SELECT * FROM kxed_task_records WHERE namespace = 'tasks' AND format_version <> 1 LIMIT 1",
+    )
+    .await;
+    assert!(
+        scan.contains("USING INDEX kxed_task_other_format"),
+        "{scan}"
+    );
+    let claim = plan(
+        &database,
+        "SELECT id FROM kxed_task_records WHERE namespace = 'tasks' AND format_version = 1 AND state = 0 AND due_unix_millis <= 1 AND state < 6 ORDER BY due_unix_millis, id LIMIT 64",
+    )
+    .await;
+    assert!(!claim.contains("kxed_task_other_format"), "{claim}");
 
-    for statement in ["DROP INDEX kxed_task_format", "DROP INDEX kxed_task_lease"] {
+    for statement in [
+        "DROP INDEX kxed_task_other_format",
+        "DROP INDEX kxed_task_lease",
+    ] {
         database.execute_unprepared(statement).await.unwrap();
     }
-    assert!(index(&database, "kxed_task_format").await.is_none());
+    assert!(index(&database, "kxed_task_other_format").await.is_none());
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_format").await.is_some());
+    assert!(index(&database, "kxed_task_other_format").await.is_some());
     assert!(lease_index(&database).await.is_some());
     store.close().await.unwrap();
 
     database
-        .execute_unprepared("DROP INDEX kxed_task_format")
+        .execute_unprepared("DROP INDEX kxed_task_other_format")
         .await
         .unwrap();
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_format").await.is_some());
+    assert!(index(&database, "kxed_task_other_format").await.is_some());
     store.close().await.unwrap();
     database.close().await.unwrap();
 }

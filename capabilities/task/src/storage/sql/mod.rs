@@ -157,7 +157,7 @@ impl SqlTaskStore {
         }
         let query = self
             .select()
-            .and_where(Expr::col("format_version").ne(FORMAT))
+            .and_where(Expr::cust(schema::OTHER_FORMAT))
             .to_owned();
         if let Some(row) = self
             .database

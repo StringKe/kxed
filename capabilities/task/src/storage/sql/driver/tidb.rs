@@ -92,6 +92,10 @@ impl Driver for TiDb {
         MySql.ignored_insert_counts()
     }
 
+    fn partial_indexes(&self) -> bool {
+        MySql.partial_indexes()
+    }
+
     fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         MySql.indexes(table, indexes)
     }

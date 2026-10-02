@@ -176,19 +176,23 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 `SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据；已有表缺少审计列时只追加这些列，不改动其他列和索引；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
 
-`kxed_task_records` 在主键 `(id, namespace)` 之外有五个索引：
+`kxed_task_records` 在主键 `(id, namespace)` 之外有以下索引，格式索引只在 SQLite 与 PostgreSQL 上建：
 
 - `(namespace, state, due_unix_millis, id)` 供领取窗口的 Scheduled 与 Queued 分段使用。
 - 租约索引 `(namespace, state, lease_until, id)` 只收录 `lease_until > 0` 的记录，供领取窗口的执行中分段接管过期租约。
 - 唯一索引 `(namespace, idempotency)` 只收录带幂等键的记录。
 - 保留索引 `(namespace, expires, id)` 只收录 `expires > 0` 的终态记录，回收按到期时间有序读取。
-- 格式索引 `(namespace, format_version)` 收录全部记录，供 `health` 的格式扫描 `namespace = ? AND format_version <> ?` 使用。主键以 id 开头，其余索引都是部分索引，没有它时这条扫描读整张表，共享表上任一 namespace 启动都要读完所有 namespace 的行。有了它，扫描只读本 namespace 的索引项；`<>` 不能界定索引范围，耗时仍随本 namespace 的记录数增长。
+- 格式索引 `(namespace)` 只收录 `format_version <> 1`（当前格式以外）的记录，供 `health` 的格式扫描使用。扫描带同一字面谓词，正常时索引为空，扫描不读任何记录行。
+
+主键以 id 开头，其余索引在 SQLite 与 PostgreSQL 上都是部分索引；没有格式索引时格式扫描读整张表，共享表上任一 namespace 启动都要读完所有 namespace 的行。格式索引不能收录全部记录：以 namespace 开头的全索引会让领取、接纳和结算语句的 `namespace = ? AND format_version = 1` 两个等值条件完整命中，新 namespace 统计下 PostgreSQL 会用它代替 due 索引，领取退化为扫描整个 namespace。部分索引的谓词与 `format_version = 1` 互斥，这些语句选不中它。当前格式升级时，谓词字面量与迁移一起改。
+
+MySQL 与 TiDB 不支持部分索引，不建格式索引。那里幂等、due、租约、保留索引都收录全部记录并以 namespace 开头，格式扫描只读本 namespace，耗时随本 namespace 的记录数线性增长，不读其他 namespace 的行。改以 `format_version` 开头的 `(format_version, namespace)` 全索引同样会被领取的两个等值条件命中，且新 namespace 下 index dive 与 TiDB 统计对它和 due 索引给出的行数估计相同，不能排除它被选中。
 
 Running、Mapping、WaitingChildren 与 Reducing 只由领取写入，行上一直带着领取时写下的正 `lease_until`，直到释放或结束才清零。领取窗口在这四个分段带上字面谓词 `lease_until > 0`，按租约索引只读租约已过期的行。只走 due 索引时，这些分段的每一行都满足 `due_unix_millis <= now`，数据库要逐行回表检查 `lease_until`，读取量随集群内执行中的任务数增长。
 
-SQLite 和 PostgreSQL 把租约、幂等和保留索引建成部分索引，因此无幂等键的接纳只写记录、主键、due 索引和格式索引。同步提交每多改一棵 B-tree 就多写一页。MySQL 不支持部分索引，这三个索引收录全部记录。
+SQLite 和 PostgreSQL 把租约、幂等和保留索引建成部分索引，格式索引只收录旧格式记录，因此无幂等键的接纳只写记录、主键和 due 索引。同步提交每多改一棵 B-tree 就多写一页。MySQL 不支持部分索引，这三个索引收录全部记录。
 
-缺租约索引或格式索引、其余索引齐全的表在迁移时补建缺少的索引，不改动其他索引；补建期间该表的写入等待索引建立完成。PostgreSQL 的补建在迁移的 advisory lock 事务内执行，事务在取迁移锁前取消 5s 语句超时，大表上的补建和等待它的其他启动进程因此不会被中断成 `Unavailable`。MySQL 与 TiDB 没有迁移锁，另一个进程先建好同一索引会让本进程的 `CREATE INDEX` 失败，复查目录到索引已存在即视为成功，仍缺失时返回 `Unavailable`。表级唯一约束 `(namespace, idempotency)` 加 `(namespace, state, lease_until, id)`、`(namespace, state, expires, id)` 两个完整索引的表也视为 schema 完整。迁移不在这类已有表上增删索引，因为大表上的索引 DDL 会长时间阻塞运行中的写入。这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描同样只读本 namespace，不需要格式索引。查询在这类表上照常可用，但每次接纳仍修改 6 棵 B-tree。
+缺租约索引或（SQLite 与 PostgreSQL 上）格式索引、其余索引齐全的表在迁移时补建缺少的索引，不改动其他索引；补建期间该表的写入等待索引建立完成。PostgreSQL 的补建在迁移的 advisory lock 事务内执行，事务在取迁移锁前取消 5s 语句超时，大表上的补建和等待它的其他启动进程因此不会被中断成 `Unavailable`。MySQL 与 TiDB 没有迁移锁，另一个进程先建好同一索引会让本进程的 `CREATE INDEX` 失败，复查目录到索引已存在即视为成功，仍缺失时返回 `Unavailable`。表级唯一约束 `(namespace, idempotency)` 加 `(namespace, state, lease_until, id)`、`(namespace, state, expires, id)` 两个完整索引的表也视为 schema 完整。迁移不在这类已有表上增删索引，因为大表上的索引 DDL 会长时间阻塞运行中的写入。这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描同样只读本 namespace，不需要格式索引。查询在这类表上照常可用，但每次接纳仍修改 6 棵 B-tree。
 
 `connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。SQLite 连接是本进程内的 worker 线程，连接池取用前不做 ping。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略；SQLx 不设置 `journal_mode`，未显式配置的新文件使用 rollback journal。多个进程共享同一个 SQLite 文件时应同样启用 WAL：rollback journal 下，一个停在读取中的进程（例如被 SIGSTOP）持有 SHARED 锁，其他进程的提交与新读取会一直 busy，直到该进程恢复或退出。
 

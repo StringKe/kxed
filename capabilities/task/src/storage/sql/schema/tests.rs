@@ -92,6 +92,14 @@ impl Driver for Locked {
     }
 }
 
+#[test]
+fn the_format_index_predicate_excludes_exactly_the_current_format() {
+    assert_eq!(
+        super::OTHER_FORMAT,
+        format!("format_version <> {}", crate::storage::sql::FORMAT)
+    );
+}
+
 #[tokio::test]
 async fn a_column_another_process_added_first_is_skipped_and_the_rest_are_added() {
     let legacy = Legacy::new().await;

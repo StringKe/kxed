@@ -1,4 +1,4 @@
-use super::ADDED_INDEXES;
+use super::{builds, ADDED_INDEXES};
 use crate::storage::sql::driver::{Driver, Index};
 use crate::storage::TaskStoreError;
 use kxed_core::audit::{actor_id_type, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 const TABLES: &str = "'kxed_task_records', 'kxed_cron_schedules', 'kxed_cron_occurrences', 'kxed_task_graphs', 'kxed_task_graph_children'";
 const INDEXES: &str = "'kxed_task_idempotency', 'kxed_task_due', 'kxed_task_retention', 'kxed_cron_due', 'kxed_cron_expiry'";
 /// 表级幂等约束加完整 lease、expiry 索引的表同样可用；在已有大表上增删索引会长时间阻塞写入。
-/// 这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描不需要补建格式索引。
+/// 这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描本就只读本 namespace，不补建格式索引。
 const WIDE_INDEXES: &str =
     "'kxed_task_due', 'kxed_task_lease', 'kxed_task_expiry', 'kxed_cron_due', 'kxed_cron_expiry'";
 const AUDITED: [&str; 5] = [
@@ -90,7 +90,7 @@ async fn objects(
     let mut missing = Vec::new();
     if narrow && !wide {
         for index in ADDED_INDEXES {
-            if count(index.name)? != 6 {
+            if builds(driver, index) && count(index.name)? != 6 {
                 missing.push(index);
             }
         }
