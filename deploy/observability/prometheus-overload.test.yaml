@@ -218,7 +218,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed search sync moved rows to the dead letter table
-              description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, rejected credentials), then replay the dead letters.
+              description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, document that cannot be serialized), then replay the dead letters. Credential or authorization failures do not dead-letter; they show up as KxedSearchSyncLagHigh and engine error logs.
       - eval_time: 20m
         alertname: KxedSearchDeadLettered
         exp_alerts: []
