@@ -2,6 +2,8 @@
 //! 不依赖 `FabricHandle`，可以脱离网络直接单元测试；跨进程通信是
 //! [`super::watch`] 与 [`super::claim`] 的事。
 
+use super::Locate;
+use kxed_fabric::placement::hrw_winner;
 use kxed_fabric::{NodeId, MAX_NODES};
 use tokio::time::Instant;
 
@@ -165,6 +167,20 @@ impl PlacementView {
 
     pub(crate) fn nodes(&self) -> &[NodeId] {
         &self.nodes[..self.len]
+    }
+
+    /// 非 degraded 的视图里有本机：对端在同一时刻也可能把本机选为 owner。
+    pub(crate) fn hosts_local(&self) -> bool {
+        !self.degraded && self.nodes().contains(&self.local)
+    }
+
+    /// 一次性算出「本机是不是 owner」与「不是的话谁是」。
+    pub(super) fn locate(&self, digest: &[u8; 16]) -> Locate {
+        match hrw_winner(*digest, self.nodes()) {
+            Some(node) if node == self.local => Locate::Local(self.epoch),
+            Some(node) => Locate::Foreign(node),
+            None => Locate::Degraded,
+        }
     }
 
     /// 当前视图被确认（发布）的时刻；接管门控用它与进程就绪时刻取较大值，

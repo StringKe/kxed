@@ -3,7 +3,7 @@ mod departures;
 mod lease;
 
 use super::*;
-use kxed_fabric::placement::key_digest;
+use kxed_fabric::placement::{hrw_winner, key_digest};
 
 fn node(id: u128) -> NodeId {
     NodeId(id)
@@ -37,6 +37,7 @@ impl PlacementState {
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
             epoch_tx: epoch_channel(),
+            hosted: AtomicBool::new(false),
         }
     }
 

@@ -64,7 +64,7 @@ inventory::submit! {
 
 /// 把入站 Resident ask 交给本进程的 service，与 facade 的 `resident_routes` 同一分发。
 #[derive(Default)]
-struct Routes(OnceLock<Arc<ResidentService>>);
+pub(super) struct Routes(pub(super) OnceLock<Arc<ResidentService>>);
 
 impl MailboxHandler for Routes {
     fn on_tell(&self, _envelope: Envelope) {}
@@ -85,7 +85,7 @@ impl MailboxHandler for Routes {
     }
 }
 
-fn node_config(seeds: Vec<String>) -> FabricConfig {
+pub(super) fn node_config(seeds: Vec<String>) -> FabricConfig {
     static NEXT: AtomicU64 = AtomicU64::new(7_000);
     let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
     FabricConfig {
@@ -107,7 +107,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
 }
 
 /// `departed_hold` 为 5.05s；租约与 tick 取短值只为让首次激活的静默期不拖长用例。
-fn handover_settings() -> ResidentSettings {
+pub(super) fn handover_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_tick: Duration::from_millis(50),
         placement_lease_ttl: Duration::from_secs(1),
@@ -136,7 +136,7 @@ fn conclusive_releases(snapshot: &ResidentMetricsSnapshot) -> u64 {
     snapshot.release_released + snapshot.release_absent
 }
 
-async fn wait_for(what: &str, within: Duration, mut done: impl FnMut() -> bool) {
+pub(super) async fn wait_for(what: &str, within: Duration, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + within;
     while !done() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");

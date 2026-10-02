@@ -3,6 +3,7 @@ mod fanout;
 mod fencing;
 mod graceful;
 mod handshake;
+mod non_hosting;
 mod release_deadline;
 
 use super::*;

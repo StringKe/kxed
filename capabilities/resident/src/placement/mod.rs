@@ -2,7 +2,6 @@
 //! 出来的：这里只维护「本进程当前看到的候选集长什么样」与「这次调用是否被
 //! 允许」，不做任何跨进程通信——那是 [`watch`] 与更后面的 wire slice 的事。
 
-use kxed_fabric::placement::hrw_winner;
 use kxed_fabric::NodeId;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -81,6 +80,8 @@ pub(crate) struct PlacementState {
     /// 一个「归属可能变了」的唤醒点；框架不保存实体清单，只能给出这个信号。
     /// service drain 时取走：订阅循环自己持有 service，只靠 drop 发送端永远等不到关闭。
     epoch_tx: parking_lot::Mutex<Option<tokio::sync::watch::Sender<u64>>>,
+    /// 发布过含本机的健康视图，只翻真一次；从未进入候选集的进程停机时没有接任者要交接。
+    hosted: AtomicBool,
 }
 
 fn epoch_channel() -> parking_lot::Mutex<Option<tokio::sync::watch::Sender<u64>>> {
@@ -104,6 +105,7 @@ impl PlacementState {
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
             epoch_tx: epoch_channel(),
+            hosted: AtomicBool::new(false),
         };
         // 没有集群就没有 bootstrap 阶段：`primed` 一开始就是真，指标必须与状态
         // 一致，否则单进程部署的面板永远显示「放置面还没就绪」。
@@ -126,6 +128,7 @@ impl PlacementState {
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
             epoch_tx: epoch_channel(),
+            hosted: AtomicBool::new(false),
         }
     }
 
@@ -238,7 +241,7 @@ impl PlacementState {
         if view.degraded() {
             return Locate::Degraded;
         }
-        locate_in(&view, digest)
+        view.locate(digest)
     }
 
     /// 已存在 slot 的判定：先查 `verified_epoch` 记忆化命中，未命中且未
@@ -268,7 +271,7 @@ impl PlacementState {
         if view.degraded() {
             return Locate::Degraded;
         }
-        let outcome = locate_in(&view, digest);
+        let outcome = view.locate(digest);
         if let Locate::Local(epoch) = outcome {
             verified_epoch.store(epoch, Ordering::Release);
         }
@@ -283,6 +286,9 @@ impl PlacementState {
         self.metrics.set_candidates(next.nodes().len());
         self.metrics.set_degraded(next.degraded());
         self.metrics.set_left_at_evicted(next.left_at_evicted());
+        if next.hosts_local() {
+            self.hosted.store(true, Ordering::Release);
+        }
         *self.view.write() = Arc::new(next);
         self.view_epoch.store(epoch, Ordering::Release);
         // watch loop 每个 lease_tick 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
@@ -293,6 +299,10 @@ impl PlacementState {
                 changed
             });
         }
+    }
+
+    pub(crate) fn was_hosted(&self) -> bool {
+        self.hosted.load(Ordering::Acquire)
     }
 
     /// 当前发布的视图 epoch；出站调用据此判断一次失败前后视图是否变过。
@@ -327,16 +337,6 @@ impl PlacementState {
         }
         self.lease.valid(now)
             && self.lease_generation.load(Ordering::Acquire) == generation
-            && locate_in(&self.view(), digest) == Locate::Local(epoch)
-    }
-}
-
-/// `locate_new` 与 `locate_existing` 共用的 HRW 求解：给定同一份视图快照，
-/// 一次性算出「本机是不是 owner」与「不是的话谁是」。
-fn locate_in(view: &PlacementView, digest: &[u8; 16]) -> Locate {
-    match hrw_winner(*digest, view.nodes()) {
-        Some(node) if node == view.local() => Locate::Local(view.epoch()),
-        Some(node) => Locate::Foreign(node),
-        None => Locate::Degraded,
+            && self.view().locate(digest) == Locate::Local(epoch)
     }
 }
