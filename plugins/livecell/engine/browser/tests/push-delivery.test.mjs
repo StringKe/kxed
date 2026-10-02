@@ -110,6 +110,20 @@ test('a visible page does not probe while a websocket command is in flight', asy
   assert.equal(named(events, 'livecell:disconnected').length, 0)
 })
 
+test('a visible page does not probe while a POST or QUERY command holds the page lock', async () => {
+  for (const send of [() => window.$kxed.request.post({ calls: [{ method: 'save' }] }), () => window.$kxed.request.query({ calls: [{ method: 'lookup' }] })]) {
+    const { events, documentEvents, socket, httpRequests } = await connectedSession()
+    manualTimers()
+    void send().catch(() => undefined)
+    await flush()
+    assert.equal(httpRequests.length, 1)
+    documentEvents.fire('visibilitychange')
+    assert.ok(!socket.sent.some((frame) => frame.$kxed === 'ping'), 'a push waiting on the page lock stops the server from reading frames')
+    assert.equal(socket.readyState, FakeWebSocket.OPEN)
+    assert.equal(named(events, 'livecell:disconnected').length, 0)
+  }
+})
+
 test('an acknowledged probe keeps the connection without reporting a push gap', async () => {
   const { events, documentEvents, socket } = await connectedSession()
   const timers = manualTimers()

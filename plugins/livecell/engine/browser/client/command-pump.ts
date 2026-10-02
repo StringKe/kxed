@@ -161,9 +161,9 @@ export class CommandPump {
     this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, this.deadline.remaining(active) ?? 0))
   }
 
-  awaitingWebSocket() {
+  commandInFlight() {
     const active = this.commands.active()
-    return active?.transport === 'websocket' && !active.received
+    return Boolean(active && !active.received)
   }
 
   // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
