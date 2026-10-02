@@ -208,6 +208,40 @@ async fn a_queued_local_ask_settles_closed_after_shutdown_begins() {
     );
 }
 
+/// 已交给执行器、首次 poll 前就遇到停机的本机 ask，handler 从未执行，调用方得到 `Closed` 而不是 `Interrupted`。
+#[tokio::test]
+async fn a_spawned_but_unpolled_local_ask_settles_closed_on_shutdown() {
+    let handler = Arc::new(StartedPendingAsk(AtomicU64::new(0)));
+    let handle = FabricHandle::local_only(handler.clone()).await;
+    let all_slots = handle
+        .inner
+        .ask_handlers
+        .clone()
+        .acquire_many_owned(crate::types::ASK_SLOTS as u32)
+        .await
+        .unwrap();
+    let asker = handle.clone();
+    let ask = tokio::spawn(async move {
+        asker
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
+            .await
+    });
+    wait_inbound_busy(&handle).await;
+
+    handle.inner.local_ask_tasks.close();
+    drop(all_slots);
+    tokio::time::timeout(Duration::from_secs(5), handle.inner.inbound.wait_idle())
+        .await
+        .expect("the spawned ask task never released its inbound lease");
+    handle.shutdown().await;
+    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+        .await
+        .expect("the caller was not settled")
+        .unwrap();
+    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(handler.0.load(Ordering::Acquire), 0);
+}
+
 #[tokio::test]
 async fn a_completed_graceful_shutdown_stays_graceful_on_later_calls() {
     let handle = FabricHandle::local_only(CountingHandler::new()).await;

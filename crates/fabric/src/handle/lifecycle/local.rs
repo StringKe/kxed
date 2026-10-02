@@ -89,9 +89,6 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
     let LocalMsg::Ask(parts, lease) = message else {
         unreachable!("local mailbox message kind changed")
     };
-    let Some(abandoned) = inner.asks.local_handler_cancellation(parts.corr) else {
-        return;
-    };
     let handler = inner.handler.clone();
     let asks = inner.asks.clone();
     let failure_inner = inner.clone();
@@ -100,6 +97,10 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
             let _resources = (permit, lease, bytes);
             let corr = parts.corr;
             let kind = parts.kind;
+            // 首次 poll 前停机时令牌从未登记，fail_unstarted_local 才会按 Closed 结算。
+            let Some(abandoned) = asks.local_handler_cancellation(corr) else {
+                return;
+            };
             let handler_result = tokio::select! {
                 biased;
                 () = abandoned.cancelled() => return,
