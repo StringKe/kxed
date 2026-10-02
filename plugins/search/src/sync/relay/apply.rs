@@ -3,6 +3,7 @@ use super::settle::Settle;
 use super::{Pending, RelayReport, SyncRelay};
 use crate::sync::progress::Fence;
 use crate::sync::registry::Loaded;
+use crate::log_gate::LogGate;
 use crate::sync::{batch, outbox};
 use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchError};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
@@ -78,6 +79,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         let caps = self.search.engine().caps();
         let mut targets = fence.map_or_else(Vec::new, |fence| fence.targets.clone());
         let mut unreachable = false;
+        let abandoned_before = round.report.abandoned;
         for chunk in chunks(index, loaded, &keys, caps, &mut settle, max_attempts) {
             if unreachable {
                 for (key, _) in &chunk {
@@ -152,6 +154,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 }
             }
         }
+        report_abandoned(index, round.report.abandoned - abandoned_before);
         self.finish(round, index, settle).await
     }
 
@@ -230,6 +233,28 @@ impl<E: IndexWriter> SyncRelay<E> {
         settle
             .commit(round.db, round.token, &self.settings(), backoff)
             .await
+    }
+}
+
+/// 放弃的 key 保持租约，到期前不会被重领，attempts 已经加 1；持续放弃会把正常变更推向 dead letter。
+fn report_abandoned(index: &str, count: u64) {
+    if count == 0 {
+        return;
+    }
+    metrics::counter!(
+        "kxed_search_sync_ops_total",
+        "index" => index.to_owned(),
+        "outcome" => "abandoned"
+    )
+    .increment(count);
+    static GATE: LogGate = LogGate::new();
+    if let Some(suppressed) = GATE.admit() {
+        tracing::warn!(
+            index,
+            keys = count,
+            suppressed,
+            "search sync relay abandoned keys at the round deadline; they are claimed again after the lease expires"
+        );
     }
 }
 

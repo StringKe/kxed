@@ -29,7 +29,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         }));
     }
 
-    /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错或没有批写成功且出现不可达时
+    /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错或没有批写成功且出现不可达或放弃时
     /// 按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
         static FAILED: LogGate = LogGate::new();

@@ -44,9 +44,9 @@ pub struct RelayReport {
 }
 
 impl RelayReport {
-    /// 没有任何批写成功且出现过不可达：托管循环与追平据此退避，不因批满而立即继续。
+    /// 没有任何批写成功且出现过不可达或放弃：托管循环与追平据此退避，不因批满而立即继续。
     pub(in crate::sync) fn stalled(&self) -> bool {
-        self.written == 0 && self.unavailable > 0
+        self.written == 0 && (self.unavailable > 0 || self.abandoned > 0)
     }
 }
 
@@ -328,4 +328,19 @@ fn accumulate(total: &mut RelayReport, report: &RelayReport) {
     total.abandoned += report.abandoned;
     total.written += report.written;
     total.unavailable += report.unavailable;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RelayReport;
+
+    #[test]
+    fn a_round_that_only_abandoned_keys_is_stalled() {
+        let abandoned = RelayReport {
+            abandoned: 1,
+            ..RelayReport::default()
+        };
+        assert!(abandoned.stalled());
+        assert!(!RelayReport { written: 1, ..abandoned }.stalled());
+    }
 }

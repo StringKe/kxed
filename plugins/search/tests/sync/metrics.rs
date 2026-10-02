@@ -69,6 +69,28 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     assert_eq!(batches.as_deref(), Some("2"));
 }
 
+/// 本轮截止时放弃的 key 计入 `outcome="abandoned"`，与其他 outcome 一样可见。
+#[tokio::test]
+async fn keys_abandoned_at_the_round_deadline_are_counted() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
+    let fixture = sqlite().await;
+    fixture.engine.fail_batches(BatchFault::Hang, 1);
+    fixture.insert(1, "one").await;
+    let short = SyncSettings {
+        lease: Duration::from_millis(400),
+        ..settings()
+    };
+    let relay = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
+    assert_eq!(relay.run_once().await.unwrap().abandoned, 1);
+    let abandoned = "index=\"sync_items\",outcome=\"abandoned\"";
+    assert_eq!(
+        sample(&handle, "kxed_search_sync_ops_total", abandoned),
+        Some(1.0)
+    );
+}
+
 /// 积压统计按间隔节流，批满连续领取与空闲轮询都不再每轮扫描整个 outbox。
 #[tokio::test]
 async fn backlog_refresh_is_throttled_on_every_round() {
