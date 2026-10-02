@@ -1,4 +1,5 @@
 import type { KxedInteractions } from '../dom/interactions'
+import type { WireUpdate } from '../protocol'
 import type { TransportManager } from '../transports'
 import { LivecellHttpError, rejectedBeforeExecution } from '../transports/http'
 import { LivecellTimeoutError } from './command-deadline'
@@ -47,6 +48,9 @@ export class RemountController {
   private truncated: string[] = []
   private storeTruncated = false
   private restored = 0
+  private sent: WireUpdate[] = []
+  // 结果未知的重挂：服务端可能已建好新 page 并保存了回执，按原 event_id 与原快照重发才能取回它。
+  private resend: { eventId: string; updates: WireUpdate[] } | null = null
 
   constructor(
     private readonly host: RemountHost,
@@ -120,11 +124,17 @@ export class RemountController {
     const limits = await this.resolveLimits()
     if (this.stopped || this.attempt !== attempt) return
     // 无快照或抓取失败也要能重挂：captureFormState 对缺失的 store 与控件一律降级为空集。
-    const capture = captureFormState(this.host.state.root(), pending, limits)
-    this.truncated = capture.truncated
-    this.storeTruncated = capture.storeTruncated
-    this.restored = capture.updates.length
-    if (capture.truncated.length > 0 || capture.storeTruncated) window.dispatchEvent(new CustomEvent('livecell:restore-truncated', { detail: { paths: capture.truncated, store: capture.storeTruncated } }))
+    const resend = this.resend
+    if (resend) {
+      this.sent = resend.updates
+    } else {
+      const capture = captureFormState(this.host.state.root(), pending, limits)
+      this.truncated = capture.truncated
+      this.storeTruncated = capture.storeTruncated
+      this.sent = capture.updates
+      if (capture.truncated.length > 0 || capture.storeTruncated) window.dispatchEvent(new CustomEvent('livecell:restore-truncated', { detail: { paths: capture.truncated, store: capture.storeTruncated } }))
+    }
+    this.restored = this.sent.length
     // enqueue 的 promise 只用来观察「命令根本没发出去」；成功与失败都由 settle 收口，
     // 用 await 串联会让返回值等在一个已经没人 resolve 的 waiter 上。
     this.host.pump
@@ -136,8 +146,9 @@ export class RemountController {
         loading: this.host.state.root(),
         replace: false,
         operation: 'batch',
-        dispatch: { kind: 'remount', transport: 'post', updates: capture.updates, calls: [] },
+        dispatch: { kind: 'remount', transport: 'post', updates: this.sent, calls: [] },
         preferredTransport: 'post',
+        resendEventId: resend?.eventId,
       })
       .then(undefined, () => this.abandon(attempt))
   }
@@ -160,6 +171,7 @@ export class RemountController {
     if (!this.eventId || eventId !== this.eventId) return
     this.eventId = ''
     this.active = false
+    this.resend = null
     if (success) {
       this.failures.length = 0
       this.transient = 0
@@ -172,7 +184,8 @@ export class RemountController {
     }
     const error = (detail as { error?: unknown } | null)?.error
     const transient = remountUnreachable(error)
-    if (!transient) this.recordFailure()
+    if (transient) this.resend = { eventId, updates: this.sent }
+    else this.recordFailure()
     // 失败也要解除 'remount' 态：卡死在暂停比失败更糟。'fatal' 态（超时/morph 恢复
     // 已接管）只能靠 WS 重连握手解除，这里确保 transport 一定在重连路上。
     this.host.pump.resumeFromRemount()

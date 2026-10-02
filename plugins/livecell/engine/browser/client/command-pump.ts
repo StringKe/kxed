@@ -58,7 +58,7 @@ export class CommandPump {
         this.rejectCommand(command, new Error('Livecell page is remounting'))
         continue
       }
-      const outgoing = this.envelope(command)
+      const outgoing = this.envelope(command, command.resendEventId)
       // 序列化失败是调用方的数据错误：交给 transport 会被当成断线处理，关掉健康的 WS 并拖到超时进 'fatal'。
       const invalid = serializationError(outgoing)
       if (invalid) {

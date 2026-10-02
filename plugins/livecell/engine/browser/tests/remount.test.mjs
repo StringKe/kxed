@@ -94,7 +94,7 @@ function budgetHarness(jitter = () => 1) {
   const events = []
   const scheduled = []
   const delays = []
-  const state = { enqueued: 0 }
+  const state = { enqueued: 0, commands: [] }
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
   globalThis.document = { activeElement: null, addEventListener() {} }
@@ -121,7 +121,15 @@ function budgetHarness(jitter = () => 1) {
     {
       hooks,
       state: { root: () => null, page: 'page-a', read: () => true },
-      pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (state.enqueued += 1) },
+      pump: {
+        activeEventId: () => '',
+        pauseForRemount() {},
+        resumeFromRemount() {},
+        enqueue: async (command) => {
+          state.commands.push(command)
+          state.enqueued += 1
+        },
+      },
       interactions: { flushPendingTimers: () => [] },
       transports: { capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024 } }), start() {}, stop() {} },
       abortUploads() {},
@@ -182,6 +190,18 @@ test('gateway errors, network failures and timeouts keep a remount retrying with
   assert.equal(await controller.request(), false)
   assert.equal(state.enqueued, unreachable.length + 3)
   assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
+})
+
+test('a remount with an unknown outcome is resent under the same event id until a structural failure', async () => {
+  const { state, fail } = budgetHarness()
+  await fail(0, new TypeError('Failed to fetch'))
+  await fail(1, new LivecellTimeoutError())
+  await fail(2, new LivecellHttpError(422))
+  await fail(3, new LivecellHttpError(503, true))
+  assert.deepEqual(
+    state.commands.map((command) => command.resendEventId),
+    [undefined, 'r0', 'r1', undefined],
+  )
 })
 
 test('structural remount retries spread their backoff with jitter', async () => {

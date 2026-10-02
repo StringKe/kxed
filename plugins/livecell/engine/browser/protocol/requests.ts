@@ -118,6 +118,8 @@ export interface Command {
   dispatch?: DispatchRequest
   preferredTransport?: MutationPolicy | 'query'
   waiters?: KxedWaiter[]
+  // 重发一条结果未知的命令：沿用原 event_id，服务端已完成的结果按 event_id 回放。
+  resendEventId?: string
 }
 
 export interface ActiveCommand extends Command {
