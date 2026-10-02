@@ -152,18 +152,70 @@ async fn a_predecessor_releasing_after_four_seconds_is_cleared_in_the_same_round
     assert_eq!(snapshot.claim_timeout, 0);
 }
 
-/// 会越过 `deadline - reserve` 的退避提前到那一刻醒来；已在最后窗口内时照常截到截止。
+/// 会越过最后一次探测时刻的退避提前到那一刻醒来；已在最后窗口内时照常截到截止。
 #[tokio::test(start_paused = true)]
 async fn a_backoff_reaching_past_the_last_probe_wakes_at_it() {
-    let reserve = Duration::from_secs(1);
+    let settings = settings();
+    let reserve = settings.placement_release_timeout;
+    let ceiling = backoff_ceiling(&settings);
     let started = Instant::now();
-    let deadline = started + Duration::from_secs(3);
+    let deadline = started + Duration::from_secs(4);
     let tick = Duration::from_millis(1);
+    let entropy = backoff_entropy(&room_round(1), node(2));
+    let last_probe = last_probe_at(deadline, reserve, ceiling, entropy).expect("fits");
+    assert!(last_probe >= deadline - reserve - ceiling && last_probe < deadline - reserve);
 
-    back_off(deadline, reserve, Duration::from_millis(2_500)).await;
-    let last_probe = deadline - reserve;
+    back_off(deadline, Some(last_probe), Duration::from_millis(3_500)).await;
     assert!(Instant::now() >= last_probe && Instant::now() <= last_probe + tick);
 
-    back_off(deadline, reserve, Duration::from_millis(1_500)).await;
+    back_off(deadline, Some(last_probe), Duration::from_millis(2_500)).await;
     assert!(Instant::now() >= deadline && Instant::now() <= deadline + tick);
+}
+
+/// 同一次再平衡唤醒的一批 key 指向同一前任、截止相同：最后一次探测各自落在
+/// `[deadline - reserve - ceiling, deadline - reserve)` 内且互不相同，不在同一刻一起打向前任。
+#[tokio::test(start_paused = true)]
+async fn the_last_probe_of_a_batch_of_keys_is_staggered() {
+    let settings = settings();
+    let reserve = settings.placement_release_timeout;
+    let ceiling = backoff_ceiling(&settings);
+    let started = Instant::now();
+    let deadline = started + claim_span(&settings);
+    let predecessor = node(2);
+
+    let tick = Duration::from_millis(1);
+    let probes = futures_util::future::join_all((0..8).map(|index| {
+        let claim = ClaimRound {
+            key: room_key(),
+            digest: digest(&format!("room-{index}")),
+            round: 1,
+        };
+        let last_probe = last_probe_at(
+            deadline,
+            reserve,
+            ceiling,
+            backoff_entropy(&claim, predecessor),
+        )
+        .expect("fits");
+        async move {
+            back_off(deadline, Some(last_probe), deadline - started).await;
+            (last_probe, Instant::now())
+        }
+    }))
+    .await;
+    for (index, &(last_probe, woke)) in probes.iter().enumerate() {
+        assert!(
+            last_probe >= deadline - reserve - ceiling && last_probe < deadline - reserve,
+            "key {index}: {:?}",
+            deadline - last_probe
+        );
+        assert!(
+            woke >= last_probe && woke <= last_probe + tick,
+            "key {index}"
+        );
+    }
+    let mut distinct: Vec<Instant> = probes.iter().map(|&(last_probe, _)| last_probe).collect();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), probes.len(), "{probes:?}");
 }

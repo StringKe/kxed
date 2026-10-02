@@ -222,7 +222,12 @@ async fn resolve_predecessor(
 ) -> bool {
     let entropy = backoff_entropy(claim, predecessor);
     let ceiling = backoff_ceiling(settings);
-    let reserve = settings.placement_release_timeout;
+    let last_probe = last_probe_at(
+        deadline,
+        settings.placement_release_timeout,
+        ceiling,
+        entropy,
+    );
     let mut attempt = 0u32;
     loop {
         let now = Instant::now();
@@ -245,7 +250,7 @@ async fn resolve_predecessor(
                 placement.metrics().record_claim(ClaimOutcome::Retained);
                 back_off(
                     deadline,
-                    reserve,
+                    last_probe,
                     handshake_backoff(entropy, attempt, ceiling),
                 )
                 .await;
@@ -257,7 +262,7 @@ async fn resolve_predecessor(
                 placement.metrics().record_claim(ClaimOutcome::Backpressure);
                 back_off(
                     deadline,
-                    reserve,
+                    last_probe,
                     handshake_backoff(entropy, attempt, ceiling),
                 )
                 .await;
@@ -305,11 +310,23 @@ fn handshake_backoff(entropy: u64, attempt: u32, ceiling: Duration) -> Duration 
     jitter::half_jitter(base, entropy, attempt)
 }
 
-/// 截到截止时刻的退避醒来就判超时，不再探测；所以会越过 `deadline - reserve` 的退避改在那一刻醒来，
-/// 最后一次探测留足 `reserve` 等前任停用完回答。
-async fn back_off(deadline: Instant, reserve: Duration, wanted: Duration) {
+/// 最后一次探测的时刻：`deadline - reserve` 再按退避熵提前 `ceiling` 的半程到全程，同批 key 的最后一次探测因此也错开。
+fn last_probe_at(
+    deadline: Instant,
+    reserve: Duration,
+    ceiling: Duration,
+    entropy: u64,
+) -> Option<Instant> {
+    deadline
+        .checked_sub(reserve)?
+        .checked_sub(jitter::half_jitter(ceiling, entropy, 0))
+}
+
+/// 截到截止时刻的退避醒来就判超时，不再探测；所以会越过 `last_probe` 的退避改在那一刻醒来，
+/// 最后一次探测留足 `release_timeout` 等前任停用完回答。
+async fn back_off(deadline: Instant, last_probe: Option<Instant>, wanted: Duration) {
     let now = Instant::now();
-    match deadline.checked_sub(reserve) {
+    match last_probe {
         Some(last_probe) if now < last_probe && now + wanted > last_probe => {
             tokio::time::sleep_until(last_probe).await;
         }
