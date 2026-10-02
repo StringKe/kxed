@@ -105,6 +105,15 @@ pub(super) async fn send_ack(socket: &Ws, event_id: &str) -> Result<ControlFlow<
     write_frames(socket, vec![kxed_livecell::command_ack_frame(event_id)]).await
 }
 
+/// 探活帧只证明浏览器到本节点这一跳可达：回确认即止，不复查身份、不刷新连接、不转发给 owner。
+pub(super) async fn answer_probe(
+    socket: &Ws,
+    frame: &[u8],
+) -> Option<Result<ControlFlow<()>, AppErr>> {
+    let id = kxed_livecell::probe_frame_id(frame)?;
+    Some(send_ack(socket, &id).await)
+}
+
 /// 写出接入节点合成或 owner 产出的 JSON 体：调用方所在回合已复查过身份，这里只写帧。
 pub(super) async fn send_body(
     socket: &Ws,

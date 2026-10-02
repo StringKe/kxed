@@ -17,6 +17,21 @@ pub fn command_ack_frame(event_id: &str) -> String {
     serde_json::json!({ "$kxed": "ack", "id": event_id }).to_string()
 }
 
+#[derive(serde::Deserialize)]
+struct ProbeFrame {
+    #[serde(rename = "$kxed")]
+    marker: String,
+    id: String,
+}
+
+/// 浏览器探活帧 `{"$kxed":"ping","id":...}` 的 id：服务端只回同 id 的确认帧，不解码为命令、不执行。
+pub fn probe_frame_id(frame: &[u8]) -> Option<String> {
+    serde_json::from_slice::<ProbeFrame>(frame)
+        .ok()
+        .filter(|probe| probe.marker == "ping" && !probe.id.is_empty())
+        .map(|probe| probe.id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,5 +68,19 @@ mod tests {
     fn the_ack_frame_names_the_event_without_an_event_id_key() {
         let frame: serde_json::Value = serde_json::from_str(&command_ack_frame("e-1")).unwrap();
         assert_eq!(frame, json!({ "$kxed": "ack", "id": "e-1" }));
+    }
+
+    #[test]
+    fn only_a_ping_control_frame_with_an_id_is_a_probe() {
+        let frame = |value: serde_json::Value| value.to_string().into_bytes();
+        assert_eq!(
+            probe_frame_id(&frame(json!({ "$kxed": "ping", "id": "p-1" }))).as_deref(),
+            Some("p-1")
+        );
+        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ping", "id": "" }))), None);
+        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ping", "id": 1 }))), None);
+        assert_eq!(probe_frame_id(&frame(json!({ "$kxed": "ack", "id": "p-1" }))), None);
+        let command = serde_json::to_vec(&connect(json!({ "id": "p-1" }))).unwrap();
+        assert_eq!(probe_frame_id(&command), None);
     }
 }

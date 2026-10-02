@@ -202,7 +202,14 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
-                let message = decode_frame(runtime.as_ref(), frame)?;
+                let bytes = frame_bytes(frame);
+                if let Some(answered) = chunks::answer_probe(&socket, &bytes).await {
+                    if answered?.is_break() {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                let message = decode_frame_bytes(runtime.as_ref(), &bytes)?;
                 if ack && chunks::send_ack(&socket, &message.event_id).await?.is_break() {
                     return Ok(());
                 }
@@ -307,10 +314,6 @@ pub(super) fn frame_bytes(frame: WsFrame) -> Vec<u8> {
         WsFrame::Text(text) => text.as_bytes().to_vec(),
         WsFrame::Binary(bytes) => bytes.to_vec(),
     }
-}
-
-fn decode_frame(runtime: &LivecellRuntime, frame: WsFrame) -> Result<ClientMessage, AppErr> {
-    decode_frame_bytes(runtime, &frame_bytes(frame))
 }
 
 fn decode_frame_bytes(runtime: &LivecellRuntime, bytes: &[u8]) -> Result<ClientMessage, AppErr> {

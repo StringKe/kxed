@@ -33,8 +33,9 @@ pub use markup::append_html;
 pub use notification::{Notification, NotificationRenderer};
 pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS};
 pub use protocol::{
-    command_ack_frame, command_ack_requested, ClientKind, ClientMessage, CommandError,
-    ComponentCall, ComponentUpdate, Dispatch, Effect, ProtocolError, RemountReason, ServerMessage,
+    command_ack_frame, command_ack_requested, probe_frame_id, ClientKind, ClientMessage,
+    CommandError, ComponentCall, ComponentUpdate, Dispatch, Effect, ProtocolError, RemountReason,
+    ServerMessage,
     DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS,
     MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
     MAX_BROWSER_EFFECTS, MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES,

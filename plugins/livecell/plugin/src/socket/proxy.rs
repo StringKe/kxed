@@ -1,10 +1,13 @@
 //! 接入节点侧 WS 代理：浏览器连接在本节点终止，握手帧与后续帧按首帧 page
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
+mod peek;
+
 use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
 use super::channels::ChannelReceiver;
-use super::chunks::{delivered, send_ack, send_body};
+use super::chunks::{answer_probe, delivered, send_ack, send_body};
+use peek::{frame_event_id, reply_probe};
 use super::lease::{handshake, AttachLease};
 use crate::forward::leave_hold;
 use crate::forward::{
@@ -182,6 +185,12 @@ async fn proxy_session(deps: ProxyDeps) {
                     if bytes.len() > MAX_MESH_PAYLOAD {
                         break;
                     }
+                    if let Some(answered) = answer_probe(&socket, &bytes).await {
+                        if delivered(answered) {
+                            continue;
+                        }
+                        break;
+                    }
                     if let Some(event_id) = frame_event_id(&bytes) {
                         if ack && !delivered(send_ack(&socket, &event_id).await) {
                             break;
@@ -320,30 +329,4 @@ async fn deliver_reply(
         }
         Outcome::Close => false,
     }
-}
-
-/// 回程帧携带的 page 与 revision 是接入节点合成 Remount 信号时的回显来源：
-/// navigate 换页由 owner 在代理内部完成，接入节点只能从回程帧学习当前值。
-#[derive(serde::Deserialize)]
-struct ReplyProbe {
-    page: String,
-    revision: u64,
-}
-
-#[derive(serde::Deserialize)]
-struct FrameProbe {
-    event_id: String,
-}
-
-fn frame_event_id(bytes: &[u8]) -> Option<String> {
-    serde_json::from_slice::<FrameProbe>(bytes)
-        .ok()
-        .map(|probe| probe.event_id)
-        .filter(|event_id| !event_id.is_empty())
-}
-
-fn reply_probe(body: &[u8]) -> Option<(String, u64)> {
-    serde_json::from_slice::<ReplyProbe>(body)
-        .ok()
-        .map(|probe| (probe.page, probe.revision))
 }
