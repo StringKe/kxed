@@ -21,12 +21,12 @@ fn candidate(row: QueryResult, audit: Audit) -> Result<ClaimCandidate, TaskStore
 }
 
 impl SqlTaskStore {
-    /// 闸门占满时跳过预读，直接进领取事务，领取不排在后台读之后。
+    /// 后台份额占满时跳过预读，直接进领取事务，领取不排在后台读之后。
     pub(super) async fn has_candidate(&self, declarations: &Cond) -> Result<bool, TaskStoreError> {
         let permit = match self.control_gate.as_ref().filter(|_| self.gate_background) {
-            Some(gate) => match gate.clone().try_acquire_owned() {
-                Ok(permit) => Some(permit),
-                Err(_) => return Ok(true),
+            Some(gate) => match gate.try_background() {
+                Some(permit) => Some(permit),
+                None => return Ok(true),
             },
             None => None,
         };

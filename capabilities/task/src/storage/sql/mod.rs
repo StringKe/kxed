@@ -18,6 +18,7 @@ mod condition;
 mod connection;
 mod cron;
 mod driver;
+mod gate;
 mod graph;
 mod lease;
 mod record;
@@ -44,7 +45,7 @@ pub struct SqlTaskStore {
     /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
     begin_limit: Option<Duration>,
     /// 控制面读取、后台读与取消的并发上限，使续租、领取与结算总有连接可用；应用传入的连接池容量未知，不设闸门。
-    control_gate: Option<Arc<tokio::sync::Semaphore>>,
+    control_gate: Option<gate::ControlGate>,
     /// 单连接池里闸门预留不出连接，后台读不再排进闸门，否则高频进度轮询串成一队、超过控制期限。
     gate_background: bool,
     /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。

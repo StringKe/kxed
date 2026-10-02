@@ -1,3 +1,4 @@
+use super::super::gate::ControlGate;
 use super::super::{SqlTaskStore, SqlTaskStoreConfig};
 use crate::storage::TaskStore;
 use crate::TaskId;
@@ -6,16 +7,39 @@ use std::task::Poll;
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
-async fn gated_store() -> (SqlTaskStore, Arc<Semaphore>) {
-    let config = SqlTaskStoreConfig {
+fn memory() -> SqlTaskStoreConfig {
+    SqlTaskStoreConfig {
         url: "sqlite::memory:".to_owned().into(),
         ..SqlTaskStoreConfig::default()
-    };
-    let mut store = SqlTaskStore::connect(&config).await.unwrap();
-    let gate = Arc::new(Semaphore::new(1));
-    store.control_gate = Some(gate.clone());
+    }
+}
+
+async fn gated_store() -> (SqlTaskStore, Arc<Semaphore>) {
+    let mut store = SqlTaskStore::connect(&memory()).await.unwrap();
+    let gate = ControlGate::new(1);
+    let shared = gate.shared.clone();
+    store.control_gate = Some(gate);
     store.gate_background = true;
-    (store, gate)
+    (store, shared)
+}
+
+/// 后台读占满它能取到的许可时，前台 inspect 仍有 1 个许可，在 `control_deadline` 内返回。
+#[tokio::test]
+async fn saturated_background_reads_leave_a_permit_for_control_reads() {
+    let store = SqlTaskStore::connect(&memory()).await.unwrap();
+    let mut readers = Vec::new();
+    while let Ok(begun) = tokio::time::timeout(Duration::from_millis(100), store.begin_read()).await
+    {
+        readers.push(begun.unwrap());
+    }
+    assert!(!readers.is_empty());
+    let inspect = store.inspect(TaskId::from_bytes([10; 16]));
+    let inspected = tokio::time::timeout(Duration::from_secs(1), inspect)
+        .await
+        .expect("control read waited behind background reads");
+    assert!(inspected.unwrap().is_none());
+    drop(readers);
+    store.close().await.unwrap();
 }
 
 async fn returned(gate: &Semaphore) -> bool {

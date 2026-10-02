@@ -115,8 +115,8 @@ impl SqlTaskStore {
         .map_err(crate::storage::backend::unavailable)??;
         store.sessions_limited = !sqlite;
         store.begin_limit = (!sqlite).then_some(config.connect_timeout);
-        store.control_gate = Some(std::sync::Arc::new(tokio::sync::Semaphore::new(
-            control_reads(config.max_connections),
+        store.control_gate = Some(super::gate::ControlGate::new(control_reads(
+            config.max_connections,
         )));
         store.gate_background = config.max_connections > 1;
         store.admission_gate = (config.max_connections > 1).then(|| {
@@ -185,14 +185,11 @@ mod tests {
             ..SqlTaskStoreConfig::default()
         };
         let store = SqlTaskStore::connect(&config).await.unwrap();
-        let limit = control_reads(config.max_connections);
-        let held = store
-            .control_gate
-            .clone()
-            .unwrap()
-            .acquire_many_owned(limit as u32)
-            .await
-            .unwrap();
+        let gate = store.control_gate.clone().unwrap();
+        let mut held = Vec::new();
+        for _ in 0..control_reads(config.max_connections) {
+            held.push(gate.foreground().await);
+        }
         let id = TaskId::from_bytes([7; 16]);
         assert!(
             tokio::time::timeout(Duration::from_millis(100), store.inspect(id))
@@ -211,7 +208,7 @@ mod tests {
         store.close().await.unwrap();
     }
 
-    /// 后台读占满连接池的全部请求时，只有闸门许可数的读拿到连接，续租在 `control_deadline` 内返回。
+    /// 后台读占满连接池的全部请求时，只有闸门后台份额数的读拿到连接，续租在 `control_deadline` 内返回。
     #[tokio::test]
     async fn saturated_background_reads_do_not_block_lease_writes() {
         let directory = tempfile::tempdir().unwrap();
@@ -237,7 +234,7 @@ mod tests {
                 })
             })
             .collect();
-        for _ in 0..control_reads(config.max_connections) {
+        for _ in 1..control_reads(config.max_connections) {
             opened.recv().await.unwrap();
         }
         let id = TaskId::from_bytes([8; 16]);
@@ -290,14 +287,11 @@ mod tests {
             actor: kxed_core::audit::Actor::system(),
         };
         let id = store.admit(admission).await.unwrap();
-        let limit = control_reads(config.max_connections) as u32;
-        let held = store
-            .control_gate
-            .clone()
-            .unwrap()
-            .acquire_many_owned(limit)
-            .await
-            .unwrap();
+        let gate = store.control_gate.clone().unwrap();
+        let mut held = Vec::new();
+        for _ in 0..control_reads(config.max_connections) {
+            held.push(gate.foreground().await);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
         let actor = kxed_core::audit::Actor::system();
         let cancel = store.cancel_within(

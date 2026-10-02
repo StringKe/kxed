@@ -128,13 +128,10 @@ impl SqlTaskStore {
         let by = self.audit.stamp(&actor)?;
         let permit = match (&self.control_gate, deadline) {
             (None, _) => None,
-            (Some(gate), None) => gate.clone().acquire_owned().await.ok(),
-            (Some(gate), Some(deadline)) => {
-                tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
-                    .await
-                    .map_err(|_| TaskStoreError::Overloaded)?
-                    .ok()
-            }
+            (Some(gate), None) => gate.foreground().await,
+            (Some(gate), Some(deadline)) => tokio::time::timeout_at(deadline, gate.foreground())
+                .await
+                .map_err(|_| TaskStoreError::Overloaded)?,
         };
         let begin = self.begin_gated(permit, deadline);
         let mut transaction = match deadline {

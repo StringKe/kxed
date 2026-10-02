@@ -120,48 +120,54 @@ async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
 /// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_deadline` 内返回。
 #[tokio::test]
 async fn status_meets_control_deadline_while_root_polls_progress_current_thread() {
-    status_under_progress_polling().await;
+    status_under_progress_polling(1, 1).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_meets_control_deadline_while_root_polls_progress_multi_thread() {
-    status_under_progress_polling().await;
+    status_under_progress_polling(1, 1).await;
 }
 
-async fn status_under_progress_polling() {
+/// 多个等待 child 的 root 各自每 1ms 轮询进度、占满后台份额，status 与 inspect 仍有前台许可，在 `control_deadline` 内返回。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_meets_control_deadline_while_many_roots_poll_progress() {
+    status_under_progress_polling(4, 8).await;
+}
+
+async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     let _slot = DATABASE_SLOTS.acquire().await.unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tasks.sqlite");
     let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
         url: format!("sqlite://{}?mode=rwc", path.display()).into(),
         namespace: uuid::Uuid::new_v4().to_string(),
-        max_connections: 1,
+        max_connections,
         ..Default::default()
     })
     .await
     .unwrap();
     let deadline = Duration::from_secs(1);
     let mut settings = super::service_support::settings();
-    settings.running_concurrency = 4;
+    settings.running_concurrency = 4 * roots;
     settings.graph_per_root_in_flight = 4;
     settings.storage_lease_duration = Duration::from_secs(6);
     settings.storage_poll_interval = Duration::from_millis(1);
     settings.control_deadline = deadline;
     let host = GraphHost::new(Arc::new(store.clone()), 1, settings).await;
-    let mut fold = Fold::new(2);
-    fold.hold_children = true;
-    let options = TaskOptions::new(512).unwrap();
-    let handle = host
-        .service
-        .submit(fold, InstanceTrigger::Now, options)
-        .await
-        .unwrap();
-    waiting_children(&handle, &host).await;
+    let mut handles = Vec::new();
+    for _ in 0..roots {
+        let mut fold = Fold::new(2);
+        fold.hold_children = true;
+        let options = TaskOptions::new(512).unwrap();
+        let submitted = host.service.submit(fold, InstanceTrigger::Now, options);
+        handles.push(submitted.await.unwrap());
+    }
+    waiting_children(&handles, &host).await;
     let polls = sample(&host.service, GRAPH_OPERATIONS);
     let stop = Instant::now() + STRESS;
     let callers: Vec<_> = (0..3)
-        .map(|_| {
-            let (handle, store) = (handle.clone(), store.clone());
+        .map(|caller| {
+            let (handle, store) = (handles[caller % roots].clone(), store.clone());
             tokio::spawn(async move {
                 let mut tally = Tally::default();
                 while Instant::now() < stop {
@@ -191,11 +197,13 @@ async fn status_under_progress_polling() {
         (0, 0),
         "{total:?}"
     );
-    host.children.gate.add_permits(2);
-    assert!(matches!(
-        result(&handle).await.as_ref(),
-        TaskOutcome::Succeeded(_)
-    ));
+    host.children.gate.add_permits(2 * roots);
+    for handle in &handles {
+        assert!(matches!(
+            result(handle).await.as_ref(),
+            TaskOutcome::Succeeded(_)
+        ));
+    }
     host.service.shutdown().await.unwrap();
     for line in host
         .service
@@ -208,14 +216,19 @@ async fn status_under_progress_polling() {
     store.close().await.unwrap();
 }
 
-async fn waiting_children(handle: &TaskHandle<Fold>, host: &GraphHost) {
+async fn waiting_children(handles: &[TaskHandle<Fold>], host: &GraphHost) {
     tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let started = host.children.attempts.lock().unwrap().len() == 2;
-            if started && handle.status().await == Ok(TaskStatus::WaitingChildren) {
-                return;
-            }
+        'poll: loop {
             tokio::time::sleep(Duration::from_millis(5)).await;
+            if host.children.attempts.lock().unwrap().len() != 2 * handles.len() {
+                continue;
+            }
+            for handle in handles {
+                if handle.status().await != Ok(TaskStatus::WaitingChildren) {
+                    continue 'poll;
+                }
+            }
+            return;
         }
     })
     .await

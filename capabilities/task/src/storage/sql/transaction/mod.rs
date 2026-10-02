@@ -193,15 +193,14 @@ impl SqlTaskStore {
     }
 
     pub(super) async fn control_permit(&self) -> Option<OwnedSemaphorePermit> {
-        let gate = self.control_gate.clone()?;
-        gate.acquire_owned().await.ok()
+        self.control_gate.as_ref()?.foreground().await
     }
 
     pub(super) async fn background_permit(&self) -> Option<OwnedSemaphorePermit> {
         if !self.gate_background {
             return None;
         }
-        self.control_permit().await
+        self.control_gate.as_ref()?.background().await
     }
 
     /// 多条语句读同一提交点，不取行锁；控制面许可随事务持有到结束。SQLite 用 WAL 读事务取快照，
