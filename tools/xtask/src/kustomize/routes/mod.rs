@@ -43,7 +43,35 @@ fn validate_gateway_api(documents: &[Value], separated: bool) -> Result<()> {
     ] {
         validate_route(documents, kind, name, section, backend, port)?;
     }
-    validate_http_route(documents, separated)
+    validate_http_route(documents, separated)?;
+    validate_backend_idle(documents)
+}
+
+fn validate_backend_idle(documents: &[Value]) -> Result<()> {
+    let policy = one(documents, "BackendTrafficPolicy", "kxed-backend-idle")?;
+    contract(
+        text(policy, &["apiVersion"]) == Some("gateway.envoyproxy.io/v1alpha1"),
+        "BackendTrafficPolicy/kxed-backend-idle must use gateway.envoyproxy.io/v1alpha1",
+    )?;
+    let targets = sequence(
+        policy,
+        &["spec", "targetRefs"],
+        "BackendTrafficPolicy/kxed-backend-idle targetRefs",
+    )?;
+    contract(
+        targets.len() == 1
+            && text(&targets[0], &["group"]) == Some("gateway.networking.k8s.io")
+            && text(&targets[0], &["kind"]) == Some("HTTPRoute")
+            && text(&targets[0], &["name"]) == Some("kxed-http"),
+        "BackendTrafficPolicy/kxed-backend-idle must target HTTPRoute/kxed-http only",
+    )?;
+    contract(
+        text(
+            policy,
+            &["spec", "timeout", "http", "connectionIdleTimeout"],
+        ) == Some("20s"),
+        "BackendTrafficPolicy/kxed-backend-idle must set timeout.http.connectionIdleTimeout to 20s",
+    )
 }
 
 fn gateway_listeners(gateway: &Value) -> Result<HashMap<&str, (&str, i64)>> {

@@ -1,4 +1,4 @@
-use super::{validate, validate_http_route, validate_ingress};
+use super::{validate, validate_backend_idle, validate_http_route, validate_ingress};
 use serde_json::{json, Value as JsonValue};
 use serde_yaml_ng::Value;
 
@@ -200,6 +200,31 @@ fn rejects_an_http_route_rule_that_matches_every_path() {
     ] {
         let error = validate_http_route(&http_route(vec![rule]), false).unwrap_err();
         assert!(error.to_string().contains("matches"), "{error:#}");
+    }
+}
+
+fn backend_idle(idle: Option<&str>) -> Vec<Value> {
+    let mut spec = json!({
+        "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "kxed-http"}]
+    });
+    if let Some(idle) = idle {
+        spec["timeout"] = json!({"http": {"connectionIdleTimeout": idle}});
+    }
+    vec![document(json!({
+        "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+        "kind": "BackendTrafficPolicy",
+        "metadata": {"name": "kxed-backend-idle"},
+        "spec": spec
+    }))]
+}
+
+/// Envoy 上游空闲连接默认保留 1h，长于应用 30s 的读头时限；缺策略或放宽上限都要被拒。
+#[test]
+fn the_backend_idle_timeout_stays_below_the_application_header_timeout() {
+    validate_backend_idle(&backend_idle(Some("20s"))).unwrap();
+    for documents in [Vec::new(), backend_idle(None), backend_idle(Some("1h"))] {
+        let error = validate_backend_idle(&documents).unwrap_err();
+        assert!(error.to_string().contains("kxed-backend-idle"), "{error:#}");
     }
 }
 

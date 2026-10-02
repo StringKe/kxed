@@ -4,6 +4,7 @@ resources:
   - gateway-class.yaml
   - gateway.yaml
   - client-traffic-policy.yaml
+  - backend-traffic-policy.yaml
   - http-route.yaml
   - tcp-route.yaml
   - udp-route.yaml

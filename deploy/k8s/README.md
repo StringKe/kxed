@@ -106,6 +106,8 @@ Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架�
 
 `ClientTrafficPolicy/kxed-client-keepalive` 给 Gateway 的下游连接开 TCP keepalive（空闲 30s、间隔 10s、3 次）。应用自己的 keepalive 只覆盖 Envoy 到 Pod 这一跳，不加这条策略时静默消失的业务 TCP 客户端要等 Envoy `tcp_proxy` 默认 1 小时的空闲上限才断开；这个空闲上限同样会切断超过 1 小时不收发数据的在线连接，需要更长空闲的业务协议自带心跳。
 
+`BackendTrafficPolicy/kxed-backend-idle` 把 `HTTPRoute/kxed-http` 上游（Envoy 到 Pod）的 HTTP 空闲连接上限设为 20s（`timeout.http.connectionIdleTimeout`，Envoy 默认 1 小时）。应用关闭空闲 30s 仍未发出下一个请求头的 keep-alive 连接，上游空闲上限必须短于它，否则 Envoy 可能把请求写到应用正在关闭的连接上，得到 `503 UC`，POST 等非幂等请求不会重发；20s 与 EC2、Compose 的 NGINX `keepalive_timeout 20s` 和 Caddy `keepalive 20s` 一致。
+
 示例 GatewayClass 使用 Envoy Gateway 默认 controller name：`gateway.envoyproxy.io/gatewayclass-controller`。`GatewayClass/kxed-envoy` 是 cluster-scoped，其他资源在 `kxed` namespace。安装顺序是 CRD -> controller -> kxed overlay；固定使用组织批准的版本。例如普通 `app`：
 
 ```bash
@@ -149,6 +151,8 @@ KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
 ## Ingress：HTTP 和 WebSocket，L4 用 Service
 
 Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。服务端不发送 WebSocket Ping，Ingress 因此用 ingress-nginx 的 `proxy-read-timeout` 与 `proxy-send-timeout` annotation 把代理读写超时设为 3600 秒，与 EC2 和 Compose 的 NGINX 一致；controller 默认的 60 秒会断开空闲 WebSocket。换用其他 controller 时按它的注解设置同等超时。
+
+ingress-nginx 到 Pod 的上游 keep-alive 空闲上限默认 60 秒，长于应用 30 秒的读头时限，controller 可能把请求写到应用正在关闭的连接上而回 502。部署前在 controller 的 ConfigMap（官方 manifest 中为 `ingress-nginx/ingress-nginx-controller`）设置 `upstream-keepalive-timeout: "20"`；这是 controller 全局项，Ingress 注解改不了，本目录的 Ingress 资源因此无法携带它。换用其他 controller 时同样把上游空闲上限设到 30 秒以下。
 
 Ingress 边界见 https://kubernetes.io/docs/concepts/services-networking/ingress/ 。云平台必须分别支持 TCP 和 UDP LoadBalancer Service；检查每个 Service 的 `status.loadBalancer.ingress`，不要假定两个协议共享一个公网地址。
 
