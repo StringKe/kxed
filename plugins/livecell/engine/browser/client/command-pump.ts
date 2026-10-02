@@ -94,22 +94,22 @@ export class CommandPump {
     // 8s 内连接收确认都没有，或确认后过了服务端预算仍无回执：socket 已半开，close 事件不会来。
     // 改用同一 event_id 走 POST，服务端按 event_id 去重；同时弃掉旧 socket 按断线重连。
     if (active.transport === 'websocket' && active.preferredTransport !== 'websocket') {
-      active.transport = 'http'
-      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
       this.hooks.emit('message.retrying', active.outgoing)
+      // 先改 transport：弃掉 socket 会同步走 transportDisconnected，不能让它再发一次 POST。
+      active.transport = 'http'
       this.transports.websocketAbandon()
-      void this.transports.post(active.outgoing)
+      this.postInstead(active)
       return
     }
     if (claimPostReplay(active)) {
-      active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
+      this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
       this.hooks.emit('message.retrying', active.outgoing)
       void this.transports.replayPost(active.outgoing)
       return
     }
     // QUERY 不能重放、重放过的 POST 不再重发：等满服务端预算，服务端仍在执行时不判超时。
     if (active.transport !== 'websocket' && remaining !== null && remaining > 0) {
-      active.timer = window.setTimeout(() => this.commandTimeout(id), remaining)
+      this.rearm(active, remaining)
       return
     }
     this.paused = 'fatal'
@@ -118,6 +118,18 @@ export class CommandPump {
     this.failActive(id, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
     this.restartTransports()
+  }
+
+  // 改走 POST 的命令重新计一整段期限：沿用 WS 段的剩余时间会让 POST 首段刚发出就被重放中止。
+  private postInstead(active: ActiveCommand) {
+    active.transport = 'http'
+    this.rearm(active, COMMAND_TIMEOUT_MS)
+    void this.transports.post(active.outgoing)
+  }
+
+  private rearm(active: ActiveCommand, ms: number) {
+    window.clearTimeout(active.timer)
+    active.timer = window.setTimeout(() => this.commandTimeout(active.eventId), ms)
   }
 
   // 'fatal' 后必须重启 transport：stop() 把 WS 置为 'stopped'，不补 start() 页面与连接一起永久冻结。
@@ -146,9 +158,7 @@ export class CommandPump {
     const active = this.commands.active()
     if (active?.eventId !== id || active.transport !== 'websocket' || active.acked || active.received) return
     active.acked = true
-    window.clearTimeout(active.timer)
-    const remaining = this.deadline.remaining(active)
-    active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
+    this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, this.deadline.remaining(active) ?? 0))
   }
 
   // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
@@ -236,8 +246,7 @@ export class CommandPump {
       if (active.preferredTransport === 'websocket') {
         this.failActive(active.eventId, new Error('Livecell WebSocket disconnected'))
       } else {
-        active.transport = 'http'
-        void this.transports.post(active.outgoing)
+        this.postInstead(active)
       }
     }
     window.dispatchEvent(new CustomEvent('livecell:disconnected'))

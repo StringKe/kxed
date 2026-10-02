@@ -35,6 +35,7 @@ function bootWindow() {
     },
   }
   return {
+    ids: () => [...timers.keys()],
     // 只取最近登记且仍有效的计时器：pump 每段只挂一个命令期限。
     latest() {
       const [id, timer] = [...timers].at(-1)
@@ -148,6 +149,28 @@ test('an unacknowledged WebSocket command is treated as a half-open socket after
     sent.map((entry) => entry.via),
     ['websocket', 'abandon', 'post'],
   )
+})
+
+test('a WebSocket command that disconnects at 7.9s still gets a full first POST segment and one replay', async () => {
+  const { timers, sent, pump } = harness({ socketReady: true, commandTimeoutMs: 0 })
+  const failure = assert.rejects(pump.enqueue(command('auto')), /timed out/)
+  await flush()
+  const [websocketSegment] = timers.ids()
+  pump.transportDisconnected()
+  assert.deepEqual(
+    sent.map((entry) => entry.via),
+    ['websocket', 'post'],
+  )
+  assert.equal(timers.ids().includes(websocketSegment), false, 'the WebSocket segment must not cut the POST segment short')
+  const postSegment = timers.latest()
+  assert.equal(postSegment.delay, 8000)
+  postSegment.callback()
+  assert.deepEqual(
+    sent.map((entry) => entry.via),
+    ['websocket', 'post', 'replay'],
+  )
+  timers.latest().callback()
+  await failure
 })
 
 test('the handshake asks for receipt acknowledgements', () => {
