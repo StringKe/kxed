@@ -1,7 +1,7 @@
 import { BusyState } from '../dom'
 import { KxedHooks } from '../extensions'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
-import type { TransportManager } from '../transports'
+import { rejectionRetryDelay, retryAfterMs, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { LivecellPageState } from './page-state'
@@ -148,6 +148,26 @@ export class CommandPump {
     window.clearTimeout(active.timer)
     const remaining = this.deadline.remaining(active)
     active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
+  }
+
+  // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 + Retry-After 的节拍在原连接上重发同一 event_id。
+  // 重试用尽或醒来越过自首发起的单段期限时返回 false，由调用方按命令错误结算。
+  retryBusy(id: string, retryAfter: string | undefined) {
+    const active = this.commands.active()
+    if (active?.eventId !== id || active.transport !== 'websocket') return false
+    const attempt = active.busyRetries ?? 0
+    const wait = rejectionRetryDelay(attempt, retryAfterMs(retryAfter ?? null), Math.random)
+    if (wait === null || this.deadline.started() + wait >= active.sentAt + COMMAND_TIMEOUT_MS) return false
+    active.busyRetries = attempt + 1
+    window.setTimeout(() => {
+      if (this.closed || this.commands.active()?.eventId !== id || active.transport !== 'websocket') return
+      window.clearTimeout(active.timer)
+      active.acked = false
+      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      this.hooks.emit('message.retrying', active.outgoing)
+      this.transports.websocketSend(active.outgoing)
+    }, wait)
+    return true
   }
 
   // deadline 覆盖传输往返与资产下载，之后等 morph 帧的时间不计入：隐藏标签页暂停 rAF 时

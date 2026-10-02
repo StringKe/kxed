@@ -124,10 +124,9 @@ export class TransportManager {
   }
 
   private retryDelay(error: unknown, attempt: number, deadline: number): number | null {
-    if (!rejectedBeforeExecution(error) || attempt >= MAX_POST_RETRIES) return null
-    const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2))
-    const wait = Math.max(backoff, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS))
-    return this.now() + wait < deadline ? wait : null
+    if (!rejectedBeforeExecution(error)) return null
+    const wait = rejectionRetryDelay(attempt, error.retryAfterMs, this.jitter)
+    return wait !== null && this.now() + wait < deadline ? wait : null
   }
 
   // 等待中的命令可能已被 commandTimeout 判失败或随 transport 重启作废：取消后醒来不再重发。
@@ -146,6 +145,13 @@ export class TransportManager {
       void this.sleep(ms).then(() => finish(true))
     })
   }
+}
+
+// POST 的 429 与 503 + Retry-After、WebSocket 的 busy 回执共用同一节拍；attempt 用尽时返回 null。
+export function rejectionRetryDelay(attempt: number, retryAfterMs: number, jitter: () => number): number | null {
+  if (attempt >= MAX_POST_RETRIES) return null
+  const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + jitter() / 2))
+  return Math.max(backoff, Math.min(retryAfterMs, MAX_RETRY_AFTER_MS))
 }
 
 function delay(ms: number) {

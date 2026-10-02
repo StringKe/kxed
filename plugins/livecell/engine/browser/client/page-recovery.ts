@@ -4,6 +4,7 @@ import { announceExpired } from './expired-notice'
 export const PAGE_GONE = 'page_gone'
 export const UNAUTHORIZED = 'unauthorized'
 export const REVISION_CONFLICT = 'revision_conflict'
+export const BUSY = 'busy'
 const REAUTHENTICATE_KEY = 'kxed:livecell:reauthenticate'
 const REAUTHENTICATE_WINDOW_MS = 30_000
 

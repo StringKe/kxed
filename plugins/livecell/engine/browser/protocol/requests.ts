@@ -132,4 +132,5 @@ export interface ActiveCommand extends Command {
   acked?: boolean
   superseded?: boolean
   received?: boolean
+  busyRetries?: number
 }

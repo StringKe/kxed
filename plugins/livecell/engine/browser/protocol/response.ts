@@ -13,6 +13,7 @@ export interface WireCommandError {
   message: string
   operation_index: number
   target: string
+  retry_after?: string
 }
 
 export type WireEffect =
@@ -90,14 +91,18 @@ function decodeDispatches(response: Record<string, unknown>) {
   })
 }
 
+const ERROR_KEYS = ['code', 'message', 'operation_index', 'target'] as const
+
 function decodeError(value: unknown): WireCommandError {
-  const error = readRecord(value, '$.error', ['code', 'message', 'operation_index', 'target'])
-  return {
+  const error = readRecord(value, '$.error', [...ERROR_KEYS, 'retry_after'], ERROR_KEYS)
+  const decoded: WireCommandError = {
     code: readString(error.code, '$.error.code', MAX_WIRE_FIELD_BYTES),
     message: readString(error.message, '$.error.message', MAX_JSON_STRING_BYTES, true),
     operation_index: readSafeInteger(error.operation_index, '$.error.operation_index', MAX_RETURN_VALUES),
     target: readString(error.target, '$.error.target', MAX_WIRE_FIELD_BYTES),
   }
+  if (hasOwn(error, 'retry_after')) decoded.retry_after = readString(error.retry_after, '$.error.retry_after', MAX_WIRE_FIELD_BYTES)
+  return decoded
 }
 
 function decodeEffects(value: unknown) {

@@ -6,7 +6,7 @@ import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { KxedCommandError } from './errors'
 import { LivecellPageState } from './page-state'
-import { PAGE_GONE, REVISION_CONFLICT, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
+import { BUSY, PAGE_GONE, REVISION_CONFLICT, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
 // 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
@@ -63,6 +63,8 @@ export class ResponseApply {
       if (!this.pump.retryConnect()) this.recover('reconcile')
       return
     }
+    // 在原连接上退避重发，不断线也不派发 lagged；重试用尽才落到下面按命令错误失败。
+    if (command && response.error?.code === BUSY && this.pump.retryBusy(command.eventId, response.error.retry_after)) return
     if (response.event_id && !connecting && !command) {
       if (this.pump.finished(response.event_id)) return
       this.report(new Error('Unexpected Livecell response event'))
