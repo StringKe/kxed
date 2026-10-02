@@ -1,9 +1,9 @@
 //! 检索与分析引擎的合同。内存引擎与 SQLite 数据库引擎默认运行；PostgreSQL、MySQL 与 TiDB
 //! 在 `KXED_TEST_SEARCH_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
 
-mod analytics_contract;
-mod engine_contract;
-mod fixture;
+pub(crate) mod analytics_contract;
+pub(crate) mod engine_contract;
+pub(crate) mod fixture;
 mod writer;
 
 macro_rules! contract {

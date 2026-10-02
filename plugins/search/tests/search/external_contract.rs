@@ -1,16 +1,7 @@
 //! Meilisearch 与 Typesense 在真实服务器上复用 `tests/search/contract` 的检索场景和各自支持的分析场景。
 //! 每个场景使用随机索引前缀，结束时删除该前缀下的 `articles`；环境变量与 `tests/search/meilisearch.rs`、`tests/search/typesense.rs` 相同。
 
-#[allow(dead_code)]
-#[path = "contract/analytics_contract.rs"]
-mod analytics_contract;
-#[allow(dead_code)]
-#[path = "contract/engine_contract.rs"]
-mod engine_contract;
-#[allow(dead_code)]
-#[path = "contract/fixture.rs"]
-mod fixture;
-
+use crate::contract::{analytics_contract, engine_contract, fixture};
 use kxed_plugin_search::{MeilisearchEngine, SearchBackend, Searchable, TypesenseEngine};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};

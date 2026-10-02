@@ -9,8 +9,8 @@ pub(super) fn sync_directory(source: &Path, destination: &Path, generated: &[&st
     std::fs::create_dir_all(destination)
         .with_context(|| format!("could not create {}", destination.display()))?;
     let mut expected = BTreeSet::new();
-    for entry in std::fs::read_dir(source)
-        .with_context(|| format!("could not read {}", source.display()))?
+    for entry in
+        std::fs::read_dir(source).with_context(|| format!("could not read {}", source.display()))?
     {
         let entry = entry?;
         let name = entry.file_name();
@@ -27,7 +27,10 @@ pub(super) fn sync_directory(source: &Path, destination: &Path, generated: &[&st
         } else if kind.is_file() {
             write_if_changed(&target, &std::fs::read(entry.path())?)?;
         } else {
-            bail!("{} is neither a file nor a directory", entry.path().display());
+            bail!(
+                "{} is neither a file nor a directory",
+                entry.path().display()
+            );
         }
         expected.insert(name);
     }

@@ -2,18 +2,10 @@
 //! 表互换、服务端只读的原生 SQL 与 UTC 分桶。`KXED_TEST_SEARCH_CLICKHOUSE_URL` 指向隔离的测试服务器，
 //! 例如根 `compose.yaml` 的 `http://default:pass@127.0.0.1:25123`；每个场景使用随机表名前缀，结束时删除该前缀下的全部表。
 
-#[allow(dead_code)]
-#[path = "contract/analytics_contract.rs"]
-mod analytics_contract;
 #[path = "clickhouse/bulk.rs"]
 mod bulk;
-#[allow(dead_code)]
-#[path = "contract/engine_contract.rs"]
-mod engine_contract;
-#[allow(dead_code)]
-#[path = "contract/fixture.rs"]
-mod fixture;
 
+use crate::contract::{analytics_contract, engine_contract, fixture};
 use kxed_plugin_search::{
     AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, Dimension, FieldType,
     Filter, FilterValue, IndexOp, IndexSchema, IndexWriter, Interval, Metric, OpOutcome, RawQuery,
