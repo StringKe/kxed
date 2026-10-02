@@ -21,7 +21,9 @@ COPY examples/full-backend/config /etc/kxed
 WORKDIR /var/lib/kxed
 
 # production 不加载 local overlay 里的演示密钥，未注入 access.jwt_key_base64 或 session.cookie.protection.key_base64 时拒绝启动。
-ENV KXED_ENV=production \
+# glibc 各 arena 保留已释放块会让 RSS 远超框架预算，原因与取值见 deploy/README.md「内存分配器」。
+ENV MALLOC_ARENA_MAX=2 \
+    KXED_ENV=production \
     KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__PUBLIC__ENABLED=true \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \

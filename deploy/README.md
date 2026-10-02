@@ -26,6 +26,12 @@ tests/deploy/static.sh
 
 安全约束：运维端口只走私网；`fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
 
+## 内存分配器
+
+kxed 的各项内存预算按框架持有的字节计量，进程 RSS 还取决于分配器怎样保留已释放的块。Linux glibc 的 malloc 默认给每个并发分配的线程一个 arena（上限为核数的 8 倍），Tokio 任务在 worker 间迁移时，每个 arena 各自留住接近一份工作集的已释放块且不还给系统。Event 64 MiB 进程预算下用 60 KiB payload 持续超限时，8 核主机上 RSS 每约 40 秒上一个台阶，180 秒内从 25 MiB 涨到约 400 MiB，撤负载后不回落；同一负载设 `MALLOC_ARENA_MAX=2` 后稳定在约 145 MiB，吞吐不变。这类保留会让进程撞到 EC2 unit 的 `MemoryMax=512M` 或 Kubernetes 的 `limits.memory` 被 OOM 杀掉。
+
+本目录的 image（`ENV`）与 EC2 unit（`Environment=`）都设 `MALLOC_ARENA_MAX=2`，Compose 与 Kubernetes 继承 image 的设置。自建 image 或 unit 运行 kxed binary 时同样设置它；改用 jemalloc、mimalloc 等全局分配器的应用以各自分配器的回收参数为准。macOS 的系统分配器不受此影响。
+
 ## 内核参数
 
 Task 的 SQL 存储经 sqlx 连接 PostgreSQL 与 MySQL，sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT`。数据库主机不回 RST 地失联时，已经发出的请求要等内核 TCP 重传耗尽才失败；Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟。建议在运行 kxed 的主机或 Pod 上设为 8（约 100 秒）：EC2 写入 `/etc/sysctl.d/`；Kubernetes 中该参数属于 network namespace，可通过 Pod `securityContext.sysctls` 设置，需要 kubelet 放行 unsafe sysctl。Redis/Valkey 客户端自带 unresponsive 检查与 TCP keepalive，Linux 上另设 `TCP_USER_TIMEOUT`，不依赖这个参数，见 [Redis Task 存储](../capabilities/task/REDIS.md) 与 [Redis plugin](../plugins/redis/README.md)。

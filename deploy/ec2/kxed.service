@@ -10,6 +10,7 @@ Group=kxed
 StateDirectory=kxed
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/kxed
+Environment=MALLOC_ARENA_MAX=2
 EnvironmentFile=/etc/kxed/kxed.env
 ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256
 ExecStartPre=/usr/bin/test -r ${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml
