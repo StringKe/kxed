@@ -5,6 +5,7 @@ use crate::sync::snapshot::Rows;
 use crate::sync::sql::{begin, failed};
 use crate::sync::{batch, outbox};
 use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
+use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 pub(super) struct Page {
@@ -16,12 +17,13 @@ pub(super) struct Page {
 }
 
 /// 写入、写后重读与断点在独立 task 里做完：调用方丢弃 future 时，已写进引擎的旧快照仍会把变化的 key 交给 relay。
-/// 断点与本页的 dead letter、重新入队的变更同一事务提交：断连后续传重做这一页时不会重复写 dead letter。
+/// 断点与本页的 dead letter、重新入队的变更同一事务提交。断点已被同一导入的另一次提交推过本页时整页回滚、返回 `None`，
+/// 只把写后重读发现变化的 key 单独交给 relay：本页的旧快照已经写进引擎。
 pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
     search: Arc<Search<E>>,
     rows: Arc<Rows<M>>,
     page: Page,
-) -> Result<u64, SearchError> {
+) -> Result<Option<u64>, SearchError> {
     let Page {
         target,
         ops,
@@ -39,13 +41,20 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
     let transaction = begin(&db).await?;
     dead_letter::insert(&transaction, &dead).await?;
     outbox::record(&transaction, &changed).await?;
-    progress::advance(&transaction, &target, &next_key, scanned).await?;
+    if !progress::advance(&transaction, &target, rows.version, &next_key, scanned).await? {
+        transaction
+            .rollback()
+            .await
+            .map_err(failed("search import progress rollback"))?;
+        requeue(&db, &changed).await?;
+        return Ok(None);
+    }
     transaction
         .commit()
         .await
         .map_err(failed("search import progress write"))?;
     dead_letter::counted(&dead);
-    Ok(dead.len() as u64)
+    Ok(Some(dead.len() as u64))
 }
 
 /// 重试一页里的可重试项直到 `max_attempts`，返回写入成功的 op；整批或条目不可达用尽次数时返回错误、不写 dead letter，断点停在上一页。
@@ -79,11 +88,15 @@ async fn requeue_stale<E: IndexWriter, M: Searchable>(
 ) -> Result<(), SearchError> {
     let db = search.database();
     let changed = rows.stale(db, written).await?;
+    requeue(db, &changed).await
+}
+
+async fn requeue(db: &DatabaseConnection, changed: &[(String, String)]) -> Result<(), SearchError> {
     if changed.is_empty() {
         return Ok(());
     }
     let transaction = begin(db).await?;
-    outbox::record(&transaction, &changed).await?;
+    outbox::record(&transaction, changed).await?;
     transaction
         .commit()
         .await

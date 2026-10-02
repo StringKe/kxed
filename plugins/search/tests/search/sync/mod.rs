@@ -2,6 +2,7 @@
 //! 在 `KXED_TEST_SEARCH_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
 
 mod changes;
+mod checkpoint;
 mod engine;
 mod fixture;
 mod gap;
@@ -93,6 +94,7 @@ scenarios!(
     import::reindex_retry_after_a_lost_swap_reply_keeps_the_live_index,
     import::reindex_retry_ignores_an_echoed_alias_target,
     import::an_unreachable_rebuild_import_does_not_switch,
+    checkpoint::a_page_committed_twice_keeps_one_dead_letter_and_the_later_checkpoint,
     unversioned::an_unversioned_import_retry_rereads_the_rows,
     unversioned::an_unversioned_import_requeues_rows_changed_during_its_write,
     unversioned::a_dropped_unversioned_import_still_requeues_overwritten_rows,

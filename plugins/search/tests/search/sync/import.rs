@@ -1,10 +1,8 @@
 use crate::sync::changes::max_seq;
 use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::fixture::{item, settings, Fixture, Item};
-use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, EntityTrait,
-};
-use kxed_plugin_search::sync::{ImportOptions, ImportState, ReindexOptions, PROGRESS_TABLE};
+use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
+use kxed_plugin_search::sync::{ImportOptions, ImportState, ReindexOptions};
 use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::time::Duration;
 
@@ -292,40 +290,4 @@ async fn lost_swap_reply(fixture: &Fixture, echo: bool) {
     assert_eq!(fixture.keys().await, db_keys(fixture).await);
     let live = Item::schema().with_index(retry.physical.clone());
     assert_eq!(fixture.engine.keys(&live).await, db_keys(fixture).await);
-}
-
-/// 一页的 dead letter 与断点同一事务：推进断点失败时一并回滚，续传重做这一页只记一次。
-/// 用 SQLite 触发器让断点更新失败，只在 SQLite 上运行。
-#[tokio::test]
-async fn import_dead_letters_commit_with_the_checkpoint() {
-    let fixture = crate::sync::fixture::sqlite().await;
-    seed(&fixture, 1..=2).await;
-    fixture.engine.fail_key("1", KeyFault::Failed, 2);
-    let block = format!(
-        "CREATE TRIGGER kxed_test_block_advance BEFORE UPDATE ON {PROGRESS_TABLE} \
-         BEGIN SELECT RAISE(ABORT, 'scripted'); END"
-    );
-    fixture.db.execute_unprepared(&block).await.unwrap();
-    let failed = fixture
-        .search
-        .import::<Item>(ImportOptions::default())
-        .await;
-    assert!(failed.is_err(), "{failed:?}");
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
-    assert!(letters.is_empty(), "{letters:?}");
-
-    fixture
-        .db
-        .execute_unprepared("DROP TRIGGER kxed_test_block_advance")
-        .await
-        .unwrap();
-    let report = fixture
-        .search
-        .import::<Item>(ImportOptions::default())
-        .await
-        .unwrap();
-    assert!(report.completed);
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
-    let keys: Vec<&str> = letters.iter().map(|letter| letter.key.as_str()).collect();
-    assert_eq!(keys, ["1"]);
 }

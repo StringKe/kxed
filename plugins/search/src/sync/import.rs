@@ -140,11 +140,25 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             next_key: next_key.clone(),
             scanned,
         };
-        report.failed += detached(commit_page(search.clone(), rows.clone(), page)).await??;
-        report.rows = scanned;
-        metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
-            .increment(models.len() as u64);
-        last_key = Some(next_key);
+        match detached(commit_page(search.clone(), rows.clone(), page)).await?? {
+            Some(failed) => {
+                report.failed += failed;
+                report.rows = scanned;
+                metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX)
+                    .increment(models.len() as u64);
+                last_key = Some(next_key);
+            }
+            None => {
+                let current = progress::load(&*db, &target).await?;
+                let Some(current) = current.filter(|current| current.started_seq == version) else {
+                    return Err(SearchError::Engine(format!(
+                        "import into {target} was restarted by another call"
+                    )));
+                };
+                report.rows = current.rows;
+                last_key = current.last_key;
+            }
+        }
         pages += 1;
     }
 }
