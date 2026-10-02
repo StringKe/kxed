@@ -720,7 +720,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 | HTTP handler、响应体，WebSocket、TCP、UDP handler 与 `TcpFramer` 的 panic | HTTP 为 500 | ERROR，计入 `kxed_handler_panic_total` | `category="panic"`、`lifecycle="terminated"`、`location` |
 | `#[dispatch]` handler 的 panic | 调用方收到 500 | ERROR，计入 `kxed_handler_panic_total` | `category="panic"`、`protocol="dispatch"`、`location` |
 | TCP writer 写失败（对端停止读取、RST 或断开） | 无 | DEBUG | `handler="writer"`、`lifecycle="write"` 与 `lifecycle="stopped"` |
-| WebSocket、TCP writer 单次写（含 WebSocket Ping 与 close frame）满 60 秒仍未完成，或 HTTP 连接写持续无进展超过 `server.http.write_idle_timeout` | 无 | WARN，计入 `kxed_outbound_write_timeout_total{protocol,lifecycle="write"}`，连接随后关闭 | `category="io"`、`status="timeout"`、`handler="writer"`、`lifecycle="write"` |
+| WebSocket、TCP writer 单次写（含 WebSocket Ping 与 close frame）满 60 秒仍未完成，或 HTTP 连接写持续无进展超过 `server.http.write_idle_timeout` | 无 | WARN，计入 `kxed_outbound_write_timeout_total{protocol,lifecycle="write"}`，连接随后关闭；`write_idle_timeout` 在 upgrade 之前到期计入 `protocol="http"`，之后到期计入 `protocol="websocket"`，同一次写停滞只计一次 | `category="io"`、`status="timeout"`、`handler="writer"`、`lifecycle="write"` |
 | WebSocket、TCP 连接终止后 writer 未在 1 秒 drain deadline 内写完已接纳的帧 | 无 | WARN，计入 `kxed_outbound_write_timeout_total{protocol,lifecycle="drain"}`，drop writer 物理关闭 socket | `category="timeout"`、`status="aborted"`、`handler="writer"`、`lifecycle="drain"` |
 | WebSocket、TCP 对端离开（FIN、close、RST、超时或不可达，`recv` 返回 `None`） | 无 | 不记录 | 无 |
 | UDP writer `send_to` 失败 | 无 | `ConnectionRefused`、`HostUnreachable`、`NetworkUnreachable` 为 DEBUG；其余本端错误 WARN，每 30 秒至多一条，期间其余计入下一条的 `suppressed` | `category="io"`、`handler="writer"`、`lifecycle="send"`、`kind` |

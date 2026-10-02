@@ -97,6 +97,7 @@ pub(crate) struct WriteDeadline<IO> {
     inner: IO,
     timeout: Duration,
     stalled: Option<Pin<Box<Sleep>>>,
+    upgraded: Arc<AtomicBool>,
 }
 
 impl<IO> WriteDeadline<IO> {
@@ -105,7 +106,13 @@ impl<IO> WriteDeadline<IO> {
             inner,
             timeout,
             stalled: None,
+            upgraded: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// 置位后写停滞计入 `protocol="websocket"`。
+    pub(crate) fn upgraded(&self) -> Arc<AtomicBool> {
+        self.upgraded.clone()
     }
 
     fn bound<T>(
@@ -122,18 +129,23 @@ impl<IO> WriteDeadline<IO> {
             return Poll::Pending;
         }
         self.stalled = None;
-        record_write_timeout("http", "write");
+        let protocol = if self.upgraded.load(Ordering::Acquire) {
+            "websocket"
+        } else {
+            "http"
+        };
+        record_write_timeout(protocol, "write");
         tracing::warn!(
             category = "io",
             status = "timeout",
             handler = "writer",
-            protocol = "http",
+            protocol,
             lifecycle = "write",
             "peer did not accept output before the write idle deadline; closing the connection"
         );
         Poll::Ready(Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "HTTP peer did not accept output before the write idle deadline",
+            "peer did not accept output before the write idle deadline",
         )))
     }
 }
@@ -189,18 +201,33 @@ impl<IO: AsyncWrite + Unpin> AsyncWrite for WriteDeadline<IO> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::accept::write_before_deadline;
     use crate::protocol::write_timeout::write_timeouts;
     use tokio::io::AsyncWriteExt;
 
+    /// 计数器进程全局，lib 测试里只有这个用例写 `http/write`，所以 http 的不变断言能用相等。
     #[tokio::test(start_paused = true)]
-    async fn a_write_stalled_past_the_idle_deadline_fails_and_is_counted() {
-        let before = write_timeouts("http", "write");
+    async fn a_stalled_write_is_counted_under_http_until_the_connection_is_upgraded() {
         let (peer, _unread) = tokio::io::duplex(1);
         let mut writer = WriteDeadline::new(peer, Duration::from_secs(5));
+        let http = write_timeouts("http", "write");
 
         let error = writer.write_all(&[0; 2]).await.unwrap_err();
 
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert!(write_timeouts("http", "write") > before);
+        assert!(write_timeouts("http", "write") > http);
+
+        writer.upgraded().store(true, Ordering::Release);
+        let http = write_timeouts("http", "write");
+        let websocket = write_timeouts("websocket", "write");
+
+        let written = write_before_deadline(writer.write_all(&[0; 1]), "websocket").await;
+
+        assert!(
+            matches!(&written, Some(Err(error)) if error.kind() == io::ErrorKind::TimedOut),
+            "the write idle deadline fires before the 60s writer deadline"
+        );
+        assert!(write_timeouts("websocket", "write") > websocket);
+        assert_eq!(write_timeouts("http", "write"), http);
     }
 }

@@ -120,6 +120,11 @@ async fn serve_connection(
     let keep_alive = !permit.probe_only();
     // 每连接注入 ConnectInfo，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
     let service = TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(router));
+    let io = WriteDeadline::new(
+        LingeringClose::new(stream, lingers, cancel.clone()),
+        write_idle_timeout,
+    );
+    let upgraded = io.upgraded();
     // with_upgrades 保留 WebSocket 的 HTTP/1 upgrade：升级成交后这个 future 立刻返回，
     // 之后的连接归 child task 所有，不会把 HTTP 连接 drain 拖到 deadline。
     // 没有 timer 时 hyper 的 header_read_timeout 不生效。
@@ -128,13 +133,7 @@ async fn serve_connection(
         .header_read_timeout(header_read_timeout)
         .max_buf_size(HTTP_CONNECTION_BUFFER_BYTES)
         .keep_alive(keep_alive)
-        .serve_connection(
-            TokioIo::new(WriteDeadline::new(
-                LingeringClose::new(stream, lingers, cancel.clone()),
-                write_idle_timeout,
-            )),
-            service,
-        )
+        .serve_connection(TokioIo::new(io), service)
         .with_upgrades();
     tokio::pin!(connection);
     let signal = shutdown_signalled(shutdown);
@@ -147,6 +146,8 @@ async fn serve_connection(
             // streaming body 一起释放，在途请求的 permit 随之交回。
             () = cancel.cancelled() => return,
             result = connection.as_mut() => {
+                // 连接 future 结束后 socket 只可能还被升级后的 WebSocket 持有。
+                upgraded.store(true, Ordering::Release);
                 if let Err(error) = result {
                     log_connection_error(&error);
                 }
