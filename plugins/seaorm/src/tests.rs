@@ -1,6 +1,5 @@
 use super::*;
 use kxed_core::plugin::PluginManager;
-#[cfg(any(feature = "postgres", feature = "mysql"))]
 use kxed_core::plugin::PluginPhase;
 use kxed_core::ConfigLoader;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
