@@ -23,4 +23,9 @@ if rg -n 'server 127\.0\.0\.1:944[34];' deploy/ec2/nginx/nginx.conf; then
   echo "FAIL: NGINX upstream ports must not conflict with public listen ports" >&2
   exit 1
 fi
+if rg -n 'fail_duration|max_fails' deploy/ec2/caddy/Caddyfile deploy/compose/caddy/Caddyfile; then
+  echo "FAIL: Caddy must not passively eject its single upstream" >&2
+  exit 1
+fi
 require_match 'upstream-keepalive-timeout: "20"' deploy/k8s/README.md
+require_match '^    nginx\.ingress\.kubernetes\.io/proxy-next-upstream-tries: "2"$' deploy/k8s/ingress/resources/ingress.yaml
