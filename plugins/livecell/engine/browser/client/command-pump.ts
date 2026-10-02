@@ -1,7 +1,7 @@
 import { BusyState } from '../dom'
 import { KxedHooks } from '../extensions'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
-import { rejectionRetryDelay, retryAfterMs, type TransportManager } from '../transports'
+import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { LivecellPageState } from './page-state'
@@ -75,7 +75,7 @@ export class CommandPump {
         continue
       }
       const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
-      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started() }
+      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started(), busyRetries: 0 }
       this.deadline.prepare()
       this.commands.activate(active)
       this.hooks.emit('message.sent', outgoing)
@@ -150,20 +150,17 @@ export class CommandPump {
     active.timer = window.setTimeout(() => this.commandTimeout(id), Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
   }
 
-  // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 + Retry-After 的节拍在原连接上重发同一 event_id。
-  // 重试用尽或醒来越过自首发起的单段期限时返回 false，由调用方按命令错误结算。
-  retryBusy(id: string, retryAfter: string | undefined) {
+  // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
+  // 重试用尽时返回 false，由调用方按命令错误结算；命令原有的超时计时照常运行，退避期间到期仍按半开 socket 改走 POST。
+  // 命令已以同一 event_id 改走 POST 时这条回执作废，结果由 POST 结算。
+  retryBusy(id: string | undefined) {
     const active = this.commands.active()
-    if (active?.eventId !== id || active.transport !== 'websocket') return false
-    const attempt = active.busyRetries ?? 0
-    const wait = rejectionRetryDelay(attempt, retryAfterMs(retryAfter ?? null), Math.random)
-    if (wait === null || this.deadline.started() + wait >= active.sentAt + COMMAND_TIMEOUT_MS) return false
-    active.busyRetries = attempt + 1
+    if (active?.eventId !== id) return false
+    if (active.transport !== 'websocket') return true
+    const wait = rejectionRetryDelay(active.busyRetries++, 0, Math.random)
+    if (!wait) return false
     window.setTimeout(() => {
-      if (this.closed || this.commands.active()?.eventId !== id || active.transport !== 'websocket') return
-      window.clearTimeout(active.timer)
-      active.acked = false
-      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      if (this.commands.active() !== active || active.transport !== 'websocket') return
       this.hooks.emit('message.retrying', active.outgoing)
       this.transports.websocketSend(active.outgoing)
     }, wait)

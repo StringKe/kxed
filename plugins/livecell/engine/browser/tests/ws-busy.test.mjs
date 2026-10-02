@@ -11,7 +11,7 @@ function frame(body) {
 }
 
 function busy(eventId) {
-  return frame({ version: 1, page: 'page-a', event_id: eventId, revision: 3, assets: [], effects: [], error: { code: 'busy', message: 'livecell busy', operation_index: 0, target: '$runtime', retry_after: '1' } })
+  return frame({ version: 1, page: 'page-a', event_id: eventId, revision: 3, assets: [], effects: [], error: { code: 'busy', message: 'livecell busy', operation_index: 0, target: '$runtime' } })
 }
 
 async function attached() {
@@ -34,7 +34,7 @@ function assertConnectionKept(browser, socket) {
   assert.equal(named(browser.events, 'livecell:realtime-lagged').length, 0)
 }
 
-test('a websocket command answered busy is resent on the same socket after Retry-After', async () => {
+test('a websocket command answered busy is resent on the same socket after the backoff', async () => {
   const { browser, timers, socket } = await attached()
   const pending = window.$kxed.send('save')
   const sent = socket.sent.at(-1)
@@ -43,8 +43,8 @@ test('a websocket command answered busy is resent on the same socket after Retry
   socket.emit('message', busy(sent.event_id))
   await flush()
   assert.equal(socket.sent.length, 2, 'the resend waits for the backoff')
-  // Retry-After 1 s 高于首档本地退避 250 ms，是这次等待的下限。
-  timers.fire(1000)
+  // harness 把 Math.random 固定为 0.5，首档退避恰为 250 ms。
+  timers.fire(250)
   assert.equal(socket.sent.length, 3)
   assert.deepEqual(socket.sent[2], sent)
 
@@ -60,14 +60,37 @@ test('a websocket command still busy after the bounded retries fails as a comman
   const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
   const sent = socket.sent.at(-1)
 
-  for (const resends of [3, 4]) {
+  for (const [resends, backoff] of [
+    [3, 250],
+    [4, 750],
+  ]) {
     socket.emit('message', busy(sent.event_id))
     await flush()
-    timers.fire(1000)
+    timers.fire(backoff)
     assert.equal(socket.sent.length, resends)
   }
   socket.emit('message', busy(sent.event_id))
   await failure
   assert.equal(socket.sent.length, 4, 'retries are bounded like the POST 503 retries')
   assertConnectionKept(browser, socket)
+})
+
+test('a busy answer applied after the command fell back to POST is dropped and the POST result settles it', async () => {
+  const { browser, socket } = await attached()
+  const pending = window.$kxed.send('save')
+  const sent = socket.sent.at(-1)
+
+  // 前一条推送等 morph 帧时 busy 回执排在响应链上，随后 socket 断开、命令以同一 event_id 改走 POST。
+  socket.emit('message', frame({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'morph', target: 'page-a', html: '<main id="lc-page-a">push</main>' }] }))
+  socket.emit('message', busy(sent.event_id))
+  socket.emit('close')
+  await flush()
+  assert.equal(browser.httpRequests.length, 1)
+  assert.equal(browser.httpRequests[0].request.event_id, sent.event_id)
+
+  const { request, resolve } = browser.httpRequests[0]
+  resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['save'], assets: [], effects: [] }) })
+  const result = await pending
+  assert.equal(result.revision, 4)
+  assert.equal(result.value, 'save')
 })

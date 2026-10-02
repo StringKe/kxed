@@ -7,7 +7,7 @@ mod tests;
 
 pub(crate) use body::{
     command_error_body, entropy_epoch, expired_response_body, gone_response_body, lagged_push_body,
-    retryable_error_body, unavailable_response_body, upload_gone_body,
+    unavailable_response_body, upload_gone_body,
 };
 pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_value};
 

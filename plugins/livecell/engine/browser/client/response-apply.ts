@@ -43,6 +43,7 @@ export class ResponseApply {
     }
     const command = typeof response.event_id === 'string' ? this.pump.pending(response.event_id) : undefined
     const connecting = response.event_id === this.pump.connectEventId
+    const code = response.error?.code
     if (!response.event_id && response.page !== this.state.page) {
       this.report(new Error('Livecell push belongs to a different page'))
       return
@@ -52,19 +53,19 @@ export class ResponseApply {
       return
     }
     // WebSocket 上的认证失效回执随后就是关闭帧：按 401 收口，不能当作断线重连；回显的 event_id 可能已经结算。
-    if (response.error?.code === UNAUTHORIZED && response.page === this.state.page) {
+    if (code === UNAUTHORIZED && response.page === this.state.page) {
       if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
       this.recover('reauthenticate')
       return
     }
     // connect 的 revision 与服务端分叉时与 HTTP 409 同样处理：重挂换成与服务端一致的新 page。
     // 分叉若来自握手期间经 HTTP 结算的命令，泵带最新 revision 重新握手，不重挂。
-    if (connecting && response.error?.code === REVISION_CONFLICT) {
+    if (connecting && code === REVISION_CONFLICT) {
       if (!this.pump.retryConnect()) this.recover('reconcile')
       return
     }
     // 在原连接上退避重发，不断线也不派发 lagged；重试用尽才落到下面按命令错误失败。
-    if (command && response.error?.code === BUSY && this.pump.retryBusy(command.eventId, response.error.retry_after)) return
+    if (code === BUSY && this.pump.retryBusy(response.event_id)) return
     if (response.event_id && !connecting && !command) {
       if (this.pump.finished(response.event_id)) return
       this.report(new Error('Unexpected Livecell response event'))
@@ -85,7 +86,7 @@ export class ResponseApply {
       return
     }
     // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
-    if (response.error?.code === PAGE_GONE) {
+    if (code === PAGE_GONE) {
       if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
       this.recover('expired')
       return

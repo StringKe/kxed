@@ -52,32 +52,7 @@ pub(crate) fn command_error_body(
     code: &str,
     message: &str,
 ) -> Bytes {
-    let body = command_error_value(page, revision, event_id, code, message);
-    Bytes::from(serde_json::to_vec(&body).expect("Livecell command error JSON"))
-}
-
-/// 执行前拒绝的命令错误回执：`retry_after` 与 HTTP 的 `Retry-After` 同义，
-/// 连接保持，浏览器在原连接上按退避重发同一 event_id。
-pub(crate) fn retryable_error_body(
-    page: &str,
-    revision: u64,
-    event_id: &str,
-    code: &str,
-    message: &str,
-) -> Bytes {
-    let mut body = command_error_value(page, revision, event_id, code, message);
-    body["error"]["retry_after"] = serde_json::Value::from(crate::forward::RETRY_AFTER);
-    Bytes::from(serde_json::to_vec(&body).expect("Livecell command error JSON"))
-}
-
-fn command_error_value(
-    page: &str,
-    revision: u64,
-    event_id: &str,
-    code: &str,
-    message: &str,
-) -> serde_json::Value {
-    serde_json::json!({
+    let body = serde_json::json!({
         "version": PROTOCOL_VERSION,
         "page": page,
         "revision": revision,
@@ -90,7 +65,8 @@ fn command_error_value(
             "operation_index": 0,
             "target": "$runtime",
         },
-    })
+    });
+    Bytes::from(serde_json::to_vec(&body).expect("Livecell command error JSON"))
 }
 
 /// 接入节点侧回推 lagged 信号：整条跨节点 push 无法完整投递时代替半份组装，

@@ -1,7 +1,7 @@
 //! WebSocket 上以协议内回执表达的拒绝：浏览器把裸关闭帧当作断线并按退避重连，
 //! 命令级拒绝与认证失效都必须先写一条回执。
 
-use crate::forward::{command_error_body, retryable_error_body};
+use crate::forward::command_error_body;
 use bytes::Bytes;
 use kxed_livecell::{ClientKind, ClientMessage, MountError, RuntimeError};
 
@@ -40,16 +40,9 @@ impl<'a> Echo<'a> {
     /// 只否定这一条命令、page 仍然有效的拒绝回一条命令错误，连接继续；其余错误仍关闭连接。
     /// connect 遇 Busy 时没有可用的连接可保，仍关闭并由浏览器按断线退避重连。
     pub(crate) fn rejection(self, kind: ClientKind, error: &RuntimeError) -> Option<Bytes> {
-        if kind != ClientKind::Connect && matches!(error, RuntimeError::Busy { .. }) {
-            return Some(retryable_error_body(
-                self.page,
-                self.revision,
-                self.event_id,
-                BUSY_CODE,
-                &crate::errors::public_runtime_message(error),
-            ));
-        }
         let code = match (kind, error) {
+            (ClientKind::Connect, RuntimeError::Busy { .. }) => return None,
+            (_, RuntimeError::Busy { .. }) => BUSY_CODE,
             (ClientKind::Connect, RuntimeError::Revision { .. }) => REVISION_CONFLICT_CODE,
             (ClientKind::Navigate, RuntimeError::Navigation(MountError::NotFound)) => "not_found",
             (
@@ -120,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn a_busy_command_is_answered_with_a_retry_after_and_keeps_the_connection() {
+    fn a_busy_command_is_answered_and_keeps_the_connection() {
         let echo = Echo::new("page-a", 4, "e2");
         let busy = RuntimeError::Busy {
             resource: "plugin task group",
@@ -130,7 +123,6 @@ mod tests {
             assert_eq!(body["event_id"], "e2");
             assert_eq!(body["revision"], 4);
             assert_eq!(body["error"]["code"], BUSY_CODE);
-            assert_eq!(body["error"]["retry_after"], crate::forward::RETRY_AFTER);
         }
         assert!(echo.rejection(ClientKind::Connect, &busy).is_none());
     }
