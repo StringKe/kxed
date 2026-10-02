@@ -49,7 +49,7 @@ KXED_UDP_PORT=19444 \
 docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 ```
 
-`stock Caddy` 只代理 HTTP 和 WebSocket。业务 TCP 和 UDP 由应用直接发布，这是标准 Caddy 不安装第三方 L4 module 时的明确边界。NGINX 示例使用官方 stream module 代理 HTTP、WebSocket、TCP 和 UDP。应用的 TCP keepalive 只覆盖 NGINX 到应用这一跳，业务 TCP 的 `listen` 带 `so_keepalive=30s:10s:3` 检测静默消失的客户端；`proxy_timeout 3600s` 是在线空闲连接的上限，超过 1 小时不收发数据的连接被 NGINX 切断。
+`stock Caddy` 只代理 HTTP 和 WebSocket。业务 TCP 和 UDP 由应用直接发布，这是标准 Caddy 不安装第三方 L4 module 时的明确边界。NGINX 示例使用官方 stream module 代理 HTTP、WebSocket、TCP 和 UDP。应用的 TCP keepalive 只覆盖 NGINX 到应用这一跳，业务 TCP 的 `listen` 带 `so_keepalive=30s:10s:3` 检测静默消失的客户端；`proxy_timeout 3600s` 是在线空闲连接的上限，超过 1 小时不收发数据的连接被 NGINX 切断。HTTP 代理设 `proxy_request_buffering off` 与 `proxy_max_temp_file_size 0`，请求体与响应体都直接在客户端和应用之间流转，不落临时文件：默认缓冲时超过内存缓冲区（`client_body_buffer_size` 默认 8k 或 16k）的部分同步写入临时文件，慢盘时这次写会挡住同一 worker 上的全部连接。
 
 ## Capability 配置
 

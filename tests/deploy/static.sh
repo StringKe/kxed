@@ -199,6 +199,11 @@ require_match 'location = /metrics' deploy/ec2/nginx/nginx.conf
 require_match 'access_log /var/log/nginx/access\.log combined buffer=64k flush=5s;' deploy/ec2/nginx/nginx.conf
 require_match '^            proxy_request_buffering off;$' deploy/ec2/nginx/nginx.conf
 require_match '^            proxy_max_temp_file_size 0;$' deploy/ec2/nginx/nginx.conf
+require_match '^            proxy_request_buffering off;$' deploy/compose/nginx/nginx.conf
+require_match '^            proxy_max_temp_file_size 0;$' deploy/compose/nginx/nginx.conf
+require_match '^            proxy_request_buffering off;$' deploy/compose/full-stack/nginx.conf
+require_match '^            proxy_max_temp_file_size 0;$' deploy/compose/full-stack/nginx.conf
+require_match '^    nginx\.ingress\.kubernetes\.io/proxy-request-buffering: "off"$' deploy/k8s/ingress/resources/ingress.yaml
 require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
 require_match 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
 require_match '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf

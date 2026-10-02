@@ -150,7 +150,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
 
 ## Ingress：HTTP 和 WebSocket，L4 用 Service
 
-Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。服务端不发送 WebSocket Ping，Ingress 因此用 ingress-nginx 的 `proxy-read-timeout` 与 `proxy-send-timeout` annotation 把代理读写超时设为 3600 秒，与 EC2 和 Compose 的 NGINX 一致；controller 默认的 60 秒会断开空闲 WebSocket。换用其他 controller 时按它的注解设置同等超时。
+Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。服务端不发送 WebSocket Ping，Ingress 因此用 ingress-nginx 的 `proxy-read-timeout` 与 `proxy-send-timeout` annotation 把代理读写超时设为 3600 秒，与 EC2 和 Compose 的 NGINX 一致；controller 默认的 60 秒会断开空闲 WebSocket。`proxy-request-buffering` 设为 `"off"`，请求体直接流向应用：controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接。换用其他 controller 时按它的注解设置同等超时并关闭请求体缓冲。
 
 ingress-nginx 到 Pod 的上游 keep-alive 空闲上限默认 60 秒，长于应用 30 秒的读头时限，controller 可能把请求写到应用正在关闭的连接上而回 502。部署前在 controller 的 ConfigMap（官方 manifest 中为 `ingress-nginx/ingress-nginx-controller`）设置 `upstream-keepalive-timeout: "20"`；这是 controller 全局项，Ingress 注解改不了，本目录的 Ingress 资源因此无法携带它。换用其他 controller 时同样把上游空闲上限设到 30 秒以下。
 
