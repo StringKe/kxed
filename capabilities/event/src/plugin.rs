@@ -104,7 +104,10 @@ impl Plugin for EventPlugin {
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            let grace = ctx.slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR);
+            // 前面的 plugin 已用掉大半窗口时，slice 会退化成全部剩余；最多取一半，Presence 的最终快照仍有时间发出。
+            let grace = ctx
+                .slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR)
+                .min(ctx.remaining() / 2);
             self.abandon.send_replace(Some(Instant::now() + grace));
             if let Some(service) = &self.service {
                 service.deactivate();
