@@ -9,10 +9,9 @@ use kxed_resident::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
-use support::wait_until;
 use tokio::sync::Notify;
 
-mod support;
+use crate::support::wait_until;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;

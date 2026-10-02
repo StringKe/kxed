@@ -1,9 +1,10 @@
-// `tests/support/` 仍被 `tests/{claim,claim_notify,directory,drain_hosting,notify,lease,placement,actor_teardown}.rs`
-// 等独立测试二进制引用，不能随这批合并移动，这里用 `#[path]` 指回原位置。
+// `tests/support/` 也被 `tests/*.rs` 顶层测试二进制引用，这里用 `#[path]` 指回原位置。那些文件各自
+// `inventory::submit!` 声明，而本二进制的模块要求进程内 inventory 为空，所以不能并进来。
 #[path = "../support/mod.rs"]
 mod support;
 
 mod audit_actor;
+mod deactivate_queue;
 mod drain;
 mod idle_timeout;
 mod local;
