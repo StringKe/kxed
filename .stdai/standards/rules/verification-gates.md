@@ -14,7 +14,7 @@ priority: high
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
 - all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
-- gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组参数只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
+- gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
 
 ## 额外触发

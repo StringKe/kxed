@@ -58,7 +58,7 @@ cargo test --locked -p xtask
 cargo xtask code-shape
 tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
 cargo check --locked -p 'kxed-example-*'

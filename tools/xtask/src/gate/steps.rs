@@ -112,7 +112,6 @@ pub fn all() -> Vec<Step> {
                 "nextest",
                 "run",
                 "--locked",
-                "--no-fail-fast",
                 "--workspace",
                 "--exclude",
                 "xtask",
