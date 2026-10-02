@@ -8,12 +8,16 @@ use serde_json::Value;
 /// 回包里的异常码头；有它时按码分类，没有时退回到 HTTP 状态码。
 const EXCEPTION_CODE: &str = "x-clickhouse-exception-code";
 
-/// 服务端过载、超时、网络、副本暂不可用与磁盘空间或 IO 失败，重试可能成功；
-/// 磁盘类按整批不可达处理，写满窗口内的变更与导入页不进 dead letter。
+/// 服务端过载、配额超限（201）、超时、网络、副本暂不可用与磁盘空间或 IO 失败，重试可能成功；
+/// 磁盘与配额类按整批不可达处理，写满或配额窗口内的变更与导入页不进 dead letter。
 const RETRYABLE: &[u32] = &[
-    75, 159, 160, 202, 203, 204, 209, 210, 236, 241, 242, 243, 252, 275, 285, 294, 319, 394, 425,
-    439, 473, 999,
+    75, 159, 160, 201, 202, 203, 204, 209, 210, 236, 241, 242, 243, 252, 275, 285, 294, 319, 394,
+    425, 439, 473, 999,
 ];
+
+/// 未知用户、密码错误或缺失、来源地址不允许、库与表授权缺失、认证失败：改配置或授权后才恢复，
+/// 与 HTTP 引擎的 401、403 一样按整批不可达处理，不消耗 attempts。
+const CREDENTIALS: &[u32] = &[192, 193, 194, 195, 291, 497, 516];
 
 /// 语句、参数、类型或对象名不成立，由调用方修正请求；只读模式下的写入（164）也在此类。
 const CLIENT: &[u32] = &[
@@ -186,8 +190,20 @@ pub(super) async fn send(
         return Ok(text);
     }
     let code = header_code.or_else(|| body_code(&text));
+    static AUTH_GATE: LogGate = LogGate::new();
     static REJECT_GATE: LogGate = LogGate::new();
-    if let Some(suppressed) = REJECT_GATE.admit() {
+    if is_credentials(status, code) {
+        if let Some(suppressed) = AUTH_GATE.admit() {
+            tracing::error!(
+                engine = http.engine(),
+                operation,
+                status = status.as_u16(),
+                code,
+                suppressed,
+                "search engine rejected the credentials, check the engine auth configuration"
+            );
+        }
+    } else if let Some(suppressed) = REJECT_GATE.admit() {
         tracing::warn!(
             engine = http.engine(),
             operation,
@@ -207,7 +223,17 @@ fn body_code(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+fn is_credentials(status: StatusCode, code: Option<u32>) -> bool {
+    match code {
+        Some(code) => CREDENTIALS.contains(&code),
+        None => matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
+    }
+}
+
 fn classify(status: StatusCode, code: Option<u32>, operation: &'static str) -> Failure {
+    if is_credentials(status, code) {
+        return Failure::Retryable;
+    }
     match code {
         Some(code) if RETRYABLE.contains(&code) => Failure::Retryable,
         Some(code) if CLIENT.contains(&code) => Failure::Rejected(
