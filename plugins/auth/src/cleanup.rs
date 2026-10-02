@@ -57,13 +57,14 @@ impl Janitor {
 
     /// 清理到期的 guard 并探测失败 guard 的存储，返回是否没有 guard 处于降级。
     /// 删满一批说明还有积压，该 guard 立即再次到期；下一批经调用方的 stop 检查后执行。
-    /// 清理与探测的结果都经 `HealthGate` 去抖：连续失败达到阈值才降级，一次成功即恢复。
+    /// 清理失败可能只是业务池被占满，只有探测失败计入 `HealthGate`：连续失败达到阈值才降级，一次成功即恢复。
     pub(crate) async fn run_due(&mut self) -> bool {
         let now = Instant::now();
         for guard in &mut self.guards {
             if guard.due <= now {
                 guard.clean().await;
-            } else if guard.probe.is_some_and(|probe| probe <= now) {
+            }
+            if guard.probe.is_some_and(|probe| probe <= now) {
                 guard.check().await;
             }
         }
@@ -86,11 +87,11 @@ impl Scheduled {
         if result.is_ok() {
             self.retry = FIRST_RETRY.min(self.interval);
             self.probe = None;
+            self.record(true);
         } else {
             self.retry = (self.retry * 2).min(self.interval);
-            self.probe = Some(now + HEALTH_PROBE);
+            self.probe.get_or_insert(now + HEALTH_PROBE);
         }
-        self.record(result.is_ok());
     }
 
     async fn check(&mut self) {

@@ -1,8 +1,9 @@
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions,
-    LoginPolicy, RevokeScope, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
+    AuthAudit, AuthError, AuthFuture, AuthMetrics, AuthPlugin, AuthPrincipal, AuthStore,
+    LoginOptions, LoginPolicy, RevokeScope, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
     UnavailableCause,
 };
+use kxed_core::testing::RunningPluginHarness;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -135,6 +136,76 @@ async fn health_probes_answer_despite_a_corrupt_record() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(store.probes.load(Ordering::SeqCst) > started);
+    running.shutdown().await.unwrap();
+    database.close().await.unwrap();
+}
+
+/// 单连接内存 SQLite 上启动 plugin，清理每秒到期、存储调用 1 秒超时。
+async fn single_connection_store() -> (DatabaseConnection, RunningPluginHarness) {
+    let mut options = ConnectOptions::new("sqlite::memory:");
+    options.max_connections(1).sqlx_logging(false);
+    let database = Database::connect(options).await.unwrap();
+    SqlAuthStore::migrate(&database, super::TEXT_IDS)
+        .await
+        .unwrap();
+    let store = SqlAuthStore::new(database.clone(), "pool").await.unwrap();
+    let running = super::harness()
+        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .plugin(AuthPlugin::new().with_store(Arc::new(store)))
+        .boot()
+        .await
+        .unwrap();
+    (database, running)
+}
+
+/// 业务池被占满时清理与探测都取不到连接，探测连接应答正常：readiness 不转红，只计 pool_exhausted。
+#[tokio::test]
+async fn a_saturated_pool_keeps_readiness_while_the_probe_connection_answers() {
+    let (database, mut running) = single_connection_store().await;
+    let held = database
+        .get_sqlite_connection_pool()
+        .acquire()
+        .await
+        .unwrap();
+    let started = AuthMetrics::store_pool_exhausted();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while AuthMetrics::store_pool_exhausted() < started + 2 {
+            assert!(
+                running.status::<AuthPlugin>().unwrap().ready,
+                "a saturated business pool degraded readiness"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("health probes must fall back to the probe connection");
+    drop(held);
+    running.shutdown().await.unwrap();
+    database.close().await.unwrap();
+}
+
+/// 业务池占满且存储本身不可读时，探测连接的失败照常计入，连续失败达到阈值后 readiness 降级。
+#[tokio::test]
+async fn a_saturated_pool_over_a_broken_store_still_degrades() {
+    let (database, mut running) = single_connection_store().await;
+    database
+        .execute_unprepared("DROP TABLE kxed_auth_subjects")
+        .await
+        .unwrap();
+    let held = database
+        .get_sqlite_connection_pool()
+        .acquire()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("a store the probe connection cannot read must degrade readiness");
+    drop(held);
     running.shutdown().await.unwrap();
     database.close().await.unwrap();
 }

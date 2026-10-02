@@ -149,6 +149,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
         "kxed_auth_store_timeouts_total{guard=\"user\",path=\"request\"} 1\n",
         "kxed_auth_store_timeouts_total{guard=\"user\",path=\"background\"} 1\n",
         "# TYPE kxed_auth_renew_failures_total counter\n",
+        "# TYPE kxed_auth_store_pool_exhausted_total counter\n",
     ] {
         assert!(text.contains(line), "{text}");
     }

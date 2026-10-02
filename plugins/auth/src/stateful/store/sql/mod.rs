@@ -11,6 +11,7 @@ use sea_orm::{
 };
 
 mod audit;
+mod health;
 mod schema;
 mod write;
 
@@ -24,6 +25,7 @@ const RENEW_CONCURRENCY: usize = 4;
 #[derive(Clone)]
 pub struct SqlAuthStore {
     database: DatabaseConnection,
+    probe: Option<DatabaseConnection>,
     namespace: String,
     dialect: SqlDialect,
     renewals: std::sync::Arc<tokio::sync::Semaphore>,
@@ -47,6 +49,7 @@ impl SqlAuthStore {
         }
         let dialect = dialect(&database).await?;
         Ok(Self {
+            probe: health::probe_pool(&database),
             database,
             namespace,
             dialect,
@@ -270,31 +273,7 @@ fn corrupt(reason: &'static str) -> AuthError {
 
 impl AuthStore for SqlAuthStore {
     fn health(&self) -> AuthFuture<'_, ()> {
-        Box::pin(async move {
-            let query = self
-                .select()
-                .columns(kxed_core::audit::AUDIT_COLUMNS)
-                .limit(1)
-                .to_owned();
-            // 只核对列类型、不解析 body：单条坏记录由读到它的认证报 store_corrupt，不让整个存储判为不可用。
-            if let Some(row) = self.database.query_one(&query).await.map_err(unavailable)? {
-                row.try_get::<String>("", "id").map_err(unavailable)?;
-                row.try_get::<String>("", "body").map_err(unavailable)?;
-                row.try_get::<i64>("", "last_seen_at")
-                    .map_err(unavailable)?;
-                row.try_get::<Option<String>>("", "cookie_id")
-                    .map_err(unavailable)?;
-            }
-            let query = Query::select()
-                .from(SUBJECTS)
-                .column("account")
-                .columns(kxed_core::audit::AUDIT_COLUMNS)
-                .cond_where(self.scope())
-                .limit(1)
-                .to_owned();
-            self.database.query_one(&query).await.map_err(unavailable)?;
-            Ok(())
-        })
+        Box::pin(self.check_health())
     }
 
     fn issue<'a>(

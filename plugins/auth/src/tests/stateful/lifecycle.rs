@@ -226,8 +226,8 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
     })
     .await
     .unwrap();
-    // 清理在失败后 1 秒、3 秒重试，之后按 3 秒间隔；此刻下一次清理还在约 2.5 秒之后。
-    tokio::time::sleep(Duration::from_millis(3_500)).await;
+    // 清理在失败后 1 秒、3 秒重试，之后按 3 秒间隔；降级发生在第一次重试时，此刻下一次清理还在约 2.5 秒之后。
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
     let cleanups = store.cleanups.load(Ordering::SeqCst);
     store.fail.store(false, Ordering::SeqCst);
     tokio::time::timeout(Duration::from_millis(1_800), async {

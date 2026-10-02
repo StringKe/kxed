@@ -10,6 +10,7 @@ const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
 const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeouts_total";
 const RENEW_FAMILY: &str = "kxed_auth_renew_failures_total";
+const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhausted_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +136,12 @@ impl AuthMetrics {
         }
         let _ = writeln!(output, "# TYPE {RENEW_FAMILY} counter");
         let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failures());
+        let _ = writeln!(output, "# TYPE {EXHAUSTED_FAMILY} counter");
+        let _ = writeln!(
+            output,
+            "{EXHAUSTED_FAMILY} {}",
+            Self::store_pool_exhausted()
+        );
         output
     }
 
@@ -143,10 +150,15 @@ impl AuthMetrics {
         crate::stateful::store::renew::failures()
     }
 
+    /// 进程内 `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答成功的次数。
+    pub fn store_pool_exhausted() -> u64 {
+        crate::stateful::store::exhausted::count()
+    }
+
     /// 未注册 plugin 时只输出 family 声明，没有可枚举的 guard。
     pub fn idle_metrics() -> String {
         format!(
-            "# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n# TYPE {TIMEOUT_FAMILY} counter\n# TYPE {RENEW_FAMILY} counter\n"
+            "# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n# TYPE {TIMEOUT_FAMILY} counter\n# TYPE {RENEW_FAMILY} counter\n# TYPE {EXHAUSTED_FAMILY} counter\n"
         )
     }
 }
