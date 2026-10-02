@@ -43,11 +43,7 @@ impl SessionBackend for SlowSave {
         self.inner.create(id, record)
     }
 
-    fn save<'a, 'b, 'c, 'f>(
-        &'a self,
-        id: &'b Id,
-        record: &'c StoredRecord,
-    ) -> BackendFuture<'f, ()>
+    fn save<'a, 'b, 'c, 'f>(&'a self, id: &'b Id, record: &'c StoredRecord) -> BackendFuture<'f, ()>
     where
         'a: 'f,
         'b: 'f,
@@ -62,11 +58,7 @@ impl SessionBackend for SlowSave {
         })
     }
 
-    fn load<'a, 'b, 'f>(
-        &'a self,
-        id: &'b Id,
-        max_bytes: usize,
-    ) -> BackendFuture<'f, LoadedRecord>
+    fn load<'a, 'b, 'f>(&'a self, id: &'b Id, max_bytes: usize) -> BackendFuture<'f, LoadedRecord>
     where
         'a: 'f,
         'b: 'f,
@@ -98,7 +90,11 @@ async fn login(
         .unwrap()
         .clone();
     match sessions
-        .login(&session, AuthPrincipal::new(subject), LoginOptions::default())
+        .login(
+            &session,
+            AuthPrincipal::new(subject),
+            LoginOptions::default(),
+        )
         .await
     {
         Ok(_) => StatusCode::OK,
