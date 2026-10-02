@@ -1,9 +1,11 @@
 mod error;
+mod log_capture;
 mod request_scope;
 mod running;
 mod ws_mount;
 
 pub use error::PluginHarnessError;
+pub use log_capture::pin_callsite_interest;
 pub use running::RunningPluginHarness;
 
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
