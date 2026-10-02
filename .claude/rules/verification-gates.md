@@ -9,9 +9,9 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
 - 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、compose、deploy-static），它不进入日常 gate。gate 不生成 rustdoc HTML。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
-- all-features 的 clippy、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check 与三个 smoke 连续运行，不穿插 all-features 命令。
+- all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
-- gate 的 `test` 步是 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
+- gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组参数只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
 
 ## 额外触发
@@ -20,7 +20,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 本地测试服务由仓库根 `compose.yaml` 提供，测试变量用 `cargo xtask services env --sql <pg|mysql|tidb> --kv <redis|valkey>` 生成，只在子 shell 里 `eval`，不与 gate 共用 shell；启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。
 
-Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。用 `--sql pg`、`--sql mysql` 各生成一轮 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。用 `--sql pg`、`--sql mysql` 各生成一轮 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::tests::/))'`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端。每轮先 `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` 重建容器，再用 `--kv redis`、`--kv valkey` 各生成一轮 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`，运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 
