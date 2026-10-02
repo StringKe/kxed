@@ -4,6 +4,7 @@ use argon2::{Argon2, PasswordHasher as _};
 use kxed_core::plugin::{Plugin, PluginFuture, PluginManager, PluginStart, PluginTasks};
 use kxed_core::{ConfigLoader, SecretString};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier, PasswordVerifyError};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -30,8 +31,16 @@ async fn scoped_tasks() -> (PluginManager, Arc<PluginTasks>) {
 
 type Gate = Arc<(Mutex<bool>, Condvar)>;
 
-fn hold(gate: Gate) -> impl FnOnce() + Send + 'static {
+/// 与 kxed-core 进程级 blocking 池的 worker 数取法一致。
+fn blocking_workers() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .clamp(1, 32)
+}
+
+fn hold(gate: Gate, started: Arc<AtomicUsize>) -> impl FnOnce() + Send + 'static {
     move || {
+        started.fetch_add(1, Ordering::SeqCst);
         let (open, opened) = &*gate;
         let mut open = open.lock().unwrap();
         while !*open {
@@ -57,16 +66,29 @@ async fn a_full_process_blocking_queue_reports_busy_and_recovers() {
     let (_first_manager, first) = scoped_tasks().await;
     let (_second_manager, second) = scoped_tasks().await;
     let gate: Gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let started = Arc::new(AtomicUsize::new(0));
     let mut held = (0..MANAGED_TASK_CAPACITY)
         .map(|id| {
             first
-                .spawn_blocking(format!("held-{id}"), hold(gate.clone()))
+                .spawn_blocking(format!("held-{id}"), hold(gate.clone(), started.clone()))
                 .unwrap()
         })
         .collect::<Vec<_>>();
+    // 每个 worker 都已取走一个任务并停在闸门上之后，队列不会再腾出空位，「已满」才是稳定状态。
+    let workers = blocking_workers();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while started.load(Ordering::SeqCst) < workers {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("every blocking worker picks up a held task");
     let mut queue_full = false;
     for id in 0..=32 {
-        match second.spawn_blocking(format!("overflow-{id}"), hold(gate.clone())) {
+        match second.spawn_blocking(
+            format!("overflow-{id}"),
+            hold(gate.clone(), started.clone()),
+        ) {
             Ok(task) => held.push(task),
             Err(_) => {
                 queue_full = true;
