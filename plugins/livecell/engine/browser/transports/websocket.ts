@@ -1,6 +1,7 @@
 import type { WireMessage } from '../protocol'
 import type { TransportReceiver } from './types'
 import { MessageAssembler } from './chunks'
+import { COMMAND_TIMEOUT_MS } from '../client/command-deadline'
 
 export type WebSocketTransportState = 'idle' | 'connecting' | 'handshaking' | 'ready' | 'backoff' | 'stopped'
 
@@ -10,6 +11,7 @@ export interface WebSocketLifecycle {
   malformed(error: unknown): void
   exhausted(attempts: number): void
   acknowledged?(eventId: string): void
+  busy?(): boolean
 }
 
 interface CommandAck {
@@ -140,6 +142,7 @@ export class WebSocketTransport {
     })
     candidate.addEventListener('message', (event) => {
       if (this.socket !== candidate || typeof event.data !== 'string') return
+      if (this.state === 'ready') this.clearDeadline()
       try {
         const frame: unknown = JSON.parse(event.data)
         if (isCommandAck(frame)) {
@@ -199,18 +202,38 @@ export class WebSocketTransport {
     this.deadlineTimer = null
   }
 
+  // 已就绪的 socket 可能半开且无出站数据就等不来 close：按断线弃掉，清零退避重连。
+  private resume() {
+    if (this.state === 'ready') this.abandon()
+    this.resumeImmediate(true)
+  }
+
+  // 回到可见时发一帧只换回确认的探活帧，期限内收不到任何服务端帧按 resume 处理。
+  // 服务端在命令返回前不读下一帧：在途 WS 命令期间不探活，由命令自己的期限判定半开。
+  private probe() {
+    const socket = this.socket
+    if (!this.ready() || this.deadlineTimer !== null || this.lifecycle.busy?.()) return
+    try {
+      socket!.send(JSON.stringify({ $kxed: 'ping', id: 'probe' }))
+    } catch {
+      return this.resume()
+    }
+    this.deadlineTimer = window.setTimeout(() => {
+      this.deadlineTimer = null
+      if (this.socket === socket) this.resume()
+    }, COMMAND_TIMEOUT_MS)
+  }
+
   // 三个即时重试触发点：网络恢复、回到可见、以及降级后的首次用户交互；
   // 命中时清零退避提前重连，避免可恢复的传输故障拖满整个退避周期。
-  // 网络恢复时已就绪的 socket 可能半开且无出站数据就等不来 close：按断线弃掉再重连。
   private bindRetryTriggers() {
     if (this.triggersBound) return
     this.triggersBound = true
-    window.addEventListener('online', () => {
-      if (this.state === 'ready') this.abandon()
-      this.resumeImmediate(true)
-    })
+    window.addEventListener('online', () => this.resume())
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.resumeImmediate(true)
+      if (document.visibilityState !== 'visible') return
+      this.probe()
+      this.resumeImmediate(true)
     })
     const interaction = () => {
       if (this.probeArmed) this.resumeImmediate(false)

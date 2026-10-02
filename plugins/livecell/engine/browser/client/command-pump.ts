@@ -161,6 +161,11 @@ export class CommandPump {
     this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, this.deadline.remaining(active) ?? 0))
   }
 
+  awaitingWebSocket() {
+    const active = this.commands.active()
+    return active?.transport === 'websocket' && !active.received
+  }
+
   // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
   // 重试用尽，或剩余命令预算容不下退避加服务端再等一轮页锁时返回 false，由调用方按命令错误结算，不等计时器到期弃掉连接。
   // 命令已以同一 event_id 改走 POST 时这条回执作废，结果由 POST 结算。

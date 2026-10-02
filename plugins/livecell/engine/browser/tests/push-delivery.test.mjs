@@ -79,3 +79,46 @@ test('online on a ready connection abandons the socket and reports the push gap 
   await flush()
   assert.equal(named(events, 'livecell:realtime-lagged').length, 1)
 })
+
+test('a visible page probes its ready connection and reconnects when the probe goes unanswered', async () => {
+  const { events, documentEvents, socket } = await connectedSession()
+  const timers = manualTimers()
+  documentEvents.fire('visibilitychange')
+  assert.deepEqual(socket.sent.at(-1), { $kxed: 'ping', id: 'probe' })
+  assert.equal(named(events, 'livecell:disconnected').length, 0)
+
+  timers.fire(8000)
+  assert.equal(socket.readyState, FakeWebSocket.CLOSING, 'an unanswered probe means the idle socket is half-open')
+  assert.equal(named(events, 'livecell:disconnected').length, 1)
+  timers.fire(500)
+  const next = FakeWebSocket.instances[1]
+  next.readyState = FakeWebSocket.OPEN
+  next.emit('open')
+  next.emit('message', connectResponse(next, 3))
+  await flush()
+  assert.equal(named(events, 'livecell:realtime-lagged').length, 1)
+})
+
+test('a visible page does not probe while a websocket command is in flight', async () => {
+  const { events, documentEvents, socket } = await connectedSession()
+  manualTimers()
+  void window.$kxed.send('save').catch(() => undefined)
+  socket.emit('message', { data: JSON.stringify({ $kxed: 'ack', id: socket.sent.at(-1).event_id }) })
+  documentEvents.fire('visibilitychange')
+  assert.ok(!socket.sent.some((frame) => frame.$kxed === 'ping'), 'the server reads the next frame only after the command returns')
+  assert.equal(socket.readyState, FakeWebSocket.OPEN)
+  assert.equal(named(events, 'livecell:disconnected').length, 0)
+})
+
+test('an acknowledged probe keeps the connection without reporting a push gap', async () => {
+  const { events, documentEvents, socket } = await connectedSession()
+  const timers = manualTimers()
+  documentEvents.fire('visibilitychange')
+  assert.equal(socket.sent.at(-1).$kxed, 'ping')
+  socket.emit('message', { data: JSON.stringify({ $kxed: 'ack', id: 'probe' }) })
+  timers.fire(8000)
+  assert.equal(socket.readyState, FakeWebSocket.OPEN)
+  assert.equal(FakeWebSocket.instances.length, 1)
+  assert.equal(named(events, 'livecell:disconnected').length, 0)
+  assert.equal(named(events, 'livecell:realtime-lagged').length, 0)
+})
