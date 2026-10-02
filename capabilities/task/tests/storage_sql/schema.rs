@@ -1,7 +1,7 @@
 use super::support::admission;
 use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::time::Duration;
 
 const WIDE_TASK_TABLE: [&str; 5] = [
@@ -26,18 +26,6 @@ async fn index(database: &sea_orm::DatabaseConnection, name: &str) -> Option<Str
 
 async fn lease_index(database: &sea_orm::DatabaseConnection) -> Option<String> {
     index(database, "kxed_task_lease").await
-}
-
-async fn format_index_valid(database: &sea_orm::DatabaseConnection) -> bool {
-    let valid = "SELECT COUNT(*) AS valid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_other_format' AND i.indisvalid AND i.indisready";
-    database
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, valid))
-        .await
-        .unwrap()
-        .unwrap()
-        .try_get::<i64>("", "valid")
-        .unwrap()
-        == 1
 }
 
 async fn plan(database: &sea_orm::DatabaseConnection, query: &str) -> String {
@@ -160,60 +148,6 @@ async fn task_tables_index_only_leased_records_and_a_table_missing_that_index_ga
             .collect::<Vec<_>>(),
         [task.id]
     );
-    store.close().await.unwrap();
-    database.close().await.unwrap();
-}
-
-/// 补建被 `startup_timeout` 截断后，服务端仍把 `CONCURRENTLY` 建完：不等下一次启动重建，索引自己变为有效。
-#[tokio::test]
-async fn a_postgres_index_build_cut_off_by_the_startup_timeout_still_completes() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL");
-        return;
-    };
-    if !url.starts_with("postgres") {
-        eprintln!("SKIP: only PostgreSQL builds added indexes concurrently");
-        return;
-    }
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
-        ..Default::default()
-    };
-    SqlTaskStore::connect(&config)
-        .await
-        .unwrap()
-        .close()
-        .await
-        .unwrap();
-    let database = sea_orm::Database::connect(&url).await.unwrap();
-    database
-        .execute_unprepared("DROP INDEX IF EXISTS kxed_task_other_format")
-        .await
-        .unwrap();
-    let writer = database.begin().await.unwrap();
-    writer
-        .execute_unprepared("LOCK TABLE kxed_task_records IN ROW EXCLUSIVE MODE")
-        .await
-        .unwrap();
-    let truncated = SqlTaskStoreConfig {
-        startup_timeout: Duration::from_secs(1),
-        ..config.clone()
-    };
-    assert!(SqlTaskStore::connect(&truncated).await.is_err());
-    assert!(!format_index_valid(&database).await);
-    writer.rollback().await.unwrap();
-    let completed = tokio::time::timeout(Duration::from_secs(10), async {
-        while !format_index_valid(&database).await {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    });
-    assert!(
-        completed.await.is_ok(),
-        "the abandoned concurrent build must finish on the server without another startup"
-    );
-    let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(format_index_valid(&database).await);
     store.close().await.unwrap();
     database.close().await.unwrap();
 }

@@ -3,7 +3,7 @@ use crate::storage::TaskStoreError;
 use kxed_core::audit::ActorIdKind;
 use sea_orm::DatabaseConnection;
 
-/// PostgreSQL 在事务外用 `CONCURRENTLY` 给已有表补建索引：建索引期间不挡写入，调用方到期放弃后服务端仍把索引建完并生效。
+/// PostgreSQL 在事务外用 `CONCURRENTLY` 给已有表补建索引：建索引期间不挡写入；这条会话把客户端断开检查关掉，调用方到期放弃后服务端仍把索引建完并生效。
 /// 返回 `false` 时没有处理，由迁移事务补建。
 #[cfg(feature = "storage-postgres")]
 pub(super) async fn add(
@@ -56,7 +56,8 @@ async fn build(
     use sea_orm::sqlx::{raw_sql, AssertSqlSafe, Row};
     use sea_orm::{ConnectionTrait, DbBackend, Statement};
     let unavailable = |error: sea_orm::sqlx::Error| crate::storage::backend::unavailable(error);
-    raw_sql("SET statement_timeout = 0; SET lock_timeout = 0")
+    // 非 0 的 client_connection_check_interval 会在客户端断开后中止语句；PostgreSQL 14 以下没有这个参数，查询无行。
+    raw_sql("SET statement_timeout = 0; SET lock_timeout = 0; SELECT set_config(name, '0', false) FROM pg_settings WHERE name = 'client_connection_check_interval'")
         .execute(&mut *session)
         .await
         .map_err(unavailable)?;

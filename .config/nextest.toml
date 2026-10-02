@@ -24,8 +24,13 @@ priority = 100
 [profile.sql]
 
 [[profile.sql.overrides]]
+filter = 'package(kxed-task) & binary(storage_sql) & test(/^concurrent_index::/)'
+test-group = "task-sql-index"
+
+[[profile.sql.overrides]]
 filter = 'package(kxed-task) & binary(storage_sql)'
 test-group = "task-sql"
 
 [test-groups]
 task-sql = { max-threads = 6 }
+task-sql-index = { max-threads = 1 }

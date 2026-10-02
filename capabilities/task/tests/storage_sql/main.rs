@@ -5,6 +5,7 @@ mod admission;
 mod audit;
 mod checkpoint;
 mod claim_locking;
+mod concurrent_index;
 mod connection;
 mod contract;
 mod cron_model;
