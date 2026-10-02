@@ -59,6 +59,24 @@ for resource in httproute/kxed-http tcproute/kxed-tcp udproute/kxed-udp; do
   fi
 done
 
+policy_accepted() {
+  [[ "$(runtime_kube -n kxed get clienttrafficpolicy kxed-client-keepalive \
+    -o jsonpath='{range .status.ancestors[*].conditions[?(@.type=="Accepted")]}{.status}{end}')" == "True" ]]
+}
+
+policy_ready=false
+for ((attempt = 1; attempt <= 90; attempt += 1)); do
+  if policy_accepted 2>/dev/null; then
+    policy_ready=true
+    break
+  fi
+  sleep 2
+done
+if [[ "$policy_ready" != "true" ]]; then
+  echo "FAIL: ClientTrafficPolicy/kxed-client-keepalive is not Accepted" >&2
+  exit 1
+fi
+
 find_proxy_service() {
   local services count
   services="$(runtime_kube -n envoy-gateway-system get service \

@@ -24,11 +24,12 @@ cargo xtask default-process-smoke
 KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 ```
 
-`kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute` 和 `UDPRoute`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。Gateway API 资源另用临时 kind 集群做 server-side dry-run：安装固定的 Gateway API v1.6.1 Standard CRD 后运行 `gateway-api-server-dry-run.sh`，错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
+`kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute`、`UDPRoute` 和 Envoy Gateway 的 `ClientTrafficPolicy`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。Gateway API 资源另用临时 kind 集群做 server-side dry-run：安装固定的 Gateway API v1.6.1 Standard CRD 与 Envoy Gateway v1.9.0 CRD 后运行 `gateway-api-server-dry-run.sh`，错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
 
 ```bash
 kind create cluster --name kxed-schema
 kubectl --context kind-kxed-schema apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml
+kubectl --context kind-kxed-schema apply --server-side -f https://github.com/envoyproxy/gateway/releases/download/v1.9.0/envoy-gateway-crds.yaml
 KXED_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
 kind delete cluster --name kxed-schema
 ```

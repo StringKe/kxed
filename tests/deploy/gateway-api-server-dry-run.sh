@@ -31,6 +31,8 @@ for crd in "${crds[@]}"; do
   fi
 done
 
+kube wait --for=condition=Established crd/clienttrafficpolicies.gateway.envoyproxy.io --timeout=120s
+
 kube get namespace kxed >/dev/null 2>&1 || kube create namespace kxed
 
 for overlay in \

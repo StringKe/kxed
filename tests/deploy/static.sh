@@ -10,7 +10,7 @@ systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4ef
 kubeconform_image="ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
 caddy_image="caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
 nginx_image="nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8"
-gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute"
+gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute,ClientTrafficPolicy"
 
 overlays=(
   deploy/k8s/base
