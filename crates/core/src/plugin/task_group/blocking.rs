@@ -101,7 +101,7 @@ impl TaskGroup {
         // 放进临界区会让同一 plugin 的其他 spawn 与 job 回调的 finish_task 一起阻塞在 tokio worker 上。
         let pool = blocking_pool()?;
         let mut state = self.state.lock();
-        self.admit(&mut state, TaskKind::Work)?;
+        self.admit(&state, TaskKind::Work)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let plugin = self.plugin;
         let task_name = name.clone();
@@ -128,7 +128,7 @@ impl TaskGroup {
             let output = catch_handler_panic_sync(operation)
                 .map_err(|caught| bounded_failure(panicked(&caught)));
             let failure = output.as_ref().err().cloned();
-            finish_task(weak_state, plugin, task_name.clone(), health, failure);
+            finish_task(weak_state, id, plugin, task_name.clone(), health, failure);
             let output = output.map_err(|message| PluginError::TaskFailed {
                 plugin,
                 task: task_name,

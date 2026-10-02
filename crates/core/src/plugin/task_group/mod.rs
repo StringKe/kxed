@@ -1,10 +1,13 @@
 mod blocking;
+mod detach;
 mod finish;
 #[cfg(test)]
 mod tests;
 
 use blocking::BlockingTaskObservation;
 pub use blocking::PluginBlockingTask;
+use detach::DetachableObservation;
+pub use detach::PluginDetachable;
 
 use super::health::{PluginActivation, PluginHealth};
 use super::tasks::{
@@ -31,6 +34,7 @@ enum TaskKind {
 enum OwnedTaskKind {
     Async(JoinHandle<()>),
     Blocking(BlockingTaskObservation),
+    Detachable(DetachableObservation),
 }
 
 struct OwnedTask {
@@ -53,11 +57,19 @@ impl OwnedTask {
         }
     }
 
+    fn detachable(name: String, task: DetachableObservation) -> Self {
+        Self {
+            name,
+            task: Some(OwnedTaskKind::Detachable(task)),
+        }
+    }
+
     fn is_finished(&self) -> bool {
         match self.task.as_ref() {
             None => true,
             Some(OwnedTaskKind::Async(task)) => task.is_finished(),
             Some(OwnedTaskKind::Blocking(task)) => task.is_finished(),
+            Some(OwnedTaskKind::Detachable(task)) => task.is_finished(),
         }
     }
 
@@ -67,6 +79,7 @@ impl OwnedTask {
             Some(OwnedTaskKind::Blocking(task)) => {
                 task.cancel_handle().store(true, Ordering::Release);
             }
+            Some(OwnedTaskKind::Detachable(task)) => task.cancel(),
             None => {}
         }
     }
@@ -179,8 +192,8 @@ impl TaskGroup {
     }
 
     /// 准入必须与登记在同一把锁内完成，否则 request_stop 之后仍可能插入晚到的 task。
-    fn admit(&self, state: &mut TaskState, kind: TaskKind) -> PluginResult {
-        state.tasks.retain(|_, task| !task.is_finished());
+    /// 结束的 task 在 finish_task 里自行摘除，tasks 只含在途 task。
+    fn admit(&self, state: &TaskState, kind: TaskKind) -> PluginResult {
         if state.closed {
             return Err(PluginError::message(format!(
                 "plugin {} is no longer accepting managed tasks",
@@ -210,27 +223,22 @@ impl TaskGroup {
     {
         let name = name.into();
         let handle = self.runtime_for(&name)?;
-        let mut state = self.state.lock();
-        self.admit(&mut state, kind)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let activation = self.activation.clone();
         let stop = self.token();
-        let startup = match kind {
+        let (startup, report) = match kind {
             TaskKind::Service => {
                 let (startup, report) = oneshot::channel();
-                state.startups.push(ServiceStartup {
-                    task: name.clone(),
-                    report,
-                });
-                Some(startup)
+                (Some(startup), Some(report))
             }
-            TaskKind::Work => None,
+            TaskKind::Work => (None, None),
         };
         let health = self.health.clone();
         let plugin = self.plugin;
         let task_name = name.clone();
         let weak_state = Arc::downgrade(&self.state);
         let (registered, registration) = oneshot::channel();
+        // spawn 会唤醒空闲 worker，放在锁外；准入失败时 registered 随返回丢弃，task 不执行 future 直接退出。
         let task = handle.spawn(async move {
             if registration.await.is_err() {
                 return;
@@ -239,8 +247,16 @@ impl TaskGroup {
                 Some(startup) => run_service(activation, stop, startup, future).await,
                 None => run_work(future).await,
             };
-            finish_task(weak_state, plugin, task_name, health, failure);
+            finish_task(weak_state, id, plugin, task_name, health, failure);
         });
+        let mut state = self.state.lock();
+        self.admit(&state, kind)?;
+        if let Some(report) = report {
+            state.startups.push(ServiceStartup {
+                task: name.clone(),
+                report,
+            });
+        }
         state.tasks.insert(id, OwnedTask::asynchronous(name, task));
         drop(state);
         let _ = registered.send(());
@@ -282,6 +298,7 @@ impl TaskGroup {
 
 fn finish_task(
     state: Weak<Mutex<TaskState>>,
+    id: u64,
     plugin: &'static str,
     task: String,
     health: PluginHealth,
@@ -303,6 +320,10 @@ fn finish_task(
         return;
     };
     let mut state = state.lock();
+    // 摘下的是正在收尾的自身：清掉句柄再 drop，不对自己 abort。
+    if let Some(mut finished) = state.tasks.remove(&id) {
+        finished.task = None;
+    }
     if let Some(message) = failure {
         if state.completed.len() < PLUGIN_FAILURE_CAPACITY {
             state.completed.push(PluginError::TaskFailed {

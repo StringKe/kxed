@@ -271,3 +271,51 @@ async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
     tokio::task::yield_now().await;
     assert!(!ran.load(Ordering::Acquire));
 }
+
+#[tokio::test]
+async fn a_detachable_dropped_midway_finishes_in_the_group_and_shutdown_waits_for_it() {
+    let (mut manager, tasks) = scoped_tasks().await;
+    let (open, gate) = tokio::sync::oneshot::channel::<()>();
+    let finished = Arc::new(AtomicBool::new(false));
+    let marker = finished.clone();
+    let mut work = tasks
+        .detachable("held", async move {
+            let _ = gate.await;
+            marker.store(true, Ordering::Release);
+        })
+        .unwrap();
+    assert!(futures_util::poll!(&mut work).is_pending());
+    drop(work);
+    let shutdown = tokio::spawn(async move { manager.shutdown().await });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(!shutdown.is_finished());
+    open.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), shutdown)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(finished.load(Ordering::Acquire));
+}
+
+#[tokio::test]
+async fn finished_managed_work_returns_its_slot_without_a_later_admission() {
+    let (_manager, tasks) = scoped_tasks().await;
+    for id in 0..2 * MANAGED_TASK_CAPACITY {
+        assert_eq!(
+            tasks
+                .detachable(format!("inline-{id}"), async move { id })
+                .unwrap()
+                .await,
+            id
+        );
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        tasks
+            .spawn(format!("spawned-{id}"), async move {
+                let _ = done_tx.send(());
+                Ok(())
+            })
+            .unwrap();
+        done_rx.await.unwrap();
+    }
+}

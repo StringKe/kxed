@@ -41,6 +41,8 @@ impl TaskGroup {
         let mut blocking_cancellations = Vec::new();
         let mut async_pending = FuturesUnordered::new();
         let mut blocking_pending = FuturesUnordered::new();
+        let mut detachable_cancellations = Vec::new();
+        let mut detachable_pending = FuturesUnordered::new();
         let mut running = HashMap::new();
         for (&id, task) in owner.tasks.iter_mut() {
             running.insert(id, task.name.clone());
@@ -53,13 +55,20 @@ impl TaskGroup {
                     blocking_cancellations.push(task.cancel_handle());
                     blocking_pending.push(task.join().map(move |result| (id, result)));
                 }
+                OwnedTaskKind::Detachable(task) => {
+                    detachable_cancellations.push(task.observer());
+                    detachable_pending.push(task.joined().map(move |()| id));
+                }
             }
         }
         let mut owner_failures = Vec::new();
         let deadline = tokio::time::sleep(timeout);
         tokio::pin!(deadline);
         let timed_out = loop {
-            if async_pending.is_empty() && blocking_pending.is_empty() {
+            if async_pending.is_empty()
+                && blocking_pending.is_empty()
+                && detachable_pending.is_empty()
+            {
                 break false;
             }
             tokio::select! {
@@ -75,6 +84,9 @@ impl TaskGroup {
                     if let Err(error) = result {
                         record_failure(&mut owner_failures, error);
                     }
+                }
+                Some(id) = detachable_pending.next(), if !detachable_pending.is_empty() => {
+                    running.remove(&id);
                 }
                 _ = &mut deadline => break true,
             }
@@ -94,6 +106,10 @@ impl TaskGroup {
                 cancelled.store(true, Ordering::Release);
             }
             drop(blocking_pending);
+            drop(detachable_pending);
+            for task in detachable_cancellations {
+                task.cancel();
+            }
             for abort in async_aborts {
                 abort.abort();
             }
