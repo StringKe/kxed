@@ -11,6 +11,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use serde_json::json;
+use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
 use tower_sessions::session::Id;
 
@@ -139,5 +140,62 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();
     assert_eq!(exists, 0);
     assert_eq!(metrics.record_load_rejects(), 1);
+    running.shutdown().await.unwrap();
+}
+
+/// 读取后 key 被并发 logout 删除，本请求晚到的 `SET XX` 回 nil：请求照常成功，key 不被恢复。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
+    let url = std::env::var("KXED_TEST_SESSION_REDIS_URL")
+        .expect("set KXED_TEST_SESSION_REDIS_URL to a dedicated Redis or Valkey");
+    let slot: Arc<OnceLock<Arc<RedisPool>>> = Arc::default();
+    let handler_slot = slot.clone();
+    let delete_then_save = move |session: Session| {
+        let slot = handler_slot.clone();
+        async move {
+            let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);
+            let id = session.id().unwrap();
+            let _: () = slot
+                .get()
+                .unwrap()
+                .del(format!("kxed:session:{id}"))
+                .await
+                .unwrap();
+            session.insert("counter", value + 1).await.unwrap();
+            value.to_string()
+        }
+    };
+    let router = Router::new()
+        .route("/", get(counter))
+        .route("/logout-race", get(delete_then_save));
+    let mut running = PluginHarness::new()
+        .config_override("redis.url", url)
+        .config_override("session.anonymous.ttl_seconds", 60)
+        .plugin(RedisPlugin::new())
+        .plugin(SessionPlugin::redis())
+        .boot_http(router, None)
+        .await
+        .unwrap();
+    let pool = running.state::<RedisPool>().unwrap();
+    slot.set(pool.clone()).unwrap();
+    let metrics = running.state::<SessionMetrics>().unwrap();
+    let http = running.http().unwrap();
+
+    let first = http.clone().oneshot(request("/", None)).await.unwrap();
+    let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
+    let cookie = set_cookie.split(';').next().unwrap().to_owned();
+    let (_, id) = cookie.split_once('=').unwrap();
+    let key = format!("kxed:session:{id}");
+
+    let raced = http
+        .oneshot(request("/logout-race", Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(raced.status(), StatusCode::OK);
+    assert_eq!(body(raced).await, "1");
+    let exists: i64 = pool.exists(key.as_str()).await.unwrap();
+    assert_eq!(exists, 0);
+    assert_eq!(metrics.backend_errors("save"), 0);
     running.shutdown().await.unwrap();
 }

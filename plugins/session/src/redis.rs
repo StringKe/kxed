@@ -25,8 +25,9 @@ impl RedisStore {
         options: SetOptions,
     ) -> session_store::Result<bool> {
         let expire = Expiration::EXAT(record.expiry.unix_timestamp());
-        self.pool
-            .set::<bool, _, _>(
+        let reply = self
+            .pool
+            .set::<Option<String>, _, _>(
                 key(id),
                 record.bytes.as_slice(),
                 Some(expire),
@@ -34,7 +35,8 @@ impl RedisStore {
                 false,
             )
             .await
-            .map_err(backend_error)
+            .map_err(backend_error)?;
+        Ok(reply.is_some())
     }
 }
 
