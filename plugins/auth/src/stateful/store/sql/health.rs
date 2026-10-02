@@ -45,7 +45,7 @@ impl SqlAuthStore {
     }
 }
 
-/// 探测连接归 `SqlAuthStore` 所有：沿用业务池的连接选项，单连接、首次复查时才建连。
+/// 探测连接归 `SqlAuthStore` 所有：只沿用业务池的驱动级连接选项，不带池级钩子（如 PG 的 `schema_search_path`），单连接、首次复查时才建连。
 pub(super) fn probe_pool(database: &DatabaseConnection) -> Option<DatabaseConnection> {
     match &database.inner {
         #[cfg(feature = "storage-sqlite")]
