@@ -201,25 +201,9 @@ fn peer_departed(error: &axum::Error) -> bool {
     match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
         Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
         Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,
-        Some(Error::Io(error)) => peer_departed_io(error.kind()),
+        Some(Error::Io(error)) => super::peer_departed_io(error),
         _ => false,
     }
-}
-
-fn peer_departed_io(kind: std::io::ErrorKind) -> bool {
-    use std::io::ErrorKind;
-    matches!(
-        kind,
-        ErrorKind::ConnectionReset
-            | ErrorKind::ConnectionAborted
-            | ErrorKind::BrokenPipe
-            | ErrorKind::UnexpectedEof
-            | ErrorKind::NotConnected
-            | ErrorKind::TimedOut
-            | ErrorKind::HostUnreachable
-            | ErrorKind::NetworkUnreachable
-            | ErrorKind::NetworkDown
-    )
 }
 
 /// 超限、协议违规与非法 UTF-8 是对端的错误，与 HTTP 的 4xx 同类；只有本端 I/O 故障才是 500。

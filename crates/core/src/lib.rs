@@ -38,7 +38,7 @@ pub use request::{
 };
 #[doc(hidden)]
 pub use transport::{
-    catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook,
+    catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook, peer_departed_io,
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
 pub use transport::{

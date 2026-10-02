@@ -38,6 +38,9 @@ tungstenite = { version = "0.29", default-features = false }
 uuid = "1"
 walkdir = "2"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 http-body = "1"
 tempfile = "3"
