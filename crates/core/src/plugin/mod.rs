@@ -23,7 +23,7 @@ pub use health::{
 pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
-pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTasks};
+pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTaskAborted, PluginTasks};
 #[cfg(any(test, feature = "testing"))]
 pub use tasks::PluginStopSignal;
 pub use tasks::PluginStopToken;

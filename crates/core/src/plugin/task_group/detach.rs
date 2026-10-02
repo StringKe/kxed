@@ -3,6 +3,7 @@ use crate::plugin::health::PluginHealth;
 use crate::plugin::tasks::{bounded_failure, panicked};
 use crate::plugin::PluginResult;
 use crate::transport::catch_handler_panic;
+use futures_util::task::AtomicWaker;
 use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,8 +18,13 @@ struct Shared {
     finished: AtomicBool,
     cancelled: AtomicBool,
     done: Notify,
+    caller: AtomicWaker,
     detached: Mutex<Option<AbortHandle>>,
 }
+
+/// task group 在收尾期限到达时中止了这项 work，未完成的部分已被丢弃。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginTaskAborted;
 
 pub(super) struct DetachableObservation(Arc<Shared>);
 
@@ -31,9 +37,10 @@ impl DetachableObservation {
         Self(self.0.clone())
     }
 
-    /// 还在调用方里执行的部分无法抢占，只能阻止它被转交；已转交的直接 abort。
+    /// 还在调用方里执行的部分在下一次 poll 中止并回 `PluginTaskAborted`，已转交的直接 abort。
     pub(super) fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::Release);
+        self.0.caller.wake();
         if let Some(task) = self.0.detached.lock().as_ref() {
             task.abort();
         }
@@ -69,6 +76,7 @@ impl Drop for Completion {
 #[must_use = "a detachable task does nothing unless awaited"]
 pub struct PluginDetachable<T: Send + 'static> {
     future: Option<Pin<Box<dyn Future<Output = T> + Send>>>,
+    polling: bool,
     completion: Option<Completion>,
     group: Weak<Mutex<TaskState>>,
     handle: tokio::runtime::Handle,
@@ -94,18 +102,29 @@ impl<T: Send + 'static> PluginDetachable<T> {
 }
 
 impl<T: Send + 'static> Future for PluginDetachable<T> {
-    type Output = T;
+    type Output = Result<T, PluginTaskAborted>;
 
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<T> {
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
+        if let Some(completion) = &this.completion {
+            completion.0.caller.register(context.waker());
+            if completion.0.cancelled.load(Ordering::Acquire) {
+                this.future = None;
+                this.release(None);
+                return Poll::Ready(Err(PluginTaskAborted));
+            }
+        }
         let future = this
             .future
             .as_mut()
             .expect("detachable task polled after completion");
-        let output = ready!(future.as_mut().poll(context));
+        this.polling = true;
+        let output = future.as_mut().poll(context);
+        this.polling = false;
+        let output = ready!(output);
         this.future = None;
         this.release(None);
-        Poll::Ready(output)
+        Poll::Ready(Ok(output))
     }
 }
 
@@ -114,8 +133,8 @@ impl<T: Send + 'static> Drop for PluginDetachable<T> {
         let Some(future) = self.future.take() else {
             return;
         };
-        // poll 中 panic 后的 future 不能再续跑；panic 由调用方的栈接着传播。
-        if std::thread::panicking() {
+        // 自己的 poll 中途 panic 时 polling 仍为 true，这个 future 不能再续跑。
+        if self.polling {
             self.release(None);
             return;
         }
@@ -176,6 +195,7 @@ impl TaskGroup {
         drop(state);
         Ok(PluginDetachable {
             future: Some(Box::pin(future)),
+            polling: false,
             completion: Some(Completion(shared)),
             group: Arc::downgrade(&self.state),
             handle,

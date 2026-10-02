@@ -309,7 +309,7 @@ async fn finished_managed_work_returns_its_slot_without_a_later_admission() {
                 .detachable(format!("inline-{id}"), async move { id })
                 .unwrap()
                 .await,
-            id
+            Ok(id)
         );
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
         tasks

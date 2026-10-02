@@ -1,5 +1,7 @@
 mod blocking;
 mod detach;
+#[cfg(test)]
+mod detach_tests;
 mod finish;
 #[cfg(test)]
 mod tests;
@@ -7,7 +9,7 @@ mod tests;
 use blocking::BlockingTaskObservation;
 pub use blocking::PluginBlockingTask;
 use detach::DetachableObservation;
-pub use detach::PluginDetachable;
+pub use detach::{PluginDetachable, PluginTaskAborted};
 
 use super::health::{PluginActivation, PluginHealth};
 use super::tasks::{
