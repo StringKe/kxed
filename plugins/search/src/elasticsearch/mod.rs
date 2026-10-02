@@ -283,13 +283,13 @@ pub(crate) use delegate_engine;
 
 /// Elasticsearch 8.x/9.x。原生 SQL 走 `_sql`。
 #[cfg(feature = "elasticsearch")]
-pub struct ElasticsearchEngine(Cluster);
+pub struct ElasticsearchEngine(Box<Cluster>);
 
 #[cfg(feature = "elasticsearch")]
 impl ElasticsearchEngine {
     /// `url` 可带 `user:password@`，会被移到 Basic 认证头；`options.auth` 优先。
     pub fn new(url: &str, options: ElasticsearchOptions) -> Result<Self, SearchError> {
-        Cluster::new(Flavor::Elasticsearch, url, options).map(Self)
+        Cluster::new(Flavor::Elasticsearch, url, options).map(|cluster| Self(Box::new(cluster)))
     }
 }
 

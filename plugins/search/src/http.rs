@@ -1,4 +1,3 @@
-use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::{header, Method, RequestBuilder};
 #[cfg(any(
@@ -162,7 +161,7 @@ impl HttpClient {
         operation: &'static str,
     ) -> Result<Reply<T>, SearchError> {
         let response = builder.send().await.map_err(|error| {
-            static GATE: LogGate = LogGate::new();
+            static GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
             if let Some(suppressed) = GATE.admit() {
                 tracing::warn!(
                     engine = self.engine,
@@ -185,8 +184,8 @@ impl HttpClient {
                 .map(Reply::Ok)
                 .map_err(|_| self.failure(operation, status));
         }
-        static AUTH_GATE: LogGate = LogGate::new();
-        static REJECT_GATE: LogGate = LogGate::new();
+        static AUTH_GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
+        static REJECT_GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
         if is_auth_failure(status) {
             if let Some(suppressed) = AUTH_GATE.admit() {
                 tracing::error!(

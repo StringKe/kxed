@@ -13,7 +13,14 @@ mod elasticsearch;
 mod engine;
 mod error;
 mod handle;
-#[cfg(feature = "http")]
+#[cfg(any(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "clickhouse",
+    feature = "meilisearch",
+    feature = "typesense",
+    feature = "lake"
+))]
 mod http;
 mod hydrate;
 #[cfg(feature = "lake")]
