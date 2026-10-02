@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - gateway-class.yaml
   - gateway.yaml
+  - client-traffic-policy.yaml
   - http-route.yaml
   - tcp-route.yaml
   - udp-route.yaml

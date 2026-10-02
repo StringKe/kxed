@@ -122,7 +122,7 @@ EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 
-NGINX 的 HTTP proxy 自动转发 WebSocket upgrade；`stream` 同时代理业务 TCP 和 UDP。应用的业务 TCP、UDP 分别监听 loopback `19443`、`19444`，NGINX 独占公网 `9443`、`9444`，避免同一主机上的 wildcard/loopback bind 冲突。UDP session 不设置 `proxy_responses` 上限；应用地址映射空闲 30s，NGINX 使用严格更长的 `proxy_timeout 60s` 保持入口映射，因此 `bind_addr` 后的服务端 push 可在应用活动期内返回客户端。配置固定 `worker_rlimit_nofile 65536` 和每 worker 16384 connections，避免 proxy 的 client/upstream 双 fd 在框架 4096 连接上限之前成为单 worker 瓶颈。发行版必须包含 `ngx_stream_proxy_module`，该模块不是所有 NGINX 构建的默认模块。安装后先检查：
+NGINX 的 HTTP proxy 自动转发 WebSocket upgrade；`stream` 同时代理业务 TCP 和 UDP。应用的业务 TCP、UDP 分别监听 loopback `19443`、`19444`，NGINX 独占公网 `9443`、`9444`，避免同一主机上的 wildcard/loopback bind 冲突。应用的 TCP keepalive 只覆盖 NGINX 到应用的 loopback 一跳，业务 TCP 的 `listen` 因此带 `so_keepalive=30s:10s:3`，静默消失的客户端约 60 秒断开；`proxy_timeout 3600s` 是在线空闲连接的上限，keepalive 探测不计为读写，超过 1 小时不收发数据的连接被 NGINX 切断，需要更长空闲的业务协议自带心跳。UDP session 不设置 `proxy_responses` 上限；应用地址映射空闲 30s，NGINX 使用严格更长的 `proxy_timeout 60s` 保持入口映射，因此 `bind_addr` 后的服务端 push 可在应用活动期内返回客户端。配置固定 `worker_rlimit_nofile 65536` 和每 worker 16384 connections，避免 proxy 的 client/upstream 双 fd 在框架 4096 连接上限之前成为单 worker 瓶颈。发行版必须包含 `ngx_stream_proxy_module`，该模块不是所有 NGINX 构建的默认模块。安装后先检查：
 
 ```bash
 nginx -V 2>&1 | grep -- --with-stream

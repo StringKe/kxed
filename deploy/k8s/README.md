@@ -104,6 +104,8 @@ Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架�
 
 `gateway-api` 使用一个 `Gateway` 的三种 listener 和相应的 `HTTPRoute`、`TCPRoute`、`UDPRoute`。HTTPRoute 同时承载普通 HTTP 与 WebSocket upgrade。这里固定 Gateway API `v1.6.1` 与 Envoy Gateway `v1.9.0` 的兼容组合；从 Gateway API v1.6 起三种 Route 都在 Standard Channel，并使用 `gateway.networking.k8s.io/v1`。Envoy Gateway 1.9 必须在 v1.6 CRD 安装完成后启动。
 
+`ClientTrafficPolicy/kxed-client-keepalive` 给 Gateway 的下游连接开 TCP keepalive（空闲 30s、间隔 10s、3 次）。应用自己的 keepalive 只覆盖 Envoy 到 Pod 这一跳，不加这条策略时静默消失的业务 TCP 客户端要等 Envoy `tcp_proxy` 默认 1 小时的空闲上限才断开；这个空闲上限同样会切断超过 1 小时不收发数据的在线连接，需要更长空闲的业务协议自带心跳。
+
 示例 GatewayClass 使用 Envoy Gateway 默认 controller name：`gateway.envoyproxy.io/gatewayclass-controller`。`GatewayClass/kxed-envoy` 是 cluster-scoped，其他资源在 `kxed` namespace。安装顺序是 CRD -> controller -> kxed overlay；固定使用组织批准的版本。例如普通 `app`：
 
 ```bash
