@@ -50,7 +50,7 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
-认证层逐个认证 cookie session 上登录的每个 guard。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
 
 ### 身份合同
 

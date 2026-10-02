@@ -155,6 +155,59 @@ async fn one_guard_outage_does_not_fail_anonymous_paths_of_the_shared_cookie() {
     running.shutdown().await.unwrap();
 }
 
+/// 打开后每次校验都要等另一个 guard 的校验同时到达才放行。
+struct Rendezvous {
+    armed: AtomicBool,
+    barrier: tokio::sync::Barrier,
+}
+
+impl AuthSessionValidator for Rendezvous {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            if self.armed.load(Ordering::SeqCst) {
+                self.barrier.wait().await;
+            }
+            Ok(true)
+        })
+    }
+}
+
+/// 同一 cookie 上两个 guard 的认证并发进行：各自的校验只有同时在途才能完成，逐个认证时先认证的 guard 独自等满操作期限后缺席。
+#[tokio::test]
+async fn cookie_guards_authenticate_concurrently() {
+    let rendezvous = Arc::new(Rendezvous {
+        armed: AtomicBool::new(false),
+        barrier: tokio::sync::Barrier::new(2),
+    });
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_validator(rendezvous.clone())
+        .with_sessions();
+    let plugin = AuthPlugin::new()
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_validator(rendezvous.clone())
+        .with_sessions()
+        .guard(admin);
+    let mut running = super::harness()
+        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.guards.admin.stateful.operation_timeout_seconds", 1)
+        .plugin(SessionPlugin::new())
+        .plugin(plugin)
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let user = send(&router, "/login/user", None).await.2.unwrap();
+    let both = send(&router, "/login/admin", Some(&user)).await.2.unwrap();
+
+    rendezvous.armed.store(true, Ordering::SeqCst);
+    let (status, body, _) = send(&router, "/who", Some(&both)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "admin,user");
+    running.shutdown().await.unwrap();
+}
+
 /// session backend 的 save 失败而 create 与 delete 正常，用来复现登录轮换后响应阶段的再次保存失败。
 #[derive(Debug)]
 struct SaveOutage {

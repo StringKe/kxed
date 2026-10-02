@@ -13,7 +13,11 @@ use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 use kxed_core::{
     canonical_path, GuardName, Identity, IdentitySet, PathPrefixTable, RequestContext,
 };
+#[cfg(feature = "session")]
+use std::future::Future;
 use std::sync::Arc;
+#[cfg(feature = "session")]
+use std::task::Poll;
 
 pub(crate) struct AuthRuntime {
     policy: PathPolicy,
@@ -143,24 +147,35 @@ async fn resolve(
 ) -> Result<(), Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg(feature = "session")]
-    for sessions in runtime
-        .guards
-        .iter()
-        .filter(|sessions| sessions.supports_sessions())
     {
-        let session = credentials
-            .session
-            .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
-        match sessions.authenticate_session(session).await {
-            Ok(Some(identity)) => identities
-                .insert(Arc::new(identity))
-                .map_err(|_| Rejection::Conflict)?,
-            Ok(None) => {}
-            // 匿名路径不依赖 cookie 身份：存储故障只让该身份缺席并记下标记，读身份的一方据此回 503 而不是 401。
-            Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
-                identities.mark_unavailable(sessions.guard().clone());
+        let cookie_guards: Vec<_> = runtime
+            .guards
+            .iter()
+            .filter(|sessions| sessions.supports_sessions())
+            .collect();
+        if !cookie_guards.is_empty() {
+            let session = credentials
+                .session
+                .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
+            let results = join_in_order(
+                cookie_guards
+                    .iter()
+                    .map(|sessions| sessions.authenticate_session(session)),
+            )
+            .await;
+            for (sessions, result) in cookie_guards.into_iter().zip(results) {
+                match result {
+                    Ok(Some(identity)) => identities
+                        .insert(Arc::new(identity))
+                        .map_err(|_| Rejection::Conflict)?,
+                    Ok(None) => {}
+                    // 匿名路径不依赖 cookie 身份：存储故障只让该身份缺席并记下标记，读身份的一方据此回 503 而不是 401。
+                    Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
+                        identities.mark_unavailable(sessions.guard().clone());
+                    }
+                    Err(error) => return Err(error.into()),
+                }
             }
-            Err(error) => return Err(error.into()),
         }
     }
     if let Some(token) = credentials.token {
@@ -180,6 +195,35 @@ async fn resolve(
     context
         .set_identities(identities)
         .map_err(|_| Rejection::Conflict)
+}
+
+/// 同时推进全部 future，按输入顺序返回结果。
+#[cfg(feature = "session")]
+async fn join_in_order<F: Future>(futures: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut pending: Vec<_> = futures.into_iter().map(|future| Some(Box::pin(future))).collect();
+    let mut outputs: Vec<_> = pending.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut finished = true;
+        for (slot, output) in pending.iter_mut().zip(outputs.iter_mut()) {
+            let Some(future) = slot else {
+                continue;
+            };
+            match future.as_mut().poll(cx) {
+                Poll::Ready(value) => {
+                    *output = Some(value);
+                    *slot = None;
+                }
+                Poll::Pending => finished = false,
+            }
+        }
+        if finished {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    outputs.into_iter().flatten().collect()
 }
 
 fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rejection> {
