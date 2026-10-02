@@ -74,7 +74,8 @@ async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() 
     config.ready_items = 1;
     config.result_items = 1;
     config.graph_per_root_in_flight = 1;
-    config.admission_deadline = Duration::from_millis(20);
+    // 同一时限也约束提交写入：20ms 时 MySQL 提交偶尔越过它而得到 CommitUnknown。
+    config.admission_deadline = Duration::from_millis(100);
     config.storage_lease_duration = Duration::from_secs(30);
     config.storage_poll_interval = Duration::from_millis(500);
     config.remote_execute_deadline = Duration::from_secs(30);
@@ -112,7 +113,7 @@ async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() 
     let first = store.claimed.load(Ordering::Acquire);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let rounds = store.claimed.load(Ordering::Acquire) - first;
-    // 存储退避 400ms（poll 500ms 与 control 400ms 取小）：1.5s 内至多约 4 轮；立即重领时每轮只隔准入时限 20ms。
+    // 存储退避 400ms（poll 500ms 与 control 400ms 取小）加准入时限 100ms：1.5s 内约 3 轮；立即重领时每轮只隔准入时限，约 15 轮。
     assert!((1..=5).contains(&rounds), "claim rounds in 1.5s: {rounds}");
     assert!(hints.0.lock().unwrap().is_empty());
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
