@@ -118,7 +118,7 @@ impl Pusher {
 }
 
 async fn dropped(addr: SocketAddr) -> Result<u64, String> {
-    let response = client::get(addr, "/metrics", None).await?;
+    let response = client::get(addr, "/metrics", None, None).await?;
     response
         .body
         .lines()

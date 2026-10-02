@@ -85,7 +85,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两个驱动的窗口至少为 180s。60s 窗口只覆盖第一次上升，两半比较会把回落前的平台判为增长。
 
-需要时驱动把被测上限调小，使 60s 内的压力足以越限。L24 的 Livecell 驱动把 `LivecellLimits` 的 `max_pages` 由默认 4096 改为 512、`max_pages_per_session` 由默认 32 改为 4，其余字段取默认值。上面的判据只看越限后的拒绝、内存与描述符、p99 和恢复，不依赖上限的具体数值，因此这一调整不改变门禁判定；产品的固定预算仍以上表为准。
+需要时驱动把被测上限调小，使 60s 内的压力足以越限。L24 的 Livecell 驱动把 `LivecellLimits` 的 `max_pages` 由默认 4096 改为 512、`max_pages_per_session` 由默认 32 改为 4，其余字段取默认值；被测 App 设 `livecell.forward.trusted_proxy = forwarded_headers`，驱动的每个请求在 `X-Forwarded-For` 里换一个 `10.0.0.0/8` 来源，模拟大量浏览器经可信代理到达，首屏准入闸的 `source_rps` 保持默认 32。L24 只把 page 预算的拒绝（全局满载的 503 与 session 满载的 413）计为有界拒绝，准入闸的 429 与 503 记为错误，驱动随之 FAIL。上面的判据只看越限后的拒绝、内存与描述符、p99 和恢复，不依赖上限的具体数值，因此这一调整不改变门禁判定；产品的固定预算仍以上表为准。
 
 持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `running_concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
 

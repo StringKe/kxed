@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 pub(super) const PAGE_PATH: &str = "/tick";
 pub(super) const TICK: &str = "tick";
 const ENDPOINT: &str = "/_livecell";
+/// 全局 `max_pages` 已满时 mount 回包的错误文案，与首屏准入闸的 503 区分。
+const PAGE_CAPACITY: &str = "the livecell page capacity is exhausted";
 
 /// 客户端持有的一个在线 page；命令按 page revision 串行，所以同一时刻只让一个负载循环拿着它。
 struct Held {
@@ -55,6 +57,7 @@ pub(super) struct Pages {
     held: Mutex<VecDeque<Held>>,
     newest_cookie: Mutex<Option<String>>,
     events: AtomicU64,
+    sources: AtomicU64,
 }
 
 impl Pages {
@@ -64,6 +67,7 @@ impl Pages {
             held: Mutex::new(VecDeque::new()),
             newest_cookie: Mutex::new(None),
             events: AtomicU64::new(0),
+            sources: AtomicU64::new(0),
         })
     }
 
@@ -85,7 +89,8 @@ impl Pages {
         } else {
             None
         };
-        let response = client::get(self.addr, PAGE_PATH, cookie.as_deref()).await?;
+        let source = self.source();
+        let response = client::get(self.addr, PAGE_PATH, cookie.as_deref(), Some(&source)).await?;
         match response.status {
             200 => {
                 let held = Held::parse(&response.body, response.cookie.or(cookie))?;
@@ -93,8 +98,9 @@ impl Pages {
                 lock(&self.held).push_back(held);
                 Ok(Outcome::Accepted)
             }
-            // 503 是全局 `max_pages` 已满，413 是该 session 的 `max_pages_per_session` 已满。
-            503 | 413 => Ok(Outcome::Rejected),
+            // 只有 page 预算的拒绝算有界拒绝：首屏准入闸的 429 与 503 记为错误，驱动随之 FAIL。
+            503 if response.body.contains(PAGE_CAPACITY) => Ok(Outcome::Rejected),
+            413 => Ok(Outcome::Rejected),
             status => Err(format!("mount returned HTTP {status}: {}", response.body)),
         }
     }
@@ -182,7 +188,8 @@ impl Pages {
     }
 
     async fn send(&self, body: &str) -> Result<Value, String> {
-        let response = client::post(self.addr, ENDPOINT, body).await?;
+        let source = self.source();
+        let response = client::post(self.addr, ENDPOINT, body, Some(&source)).await?;
         if response.status != 200 {
             return Err(format!(
                 "command returned HTTP {}: {}",
@@ -203,6 +210,12 @@ impl Pages {
 
     fn event_id(&self) -> String {
         format!("sat-{}", self.events.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// 每个请求换一个 10.0.0.0/8 内的来源地址，模拟大量浏览器经可信代理到达。
+    fn source(&self) -> String {
+        let n = self.sources.fetch_add(1, Ordering::Relaxed);
+        format!("10.{}.{}.{}", (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff)
     }
 }
 

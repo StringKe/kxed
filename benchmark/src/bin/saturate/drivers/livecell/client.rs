@@ -16,26 +16,40 @@ pub(super) async fn get(
     addr: SocketAddr,
     path: &str,
     cookie: Option<&str>,
+    source: Option<&str>,
 ) -> Result<Response, String> {
     let cookie = cookie
         .map(|cookie| format!("Cookie: {cookie}\r\n"))
         .unwrap_or_default();
+    let source = forwarded_for(source);
     exchange(
         addr,
-        format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n{cookie}\r\n"),
+        format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n{cookie}{source}\r\n"),
     )
     .await
 }
 
-pub(super) async fn post(addr: SocketAddr, path: &str, body: &str) -> Result<Response, String> {
+pub(super) async fn post(
+    addr: SocketAddr,
+    path: &str,
+    body: &str,
+    source: Option<&str>,
+) -> Result<Response, String> {
+    let source = forwarded_for(source);
     exchange(
         addr,
         format!(
-            "POST {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n{source}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         ),
     )
     .await
+}
+
+fn forwarded_for(source: Option<&str>) -> String {
+    source
+        .map(|source| format!("X-Forwarded-For: {source}\r\n"))
+        .unwrap_or_default()
 }
 
 /// 每次请求独占一条 `Connection: close` 连接，返回前连接已关闭，客户端 fd 数恒等于在途请求数。
