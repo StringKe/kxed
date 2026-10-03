@@ -35,7 +35,7 @@ deploy/compose/smoke.sh {n1|nginx|caddy|split|full-stack}
 
 ## Kubernetes
 
-Gateway API schema 固定使用 v1.6.1 standard CRD。真实 runtime 或 server-side dry-run 只允许在本机现有 OrbStack 集群显式使用 `--context orbstack`。部署目录不验收真实云账号、控制器、证书、网络策略或生产容量。
+Gateway API schema 固定使用 v1.6.1 standard CRD。真实 runtime 与 server-side dry-run 在本机 OrbStack Docker 上自建临时 kind 集群：`cargo xtask k8s-rolling` 用 `kind-kxed-rolling`，`tests/deploy/gateway-api-server-dry-run.sh` 要求 `kind-kxed-schema`，结束后删除；不连接其他集群。部署目录不验收真实云账号、控制器、证书、网络策略或生产容量。
 
 ## 硬边界
 
