@@ -362,7 +362,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
-`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后（至多等 `command_timeout`）按同一 viewer 与 session 摘除，不留到 `resume_ttl`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
+`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后按同一 viewer 与 session 摘除；等锁至多 `command_timeout`，期限内拿不到锁时计入 `command_lock_timeouts` 并按窗口合并告警，旧页留到 `resume_ttl`；runtime 已进入 drain 时不在这里摘除，旧页交给 shutdown 统一释放。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
 
 因此短暂的页面并存仍然可能发生。页面 mount 不能承担全局唯一资源占用；业务副作用需要 service 的持久幂等约束。有状态实体的唯一归属与接管由独立的 [Resident 合同](RESIDENT.md) 保证。
 

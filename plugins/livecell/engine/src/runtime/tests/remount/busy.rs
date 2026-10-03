@@ -87,3 +87,42 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+#[tokio::test]
+async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: Duration::from_millis(50),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let factory = Parked::default();
+    runtime.page("/parked", move || factory.clone()).unwrap();
+    let viewer = Viewer::anonymous();
+    let old = runtime
+        .mount("/parked", None, viewer.clone())
+        .await
+        .unwrap();
+    let cell = runtime.inner.pages.lock().unwrap()[&old.page].clone();
+    let held = cell.lock().await;
+
+    let remount = remount_message(&old.page, old.revision, "r1", "/parked", Vec::new());
+    runtime
+        .remount(remount, &viewer, Some(&old.session))
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while runtime.stats().command_lock_timeouts != 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the abandoned lock wait was not counted"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    drop(held);
+    assert_eq!(
+        runtime.stats().pages,
+        2,
+        "the old page stays until resume_ttl"
+    );
+}

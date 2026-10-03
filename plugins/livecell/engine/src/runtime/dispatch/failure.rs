@@ -81,7 +81,7 @@ impl LivecellRuntime {
         }
     }
 
-    fn lock_timed_out(&self, page: &str) -> RuntimeError {
+    pub(in crate::runtime) fn lock_timed_out(&self, page: &str) -> RuntimeError {
         let counters = &self.inner.counters;
         counters
             .command_lock_timeouts

@@ -9,6 +9,7 @@ use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
@@ -176,8 +177,9 @@ impl LivecellRuntime {
         busy.then_some(shared)
     }
 
-    /// 旧页还在执行命令时重挂拿不到它的锁：命令结束后再按同一 viewer 与 session 摘除，
-    /// 否则它占着 session 槽位到 resume_ttl。等锁以 command_timeout 为界。
+    /// 旧页还在执行命令时重挂拿不到它的锁：命令结束后再按同一 viewer 与 session 摘除。
+    /// 等锁以 command_timeout 为界，超时计入 command_lock_timeouts，旧页留到 resume_ttl；
+    /// drain 中交给 shutdown 释放，它只在开始时取一次待释放队列。
     pub(super) fn retire_after_command(
         &self,
         page: String,
@@ -189,8 +191,12 @@ impl LivecellRuntime {
         let limit = self.inner.config.command_timeout;
         tokio::spawn(async move {
             let Ok(mut state) = tokio::time::timeout(limit, old.lock_owned()).await else {
+                let _ = runtime.lock_timed_out(&page);
                 return;
             };
+            if !runtime.inner.accepting.load(Ordering::Acquire) {
+                return;
+            }
             if !state.retired
                 && state.viewer == viewer
                 && session.as_deref() == Some(state.session.as_str())
