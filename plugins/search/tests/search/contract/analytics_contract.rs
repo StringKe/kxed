@@ -1,10 +1,14 @@
-use super::fixture::{tenant, Article, Fixture, TABLE};
+use super::fixture::{tenant, Article, Fixture, Kind, TABLE};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::SqlDialect;
 use kxed_plugin_search::{
     AnalyticsQuery, AnalyticsRows, ColumnRole, Comparison, Dimension, Filter, Interval, Metric,
     RawQuery, Scope, SearchError, SearchLimits, Searchable, SortOrder,
 };
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
+
+const WRITER: &str = "kxed_search_bump_views";
 
 fn query(scope: Scope) -> AnalyticsQuery {
     AnalyticsQuery::new(Article::schema(), scope)
@@ -296,4 +300,24 @@ pub async fn raw_sql_is_read_only(fixture: &Fixture) {
     assert!(result.columns.iter().all(|c| c.role == ColumnRole::Raw));
     assert_eq!(values(&result), json!([["draft", 1]]));
     assert!(result.truncated);
+}
+
+/// 词法检查放过的写库函数在 PostgreSQL 与 MySQL 的只读事务里被拒，按请求错误返回，不是可重试的不可用。
+pub async fn raw_writes_rejected_by_the_read_only_transaction_are_invalid(fixture: &Fixture) {
+    let create = match fixture.kind {
+        Kind::Database(SqlDialect::Postgres) => format!(
+            "CREATE OR REPLACE FUNCTION {WRITER}() RETURNS integer LANGUAGE sql AS $$ UPDATE {TABLE} SET views = views + 1 RETURNING 1 $$"
+        ),
+        Kind::Database(SqlDialect::MySql) => format!(
+            "CREATE FUNCTION {WRITER}() RETURNS BIGINT DETERMINISTIC MODIFIES SQL DATA BEGIN UPDATE {TABLE} SET views = views + 1; RETURN 1; END"
+        ),
+        _ => return,
+    };
+    let drop = format!("DROP FUNCTION IF EXISTS {WRITER}");
+    fixture.db.execute_unprepared(&drop).await.unwrap();
+    fixture.db.execute_unprepared(&create).await.unwrap();
+    let sql = format!("SELECT {WRITER}() AS bumped");
+    let error = fixture.search.raw(RawQuery::new(sql)).await.unwrap_err();
+    fixture.db.execute_unprepared(&drop).await.unwrap();
+    assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
 }

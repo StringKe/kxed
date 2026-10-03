@@ -86,7 +86,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 `RawQuery` 的租户条件完全由调用方写进 SQL，框架不追加 scope。占位符用目标方言写法（PostgreSQL `$1`，其他 `?`），参数一律绑定。
 
-- PostgreSQL 与 MySQL 在只读事务中执行，数据库拒绝任何写入。
+- PostgreSQL 与 MySQL 在只读事务中执行，数据库拒绝任何写入。语句执行时被只读事务拒绝（SQLSTATE `25006`，例如调用了写库的函数）返回 `SearchError::InvalidRequest`；开启事务阶段的同一错误码仍按连接类错误返回 `Unavailable`。
 - TiDB 拒绝 `READ ONLY` 事务，TiDB 与 SQLite 改用语句检查：只接受一条以 `SELECT` 或 `WITH` 开头的语句，拒绝写入关键字、锁定子句、文件导出、休眠与 advisory lock 函数、可执行注释以及引号内的反斜杠。检查是词法级的，不能识别有副作用的用户自定义函数；分析连接应使用只读账户。
 
 框架只取回 `limit + 1` 行判断 `truncated`。PostgreSQL 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行。MySQL 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务，连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭，这段时间仍占一个池名额，服务端在连接关闭后停止发送。TiDB 与 SQLite 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池。调用方因此不等剩余结果；自建连接池时要装 `kxed_plugin_seaorm::bound_release`，否则 MySQL 与 TiDB 的归还检查没有期限。ClickHouse 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束，Elasticsearch 与 Lake 按同样行数分页取回，OpenSearch 先不带 `fetch_size` 查询，因为聚合查询带上它会退回旧引擎、只回 200 组；回包带 cursor 时改用 `fetch_size` 重查并翻页，无 LIMIT 的查询能翻过集群 `plugins.query.size_limit`，带 LIMIT 的查询与聚合查询仍止于 `min(size_limit, plugins.query.buckets)`。这两个上限从 `GET _cluster/settings?include_defaults=true` 读取，行数恰好等于上限时置 `truncated`（恰好等于上限的完整结果同样报告为截断）；账号没有读集群设置的权限时 `raw` 返回 `SearchError::Engine`，不猜测结果是否完整。进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
@@ -147,7 +147,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test search contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表。同步链路见 SYNC.md「测试」。
+`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test search contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表，PostgreSQL 与 MySQL 上还会临时创建并删除写库函数 `kxed_search_bump_views`，MySQL 账号需要 `CREATE ROUTINE` 权限，开启 binlog 时还需要 SUPER 权限或 `log_bin_trust_function_creators = 1`。同步链路见 SYNC.md「测试」。
 
 外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引。本机服务由仓库根 `compose.yaml` 的 `search` profile 提供，下表的环境变量由 `cargo xtask services env` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)：
 

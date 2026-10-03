@@ -7,7 +7,7 @@ use kxed_plugin_seaorm::sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
     QueryResult, Statement, StreamTrait, TransactionTrait,
 };
-use kxed_plugin_seaorm::SqlDialect;
+use kxed_plugin_seaorm::{ErrorCause, SqlDialect};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -42,14 +42,18 @@ pub(super) async fn execute(
             let declare = format!("DECLARE {CURSOR} NO SCROLL CURSOR FOR {sql}");
             let declare = Statement::from_sql_and_values(backend, declare, params);
             let transaction = begin(db).await?;
-            let rows = cursor_rows(&transaction, declare, next).await;
+            let rows = cursor_rows(&transaction, declare, next)
+                .await
+                .map_err(read_only_rejection);
             end(transaction).await?;
             rows?
         }
         SqlDialect::MySql => {
             let statement = Statement::from_sql_and_values(backend, sql, params);
             let transaction = begin(db).await?;
-            let rows = first_rows(&transaction, statement, fetch).await;
+            let rows = first_rows(&transaction, statement, fetch)
+                .await
+                .map_err(read_only_rejection);
             // 截断时剩余结果还没读完，ROLLBACK 要先收完它们；丢弃事务后由连接池的归还检查在期限内回滚或硬关闭连接。
             if rows.as_ref().is_ok_and(|rows| rows.len() == fetch) {
                 drop(transaction);
@@ -60,7 +64,9 @@ pub(super) async fn execute(
         }
         SqlDialect::TiDb | SqlDialect::Sqlite => {
             let statement = Statement::from_sql_and_values(backend, sql, params);
-            first_rows(&*db, statement, fetch).await?
+            first_rows(&*db, statement, fetch)
+                .await
+                .map_err(|error| SearchError::database("raw query", &error))?
         }
     };
     decode(rows, limit as usize)
@@ -79,20 +85,25 @@ async fn end(transaction: DatabaseTransaction) -> Result<(), SearchError> {
         .map_err(|error| SearchError::database("raw read-only end", &error))
 }
 
+/// 只读事务内的写入被拒（PG 与 MySQL 的 SQLSTATE 都是 `25006`）是语句本身的问题；
+/// 同一错误码出现在 BEGIN 阶段时仍按只读节点处理，由 `begin` 归为不可用。
+fn read_only_rejection(error: DbErr) -> SearchError {
+    if ErrorCause::of(&error).code.as_deref() == Some("25006") {
+        return SearchError::invalid("raw SQL must not write in the read-only transaction");
+    }
+    SearchError::database("raw query", &error)
+}
+
 /// 服务端游标只产出 `limit + 1` 行，ROLLBACK 不必等语句跑完。
 async fn cursor_rows(
     transaction: &DatabaseTransaction,
     declare: Statement,
     next: String,
-) -> Result<Vec<QueryResult>, SearchError> {
-    transaction
-        .execute_raw(declare)
-        .await
-        .map_err(|error| SearchError::database("raw query", &error))?;
+) -> Result<Vec<QueryResult>, DbErr> {
+    transaction.execute_raw(declare).await?;
     transaction
         .query_all_raw(Statement::from_string(DbBackend::Postgres, next))
         .await
-        .map_err(|error| SearchError::database("raw query", &error))
 }
 
 /// 只读取 `limit + 1` 行判断截断，语句没写 `LIMIT` 时其余结果不进入进程内存。
@@ -100,16 +111,9 @@ async fn first_rows(
     connection: &impl StreamTrait,
     statement: Statement,
     fetch: usize,
-) -> Result<Vec<QueryResult>, SearchError> {
-    let stream = connection
-        .stream_raw(statement)
-        .await
-        .map_err(|error| SearchError::database("raw query", &error))?;
-    stream
-        .take(fetch)
-        .try_collect()
-        .await
-        .map_err(|error| SearchError::database("raw query", &error))
+) -> Result<Vec<QueryResult>, DbErr> {
+    let stream = connection.stream_raw(statement).await?;
+    stream.take(fetch).try_collect().await
 }
 
 fn decode(rows: Vec<QueryResult>, limit: usize) -> Result<AnalyticsRows, SearchError> {
