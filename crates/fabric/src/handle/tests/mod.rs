@@ -12,6 +12,7 @@ mod departure;
 mod dial_backoff;
 mod execution;
 mod inbound_overflow;
+mod indirect_partition;
 mod interrupted;
 mod lifecycle;
 mod membership;
