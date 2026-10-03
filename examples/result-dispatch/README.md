@@ -1,0 +1,136 @@
+# result-dispatch
+
+`#[dispatch]` 把一次函数调用交给集群里有执行资格的进程，调用方等待并取回 typed 结果。本示例用报价计算演示：网关进程收 HTTP 请求，报价在 worker 进程执行，结果或错误回到网关。
+
+## 为什么用 Result dispatch
+
+有些计算要立即拿到结果，又不应该占用接入进程，例如报价、风控评分、图片尺寸计算。这类调用适合 Result dispatch：
+
+| 需求 | 选择 |
+| --- | --- |
+| 等一次函数结果，失败要知道原因 | Result dispatch |
+| 后台执行，要能查询、取消、重试、持久化 | Task |
+| 只通知，不等结果 | Event |
+| 同一实体的状态只在一个进程里修改 | Resident |
+
+同一份代码在单进程下直接在本机执行，在多进程下由框架按负载选执行进程。业务代码里没有节点身份。
+
+## 分步说明
+
+### 1. 声明函数
+
+`src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。参数和返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`：
+
+```rust
+#[dispatch]
+pub(crate) async fn quote(sku: String, quantity: u32) -> Result<Quote, QuoteError> {
+    // 查价目表，数量超限返回 InvalidQuantity，未知商品返回 UnknownSku
+}
+```
+
+`Quote::executed_by` 记录执行进程的 pid，用来观察调用在哪个进程执行。
+
+### 2. 定义错误类型
+
+返回值必须是 `Result<T, E>`，`E` 还要实现 `From<AppErr>`。错误有两个来源：
+
+- 业务错误：函数自己返回的 `Err(E)`，由执行进程原样送回，调用方拿到的是同一个枚举值，不会变成字符串。
+- 框架错误：选路、传输、超时这类失败，框架先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+
+`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch { status, code, message }` 保存框架错误。框架错误一律带 code，业务错误没有框架 code，调用方据此区分两者。
+
+### 3. 按 code 判断能否重发
+
+| code | HTTP 状态 | 函数是否执行过 | 本示例的判断 |
+| --- | --- | --- | --- |
+| `dispatch_unavailable` | 503 | 没有执行（目标繁忙、关闭、失联，或版本不符被拒收） | `safe`：可以退避后重发 |
+| `dispatch_timeout` | 504 | 可能已执行 | `if_idempotent`：只有幂等调用可以重发 |
+| `dispatch_interrupted` | 502 | 可能已执行 | `if_idempotent` |
+| `dispatch_reply_undeliverable` | 502 | 已执行，应答超过 64 KiB 帧上限 | `never`：重发会再执行一次，应答同样过大 |
+| `dispatch_reply_undecodable` | 502 | 已执行，应答解不开 | `never`：通常是两端部署了不兼容的返回类型 |
+| `dispatch_no_route` | 404 | 没有执行，集群里没有可执行的进程 | `never`：先修正部署 |
+| `dispatch_too_large` | 413 | 没有执行，参数超过帧上限 | `never` |
+| `dispatch_encode` | 500 | 参数或应答无法编码 | `never` |
+| `dispatch_panic`、`dispatch_failed` | 500 | 函数 panic 或执行侧出错 | `never` |
+
+`src/main.rs` 的 `with_retry` 按这张表重发，最多 3 次，每次多等 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数调用 `with_retry(false, ...)`，超时后不重发，改为查询业务状态确认结果。
+
+### 4. 返回 HTTP 响应
+
+失败时网关返回 JSON：`error` 是 code，`retry` 是上表的判断，`attempts` 是实际调用次数。业务错误映射到自己的状态码：`unknown_sku` 为 404，`invalid_quantity` 为 422。
+
+## 运行
+
+单进程，报价在本机执行：
+
+```bash
+cargo run --locked -p kxed-example-result-dispatch
+curl http://127.0.0.1:8080/quotes/apple/3
+```
+
+预期输出，`executed_by` 与 `gateway_pid` 相同：
+
+```json
+{"quote":{"sku":"apple","quantity":3,"total_cents":360,"executed_by":51728},"gateway_pid":51728,"attempts":1}
+```
+
+两个进程：先 `cargo build --locked -p kxed-example-result-dispatch`，再在仓库根目录开两个终端。网关设 `KXED__TASKS__EXECUTION__ENABLED=false`，不参与执行，报价只能交给 worker。
+
+网关：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
+KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901 \
+KXED__FABRIC__SEEDS=127.0.0.1:7911 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
+KXED__TASKS__EXECUTION__ENABLED=false \
+  ./target/debug/kxed-result-dispatch
+```
+
+worker 没起来时请求网关：
+
+```bash
+curl http://127.0.0.1:8080/quotes/apple/3
+```
+
+```json
+{"error":"dispatch_no_route","message":"dispatch route was not found","retry":"never","attempts":1}
+```
+
+worker：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
+KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7911 \
+KXED__FABRIC__SEEDS=127.0.0.1:7901 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
+  ./target/debug/kxed-result-dispatch
+```
+
+再请求网关，`executed_by` 是 worker 的 pid：
+
+```bash
+curl http://127.0.0.1:8080/quotes/apple/3
+curl http://127.0.0.1:8080/quotes/durian/1
+curl http://127.0.0.1:8080/quotes/apple/0
+```
+
+```json
+{"quote":{"sku":"apple","quantity":3,"total_cents":360,"executed_by":51735},"gateway_pid":51728,"attempts":1}
+{"error":"unknown_sku","message":"sku durian is not in the catalog","retry":"never","attempts":1}
+{"error":"invalid_quantity","message":"quantity must be between 1 and 1000","retry":"never","attempts":1}
+```
+
+后两条是 worker 返回的业务错误，跨进程后仍是原来的枚举值。停掉 worker 后，网关再次返回 `dispatch_no_route`。
+
+调用期限由 `dispatch.timeout` 配置，集群内各进程必须设成同一个值，见 [配置参考](../../docs/CONFIGURATION.md)。行为合同见 [SPEC](../../docs/SPEC.md) 第 7.8 节。
+
+## 测试
+
+```bash
+cargo test --locked -p kxed-example-result-dispatch
+```
+
+单元测试覆盖 code 到重发判断的映射、重发次数，以及单进程下的本机执行和业务错误。`tests/cluster.rs` 启动网关与 worker 两个真实进程，验证报价在 worker 执行、业务错误跨进程原样返回、worker 缺席时返回 `dispatch_no_route`。

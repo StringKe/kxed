@@ -38,6 +38,8 @@ members = [
     "examples/livecell-cluster",
     "examples/fly-tenant",
     "examples/resident-sql",
+    "examples/result-dispatch",
+    "examples/search",
     "tools/xtask",
 ]
 
@@ -75,6 +77,8 @@ default-members = [
     "examples/livecell-cluster",
     "examples/fly-tenant",
     "examples/resident-sql",
+    "examples/result-dispatch",
+    "examples/search",
 ]
 exclude = ["third_party/fred", "third_party/sqlx-core"]
 

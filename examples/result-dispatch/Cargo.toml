@@ -1,0 +1,20 @@
+[package]
+name = "kxed-example-result-dispatch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-result-dispatch"
+path = "src/main.rs"
+
+[dependencies]
+kxed = { path = "../../crates/kxed" }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
+
+[lints]
+workspace = true
