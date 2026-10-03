@@ -33,8 +33,11 @@ pub fn run() -> Result<()> {
         let temporary = tempfile::Builder::new()
             .prefix("kxed-fly-cluster-")
             .tempdir()?;
-        let password = seed_password()?;
-        let mut env = vec![("FLY_TENANT_SEED_PASSWORD".to_owned(), password.clone())];
+        let password = random_hex::<18>()?;
+        let mut env = vec![
+            ("FLY_TENANT_SEED_PASSWORD".to_owned(), password.clone()),
+            ("FLY_TENANT_TOTP_KEY".to_owned(), random_hex::<32>()?),
+        ];
         if count == 1 {
             env.push(("KXED__LIVECELL__RECOVERY".to_owned(), "true".to_owned()));
         } else {
@@ -125,9 +128,9 @@ pub fn wait_ready(cluster: &Cluster, live: usize) -> Result<()> {
     })
 }
 
-/// 种子账户的密码每轮随机生成，只经环境变量交给被测进程。
-fn seed_password() -> Result<String> {
-    let mut bytes = [0u8; 18];
+/// 种子账户的密码与 TOTP 加密密钥每轮随机生成，只经环境变量交给被测进程，同一轮的节点共用一份。
+fn random_hex<const N: usize>() -> Result<String> {
+    let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }

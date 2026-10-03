@@ -10,7 +10,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。`allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `visible_for`，两者的失败都让 `resolve` 以错误结束；当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。被拒的首次挂载返回 Forbidden，并且不构造内层业务组件。已挂载组件失去权限后会被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future。`allows` 返回 `Err` 表示权限暂时无法确认：本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权；挂载时 `allows_paths` 或导航可见性失败以 `MountError::Unavailable` 结束，首屏与重挂得到带 `Retry-After` 的 503，浏览器按暂时故障重试，不计入重挂失败预算。Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
 
-导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
+导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound`、`Invalid` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
@@ -50,11 +50,11 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，执行账户维度的限流，失败不透露用户名是否存在。来源维度限流由 HTTP 安全层或部署入口负责。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时是 X-Forwarded-For 的最右一项（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。参考实现见 [fly-tenant](../examples/fly-tenant/README.md)。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
-- `begin_totp` 验证当前密码，安全存储有期限的待启用密钥与恢复码。`confirm_totp` 校验成功之前不能启用；恢复码只保存安全摘要，并且逐个只能使用一次。
+- `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用，确认码的失败与 `challenge` 一样按账户计数限流。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 
 SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原生 HTML 呈现，单独使用不建立身份，也不调用账户服务。Fly host 负责组合流程和附加后台主题。配置见 [Configuration](CONFIGURATION.md)，接线入口见 [adapter README](../plugins/livecell/plugin/README.md)。
@@ -63,15 +63,19 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`records`、`find`、`create`、`update`、`delete`，可以使用自己的 service。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
+能从已声明内容推出的方法有默认实现：`routes` 由 `plural_label` 规整成路径；`infolist` 把 `form()` 的每个顶层字段列成一条文本 entry，敏感字段与不可见字段不展示；`record_id` 取 `record_value` 里 `key_field` 的文本按 `FromStr` 解析，解析失败是实现错误并 panic。`validator` 与 `dehydrator` 默认从 `form()` 派生：保存时服务端按当前取值把表单收集渲染一遍，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内。字段规则在服务端执行，不可见容器下的字段不校验；提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。容器字段按自身取值写入，再逐条应用子字段声明。手写时用 `Validator::from_schema(Self::form()).field(&extra).without("name")` 增减字段。
+
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段。`Invalid` 是输入问题，改了输入才会成功，不可重试，通知级别为 warning；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案落在该字段下方并保留输入。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
 `ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。列显隐、列顺序与密度事件返回 `Unchanged` 时，`ListPage` 在地址与查询不一致时调用 `sync_url`，这些视图偏好因此同样进入 URL。
 
 `ResourceContract::tree_parent()` 返回父字段名时，`ListPage` 把 `table_defaults()` 换成 `TableQuery::with_tree(parent)`，列表渲染成树形表格，只对根行分页。`records` 返回的数据源按 `query.tree_parent()` 只取根行，把有子行的根标成 `Record::with_lazy_children`，并实现 `RecordSource::children(query, parent)` 取一层子行；小数据集可以用 `tree_records` 一次嵌好整棵树。`ListPage` 在每次 `load`、`children` 与展开行的 `detail` 之前都重新检查列表权限，service 在子行查询里同样必须应用 viewer 的租户与行级条件。当前页各行的 `access` 与动作裁决覆盖已取回的全部节点，展开后的子行同样只在授权后显示链接与动作。内置 `SeaOrmStore` 不实现 `children`，树形列表需要自定义 service。
 
-`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。表格快照可能落后于存储，某行的 `access` 或 `authorize_action` 返回 `NotFound`、`Denied` 或 `Conflict` 时只收回该行的权限与动作，其余行照常可用；主键文本解析不成 `ResourceContract::Id` 的行同样只收回该行；任一调用返回 `Failed` 即本次检查失败。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权。挂载时的 `Failed` 按 `MountReason` 区分：`Initial` 渲染错误页；`Remount` 与 `Navigate` 下，`access`、`find`、`mount_form` 或动作裁决返回 `Failed` 时页面调用 `mark_unavailable` 并让 mount 失败，host 回带 `Retry-After` 的 503，重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页。列表取数本身的失败（含无效游标这类永久错误）只作为表格错误态呈现，永久失败清空当前快照，页面不进入拒权状态，用户改查询或回到首页后照常取数；拒权只由列表级 `access` 判定。service 取数返回 `ResourceErrorKind::Denied` 时表格渲染无权限行而不是空态或错误行。
+`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。表格快照可能落后于存储，某行的 `access` 或 `authorize_action` 返回 `NotFound`、`Denied`、`Invalid` 或 `Conflict` 时只收回该行的权限与动作，其余行照常可用；主键文本解析不成 `ResourceContract::Id` 的行同样只收回该行；任一调用返回 `Failed` 即本次检查失败。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权。挂载时的 `Failed` 按 `MountReason` 区分：`Initial` 渲染错误页；`Remount` 与 `Navigate` 下，`access`、`find`、`mount_form` 或动作裁决返回 `Failed` 时页面调用 `mark_unavailable` 并让 mount 失败，host 回带 `Retry-After` 的 503，重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页。列表取数本身的失败（含无效游标这类永久错误）只作为表格错误态呈现，永久失败清空当前快照，页面不进入拒权状态，用户改查询或回到首页后照常取数；拒权只由列表级 `access` 判定。service 取数返回 `ResourceErrorKind::Denied` 时表格渲染无权限行而不是空态或错误行；无效游标、无效筛选值这类输入问题返回 `Invalid`，表格渲染错误行而不是无权限行。
 
-页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。文案取自 `ResourceError::message`，不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路，`Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。文案取自 `ResourceError::message`，不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 
@@ -89,15 +93,15 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 fn actions() -> Vec<ResourceAction> {
     let title = TextInput::make("title").rule(Rule::required()).trim().live();
     vec![ResourceAction::new("rename", ActionScope::Record)
-        .validator(Validator::new().field(&title))
-        .dehydrator(Dehydrator::new().field(&title))
         .configure(|action| action.label("Rename").modal(Modal::make("Rename").schema([title])))]
 }
 ```
 
+不调用 `validator` 与 `dehydrator` 时，两者从 modal 的 schema 派生，规则与 Resource 表单相同；没有 modal 的动作不校验任何字段，提交面是空对象。要增减字段时传入 `Validator::from_schema(...)` 构造的校验器。
+
 `authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败；列表行的终局错误按上文只收回该行动作。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量动作的调用不带 ID，参数必须为空；执行对象是应用这次调用时表格的选中集合（`TableState::selection`），同一次渲染上先改勾选再点批量按钮时动作落在改过的集合上。批量最多 100 条，选中集合只保留当前页的去重 key，空集合与已失效的选择一律拒绝，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
 
-`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
+`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内，带字段的 `Invalid` 显示在弹窗里对应字段下方。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
@@ -125,7 +129,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。写操作（`create`、`update` 与关联的写入）在 COMMIT 阶段遇到非 SQL 错误（连接断开、回执丢失）时，事务可能已经生效，写入日志后映射为 `Unconfirmed`；COMMIT 在独立任务里执行，等待以 5 s 为期限，超过期限同样写入日志并映射为 `Unconfirmed`，COMMIT 本身继续执行到底。Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `command_timeout`（20 s）的固定值：命令期限先到时 engine 按执行超时回 Busy，浏览器会把它当作可重发，`Unconfirmed` 到不了页面，因此应用调小 `command_timeout` 时，它要大于 COMMIT 之前的处理时间加 5 s。`Unconfirmed` 的文案提示保存结果未确认、先在列表中核对再操作；`Unconfirmed` 不可直接重试，`CreatePage` 遇到它时通知后回到列表页，不保留可再次提交的表单。重提去重仍由应用 service 的持久幂等键负责。
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。无效或超长的游标、无效筛选值、字段取值类型与列不符、写入数据不是对象都返回 `Invalid`，不写错误日志。写操作（`create`、`update` 与关联的写入）在 COMMIT 阶段遇到非 SQL 错误（连接断开、回执丢失）时，事务可能已经生效，写入日志后映射为 `Unconfirmed`；COMMIT 在独立任务里执行，等待以 5 s 为期限，超过期限同样写入日志并映射为 `Unconfirmed`，COMMIT 本身继续执行到底。Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `command_timeout`（20 s）的固定值：命令期限先到时 engine 按执行超时回 Busy，浏览器会把它当作可重发，`Unconfirmed` 到不了页面，因此应用调小 `command_timeout` 时，它要大于 COMMIT 之前的处理时间加 5 s。`Unconfirmed` 的文案提示保存结果未确认、先在列表中核对再操作；`Unconfirmed` 不可直接重试，`CreatePage` 遇到它时通知后回到列表页，不保留可再次提交的表单。重提去重仍由应用 service 的持久幂等键负责。
 
 ### 审计与软删除
 

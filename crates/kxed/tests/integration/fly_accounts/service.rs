@@ -1,4 +1,5 @@
 use kxed::plugins::livecell::{fly::account::*, Viewer};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Default)]
@@ -9,6 +10,7 @@ impl AccountService for Directory {
         &'a self,
         username: &'a str,
         password: &'a str,
+        _source: Option<IpAddr>,
     ) -> AccountFuture<'a, AccountLogin> {
         Box::pin(async move {
             if username != "alice" || password != "test-password" {

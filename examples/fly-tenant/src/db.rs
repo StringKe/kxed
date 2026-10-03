@@ -20,14 +20,19 @@ const SCHEMA: &[&str] = &[
         display_name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         stamp TEXT NOT NULL,
-        login_failures INTEGER NOT NULL DEFAULT 0,
-        login_window INTEGER NOT NULL DEFAULT 0,
         challenge_failures INTEGER NOT NULL DEFAULT 0,
         challenge_window INTEGER NOT NULL DEFAULT 0,
         totp_secret TEXT,
         totp_pending TEXT,
+        totp_pending_expires INTEGER NOT NULL DEFAULT 0,
         totp_last_step INTEGER NOT NULL DEFAULT 0
     )",
+    "CREATE TABLE IF NOT EXISTS fly_login_limits (
+        bucket TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL,
+        window_start INTEGER NOT NULL
+    )",
+    "CREATE INDEX IF NOT EXISTS fly_login_limits_window ON fly_login_limits (window_start)",
     "CREATE TABLE IF NOT EXISTS fly_memberships (
         user_id INTEGER NOT NULL REFERENCES fly_users(id),
         tenant_id TEXT NOT NULL REFERENCES fly_tenants(id),
@@ -35,11 +40,13 @@ const SCHEMA: &[&str] = &[
         PRIMARY KEY (user_id, tenant_id)
     )",
     "CREATE TABLE IF NOT EXISTS fly_recovery_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL REFERENCES fly_users(id),
+        salt TEXT NOT NULL,
         code_hash TEXT NOT NULL,
-        pending INTEGER NOT NULL,
-        PRIMARY KEY (user_id, code_hash)
+        pending INTEGER NOT NULL
     )",
+    "CREATE INDEX IF NOT EXISTS fly_recovery_codes_user ON fly_recovery_codes (user_id, pending)",
     "CREATE TABLE IF NOT EXISTS fly_orders (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         tenant_id TEXT NOT NULL REFERENCES fly_tenants(id),

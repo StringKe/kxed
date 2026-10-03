@@ -10,6 +10,7 @@ name = "kxed-fly-tenant"
 path = "src/main.rs"
 
 [dependencies]
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 async-trait = "0.1"
 const-hex = "1"
 data-encoding = "2"

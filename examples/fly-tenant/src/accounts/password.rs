@@ -67,10 +67,23 @@ impl Passwords {
 }
 
 pub fn hash_blocking(password: &str) -> Result<String, AccountError> {
-    let hash: PasswordHash = Argon2::default()
+    let hash: PasswordHash = hasher()
         .hash_password(password.as_bytes())
         .map_err(|_| AccountError::Unavailable)?;
     Ok(hash.to_string())
+}
+
+#[cfg(not(test))]
+fn hasher() -> Argon2<'static> {
+    Argon2::default()
+}
+
+/// 限流用例要连续失败几十次，默认参数在 debug 构建下每次要一秒以上。校验成本随哈希串里记录的参数走，
+/// 因此只需在生成哈希时换参数。
+#[cfg(test)]
+fn hasher() -> Argon2<'static> {
+    let params = argon2::Params::new(8, 1, 1, None).expect("minimal argon2 parameters");
+    Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
 }
 
 fn verify_blocking(password: &str, hash: &str) -> Result<bool, AccountError> {

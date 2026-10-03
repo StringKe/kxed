@@ -3,6 +3,7 @@
 
 use crate::accounts::{hash_blocking, MIN_PASSWORD_CHARS};
 use crate::db::{self, Db};
+use crate::secrets::SecretBox;
 
 pub const SEED_PASSWORD_ENV: &str = "FLY_TENANT_SEED_PASSWORD";
 
@@ -55,7 +56,7 @@ const USERS: [SeedUser; 4] = [
     },
 ];
 
-pub async fn seed(db: &Db, password: &str) -> kxed::Result<()> {
+pub async fn seed(db: &Db, password: &str, secrets: &SecretBox) -> kxed::Result<()> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(format!(
             "{SEED_PASSWORD_ENV} must be at least {MIN_PASSWORD_CHARS} characters"
@@ -84,7 +85,12 @@ pub async fn seed(db: &Db, password: &str) -> kxed::Result<()> {
                 .await?
                 .map_err(|error| error.to_string())?;
             let stamp = db::new_stamp().ok_or("system randomness unavailable")?;
-            let secret = user.totp.then(|| const_hex::encode(DAVE_TOTP_SECRET));
+            let secret = if user.totp {
+                let sealed = secrets.seal(user.id, DAVE_TOTP_SECRET);
+                Some(sealed.ok_or("system randomness unavailable")?)
+            } else {
+                None
+            };
             db::execute(
                 db,
                 "INSERT OR IGNORE INTO fly_users (id, username, display_name, password_hash, stamp, totp_secret) VALUES (?, ?, ?, ?, ?, ?)",

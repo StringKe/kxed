@@ -6,6 +6,7 @@ mod lifecycle;
 mod panel_access;
 mod revocation;
 mod service;
+mod source;
 mod states;
 mod support;
 mod tokens;

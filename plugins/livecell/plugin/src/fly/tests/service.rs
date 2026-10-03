@@ -1,5 +1,6 @@
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::*;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -19,6 +20,7 @@ struct State {
     challenge_failures: u32,
     tenant: bool,
     display_name: String,
+    last_source: Option<IpAddr>,
 }
 
 pub(super) const CHALLENGE_FAILURES: u32 = 5;
@@ -35,6 +37,7 @@ impl Default for Directory {
                 challenge_failures: 0,
                 tenant: true,
                 display_name: "Alice".to_string(),
+                last_source: None,
             }),
             session_checks: AtomicUsize::new(0),
             allows_in_flight: AtomicUsize::new(0),
@@ -59,6 +62,10 @@ impl Directory {
     pub fn allows_peak(&self) -> usize {
         self.allows_peak.load(Ordering::SeqCst)
     }
+    /// 最近一次登录收到的来源地址。
+    pub fn last_source(&self) -> Option<IpAddr> {
+        self.state.lock().unwrap().last_source
+    }
 
     fn principal(state: &State) -> AccountPrincipal {
         AccountPrincipal {
@@ -81,9 +88,11 @@ impl AccountService for Directory {
         &'a self,
         username: &'a str,
         password: &'a str,
+        source: Option<IpAddr>,
     ) -> AccountFuture<'a, AccountLogin> {
         Box::pin(async move {
-            let state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap();
+            state.last_source = source;
             if username != "alice" || password != state.password {
                 return Err(AccountError::InvalidCredentials);
             }

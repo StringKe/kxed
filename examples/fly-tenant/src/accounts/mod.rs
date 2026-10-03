@@ -2,6 +2,7 @@
 //! 多个进程共用同一文件时不会各自放行同一次尝试。
 
 mod enroll;
+mod limits;
 mod login;
 mod password;
 mod profile;
@@ -9,6 +10,7 @@ mod profile;
 mod tests;
 
 use crate::db::{self, Db};
+use crate::secrets::SecretBox;
 use kxed::plugins::auth::sea_orm::DbErr;
 use kxed::plugins::livecell::fly::account::{
     AccountChallenge, AccountError, AccountFuture, AccountLogin, AccountPrincipal, AccountProfile,
@@ -17,21 +19,34 @@ use kxed::plugins::livecell::fly::account::{
 use kxed::plugins::livecell::Viewer;
 use password::Passwords;
 pub use password::{hash_blocking, MIN_PASSWORD_CHARS};
+use std::net::IpAddr;
 
-/// 同一账户在窗口内最多失败的次数；登录与二次验证各自计数。
+/// 同一账户在窗口内二次验证最多失败的次数；登录按来源与账户分桶计数，上限见 `limits`。
 pub const MAX_FAILURES: i64 = 5;
 pub const FAILURE_WINDOW_SECONDS: i64 = 300;
+/// 待启用的 TOTP 密钥只在这段时间内可以确认，过期后要重新开始启用。
+pub const TOTP_ENROLLMENT_SECONDS: i64 = 600;
 
 pub struct TenantAccounts {
     db: Db,
     passwords: Passwords,
+    secrets: SecretBox,
 }
 
 impl TenantAccounts {
-    pub fn new(db: Db) -> Result<Self, AccountError> {
+    pub fn new(db: Db, secrets: SecretBox) -> Result<Self, AccountError> {
         Ok(Self {
             db,
             passwords: Passwords::new()?,
+            secrets,
+        })
+    }
+
+    /// 读出落库的 TOTP 密钥。解不开说明密钥配置与写入时不一致，按存储不可用处理。
+    fn open_secret(&self, user: i64, sealed: &str) -> Result<Vec<u8>, AccountError> {
+        self.secrets.open(user, sealed).ok_or_else(|| {
+            tracing::warn!(user, "stored TOTP secret could not be decrypted");
+            AccountError::Unavailable
         })
     }
 }
@@ -64,8 +79,9 @@ impl AccountService for TenantAccounts {
         &'a self,
         username: &'a str,
         password: &'a str,
+        source: Option<IpAddr>,
     ) -> AccountFuture<'a, AccountLogin> {
-        Box::pin(self.sign_in(username, password))
+        Box::pin(self.sign_in(username, password, source))
     }
 
     fn challenge<'a>(

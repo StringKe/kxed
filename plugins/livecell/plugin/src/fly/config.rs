@@ -1,3 +1,4 @@
+use crate::TrustedProxyMode;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -7,6 +8,9 @@ pub struct FlyAccountConfig {
     pub challenge_seconds: u64,
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
+    /// 登录限流的来源判定。只有入口代理改写 X-Forwarded-For 时才开 `forwarded_headers`，
+    /// 否则客户端能自报来源绕开按来源计数。
+    pub trusted_proxy: TrustedProxyMode,
 }
 
 impl ConfigSection for FlyAccountConfig {
@@ -16,7 +20,8 @@ impl ConfigSection for FlyAccountConfig {
         json!({
             "challenge_seconds": 300,
             "max_form_bytes": 16384,
-            "max_credential_bytes": 1024
+            "max_credential_bytes": 1024,
+            "trusted_proxy": "disabled"
         })
     }
 

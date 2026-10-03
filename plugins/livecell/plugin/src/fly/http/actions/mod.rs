@@ -1,3 +1,4 @@
+use super::source::LoginSource;
 use super::{forms, pages, protected, session, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
@@ -76,6 +77,7 @@ async fn discard_pending(session: &Session) -> Result<Pending, Failure> {
 
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
+    LoginSource(source): LoginSource,
     session: Session,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
@@ -90,7 +92,7 @@ pub(super) async fn login(
     let result = match credentials {
         Ok((username, password)) => accounts
             .service
-            .login(username, password)
+            .login(username, password, source)
             .await
             .map_err(Failure),
         Err(error) => Err(error),

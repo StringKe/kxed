@@ -1,12 +1,15 @@
-//! RFC 6238 TOTP：HMAC-SHA1、30 秒一步、6 位数字。恢复码只保存 SHA-256 摘要，明文只在启用时显示一次。
+//! RFC 6238 TOTP：HMAC-SHA1、30 秒一步、6 位数字。恢复码 80 bit，只保存逐条加盐的 HMAC-SHA256 摘要，
+//! 明文只在启用时显示一次；数据库泄露后也无法用一张预算表批量反查。
 
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
 pub const STEP_SECONDS: i64 = 30;
 pub const RECOVERY_CODES: usize = 8;
+pub const RECOVERY_CODE_BYTES: usize = 10;
+pub const RECOVERY_SALT_BYTES: usize = 16;
 
 pub fn code_at(secret: &[u8], step: i64) -> String {
     let mut mac = Hmac::<Sha1>::new_from_slice(secret).expect("HMAC accepts keys of any length");
@@ -48,19 +51,40 @@ pub fn provisioning_uri(username: &str, secret: &[u8]) -> String {
     format!("otpauth://totp/kxed-fly-tenant:{label}?secret={}&issuer=kxed-fly-tenant&digits=6&period=30", encoded_secret(secret))
 }
 
-pub fn recovery_code(bytes: [u8; 5]) -> String {
+/// 80 bit 随机数写成四组 `xxxxx-xxxxx-xxxxx-xxxxx`。
+pub fn recovery_code(bytes: [u8; RECOVERY_CODE_BYTES]) -> String {
     let hex = const_hex::encode(bytes);
-    format!("{}-{}", &hex[..5], &hex[5..])
+    format!(
+        "{}-{}-{}-{}",
+        &hex[..5],
+        &hex[5..10],
+        &hex[10..15],
+        &hex[15..]
+    )
 }
 
-pub fn recovery_digest(code: &str) -> String {
+/// 规整后不是 20 个十六进制字符就不可能是恢复码，不必再查库。
+pub fn is_recovery_code(code: &str) -> bool {
+    normalized_recovery_code(code).is_some()
+}
+
+/// 大小写、空白与分隔符不影响结果；格式不对时返回 `None`。
+pub fn recovery_digest(salt: &[u8], code: &str) -> Option<String> {
+    let normalized = normalized_recovery_code(code)?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(salt).expect("HMAC accepts keys of any length");
+    mac.update(normalized.as_bytes());
+    Some(const_hex::encode(mac.finalize().into_bytes()))
+}
+
+fn normalized_recovery_code(code: &str) -> Option<String> {
     let normalized: String = code
-        .trim()
         .chars()
-        .filter(|character| *character != '-')
+        .filter(|character| *character != '-' && !character.is_whitespace())
         .flat_map(char::to_lowercase)
         .collect();
-    const_hex::encode(Sha256::digest(normalized.as_bytes()))
+    (normalized.len() == RECOVERY_CODE_BYTES * 2
+        && normalized.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    .then_some(normalized)
 }
 
 #[cfg(test)]
@@ -89,9 +113,22 @@ mod tests {
     }
 
     #[test]
-    fn recovery_digest_ignores_case_and_separator() {
-        let code = recovery_code([0xab, 0xcd, 0xef, 0x01, 0x23]);
-        assert_eq!(code, "abcde-f0123");
-        assert_eq!(recovery_digest(&code), recovery_digest(" ABCDEF0123 "));
+    fn recovery_codes_have_four_groups_and_salted_digests() {
+        let bytes = [0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0x0a, 0xbc];
+        let code = recovery_code(bytes);
+        assert_eq!(code, "abcde-f0123-45678-90abc");
+        assert_eq!(code.len(), 23);
+        let salt = [7u8; RECOVERY_SALT_BYTES];
+        let digest = recovery_digest(&salt, &code).unwrap();
+        assert_eq!(
+            Some(digest.clone()),
+            recovery_digest(&salt, " ABCDEF012345678 90ABC ")
+        );
+        assert_ne!(
+            Some(digest),
+            recovery_digest(&[8u8; RECOVERY_SALT_BYTES], &code)
+        );
+        assert_eq!(recovery_digest(&salt, "abcde-f0123"), None);
+        assert_eq!(recovery_digest(&salt, "abcde-f0123-45678-90abz"), None);
     }
 }

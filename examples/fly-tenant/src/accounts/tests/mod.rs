@@ -1,5 +1,9 @@
-use super::{TenantAccounts, MAX_FAILURES};
-use crate::db;
+mod enrollment;
+mod limits;
+
+use super::TenantAccounts;
+use crate::db::{self, Db};
+use crate::secrets::SecretBox;
 use crate::seed::{seed, DAVE_TOTP_SECRET};
 use crate::totp::{code_at, STEP_SECONDS};
 use kxed::plugins::livecell::fly::account::{
@@ -7,8 +11,10 @@ use kxed::plugins::livecell::fly::account::{
 };
 use kxed::plugins::livecell::Viewer;
 use std::future::Future;
+use std::net::IpAddr;
 
 const PASSWORD: &str = "seed-password-for-unit-tests";
+const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
 fn block_on<F: Future>(future: F) -> F::Output {
     kxed::tokio::runtime::Builder::new_current_thread()
@@ -18,17 +24,23 @@ fn block_on<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-async fn fixture() -> TenantAccounts {
+fn source(last: u8) -> Option<IpAddr> {
+    Some(IpAddr::from([192, 0, 2, last]))
+}
+
+async fn fixture() -> (TenantAccounts, Db) {
     let database = db::connect("sqlite::memory:", 1)
         .await
         .expect("in-memory database");
-    seed(&database, PASSWORD).await.expect("seed");
-    TenantAccounts::new(database).expect("accounts")
+    let secrets = || SecretBox::from_hex(TOTP_KEY).expect("test key");
+    seed(&database, PASSWORD, &secrets()).await.expect("seed");
+    let accounts = TenantAccounts::new(database.clone(), secrets()).expect("accounts");
+    (accounts, database)
 }
 
 async fn challenge(accounts: &TenantAccounts, username: &str) -> AccountChallenge {
     match accounts
-        .login(username, PASSWORD)
+        .login(username, PASSWORD, source(1))
         .await
         .expect("password accepted")
     {
@@ -46,7 +58,18 @@ fn current_code(secret: &[u8]) -> String {
 #[test]
 fn a_totp_code_is_accepted_once_even_across_fresh_challenges() {
     block_on(async {
-        let accounts = fixture().await;
+        let (accounts, database) = fixture().await;
+        let stored: String = db::one(
+            &database,
+            "SELECT totp_secret FROM fly_users WHERE id = 1004",
+            vec![],
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get("", "totp_secret")
+        .unwrap();
+        assert_ne!(stored, const_hex::encode(DAVE_TOTP_SECRET));
         let code = current_code(DAVE_TOTP_SECRET);
         let first = challenge(&accounts, "dave").await;
         assert_eq!(
@@ -64,8 +87,9 @@ fn a_totp_code_is_accepted_once_even_across_fresh_challenges() {
 #[test]
 fn recovery_codes_are_single_use_and_enrollment_rotates_the_security_stamp() {
     block_on(async {
-        let accounts = fixture().await;
-        let AccountLogin::Authenticated(before) = accounts.login("alice", PASSWORD).await.unwrap()
+        let (accounts, _) = fixture().await;
+        let AccountLogin::Authenticated(before) =
+            accounts.login("alice", PASSWORD, source(1)).await.unwrap()
         else {
             panic!("alice has no second factor yet");
         };
@@ -106,34 +130,9 @@ fn recovery_codes_are_single_use_and_enrollment_rotates_the_security_stamp() {
 }
 
 #[test]
-fn repeated_wrong_passwords_lock_the_account_including_the_right_password() {
-    block_on(async {
-        let accounts = fixture().await;
-        for _ in 0..MAX_FAILURES {
-            assert_eq!(
-                accounts.login("bob", "not-the-password").await.unwrap_err(),
-                AccountError::InvalidCredentials
-            );
-        }
-        assert_eq!(
-            accounts.login("bob", "not-the-password").await.unwrap_err(),
-            AccountError::RateLimited
-        );
-        assert_eq!(
-            accounts.login("bob", PASSWORD).await.unwrap_err(),
-            AccountError::RateLimited
-        );
-        assert!(matches!(
-            accounts.login("alice", PASSWORD).await.unwrap(),
-            AccountLogin::Authenticated(_)
-        ));
-    });
-}
-
-#[test]
 fn tenant_selection_and_panel_access_follow_memberships() {
     block_on(async {
-        let accounts = fixture().await;
+        let (accounts, _) = fixture().await;
         let carol = Viewer::authenticated("1003");
         assert_eq!(
             accounts.select_tenant(&carol, "acme").await.unwrap_err(),

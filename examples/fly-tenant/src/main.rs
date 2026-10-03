@@ -1,6 +1,7 @@
 mod accounts;
 mod db;
 mod orders;
+mod secrets;
 mod seed;
 mod sessions;
 mod totp;
@@ -13,6 +14,7 @@ use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::session::SessionPlugin;
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
+use secrets::SecretBox;
 use std::sync::Arc;
 
 const DATABASE_URL_ENV: &str = "FLY_TENANT_DATABASE_URL";
@@ -32,13 +34,21 @@ async fn main() -> kxed::Result<()> {
             seed::SEED_PASSWORD_ENV
         )
     })?;
+    // 各进程的密钥不一致时，一个进程写入的 TOTP 密钥另一个进程解不开，因此同样没有默认值。
+    let totp_key = std::env::var(secrets::TOTP_KEY_ENV).map_err(|_| {
+        format!(
+            "set {} to 64 hexadecimal characters shared by every process",
+            secrets::TOTP_KEY_ENV
+        )
+    })?;
+    let secrets = SecretBox::from_hex(&totp_key)?;
     let database = db::connect(&url, DATABASE_CONNECTIONS).await?;
-    seed::seed(&database, &seed_password).await?;
+    seed::seed(&database, &seed_password, &secrets).await?;
     drop(seed_password);
     SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant").await?;
 
-    let service = Arc::new(TenantAccounts::new(database.clone())?);
+    let service = Arc::new(TenantAccounts::new(database.clone(), secrets)?);
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/orders", service)?);
     let orders = orders::Orders::new(database.clone());
     let plugin = LivecellPlugin::new();
