@@ -4,7 +4,7 @@ mod map_reduce;
 mod metrics;
 mod plugins;
 
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::{App, ConfigLoader, Running, RuntimeConfig};
 use kxed_bench::baseline::Metric;
 use std::time::Duration;
 
@@ -23,19 +23,7 @@ pub(super) async fn run() -> Result<Measurement, String> {
         "sqlite://{}?mode=rwc",
         storage.path().join("tasks.sqlite").display()
     );
-    let runtime = runtime_config(&url)?;
-    plugins::verify_config(runtime.repository())?;
-    let running = App::new()
-        .runtime_config(runtime)
-        .task_concurrency(16)
-        .routes(plugins::configure_routes)
-        .plugin(kxed::plugins::security::SecurityPlugin::new())
-        .plugin(kxed::plugins::session::SessionPlugin::new())
-        .plugin(plugins::build_auth_plugin()?)
-        .plugin(kxed::plugins::authz::AuthorizationPlugin::new())
-        .start()
-        .await
-        .map_err(|error| error.to_string())?;
+    let running = start(&url).await?;
     let http_addr = running.http_addr();
     let service = running
         .state::<kxed::TaskService>()
@@ -68,6 +56,22 @@ pub(super) async fn run() -> Result<Measurement, String> {
         (Err(error), Ok(())) => Err(error),
         (Ok(_), Err(error)) => Err(error),
     }
+}
+
+async fn start(storage_url: &str) -> Result<Running, String> {
+    let runtime = runtime_config(storage_url)?;
+    plugins::verify_config(runtime.repository())?;
+    App::new()
+        .runtime_config(runtime)
+        .task_concurrency(16)
+        .routes(plugins::configure_routes)
+        .plugin(kxed::plugins::security::SecurityPlugin::new())
+        .plugin(kxed::plugins::session::SessionPlugin::new())
+        .plugin(plugins::build_auth_plugin()?)
+        .plugin(kxed::plugins::authz::AuthorizationPlugin::new())
+        .start()
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
@@ -191,4 +195,20 @@ pub(super) fn failures(measurement: &Measurement) -> Vec<String> {
     failures.extend(map_reduce::failures(&measurement.map_reduce));
     failures.extend(metrics::failures(&measurement.metrics));
     failures
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn framework_config_starts_every_plugin() {
+        let storage = tempfile::tempdir().unwrap();
+        let url = format!(
+            "sqlite://{}?mode=rwc",
+            storage.path().join("tasks.sqlite").display()
+        );
+        let running = super::start(&url).await.unwrap();
+        let measured = super::plugins::run(&running, running.http_addr()).await;
+        running.shutdown().await.unwrap();
+        measured.unwrap();
+    }
 }
