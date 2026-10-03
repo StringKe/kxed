@@ -61,7 +61,7 @@ async fn record_audit(event: AuditEvent) {
 
 `emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
 
-跨进程 accept 侧 identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本尽力解析：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。
+跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。
 
 订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。
 
