@@ -136,9 +136,11 @@ where
                     }
                 };
                 counts[slot].fetch_add(1, Ordering::Relaxed);
-                // 同步返回的错误没有 await 点，不退避就占满 worker，采样与驱动的后台任务都排不上。
-                if slot == 2 {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
+                // 有界拒绝与错误常常同步返回、没有 await 点，不让出就占满 worker，采样 tick、stop 与被测的后台任务都排不上。
+                match slot {
+                    1 => tokio::task::yield_now().await,
+                    2 => tokio::time::sleep(Duration::from_millis(1)).await,
+                    _ => {}
                 }
             }
         }));

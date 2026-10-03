@@ -18,7 +18,6 @@ pub(super) use security::request_limits;
 pub(super) use session::memory_store;
 pub(super) use tasks::{blocking_queue, managed_tasks};
 
-use crate::run::Outcome;
 use kxed::serde_json::Value;
 use kxed::{ConfigLoader, ConfigRepository, RuntimeConfig};
 
@@ -46,12 +45,4 @@ fn runtime(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
     .collect();
     all.extend(overrides.iter().cloned());
     RuntimeConfig::from_repository(repository(&all)?).map_err(|error| error.to_string())
-}
-
-/// 被拒后让出执行权，否则立即返回的拒绝路径会占满 worker，被测机制得不到时间片。
-async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
 }

@@ -1,4 +1,4 @@
-use super::{repository, yielded};
+use super::repository;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugin::PluginManager;
 use kxed::plugins::auth::argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
@@ -69,7 +69,7 @@ pub(crate) async fn password(window: Duration) -> Result<Report, String> {
             };
             Box::pin(async move {
                 let result = verifier.verify(SecretString::from(PASSWORD), encoded).await;
-                yielded(verify_outcome(result)).await
+                verify_outcome(result)
             })
         }
     };

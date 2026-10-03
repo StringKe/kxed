@@ -1,5 +1,5 @@
 use super::http::{Client, Reply};
-use super::{runtime, yielded};
+use super::runtime;
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::axum::http::StatusCode;
 use kxed::plugins::session::{mark_authenticated, Session, SessionMetrics, SessionPlugin};
@@ -96,7 +96,7 @@ pub(crate) async fn memory_store(window: Duration) -> Result<Report, String> {
         move || -> LoadFuture {
             let client = client.clone();
             let turn = turn.fetch_add(1, Ordering::Relaxed);
-            Box::pin(async move { yielded(once(&client, turn).await).await })
+            Box::pin(async move { once(&client, turn).await })
         }
     };
     let probe = {

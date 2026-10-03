@@ -1,4 +1,4 @@
-use super::{finish, start_app, yielded};
+use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
@@ -80,7 +80,7 @@ impl Churn {
             .flatten();
         match victim {
             Some(id) => self.stop(id).await,
-            None => yielded(self.activate().await).await,
+            None => self.activate().await,
         }
     }
 }

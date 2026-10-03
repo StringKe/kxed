@@ -133,14 +133,6 @@ fn admitted<T>(handle: &Option<T>) -> Outcome {
     }
 }
 
-/// 立即返回的拒绝后让出执行权，否则工作循环在拒绝上自旋，调度器得不到时间片。
-async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
-}
-
 /// 探针撤负载后仍可能撞上尚未回收的容量，超时就重试，整体时限由探针窗口约束。
 async fn admit_eventually<T, F, Fut>(mut submit: F) -> Result<TaskHandle<T>, String>
 where

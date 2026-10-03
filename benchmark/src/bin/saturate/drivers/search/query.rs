@@ -1,5 +1,5 @@
 use super::model::{create_table, Item};
-use super::{accepted, database, rejected, yielded};
+use super::{accepted, database, rejected};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::seaorm::SqlDialect;
 use kxed::plugins::search::{
@@ -104,7 +104,7 @@ pub(crate) async fn query_limits(window: Duration) -> Result<Report, String> {
         let queries = queries.clone();
         move || -> LoadFuture {
             let queries = queries.clone();
-            Box::pin(async move { yielded(queries.once().await).await })
+            Box::pin(async move { queries.once().await })
         }
     };
     let probe = {

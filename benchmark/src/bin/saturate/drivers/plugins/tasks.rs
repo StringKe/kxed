@@ -1,4 +1,3 @@
-use super::yielded;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugin::{
     Plugin, PluginError, PluginFuture, PluginManager, PluginResult, PluginStart, PluginTasks,
@@ -69,7 +68,7 @@ pub(crate) async fn managed_tasks(window: Duration) -> Result<Report, String> {
                 tokio::time::sleep(Duration::from_millis(20)).await;
                 Ok(())
             });
-            Box::pin(yielded(spawn_outcome(
+            Box::pin(std::future::ready(spawn_outcome(
                 result,
                 &[MANAGED_LIMIT, NAME_REJECTED],
             )))
@@ -126,7 +125,7 @@ pub(crate) async fn blocking_queue(window: Duration) -> Result<Report, String> {
                 let spawned = tasks.spawn_blocking("held", || {
                     std::thread::sleep(Duration::from_millis(1));
                 });
-                let outcome = match spawned {
+                match spawned {
                     Ok(task) => task
                         .await
                         .map(|()| Outcome::Accepted)
@@ -137,8 +136,7 @@ pub(crate) async fn blocking_queue(window: Duration) -> Result<Report, String> {
                         }
                         rejected(&error, &[QUEUE_LIMIT, MANAGED_LIMIT])
                     }
-                };
-                yielded(outcome).await
+                }
             })
         }
     };

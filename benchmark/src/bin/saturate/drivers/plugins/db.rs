@@ -1,4 +1,4 @@
-use super::{repository, yielded};
+use super::repository;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugin::PluginManager;
 use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
@@ -54,7 +54,7 @@ pub(crate) async fn seaorm_pool(window: Duration) -> Result<Report, String> {
         let connection = connection.clone();
         move || -> LoadFuture {
             let connection = connection.clone();
-            Box::pin(async move { yielded(transaction(&connection).await).await })
+            Box::pin(async move { transaction(&connection).await })
         }
     };
     let probe = {

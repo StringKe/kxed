@@ -1,5 +1,5 @@
 use super::http::{Client, Reply};
-use super::{runtime, yielded};
+use super::runtime;
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,7 +78,7 @@ pub(crate) async fn request_heads(window: Duration) -> Result<Report, String> {
         let mix = mix.clone();
         move || -> LoadFuture {
             let mix = mix.clone();
-            Box::pin(async move { yielded(mix.once().await).await })
+            Box::pin(mix.once())
         }
     };
     let probe = {

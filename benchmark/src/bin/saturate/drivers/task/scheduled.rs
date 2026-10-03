@@ -104,9 +104,7 @@ async fn submit(
         Shape::BeyondHorizon => {
             let beyond = horizon + Duration::from_millis(1);
             match service.submit_after(work, beyond, options).await {
-                Err(TaskSubmitError::InvalidTrigger(_)) => {
-                    super::yielded(Ok(Outcome::Rejected)).await
-                }
+                Err(TaskSubmitError::InvalidTrigger(_)) => Ok(Outcome::Rejected),
                 Ok(_) => Err("a delay beyond the scheduled horizon was admitted".into()),
                 Err(error) => Err(format!("beyond-horizon submit: {error}")),
             }

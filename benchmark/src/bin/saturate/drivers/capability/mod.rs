@@ -2,7 +2,7 @@ pub(super) mod event;
 pub(super) mod presence;
 pub(super) mod resident;
 
-use crate::run::{Outcome, Report};
+use crate::run::Report;
 use kxed::{App, ConfigLoader, Running, RuntimeConfig};
 
 const EPHEMERAL: &str = "127.0.0.1:0";
@@ -49,12 +49,4 @@ async fn finish(running: Running, report: Result<Report, String>) -> Result<Repo
         (Err(report), Err(shutdown)) => Err(format!("{report}; {shutdown}")),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
     }
-}
-
-/// 拒绝路径是同步返回的，不让出执行权会在 Busy 上自旋，消费者得不到时间片。
-async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
 }

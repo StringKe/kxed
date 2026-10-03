@@ -1,4 +1,3 @@
-use super::yielded;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed_fabric::{ConnId, CountingHandler, FabricHandle, NodeId, PresenceTable, Reject, Uid};
@@ -90,7 +89,7 @@ pub(in crate::drivers) async fn routes(window: Duration) -> Result<Report, Strin
         let routes = routes.clone();
         move || -> LoadFuture {
             let outcome = routes.churn(turn.fetch_add(1, Ordering::Relaxed));
-            Box::pin(yielded(outcome))
+            Box::pin(std::future::ready(outcome))
         }
     };
     let probe = {
@@ -203,7 +202,7 @@ async fn drive_bindings(
         let bindings = bindings.clone();
         move || -> LoadFuture {
             let outcome = bindings.churn(turn.fetch_add(1, Ordering::Relaxed));
-            Box::pin(yielded(outcome))
+            Box::pin(std::future::ready(outcome))
         }
     };
     let probe = unbound_and_served(bindings);

@@ -51,11 +51,3 @@ fn rejected<T>(result: Result<T, SearchError>, what: &str) -> Result<Outcome, St
         Ok(_) => Err(format!("{what} was accepted")),
     }
 }
-
-/// 被拒后让出执行权，否则立即返回的拒绝路径会占满 worker。
-async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
-}

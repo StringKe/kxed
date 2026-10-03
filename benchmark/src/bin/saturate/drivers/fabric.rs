@@ -28,14 +28,6 @@ fn ask_outcome(result: Result<Bytes, AskErr>) -> Result<Outcome, String> {
     }
 }
 
-/// 拒绝后让出执行权，否则同步 tell 在 Busy 上自旋，消费者得不到时间片。
-async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
-}
-
 /// 恰好 64KiB 的 ask 与多一字节的 tell 交替：超限一律 `TooLarge`，上限内照常往返。
 pub(super) async fn payload(window: Duration) -> Result<Report, String> {
     let handle = FabricHandle::local_only(Arc::new(EchoHandler)).await;
@@ -55,7 +47,7 @@ pub(super) async fn payload(window: Duration) -> Result<Report, String> {
                             .await,
                     )
                 } else {
-                    yielded(tell_outcome(handle.tell(Dest::Local, KIND, oversized))).await
+                    tell_outcome(handle.tell(Dest::Local, KIND, oversized))
                 }
             })
         }
@@ -116,7 +108,7 @@ pub(super) async fn local_mailbox(window: Duration) -> Result<Report, String> {
         let handle = handle.clone();
         move || -> LoadFuture {
             let result = tell_outcome(handle.tell(Dest::Local, KIND, payload.clone()));
-            Box::pin(yielded(result))
+            Box::pin(std::future::ready(result))
         }
     };
     let probe = consumed_after_tell(handle.clone(), consumer.clone());
@@ -155,7 +147,7 @@ pub(super) async fn peer_credit(window: Duration) -> Result<Report, String> {
     let load = {
         let sender = sender.clone();
         move || -> LoadFuture {
-            Box::pin(yielded(tell_outcome(sender.tell(
+            Box::pin(std::future::ready(tell_outcome(sender.tell(
                 Dest::Node(peer),
                 KIND,
                 payload.clone(),
@@ -224,7 +216,7 @@ pub(super) async fn ask_slots(window: Duration) -> Result<Report, String> {
                 if matches!(result, Err(AskErr::Overloaded)) {
                     overloaded.fetch_add(1, Ordering::Relaxed);
                 }
-                yielded(ask_outcome(result)).await
+                ask_outcome(result)
             })
         }
     };

@@ -1,6 +1,6 @@
 use super::engine::Capped;
 use super::model::{add_oversized, create_table, item, Item};
-use super::{accepted, database, rejected, yielded};
+use super::{accepted, database, rejected};
 use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, TransactionTrait,
@@ -140,7 +140,7 @@ pub(crate) async fn outbox_batches(window: Duration) -> Result<Report, String> {
         let mix = mix.clone();
         move || -> LoadFuture {
             let mix = mix.clone();
-            Box::pin(async move { yielded(mix.once().await).await })
+            Box::pin(async move { mix.once().await })
         }
     };
     let probe = {
