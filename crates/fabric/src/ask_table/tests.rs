@@ -249,6 +249,46 @@ fn one_peer_cannot_fill_the_ask_table() {
     assert_eq!(table.quota.used(slow), 0);
 }
 
+/// 分片后全表上限与 peer 份额仍是全局精确值：并发登记不超额，gauge 与实际在途一致。
+#[test]
+fn concurrent_inserts_respect_table_and_peer_limits() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics.clone());
+    let accepted = |owner: AskOwner, base: u128| {
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..8u128)
+                .map(|worker| {
+                    let table = &table;
+                    scope.spawn(move || {
+                        (0..256u128)
+                            .filter_map(|n| {
+                                table
+                                    .insert(base + worker * 256 + n, owner, Duration::from_secs(60))
+                                    .ok()
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .flat_map(|worker| worker.join().unwrap())
+                .collect::<Vec<_>>()
+        })
+    };
+    let remote = accepted(session(1, 7), 0);
+    assert_eq!(remote.len(), PEER_ASK_SLOTS);
+    let local = accepted(AskOwner::Local, 1 << 20);
+    assert_eq!(remote.len() + local.len(), ASK_SLOTS);
+    assert_eq!(
+        metrics.ask_inflight.load(Ordering::Acquire),
+        ASK_SLOTS as u64
+    );
+    table.fail_all(AskErr::Closed);
+    assert_eq!(metrics.ask_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(table.quota.used(NodeId(1)), 0);
+}
+
 #[test]
 fn one_peer_cannot_fill_the_ack_table() {
     let metrics = Arc::new(Metrics::default());

@@ -1,12 +1,13 @@
 mod ack;
 mod deadline;
 mod quota;
+mod shards;
 
 use crate::metrics::Metrics;
 use crate::types::{AskErr, NodeId, ReplyParts, ASK_SLOTS, PEER_ASK_SLOTS};
-use deadline::{deadline_after, DeadlineMap, HasDeadline};
-use parking_lot::Mutex;
+use deadline::{deadline_after, HasDeadline};
 use quota::{PeerQuota, QuotaLease};
+use shards::ShardedSlots;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -62,8 +63,9 @@ impl HasDeadline for Slot {
     }
 }
 
+/// 按 corr 分片，每次结算只锁一个分片；全表上限与在途 gauge 由 `ask_inflight` 原子计数统一记账。
 pub struct AskTable {
-    inner: Mutex<DeadlineMap<u128, Slot>>,
+    slots: ShardedSlots<u128, Slot>,
     metrics: Arc<Metrics>,
     quota: PeerQuota,
 }
@@ -71,7 +73,7 @@ pub struct AskTable {
 impl AskTable {
     pub fn new(metrics: Arc<Metrics>) -> Self {
         Self {
-            inner: Mutex::new(DeadlineMap::new(ASK_SLOTS)),
+            slots: ShardedSlots::new(ASK_SLOTS),
             metrics,
             quota: PeerQuota::new(PEER_ASK_SLOTS),
         }
@@ -83,8 +85,7 @@ impl AskTable {
         owner: AskOwner,
         deadline: Duration,
     ) -> Result<oneshot::Receiver<Result<ReplyParts, AskErr>>, AskErr> {
-        let mut g = self.inner.lock();
-        if g.len() >= ASK_SLOTS {
+        if !self.slots.try_reserve(&self.metrics.ask_inflight) {
             self.metrics.ask_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AskErr::Overloaded);
         }
@@ -92,6 +93,7 @@ impl AskTable {
             AskOwner::Local => None,
             AskOwner::Session { peer, .. } => {
                 let Some(lease) = self.quota.try_acquire(peer) else {
+                    self.release(1);
                     self.metrics
                         .ask_peer_quota_full
                         .fetch_add(1, Ordering::Relaxed);
@@ -101,23 +103,36 @@ impl AskTable {
             }
         };
         let (tx, rx) = oneshot::channel();
-        g.insert(
-            corr,
-            Slot {
-                tx,
-                deadline: deadline_after(deadline),
-                owner,
-                local_handler: None,
-                _quota: quota,
-            },
-        );
-        self.metrics.set_ask_inflight(g.len());
+        let slot = Slot {
+            tx,
+            deadline: deadline_after(deadline),
+            owner,
+            local_handler: None,
+            _quota: quota,
+        };
+        let replaced = self.slots.shard(corr).insert(corr, slot);
+        self.release(usize::from(replaced.is_some()));
         Ok(rx)
+    }
+
+    fn release(&self, count: usize) {
+        shards::release(&self.metrics.ask_inflight, count);
+    }
+
+    fn take(&self, corr: u128) -> Option<Slot> {
+        let slot = self.slots.shard(corr).remove(&corr);
+        self.release(usize::from(slot.is_some()));
+        slot
+    }
+
+    fn take_all(&self, slots: Vec<Slot>) -> Vec<Slot> {
+        self.release(slots.len());
+        slots
     }
 
     /// 返回 `None` 表示调用方已经超时或放弃，本机 handler 不必再执行。
     pub(crate) fn local_handler_cancellation(&self, corr: u128) -> Option<CancellationToken> {
-        let mut guard = self.inner.lock();
+        let mut guard = self.slots.shard(corr);
         let slot = guard
             .get_mut(&corr)
             .filter(|slot| slot.owner == AskOwner::Local)?;
@@ -130,12 +145,7 @@ impl AskTable {
 
     /// 由发起方自己结算（入队失败、本机 handler 完成、shutdown），不校验来源。
     pub fn complete(&self, corr: u128, result: Result<ReplyParts, AskErr>) {
-        let slot = {
-            let mut guard = self.inner.lock();
-            let slot = guard.remove(&corr);
-            self.metrics.set_ask_inflight(guard.len());
-            slot
-        };
+        let slot = self.take(corr);
         self.settle(slot, result);
     }
 
@@ -148,7 +158,7 @@ impl AskTable {
         result: Result<ReplyParts, AskErr>,
     ) -> Settle {
         let (slot, outcome) = {
-            let mut guard = self.inner.lock();
+            let mut guard = self.slots.shard(corr);
             let outcome = match guard.get(&corr) {
                 None => Settle::Unknown,
                 Some(slot) if slot.owner.belongs_to_session(peer, route) => Settle::Completed,
@@ -157,9 +167,9 @@ impl AskTable {
             let slot = (outcome == Settle::Completed)
                 .then(|| guard.remove(&corr))
                 .flatten();
-            self.metrics.set_ask_inflight(guard.len());
             (slot, outcome)
         };
+        self.release(usize::from(slot.is_some()));
         self.settle(slot, result);
         outcome
     }
@@ -174,30 +184,18 @@ impl AskTable {
     }
 
     pub fn cancel(&self, corr: u128) {
-        let slot = {
-            let mut guard = self.inner.lock();
-            let slot = guard.remove(&corr);
-            self.metrics.set_ask_inflight(guard.len());
-            slot
-        };
-        if let Some(slot) = slot {
+        if let Some(slot) = self.take(corr) {
             slot.abandon();
         }
     }
 
-    /// 空闲时不取锁：在途数 gauge 在每次增删的锁内写入，读到 0 时表里没有可过期的项；
+    /// 空闲时不取锁：在途计数在登记前预占、移出后归还，读到 0 时表里没有可过期的项；
     /// 与并发插入的竞争至多把新项的超时推迟一个清扫周期。
     pub fn sweep(&self) {
-        if self.metrics.ask_inflight.load(Ordering::Relaxed) == 0 {
+        if self.metrics.ask_inflight.load(Ordering::Acquire) == 0 {
             return;
         }
-        let now = Instant::now();
-        let expired = {
-            let mut g = self.inner.lock();
-            let slots = g.expired(now);
-            self.metrics.set_ask_inflight(g.len());
-            slots
-        };
+        let expired = self.take_all(self.slots.expired(Instant::now()));
         for slot in expired {
             self.metrics.ask_timeout.fetch_add(1, Ordering::Relaxed);
             slot.abandon();
@@ -208,12 +206,10 @@ impl AskTable {
     /// 只结算该 session 自己登记的请求：同 peer 的另一条 session 被拒绝或退休
     /// 时，健康 session 上的在途 ask 不受影响。
     pub fn fail_session(&self, peer: NodeId, route: u64, err: AskErr) {
-        let failed = {
-            let mut g = self.inner.lock();
-            let slots = g.extract_if(|_, slot| slot.owner.belongs_to_session(peer, route));
-            self.metrics.set_ask_inflight(g.len());
-            slots
-        };
+        let failed = self.take_all(
+            self.slots
+                .extract_if(|_, slot| slot.owner.belongs_to_session(peer, route)),
+        );
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));
         }
@@ -221,26 +217,17 @@ impl AskTable {
 
     /// 结算还没开始执行的本机 ask：handler 从未运行，调用方可以按 never-delivered 处理。
     pub fn fail_unstarted_local(&self, err: AskErr) {
-        let failed = {
-            let mut g = self.inner.lock();
-            let slots = g.extract_if(|_, slot| {
+        let failed =
+            self.take_all(self.slots.extract_if(|_, slot| {
                 slot.owner == AskOwner::Local && slot.local_handler.is_none()
-            });
-            self.metrics.set_ask_inflight(g.len());
-            slots
-        };
+            }));
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));
         }
     }
 
     pub fn fail_all(&self, err: AskErr) {
-        let failed: Vec<_> = {
-            let mut g = self.inner.lock();
-            let slots = g.drain();
-            self.metrics.set_ask_inflight(0);
-            slots
-        };
+        let failed = self.take_all(self.slots.drain());
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));
         }

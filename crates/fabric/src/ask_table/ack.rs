@@ -1,9 +1,9 @@
-use super::deadline::{deadline_after, DeadlineMap, HasDeadline};
+use super::deadline::{deadline_after, HasDeadline};
 use super::quota::{PeerQuota, QuotaLease};
+use super::shards::{self, ShardedSlots};
 use super::Settle;
 use crate::metrics::Metrics;
 use crate::types::{AckErr, NodeId, ACK_SLOTS, PEER_ACK_SLOTS};
-use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
@@ -56,16 +56,21 @@ impl Drop for PendingAck {
     }
 }
 
+/// 与 [`super::AskTable`] 同样分片，同一 fan-out id 发往不同 peer 时按 peer 落到不同分片。
 pub struct AckTable {
-    inner: Mutex<DeadlineMap<(NodeId, u128), AckSlot>>,
+    slots: ShardedSlots<(NodeId, u128), AckSlot>,
     metrics: Arc<Metrics>,
     quota: PeerQuota,
+}
+
+fn spread(peer: NodeId, id: u128) -> u128 {
+    peer.0 ^ id
 }
 
 impl AckTable {
     pub fn new(metrics: Arc<Metrics>) -> Self {
         Self {
-            inner: Mutex::new(DeadlineMap::new(ACK_SLOTS)),
+            slots: ShardedSlots::new(ACK_SLOTS),
             metrics,
             quota: PeerQuota::new(PEER_ACK_SLOTS),
         }
@@ -78,29 +83,36 @@ impl AckTable {
         id: u128,
         deadline: Duration,
     ) -> Result<oneshot::Receiver<Result<(), AckErr>>, AckErr> {
-        let mut g = self.inner.lock();
-        if g.len() >= ACK_SLOTS {
+        if !self.slots.try_reserve(&self.metrics.ack_inflight) {
             self.metrics.ack_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AckErr::Overloaded);
         }
         let Some(quota) = self.quota.try_acquire(peer) else {
+            self.release(1);
             self.metrics
                 .ack_peer_quota_full
                 .fetch_add(1, Ordering::Relaxed);
             return Err(AckErr::Overloaded);
         };
         let (tx, rx) = oneshot::channel();
-        g.insert(
-            (peer, id),
-            AckSlot {
-                tx,
-                deadline: deadline_after(deadline),
-                route,
-                _quota: quota,
-            },
-        );
-        self.metrics.set_ack_inflight(g.len());
+        let slot = AckSlot {
+            tx,
+            deadline: deadline_after(deadline),
+            route,
+            _quota: quota,
+        };
+        let replaced = self.slots.shard(spread(peer, id)).insert((peer, id), slot);
+        self.release(usize::from(replaced.is_some()));
         Ok(rx)
+    }
+
+    fn release(&self, count: usize) {
+        shards::release(&self.metrics.ack_inflight, count);
+    }
+
+    fn take_all(&self, slots: Vec<AckSlot>) -> Vec<AckSlot> {
+        self.release(slots.len());
+        slots
     }
 
     pub fn register(
@@ -127,120 +139,95 @@ impl AckTable {
     }
 
     fn cancel(&self, peer: NodeId, route: u64, id: u128) {
-        let mut g = self.inner.lock();
-        if g.get(&(peer, id)).is_some_and(|slot| slot.route == route) {
-            g.remove(&(peer, id));
+        let mut shard = self.slots.shard(spread(peer, id));
+        if shard
+            .get(&(peer, id))
+            .is_some_and(|slot| slot.route == route)
+        {
+            let removed = shard.remove(&(peer, id));
+            drop(shard);
+            self.release(usize::from(removed.is_some()));
         }
-        self.metrics.set_ack_inflight(g.len());
     }
 
-    /// 返回登记在别的 session 上、因而没有结算的 id 个数。
+    /// 返回登记在别的 session 上、因而没有结算的 id 个数。一批 id 散在多个分片，逐个取锁移出。
     pub fn complete_batch(
         &self,
         peer: NodeId,
         route: u64,
         ids: impl IntoIterator<Item = u128>,
     ) -> usize {
-        let (slots, count, foreign) = {
-            let mut g = self.inner.lock();
-            let mut slots: [Option<AckSlot>; crate::types::ACK_BATCH_IDS] =
-                std::array::from_fn(|_| None);
-            let (mut count, mut foreign) = (0, 0);
-            for id in ids {
-                match g.get(&(peer, id)) {
-                    None => continue,
-                    Some(slot) if slot.route != route => {
-                        foreign += 1;
-                        continue;
-                    }
-                    Some(_) => {}
-                }
-                if let Some(slot) = g.remove(&(peer, id)) {
+        let mut slots: [Option<AckSlot>; crate::types::ACK_BATCH_IDS] =
+            std::array::from_fn(|_| None);
+        let (mut count, mut foreign) = (0, 0);
+        for id in ids {
+            match self.take_from(peer, route, id) {
+                (Settle::Completed, Some(slot)) => {
                     slots[count] = Some(slot);
                     count += 1;
                 }
+                (Settle::Foreign, _) => foreign += 1,
+                _ => {}
             }
-            self.metrics.set_ack_inflight(g.len());
-            (slots, count, foreign)
-        };
+        }
+        self.release(count);
         for slot in slots.into_iter().take(count).flatten() {
             let _ = slot.tx.send(Ok(()));
         }
         foreign
     }
 
+    fn take_from(&self, peer: NodeId, route: u64, id: u128) -> (Settle, Option<AckSlot>) {
+        let mut shard = self.slots.shard(spread(peer, id));
+        match shard.get(&(peer, id)) {
+            None => (Settle::Unknown, None),
+            Some(slot) if slot.route != route => (Settle::Foreign, None),
+            Some(_) => (Settle::Completed, shard.remove(&(peer, id))),
+        }
+    }
+
     /// 由发起方自己结算（入队失败、同批其他目标失败），不校验来源。
     pub fn remove(&self, peer: NodeId, id: u128, result: AckErr) {
-        let slot = {
-            let mut g = self.inner.lock();
-            let slot = g.remove(&(peer, id));
-            self.metrics.set_ack_inflight(g.len());
-            slot
-        };
+        let slot = self.slots.shard(spread(peer, id)).remove(&(peer, id));
         if let Some(slot) = slot {
+            self.release(1);
             let _ = slot.tx.send(Err(result));
         }
     }
 
     /// 由入站 Reject frame 结算：只有登记该 ack 的那条 session 才能结算它。
     pub fn remove_from(&self, peer: NodeId, route: u64, id: u128, result: AckErr) -> Settle {
-        let (slot, outcome) = {
-            let mut g = self.inner.lock();
-            let outcome = match g.get(&(peer, id)) {
-                None => Settle::Unknown,
-                Some(slot) if slot.route == route => Settle::Completed,
-                Some(_) => Settle::Foreign,
-            };
-            let slot = (outcome == Settle::Completed)
-                .then(|| g.remove(&(peer, id)))
-                .flatten();
-            self.metrics.set_ack_inflight(g.len());
-            (slot, outcome)
-        };
+        let (outcome, slot) = self.take_from(peer, route, id);
         if let Some(slot) = slot {
+            self.release(1);
             let _ = slot.tx.send(Err(result));
         }
         outcome
     }
 
     pub fn fail_session(&self, peer: NodeId, route: u64, err: AckErr) {
-        let failed = {
-            let mut g = self.inner.lock();
-            let slots =
-                g.extract_if(|(slot_peer, _), slot| *slot_peer == peer && slot.route == route);
-            self.metrics.set_ack_inflight(g.len());
-            slots
-        };
+        let failed = self.take_all(
+            self.slots
+                .extract_if(|(slot_peer, _), slot| *slot_peer == peer && slot.route == route),
+        );
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));
         }
     }
 
-    /// 在途数 gauge 在每次增删的锁内写入，读到 0 时表里没有可过期的项；
+    /// 在途计数在登记前预占、移出后归还，读到 0 时表里没有可过期的项；
     /// 与并发插入的竞争至多把新项的超时推迟一个清扫周期。
     pub fn sweep(&self) {
-        if self.metrics.ack_inflight.load(Ordering::Relaxed) == 0 {
+        if self.metrics.ack_inflight.load(Ordering::Acquire) == 0 {
             return;
         }
-        let now = Instant::now();
-        let expired = {
-            let mut g = self.inner.lock();
-            let slots = g.expired(now);
-            self.metrics.set_ack_inflight(g.len());
-            slots
-        };
-        for slot in expired {
+        for slot in self.take_all(self.slots.expired(Instant::now())) {
             let _ = slot.tx.send(Err(AckErr::Timeout));
         }
     }
 
     pub fn fail_all(&self, err: AckErr) {
-        let failed: Vec<_> = {
-            let mut g = self.inner.lock();
-            let slots = g.drain();
-            self.metrics.set_ack_inflight(0);
-            slots
-        };
+        let failed = self.take_all(self.slots.drain());
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));
         }

@@ -275,14 +275,6 @@ impl Metrics {
         self.session_closed_by_reason[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn set_ask_inflight(&self, value: usize) {
-        self.ask_inflight.store(value as u64, Ordering::Relaxed);
-    }
-
-    pub(crate) fn set_ack_inflight(&self, value: usize) {
-        self.ack_inflight.store(value as u64, Ordering::Relaxed);
-    }
-
     /// 每条 session 各持一个远端 ask 表，进程级 gauge 只能按登记与移除增减。
     pub(crate) fn remote_ask_started(&self) {
         self.remote_ask_inflight.fetch_add(1, Ordering::Relaxed);

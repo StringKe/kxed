@@ -33,15 +33,12 @@ where
         }
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.slots.len()
-    }
-
-    pub(super) fn insert(&mut self, key: K, value: V) {
+    pub(super) fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.deadlines
             .push(Reverse((value.deadline(), key.clone())));
-        self.slots.insert(key, value);
+        let replaced = self.slots.insert(key, value);
         self.compact_if_needed();
+        replaced
     }
 
     pub(super) fn get(&self, key: &K) -> Option<&V> {
