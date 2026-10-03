@@ -4,7 +4,7 @@ use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_search::sync::{
     ImportOptions, ImportState, ReindexOptions, SyncRelay, SyncSettings,
 };
-use kxed_plugin_search::{Scope, SearchRequest, Searchable};
+use kxed_plugin_search::{Scope, SearchError, SearchRequest, Searchable};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -115,6 +115,43 @@ async fn an_unavailable_catch_up_round_backs_off_and_still_switches() {
         fixture.search.keys::<Item>(changed).await.unwrap().keys,
         ["1"]
     );
+}
+
+/// 不能切换别名的引擎上把进度改为 failed 的语句撞上写锁：返回原来的 `Unsupported`，进度停在 switching，
+/// 目标不删除、别名不变。另一连接持有写锁、relay 连接不等待锁，只在 SQLite 上成立。
+#[tokio::test]
+async fn an_unsupported_swap_keeps_its_error_when_marking_failed_fails() {
+    let fixture = crate::sync::fixture::sqlite().await;
+    let relay = SyncRelay::new(
+        fixture.busy_handle(settings(), Duration::ZERO).await,
+        fixture.registry.clone(),
+    );
+    fixture.insert(1, "original").await;
+    relay.drain(Duration::from_secs(10)).await.unwrap();
+    fixture.engine.unsupported_swap();
+    fixture.engine.pause_next_swap();
+
+    let lock = async {
+        fixture.engine.paused().await;
+        let holder = fixture.db.begin().await.unwrap();
+        let write = format!("INSERT INTO {TABLE} (id, title, hidden) VALUES (99, 'lock', 0)");
+        holder.execute_unprepared(&write).await.unwrap();
+        fixture.engine.resume();
+        holder
+    };
+    let (refused, holder) = tokio::join!(relay.reindex::<Item>(ReindexOptions::default()), lock);
+    holder.rollback().await.unwrap();
+    assert!(
+        matches!(refused, Err(SearchError::Unsupported(_))),
+        "{refused:?}"
+    );
+    assert!(fixture.engine.drops().is_empty());
+    assert_eq!(
+        fixture.engine.served(Item::INDEX).await.as_deref(),
+        Some(Item::INDEX)
+    );
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!(status.import.unwrap().state, ImportState::Running);
 }
 
 /// 运维放弃进行中的重建：进度改为 failed，目标被删除，relay 停止双写，之后可以开始新的重建。

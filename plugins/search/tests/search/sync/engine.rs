@@ -55,6 +55,7 @@ struct Inner {
     max_batch_docs: Mutex<Option<u32>>,
     max_batch_bytes: Mutex<Option<u64>>,
     lose_swap_reply: Mutex<bool>,
+    unsupported_swap: Mutex<bool>,
     echo_target: Mutex<bool>,
     drops: Mutex<Vec<String>>,
     rejected: Mutex<HashSet<String>>,
@@ -110,6 +111,11 @@ impl FaultEngine {
     /// 下一次别名切换生效后返回 `Unavailable`，模拟回包丢失。
     pub fn lose_next_swap_reply(&self) {
         *lock(&self.inner.lose_swap_reply) = true;
+    }
+
+    /// 此后 `swap_alias` 返回 `Unsupported`，模拟不能切换别名的引擎。
+    pub fn unsupported_swap(&self) {
+        *lock(&self.inner.unsupported_swap) = true;
     }
 
     /// 此后写入 `index` 的每一条都返回 `Failed`，模拟被删除或映射不兼容的重建目标。

@@ -99,6 +99,9 @@ impl IndexWriter for FaultEngine {
     /// 丢失回包时切换已经生效；`echo_target` 时按 Typesense 旧行为把别名当前指向当作旧索引返回。
     async fn swap_alias(&self, alias: &str, physical: &str) -> Result<Option<String>, SearchError> {
         self.hold(&self.inner.swap_hold).await?;
+        if *lock(&self.inner.unsupported_swap) {
+            return Err(SearchError::Unsupported("scripted swap".to_owned()));
+        }
         let before = self.inner.memory.alias_target(alias).await?;
         let swapped = self.inner.memory.swap_alias(alias, physical).await?;
         if std::mem::take(&mut *lock(&self.inner.lose_swap_reply)) {

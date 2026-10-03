@@ -104,9 +104,19 @@ impl<E: IndexWriter> SyncRelay<E> {
                 Err(error) => {
                     if matches!(error, SearchError::Unsupported(_)) {
                         let failed = ImportState::Failed.as_str();
-                        progress::transition(&*db, &physical, SWITCHING, failed).await?;
-                        if let Err(cleanup) = engine.drop_index(&physical).await {
-                            tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
+                        let transition = progress::transition(&*db, &physical, SWITCHING, failed);
+                        let abandoned = match transition.await {
+                            Ok(_) => true,
+                            Err(write) => {
+                                tracing::warn!(error = %write, "search reindex could not mark the unsupported rebuild failed");
+                                let stage = progress::stage(&*db, &physical).await;
+                                matches!(stage, Ok(Some(stage)) if stage == failed)
+                            }
+                        };
+                        if abandoned {
+                            if let Err(cleanup) = engine.drop_index(&physical).await {
+                                tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
+                            }
                         }
                     }
                     return Err(error);

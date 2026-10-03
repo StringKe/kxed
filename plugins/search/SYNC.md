@@ -130,7 +130,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 同一索引可以并发调用 `reindex`：后发起的调用复用进行中的物理索引，各自导入与追平，同一时刻只有一个物理索引在重建。先完成切换的调用写 `done` 并删除旧索引；其余调用发现进度已由同一物理索引切换为 `done` 时直接返回成功，报告同一个 `physical`，`previous` 取进度行记录的切换前指向（互换内容的引擎没有记录，为 `None`），不再切换或删除。两个调用同时处在 `switching` 时都会调用 `swap_alias`，与切换回包丢失后的重试一样按已完成的切换处理，只有把进度改为 `done` 的那一个删除旧索引。
 
-`swap_alias` 返回 `Unsupported` 的引擎不能重建：进度改为 `failed`，删除新物理索引后返回错误。`DatabaseEngine` 的索引就是业务表，不需要重建。
+`swap_alias` 返回 `Unsupported` 的引擎不能重建：进度改为 `failed`，删除新物理索引后返回这个 `Unsupported`。改进度的语句报错时记一条 `warn` 并重读进度：已是 `failed` 照常删除新物理索引；否则不删除，进度停在 `switching`，留给再次调用 `reindex`。两种情况都返回原来的 `Unsupported`，不换成写进度的错误。`DatabaseEngine` 的索引就是业务表，不需要重建。
 
 双写的结果只影响重建本身，主索引的结算只看主索引的结果。主索引写入整批 `Unavailable` 时目标照样写入，主索引缺失的缺口期里目标是唯一跟上变更的索引；这一批仍按不可达退避、不计 attempts。重建进行中 relay 不对主索引调用 `ensure_index`：Typesense 解析名字时同名 collection 优先于别名，缺口期建出的空 collection 会遮蔽之后建好的别名。
 
