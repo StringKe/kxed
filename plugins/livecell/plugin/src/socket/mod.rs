@@ -48,6 +48,11 @@ impl ForwardSlot {
         self.commands.install(tasks);
     }
 
+    #[cfg(test)]
+    pub(crate) fn commands(&self) -> &CommandTasks {
+        &self.commands
+    }
+
     fn get(&self) -> Option<Arc<LivecellForward>> {
         self.forward.get().cloned()
     }

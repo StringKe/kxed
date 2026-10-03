@@ -128,7 +128,8 @@ impl PluginManager {
                 errors.push(error);
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
-            errors.extend(node.tasks.finish(remaining).await);
+            let budget = node.tasks.drain_budget(self.shutdown_timeout, remaining);
+            errors.extend(node.tasks.finish(budget).await);
         }
         errors
     }

@@ -244,6 +244,10 @@ impl Plugin for LivecellPlugin {
                 forward_section.max_pending_uploads,
             )?;
             let tasks = ctx.tasks()?;
+            tasks.reserve_after_drain(
+                shutdown::DRAIN_RESERVE_FRACTION,
+                shutdown::DRAIN_RESERVE_FLOOR,
+            );
             ctx.state::<socket::ForwardSlot>()?
                 .install_commands(tasks.clone());
             let forward = if forward_on {

@@ -562,7 +562,7 @@ fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
 
 约束：每个 plugin 同时最多 1024 个未完成 managed task，task 名字最多 256 字节，超出分别返回 `reached its 1024 managed task limit` 与 `managed task name exceeds 256 bytes`。
 
-service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`，同时以 target `kxed::plugin` 写一条 warn，`tasks` 字段列出仍在运行的 task 名。
+service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`，同时以 target `kxed::plugin` 写一条 warn，`tasks` 字段列出仍在运行的 task 名。这段等待默认用到全局 deadline；managed task 可能卡住、自己的 `shutdown` 或排在后面的 plugin 又需要预算的 plugin，用 `PluginTasks::reserve_after_drain(fraction, floor)` 声明预留：drain hook 返回后的等待期限是剩余预算减去 `slice(fraction, floor)`，预留不超过当时剩余预算的一半，到期未结束的 task 同样 abort 并记 `TaskTimeout`。
 
 managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 readiness，还当场以 target `kxed::plugin` 写一条 error，字段为 `plugin`、`task`、`status="failed"` 与 `error`；panic 的 `error` 是 `panicked at <源码位置>`（位置不可得时只有 `panicked`），不含 panic 原文：payload 可能带业务数据，与 handler panic 同一脱敏口径。lifecycle hook 与 `spawn_blocking` operation 的 panic 同样只留位置。
 

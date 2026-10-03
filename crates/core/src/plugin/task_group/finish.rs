@@ -1,4 +1,5 @@
-use super::{OwnedTask, OwnedTaskKind, TaskGroup};
+use super::{OwnedTask, OwnedTaskKind, PluginTasks, TaskGroup};
+use crate::plugin::context::budget_slice;
 use crate::plugin::tasks::{bounded_failure, PLUGIN_FAILURE_CAPACITY};
 use crate::plugin::PluginError;
 use futures_util::stream::FuturesUnordered;
@@ -29,7 +30,26 @@ impl Drop for FinishingTasks<'_> {
     }
 }
 
+impl PluginTasks {
+    /// drain hook 返回后 manager 等本组 managed task 时，从剩余预算里留出 `slice(fraction, floor)`
+    /// （不超过剩余的一半）给本 plugin 的 shutdown 与其后的 plugin；留出之前仍未结束的 task 照常中止。
+    pub fn reserve_after_drain(&self, fraction: f32, floor: Duration) {
+        self.group.state.lock().drain_reserve = Some((fraction, floor));
+    }
+}
+
 impl TaskGroup {
+    pub(crate) fn drain_budget(&self, total: Duration, remaining: Duration) -> Duration {
+        let reserve = self
+            .state
+            .lock()
+            .drain_reserve
+            .map_or(Duration::ZERO, |(fraction, floor)| {
+                budget_slice(total, remaining, fraction, floor)
+            });
+        remaining.saturating_sub(reserve.min(remaining / 2))
+    }
+
     pub(crate) async fn finish(&self, timeout: Duration) -> Vec<PluginError> {
         self.request_stop();
         let mut owner = FinishingTasks {

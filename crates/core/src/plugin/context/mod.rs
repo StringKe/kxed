@@ -325,7 +325,12 @@ stop_context!(PluginDrain);
 stop_context!(PluginShutdown);
 
 /// fraction 来自下游常量，NaN 与越界值不能让 `Duration::mul_f32` panic 或放大预算。
-fn budget_slice(total: Duration, remaining: Duration, fraction: f32, floor: Duration) -> Duration {
+pub(super) fn budget_slice(
+    total: Duration,
+    remaining: Duration,
+    fraction: f32,
+    floor: Duration,
+) -> Duration {
     let fraction = if fraction.is_nan() {
         0.0
     } else {

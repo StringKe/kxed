@@ -879,7 +879,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | Mailbox | Task barrier `drain_for` | 自有切片：剩余减去 `max(总窗口 25%, 1s)` 的预留 | 进入 `shutdown_for` |
 | Mailbox | Task `shutdown_for`（handoff、durable 领取、scheduler、janitor） | 自有切片：剩余减去半份预留；abort 后的 join 最长 `control_deadline` | abort scheduler 与 handler 后 join |
 | Mailbox | 本机 route 的在途 tell/ask | 自有切片：剩余减去与 Task barrier 同一份 `max(总窗口 25%, 1s)` 的预留；远端 `#[dispatch]` handler 在接收侧另受 `DEFAULT_DISPATCH_TIMEOUT`（5 秒）本地上限，不依赖调用方的 CancelAsk，到期回调用方 504 | 记 warn `mailbox inbound drain timed out`，不再等待，继续后续 drain |
-| custom plugin | `drain` hook 与 managed task | 全局剩余；官方 plugin 的 managed task 在等待间隙响应 stop，auth 清理同时放弃进行中的存储调用，Livecell 过期清扫在进行中的 `drop_component` 上同样响应 stop，未完成的组件回到待释放队列由 shutdown 收尾 | drop hook future；abort task 后 join，记 `tasks exceeded` |
+| custom plugin | `drain` hook 与 managed task | 全局剩余；声明了 `PluginTasks::reserve_after_drain` 的 plugin 等 managed task 时减去预留（不超过剩余的一半），Livecell 的在途命令据此为自己的 shutdown 与其后 plugin 留出 `max(总窗口 50%, 1s)`；官方 plugin 的 managed task 在等待间隙响应 stop，auth 清理同时放弃进行中的存储调用，Livecell 过期清扫在进行中的 `drop_component` 上同样响应 stop，未完成的组件回到待释放队列由 shutdown 收尾 | drop hook future；abort task 后 join，记 `tasks exceeded` |
 | Task | `TaskPlugin::drain` 再次 `drain_for` 与 `shutdown_for` | 全局剩余，barrier 已排空时立即返回 | 同 Mailbox 行 |
 | Resident | 在册实体 `deactivate` | `min(call_timeout + deactivate_timeout + 10%≥250ms, 剩余 − 10%≥250ms)` | abort actor 后在预留内 join，返回 cleanup error；`deactivate` 超时被取消或 panic 时也返回 cleanup error |
 | Event | 在途 `#[on]` handler | 自有切片：10%，至少 100 ms | drop handler，记 `event handler drain slice elapsed` |

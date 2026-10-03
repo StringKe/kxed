@@ -100,6 +100,7 @@ struct TaskState {
     tasks: HashMap<u64, OwnedTask>,
     startups: Vec<ServiceStartup>,
     completed: Vec<PluginError>,
+    drain_reserve: Option<(f32, std::time::Duration)>,
 }
 
 struct ServiceStartup {
@@ -158,6 +159,7 @@ impl TaskGroup {
                 tasks: HashMap::new(),
                 startups: Vec::new(),
                 completed: Vec::new(),
+                drain_reserve: None,
             })),
         }
     }

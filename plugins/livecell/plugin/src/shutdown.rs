@@ -7,6 +7,9 @@ use std::time::Duration;
 
 const WINDOW_FRACTION: f32 = 0.25;
 const WINDOW_FLOOR: Duration = Duration::from_millis(500);
+/// drain 等在途命令时留出的预算：一半给自己的 shutdown 窗口，一半给其后的 plugin。
+pub(crate) const DRAIN_RESERVE_FRACTION: f32 = 2.0 * WINDOW_FRACTION;
+pub(crate) const DRAIN_RESERVE_FLOOR: Duration = Duration::from_secs(1);
 
 pub(crate) async fn run(
     runtime: &LivecellRuntime,
@@ -23,8 +26,8 @@ mod tests {
     use kxed_core::plugin::{Plugin, PluginFuture};
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
-        ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
-        RenderContext, Viewer,
+        ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext,
+        Html, LiveComponent, LivecellLimits, MountedPage, RenderContext, Viewer, PROTOCOL_VERSION,
     };
     use std::sync::{Arc, Mutex};
     use tokio::time::Instant;
@@ -115,5 +118,85 @@ mod tests {
 
         assert!(spent >= WINDOW_FLOOR && spent < TOTAL, "{spent:?}");
         assert_eq!(runtime.stats().drop_timeouts, 0);
+    }
+
+    #[derive(Clone, Default)]
+    struct StuckEvent(Arc<tokio::sync::Notify>);
+
+    impl LiveComponent for StuckEvent {
+        fn event<'a>(
+            &'a mut self,
+            _event: ComponentEvent,
+            _context: &'a mut EventContext<'_>,
+        ) -> ComponentFuture<'a> {
+            Box::pin(async move {
+                self.0.notify_one();
+                std::future::pending().await
+            })
+        }
+
+        fn render(&self, _context: RenderContext<'_>) -> Html {
+            Html::text("stuck")
+        }
+    }
+
+    fn event(mounted: &MountedPage) -> ClientMessage {
+        ClientMessage {
+            version: PROTOCOL_VERSION,
+            connection: mounted.connection.clone(),
+            page: mounted.page.clone(),
+            guard: None,
+            csrf: mounted.csrf.clone(),
+            revision: mounted.revision,
+            event_id: "stuck".to_string(),
+            kind: ClientKind::Event,
+            target: "go".to_string(),
+            payload: serde_json::json!({}),
+            updates: Vec::new(),
+            calls: vec![ComponentCall {
+                method: "go".to_string(),
+                params: Vec::new(),
+                metadata: serde_json::json!({}),
+            }],
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stuck_command_leaves_shutdown_budget_for_the_plugins_after_livecell() {
+        let entered = StuckEvent::default();
+        let factory = entered.clone();
+        let livecell = LivecellPlugin::with_config(LivecellLimits::default())
+            .unwrap()
+            .page("/stuck", move || factory.clone())
+            .unwrap();
+        let runtime = livecell.runtime();
+        let downstream = Downstream::default();
+        let mut running = PluginHarness::new()
+            .shutdown_timeout(TOTAL)
+            .plugin(downstream.clone())
+            .plugin(livecell)
+            .boot()
+            .await
+            .unwrap();
+        let slot = running
+            .require_state::<crate::socket::ForwardSlot>()
+            .unwrap();
+        let commands = slot.commands().clone();
+        let mounted = runtime
+            .mount("/stuck", None, Viewer::anonymous())
+            .await
+            .unwrap();
+        let command = tokio::spawn(async move {
+            let viewer = Viewer::anonymous();
+            crate::handle_detached(&runtime, &commands, event(&mounted), &viewer).await
+        });
+        entered.0.notified().await;
+
+        let began = Instant::now();
+        let _ = running.shutdown().await;
+        let started = *downstream.0.lock().unwrap();
+        let started = started.expect("the downstream shutdown ran to completion");
+        assert!(started - began < TOTAL, "{:?}", started - began);
+        assert_eq!(command.await.unwrap(), Err(RuntimeError::Interrupted));
     }
 }
