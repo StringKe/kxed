@@ -1,6 +1,7 @@
 use super::bounds;
 use super::client::{sleep_path, task_id, Probe};
 use super::docker::Container;
+use super::observe::Observed;
 use super::run::{Run, Task};
 use crate::support::idempotent::{classify, Submitted, Unconfirmed};
 use anyhow::{anyhow, ensure, Result};
@@ -135,7 +136,11 @@ impl Run<'_> {
         let settle = bounds::tasks(store.kind) + backlog;
         if let Err(error) = self.settle(&tasks, restored, settle) {
             let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
-            return Err(error.context(store.diagnose(&ids)));
+            let observed = Observed::collect(&self.client, &self.ports()).map_or_else(
+                |error| format!("metrics unavailable: {error:#}"),
+                |observed| observed.to_string(),
+            );
+            return Err(error.context(format!("{}\n  {observed}", store.diagnose(&ids))));
         }
         let tally = self.resolve_candidates(&unconfirmed, &resubmitted, recovery)?;
         self.ensure_alive()?;
@@ -145,8 +150,9 @@ impl Run<'_> {
             "{scene}: {} tasks succeeded but only {executions} executions started",
             tasks.len()
         );
+        let observed = Observed::collect(&self.client, &self.ports())?;
         println!(
-            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally}",
+            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally} {observed}",
             recovered.as_millis(),
             recovery.as_millis(),
             tasks.len(),

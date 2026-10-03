@@ -178,6 +178,10 @@ impl Client {
     }
 
     pub fn started(&self, port: u16) -> Result<f64> {
+        series(&self.metrics(port)?, STARTED)
+    }
+
+    pub fn metrics(&self, port: u16) -> Result<String> {
         let (probe, response) = self.probe(port, "GET", "/metrics");
         let response =
             response.with_context(|| format!("metrics on {port}: {}", probe.describe()))?;
@@ -186,7 +190,7 @@ impl Client {
             "metrics on {port} returned {}",
             response.status
         );
-        series(&String::from_utf8(response.body)?, STARTED)
+        Ok(String::from_utf8(response.body)?)
     }
 }
 

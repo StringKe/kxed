@@ -1,0 +1,66 @@
+//! 场景结束时汇总各进程的 Task 指标：重复执行、Lost 与存储时钟要在 PASS 时也留下数据，
+//! 结算失败时与容器现场一起输出，才能判断失败是否伴随存储时钟跳变。
+
+use super::client::Client;
+use crate::rooms_cluster::client::series;
+use anyhow::Result;
+use std::fmt;
+
+const COUNTERS: [(&str, &str); 7] = [
+    (
+        "lost",
+        "kxed_task_terminal_total{mode=\"normal\",status=\"lost\"}",
+    ),
+    ("attempt_lost", "kxed_task_attempt_total{outcome=\"lost\"}"),
+    (
+        "generation_ignored",
+        "kxed_task_settlement_ignored_total{reason=\"generation\"}",
+    ),
+    ("handoff", "kxed_task_handoff_total{outcome=\"released\"}"),
+    (
+        "read_not_found",
+        "kxed_task_result_read_total{outcome=\"not_found\"}",
+    ),
+    (
+        "clock_jump_forward",
+        "kxed_task_storage_clock_jump_total{direction=\"forward\"}",
+    ),
+    (
+        "clock_jump_backward",
+        "kxed_task_storage_clock_jump_total{direction=\"backward\"}",
+    ),
+];
+const OFFSET: &str = "kxed_task_storage_clock_offset_seconds";
+
+#[derive(Default)]
+pub struct Observed {
+    counters: [f64; COUNTERS.len()],
+    /// 各进程最近一次采样中绝对值最大的存储时钟偏差，秒。
+    offset: f64,
+}
+
+impl Observed {
+    pub fn collect(client: &Client, ports: &[(usize, u16)]) -> Result<Self> {
+        let mut observed = Self::default();
+        for &(_, port) in ports {
+            let text = client.metrics(port)?;
+            for (total, (_, name)) in observed.counters.iter_mut().zip(COUNTERS) {
+                *total += series(&text, name)?;
+            }
+            let offset = series(&text, OFFSET)?;
+            if offset.abs() > observed.offset.abs() {
+                observed.offset = offset;
+            }
+        }
+        Ok(observed)
+    }
+}
+
+impl fmt::Display for Observed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for ((label, _), value) in COUNTERS.iter().zip(self.counters) {
+            write!(formatter, "{label}={value} ")?;
+        }
+        write!(formatter, "clock_offset={:.3}s", self.offset)
+    }
+}

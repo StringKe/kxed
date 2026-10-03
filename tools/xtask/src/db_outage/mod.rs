@@ -5,6 +5,7 @@
 mod bounds;
 mod client;
 mod docker;
+mod observe;
 mod outage;
 mod reconcile;
 mod recovery;
