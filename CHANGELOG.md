@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- `LivecellLimits::max_upload_bytes` 默认由 32 MiB 改为 2 MiB，与 `server.http.max_body_bytes` 默认一致；`server.http.max_body_bytes` 小于 Livecell 上传上限时启动失败，错误只写两个键名。
+- `TaskStoreError::Overloaded` 的 HTTP code 由 `task_storage_unavailable` 改为 `task_storage_overloaded`，仍是 503。
 - Fabric `HELLO_VERSION` 由 6 升到 7，Hello 携带 wire 形状表。v6 与 v7 进程建不成 session，滚动升级必须整批替换 binary。
 - `fabric.psk` 下限由 8 字符改为 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`）。迁移：换成至少 32 字节的随机值，例如 `openssl rand -hex 32`。
 - `AppErr` 的 dispatch 应答与 Resident 业务错误 wire 形状改为 `(status, message, code, retry_after_secs, details)`，与旧进程不兼容，滚动升级整批替换。
@@ -71,6 +73,9 @@
 
 ### 新增
 
+- 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。`/readyz` 不等这道门控，两进程冷启动后约一个接管跨度（默认 7.5s）内 Resident 调用可能返回 503 `resident_unavailable`。
+- 告警 `KxedSecurityRateBackendFailing`、`KxedPresenceAdmissionSaturated`、`KxedListenerErrors`、`KxedLivecellUploadStoreProcessLocal` 及 promtool 单测。
+- `cargo xtask services rounds` 新增 `security-shared` 轮次，跑 Security 共享限流的真实 Redis 用例。
 - `App::cron(task, schedule, options)`：全部 plugin ready 后、`start` 返回前排 Cron 计划，失败时启动回滚并返回错误。启动时就要排的 Cron 不再需要 `App::supervise()` 与手写的失败停机。
 - `kxed::prelude` 的 `#[derive(Serialize, Deserialize)]` 改由 `kxed-macros` 提供，只依赖 `kxed` 的应用不再需要 `#[serde(crate = "kxed::serde")]`，其他 `#[serde(..)]` 属性不变。`Deserialize` 不支持泛型类型，这类类型继续用 `kxed::serde::Deserialize` 加 crate 属性。
 - `App::version`：写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready`。
