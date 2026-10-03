@@ -113,7 +113,20 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 wire 合同变更（frame 结构、wire kind 语义、握手 transcript、gossip 报文 MAC 与 kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
 
-`deploy/` 的示例只演示密钥的引用方式，不携带密钥：Compose 的 `split` 拓扑由 `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上，服务不设置 `KXED_CONFIG_DIR`；Kubernetes 的 `app` 与 `split` overlay 都用 `secretKeyRef(kxed-fabric/psk)` 且不加 `optional: true`，Secret 名字写错时 Pod 停在 `CreateContainerConfigError` 而不是静默退回无认证的 mesh；EC2 的 distributed preset 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml`。EC2 这条路径是 fail-open 的：文件缺失时进程照常以无认证 mesh 启动。只有部分进程缺文件时，持有 PSK 的 seed 收到缺文件进程的 Syn 会累加 `kxed_fabric_gossip_auth_reject_total` 并触发对应告警。全部进程都缺文件时整个 mesh 以无认证方式互相接纳，没有任何一方拒绝，这个指标不增长；这种情形由每个进程自己报告：没有配置 PSK 的进程在 `fabric.seeds` 非空时启动即写一条 warn，seeds 为空的进程在第一次观察到远端成员时写一条，同时 `kxed_fabric_psk_configured` 为 0，告警 `KxedFabricPskMissing` 据此触发。
+`deploy/` 的示例只演示密钥的引用方式，不携带密钥。
+
+| 部署 | 密钥来源 | 缺密钥时 |
+| --- | --- | --- |
+| Compose `split` 拓扑 | `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上；服务不设置 `KXED_CONFIG_DIR` | - |
+| Kubernetes `app` 与 `split` overlay | `secretKeyRef(kxed-fabric/psk)`，不加 `optional: true` | Secret 名字写错时 Pod 停在 `CreateContainerConfigError`，不静默退回无认证的 mesh |
+| EC2 distributed preset | 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml` | fail-open：文件缺失时进程照常以无认证 mesh 启动 |
+
+EC2 路径缺文件时按范围区分如何发现。
+
+| 条件 | 行为 | 指标或日志 |
+| --- | --- | --- |
+| 只有部分进程缺文件 | 持有 PSK 的 seed 收到缺文件进程的 Syn 时拒绝 | `kxed_fabric_gossip_auth_reject_total` 累加并触发对应告警 |
+| 全部进程都缺文件 | 整个 mesh 以无认证方式互相接纳，没有任何一方拒绝，`kxed_fabric_gossip_auth_reject_total` 不增长 | 每个进程自己报告：没有配置 PSK 的进程在 `fabric.seeds` 非空时启动即写一条 warn，seeds 为空的进程在第一次观察到远端成员时写一条；同时 `kxed_fabric_psk_configured` 为 0，告警 `KxedFabricPskMissing` 据此触发 |
 
 Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化。`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段共用同一套 kv 认证，未配置 PSK 时没有认证，配置后带 keyed MAC。`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已建立 Fabric session 的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability。建立 session 的门槛取决于是否配置 PSK：未配置时只需要能连上 `7900/tcp`，配置后还需要持有密钥。接收方的处理是固定的：视图仍判定自己是 owner 时回 `Retained` 且实体不受影响，否则该实体被 `Relocated` 停用，进程级租约在任何情况下都不受影响。这与已进入私网的攻击者能够伪造其他 Task 帧属于同一类风险，不是额外的信任降级，防护同样依赖上述网络隔离而不是应用层校验。
 
