@@ -8,7 +8,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed process is not ready
-          description: The runtime has rejected readiness for 30 seconds. Remove it from traffic and inspect lifecycle, Fabric task, and cluster capacity logs.
+          description: The runtime has rejected readiness for 30 seconds. First find the unready plugin with kxed_plugin_ready{plugin} == 0 (KxedPluginNotReady), then read the reason lines in the /readyz 503 body, then inspect lifecycle, Fabric task, and cluster capacity logs.
 
       - alert: KxedTaskStorageFailing
         expr: (sum without (operation) (rate(kxed_task_storage_errors_total[2m])) > 0) or (sum without (scope, reason) (rate(kxed_task_reject_total{reason="storage"}[2m])) > 0)
@@ -185,7 +185,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed placement quorum is not a majority
-          description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark never decays on its own, so after a deliberate scale-down it only follows the new size once the process restarts or the application calls FabricHandle::reset_peak_live_nodes.
+          description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark drops by itself when a peer departs gracefully (Departing on SIGTERM), so rollouts and planned scale-downs follow the new size; after a crash, SIGKILL or a partition it stays put until the process restarts or the application calls Running::reset_fabric_peak_live_nodes.
 
       # 静默排除生效之前候选集只读 gossip，多数派的放置面保持非 degraded，其他放置告警都不触发。
       - alert: KxedPlacementSilentPeers

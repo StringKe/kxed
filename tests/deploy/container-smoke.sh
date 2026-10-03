@@ -38,6 +38,8 @@ published_port() {
 
 require_command docker
 require_command cargo
+require_command curl
+require_command rg
 
 # image 默认 KXED_ENV=production，不注入 JWT 与 cookie 密钥时进程拒绝启动；值经环境传给 docker，不出现在 argv。
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
@@ -70,6 +72,23 @@ if ! cargo xtask protocol-smoke \
   docker logs "$container" >&2
   exit 1
 fi
+
+# dashboard 与服务告警引用的框架指标必须出现在真实进程的输出里，指标改名时这里失败而不是面板静默变空。
+metrics="$(curl --fail --silent "http://127.0.0.1:$http_port/metrics")"
+missing=()
+while IFS= read -r family; do
+  family="${family%_bucket}"
+  family="${family%_sum}"
+  family="${family%_count}"
+  if ! grep -q "^# TYPE $family " <<<"$metrics"; then
+    missing+=("$family")
+  fi
+done < <(rg --no-filename --only-matching 'kxed_[a-z0-9_]+' deploy/observability/grafana-kxed.json deploy/observability/prometheus-service.yaml | sort -u)
+if [[ "${#missing[@]}" -ne 0 ]]; then
+  echo "FAIL: /metrics lacks # TYPE lines for metrics referenced by the dashboard or service alerts: ${missing[*]}" >&2
+  exit 1
+fi
+echo "PASS: every framework metric referenced by the dashboard and service alerts is exported"
 
 docker stop --time 20 "$container" >/dev/null
 exit_code="$(docker container inspect --format '{{.State.ExitCode}}' "$container")"

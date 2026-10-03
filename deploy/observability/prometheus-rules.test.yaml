@@ -157,7 +157,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: kxed placement quorum is not a majority
-              description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark never decays on its own, so after a deliberate scale-down it only follows the new size once the process restarts or the application calls FabricHandle::reset_peak_live_nodes.
+              description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark drops by itself when a peer departs gracefully (Departing on SIGTERM), so rollouts and planned scale-downs follow the new size; after a crash, SIGKILL or a partition it stays put until the process restarts or the application calls Running::reset_fabric_peak_live_nodes.
 
   - interval: 1m
     input_series:

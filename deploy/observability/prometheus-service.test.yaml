@@ -1,0 +1,279 @@
+rule_files:
+  - prometheus-service.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 持续 9% 的 5xx；app-2 低流量下只有一个 5xx；app-3 是升级窗口里 2 分钟的 5xx。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-1",class="2xx"}'
+        values: '0+600x20'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-1",class="5xx"}'
+        values: '0+60x20'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-2",class="2xx"}'
+        values: '0x20'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-2",class="5xx"}'
+        values: '0 0 0 1x18'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-3",class="2xx"}'
+        values: '0+600x20'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-3",class="5xx"}'
+        values: '0 0 60 120x18'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: KxedHttp5xxRatioHigh
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KxedHttp5xxRatioHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed is answering more than 5% of HTTP requests with 5xx
+              description: More than 5% of the HTTP responses of this process have been 5xx in every five-minute window for ten minutes. Handler errors are expressed only as status codes, so this ratio is the only signal of a failing dependency behind the handlers. Break it down by route with kxed_http_request_duration_seconds on the dashboard, then inspect the database, Redis and downstream services those routes call.
+      - eval_time: 12m
+        alertname: KxedHttp5xxRatioCritical
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-4",class="2xx"}'
+        values: '0+300x10'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-4",class="5xx"}'
+        values: '0+300x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedHttp5xxRatioCritical
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KxedHttp5xxRatioCritical
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-4
+              severity: critical
+            exp_annotations:
+              summary: kxed is answering more than a quarter of HTTP requests with 5xx
+              description: More than 25% of the HTTP responses of this process have been 5xx for five minutes. Users are seeing failures on a large share of requests. Break the errors down by route on the dashboard, check kxed_plugin_ready and the dependency alerts, and roll back the latest release if the ratio rose with it.
+
+  # app-1 持续 9% 的请求被客户端放弃；app-2 低流量下只放弃一次；shutdown_abort 不计入分子。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-1",class="2xx"}'
+        values: '0+600x20'
+      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-1",reason="client_gone"}'
+        values: '0+60x20'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-2",class="2xx"}'
+        values: '0x20'
+      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-2",reason="client_gone"}'
+        values: '0 0 1x19'
+      - series: 'kxed_http_responses_total{job="kxed",instance="app-3",class="2xx"}'
+        values: '0+600x20'
+      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-3",reason="shutdown_abort"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedHttpRequestsAbandoned
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed clients keep giving up on HTTP requests before a response
+              description: More than 5% of HTTP requests on this process have been abandoned by the client before a response was written, in every five-minute window for ten minutes. A slow dependency usually causes this without any 5xx. Compare route latency on the dashboard with the client and load-balancer timeouts, then inspect the dependencies of the slow routes.
+
+  # redis 在启动的前 30 秒未就绪随后恢复；seaorm 在 45 秒后持续未就绪。
+  - interval: 15s
+    input_series:
+      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",plugin="redis"}'
+        values: '0 0 1x14'
+      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",plugin="seaorm"}'
+        values: '1 1 1 0x13'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: KxedPluginNotReady
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: KxedPluginNotReady
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              plugin: seaorm
+              severity: warning
+            exp_annotations:
+              summary: kxed plugin seaorm is not ready
+              description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_failure_threshold or database.health_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
+
+  # app-1 只在滚动中被拒绝一次；app-2 持续被另一版本的对端拨入。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_hello_version_mismatch_total{job="kxed",instance="app-1"}'
+        values: '0 1x15'
+      - series: 'kxed_fabric_hello_version_mismatch_total{job="kxed",instance="app-2"}'
+        values: '0+1x15'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedFabricHelloVersionMismatch
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedFabricHelloVersionMismatch
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-2
+              severity: critical
+            exp_annotations:
+              summary: kxed keeps rejecting Fabric peers with another HELLO version
+              description: Fabric handshakes have been rejected for a different HELLO version in every five-minute window for five minutes, so processes of two framework versions are trying to form one mesh. Processes across a HELLO version change cannot talk to each other; replace the whole cluster in one batch instead of rolling, as described in deploy/README.md.
+
+  # job kxed 持续 10% 部分投递；job kxed-b 只有 2 分钟的突发。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_topic_partial_busy_total{job="kxed",instance="app-1"}'
+        values: '0+60x20'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",dest="topic"}'
+        values: '0+600x20'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="app-1",dest="topic"}'
+        values: '0x20'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",dest="node"}'
+        values: '0+6000x20'
+      - series: 'kxed_topic_partial_busy_total{job="kxed-b",instance="app-1"}'
+        values: '0 0 60 120x18'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed-b",instance="app-1",dest="topic"}'
+        values: '0+600x20'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed-b",instance="app-1",dest="topic"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedTopicPartialDeliveryFailing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed topic publishes keep reaching only part of their subscribers
+              description: More than 1% of topic deliveries in this job have been partial, with at least one subscriber node busy, for ten minutes. Topic delivery is at-most-once, so those subscribers missed the messages. Find the busy nodes with kxed_fabric_tell_busy_total and kxed_fabric_inbound_drop_total and reduce their load or scale out.
+
+  # job kxed 的升级窗口里两个 revision 并存 20 分钟；job kxed-b 一直有两个 revision。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_build_info{job="kxed",instance="app-1",revision="aaa",kxed_version="0.1.0",app_version="0.1.0",hello_version="7"}'
+        values: '1x19 stale'
+      - series: 'kxed_build_info{job="kxed",instance="app-2",revision="bbb",kxed_version="0.1.0",app_version="0.1.0",hello_version="7"}'
+        values: '1x40'
+      - series: 'kxed_build_info{job="kxed-b",instance="app-1",revision="aaa",kxed_version="0.1.0",app_version="0.1.0",hello_version="7"}'
+        values: '1x40'
+      - series: 'kxed_build_info{job="kxed-b",instance="app-2",revision="bbb",kxed_version="0.1.0",app_version="0.1.0",hello_version="7"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: KxedBuildSkew
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: KxedBuildSkew
+        exp_alerts:
+          - exp_labels:
+              job: kxed-b
+              severity: warning
+            exp_annotations:
+              summary: kxed processes of one job have run different revisions for 30 minutes
+              description: More than one revision label has appeared in kxed_build_info for this job for thirty minutes, which is longer than a rollout should take. A stuck rollout or a forgotten host keeps old code serving traffic. List the revisions on the dashboard Build table and finish or roll back the rollout.
+
+  # app-1 在三节点 mesh 里没有 PSK；app-2 没有 PSK 但是单进程；app-3 配了 PSK。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-1"}'
+        values: '0x10'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-1"}'
+        values: '3x10'
+      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-2"}'
+        values: '0x10'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-2"}'
+        values: '1x10'
+      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-3"}'
+        values: '1x10'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-3"}'
+        values: '3x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedFabricPskMissing
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: KxedFabricPskMissing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed joined a multi-node mesh without a Fabric PSK
+              description: This process sees other live nodes but has no fabric.psk, so any process that can reach the Fabric TCP and gossip ports can join the mesh. Provide the same PSK to every process through the mounted secret file or Secret described in the deployment README, then restart the processes.
+
+  # app-2 的不符 session 只存在一个评估周期，属于滚动中旧 session 尚未替换。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_wire_shape_mismatch_peers{job="kxed",instance="app-1"}'
+        values: '0 0 1x10'
+      - series: 'kxed_fabric_wire_shape_mismatch_peers{job="kxed",instance="app-2"}'
+        values: '0 1 0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedFabricWireShapeMismatch
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: critical
+            exp_annotations:
+              summary: kxed peers declare different wire shapes for the same message kinds
+              description: At least one connected peer declares a different field layout for a dispatch, Task, Event or Resident identity that this process also declares. Calls to that peer for those kinds return NoRoute instead of being decoded with the wrong layout. Two builds with incompatible message types are in one mesh; finish the rollout or bump the identity version.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_storage_degraded{job="kxed",instance="app-1"}'
+        values: '1x10'
+      - series: 'kxed_task_storage_degraded{job="kxed",instance="app-2"}'
+        values: '0x10'
+      - series: 'kxed_task_unexplained_total{job="kxed",instance="app-1",outcome="settled"}'
+        values: '0 0 1x10'
+      - series: 'kxed_task_unexplained_total{job="kxed",instance="app-2",outcome="held"}'
+        values: '0 1 2 3 4x8'
+      - series: 'kxed_task_storage_clock_jump_total{job="kxed",instance="app-1",direction="backward"}'
+        values: '0 0 1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedTaskStorageProcessLocal
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage is local to one process in a cluster
+              description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or set tasks.storage.allow_process_local_in_cluster to true if that is intended.
+      - eval_time: 4m
+        alertname: KxedTaskResultUnreadable
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              outcome: settled
+              severity: warning
+            exp_annotations:
+              summary: kxed settled a Task whose stored record could not be read
+              description: A Task record failed to decode on every claim until the limit, so the Task was settled as failed with an unreadable result. Usually a binary of another version wrote the record or the row was edited by hand. Find the task type in the error log, compare the deployed revisions, and resubmit the work if it is still needed.
+      - eval_time: 4m
+        alertname: KxedTaskStorageClockJump
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              direction: backward
+              severity: warning
+            exp_annotations:
+              summary: kxed observed a jump in the Task storage clock
+              description: Between two samples the Task storage clock drifted by more than one second plus two round trips against this process's monotonic clock; the direction label says which way. Leases, due times and Cron occurrences use that clock, so a jump can expire leases early or fire schedules late. Check NTP on the database host and any failover that switched to a server with another clock.
