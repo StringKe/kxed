@@ -1,22 +1,31 @@
+mod dotenv;
 mod error;
 mod layer;
 mod loader;
 mod repository;
 mod secret;
+mod selector;
 mod source;
+mod sources;
 mod text;
+mod unclaimed;
 
 pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
 pub use secret::{ExposeSecret, Secret, SecretString};
+pub use sources::{ConfigSources, EnvironmentSource};
 
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
 mod env_tests;
 #[cfg(test)]
+mod environment_tests;
+#[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod list_tests;
 #[cfg(test)]
 mod section_tests;
 #[cfg(all(test, unix))]

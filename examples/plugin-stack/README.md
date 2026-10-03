@@ -25,7 +25,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-基础配置里的 JWT HMAC key 与 session cookie key 为空，缺少 key 时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。
+基础配置里的 JWT HMAC key 与 session cookie key 为空，缺少 key 时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。显式选择的环境必须有 `config/environments/{KXED_ENV}` 目录或 `.env.{KXED_ENV}` 文件，拼错的名字让启动失败；`config/environments/staging` 只放非 secret 的 `app.toml`。
 
 ### Local resources
 

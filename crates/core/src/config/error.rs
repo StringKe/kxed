@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("config repository is unavailable")]
@@ -11,6 +12,15 @@ pub enum ConfigError {
     InvalidEnvironment(String),
     #[error("selected config directory {path} is not a directory")]
     MissingConfigDir { path: PathBuf },
+    #[error("config environment {environment:?} selected but {path} does not exist")]
+    MissingEnvironment { environment: String, path: PathBuf },
+    #[error("{name} in {path} cannot select the configuration environment")]
+    EnvironmentSelector { path: PathBuf, name: &'static str },
+    #[error(
+        "config namespaces have no schema owner: {}; fix the key or set config.strict = false",
+        .namespaces.join(", ")
+    )]
+    UnclaimedNamespaces { namespaces: Vec<String> },
     #[error("cannot read config file {path}: {source}")]
     Read {
         path: PathBuf,

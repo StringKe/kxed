@@ -24,8 +24,8 @@ pub use capability::ProcessCapabilities;
 pub use topology::ProcessTopology;
 
 pub use config::{
-    config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret,
-    Secret, SecretString,
+    config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ConfigSources,
+    EnvironmentSource, ExposeSecret, Secret, SecretString,
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};

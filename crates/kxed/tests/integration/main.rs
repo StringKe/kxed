@@ -15,6 +15,7 @@ mod auth_deadline;
 mod auth_outage;
 mod codec_rejection;
 mod config_repository;
+mod config_strict;
 mod dispatch_deadline;
 mod dispatch_instrument;
 mod dispatch_local;

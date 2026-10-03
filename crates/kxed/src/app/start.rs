@@ -3,8 +3,8 @@ use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
 use crate::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, AppErr,
-    ConfigRepository, FabricHandle, FabricKernel, PluginRoutes, Result, Runtime, RuntimeConfig,
-    RuntimeConfigParts, RuntimeOwner, APP_SLOT,
+    FabricHandle, FabricKernel, PluginRoutes, Result, Runtime, RuntimeConfig, RuntimeConfigParts,
+    RuntimeOwner, APP_SLOT,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -50,6 +50,9 @@ impl App {
             task_storage,
             resident,
         } = runtime_config.into_parts();
+        super::config_report::log_sources(&repository);
+        let strict_config = super::config_report::strict(&repository)?;
+        let config_repository = repository.clone();
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
             self.ws_addr = server.websocket;
@@ -107,7 +110,10 @@ impl App {
             Some(Err(error)) => return Err(abandon_with(owner, error.into()).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
         }
-        warn_unclaimed_config_namespaces(&owner);
+        if let Err(error) = super::config_report::check_unclaimed(&config_repository, strict_config)
+        {
+            return Err(abandon_with(owner, error).await);
+        }
         let (runtime, transport) = match running_parts(&owner) {
             Ok(parts) => parts,
             Err(error) => return Err(abandon_with(owner, error).await),
@@ -196,19 +202,4 @@ fn running_parts(owner: &RuntimeOwner) -> Result<(Arc<Runtime>, Arc<TransportSta
         .clone();
     let transport = state.require::<TransportState>()?;
     Ok((runtime, transport))
-}
-
-/// namespace 归属只在 `ConfigSection` 被读取时登记，所以这条诊断必须等全部 plugin boot 完。
-/// 拼错第一段的配置（`KXED__SERVR__HTTP__BIND`）不属于任何 schema，进程会静默用默认值跑起来。
-fn warn_unclaimed_config_namespaces(owner: &RuntimeOwner) {
-    let Some(repository) = owner.plugins().app_state().get::<ConfigRepository>() else {
-        return;
-    };
-    for namespace in repository.unclaimed_namespaces() {
-        tracing::warn!(
-            target: "kxed::config",
-            namespace = %namespace,
-            "config namespace has no schema owner and is ignored"
-        );
-    }
 }

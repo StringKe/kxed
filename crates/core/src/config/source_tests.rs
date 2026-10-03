@@ -26,7 +26,7 @@ fn projected_volume_layout_reads_each_key_once_through_its_symlink() {
         repository.get::<usize>("plugins.cache.capacity").unwrap(),
         64
     );
-    assert_eq!(repository.unclaimed_namespaces(), ["plugins", "server"]);
+    assert_eq!(repository.sources().files.len(), 2);
 }
 
 #[test]
@@ -69,8 +69,8 @@ fn hidden_entries_are_not_configuration() {
         .load()
         .unwrap();
 
-    assert_eq!(repository.get::<u16>("server.port").unwrap(), 4900);
     assert_eq!(repository.unclaimed_namespaces(), ["server"]);
+    assert_eq!(repository.get::<u16>("server.port").unwrap(), 4900);
 }
 
 #[test]

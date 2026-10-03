@@ -31,8 +31,8 @@ pub use kxed_core::access;
 pub use kxed_core::audit;
 pub use kxed_core::{
     config_schema_error, Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
-    ExposeSecret, Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
-    IdentitySetError, RequestContext, Secret, SecretString,
+    ConfigSources, EnvironmentSource, ExposeSecret, Guard, GuardName, GuardNameError, Identity,
+    IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret, SecretString,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]

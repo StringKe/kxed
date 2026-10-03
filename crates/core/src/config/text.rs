@@ -1,6 +1,7 @@
 //! typed section 的取值通道：合并后的值不再区分来源，任何来源的字符串都按同一规则严格解析成数值与布尔；
 //! 非字符串的类型错配 fail-closed，不做取整、非零即真或 `yes` -> 1 这类有损转换。整数与布尔可以写进字符串字段。
 
+use super::error::config_schema_error;
 use serde::de::value::{MapDeserializer, SeqDeserializer, StringDeserializer};
 use serde::de::{
     self, DeserializeSeed, Deserializer, EnumAccess, IntoDeserializer, Unexpected, VariantAccess,
@@ -112,9 +113,14 @@ impl<'de> Deserializer<'de> for Text {
         visitor.visit_newtype_struct(self)
     }
 
+    /// 环境变量只能写文本：列表接受逗号分隔文本，对象列表接受 `0..n` 连续下标的表（`KXED__A__0__B`）。
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         match self.0 {
             Value::Array(items) => visit_items(items, visitor),
+            Value::String(text) => visit_items(split_list(&text)?, visitor),
+            Value::Object(fields) if is_indexed(&fields) => {
+                visit_items(indexed_items(fields)?, visitor)
+            }
             other => other.deserialize_seq(visitor),
         }
     }
@@ -192,6 +198,45 @@ fn visit_items<'de, V: Visitor<'de>>(items: Vec<Value>, visitor: V) -> Result<V:
     let value = visitor.visit_seq(&mut items)?;
     items.end()?;
     Ok(value)
+}
+
+/// 不支持转义：元素里需要逗号时改用下标写法。诊断不回显原文，文本可能含 secret。
+fn split_list(text: &str) -> Result<Vec<Value>, Error> {
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    text.split(',')
+        .map(|item| match item.trim() {
+            "" => Err(config_schema_error("list elements must not be empty")),
+            item => Ok(Value::String(item.to_owned())),
+        })
+        .collect()
+}
+
+fn is_indexed(fields: &Map<String, Value>) -> bool {
+    !fields.is_empty()
+        && fields
+            .keys()
+            .all(|key| !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn indexed_items(fields: Map<String, Value>) -> Result<Vec<Value>, Error> {
+    let mut items = fields
+        .into_iter()
+        .map(|(key, value)| key.parse::<usize>().map(|index| (index, value)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| config_schema_error::<Error>("list indices must be contiguous from 0"))?;
+    items.sort_by_key(|(index, _)| *index);
+    if items
+        .iter()
+        .enumerate()
+        .any(|(position, (index, _))| position != *index)
+    {
+        return Err(config_schema_error(
+            "list indices must be contiguous from 0",
+        ));
+    }
+    Ok(items.into_iter().map(|(_, value)| value).collect())
 }
 
 fn visit_fields<'de, V: Visitor<'de>>(

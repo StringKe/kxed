@@ -197,6 +197,22 @@ fn namespaces_without_a_schema_owner_are_reported() {
     assert!(!unclaimed.contains(&"toggle".to_string()), "{unclaimed:?}");
 }
 
+/// 业务直接 `get` 的键有人读取，不算未认领；同一张表里拼错的兄弟键仍要报出。
+#[test]
+fn a_raw_get_claims_only_the_path_it_read() {
+    let repository = ConfigLoader::testing()
+        .with_override("myapp.name", "orders")
+        .unwrap()
+        .with_override("myapp.nmae", "typo")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(repository.unclaimed_namespaces(), ["myapp"]);
+
+    assert_eq!(repository.get::<String>("myapp.name").unwrap(), "orders");
+    assert_eq!(repository.unclaimed_namespaces(), ["myapp.nmae"]);
+}
+
 #[derive(Debug, Deserialize)]
 struct MailConfig {
     host: String,

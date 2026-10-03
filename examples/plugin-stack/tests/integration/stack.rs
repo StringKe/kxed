@@ -116,6 +116,22 @@ fn custom_environments_require_injected_secrets() {
     assert_eq!(auth.jwt.keys.len(), 1);
     assert_eq!(auth.jwt.keys[0].kid.as_deref(), Some("injected"));
     injected.section::<SessionConfig>().unwrap();
+
+    let misspelled = ConfigLoader::new()
+        .root(env!("CARGO_MANIFEST_DIR"))
+        .environment("stagign")
+        .unwrap()
+        .read_dotenv(false)
+        .read_process_environment(false)
+        .load();
+    assert!(
+        matches!(
+            misspelled,
+            Err(kxed::ConfigError::MissingEnvironment { .. })
+        ),
+        "{:?}",
+        misspelled.err()
+    );
 }
 
 #[test]

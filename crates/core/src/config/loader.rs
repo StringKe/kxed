@@ -1,14 +1,16 @@
-use super::source::{add_config_files, present};
-use super::{ConfigError, ConfigRepository};
+use super::dotenv::DotenvFile;
+use super::selector::{self, os_string, validate_environment};
+use super::source::{add_config_files, LayerReport};
+use super::{ConfigError, ConfigRepository, ConfigSources, EnvironmentSource};
 use config::{Config, Environment};
 use serde::Serialize;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub struct ConfigLoader {
     root: PathBuf,
     config_dir: Option<PathBuf>,
     environment: Option<String>,
+    default_environment: Option<String>,
     defaults: Config,
     overrides: Config,
     files: bool,
@@ -22,6 +24,7 @@ impl ConfigLoader {
             root: PathBuf::from("."),
             config_dir: None,
             environment: None,
+            default_environment: None,
             defaults: Config::default(),
             overrides: Config::default(),
             files: true,
@@ -32,7 +35,7 @@ impl ConfigLoader {
 
     pub fn testing() -> Self {
         Self {
-            environment: Some("test".into()),
+            default_environment: Some("test".into()),
             files: false,
             dotenv: false,
             process_environment: false,
@@ -65,6 +68,8 @@ impl ConfigLoader {
         self
     }
 
+    /// 显式选择的 environment 在 config dir 存在时必须有 `environments/<env>` 目录或 `.env.<env>` 文件，
+    /// 拼错的名字不会静默退回基础配置。
     pub fn environment(mut self, environment: impl Into<String>) -> Result<Self, ConfigError> {
         let environment = environment.into();
         validate_environment(&environment)?;
@@ -89,16 +94,50 @@ impl ConfigLoader {
     }
 
     pub fn load(self) -> Result<ConfigRepository, ConfigError> {
-        let environment = resolve_environment(self.environment, self.process_environment)?;
-        let (config_dir, selected) =
-            resolve_config_dir(&self.root, self.config_dir, self.process_environment)?;
+        let dotenv_file = |name: String| {
+            if self.dotenv {
+                DotenvFile::read(self.root.join(name))
+            } else {
+                Ok(None)
+            }
+        };
+        let root_dotenv = dotenv_file(".env".into())?;
+        let (environment, environment_source) = selector::environment(
+            self.environment,
+            self.default_environment,
+            self.process_environment,
+            root_dotenv.as_ref(),
+        )?;
+        let (config_dir, dir_selected) = selector::config_dir(
+            &self.root,
+            self.config_dir,
+            self.process_environment,
+            root_dotenv.as_ref(),
+        )?;
         let mut builder = Config::builder().add_source(self.defaults);
+        let mut layers = LayerReport::default();
         if self.files {
-            builder = add_config_files(builder, &config_dir, selected, &environment)?;
+            (builder, layers) = add_config_files(builder, &config_dir, dir_selected, &environment)?;
         }
-        if self.dotenv {
-            builder = add_dotenv(builder, &self.root.join(".env"))?;
-            builder = add_dotenv(builder, &self.root.join(format!(".env.{environment}")))?;
+        let environment_dotenv = dotenv_file(format!(".env.{environment}"))?;
+        if let Some(file) = &environment_dotenv {
+            file.reject_selectors()?;
+        }
+        let environment_overlay = layers.environment_found || environment_dotenv.is_some();
+        if environment_source != EnvironmentSource::Default
+            && layers.config_dir.is_some()
+            && !environment_overlay
+        {
+            return Err(ConfigError::MissingEnvironment {
+                path: config_dir.join("environments").join(&environment),
+                environment,
+            });
+        }
+        let mut dotenv = Vec::new();
+        let mut dotenv_ignored = Vec::new();
+        for file in [root_dotenv, environment_dotenv].into_iter().flatten() {
+            builder = file.add_to(builder, &mut dotenv_ignored);
+            dotenv.push(file.into_path());
         }
         if self.process_environment {
             validate_process_environment()?;
@@ -110,7 +149,16 @@ impl ConfigLoader {
             .map_err(|error| ConfigError::Sources {
                 message: super::error::sanitized(&error),
             })?;
-        Ok(ConfigRepository::new(values, environment))
+        let sources = ConfigSources {
+            environment,
+            environment_source,
+            config_dir: layers.config_dir,
+            files: layers.files,
+            dotenv,
+            dotenv_ignored,
+            process_environment: self.process_environment,
+        };
+        Ok(ConfigRepository::new(values, sources))
     }
 }
 
@@ -145,64 +193,6 @@ fn build_layers(base: Config, incoming: Config) -> Result<Config, ConfigError> {
         })
 }
 
-fn resolve_path(root: &Path, path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        root.join(path)
-    }
-}
-
-fn resolve_config_dir(
-    root: &Path,
-    configured: Option<PathBuf>,
-    process_environment: bool,
-) -> Result<(PathBuf, bool), ConfigError> {
-    let selected = match configured {
-        Some(directory) => Some(directory),
-        None if process_environment => std::env::var_os("KXED_CONFIG_DIR")
-            .map(|value| os_string("KXED_CONFIG_DIR", value))
-            .transpose()?
-            .map(PathBuf::from),
-        None => None,
-    };
-    let is_selected = selected.is_some();
-    let directory = selected.unwrap_or_else(|| PathBuf::from("config"));
-    if directory.as_os_str().is_empty() {
-        return Err(ConfigError::InvalidPath("KXED_CONFIG_DIR".into()));
-    }
-    Ok((resolve_path(root, &directory), is_selected))
-}
-
-fn resolve_environment(
-    configured: Option<String>,
-    process_environment: bool,
-) -> Result<String, ConfigError> {
-    if let Some(environment) = configured {
-        return Ok(environment);
-    }
-    let environment = if process_environment {
-        match std::env::var_os("KXED_ENV") {
-            Some(value) => os_string("KXED_ENV", value)?,
-            None => "local".into(),
-        }
-    } else {
-        "local".into()
-    };
-    validate_environment(&environment)?;
-    Ok(environment)
-}
-
-fn validate_environment(environment: &str) -> Result<(), ConfigError> {
-    let valid = !environment.is_empty()
-        && environment
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
-    valid
-        .then_some(())
-        .ok_or_else(|| ConfigError::InvalidEnvironment(environment.to_string()))
-}
-
 pub(crate) fn validate_path(path: &str) -> Result<(), ConfigError> {
     Config::builder()
         .set_override(path, true)
@@ -210,39 +200,8 @@ pub(crate) fn validate_path(path: &str) -> Result<(), ConfigError> {
         .map_err(|_| ConfigError::InvalidPath(path.to_string()))
 }
 
-fn add_dotenv(
-    mut builder: config::ConfigBuilder<config::builder::DefaultState>,
-    path: &Path,
-) -> Result<config::ConfigBuilder<config::builder::DefaultState>, ConfigError> {
-    if !present(path)? {
-        return Ok(builder);
-    }
-    let entries = dotenvy::from_path_iter(path).map_err(|error| dotenv_error(path, error))?;
-    let mut values = config::Map::new();
-    for entry in entries {
-        let (key, value) = entry.map_err(|error| dotenv_error(path, error))?;
-        reject_legacy(&key)?;
-        values.insert(key, value);
-    }
-    builder = builder.add_source(kxed_environment(Some(values)));
-    Ok(builder)
-}
-
-/// 解析错误不回显行内容（可能含 secret），io 错误保留 errno。
-fn dotenv_error(path: &Path, error: dotenvy::Error) -> ConfigError {
-    match error {
-        dotenvy::Error::Io(source) => ConfigError::Read {
-            path: path.to_path_buf(),
-            source,
-        },
-        _ => ConfigError::Dotenv {
-            path: path.to_path_buf(),
-        },
-    }
-}
-
 // 不开 try_parsing：它会把 `0010`、`1.10` 这类文本改写成数字再丢掉原文，类型交给 typed schema 决定。
-fn kxed_environment(source: Option<config::Map<String, String>>) -> Environment {
+pub(super) fn kxed_environment(source: Option<config::Map<String, String>>) -> Environment {
     Environment::with_prefix("KXED")
         .prefix_separator("__")
         .separator("__")
@@ -263,7 +222,7 @@ fn validate_process_environment() -> Result<(), ConfigError> {
 }
 
 // 无前缀的通用名（`ROLE`、`POD_IP`）常被 compose 插值、sidecar 或基础镜像占用，框架从不读取，只检查自身命名空间。
-fn reject_legacy(name: &str) -> Result<(), ConfigError> {
+pub(super) fn reject_legacy(name: &str) -> Result<(), ConfigError> {
     if let Some((name, replacement)) = LEGACY_ENVIRONMENT
         .iter()
         .find(|(legacy, _)| *legacy == name)
@@ -271,12 +230,6 @@ fn reject_legacy(name: &str) -> Result<(), ConfigError> {
         return Err(ConfigError::LegacyEnvironment { name, replacement });
     }
     Ok(())
-}
-
-fn os_string(name: &str, value: OsString) -> Result<String, ConfigError> {
-    value
-        .into_string()
-        .map_err(|_| ConfigError::NonUnicodeEnvironment(name.to_string()))
 }
 
 const LEGACY_ENVIRONMENT: &[(&str, &str)] = &[(

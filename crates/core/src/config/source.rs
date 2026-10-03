@@ -25,12 +25,21 @@ impl Source for NamespacedSource {
     }
 }
 
+/// 读取文件层时实际用到的目录与文件，`files` 按合并顺序排列。
+#[derive(Default)]
+pub(crate) struct LayerReport {
+    pub(crate) config_dir: Option<PathBuf>,
+    pub(crate) environment_found: bool,
+    pub(crate) files: Vec<PathBuf>,
+}
+
 pub(crate) fn add_config_files(
     mut builder: ConfigBuilder<DefaultState>,
     directory: &Path,
     selected: bool,
     environment: &str,
-) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
+) -> Result<(ConfigBuilder<DefaultState>, LayerReport), ConfigError> {
+    let mut report = LayerReport::default();
     // 显式选择的目录拼错时静默跳过会让进程带着默认值（如本机 SQLite）起来，只有默认 `config` 允许缺席。
     let exists = present(directory)?;
     if selected && !(exists && directory.is_dir()) {
@@ -39,16 +48,18 @@ pub(crate) fn add_config_files(
         });
     }
     if !exists {
-        return Ok(builder);
+        return Ok((builder, report));
     }
+    report.config_dir = Some(directory.to_path_buf());
     let environment_dir = directory.join("environments").join(environment);
-    builder = add_layer(builder, directory, |relative| {
+    builder = add_layer(builder, directory, &mut report.files, |relative| {
         !relative.starts_with("environments")
     })?;
     if present(&environment_dir)? && environment_dir.is_dir() {
-        builder = add_layer(builder, &environment_dir, |_| true)?;
+        report.environment_found = true;
+        builder = add_layer(builder, &environment_dir, &mut report.files, |_| true)?;
     }
-    Ok(builder)
+    Ok((builder, report))
 }
 
 /// 只有 NotFound 算缺席：EIO、EACCES、ESTALE 时跳过会让进程带默认值启动。不跟随 symlink，悬空链接留给读取时报错。
@@ -67,6 +78,7 @@ pub(crate) fn present(path: &Path) -> Result<bool, ConfigError> {
 fn add_layer(
     mut builder: ConfigBuilder<DefaultState>,
     root: &Path,
+    read: &mut Vec<PathBuf>,
     include: impl Fn(&Path) -> bool,
 ) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
     let mut files = Vec::new();
@@ -82,6 +94,7 @@ fn add_layer(
     });
     for (namespace, path) in files {
         builder = add_file(builder, &path, namespace)?;
+        read.push(path);
     }
     Ok(builder)
 }

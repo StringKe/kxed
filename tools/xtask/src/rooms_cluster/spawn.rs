@@ -122,7 +122,6 @@ impl Cluster {
         command
             .current_dir(&self.directory)
             .env_clear()
-            .env("KXED_ENV", "testing")
             .env("KXED__TASKS__STORAGE__URL", storage)
             .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
             .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")

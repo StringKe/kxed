@@ -68,7 +68,6 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         binary,
         &log_a,
         &[
-            ("KXED_ENV", "testing"),
             ("KXED__ACCESS__JWT_KEY_BASE64", &key),
             (
                 "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
@@ -103,7 +102,6 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         binary,
         &log_b,
         &[
-            ("KXED_ENV", "testing"),
             ("KXED__ACCESS__JWT_KEY_BASE64", &key),
             (
                 "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
