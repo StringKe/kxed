@@ -22,6 +22,7 @@ pub struct Grants {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GrantsError {
     Invalid,
     TooMany,

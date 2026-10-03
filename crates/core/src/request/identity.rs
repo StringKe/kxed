@@ -165,6 +165,7 @@ fn validate_field(field: &'static str, value: &str, limit: usize) -> Result<(), 
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IdentityError {
     Empty(&'static str),
     TooLong { field: &'static str, limit: usize },

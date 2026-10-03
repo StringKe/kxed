@@ -125,6 +125,7 @@ pub fn dispatch_error_from_reject(reject: Reject) -> AppErr {
             StatusCode::INTERNAL_SERVER_ERROR,
             "dispatch payload cannot be encoded",
         ),
+        _ => AppErr::from(reject),
     }
 }
 

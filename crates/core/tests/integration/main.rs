@@ -1,3 +1,4 @@
+mod app_err_response;
 mod io_error_redaction;
 mod open_composition;
 mod plugin_activation_drain;

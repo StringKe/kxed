@@ -137,8 +137,7 @@ async fn emit_audit(
     (AuditEvent {
         action: message.text,
     })
-    .emit()
-    .map_err(reject)?;
+    .emit()?;
     Ok(format!(
         "accepted; local audit count={}\n",
         AUDIT_EVENTS.load(Ordering::Relaxed)
@@ -157,8 +156,7 @@ async fn push_to_user(
             message_type: ServerMessageType::HttpPush,
             text: message.text,
         },
-    )
-    .map_err(reject)?;
+    )?;
     Ok("accepted\n")
 }
 
@@ -174,8 +172,7 @@ async fn broadcast_to_topic(
             message_type: ServerMessageType::HttpBroadcast,
             text: message.text,
         },
-    )
-    .map_err(reject)?;
+    )?;
     Ok("accepted\n")
 }
 
@@ -184,13 +181,9 @@ async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppE
     let identity = socket
         .identity()
         .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
-    socket
-        .bind(Uid(Bytes::copy_from_slice(identity.subject().as_bytes())))
-        .map_err(reject)?;
-    socket.join("lobby").map_err(reject)?;
-    socket
-        .send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))
-        .map_err(reject)?;
+    socket.bind(Uid(Bytes::copy_from_slice(identity.subject().as_bytes())))?;
+    socket.join("lobby")?;
+    socket.send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))?;
 
     while let Some(frame) = socket.recv().await? {
         let message: ClientMessage = frame.json()?;
@@ -200,8 +193,7 @@ async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppE
                 message_type: ServerMessageType::ChatPosted,
                 text: message.text,
             },
-        )
-        .map_err(reject)?;
+        )?;
     }
     Ok(())
 }
@@ -210,18 +202,18 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
     let Some(login) = socket.recv().await? else {
         return Ok(());
     };
-    socket.bind(claimed_uid(b"tcp:", &login)).map_err(reject)?;
+    socket.bind(claimed_uid(b"tcp:", &login))?;
 
     while let Some(frame) = socket.recv().await? {
-        socket.send_bytes(frame).map_err(reject)?;
+        socket.send_bytes(frame)?;
     }
     Ok(())
 }
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> std::result::Result<(), AppErr> {
-    ctx.bind_addr(packet.src, claimed_uid(b"udp:", &packet.bytes))
-        .map_err(reject)?;
-    ctx.reply_bytes(packet.src, packet.bytes).map_err(reject)
+    ctx.bind_addr(packet.src, claimed_uid(b"udp:", &packet.bytes))?;
+    ctx.reply_bytes(packet.src, packet.bytes)?;
+    Ok(())
 }
 
 /// TCP、UDP 登录没有凭据，声称的 uid 放进独立前缀，不能冒领 WebSocket 上由 JWT 证明的 uid。
@@ -230,8 +222,4 @@ fn claimed_uid(scheme: &[u8], login: &[u8]) -> Uid {
     uid.extend_from_slice(scheme);
     uid.extend_from_slice(login);
     Uid(uid.freeze())
-}
-
-fn reject(error: Reject) -> AppErr {
-    AppErr::from(error)
 }

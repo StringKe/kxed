@@ -28,6 +28,7 @@ impl Display for PluginPhase {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum PluginError {
     Message(String),
     DuplicatePlugin {

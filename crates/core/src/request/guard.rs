@@ -133,6 +133,7 @@ impl<'de> serde::Deserialize<'de> for GuardName {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GuardNameError {
     Invalid,
     Reserved(&'static str),

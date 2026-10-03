@@ -53,7 +53,7 @@ impl Stats {
     }
 
     /// 200 计成功；503、连接失败与提交确认未知的 504 是故障窗口内允许的「暂不可用」；push 到
-    /// 当前没有连接的 uid 按合同返回 404 `NoRoute`，计为离线；其余状态都是缺陷线索。
+    /// 当前没有连接的 uid 按合同返回 404 `no_route`，计为离线；其余状态都是缺陷线索。
     fn record(
         &self,
         label: &str,
@@ -76,7 +76,7 @@ impl Stats {
                 self.unavailable.fetch_add(1, Ordering::Relaxed);
                 None
             }
-            Ok((404, body)) if label == "push" && body == b"NoRoute" => {
+            Ok((404, body)) if label == "push" && is_no_route(&body) => {
                 self.offline.fetch_add(1, Ordering::Relaxed);
                 None
             }
@@ -268,5 +268,25 @@ fn candidate(body: &[u8]) -> Option<String> {
     match classify(Some(504), &value) {
         Submitted::CommitUnknown(candidate) => Some(candidate),
         _ => None,
+    }
+}
+
+fn is_no_route(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .is_ok_and(|value| value["error"] == "no_route")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_no_route;
+
+    #[test]
+    fn only_the_no_route_code_counts_as_offline() {
+        assert!(is_no_route(
+            br#"{"error":"no_route","message":"no delivery route to the target"}"#
+        ));
+        assert!(!is_no_route(b"NoRoute"));
+        assert!(!is_no_route(br#"{"error":"busy","message":"x"}"#));
+        assert!(!is_no_route(br#"{"message":"no_route"}"#));
     }
 }

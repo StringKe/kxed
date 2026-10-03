@@ -40,7 +40,7 @@ impl NormalTask for DeliverReport {
                         text: self.report,
                     },
                 )
-                .map_err(|reject| format!("{reject:?}"))
+                .map_err(|reject| reject.to_string())
         })
     }
 }
@@ -62,7 +62,7 @@ impl NormalTask for CronHeartbeat {
                 action: format!("cron:{:?}", ctx.origin()),
             }
             .emit()
-            .map_err(|reject| format!("{reject:?}"))
+            .map_err(|reject| reject.to_string())
         })
     }
 }

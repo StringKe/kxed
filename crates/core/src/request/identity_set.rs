@@ -104,6 +104,7 @@ impl std::fmt::Debug for IdentitySet {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IdentitySetError {
     AlreadySet,
     DuplicateGuard(GuardName),

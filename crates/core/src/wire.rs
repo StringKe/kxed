@@ -6,14 +6,47 @@ use bytes::Bytes;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Uid(pub Bytes);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 一次投递没有被接纳的原因。每个变体都表示该路径的有界发送 queue 没有接纳这一帧，
+/// 目标 handler 未执行；broadcast 的 `Busy` 例外，它是部分投递，已接纳的目标不回滚。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Reject {
+    /// 发送 queue、in-flight 预算或对端容量已满。
+    #[error("delivery capacity is exhausted")]
     Busy,
+    /// 本机或目标连接正在关闭。
+    #[error("delivery path is closed")]
     Closed,
+    /// 目标进程已被判定不可用。
+    #[error("target process is unavailable")]
     PeerDead,
+    /// 目标 uid、连接或 kind 没有可用路由。
+    #[error("no delivery route to the target")]
     NoRoute,
+    /// 编码后超过该路径的帧上限。
+    #[error("payload exceeds the delivery size limit")]
     TooLarge,
     /// 载荷在本机无法编码（非超限）。只在本机产生、不上 wire：这是调用方代码缺陷，
     /// 对端无从处理，也不能伪装成 `NoRoute` 让客户端以为目标不存在。
+    #[error("payload could not be encoded")]
     Encode,
+}
+
+impl Reject {
+    /// 写进 HTTP 错误响应 `error` 字段的稳定机器码。
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Closed => "closed",
+            Self::PeerDead => "peer_dead",
+            Self::NoRoute => "no_route",
+            Self::TooLarge => "too_large",
+            Self::Encode => "encode",
+        }
+    }
+
+    /// 原样重发可能成功的拒绝，与映射为 503 的集合一致。
+    pub const fn is_retryable(self) -> bool {
+        matches!(self, Self::Busy | Self::Closed | Self::PeerDead)
+    }
 }

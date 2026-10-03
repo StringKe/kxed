@@ -70,6 +70,7 @@ impl ConfigSection for AuditConfig {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AuditError {
     InvalidActorType,
     InvalidActorId,

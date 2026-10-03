@@ -322,6 +322,7 @@ fn reject_index(reject: Reject) -> usize {
         Reject::NoRoute => 3,
         Reject::TooLarge => 4,
         Reject::Encode => 5,
+        _ => 1,
     }
 }
 

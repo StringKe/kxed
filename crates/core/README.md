@@ -11,6 +11,8 @@ kxed-core = "0.1"
 
 WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次。
 
+`AppErr` 带可选的机器码（`with_code`）、退避（`with_retry_after`）与附加字段（`with_detail`）：都不设时响应体是纯文本 message，设了 code 或 detail 时是 `{"error": code, "message": ..., <detail>: ...}` 平铺 JSON。`Reject` 实现 `Display` 与 `std::error::Error`，`code()` 与 `is_retryable()` 给出稳定机器码和重试类别。`kxed_core::StatusCode` 再导出 `http::StatusCode`，plugin 不必另加 `http` 依赖。公开错误枚举都是 `#[non_exhaustive]`。
+
 `PluginStart::spawn`、`PluginReady::spawn` 和 `PluginTasks::spawn` 只接收协作式 async future。future 的每次 poll 必须有界，deadline 后 manager 会 abort 并 join，随后才释放 dependency。
 
 `PluginTasks::spawn_blocking` 使用 process-scoped 有界 worker。Rust 不能抢占已经开始的同步闭包，因此 operation 必须自行限制输入、计算量和最长耗时，也不能依赖 Plugin shutdown hook 才能结束。deadline 只取消仍在排队的 operation；已经运行的 operation 会继续占用 process worker，直到自行返回。进程级队列或所属 plugin 的托管任务配额已满时同步返回 `PluginError::Capacity`，调用方据此与 plugin 关闭、未激活区分。

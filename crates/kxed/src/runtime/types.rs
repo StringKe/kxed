@@ -327,6 +327,7 @@ impl ReceiverRejectMetrics {
             Reject::NoRoute => &self.no_route,
             Reject::TooLarge => &self.too_large,
             Reject::Encode => &self.encode,
+            _ => &self.closed,
         };
         counter.fetch_add(1, Ordering::Relaxed);
     }

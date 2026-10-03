@@ -52,6 +52,7 @@ impl SyncFailure {
             Reject::NoRoute => Self::NoRoute,
             Reject::TooLarge => Self::TooLarge,
             Reject::Encode => Self::Encode,
+            _ => Self::Closed,
         }
     }
 
