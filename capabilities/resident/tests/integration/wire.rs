@@ -52,3 +52,19 @@ fn decode_rejects_malformed_bytes_without_panicking() {
     let result: Result<ResidentCallReply, WireError> = decode_bounded(&empty);
     assert_eq!(result.err(), Some(WireError::Codec));
 }
+
+/// 一帧必须恰好被一个值消费完；多出的字节说明两端形状不一致，不能静默丢弃。
+#[test]
+fn decode_rejects_trailing_bytes_after_a_valid_frame() {
+    let call = encode_bounded(&frame(Bytes::from_static(b"hi")), WIRE_MAX_PAYLOAD).unwrap();
+    let mut padded = call.to_vec();
+    padded.push(0);
+    let result: Result<ResidentCallFrame, WireError> = decode_bounded(&padded);
+    assert_eq!(result.err(), Some(WireError::Codec));
+
+    let reply = encode_bounded(&ResidentCallReply::Busy, WIRE_MAX_PAYLOAD).unwrap();
+    let mut padded = reply.to_vec();
+    padded.push(0);
+    let result: Result<ResidentCallReply, WireError> = decode_bounded(&padded);
+    assert_eq!(result.err(), Some(WireError::Codec));
+}

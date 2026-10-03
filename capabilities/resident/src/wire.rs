@@ -114,13 +114,16 @@ pub fn encode_bounded<T: Serialize + ?Sized>(value: &T, limit: usize) -> Result<
 }
 
 /// 有界解码：原始字节先过 [`MAX_PAYLOAD`] 门槛（防御性重复校验，fabric 传
-/// 输层已经保证同一上限），postcard 解析失败一律映射成 `Codec`，不会 panic。
+/// 输层已经保证同一上限），postcard 解析失败或解析后仍有剩余字节一律映射成 `Codec`。
 #[doc(hidden)]
 pub fn decode_bounded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
     if bytes.len() > MAX_PAYLOAD {
         return Err(WireError::TooLarge);
     }
-    postcard::from_bytes(bytes).map_err(|_| WireError::Codec)
+    match postcard::take_from_bytes(bytes) {
+        Ok((value, [])) => Ok(value),
+        _ => Err(WireError::Codec),
+    }
 }
 
 /// 与 `kxed_task::codec::CappedBytes` 同一形状：postcard 的 `Flavor` 直接写
