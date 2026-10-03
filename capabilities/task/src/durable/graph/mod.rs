@@ -48,7 +48,7 @@ pub(super) async fn run(
     signals: Arc<super::signals::Signals>,
     memory: crate::capacity::ByteLease,
     actor: Actor,
-) -> Result<(), TaskStoreError> {
+) -> Result<super::job::Ran, TaskStoreError> {
     let child = target
         .runner
         .child_spec()

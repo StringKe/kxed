@@ -1,11 +1,13 @@
+use super::claim_admission::SettledHints;
 use super::FaultStore;
 use crate::graph_service::support::{result, single_slot, Fold, Host};
-use crate::service_support::{settings, until, Probe};
+use crate::service_support::{settings, until, Probe, ProbeState};
 use crate::support::DatabaseFixture;
+use kxed_core::testing::PluginHarness;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
     ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskFuture, TaskMode, TaskOptions,
-    TaskOutcome, TaskSpec,
+    TaskOutcome, TaskPlugin, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -54,20 +56,32 @@ async fn host(fixture: &DatabaseFixture, id: u32) -> Host {
 }
 
 /// drain 后本机不再领取 child：等待 child 的 root 必须随即交还，drain 只等已在跑的 child，
-/// 不能空等到退出窗口超时；交还的 root 由下一个进程接着协调到终态。
+/// 不能空等到退出窗口超时；交还的 root 没有结束，不发它的完成提示，由下一个进程接着协调到终态。
 #[tokio::test]
 async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children() {
     let fixture = DatabaseFixture::new().await;
-    let first = host(&fixture, 1).await;
-    let task = first
-        .service
+    let hints = Arc::new(SettledHints::default());
+    let plugin = TaskPlugin::new(single_slot())
+        .with_storage(Arc::new(fixture.store.clone()))
+        .with_control_adapter(hints.clone());
+    let mut first = PluginHarness::new()
+        .state(ProbeState::new(1))
+        .plugin(plugin)
+        .boot()
+        .await
+        .unwrap();
+    let service = first.require_state::<TaskService>().unwrap();
+    service.register_normal::<Probe>().unwrap();
+    service.register_map::<Gated>().unwrap();
+    let first_children = first.require_state::<ProbeState>().unwrap();
+    let task = service
         .submit(Gated, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
         .await
         .unwrap();
-    crate::service_support::until(|| first.children.attempts.lock().unwrap().len() == 1).await;
+    until(|| first_children.attempts.lock().unwrap().len() == 1).await;
     let root = task.id();
     let store = fixture.store.clone();
-    let children = first.children.clone();
+    let children = first_children.clone();
     // 只有 root 交还之后才放行在跑的 child：修复前 root 一直持有租约，drain 必然等到窗口结束。
     let unblock = tokio::spawn(async move {
         loop {
@@ -79,15 +93,24 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    first
-        .service
+    service
         .drain_for(Duration::from_secs(3))
         .await
         .expect("drain 只等在跑的 child，不等 root");
     unblock.await.unwrap();
     let record = fixture.store.inspect(root).await.unwrap().unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
-    first.service.shutdown().await.unwrap();
+    first.shutdown().await.unwrap();
+    let root_hinted = hints
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|wire| wire.windows(16).any(|window| window == root.as_bytes()));
+    assert!(
+        !root_hinted,
+        "a handed-back root must not send a settled hint"
+    );
     let second = host(&fixture, 2).await;
     second.children.gate.add_permits(2);
     let outcome = result(&task).await;
@@ -95,7 +118,7 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
         panic!("{outcome:?}")
     };
     assert_eq!((report.accepted, report.succeeded), (3, 3));
-    assert_eq!(*first.children.attempts.lock().unwrap(), vec![0]);
+    assert_eq!(*first_children.attempts.lock().unwrap(), vec![0]);
     assert_eq!(second.children.attempts.lock().unwrap().len(), 2);
     second.service.shutdown().await.unwrap();
 }

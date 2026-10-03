@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// 只记录带完成 TaskId 的提示；接纳提示另走 `notify_admission`，不计入。
 #[derive(Default)]
-struct SettledHints(Mutex<Vec<Bytes>>);
+pub(super) struct SettledHints(pub(super) Mutex<Vec<Bytes>>);
 
 impl TaskControlAdapter for SettledHints {
     fn notify_storage(&self, wire: Bytes) {

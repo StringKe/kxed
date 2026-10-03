@@ -29,7 +29,7 @@ impl Drop for OwnedEntry {
     }
 }
 
-/// 只有 `Settled` 可能由本机提交了终态；另两种记录已交还、任务没有结束，不发完成提示。
+/// 只有本机确认提交了终态才返回 `Settled`；另两种不发完成提示。
 pub(super) enum Ran {
     Settled,
     Released,
@@ -101,23 +101,23 @@ pub(super) fn run(
             let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
             lease.revoke();
             let result = tokio::time::timeout(shared.settings.control_deadline, finish).await;
-            match result {
+            return match result {
                 Ok(Ok(true)) => {
                     let mode = envelope.mode;
                     shared
                         .metrics
                         .record_settled(mode, TaskStatus::Lost, claimed_at.elapsed());
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
+                    Ok(Ran::Settled)
                 }
-                Ok(Ok(false)) => {}
+                Ok(Ok(false)) => Ok(Ran::Released),
                 _ => {
                     shared
                         .metrics
                         .record_storage_error(StorageOperation::Finish);
-                    return record_error(&result).map_or(Ok(Ran::Settled), Err);
+                    record_error(&result).map_or(Ok(Ran::Released), Err)
                 }
-            }
-            return Ok(Ran::Settled);
+            };
         }
         if envelope.mode != TaskMode::Normal {
             return super::graph::run(
@@ -129,8 +129,7 @@ pub(super) fn run(
                 memory.ok_or(TaskStoreError::CorruptRecord)?,
                 actor,
             )
-            .await
-            .map(|()| Ran::Settled);
+            .await;
         }
         let attempt = envelope.attempt;
         let root = EncodedRoot {
@@ -226,8 +225,9 @@ async fn settle(
                         .await
                     {
                         owned.shared.record_settled(&owned.entry, *status);
+                        return Ok(Ran::Settled);
                     }
-                    return Ok(Ran::Settled);
+                    return Ok(Ran::Released);
                 }
                 error => {
                     finishes.observe(&error);
@@ -282,8 +282,9 @@ async fn settle(
                         let (id, limit) = (owned.entry.id, settings.control_deadline);
                         if finishes.won(won, store, id, (status, &wire), limit).await {
                             owned.shared.record_settled(&owned.entry, status);
+                            return Ok(Ran::Settled);
                         }
-                        return Ok(Ran::Settled);
+                        return Ok(Ran::Released);
                     }
                     error => storage_error(owned, StorageOperation::Finish, error)?,
                 }

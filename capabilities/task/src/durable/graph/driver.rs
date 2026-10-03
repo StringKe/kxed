@@ -1,6 +1,7 @@
 use super::GraphExecution;
 use crate::durable::envelope::system_instant;
 use crate::durable::finish::FinishAttempts;
+use crate::durable::job::Ran;
 use crate::durable::Renewal;
 use crate::entry::StoredOutcome;
 use crate::metrics::{GraphPhase, StorageOperation};
@@ -24,7 +25,7 @@ impl Drop for Owner {
     }
 }
 
-pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError> {
+pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError> {
     let _owner = Owner(root.clone());
     let settings = &root.shared.settings;
     let started = Instant::now();
@@ -57,8 +58,9 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
                             status,
                             started.elapsed(),
                         );
+                        return Ok(Ran::Settled);
                     }
-                    return Ok(());
+                    return Ok(Ran::Released);
                 }
                 error => {
                     finishes.observe(&error);
@@ -89,7 +91,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
             }
             super::super::failure::release(&root.shared, &*root.lease.store, root.lease.token)
                 .await;
-            Ok(())
+            Ok(Ran::Released)
         }
     }
 }
