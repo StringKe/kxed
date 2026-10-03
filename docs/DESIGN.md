@@ -178,7 +178,7 @@ request id 在栈上拼成 `<node_id 前 8 位 hex>-<generation 低 32 位 08x>-
 | `SessionPlugin` | Tower Sessions | memory/custom store 直接 layer；Redis variant 需要 `RedisCapability` 并共享同一个 Fred pool |
 | `AuthPlugin` | SHA-256、SeaORM、Tower Sessions、jsonwebtoken、Argon2 | token 与 session 共用可撤销记录；SQL 账户锁约束签发和撤销；JWT 可选；password work 有界，过期清理归 PluginManager 所有 |
 | `AuthorizationPlugin` | 按 guard 的 principal 与 object 索引 | 需要 `AuthCapability`；启动期把 domain RBAC 编译成不可变索引，裁决只查身份持有的 principal 在请求路径各级前缀上的条目；按解码后的路径裁决，deny override、default deny 和 uppercase request action |
-| `CachePlugin` | Moka | byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup |
+| `CachePlugin` | Moka | byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；受管任务每 300ms 执行 pending maintenance，避免写日志满时 insert 丢失唤醒后挂起；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup |
 | `RedisPlugin` | Fred | 8192-byte URL 与 typed parser、bounded command buffer、pool、startup/command/health timeout、reconnect；health task 归 PluginManager 所有 |
 | `SeaOrmPlugin` | SeaORM | 8192-byte URL、pool timeout 与 lifecycle；关闭 request-acquire ping，周期 probe 负责 readiness，shutdown close connection |
 

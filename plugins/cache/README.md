@@ -28,6 +28,8 @@ kxed-plugin-cache = "0.1"
 
 Plugin start 发布 `LocalCache`，handler 或其他 plugin 可从 `AppState` 取得 `Arc<LocalCache>`。`CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；读取和 fan-out 只增加引用计数，不复制 payload。
 
+Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写日志满时 insert 等待 maintenance 发出的就绪事件，而这一通知可能在等待者注册前发出，所有写者都在等时就没有调用方再触发 maintenance。plugin 因此在 start 时登记受管任务 `cache-maintenance`，每 300ms（与 Moka 内部的日志同步间隔相同）执行一次 pending maintenance，insert 的等待最长一个间隔；任务随 plugin stop token 结束。
+
 shutdown 先 `invalidate_all`，再在退出窗口的十分之一（至少 250ms，不超过剩余 deadline）内执行 Moka pending maintenance；退出后仍持有 `Arc<LocalCache>` 的组件读不到旧值，payload 随 maintenance 释放。该 cache 是单进程资源，不提供跨进程一致性或持久性。
 
 ## N>1 下的降级判定

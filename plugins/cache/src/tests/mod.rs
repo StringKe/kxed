@@ -119,6 +119,33 @@ async fn lifecycle_publishes_zero_copy_values_and_clears_on_shutdown() {
     assert!(cache.get(&key).await.is_none());
 }
 
+#[tokio::test]
+async fn the_plugin_runs_maintenance_without_further_cache_calls() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::default())
+        .unwrap();
+    manager.register(CachePlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+
+    let cache = manager.app_state().require::<LocalCache>().unwrap();
+    cache
+        .insert(Arc::from("idle"), Arc::from(&b"value"[..]))
+        .await;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while cache.entry_count() == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no maintenance ran after the last cache call"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    manager.shutdown().await.unwrap();
+}
+
 // entry_count 与 weighted_size 只在 maintenance 结束时更新，invalidate_all 本身不改变它们。
 fn assert_maintenance_removed_every_entry(cache: &LocalCache) {
     assert_eq!(cache.entry_count(), 0);
