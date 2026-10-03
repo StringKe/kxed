@@ -21,6 +21,9 @@ pub(super) enum Startup {
 }
 
 impl App {
+    /// 启动全部 plugin 与监听，ready 后返回 [`Running`]；不注册停机信号，停机由调用方 `shutdown`。
+    /// # Errors
+    /// 配置非法、监听绑定失败、任一 plugin 启动失败或 Cron 排程失败时，先对已启动的 plugin 收尾再返回错误。
     pub async fn start(self) -> Result<Running> {
         // 调用方丢弃这个 future 时 sender 随之丢弃，启动任务据此中止并对已启动 plugin 走有界收尾。
         let (_abort, aborted) = oneshot::channel();

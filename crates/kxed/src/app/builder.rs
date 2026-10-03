@@ -10,6 +10,26 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// backend 组合根：`new` 自动装配 Presence、Event、Task、Resident 与 Transport，应用只追加路由、handler 与 Plugin。
+/// ```no_run
+/// use kxed::prelude::*;
+///
+/// async fn index() -> &'static str {
+///     "ok\n"
+/// }
+///
+/// #[kxed::tokio::main]
+/// async fn main() -> kxed::Result<()> {
+///     let _logs = kxed::logging::init()?;
+///     App::new()
+///         .version(env!("CARGO_PKG_VERSION"))
+///         .routes(|router| {
+///             router.route("/", get(index));
+///         })
+///         .run()
+///         .await
+/// }
+/// ```
 pub struct App {
     pub(crate) router: Router,
     pub(crate) tcp: Option<TcpFn>,

@@ -22,6 +22,9 @@ pub(super) struct Prepared {
 }
 
 impl TaskService {
+    /// 按 `trigger` 提交一个 Task 实例；`#[task]` 生成的 `submit` 以 `InstanceTrigger::Now` 调用它。
+    /// # Errors
+    /// admission 已关闭、输入超过声明上限、幂等键冲突、排队超时、结果保留区已满或存储失败时返回 [`TaskSubmitError`]。
     pub async fn submit<T: TaskSpec>(
         &self,
         task: T,

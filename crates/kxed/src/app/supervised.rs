@@ -29,6 +29,9 @@ impl Deref for Supervised {
 }
 
 impl App {
+    /// 启动后等待 SIGINT 或 SIGTERM，再走逆序退出路径；启动期收到信号时回滚后成功返回。
+    /// # Errors
+    /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误。
     pub async fn run(self) -> Result<()> {
         match self.supervise().await? {
             Some(supervised) => supervised.wait().await,
@@ -36,8 +39,9 @@ impl App {
         }
     }
 
-    /// 同步 `main` 的进程入口：在 facade 自建的多线程 runtime 上 `run`，停机后 runtime 至多再等 10s
-    /// 就返回，卡住的阻塞任务不会让进程挂住。
+    /// 同步 `main` 的进程入口：在 facade 自建的多线程 runtime 上 `run`，停机后 runtime 至多再等 10s 就返回，卡住的阻塞任务不会让进程挂住。
+    /// # Errors
+    /// runtime 创建失败或 [`Self::run`] 失败时返回错误。
     pub fn run_blocking(self) -> Result<()> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -48,6 +52,8 @@ impl App {
     }
 
     /// `None` 表示启动期收到停机信号且回滚已正常完成，进程应以成功状态退出。
+    /// # Errors
+    /// 停机信号注册失败或 [`Self::start`] 的任一启动失败时返回错误。
     pub async fn supervise(self) -> Result<Option<Supervised>> {
         // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
         let mut signals = ShutdownSignals::register()?;

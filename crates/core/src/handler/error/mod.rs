@@ -16,6 +16,18 @@ use std::time::{Duration, Instant};
 
 /// HTTP/application error。Fabric overload 会映射为 HTTP 503，不会在应用代码中混合
 /// 这两个错误域。带 code 或 detail 时响应体是 JSON，否则是纯文本 message。
+/// ```
+/// use axum::http::StatusCode;
+/// use kxed_core::AppErr;
+///
+/// let error = AppErr::new(StatusCode::CONFLICT, "order is already paid")
+///     .with_code("order_paid")
+///     .with_detail("order_id", "o-42");
+/// assert_eq!(error.status(), StatusCode::CONFLICT);
+/// assert_eq!(error.code(), Some("order_paid"));
+/// assert_eq!(error.detail("order_id"), Some("o-42"));
+/// assert_eq!(error.to_string(), "order is already paid");
+/// ```
 #[derive(Debug, Clone)]
 pub struct AppErr {
     message: String,

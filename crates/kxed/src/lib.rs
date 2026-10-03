@@ -89,7 +89,44 @@ use std::time::Instant;
 pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
-pub use kxed_macros::{dispatch, event, on};
+/// 调用被标注的 `async fn` 就是一次 dispatch：`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行。
+/// # Errors
+/// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+/// ```no_run
+/// use kxed::axum::http::StatusCode;
+/// use kxed::prelude::*;
+///
+/// #[derive(Serialize, Deserialize)]
+/// enum ReviewError {
+///     Blocked(String),
+///     #[serde(skip)]
+///     Dispatch(AppErr),
+/// }
+///
+/// impl From<AppErr> for ReviewError {
+///     fn from(error: AppErr) -> Self {
+///         Self::Dispatch(error)
+///     }
+/// }
+///
+/// #[dispatch]
+/// async fn review(text: String) -> Result<usize, ReviewError> {
+///     match text.split_whitespace().find(|word| *word == "spam") {
+///         Some(word) => Err(ReviewError::Blocked(word.to_owned())),
+///         None => Ok(text.split_whitespace().count()),
+///     }
+/// }
+///
+/// async fn check(text: String) -> Result<usize, AppErr> {
+///     review(text).await.map_err(|error| match error {
+///         ReviewError::Blocked(word) => AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, format!("text contains {word}")).with_code("text_blocked"),
+///         ReviewError::Dispatch(error) => error,
+///     })
+/// }
+/// # fn main() {}
+/// ```
+pub use kxed_macros::dispatch;
+pub use kxed_macros::{event, on};
 #[doc(hidden)]
 pub use kxed_resident::erased_resident;
 pub use kxed_resident::{

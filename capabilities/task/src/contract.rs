@@ -22,6 +22,30 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
 
 /// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；
 /// trait 声明成返回 `impl Future + Send`，Send 由编译器在 impl 处检查。
+/// `#[task]` 声明即注册，提交用宏生成的 `submit`，失败原因见 [`TaskService::submit`](crate::TaskService::submit)。
+/// ```no_run
+/// use kxed_task::{task, NormalTask, TaskContext, TaskOptions, TaskOutcome, TaskService};
+///
+/// #[task(mode = "normal", output = u32, error = String, max_input = 4096, max_result = 64)]
+/// struct WordCount {
+///     text: String,
+/// }
+///
+/// impl NormalTask for WordCount {
+///     async fn run(self, _context: TaskContext) -> Result<u32, String> {
+///         u32::try_from(self.text.split_whitespace().count()).map_err(|_| "too many words".to_owned())
+///     }
+/// }
+///
+/// async fn count(service: &TaskService, text: String) -> Result<u32, Box<dyn std::error::Error>> {
+///     let handle = WordCount { text }.submit(service, TaskOptions::default()).await?;
+///     match handle.result().await?.as_ref() {
+///         TaskOutcome::Succeeded(words) => Ok(*words),
+///         other => Err(format!("word count ended as {:?}", other.status()).into()),
+///     }
+/// }
+/// # fn main() {}
+/// ```
 pub trait NormalTask: TaskSpec {
     fn run(
         self,

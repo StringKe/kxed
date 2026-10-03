@@ -46,6 +46,41 @@ pub enum DeactivateReason {
 }
 
 /// 业务实现的有状态长期实体。同一实体的 `handle` 调用严格串行执行。
+/// `#[resident]` 补齐常量并注册声明，调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
+/// ```no_run
+/// use kxed_resident::{resident, Resident, ResidentCtx, ResidentId, ResidentRef};
+/// use serde::{Deserialize, Serialize};
+///
+/// struct Counter {
+///     value: u64,
+/// }
+///
+/// #[derive(Serialize, Deserialize)]
+/// enum CounterCall {
+///     Add(u64),
+///     Get,
+/// }
+///
+/// #[resident(namespace = "demo.counter", call = CounterCall, reply = u64, error = String, max_call = 64, max_reply = 64, idle = "5m")]
+/// impl Resident for Counter {
+///     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+///         Ok(Counter { value: 0 })
+///     }
+///
+///     async fn handle(&mut self, call: CounterCall, _ctx: &ResidentCtx) -> Result<u64, String> {
+///         if let CounterCall::Add(amount) = call {
+///             self.value += amount;
+///         }
+///         Ok(self.value)
+///     }
+/// }
+///
+/// async fn add(name: &str, amount: u64) -> Result<u64, Box<dyn std::error::Error>> {
+///     let counter = ResidentRef::<Counter>::new(ResidentId::new(name)?)?;
+///     Ok(counter.call(CounterCall::Add(amount)).await?)
+/// }
+/// # fn main() {}
+/// ```
 pub trait Resident: Sized + Send + 'static {
     /// 调用入参类型。
     type Call: Serialize + DeserializeOwned + Send + 'static;

@@ -18,6 +18,39 @@ struct SectionCache {
     owners: HashMap<&'static str, (TypeId, &'static str)>,
 }
 
+/// 一个配置 namespace 的 typed schema：`defaults` 是优先级最低的一层，未知字段与 `validate` 失败都让读取失败。
+/// ```
+/// use kxed_core::{ConfigError, ConfigLoader, ConfigSection};
+/// use serde::Deserialize;
+///
+/// #[derive(Deserialize)]
+/// struct Billing {
+///     currency: String,
+///     max_retries: u32,
+/// }
+///
+/// impl ConfigSection for Billing {
+///     const NAMESPACE: &'static str = "billing";
+///
+///     fn defaults() -> serde_json::Value {
+///         serde_json::json!({ "currency": "USD", "max_retries": 3 })
+///     }
+///
+///     fn validate(&self) -> Result<(), ConfigError> {
+///         ConfigError::ensure_range(Self::NAMESPACE, "max_retries", u64::from(self.max_retries), 1, 10)
+///     }
+/// }
+///
+/// let config = ConfigLoader::testing().with_override("billing.max_retries", 5)?.load()?;
+/// let billing = config.section::<Billing>()?;
+/// assert_eq!((billing.currency.as_str(), billing.max_retries), ("USD", 5));
+///
+/// let invalid = ConfigLoader::testing().with_override("billing.max_retries", 0)?.load()?;
+/// assert!(invalid.section::<Billing>().is_err());
+/// let unknown = ConfigLoader::testing().with_override("billing.retries", 5)?.load()?;
+/// assert!(unknown.section::<Billing>().is_err());
+/// # Ok::<(), ConfigError>(())
+/// ```
 pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
     const NAMESPACE: &'static str;
 
@@ -25,6 +58,9 @@ pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
         Value::Object(Map::new())
     }
 
+    /// 反序列化之后的业务校验，默认全部通过。
+    /// # Errors
+    /// 返回的 `ConfigError` 原样交给 [`ConfigRepository::section`] 的调用方；启动期读取时启动失败。
     fn validate(&self) -> Result<(), ConfigError> {
         Ok(())
     }
@@ -121,6 +157,9 @@ impl ConfigRepository {
         super::unclaimed::unclaimed(&self.inner.values, &owners)
     }
 
+    /// 把 `T::defaults()` 与已加载的来源合并后反序列化并校验，结果按类型缓存。
+    /// # Errors
+    /// namespace 已被另一个类型认领、出现未知字段、值的类型不符或 `T::validate` 失败时返回 `ConfigError`。
     pub fn section<T>(&self) -> Result<Arc<T>, ConfigError>
     where
         T: ConfigSection,

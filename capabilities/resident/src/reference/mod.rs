@@ -33,8 +33,9 @@ pub struct ResidentRef<R: Resident> {
 }
 
 impl<R: Resident> ResidentRef<R> {
-    /// 从进程内安装的 `ACTIVE` `ResidentService` 构造；service 未安装时返回
-    /// [`ResidentError::Closed`]。
+    /// 从进程内安装的 `ACTIVE` `ResidentService` 构造。
+    /// # Errors
+    /// `ResidentPlugin` 尚未启动或已经关闭时返回 [`ResidentError::Closed`]。
     pub fn new(id: ResidentId) -> Result<Self, ResidentError> {
         Ok(Self::from_service(active_service()?, id))
     }
@@ -53,11 +54,14 @@ impl<R: Resident> ResidentRef<R> {
     }
 
     /// 用 `residents.call_timeout` 作为默认截止时间。
+    /// # Errors
+    /// `handle` 与 `activate` 的业务错误分别是 `Business`、`Activate`，其余变体是框架失败，各自能否重试见 [`ResidentCallError`]。
     pub async fn call(&self, call: R::Call) -> Result<R::Reply, ResidentCallError<R::Error>> {
         self.call_until(call, self.service.settings().call_timeout)
             .await
     }
 
+    /// 显式指定截止时间的 [`Self::call`]，错误分类相同。
     pub async fn call_until(
         &self,
         call: R::Call,
