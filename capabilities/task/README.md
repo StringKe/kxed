@@ -35,7 +35,7 @@ impl NormalTask for Sum {
 }
 
 async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
-    let handle = Sum { values: vec![1, 2, 3] }.submit(service, TaskOptions::new(64)?).await?;
+    let handle = Sum { values: vec![1, 2, 3] }.submit(service, TaskOptions::default()).await?;
     match handle.result().await?.as_ref() {
         TaskOutcome::Succeeded(total) => Ok(*total),
         outcome => Err(format!("sum failed: {outcome:?}").into()),
@@ -55,19 +55,46 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出；等待窗口为其后的 plugin 留出四分之一总窗口（至少 1s，且不超过剩余预算的一半），划分见 [STORAGE.md](STORAGE.md)。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
-`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，超出即 `TaskOptionsError`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
+`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`TaskOptions::new(limit)` 只用于把上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline` 与 `with_timeout` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
 
 `kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明 identity 的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
 ## 容量与背压
 
-进程内队列按 `TaskSettings` 限制容量，等待容量超过 admission deadline 时提交失败。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `running_concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
+进程内队列按 `TaskSettings` 限制容量。ready 与 scheduled 队列满时提交等待到 admission deadline，仍没有空位返回 `AdmissionTimeout`；结果保留区只在 retention 到期时腾出，占满时提交立即返回 `ResultsFull`，`kxed_task_reject_total{reason="results_full"}` 单独计数。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `running_concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
 
 Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence` 与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes` 与 `graph_reorder_window`。
 
-远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable` 并把这次 attempt 交给 `RetryPolicy`。亲和目标的容量、声明或 runner 拒绝虽然没有运行 handler，在 `TaskOutcome` 中仍表现为 `AttemptTimeout`，`kxed_task_attempt_total` 也计为 `timeout`；要区分它与真实超时，看 `kxed_task_remote_execute_total{outcome="affinity_unavailable"}`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
+远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable`，按确定未执行（`NotExecuted`）把这次 attempt 交给 `RetryPolicy`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
 
-重试等待在 `RetryPolicy` 的固定 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。
+## 重试与错误分类
+
+一次 attempt 失败后按下表归类，`RetryPolicy` 只重试选入的类别：
+
+| `RetryableFailure` | 含义 | handler 是否可能已运行 | 用尽或未选入时的结局 |
+| --- | --- | --- | --- |
+| `NotExecuted` | 亲和目标拒绝（容量、声明、runner 不符）、停机或请求未送达 | 否 | `TaskFailure::NotExecuted { attempt }` |
+| `Indeterminate` | 请求已交出但结果未知：传输超时、应答解不开、接收端中止或停机打断 | 是 | `TaskFailure::Indeterminate { attempt }` |
+| `AttemptTimeout` | 本机 attempt 期限到期 | 是 | `TaskFailure::AttemptTimeout { attempt }` |
+| `Business` | handler 返回 `Err(E)` | 是 | 首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
+| `Panic` | handler panic | 是 | `TaskFailure::Panic` |
+| `Codec` | 输入或结果编解码失败 | 是 | `TaskFailure::Codec` |
+
+`RetryPolicy::fixed(max_attempts, backoff)` 默认只重试 `NotExecuted`，可能已经产生副作用的类别必须经 `with_retryable_failures` 显式选入；只有选入这些类别且 `max_attempts > 1` 时才要求幂等键，否则 `validate` 返回 `RetryRequiresIdempotency`。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。
+
+`NormalTask::is_retryable(&error)` 默认返回 true；返回 false 的业务错误是确定性的永久失败，即使选入了 `Business` 也不再重试，结局是 `Business(E)` 而不是 `RetryExhausted`。远端执行回来的业务错误由协调者用本地同 kind 的声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
+
+重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。
+
+提交、读取与控制错误都带 `is_retryable()`：只有确定没生效、稍后原样重试可能成功的错误返回 true。`TaskSubmitError::may_have_executed()` 只对存储确认丢失（`CommitUnknown`）返回 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+
+## 事务内提交
+
+SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把接纳写进调用方的 sea-orm 连接或事务：事务回滚则记录不存在，提交后才会被领取，Task 与业务写入同成同败。限制：连接必须指向 Task 存储所在的同一数据库与 schema，sea-orm 版本与框架一致；不支持 `with_cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）；内存模式或 Redis 存储返回 `TransactionUnsupported`；SQLite 下调用方事务持有写锁期间，Task 存储的写入等待 `busy_timeout`。handler 对外部系统的副作用仍要幂等。独立 assembly 用 `TaskService::with_sql_storage` 或 `TaskPlugin::with_sql_storage` 建立能加入事务的 service。
+
+## 多进程下的存储位置
+
+`TaskPlugin` 启动时按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果，此时写一条 warn 并把 `kxed_task_storage_degraded` 置 1。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 不降级；确实需要按进程分裂时设 `tasks.storage.allow_process_local_in_cluster = true`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
 
 ## 单进程调度上限
 
@@ -84,5 +111,22 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 落后太多时由 `cron_catch_up_limit` 截断，超出限额的 occurrence 计入 skip 而不是逐个补触发。
 
 `N=1` 走 `LocalCronPlacement`，恒为 `Owned`。
+
+## 模块地图
+
+`TaskService` 的方法按职责分在 `src/service/` 下：
+
+| 文件 | 内容 |
+| --- | --- |
+| `mod.rs` | 构造、注册、`lookup`、指标渲染 |
+| `admission/mod.rs` | `submit`、`submit_at`、`submit_after` 与共用的提交前校验 |
+| `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
+| `outbox.rs` | `with_sql_storage`、`submit_in` |
+| `control/` | handle 的 `status`、`result`、`cancel` 与远端控制 |
+| `cron/` | `schedule_cron`、`lookup_schedule` 与 Cron 控制 |
+| `lifecycle.rs` | drain、shutdown 与 supervisor |
+| `remote.rs` | 远端执行入口 `accept_remote_execution` |
+
+执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 
 完整合同见仓库 `docs/SPEC.md` 的 Task 章节。API 文档：https://docs.rs/kxed-task

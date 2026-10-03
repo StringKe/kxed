@@ -21,7 +21,7 @@ lease_duration = "30s"
 poll_interval = "100ms"
 ```
 
-URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-rustls`。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-rustls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
+URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-rustls`；没有启用时配置校验返回 `TaskStoreError::FeatureDisabled`，错误文本写出需要的 feature。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-rustls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
 
 适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。连接账户需要 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限；namespace 缺少格式标记时启动还需要 `EVAL` 与 `SCAN`。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
 
@@ -29,7 +29,7 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 ## 原子操作与恢复
 
-每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。服务器墙钟前跳（包括宿主机休眠后虚拟机校时）会让租约与结果保留期按跳变量提前到期：跳变超过 `result_ttl` 时，刚结算的结果会被清理，之后按 id 读取返回不存在。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
+每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。服务器墙钟前跳（包括宿主机休眠后虚拟机校时）会让租约与结果保留期按跳变量提前到期：跳变超过 `result_ttl` 时，刚结算的结果会被清理，之后按 id 读取返回不存在。持久 runtime 周期采样 `TIME`，跳变计入 `kxed_task_storage_clock_jump_total{direction}`，偏差见 `kxed_task_storage_clock_offset_seconds`，见 [STORAGE.md](STORAGE.md#taskservice-接入)。已领到租约却无法解释的记录在元数据里累计 `unexplained`，累计 5 次后结算为 `Failed`，规则与 SQL 相同，见 STORAGE.md 的同名说明。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
 
 按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。单次 Lua 至多检查 128 个候选或队列，客户端分批继续扫描，一次领取至多 8 批，已领到记录且累计耗时达到 250ms 时不再续领，直接返回已领到的记录，剩余积压留给下一次领取；每批各自生效，后续批次失败时返回已领取的记录，不丢弃已写入的租约。脚本在写入任何租约前只读判定每个候选，判定中的任何错误都归于该候选：候选损坏（记录缺失、`m` 或 `a` 无法解码、声明不符、字段缺失或类型不符、generation 超出 int64、所属图或 root 不一致）时把它移出 ready 索引，以 `task:<id>` 记入 `:quarantine` ZSET（分数为隔离时刻），同批其余候选照常领取；已写入租约却无法按本版本解码的记录同样移入隔离集合，其余记录照常返回。隔离不改动记录 hash，框架不再领取它，错误日志带 `task_id`，修复与重新入队由运维人工处理。未知声明不会占用领取名额。图子任务领取同时检查全局有效租约数和最早未完成 ordinal，所有进程共用图并发和重排窗口。被并发上限或重排窗口挡住的到期 child 移出 ready ZSET，按 ordinal 放进图的 `:parked` ZSET；同图 child 结算或释放租约时，按空出的名额与新的窗口把最小 ordinal 的 parked child 放回 ready；其中 `m` 无法解码或字段类型不符的 child 移出 `:parked` 并记入 `:quarantine`，错误日志带 `task_id`，结算、释放与取消本身照常返回已提交的结果。领取因此不会每轮重新检查被挡住的 child，扫描成本不随图积压增长。租约过期而未结算的 child 留在 ready 里按原时间重新领取，不唤醒其他 parked child。
 
@@ -39,7 +39,7 @@ Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第�
 
 命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。不回 RST 的黑洞主端点因此由 Fred 的 unresponsive 检查处理：有命令在途超过 `connect_timeout` 仍收不到任何回复时，强制断开该连接并按重连策略重连，检查间隔为 `connect_timeout` 的三分之一（至少 10ms）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值，空闲连接也能在下次使用前被内核判死。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `connect_timeout`，已发出的数据超过该时长未被确认时由内核断开连接，不依赖 `net.ipv4.tcp_retries2`。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。
 
-每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_deadline` 或 `control_deadline` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 或写序号倒退的写入，同一 attempt 的 begin 与 interrupt 按写序号定先后，见 [STORAGE.md](STORAGE.md)。
+每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_deadline` 或 `control_deadline` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。补丁经本 workspace 根 `Cargo.toml` 的 `[patch.crates-io]` 生效，下游应用要按[仓库 README](../../README.md) 的补丁片段同样配置，否则这条保证不成立，见 [STORAGE.md 的依赖补丁](STORAGE.md#依赖补丁)。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 或写序号倒退的写入，同一 attempt 的 begin 与 interrupt 按写序号定先后，见 [STORAGE.md](STORAGE.md)。
 
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 
