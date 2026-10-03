@@ -67,6 +67,17 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable`，按确定未执行（`NotExecuted`）把这次 attempt 交给 `RetryPolicy`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
 
+容量满在 Task、Resident 与 dispatch 上用不同的名字，含义都是「确定没有执行，稍后重试可能成功」。名字的差别只表示是否先等待：
+
+| 错误 | 触发条件 | 等待 | HTTP code | 指标 | `is_retryable` |
+| --- | --- | --- | --- | --- | --- |
+| `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
+| `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
+| `TaskStoreError::Overloaded` | SQLite 写入队列满，或 PostgreSQL、MySQL 接纳在取得许可、连接、BEGIN 前到期 | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_unavailable`，与存储故障同码 | `kxed_task_reject_total{reason="overload"}` | true |
+| 远端执行 `Busy`（内部应答） | 接收端 ready、result 或 running 额度不足 | 不等 | 不出现在 HTTP，协调者回落本机或交给 `RetryPolicy` | `kxed_task_remote_execute_total{outcome="fallback"}` 或 `{outcome="affinity_unavailable"}` | - |
+| Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | Resident 指标 | true |
+| dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | dispatch 指标 | true |
+
 ## 重试与错误分类
 
 一次 attempt 失败后按下表归类，`RetryPolicy` 只重试选入的类别：
