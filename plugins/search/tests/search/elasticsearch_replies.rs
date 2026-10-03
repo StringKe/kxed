@@ -1,12 +1,12 @@
-//! Elasticsearch 检索与聚合回包的完整性与大小上限，用本地 stub 回包与记录请求，不需要真实集群。
+//! Elasticsearch 检索与聚合回包的分片完整性与大小上限，用本地 stub 回包与记录请求，不需要真实集群。
 
 use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{
-    ElasticsearchEngine, ElasticsearchOptions, IndexSchema, Scope, SearchEngine, SearchError,
-    SearchRequest,
+    AnalyticsEngine, AnalyticsQuery, Dimension, ElasticsearchEngine, ElasticsearchOptions,
+    IndexSchema, Metric, Scope, SearchEngine, SearchError, SearchRequest,
 };
 use std::sync::{Arc, Mutex};
 
@@ -48,6 +48,34 @@ fn request() -> SearchRequest {
     SearchRequest::new(Scope::global()).text("a")
 }
 
+/// 检索与聚合都要求集群不返回部分结果；回包仍是 200 加分片失败时按不可达返回，不把缺分片的总数、hits 与分组当作完整结果。
+#[tokio::test]
+async fn a_reply_with_failed_shards_is_unavailable() {
+    let body = format!(r#"{{"_shards":{{"total":2,"successful":1,"failed":1}},{HITS}}}"#);
+    let (engine, stub) = engine(StatusCode::OK, body).await;
+    assert_eq!(
+        engine.search(&schema(), &request()).await,
+        Err(SearchError::Unavailable)
+    );
+    let schema = schema().aggregatable(["tag"]);
+    let total = AnalyticsQuery::new(schema.clone(), Scope::global()).metric(Metric::Count);
+    assert_eq!(engine.analyze(&total).await, Err(SearchError::Unavailable));
+    let grouped = AnalyticsQuery::new(schema, Scope::global())
+        .group_by(Dimension::field("tag"))
+        .metric(Metric::Count);
+    assert_eq!(
+        engine.analyze(&grouped).await,
+        Err(SearchError::Unavailable)
+    );
+    let log = stub.log.lock().unwrap().clone();
+    assert_eq!(log.len(), 3, "{log:?}");
+    assert!(
+        log.iter()
+            .all(|uri| uri == "/docs/_search?allow_partial_search_results=false"),
+        "{log:?}"
+    );
+}
+
 /// 成功回包超过 64 MiB 时按引擎错误返回，不整段读进内存。
 #[tokio::test]
 async fn an_oversized_success_reply_is_an_engine_error() {
@@ -63,11 +91,11 @@ async fn an_oversized_success_reply_is_an_engine_error() {
 async fn an_oversized_error_reply_is_classified_by_status_alone() {
     let padding = "x".repeat(2 * 1024 * 1024);
     let body = format!(r#"{{"error":"Result window is too large","padding":"{padding}"}}"#);
-    let (engine, _) = engine(StatusCode::BAD_REQUEST, body.clone()).await;
-    let error = engine.search(&schema(), &request()).await.unwrap_err();
+    let (rejecting, _) = engine(StatusCode::BAD_REQUEST, body.clone()).await;
+    let error = rejecting.search(&schema(), &request()).await.unwrap_err();
     assert!(matches!(error, SearchError::Engine(_)), "{error:?}");
 
-    let (engine, _) = engine(StatusCode::SERVICE_UNAVAILABLE, body).await;
-    let error = engine.search(&schema(), &request()).await.unwrap_err();
+    let (unavailable, _) = engine(StatusCode::SERVICE_UNAVAILABLE, body).await;
+    let error = unavailable.search(&schema(), &request()).await.unwrap_err();
     assert_eq!(error, SearchError::Unavailable);
 }

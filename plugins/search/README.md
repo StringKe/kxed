@@ -44,7 +44,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 
 ### Elasticsearch 与 OpenSearch
 
-两者共用一套 REST 实现，只有原生 SQL 的端点与回包不同。支持 Elasticsearch 8.x、9.x 与 OpenSearch 2.x、3.x。物理索引名为 `index_prefix + index`。`standard` analyzer 把中文按单字切分；`ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。索引不存在返回 `InvalidRequest`，不以空结果掩盖漏建索引。
+两者共用一套 REST 实现，只有原生 SQL 的端点与回包不同。支持 Elasticsearch 8.x、9.x 与 OpenSearch 2.x、3.x。物理索引名为 `index_prefix + index`。`standard` analyzer 把中文按单字切分；`ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。索引不存在返回 `InvalidRequest`，不以空结果掩盖漏建索引。检索与聚合请求带 `allow_partial_search_results=false`（两者默认都是 `true`），有分片失败时集群返回错误、按 `Unavailable` 处理；回包仍是 200 而 `_shards.failed` 大于 0 时同样返回 `Unavailable`，缺分片的总数、hits 与分组不当作完整结果。
 
 集群设置 `action.auto_create_index` 默认为 `true`：物理索引在 `ensure_index` 之后被外部删除时，bulk 写入会让集群按动态 mapping 自动建出与 schema 不符的索引，写入照常成功。部署时建议把本应用的 `index_prefix` 排除在自动建索引之外，例如前缀为 `kxed_` 时 `PUT _cluster/settings {"persistent": {"action.auto_create_index": "-kxed_*,+*"}}`（按顺序匹配，列表里没有匹配的名字不允许自动建）；`index_prefix` 为空时只能整体设为 `false`。排除后这类写入回 `index_not_found_exception`，整批按 `Unavailable` 退避，relay 下一轮重新 `ensure_index`。显式建索引（`ensure_index`、重建目标）不受这项设置影响。
 
@@ -157,7 +157,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
 | `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置（含 `max_result_bytes`）、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口、缺失 collection 与跨主机重定向不跟随；Meilisearch 管理类 task 失败）与同步期限校验 |
-| `elasticsearch_replies` | `elasticsearch` | 无，不标 ignored；本地 stub 验证超过上限的成功与错误回包的分类 |
+| `elasticsearch_replies` | `elasticsearch` | 无，不标 ignored；本地 stub 验证检索与聚合带 `allow_partial_search_results=false`、200 加分片失败按 `Unavailable` 返回，以及超过上限的成功与错误回包的分类 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `opensearch_sql` | `opensearch` | `KXED_TEST_SEARCH_OPENSEARCH_URL`；集群默认 `size_limit` 下写入 10001 条，验证翻页取全与 LIMIT、聚合被截断时的 `truncated` |

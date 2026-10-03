@@ -1,5 +1,5 @@
 use super::mapping::field_path;
-use super::query::bool_query;
+use super::query::{bool_query, SEARCH};
 use super::{rows, Cluster};
 use crate::{
     AnalyticsQuery, AnalyticsRows, Dimension, IndexSchema, Interval, Metric, SearchError,
@@ -27,7 +27,7 @@ impl Cluster {
         let physical = self.physical(schema.index())?;
         let filter = bool_query(schema, "", query.all_filters())?;
         let metric_aggs = metric_aggs(schema, query.metrics());
-        let path = format!("{physical}/_search");
+        let path = format!("{physical}/{SEARCH}");
         if query.dimensions().is_empty() {
             let mut body = json!({
                 "size": 0,
@@ -109,7 +109,10 @@ impl Cluster {
             .http
             .json::<Value, Value>(Method::POST, path, Some(body), "aggregate")
             .await?;
-        self.read_reply(reply, index, "aggregate")
+        let response = self.read_reply(reply, index, "aggregate")?;
+        let failed = response.pointer("/_shards/failed").and_then(Value::as_u64);
+        self.complete_shards(failed.unwrap_or(0), "aggregate")?;
+        Ok(response)
     }
 }
 

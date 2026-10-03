@@ -1,6 +1,7 @@
 use super::mapping::field_path;
 use super::{missing_index, Cluster};
 use crate::http::Reply;
+use crate::log_gate::LogGate;
 use crate::{
     Filter, FilterValue, IndexSchema, SearchError, SearchHits, SearchRequest, SortOrder, Total,
     MAX_LIMIT,
@@ -11,9 +12,20 @@ use serde_json::{json, Value};
 use std::ops::Bound;
 use std::time::Instant;
 
+/// 有分片失败时集群返回错误而不是缺分片的部分结果。
+pub(super) const SEARCH: &str = "_search?allow_partial_search_results=false";
+
 #[derive(Deserialize)]
 struct SearchResponse {
+    #[serde(rename = "_shards", default)]
+    shards: Shards,
     hits: Hits,
+}
+
+#[derive(Default, Deserialize)]
+struct Shards {
+    #[serde(default)]
+    failed: u64,
 }
 
 #[derive(Deserialize)]
@@ -74,12 +86,13 @@ impl Cluster {
             "_source": false,
             "track_total_hits": track_total_hits,
         });
-        let path = format!("{physical}/_search");
+        let path = format!("{physical}/{SEARCH}");
         let reply = self
             .http
             .json::<Value, SearchResponse>(Method::POST, &path, Some(&body), "search")
             .await?;
         let response = self.read_reply(reply, schema.index(), "search")?;
+        self.complete_shards(response.shards.failed, "search")?;
         let total = match response.hits.total {
             Some(total) if total.relation == "eq" => Total::Exact(total.value),
             Some(total) => Total::AtLeast(total.value),
@@ -111,6 +124,28 @@ impl Cluster {
             }
             other => other.ok(&self.http, operation),
         }
+    }
+
+    /// 集群或代理忽略了 `allow_partial_search_results=false` 时仍可能回 200 加分片失败，缺分片的结果不当作完整结果返回。
+    pub(super) fn complete_shards(
+        &self,
+        failed: u64,
+        operation: &'static str,
+    ) -> Result<(), SearchError> {
+        if failed == 0 {
+            return Ok(());
+        }
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                engine = self.http.engine(),
+                operation,
+                failed,
+                suppressed,
+                "search engine returned results with failed shards"
+            );
+        }
+        Err(SearchError::Unavailable)
     }
 }
 
