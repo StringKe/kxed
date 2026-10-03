@@ -1,0 +1,171 @@
+//! PostgreSQL、MySQL 与 TiDB 上的签发、撤销、过期、容量与 cookie 轮换：两条独立连接代表两个进程，
+//! 一方写入的结果必须立即被另一方看到。与 `sql.rs` 共用 `KXED_AUTH_TEST_DATABASE_URL` 轮次。
+
+use super::sql_shared::{cleanup, connect, namespace};
+use crate::{
+    AuthError, AuthPrincipal, AuthSessions, LoginOptions, LoginPolicy, SqlAuthStore,
+    StatefulAuthConfig,
+};
+use kxed_core::ExposeSecret;
+use sea_orm::DatabaseConnection;
+use std::sync::Arc;
+use std::time::Duration;
+
+async fn sessions(
+    database: &DatabaseConnection,
+    namespace: &str,
+    config: StatefulAuthConfig,
+) -> AuthSessions {
+    let store = SqlAuthStore::new(database.clone(), namespace)
+        .await
+        .unwrap();
+    super::sessions(Arc::new(store), config)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn shared_database_tokens_are_issued_revoked_and_expired_across_connections() {
+    let (one, two) = (connect().await, connect().await);
+    let namespace = namespace("tokens");
+    let config = StatefulAuthConfig {
+        revoked_retention_seconds: 0,
+        ..StatefulAuthConfig::default()
+    };
+    let first = sessions(&one, &namespace, config).await;
+    let second = sessions(&two, &namespace, config).await;
+
+    let options = LoginOptions {
+        device: "laptop".to_owned(),
+        abilities: vec!["report.view".to_owned()],
+        ..LoginOptions::default()
+    };
+    let principal = AuthPrincipal::new("alice").with_tenant("acme");
+    let issued = first.issue_token(principal, options).await.unwrap();
+    let token = issued.token.expose_secret();
+    let identity = second.authenticate_token(token).await.unwrap();
+    assert_eq!(
+        (identity.subject(), identity.tenant()),
+        ("alice", Some("acme"))
+    );
+    let listed = second.sessions("alice").await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].device.as_str(), listed[0].abilities.as_slice()),
+        ("laptop", ["report.view".to_owned()].as_slice())
+    );
+    assert_eq!(listed[0].expires_at - listed[0].created_at, 604_800);
+
+    assert!(second.revoke_current(&identity).await.unwrap());
+    assert_eq!(
+        first.authenticate_token(token).await.err(),
+        Some(AuthError::Unauthorized)
+    );
+    assert!(first.sessions("alice").await.unwrap().is_empty());
+
+    let short = LoginOptions {
+        lifetime_seconds: Some(1),
+        ..LoginOptions::default()
+    };
+    let expiring = first
+        .issue_token(AuthPrincipal::new("bob"), short)
+        .await
+        .unwrap();
+    let expiring = expiring.token.expose_secret();
+    assert!(second.authenticate_token(expiring).await.is_ok());
+    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    assert_eq!(
+        second.authenticate_token(expiring).await.err(),
+        Some(AuthError::Unauthorized)
+    );
+    assert!(second.sessions("bob").await.unwrap().is_empty());
+    // 撤销的记录在保留期 0 下已直接删除，过期的记录留到清理；清理只作用于本 namespace。
+    assert_eq!(first.prune(10_000).await.unwrap(), 1);
+    assert_eq!(second.prune(10_000).await.unwrap(), 0);
+
+    cleanup(&one, &namespace).await;
+    one.close().await.unwrap();
+    two.close().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn shared_database_subject_capacity_and_replacement_hold_across_connections() {
+    let (one, two) = (connect().await, connect().await);
+    let namespace = namespace("capacity");
+    let config = StatefulAuthConfig {
+        max_sessions_per_subject: 4,
+        ..StatefulAuthConfig::default()
+    };
+    let first = sessions(&one, &namespace, config).await;
+    let second = sessions(&two, &namespace, config).await;
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for index in 0..16 {
+        let auth = if index % 2 == 0 {
+            first.clone()
+        } else {
+            second.clone()
+        };
+        let device = format!("device-{}", index % 2);
+        tasks.spawn(async move {
+            let options = LoginOptions {
+                device,
+                ..LoginOptions::default()
+            };
+            auth.issue_token(AuthPrincipal::new("alice"), options).await
+        });
+    }
+    let mut granted = 0;
+    while let Some(result) = tasks.join_next().await {
+        match result.unwrap() {
+            Ok(_) => granted += 1,
+            Err(error) => assert_eq!(error, AuthError::Capacity),
+        }
+    }
+    assert_eq!(granted, 4);
+    assert_eq!(first.sessions("alice").await.unwrap().len(), 4);
+
+    let before = second.sessions("alice").await.unwrap();
+    let device = before[0].device.clone();
+    let same_device = before
+        .iter()
+        .filter(|session| session.device == device)
+        .count();
+    let replace_device = LoginOptions {
+        device: device.clone(),
+        policy: LoginPolicy::ReplaceDevice,
+        ..LoginOptions::default()
+    };
+    let replaced = first
+        .issue_token(AuthPrincipal::new("alice"), replace_device)
+        .await
+        .unwrap();
+    let remaining = second.sessions("alice").await.unwrap();
+    assert_eq!(remaining.len(), 4 - same_device + 1, "{remaining:?}");
+    assert_eq!(
+        remaining
+            .iter()
+            .filter(|session| session.device == device)
+            .count(),
+        1
+    );
+    assert!(remaining
+        .iter()
+        .any(|session| session.id == replaced.session.id));
+
+    let replace_all = LoginOptions {
+        policy: LoginPolicy::ReplaceAll,
+        ..LoginOptions::default()
+    };
+    let only = second
+        .issue_token(AuthPrincipal::new("alice"), replace_all)
+        .await
+        .unwrap();
+    let remaining = first.sessions("alice").await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, only.session.id);
+
+    cleanup(&one, &namespace).await;
+    one.close().await.unwrap();
+    two.close().await.unwrap();
+}

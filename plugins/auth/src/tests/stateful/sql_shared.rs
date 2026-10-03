@@ -1,5 +1,5 @@
 //! PostgreSQL、MySQL 与 TiDB 上的认证记录合同：与 `sql.rs` 共用 `KXED_AUTH_TEST_DATABASE_URL`
-//! 轮次，覆盖 abilities 的持久化与授权上限、损坏记录的隔离。
+//! 轮次，覆盖 abilities 的持久化与授权上限、损坏记录的隔离；连接与清理辅助函数供 `sql_lifecycle` 共用。
 
 use crate::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore,
@@ -12,7 +12,7 @@ use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-async fn connect() -> DatabaseConnection {
+pub(super) async fn connect() -> DatabaseConnection {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
     assert!(
@@ -32,7 +32,7 @@ async fn connect() -> DatabaseConnection {
     database
 }
 
-fn namespace(label: &str) -> String {
+pub(super) fn namespace(label: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -40,7 +40,7 @@ fn namespace(label: &str) -> String {
     format!("auth_{label}_{}_{nanos}", std::process::id())
 }
 
-async fn cleanup(database: &DatabaseConnection, namespace: &str) {
+pub(super) async fn cleanup(database: &DatabaseConnection, namespace: &str) {
     for table in ["kxed_auth_records", "kxed_auth_subjects"] {
         let query = Query::delete()
             .from_table(table)

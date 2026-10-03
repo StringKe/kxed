@@ -25,8 +25,12 @@ mod session;
 mod session_outage;
 #[cfg(feature = "storage-sql")]
 mod sql;
+#[cfg(all(feature = "storage-sql", feature = "session"))]
+mod sql_cookies;
 #[cfg(feature = "storage-sqlite")]
 mod sql_health;
+#[cfg(feature = "storage-sql")]
+mod sql_lifecycle;
 #[cfg(feature = "storage-sql")]
 mod sql_shared;
 mod store;
