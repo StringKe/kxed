@@ -26,10 +26,25 @@ impl TaskService {
     /// 再走本机 Task admission（ready + result + running 三项预算），
     /// 最后按源端给出的 identity 重建 `TaskContext` 执行。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
+        self.accept_remote_execution_checked(wire, |_, _| true)
+            .await
+    }
+
+    /// 同上，另由宿主按 (identity, version) 判定发送端的 payload 形状与本机一致；不一致时
+    /// 以 `SchemaMismatch` 拒绝，coordinator 视为从未执行，不会用旧形状错解 payload。
+    pub async fn accept_remote_execution_checked(
+        &self,
+        wire: Bytes,
+        shape_matches: impl FnOnce(&str, u32) -> bool,
+    ) -> Result<Bytes, TaskSubmitError> {
         let (request, lease) = crate::durable::remote::decode(&wire)?;
-        let reply = match self.execute_remote_request(request, lease).await {
-            Ok(reply) => reply,
-            Err(rejection) => RemoteExecuteReply::Rejected(rejection),
+        let reply = if shape_matches(&request.identity, request.version) {
+            match self.execute_remote_request(request, lease).await {
+                Ok(reply) => reply,
+                Err(rejection) => RemoteExecuteReply::Rejected(rejection),
+            }
+        } else {
+            RemoteExecuteReply::Rejected(RemoteRejection::SchemaMismatch)
         };
         // handler 已经执行过时结果编不下也必须回一个结构化 reply：回 handler
         // error 会让 coordinator 判成「从未尝试」并在同一 attempt 内本机重跑。

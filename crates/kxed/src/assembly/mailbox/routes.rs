@@ -102,11 +102,23 @@ pub(super) fn register_task_routes(
             .map_err(|_| kxed_fabric::Reject::NoRoute)
     })?;
     let execute_service = service.clone();
+    let fabric = view.runtime.fabric.clone();
     router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| {
         let service = execute_service.clone();
+        let fabric = fabric.clone();
         Box::pin(async move {
+            let source = envelope.source;
             service
-                .accept_remote_execution(envelope.payload)
+                .accept_remote_execution_checked(envelope.payload, |identity, version| {
+                    source.is_none_or(|peer| {
+                        let id = crate::runtime::wire_shapes::host_id(
+                            kxed_core::WireSurface::Task,
+                            identity,
+                            version,
+                        );
+                        fabric.peer_wire_shape_matches(peer, id)
+                    })
+                })
                 .await
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })

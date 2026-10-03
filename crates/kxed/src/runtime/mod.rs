@@ -16,6 +16,7 @@ mod request_id;
 mod source_quota;
 mod types;
 mod udp;
+pub(crate) mod wire_shapes;
 
 #[cfg(test)]
 pub(crate) use admission::HTTP_OPERATIONS_CAPACITY;

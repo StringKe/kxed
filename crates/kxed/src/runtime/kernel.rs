@@ -27,8 +27,13 @@ impl FabricKernel {
     ) -> Result<Self> {
         let handler = Arc::new(HandlerSlot::new());
         let admission = readiness.clone();
-        let fabric =
-            FabricHandle::boot_gated(config, handler.clone(), move || admission.is_ready()).await?;
+        let fabric = FabricHandle::boot_gated_with_wire_shapes(
+            config,
+            handler.clone(),
+            move || admission.is_ready(),
+            super::wire_shapes::declared(),
+        )
+        .await?;
         // begin_shutdown 翻 draining 的同一刻，本机退出新 dispatch 与 Task 执行候选并经 gossip 通告；
         // accepting 仍留到 drain 结束，Resident 放置与已接纳工作不受影响。
         fabric.set_work_intake(move || !readiness.is_draining());
