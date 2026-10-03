@@ -16,6 +16,7 @@ axum = "0.8"
 fred = { version = "10.1.0", default-features = false, features = ["i-scripts"], optional = true }
 governor = "0.10"
 http-body-util = "0.1"
+humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }
 serde = { version = "1", features = ["derive"] }

@@ -37,7 +37,7 @@ async fn process(url: &str) -> RunningPluginHarness {
             "security.rate_limit.routes",
             json!([{"path_prefix": "/login", "requests_per_second": 1, "burst": 1}]),
         )
-        .config_override("security.rate_limit.redis_timeout_ms", 2_000)
+        .config_override("security.rate_limit.redis_timeout", "2s")
         .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::redis())
         .boot_http(routes, None)

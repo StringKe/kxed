@@ -203,7 +203,7 @@ async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
             .unwrap(),
     );
     let config = StatefulAuthConfig {
-        revoked_retention_seconds: 60,
+        revoked_retention: std::time::Duration::from_secs(60),
         ..StatefulAuthConfig::default()
     };
     let auth = super::sessions(store.clone(), config);

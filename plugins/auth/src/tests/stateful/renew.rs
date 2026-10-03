@@ -125,7 +125,7 @@ async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
             .unwrap(),
     );
     let config = StatefulAuthConfig {
-        operation_timeout_seconds: 1,
+        operation_timeout: Duration::from_secs(1),
         ..StatefulAuthConfig::default()
     };
     let auth = super::sessions(store, config);

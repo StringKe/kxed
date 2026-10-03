@@ -14,7 +14,6 @@ use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_plugin_auth::{AuthCapability, AuthConfig};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::Duration;
 
 const SUBJECT: HeaderName = HeaderName::from_static("x-test-subject");
 const TENANT: HeaderName = HeaderName::from_static("x-test-tenant");
@@ -32,12 +31,12 @@ impl Plugin for TestAuthentication {
             let limit = ctx
                 .config::<AuthConfig>()?
                 .stateful_for("admin")
-                .operation_timeout_seconds;
+                .operation_timeout;
             let mut access = GuardAccessRegistry::new();
             access.register(
                 GuardName::new("admin").unwrap(),
                 Arc::new(AdminAccess),
-                Duration::from_secs(limit),
+                limit,
             );
             ctx.provide(access)?;
             ctx.http_transform(HttpStage::Authentication, |graphs| {

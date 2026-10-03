@@ -106,7 +106,7 @@ async fn isolated_cleanup_failures_do_not_degrade_readiness() {
     let store = FlakyStore::new();
     store.prune_fails.store(true, Ordering::SeqCst);
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 3)
+        .config_override("auth.stateful.cleanup_interval", "3s")
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
@@ -127,7 +127,7 @@ async fn isolated_cleanup_failures_do_not_degrade_readiness() {
 async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
     let store = FlakyStore::new();
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.cleanup_interval", "1s")
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await

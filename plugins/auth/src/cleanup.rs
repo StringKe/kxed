@@ -8,7 +8,7 @@ const FIRST_RETRY: Duration = Duration::from_secs(1);
 /// 清理失败后探测存储健康的周期。清理重试按指数退避涨到间隔，readiness 的恢复不跟着它等。
 const HEALTH_PROBE: Duration = Duration::from_secs(1);
 
-/// 每个 guard 按自己的 `cleanup_interval_seconds` 清理；readiness 取各 guard 存储是否可用。
+/// 每个 guard 按自己的 `cleanup_interval` 清理；readiness 取各 guard 存储是否可用。
 pub(crate) struct Janitor {
     guards: Vec<Scheduled>,
 }
@@ -31,7 +31,7 @@ impl Janitor {
             .iter()
             .map(|sessions| {
                 let stateful = config.stateful_for(sessions.guard().as_str());
-                let interval = Duration::from_secs(stateful.cleanup_interval_seconds);
+                let interval = stateful.cleanup_interval;
                 Scheduled {
                     sessions: sessions.clone(),
                     interval,

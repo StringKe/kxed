@@ -28,7 +28,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
     let (one, two) = (connect().await, connect().await);
     let namespace = namespace("tokens");
     let config = StatefulAuthConfig {
-        revoked_retention_seconds: 0,
+        revoked_retention: Duration::ZERO,
         ..StatefulAuthConfig::default()
     };
     let first = sessions(&one, &namespace, config).await;

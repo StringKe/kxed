@@ -321,7 +321,7 @@ impl AuthSessions {
             ));
         };
         let value = tokio::time::timeout(
-            std::time::Duration::from_secs(self.config.operation_timeout_seconds),
+            self.config.operation_timeout,
             binding.store.read(cookie, &binding.key),
         )
         .await

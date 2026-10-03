@@ -232,7 +232,7 @@ Security 的请求级合同如下，键名、默认值与 layer 顺序见 [`plug
 |---|---|---|
 | 请求体超过 `security.body_limit_bytes`（默认 1MiB） | 413；同一上限装成 axum `DefaultBodyLimit`，`Json`、`Bytes`、`String`、`Form` extractor 跟随它 | `kxed_security_reject_total{reason="body_limit"}` |
 | 来源 key 超出全局速率，或命中 `security.rate_limit.routes` 中最长前缀的一档后超出该档速率 | 429，带 `Retry-After`；`SecurityPlugin::new()` 两档都按进程计数，N 个副本时整个部署的上限是 N 倍，`SecurityPlugin::redis()` 全部进程扣 Redis 里的同一个计数 | `{reason="rate_limit"}` |
-| `SecurityPlugin::redis()` 的 Redis 出错或超过 `security.rate_limit.redis_timeout_ms` | 503，带 `Retry-After: 1`；不放行，否则每个进程各自不受限 | `{reason="rate_backend"}` |
+| `SecurityPlugin::redis()` 的 Redis 出错或超过 `security.rate_limit.redis_timeout` | 503，带 `Retry-After: 1`；不放行，否则每个进程各自不受限 | `{reason="rate_backend"}` |
 | `trusted_proxy.policy = disabled`（默认） | 来源 key 取连接对端 IP，hash 到 `rate_key_buckets` 个 bucket；host 没有注入 `ConnectInfo` 时共用一个 key | 无 |
 | `trusted_proxy.policy = forwarded_headers` | 只信任单层可信代理，取 `X-Forwarded-For` 的最右一项，缺失时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes 或无法解析时 503 | `{reason="forwarded_header"}` |
 | GET、HEAD、OPTIONS、TRACE 以外的方法带跨站 `Sec-Fetch-Site`，或无该头而 `Origin` 跨源且不在 allowlist（`security.csrf.enabled`，默认开） | 403 | `{reason="csrf"}` |

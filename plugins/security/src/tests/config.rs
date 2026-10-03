@@ -3,6 +3,7 @@ use crate::{SecurityConfig, SecurityPlugin, TrustedProxyPolicy};
 use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigRepository;
 use serde_json::json;
+use std::time::Duration;
 
 #[test]
 fn defaults_are_closed_and_valid() {
@@ -193,23 +194,37 @@ fn unbounded_or_zero_limits_are_rejected() {
         ("security.rate_limit.requests_per_second", json!(0)),
         ("security.rate_limit.burst", json!(0)),
         ("security.trusted_proxy.rate_key_buckets", json!(65_537)),
+        ("security.rate_limit.redis_timeout", json!("0s")),
+        ("security.rate_limit.redis_timeout", json!("5001ms")),
     ] {
         let repository = repository(&[(path, value)]);
         assert_rejected(repository, "must be between");
     }
 }
 
+#[test]
+fn redis_timeout_reads_a_humantime_duration() {
+    let config = repository(&[]).section::<SecurityConfig>().unwrap();
+    assert_eq!(config.rate_limit.redis_timeout, Duration::from_millis(100));
+    let repository = repository(&[("security.rate_limit.redis_timeout", json!("2s"))]);
+    let config = repository.section::<SecurityConfig>().unwrap();
+    assert_eq!(config.rate_limit.redis_timeout, Duration::from_secs(2));
+}
+
 #[tokio::test]
 async fn nested_unknown_field_prevents_plugin_startup() {
-    let repository = repository(&[("security.rate_limit.requests_per_minute", json!(100))]);
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository).unwrap();
-    manager.register(SecurityPlugin::new()).unwrap();
-    let error = manager
-        .boot()
-        .await
-        .expect_err("unknown nested config must prevent startup");
-    assert!(error.to_string().contains("requests_per_minute"), "{error}");
+    for key in ["requests_per_minute", "redis_timeout_ms"] {
+        let path = format!("security.rate_limit.{key}");
+        let repository = repository(&[(path.as_str(), json!(100))]);
+        let mut manager = PluginManager::new();
+        manager.provide_framework_state(repository).unwrap();
+        manager.register(SecurityPlugin::new()).unwrap();
+        let error = manager
+            .boot()
+            .await
+            .expect_err("unknown nested config must prevent startup");
+        assert!(error.to_string().contains(key), "{error}");
+    }
 }
 
 fn assert_rejected(repository: ConfigRepository, expected: &str) {

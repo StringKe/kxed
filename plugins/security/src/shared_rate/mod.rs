@@ -65,7 +65,7 @@ impl SharedLimits {
             routes,
             key,
             metrics,
-            timeout: Duration::from_millis(config.redis_timeout_ms),
+            timeout: config.redis_timeout,
         })
     }
 

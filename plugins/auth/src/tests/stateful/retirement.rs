@@ -94,7 +94,7 @@ async fn a_retirement_retry_abandoned_at_shutdown_counts_as_a_cookie_store_failu
 /// 旧 ID 重试里认证存储的超时计入 `path="background"`，不混进请求路径。
 #[tokio::test]
 async fn a_store_timeout_inside_the_retirement_retry_counts_as_background() {
-    let harness = super::harness().config_override("auth.stateful.operation_timeout_seconds", 1);
+    let harness = super::harness().config_override("auth.stateful.operation_timeout", "1s");
     let mut fixture = two_guards(harness).await;
     let metrics = fixture.running.state::<AuthMetrics>().unwrap();
     let gate = fixture.user_gate.clone();

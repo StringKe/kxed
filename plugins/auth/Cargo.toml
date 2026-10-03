@@ -22,6 +22,7 @@ base64 = "0.23"
 const-hex = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"], optional = true }
 getrandom = "0.3"
+humantime-serde = "1"
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["use_pem"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-session = { version = "0.1.0", path = "../session", default-features = false, optional = true }

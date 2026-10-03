@@ -52,7 +52,7 @@ impl AuthSessions {
         let timeouts = Arc::new(store::timed::StoreTimeouts::default());
         let store = Arc::new(store::timed::TimedAuthStore {
             inner: store,
-            timeout: std::time::Duration::from_secs(config.operation_timeout_seconds),
+            timeout: config.operation_timeout,
             timeouts: timeouts.clone(),
         });
         Ok(Self {
@@ -81,7 +81,7 @@ impl AuthSessions {
         Ok(AuthAudit {
             now: now()?,
             by: actor.stamp(self.actor_id).map_err(|_| AuthError::Invalid)?,
-            retention_seconds: self.config.revoked_retention_seconds,
+            retention_seconds: self.config.revoked_retention.as_secs(),
         })
     }
 
@@ -237,12 +237,11 @@ impl AuthSessions {
     }
 
     async fn principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        tokio::time::timeout(
-            std::time::Duration::from_secs(self.config.operation_timeout_seconds),
-            self.validator.valid(record),
-        )
-        .await
-        .map_err(|_| AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard))?
+        tokio::time::timeout(self.config.operation_timeout, self.validator.valid(record))
+            .await
+            .map_err(|_| {
+                AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)
+            })?
     }
 
     fn prepare(
@@ -253,13 +252,13 @@ impl AuthSessions {
     ) -> Result<StoredAuthSession, AuthError> {
         principal.validate(&self.guard, self.actor_id)?;
         let max_lifetime = match kind {
-            AuthKind::Token => self.config.token_lifetime_seconds,
-            AuthKind::Session => self.config.session_lifetime_seconds,
+            AuthKind::Token => self.config.token_lifetime.as_secs(),
+            AuthKind::Session => self.config.session_lifetime.as_secs(),
         };
         let lifetime = options.lifetime_seconds.unwrap_or(max_lifetime);
         let idle = options.idle_seconds.unwrap_or(match kind {
             AuthKind::Token => 0,
-            AuthKind::Session => self.config.session_idle_seconds.min(lifetime),
+            AuthKind::Session => self.config.session_idle.as_secs().min(lifetime),
         });
         let mut abilities = std::collections::HashSet::new();
         if lifetime == 0

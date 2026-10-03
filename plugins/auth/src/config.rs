@@ -3,6 +3,7 @@ use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
+use std::time::Duration;
 
 const MAX_PATH_RULES: usize = 64;
 const MAX_ARGON2_CONCURRENCY: usize = 32;
@@ -123,15 +124,15 @@ impl ConfigSection for AuthConfig {
             "guard_paths": [],
             "max_bearer_bytes": 8_192,
             "stateful": {
-                "token_lifetime_seconds": 604_800,
-                "session_lifetime_seconds": 86_400,
-                "session_idle_seconds": 1_800,
+                "token_lifetime": "7d",
+                "session_lifetime": "24h",
+                "session_idle": "30m",
                 "max_sessions_per_subject": 64,
-                "operation_timeout_seconds": 5,
-                "cleanup_interval_seconds": 300,
+                "operation_timeout": "5s",
+                "cleanup_interval": "5m",
                 "cleanup_batch_size": 1_000,
                 "health_failure_threshold": 3,
-                "revoked_retention_seconds": 604_800
+                "revoked_retention": "7d"
             },
             "guards": {},
             "password": {
@@ -147,8 +148,8 @@ impl ConfigSection for AuthConfig {
                 "guard": null,
                 "issuers": [],
                 "audiences": [],
-                "clock_skew_secs": 60,
-                "reject_expiring_in_less_than_secs": 0,
+                "clock_skew": "60s",
+                "reject_expiring_in_less_than": "0s",
                 "require_expiration": true,
                 "validate_not_before": true,
                 "require_not_before": false,
@@ -254,6 +255,15 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
         }
     }
     Ok(())
+}
+
+pub(crate) fn whole_seconds(name: &str, value: Duration) -> Result<(), ConfigError> {
+    if value.subsec_nanos() == 0 {
+        return Ok(());
+    }
+    Err(section_error(format!(
+        "{name} must be a whole number of seconds"
+    )))
 }
 
 pub(crate) fn section_error(message: impl Into<String>) -> ConfigError {

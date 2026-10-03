@@ -88,7 +88,7 @@ impl AuthStore for HungStore {
     }
 }
 
-/// 请求路径上卡住的存储在 `operation_timeout_seconds` 内得到 `StoreTimeout` 与 503，
+/// 请求路径上卡住的存储在 `operation_timeout` 内得到 `StoreTimeout` 与 503，
 /// 超时按请求与后台分开计数，后台探测的超时不混进请求路径。
 #[tokio::test]
 async fn a_hung_store_answers_503_within_the_operation_timeout() {
@@ -98,8 +98,8 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     });
     let mut running = super::harness()
         .config_override("auth.required_paths", ["/private"])
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
-        .config_override("auth.stateful.cleanup_interval_seconds", 3_600)
+        .config_override("auth.stateful.operation_timeout", "1s")
+        .config_override("auth.stateful.cleanup_interval", "1h")
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot_http(
             Router::new().route("/private", get(|| async { "ok" })),

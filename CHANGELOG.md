@@ -70,6 +70,7 @@
 - 部署：k8s app overlay 要求先创建 `kxed-fabric` Secret（PSK），运维端点只在 9090，公网 Ingress 与 HTTPRoute 不再发布 `/healthz`、`/readyz`。
 - 部署：Compose 的 PostgreSQL 18 数据卷挂到 `/var/lib/postgresql`，旧卷数据不迁移。
 - 部署：k8s base 新增 `kxed-egress` NetworkPolicy，应用 Pod 只能访问 `kube-system` 的 DNS、同 namespace 应用 Pod 的 Fabric 端口，以及 TCP 5432、3306、4000、6379。访问外部检索引擎、对象存储或 OTLP collector 的部署要在 overlay 里补 egress 规则，见 [Kubernetes 部署](deploy/k8s/README.md)。
+- Auth 与 Security 的时长配置改为 humantime 文本，键名去掉单位后缀：`auth.stateful` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`（`auth.guards.<guard>.stateful` 同名），`auth.jwt.clock_skew`、`auth.jwt.reject_expiring_in_less_than`，`security.rate_limit.redis_timeout`。旧的 `*_seconds`、`*_secs`、`*_ms` 键按未知字段拒绝启动。有效期、闲置期限、保留期与两个 JWT 窗口只接受整秒。
 
 ### 新增
 

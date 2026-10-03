@@ -2,12 +2,13 @@ use super::{section_error, SecurityConfig};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;
+use std::time::Duration;
 
 const MAX_RATE: u64 = 1_000_000;
 const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
 const MAX_ROUTES: usize = 32;
 const MAX_PATH_PREFIX_BYTES: usize = 256;
-const MAX_REDIS_TIMEOUT_MS: u64 = 5_000;
+const MAX_REDIS_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Deserialize)]
 pub struct RateLimitConfig {
@@ -16,7 +17,8 @@ pub struct RateLimitConfig {
     #[serde(default)]
     pub routes: Vec<RouteRateLimitConfig>,
     /// `SecurityPlugin::redis()` 每次限流判定等 Redis 的上限，超时按 503 拒绝。
-    pub redis_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub redis_timeout: Duration,
 }
 
 /// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。
@@ -44,12 +46,12 @@ impl RateLimitConfig {
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
         ensure_rate("rate_limit.requests_per_second", self.requests_per_second)?;
         ensure_rate("rate_limit.burst", self.burst)?;
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             SecurityConfig::NAMESPACE,
-            "rate_limit.redis_timeout_ms",
-            self.redis_timeout_ms,
-            1,
-            MAX_REDIS_TIMEOUT_MS,
+            "rate_limit.redis_timeout",
+            self.redis_timeout,
+            Duration::from_millis(1),
+            MAX_REDIS_TIMEOUT,
         )?;
         if self.routes.len() > MAX_ROUTES {
             return Err(section_error(format!(

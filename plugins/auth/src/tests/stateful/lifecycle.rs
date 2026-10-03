@@ -117,7 +117,7 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
         .is_err());
     store.fail.store(false, Ordering::SeqCst);
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.cleanup_interval", "1s")
         .config_override("auth.stateful.health_failure_threshold", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
@@ -153,8 +153,8 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
     let store = Arc::new(MonitoredStore::new());
     store.stall.store(true, Ordering::SeqCst);
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
-        .config_override("auth.stateful.operation_timeout_seconds", 60)
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .config_override("auth.stateful.operation_timeout", "60s")
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
@@ -182,7 +182,7 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
 async fn failed_cleanup_retries_before_the_next_interval() {
     let store = Arc::new(MonitoredStore::new());
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 5)
+        .config_override("auth.stateful.cleanup_interval", "5s")
         .config_override("auth.stateful.health_failure_threshold", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
@@ -212,7 +212,7 @@ async fn failed_cleanup_retries_before_the_next_interval() {
 async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval() {
     let store = Arc::new(MonitoredStore::new());
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 3)
+        .config_override("auth.stateful.cleanup_interval", "3s")
         .config_override("auth.stateful.health_failure_threshold", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
@@ -247,7 +247,7 @@ async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
     let store = Arc::new(MonitoredStore::new());
     store.full_batches.store(8, Ordering::SeqCst);
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.cleanup_interval", "1s")
         .config_override("auth.stateful.cleanup_batch_size", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
@@ -264,7 +264,7 @@ async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
     running.shutdown().await.unwrap();
 }
 
-/// 追加 guard 的 `cleanup_interval_seconds` 独立生效，不随其他 guard 更短的间隔一起清理。
+/// 追加 guard 的 `cleanup_interval` 独立生效，不随其他 guard 更短的间隔一起清理。
 #[tokio::test]
 async fn each_guard_cleans_up_on_its_own_interval() {
     let user = Arc::new(MonitoredStore::new());
@@ -277,9 +277,9 @@ async fn each_guard_cleans_up_on_its_own_interval() {
                 .with_store(admin.clone(), super::accepting()),
         );
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.cleanup_interval", "1s")
         .config_override("auth.stateful.health_failure_threshold", 1)
-        .config_override("auth.guards.admin.stateful.cleanup_interval_seconds", 3_600)
+        .config_override("auth.guards.admin.stateful.cleanup_interval", "1h")
         .plugin(auth)
         .boot()
         .await

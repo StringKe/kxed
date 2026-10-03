@@ -205,8 +205,8 @@ fn compile_key(
         _ => return Err(invalid_key()),
     };
     let mut validation = Validation::new(algorithm);
-    validation.leeway = config.clock_skew_secs;
-    validation.reject_tokens_expiring_in_less_than = config.reject_expiring_in_less_than_secs;
+    validation.leeway = config.clock_skew.as_secs();
+    validation.reject_tokens_expiring_in_less_than = config.reject_expiring_in_less_than.as_secs();
     validation.validate_exp = true;
     validation.validate_nbf = config.validate_not_before;
     match &source.issuer {

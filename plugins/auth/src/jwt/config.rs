@@ -1,12 +1,14 @@
-use crate::config::section_error;
+use crate::config::{section_error, whole_seconds, AuthConfig};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use jsonwebtoken::{Algorithm, AlgorithmFamily};
-use kxed_core::{ConfigError, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
 use std::collections::HashSet;
+use std::time::Duration;
 use zeroize::Zeroizing;
 
+const MAX_JWT_WINDOW: Duration = Duration::from_secs(300);
 const MAX_KEYS: usize = 32;
 const MAX_ISSUERS: usize = 16;
 const MAX_AUDIENCES: usize = 16;
@@ -25,8 +27,10 @@ pub struct JwtConfig {
     pub issuers: Vec<String>,
     #[serde(default)]
     pub audiences: Vec<String>,
-    pub clock_skew_secs: u64,
-    pub reject_expiring_in_less_than_secs: u64,
+    #[serde(with = "humantime_serde")]
+    pub clock_skew: Duration,
+    #[serde(with = "humantime_serde")]
+    pub reject_expiring_in_less_than: Duration,
     pub require_expiration: bool,
     pub validate_not_before: bool,
     pub require_not_before: bool,
@@ -101,13 +105,22 @@ impl JwtConfig {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         validate_values("jwt.issuers", &self.issuers, MAX_ISSUERS)?;
         validate_values("jwt.audiences", &self.audiences, MAX_AUDIENCES)?;
-        if self.clock_skew_secs > 300 {
-            return Err(section_error("jwt.clock_skew_secs must not exceed 300"));
-        }
-        if self.reject_expiring_in_less_than_secs > 300 {
-            return Err(section_error(
-                "jwt.reject_expiring_in_less_than_secs must not exceed 300",
-            ));
+        // jsonwebtoken 的 leeway 与提前拒绝窗口都是整秒。
+        for (name, value) in [
+            ("jwt.clock_skew", self.clock_skew),
+            (
+                "jwt.reject_expiring_in_less_than",
+                self.reject_expiring_in_less_than,
+            ),
+        ] {
+            ConfigError::ensure_duration_range(
+                AuthConfig::NAMESPACE,
+                name,
+                value,
+                Duration::ZERO,
+                MAX_JWT_WINDOW,
+            )?;
+            whole_seconds(name, value)?;
         }
         if self.require_not_before && !self.validate_not_before {
             return Err(section_error(

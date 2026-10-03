@@ -236,7 +236,7 @@ async fn a_bearer_identity_expires_when_the_jwt_leaves_its_accepted_window() {
 #[tokio::test]
 async fn bearer_identity_expiry_subtracts_the_reject_expiring_window() {
     let repository = loader(AuthPolicy::Required, &[], 8_192)
-        .with_override("auth.jwt.reject_expiring_in_less_than_secs", 120)
+        .with_override("auth.jwt.reject_expiring_in_less_than", "120s")
         .unwrap()
         .load()
         .unwrap();

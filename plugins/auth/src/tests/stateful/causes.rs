@@ -97,7 +97,7 @@ impl AuthSessionValidator for HangingValidator {
 async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
     let capture = capture();
     let config = crate::StatefulAuthConfig {
-        operation_timeout_seconds: 1,
+        operation_timeout: Duration::from_secs(1),
         ..crate::StatefulAuthConfig::default()
     };
     let auth = super::validated(

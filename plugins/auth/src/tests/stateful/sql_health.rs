@@ -127,7 +127,7 @@ async fn health_probes_answer_despite_a_corrupt_record() {
         probes: AtomicUsize::new(0),
     });
     let mut running = super::harness()
-        .config_override("auth.stateful.cleanup_interval_seconds", 3)
+        .config_override("auth.stateful.cleanup_interval", "3s")
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
@@ -155,8 +155,8 @@ async fn single_connection_store() -> (DatabaseConnection, RunningPluginHarness)
         .unwrap();
     let store = SqlAuthStore::new(database.clone(), "pool").await.unwrap();
     let running = super::harness()
-        .config_override("auth.stateful.cleanup_interval_seconds", 1)
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .config_override("auth.stateful.operation_timeout", "1s")
         .plugin(AuthPlugin::new().with_store(Arc::new(store), super::accepting()))
         .boot()
         .await

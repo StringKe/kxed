@@ -10,7 +10,7 @@ use std::time::Duration;
 async fn hanging_guard_access_returns_unavailable_within_operation_timeout() {
     let main = Router::new().route("/reports", get(|| async { "ok" }));
     let mut harness = harness(config())
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.operation_timeout", "1s")
         .boot_http(main, None)
         .await
         .unwrap();

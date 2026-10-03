@@ -199,7 +199,7 @@ impl Plugin for AuthPlugin {
             );
             let mut access = GuardAccessRegistry::new();
             for (name, inner) in sources {
-                let timeout = config.stateful_for(name.as_str()).operation_timeout_seconds;
+                let timeout = config.stateful_for(name.as_str()).operation_timeout;
                 let source: Arc<dyn GuardAccess> = match guards.get(&name) {
                     Some(sessions) => Arc::new(ScopedAccess {
                         inner,
@@ -207,7 +207,7 @@ impl Plugin for AuthPlugin {
                     }),
                     None => inner,
                 };
-                access.register(name, source, std::time::Duration::from_secs(timeout));
+                access.register(name, source, timeout);
             }
             ctx.provide(access)?;
             let default = config.default_guard.clone();

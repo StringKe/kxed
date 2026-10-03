@@ -21,7 +21,7 @@ pub enum SecurityReject {
     ForwardedHeader,
     WebsocketOrigin,
     Csrf,
-    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout_ms`。
+    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout`。
     RateBackend,
 }
 

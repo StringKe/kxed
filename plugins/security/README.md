@@ -23,7 +23,7 @@ kxed-plugin-security = "0.1"
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、空白与控制字符，不重复）、`requests_per_second` 与 `burst`（均为 `1..=1000000`） |
-| `security.rate_limit.redis_timeout_ms` | `100` | `1..=5000`；`SecurityPlugin::redis()` 每次限流判定等待 Redis 的上限 |
+| `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`；`SecurityPlugin::redis()` 每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket upgrade 的 `Origin` |
@@ -58,7 +58,7 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 | 原子性 | 一个 Lua 脚本同时检查全局与命中的分档，任一档超限时都不扣，返回需要等待的时间 |
 | 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数 |
 | key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot。key 按来源 IP 原文区分，不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期 |
-| Redis 出错或超过 `redis_timeout_ms` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
+| Redis 出错或超过 `redis_timeout` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
 
 每个请求多一次 Redis 往返（`EVALSHA`），延迟随 Redis 距离增加。
 
@@ -92,7 +92,7 @@ Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖
 | `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
 | `csrf` | 403 | 跨站写请求 |
-| `rate_backend` | 503 | `SecurityPlugin::redis()` 的 Redis 出错或超过 `security.rate_limit.redis_timeout_ms`；带 `Retry-After: 1` |
+| `rate_backend` | 503 | `SecurityPlugin::redis()` 的 Redis 出错或超过 `security.rate_limit.redis_timeout`；带 `Retry-After: 1` |
 
 Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`render_metrics()` 输出带 `# HELP` 的全部 reason，零值也输出。`SecurityReject` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 

@@ -97,7 +97,7 @@ async fn a_timed_out_guard_access_is_logged_as_timed_out() {
     kxed_core::testing::pin_callsite_interest();
     let main = Router::new().route("/reports", get(|| async { "ok" }));
     let mut harness = harness(config())
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.operation_timeout", "1s")
         .boot_http(main, None)
         .await
         .unwrap();

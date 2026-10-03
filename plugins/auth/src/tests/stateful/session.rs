@@ -282,7 +282,7 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
 async fn long_connection_validation_bounds_cookie_store_reads() {
     let cookies = SlowCookieStore::new();
     let mut running = super::harness()
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.operation_timeout", "1s")
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()

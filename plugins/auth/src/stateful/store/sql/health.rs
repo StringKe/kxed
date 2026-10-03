@@ -124,7 +124,7 @@ fn single<DB: sea_orm::sqlx::Database>(pool: &sea_orm::sqlx::Pool<DB>) -> sea_or
 }
 
 /// SQLx 归还连接时还有一次无期限的 ping，被期限打断的复查会让它占住唯一连接；先在期限内确认应答，超时返回错误让 SQLx 硬关闭。
-/// 期限取最小 `operation_timeout_seconds`（1 秒）的一半，任何配置下都不超过本次期限的一半。
+/// 期限取最小 `operation_timeout`（1 秒）的一半，任何配置下都不超过本次期限的一半。
 #[cfg(any(
     feature = "storage-sqlite",
     feature = "storage-postgres",

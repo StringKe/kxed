@@ -1,53 +1,101 @@
-use crate::config::section_error;
-use kxed_core::ConfigError;
+use crate::config::{section_error, whole_seconds, AuthConfig};
+use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
+use std::time::Duration;
+
+const MAX_LIFETIME: Duration = Duration::from_secs(31_536_000);
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StatefulAuthConfig {
-    pub token_lifetime_seconds: u64,
-    pub session_lifetime_seconds: u64,
-    pub session_idle_seconds: u64,
+    #[serde(with = "humantime_serde")]
+    pub token_lifetime: Duration,
+    #[serde(with = "humantime_serde")]
+    pub session_lifetime: Duration,
+    #[serde(with = "humantime_serde")]
+    pub session_idle: Duration,
     pub max_sessions_per_subject: usize,
-    pub operation_timeout_seconds: u64,
-    pub cleanup_interval_seconds: u64,
+    #[serde(with = "humantime_serde")]
+    pub operation_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    pub cleanup_interval: Duration,
     pub cleanup_batch_size: usize,
     /// 清理与存储探测连续失败达到该次数才让 readiness 转红，一次抖动不摘流量。
     pub health_failure_threshold: u32,
     /// 撤销的记录软删除后保留多久再物理删除；0 表示撤销时直接删除。
-    pub revoked_retention_seconds: u64,
+    #[serde(with = "humantime_serde")]
+    pub revoked_retention: Duration,
 }
 
 impl Default for StatefulAuthConfig {
     fn default() -> Self {
         Self {
-            token_lifetime_seconds: 604_800,
-            session_lifetime_seconds: 86_400,
-            session_idle_seconds: 1_800,
+            token_lifetime: Duration::from_secs(604_800),
+            session_lifetime: Duration::from_secs(86_400),
+            session_idle: Duration::from_secs(1_800),
             max_sessions_per_subject: 64,
-            operation_timeout_seconds: 5,
-            cleanup_interval_seconds: 300,
+            operation_timeout: Duration::from_secs(5),
+            cleanup_interval: Duration::from_secs(300),
             cleanup_batch_size: 1_000,
             health_failure_threshold: 3,
-            revoked_retention_seconds: 604_800,
+            revoked_retention: Duration::from_secs(604_800),
         }
     }
 }
 
 impl StatefulAuthConfig {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        if !(1..=31_536_000).contains(&self.token_lifetime_seconds)
-            || !(1..=31_536_000).contains(&self.session_lifetime_seconds)
-            || self.session_idle_seconds > self.session_lifetime_seconds
-            || !(1..=1_024).contains(&self.max_sessions_per_subject)
-            || !(1..=60).contains(&self.operation_timeout_seconds)
-            || !(1..=3_600).contains(&self.cleanup_interval_seconds)
+        let range = |name: &str, value, min, max| {
+            ConfigError::ensure_duration_range(AuthConfig::NAMESPACE, name, value, min, max)
+        };
+        let second = Duration::from_secs(1);
+        range(
+            "stateful.token_lifetime",
+            self.token_lifetime,
+            second,
+            MAX_LIFETIME,
+        )?;
+        range(
+            "stateful.session_lifetime",
+            self.session_lifetime,
+            second,
+            MAX_LIFETIME,
+        )?;
+        range(
+            "stateful.session_idle",
+            self.session_idle,
+            Duration::ZERO,
+            self.session_lifetime,
+        )?;
+        range(
+            "stateful.operation_timeout",
+            self.operation_timeout,
+            second,
+            Duration::from_secs(60),
+        )?;
+        range(
+            "stateful.cleanup_interval",
+            self.cleanup_interval,
+            second,
+            Duration::from_secs(3_600),
+        )?;
+        range(
+            "stateful.revoked_retention",
+            self.revoked_retention,
+            Duration::ZERO,
+            MAX_LIFETIME,
+        )?;
+        // 有效期、闲置期限与保留期按整秒写入认证记录，小数秒会被静默截断。
+        whole_seconds("stateful.token_lifetime", self.token_lifetime)?;
+        whole_seconds("stateful.session_lifetime", self.session_lifetime)?;
+        whole_seconds("stateful.session_idle", self.session_idle)?;
+        whole_seconds("stateful.revoked_retention", self.revoked_retention)?;
+        if !(1..=1_024).contains(&self.max_sessions_per_subject)
             || !(1..=10_000).contains(&self.cleanup_batch_size)
             || !(1..=100).contains(&self.health_failure_threshold)
-            || self.revoked_retention_seconds > 31_536_000
         {
             return Err(section_error(
-                "stateful authentication lifetime, idle timeout or capacity is out of range",
+                "stateful authentication capacity is out of range",
             ));
         }
         Ok(())

@@ -7,6 +7,7 @@ use axum::{
 };
 use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
+use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
 
@@ -174,22 +175,41 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap();
     let config = repository.section::<AuthConfig>().unwrap();
     assert_eq!(config.stateful.max_sessions_per_subject, 2);
-    assert_eq!(config.stateful.token_lifetime_seconds, 604_800);
+    assert_eq!(config.stateful.token_lifetime, Duration::from_secs(604_800));
     assert!(config.default_policy == crate::AuthPolicy::Required);
-    for (field, value) in [
-        ("session_lifetime_seconds", 0),
-        ("session_idle_seconds", 86_401),
-        ("max_sessions_per_subject", 1_025),
-        ("operation_timeout_seconds", 61),
-        ("cleanup_batch_size", 0),
+    for (key, value) in [
+        ("stateful.session_lifetime", json!("0s")),
+        ("stateful.session_idle", json!("24h 1s")),
+        ("stateful.session_lifetime", json!("1500ms")),
+        ("stateful.max_sessions_per_subject", json!(1_025)),
+        ("stateful.operation_timeout", json!("61s")),
+        ("stateful.operation_timeout", json!(5)),
+        ("stateful.cleanup_batch_size", json!(0)),
+        ("stateful.token_lifetime_seconds", json!(3_600)),
+        ("jwt.clock_skew", json!("301s")),
+        ("jwt.clock_skew_secs", json!(30)),
+        ("jwt.reject_expiring_in_less_than_secs", json!(0)),
     ] {
         let repository = ConfigLoader::testing()
-            .with_override(&format!("auth.stateful.{field}"), value)
+            .with_override(&format!("auth.{key}"), value)
             .unwrap()
             .load()
             .unwrap();
-        assert!(repository.section::<AuthConfig>().is_err());
+        assert!(
+            repository.section::<AuthConfig>().is_err(),
+            "{key} accepted"
+        );
     }
+    let repository = ConfigLoader::testing()
+        .with_override("auth.stateful.operation_timeout", "1500ms")
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<AuthConfig>().unwrap();
+    assert_eq!(
+        config.stateful.operation_timeout,
+        Duration::from_millis(1_500)
+    );
     let secret = "confidential-invalid-setting";
     let repository = ConfigLoader::testing()
         .with_override("auth.stateful.max_sessions_per_subject", secret)
@@ -229,7 +249,7 @@ fn report_route() -> Router {
 #[tokio::test]
 async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
     let mut running = super::harness()
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.operation_timeout", "1s")
         .plugin(
             AuthPlugin::new()
                 .with_store(

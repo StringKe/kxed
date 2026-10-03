@@ -196,8 +196,8 @@ async fn cookie_guards_authenticate_concurrently() {
         .with_sessions()
         .guard(admin);
     let mut running = super::harness()
-        .config_override("auth.stateful.operation_timeout_seconds", 1)
-        .config_override("auth.guards.admin.stateful.operation_timeout_seconds", 1)
+        .config_override("auth.stateful.operation_timeout", "1s")
+        .config_override("auth.guards.admin.stateful.operation_timeout", "1s")
         .plugin(SessionPlugin::new())
         .plugin(plugin)
         .boot_http(routes(), None)

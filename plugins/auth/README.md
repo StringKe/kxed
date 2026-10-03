@@ -97,8 +97,8 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 | `auth.jwt.guard` | `null` | JWT 身份所属 guard，未设置时为 `auth.default_guard`；启用 JWT 且有 key 由此缺省落入带 AuthStore 的默认 guard 时启动失败，见 [身份合同](../../docs/AUTH.md#身份合同) |
 | `auth.jwt.issuers` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |
 | `auth.jwt.audiences` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |
-| `auth.jwt.clock_skew_secs` | `60` | `0..=300` |
-| `auth.jwt.reject_expiring_in_less_than_secs` | `0` | `0..=300` |
+| `auth.jwt.clock_skew` | `"60s"` | `0s..=300s`，整秒 |
+| `auth.jwt.reject_expiring_in_less_than` | `"0s"` | `0s..=300s`，整秒 |
 | `auth.jwt.require_expiration` | `true` | 要求 `exp` claim |
 | `auth.jwt.validate_not_before` | `true` | 校验已有 `nbf` claim |
 | `auth.jwt.require_not_before` | `false` | 为 `true` 时同时要求开启校验 |

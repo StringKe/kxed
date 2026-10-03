@@ -87,8 +87,8 @@ pub(super) fn loader(
                 "enabled": true,
                 "issuers": ["https://issuer.example"],
                 "audiences": ["kxed-api"],
-                "clock_skew_secs": 30,
-                "reject_expiring_in_less_than_secs": 0,
+                "clock_skew": "30s",
+                "reject_expiring_in_less_than": "0s",
                 "require_expiration": true,
                 "validate_not_before": true,
                 "require_not_before": false,
@@ -152,7 +152,7 @@ pub(super) fn token_for(
     token_with_window(algorithm, key, kid, issuer, audience, Some(600), None)
 }
 
-// 过期、未生效与缺 exp 的拒绝路径都靠相对当前时刻的有符号偏移构造；配置的 clock_skew_secs 是 30，偏移必须更大。
+// 过期、未生效与缺 exp 的拒绝路径都靠相对当前时刻的有符号偏移构造；配置的 clock_skew 是 30s，偏移必须更大。
 pub(super) fn token_with_window(
     algorithm: Algorithm,
     key: &[u8],

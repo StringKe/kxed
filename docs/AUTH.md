@@ -12,7 +12,7 @@
 | session | HttpOnly cookie | SessionStore 中的认证 ID、AuthStore 中的认证记录与 validator | 先撤销认证记录，再清空 cookie session |
 | JWT | `Authorization: Bearer ...` | 启动期编译的签名、issuer、audience、有效期与 claim 规则 | 无服务端撤销；依赖 JWT 到期或外部发行方策略 |
 
-JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs` 再减 `reject_expiring_in_less_than_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
+JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `jwt.clock_skew` 再减 `jwt.reject_expiring_in_less_than`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
 
 `AuthPlugin::with_store(store, validator)` 同时接受 `Arc<dyn AuthStore>` 与账户有效性检查 `Arc<dyn AuthSessionValidator>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这两个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
 
@@ -81,7 +81,7 @@ let plugin = AuthPlugin::new()
 
 ## 角色与权限
 
-应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout_seconds` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
+应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
 
 ```rust
 struct AdminAccess(AdminService);
@@ -146,7 +146,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 device 是应用提供的管理标签，不是可信设备指纹。设备标签逐字节匹配，大小写与尾部空格都参与区分。一个账户跨租户的记录共享 subject 容量与全端撤销范围。多个账户域需要不同 namespace，或使用域内唯一 subject。
 
-签发返回错误不代表认证记录未写入。`issue_token`、`login` 与 `change_session_tenant` 的存储调用超过 `operation_timeout_seconds` 或返回错误时，写入可能已经提交：返回错误之前按记录 id 撤销这条记录，cookie 登录先轮换 session id 并保存，记录写入成功后才把本 guard 的 key 写进 session，所以写入结果不确定时 cookie 上没有指向这条记录的 key，撤销与清理都失败也不能凭这个 cookie 认证；失败时同时移除本 guard 的 key，最后一个 guard 移除时 session 回到匿名池。调用在 cookie 已绑定之后、结果返回之前被丢弃（客户端断开、外层超时）时，同样的撤销与清理在后台 task 中执行；该 task 不受停机 drain 等待，停机期间被取消的签发不保证完成撤销。返回错误之前的撤销与清理也在独立 task 中执行，调用在等待它时被丢弃，撤销照常完成。撤销本身失败或没有执行时记录不能用于认证，在到期前仍计入 `max_sessions_per_subject`；`ReplaceDevice` 与 `ReplaceAll` 返回 503 时，同一 subject 的旧记录可能已被撤销。cookie 上的 key 指向已不存在的记录（撤销、过期或进程在写入中途退出）时，下一次 cookie 认证移除这个 key，没有其他 guard 登录时清除已登录标记；cookie session 与应用写入的其他数据保留。
+签发返回错误不代表认证记录未写入。`issue_token`、`login` 与 `change_session_tenant` 的存储调用超过 `operation_timeout` 或返回错误时，写入可能已经提交：返回错误之前按记录 id 撤销这条记录，cookie 登录先轮换 session id 并保存，记录写入成功后才把本 guard 的 key 写进 session，所以写入结果不确定时 cookie 上没有指向这条记录的 key，撤销与清理都失败也不能凭这个 cookie 认证；失败时同时移除本 guard 的 key，最后一个 guard 移除时 session 回到匿名池。调用在 cookie 已绑定之后、结果返回之前被丢弃（客户端断开、外层超时）时，同样的撤销与清理在后台 task 中执行；该 task 不受停机 drain 等待，停机期间被取消的签发不保证完成撤销。返回错误之前的撤销与清理也在独立 task 中执行，调用在等待它时被丢弃，撤销照常完成。撤销本身失败或没有执行时记录不能用于认证，在到期前仍计入 `max_sessions_per_subject`；`ReplaceDevice` 与 `ReplaceAll` 返回 503 时，同一 subject 的旧记录可能已被撤销。cookie 上的 key 指向已不存在的记录（撤销、过期或进程在写入中途退出）时，下一次 cookie 认证移除这个 key，没有其他 guard 登录时清除已登录标记；cookie session 与应用写入的其他数据保留。
 
 ## 撤销与活动
 
@@ -168,7 +168,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经撤销的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
-`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout_seconds` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
+`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
 
@@ -188,11 +188,11 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 两张 SQL 表都带 [审计列](AUDIT.md)。签发写 `created_*` 与 `updated_*`，撤销写 `deleted_*` 并更新 `updated_*`；活动续期与 cookie 迁移不改审计列。没有登录用户时，签发的操作者是被签发的 principal 本身，即 guard 名与 subject；其余写入记录 `current_actor()`。
 
-撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
+撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention = "0s"` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
 AuthPlugin 启动检查存储可用性。`AuthStore::health` 只证明存储可连通、表与列可读：`SqlAuthStore` 查询两张表并核对列类型，不解析记录 body。单条损坏的记录不让启动失败或 readiness 转红，读到它的认证按 `store_corrupt` 返回 503。
 
-plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。清理不影响到期即时拒绝。
+plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。清理不影响到期即时拒绝。
 
 | 条件 | 行为 | 日志与 readiness |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 | 存储故障 | 降级时间 |
 | --- | --- |
 | 快速失败（拒绝连接、表不可读）：每次调用立即返回，探测每秒一次 | 清理首次失败后约 `health_failure_threshold` 秒内，默认约 3 秒 |
-| 无应答：每次清理与探测都要等满 `operation_timeout_seconds` 才失败，且同一轮里先执行已到期的清理、再执行探测 | 退避初期每次探测前都有一次清理先占满一个期限，至多在清理首次失败后 `1 + health_failure_threshold × 2 × operation_timeout_seconds` 秒，默认（5 秒、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout_seconds + 1` 秒 |
+| 无应答：每次清理与探测都要等满 `operation_timeout` 才失败，且同一轮里先执行已到期的清理、再执行探测 | 退避初期每次探测前都有一次清理先占满一个期限，至多在清理首次失败后 `1s + health_failure_threshold × 2 × operation_timeout`，默认（`5s`、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout + 1s` |
 
 与其他官方 plugin 一样，降级只摘 readiness，不关闭 admission。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
@@ -217,7 +217,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 | 业务池上的结果 | 处理 | 这次探测 | 指标或日志 |
 | --- | --- | --- | --- |
-| 在本次 `operation_timeout_seconds` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhausted_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
+| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhausted_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
 | 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhausted_total` |
 | 复查时数据库拒绝连接、无应答或表不可读 | 复查同样失败 | 计为失败，连续失败照常让 readiness 转红 | - |
 | 业务池已关闭，或语句错误（含服务端返回的数据库错误码） | 不经复查 | 直接计为失败 | - |
@@ -238,16 +238,16 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval_seconds` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
 | `cause` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用超过 `operation_timeout_seconds`；按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
+| `store_timeout` | 存储调用超过 `operation_timeout`；按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
-| `validator_timeout` | validator 超过 `operation_timeout_seconds` |
+| `validator_timeout` | validator 超过 `operation_timeout` |
 | `validator_failed` | validator 的后端返回错误 |
 | `cookie_store` | cookie session 存储读写失败 |
 | `cookie_unbound` | 未启用 cookie 登录的 guard 被要求做 cookie 操作 |
@@ -270,19 +270,19 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 | `guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful`；最多 16 个 guard |
 | `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard`；`jwt.keys[].guard` 按 key 覆盖；默认 guard 带 AuthStore 时必须显式设置，见[身份合同](#身份合同) |
 
-以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`。
+以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`，例如 `KXED__AUTH__STATEFUL__TOKEN_LIFETIME=30d`。时长字段使用 humantime 文本；有效期、闲置期限与保留期按整秒写入认证记录，带小数秒的值（如 `1500ms`）在加载时被拒绝。
 
 | 字段 | 默认值 | 范围与用途 |
 | --- | ---: | --- |
-| `token_lifetime_seconds` | 604800 | 1..=31536000，token 默认及单次签发最大有效期 |
-| `session_lifetime_seconds` | 86400 | 1..=31536000，session 默认及单次签发最大有效期 |
-| `session_idle_seconds` | 1800 | 0..=session 有效期，0 关闭闲置限制；token 默认无闲置限制 |
+| `token_lifetime` | `7d` | `1s..=365d`，token 默认及单次签发最大有效期 |
+| `session_lifetime` | `24h` | `1s..=365d`，session 默认及单次签发最大有效期 |
+| `session_idle` | `30m` | `0s..=`session 有效期，`0s` 关闭闲置限制；token 默认无闲置限制 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
-| `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
-| `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
+| `operation_timeout` | `5s` | `1s..=60s`，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
+| `cleanup_interval` | `5m` | `1s..=1h`，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
 | `health_failure_threshold` | 3 | 1..=100，清理失败后的存储健康探测连续失败达到该次数才让 readiness 转为 NotReady |
-| `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |
+| `revoked_retention` | `7d` | `0s..=365d`，SQL 中已撤销记录的保留期；`0s` 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。
 
@@ -291,7 +291,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 | 默认 | 理由 |
 | --- | --- |
 | `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导 |
-| token 有效期 7 天（`token_lifetime_seconds`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
+| token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
 | `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |
 
