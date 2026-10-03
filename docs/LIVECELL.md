@@ -263,7 +263,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 | 资源 | server 默认 | browser 硬上限 |
 |---|---:|---:|
 | request JSON | 64 KiB | 由 HTTP/WebSocket request transport 限制 |
-| 单文件上传 | 32 MiB | server hard cap 64 MiB |
+| 单文件上传 | 2 MiB，与核心 `server.http.max_body_bytes` 默认值相同 | server hard cap 64 MiB |
 | 单批 `updates + calls` | 128 | 不适用 |
 | 完整 response JSON | 12 MiB | 16 MiB |
 | 单段 morph HTML | 8 MiB | 8 MiB |
@@ -607,7 +607,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version` 当前为 4，接收方拒绝其他版本；owner 产出的 WebSocket chunk frame 经接入节点原样转给浏览器，版本 3 的节点仍发 hex 编码，因此 3 与 4 不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
-4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，且 `script-src` 必须含 `'unsafe-eval'`，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。保留 `'unsafe-eval'` 的原因见第 9 节。校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。核心 `server.http.max_body_bytes`（默认 2MiB）同样约束上传请求体，启动期不校验它与 `max_upload_bytes` 的关系，超过它的上传返回 413；需要上传更大的文件时把它调到不小于 `max_upload_bytes`。
+4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，且 `script-src` 必须含 `'unsafe-eval'`，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。保留 `'unsafe-eval'` 的原因见第 9 节。校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 plugin `start` 失败，错误只写这两个键名，不写取值。框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。该校验读 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`；host 没有注入时不校验。
 5. **共享密钥**：`fabric.psk` 只保护 mesh 端点准入，不给 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
 
 ## 9. 安全合同

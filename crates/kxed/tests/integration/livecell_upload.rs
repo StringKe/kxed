@@ -108,10 +108,10 @@ async fn a_forged_upload_is_rejected_before_the_body_is_read() {
         .await
         .unwrap();
 
-    // 申报 32 MiB + 1：超过 max_upload_bytes，读一个字节都不该发生。
+    // 申报 2 MiB + 1：超过 max_upload_bytes，读一个字节都不该发生。
     let oversized = request(
         running.http,
-        &upload_headers("0123456789abcdef0123456789abcdef", 32 * 1024 * 1024 + 1),
+        &upload_headers("0123456789abcdef0123456789abcdef", 2 * 1024 * 1024 + 1),
     )
     .await;
     assert_eq!(oversized.status, 413, "{}", oversized.body);

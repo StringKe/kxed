@@ -57,9 +57,9 @@ async fn a_body_limit_below_the_upload_contract_fails_the_process_closed() {
     ])
     .await
     .err()
-    .expect("1 MiB body limit cannot serve the 32 MiB upload contract");
+    .expect("1 MiB body limit cannot serve the 2 MiB upload contract");
     assert!(error.contains("security.body_limit_bytes"), "{error}");
-    assert!(error.contains("33554432"), "{error}");
+    assert!(error.contains("2097152"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -80,7 +80,7 @@ async fn a_policy_that_admits_the_runtime_and_the_upload_size_starts() {
 }
 
 /// 评估里的主场景：两个 plugin 都用默认值，运维没有写过任何 `security` 段。
-/// 默认 1 MiB body limit 装不下 32 MiB 上传合同、默认 CSP `default-src 'none'`
+/// 默认 1 MiB body limit 装不下 2 MiB 上传合同、默认 CSP `default-src 'none'`
 /// 封死 runtime，进程必须启动失败而不是让页面在浏览器里静默不工作。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_security_and_livecell_combination_fails_the_process_closed() {
@@ -89,7 +89,7 @@ async fn the_default_security_and_livecell_combination_fails_the_process_closed(
         .err()
         .expect("the default SecurityPlugin policy cannot serve Livecell");
     assert!(error.contains("security.body_limit_bytes"), "{error}");
-    assert!(error.contains("33554432"), "{error}");
+    assert!(error.contains("2097152"), "{error}");
 
     // 只放开 body limit 之后仍然撞上默认 CSP：两条默认值各自独立不兼容。
     let error = start_with(&[(

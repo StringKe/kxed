@@ -226,6 +226,7 @@ impl Plugin for LivecellPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = ctx.require_state::<LivecellRuntime>()?;
+            hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
             hardening::validate_http_hardening(
                 &ctx.app_state(),
                 ctx.config_repository()?.as_ref(),

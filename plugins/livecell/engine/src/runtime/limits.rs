@@ -65,7 +65,7 @@ impl Default for LivecellLimits {
             max_pages_per_session: 32,
             max_topics_per_page: 64,
             max_request_bytes: crate::MAX_CLIENT_MESSAGE_BYTES,
-            max_upload_bytes: 32 * 1024 * 1024,
+            max_upload_bytes: 2 * 1024 * 1024,
             max_response_bytes: crate::DEFAULT_MAX_RESPONSE_BYTES,
             max_html_bytes: crate::DEFAULT_MAX_HTML_BYTES,
             max_operations_per_message: crate::DEFAULT_MAX_OPERATIONS,

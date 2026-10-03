@@ -167,6 +167,7 @@ crates/core/src/
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
   capability.rs            ProcessCapabilities 进程 capability 开关
   execution.rs             ExecutionOrigin 执行来源标记
+  http_limit.rs            HttpBodyLimit：facade 注入的核心 HTTP 请求体上限，供 plugin 做启动期校验
   kind.rs                  跨 crate kind 识别 helper
   topology.rs              ProcessTopology：本进程是否处于集群，只升不降，供进程内状态做 N>1 自诊断
   wire.rs                  Uid 与 Reject 投递基元

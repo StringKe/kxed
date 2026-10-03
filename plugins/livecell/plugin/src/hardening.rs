@@ -3,8 +3,21 @@
 //! 被同进程的加固策略收紧，页面在浏览器里直接不工作，所以这里启动期 fail-closed。
 
 use kxed_core::plugin::{AppState, PluginResult};
-use kxed_core::ConfigRepository;
+use kxed_core::{ConfigRepository, HttpBodyLimit};
 use kxed_livecell::LivecellLimits;
+
+/// 核心 body 上限对全部路由生效，transport 在 plugin 启动前已经固定，这里只能拒绝启动，
+/// 不能替运维放大它。host 没有注入上限时本进程没有可校验的核心约束。
+pub(super) fn validate_core_body_limit(state: &AppState, limits: &LivecellLimits) -> PluginResult {
+    match state.get::<HttpBodyLimit>() {
+        Some(limit) if limit.max_body_bytes() < limits.max_upload_bytes => {
+            Err(CORE_BODY_LIMIT_ERROR.into())
+        }
+        _ => Ok(()),
+    }
+}
+
+const CORE_BODY_LIMIT_ERROR: &str = "server.http.max_body_bytes is below the Livecell max_upload_bytes: raise server.http.max_body_bytes to at least LivecellLimits::max_upload_bytes or lower the Livecell upload limit";
 
 #[cfg(feature = "security")]
 pub(super) fn validate_http_hardening(

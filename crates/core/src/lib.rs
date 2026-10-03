@@ -10,6 +10,7 @@ mod capability;
 mod config;
 mod execution;
 mod handler;
+mod http_limit;
 mod kind;
 pub mod plugin;
 mod request;
@@ -24,6 +25,7 @@ mod wire_shape;
 /// capability 与 plugin 不必另加 `http` 依赖就能构造 [`AppErr`]。
 pub use axum::http::StatusCode;
 pub use capability::ProcessCapabilities;
+pub use http_limit::HttpBodyLimit;
 pub use topology::ProcessTopology;
 
 pub use config::{

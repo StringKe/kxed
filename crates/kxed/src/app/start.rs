@@ -77,6 +77,9 @@ impl App {
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
         plugins.provide_framework_state(crate::WsRoutes::default())?;
+        plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
+            transport.http_max_body_bytes,
+        ))?;
         let kernel = tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
