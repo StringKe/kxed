@@ -8,6 +8,15 @@ kxed-core = "0.1"
 kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 ```
 
+本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上同一行，否则拿到的是 crates.io 原版 Fred，上面两条保证不成立：
+
+```toml
+[patch.crates-io]
+fred = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+同时用到 SQL 存储或 SeaORM 的应用还要加 `sqlx-core` 一行，完整片段与原因见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
+
 可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-rustls` 或 `redis-rustls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
 
 `rustls` 用 aws-lc-rs 作为 rustls 的 crypto provider，`rustls-ring` 用 ring；两者同时开启时用 ring。plugin 在建立 TLS 配置时显式传入所选 provider，不调用 `CryptoProvider::install_default`，不依赖也不修改进程级默认 provider，因此依赖图里同时出现 aws-lc-rs 与 ring（例如 facade 经 sea-orm 固定编入 ring）时 start 不会 panic。应用其他组件若依赖进程级默认 provider，仍由应用自己安装。
