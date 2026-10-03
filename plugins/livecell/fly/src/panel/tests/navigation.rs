@@ -2,10 +2,7 @@ use super::{Access, Counter, Flaky};
 use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
-use kxed_livecell_sdui::infolist::Infolist;
-use kxed_livecell_sdui::table::{
-    record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState,
-};
+use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
 use kxed_livecell_sdui::{LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -134,24 +131,8 @@ impl ResourceContract for Widgets {
         "Widget".to_string()
     }
 
-    fn table(state: &TableState) -> Table {
-        Table::make(state)
-    }
-
     fn form() -> Schema {
         Schema::new()
-    }
-
-    fn infolist(record: &Value) -> Infolist {
-        Infolist::make(record.clone())
-    }
-
-    fn record_value(record: &Value) -> Value {
-        record.clone()
-    }
-
-    fn record_id(record: &Value) -> u64 {
-        record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
     fn access<'a>(

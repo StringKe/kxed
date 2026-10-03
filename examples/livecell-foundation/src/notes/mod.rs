@@ -10,8 +10,8 @@ use kxed::plugins::livecell::fly::{
     ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Infolist, MemoryRecords, RecordSource, Rule, Schema, Table,
-    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
+    cell_text, record_loader, MemoryRecords, RecordSource, Rule, Schema, Table, TableQuery,
+    TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -127,20 +127,6 @@ impl ResourceContract for Notes {
         Schema::new()
             .component(title_field())
             .component(body_field())
-    }
-
-    fn infolist(record: &Value) -> Infolist {
-        Infolist::make(record.clone())
-            .entry(TextEntry::make("title").label("Title"))
-            .entry(TextEntry::make("body").label("Body"))
-    }
-
-    fn record_value(record: &Value) -> Value {
-        record.clone()
-    }
-
-    fn record_id(record: &Value) -> u64 {
-        record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
     fn access<'a>(

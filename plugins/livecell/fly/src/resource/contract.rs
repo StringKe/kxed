@@ -5,6 +5,7 @@ use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
 use kxed_livecell_sdui::{cell_text, ComponentFuture, MountReason, Viewer};
+use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
 use std::str::FromStr;
@@ -15,8 +16,8 @@ pub type ResourceFuture<'a, T> = ComponentFuture<'a, Result<T, ResourceError>>;
 
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。
 pub trait ResourceContract: Send + Sync + 'static {
-    /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，转换由 `record_value` 显式给出。
-    type Record: Send + 'static;
+    /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，默认的 `record_value` 经 `Serialize` 投影。
+    type Record: Serialize + Send + 'static;
 
     /// 记录身份。`Display` 用来拼 URL，`FromStr` 用来从路由参数取回。
     type Id: Clone + Send + Sync + Display + FromStr + 'static;
@@ -45,8 +46,11 @@ pub trait ResourceContract: Send + Sync + 'static {
         "id"
     }
 
-    /// 列表页的表格。列、筛选、批量动作都写在这里；取数由 `records` 提供。
-    fn table(state: &TableState) -> Table;
+    /// 列表页的表格，默认 `form()` 的每个顶层字段一列文本。排序、筛选与表单外的列要自己实现；
+    /// 取数由 `records` 提供。
+    fn table(state: &TableState) -> Table {
+        Table::from_schema(state, Self::form())
+    }
 
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
     fn table_defaults() -> TableQuery {
@@ -80,8 +84,18 @@ pub trait ResourceContract: Send + Sync + 'static {
         Dehydrator::from_schema(Self::form())
     }
 
-    /// 一条记录的渲染面。表格、详情与编辑表单都读它。
-    fn record_value(record: &Self::Record) -> Value;
+    /// 详情与编辑表单读的记录投影，默认只取 `key_field` 与 `form()` 的顶层字段，租户 ID、
+    /// 密码哈希这类其他列不进 store。详情要展示表单外的字段时自己实现。序列化失败是实现错误。
+    fn record_value(record: &Self::Record) -> Value {
+        let value = serde_json::to_value(record).unwrap_or_else(|error| {
+            panic!("{} record cannot be serialized: {error}", Self::label())
+        });
+        let mut projected = Self::form().project(&value);
+        if let (Some(key), Value::Object(fields)) = (value.get(Self::key_field()), &mut projected) {
+            fields.insert(Self::key_field().to_owned(), key.clone());
+        }
+        projected
+    }
 
     /// 一条记录的身份，四个页面骨架都不调用它，供 service 在自己的集合里定位记录。默认取 `record_value`
     /// 里 `key_field` 的文本再按 `FromStr` 解析；`key_field` 必须与 `Self::Id` 的文本形式一致，不一致是实现错误。

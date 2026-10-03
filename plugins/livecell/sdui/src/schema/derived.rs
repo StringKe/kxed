@@ -1,10 +1,13 @@
-//! Validator 与 Dehydrator 共用的字段集合：显式字段加上从 schema 派生的字段。
+//! Validator、Dehydrator 与 schema 字段枚举共用的字段集合：显式字段加上从 schema 派生的字段。
 //! 派生用一次收集渲染取回经过 `PreparedField::new` 的全部字段，HTML 丢弃；
 //! `.child(Html)` 里预先渲染好的字段不经过它，因此不在派生范围内。
 
+use super::dehydrate::{get_path, set_path};
 use super::nested::{expand, Collector, NestedField};
-use super::{ClosureCtx, Field, SchemaSource};
-use std::collections::BTreeSet;
+use super::{ClosureCtx, Field, IntoSchema, Schema, SchemaSource};
+use crate::{RenderOperation, Viewer};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::PoisonError;
 
 #[derive(Clone, Default)]
@@ -77,6 +80,43 @@ impl FieldSet {
             .filter(|entry| !entry.name.starts_with('$') && seen.insert(entry.name.clone()))
             .collect()
     }
+}
+
+impl Schema {
+    /// 顶层字段名，按声明顺序，不含敏感字段。收集不针对任何记录，按条件隐藏、非当前页签与向导
+    /// 其他步骤里的字段都在内；Repeater 与 Builder 条目里的子字段跟随容器，不单独列出。
+    pub fn field_names(&self) -> Vec<String> {
+        plain_fields(self.clone().into_schema())
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect()
+    }
+
+    /// 从一条记录里只取 `field_names` 列出的字段，记录里的其他键不进结果。
+    pub fn project(&self, record: &Value) -> Value {
+        let mut output = Value::Object(Map::new());
+        for name in self.field_names() {
+            if let Some(value) = get_path(record, &name) {
+                set_path(&mut output, &name, value.clone());
+            }
+        }
+        output
+    }
+}
+
+/// 顶层且非敏感的字段：记录投影与派生表格列都不能带出密码这类字段。
+pub(crate) fn plain_fields(source: SchemaSource) -> Vec<NestedField> {
+    let errors = BTreeMap::new();
+    let record = Value::Object(Map::new());
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false);
+    let mut fields = FieldSet::default();
+    fields.source(source);
+    fields
+        .entries(&ctx)
+        .into_iter()
+        .filter(|entry| entry.scope.is_empty() && !entry.field.sensitive)
+        .collect()
 }
 
 /// `name` 等于 `prefix` 或位于它之下。

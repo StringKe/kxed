@@ -4,8 +4,8 @@
 use super::*;
 use crate::{ResourceAccess, ResourceContract, ResourceErrorKind, ResourceFuture};
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
-use kxed_livecell_sdui::{TextColumn, TextInput};
+use kxed_livecell_sdui::table::{RecordSource, TableQuery};
+use kxed_livecell_sdui::TextInput;
 use serde_json::Value;
 
 #[derive(Clone)]
@@ -19,18 +19,10 @@ impl ResourceContract for Notes {
         "Note".to_string()
     }
 
-    fn table(state: &TableState) -> Table {
-        Table::make(state).column(TextColumn::make("displayName"))
-    }
-
     fn form() -> Schema {
         Schema::new()
             .component(TextInput::make("displayName").required())
             .component(TextInput::make("score"))
-    }
-
-    fn record_value(record: &note::Model) -> Value {
-        json!({"id": record.id, "displayName": record.display_name, "score": record.score})
     }
 
     fn access<'a>(
@@ -99,6 +91,10 @@ pub(super) async fn contract_crud(db: &DatabaseConnection) {
         ("resource-alpha", "server-only")
     );
     assert_eq!(Notes::record_id(&found), id);
+    assert_eq!(
+        Notes::record_value(&found),
+        json!({"id": found.id, "displayName": "Through contract", "score": 3})
+    );
     assert_eq!(id.to_string().parse::<RecordKey<i64>>().unwrap(), id);
 
     resource

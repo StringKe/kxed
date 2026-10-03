@@ -1,14 +1,13 @@
-//! 只写必需方法的资源：路由、详情、校验与提交面全部走契约默认实现，测试据此断言默认派生的行为。
+//! 只写必需方法的资源：路由、表格、详情、校验与提交面全部走契约默认实现，测试据此断言默认派生的行为。
+//! `record_value` 保留整条记录，用来断言编辑页在保存后仍持有表单外的键。
 
 use crate::resource::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceFuture,
 };
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{
-    record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState,
-};
-use kxed_livecell_sdui::{cell_text, Modal, TextColumn, TextInput, Viewer};
+use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
+use kxed_livecell_sdui::{cell_text, Modal, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -68,10 +67,6 @@ impl ResourceContract for Drafts {
             cell_text(record.get("title")),
             cell_text(record.get("owner"))
         )
-    }
-
-    fn table(state: &TableState) -> Table {
-        Table::make(state).column(TextColumn::make("title"))
     }
 
     fn form() -> Schema {

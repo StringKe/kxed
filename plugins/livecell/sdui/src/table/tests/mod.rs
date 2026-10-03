@@ -3,6 +3,7 @@ mod aggregate;
 mod capabilities;
 mod column;
 mod cursor;
+mod derived;
 mod filter_custom;
 mod filter_layout;
 mod filter_standalone;

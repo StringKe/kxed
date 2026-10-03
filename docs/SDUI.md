@@ -323,7 +323,9 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 
 ## 只读详情与仪表盘
 
-`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。详情与表单字段一一对应时用 `Infolist::from_schema(record, form)`：表单的每个顶层字段成为一条 `TextEntry`，label 沿用字段声明，敏感字段与按这条记录不可见的字段不展示。
+`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。详情与表单字段一一对应时用 `Infolist::from_schema(record, form)`：表单的每个顶层字段成为一条 `TextEntry`，label 沿用字段声明，敏感字段与按这条记录不可见的字段不展示。列表列与表单字段一一对应时用 `Table::from_schema(state, form)`：每个顶层字段成为一列 `TextColumn`，label 沿用字段声明，敏感字段不成列。
+
+`Schema::field_names()` 按声明顺序给出表单的顶层字段名，不含敏感字段。它不针对任何记录收集一遍，按条件隐藏、非当前页签与向导其他步骤里的字段都在内；`Repeater` 与 `Builder` 条目里的子字段跟随容器，不单独列出。`Schema::project(record)` 从一条记录里只取这些字段（点号路径按嵌套对象取），记录里的其他键不进结果，用来把整条记录收窄成详情与编辑表单的初值。
 
 三条边界对两者同时成立：
 

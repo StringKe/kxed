@@ -1,6 +1,7 @@
 //! 表格组件：把 `TableState` 的当前一页写成 SDUI 组件。构造项按渲染区域分成工具栏、
 //! 数据行、空态与分页四组，`Table` 自己只持有列与标题。
 
+mod derived;
 mod empty;
 mod rows;
 mod toolbar;

@@ -219,6 +219,24 @@ async fn an_action_without_a_validator_checks_its_modal_form() {
     assert_eq!(drafts.data().actions, [json!({"title": "Soon"})]);
 }
 
+#[tokio::test]
+async fn the_default_list_table_has_a_column_per_form_field() {
+    let drafts = Drafts::seed();
+    let mounted = runtime_for(&drafts)
+        .mount("/draft-notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let html = mounted.html.as_str();
+    assert!(
+        html.contains(">Title<") && html.contains(">Status<"),
+        "{html}"
+    );
+    assert!(
+        html.contains(">draft<") && !html.contains("owner-7"),
+        "{html}"
+    );
+}
+
 #[test]
 fn the_default_infolist_lists_the_form_fields() {
     let record = json!({"title": "Plan", "status": "draft", "owner": "owner-7"});

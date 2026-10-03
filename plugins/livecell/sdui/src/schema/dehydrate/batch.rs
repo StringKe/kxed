@@ -102,7 +102,7 @@ fn apply_one(store: &Value, output: &mut Value, field: &Field, ctx: &ClosureCtx<
     }
 }
 
-fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.')
         .try_fold(store, |value, segment| match value {
             Value::Object(entries) => entries.get(segment),
@@ -113,7 +113,7 @@ fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
 
 /// 只在既有结构里写：对象缺 key 会补齐，数组下标越界直接放弃。
 /// 名字来自服务端字段声明而不是浏览器，因此不需要 store 那套增长上限，但也不替它扩容。
-fn set_path(store: &mut Value, path: &str, value: Value) {
+pub(crate) fn set_path(store: &mut Value, path: &str, value: Value) {
     let Some((head, rest)) = path.split_once('.') else {
         assign(store, path, value);
         return;

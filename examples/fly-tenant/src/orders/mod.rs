@@ -108,10 +108,6 @@ impl ResourceContract for Orders {
         record.clone()
     }
 
-    fn record_id(record: &Value) -> i64 {
-        record.get("id").and_then(Value::as_i64).unwrap_or_default()
-    }
-
     fn access<'a>(
         &'a self,
         viewer: &'a Viewer,

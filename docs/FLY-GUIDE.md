@@ -176,10 +176,6 @@ impl ResourceContract for Articles {
             .component(body_field())
     }
 
-    fn record_value(record: &Value) -> Value {
-        record.clone()
-    }
-
     // 公开示例允许全部操作；有身份与租户的数据必须查询实际权限。
     fn access<'a>(&'a self, _viewer: &'a Viewer, _id: Option<&'a u64>) -> ResourceFuture<'a, ResourceAccess> {
         Box::pin(async { Ok(ResourceAccess::all()) })
@@ -352,7 +348,7 @@ cargo run --locked
 | `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
 | `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
 
-表里的方法按有没有默认实现分两组。没有默认实现、每个 Resource 都必须写的：`label`、`table`、`form`、`record_value`、`access`、`records`、`find`、`create`、`update`、`delete`，`Record` 与 `Id` 两个关联类型也在其中。有默认实现的：`routes`（由 `plural_label` 规整成路径）、`plural_label`（同 `label`）、`record_label`（同 `label`）、`key_field`（`"id"`）、`table_defaults`（`TableQuery::new()`）、`tree_parent`（`None`，不渲染成树形表格）、`infolist`（`form()` 的每个顶层字段一条文本 entry，敏感字段不展示）、`validator` 与 `dehydrator`（从 `form()` 派生：服务端执行字段规则，disabled、不可见字段与表单外的键不进提交面）、`record_id`（`record_value` 里 `key_field` 的文本按 `FromStr` 解析）、`blank_form`（空对象）、`mount_form`（原样返回初始值）、`actions`（空列表）、`authorize_action`（一律返回 `false`）、`run_action`（一律返回 `Denied`）。
+表里的方法按有没有默认实现分两组。没有默认实现、每个 Resource 都必须写的：`label`、`form`、`access`、`records`、`find`、`create`、`update`、`delete`，`Record`（要实现 `Serialize`）与 `Id` 两个关联类型也在其中。有默认实现的：`routes`（由 `plural_label` 规整成路径）、`plural_label`（同 `label`）、`record_label`（同 `label`）、`key_field`（`"id"`）、`table`（`Table::from_schema`：`form()` 的每个顶层字段一列文本，敏感字段不成列）、`record_value`（记录序列化后只取 `key_field` 与 `form()` 的顶层字段，其他列不进 store）、`table_defaults`（`TableQuery::new()`）、`tree_parent`（`None`，不渲染成树形表格）、`infolist`（`form()` 的每个顶层字段一条文本 entry，敏感字段不展示）、`validator` 与 `dehydrator`（从 `form()` 派生：服务端执行字段规则，disabled、不可见字段与表单外的键不进提交面）、`record_id`（`record_value` 里 `key_field` 的文本按 `FromStr` 解析）、`blank_form`（空对象）、`mount_form`（原样返回初始值）、`actions`（空列表）、`authorize_action`（一律返回 `false`）、`run_action`（一律返回 `Denied`）。本教程的列表要排序、搜索与徽标，因此自己实现 `table`；详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
 
 几个方法的调用方式与页面骨架的名字不完全对应：
 

@@ -75,6 +75,7 @@
 - SDUI：`TableState`、`ListState`、`PaginationState` 与 `FilterState` 的 `from_location` 改名 `read_location`，`TableState::from_query_string` 改名 `read_query_string`；`DateRangeFilter::{from_key, to_key}` 改名 `{start_key, end_key}`，URL 键 `<key>_from`、`<key>_to` 不变；`ChartKind::from_baseline` 改名 `starts_at_baseline`。迁移：按新名替换调用。
 - SDUI：树的勾选联动结果 `CheckState` 改名 `TreeCheckState`，表格行勾选框的三态 `kxed_livecell_sdui::table::CheckState` 改名 `RowCheckState`，全局搜索的 `SearchError` 改名 `GlobalSearchError`，与检索 plugin 的 `SearchError` 区分。迁移：按新名替换导入与类型标注。
 - `#[task]` 字段与 `output`、`error`，`#[event]` 字段，`#[dispatch]` 参数与返回类型，`#[resident]` 的 `call`、`reply`、`error` 直接写出 `serde_json::Value`、`serde_json::Map` 等依赖 `deserialize_any` 的已知类型时编译失败，这些类型过去要到对端解码才失败。迁移：改成具体的结构体或枚举，或把 JSON 文本放进 `String`；识别范围见 `crates/macros/README.md`。
+- Fly：`ResourceContract::Record` 要求 `Serialize`，`kxed-livecell-fly` 的 `serde` 依赖不再是可选项。迁移：给记录类型加 `#[derive(Serialize)]`；SeaORM `Model` 通常已有。
 
 ### 新增
 
@@ -140,6 +141,8 @@
 - 文档：Kubernetes 部署给出由框架内存预算推导 `limits.memory` 的公式与算例，以及自加 HPA 时副本区间的约束。
 - 文档：Redis plugin README 写明下游需要的 Fred `[patch.crates-io]`。
 - 文档：`third_party/README.md` 记录 fred 与 sqlx-core 补丁所基于的上游 `.crate` SHA-256 与核对方法。
+- SDUI：`Schema::field_names()` 按声明顺序列出表单的顶层非敏感字段名，`Schema::project(record)` 从记录里只取这些字段，`Table::from_schema(state, form)` 为每个字段生成一列文本。
+- Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
 
 ### 变更
 
