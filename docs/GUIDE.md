@@ -6,7 +6,9 @@
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
 
-第 1 到第 8 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1` 的 `8080/tcp`、`7900/tcp` 与 `7901/udp` 没有被别的程序占用。改完代码要重启进程再验证。验证结果与预期不一致时看第 9 节。
+第 1 到第 10 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1` 的 `8080/tcp`、`7900/tcp` 与 `7901/udp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 11 节。
+
+门禁的 `cargo xtask guide-check` 按本文重建工程，构建后照这些验证命令逐条运行，输出与本文写的预期输出逐行比对。代码块 info string 上的 `run`、`exec`、`input`、`output` 是给它读的标记，规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
 ## 1. 起点
 
@@ -30,7 +32,7 @@ rust-version = "1.98"
 kxed = "0.1"
 ```
 
-kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。官方插件通过 feature 选入，例如 `kxed = { version = "0.1", features = ["security", "session-memory"] }`；本教程一个 feature 都不需要。
+kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。官方插件通过 feature 选入，例如 `kxed = { version = "0.1", features = ["security", "session-memory"] }`；本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，到那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
@@ -69,13 +71,13 @@ async fn index() -> &'static str {
 
 ### 验证
 
-```bash
+```bash run
 cargo run
 ```
 
 另开一个终端：
 
-```bash
+```bash exec
 curl --fail http://127.0.0.1:8080/
 curl --fail --silent http://127.0.0.1:8080/healthz; echo
 curl --fail --silent http://127.0.0.1:8080/readyz; echo
@@ -83,7 +85,7 @@ curl --fail --silent http://127.0.0.1:8080/readyz; echo
 
 预期输出：
 
-```text
+```text output
 chat backend
 ok
 ready
@@ -107,7 +109,7 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 | `identity_for(guard)` | `Option<Arc<Identity>>` | 指定 guard 的身份，一次请求可同时带多个 guard 的身份 |
 | `request_context()` | `Option<&RequestContext>` | request id、cancellation 与 request 级 state |
 
-业务自己的 state 可以在组装时用 `App::new().provide(value)` 注入，handler 用 `ctx.state::<T>()` 取回。需要启动、健康检查或停机收尾的资源（连接池、后台 service）由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程不需要 Plugin。
+业务自己的 state 可以在组装时用 `App::new().provide(value)` 注入，handler 用 `ctx.state::<T>()` 取回。需要启动、健康检查或停机收尾的资源（连接池、后台 service）由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程到第 10 节才写一个建表用的 Plugin。
 
 | `AppErr` 构造 | HTTP 状态 |
 |---|---|
@@ -239,7 +241,7 @@ mod web;
 
 ### 验证
 
-```bash
+```bash exec
 curl --fail http://127.0.0.1:8080/config; echo
 curl --fail -H 'content-type: application/json' -d '{"text":"one two"}' http://127.0.0.1:8080/echo; echo
 TEXT=$(head -c 300 /dev/zero | tr '\0' x)
@@ -249,7 +251,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 预期输出：
 
-```text
+```text output
 {"environment":"local","max_text_bytes":256}
 {"text":"one two","bytes":7}
 400
@@ -377,32 +379,32 @@ Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","
 
 不需要额外工具的部分：
 
-```bash
+```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/ws
 ```
 
 预期输出：
 
-```text
+```text output
 426
 ```
 
 完整往返需要一个 WebSocket 客户端，例如 `websocat`：
 
-```bash
+```bash exec
 websocat ws://127.0.0.1:8080/ws
 ```
 
 连上后逐行输入下面两行，每行回车发送一帧：
 
-```text
+```text input
 {"room":"lobby","user":"alice"}
 {"text":"hello"}
 ```
 
 预期收到两行：
 
-```text
+```text output
 joined lobby
 {"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
 ```
@@ -570,13 +572,13 @@ mod jobs;
 
 ### 验证
 
-```bash
+```bash exec
 curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
 ```
 
 预期输出：
 
-```text
+```text output
 {"words":3}
 ```
 
@@ -705,15 +707,15 @@ async fn index() -> &'static str {
 
 ### 验证
 
-```bash
+```bash exec
 sleep 7
 curl --silent http://127.0.0.1:8080/metrics | grep '^chat_heartbeats_total'
 ```
 
-预期输出（计数随运行时长增长，至少为 `1`）：
+预期输出（`<n>` 是计数，随运行时长增长，至少为 `1`）：
 
-```text
-chat_heartbeats_total 2
+```text output
+chat_heartbeats_total <n>
 ```
 
 ## 6. Resident：有状态房间
@@ -994,19 +996,19 @@ chat-backend/src/rooms.rs    ChatRoom Resident、GET /rooms/{room}、POST /rooms
 
 ### 验证
 
-```bash
+```bash exec
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
 sleep 6
 curl --fail http://127.0.0.1:8080/rooms/lobby; echo
 curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed'
 ```
 
-预期输出（`tick` 计数随运行时长增长，至少为 `1`）：
+预期输出（`<n>` 是 `tick` 计数，随运行时长增长，至少为 `1`）：
 
-```text
+```text output
 {"posts":1}
 {"posts":1,"last":"hello","unsaved":0}
-kxed_resident_tick_total 3
+kxed_resident_tick_total <n>
 kxed_placement_primed 1
 ```
 
@@ -1072,36 +1074,40 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 
 ### 验证
 
-```bash
+```bash exec
 mkdir -p config
 printf 'max_text_bytes = 64\n' > config/chat.toml
 ```
 
-重启进程后：
+重启进程：
 
-```bash
+```bash run
+cargo run
+```
+
+```bash exec
 curl --fail http://127.0.0.1:8080/config; echo
 ```
 
 预期输出：
 
-```text
+```text output
 {"environment":"local","max_text_bytes":64}
 ```
 
 再用环境变量覆盖同一个 key 并重启进程：
 
-```bash
+```bash run
 KXED__CHAT__MAX_TEXT_BYTES=32 cargo run
 ```
 
-```bash
+```bash exec
 curl --fail http://127.0.0.1:8080/config; echo
 ```
 
 预期输出：
 
-```text
+```text output
 {"environment":"local","max_text_bytes":32}
 ```
 
@@ -1115,7 +1121,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 进程 A：
 
-```bash
+```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901 \
@@ -1128,7 +1134,7 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 
 进程 B：
 
-```bash
+```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7911 \
@@ -1161,9 +1167,11 @@ Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透
 
 ### 验证
 
-两个进程都起来之后：
+两个进程的 `/readyz` 都返回 200 之后，放置视图还要几秒才收敛，这期间房间调用返回 503 `resident_unavailable`。下面先轮询到两个端口都能读房间，再写入：
 
-```bash
+```bash exec
+until curl --fail --silent --output /dev/null http://127.0.0.1:8080/rooms/lobby; do sleep 1; done
+until curl --fail --silent --output /dev/null http://127.0.0.1:8081/rooms/lobby; do sleep 1; done
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
 sleep 6
 curl --fail http://127.0.0.1:8080/rooms/lobby; echo
@@ -1172,26 +1180,524 @@ curl --fail http://127.0.0.1:8081/rooms/lobby; echo
 
 预期输出，两个端口读到同一个 owner 的同一份状态：
 
-```text
+```text output
 {"posts":1}
 {"posts":1,"last":"hello","unsaved":0}
 {"posts":1,"last":"hello","unsaved":0}
 ```
 
-停掉进程 B，等放置视图收敛（窗口由 `fabric.detector.*` 决定），再打进程 A：
+在进程 B 的终端按 Ctrl-C 停掉它，等放置视图收敛（窗口由 `fabric.detector.*` 决定），再打进程 A：
 
-```bash
+<!-- guide-check: stop 127.0.0.1:8081 -->
+
+```bash exec
 sleep 10
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/rooms/lobby
 ```
 
 预期输出，同意本机视图指纹的成员降到 1，低于 `quorum = 2`，房间调用 fail closed：
 
-```text
+```text output
 503
 ```
 
-## 9. 排查
+## 9. Result dispatch：等一次函数结果
+
+有些计算要当场拿到结果，又不该占用接入进程，例如消息审核、报价和风控评分。这类调用用 Result dispatch：
+
+| 需求 | 选择 |
+|---|---|
+| 等一次函数结果，失败要知道原因 | Result dispatch |
+| 后台执行，要能查询、取消、重试和持久化 | Task（第 4 节） |
+| 只通知，不等结果 | Event（第 3 节） |
+| 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
+
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+
+参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<AppErr>`。错误有两个来源：
+
+- 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
+- 框架错误是选路、传输和超时这类失败。调用进程先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+
+本节给聊天消息加一道审核：含屏蔽词的消息返回业务错误 `text_blocked`。
+
+新建 `src/review.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+
+const BLOCKED: [&str; 2] = ["spam", "scam"];
+
+#[derive(Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct Review {
+    words: usize,
+    reviewed_by: u32,
+}
+
+/// `Dispatch` 只在调用进程由 `From<AppErr>` 产生，从不经过网络，所以不参与编码。
+#[derive(Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) enum ReviewError {
+    Blocked {
+        word: String,
+    },
+    #[serde(skip)]
+    Dispatch(AppErr),
+}
+
+impl From<AppErr> for ReviewError {
+    fn from(error: AppErr) -> Self {
+        Self::Dispatch(error)
+    }
+}
+
+/// 只读检查，重复执行没有副作用，调用方遇到超时也可以重发。
+#[dispatch]
+pub(crate) async fn review(text: String) -> Result<Review, ReviewError> {
+    if let Some(word) = text.split_whitespace().find(|word| BLOCKED.contains(word)) {
+        return Err(ReviewError::Blocked {
+            word: word.to_owned(),
+        });
+    }
+    Ok(Review {
+        words: text.split_whitespace().count(),
+        reviewed_by: std::process::id(),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct ReviewRequest {
+    text: String,
+}
+
+pub(crate) async fn check(Json(request): Json<ReviewRequest>) -> Result<Json<Review>, AppErr> {
+    match review(request.text).await {
+        Ok(review) => Ok(Json(review)),
+        Err(ReviewError::Blocked { word }) => Err(AppErr::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("text contains {word}"),
+        )
+        .with_code("text_blocked")),
+        Err(ReviewError::Dispatch(error)) => Err(error),
+    }
+}
+```
+
+`Review::reviewed_by` 记录执行进程的 pid，用来观察调用在哪个进程执行。函数体只返回 `Blocked`；`Dispatch` 变体标了 `#[serde(skip)]`，执行进程若返回它，应答无法编码，调用方收到 `dispatch_encode`。
+
+框架错误原样转回 `AppErr`，状态码与 code 不变。按 code 决定能否重发：
+
+| code | 函数是否执行过 | 能否重发 |
+|---|---|---|
+| `dispatch_unavailable`（503） | 没有执行 | 可以退避后重发 |
+| `dispatch_timeout`（504）、`dispatch_interrupted`（502） | 可能已执行 | 只有幂等调用可以重发 |
+| 其余 `dispatch_*` | 见 [SPEC 第 5.1 节](SPEC.md#51-http) 的 dispatch 错误表 | 不重发 |
+
+`src/main.rs` 加模块声明：
+
+```rust
+mod review;
+```
+
+路由闭包补上一条：
+
+```rust
+                .route("/review", post(review::check))
+```
+
+`src/main.rs` 的完整内容在第 10 节末尾给出。
+
+### 验证
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"see you at noon"}' http://127.0.0.1:8080/review; echo
+curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}' http://127.0.0.1:8080/review; echo
+```
+
+预期输出（`<n>` 是执行进程的 pid，单进程时就是本进程）：
+
+```text output
+{"words":4,"reviewed_by":<n>}
+{"error":"text_blocked","message":"text contains spam"}
+```
+
+按第 8 节起两个进程后，请求 8080 的审核可能在进程 B 上执行，`reviewed_by` 是 B 的 pid；第二条请求的业务错误跨进程后仍是同一个 `text_blocked`。网关只发起调用、worker 专门执行的部署，以及按 code 重发的完整写法，见 [result-dispatch 示例](../examples/result-dispatch/README.md)。
+
+## 10. Search：全文检索
+
+在业务表上写 `LIKE '%rust%'` 没有相关度排序，数据量大时也慢。Search plugin 把检索交给引擎，权威数据仍在业务表：
+
+- 查询时引擎给出有序的主键，再回业务表取行。引擎里过期或已删除的副本不会返回给用户。
+- 业务代码只依赖 `Search` 句柄，换引擎只改配置。
+- 写入时业务行和一条变更记录（outbox）在同一事务提交。后台 relay 把变更写进引擎，引擎暂时不可达也不会丢变更。
+
+本节把聊天消息存进 SQLite 归档表，再按关键词和房间检索。引擎用默认的 `database`：它直接查业务表，写入后立即能搜到，SQLite 上是不区分大小写的子串匹配。
+
+`Cargo.toml` 加上 SeaORM 的 SQLite 驱动与 Search 两个 feature，完整内容是：
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+
+[dependencies]
+kxed = { version = "0.1", features = ["seaorm-sqlite", "search"] }
+```
+
+`SeaOrmPlugin` 按 `database.url` 连接业务数据库。
+
+新建 `config/database.toml`：
+
+```toml
+url = "sqlite://chat.sqlite?mode=rwc"
+```
+
+`search.sync.enabled` 默认关闭。打开后 plugin 建 outbox 表并在后台运行 relay。数据库引擎下 relay 不写任何东西，但换成外部引擎时，同一份代码已经在记录变更。
+
+新建 `config/search.toml`：
+
+```toml
+[sync]
+enabled = true
+```
+
+`chat.sqlite` 及其 `-wal`、`-shm` 文件同样加进 `.gitignore`。
+
+归档模块包含四部分：
+
+- `entity` 是 SeaORM 实体 `messages`。
+- `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
+- `ArchivePlugin` 依赖 `SearchPlugin`，启动时建表并调用 `prepare` 建索引。建表失败即启动失败。
+- `archive` 在一个事务里插入消息并调用 `record` 写 outbox；`find` 组装 `SearchRequest` 并回表取行。
+
+新建 `src/archive.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
+use kxed::plugins::search::{
+    Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
+};
+use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
+use kxed::plugins::seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
+    Select, TransactionTrait,
+};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::sync::Arc;
+
+pub(crate) mod entity {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "messages")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub room: String,
+        pub author: String,
+        pub text: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub(crate) use entity::Entity as Message;
+
+impl Searchable for Message {
+    const INDEX: &'static str = "messages";
+    type Doc = Value;
+
+    fn key(model: &entity::Model) -> String {
+        model.id.to_string()
+    }
+
+    fn document(model: &entity::Model) -> Option<Value> {
+        Some(json!({
+            "id": model.id,
+            "room": model.room,
+            "author": model.author,
+            "text": model.text,
+        }))
+    }
+
+    fn schema() -> IndexSchema {
+        IndexSchema::of::<Message>(Self::INDEX)
+            .searchable(["text"])
+            .filterable(["room"])
+    }
+
+    fn visible() -> Select<Message> {
+        Message::find()
+    }
+}
+
+pub(crate) struct ArchivePlugin;
+
+impl Plugin for ArchivePlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<SearchPlugin>();
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let db = ctx.state::<DatabaseConnection>()?;
+            create_table(&*db).await.map_err(|error| {
+                PluginError::message(format!("messages table setup failed: {error}"))
+            })?;
+            let search = ctx.state::<Search>()?;
+            search.prepare::<Message>().await.map_err(|error| {
+                PluginError::message(format!("messages index setup failed: {error}"))
+            })
+        })
+    }
+}
+
+async fn create_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
+    let statement = Table::create()
+        .table("messages")
+        .if_not_exists()
+        .col(
+            ColumnDef::new("id")
+                .big_integer()
+                .not_null()
+                .auto_increment()
+                .primary_key(),
+        )
+        .col(ColumnDef::new("room").string_len(64).not_null())
+        .col(ColumnDef::new("author").string_len(64).not_null())
+        .col(ColumnDef::new("text").text().not_null())
+        .to_owned();
+    db.execute(&statement).await.map(|_| ())
+}
+
+#[derive(Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct NewMessage {
+    room: String,
+    author: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct Archived {
+    id: i64,
+}
+
+/// 业务行与 outbox 行在同一事务提交，事务回滚时变更记录一起回滚。
+pub(crate) async fn archive(
+    ctx: AppCtx,
+    Json(input): Json<NewMessage>,
+) -> Result<(StatusCode, Json<Archived>), AppErr> {
+    let (db, search) = handles(&ctx)?;
+    let txn = db.begin().await.map_err(database)?;
+    let model = entity::ActiveModel {
+        room: Set(input.room),
+        author: Set(input.author),
+        text: Set(input.text),
+        ..Default::default()
+    }
+    .insert(&txn)
+    .await
+    .map_err(database)?;
+    search
+        .record::<Message, _>(&txn, &model)
+        .await
+        .map_err(search_failure)?;
+    txn.commit().await.map_err(database)?;
+    Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
+}
+
+#[derive(Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct SearchQuery {
+    q: String,
+    room: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct Hit {
+    id: i64,
+    room: String,
+    author: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct Hits {
+    total: Option<u64>,
+    items: Vec<Hit>,
+}
+
+/// 消息不分租户，所以用 `Scope::global()`；分租户的数据用 `Scope::tenant`，回表时叠加租户条件。
+pub(crate) async fn find(
+    ctx: AppCtx,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<Hits>, AppErr> {
+    let (_, search) = handles(&ctx)?;
+    let mut request = SearchRequest::new(Scope::global()).text(query.q);
+    if let Some(room) = query.room {
+        request = request.filter(Filter::eq("room", room));
+    }
+    let page = search
+        .search::<Message>(request)
+        .await
+        .map_err(search_failure)?;
+    let total = match page.total {
+        Total::Exact(count) => Some(count),
+        Total::AtLeast(_) | Total::Unknown => None,
+    };
+    let items = page
+        .models
+        .into_iter()
+        .map(|model| Hit {
+            id: model.id,
+            room: model.room,
+            author: model.author,
+            text: model.text,
+        })
+        .collect();
+    Ok(Json(Hits { total, items }))
+}
+
+fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
+    let db = ctx
+        .state::<DatabaseConnection>()
+        .ok_or_else(|| AppErr::message("database unavailable"))?;
+    let search = ctx
+        .state::<Search>()
+        .ok_or_else(|| AppErr::message("search unavailable"))?;
+    Ok((db, search))
+}
+
+/// 数据库错误文本可能含表名与连接信息，不写进响应。
+fn database(_: DbErr) -> AppErr {
+    AppErr::message("database error").with_code("database_error")
+}
+
+fn search_failure(error: SearchError) -> AppErr {
+    match error {
+        SearchError::Unavailable => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "search unavailable")
+                .with_code("search_unavailable")
+        }
+        SearchError::InvalidRequest(message) => {
+            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
+        }
+        _ => AppErr::message("search failed").with_code("search_failed"),
+    }
+}
+```
+
+`App` 依次注册三个 Plugin。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state，`with_sync` 告诉 relay 索引名 `messages` 对应哪个实体。
+
+到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod archive;
+mod jobs;
+mod review;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
+    // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find));
+        })
+        .ws("/ws", ws::chat)
+        .events(|events| {
+            events.register::<ws::ChatPosted>();
+        })
+        .metrics_renderer(jobs::render_metrics);
+    let Some(app) = app.supervise().await? else {
+        return Ok(());
+    };
+
+    if let Err(error) = jobs::schedule_heartbeat(&app).await {
+        app.shutdown().await?;
+        return Err(error);
+    }
+    app.wait().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### 验证
+
+从一个新的 `chat.sqlite` 开始，写入三条消息：
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"alice","text":"Rust async runtime"}' http://127.0.0.1:8080/archive; echo
+curl --fail -H 'content-type: application/json' -d '{"room":"dev","author":"bob","text":"rust error handling"}' http://127.0.0.1:8080/archive; echo
+curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"carol","text":"lunch at noon"}' http://127.0.0.1:8080/archive; echo
+```
+
+预期输出：
+
+```text output
+{"id":1}
+{"id":2}
+{"id":3}
+```
+
+按关键词检索，再加上房间过滤：
+
+```bash exec
+curl --fail 'http://127.0.0.1:8080/archive/search?q=rust'; echo
+curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
+```
+
+预期输出，SQLite 上的数据库引擎按主键排序：
+
+```text output
+{"total":2,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"},{"id":2,"room":"dev","author":"bob","text":"rust error handling"}]}
+{"total":1,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"}]}
+```
+
+多进程时数据库引擎只要求各进程连同一个数据库：第 8 节的两个进程在同一目录下打开同一个 `chat.sqlite`，跨主机换成 PostgreSQL 或 MySQL，PostgreSQL 用 `to_tsvector` 排相关度。内存引擎每个进程一份，`N>1` 时 `SearchPlugin` 拒绝启动。换 Elasticsearch、OpenSearch 这类外部引擎时启用对应 feature、改 `search.engine`，已有数据先用 `Search::import` 导入一次，步骤见 [search 示例](../examples/search/README.md)，各引擎的配置键见 [Search README](../plugins/search/README.md)。
+
+## 11. 排查
 
 先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，后者的前提是第 1 节装好了 `kxed::logging::init()`。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。
 
@@ -1203,21 +1709,19 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 要在 `App::start` 之前读一次，见第 7 节 |
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节 |
-| 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6 节的 code 表判断原因 |
+| 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |
 
-## 10. 下一步读哪一份
+## 12. 下一步读哪一份
 
 | 接下来要做的事 | 读这一份 |
 |---|---|
 | 给应用加业务 state、数据库连接池、后台常驻 service 或自己的 HTTP 中间件 | [`PLUGIN.md`](PLUGIN.md)，Plugin 是唯一扩展点，第 1 节五分钟能跑通一个 |
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](RESIDENT.md) |
-| 在另一个进程算出结果并等它返回，按错误 code 决定能否重发 | [result-dispatch 示例](../examples/result-dispatch/README.md) |
-| 给业务表加全文检索，把变更同步到检索引擎 | [search 示例](../examples/search/README.md)，引擎与配置见 [Search](../plugins/search/README.md) |
+| 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../examples/result-dispatch/README.md) |
+| 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../examples/search/README.md)，引擎与配置见 [Search](../plugins/search/README.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](SDUI.md)，自定义字段与主题见 [扩展指南](LIVECELL-COMPONENT.md) |
-| 在执行进程完成一次类型化函数调用并拿回结果（`#[dispatch]`） | [`examples/result-dispatch`](../examples/result-dispatch/README.md) |
-| 给业务数据加检索与分析 | [`examples/search`](../examples/search/README.md) 与 [Search plugin](../plugins/search/README.md) |
 | 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../examples/resident-sql/README.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |

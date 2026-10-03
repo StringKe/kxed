@@ -83,6 +83,8 @@
 - docs.rs：全部发布 crate 配置 `all-features` 与 `--cfg docsrs`，feature 门控的公开项在文档里标注所需 feature。
 - xtask：`cargo xtask db-outage` 每个场景的 PASS 行汇总 Task 的 Lost、接管、读不到结果与存储时钟跳变和偏差，结算失败时随容器现场一起输出。
 - Fly：`seaorm::SeaOrmAccountService` 是 `AccountService` 的参考实现，支持 SQLite、PostgreSQL、MySQL 与 TiDB：argon2 密码哈希、按（账户, 来源）、来源与账户三维登录限流、AES-256-GCM 加密落库的 TOTP 密钥与待启用期限、逐条加盐的恢复码、成员资格与安全戳轮换；管理面 `migrate`、`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`、`import_totp`。fly-tenant 改用它。
+- guide-check 构建并运行教程工程：按代码块的 `run`、`exec`、`input`、`output` 标记启动进程、执行 curl 与 WebSocket 命令，输出与教程的预期输出逐行比对，`<n>` 匹配正整数；教程端口换成本轮预留的空闲端口。规则见 [CONTRIBUTING](CONTRIBUTING.md)。
+- 上手教程新增第 9 节 Result dispatch 与第 10 节 Search，代码进入 chat-backend 工程并由 guide-check 运行；原排查与下一步顺延为第 11、12 节。
 
 ### 变更
 

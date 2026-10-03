@@ -40,13 +40,90 @@ fn only_self_consistent_intermediate_sections_become_projects() {
     );
     let (last, sections) = super::parse::parse_sections(&markdown).unwrap();
     assert_eq!(last["src/main.rs"], "mod a;\nfn main() {}\n");
-    let headings: Vec<&str> = sections
+    let complete: Vec<(&str, bool)> = sections
         .iter()
-        .map(|section| section.heading.as_str())
+        .map(|section| (section.heading.as_str(), section.files.is_some()))
         .collect();
-    assert_eq!(headings, ["1. 起点"]);
-    let names: Vec<&str> = sections[0].files.keys().map(String::as_str).collect();
-    assert_eq!(names, ["Cargo.toml", "src/main.rs"]);
+    assert_eq!(
+        complete,
+        [
+            ("1. 起点", true),
+            ("2. 模块", false),
+            ("3. 接上", true),
+            ("4. 结束", true)
+        ]
+    );
+    let stages = super::plan("demo.md", &markdown).unwrap();
+    let labels: Vec<&str> = stages.iter().map(|stage| stage.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "demo.md at the end of `## 1. 起点`",
+            "demo.md at the end of `## 3. 接上`"
+        ]
+    );
+}
+
+const VERIFIED: &str = "## 1. 起点\n\n`Cargo.toml` 的完整内容是：\n\n```toml\n[package]\nname = \"demo\"\n\n[dependencies]\nkxed = \"0.1\"\n```\n\n`src/main.rs`：\n\n```rust\nfn main() {}\n```\n\n## 2. 验证\n\n```bash run\nKXED__A=1 \\\nKXED__B=\"sqlite://$PWD/x?mode=rwc\" \\\n  cargo run\n```\n\n```bash exec\nwebsocat ws://127.0.0.1:8080/ws\n```\n\n```text input\n{\"a\":1}\n```\n\n预期输出：\n\n```text output\njoined\n```\n\n<!-- guide-check: stop 127.0.0.1:8081 -->\n";
+
+#[test]
+fn verification_blocks_become_steps_of_their_section() {
+    use super::script::Step;
+    let stages = super::plan("demo.md", VERIFIED).unwrap();
+    assert_eq!(stages.len(), 1);
+    let checks: Vec<(usize, &str)> = stages[0]
+        .checks
+        .iter()
+        .map(|check| (check.number, check.heading.as_str()))
+        .collect();
+    assert_eq!(checks, [(2, "2. 验证")]);
+    let steps = &stages[0].checks[0].steps;
+    assert_eq!(
+        steps[0],
+        Step::Run {
+            line: 21,
+            env: vec![
+                ("KXED__A".into(), "1".into()),
+                ("KXED__B".into(), "sqlite://$PWD/x?mode=rwc".into())
+            ]
+        }
+    );
+    assert_eq!(
+        steps[1],
+        Step::Exec {
+            line: 27,
+            script: "websocat ws://127.0.0.1:8080/ws\n".into(),
+            input: vec!["{\"a\":1}".into()],
+            expected: Some("joined\n".into())
+        }
+    );
+    assert_eq!(
+        steps[2],
+        Step::Stop {
+            line: 41,
+            address: "127.0.0.1:8081".into()
+        }
+    );
+}
+
+#[test]
+fn untagged_expected_output_and_unknown_tags_fail() {
+    let error = |markdown: &str| format!("{:#}", super::script::parse(markdown).unwrap_err());
+    let untagged = error("## 1\n\n```bash exec\ncurl x\n```\n\n预期输出：\n\n```text\nok\n```\n");
+    assert!(
+        untagged.contains("must be tagged ```text output"),
+        "{untagged}"
+    );
+    let unknown = error("## 1\n\n```bash verify\ncurl x\n```\n");
+    assert!(unknown.contains("unknown guide-check tag"), "{unknown}");
+    let orphan = error("## 1\n\n```text output\nok\n```\n");
+    assert!(orphan.contains("must follow a ```bash exec"), "{orphan}");
+    let shape = error("## 1\n\n```bash run\ncargo build\n```\n");
+    assert!(shape.contains("must end with `cargo run`"), "{shape}");
+    let assignment = error("## 1\n\n```bash run\nexport A=1 cargo run\n```\n");
+    assert!(assignment.contains("not a KEY=VALUE"), "{assignment}");
+    let silent = error("## 1\n\n```bash exec\nwebsocat ws://127.0.0.1:1/ws\n```\n");
+    assert!(silent.contains("needs a ```text output"), "{silent}");
 }
 
 #[test]
@@ -117,9 +194,13 @@ fn both_repository_guides_parse_into_complete_projects() {
         names,
         [
             "Cargo.toml",
+            "config/database.toml",
+            "config/search.toml",
             "config/server.toml",
+            "src/archive.rs",
             "src/jobs.rs",
             "src/main.rs",
+            "src/review.rs",
             "src/rooms.rs",
             "src/web.rs",
             "src/ws.rs"
@@ -128,6 +209,35 @@ fn both_repository_guides_parse_into_complete_projects() {
     let fly = parse(&read("docs/FLY-GUIDE.md")).unwrap();
     let names: Vec<&str> = fly.keys().map(String::as_str).collect();
     assert_eq!(names, ["Cargo.toml", "assets/app.css", "src/main.rs"]);
+}
+
+/// 只写片段的节要等到后面第一个自洽工程才能运行，第 2 到 4 节的验证因此跑在第 5 节的工程上。
+#[test]
+fn repository_guide_verifications_run_on_the_first_complete_project_after_them() {
+    let root = crate::support::workspace_root();
+    let markdown = std::fs::read_to_string(root.join("docs/GUIDE.md")).unwrap();
+    let stages = super::plan("docs/GUIDE.md", &markdown).unwrap();
+    let layout: Vec<(String, Vec<usize>)> = stages
+        .iter()
+        .map(|stage| {
+            let numbers = stage.checks.iter().map(|check| check.number).collect();
+            (stage.label.clone(), numbers)
+        })
+        .collect();
+    let at = |heading: &str| format!("docs/GUIDE.md at the end of `## {heading}`");
+    assert_eq!(
+        layout,
+        [
+            (at("1. 起点"), vec![1]),
+            (at("5. Cron"), vec![2, 3, 4, 5]),
+            (at("6. Resident：有状态房间"), vec![6]),
+            (at("7. 配置"), vec![7, 8]),
+            (at("10. Search：全文检索"), vec![9, 10]),
+        ]
+    );
+    let fly = std::fs::read_to_string(root.join("docs/FLY-GUIDE.md")).unwrap();
+    let stages = super::plan("docs/FLY-GUIDE.md", &fly).unwrap();
+    assert!(stages.iter().all(|stage| stage.checks.is_empty()));
 }
 
 #[test]

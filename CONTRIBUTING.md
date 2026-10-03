@@ -107,7 +107,19 @@ tests/deploy/static.sh
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。三个原步名仍可用 `--only` 单独运行。
 
-教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 与 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 重建两个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与标题 `## N. P` 给出整份文件；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证两份教程。
+教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 与 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 重建两个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与标题 `## N. P` 给出整份文件；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证两份教程。
+
+除最终工程外，每个二级标题结束时自洽的中间工程也各编译一次。带验证块的节还会运行：该节的验证跑在本节结束后第一个自洽的工程上，这份工程改用 `cargo build --offline` 构建，然后按顺序执行验证步骤，输出与教程写的预期输出不一致即失败。验证步骤由代码块 info string 上的标记给出，标记集合是封闭的：
+
+| 标记 | 作用 |
+|---|---|
+| ```` ```bash run ```` | 若干 `KEY=VALUE` 后接 `cargo run`，启动构建好的 binary；与已在运行的进程 HTTP 地址相同时先停掉旧进程，即「改配置后重启」 |
+| ```` ```bash exec ```` | 在工程目录用 `sh -c` 执行，退出码非零即失败；`websocat ws://...` 由 guide-check 自带的 WebSocket 客户端代替，本机不需要装 websocat |
+| ```` ```text input ```` | 紧跟 `websocat` 命令，每行作为一个文本帧发送 |
+| ```` ```text output ```` | 上一条 `exec` 的预期输出，逐行比对，行尾空白与末尾空行不计；`<n>` 匹配一个正整数 |
+| `<!-- guide-check: stop 127.0.0.1:<port> -->` | 停掉 HTTP 监听在该地址的进程 |
+
+一节没有 `run` 时先按零配置 `cargo run` 起一个进程。执行命令前等全部新起的进程 `/readyz` 返回 200；节末逐个 SIGTERM，进程必须干净退出。教程写死的 `127.0.0.1` 端口逐个换成本轮预留的空闲端口，命令、环境变量与 WebSocket 地址用同一张映射，没写端口变量的进程补上框架零配置的三个监听地址，因此 guide-check 可以与 gate 的其他步骤并发。标记行以「预期」开头的 `text` 块必须带 `output` 标记，未知标记、`input` 或 `output` 前面没有 `exec` 都报错并给出行号。进程日志与命令输出写在 `target/guide-check/logs/<guide>/section-<NN>/`，失败时报错里带进程日志末尾。
 
 首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git status --porcelain --untracked-files=all -- assets/` 非空表示提交里少了 bundle 产物，改动的已跟踪文件与新产出的未跟踪文件都算。`browser-regression` 步由 xtask 在空闲端口启动 `examples/livecell-foundation`，用 playwright-core 驱动本机 Chrome（`KXED_BROWSER_CHROME` 可指定可执行文件）跑 `e2e/`：每个页面在亮色、暗色与 375px 移动视口下不得有脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规，另外覆盖 morph、导航、表格搜索、Resource 保存、主题切换与 runtime 体积和 morph 耗时预算。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
 

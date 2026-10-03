@@ -1,13 +1,19 @@
 //! 把上手教程里的代码按句式重建成独立工程并编译，证明只读文档就能写出能编译的应用；
 //! 每个二级标题结束时自洽的中间工程也编译一次，读者停在任何一节都能跑起来。
+//! 带验证块的节还会构建并启动工程，执行教程里的命令，输出与教程写的预期输出不一致即失败。
 
+mod address;
+mod expect;
 mod manifest;
 mod parse;
+mod runner;
+mod script;
 #[cfg(test)]
 mod tests;
 
 use crate::support;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+use script::Step;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,39 +25,126 @@ const GUIDES: &[(&str, &str)] = &[
     ("fly-guide", "docs/FLY-GUIDE.md"),
 ];
 
+/// 一次构建：工程文件，以及要在这份工程上运行的各节验证。
+struct Stage {
+    label: String,
+    files: BTreeMap<String, String>,
+    checks: Vec<Check>,
+}
+
+struct Check {
+    number: usize,
+    heading: String,
+    steps: Vec<Step>,
+}
+
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
     let base = support::target_directory(&root)?.join("guide-check");
     let root_manifest = read(&root.join("Cargo.toml"))?;
+    let cargo_target = base.join("cargo-target");
     for (name, document) in GUIDES {
         let markdown = read(&root.join(document))?;
-        let (last, sections) =
-            parse::parse_sections(&markdown).with_context(|| format!("parse {document}"))?;
+        let stages = plan(document, &markdown).with_context(|| format!("parse {document}"))?;
         let project = base.join(name);
-        let stages = sections
-            .into_iter()
-            .map(|section| {
-                (
-                    format!("{document} at the end of `## {}`", section.heading),
-                    section.files,
-                )
-            })
-            .chain([(document.to_string(), last)]);
-        for (stage, files) in stages {
-            println!("guide-check: {stage}");
-            write_project(&root, &root_manifest, files, &project)
-                .with_context(|| format!("write the project of {stage}"))?;
+        for stage in stages {
+            println!("guide-check: {}", stage.label);
+            let verb = if stage.checks.is_empty() {
+                "check"
+            } else {
+                "build"
+            };
+            let binary = cargo_target.join("debug").join(package_name(&stage.files)?);
+            write_project(&root, &root_manifest, stage.files, &project)
+                .with_context(|| format!("write the project of {}", stage.label))?;
             // 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
             // `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
             let mut command = Command::new("cargo");
             command
                 .current_dir(&project)
-                .env("CARGO_TARGET_DIR", base.join("cargo-target"))
-                .args(["check", "--offline"]);
-            support::run(&mut command).with_context(|| format!("{stage} does not compile"))?;
+                .env("CARGO_TARGET_DIR", &cargo_target)
+                .args([verb, "--offline"]);
+            support::run(&mut command)
+                .with_context(|| format!("{} does not compile", stage.label))?;
+            for check in stage.checks {
+                println!("guide-check: verify {document} `## {}`", check.heading);
+                let section = runner::Section {
+                    binary: &binary,
+                    project: &project,
+                    logs: base
+                        .join("logs")
+                        .join(name)
+                        .join(format!("section-{:02}", check.number)),
+                };
+                runner::run(&section, &check.steps).with_context(|| {
+                    format!(
+                        "{document} `## {}` does not behave as written",
+                        check.heading
+                    )
+                })?;
+            }
         }
     }
     Ok(())
+}
+
+/// 一节的验证跑在该节结束后第一个自洽的工程上：中间节只写片段时，要到后面给出完整文件的那一节才能运行。
+fn plan(document: &str, markdown: &str) -> Result<Vec<Stage>> {
+    let (last, sections) = parse::parse_sections(markdown)?;
+    let scripts = script::parse(markdown)?;
+    let headings = |names: Vec<&String>| names.into_iter().cloned().collect::<Vec<_>>();
+    if headings(sections.iter().map(|section| &section.heading).collect())
+        != headings(scripts.iter().map(|script| &script.heading).collect())
+    {
+        bail!("the code parser and the verification parser disagree on `## ` headings");
+    }
+    let mut stages: Vec<Stage> = Vec::new();
+    let mut pending = Vec::new();
+    for (index, (section, script)) in sections.into_iter().zip(scripts).enumerate() {
+        if !script.steps.is_empty() {
+            pending.push(Check {
+                number: index + 1,
+                heading: script.heading,
+                steps: script.steps,
+            });
+        }
+        if let Some(files) = section.files {
+            let label = format!("{document} at the end of `## {}`", section.heading);
+            push_stage(&mut stages, label, files, &mut pending);
+        }
+    }
+    push_stage(&mut stages, document.to_owned(), last, &mut pending);
+    Ok(stages)
+}
+
+fn push_stage(
+    stages: &mut Vec<Stage>,
+    label: String,
+    files: BTreeMap<String, String>,
+    pending: &mut Vec<Check>,
+) {
+    match stages.last_mut() {
+        Some(stage) if stage.files == files => stage.checks.append(pending),
+        _ => stages.push(Stage {
+            label,
+            files,
+            checks: std::mem::take(pending),
+        }),
+    }
+}
+
+fn package_name(files: &BTreeMap<String, String>) -> Result<String> {
+    let manifest = files
+        .get("Cargo.toml")
+        .context("guide without Cargo.toml")?;
+    manifest
+        .lines()
+        .skip_while(|line| line.trim() != "[package]")
+        .find_map(|line| {
+            let value = line.trim().strip_prefix("name")?.trim().strip_prefix('=')?;
+            Some(value.trim().trim_matches('"').to_owned())
+        })
+        .context("guide Cargo.toml has no [package] name")
 }
 
 fn write_project(
@@ -90,7 +183,7 @@ fn write_project(
     Ok(())
 }
 
-/// 删除上一轮生成、本轮教程已不再产出的文件与空目录。
+/// 删除上一轮生成、本轮教程已不再产出的文件与空目录，包括上一节验证留下的数据库与配置文件。
 fn remove_stale(directory: &Path, wanted: &BTreeSet<PathBuf>) -> Result<()> {
     let entries =
         fs::read_dir(directory).with_context(|| format!("read {}", directory.display()))?;
