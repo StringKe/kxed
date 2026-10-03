@@ -126,7 +126,13 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
         .into_iter()
         .map(|(name, _)| name)
         .collect();
-    for name in ["task-sql-pause", "session", "redis", "plugin-stack"] {
+    for name in [
+        "task-sql-pause",
+        "session",
+        "redis",
+        "security-shared",
+        "plugin-stack",
+    ] {
         assert!(pg.contains(&name), "{name} must follow --sql pg: {pg:?}");
     }
     assert!(!pg.contains(&"search-engines"), "{pg:?}");

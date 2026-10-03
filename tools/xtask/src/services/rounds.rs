@@ -44,7 +44,7 @@ pub(super) struct Spec {
     by_flag: bool,
 }
 
-/// 轮次的唯一来源；session 与 redis 不读 SQL 变量，挂在 `--sql pg` 下各跑一次。
+/// 轮次的唯一来源；session、redis 与 security-shared 不读 SQL 变量，挂在 `--sql pg` 下各跑一次。
 pub(super) const ROUNDS: &[Spec] = &[
     spec("task-sql", SQL, true),
     spec("task-sql-pause", PG_MYSQL, true),
@@ -55,6 +55,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("search-sync", SQL, true),
     spec("session", PG, true),
     spec("redis", PG, true),
+    spec("security-shared", PG, true),
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),
     spec("search-engines", PG, false),
@@ -225,6 +226,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored", None)],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored", None)],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored", all)],
+        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib shared -- --ignored", None)],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored", None)],
         ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync", None)],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
