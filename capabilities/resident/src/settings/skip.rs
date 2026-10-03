@@ -1,7 +1,7 @@
 //! 跳过握手时前任最迟何时停止执行的跨字段校验。它同时依赖放置常量与超时，
 //! 和其余字段的独立上下界分开，推导见 `docs/RESIDENT.md` 第 6 节。
 
-use super::{ResidentSettings, ResidentSettingsError};
+use super::{ResidentSettingRule, ResidentSettings, ResidentSettingsError};
 use crate::placement::claim::{claim_span, skip_enabled};
 use crate::placement::watch::sweep_reach;
 
@@ -14,9 +14,10 @@ impl ResidentSettings {
             .saturating_add(self.call_timeout)
             .saturating_add(self.deactivate_timeout);
         if skip_enabled(self) && predecessor_stop >= claim_span(self) {
-            return Err(ResidentSettingsError {
-                field: "placement_claim_grace",
-            });
+            return Err(ResidentSettingsError::new(
+                "placement_claim_grace",
+                ResidentSettingRule::HandshakeSkipCoverage,
+            ));
         }
         Ok(())
     }
@@ -30,6 +31,7 @@ mod tests {
 
     const REJECTED: Result<(), ResidentSettingsError> = Err(ResidentSettingsError {
         field: "placement_claim_grace",
+        rule: ResidentSettingRule::HandshakeSkipCoverage,
     });
 
     /// 默认 `lease_tick` 下不握手下界是 4.5s；`lease_ttl + claim_grace = 5s` 打开跳过握手，接管跨度取离开保持期 7.5s。

@@ -139,7 +139,7 @@ fn runtime_config(call_timeout: &str) -> RuntimeConfig {
 async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resources() {
     let observed = Observed::default();
     let running = App::new()
-        .runtime_config(runtime_config("30s"))
+        .runtime_config(runtime_config("9s"))
         .plugin(StatePlugin(observed.clone()))
         .start()
         .await

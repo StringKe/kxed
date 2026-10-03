@@ -83,6 +83,8 @@ fn residents_out_of_range_settings_are_rejected_fail_closed() {
         ("residents.call_timeout", serde_json::json!("61s")),
         ("residents.idle_timeout", serde_json::json!("25h")),
         ("residents.deactivate_timeout", serde_json::json!("31s")),
+        // call_timeout + deactivate_timeout 必须装进停机窗口。
+        ("residents.call_timeout", serde_json::json!("10s")),
         ("residents.placement.lease_tick", serde_json::json!("10ms")),
         // lease_ttl 必须 >= 4 * lease_tick，默认 lease_tick 是 500ms。
         ("residents.placement.lease_ttl", serde_json::json!("1s")),
@@ -139,7 +141,11 @@ fn residents_validation_error_does_not_echo_the_configured_value() {
         !message.contains(sentinel),
         "error must not echo the configured value: {message}"
     );
-    assert!(message.contains("capacity_instances"), "{message}");
+    assert!(
+        message.contains("residents.capacity.instances"),
+        "{message}"
+    );
+    assert!(!message.contains("capacity_instances"), "{message}");
 }
 
 #[test]

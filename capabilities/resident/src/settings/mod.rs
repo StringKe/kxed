@@ -4,8 +4,11 @@
 
 use std::time::Duration;
 
+mod error;
 mod release;
 mod skip;
+
+pub use error::{ResidentSettingBound, ResidentSettingRule, ResidentSettingsError};
 
 /// `residents.capacity.instances` 的编译期上限。
 pub const MAX_RESIDENT_INSTANCES: usize = 262_144;
@@ -195,9 +198,10 @@ impl ResidentSettings {
             MAX_RESIDENT_IDLE_TIMEOUT,
         )?;
         if self.deactivate_timeout > self.call_timeout {
-            return Err(ResidentSettingsError {
-                field: "deactivate_timeout",
-            });
+            return Err(ResidentSettingsError::new(
+                "deactivate_timeout",
+                ResidentSettingRule::NotAbove("call_timeout"),
+            ));
         }
         Ok(())
     }
@@ -216,9 +220,10 @@ impl ResidentSettings {
             MAX_RESIDENT_LEASE_TTL,
         )?;
         if self.placement_lease_ttl < self.placement_lease_tick.saturating_mul(4) {
-            return Err(ResidentSettingsError {
-                field: "placement_lease_ttl",
-            });
+            return Err(ResidentSettingsError::new(
+                "placement_lease_ttl",
+                ResidentSettingRule::AtLeastFourTimes("placement_lease_tick"),
+            ));
         }
         bounded_duration(
             "placement_claim_grace",
@@ -233,9 +238,10 @@ impl ResidentSettings {
             MAX_RESIDENT_RELEASE_TIMEOUT,
         )?;
         if self.placement_release_timeout >= self.call_timeout {
-            return Err(ResidentSettingsError {
-                field: "placement_release_timeout",
-            });
+            return Err(ResidentSettingsError::new(
+                "placement_release_timeout",
+                ResidentSettingRule::Below("call_timeout"),
+            ));
         }
         bounded_usize(
             "placement_max_redirects",
@@ -254,11 +260,12 @@ impl ResidentSettings {
 
     fn validate_call_retry(&self) -> Result<(), ResidentSettingsError> {
         let retry = self.call_retry;
-        if retry.attempts < 1 || retry.attempts > MAX_RESIDENT_CALL_ATTEMPTS {
-            return Err(ResidentSettingsError {
-                field: "call_retry_attempts",
-            });
-        }
+        bounded(
+            "call_retry_attempts",
+            retry.attempts.into(),
+            1,
+            MAX_RESIDENT_CALL_ATTEMPTS.into(),
+        )?;
         bounded_duration(
             "call_retry_initial_backoff",
             retry.initial_backoff,
@@ -274,12 +281,31 @@ impl ResidentSettings {
         // 上限小于基数会让退避在第一次重试就被夹到一个更小的值，等于配置写反
         // 了；夹紧是静默接受错误配置，这里按 fail-closed 拒绝。
         if retry.max_backoff < retry.initial_backoff {
-            return Err(ResidentSettingsError {
-                field: "call_retry_max_backoff",
-            });
+            return Err(ResidentSettingsError::new(
+                "call_retry_max_backoff",
+                ResidentSettingRule::NotBelow("call_retry_initial_backoff"),
+            ));
         }
         Ok(())
     }
+}
+
+fn bounded(
+    field: &'static str,
+    value: u64,
+    min: u64,
+    max: u64,
+) -> Result<(), ResidentSettingsError> {
+    if value < min || value > max {
+        return Err(ResidentSettingsError::new(
+            field,
+            ResidentSettingRule::Range {
+                min: ResidentSettingBound::Count(min),
+                max: ResidentSettingBound::Count(max),
+            },
+        ));
+    }
+    Ok(())
 }
 
 fn bounded_usize(
@@ -288,10 +314,7 @@ fn bounded_usize(
     min: usize,
     max: usize,
 ) -> Result<(), ResidentSettingsError> {
-    if value < min || value > max {
-        return Err(ResidentSettingsError { field });
-    }
-    Ok(())
+    bounded(field, value as u64, min as u64, max as u64)
 }
 
 fn bounded_duration(
@@ -301,16 +324,15 @@ fn bounded_duration(
     max: Duration,
 ) -> Result<(), ResidentSettingsError> {
     if value < min || value > max {
-        return Err(ResidentSettingsError { field });
+        return Err(ResidentSettingsError::new(
+            field,
+            ResidentSettingRule::Range {
+                min: ResidentSettingBound::Duration(min),
+                max: ResidentSettingBound::Duration(max),
+            },
+        ));
     }
     Ok(())
-}
-
-/// [`ResidentSettings::validate`] 的失败原因；消息只含字段名，不回显配置值。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("invalid Resident setting: {field}")]
-pub struct ResidentSettingsError {
-    pub field: &'static str,
 }
 
 #[cfg(test)]

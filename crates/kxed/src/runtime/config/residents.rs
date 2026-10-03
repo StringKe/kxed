@@ -1,6 +1,9 @@
 use super::{config_error, EnabledSection};
 use crate::{ConfigError, ConfigSection};
-use kxed_resident::{ResidentCallRetry, ResidentSettings};
+use kxed_resident::{
+    ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
+    ResidentSettingsError,
+};
 use std::time::Duration;
 
 /// `residents` namespace 的 typed 配置。字段与上下界见设计文档 §3.4；
@@ -77,12 +80,93 @@ impl ResidentsSection {
                 max_backoff: self.call_retry.max_backoff,
             },
         };
-        // `ResidentSettingsError` 的 `Display` 只含字段名，不带任何配置值，
-        // 直接转发即满足「错误不回显配置值」。
         settings
             .validate()
-            .map_err(|error| config_error(Self::NAMESPACE, error.to_string()))?;
+            .map_err(|error| config_error(Self::NAMESPACE, describe(error)))?;
+        validate_shutdown_window(&settings)?;
         Ok(settings)
+    }
+}
+
+/// drain 里在途 handle 跑满 `call_timeout` 才轮到 `deactivate`，两段之外还要给调度余量与 abort 后的 join
+/// 各留一成停机窗口；超出时 `deactivate` 必然被截断，实体状态来不及写回。
+fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigError> {
+    let window = crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
+    let limit = window.saturating_sub(window / SHUTDOWN_RESERVE_DIVISOR * 2);
+    if settings
+        .call_timeout
+        .saturating_add(settings.deactivate_timeout)
+        <= limit
+    {
+        return Ok(());
+    }
+    Err(config_error(
+        ResidentsSection::NAMESPACE,
+        format!(
+            "residents.call_timeout + residents.deactivate_timeout must not exceed {} so that deactivate finishes within the {} shutdown window",
+            format_duration(limit),
+            format_duration(window),
+        ),
+    ))
+}
+
+const SHUTDOWN_RESERVE_DIVISOR: u32 = 10;
+
+fn describe(error: ResidentSettingsError) -> String {
+    let field = public_key(error.field);
+    match error.rule {
+        ResidentSettingRule::Range { min, max } => {
+            format!("{field} must be between {} and {}", bound(min), bound(max))
+        }
+        ResidentSettingRule::NotAbove(other) => {
+            format!("{field} must not exceed {}", public_key(other))
+        }
+        ResidentSettingRule::Below(other) => format!("{field} must be below {}", public_key(other)),
+        ResidentSettingRule::NotBelow(other) => {
+            format!("{field} must be at least {}", public_key(other))
+        }
+        ResidentSettingRule::AtLeastFourTimes(other) => {
+            format!("{field} must be at least 4 times {}", public_key(other))
+        }
+        ResidentSettingRule::HandshakeSkipCoverage => HANDSHAKE_SKIP_COVERAGE.to_owned(),
+        _ => error.to_string(),
+    }
+}
+
+const HANDSHAKE_SKIP_COVERAGE: &str = "residents.placement.claim_grace: when residents.placement.lease_ttl + claim_grace reaches the no-handshake bound, the sweep reach for residents.capacity.instances plus residents.call_timeout plus residents.deactivate_timeout must end before the claim span; lower one of them or shorten claim_grace";
+
+fn bound(bound: ResidentSettingBound) -> String {
+    match bound {
+        ResidentSettingBound::Count(count) => count.to_string(),
+        ResidentSettingBound::Duration(duration) => format_duration(duration),
+    }
+}
+
+fn format_duration(duration: Duration) -> String {
+    humantime_serde::re::humantime::format_duration(duration).to_string()
+}
+
+fn public_key(field: &'static str) -> &'static str {
+    match field {
+        "capacity_instances" => "residents.capacity.instances",
+        "capacity_mailbox" => "residents.capacity.mailbox",
+        "capacity_mailbox_bytes" => "residents.capacity.mailbox_bytes",
+        "capacity_id_bytes" => "residents.capacity.id_bytes",
+        "call_timeout" => "residents.call_timeout",
+        "activate_timeout" => "residents.activate_timeout",
+        "deactivate_timeout" => "residents.deactivate_timeout",
+        "idle_timeout" => "residents.idle_timeout",
+        "placement_lease_tick" => "residents.placement.lease_tick",
+        "placement_lease_ttl" => "residents.placement.lease_ttl",
+        "placement_claim_grace" => "residents.placement.claim_grace",
+        "placement_release_timeout" => "residents.placement.release_timeout",
+        "placement_max_redirects" => "residents.placement.max_redirects",
+        "placement_claim_concurrency" => "residents.placement.claim_concurrency",
+        "call_retry_attempts" => "residents.call_retry.attempts",
+        "call_retry_initial_backoff" => "residents.call_retry.initial_backoff",
+        "call_retry_max_backoff" => "residents.call_retry.max_backoff",
+        "claim_span" => "the claim span (derived from residents.placement.lease_tick, lease_ttl and claim_grace)",
+        other => other,
     }
 }
 
@@ -121,5 +205,84 @@ impl ConfigSection for ResidentsSection {
 
     fn validate(&self) -> Result<(), ConfigError> {
         self.settings().map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{ConfigLoader, RuntimeConfig};
+
+    fn rejection(overrides: &[(&str, &str)]) -> String {
+        let mut loader = ConfigLoader::testing();
+        for (key, value) in overrides {
+            loader = loader.with_override(key, value).unwrap();
+        }
+        match RuntimeConfig::from_repository(loader.load().unwrap()) {
+            Ok(_) => panic!("{overrides:?} 必须在读取配置时 fail-closed"),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn range_and_relationship_errors_name_public_keys() {
+        let ttl = rejection(&[("residents.placement.lease_ttl", "1s")]);
+        assert!(
+            ttl.contains("residents.placement.lease_ttl must be at least 4 times residents.placement.lease_tick"),
+            "{ttl}"
+        );
+        assert!(!ttl.contains("placement_lease_ttl"), "{ttl}");
+
+        let instances = rejection(&[("residents.capacity.instances", "0")]);
+        assert!(
+            instances.contains("residents.capacity.instances must be between 1 and 262144"),
+            "{instances}"
+        );
+
+        let backoff = rejection(&[("residents.call_retry.max_backoff", "10ms")]);
+        assert!(
+            backoff.contains("residents.call_retry.max_backoff must be at least residents.call_retry.initial_backoff"),
+            "{backoff}"
+        );
+    }
+
+    #[test]
+    fn the_handshake_skip_rule_names_every_key_it_depends_on() {
+        let message = rejection(&[
+            ("residents.placement.claim_grace", "2s"),
+            ("residents.call_timeout", "6s"),
+        ]);
+        for key in [
+            "residents.placement.claim_grace",
+            "residents.call_timeout",
+            "residents.deactivate_timeout",
+            "residents.capacity.instances",
+        ] {
+            assert!(message.contains(key), "{key}: {message}");
+        }
+    }
+
+    /// drain 先等在途 handle 跑满 `call_timeout` 再等 `deactivate`，两段加起来超过停机窗口时实体状态来不及写回。
+    #[test]
+    fn call_and_deactivate_timeouts_must_fit_the_shutdown_window() {
+        let message = rejection(&[
+            ("residents.call_timeout", "9s"),
+            ("residents.deactivate_timeout", "1s"),
+        ]);
+        assert!(
+            message.contains(
+                "residents.call_timeout + residents.deactivate_timeout must not exceed 9s 600ms"
+            ),
+            "{message}"
+        );
+        assert!(message.contains("12s shutdown window"), "{message}");
+
+        let mut loader = ConfigLoader::testing();
+        for (key, value) in [
+            ("residents.call_timeout", "9s"),
+            ("residents.deactivate_timeout", "600ms"),
+        ] {
+            loader = loader.with_override(key, value).unwrap();
+        }
+        assert!(RuntimeConfig::from_repository(loader.load().unwrap()).is_ok());
     }
 }
