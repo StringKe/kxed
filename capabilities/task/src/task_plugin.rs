@@ -296,9 +296,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 };
             }
             #[cfg(feature = "storage-sql")]
-            if let Some(store) = self.owned_store.take() {
+            if let (Some(store), Some(config)) = (self.owned_store.take(), &self.sql) {
                 self.store = None;
-                let budget = ctx.slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR);
+                // 关池要等在途的回池探测让出连接，探测最迟在 `connect_timeout` 后断开。
+                let budget = ctx
+                    .slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR)
+                    .max(config.connect_timeout + STORE_CLOSE_FLOOR)
+                    .min(ctx.remaining());
                 let close = tokio::time::timeout(budget, store.close())
                     .await
                     .map_err(|_| "Task storage close timed out".to_owned())

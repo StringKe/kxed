@@ -885,7 +885,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | Event | 在途 `#[on]` handler | 自有切片：10%，至少 100 ms | drop handler，记 `event handler drain slice elapsed` |
 | Presence | drain 与 shutdown 的 Evict 与最终 Empty | `min(剩余, 1s)` | 返回错误，保持 drained 未完成 |
 | shutdown | Resident abort 后 join | `max(剩余, 250ms)` | 返回 cleanup error |
-| shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；存储关闭用自有切片 10%（至少 250 ms），Redis 存储任一 client 重连中时直接 abort | abort driver 后 join |
+| shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；Redis 存储关闭用自有切片 10%（至少 250 ms），任一 client 重连中时直接 abort；SQL 存储关池用自有切片 10%（至少 250 ms）与 `connect_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | abort driver 后 join |
 | shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort | abort 后 join |
 | shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `release_ping_timeout_ms` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
 | shutdown | cache pending task | 自有切片 10%（至少 250 ms） | 返回 `cache shutdown timed out` |
