@@ -77,6 +77,7 @@ pub(crate) struct PlacementMetrics {
     /// 自进程启动以来放置租约是否成功刷新过一次；`false` 表示归属判定还没有
     /// 第一份结论，调用方看到的 `Unavailable` 属于启动窗口而不是故障。
     primed: AtomicBool,
+    takeover_settled: AtomicBool,
     claim: [AtomicU64; 8],
 }
 
@@ -134,6 +135,10 @@ impl PlacementMetrics {
 
     pub(crate) fn set_primed(&self, primed: bool) {
         self.primed.store(primed, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_takeover_settled(&self, settled: bool) {
+        self.takeover_settled.store(settled, Ordering::Relaxed);
     }
 
     pub(crate) fn set_unstable_identity(&self, unstable: bool) {
@@ -214,6 +219,11 @@ impl PlacementMetrics {
         );
         write_gauge(
             &mut output,
+            "kxed_placement_takeover_settled",
+            u64::from(self.takeover_settled.load(Ordering::Relaxed)),
+        );
+        write_gauge(
+            &mut output,
             "kxed_placement_unstable_identity",
             u64::from(self.unstable_identity.load(Ordering::Relaxed)),
         );
@@ -248,6 +258,7 @@ impl PlacementMetrics {
             fence_skew_max_seconds: self.fence_skew_max_seconds.load(Ordering::Relaxed),
             unstable_identity: self.unstable_identity.load(Ordering::Relaxed),
             primed: self.primed.load(Ordering::Relaxed),
+            takeover_settled: self.takeover_settled.load(Ordering::Relaxed),
             claim_skipped: self.claim[claim_index(ClaimOutcome::Skipped)].load(Ordering::Relaxed),
             claim_released: self.claim[claim_index(ClaimOutcome::Released)].load(Ordering::Relaxed),
             claim_absent: self.claim[claim_index(ClaimOutcome::Absent)].load(Ordering::Relaxed),
@@ -305,6 +316,8 @@ pub struct PlacementMetricsSnapshot {
     /// 放置面是否已经完成首次租约刷新。等待归属判定的调用方与测试用它区分
     /// 「还在启动窗口」与「视图健康但本机不是 owner」。
     pub primed: bool,
+    /// 接管门控的锚点等待已过：冷激活只剩前任 release 握手，不再因本进程刚就绪或刚恢复租约而返回 `Unavailable`。
+    pub takeover_settled: bool,
     pub claim_skipped: u64,
     pub claim_released: u64,
     pub claim_absent: u64,

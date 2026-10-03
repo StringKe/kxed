@@ -170,6 +170,26 @@ pub fn active_rooms(client: &Client, port: u16) -> Result<f64> {
     series(&client.metrics(port)?, "kxed_resident_active")
 }
 
+/// 等全部在线进程的 `kxed_placement_takeover_settled` 变为 1，返回等待途中是否有进程报过 0。
+pub fn wait_takeover_settled(client: &Client, cluster: &Cluster) -> Result<bool> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut held = false;
+    for node in cluster.nodes.iter().filter(|node| node.serving()) {
+        while series(
+            &client.metrics(node.http)?,
+            "kxed_placement_takeover_settled",
+        )? != 1.0
+        {
+            held = true;
+            if Instant::now() >= deadline {
+                bail!("node {} kept the takeover gate closed", node.index);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    Ok(held)
+}
+
 pub fn wait_converged(client: &Client, cluster: &Cluster, live: usize) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(30);
     for node in cluster.nodes.iter().filter(|node| node.serving()) {

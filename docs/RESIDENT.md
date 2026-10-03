@@ -271,6 +271,8 @@ fail-closed 口径用**当前**活节点数，并要求连续成立 30 秒：`qu
 
 发布 `resident_hosting` 的进程把放置面接入 readiness：连续 degraded 超过 30 秒后 `/readyz` 返回 503，`kxed_placement_readiness` 置 0。窗口取 30 秒是因为滚动更新、gossip 收敛和短暂分区都会制造秒级 degraded 抖动，更短的窗口会让探针在正常收敛期间反复摘挂流量。runtime 每 500ms 采样一次 degraded，窗口的起点与恢复由采样决定，不取决于 `/readyz` 或 `/metrics` 何时被抓取；两次探针之间持续超过一个采样周期的恢复会让窗口重新计时。抖动窗口只在放置面曾经收敛过之后才生效：进程冷启动到第一次判定非 degraded 之前不给 grace，`/readyz` 直接返回 503，否则流量会被导向一个对 Resident 与 Cron 只会返回 `Unavailable` 的进程。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。该判定只影响 `is_ready`，不影响 `is_accepting`，避免「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。
 
+`/readyz` 返回 200 不表示本进程名下的冷激活已经放行。冷激活还受第 6 节接管门控约束：进程就绪或重新持有租约之后满一个接管跨度（默认 7.5 秒）才放行，这段时间对这些 key 的调用返回 `Unavailable`。readiness 不等这个跨度，原因有两个。第一，候选集按 `accepting` 计算，不看 readiness，其他进程照样把 key 路由过来，把 `/readyz` 压在 503 只能挡住外部负载均衡的流量，挡不住集群内调用。第二，这会让每次重启和每次租约恢复都多出一个接管跨度的 503，而 HTTP、WebSocket、Task 等其他执行面在此期间本可以正常服务。Resident 自己的可用性信号是 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时锚点等待已过，冷激活只剩前任 release 握手，框架在一次调用的重试预算内完成；为 0 时调用方会看到 `Unavailable`。
+
 视图变化时 watch loop 做差分 sweep：每次采样最多检查 256 个已激活实体，把不再归本机的撤销归属并标记 `Relocated`。一轮开始时拍下全部 key 的快照并按放置 digest 排成环，之后每次采样从游标继续走 256 条，因此跑完一整圈是 O(n log n) 而不是每次都从第 0 个分片重扫的 O(n²)；代价是这一轮期间额外持有最多 `residents.capacity.instances` 条记录的快照，这也是 sweep 的内存上界。视图变化开启新一轮时重拍快照，但游标从上一轮停下的 digest 之后接着走满一整圈，不回到环首：视图每个 tick 都变时尾部实体也不会饿死，从任意时刻起至多 `ceil(n / 256) + 1` 次采样，快照里的每个实体都会被按最新视图判定一次，覆盖性不依赖表的迭代序。未跑完期间 tick 间隔缩短到 `min(lease_tick, 25ms)`，所以视图变化后健康前任撤销任意一个 key 的归属最迟需要 `(ceil(capacity.instances / 256) + 1) × (min(lease_tick, 25ms) + 5ms)`，其中 5ms 是每个 tick 的调度与计算余量；默认 16384 个实例约 1.95 秒，上限 262144 个实例约 30.75 秒。sweep 只负责主动回收，正确性由每次调用的 `route()` 保证：`route()` 判定某个 key 归属其他节点时，会主动让出本机残留的 slot。
 
 ### 5.4 获得归属后重建
@@ -397,6 +399,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_placement_fence_skew_total` | counter | 本机墙钟落在一个已知 fence 的秒基数之后的累计次数 |
 | `kxed_placement_fence_skew_max_seconds` | gauge | 观察到的最大落后秒数；非零表示第 3.2 节的时钟前提正在被破坏 |
 | `kxed_placement_primed` | gauge | 1 表示本进程已经算出过第一份放置视图，0 表示仍在 bootstrapping；没有放置面的进程（未声明 Resident 或未加入集群）恒为 1 |
+| `kxed_placement_takeover_settled` | gauge | 1 表示第 6 节第 4 步的 `ready_at()` 锚点之后已满一个接管跨度、视图健康且租约有效，冷激活只剩前任 release 握手；0 表示门控仍在等待、视图 degraded 或租约失效。watch loop 每次 tick 采样，翻为 1 至多比门控晚一个 `lease_tick`，不会早于门控。`fabric.seeds` 为空且没见过远端成员的进程、不发布 `resident_hosting` 的进程与未声明 Resident 的进程恒为 1 |
 | `kxed_placement_unstable_identity` | gauge | `seeds` 非空但未显式配置 `fabric.node_id` 与 `fabric.generation`；对应日志是 info，告警以这个 gauge 为准 |
 | `kxed_placement_readiness` | gauge | 1 表示放置面按 readiness 计为可用；0 表示本进程 `resident_hosting=true` 且连续 degraded 超过 30 秒 |
 | `kxed_placement_claim_total` | counter | `outcome` = skipped/released/absent/retained/lease_wait/timeout/stale/backpressure，计数粒度见下文 |

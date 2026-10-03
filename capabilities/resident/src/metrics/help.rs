@@ -54,6 +54,7 @@ fn help(name: &str) -> &'static str {
         "kxed_placement_fence_skew_total" => "Times the local wall clock was behind a known fence second.",
         "kxed_placement_fence_skew_max_seconds" => "Largest observed lag of the local wall clock behind a fence second.",
         "kxed_placement_primed" => "1 once this process computed its first placement view.",
+        "kxed_placement_takeover_settled" => "1 when the takeover gate no longer holds cold activations for this process's readiness or lease start.",
         "kxed_placement_unstable_identity" => "1 when a clustered process runs without an explicit fabric.node_id and fabric.generation.",
         "kxed_placement_claim_total" => "Resident takeover claims by outcome.",
         _ => "",

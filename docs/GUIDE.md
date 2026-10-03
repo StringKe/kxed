@@ -1169,7 +1169,7 @@ Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透
 
 ### 验证
 
-两个进程的 `/readyz` 都返回 200 之后，放置视图还要几秒才收敛，这期间房间调用返回 503 `resident_unavailable`。下面先轮询到两个端口都能读房间，再写入：
+两个进程的 `/readyz` 都返回 200 之后，大约还有 8 秒房间调用返回 503 `resident_unavailable`。这是 Resident 的接管门控：进程就绪后要等满一个接管跨度（默认 7.5 秒）才放行新的冷激活，防止启动前已离开的旧 owner 仍持有房间。`/readyz` 不等这段时间；`/metrics` 上 `kxed_placement_takeover_settled` 变为 1 后，冷激活只剩一轮握手，调用会直接成功。下面先轮询到两个端口都能读房间，再写入：
 
 ```bash exec
 until curl --fail --silent --output /dev/null http://127.0.0.1:8080/rooms/lobby; do sleep 1; done

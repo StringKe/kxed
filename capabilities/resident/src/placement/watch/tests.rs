@@ -225,6 +225,39 @@ async fn a_lease_lapse_tears_down_every_entity_even_while_the_view_is_degraded()
     assert!(placement.lease_lapsed(Instant::now()));
 }
 
+/// `kxed_placement_takeover_settled` 与接管门控同锚点：首次续约后满一个接管跨度才为 1，degraded 或租约失效即回到 0。
+#[tokio::test(start_paused = true)]
+async fn takeover_settled_follows_the_claim_anchor() {
+    let local = NodeId(1);
+    let placement = PlacementState::clustered(local, Instant::now()).single_process(false);
+    let settings = ResidentSettings::default();
+    let settled = || placement.metrics().snapshot().takeover_settled;
+    placement.refresh_lease(Instant::now(), settings.placement_lease_ttl);
+    publish_takeover_settled(&placement, &settings, Instant::now(), true);
+    assert!(!settled());
+
+    tokio::time::advance(claim_span(&settings) - Duration::from_millis(1)).await;
+    publish_takeover_settled(&placement, &settings, Instant::now(), true);
+    assert!(!settled());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    publish_takeover_settled(&placement, &settings, Instant::now(), true);
+    assert!(settled());
+    publish_takeover_settled(&placement, &settings, Instant::now(), false);
+    assert!(!settled());
+
+    let single = PlacementState::clustered(local, Instant::now()).single_process(true);
+    publish_takeover_settled(&single, &settings, Instant::now(), false);
+    assert!(single.metrics().snapshot().takeover_settled);
+
+    let caller = PlacementState::clustered(local, Instant::now()).single_process(false);
+    let caller_settings = ResidentSettings {
+        hosting_enabled: false,
+        ..ResidentSettings::default()
+    };
+    publish_takeover_settled(&caller, &caller_settings, Instant::now(), false);
+    assert!(caller.metrics().snapshot().takeover_settled);
+}
+
 /// Fabric 停止后 membership 接收端每次都立即返回 Err，重算必须退回定时器节奏：
 /// 一个窗口内的唤醒次数以 `window / sleep_for` 为上界，不能空转。
 #[tokio::test]

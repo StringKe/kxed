@@ -110,6 +110,7 @@ impl PlacementState {
         // 没有集群就没有 bootstrap 阶段：`primed` 一开始就是真，指标必须与状态
         // 一致，否则单进程部署的面板永远显示「放置面还没就绪」。
         state.metrics.set_primed(true);
+        state.metrics.set_takeover_settled(true);
         state
     }
 

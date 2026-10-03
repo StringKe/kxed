@@ -13,7 +13,8 @@ use spawn::Cluster;
 use std::process::Command;
 use std::time::Duration;
 use window::{
-    active_rooms, rooms, score_all, settle, task_counters, wait_converged, wait_stable, Books,
+    active_rooms, rooms, score_all, settle, task_counters, wait_converged, wait_stable,
+    wait_takeover_settled, Books,
 };
 
 pub fn run() -> Result<()> {
@@ -68,6 +69,10 @@ pub fn run() -> Result<()> {
 
 fn single(client: &Client, cluster: &mut Cluster) -> Result<()> {
     wait_converged(client, cluster, 1)?;
+    ensure!(
+        !wait_takeover_settled(client, cluster)?,
+        "N=1 without seeds has no predecessor, yet the takeover gate was closed after /readyz"
+    );
     let rooms = rooms("solo", 4);
     let mut books = Books::default();
     score_all(client, cluster, &rooms, 7)?;
@@ -105,6 +110,11 @@ fn single(client: &Client, cluster: &mut Cluster) -> Result<()> {
 
 fn three(client: &Client, cluster: &mut Cluster) -> Result<()> {
     wait_converged(client, cluster, 3)?;
+    // /readyz 不等接管门控：冷启动的集群就绪后还有一个接管跨度不放行冷激活，gauge 必须如实报 0。
+    ensure!(
+        wait_takeover_settled(client, cluster)?,
+        "the takeover gate reported settled the moment a cold cluster became ready"
+    );
     let rooms = rooms("arena", 12);
     let mut books = Books::default();
     map_owners(client, cluster, &rooms)?;
@@ -167,17 +177,11 @@ fn map_owners(client: &Client, cluster: &Cluster, rooms: &[String]) -> Result<()
             .iter()
             .map(|node| active_rooms(client, node.http))
             .collect::<Result<_>>()?;
-        // 新集群的冷激活要先走一轮接管握手，期间快照返回 503。
-        crate::protocol::retry(
-            &format!("{room} first activation"),
-            Duration::from_secs(30),
-            || {
-                client
-                    .snapshot(cluster.nodes[0].http, room)?
-                    .map(|_| ())
-                    .ok_or_else(|| anyhow::anyhow!("no owner yet"))
-            },
-        )?;
+        // 全部进程 takeover_settled=1 之后，冷激活只剩一轮 release 握手，框架在一次调用内重试完成。
+        ensure!(
+            client.snapshot(cluster.nodes[0].http, room)?.is_some(),
+            "{room}: the first call after takeover_settled=1 returned 503"
+        );
         let after: Vec<f64> = cluster
             .nodes
             .iter()

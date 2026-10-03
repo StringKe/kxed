@@ -2,7 +2,7 @@
 //! 变化或 `lease_tick` 超时都当作「重算一次」的信号，不消费具体 epoch
 //! 值——连续变更被自然合并。N=1 无声明时不会 spawn；有声明时不发帧、不建 session。
 
-use super::claim::departed_hold;
+use super::claim::{claim_span, departed_hold};
 use super::{PlacementState, PlacementView};
 use crate::settings::ResidentSettings;
 use crate::table::ResidentTable;
@@ -157,6 +157,7 @@ fn tick(
     // 会让进程长期 degraded，租约在此期间失效意味着别的进程已经可以接管，本机
     // 的实体必须停用，否则业务持有的外部连接一直不断。
     if placement.lease_lapsed(now) && !teardown_after_lapse(placement, table) {
+        publish_takeover_settled(placement, settings, now, false);
         return TickOutcome {
             degraded: true,
             sweep_pending: pending,
@@ -165,16 +166,32 @@ fn tick(
     // 续约仍然只在视图健康时发生：冻结的进程与 degraded 的进程都必须走向
     // 「租约自然过期、admit 一律失败」。
     if next_degraded {
+        publish_takeover_settled(placement, settings, now, false);
         return TickOutcome {
             degraded: true,
             sweep_pending: pending,
         };
     }
     placement.refresh_lease(now, settings.placement_lease_ttl);
+    publish_takeover_settled(placement, settings, now, true);
     TickOutcome {
         degraded: false,
         sweep_pending: pending,
     }
+}
+
+/// 与 `claim::wait_quiet` 用同一个锚点和跨度。按 tick 采样，翻真至多比门控晚一个 tick，不会早于门控放行。
+/// 不发布 `resident_hosting` 的进程永远不是 owner，没有冷激活要等，恒为 1。
+fn publish_takeover_settled(
+    placement: &PlacementState,
+    settings: &ResidentSettings,
+    now: Instant,
+    healthy: bool,
+) {
+    let settled = !settings.hosting_enabled
+        || placement.is_single_process()
+        || (healthy && now >= placement.ready_at() + claim_span(settings));
+    placement.metrics().set_takeover_settled(settled);
 }
 
 /// 租约失效期间别的进程可能已经接管本机的实体：残留的 actor 拿着过期的内存

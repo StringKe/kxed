@@ -140,6 +140,7 @@ impl ResidentService {
         );
         let placement = crate::placement::PlacementMetrics::default();
         placement.set_primed(true);
+        placement.set_takeover_settled(true);
         output.push_str(&placement.render());
         output
     }
