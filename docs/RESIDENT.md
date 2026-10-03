@@ -172,7 +172,22 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，原地重试没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；`ResidentError::NotRegistered` 为 500 `resident_not_registered`。
 
-`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。`ReplyUndeliverable` 与 `TooLarge`/`Codec` 分开，是为了让调用方不会把「已执行、应答丢失」当成「请求被拒」重发，例如映射成 413 让客户端缩小请求后重试。它在 wire 上编码为追加在 `ResidentCallReply` 末尾的 `ReplyUndeliverable`，是不兼容的 wire 变更，滚动升级必须整批替换；owner 侧仍按原因计入 `kxed_resident_handle_total{outcome="too_large"|"codec"}`。只有选路后视图已变时的 `NotOwner` 与发送前拒绝（对端已退休、session 未建立）才触发重定向，视图未变的两者按 `Unavailable`、背压按 `Busy` 退避重试。actor 被 abort 时，排在执行中调用之后、handler 从未见过的调用原样交回并按 `Unavailable` 重试，执行中的那一次得到 `Interrupted`；远端调用方收到的 wire 应答分别是 `NotOwner` 与 `Timeout`，两者都不会被报成 `Panic`。`Panic` 只表示 owner 侧 handler 自己 panic。owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeout`，不再折进 `Busy`：`Busy` 只表示容量拒绝（未执行过），`Timeout` 表示可能已部分执行。该变体追加在 `ResidentCallReply` 末尾，是不兼容的 wire 变更：集群内不能同时运行认识与不认识这个变体的两种 binary，滚动升级必须整批替换。
+`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。
+
+| 条件 | 框架处理 |
+| --- | --- |
+| 选路后视图已变时的 `NotOwner`，或发送前拒绝（对端已退休、session 未建立） | 触发重定向 |
+| 视图未变时的 `NotOwner` 或发送前拒绝 | 按 `Unavailable` 退避重试 |
+| 背压 | 按 `Busy` 退避重试 |
+| actor 被 abort，调用排在执行中调用之后、handler 从未见过 | 原样交回并按 `Unavailable` 重试；远端调用方收到的 wire 应答是 `NotOwner` |
+| actor 被 abort，调用正在执行 | 得到 `Interrupted`；远端调用方收到的 wire 应答是 `Timeout` |
+| owner 侧 handler 自己 panic | `Panic`，abort 的两种情况都不会被报成 `Panic` |
+
+`ReplyUndeliverable` 与 `TooLarge`/`Codec` 分开，是为了让调用方不会把「已执行、应答丢失」当成「请求被拒」重发，例如映射成 413 让客户端缩小请求后重试。owner 侧仍按原因计入 `kxed_resident_handle_total{outcome="too_large"}` 或 `kxed_resident_handle_total{outcome="codec"}`。
+
+owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeout`，不再折进 `Busy`：`Busy` 只表示容量拒绝（未执行过），`Timeout` 表示可能已部分执行。
+
+`ReplyUndeliverable` 与 `Timeout` 两个变体都追加在 `ResidentCallReply` 末尾，是不兼容的 wire 变更：集群内不能同时运行认识与不认识这些变体的两种 binary，滚动升级必须整批替换。
 
 Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的业务 Call、Reply 与错误载荷）都按有界解码，解出一个完整值之后仍有剩余字节时按 `Codec` 处理，不丢弃尾部继续执行。业务错误类型取 `AppErr` 时按 `(status, message, code, retry_after_secs, details)` 五元组编码，见 [`SPEC.md`](SPEC.md) 第 12 节。
 
@@ -206,7 +221,22 @@ Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的�
 
 HRW 只有在参与者看到同一份候选集时才唯一。为此每个进程每个 mesh tick 计算自己的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`，不含 queue depth 与 conn_count），经 Fabric session 直接推送给每个成员。每帧推送还带发送方的单调时钟戳，以及发送方最近一次从接收方收到的时钟戳；接收方以回显的这枚戳（它自己发出的时刻）作为对端指纹的新鲜时刻，对端采样指纹一定晚于它收到这枚戳，所以发送队列、内核缓冲、TCP 重传或接收端积压造成的迟到只会让记账偏早，旧指纹不会因为晚到而被当作新鲜。放置视图只有在指纹与本机相同、且新鲜时刻在 3 秒内的成员数（含本机）达到 `fabric.placement.quorum` 时才有效；否则视图 degraded，原因为 `quorum`。指纹同时作为 gossip kv `placement_view` 发布，但该副本没有时效上界，不参与计数。候选集来自 gossip membership，agreement 来自 session 推送，两者走不同的网络平面，分区下的组合结果见第 7 节。
 
-gossip 仍通而 session 不通的成员由静默排除移出候选集。每个进程把连续 15 秒（`PLACEMENT_PROBE_SILENCE`）收不到其推送的成员发布成 gossip kv `placement_silent`；撤销报告要求推送以不超过 1 秒的间隔连续到达满 3 秒，本机 mesh tick 自身停顿超过 3 秒时重新计时，不把这段沉默算到对端，同时计入 `kxed_fabric_mesh_tick_stall_total` 并写限频 warn；停顿期间本机也不推送，对端可能把本机报成静默，排查本机被排除时先看这个计数。被至少 `fabric.placement.quorum` 个成员（含本机）同时报告的成员按角色排除：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集；报告者与被报告者都必须在当前 membership 里，自报不计；被排除的可能是本机自己。计票逐层剥离：每层取被报告次数最高且达到 quorum 的一批成员，按角色排除其中声明该角色的成员，这一批的报告此后不再计票，然后重算下一层。被隔离的进程收不到任何人、报告所有成员，它先被剥离，它的报告就不会与一条尚未撤销报告的抖动链路叠加，把能互相通信的成员推过门槛。各角色在某一层会让本角色的成员全部被排除时单独停止并保留已排除的层：三个进程互相报告时报告图是对称的，谁也分辨不出被隔离的是哪个，这时一个都不排除，被隔离成员名下的 key 要等抖动链路的报告撤销后才重新放置；唯一的 scheduler 被隔离时它只退出 Resident 候选集。quorum 为 1 时本机一票就够，因此不做静默排除。指纹按被排除成员不发布 `resident_hosting`、不具备 `TASK_SCHEDULING` 计算，排除集不同的两个进程指纹不同、互不计入 agreement，所以排除只在 agreement 成立的一侧生效。`kxed_fabric_placement_excluded_peers` 是本机视图中在任一角色被排除的成员数；`ResidentHosts::excluded()` 只含 hosting 排除集，它是接管门控的前任集合。
+gossip 仍通而 session 不通的成员由静默排除移出候选集。
+
+| 条件 | 行为 | 指标或日志 |
+| --- | --- | --- |
+| 连续 15 秒（`PLACEMENT_PROBE_SILENCE`）收不到某成员的推送 | 把该成员发布到 gossip kv `placement_silent` | - |
+| 推送以不超过 1 秒的间隔连续到达满 3 秒 | 撤销报告 | - |
+| 本机 mesh tick 自身停顿超过 3 秒 | 重新计时，不把这段沉默算到对端；停顿期间本机也不推送，对端可能把本机报成静默 | `kxed_fabric_mesh_tick_stall_total`，写限频 warn；排查本机被排除时先看这个计数 |
+| 被至少 `fabric.placement.quorum` 个成员（含本机）同时报告 | 按角色排除：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集 | `kxed_fabric_placement_excluded_peers` |
+
+报告者与被报告者都必须在当前 membership 里，自报不计；被排除的可能是本机自己。
+
+计票逐层剥离：每层取被报告次数最高且达到 quorum 的一批成员，按角色排除其中声明该角色的成员，这一批的报告此后不再计票，然后重算下一层。被隔离的进程收不到任何人、报告所有成员，它先被剥离，它的报告就不会与一条尚未撤销报告的抖动链路叠加，把能互相通信的成员推过门槛。
+
+各角色在某一层会让本角色的成员全部被排除时单独停止并保留已排除的层：三个进程互相报告时报告图是对称的，谁也分辨不出被隔离的是哪个，这时一个都不排除，被隔离成员名下的 key 要等抖动链路的报告撤销后才重新放置；唯一的 scheduler 被隔离时它只退出 Resident 候选集。quorum 为 1 时本机一票就够，因此不做静默排除。
+
+指纹按被排除成员不发布 `resident_hosting`、不具备 `TASK_SCHEDULING` 计算，排除集不同的两个进程指纹不同、互不计入 agreement，所以排除只在 agreement 成立的一侧生效。`kxed_fabric_placement_excluded_peers` 是本机视图中在任一角色被排除的成员数；`ResidentHosts::excluded()` 只含 hosting 排除集，它是接管门控的前任集合。
 
 | 部署 | `fabric.placement.quorum` | 容错 |
 |---|---:|---|

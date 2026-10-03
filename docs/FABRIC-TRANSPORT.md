@@ -134,7 +134,13 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
 | `placement_silent` | 逗号分隔、严格升序的 32 位小写十六进制 NodeId，至多 32 项；空串表示没有 | 视为没有报告，peer 仍保留 |
 
-`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员；被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出的成员按角色退出候选集：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集；计票按被列出次数逐层剥离，指纹按它不 hosting、不具备 `TASK_SCHEDULING` 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。`resident_peers_adopted()` 返回 TTL 内放置探针指纹与本机当前视图一致的 Resident 候选对端数与候选对端总数（候选条件与 `resident_hosts` 相同，不含本机）；停机中的 Resident 在撤销 `resident_hosting` 后用它判断对端是否已把本机移出候选集，见 [`RESIDENT.md`](RESIDENT.md) 第 6 节。
+`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。
+
+`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
+
+`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员。被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出的成员按角色退出候选集：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集。计票按被列出次数逐层剥离，指纹按它不 hosting、不具备 `TASK_SCHEDULING` 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
+
+`resident_peers_adopted()` 返回 TTL 内放置探针指纹与本机当前视图一致的 Resident 候选对端数与候选对端总数（候选条件与 `resident_hosts` 相同，不含本机）；停机中的 Resident 在撤销 `resident_hosting` 后用它判断对端是否已把本机移出候选集，见 [`RESIDENT.md`](RESIDENT.md) 第 6 节。
 
 `work_intake` 表示本机是否接纳新的 dispatch 与新的 Task 执行。facade kernel 把它接到 lifecycle：`begin_shutdown` 让 `is_draining()` 为真的同时它变为 `false`，下一个 mesh tick 发布。对端据此把该成员移出 Task 负载快照、`eligible_task_executors` 与亲和 Task 的 HRW 输入；本机同样不再把自己算作 Task 执行候选（`local_task_eligible`），但 `local_task_capable` 仍可作为没有其他候选时的本机回落。它不进入 `placement_view` 指纹，也不影响 `resident_hosts`：drain 中的成员继续是 Resident 放置候选，已激活实体继续服务，直到 Resident 自己的 `drain` 撤销 `resident_hosting`。缺失读作 `true`，滚动升级期间旧版本进程保持原有资格。gossip 送达之前，陈旧选路由接收侧兜底：facade mailbox 在 intake 关闭后对新的远端 dispatch ask 与 `KIND_TASK_EXECUTE` 在 handler 之前回 `Reject::Closed`，Resident、Presence 与 placement kind 不受影响。
 
@@ -199,7 +205,31 @@ ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：�
 
 在途 ask 与 ack 的归属键是 `(NodeId, session route token)` 而不是单独的 `NodeId`。因此 `Interrupted` 的粒度是 session：只有登记在被关闭那条 session 上的条目被结算，同一 peer 上另一条健康 session 的在途请求不受影响，重复 session 被拒绝时也不会误杀先建立的那条。不是本 session 登记的 Reply、Reject 或 AckBatch 一律丢弃并累加 `kxed_fabric_foreign_settle_total`；该 series 的 rate 大于 0 表示协议违规或有人在伪造结算。每次丢弃都计数，warn 全进程共用一个窗口，每 30 秒至多一条，其余降为 debug 并计入下一条 warn 的 `suppressed`。
 
-每条 session 只按第一次关闭的原因累加一次 `kxed_fabric_session_closed_total{reason}`：`write_error` 是 socket 写失败，`read_error` 是读到 EOF 或读失败，`protocol` 是对端发来非法帧、非法信用或超出应答额度，`silent` 是放置探针静默被拆除，`internal` 是本机 session task 失败、handler panic 或内部队列已关闭，`retired` 是成员离开或换代、被新 session 替换或安装时被拒，`shutdown` 是本机退出。写失败会 abort reader，原因只在这个计数与 writer 的 debug 日志里留下。入站握手的 I/O 失败或 2 秒超时计入 `kxed_fabric_accept_handshake_failed_total`，PSK 不匹配另计 `kxed_fabric_auth_reject_total`，对端 Hello 版本不同另计 `kxed_fabric_hello_version_mismatch_total`（入站与出站都计，warn 按上文限频），握手成功但接纳条件不成立（对端不在当前 membership、generation 过期、本机已开始停机、已有同一对端的未关闭 session 或 session 数已满）计入 `kxed_fabric_accept_peer_reject_total`，并在接纳确认里明确拒绝；发起方在接纳确认里拒绝本机（`REFUSED`）同样计入 `kxed_fabric_accept_peer_reject_total`，不计 `kxed_fabric_accept_handshake_failed_total`。这两种接纳拒绝在 gossip 收敛前随对端每次重拨出现，日志只到 debug，发起方收到拒绝后不安装 session，这段窗口里发往该对端的 ask 在发送前就得到 never-delivered 的 `PeerDead`，不会被结算成 `Interrupted`。
+每条 session 只按第一次关闭的原因累加一次 `kxed_fabric_session_closed_total{reason}`：
+
+| 关闭条件 | `reason` |
+| --- | --- |
+| socket 写失败 | `write_error` |
+| 读到 EOF 或读失败 | `read_error` |
+| 对端发来非法帧、非法信用或超出应答额度 | `protocol` |
+| 放置探针静默被拆除 | `silent` |
+| 本机 session task 失败、handler panic 或内部队列已关闭 | `internal` |
+| 成员离开或换代、被新 session 替换或安装时被拒 | `retired` |
+| 本机退出 | `shutdown` |
+
+写失败会 abort reader，原因只在这个计数与 writer 的 debug 日志里留下。
+
+握手与接纳失败分别计数：
+
+| 条件 | 行为 | 指标或日志 |
+| --- | --- | --- |
+| 入站握手 I/O 失败或 2 秒超时 | 握手失败 | `kxed_fabric_accept_handshake_failed_total` |
+| PSK 不匹配 | 握手失败 | 另计 `kxed_fabric_auth_reject_total` |
+| 对端 Hello 版本不同 | 握手失败 | 另计 `kxed_fabric_hello_version_mismatch_total`（入站与出站都计，warn 按上文限频） |
+| 握手成功但接纳条件不成立（对端不在当前 membership、generation 过期、本机已开始停机、已有同一对端的未关闭 session 或 session 数已满） | 在接纳确认里明确拒绝 | `kxed_fabric_accept_peer_reject_total`，日志只到 debug |
+| 发起方在接纳确认里拒绝本机（`REFUSED`） | 不安装 session | `kxed_fabric_accept_peer_reject_total`，不计 `kxed_fabric_accept_handshake_failed_total`，日志只到 debug |
+
+这两种接纳拒绝在 gossip 收敛前随对端每次重拨出现。发起方收到拒绝后不安装 session，这段窗口里发往该对端的 ask 在发送前就得到 never-delivered 的 `PeerDead`，不会被结算成 `Interrupted`。
 
 `silent` 的判据是距离「最后一次收到放置探针」与「当前 session 安装」两者中较晚者超过 15 秒，每拆一条仍未关闭的 session，`kxed_fabric_silent_session_reaped_total` 加一并写一条带 `peer` 的 warn（告警 `KxedFabricSilentSessionReaped` 依赖它）：装好后一帧探针都没收到的 session 同样被拆除，mesh 下一个 tick 重新 dial（session 装上时 dial 退避已清零，拆除后的第一次重拨不等待）；上一条 session 留下的陈旧探针记录也不会缩短新 session 的时限。dial 与 accept 两侧的 Fabric socket 都开启 TCP keepalive（空闲 10 秒起探测，间隔 5 秒，3 次无应答断开），Linux 上另设 30 秒 `TCP_USER_TIMEOUT`，对端断电或断网而本机仍有未确认出站数据时由内核让写失败，不必等探针静默。
 
