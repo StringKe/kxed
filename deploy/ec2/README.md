@@ -94,7 +94,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
 
 同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
-三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 改抓这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。load balancer 到不了 loopback，因此公网代理在 `80` 端口转发 `/readyz`：NGINX 先问 `8080`，得到 404 时改问 `9090`；Caddy 按 `KXED_READY_PORT` 选择端口，split public 安装 `caddy-public.env` 把它设为 `9090`。所有 preset 的 target group 因此都用代理的 `/readyz`。
+三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 改抓这个只在 loopback 的运维端口。Prometheus（含 agent 模式）默认在 `0.0.0.0:9090` 监听自身的 web 端口，同机运行时必须用 `--web.listen-address` 换到其他端口（例如 `127.0.0.1:9091`），否则后启动的一方绑定失败退出。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。load balancer 到不了 loopback，因此公网代理在 `80` 端口转发 `/readyz`：NGINX 先问 `8080`，得到 404 时改问 `9090`；Caddy 按 `KXED_READY_PORT` 选择端口，split public 安装 `caddy-public.env` 把它设为 `9090`。所有 preset 的 target group 因此都用代理的 `/readyz`。
 
 N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作为普通 backend 使用。N>1 文件中的 `10.0.1.10` 必须改为当前实例的私网地址，`kxed-seed.internal` 必须解析到至少一个存活 seed 的私网地址。`KXED__FABRIC__CLUSTER__ADVERTISE` 和 `KXED__FABRIC__GOSSIP__ADVERTISE` 只能发布其他实例可达的私网地址，不能发布 `0.0.0.0`、`127.0.0.1` 或公网反向代理地址。
 
