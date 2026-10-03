@@ -1,5 +1,4 @@
 pub(crate) const UDP_BINDING_SHARDS: usize = 64;
-const UDP_BINDING_CAPACITY: usize = 4096;
 pub(crate) const UDP_EXPIRY_BATCH: usize = 64;
 type UdpBindingShard = Mutex<HashMap<SocketAddr, UdpBinding>>;
 
@@ -22,6 +21,7 @@ pub(crate) struct UdpBindingRegistry {
     pub(in crate::runtime) lifecycle: RwLock<()>,
     pub(in crate::runtime) shards: Box<[UdpBindingShard]>,
     hash: std::collections::hash_map::RandomState,
+    capacity: usize,
     pub(in crate::runtime) count: std::sync::atomic::AtomicUsize,
     pub(in crate::runtime) capacity_rejects: std::sync::atomic::AtomicU64,
     pub(in crate::runtime) closed_rejects: std::sync::atomic::AtomicU64,
@@ -29,7 +29,7 @@ pub(crate) struct UdpBindingRegistry {
 }
 
 impl UdpBindingRegistry {
-    pub(in crate::runtime) fn new() -> Self {
+    pub(in crate::runtime) fn new(capacity: usize) -> Self {
         Self {
             open: AtomicBool::new(true),
             lifecycle: RwLock::new(()),
@@ -37,6 +37,7 @@ impl UdpBindingRegistry {
                 .map(|_| Mutex::new(HashMap::new()))
                 .collect(),
             hash: std::collections::hash_map::RandomState::new(),
+            capacity,
             count: std::sync::atomic::AtomicUsize::new(0),
             capacity_rejects: std::sync::atomic::AtomicU64::new(0),
             closed_rejects: std::sync::atomic::AtomicU64::new(0),
@@ -55,7 +56,7 @@ impl UdpBindingRegistry {
     pub(in crate::runtime) fn try_reserve_new(&self) -> bool {
         self.count
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                (count < UDP_BINDING_CAPACITY).then_some(count + 1)
+                (count < self.capacity).then_some(count + 1)
             })
             .is_ok()
     }

@@ -76,6 +76,7 @@ async fn main() -> kxed::Result<()> {
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
     let resource_mode = resources::mode(runtime.repository())?;
     let app = App::new()
+        .version(env!("CARGO_PKG_VERSION"))
         .runtime_config(runtime)
         .routes(|router| {
             router
@@ -211,8 +212,8 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
 }
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> std::result::Result<(), AppErr> {
-    ctx.bind_addr(packet.src, claimed_uid(b"udp:", &packet.bytes))?;
-    ctx.reply_bytes(packet.src, packet.bytes)?;
+    ctx.bind(claimed_uid(b"udp:", &packet.bytes))?;
+    ctx.reply_bytes(packet.bytes)?;
     Ok(())
 }
 

@@ -130,3 +130,60 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
     );
     running.shutdown().await.expect("UDP boundary shutdown");
 }
+
+/// 伪造来源的 UDP 请求只能换来至多 3 倍字节的回复；`bind` 之后来源视为已认证，不再受限。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .on_udp(udp_amplification)
+        .start()
+        .await
+        .expect("start UDP amplification app");
+    let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("UDP amplification client");
+    let target = running.udp.expect("UDP listener");
+    client
+        .send_to(b"0123456789", target)
+        .await
+        .expect("UDP probe");
+    assert_eq!(read_udp(&client).await, vec![2_u8; 30]);
+    let (_, metrics) = http_get(running.http, "/metrics").await;
+    assert_eq!(
+        metric_value(
+            &metrics,
+            "kxed_udp_reply_reject_total{reason=\"amplification\"}"
+        ),
+        1
+    );
+
+    client
+        .send_to(b"bind-first", target)
+        .await
+        .expect("UDP bind probe");
+    #[cfg(target_os = "linux")]
+    {
+        let mut buffer = vec![0_u8; 65_536];
+        let (length, _) =
+            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
+                .await
+                .expect("bound reply timeout")
+                .expect("bound reply");
+        assert_eq!(length, MAX_UDP_PAYLOAD);
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (_, metrics) = http_get(running.http, "/metrics").await;
+    assert_eq!(
+        metric_value(
+            &metrics,
+            "kxed_udp_reply_reject_total{reason=\"amplification\"}"
+        ),
+        1,
+        "a bound source is not limited"
+    );
+    running
+        .shutdown()
+        .await
+        .expect("UDP amplification shutdown");
+}

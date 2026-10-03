@@ -147,10 +147,7 @@ pub(crate) fn spawn_udp_receive(
                         runtime.udp_inbound.record_drop(UdpDropReason::HandlerCapacity);
                         continue;
                     }
-                    let ctx = UdpCtx {
-                        runtime: Arc::downgrade(&runtime),
-                        src,
-                    };
+                    let ctx = UdpCtx::new(Arc::downgrade(&runtime), src, length);
                     let datagram = Datagram {
                         src,
                         bytes: Bytes::copy_from_slice(&buffer[..length]),
@@ -197,7 +194,7 @@ fn record_udp_handler_outcome(runtime: &Runtime, outcome: UdpHandlerOutcome) {
         UdpHandlerOutcome::Finished(Err(error)) => {
             log_protocol_error("udp", "datagram", "finished", None, &error)
         }
-        UdpHandlerOutcome::Panicked => runtime.handler_panicked("udp", "datagram"),
+        UdpHandlerOutcome::Panicked => runtime.handler_panicked("udp", "datagram", None),
     }
 }
 
@@ -207,6 +204,7 @@ pub(crate) fn spawn_udp_expirer(runtime: Weak<Runtime>) -> JoinHandle<()> {
             return;
         };
         let interval = strong
+            .limits
             .udp_idle_timeout
             .checked_div((UDP_BINDING_SHARDS * 2) as u32)
             .unwrap_or(Duration::from_millis(10))

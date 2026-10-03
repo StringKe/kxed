@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
-/// 编译期固定的每 Runtime WS/TCP connection slot，不可配置。
+/// `server.connections.max` 的默认值；loopback 在默认豁免网段内，拒绝原因只会是 busy，不会是 source_busy。
 const CONNECTION_CAPACITY: usize = 4_096;
 const PING: &[u8] = b"ping";
 

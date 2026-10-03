@@ -19,8 +19,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             let running = App::new()
                 .runtime_config(runtime_config(&[])?)
                 .on_udp(|packet: Datagram, ctx: UdpCtx| async move {
-                    ctx.reply_bytes(packet.src, packet.bytes)
-                        .map_err(AppErr::from)
+                    ctx.reply_bytes(packet.bytes).map_err(AppErr::from)
                 })
                 .start()
                 .await

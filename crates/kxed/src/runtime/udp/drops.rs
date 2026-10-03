@@ -32,6 +32,10 @@ impl UdpInboundStats {
     }
 
     pub(crate) fn render(&self, output: &mut String) {
+        let _ = writeln!(
+            output,
+            "# HELP kxed_udp_drop_total Inbound datagrams dropped before a handler ran, by reason."
+        );
         let _ = writeln!(output, "# TYPE kxed_udp_drop_total counter");
         for (reason, counter) in [
             ("not_accepting", &self.not_accepting),
@@ -44,6 +48,10 @@ impl UdpInboundStats {
                 counter.load(Ordering::Relaxed)
             );
         }
+        let _ = writeln!(
+            output,
+            "# HELP kxed_udp_handlers_in_flight Datagram handlers currently running."
+        );
         let _ = writeln!(output, "# TYPE kxed_udp_handlers_in_flight gauge");
         let _ = writeln!(
             output,

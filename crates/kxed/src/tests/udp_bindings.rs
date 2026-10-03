@@ -126,3 +126,31 @@ async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction()
     assert!(runtime.udp_bindings.is_empty());
     runtime.shutdown().await.expect("shutdown");
 }
+
+#[tokio::test]
+async fn udp_binding_capacity_follows_server_udp_max_bindings() {
+    let transport = TransportLimits {
+        udp_max_bindings: 2,
+        ..TransportLimits::default()
+    };
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime_with(config, transport, None)
+        .await
+        .expect("runtime");
+    let (udp_out, _receiver) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
+    runtime.udp_out.store(Some(Arc::new(udp_out)));
+    for index in 0..2 {
+        runtime
+            .bind_udp(udp_source(index), udp_uid(index))
+            .expect("bind within the configured capacity");
+    }
+    assert_eq!(
+        runtime.bind_udp(udp_source(2), udp_uid(2)),
+        Err(Reject::Busy)
+    );
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_udp_binding_limit 2\n"));
+    runtime.clear_udp_bindings();
+    runtime.shutdown().await.expect("shutdown");
+}

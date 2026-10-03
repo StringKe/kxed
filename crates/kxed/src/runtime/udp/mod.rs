@@ -102,6 +102,15 @@ impl Runtime {
         Ok(())
     }
 
+    /// 来源已经过 `bind` 且未被抢占：业务已认证它，回复不再受反放大预算约束。
+    pub(crate) fn udp_bound(&self, src: SocketAddr) -> bool {
+        self.udp_bindings
+            .shard(&src)
+            .lock()
+            .get(&src)
+            .is_some_and(|binding| !binding.is_terminated())
+    }
+
     pub(crate) fn touch_udp(&self, src: SocketAddr) {
         if !self.udp_bindings.open.load(Ordering::Relaxed) {
             return;
@@ -158,7 +167,7 @@ impl Runtime {
         let mut key_count = 0;
         let mut shard = self.udp_bindings.shards[shard_index].lock();
         for (src, binding) in shard.iter() {
-            if now.saturating_duration_since(binding.last_seen) < self.udp_idle_timeout {
+            if now.saturating_duration_since(binding.last_seen) < self.limits.udp_idle_timeout {
                 continue;
             }
             keys[key_count] = Some(*src);
