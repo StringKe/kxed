@@ -1,6 +1,7 @@
 //! 校验 DSL 的合同验证。逐条规则的判定样例在 `rules`，控件属性映射在 `attributes`。
 
 mod attributes;
+mod derived;
 mod rules;
 
 use super::*;

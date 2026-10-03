@@ -7,6 +7,7 @@ mod chrome;
 mod code;
 mod component;
 mod decorate;
+mod derived;
 mod descriptions;
 mod key_values;
 mod link;

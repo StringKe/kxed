@@ -77,6 +77,8 @@ impl SchemaComponent for Rating {
 field_builders!(Rating);
 ```
 
+自定义字段不需要额外的 trait 方法就能进入 `Validator::from_schema` 与 `Dehydrator::from_schema` 的派生范围：render 经过 `Field::bind`、`bind_bool`、`bind_values` 或 `prepare` 时字段就被收集。
+
 `examples/livecell-custom-field` 是这条扩展路径的可运行证据：`Rating` 星级评分字段完全定义在 example crate 内，只依赖 facade 的 `livecell-sdui` feature，声明 `demo-rating` 与 `demo-rating-star` 两个自有槽位并附带自己的 CSS 文件，与内置 `TextInput` 一起放进同一个 `Section`。
 
 ## 字段事件
@@ -292,7 +294,7 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 
 ## 只读详情与仪表盘
 
-`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。
+`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。详情与表单字段一一对应时用 `Infolist::from_schema(record, form)`：表单的每个顶层字段成为一条 `TextEntry`，label 沿用字段声明，敏感字段与按这条记录不可见的字段不展示。
 
 三条边界对两者同时成立：
 
@@ -547,7 +549,7 @@ TextInput::make("email")
 
 空值只触发 `required` 家族、`accepted`、`declined` 与 `custom`；其余规则对空值放行，可选字段留空不会误报格式错误。空值判定是缺席、`null`、只含空白的字符串、空数组与空对象，`false` 与 `0` 不算空。
 
-文案默认是简体中文并带 `:attribute` 占位。占位取 `validation_attribute`，缺省取 label，再缺省取字段名。整条覆盖用 `Rule::message(...)`，按规则 key 覆盖用 `Field::validation_message(key, ...)`，key 就是 `Rule::key()` 的返回值。
+文案默认是英文并带 `:attribute` 占位，例如 `The :attribute field is required.`。占位取 `validation_attribute`，缺省取 label，再缺省取字段名。整条覆盖用 `Rule::message(...)`，按规则 key 覆盖用 `Field::validation_message(key, ...)`，key 就是 `Rule::key()` 的返回值。
 
 `Rule::regex(pattern, description)` 实现的是 HTML `pattern` 属性语义的整串匹配，支持字面量、`.`、字符类与范围、`\d \D \w \W \s \S`、`(...)` 与 `(?:...)` 分组、选择 `|`，以及 `* + ? {n} {n,} {n,m}` 与懒惰后缀。服务端先按浏览器 `v` flag 的语法解析，再翻译给 `regex` crate 以线性时间判定；`v` flag 拒绝的写法（字符类里未转义的 `( ) [ ] { } / - \ |`、双写保留标点、非语法字符的转义、给锚点加量词）服务端同样拒绝，因为浏览器遇到非法 pattern 会静默忽略整条约束。`.` 不匹配 `\n \r    `，`\s` 与 JavaScript 同义，`\d \w` 只含 ASCII。lookahead、lookbehind、反向引用与 `\b` 不在支持范围内，遇到它们一律判不通过。三条 fail-closed 上限是 pattern 最长 512 字符、被判定文本最长 4096 字符、编译后的自动机最大 256 KiB；解析失败或超限同样判不通过。`alpha`、`alpha_num`、`alpha_dash` 与 HTML `pattern` 共用同一份匹配器，两侧结论一致。
 
@@ -561,7 +563,9 @@ if !contact::validator().report(&self.form, context) {
 
 `report` 产出与 `ClosureCtx::validation_error` 同形的 `BTreeMap<String, Vec<String>>`，逐条写进 `EventContext::invalidate`，与手写 `invalidate` 走同一条回传通道。只要结果不要副作用时用 `run`、`run_as`、`run_in` 或 `is_valid`。
 
-提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留；被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
+字段集合有两种来源。`Validator::new().field(&x)` 逐个列出字段；`Validator::from_schema(schema)` 从表单派生，判定时按当前取值把 schema 收集渲染一遍（HTML 丢弃），取回渲染中经过 `Field::prepare`、`bind`、`bind_bool` 或 `bind_values` 的全部字段，非当前页签、折叠面板与 `Repeater`、`Builder` 条目里的字段都在内；`Wizard` 在收集渲染时渲染全部步骤，正常渲染仍只渲染当前步。不可见容器（`visible(false)` 的 `Group`、`FusedGroup`、`Collapse` 面板与容器字段）下的字段不校验。名字以 `$` 开头的框架命名空间字段（modal、表格状态）不在派生范围内。`.child(Html)` 里预先渲染好的字段没有经过这次渲染，也不在派生范围内，需要时用 `.field(&x)` 补上。两种来源可以组合：`.field(&x)` 追加字段或替换同名派生字段的声明，`.without("name")` 去掉一个字段及其子字段，`.schema(...)` 再追加一份派生来源。
+
+提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator::from_schema(schema)` 是白名单模式：提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键都不出现；store 里缺席且转换结果为 `null` 的字段不写；容器字段按自身取值写入，再逐条应用子字段声明。只用 `.field(&x)` 构造的 `Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留。两种模式下被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
 
 集合字段与标量字段用同一条取值规则：field store 与组件 state 的合并视图里已有该路径的数组时以它为准，`TagsInput::tags`/`values`、`KeyValue::entries`、`Repeater::items` 与 `Builder::blocks` 的声明值只是 default。可见的集合字段在渲染时把渲染方式登记给 runtime（按视图或按声明值，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），第一次 `$field.*` 或下标写入之前 runtime 据此在 store 里建立数组，删除第一个声明项因此只删掉这一项。`Repeater` 与 `Builder` 的条目 key 取 `id`，其次 `key`（字符串或整数），缺席时退回下标，与 runtime 引用条目的身份同一规则；从 store 重建条目时按 key 对回声明项，沿用其 schema 与标题。`FormState::current(context.fields())` 与 `submit` 取 `FieldView::merge`：runtime 的 field store 按渲染的同一规则叠在装载值上，再补上按声明值展示的集合，因此同一条消息里 runtime 消费的 `$field.*`、声明值物化、重挂回放以及用户没动过的声明值集合都进入提交面。
 
@@ -582,7 +586,7 @@ if !contact::validator().report(&self.form, context) {
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
 - 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`from_query_string` 也会复位该标志。
-- modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key。
+- modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key，`Action::modal_form()` 交出 modal 表单的 schema，交给 `Validator::from_schema` 与 `Dehydrator::from_schema` 派生这次提交的校验与提交面。
 
 `examples/livecell-foundation` 的 `/a` 是可运行证据：一组带规则的字段、保存时的批量校验、提交面上的 `trim` 与小写归一，以及一个被排除在提交面之外的 disabled 字段。
 

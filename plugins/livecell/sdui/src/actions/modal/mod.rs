@@ -92,6 +92,10 @@ impl Modal {
         self
     }
 
+    pub(crate) fn schema_source(&self) -> &SchemaSource {
+        &self.schema
+    }
+
     pub fn submit_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.submit_label = label.into_closure();
         self

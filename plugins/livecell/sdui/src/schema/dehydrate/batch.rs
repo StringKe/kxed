@@ -1,9 +1,10 @@
-//! 从 field store 生成提交面。逐字段改写而不是重建，因此 table state 这类非字段条目原样保留，
-//! 被排除的字段则整条路径消失。
+//! 从 field store 生成提交面。`from_schema` 构造的转换器从空对象开始，只写入留在提交面上的字段；
+//! 只用 `field` 构造时逐字段就地改写，table state 这类非字段条目原样保留。两种模式下被排除的字段
+//! 都整条路径消失。容器字段按自身取值写入，再逐条应用子字段声明。
 
+use crate::schema::derived::{covers, FieldSet};
 use crate::schema::field::AsField;
-use crate::schema::nested::expand;
-use crate::schema::{ClosureCtx, Field};
+use crate::schema::{ClosureCtx, Field, IntoSchema};
 use crate::{RenderOperation, Viewer};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -11,7 +12,7 @@ use std::collections::BTreeMap;
 /// 按声明顺序持有一组字段的提交面转换器。
 #[derive(Clone, Default)]
 pub struct Dehydrator {
-    fields: Vec<Field>,
+    fields: FieldSet,
 }
 
 impl Dehydrator {
@@ -19,6 +20,18 @@ impl Dehydrator {
         Self::default()
     }
 
+    /// 只输出 schema 渲染时出现的字段：disabled、不可见字段与表单外的键都不进提交面。
+    pub fn from_schema(schema: impl IntoSchema) -> Self {
+        Self::new().schema(schema)
+    }
+
+    /// 再追加一份派生来源，同名字段以先出现的为准。
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.fields.source(schema.into_schema());
+        self
+    }
+
+    /// 追加字段；与派生字段同名时替换派生的声明。
     pub fn field(mut self, field: &impl AsField) -> Self {
         self.fields.push(field.as_field().clone());
         self
@@ -28,8 +41,15 @@ impl Dehydrator {
     where
         F: AsField + 'a,
     {
-        self.fields
-            .extend(fields.into_iter().map(|field| field.as_field().clone()));
+        for field in fields {
+            self.fields.push(field.as_field().clone());
+        }
+        self
+    }
+
+    /// 派生时去掉名为 `name` 的字段及其子字段。
+    pub fn without(mut self, name: impl Into<String>) -> Self {
+        self.fields.exclude(name.into());
         self
     }
 
@@ -46,27 +66,19 @@ impl Dehydrator {
 
     /// 在既有渲染上下文里转换，供组件复用同一份 state 求值。
     pub fn apply_in(&self, store: &Value, ctx: &ClosureCtx<'_>) -> Value {
-        let mut output = store.clone();
-        for field in &self.fields {
-            if !apply_one(store, &mut output, field, ctx) {
+        let mut output = if self.fields.derives() {
+            Value::Object(Map::new())
+        } else {
+            store.clone()
+        };
+        let mut removed: Vec<String> = Vec::new();
+        for entry in self.fields.entries(ctx) {
+            if removed.iter().any(|prefix| covers(prefix, &entry.name)) {
                 continue;
             }
-            let mut removed: Vec<String> = Vec::new();
-            for nested in expand(field, ctx) {
-                let under_removed = removed.iter().any(|prefix| {
-                    nested.name == *prefix || nested.name.starts_with(&format!("{prefix}."))
-                });
-                if under_removed {
-                    continue;
-                }
-                if !apply_one(
-                    store,
-                    &mut output,
-                    &nested.field,
-                    &ctx.for_scope(&nested.scope),
-                ) {
-                    removed.push(nested.name);
-                }
+            let scoped = ctx.for_scope(&entry.scope);
+            if !apply_one(store, &mut output, &entry.field, &scoped) {
+                removed.push(entry.name);
             }
         }
         output

@@ -1,5 +1,6 @@
 use super::*;
-use crate::schema::{AsField, ElementKind, Field};
+use crate::layouts::{Step, Wizard};
+use crate::schema::{AsField, ElementKind, Field, Schema};
 use crate::{RenderOperation, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -98,4 +99,33 @@ fn the_batch_dehydrator_rewrites_fields_and_keeps_everything_else() {
         submitted,
         json!({"name": "Ada", "table": {"page": 2}, "team": {"lead": "Bob"}})
     );
+}
+
+/// 浏览器能写任意 `field:` 路径；从 schema 派生的提交面只放行表单里留在提交面上的字段。
+#[test]
+fn the_schema_dehydrator_keeps_only_submitted_form_fields() {
+    let form = Schema::new()
+        .component(TextInput::make("name").trim())
+        .component(TextInput::make("plan").disabled())
+        .component(TextInput::make("secret").visible(false))
+        .component(Wizard::make("flow").steps([
+            Step::make("One").schema(Schema::new().component(TextInput::make("first"))),
+            Step::make("Two").schema(Schema::new().component(TextInput::make("second"))),
+        ]));
+    let store = json!({
+        "name": "  Ada  ",
+        "plan": "enterprise",
+        "secret": "x",
+        "role": "admin",
+        "$table": {"page": 2},
+        "flow": 0,
+        "second": "later"
+    });
+    let submitted = Dehydrator::from_schema(form.clone()).apply(&store);
+    assert_eq!(submitted, json!({"name": "Ada", "second": "later"}));
+
+    let without = Dehydrator::from_schema(form)
+        .without("second")
+        .apply(&store);
+    assert_eq!(without, json!({"name": "Ada"}));
 }

@@ -6,7 +6,7 @@ use super::chrome::ActionChrome;
 use super::keybinding::TRIGGER_REF;
 use super::modal::{Modal, OPEN_EXPRESSION};
 use super::scope::Scope;
-use crate::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
 use crate::{Button, Html};
 use serde_json::Value;
 
@@ -66,6 +66,13 @@ impl Action {
             Some(key) => key.get(context),
             None => self.name.get(context),
         }
+    }
+
+    /// modal 表单的 schema，没有 modal 时为 `None`。handler 据此派生 `Validator` 与 `Dehydrator`。
+    pub fn modal_form(&self) -> Option<SchemaSource> {
+        self.modal
+            .as_ref()
+            .map(|modal| modal.schema_source().clone())
     }
 
     pub fn render(&self) -> Html {

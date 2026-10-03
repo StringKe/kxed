@@ -1,6 +1,7 @@
 mod binding;
 mod closure;
 pub mod dehydrate;
+pub(crate) mod derived;
 pub mod field;
 pub mod field_api;
 pub(crate) mod nested;

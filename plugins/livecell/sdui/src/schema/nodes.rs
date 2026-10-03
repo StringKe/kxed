@@ -115,6 +115,12 @@ impl IntoSchema for Schema {
     }
 }
 
+impl IntoSchema for SchemaSource {
+    fn into_schema(self) -> SchemaSource {
+        self
+    }
+}
+
 impl<C, const N: usize> IntoSchema for [C; N]
 where
     C: SchemaComponent,

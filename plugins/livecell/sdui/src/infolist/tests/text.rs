@@ -27,6 +27,25 @@ fn a_dotted_path_reaches_nested_records_and_a_missing_one_falls_back() {
     assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Team lead email</dt>"));
 }
 
+/// 派生详情沿用表单字段的 label，敏感字段与不可见字段不进只读页。
+#[test]
+fn a_schema_derived_infolist_lists_visible_form_fields() {
+    let form = crate::Schema::new()
+        .component(crate::TextInput::make("title").label("Headline"))
+        .component(crate::TextInput::make("status"))
+        .component(crate::TextInput::make("secret").sensitive())
+        .component(crate::TextInput::make("draft_note").visible(false));
+    let record = json!({"title": "Ship", "status": "draft", "secret": "s3", "draft_note": "n"});
+    let html = crate::infolist::Infolist::from_schema(record, form)
+        .render()
+        .into_string();
+
+    assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Headline</dt><dd class=\"kxed-infolist-entry-value\">Ship</dd>"));
+    assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Status</dt>"));
+    assert!(!html.contains("s3"), "{html}");
+    assert!(!html.contains("Draft note"), "{html}");
+}
+
 #[test]
 fn null_and_blank_reach_the_placeholder_while_false_and_zero_stay_visible() {
     let html = render(

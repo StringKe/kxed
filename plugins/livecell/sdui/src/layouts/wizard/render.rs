@@ -2,6 +2,7 @@
 //! 步骤条与动作都走 `$field.*`，runtime 直接消费，不惊动组件。
 
 use super::{Progress, StepsVariant, Wizard};
+use crate::schema::nested::collecting;
 use crate::schema::{Color, ElementKind, Size, Variant};
 use crate::{ClosureCtx, Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
@@ -93,6 +94,7 @@ impl Wizard {
     }
 
     /// 只渲染当前步的 schema。其余步的字段不进 DOM，因此也不会被浏览器脏值回传灌进 store。
+    /// 收集渲染要取回全部步骤的字段供派生校验与提交面使用，输出本就丢弃，因此逐步渲染。
     pub(super) fn panels(
         &self,
         ctx: &ClosureCtx<'_>,
@@ -100,6 +102,13 @@ impl Wizard {
         dom: &str,
         progress: &Progress,
     ) -> Vec<Html> {
+        if collecting(ctx) {
+            return self
+                .steps
+                .iter()
+                .map(|step| step.schema.get(ctx).render(ctx))
+                .collect();
+        }
         let index = progress.active;
         self.steps
             .get(index)
