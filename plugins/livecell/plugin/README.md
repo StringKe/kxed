@@ -36,7 +36,7 @@ kxed-plugin-livecell = "0.1"
 
 ## Fly 账户接线
 
-实现 `kxed_livecell_fly::account::AccountService`，以 `FlyAccounts::new(base, home, service)` 构造共享账户句柄，再注册 `FlyAccountPlugin::new(accounts.clone())` 和 `SessionPlugin`。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess`，可以直接传给 Fly `Panel`。
+实现 `kxed_livecell_fly::account::AccountService`，以 `FlyAccounts::new(base, home, service)` 构造共享账户句柄，再注册 `FlyAccountPlugin::new(accounts.clone())` 和 `SessionPlugin`。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess`，可以直接传给 Fly `Panel`。`AccountService::login` 会收到 host 解析出的请求来源 `Option<IpAddr>`，用于按来源限流；来源默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时取 `X-Forwarded-For` 的最右一项，配置见 [CONFIGURATION](../../../docs/CONFIGURATION.md)。
 
 同时注册 `AuthPlugin::new().with_store(store).with_sessions().with_validator(accounts.clone())`。AuthPlugin 提供 Authentication stage 和可撤销认证记录，FlyAccountPlugin 注册账户路由。账户 cookie 必须为 `HttpOnly`，path 必须为 `/`；本地 HTTP 调试需显式关闭 `Secure`。多实例使用应用选择的共享 AuthStore 和 SessionStore，用户名、密码、TOTP 与成员关系由账户 service 验证，不根据进程数量切换数据源。
 
