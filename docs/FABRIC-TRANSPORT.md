@@ -11,11 +11,36 @@ N=1 与 N>1 使用同一套 App 和 handler。N=1 的本机投递直接走 mailb
 kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品实现位于 `crates/fabric`：
 
 - 本机路径使用有界 mailbox 和 oneshot，不进入 codec、socket 或 serde。
-- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。Hello（与 MAC）之后双方各回 1 字节接纳确认：发起方先答，响应方收到后才答。接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限。任一条不成立就回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 `kxed_fabric_dial_failed_total`，日志只到 debug。对同一对端（按 NodeId、generation 与 capability）连续 dial 失败时逐 peer 指数退避：首次失败仍在下一个 mesh tick 重拨，之后间隔从 200ms 翻倍，封顶 5 秒；session 装上、对端换代或 capability 变化时清零，每次失败照常计数。对端已宣告 Departing 的同一代不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入。确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机时，安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算。当前 Hello version 为 7（crate 根导出 `kxed_fabric::HELLO_VERSION`），读到 magic 与 version 这 5 字节就校验版本，不等 Hello 其余部分；版本不同 fail closed，两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total`。版本不同与 PSK 鉴权失败不会随重拨自愈，日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口；同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加。跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
+- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。Hello（与 MAC）之后双方各回 1 字节接纳确认：发起方先答，响应方收到后才答。握手各情形如下：
+
+  | 条件 | 行为 | 指标或日志 |
+  |---|---|---|
+  | 接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限；任一条不成立 | 回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 | `kxed_fabric_dial_failed_total`；日志只到 debug |
+  | 对同一对端（按 NodeId、generation 与 capability）连续 dial 失败 | 逐 peer 指数退避：首次失败仍在下一个 mesh tick 重拨，之后间隔从 200ms 翻倍，封顶 5 秒；session 装上、对端换代或 capability 变化时清零 | 每次失败照常计数 |
+  | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
+  | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
+  | Hello version 不同 | 当前 Hello version 为 7（crate 根导出 `kxed_fabric::HELLO_VERSION`），读到 magic 与 version 这 5 字节就校验版本，不等 Hello 其余部分；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | 版本不同与 PSK 鉴权失败（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
+
+  跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
 - Hello 在 33 字节定长部分（magic 4、version 1、capabilities 3、node 16、generation 8、task gates 1）之后带 wire 形状表：u16 LE 条目数，加至多 `MAX_WIRE_SHAPES`（4096）条 `(u64 LE id, u64 LE shape)`，id 严格升序；配置 PSK 时 MAC 覆盖包括形状表在内的完整 Hello。比对规则见下文「wire 形状表」。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，`tell_acked` 把它与发送前的 `TooLarge`、`Closed` 一样按 `tell` 口径计数（零 deadline 计入 `kxed_fabric_tell_busy_total`），超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
-- control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。信用窗口 256 条分两档：Event、广播、持久 Task 存储变更提示（扇出类），单连接 push 与 Event（`KIND_CONNECTION_PUSH`、`KIND_CONNECTION_EVENT`）、`KIND_PLUGIN_SESSION` 与 Resident notify（由用户与会话流量直接驱动，可被洪泛）这 8 个 kind 只能用地板以上的 224 条；Ask 帧（Resident call、Resident release、业务 dispatch 等）最多用 240 条，因为在途 ask 的信用要等对端 Reply 离开写队列才归还，对端 handler 挂起时会一直占到调用方 deadline；其余 tell（Presence 控制帧、除存储变更提示外的 Task 传输）可用到 255 条，最后一条留给放置探针。入站侧业务 ask 的 handler 额度是每 session 24 个，按类别分四条队列：`KIND_TASK_EXECUTE`、`KIND_RESIDENT_CALL`、其余 Task 传输 ask（含 result long poll）与其余业务 ask。每条队列按到达顺序先取本类别额度（每类至多 16 个），再取 session 共用的 24 个，因此一类 handler 全部挂起时最多占 16 个，其余类别仍有 8 个可用且不排在它后面；四类合计与全进程 1024 个 handler 额度不变。控制面 ask（目前只有 `KIND_RESIDENT_RELEASE`）不进这四条队列，直接取每 session 4 个独立额度与全进程额度，取不到回 `Busy`，额度已关闭回 `Closed`。洪泛类流量把窗口压满后，ask 仍有 16 条、控制面 tell 仍有 31 条信用；挂起的 ask 占满自己的份额后，控制面 tell 仍有 15 条信用。
+- control、Reply 和应用流量分队列调度。
+  - writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。
+  - 读取缓冲从 8KiB 按需增长，不随写入门槛预分配。
+  - Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
+  - 信用窗口 256 条分档使用：
+
+    | 帧 | 可用信用 | 原因 |
+    |---|---|---|
+    | Event、广播、持久 Task 存储变更提示（扇出类），单连接 push 与 Event（`KIND_CONNECTION_PUSH`、`KIND_CONNECTION_EVENT`）、`KIND_PLUGIN_SESSION` 与 Resident notify，共 8 个 kind | 只能用地板以上的 224 条 | 扇出类，或由用户与会话流量直接驱动，可被洪泛 |
+    | Ask 帧（Resident call、Resident release、业务 dispatch 等） | 最多 240 条 | 在途 ask 的信用要等对端 Reply 离开写队列才归还，对端 handler 挂起时会一直占到调用方 deadline |
+    | 其余 tell（Presence 控制帧、除存储变更提示外的 Task 传输） | 可用到 255 条 | 最后一条留给放置探针 |
+
+    洪泛类流量把窗口压满后，ask 仍有 16 条、控制面 tell 仍有 31 条信用；挂起的 ask 占满自己的份额后，控制面 tell 仍有 15 条信用。
+  - 入站侧业务 ask 的 handler 额度是每 session 24 个，按类别分四条队列：`KIND_TASK_EXECUTE`、`KIND_RESIDENT_CALL`、其余 Task 传输 ask（含 result long poll）与其余业务 ask。每条队列按到达顺序先取本类别额度（每类至多 16 个），再取 session 共用的 24 个，因此一类 handler 全部挂起时最多占 16 个，其余类别仍有 8 个可用且不排在它后面；四类合计与全进程 1024 个 handler 额度不变。
+  - 控制面 ask（目前只有 `KIND_RESIDENT_RELEASE`）不进这四条队列，直接取每 session 4 个独立额度与全进程额度，取不到回 `Busy`，额度已关闭回 `Closed`。
 - `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。收到这一帧的 session 把对端的 accepting 固定为假，之后 membership 更新里对端仍在 gossip 的 accepting 不再把它改回真，离开中的对端因此不会重新被选为新请求的目标。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - Tell 与 Ask 的 id 由发送方 handle 单调分配，不接受调用方给定的 envelope。Tell 的 corr 只作为 `KIND_BROADCAST_EVENT` 与 `KIND_CONNECTION_EVENT` 的 Event 编码 tag；`tell_tagged` 对其他 kind 的非零 tag 在发送前返回 `NoRoute`，因为对端解码时会把它当作协议错误并关闭 session。

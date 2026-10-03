@@ -456,11 +456,63 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 根规则：控件把用户意图作为相对操作发出，服务端在应用那一刻对权威当前值求值；控件不发从渲染快照推出的新值。浏览器在一次往返里可以在同一次渲染上先后点两个按钮，第二个操作必须落在第一个的结果上。三侧分工如下：
 
-1. 服务端 store 操作在 runtime 应用时对合并视图求值。`add` 的新 `id` 取合并视图数组里数字 `id` 的最大值加一，已到 `u64::MAX` 时整条丢弃；`append` 把参数数组原样接在合并视图数组之后；`toggle [name, value]` 在合并视图数组里有等值条目（标量按文本比较，`1` 与 `"1"` 相等）时删掉它，否则追加，字段是标量时视作单元素数组。`remove [name, index, identity?]`、`reorder [name, index, direction, identity?]` 与 `duplicate [name, index, identity?]` 的下标指合并视图数组里的位置；带身份参数（对象按键子集匹配，标量按文本匹配）时，下标处的条目不是它就按身份找第一个匹配条目，找不到整条丢弃。条目身份只认服务端给的 `id`（字符串或整数），不认 `key` 这类页面上可改的字段：`store::item_identities(items)` 给出每个条目按钮应带的 `{"id": …}`；没有 `id`（缺席或 null）的对象取服务端将要补给它的 id，即数组里数字 `id` 的最大值之后按出现顺序递增，`add` 与带 `{"id": …}` 身份的 `remove`、`reorder`、`duplicate` 应用前先把这些 id 写成 store 覆写（FileUpload 的 `{"token": …}` 这类控件自带身份不触发），此后它们出现在合并视图与提交面里；标量与其余条目没有身份，按钮只带位置。`store::item_keys(items)` 给出同一身份的文本（没有身份时是位置），用作 morph key 与复制登记键。`duplicate` 把找到的条目在应用那一刻的值复制成一条新条目接在数组末尾，新 `id` 按 `add` 的规则取；只复制渲染时用 `store::rendered::copyable(path, key, fields)` 为该条目登记的字段（登记在 `{path}:copy`，空串代表整条），没有登记时整条丢弃，页面没渲染的键因此不会经复制进入 store。`date [name, date, time]` 只换日期部分：合并视图里的当前值带 `T` 后的时刻时保留该时刻，否则用参数里的 `time`，再没有时用 `00:00`，`date` 必须是 `YYYY-MM-DD`。store 缺目标数组时先按 7.1 的渲染登记建立引用数组再改。下标参数只接受非负整数或纯数字串，解析不了的下标、不是整数的 `reorder` 方向、不是数组的 `append` 参数、不是标量的 `toggle` 值都在建立数组之前整条丢弃（`FieldApply::Dropped`），不按 0 处理。`next` 与 `prev` 只带名字：字段渲染时用 `RenderedCollection::Cursor { shown, read }` 登记展示的计数与它依据的取值，当前值仍等于 `read` 时从 `shown` 起算，否则从当前整数起算，都没有时从 0 起算，结果不小于 0；`loadMore` 的页计数 `{name}:page` 只存在于 store，从 0 起算；`select` 与 `field:` 更新只写不读，按整组选项渲染的字段例外（见第 5 条）。`field:` 路径与 `$field.*` 的名字里，首段之后以 `@` 开头的段是条目身份段：`items.@3.note` 指合并视图 `items` 里身份文本为 `3` 的条目，身份按 `store::item_identities` 的同一规则算（没有 `id` 的对象取将要补给它的 id，命中这类条目时先把补的 id 写成 store 覆写），合并视图里还没有数组时按声明值登记算。runtime 在应用时把身份段换成条目此刻的位置，交给组件的事件只带位置；身份找不到、不唯一或所在处不是数组时整条丢弃（`FieldApply::Dropped`）。因此首段之后以 `@` 开头的对象键不能用 `field:` 路径单独寻址。
+1. 服务端 store 操作在 runtime 应用时对合并视图求值。各操作的规则：
+
+   | 操作 | 应用时的求值 | 整条丢弃的情形 |
+   |---|---|---|
+   | `add` | 新 `id` 取合并视图数组里数字 `id` 的最大值加一 | 最大值已到 `u64::MAX` |
+   | `append` | 参数数组原样接在合并视图数组之后 | 参数不是数组 |
+   | `toggle [name, value]` | 合并视图数组里有等值条目（标量按文本比较，`1` 与 `"1"` 相等）时删掉它，否则追加；字段是标量时视作单元素数组 | 值不是标量 |
+   | `remove [name, index, identity?]`、`reorder [name, index, direction, identity?]`、`duplicate [name, index, identity?]` | 下标指合并视图数组里的位置；带身份参数（对象按键子集匹配，标量按文本匹配）时，下标处的条目不是它就按身份找第一个匹配条目 | 按身份找不到条目；`reorder` 方向不是整数 |
+   | `duplicate` | 把找到的条目在应用那一刻的值复制成一条新条目接在数组末尾，新 `id` 按 `add` 的规则取；只复制渲染时用 `store::rendered::copyable(path, key, fields)` 为该条目登记的字段（登记在 `{path}:copy`，空串代表整条），页面没渲染的键因此不会经复制进入 store | 没有复制登记 |
+   | `date [name, date, time]` | 只换日期部分：合并视图里的当前值带 `T` 后的时刻时保留该时刻，否则用参数里的 `time`，再没有时用 `00:00` | `date` 不是 `YYYY-MM-DD` |
+   | `next`、`prev` | 只带名字。字段渲染时用 `RenderedCollection::Cursor { shown, read }` 登记展示的计数与它依据的取值：当前值仍等于 `read` 时从 `shown` 起算，否则从当前整数起算，都没有时从 0 起算，结果不小于 0 | - |
+   | `loadMore` | 页计数 `{name}:page` 只存在于 store，从 0 起算 | - |
+   | `select`、`field:` 更新 | 只写不读，按整组选项渲染的字段例外（见第 5 条） | - |
+
+   - 条目身份只认服务端给的 `id`（字符串或整数），不认 `key` 这类页面上可改的字段。`store::item_identities(items)` 给出每个条目按钮应带的 `{"id": …}`；标量与其余条目没有身份，按钮只带位置。
+   - 没有 `id`（缺席或 null）的对象取服务端将要补给它的 id，即数组里数字 `id` 的最大值之后按出现顺序递增。`add` 与带 `{"id": …}` 身份的 `remove`、`reorder`、`duplicate` 应用前先把这些 id 写成 store 覆写，此后它们出现在合并视图与提交面里。FileUpload 的 `{"token": …}` 这类控件自带身份，不触发补 id。
+   - `store::item_keys(items)` 给出同一身份的文本（没有身份时是位置），用作 morph key 与复制登记键。
+   - store 缺目标数组时先按 7.1 的渲染登记建立引用数组再改。
+   - 下标参数只接受非负整数或纯数字串。解析不了的下标、不是整数的 `reorder` 方向、不是数组的 `append` 参数、不是标量的 `toggle` 值都在建立数组之前整条丢弃（`FieldApply::Dropped`），不按 0 处理。
+   - `field:` 路径与 `$field.*` 的名字里，首段之后以 `@` 开头的段是条目身份段：`items.@3.note` 指合并视图 `items` 里身份文本为 `3` 的条目。身份按 `store::item_identities` 的同一规则算（没有 `id` 的对象取将要补给它的 id，命中这类条目时先把补的 id 写成 store 覆写），合并视图里还没有数组时按声明值登记算。
+   - runtime 在应用时把身份段换成条目此刻的位置，交给组件的事件只带位置。身份找不到、不唯一或所在处不是数组时整条丢弃（`FieldApply::Dropped`）。因此首段之后以 `@` 开头的对象键不能用 `field:` 路径单独寻址。
 2. 浏览器的 `$get` 依次读已渲染控件、`$set` 暂存与 store 快照。快照只在开启恢复且客户端写过值后才渲染，N=1 默认没有快照；快照里仍含 `$ref` 的值读出 `undefined`，身份段只在快照条目自带唯一 `id` 时找得到，否则同样读出 `undefined`。所以 `$get` 只用于界面联动，不能当作计算新值的底：浏览器看不到组件 state 里的已有值，自己拼出的整组值写回去会盖掉它们。要在已有值上追加时发 `$field.append`，`request.upload` 的 `append` 选项（FileUpload 渲染为 `data-livecell-upload-mode="append"`）就这样把上传结果交给服务端追加。重挂时快照按根键整值回放，引用由服务端重新绑定（见 8.3）。
-3. SDUI 字段渲染时从合并视图取值，按钮参数只有意图：位置、身份、方向或用户选中的绝对值，不带整组新值。条目内控件的 `data-livecell-model`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段，例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`，渲染后外层前面的条目被删，写入和调用仍落在原条目上；`PreparedField::wire_target` 是它的 `field:` 形态。自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位，例如 TagsInput 只画字符串条目，chip 的下标仍按整个数组计数。多选 Select 面板的选项发 `toggle`；FileUpload 多文件的删除与重排发带 `{"token": …}` 身份的 `remove` 与 `reorder`，单文件删除发 `select` 清空；Repeater、Builder 与 KeyValue 的删除与上下移发带 `store::item_identities` 身份的 `remove` 与 `reorder`，声明值渲染的条目按物化后的形状算身份，同一次渲染上先改 KeyValue 的 `key` 再删除仍落在这一行；Repeater 一维数组的条目是可编辑的标量，没有身份，按位置；TagsInput 的 chip 删除带 tag 值本身，tag 集合里值就是条目，页面没有逐个改 tag 的控件，文本框整组改写之后旧 chip 的删除找不到条目而整条丢弃；Repeater 与 Builder 的复制按钮发 `duplicate`，渲染时登记条目里页面可见渲染过的子字段（Builder 另加 `kind`）；DateTime 日历的日格发 `date`，Date 日历的日格发 `select`；Wizard 的 Next 与 Back、日历翻月发 `next` 与 `prev`，并登记展示的步或月份，日历月份 `{name}:month` 存为 `year × 12 + month - 1` 的整数。Wizard 被校验拦住时展示的步落后于 store 里的目标步，Next 因此从展示的这一步起算。
+3. SDUI 字段渲染时从合并视图取值，按钮参数只有意图：位置、身份、方向或用户选中的绝对值，不带整组新值。
+
+   - 条目内控件的 `data-livecell-model`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。
+   - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
+   - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，chip 的下标仍按整个数组计数。
+
+   各控件发出的操作：
+
+   | 控件 | 发出的操作 |
+   |---|---|
+   | 多选 Select 面板的选项 | `toggle` |
+   | FileUpload 多文件的删除与重排 | 带 `{"token": …}` 身份的 `remove` 与 `reorder`；单文件删除发 `select` 清空 |
+   | Repeater、Builder 与 KeyValue 的删除与上下移 | 带 `store::item_identities` 身份的 `remove` 与 `reorder`。声明值渲染的条目按物化后的形状算身份，同一次渲染上先改 KeyValue 的 `key` 再删除仍落在这一行 |
+   | Repeater 一维数组的条目 | 条目是可编辑的标量，没有身份，按位置 |
+   | TagsInput 的 chip 删除 | 带 tag 值本身。tag 集合里值就是条目，页面没有逐个改 tag 的控件，文本框整组改写之后旧 chip 的删除找不到条目而整条丢弃 |
+   | Repeater 与 Builder 的复制按钮 | `duplicate`，渲染时登记条目里页面可见渲染过的子字段（Builder 另加 `kind`） |
+   | DateTime 日历的日格 | `date` |
+   | Date 日历的日格 | `select` |
+   | Wizard 的 Next 与 Back、日历翻月 | `next` 与 `prev`，并登记展示的步或月份；日历月份 `{name}:month` 存为 `year × 12 + month - 1` 的整数。Wizard 被校验拦住时展示的步落后于 store 里的目标步，Next 因此从展示的这一步起算 |
 4. 不经 field store 的组件动作同样按应用时的状态求值。表格表头的整页选择发 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回选中路径，store 与快照里只留 key；清空发空数组。`EventContext::write_field(path, value)` 是组件把应用时求出的值写回 field store 的通用入口，本条事件成功返回后按 `field:` 更新落地并计入 store 预算。行重排发 `[from, to, key]`，`TableState::reorder` 按 key 找被拖的行，落点按渲染时的位移平移。Fly 批量动作的按钮不带 key，执行对象是 `TableState::selection(context.field_store())` 给出的应用时选中集合。
-5. 以下控件由浏览器从当前 DOM 收集整组值，经 `field:` 整值写回或随表单提交：CheckboxList、ToggleButtons 多选、原生多选 Select、表格筛选的多选 select、表格行选择框、表格列显隐勾选框（这六类渲染为 `data-livecell-value="array"`），以及 TagsInput 的文本框。它们保留整值写入，不改成 `toggle`。整组值的值域是页面此刻渲染出的全部选项、当前页全部行或全部可切换列，每一项的勾选状态都从合并视图渲染，所以收集到的集合就是用户直接表达的绝对值，不是从渲染快照推出的新值；TagsInput 文本框的内容是用户写下的整段文本。非 live 字段随表单提交与 8.3 的重挂脏值回放都只能读控件上的绝对值，`toggle` 意图在这两处没有可回放的取值。收集到的集合只对渲染出的选项是绝对值，所以 CheckboxList、ToggleButtons 多选与原生多选 Select 在字段可见时用 `store::rendered::options(path, values)` 登记渲染出的全部选项取值（登记在 `{path}:options`）。这类字段收到不含引用的数组写入时，runtime 按应用时的合并视图重算整值：选项内的取值只留下写入里有的，选项外的取值按原顺序保留，写入里有而视图里没有的取值接在末尾，比较按标量文本。保留的取值来自组件 state 时写成指纹引用，不按值拷进 store 与快照。live 更新、表单提交与重挂回放都走这一条：回放按新 page 首屏的选项登记重算，快照里带引用的数组整值回放、按 7.1 重新绑定。没有登记时（字段不可见或自定义控件）整值写入原样落地。表格筛选多选、行选择与列显隐不登记：它们由 `TableState` 直接按写入值改查询、按当前页 key 与已知列过滤，选项外的取值本就不属于表格状态。
+5. 以下控件由浏览器从当前 DOM 收集整组值，经 `field:` 整值写回或随表单提交：CheckboxList、ToggleButtons 多选、原生多选 Select、表格筛选的多选 select、表格行选择框、表格列显隐勾选框（这六类渲染为 `data-livecell-value="array"`），以及 TagsInput 的文本框。它们保留整值写入，不改成 `toggle`。
+
+   - 整组值的值域是页面此刻渲染出的全部选项、当前页全部行或全部可切换列，每一项的勾选状态都从合并视图渲染。所以收集到的集合就是用户直接表达的绝对值，不是从渲染快照推出的新值；TagsInput 文本框的内容是用户写下的整段文本。
+   - 非 live 字段随表单提交与 8.3 的重挂脏值回放都只能读控件上的绝对值，`toggle` 意图在这两处没有可回放的取值。
+   - 收集到的集合只对渲染出的选项是绝对值，所以 CheckboxList、ToggleButtons 多选与原生多选 Select 在字段可见时用 `store::rendered::options(path, values)` 登记渲染出的全部选项取值（登记在 `{path}:options`）。
+
+   这三类字段收到写入时按下表落地：
+
+   | 条件 | 行为 |
+   |---|---|
+   | 有选项登记，收到不含引用的数组写入 | runtime 按应用时的合并视图重算整值：选项内的取值只留下写入里有的，选项外的取值按原顺序保留，写入里有而视图里没有的取值接在末尾，比较按标量文本。保留的取值来自组件 state 时写成指纹引用，不按值拷进 store 与快照 |
+   | live 更新、表单提交与重挂回放 | 都走上一行的重算。回放按新 page 首屏的选项登记重算，快照里带引用的数组整值回放、按 7.1 重新绑定 |
+   | 没有登记（字段不可见或自定义控件） | 整值写入原样落地 |
+
+   表格筛选多选、行选择与列显隐不登记：它们由 `TableState` 直接按写入值改查询、按当前页 key 与已知列过滤，选项外的取值本就不属于表格状态。
 
 `store/tests/contract/` 对全部操作 × 顶层与条目作用域 × 已有值、缺失下标、解析不了的下标、带引用的 store 与物化后组件 state 已变、引用绑不上的 store × 首屏与重挂，断言操作后的合并视图等于同一操作直接作用在操作前合并视图上的结果；另对同一次渲染上先后发出的两个意图（`toggle`、`next`、`prev`、`select`、`date`、带身份的 `remove`、`reorder` 与 `duplicate`、按身份段寻址的 `field:` 更新、整组选项写入），断言结果等于把两个操作依次作用在合并视图上。SDUI 侧由 `sdui/tests/integration/field_store/written/` 在首屏 HTML 上依次点页面渲染出的按钮验证。
 
@@ -498,9 +550,61 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 当网关或轮询负载均衡把后续请求打到非 owner 节点时，adapter 自动进行 Locality 判定并透明代理（路由与协议对浏览器不变；时限不同：外来 page 的命令受 `livecell.forward.timeout` 约束，执行超过它的写命令在 owner 上照常完成，代理侧按结果未知回 409，见第 7 节）：
 
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
-2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。接入节点每 `connection_ttl / 3` 发一次空载 keepalive tell，会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`；`Detach` 先于 `Connect` 落地时 owner 留下存活 `connection_ttl` 的墓碑，随后的 `Connect` 回 Busy 而不附着。owner 在三种情况下主动摘除 attachment：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s）且缺席期间没有收到该连接的任何帧、keepalive 停止超过 `connection_ttl`、plugin drain。摘除后 owner 以接入节点自己的 epoch 回告一条 `Detach` tell，接入节点收到后关闭该浏览器连接；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告。浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。反方向对称：接入节点看到 owner 离开 live 集合后同样等满保持期，期间 owner 回到集合就继续代理，满期仍缺席才向浏览器发 `page_gone` 并关闭连接；握手完成时按当时的 live 集合起算一次，握手期间已离开的 owner 不必等下一次成员变化。keepalive tell 连续被拒满 `connection_ttl` 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活。mesh 单向半开（tell 被接受却送不到）不在此判据内。
+2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
+
+   - 接入节点每 `connection_ttl / 3` 发一次空载 keepalive tell。会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`。
+   - `Detach` 先于 `Connect` 落地时，owner 留下存活 `connection_ttl` 的墓碑，随后的 `Connect` 回 Busy 而不附着。
+
+   连接摘除的条件：
+
+   | 条件 | 行为 |
+   |---|---|
+   | owner 侧：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s），且缺席期间没有收到该连接的任何帧 | owner 摘除 attachment |
+   | owner 侧：keepalive 停止超过 `connection_ttl` | owner 摘除 attachment |
+   | owner 侧：plugin drain | owner 摘除 attachment |
+   | owner 摘除之后 | owner 以接入节点自己的 epoch 回告一条 `Detach` tell，接入节点收到后关闭该浏览器连接；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告 |
+   | 接入侧：owner 离开 live 集合 | 同样等满保持期，期间 owner 回到集合就继续代理，满期仍缺席才向浏览器发 `page_gone` 并关闭连接；握手完成时按当时的 live 集合起算一次，握手期间已离开的 owner 不必等下一次成员变化 |
+   | 接入侧：keepalive tell 连续被拒满 `connection_ttl` | 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活 |
+   | mesh 单向半开（tell 被接受却送不到） | 不在此判据内 |
+
+   浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。
 3. **上传三段式**：外来节点收到 `POST /_livecell/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。`UploadAuth` 带接入节点生成的 128 位随机 nonce，owner 以它登记票据；票据申请失败或超时（owner 可能已签票而回复未到）、读 body 失败、handler 失败或请求被取消时，接入节点按 nonce 向 owner 发 `UploadRelease` 立即归还票据，owner 回 page 不存在或 4xx 拒绝申请时不发。票据没有到期时刻：慢速 body 与慢 handler 之后的 commit 照常成立；只有 `max_pending_uploads` 或单 page 的 `max_pending_uploads_per_page` 满载时，签发超过 60 s 或所属 page 已回收的票据才被淘汰。淘汰后仍满载是暂时状态，以 Busy 拒绝（HTTP 为带 `Retry-After` 的 503），一个 page 占不满全进程的票据表。
-4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传：发送侧对端 peer credit 耗尽时整帧丢弃，`LcRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧按 relay header 的发送进程 epoch 与 `seq` 记录每个来源，发现 `seq` 不连续即判定发生过丢帧，在本地投递前先补一条 `livecell:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致。发送侧序号表满后整表清空，被清掉的 topic 从本进程已发出的最大序号续号，同一进程内序号只增不减；发送节点以同一 NodeId 重启时 epoch 改变，接收侧重置该来源记录并补 lagged。大载荷的拉取并发进行，序号判定与本地投递串行；同一 epoch 内不大于已投递序号的帧是被超车的旧帧，放弃投递并同样补 lagged。分块帧在接入节点重组成整条消息后才投递给浏览器；超过内联上限的回复与 relay 同样由 owner 暂存、接入节点分块拉回，只有 200 Inline 回程算作分块，owner 回报暂存条目已过期或任一块拉取失败时整条按转发失败处理（写命令此时已在 owner 执行，回不带 `Retry-After` 的 409；QUERY 回可重试的 503），暂存寿命为接入侧拉取总预算加一次 ask timeout；请求回复与 relay 扇出的暂存各有一份 `livecell.forward.stream_budget_bytes` 预算，未被拉取的扇出不会让首屏与命令回复被拒，一条 relay 载荷对全部 peer 只暂存一份、只计一次预算，送达的 peer 全部取完或寿命到期后释放，tell 被拒的 peer 不占用该条目；回复预算耗尽时，owner 按命令是否已生效回不同信号：首屏回收刚挂上的 page 后回 Busy；已执行并记入去重的写命令回 HTTP 409（body 为 `livecell reply undelivered`），浏览器据此重挂取回已生效的状态，而不是把它当成执行前被拒而重发；只读 QUERY 回 Busy；已完成的重挂回收新建的 page、计入 `kxed_livecell_remount_total{outcome="capacity"}` 后回 Busy，接入节点收到重挂的 Busy 或 Draining、或重挂转发确知未送达时在本机重挂并计入 `outcome="session_forked"`，重挂转发超时或中断（结果不明）时不在本机重挂、不计 `session_forked`，回带 `Retry-After` 的 503，浏览器以同一 `event_id` 重发，由 owner 按重挂回放给出同一结果；通道满或组装冲突同样整条丢弃并补 `livecell:realtime-lagged`，计入 `kxed_livecell_push_dropped_total{reason="channel"}`，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递；owner 回推配额耗尽或某一帧 tell 被拒时整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged，并计入 `kxed_livecell_push_dropped_total{reason}`。`notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
+4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传。
+
+   `LcRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧按 relay header 的发送进程 epoch 与 `seq` 记录每个来源。丢帧与乱序的处理：
+
+   | 条件 | 行为 | 指标或日志 |
+   |---|---|---|
+   | 发送侧对端 peer credit 耗尽 | 整帧丢弃 | - |
+   | 接收侧发现 `seq` 不连续 | 判定发生过丢帧，在本地投递前先补一条 `livecell:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致 | - |
+   | 发送侧序号表满 | 整表清空，被清掉的 topic 从本进程已发出的最大序号续号，同一进程内序号只增不减 | - |
+   | 发送节点以同一 NodeId 重启 | epoch 改变，接收侧重置该来源记录并补 lagged | - |
+   | 同一 epoch 内不大于已投递序号的帧 | 是被超车的旧帧，放弃投递并同样补 lagged。大载荷的拉取并发进行，序号判定与本地投递串行 | - |
+   | 通道满或组装冲突 | 整条丢弃并补 `livecell:realtime-lagged`，不会出现半份组装 | `kxed_livecell_push_dropped_total{reason="channel"}` |
+   | owner 回推配额耗尽或某一帧 tell 被拒 | 整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged | `kxed_livecell_push_dropped_total{reason}` |
+
+   owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。
+
+   分块与暂存：
+
+   - 分块帧在接入节点重组成整条消息后才投递给浏览器。超过内联上限的回复与 relay 同样由 owner 暂存、接入节点分块拉回，只有 200 Inline 回程算作分块。
+   - owner 回报暂存条目已过期或任一块拉取失败时，整条按转发失败处理：写命令此时已在 owner 执行，回不带 `Retry-After` 的 409；QUERY 回可重试的 503。
+   - 暂存寿命为接入侧拉取总预算加一次 ask timeout。
+   - 请求回复与 relay 扇出的暂存各有一份 `livecell.forward.stream_budget_bytes` 预算，未被拉取的扇出不会让首屏与命令回复被拒。
+   - 一条 relay 载荷对全部 peer 只暂存一份、只计一次预算，送达的 peer 全部取完或寿命到期后释放，tell 被拒的 peer 不占用该条目。
+
+   回复预算耗尽时，owner 按命令是否已生效回不同信号，接入节点再按收到的信号处理重挂：
+
+   | 条件 | 行为 | 指标或日志 |
+   |---|---|---|
+   | 首屏 | owner 回收刚挂上的 page 后回 Busy | - |
+   | 已执行并记入去重的写命令 | owner 回 HTTP 409（body 为 `livecell reply undelivered`），浏览器据此重挂取回已生效的状态，而不是把它当成执行前被拒而重发 | - |
+   | 只读 QUERY | owner 回 Busy | - |
+   | 已完成的重挂 | owner 回收新建的 page 后回 Busy | `kxed_livecell_remount_total{outcome="capacity"}` |
+   | 接入节点收到重挂的 Busy 或 Draining，或重挂转发确知未送达 | 接入节点在本机重挂 | `outcome="session_forked"` |
+   | 重挂转发超时或中断（结果不明） | 接入节点不在本机重挂，回带 `Retry-After` 的 503；浏览器以同一 `event_id` 重发，由 owner 按重挂回放给出同一结果 | 不计 `session_forked` |
+
+   `notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
@@ -607,7 +711,12 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version` 当前为 4，接收方拒绝其他版本；owner 产出的 WebSocket chunk frame 经接入节点原样转给浏览器，版本 3 的节点仍发 hex 编码，因此 3 与 4 不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
-4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，且 `script-src` 必须含 `'unsafe-eval'`，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。保留 `'unsafe-eval'` 的原因见第 9 节。校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 plugin `start` 失败，错误只写这两个键名，不写取值。框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。该校验读 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`；host 没有注入时不校验。
+4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，且 `script-src` 必须含 `'unsafe-eval'`，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。
+   - 推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。
+   - CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。保留 `'unsafe-eval'` 的原因见第 9 节。
+   - 校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。
+   - 核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 plugin `start` 失败，错误只写这两个键名，不写取值。该校验读 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`；host 没有注入时不校验。
+   - 框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。
 5. **共享密钥**：`fabric.psk` 只保护 mesh 端点准入，不给 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
 
 ## 9. 安全合同
