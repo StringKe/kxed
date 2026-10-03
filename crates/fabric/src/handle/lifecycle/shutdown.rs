@@ -110,9 +110,27 @@ pub(in crate::handle) fn session_departure_hook(inner: &Arc<Inner>) -> SessionDe
     let inner = Arc::downgrade(inner);
     Arc::new(move |peer, generation| {
         if let Some(inner) = inner.upgrade() {
-            inner.departed_peers.lock().insert(peer, generation);
+            let previous = inner.departed_peers.lock().insert(peer, generation);
+            if previous != Some(generation) {
+                lower_peak_after_departure(&inner);
+            }
         }
     })
+}
+
+/// 优雅离开是计划内缩容：高水位跟着降一格，滚动更新与缩容后 undersized 告警自行回落。
+/// crash、分区与 SIGKILL 不发 Departing，高水位保持，少数派一侧的告警照常成立。
+fn lower_peak_after_departure(inner: &Inner) {
+    let lowered = inner
+        .peak_observed_nodes
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |peak| {
+            Some(peak.saturating_sub(1).max(1))
+        })
+        .map_or(1, |peak| peak.saturating_sub(1).max(1));
+    inner
+        .metrics
+        .peak_live_nodes
+        .store(lowered, Ordering::Relaxed);
 }
 
 async fn flush_departures(inner: &Inner) {

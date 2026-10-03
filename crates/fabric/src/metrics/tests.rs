@@ -65,6 +65,56 @@ fn only_capacity_and_routing_rejects_get_their_own_drop_reason() {
     );
 }
 
+/// 每个 family 都先有 HELP 再有 TYPE，样本行只属于已声明的 family。
+#[test]
+fn every_rendered_family_carries_help_and_type() {
+    let text = Metrics::default().render(&[(NodeId(2), 31)]);
+    let mut declared = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if let Some(rest) = line.strip_prefix("# HELP ") {
+            let name = rest.split_once(' ').expect("HELP text").0;
+            let next = lines.next().expect("TYPE after HELP");
+            assert!(next.starts_with(&format!("# TYPE {name} ")), "{next}");
+            declared.push(name.to_owned());
+        } else {
+            assert!(!line.starts_with('#'), "TYPE without HELP: {line}");
+            let family = line.split(['{', ' ']).next().unwrap();
+            assert_eq!(Some(family), declared.last().map(String::as_str), "{line}");
+        }
+    }
+    let mut unique = declared.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), declared.len());
+}
+
+#[tokio::test]
+async fn psk_configured_gauge_reports_whether_the_mesh_is_authenticated() {
+    let plain = crate::FabricHandle::boot(
+        crate::FabricConfig::with_ephemeral_ports().expect("plain config"),
+        std::sync::Arc::new(crate::EchoHandler),
+    )
+    .await
+    .expect("plain fabric");
+    assert!(plain
+        .render_metrics()
+        .contains("kxed_fabric_psk_configured 0\n"));
+    plain.shutdown().await;
+
+    let mut config = crate::FabricConfig::with_ephemeral_ports().expect("psk config");
+    config.psk = Some(kxed_core::SecretString::from(
+        "p".repeat(crate::MIN_PSK_BYTES),
+    ));
+    let authenticated = crate::FabricHandle::boot(config, std::sync::Arc::new(crate::EchoHandler))
+        .await
+        .expect("psk fabric");
+    assert!(authenticated
+        .render_metrics()
+        .contains("kxed_fabric_psk_configured 1\n"));
+    authenticated.shutdown().await;
+}
+
 #[test]
 fn prometheus_has_required_fabric_series() {
     let metrics = Metrics::default();

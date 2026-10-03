@@ -18,6 +18,7 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 | `types` | wire kind 常量、`NodeId`、`Dest`、`TopicId` 与全部容量常量 |
 | `codec` | 帧编解码 |
 | `session` | TCP session 生命周期、hello 交换与 presence table |
+| `wire_shape` | Hello 形状表 `WireShape`：按 id 比对两端声明的 payload 形状指纹 |
 | `membership` | 成员视图与 gossip |
 | `handle` | `FabricHandle` 公开面、kind 准入策略与有序退出 |
 | `ask_table` | ask 槽位与相关性匹配 |
@@ -39,6 +40,12 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 `KIND_JOB_STEAL` 是保留 kind，没有生产者。
 
+## wire 版本与形状表
+
+`HELLO_VERSION`（当前为 7）覆盖 Hello、全部帧、放置探针 payload、gossip kv 与 kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
+
+宿主用 `FabricHandle::boot_gated_with_wire_shapes` 声明至多 `MAX_WIRE_SHAPES`（4096）条 `WireShape { id, shape }`，随 Hello 交换。`id` 在 `KIND_RESERVED` 与 `u16::MAX` 之间时是 Fabric kind：两端都声明且形状不同的 kind 在选 peer、定向发送与入站时按 `NoRoute` 拒绝，计入 `kxed_fabric_wire_shape_mismatch_total`，存在不符项的 session 数是 `kxed_fabric_wire_shape_mismatch_peers`。更大的 `id` 属于宿主命名空间，Fabric 只交换，宿主用 `peer_wire_shape_matches` 查询。只有一端声明的 id 不受影响，新增 kind 可以滚动升级。
+
 `KIND_PLUGIN_SESSION`（29）是保留段里唯一留给 plugin 会话流量的槽位。Fabric 只对它保证三条通用属性：承载它的进程必须具备 `PUBLIC_CONNECTIONS`；drain 期间继续放行以服务既有会话，新建由业务层自己拒；路由头允许走独立的 metadata 段。Fabric 不认识占用它的 plugin 的报文语义，plugin 侧自己声明同一个编号并用编译期断言与这里绑定。
 
 ## 容量
@@ -53,7 +60,9 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 degraded 期间新激活与接管一律 `Unavailable`。
 
-配置 `fabric.psk` 后，TCP 握手增加一轮连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC。它只提供端点准入：握手后的数据帧没有加密也没有完整性保护，端口仍必须限制在可信私网。密钥是全集群共享的静态值，没有「同时接受新旧密钥」的过渡态，轮换见仓库 `SECURITY.md`。
+`QuorumUndersized` 的告警口径是活节点数高水位 `kxed_fabric_peak_live_nodes`。对端优雅退出（发出 Departing）时高水位降一格，滚动更新与计划内缩容后告警自行回落；crash、分区与 SIGKILL 不降，缩容后调用 `FabricHandle::reset_peak_live_nodes`（facade 为 `Running::reset_fabric_peak_live_nodes`）复位。
+
+配置 `fabric.psk` 后，TCP 握手增加一轮连接绑定的双向 MAC 质询，MAC 覆盖包括形状表在内的完整 Hello，gossip 的每个被解析 kv 带 keyed MAC。PSK 至少 `MIN_PSK_BYTES`（32）字节，按 UTF-8 字节计。它只提供端点准入：握手后的数据帧没有加密也没有完整性保护，端口仍必须限制在可信私网或隧道里，bind 或 advertise 落在公网地址时启动写 warn。未配置 PSK 的进程在有 seeds 或第一次观察到远端成员时写一条 warn，`kxed_fabric_psk_configured` 为 0。密钥是全集群共享的静态值，没有「同时接受新旧密钥」的过渡态，轮换见仓库 `SECURITY.md`。
 
 调用 `FabricHandle::shutdown_by` 执行带 deadline 的有序退出，并返回是否在预算内完成。最后一个公开 `FabricHandle` 被释放而未显式退出时，runtime 会执行 emergency stop，取消并释放内部 owned task；内部 task 使用 detached handle，不会反向延长公开 owner 的生命周期。
 

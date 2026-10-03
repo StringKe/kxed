@@ -9,48 +9,28 @@ pub(super) async fn connect_direct(
     let right_inner = right.inner.clone();
     let accept = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await?;
-        let remote = exchange_hello(
+        let (remote, shapes) = exchange_hello(
             &mut stream,
             local_hello(&right_inner),
+            &right_inner.wire_shapes,
             right_inner.auth_key.as_ref(),
             HandshakeRole::Responder,
         )
         .await?;
-        let session = Session::start(
-            remote,
-            stream,
-            right_inner.handler.clone(),
-            session_accepting(&right_inner),
-            right_inner.inbound.clone(),
-            right_inner.asks.clone(),
-            right_inner.acks.clone(),
-            right_inner.metrics.clone(),
-            right_inner.ask_handlers.clone(),
-            session_failure_hook(&right_inner),
-        );
+        let session = start_session(&right_inner, remote, &shapes, stream);
         install_direct_session(&right_inner, session);
         Ok::<_, std::io::Error>(())
     });
     let mut stream = TcpStream::connect(address).await?;
-    let remote = exchange_hello(
+    let (remote, shapes) = exchange_hello(
         &mut stream,
         local_hello(&left.inner),
+        &left.inner.wire_shapes,
         left.inner.auth_key.as_ref(),
         HandshakeRole::Initiator,
     )
     .await?;
-    let session = Session::start(
-        remote,
-        stream,
-        left.inner.handler.clone(),
-        session_accepting(&left.inner),
-        left.inner.inbound.clone(),
-        left.inner.asks.clone(),
-        left.inner.acks.clone(),
-        left.inner.metrics.clone(),
-        left.inner.ask_handlers.clone(),
-        session_failure_hook(&left.inner),
-    );
+    let session = start_session(&left.inner, remote, &shapes, stream);
     install_direct_session(&left.inner, session);
     accept.await.expect("direct mesh accept task")?;
     wait_credit(left, right.local_id()).await;

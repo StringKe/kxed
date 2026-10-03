@@ -14,48 +14,28 @@ pub async fn tcp_pair(
     let accept_inner = b.inner.clone();
     let accept = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await?;
-        let remote = exchange_hello(
+        let (remote, shapes) = exchange_hello(
             &mut stream,
             local_hello(&accept_inner),
+            &accept_inner.wire_shapes,
             accept_inner.auth_key.as_ref(),
             HandshakeRole::Responder,
         )
         .await?;
-        let session = Session::start(
-            remote,
-            stream,
-            accept_inner.handler.clone(),
-            session_accepting(&accept_inner),
-            accept_inner.inbound.clone(),
-            accept_inner.asks.clone(),
-            accept_inner.acks.clone(),
-            accept_inner.metrics.clone(),
-            accept_inner.ask_handlers.clone(),
-            session_failure_hook(&accept_inner),
-        );
+        let session = start_session(&accept_inner, remote, &shapes, stream);
         install_direct_session(&accept_inner, session);
         Ok::<_, std::io::Error>(())
     });
     let mut stream = TcpStream::connect(address).await?;
-    let remote = exchange_hello(
+    let (remote, shapes) = exchange_hello(
         &mut stream,
         local_hello(&a.inner),
+        &a.inner.wire_shapes,
         a.inner.auth_key.as_ref(),
         HandshakeRole::Initiator,
     )
     .await?;
-    let session = Session::start(
-        remote,
-        stream,
-        a.inner.handler.clone(),
-        session_accepting(&a.inner),
-        a.inner.inbound.clone(),
-        a.inner.asks.clone(),
-        a.inner.acks.clone(),
-        a.inner.metrics.clone(),
-        a.inner.ask_handlers.clone(),
-        session_failure_hook(&a.inner),
-    );
+    let session = start_session(&a.inner, remote, &shapes, stream);
     install_direct_session(&a.inner, session);
     accept.await.expect("direct pair accept task")?;
     wait_credit(&a, b.local_id()).await;

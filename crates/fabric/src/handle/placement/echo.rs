@@ -7,14 +7,14 @@ use crate::types::PLACEMENT_PROBE_PAYLOAD;
 use tokio::time::Instant;
 
 /// 一帧放置探针：发送方指纹、发送方时钟戳，以及发送方最近一次从接收方收到的时钟戳（0 表示还没有）。
-pub(super) struct ProbeFrame {
-    pub(super) digest: u64,
-    pub(super) stamp: u64,
-    pub(super) echo: u64,
+pub(crate) struct ProbeFrame {
+    pub(crate) digest: u64,
+    pub(crate) stamp: u64,
+    pub(crate) echo: u64,
 }
 
 impl ProbeFrame {
-    pub(super) fn encode(&self) -> Bytes {
+    pub(crate) fn encode(&self) -> Bytes {
         let mut payload = [0u8; PLACEMENT_PROBE_PAYLOAD];
         payload[..8].copy_from_slice(&self.digest.to_le_bytes());
         payload[8..16].copy_from_slice(&self.stamp.to_le_bytes());

@@ -1,4 +1,4 @@
-mod echo;
+pub(super) mod echo;
 pub(super) mod probe;
 mod silence;
 

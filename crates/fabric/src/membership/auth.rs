@@ -90,8 +90,8 @@ pub(super) fn liveness_predicate(
             key: key.as_ref(),
             cluster_id: &cluster_id,
         };
-        let raw = state.get("fabric_addr");
-        let opened = auth.open(state.chitchat_id(), "fabric_addr", raw);
+        let raw = state.get(super::key::FABRIC_ADDR);
+        let opened = auth.open(state.chitchat_id(), super::key::FABRIC_ADDR, raw);
         if opened.is_none() && raw.is_some() && key.is_some() {
             rejects.fetch_add(1, Ordering::Relaxed);
         }

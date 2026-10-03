@@ -50,21 +50,22 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
         let task = async move {
             let _handshake = handshake;
             let outcome = tokio::time::timeout(Duration::from_secs(2), async {
-                let remote = exchange_hello(
+                let (remote, shapes) = exchange_hello(
                     &mut stream,
                     local_hello(&child_handle.inner),
+                    &child_handle.inner.wire_shapes,
                     child_handle.inner.auth_key.as_ref(),
                     HandshakeRole::Responder,
                 )
                 .await?;
                 let admitted = session_admissible(&child_handle.inner, remote);
                 confirm_admission(&mut stream, HandshakeRole::Responder, admitted).await?;
-                Ok::<_, std::io::Error>((remote, admitted))
+                Ok::<_, std::io::Error>((remote, shapes, admitted))
             })
             .await;
-            let remote = match outcome {
-                Ok(Ok((remote, true))) => remote,
-                Ok(Ok((remote, false))) => {
+            let (remote, shapes) = match outcome {
+                Ok(Ok((remote, shapes, true))) => (remote, shapes),
+                Ok(Ok((remote, _, false))) => {
                     // 成员刚加入或刚换代时 gossip 尚未收敛，对端每次重拨都会走到这里，按次计数，日志降为 debug。
                     child_handle
                         .inner
@@ -103,18 +104,7 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     return;
                 }
             };
-            let session = Session::start(
-                remote,
-                stream,
-                child_handle.inner.handler.clone(),
-                session_accepting(&child_handle.inner),
-                child_handle.inner.inbound.clone(),
-                child_handle.inner.asks.clone(),
-                child_handle.inner.acks.clone(),
-                child_handle.inner.metrics.clone(),
-                child_handle.inner.ask_handlers.clone(),
-                session_failure_hook(&child_handle.inner),
-            );
+            let session = start_session(&child_handle.inner, remote, &shapes, stream);
             install_session(&child_handle.inner, session);
         };
         let _ = register_task(&handle.inner, TaskKind::Work, "inbound-handshake", task);

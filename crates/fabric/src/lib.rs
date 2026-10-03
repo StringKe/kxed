@@ -16,8 +16,9 @@ mod session;
 mod task_gate;
 mod task_load;
 mod types;
+mod wire_shape;
 
-pub use config::{ConfigError, FabricConfig, FabricDetector};
+pub use config::{ConfigError, FabricConfig, FabricDetector, MIN_PSK_BYTES};
 pub use handle::FabricHandle;
 pub use handle::PLACEMENT_PROBE_TTL;
 #[cfg(any(test, feature = "testing"))]
@@ -27,10 +28,11 @@ pub use handle::{
 };
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};
-pub use session::{PresenceEntry, PresenceTable};
+pub use session::{PresenceEntry, PresenceTable, HELLO_VERSION};
 pub use task_gate::TaskAdmissionGates;
 pub use task_load::TaskLoadSnapshot;
 pub use types::*;
+pub use wire_shape::{WireShape, MAX_WIRE_SHAPES};
 
 #[cfg(test)]
 mod tests;

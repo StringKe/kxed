@@ -8,6 +8,20 @@ use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
 use std::str::FromStr;
 
+/// gossip kv 的键名与值格式同属 wire，改动必须抬升 `HELLO_VERSION`，见 `tests/wire_golden.rs`。
+pub(crate) mod key {
+    pub(crate) const FABRIC_ADDR: &str = "fabric_addr";
+    pub(crate) const CAPABILITIES: &str = "capabilities";
+    pub(crate) const QUEUE_DEPTH: &str = "queue_depth";
+    pub(crate) const CONN_COUNT: &str = "conn_count";
+    pub(crate) const ACCEPTING: &str = "accepting";
+    pub(crate) const TASK_GATES: &str = "task_gates";
+    pub(crate) const RESIDENT_HOSTING: &str = "resident_hosting";
+    pub(crate) const WORK_INTAKE: &str = "work_intake";
+    pub(crate) const PLACEMENT_VIEW: &str = "placement_view";
+    pub(crate) const PLACEMENT_SILENT: &str = "placement_silent";
+}
+
 /// gossip 值必须是裸定长小写十六进制，同一状态在线上只有一种文本表示。
 /// `const_hex` 本身接受大小写混合并剥掉 `0x` 前缀，所以大小写和长度都要前置卡死。
 pub(super) fn decode_lower_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
@@ -73,29 +87,29 @@ pub(super) fn parse_live_peer(
 ) -> Option<LivePeer> {
     let node = parse_hex_node(&id.node_id)?;
     let read = |key: &'static str| auth.open(id, key, state.get(key));
-    let fabric_addr = read("fabric_addr")
+    let fabric_addr = read(key::FABRIC_ADDR)
         .and_then(|value| SocketAddr::from_str(value).ok())
         .filter(|addr| !addr.ip().is_unspecified() && !addr.ip().is_multicast())?;
-    let capabilities = read("capabilities").and_then(parse_capabilities)?;
-    let task_gates = read("task_gates").and_then(parse_task_gates)?;
+    let capabilities = read(key::CAPABILITIES).and_then(parse_capabilities)?;
+    let task_gates = read(key::TASK_GATES).and_then(parse_task_gates)?;
     Some(LivePeer {
         id: node,
         generation: id.generation_id,
         gossip_addr: id.gossip_advertise_addr,
         fabric_addr,
         capabilities,
-        accepting: read("accepting") == Some("true"),
+        accepting: read(key::ACCEPTING) == Some("true"),
         task_gates,
-        queue_depth: read("queue_depth")
+        queue_depth: read(key::QUEUE_DEPTH)
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
-        conn_count: read("conn_count")
+        conn_count: read(key::CONN_COUNT)
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
-        resident_hosting: read("resident_hosting") == Some("true"),
-        work_intake: read("work_intake") != Some("false"),
-        placement_view: read("placement_view").and_then(parse_placement_view),
-        placement_silent: read("placement_silent")
+        resident_hosting: read(key::RESIDENT_HOSTING) == Some("true"),
+        work_intake: read(key::WORK_INTAKE) != Some("false"),
+        placement_view: read(key::PLACEMENT_VIEW).and_then(parse_placement_view),
+        placement_silent: read(key::PLACEMENT_SILENT)
             .and_then(parse_placement_silent)
             .unwrap_or_default(),
     })

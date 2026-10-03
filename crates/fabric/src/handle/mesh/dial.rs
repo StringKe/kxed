@@ -94,9 +94,10 @@ pub(in crate::handle) async fn dial_peer(
             })??;
     enable_liveness_bounds(&stream);
     let hello = tokio::time::timeout(Duration::from_secs(2), async {
-        let remote = exchange_hello(
+        let (remote, shapes) = exchange_hello(
             &mut stream,
             local_hello(&handle.inner),
+            &handle.inner.wire_shapes,
             handle.inner.auth_key.as_ref(),
             HandshakeRole::Initiator,
         )
@@ -106,14 +107,14 @@ pub(in crate::handle) async fn dial_peer(
             && remote.capabilities == peer.capabilities
             && session_admissible(&handle.inner, remote);
         confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
-        Ok::<_, std::io::Error>((remote, admitted))
+        Ok::<_, std::io::Error>((remote, shapes, admitted))
     })
     .await
     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
-    let remote = match hello {
-        Ok((remote, true)) => remote,
+    let (remote, shapes) = match hello {
+        Ok((remote, shapes, true)) => (remote, shapes),
         // 与接收侧拒绝同一口径：gossip 收敛前每次重拨都会走到这里，只计 dial 失败、日志到 debug。
-        Ok((_, false)) => {
+        Ok((_, _, false)) => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 "dialed Fabric peer was not admitted locally",
@@ -136,18 +137,7 @@ pub(in crate::handle) async fn dial_peer(
             return Err(error);
         }
     };
-    let session = Session::start(
-        remote,
-        stream,
-        handle.inner.handler.clone(),
-        session_accepting(&handle.inner),
-        handle.inner.inbound.clone(),
-        handle.inner.asks.clone(),
-        handle.inner.acks.clone(),
-        handle.inner.metrics.clone(),
-        handle.inner.ask_handlers.clone(),
-        session_failure_hook(&handle.inner),
-    );
+    let session = start_session(&handle.inner, remote, &shapes, stream);
     install_session(&handle.inner, session);
     Ok(())
 }

@@ -1,6 +1,7 @@
 use super::*;
 use std::collections::HashMap;
 
+mod boot;
 mod detector;
 mod session;
 

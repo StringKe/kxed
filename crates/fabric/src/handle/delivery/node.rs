@@ -159,9 +159,19 @@ impl FabricHandle {
         let has_membership = self.inner.membership.lock().is_some();
         let members = self.inner.members.load();
         if has_membership || !members.is_empty() {
+            // 本机没声明形状时不可能有不符项，不为此多取一次 sessions 锁。
+            let shaped = (!self.inner.wire_shapes.is_empty()).then(|| self.inner.sessions.lock());
+            let shape_matches = |peer: NodeId| {
+                shaped.as_ref().is_none_or(|sessions| {
+                    sessions
+                        .get(&peer)
+                        .is_none_or(|session| !session.shape_mismatched(u64::from(kind)))
+                })
+            };
             for peer in members.values().filter(|peer| {
                 kind_is_accepted(peer.accepting, peer.task_gates, kind)
                     && capabilities_allow_kind(peer.capabilities, kind)
+                    && shape_matches(peer.id)
             }) {
                 peers.push(peer.id);
             }
@@ -170,6 +180,7 @@ impl FabricHandle {
             for session in self.inner.sessions.lock().values() {
                 if kind_is_accepted(session.peer_accepting(), session.peer_task_gates(), kind)
                     && capabilities_allow_kind(session.capabilities, kind)
+                    && !session.shape_mismatched(u64::from(kind))
                 {
                     peers.push(session.peer);
                 }
@@ -212,6 +223,9 @@ fn validate_session_for_kind(session: Arc<Session>, kind: u16) -> Result<Arc<Ses
         if !session.capabilities.contains(required) {
             return Err(Reject::Busy);
         }
+    }
+    if session.shape_refuses(kind) {
+        return Err(Reject::NoRoute);
     }
     Ok(session)
 }

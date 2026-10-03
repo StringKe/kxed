@@ -13,6 +13,7 @@ impl Session {
         metrics: Arc<Metrics>,
         ask_handlers: Arc<Semaphore>,
         failure_hook: SessionFailureHook,
+        shape_mismatch: Box<[u64]>,
     ) -> Arc<Self> {
         let _ = stream.set_nodelay(true);
         let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
@@ -58,6 +59,7 @@ impl Session {
             next_task: AtomicU64::new(1),
             tasks: Mutex::new(HashMap::new()),
             remote_asks: Arc::new(RemoteAskRegistry::new(metrics.clone())),
+            shape_mismatch,
         });
         let (read, write) = stream.into_split();
         let writer_session = session.clone();

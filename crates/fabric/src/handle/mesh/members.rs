@@ -18,11 +18,15 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .metrics
         .gossip_auth_reject
         .store(observed.auth_rejects, Ordering::Relaxed);
-    if !next.peers.is_empty() {
-        handle.inner.observed_peers.store(true, Ordering::Release);
+    if !next.peers.is_empty() && !handle.inner.observed_peers.swap(true, Ordering::AcqRel) {
+        warn_passive_join(&handle.inner);
     }
     let observed_nodes = observed.observed_nodes;
-    record_quorum_fit(handle, observed_nodes);
+    record_quorum_fit(
+        handle,
+        observed_nodes,
+        departed_in_view(&handle.inner, &next),
+    );
     let over_capacity = observed_nodes > MAX_NODES;
     let was_over_capacity = handle
         .inner
@@ -137,22 +141,38 @@ pub(in crate::handle) fn advance_membership_epoch(inner: &Inner) {
     }
 }
 
+/// 已宣告 Departing、gossip 尚未判死的成员数。它们仍在视图里，计入高水位的话
+/// 每个 tick 都会把 Departing 降下去的高水位重新抬回来。
+pub(in crate::handle) fn departed_in_view(inner: &Inner, members: &MembershipProjection) -> usize {
+    inner
+        .departed_peers
+        .lock()
+        .iter()
+        .filter(|(node, generation)| {
+            members
+                .get(*node)
+                .is_some_and(|peer| peer.generation == **generation)
+        })
+        .count()
+}
+
 /// quorum 只有在超过活节点数的一半时才能保证唯一 owner。配置层只知道本机
 /// seeds，比不了实际规模，所以在这里按活节点数给出运行期判据。
-fn record_quorum_fit(handle: &FabricHandle, observed_nodes: usize) {
+fn record_quorum_fit(handle: &FabricHandle, observed_nodes: usize, departed: usize) {
+    let remaining = observed_nodes.saturating_sub(departed).max(1) as u64;
     let peak = handle
         .inner
         .peak_observed_nodes
-        .fetch_max(observed_nodes as u64, Ordering::AcqRel)
-        .max(observed_nodes as u64) as usize;
+        .fetch_max(remaining, Ordering::AcqRel)
+        .max(remaining) as usize;
     handle
         .inner
         .metrics
         .peak_live_nodes
         .store(peak as u64, Ordering::Relaxed);
     // 告警取高水位：分区后少数派一侧的规模同样缩小，用当前值会让告警恰好在
-    // 最危险的一侧熄灭。fail-closed 取当前值：高水位不会自动衰减，一次滚动
-    // 扩容的瞬时峰值会把放置面永久关死，只能靠人工复位。
+    // 最危险的一侧熄灭。高水位只随 Departing 下降，crash 缩容靠显式复位；
+    // fail-closed 取当前值，否则滚动扩容的瞬时峰值会把放置面关死。
     let undersized = peak > 1 && handle.inner.placement_quorum <= peak / 2;
     let sustained = observed_nodes > 1 && handle.inner.placement_quorum <= observed_nodes / 2;
     let was_undersized = handle

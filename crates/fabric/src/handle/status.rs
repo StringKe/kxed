@@ -69,32 +69,43 @@ impl FabricHandle {
 
     pub fn render_metrics(&self) -> String {
         let sessions = self.inner.sessions.lock();
+        let mismatched = sessions
+            .values()
+            .filter(|session| !session.is_closed() && session.has_shape_mismatch())
+            .count();
         let mut credits: Vec<_> = sessions
             .iter()
             .filter(|(_, session)| !session.is_closed())
             .map(|(peer, session)| (*peer, session.outbound_credit()))
             .collect();
-        self.inner
-            .metrics
+        let metrics = &self.inner.metrics;
+        metrics
             .sessions
             .store(credits.len() as u64, Ordering::Relaxed);
+        metrics
+            .wire_shape_mismatch_peers
+            .store(mismatched as u64, Ordering::Relaxed);
         drop(sessions);
         credits.sort_by_key(|(peer, _)| *peer);
-        let mut rendered = self.inner.metrics.render(&credits);
+        let mut rendered = metrics.render(&credits);
+        let presence = &self.inner.presence;
+        rendered
+            .push_str("# HELP kxed_presence_uids Uids with a presence route known to this node.\n");
         rendered.push_str("# TYPE kxed_presence_uids gauge\n");
-        rendered.push_str(&format!(
-            "kxed_presence_uids {}\n",
-            self.inner.presence.len()
-        ));
+        rendered.push_str(&format!("kxed_presence_uids {}\n", presence.len()));
+        rendered.push_str(
+            "# HELP kxed_presence_uid_bytes Bytes held by uid keys in the presence table.\n",
+        );
         rendered.push_str("# TYPE kxed_presence_uid_bytes gauge\n");
         rendered.push_str(&format!(
             "kxed_presence_uid_bytes {}\n",
-            self.inner.presence.uid_bytes()
+            presence.uid_bytes()
         ));
+        rendered.push_str("# HELP kxed_presence_admission_reject_total Presence routes refused because route slots or the uid byte budget ran out.\n");
         rendered.push_str("# TYPE kxed_presence_admission_reject_total counter\n");
         rendered.push_str(&format!(
             "kxed_presence_admission_reject_total {}\n",
-            self.inner.presence.admission_rejects()
+            presence.admission_rejects()
         ));
         rendered
     }
@@ -133,11 +144,13 @@ impl FabricHandle {
         !self.inner.over_capacity.load(Ordering::Acquire)
     }
 
-    /// 真实缩容后高水位需要显式复位，否则 undersized 告警永远亮着。刻意不做
-    /// 基于时间的自动衰减：长分区里自动衰减会把高水位悄悄降回来，正好复现缺陷。
-    #[doc(hidden)]
-    pub fn reset_peak_live_nodes(&self) {
-        let nodes = self.inner.metrics.live_nodes.load(Ordering::Relaxed).max(1);
+    /// 把活节点数高水位复位到当前规模并返回复位后的值。优雅退出的对端已自动扣除；
+    /// crash 缩容后由运维调用，否则 undersized 告警一直亮着。刻意不做基于时间的
+    /// 自动衰减：长分区里自动衰减会把高水位悄悄降回来，少数派一侧的告警随之消失。
+    pub fn reset_peak_live_nodes(&self) -> u64 {
+        let departed = departed_in_view(&self.inner, &self.inner.members.load());
+        let live = self.inner.metrics.live_nodes.load(Ordering::Relaxed) as usize;
+        let nodes = live.saturating_sub(departed).max(1) as u64;
         self.inner
             .peak_observed_nodes
             .store(nodes, Ordering::Release);
@@ -145,6 +158,7 @@ impl FabricHandle {
             .metrics
             .peak_live_nodes
             .store(nodes, Ordering::Relaxed);
+        nodes
     }
 
     pub fn task_failures(&self) -> Vec<String> {

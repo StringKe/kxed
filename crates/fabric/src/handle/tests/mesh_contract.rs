@@ -202,6 +202,7 @@ async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
     exchange_hello(
         &mut stream,
         local_hello(&stranger.inner),
+        &WireShapes::default(),
         None,
         HandshakeRole::Initiator,
     )

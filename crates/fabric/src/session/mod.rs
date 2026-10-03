@@ -37,7 +37,9 @@ const BULK_CREDIT_FLOOR: u32 = 32;
 /// ask 帧不得触碰的信用地板，低于洪泛类地板：洪泛压满后 ask 仍有 16 条，ask 挂满后控制 tell 仍有 15 条。
 const ASK_CREDIT_FLOOR: u32 = 16;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
-const HELLO_VERSION: u8 = 6;
+/// Hello 与其后全部帧的 wire 版本。wire 字节变化必须抬升它，`tests/wire_golden.rs` 钉住每个版本的指纹。
+pub const HELLO_VERSION: u8 = 7;
+/// Hello 定长部分；其后是 wire 形状表。
 const HELLO_LEN: usize = 33;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
 pub(crate) type SessionDepartureHook = Arc<dyn Fn(NodeId, u64) + Send + Sync>;
@@ -129,6 +131,8 @@ pub struct Session {
     next_task: AtomicU64,
     tasks: Mutex<HashMap<u64, SessionTask>>,
     remote_asks: Arc<RemoteAskRegistry>,
+    /// 两端 Hello 形状表都声明且形状不同的 id，升序；Fabric kind 命中时双向按 NoRoute 拒绝。
+    shape_mismatch: Box<[u64]>,
 }
 
 pub(crate) struct AppPermit<'a> {
@@ -200,8 +204,13 @@ mod task;
 mod write;
 
 pub(crate) use close::CloseReason;
-pub(crate) use hello::hello_version_mismatch;
-pub use hello::{confirm_admission, exchange_hello};
+pub use hello::confirm_admission;
+#[cfg(test)]
+pub(crate) use hello::{
+    auth_transcript, decode_hello_with_magic, encode_hello_with_magic, HELLO_MAGIC_AUTH,
+    HELLO_MAGIC_PLAIN,
+};
+pub(crate) use hello::{exchange_hello, hello_version_mismatch};
 pub use presence::{PresenceEntry, PresenceTable};
 
 use ask::{
@@ -209,7 +218,7 @@ use ask::{
     spawn_control_ask, try_spawn_remote_ask,
 };
 use credit::{ask_charge, inbound_charge, outbound_charge, CreditLease, CreditReturn};
-use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound};
+use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound, kind_refusal};
 use read::{reader, RemoteInbound};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};
 use write::writer;

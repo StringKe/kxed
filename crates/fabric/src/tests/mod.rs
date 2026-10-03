@@ -18,3 +18,4 @@ mod psk_auth;
 mod tell_credit;
 mod tell_panic;
 mod topic;
+mod wire_golden;

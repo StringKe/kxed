@@ -10,6 +10,7 @@ mod section;
 mod seed;
 mod session;
 
+pub use boot::MIN_PSK_BYTES;
 use boot::{validate_advertise, validate_psk};
 use detector::detector;
 pub use detector::FabricDetector;

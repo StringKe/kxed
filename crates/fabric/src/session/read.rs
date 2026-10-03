@@ -188,16 +188,9 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     }
                     continue;
                 };
-                if !(session.accepting)(envelope.kind) {
-                    if reject_inbound(
-                        &session,
-                        &envelope,
-                        is_ask,
-                        Reject::Busy,
-                        reply.take(),
-                        credit,
-                    )
-                    .is_err()
+                if let Some(reason) = kind_refusal(&session, envelope.kind) {
+                    if reject_inbound(&session, &envelope, is_ask, reason, reply.take(), credit)
+                        .is_err()
                     {
                         session.close(CloseReason::Internal);
                         return;

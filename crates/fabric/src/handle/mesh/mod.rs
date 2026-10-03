@@ -1,4 +1,5 @@
 use super::*;
+use crate::membership::key;
 
 pub(super) mod accept;
 pub(super) mod backoff;
@@ -10,8 +11,8 @@ mod socket;
 use dial::dial_due_peers;
 #[cfg(test)]
 pub(super) use dial::dial_peer;
-pub(super) use members::update_members;
 use members::{advance_membership_epoch, has_current_session};
+pub(super) use members::{departed_in_view, update_members};
 use socket::enable_liveness_bounds;
 
 /// mesh tick 固定 100ms：它还要驱动成员刷新、放置探针与 session 收割，
@@ -72,32 +73,35 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             }
         }
         membership
-            .set_kv("queue_depth", &handle.queue_depth().to_string())
+            .set_kv(key::QUEUE_DEPTH, &handle.queue_depth().to_string())
             .await;
         membership
-            .set_kv("conn_count", &handle.connection_count().to_string())
+            .set_kv(key::CONN_COUNT, &handle.connection_count().to_string())
             .await;
         membership
-            .set_kv("accepting", &handle.is_accepting().to_string())
+            .set_kv(key::ACCEPTING, &handle.is_accepting().to_string())
             .await;
         membership
             .set_kv(
-                "task_gates",
+                key::TASK_GATES,
                 &crate::membership::task_gate_gossip_value(handle.task_admission_gates()),
             )
             .await;
         membership
-            .set_kv("resident_hosting", &handle.resident_hosting().to_string())
+            .set_kv(
+                key::RESIDENT_HOSTING,
+                &handle.resident_hosting().to_string(),
+            )
             .await;
         membership
-            .set_kv("work_intake", &handle.work_intake_open().to_string())
+            .set_kv(key::WORK_INTAKE, &handle.work_intake_open().to_string())
             .await;
         if handle.observe_placement_silence(&peers) {
             advance_membership_epoch(&handle.inner);
         }
         membership
             .set_kv(
-                "placement_silent",
+                key::PLACEMENT_SILENT,
                 &crate::membership::placement_silent_gossip_value(
                     &handle.placement_silent_reports(),
                 ),
@@ -105,7 +109,7 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             .await;
         membership
             .set_kv(
-                "placement_view",
+                key::PLACEMENT_VIEW,
                 &crate::membership::placement_view_gossip_value(handle.local_projection_digest()),
             )
             .await;

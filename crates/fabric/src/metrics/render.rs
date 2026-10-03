@@ -5,285 +5,150 @@ use crate::types::NodeId;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+struct Scalar {
+    name: &'static str,
+    kind: &'static str,
+    help: &'static str,
+    value: fn(&Metrics) -> &AtomicU64,
+}
+
+const fn counter(
+    name: &'static str,
+    help: &'static str,
+    value: fn(&Metrics) -> &AtomicU64,
+) -> Scalar {
+    Scalar {
+        name,
+        kind: "counter",
+        help,
+        value,
+    }
+}
+
+const fn gauge(
+    name: &'static str,
+    help: &'static str,
+    value: fn(&Metrics) -> &AtomicU64,
+) -> Scalar {
+    Scalar {
+        name,
+        kind: "gauge",
+        help,
+        value,
+    }
+}
+
+#[rustfmt::skip]
+const SCALARS: &[Scalar] = &[
+    counter("kxed_fabric_ask_ok_total", "Fabric asks that completed with a reply.", |m| &m.ask_ok),
+    counter("kxed_fabric_ask_timeout_total", "Fabric asks whose deadline expired before a reply arrived.", |m| &m.ask_timeout),
+    gauge("kxed_fabric_ask_inflight", "Outbound Fabric asks waiting for a reply.", |m| &m.ask_inflight),
+    gauge("kxed_fabric_remote_ask_inflight", "Inbound remote asks currently executing on this node.", |m| &m.remote_ask_inflight),
+    counter("kxed_fabric_ask_cancel_sent_total", "Ask cancel frames sent to peers.", |m| &m.ask_cancel_sent),
+    counter("kxed_fabric_ask_cancel_received_total", "Ask cancel frames received from peers.", |m| &m.ask_cancel_received),
+    counter("kxed_fabric_ask_cancel_unknown_total", "Received ask cancels that matched no running ask.", |m| &m.ask_cancel_unknown),
+    counter("kxed_fabric_ask_cancel_queue_reject_total", "Ask cancels dropped because the cancel queue was full or closed.", |m| &m.ask_cancel_queue_reject),
+    counter("kxed_fabric_ask_cancel_tombstone_evicted_total", "Ask cancel tombstones evicted before their ask arrived.", |m| &m.ask_cancel_tombstone_evicted),
+    gauge("kxed_fabric_ack_inflight", "Acked tells waiting for the peer acknowledgement.", |m| &m.ack_inflight),
+    counter("kxed_fabric_ask_table_full_total", "Asks rejected because the ask table was full.", |m| &m.ask_table_full),
+    counter("kxed_fabric_ack_table_full_total", "Acked tells rejected because the ack table was full.", |m| &m.ack_table_full),
+    counter("kxed_fabric_ask_peer_quota_full_total", "Asks rejected because one peer used up its ask share.", |m| &m.ask_peer_quota_full),
+    counter("kxed_fabric_ack_peer_quota_full_total", "Acked tells rejected because one peer used up its ack share.", |m| &m.ack_peer_quota_full),
+    gauge("kxed_fabric_sessions", "Open Fabric TCP sessions.", |m| &m.sessions),
+    gauge("kxed_fabric_live_nodes", "Live members in the gossip view, including this node.", |m| &m.live_nodes),
+    gauge("kxed_connections", "Client connections reported by the host runtime.", |m| &m.connections),
+    counter("kxed_topic_partial_busy_total", "Topic fan-outs where some but not all members were busy.", |m| &m.topic_partial_busy),
+    counter("kxed_fabric_handshake_reject_total", "Inbound connections refused because all handshake slots were taken.", |m| &m.handshake_reject),
+    counter("kxed_fabric_auth_reject_total", "Fabric TCP handshakes rejected by PSK authentication.", |m| &m.auth_reject),
+    counter("kxed_fabric_gossip_auth_reject_total", "Gossip packets dropped by PSK authentication.", |m| &m.gossip_auth_reject),
+    counter("kxed_fabric_foreign_settle_total", "Reply or ack frames that tried to settle a request owned by another peer.", |m| &m.foreign_settle),
+    gauge("kxed_fabric_placement_quorum_undersized", "1 when fabric.placement.quorum is not a majority of the peak live node count.", |m| &m.placement_quorum_undersized),
+    gauge("kxed_fabric_placement_silent_peers", "Members whose placement probe has not arrived within the probe TTL.", |m| &m.placement_silent_peers),
+    gauge("kxed_fabric_placement_excluded_peers", "Members excluded from placement because a quorum reported them silent.", |m| &m.placement_excluded_peers),
+    gauge("kxed_fabric_peak_live_nodes", "Peak live node count; drops when a peer departs gracefully, kept after crashes and partitions.", |m| &m.peak_live_nodes),
+    gauge("kxed_fabric_over_capacity", "1 when the live node count exceeds the Fabric node limit.", |m| &m.over_capacity),
+    counter("kxed_fabric_dial_failed_total", "Outbound mesh dials that failed.", |m| &m.dial_failed),
+    counter("kxed_fabric_seed_resolve_failed_total", "Seed lookups that failed, timed out or resolved to nothing.", |m| &m.seed_resolve_failed),
+    counter("kxed_fabric_accept_handshake_failed_total", "Inbound handshakes that failed on I/O or timed out.", |m| &m.accept_handshake_failed),
+    counter("kxed_fabric_accept_peer_reject_total", "Handshakes completed but refused by the admission check on either side.", |m| &m.accept_peer_reject),
+    counter("kxed_fabric_hello_version_mismatch_total", "Handshakes refused because the peer speaks another Hello version.", |m| &m.hello_version_mismatch),
+    counter("kxed_fabric_accept_error_total", "Cluster listener accept errors such as file descriptor exhaustion.", |m| &m.accept_error),
+    counter("kxed_fabric_silent_session_reaped_total", "Sessions closed because no placement probe arrived for too long.", |m| &m.silent_session_reaped),
+    counter("kxed_fabric_mesh_tick_stall_total", "Mesh ticks delayed beyond the placement probe TTL on this node.", |m| &m.mesh_tick_stall),
+    counter("kxed_fabric_user_convergence_fanout_total", "User pushes without a canonical route that fanned out to all members.", |m| &m.user_convergence_fanout),
+    counter("kxed_fabric_user_convergence_suppressed_total", "User pushes short-circuited to NoRoute by the per-uid fan-out limit.", |m| &m.user_convergence_suppressed),
+    counter("kxed_fabric_user_convergence_acked_full_total", "Acked user pushes rejected because the convergence fan-out was full.", |m| &m.user_convergence_acked_full),
+    counter("kxed_fabric_task_reject_total", "Fabric-owned task spawns refused because all task slots were taken.", |m| &m.task_reject),
+    counter("kxed_fabric_task_failure_total", "Fabric-owned tasks that failed terminally.", |m| &m.task_failure),
+    gauge("kxed_fabric_psk_configured", "1 when fabric.psk authenticates the mesh, 0 when any reachable process can join.", |m| &m.psk_configured),
+    counter("kxed_fabric_wire_shape_mismatch_total", "Frames refused because both ends declared a different wire shape for the kind.", |m| &m.wire_shape_mismatch),
+    gauge("kxed_fabric_wire_shape_mismatch_peers", "Open sessions whose peer declared a different wire shape for at least one id.", |m| &m.wire_shape_mismatch_peers),
+];
+
 impl Metrics {
     pub(crate) fn render(&self, credits: &[(NodeId, u32)]) -> String {
-        let mut out = String::with_capacity(2048);
-        out.push_str("# TYPE kxed_fabric_tell_ok_total counter\n");
-        for (idx, label) in DESTS.iter().enumerate() {
-            let _ = writeln!(
-                out,
-                "kxed_fabric_tell_ok_total{{dest=\"{label}\"}} {}",
-                self.tell_ok_by_dest[idx].load(Ordering::Relaxed)
-            );
-        }
-        out.push_str("# TYPE kxed_fabric_tell_busy_total counter\n");
-        for (idx, label) in DESTS.iter().enumerate() {
-            let _ = writeln!(
-                out,
-                "kxed_fabric_tell_busy_total{{dest=\"{label}\"}} {}",
-                self.tell_busy_by_dest[idx].load(Ordering::Relaxed)
-            );
-        }
-        out.push_str("# TYPE kxed_fabric_tell_reject_total counter\n");
-        for (idx, label) in REASONS.iter().enumerate() {
-            let _ = writeln!(
-                out,
-                "kxed_fabric_tell_reject_total{{reason=\"{label}\"}} {}",
-                self.tell_reject_by_reason[idx].load(Ordering::Relaxed)
-            );
-        }
-        out.push_str("# TYPE kxed_fabric_session_closed_total counter\n");
-        for reason in CloseReason::ALL {
-            let _ = writeln!(
-                out,
-                "kxed_fabric_session_closed_total{{reason=\"{}\"}} {}",
-                reason.label(),
-                self.session_closed_by_reason[reason as usize].load(Ordering::Relaxed)
-            );
-        }
-        render_scalar(
+        let mut out = String::with_capacity(8192);
+        render_by_dest(
             &mut out,
-            "kxed_fabric_ask_ok_total",
-            "counter",
-            &self.ask_ok,
+            "kxed_fabric_tell_ok_total",
+            "Tells accepted for delivery, by destination.",
+            &self.tell_ok_by_dest,
         );
-        render_scalar(
+        render_by_dest(
             &mut out,
-            "kxed_fabric_ask_timeout_total",
-            "counter",
-            &self.ask_timeout,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_inflight",
-            "gauge",
-            &self.ask_inflight,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_remote_ask_inflight",
-            "gauge",
-            &self.remote_ask_inflight,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_cancel_sent_total",
-            "counter",
-            &self.ask_cancel_sent,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_cancel_received_total",
-            "counter",
-            &self.ask_cancel_received,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_cancel_unknown_total",
-            "counter",
-            &self.ask_cancel_unknown,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_cancel_queue_reject_total",
-            "counter",
-            &self.ask_cancel_queue_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_cancel_tombstone_evicted_total",
-            "counter",
-            &self.ask_cancel_tombstone_evicted,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ack_inflight",
-            "gauge",
-            &self.ack_inflight,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_table_full_total",
-            "counter",
-            &self.ask_table_full,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ack_table_full_total",
-            "counter",
-            &self.ack_table_full,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ask_peer_quota_full_total",
-            "counter",
-            &self.ask_peer_quota_full,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_ack_peer_quota_full_total",
-            "counter",
-            &self.ack_peer_quota_full,
+            "kxed_fabric_tell_busy_total",
+            "Tells rejected as Busy, by destination.",
+            &self.tell_busy_by_dest,
         );
         render_labeled(
             &mut out,
+            "kxed_fabric_tell_reject_total",
+            "Tells rejected before delivery, by reason.",
+            &REASONS,
+            &self.tell_reject_by_reason,
+        );
+        let _ = writeln!(
+            out,
+            "# HELP kxed_fabric_session_closed_total Fabric sessions closed, by reason."
+        );
+        let _ = writeln!(out, "# TYPE kxed_fabric_session_closed_total counter");
+        for reason in CloseReason::ALL {
+            let value = self.session_closed_by_reason[reason as usize].load(Ordering::Relaxed);
+            let _ = writeln!(
+                out,
+                "kxed_fabric_session_closed_total{{reason=\"{}\"}} {value}",
+                reason.label()
+            );
+        }
+        render_labeled(
+            &mut out,
             "kxed_fabric_inbound_drop_total",
+            "Inbound frames dropped before or during the handler, by reason.",
             &DROP_REASONS,
             &self.inbound_drop_by_reason,
         );
         render_labeled(
             &mut out,
             "kxed_fabric_ask_reject_total",
+            "Asks rejected or answered with an oversized reply, by reason.",
             &ASK_REASONS,
             &self.ask_reject_by_reason,
         );
-        render_scalar(&mut out, "kxed_fabric_sessions", "gauge", &self.sessions);
-        render_scalar(
-            &mut out,
-            "kxed_fabric_live_nodes",
-            "gauge",
-            &self.live_nodes,
+        for scalar in SCALARS {
+            let _ = writeln!(out, "# HELP {} {}", scalar.name, scalar.help);
+            let _ = writeln!(out, "# TYPE {} {}", scalar.name, scalar.kind);
+            let _ = writeln!(
+                out,
+                "{} {}",
+                scalar.name,
+                (scalar.value)(self).load(Ordering::Relaxed)
+            );
+        }
+        let _ = writeln!(
+            out,
+            "# HELP kxed_fabric_credit Outbound send credit left on each open session."
         );
-        render_scalar(&mut out, "kxed_connections", "gauge", &self.connections);
-        render_scalar(
-            &mut out,
-            "kxed_topic_partial_busy_total",
-            "counter",
-            &self.topic_partial_busy,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_handshake_reject_total",
-            "counter",
-            &self.handshake_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_auth_reject_total",
-            "counter",
-            &self.auth_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_gossip_auth_reject_total",
-            "counter",
-            &self.gossip_auth_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_foreign_settle_total",
-            "counter",
-            &self.foreign_settle,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_placement_quorum_undersized",
-            "gauge",
-            &self.placement_quorum_undersized,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_placement_silent_peers",
-            "gauge",
-            &self.placement_silent_peers,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_placement_excluded_peers",
-            "gauge",
-            &self.placement_excluded_peers,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_peak_live_nodes",
-            "gauge",
-            &self.peak_live_nodes,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_over_capacity",
-            "gauge",
-            &self.over_capacity,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_dial_failed_total",
-            "counter",
-            &self.dial_failed,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_seed_resolve_failed_total",
-            "counter",
-            &self.seed_resolve_failed,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_accept_handshake_failed_total",
-            "counter",
-            &self.accept_handshake_failed,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_accept_peer_reject_total",
-            "counter",
-            &self.accept_peer_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_hello_version_mismatch_total",
-            "counter",
-            &self.hello_version_mismatch,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_accept_error_total",
-            "counter",
-            &self.accept_error,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_silent_session_reaped_total",
-            "counter",
-            &self.silent_session_reaped,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_mesh_tick_stall_total",
-            "counter",
-            &self.mesh_tick_stall,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_user_convergence_fanout_total",
-            "counter",
-            &self.user_convergence_fanout,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_user_convergence_suppressed_total",
-            "counter",
-            &self.user_convergence_suppressed,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_user_convergence_acked_full_total",
-            "counter",
-            &self.user_convergence_acked_full,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_task_reject_total",
-            "counter",
-            &self.task_reject,
-        );
-        render_scalar(
-            &mut out,
-            "kxed_fabric_task_failure_total",
-            "counter",
-            &self.task_failure,
-        );
-        out.push_str("# TYPE kxed_fabric_credit gauge\n");
+        let _ = writeln!(out, "# TYPE kxed_fabric_credit gauge");
         for (peer, credit) in credits {
             let _ = writeln!(
                 out,
@@ -295,7 +160,20 @@ impl Metrics {
     }
 }
 
-fn render_labeled(out: &mut String, name: &str, labels: &[&str], values: &[AtomicU64]) {
+fn render_by_dest(out: &mut String, name: &str, help: &str, values: &[AtomicU64]) {
+    let _ = writeln!(out, "# HELP {name} {help}");
+    let _ = writeln!(out, "# TYPE {name} counter");
+    for (label, value) in DESTS.iter().zip(values) {
+        let _ = writeln!(
+            out,
+            "{name}{{dest=\"{label}\"}} {}",
+            value.load(Ordering::Relaxed)
+        );
+    }
+}
+
+fn render_labeled(out: &mut String, name: &str, help: &str, labels: &[&str], values: &[AtomicU64]) {
+    let _ = writeln!(out, "# HELP {name} {help}");
     let _ = writeln!(out, "# TYPE {name} counter");
     for (label, value) in labels.iter().zip(values) {
         let _ = writeln!(
@@ -304,9 +182,4 @@ fn render_labeled(out: &mut String, name: &str, labels: &[&str], values: &[Atomi
             value.load(Ordering::Relaxed)
         );
     }
-}
-
-fn render_scalar(out: &mut String, name: &str, kind: &str, value: &AtomicU64) {
-    let _ = writeln!(out, "# TYPE {name} {kind}");
-    let _ = writeln!(out, "{name} {}", value.load(Ordering::Relaxed));
 }

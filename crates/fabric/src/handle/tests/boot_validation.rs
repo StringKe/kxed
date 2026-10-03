@@ -35,13 +35,57 @@ async fn boot_keeps_accepting_a_seedless_config_with_a_larger_quorum() {
     handle.shutdown().await;
 }
 
+fn psk_config(secret: &str) -> FabricConfig {
+    let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+    config.psk = Some(kxed_core::SecretString::from(secret));
+    config
+}
+
 #[tokio::test]
 async fn boot_refuses_a_psk_below_the_configured_minimum() {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
-    config.psk = Some(kxed_core::SecretString::from("short"));
-    let error = boot_result(config).await.err().expect("必须拒绝启动");
-    assert!(error.to_string().contains("at least 8"), "{error}");
-    assert!(!error.to_string().contains("short"), "{error}");
+    let short = "s".repeat(crate::MIN_PSK_BYTES - 1);
+    let error = boot_result(psk_config(&short))
+        .await
+        .err()
+        .expect("必须拒绝启动");
+    assert!(error.to_string().contains("at least 32 bytes"), "{error}");
+    assert!(!error.to_string().contains(&short), "{error}");
+}
+
+#[tokio::test]
+async fn boot_accepts_a_psk_of_exactly_the_minimum_length() {
+    let exact = "k".repeat(crate::MIN_PSK_BYTES);
+    let handle = boot_result(psk_config(&exact))
+        .await
+        .expect("32 字节必须启动");
+    handle.shutdown().await;
+}
+
+/// 下限按 UTF-8 字节计而不是字符数：字符不足 32 个但字节够的口令启动，31 字节的拒绝。
+#[tokio::test]
+async fn boot_counts_the_psk_minimum_in_utf8_bytes() {
+    let multibyte = format!("{}{}", "a".repeat(crate::MIN_PSK_BYTES - 1), "密");
+    assert_eq!(multibyte.chars().count(), crate::MIN_PSK_BYTES);
+    let handle = boot_result(psk_config(&multibyte))
+        .await
+        .expect("34 字节必须启动");
+    handle.shutdown().await;
+
+    let short = format!("{}{}", "a".repeat(crate::MIN_PSK_BYTES - 12), "密钥密钥");
+    assert_eq!(short.chars().count(), crate::MIN_PSK_BYTES - 8);
+    assert_eq!(short.len(), crate::MIN_PSK_BYTES);
+    let handle = boot_result(psk_config(&short))
+        .await
+        .expect("32 字节必须启动");
+    handle.shutdown().await;
+
+    let below = format!("{}{}", "a".repeat(crate::MIN_PSK_BYTES - 7), "钥钥");
+    assert_eq!(below.len(), crate::MIN_PSK_BYTES - 1);
+    let error = boot_result(psk_config(&below))
+        .await
+        .err()
+        .expect("31 字节必须拒绝");
+    assert!(error.to_string().contains("at least 32 bytes"), "{error}");
 }
 
 #[tokio::test]

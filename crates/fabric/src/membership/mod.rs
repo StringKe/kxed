@@ -70,12 +70,12 @@ impl Membership {
         };
         let self_id = config.chitchat_id.clone();
         let kvs = [
-            ("fabric_addr", cfg.cluster_advertise.to_string()),
-            ("capabilities", capability_gossip_value(cfg.capabilities)),
-            ("queue_depth", "0".to_string()),
-            ("conn_count", "0".to_string()),
-            ("accepting", accepting.to_string()),
-            ("task_gates", task_gate_gossip_value(task_gates)),
+            (key::FABRIC_ADDR, cfg.cluster_advertise.to_string()),
+            (key::CAPABILITIES, capability_gossip_value(cfg.capabilities)),
+            (key::QUEUE_DEPTH, "0".to_string()),
+            (key::CONN_COUNT, "0".to_string()),
+            (key::ACCEPTING, accepting.to_string()),
+            (key::TASK_GATES, task_gate_gossip_value(task_gates)),
         ]
         .into_iter()
         .map(|(key, value)| {
@@ -336,7 +336,7 @@ use auth::liveness_predicate;
 pub(crate) use gossip_values::parse_capabilities;
 use gossip_values::parse_live_peer;
 pub(crate) use gossip_values::{
-    capability_gossip_value, placement_silent_gossip_value, placement_view_gossip_value,
+    capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
     task_gate_gossip_value,
 };
 use transport::{GossipTransport, PSK_SUFFIX_HEX};

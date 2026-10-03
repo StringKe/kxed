@@ -133,22 +133,16 @@ async fn a_departure_read_during_the_handshake_survives_install() {
         .await
         .unwrap();
     let (_remote, _) = listener.accept().await.unwrap();
-    let session = Session::start(
+    let session = start_session(
+        &handle.inner,
         PeerHello {
             node: peer.id,
             generation: peer.generation,
             capabilities: peer.capabilities,
             task_gates: peer.task_gates,
         },
+        &WireShapes::default(),
         stream,
-        handle.inner.handler.clone(),
-        session_accepting(&handle.inner),
-        handle.inner.inbound.clone(),
-        handle.inner.asks.clone(),
-        handle.inner.acks.clone(),
-        handle.inner.metrics.clone(),
-        handle.inner.ask_handlers.clone(),
-        session_failure_hook(&handle.inner),
     );
     session.mark_peer_departed();
     assert!(install_session(&handle.inner, session));
@@ -172,6 +166,7 @@ async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
     exchange_hello(
         &mut stream,
         local_hello(&stranger.inner),
+        &WireShapes::default(),
         None,
         HandshakeRole::Initiator,
     )

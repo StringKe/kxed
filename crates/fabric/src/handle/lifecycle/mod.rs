@@ -1,6 +1,7 @@
 pub(super) mod local;
 pub(super) mod shutdown;
 pub(super) mod tasks;
+pub(super) mod warnings;
 
 use super::*;
 
@@ -10,25 +11,69 @@ pub(super) async fn boot_inner(
     allow_network: bool,
     accepting: AcceptingCheck,
 ) -> Result<FabricHandle, ConfigError> {
+    boot_inner_with_shapes(
+        config,
+        handler,
+        allow_network,
+        accepting,
+        WireShapes::default(),
+    )
+    .await
+}
+
+pub(super) async fn boot_inner_with_shapes(
+    config: FabricConfig,
+    handler: Arc<dyn MailboxHandler>,
+    allow_network: bool,
+    accepting: AcceptingCheck,
+    wire_shapes: WireShapes,
+) -> Result<FabricHandle, ConfigError> {
     let seed_refresh_interval = config.detector.gossip_interval;
-    boot_inner_with_seed_lookup(
+    boot_with(
         config,
         handler,
         allow_network,
         accepting,
         seed_refresh_interval,
         system_seed_lookup,
+        wire_shapes,
     )
     .await
 }
 
+#[cfg(test)]
 pub(super) async fn boot_inner_with_seed_lookup<Lookup, LookupFuture>(
+    config: FabricConfig,
+    handler: Arc<dyn MailboxHandler>,
+    allow_network: bool,
+    accepting: AcceptingCheck,
+    seed_refresh_interval: Duration,
+    seed_lookup: Lookup,
+) -> Result<FabricHandle, ConfigError>
+where
+    Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
+    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
+{
+    boot_with(
+        config,
+        handler,
+        allow_network,
+        accepting,
+        seed_refresh_interval,
+        seed_lookup,
+        WireShapes::default(),
+    )
+    .await
+}
+
+async fn boot_with<Lookup, LookupFuture>(
     mut config: FabricConfig,
     handler: Arc<dyn MailboxHandler>,
     allow_network: bool,
     accepting: AcceptingCheck,
     seed_refresh_interval: Duration,
     seed_lookup: Lookup,
+    wire_shapes: WireShapes,
 ) -> Result<FabricHandle, ConfigError>
 where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
@@ -85,6 +130,7 @@ where
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),
         auth_key: config.psk.as_ref().map(crate::auth::AuthKey::from_secret),
+        wire_shapes,
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),
         shutdown_graceful: AtomicBool::new(false),
@@ -119,6 +165,10 @@ where
         })),
     };
     let task_handle = handle.detached();
+    inner
+        .metrics
+        .psk_configured
+        .store(u64::from(inner.auth_key.is_some()), Ordering::Relaxed);
 
     if !allow_network {
         register_required_task(
@@ -185,6 +235,7 @@ where
         gossip = %config.gossip_advertise,
         "fabric network ready"
     );
+    warnings::warn_boot_exposure(&config);
     register_required_task(
         &inner,
         "local-mailbox",

@@ -1,6 +1,9 @@
 use super::*;
 use kxed_core::SecretString;
 
+const ALPHA: &str = "cluster-secret-alpha-0123456789abcdef";
+const BETA: &str = "cluster-secret-beta-0123456789abcdef";
+
 fn psk_config(node: u128, cluster: &str, psk: &str) -> FabricConfig {
     let mut config = controlled_config(node, cluster);
     config.psk = Some(SecretString::from(psk));
@@ -21,7 +24,7 @@ async fn wait_until(label: &str, condition: impl Fn() -> bool) {
 /// 连接绑定后 mesh 仍能形成，ask 正常往返。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_psk_pair_forms_a_mesh_and_completes_an_ask() {
-    let secret = "fabric-cluster-secret-1234";
+    let secret = ALPHA;
     let larger = FabricHandle::boot(
         psk_config(200, "psk-mesh-contract", secret),
         Arc::new(EchoHandler),
@@ -63,15 +66,12 @@ async fn a_psk_pair_forms_a_mesh_and_completes_an_ask() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
     for (cluster, joiner_psk) in [
-        ("psk-split-contract", Some("cluster-secret-beta")),
+        ("psk-split-contract", Some(BETA)),
         ("psk-missing-contract", None),
     ] {
-        let larger = FabricHandle::boot(
-            psk_config(200, cluster, "cluster-secret-alpha"),
-            CountingHandler::new(),
-        )
-        .await
-        .expect("psk acceptor");
+        let larger = FabricHandle::boot(psk_config(200, cluster, ALPHA), CountingHandler::new())
+            .await
+            .expect("psk acceptor");
         let mut smaller_config = controlled_config(100, cluster);
         smaller_config.psk = joiner_psk.map(SecretString::from);
         smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
@@ -104,7 +104,7 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
         spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, ProtocolVersion,
     };
 
-    let (cluster, secret) = ("psk-packet-contract", "cluster-secret-alpha");
+    let (cluster, secret) = ("psk-packet-contract", ALPHA);
     let member = FabricHandle::boot(psk_config(600, cluster, secret), CountingHandler::new())
         .await
         .expect("psk member");
@@ -145,7 +145,7 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
     let handle = FabricHandle::boot(
-        psk_config(300, "psk-inbound-contract", "cluster-secret-alpha"),
+        psk_config(300, "psk-inbound-contract", ALPHA),
         CountingHandler::new(),
     )
     .await
@@ -161,6 +161,7 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
             capabilities: NodeCapabilities::ALL,
             task_gates: TaskAdmissionGates::OPEN,
         },
+        &WireShapes::default(),
         None,
         HandshakeRole::Initiator,
     )
@@ -180,7 +181,7 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
     let handle = boot_inner(
-        psk_config(400, "psk-outbound-contract", "cluster-secret-alpha"),
+        psk_config(400, "psk-outbound-contract", ALPHA),
         CountingHandler::new(),
         false,
         Arc::new(|| true),
@@ -199,6 +200,7 @@ async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
                 capabilities: NodeCapabilities::ALL,
                 task_gates: TaskAdmissionGates::OPEN,
             },
+            &WireShapes::default(),
             None,
             HandshakeRole::Responder,
         )

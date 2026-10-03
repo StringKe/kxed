@@ -23,10 +23,15 @@ async fn a_graceful_peer_shutdown_is_visible_before_membership_declares_it_dead(
         smaller.peer_departed(leaving)
     })
     .await;
+    let peak = || smaller.metrics().peak_live_nodes.load(Ordering::Relaxed);
+    wait_until_departure("the peak did not follow the graceful departure", || {
+        peak() == 1
+    })
+    .await;
     assert_eq!(
         smaller.live_nodes().len(),
         2,
-        "membership judged the peer dead before the test observed the departure"
+        "membership judged the peer dead before the departure and the lowered peak were observed"
     );
     smaller.shutdown().await;
 }
@@ -44,5 +49,6 @@ async fn an_emergency_stop_never_claims_the_peer_has_departed() {
     })
     .await;
     assert!(!smaller.peer_departed(crashed));
+    assert_eq!(smaller.metrics().peak_live_nodes.load(Ordering::Relaxed), 2);
     smaller.shutdown().await;
 }

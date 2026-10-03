@@ -24,6 +24,7 @@ use crate::types::{
     KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES,
     TASK_FAILURE_MESSAGE_BYTES,
 };
+use crate::wire_shape::WireShapes;
 use crate::TaskAdmissionGates;
 use arc_swap::ArcSwap;
 use bytes::Bytes;
@@ -172,6 +173,7 @@ struct Inner {
     queue_depth: AtomicU32,
     connection_count: AtomicU64,
     auth_key: Option<crate::auth::AuthKey>,
+    wire_shapes: WireShapes,
     closed: AtomicBool,
     shutdown_done: AtomicBool,
     /// 只有优雅路径跑完才置位；取消或 emergency stop 收尾的都保持 false，重复调用据此如实返回。
@@ -256,6 +258,7 @@ mod mesh;
 mod placement;
 mod results;
 mod status;
+mod wire_shapes;
 
 #[cfg(any(test, feature = "testing"))]
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
@@ -264,7 +267,6 @@ pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts, Scheduler
 pub use status::LocalPushInstalled;
 
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
-use lifecycle::boot_inner;
 use lifecycle::local::local_worker;
 use lifecycle::shutdown::session_departure_hook;
 use lifecycle::tasks::{
@@ -272,15 +274,18 @@ use lifecycle::tasks::{
     register_required_task, register_task, reserve_gossip_addr, retire_session,
     session_failure_hook,
 };
+use lifecycle::warnings::warn_passive_join;
+use lifecycle::{boot_inner, boot_inner_with_shapes};
 use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
 use mesh::accept::accept_loop;
 use mesh::backoff::{DialBackoff, InboundWarnings};
 use mesh::seed::{seed_refresh_loop, system_seed_lookup};
-use mesh::{gossip_ticks, install_session, mesh_loop, session_admissible};
+use mesh::{departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible};
 use placement::probe::{PlacementProbeHandler, PlacementProbes};
 use results::{
     emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
 };
+use wire_shapes::start_session;
 
 #[cfg(test)]
 use direct::{install_direct_session, wait_credit};
@@ -290,6 +295,8 @@ use lifecycle::boot_inner_with_seed_lookup;
 use lifecycle::tasks::busy_ratio_exceeds_threshold;
 #[cfg(test)]
 use mesh::{dial_peer, next_gossip_peer, update_members};
+#[cfg(test)]
+pub(crate) use placement::echo::ProbeFrame;
 #[cfg(test)]
 use placement::probe::PLACEMENT_PROBE_SILENCE;
 #[cfg(test)]

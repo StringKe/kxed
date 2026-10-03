@@ -155,6 +155,7 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
             capabilities: dialer.capabilities(),
             task_gates: dialer.task_admission_gates(),
         },
+        &WireShapes::default(),
         None,
         HandshakeRole::Initiator,
     )
