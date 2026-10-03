@@ -2,7 +2,7 @@ use std::future::Future;
 use std::time::Duration;
 
 /// sqlx 交还连接时的 ping 与优雅关闭都没有期限，黑洞连接会一直占住池名额；
-/// 探测超时返回 Err，sqlx 因此直接断开 socket 而不是再发一次关闭报文。
+/// 探测超时返回 Err，sqlx 因此直接丢弃连接（third_party 补丁），不发关闭报文也不等写缓冲写出。
 pub(in crate::storage::sql) async fn bounded<E: From<std::io::Error>>(
     limit: Duration,
     probe: impl Future<Output = Result<bool, E>>,
