@@ -1,3 +1,4 @@
+use crate::budgets;
 use crate::targets::Surface;
 use crate::thresholds::{self, Verdict};
 use crate::worker::{Job, Sample, JOB_ENV};
@@ -58,6 +59,7 @@ pub(crate) async fn surface(
 ) -> Result<Outcome, String> {
     let mut failures = Vec::new();
     let mut medians = Vec::new();
+    let mut single_extras = Vec::new();
     for &n in &settings.ns {
         let mut rates = vec![Vec::new(); surface.modes.len()];
         for repetition in 1..=settings.repetitions {
@@ -72,6 +74,9 @@ pub(crate) async fn surface(
                 let samples = trial(launcher, n, &job).await?;
                 let aggregate = aggregate(&samples);
                 print_trial(surface, n, mode, repetition, &aggregate, &samples);
+                if n == 1 && mode == "kxed" {
+                    single_extras.extend(samples.iter().map(|sample| sample.extras.clone()));
+                }
                 if aggregate.errors > 0
                     || aggregate.rejected > 0
                     || samples.iter().any(|sample| sample.accepted == 0)
@@ -107,13 +112,16 @@ pub(crate) async fn surface(
         );
     }
     let metrics = metrics(surface.id, &medians);
-    let thresholds_unknown = match thresholds::check(surface.id, &medians, host) {
-        Verdict::Checked(found) => {
-            failures.extend(found);
-            false
+    let mut thresholds_unknown = false;
+    for verdict in [
+        thresholds::check(surface.id, &medians, host),
+        budgets::check(surface.id, &single_extras, host),
+    ] {
+        match verdict {
+            Verdict::Checked(found) => failures.extend(found),
+            Verdict::Unknown(_) => thresholds_unknown = true,
         }
-        Verdict::Unknown(_) => true,
-    };
+    }
     if let Some(capacity) = baseline {
         failures.extend(overload(launcher, surface, settings, capacity).await?);
     }

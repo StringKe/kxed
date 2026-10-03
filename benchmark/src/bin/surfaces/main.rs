@@ -1,6 +1,7 @@
 //! 性能面测量：每个面在 N 个独立进程里各自运行服务端与客户端，报告聚合吞吐、p50/p99/p999、外部对照倍率与 2 倍过载行为。
 //! 用法 `kxed-surfaces <S编号>...`、`kxed-surfaces all`、`kxed-surfaces soak` 或 `--list`；`KXED_SURFACES_N`、`KXED_SURFACES_SECS`、`KXED_SURFACES_REPS` 覆盖档位、窗口与重复次数。
 
+mod budgets;
 mod cost;
 mod load;
 mod soak;

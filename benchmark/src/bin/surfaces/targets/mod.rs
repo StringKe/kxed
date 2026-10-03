@@ -169,6 +169,13 @@ pub(crate) const ALL: &[Surface] = &[
         clients: 16,
         setup: |mode| Box::pin(search::setup(mode)),
     },
+    Surface {
+        id: "S24",
+        name: "Fly Resource table sort, page and filter event",
+        modes: &["kxed"],
+        clients: 16,
+        setup: |mode| Box::pin(livecell::fly::setup(mode)),
+    },
 ];
 
 pub(crate) fn find(id: &str) -> Option<&'static Surface> {
