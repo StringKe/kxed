@@ -4,9 +4,11 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 
 一个或多个进程使用相同 API。实例共享配置指定的执行资源，由框架发现成员、分发任务并协调有状态实体。普通网络请求在接入进程执行；增加实例不需要把 handler 改成节点调用。
 
+文档以简体中文编写，API、命令与术语保持英文。
+
 ## 快速开始
 
-仓库使用 Rust `1.98.0`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。
+仓库使用 Rust `1.98.0`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。kxed 还没有发布到 crates.io，应用从 git 仓库依赖它，并照抄下面的 `[patch.crates-io]`，原因见[依赖补丁](#依赖补丁)：
 
 ```toml
 [package]
@@ -15,8 +17,14 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-kxed = "0.1"
+kxed = { git = "https://github.com/StringKe/kxed.git" }
+
+[patch.crates-io]
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
+
+`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某次发布，给三处都加同一个 `rev = "<commit>"`。
 
 在 `src/main.rs` 中注册 HTTP 路由：
 
@@ -25,6 +33,7 @@ use kxed::prelude::*;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
     App::new()
         .routes(|router| {
             router.route("/", get(|| async { "hello from kxed\n" }));
@@ -41,7 +50,9 @@ cargo generate-lockfile
 cargo run --locked
 ```
 
-另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口。
+另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout，返回的 guard 要活到 `main` 结束。
+
+handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`：卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
 仓库内可直接运行同一示例：
 
@@ -56,8 +67,8 @@ cargo run --locked -p kxed-example-hello
 | 能力 | 用途 | 详细说明 |
 | --- | --- | --- |
 | HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 和自定义 framing | [公开协议](docs/SPEC.md#5-http-和-websocket) |
-| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、取消和恢复 | [Task](capabilities/task/README.md) |
-| Result dispatch | 在执行进程完成类型化函数并返回结果 | [运行模型](docs/MODEL.md) |
+| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、取消和恢复；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
+| Result dispatch | 在执行进程完成类型化函数并返回结果 | [运行模型](docs/MODEL.md)、[示例](examples/result-dispatch/README.md) |
 | Event、Presence | 进程订阅、连接定位、用户推送和主题广播 | [capabilities](capabilities/README.md) |
 | Resident | 按业务 ID 定位串行执行的有状态实体 | [Resident](docs/RESIDENT.md) |
 | Livecell | Rust 定义 UI，浏览器回传事件并更新 HTML | [runtime](plugins/livecell/engine/README.md) |
@@ -74,13 +85,41 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 
 ## 多进程与数据
 
-默认配置使用 loopback，适合直接运行单个进程。多实例部署配置可达的私网地址和 seeds，运行相同 binary。成员与路由属于内部 Fabric，业务 handler 不接收节点身份。
+默认配置使用 loopback，适合直接运行单个进程。多实例部署配置可达的私网地址和 seeds，运行相同 binary。成员与路由属于内部 Fabric，业务 handler 不接收节点身份。Fabric 的 PSK 只做进程准入，握手后的帧不加密，集群端口必须留在私有网络或隧道里，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。
 
 默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定，共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
+
+从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据：
+
+| 数据 | 跨主机时的要求 |
+|---|---|
+| Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
+| Session 与 Cache | Session 用 `SessionPlugin::redis()`；Cache plugin 只有进程内实现，跨进程共享的缓存直接用 Redis plugin。进程内的 store 在集群里每个进程各一份，启动时写 warn |
+| Livecell 上传 | `UploadHandler` 写全集群可读的共享存储 |
+| Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-nn1) |
 
 Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner 退出后从浏览器允许恢复的字段重挂。Rust 私有内存和进行中的上传不恢复。多实例上传需要共享存储，详见 [Livecell 合同](docs/LIVECELL.md)。
 
 所有投递与退出等待都有容量或时间上限。具体保证见 [产品规格](docs/SPEC.md)，安全前提见 [SECURITY.md](SECURITY.md)。
+
+## 依赖补丁
+
+kxed 依赖的 `fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有仓库内 [`third_party/`](third_party/README.md) 的补丁：
+
+| crate | 补丁修复的问题 | 不打补丁时 |
+|---|---|---|
+| `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数 | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout |
+| `sqlx-core` 0.9.0 | 连接回池时直接丢弃失联连接；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
+
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的两行。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
+
+## 平台支持
+
+| 平台 | 状态 |
+|---|---|
+| Linux（x86_64、aarch64） | 部署平台。部署模板、多进程门禁与故障注入记录都在 Linux 上运行 |
+| macOS | 本机开发、测试与基准平台；网络分区、慢盘等故障注入在 macOS 上记 UNKNOWN |
+| Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据，从 workspace 根构建会在 benchmark crate 失败 |
 
 ## 文档与示例
 
@@ -89,6 +128,8 @@ Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner �
 - [Fly 教程](docs/FLY-GUIDE.md)：从零编写 CRUD 应用。
 - [部署指南](deploy/README.md)：Compose、EC2、Kubernetes 与可观测性。
 - [贡献指南](CONTRIBUTING.md)：代码规范、测试和提交要求。
+- [变更记录](CHANGELOG.md)：按版本列出用户可见的行为变化与迁移方式。
+- [发布流程](docs/RELEASING.md)：版本号、tag、crate 发布顺序与发布后核对。
 
 ## 验证
 

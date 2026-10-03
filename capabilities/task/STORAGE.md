@@ -217,7 +217,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 ### 依赖补丁
 
-上文 `third_party/sqlx-core` 的回池硬关闭与 TLS flush 修复，以及 `third_party/fred` 的重连队列丢弃，都经根 `Cargo.toml` 的 `[patch.crates-io]` 生效。Cargo 只读取根 workspace 的补丁表，所以这些保证只对本 workspace 构建的二进制成立；作为依赖使用 kxed 或 kxed-task 的应用要在自己的根 `Cargo.toml` 按[仓库 README](../../README.md) 的补丁片段同样配置，否则拿到的是上游 sqlx-core 与 fred 的行为：黑洞连接回池时占住池名额直到内核重传耗尽，调用方放弃的 Redis 命令可能在重连后写出。
+上文 `third_party/sqlx-core` 的回池硬关闭与 TLS flush 修复，以及 `third_party/fred` 的重连队列丢弃，都经根 `Cargo.toml` 的 `[patch.crates-io]` 生效。Cargo 只读取根 workspace 的补丁表，所以这些保证只对本 workspace 构建的二进制成立；作为依赖使用 kxed 或 kxed-task 的应用要在自己的根 `Cargo.toml` 按[仓库 README](../../README.md#依赖补丁) 的补丁片段同样配置，否则拿到的是上游 sqlx-core 与 fred 的行为：黑洞连接回池时占住池名额直到内核重传耗尽，调用方放弃的 Redis 命令可能在重连后写出。
 
 主从切换后旧主会进入只读，DNS 改指新主之前建立的连接仍连着旧主。sqlx 默认的连接寿命是 30 分钟，这段时间里写入会一直得到只读错误，并被折叠为 `Unavailable`。为此，SQL 存储在遇到只读错误时记下时刻：MySQL 认 1290 与 1836，PostgreSQL 认 SQLSTATE 25006。`connect` 创建的 PostgreSQL 与 MySQL 连接池在回池时直接关闭早于这一时刻建立的连接，下一次取连接会重新解析地址。因此旧连接最晚在下一次回池时重建，不需要缩短连接寿命。这个时刻由进程内的所有连接池共用，其他池因此多出的代价只是一次重连。DNS 仍指向只读节点期间，每次写入失败后，回池的连接都会被关闭并重建。注入的连接池不安装回池探测，需要应用自行设置连接寿命。
 
