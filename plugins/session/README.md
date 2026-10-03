@@ -70,7 +70,18 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 ## Metrics
 
-Plugin start 发布 `SessionMetrics`。`kxed_session_evicted_total` 统计 `SessionPlugin::new()` 的 `MokaStore` 已登录池因容量淘汰的 session，`kxed_session_anonymous_evicted_total` 统计匿名池的淘汰，都不含到期与显式删除；Moka 在后续读写的维护步骤里结算淘汰，计数随之推进。`SessionPlugin::with_backend()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这两个计数保持 0；直接使用 `MokaStore` 时可读 `MokaStore::evicted()` 与 `MokaStore::anonymous_evicted()`。`kxed_session_record_reject_total{op}` 统计 `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`，`op="load"` 是 backend 按原始字节报告超限 record 并被删除。`kxed_session_backend_errors_total{op}` 统计 backend 调用返回的错误与超过 `session.backend_timeout_ms` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`，经 `SessionStoreHandle` 的读取同样计入 `load`，编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项。SessionPlugin 不探测 backend，也不改 readiness：`SessionPlugin::redis()` 的连接由 RedisPlugin 的 readiness 覆盖，`with_backend` 的连接由提供它的应用或 plugin 负责；backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由这个计数经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。`render_metrics()` 输出这四个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。
+Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。
+
+| 指标 | 计入条件 | 不计入与读取方式 |
+| --- | --- | --- |
+| `kxed_session_evicted_total` | `SessionPlugin::new()` 的 `MokaStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::evicted()` |
+| `kxed_session_anonymous_evicted_total` | 同一 `MokaStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::anonymous_evicted()` |
+| `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
+| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout_ms` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
+
+Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。`SessionPlugin::with_backend()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这两个计数保持 0。
+
+SessionPlugin 不探测 backend，也不改 readiness：`SessionPlugin::redis()` 的连接由 RedisPlugin 的 readiness 覆盖，`with_backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
 
 ## N>1 下的降级判定
 
