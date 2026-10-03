@@ -123,6 +123,7 @@ impl Cluster {
     }
 
     /// 按 cursor 翻页直到多取一行或结果耗尽，提前停止、翻页出错或调用方取消时都关闭 cursor 释放集群端上下文。
+    /// 每页 `FETCH_SIZE` 行时取够 `limit + 1` 行至多 `limit / FETCH_SIZE + 2` 页（含首页），超过页数或空页且 cursor 未推进按引擎错误返回。
     pub(super) async fn follow<P: SqlPage>(
         &self,
         path: &str,
@@ -136,19 +137,35 @@ impl Cluster {
             close,
             cursor: cursor.filter(|cursor| !cursor.is_empty()),
         };
+        let max_pages = limit / FETCH_SIZE + 2;
+        let mut pages = 1;
         while let Some(cursor) = open.cursor.clone() {
             if rows.len() > limit as usize {
                 open.close().await;
                 break;
             }
+            if pages >= max_pages {
+                open.close().await;
+                return Err(self.stalled(format!("did not finish within {max_pages} pages")));
+            }
             let page = self
                 .sql_page::<P>(path, &json!({ "cursor": cursor }))
                 .await?;
+            pages += 1;
             let (more, next) = page.into_rows();
+            let next = next.filter(|cursor| !cursor.is_empty());
+            if more.is_empty() && next.as_deref() == Some(cursor.as_str()) {
+                open.close().await;
+                return Err(self.stalled("returned an empty page without advancing".to_owned()));
+            }
             rows.extend(more);
-            open.cursor = next.filter(|cursor| !cursor.is_empty());
+            open.cursor = next;
         }
         Ok(rows)
+    }
+
+    fn stalled(&self, reason: String) -> SearchError {
+        SearchError::Engine(format!("{} SQL cursor {reason}", self.http.engine()))
     }
 }
 
