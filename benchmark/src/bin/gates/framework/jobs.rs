@@ -30,12 +30,10 @@ pub(super) struct ImmediateBench {
 }
 
 impl NormalTask for ImmediateBench {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            IMMEDIATE_SUM.fetch_add(self.sequence, Ordering::Relaxed);
-            IMMEDIATE_COMPLETED.fetch_add(1, Ordering::Release);
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        IMMEDIATE_SUM.fetch_add(self.sequence, Ordering::Relaxed);
+        IMMEDIATE_COMPLETED.fetch_add(1, Ordering::Release);
+        Ok(())
     }
 }
 
@@ -52,12 +50,10 @@ pub(super) struct DelayedBench {
 }
 
 impl NormalTask for DelayedBench {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            DELAYED_SUM.fetch_add(self.token, Ordering::Relaxed);
-            DELAYED_COMPLETED.fetch_add(1, Ordering::Release);
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        DELAYED_SUM.fetch_add(self.token, Ordering::Relaxed);
+        DELAYED_COMPLETED.fetch_add(1, Ordering::Release);
+        Ok(())
     }
 }
 

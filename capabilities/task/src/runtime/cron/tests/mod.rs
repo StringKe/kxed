@@ -232,8 +232,8 @@ impl crate::TaskSpec for InsertProbe {
 }
 
 impl crate::NormalTask for InsertProbe {
-    fn run(self, _context: crate::TaskContext) -> crate::TaskFuture<'static, Result<(), String>> {
-        Box::pin(async { Ok(()) })
+    async fn run(self, _context: crate::TaskContext) -> Result<(), String> {
+        Ok(())
     }
 }
 

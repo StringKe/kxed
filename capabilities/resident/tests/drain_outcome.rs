@@ -5,8 +5,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_resident::{
-    DeactivateReason, Resident, ResidentCtx, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentService, ResidentSettings,
+    DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -27,20 +27,16 @@ impl Resident for Panicking {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Panicking) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Panicking)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async { panic!("deactivate lost its storage connection") })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        panic!("deactivate lost its storage connection")
     }
 }
 
@@ -57,20 +53,16 @@ impl Resident for Slow {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Slow) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Slow)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(std::future::pending())
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        std::future::pending::<()>().await;
     }
 }
 

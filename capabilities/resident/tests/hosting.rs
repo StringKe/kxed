@@ -4,9 +4,7 @@
 
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricConfig, FabricHandle, NodeCapabilities};
-use kxed_resident::{
-    Resident, ResidentCtx, ResidentFuture, ResidentPlugin, ResidentService, ResidentSettings,
-};
+use kxed_resident::{Resident, ResidentCtx, ResidentPlugin, ResidentService, ResidentSettings};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -31,16 +29,12 @@ impl Resident for Room {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Room) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Room)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Ping,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Pong, Error>> {
-        Box::pin(async move { Ok(Pong) })
+    async fn handle(&mut self, _call: Ping, _ctx: &ResidentCtx) -> Result<Pong, Error> {
+        Ok(Pong)
     }
 }
 

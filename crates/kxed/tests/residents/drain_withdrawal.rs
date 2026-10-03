@@ -5,8 +5,8 @@ use super::task_affinity_placement::storage;
 use bytes::Bytes;
 use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::{
-    App, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity, TaskContext, TaskFuture,
-    TaskOptions, TaskOutcome, TaskService,
+    App, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity, TaskContext, TaskOptions,
+    TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
@@ -32,8 +32,8 @@ const NAMESPACE: &str = "kxed.tests.drain_withdrawal";
 struct DrainAffineTask(u32);
 
 impl NormalTask for DrainAffineTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0 + 1) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0 + 1)
     }
 }
 

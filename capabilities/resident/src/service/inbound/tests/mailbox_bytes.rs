@@ -59,23 +59,15 @@ impl Resident for Counted {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let probe = ctx.state::<Probe>().unwrap();
-            probe.activated.fetch_add(1, SeqCst);
-            Ok(Self(probe))
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let probe = ctx.state::<Probe>().unwrap();
+        probe.activated.fetch_add(1, SeqCst);
+        Ok(Self(probe))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Vec<u8>,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            self.0.pass().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Vec<u8>, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        self.0.pass().await;
+        Ok(Unit)
     }
 }
 
@@ -132,19 +124,13 @@ impl Resident for Tiny {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move { Ok(Self(ctx.state::<Probe>().unwrap())) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            self.0.pass().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        self.0.pass().await;
+        Ok(Unit)
     }
 }
 
@@ -192,20 +178,14 @@ impl Resident for Blob {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Blob) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Blob)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Vec<u8>,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            ENTERED.notify_one();
-            GATE.notified().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Vec<u8>, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        ENTERED.notify_one();
+        GATE.notified().await;
+        Ok(Unit)
     }
 }
 

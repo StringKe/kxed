@@ -1,8 +1,8 @@
 use kxed_core::plugin::AppState;
 use kxed_resident::{
     decode_bounded, dispatch_call, encode_bounded, Resident, ResidentCallError, ResidentCallFrame,
-    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId, ResidentService,
-    ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentService, ResidentSettings,
+    WIRE_MAX_PAYLOAD,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,28 +23,19 @@ impl Resident for Verbose {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        let oversized = ctx.id().as_str() == OVERSIZED_ACTIVATE;
-        Box::pin(async move {
-            if oversized {
-                Err("a".repeat(200))
-            } else {
-                Ok(Self)
-            }
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        if ctx.id().as_str() == OVERSIZED_ACTIVATE {
+            Err("a".repeat(200))
+        } else {
+            Ok(Self)
+        }
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: u16,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            match call {
-                0 => Ok(()),
-                length => Err("e".repeat(usize::from(length))),
-            }
-        })
+    async fn handle(&mut self, call: u16, _: &ResidentCtx) -> Result<(), String> {
+        match call {
+            0 => Ok(()),
+            length => Err("e".repeat(usize::from(length))),
+        }
     }
 }
 

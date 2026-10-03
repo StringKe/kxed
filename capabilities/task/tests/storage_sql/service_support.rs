@@ -1,8 +1,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    NormalTask, ResultReadError, TaskContext, TaskFuture, TaskHandle, TaskMode, TaskOptions,
-    TaskResult, TaskService, TaskSettings, TaskSpec,
+    NormalTask, ResultReadError, TaskContext, TaskHandle, TaskMode, TaskOptions, TaskResult,
+    TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -59,25 +59,23 @@ impl Drop for DropProbe {
 }
 
 impl NormalTask for Probe {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move {
-            let state = context
-                .app()
-                .state::<ProbeState>()
-                .expect("execution host state");
-            let _drop = DropProbe(state.clone());
-            state.attempts.lock().unwrap().push(context.attempt());
-            state.origins.lock().unwrap().push(context.origin().clone());
-            if context.attempt() < self.failures {
-                return Err("retry probe".to_owned());
-            }
-            if self.wait {
-                state.gate.acquire().await.unwrap().forget();
-            }
-            state.finished_ids.lock().unwrap().push(context.id());
-            state.finished.fetch_add(1, Ordering::AcqRel);
-            Ok((state.host, context.attempt()))
-        })
+    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+        let state = context
+            .app()
+            .state::<ProbeState>()
+            .expect("execution host state");
+        let _drop = DropProbe(state.clone());
+        state.attempts.lock().unwrap().push(context.attempt());
+        state.origins.lock().unwrap().push(context.origin().clone());
+        if context.attempt() < self.failures {
+            return Err("retry probe".to_owned());
+        }
+        if self.wait {
+            state.gate.acquire().await.unwrap().forget();
+        }
+        state.finished_ids.lock().unwrap().push(context.id());
+        state.finished.fetch_add(1, Ordering::AcqRel);
+        Ok((state.host, context.attempt()))
     }
 }
 

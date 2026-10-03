@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    task, ChildKey, MapContext, MapEmitError, MapTask, NormalTask, TaskContext, TaskFuture,
-    TaskOptions, TaskService, TaskSettings,
+    task, ChildKey, MapContext, MapEmitError, MapTask, NormalTask, TaskContext, TaskOptions,
+    TaskService, TaskSettings,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -22,16 +22,14 @@ static LAST_COMPLETED: AtomicU8 = AtomicU8::new(0);
 struct BoundaryChild(u8);
 
 impl NormalTask for BoundaryChild {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
-        Box::pin(async move {
-            if self.0 == 0 {
-                CHILD_STARTED.notify_one();
-                RELEASE.notified().await;
-            }
-            LAST_COMPLETED.store(self.0, Ordering::Relaxed);
-            CHILD_COMPLETED.notify_one();
-            Ok(self.0)
-        })
+    async fn run(self, _: TaskContext) -> Result<u8, String> {
+        if self.0 == 0 {
+            CHILD_STARTED.notify_one();
+            RELEASE.notified().await;
+        }
+        LAST_COMPLETED.store(self.0, Ordering::Relaxed);
+        CHILD_COMPLETED.notify_one();
+        Ok(self.0)
     }
 }
 
@@ -41,12 +39,10 @@ struct OpenMap;
 impl MapTask for OpenMap {
     type Child = BoundaryChild;
 
-    fn map(self, context: MapContext<Self::Child>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            *CONTEXT.lock().unwrap() = Some(context);
-            CONTEXT_READY.notify_one();
-            std::future::pending().await
-        })
+    async fn map(self, context: MapContext<Self::Child>) -> Result<(), String> {
+        *CONTEXT.lock().unwrap() = Some(context);
+        CONTEXT_READY.notify_one();
+        std::future::pending().await
     }
 }
 

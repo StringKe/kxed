@@ -4,8 +4,8 @@ use bytes::Bytes;
 use kxed_task::{
     IdempotencyKey, InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture,
     RemoteExecuteReply, RemoteRejection, RetryPolicy, RetryableFailure, TaskAffinity, TaskContext,
-    TaskFailure, TaskFuture, TaskMode, TaskOptions, TaskOptionsError, TaskOutcome, TaskRoute,
-    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
+    TaskFailure, TaskMode, TaskOptions, TaskOptionsError, TaskOutcome, TaskRoute, TaskRouteAdapter,
+    TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -41,16 +41,14 @@ impl TaskSpec for Verdict {
 }
 
 impl NormalTask for Verdict {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            *RUNS
-                .lock()
-                .unwrap()
-                .get_or_insert_with(HashMap::new)
-                .entry(self.0.clone())
-                .or_default() += 1;
-            Err(self.0)
-        })
+    async fn run(self, _context: TaskContext) -> Result<(), String> {
+        *RUNS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .entry(self.0.clone())
+            .or_default() += 1;
+        Err(self.0)
     }
 
     fn is_retryable(error: &String) -> bool {

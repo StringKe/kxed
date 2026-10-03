@@ -1,7 +1,7 @@
 use super::worker::{append, HostState, ProcessTask};
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, ReduceContext, TaskFuture, TaskMode,
-    TaskOutcome, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, ReduceContext, TaskMode, TaskOutcome,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -55,58 +55,51 @@ impl TaskSpec for ProcessFold {
 impl MapReduceTask for ProcessFold {
     type Child = ProcessTask;
 
-    fn map<'a>(
-        &'a mut self,
-        context: MapContext<ProcessTask>,
-    ) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            let state = context.task().app().state::<HostState>().unwrap();
-            append(&state.log, &format!("map:{}", context.task().id()));
-            if matches!(self.pause, Pause::Hang) {
-                std::future::pending::<()>().await;
-            }
-            for child in 0..self.children {
-                context
-                    .emit(
-                        ChildKey::new(child.to_string()).unwrap(),
-                        ProcessTask { delay_millis: 200 },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-                if child == 0 && state.host == 1 && matches!(self.pause, Pause::Map) {
-                    pause(&state, self.pause, context.task().id()).await;
-                }
-            }
-            context.seal().await.map_err(|error| error.to_string())?;
-            if state.host == 1 && matches!(self.pause, Pause::Sealed) {
+    async fn map(&mut self, context: MapContext<ProcessTask>) -> Result<(), String> {
+        let state = context.task().app().state::<HostState>().unwrap();
+        append(&state.log, &format!("map:{}", context.task().id()));
+        if matches!(self.pause, Pause::Hang) {
+            std::future::pending::<()>().await;
+        }
+        for child in 0..self.children {
+            context
+                .emit(
+                    ChildKey::new(child.to_string()).unwrap(),
+                    ProcessTask { delay_millis: 200 },
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+            if child == 0 && state.host == 1 && matches!(self.pause, Pause::Map) {
                 pause(&state, self.pause, context.task().id()).await;
             }
-            self.offset += 100;
-            Ok(())
-        })
+        }
+        context.seal().await.map_err(|error| error.to_string())?;
+        if state.host == 1 && matches!(self.pause, Pause::Sealed) {
+            pause(&state, self.pause, context.task().id()).await;
+        }
+        self.offset += 100;
+        Ok(())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<ProcessTask>>,
-    ) -> TaskFuture<'a, Result<Summary, String>> {
-        Box::pin(async move {
-            let state = context.task().app().state::<HostState>().unwrap();
-            append(&state.log, &format!("reduce:{}", context.task().id()));
-            let mut children = Vec::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded(host) = child.outcome.as_ref() else {
-                    return Err("child failed".into());
-                };
-                children.push((child.child_key.to_string(), *host));
-                if state.host == 1 && matches!(self.pause, Pause::Reduce) {
-                    pause(&state, self.pause, context.task().id()).await;
-                }
+    ) -> Result<Summary, String> {
+        let state = context.task().app().state::<HostState>().unwrap();
+        append(&state.log, &format!("reduce:{}", context.task().id()));
+        let mut children = Vec::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded(host) = child.outcome.as_ref() else {
+                return Err("child failed".into());
+            };
+            children.push((child.child_key.to_string(), *host));
+            if state.host == 1 && matches!(self.pause, Pause::Reduce) {
+                pause(&state, self.pause, context.task().id()).await;
             }
-            Ok(Summary {
-                offset: self.offset,
-                children,
-            })
+        }
+        Ok(Summary {
+            offset: self.offset,
+            children,
         })
     }
 }

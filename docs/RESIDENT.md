@@ -33,8 +33,8 @@ facade 额外提供 `kxed::residents::resident::<R>(id)`（`ResidentRef::new` �
     idle = "5m",
 )]
 impl Resident for Room {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, RoomError>> { .. }
-    fn handle<'a>(&'a mut self, call: RoomCall, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<RoomReply, RoomError>> { .. }
+    async fn activate(ctx: ResidentCtx) -> Result<Self, RoomError> { .. }
+    async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, RoomError> { .. }
 }
 ```
 

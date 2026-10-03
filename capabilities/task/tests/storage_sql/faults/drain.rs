@@ -6,8 +6,8 @@ use crate::support::DatabaseFixture;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskFuture, TaskMode, TaskOptions,
-    TaskOutcome, TaskPlugin, TaskService, TaskSpec,
+    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    TaskPlugin, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -32,20 +32,18 @@ impl TaskSpec for Gated {
 impl MapTask for Gated {
     type Child = Probe;
 
-    fn map(self, context: MapContext<Probe>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for child in 0..3 {
-                let probe = Probe {
-                    wait: true,
-                    failures: 0,
-                };
-                context
-                    .emit(ChildKey::new(child.to_string()).unwrap(), probe)
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+        for child in 0..3 {
+            let probe = Probe {
+                wait: true,
+                failures: 0,
+            };
+            context
+                .emit(ChildKey::new(child.to_string()).unwrap(), probe)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 

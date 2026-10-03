@@ -41,13 +41,11 @@ struct Partition {
 }
 
 impl NormalTask for Partition {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            let _guard = MapperGuard::enter(self.root);
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            MAPPERS_COMPLETED.fetch_add(1, Ordering::Release);
-            Ok(self.value)
-        })
+    async fn run(self, _: TaskContext) -> Result<u64, String> {
+        let _guard = MapperGuard::enter(self.root);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        MAPPERS_COMPLETED.fetch_add(1, Ordering::Release);
+        Ok(self.value)
     }
 }
 
@@ -59,47 +57,43 @@ struct Sum {
 impl MapReduceTask for Sum {
     type Child = Partition;
 
-    fn map<'a>(&'a mut self, context: MapContext<Partition>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            for value in 0..PARTITIONS_PER_OPERATION as u64 {
-                let key = ChildKey::new(value.to_string()).map_err(|error| error.to_string())?;
-                context
-                    .emit(
-                        key,
-                        Partition {
-                            root: self.root,
-                            value,
-                        },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<Partition>) -> Result<(), String> {
+        for value in 0..PARTITIONS_PER_OPERATION as u64 {
+            let key = ChildKey::new(value.to_string()).map_err(|error| error.to_string())?;
+            context
+                .emit(
+                    key,
+                    Partition {
+                        root: self.root,
+                        value,
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Partition>>,
-    ) -> TaskFuture<'a, Result<u64, String>> {
-        Box::pin(async move {
-            let mut count = 0;
-            let mut sum = 0;
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded(value) = child.outcome.as_ref() else {
-                    return Err(format!("partition failed: {:?}", child.outcome));
-                };
-                if *value != count {
-                    return Err("MapReduce child results lost their admission order".into());
-                }
-                count += 1;
-                sum += value;
+    ) -> Result<u64, String> {
+        let mut count = 0;
+        let mut sum = 0;
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded(value) = child.outcome.as_ref() else {
+                return Err(format!("partition failed: {:?}", child.outcome));
+            };
+            if *value != count {
+                return Err("MapReduce child results lost their admission order".into());
             }
-            if count != PARTITIONS_PER_OPERATION as u64 {
-                return Err(format!("MapReduce returned only {count} partitions"));
-            }
-            Ok(sum)
-        })
+            count += 1;
+            sum += value;
+        }
+        if count != PARTITIONS_PER_OPERATION as u64 {
+            return Err(format!("MapReduce returned only {count} partitions"));
+        }
+        Ok(sum)
     }
 }
 

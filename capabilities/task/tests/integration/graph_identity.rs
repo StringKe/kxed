@@ -1,7 +1,7 @@
 use kxed_task::{
     ChildKey, ChildOutcomeOf, InstanceTrigger, MapContext, MapReduceTask, NormalTask,
-    ReduceContext, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskOutcome, TaskService,
-    TaskSettings, TaskSpec,
+    ReduceContext, TaskContext, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSettings,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,9 +22,8 @@ impl TaskSpec for IdProbe {
 }
 
 impl NormalTask for IdProbe {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<String, String>> {
-        let id = context.id().to_string();
-        Box::pin(async move { Ok(id) })
+    async fn run(self, context: TaskContext) -> Result<String, String> {
+        Ok(context.id().to_string())
     }
 }
 
@@ -45,32 +44,27 @@ impl TaskSpec for IdMap {
 impl MapReduceTask for IdMap {
     type Child = IdProbe;
 
-    fn map<'a>(&'a mut self, context: MapContext<IdProbe>) -> TaskFuture<'a, Result<(), String>> {
-        let count = self.0;
-        Box::pin(async move {
-            for ordinal in 0..count {
-                context
-                    .emit(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<IdProbe>) -> Result<(), String> {
+        for ordinal in 0..self.0 {
+            context
+                .emit(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<IdProbe>>,
-    ) -> TaskFuture<'a, Result<Vec<String>, String>> {
-        Box::pin(async move {
-            let mut ids = Vec::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                if let TaskOutcome::Succeeded(id) = child.outcome.as_ref() {
-                    ids.push(id.clone());
-                }
+    ) -> Result<Vec<String>, String> {
+        let mut ids = Vec::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            if let TaskOutcome::Succeeded(id) = child.outcome.as_ref() {
+                ids.push(id.clone());
             }
-            Ok(ids)
-        })
+        }
+        Ok(ids)
     }
 }
 

@@ -42,11 +42,9 @@ pub(super) struct CronCancelResponse {
 pub(super) struct CronTick;
 
 impl NormalTask for CronTick {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            CRON_TICKS.fetch_add(1, Ordering::Relaxed);
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        CRON_TICKS.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 }
 

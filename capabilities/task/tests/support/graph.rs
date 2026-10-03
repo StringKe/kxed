@@ -1,7 +1,7 @@
 use super::gate;
 use kxed_task::{
     ChildKey, MapContext, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext,
-    TaskContext, TaskFuture, TaskMode, TaskSpec,
+    TaskContext, TaskMode, TaskSpec,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,23 +43,19 @@ impl TaskSpec for GraphChild {
 }
 
 impl NormalTask for GraphChild {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
-        Box::pin(async move {
-            match self.behavior {
-                ChildBehavior::Ok(value) => Ok(value),
-                ChildBehavior::Err => Err("child-error".to_owned()),
-                ChildBehavior::Gate(id, value) => {
-                    gate(id).notified().await;
-                    Ok(value)
-                }
-                ChildBehavior::FailFirst(_value) if context.attempt() == 0 => {
-                    Err("retry".to_owned())
-                }
-                ChildBehavior::FailFirst(value) => Ok(value),
-                ChildBehavior::Panic => panic!("graph child panic"),
-                ChildBehavior::Permanent => Err("permanent".to_owned()),
+    async fn run(self, context: TaskContext) -> Result<u8, String> {
+        match self.behavior {
+            ChildBehavior::Ok(value) => Ok(value),
+            ChildBehavior::Err => Err("child-error".to_owned()),
+            ChildBehavior::Gate(id, value) => {
+                gate(id).notified().await;
+                Ok(value)
             }
-        })
+            ChildBehavior::FailFirst(_value) if context.attempt() == 0 => Err("retry".to_owned()),
+            ChildBehavior::FailFirst(value) => Ok(value),
+            ChildBehavior::Panic => panic!("graph child panic"),
+            ChildBehavior::Permanent => Err("permanent".to_owned()),
+        }
     }
 
     fn is_retryable(error: &String) -> bool {
@@ -88,23 +84,21 @@ impl TaskSpec for MapPlan {
 impl MapTask for MapPlan {
     type Child = GraphChild;
 
-    fn map(self, context: MapContext<GraphChild>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for (key, behavior) in self.children {
-                context
-                    .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            if self.seal {
-                context.seal().await.map_err(|error| error.to_string())?;
-            }
-            if self.fail_mapper {
-                Err("mapper-error".to_owned())
-            } else {
-                Ok(())
-            }
-        })
+    async fn map(self, context: MapContext<GraphChild>) -> Result<(), String> {
+        for (key, behavior) in self.children {
+            context
+                .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        if self.seal {
+            context.seal().await.map_err(|error| error.to_string())?;
+        }
+        if self.fail_mapper {
+            Err("mapper-error".to_owned())
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -139,49 +133,42 @@ impl TaskSpec for ReducePlan {
 impl MapReduceTask for ReducePlan {
     type Child = GraphChild;
 
-    fn map<'a>(
-        &'a mut self,
-        context: MapContext<GraphChild>,
-    ) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            for (key, behavior) in self.children.clone() {
-                context
-                    .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            if self.seal {
-                context.seal().await.map_err(|error| error.to_string())?;
-            }
-            if self.fail_mapper {
-                Err("mapper-error".to_owned())
-            } else {
-                Ok(())
-            }
-        })
+    async fn map(&mut self, context: MapContext<GraphChild>) -> Result<(), String> {
+        for (key, behavior) in self.children.clone() {
+            context
+                .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        if self.seal {
+            context.seal().await.map_err(|error| error.to_string())?;
+        }
+        if self.fail_mapper {
+            Err("mapper-error".to_owned())
+        } else {
+            Ok(())
+        }
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<kxed_task::ChildOutcomeOf<GraphChild>>,
-    ) -> TaskFuture<'a, Result<ReduceSummary, String>> {
-        Box::pin(async move {
-            REDUCE_CALLS.fetch_add(1, Ordering::AcqRel);
-            let mut keys = Vec::new();
-            let mut states = Vec::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                keys.push(child.child_key.to_string());
-                let state = match child.outcome.as_ref() {
-                    kxed_task::TaskOutcome::Succeeded(_) => "ok",
-                    kxed_task::TaskOutcome::Failed(_) => "failed",
-                    kxed_task::TaskOutcome::Cancelled => "cancelled",
-                    kxed_task::TaskOutcome::DeadlineExceeded => "deadline",
-                    kxed_task::TaskOutcome::Lost => "lost",
-                };
-                states.push(state.to_owned());
-            }
-            Ok(ReduceSummary { keys, states })
-        })
+    ) -> Result<ReduceSummary, String> {
+        REDUCE_CALLS.fetch_add(1, Ordering::AcqRel);
+        let mut keys = Vec::new();
+        let mut states = Vec::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            keys.push(child.child_key.to_string());
+            let state = match child.outcome.as_ref() {
+                kxed_task::TaskOutcome::Succeeded(_) => "ok",
+                kxed_task::TaskOutcome::Failed(_) => "failed",
+                kxed_task::TaskOutcome::Cancelled => "cancelled",
+                kxed_task::TaskOutcome::DeadlineExceeded => "deadline",
+                kxed_task::TaskOutcome::Lost => "lost",
+            };
+            states.push(state.to_owned());
+        }
+        Ok(ReduceSummary { keys, states })
     }
 }
 
@@ -222,8 +209,8 @@ impl TaskSpec for CountingChild {
 }
 
 impl NormalTask for CountingChild {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
-        Box::pin(async move { Ok(self.0) })
+    async fn run(self, _: TaskContext) -> Result<u8, String> {
+        Ok(self.0)
     }
 }
 
@@ -244,18 +231,16 @@ impl TaskSpec for DuplicateMap {
 impl MapTask for DuplicateMap {
     type Child = CountingChild;
 
-    fn map(self, context: MapContext<CountingChild>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            let key = ChildKey::new("same").unwrap();
-            context.emit(key.clone(), CountingChild(1)).await.unwrap();
-            if matches!(
-                context.emit(key, CountingChild(2)).await,
-                Err(kxed_task::MapEmitError::DuplicateKey(_))
-            ) {
-                DUPLICATE_RESULT.store(1, Ordering::Release);
-            }
-            context.seal().await.unwrap();
-            Ok(())
-        })
+    async fn map(self, context: MapContext<CountingChild>) -> Result<(), String> {
+        let key = ChildKey::new("same").unwrap();
+        context.emit(key.clone(), CountingChild(1)).await.unwrap();
+        if matches!(
+            context.emit(key, CountingChild(2)).await,
+            Err(kxed_task::MapEmitError::DuplicateKey(_))
+        ) {
+            DUPLICATE_RESULT.store(1, Ordering::Release);
+        }
+        context.seal().await.unwrap();
+        Ok(())
     }
 }

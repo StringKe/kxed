@@ -129,8 +129,8 @@ mod tests {
     use crate::plugin::PluginStopSignal;
     use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
     use kxed_task::{
-        InstanceTrigger, NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskService,
-        TaskSettings, TaskSpec,
+        InstanceTrigger, NormalTask, TaskContext, TaskMode, TaskOptions, TaskService, TaskSettings,
+        TaskSpec,
     };
 
     #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -148,8 +148,8 @@ mod tests {
     }
 
     impl NormalTask for BlockedTask {
-        fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-            Box::pin(std::future::pending())
+        async fn run(self, _context: TaskContext) -> Result<(), String> {
+            std::future::pending().await
         }
     }
 

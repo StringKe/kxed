@@ -13,19 +13,13 @@ impl Resident for Sleeper {
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Sleeper) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Sleeper)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Call,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Reply, Error>> {
-        Box::pin(async {
-            tokio::time::sleep(Duration::from_secs(60)).await;
-            Ok(Reply::Count(1))
-        })
+    async fn handle(&mut self, _call: Call, _ctx: &ResidentCtx) -> Result<Reply, Error> {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        Ok(Reply::Count(1))
     }
 }
 

@@ -20,8 +20,13 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const MAX_ENCODED_RESULT_BYTES: usize;
 }
 
+/// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；
+/// trait 声明成返回 `impl Future + Send`，Send 由编译器在 impl 处检查。
 pub trait NormalTask: TaskSpec {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>>;
+    fn run(
+        self,
+        context: TaskContext,
+    ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 
     /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
     /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。
@@ -33,19 +38,24 @@ pub trait NormalTask: TaskSpec {
 pub trait MapTask: TaskSpec<Output = MapReport> {
     type Child: NormalTask;
 
-    fn map(self, context: MapContext<Self::Child>) -> TaskFuture<'static, Result<(), Self::Error>>;
+    fn map(
+        self,
+        context: MapContext<Self::Child>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
+/// map 改过的 root 值在 seal 后作为 mapper 完成态检查点持久化，恢复后的 reduce 从它重建，
+/// 所以 map 取 `&mut self`；reduce 是最后一个阶段，直接消费 root。
 pub trait MapReduceTask: TaskSpec {
     type Child: NormalTask;
 
-    fn map<'a>(
-        &'a mut self,
+    fn map(
+        &mut self,
         context: MapContext<Self::Child>,
-    ) -> TaskFuture<'a, Result<(), Self::Error>>;
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    fn reduce<'a>(
-        &'a mut self,
+    fn reduce(
+        self,
         context: ReduceContext<ChildOutcomeOf<Self::Child>>,
-    ) -> TaskFuture<'a, Result<Self::Output, Self::Error>>;
+    ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 }

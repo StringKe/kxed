@@ -13,8 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// Resident handler 返回的装箱 future，形状与 `kxed-task` 的 `TaskFuture` 一致。
-pub type ResidentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub(crate) type ResidentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// `IDLE_TIMEOUT` 的「未声明」标记：`#[resident]` 省略 `idle` 时写入这个值，
 /// 运行期改用进程级 `residents.idle_timeout`。取 `Duration::MAX` 是因为它不
@@ -73,26 +72,26 @@ pub trait Resident: Sized + Send + 'static {
     const TICK_INTERVAL: Duration = Duration::ZERO;
 
     /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Self::Error>>;
+    fn activate(ctx: ResidentCtx) -> impl Future<Output = Result<Self, Self::Error>> + Send;
 
     /// 处理一次调用；`&mut self` 的独占性由「每实体一个 task 一个 inbox」保证。
-    fn handle<'a>(
-        &'a mut self,
+    fn handle(
+        &mut self,
         call: Self::Call,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Self::Reply, Self::Error>>;
+        ctx: &ResidentCtx,
+    ) -> impl Future<Output = Result<Self::Reply, Self::Error>> + Send;
 
     /// 周期回调。与 `handle` 走同一个 actor loop，因此天然独占 `&mut self`，
     /// 不会与调用并发；失去归属或进入 deactivate 后立刻不再触发。
-    fn tick<'a>(&'a mut self, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Self::Error>> {
+    fn tick(&mut self, ctx: &ResidentCtx) -> impl Future<Output = Result<(), Self::Error>> + Send {
         let _ = ctx;
-        Box::pin(async { Ok(()) })
+        async { Ok(()) }
     }
 
     /// 停用前的收尾；默认什么都不做。
-    fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
+    fn deactivate(&mut self, reason: DeactivateReason) -> impl Future<Output = ()> + Send {
         let _ = reason;
-        Box::pin(async {})
+        async {}
     }
 }
 

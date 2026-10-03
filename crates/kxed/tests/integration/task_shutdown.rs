@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
-use kxed::{App, NormalTask, RuntimeConfig, TaskContext, TaskFuture, TaskOptions, TaskService};
+use kxed::{App, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,24 +64,22 @@ impl Drop for ActiveTask {
 struct UsesService;
 
 impl NormalTask for UsesService {
-    fn run(self, ctx: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
-        Box::pin(async move {
-            let service = ctx.app().state::<Service>().unwrap();
-            service.observed.active.fetch_add(1, Ordering::AcqRel);
-            let _active = ActiveTask(service.observed.clone());
-            loop {
-                let (reply, response) = oneshot::channel();
-                if service.requests.send(reply).await.is_err() || response.await.is_err() {
-                    service.observed.failed_calls.fetch_add(1, Ordering::AcqRel);
-                    return Err("business service stopped while its Task was running".into());
-                }
-                service
-                    .observed
-                    .completed_calls
-                    .fetch_add(1, Ordering::AcqRel);
-                tokio::time::sleep(Duration::from_millis(5)).await;
+    async fn run(self, ctx: TaskContext) -> Result<u32, String> {
+        let service = ctx.app().state::<Service>().unwrap();
+        service.observed.active.fetch_add(1, Ordering::AcqRel);
+        let _active = ActiveTask(service.observed.clone());
+        loop {
+            let (reply, response) = oneshot::channel();
+            if service.requests.send(reply).await.is_err() || response.await.is_err() {
+                service.observed.failed_calls.fetch_add(1, Ordering::AcqRel);
+                return Err("business service stopped while its Task was running".into());
             }
-        })
+            service
+                .observed
+                .completed_calls
+                .fetch_add(1, Ordering::AcqRel);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 }
 

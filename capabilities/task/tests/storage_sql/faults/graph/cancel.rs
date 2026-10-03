@@ -3,8 +3,8 @@ use crate::graph_service::support::{result, single_slot, Host};
 use crate::service_support::Probe;
 use crate::support::DatabaseFixture;
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskFuture, TaskMode, TaskOptions,
-    TaskOutcome, TaskSpec,
+    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -35,21 +35,19 @@ fn probe() -> Probe {
 impl MapTask for Hasty {
     type Child = Probe;
 
-    fn map(self, context: MapContext<Probe>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            let first = context.emit(ChildKey::new("0").unwrap(), probe());
-            if tokio::time::timeout(Duration::from_millis(20), first)
-                .await
-                .is_ok()
-            {
-                return Err("the held append reply must outlast the timeout".into());
-            }
-            context
-                .emit(ChildKey::new("1").unwrap(), probe())
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+        let first = context.emit(ChildKey::new("0").unwrap(), probe());
+        if tokio::time::timeout(Duration::from_millis(20), first)
+            .await
+            .is_ok()
+        {
+            return Err("the held append reply must outlast the timeout".into());
+        }
+        context
+            .emit(ChildKey::new("1").unwrap(), probe())
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 

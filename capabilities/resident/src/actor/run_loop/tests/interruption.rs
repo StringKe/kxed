@@ -35,28 +35,21 @@ impl Resident for StuckActivate {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let state = ctx.state::<ActivatingState>().unwrap();
-            let _guard = ActivatingGuard(state.clone());
-            state.started.store(true, Ordering::Release);
-            std::future::pending::<()>().await;
-            Ok(Self(state))
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let state = ctx.state::<ActivatingState>().unwrap();
+        let _guard = ActivatingGuard(state.clone());
+        state.started.store(true, Ordering::Release);
+        std::future::pending::<()>().await;
+        Ok(Self(state))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
         self.0.handled.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(Unit) })
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
         self.0.deactivated.store(true, Ordering::Release);
-        Box::pin(async {})
     }
 }
 
@@ -127,17 +120,13 @@ impl Resident for Lapsed {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
         LAPSED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(Lapsed) })
+        Ok(Lapsed)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 
@@ -195,21 +184,15 @@ impl Resident for Detached {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let state = ctx.state::<DetachedState>().unwrap();
-            state.activations.fetch_add(1, Ordering::SeqCst);
-            *state.ctx.lock().unwrap() = Some(ctx);
-            Ok(Detached)
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let state = ctx.state::<DetachedState>().unwrap();
+        state.activations.fetch_add(1, Ordering::SeqCst);
+        *state.ctx.lock().unwrap() = Some(ctx);
+        Ok(Detached)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

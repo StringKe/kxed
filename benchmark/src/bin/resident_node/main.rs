@@ -49,49 +49,45 @@ struct Counter {
     idle = "0s",
 )]
 impl Resident for Counter {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, CounterError>> {
-        Box::pin(async move {
-            // fencing 写在读之前：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
-            match store::fence_and_read(ctx.id().as_str(), ctx.fence()).map_err(CounterError)? {
-                Some(value) => Ok(Counter { value }),
-                None => Err(stale(&ctx)),
-            }
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, CounterError> {
+        // fencing 写在读之前：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
+        match store::fence_and_read(ctx.id().as_str(), ctx.fence()).map_err(CounterError)? {
+            Some(value) => Ok(Counter { value }),
+            None => Err(stale(&ctx)),
+        }
     }
 
-    fn handle<'a>(
-        &'a mut self,
+    async fn handle(
+        &mut self,
         call: CounterCall,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<CounterReply, CounterError>> {
-        Box::pin(async move {
-            store::enter_handle();
-            if let CounterCall::Read = call {
-                return Ok(CounterReply {
-                    pid: std::process::id(),
-                    value: self.value,
-                    fence: ctx.fence(),
-                });
-            }
-            if let CounterCall::Block { millis } = call {
-                // `block_in_place` 而不是 `sleep`：call_timeout 只能丢弃 pending
-                // 的 future，丢不掉同步阻塞。调用方那边必然先超时拿到 504，这次
-                // handler 是否跑完、写入是否被拒只能从 `/probe` 与 `/stored` 看。
-                kxed::tokio::task::block_in_place(|| {
-                    store::gate(ctx.id().as_str(), Duration::from_millis(millis));
-                });
-            }
-            let next = self.value + 1;
-            if !store::commit(ctx.id().as_str(), ctx.fence(), next).map_err(CounterError)? {
-                ctx.supersede();
-                return Err(stale(ctx));
-            }
-            self.value = next;
-            Ok(CounterReply {
+        ctx: &ResidentCtx,
+    ) -> Result<CounterReply, CounterError> {
+        store::enter_handle();
+        if let CounterCall::Read = call {
+            return Ok(CounterReply {
                 pid: std::process::id(),
                 value: self.value,
                 fence: ctx.fence(),
-            })
+            });
+        }
+        if let CounterCall::Block { millis } = call {
+            // `block_in_place` 而不是 `sleep`：call_timeout 只能丢弃 pending
+            // 的 future，丢不掉同步阻塞。调用方那边必然先超时拿到 504，这次
+            // handler 是否跑完、写入是否被拒只能从 `/probe` 与 `/stored` 看。
+            kxed::tokio::task::block_in_place(|| {
+                store::gate(ctx.id().as_str(), Duration::from_millis(millis));
+            });
+        }
+        let next = self.value + 1;
+        if !store::commit(ctx.id().as_str(), ctx.fence(), next).map_err(CounterError)? {
+            ctx.supersede();
+            return Err(stale(ctx));
+        }
+        self.value = next;
+        Ok(CounterReply {
+            pid: std::process::id(),
+            value: self.value,
+            fence: ctx.fence(),
         })
     }
 }

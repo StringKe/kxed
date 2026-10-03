@@ -14,16 +14,12 @@ impl Resident for Dummy {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Self::Error>> {
-        Box::pin(async { Ok(Dummy) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Self::Error> {
+        Ok(Dummy)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Self::Call,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Self::Reply, Self::Error>> {
-        Box::pin(async { Ok(()) })
+    async fn handle(&mut self, _call: Self::Call, _ctx: &ResidentCtx) -> Result<Self::Reply, Self::Error> {
+        Ok(())
     }
 }
 

@@ -34,27 +34,19 @@ impl Resident for Gated {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let gates = ctx.state::<Gates>().unwrap();
-            gates.pass().await;
-            Ok(Self(gates))
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let gates = ctx.state::<Gates>().unwrap();
+        gates.pass().await;
+        Ok(Self(gates))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            self.0.pass().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        self.0.pass().await;
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move { self.0.pass().await })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        self.0.pass().await
     }
 }
 
@@ -137,16 +129,12 @@ impl Resident for Panicking {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Panicking) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Panicking)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { panic!("handler bug") })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        panic!("handler bug")
     }
 }
 

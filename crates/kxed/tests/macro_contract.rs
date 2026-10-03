@@ -106,8 +106,8 @@ struct ContractTask {
 }
 
 impl NormalTask for ContractTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<u32, String>> {
-        Box::pin(async move { Ok(self.value) })
+    async fn run(self, _: TaskContext) -> std::result::Result<u32, String> {
+        Ok(self.value)
     }
 }
 
@@ -115,20 +115,20 @@ impl NormalTask for ContractTask {
 struct LowestKind;
 
 impl NormalTask for LowestKind {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        Ok(())
     }
 }
 
 impl NormalTask for ordered::TaskAb {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        Ok(())
     }
 }
 
 impl NormalTask for ordered::TaskBa {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        Ok(())
     }
 }
 
@@ -142,16 +142,12 @@ struct ContractRoom;
 
 #[resident(namespace = "contract.room", call = u32, reply = u32, error = String, max_call = 64, max_reply = 64, version = 5)]
 impl Resident for ContractRoom {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, std::result::Result<Self, String>> {
-        Box::pin(async { Ok(ContractRoom) })
+    async fn activate(_ctx: ResidentCtx) -> std::result::Result<Self, String> {
+        Ok(ContractRoom)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: u32,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, std::result::Result<u32, String>> {
-        Box::pin(async move { Ok(call) })
+    async fn handle(&mut self, call: u32, _ctx: &ResidentCtx) -> std::result::Result<u32, String> {
+        Ok(call)
     }
 }
 

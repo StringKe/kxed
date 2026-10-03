@@ -11,8 +11,8 @@ use super::*;
 struct EventScopeTask;
 
 impl NormalTask for EventScopeTask {
-    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _ctx: TaskContext) -> std::result::Result<(), String> {
+        Ok(())
     }
 }
 

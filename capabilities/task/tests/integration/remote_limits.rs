@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskContext, TaskFuture, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskService, TaskSettings,
-    TaskSpec, TaskSubmitError,
+    TaskContext, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskService, TaskSettings, TaskSpec,
+    TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,11 +24,9 @@ impl TaskSpec for LimitedTask {
 }
 
 impl NormalTask for LimitedTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Vec<u8>, String>> {
-        Box::pin(async move {
-            RUNS.fetch_add(1, Ordering::Release);
-            Ok(self.0)
-        })
+    async fn run(self, _: TaskContext) -> Result<Vec<u8>, String> {
+        RUNS.fetch_add(1, Ordering::Release);
+        Ok(self.0)
     }
 }
 

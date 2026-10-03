@@ -4,8 +4,8 @@
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, Resident, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings,
+    DeactivateReason, Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -43,34 +43,25 @@ impl Resident for Probe {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        let refuse = ctx.id().as_str() == "refuse";
-        Box::pin(async move {
-            if refuse {
-                Err(Unit)
-            } else {
-                Ok(Probe)
-            }
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        if ctx.id().as_str() == "refuse" {
+            Err(Unit)
+        } else {
+            Ok(Probe)
+        }
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        step: Step,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            match step {
-                Step::Succeed => Ok(Unit),
-                Step::Fail => Err(Unit),
-                Step::Panic => panic!("probe handler panic"),
-                Step::Hang => std::future::pending().await,
-            }
-        })
+    async fn handle(&mut self, step: Step, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        match step {
+            Step::Succeed => Ok(Unit),
+            Step::Fail => Err(Unit),
+            Step::Panic => panic!("probe handler panic"),
+            Step::Hang => std::future::pending().await,
+        }
     }
 
-    fn deactivate(&mut self, _reason: DeactivateReason) -> ResidentFuture<'_, ()> {
-        Box::pin(std::future::pending())
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        std::future::pending::<()>().await;
     }
 }
 

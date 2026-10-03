@@ -1,5 +1,6 @@
 use kxed::prelude::*;
 use kxed::{RuntimeConfig, TaskFailure};
+use std::future::Future;
 
 #[task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 64, kind = 41_500)]
 struct Increment {
@@ -8,9 +9,9 @@ struct Increment {
 }
 
 impl NormalTask for Increment {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
+    fn run(self, _: TaskContext) -> impl Future<Output = Result<u32, String>> + Send {
         assert!(!self.panic, "child panicked before returning its future");
-        Box::pin(async move { Ok(self.value + 1) })
+        async move { Ok(self.value + 1) }
     }
 }
 
@@ -22,41 +23,37 @@ struct Sum {
 impl MapReduceTask for Sum {
     type Child = Increment;
 
-    fn map<'a>(&'a mut self, context: MapContext<Increment>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            for value in 1..=2 {
-                context
-                    .emit(
-                        ChildKey::new(value.to_string()).unwrap(),
-                        Increment {
-                            value,
-                            panic: self.panic,
-                        },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<Increment>) -> Result<(), String> {
+        for value in 1..=2 {
+            context
+                .emit(
+                    ChildKey::new(value.to_string()).unwrap(),
+                    Increment {
+                        value,
+                        panic: self.panic,
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Increment>>,
-    ) -> TaskFuture<'a, Result<u32, String>> {
-        Box::pin(async move {
-            let mut sum = 0;
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                match child.outcome.as_ref() {
-                    TaskOutcome::Succeeded(value) => sum += value,
-                    TaskOutcome::Failed(TaskFailure::Panic) => {
-                        return Err("child construction panicked".into())
-                    }
-                    other => return Err(format!("unexpected child outcome: {other:?}")),
+    ) -> Result<u32, String> {
+        let mut sum = 0;
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            match child.outcome.as_ref() {
+                TaskOutcome::Succeeded(value) => sum += value,
+                TaskOutcome::Failed(TaskFailure::Panic) => {
+                    return Err("child construction panicked".into())
                 }
+                other => return Err(format!("unexpected child outcome: {other:?}")),
             }
-            Ok(sum)
-        })
+        }
+        Ok(sum)
     }
 }
 

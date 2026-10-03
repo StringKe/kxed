@@ -106,8 +106,8 @@ fn status_position(names: &[&'static str], expected: &'static str) -> usize {
 struct DrainOrderTask(u32);
 
 impl NormalTask for DrainOrderTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0)
     }
 }
 

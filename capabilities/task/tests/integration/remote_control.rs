@@ -2,8 +2,8 @@ use crate::support;
 
 use kxed_task::{
     CancelOutcome, InstanceTrigger, NormalTask, ResultReadError, TaskContext, TaskControlError,
-    TaskControlOp, TaskFuture, TaskId, TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag,
-    TaskService, TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
+    TaskControlOp, TaskId, TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag, TaskService,
+    TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -295,11 +295,9 @@ impl TaskSpec for DelayTask {
 }
 
 impl NormalTask for DelayTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(self.millis)).await;
-            Ok(self.millis)
-        })
+    async fn run(self, _context: TaskContext) -> Result<u64, String> {
+        tokio::time::sleep(Duration::from_millis(self.millis)).await;
+        Ok(self.millis)
     }
 }
 
@@ -324,8 +322,8 @@ impl TaskSpec for SchemaV1 {
 }
 
 impl NormalTask for SchemaV1 {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
-        Box::pin(async move { Ok(1) })
+    async fn run(self, _context: TaskContext) -> Result<u8, String> {
+        Ok(1)
     }
 }
 

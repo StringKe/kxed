@@ -4,8 +4,8 @@
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings,
+    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,30 +43,22 @@ impl Resident for Socket {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async move {
-            let token = ctx.ownership();
-            let watching = token.clone();
-            tokio::spawn(async move {
-                watching.lost().await;
-                SOCKET_LOOP_STOPPED.store(true, Ordering::Release);
-            });
-            Ok(Socket { token })
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Error> {
+        let token = ctx.ownership();
+        let watching = token.clone();
+        tokio::spawn(async move {
+            watching.lost().await;
+            SOCKET_LOOP_STOPPED.store(true, Ordering::Release);
+        });
+        Ok(Socket { token })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Error>> {
-        Box::pin(async move { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Error> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            SOCKET_LOST_BEFORE_DEACTIVATE.store(self.token.is_lost(), Ordering::Release);
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        SOCKET_LOST_BEFORE_DEACTIVATE.store(self.token.is_lost(), Ordering::Release);
     }
 }
 
@@ -117,23 +109,17 @@ impl Resident for Slow {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Slow) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Slow)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Error>> {
-        Box::pin(async move { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Error> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            SLOW_DEACTIVATED.store(true, Ordering::Release);
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        SLOW_DEACTIVATED.store(true, Ordering::Release);
     }
 }
 
@@ -174,22 +160,16 @@ impl Resident for Exploding {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Exploding) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Exploding)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Error>> {
-        Box::pin(async move { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Error> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async {
-            panic!("resident deactivate intentionally panicked");
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        panic!("resident deactivate intentionally panicked");
     }
 }
 

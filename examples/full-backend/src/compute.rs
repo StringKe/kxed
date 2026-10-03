@@ -44,20 +44,15 @@ struct ComputeChild {
 }
 
 impl NormalTask for ComputeChild {
-    fn run(
-        self,
-        _: TaskContext,
-    ) -> TaskFuture<'static, std::result::Result<ComputeOutput, String>> {
-        Box::pin(async move {
-            tokio::time::sleep(MAPPER_DELAY).await;
-            Ok(ComputeOutput {
-                sequence: self.sequence,
-                segment: self
-                    .character
-                    .map(|character| character.to_uppercase().collect())
-                    .unwrap_or_default(),
-                pid: std::process::id(),
-            })
+    async fn run(self, _: TaskContext) -> std::result::Result<ComputeOutput, String> {
+        tokio::time::sleep(MAPPER_DELAY).await;
+        Ok(ComputeOutput {
+            sequence: self.sequence,
+            segment: self
+                .character
+                .map(|character| character.to_uppercase().collect())
+                .unwrap_or_default(),
+            pid: std::process::id(),
         })
     }
 }
@@ -77,11 +72,8 @@ struct ComputeFanout {
 impl MapTask for ComputeFanout {
     type Child = ComputeChild;
 
-    fn map(
-        self,
-        context: MapContext<Self::Child>,
-    ) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { emit_partitions(&context, &self.text).await })
+    async fn map(self, context: MapContext<Self::Child>) -> std::result::Result<(), String> {
+        emit_partitions(&context, &self.text).await
     }
 }
 
@@ -101,41 +93,35 @@ struct ComputeJob {
 impl MapReduceTask for ComputeJob {
     type Child = ComputeChild;
 
-    fn map<'a>(
-        &'a mut self,
-        context: MapContext<Self::Child>,
-    ) -> TaskFuture<'a, std::result::Result<(), String>> {
-        let text = self.text.clone();
-        Box::pin(async move { emit_partitions(&context, &text).await })
+    async fn map(&mut self, context: MapContext<Self::Child>) -> std::result::Result<(), String> {
+        emit_partitions(&context, &self.text).await
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Self::Child>>,
-    ) -> TaskFuture<'a, std::result::Result<ComputeResult, String>> {
-        Box::pin(async move {
-            let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
-            let mut pids = BTreeSet::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                match child.outcome.as_ref() {
-                    TaskOutcome::Succeeded(output) => {
-                        pids.insert(output.pid);
-                        if slots.len() <= output.sequence {
-                            slots.resize_with(output.sequence + 1, || None);
-                        }
-                        slots[output.sequence] = Some(output.clone());
+    ) -> std::result::Result<ComputeResult, String> {
+        let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
+        let mut pids = BTreeSet::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            match child.outcome.as_ref() {
+                TaskOutcome::Succeeded(output) => {
+                    pids.insert(output.pid);
+                    if slots.len() <= output.sequence {
+                        slots.resize_with(output.sequence + 1, || None);
                     }
-                    other => return Err(format!("compute child failed: {other:?}")),
+                    slots[output.sequence] = Some(output.clone());
                 }
+                other => return Err(format!("compute child failed: {other:?}")),
             }
-            let mut text = String::new();
-            for output in slots.into_iter().flatten() {
-                text.push_str(&output.segment);
-            }
-            Ok(ComputeResult {
-                text,
-                pids: pids.len(),
-            })
+        }
+        let mut text = String::new();
+        for output in slots.into_iter().flatten() {
+            text.push_str(&output.segment);
+        }
+        Ok(ComputeResult {
+            text,
+            pids: pids.len(),
         })
     }
 }

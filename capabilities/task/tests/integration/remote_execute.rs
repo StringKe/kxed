@@ -100,12 +100,9 @@ impl kxed_task::TaskSpec for EchoV2 {
 }
 
 impl kxed_task::NormalTask for EchoV2 {
-    fn run(
-        self,
-        _context: kxed_task::TaskContext,
-    ) -> kxed_task::TaskFuture<'static, Result<Vec<u8>, String>> {
+    async fn run(self, _context: kxed_task::TaskContext) -> Result<Vec<u8>, String> {
         V2_RUNS.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async move { Ok(self.0) })
+        Ok(self.0)
     }
 }
 

@@ -30,11 +30,9 @@ struct Work {
 }
 
 impl NormalTask for Work {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            TASK_VALUE.store(self.value, Ordering::Release);
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        TASK_VALUE.store(self.value, Ordering::Release);
+        Ok(())
     }
 }
 

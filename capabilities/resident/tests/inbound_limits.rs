@@ -2,8 +2,8 @@ use bytes::Bytes;
 use kxed_core::plugin::AppState;
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_notify, encode_bounded, Resident, ResidentCallError,
-    ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentService,
+    ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -28,23 +28,15 @@ impl Resident for Limited {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            let observed = ctx.state::<Observed>().unwrap();
-            observed.activated.fetch_add(1, Ordering::Relaxed);
-            Ok(Self(observed))
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        let observed = ctx.state::<Observed>().unwrap();
+        observed.activated.fetch_add(1, Ordering::Relaxed);
+        Ok(Self(observed))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: Vec<u8>,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<usize, String>> {
-        Box::pin(async move {
-            self.0.calls.fetch_add(1, Ordering::Relaxed);
-            Ok(call.len())
-        })
+    async fn handle(&mut self, call: Vec<u8>, _: &ResidentCtx) -> Result<usize, String> {
+        self.0.calls.fetch_add(1, Ordering::Relaxed);
+        Ok(call.len())
     }
 }
 

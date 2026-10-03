@@ -1,7 +1,7 @@
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings,
+    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,28 +32,20 @@ impl Resident for Hosted {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let observed = ctx.state::<Observed>().unwrap();
-            *observed.ownership.lock().unwrap() = Some(ctx.ownership());
-            Ok(Self(observed))
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let observed = ctx.state::<Observed>().unwrap();
+        *observed.ownership.lock().unwrap() = Some(ctx.ownership());
+        Ok(Self(observed))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _: Unit,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            assert_eq!(reason, DeactivateReason::Shutdown);
-            self.0.deactivated.store(true, Ordering::Release);
-            self.0.changed.notify_one();
-        })
+    async fn deactivate(&mut self, reason: DeactivateReason) {
+        assert_eq!(reason, DeactivateReason::Shutdown);
+        self.0.deactivated.store(true, Ordering::Release);
+        self.0.changed.notify_one();
     }
 }
 

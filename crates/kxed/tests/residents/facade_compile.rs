@@ -30,15 +30,13 @@ struct Work {
 }
 
 impl NormalTask for Work {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            JobCtx::current()
-                .push(
-                    Uid(Bytes::from_static(b"compile-user")),
-                    Notice { value: self.value },
-                )
-                .map_err(|reject| format!("{reject:?}"))
-        })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        JobCtx::current()
+            .push(
+                Uid(Bytes::from_static(b"compile-user")),
+                Notice { value: self.value },
+            )
+            .map_err(|reject| format!("{reject:?}"))
     }
 }
 
@@ -61,16 +59,16 @@ struct CompileRoom;
     version = 1,
 )]
 impl Resident for CompileRoom {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(CompileRoom) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(CompileRoom)
     }
 
-    fn handle<'a>(
-        &'a mut self,
+    async fn handle(
+        &mut self,
         _call: CompileRoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<CompileRoomReply, String>> {
-        Box::pin(async { Ok(CompileRoomReply) })
+        _ctx: &ResidentCtx,
+    ) -> Result<CompileRoomReply, String> {
+        Ok(CompileRoomReply)
     }
 }
 

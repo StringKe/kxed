@@ -3,7 +3,7 @@
 
 use bytes::Bytes;
 use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
-use kxed::{App, ConfigLoader, Resident, ResidentCtx, ResidentFuture, ResidentId, RuntimeConfig};
+use kxed::{App, ConfigLoader, Resident, ResidentCtx, ResidentId, RuntimeConfig};
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
     KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
@@ -67,29 +67,21 @@ struct Gate(Arc<Window>);
     version = 1,
 )]
 impl Resident for Gate {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            ctx.state::<Window>()
-                .map(Self)
-                .ok_or_else(|| "Window state was not provided".to_owned())
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        ctx.state::<Window>()
+            .map(Self)
+            .ok_or_else(|| "Window state was not provided".to_owned())
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        step: Step,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<u32, String>> {
-        Box::pin(async move {
-            match step {
-                Step::Echo(value) => Ok(value + 1),
-                Step::Hold => {
-                    self.0.hold_started.notify_one();
-                    self.0.hold_release.notified().await;
-                    Ok(0)
-                }
+    async fn handle(&mut self, step: Step, _: &ResidentCtx) -> Result<u32, String> {
+        match step {
+            Step::Echo(value) => Ok(value + 1),
+            Step::Hold => {
+                self.0.hold_started.notify_one();
+                self.0.hold_release.notified().await;
+                Ok(0)
             }
-        })
+        }
     }
 }
 

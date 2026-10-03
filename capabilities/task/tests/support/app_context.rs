@@ -2,8 +2,7 @@ use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginStart};
 use kxed_core::ConfigSection;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskFuture, TaskMode, TaskOrigin, TaskOutcome, TaskPlugin,
-    TaskSpec,
+    ReduceContext, TaskContext, TaskMode, TaskOrigin, TaskOutcome, TaskPlugin, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -86,8 +85,8 @@ impl TaskSpec for ReadBusiness {
 }
 
 impl NormalTask for ReadBusiness {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Snapshot, String>> {
-        Box::pin(async move { observe(&context, "normal").await })
+    async fn run(self, context: TaskContext) -> Result<Snapshot, String> {
+        observe(&context, "normal").await
     }
 }
 
@@ -110,35 +109,28 @@ impl TaskSpec for BusinessReduce {
 impl MapReduceTask for BusinessReduce {
     type Child = ReadBusiness;
 
-    fn map<'a>(
-        &'a mut self,
-        context: MapContext<ReadBusiness>,
-    ) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            self.mapped = Some(observe(context.task(), "map-reduce-map").await?);
-            context
-                .emit(ChildKey::new("business").unwrap(), ReadBusiness)
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<ReadBusiness>) -> Result<(), String> {
+        self.mapped = Some(observe(context.task(), "map-reduce-map").await?);
+        context
+            .emit(ChildKey::new("business").unwrap(), ReadBusiness)
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<ReadBusiness>>,
-    ) -> TaskFuture<'a, Result<Vec<Snapshot>, String>> {
-        Box::pin(async move {
-            let mut snapshots = vec![self.mapped.take().unwrap()];
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded(value) = child.outcome.as_ref() else {
-                    return Err(format!("child failed: {:?}", child.outcome));
-                };
-                snapshots.push(value.clone());
-            }
-            snapshots.push(observe(context.task(), "reduce").await?);
-            Ok(snapshots)
-        })
+    ) -> Result<Vec<Snapshot>, String> {
+        let mut snapshots = vec![self.mapped.unwrap()];
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded(value) = child.outcome.as_ref() else {
+                return Err(format!("child failed: {:?}", child.outcome));
+            };
+            snapshots.push(value.clone());
+        }
+        snapshots.push(observe(context.task(), "reduce").await?);
+        Ok(snapshots)
     }
 }
 
@@ -159,14 +151,12 @@ impl TaskSpec for BusinessMap {
 impl MapTask for BusinessMap {
     type Child = ReadBusiness;
 
-    fn map(self, context: MapContext<ReadBusiness>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            observe(context.task(), "map").await?;
-            context
-                .emit(ChildKey::new("business").unwrap(), ReadBusiness)
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<ReadBusiness>) -> Result<(), String> {
+        observe(context.task(), "map").await?;
+        context
+            .emit(ChildKey::new("business").unwrap(), ReadBusiness)
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 }

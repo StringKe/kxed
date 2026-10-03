@@ -17,20 +17,14 @@ impl Resident for Gated {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Gated) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Gated)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            ENTERED.notify_one();
-            GATE.notified().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        ENTERED.notify_one();
+        GATE.notified().await;
+        Ok(Unit)
     }
 }
 

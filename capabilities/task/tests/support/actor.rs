@@ -1,7 +1,7 @@
 use kxed_core::audit::{current_actor, Actor};
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskFailure, TaskFuture, TaskMode, TaskOutcome, TaskSpec,
+    ReduceContext, TaskContext, TaskFailure, TaskMode, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,8 +31,8 @@ impl TaskSpec for WhoRuns {
 }
 
 impl NormalTask for WhoRuns {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok((view(&current_actor()), view(context.actor()))) })
+    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok((view(&current_actor()), view(context.actor())))
     }
 }
 
@@ -54,8 +54,8 @@ impl TaskSpec for MapScope {
 impl MapTask for MapScope {
     type Child = WhoRuns;
 
-    fn map(self, context: MapContext<WhoRuns>) -> TaskFuture<'static, Result<(), Self::Error>> {
-        Box::pin(async move { Err((view(&current_actor()), view(context.task().actor()))) })
+    async fn map(self, context: MapContext<WhoRuns>) -> Result<(), Self::Error> {
+        Err((view(&current_actor()), view(context.task().actor())))
     }
 }
 
@@ -85,36 +85,32 @@ impl TaskSpec for ActorTree {
 impl MapReduceTask for ActorTree {
     type Child = WhoRuns;
 
-    fn map<'a>(&'a mut self, context: MapContext<WhoRuns>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            self.mapper = Some(view(&current_actor()));
-            for key in ["first", "second"] {
-                context
-                    .emit(ChildKey::new(key).unwrap(), WhoRuns)
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<WhoRuns>) -> Result<(), String> {
+        self.mapper = Some(view(&current_actor()));
+        for key in ["first", "second"] {
+            context
+                .emit(ChildKey::new(key).unwrap(), WhoRuns)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<WhoRuns>>,
-    ) -> TaskFuture<'a, Result<Vec<ActorView>, String>> {
-        Box::pin(async move {
-            let mapper = self
-                .mapper
-                .clone()
-                .ok_or_else(|| "mapper state was lost".to_owned())?;
-            let mut seen = vec![mapper, view(&current_actor()), view(context.task().actor())];
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded((scoped, carried)) = child.outcome.as_ref() else {
-                    return Err(format!("child {} did not succeed", child.child_key));
-                };
-                seen.extend([scoped.clone(), carried.clone()]);
-            }
-            Ok(seen)
-        })
+    ) -> Result<Vec<ActorView>, String> {
+        let mapper = self
+            .mapper
+            .clone()
+            .ok_or_else(|| "mapper state was lost".to_owned())?;
+        let mut seen = vec![mapper, view(&current_actor()), view(context.task().actor())];
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded((scoped, carried)) = child.outcome.as_ref() else {
+                return Err(format!("child {} did not succeed", child.child_key));
+            };
+            seen.extend([scoped.clone(), carried.clone()]);
+        }
+        Ok(seen)
     }
 }

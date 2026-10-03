@@ -4,8 +4,7 @@
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    Resident, ResidentCtx, ResidentFuture, ResidentId, ResidentService, ResidentSettings,
-    IDLE_TIMEOUT_UNSET,
+    Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings, IDLE_TIMEOUT_UNSET,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -30,16 +29,12 @@ impl Resident for Unset {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = IDLE_TIMEOUT_UNSET;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Unset) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Unset)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 
@@ -57,16 +52,12 @@ impl Resident for Resident0 {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Resident0) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Resident0)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

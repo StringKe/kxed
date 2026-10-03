@@ -5,8 +5,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_resident::{
-    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentPlugin, ResidentService, ResidentSettings,
+    DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentId, ResidentPlugin,
+    ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -46,16 +46,12 @@ impl Resident for WedgedActivate {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(std::future::pending())
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        std::future::pending().await
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 
@@ -113,23 +109,17 @@ impl Resident for Stuck {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            *STUCK_OWNERSHIP.lock().unwrap() = Some(ctx.ownership());
-            Ok(Stuck)
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        *STUCK_OWNERSHIP.lock().unwrap() = Some(ctx.ownership());
+        Ok(Stuck)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(std::future::pending())
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        std::future::pending::<()>().await;
     }
 }
 
@@ -193,22 +183,16 @@ impl Resident for Hung {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Hung) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Hung)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        step: Step,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            if step == Step::Hang {
-                HUNG_STARTED.fetch_add(1, Ordering::SeqCst);
-                std::future::pending::<()>().await;
-            }
-            Ok(Unit)
-        })
+    async fn handle(&mut self, step: Step, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        if step == Step::Hang {
+            HUNG_STARTED.fetch_add(1, Ordering::SeqCst);
+            std::future::pending::<()>().await;
+        }
+        Ok(Unit)
     }
 }
 
@@ -281,20 +265,16 @@ impl Resident for Wedged {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Wedged) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Wedged)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(std::future::pending())
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        std::future::pending::<()>().await;
     }
 }
 

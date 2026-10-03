@@ -1,7 +1,7 @@
 use super::super::service_support::{settings, Probe, ProbeState};
 use super::support::{Host, Stages};
 use super::{options, until, DatabaseFixture, InstanceTrigger};
-use kxed_task::{ChildKey, MapContext, MapReport, MapTask, TaskFuture, TaskMode, TaskSpec};
+use kxed_task::{ChildKey, MapContext, MapReport, MapTask, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -24,25 +24,23 @@ impl TaskSpec for WakeGraph {
 impl MapTask for WakeGraph {
     type Child = Probe;
 
-    fn map(self, context: MapContext<Probe>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            let app = context.task().app();
-            let stages = app.state::<Stages>().unwrap();
-            let state = app.state::<ProbeState>().unwrap();
-            stages.maps.fetch_add(1, Ordering::AcqRel);
-            state.gate.acquire().await.unwrap().forget();
-            context
-                .emit(
-                    ChildKey::new("child").unwrap(),
-                    Probe {
-                        wait: false,
-                        failures: 0,
-                    },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            std::future::pending().await
-        })
+    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+        let app = context.task().app();
+        let stages = app.state::<Stages>().unwrap();
+        let state = app.state::<ProbeState>().unwrap();
+        stages.maps.fetch_add(1, Ordering::AcqRel);
+        state.gate.acquire().await.unwrap().forget();
+        context
+            .emit(
+                ChildKey::new("child").unwrap(),
+                Probe {
+                    wait: false,
+                    failures: 0,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        std::future::pending().await
     }
 }
 

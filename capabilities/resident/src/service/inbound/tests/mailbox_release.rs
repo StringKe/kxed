@@ -24,23 +24,17 @@ impl Resident for Stepped {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move { Ok(Self(ctx.state::<Probe>().unwrap())) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: Step,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            match call {
-                Step::Wait => self.0.pass().await,
-                Step::Panic => panic!("handler panics on purpose"),
-                Step::Hang => std::future::pending::<()>().await,
-            }
-            Ok(Unit)
-        })
+    async fn handle(&mut self, call: Step, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        match call {
+            Step::Wait => self.0.pass().await,
+            Step::Panic => panic!("handler panics on purpose"),
+            Step::Hang => std::future::pending::<()>().await,
+        }
+        Ok(Unit)
     }
 }
 
@@ -58,21 +52,15 @@ impl Resident for Refuses {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move {
-            let probe = ctx.state::<Probe>().unwrap();
-            probe.entered.notify_one();
-            probe.gate.notified().await;
-            Err(Unit)
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        let probe = ctx.state::<Probe>().unwrap();
+        probe.entered.notify_one();
+        probe.gate.notified().await;
+        Err(Unit)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

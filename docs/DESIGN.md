@@ -241,7 +241,7 @@ struct Aggregate { /* input */ }
 
 `mode`、`error`、`max_input` 和 `max_result` 必填；Normal 与 MapReduce 要求 `output`，Map 的 output 固定为 `MapReport`；Map 与 MapReduce 要求 `child` 且 child 必须是 `NormalTask`。`kind` 可选，`version` 省略时为 1。Cron expression 不是 attribute 参数：带字段 Task 无法由静态 declaration 构造实例，调用方必须把具体实例和独立 `CronSchedule` 交给 `schedule_cron`。
 
-宏只生成 `TaskSpec`、registration bridge 和 typed convenience methods，不伪造业务 handler。用户按 mode 实现唯一公开执行 trait：Normal 实现 `NormalTask::run(self, TaskContext)`，Map 实现 `MapTask::map(self, MapContext<Child>)`，MapReduce 实现 `MapReduceTask::{map(&mut self, ...), reduce(&mut self, ...)}`。这些 trait 就是 handler ABI，不再引入同名 inherent handler 约定。
+宏只生成 `TaskSpec`、registration bridge 和 typed convenience methods，不伪造业务 handler。用户按 mode 实现唯一公开执行 trait：Normal 实现 `NormalTask::run(self, TaskContext)`，Map 实现 `MapTask::map(self, MapContext<Child>)`，MapReduce 实现 `MapReduceTask::{map(&mut self, ...), reduce(self, ...)}`。这些 trait 就是 handler ABI，不再引入同名 inherent handler 约定。trait 方法返回 `impl Future + Send`，业务直接写 `async fn`，Send 在 impl 处由编译器检查，框架在 registry 内部统一装箱。MapReduce 的 `map` 取 `&mut self`，因为 seal 后的 root 值就是 mapper 完成态检查点；`reduce` 是最后一个阶段，消费 root。
 
 typed convenience methods 固定消费 `self`，显式接收 `&TaskService` 和 `TaskOptions`：`submit(self, service, options)`、`submit_at(self, service, at, options)`、`submit_after(self, service, after, options)` 与 `schedule_cron(self, service, schedule, options)`。它们只转发到唯一 `TaskService`，不读取 global/current runtime。
 

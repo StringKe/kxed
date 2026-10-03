@@ -2,8 +2,8 @@ use super::service_support::{settled, Host};
 use super::support::{retrying, DatabaseFixture};
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    InstanceTrigger, NormalTask, TaskContext, TaskFailure, TaskFuture, TaskMode, TaskOutcome,
-    TaskSpec, TaskStatus,
+    InstanceTrigger, NormalTask, TaskContext, TaskFailure, TaskMode, TaskOutcome, TaskSpec,
+    TaskStatus,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -26,9 +26,9 @@ impl TaskSpec for Fatal {
 }
 
 impl NormalTask for Fatal {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
+    async fn run(self, _: TaskContext) -> Result<(), String> {
         FATAL_RUNS.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Err("fatal".to_owned()) })
+        Err("fatal".to_owned())
     }
 
     fn is_retryable(_: &String) -> bool {

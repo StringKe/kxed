@@ -1,9 +1,10 @@
 use kxed_task::{
     ChildKey, ChildOutcomeOf, IdempotencyKey, InstanceTrigger, MapContext, MapReduceTask,
     MapReport, MapTask, NormalTask, ReduceContext, RetryPolicy, RetryableFailure, TaskContext,
-    TaskFailure, TaskFuture, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSpec,
+    TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]
@@ -23,14 +24,12 @@ impl TaskSpec for Child {
 }
 
 impl NormalTask for Child {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
-        Box::pin(async move {
-            assert!(
-                context.attempt() >= self.failures,
-                "intentional child panic"
-            );
-            Ok(1)
-        })
+    async fn run(self, context: TaskContext) -> Result<u8, String> {
+        assert!(
+            context.attempt() >= self.failures,
+            "intentional child panic"
+        );
+        Ok(1)
     }
 }
 
@@ -61,12 +60,15 @@ impl TaskSpec for Graph {
 impl MapReduceTask for Graph {
     type Child = Child;
 
-    fn map<'a>(&'a mut self, context: MapContext<Child>) -> TaskFuture<'a, Result<(), String>> {
+    fn map(
+        &mut self,
+        context: MapContext<Child>,
+    ) -> impl Future<Output = Result<(), String>> + Send {
         assert!(
             self.0 != PanicAt::MapConstruction,
             "intentional map construction panic"
         );
-        Box::pin(async move {
+        async move {
             assert!(self.0 != PanicAt::MapPoll, "intentional map poll panic");
             context
                 .emit(
@@ -78,18 +80,18 @@ impl MapReduceTask for Graph {
                 .await
                 .map_err(|error| error.to_string())?;
             context.seal().await.map_err(|error| error.to_string())
-        })
+        }
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Child>>,
-    ) -> TaskFuture<'a, Result<u8, String>> {
+    ) -> impl Future<Output = Result<u8, String>> + Send {
         assert!(
             self.0 != PanicAt::ReduceConstruction,
             "intentional reduce construction panic"
         );
-        Box::pin(async move {
+        async move {
             assert!(
                 self.0 != PanicAt::ReducePoll,
                 "intentional reduce poll panic"
@@ -102,7 +104,7 @@ impl MapReduceTask for Graph {
                 sum += value;
             }
             Ok(sum)
-        })
+        }
     }
 }
 
@@ -123,8 +125,10 @@ impl TaskSpec for MapOnly {
 impl MapTask for MapOnly {
     type Child = Child;
 
-    fn map(self, _: MapContext<Child>) -> TaskFuture<'static, Result<(), String>> {
+    #[allow(unreachable_code)]
+    fn map(self, _: MapContext<Child>) -> impl Future<Output = Result<(), String>> + Send {
         panic!("intentional map-only construction panic");
+        std::future::pending()
     }
 }
 

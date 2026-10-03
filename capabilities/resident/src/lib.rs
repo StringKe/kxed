@@ -19,7 +19,8 @@ mod settings;
 mod table;
 mod wire;
 
-pub use contract::{DeactivateReason, Resident, ResidentCtx, ResidentFuture, IDLE_TIMEOUT_UNSET};
+pub(crate) use contract::ResidentFuture;
+pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::resident;

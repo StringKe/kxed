@@ -5,8 +5,8 @@ use crate::service_support::{options, settings, settled, until, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronOccurrenceQuery, CronStore, TaskStore};
 use kxed_task::{
-    InstanceTrigger, NormalTask, TaskContext, TaskFuture, TaskHandle, TaskMode, TaskOptions,
-    TaskOutcome, TaskSpec,
+    InstanceTrigger, NormalTask, TaskContext, TaskHandle, TaskMode, TaskOptions, TaskOutcome,
+    TaskSpec,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
@@ -36,8 +36,8 @@ macro_rules! release {
         }
 
         impl NormalTask for $task {
-            fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-                Box::pin(async { Ok(()) })
+            async fn run(self, _: TaskContext) -> Result<(), String> {
+                Ok(())
             }
         }
     };

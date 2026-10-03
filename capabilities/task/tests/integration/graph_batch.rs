@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskFuture, TaskMode, TaskOptions,
-    TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use support::graph::GraphChild;
@@ -27,23 +27,21 @@ impl TaskSpec for BatchPlan {
 impl MapTask for BatchPlan {
     type Child = GraphChild;
 
-    fn map(self, context: MapContext<GraphChild>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for (keys, expected) in self.steps {
-                let children = keys
-                    .iter()
-                    .map(|key| (ChildKey::new(key.as_str()).unwrap(), GraphChild::ok(1)));
-                let observed = context
-                    .emit_all(children)
-                    .await
-                    .err()
-                    .map(|error| error.to_string());
-                if observed != expected {
-                    return Err(format!("{keys:?}: expected {expected:?}, got {observed:?}"));
-                }
+    async fn map(self, context: MapContext<GraphChild>) -> Result<(), String> {
+        for (keys, expected) in self.steps {
+            let children = keys
+                .iter()
+                .map(|key| (ChildKey::new(key.as_str()).unwrap(), GraphChild::ok(1)));
+            let observed = context
+                .emit_all(children)
+                .await
+                .err()
+                .map(|error| error.to_string());
+            if observed != expected {
+                return Err(format!("{keys:?}: expected {expected:?}, got {observed:?}"));
             }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 

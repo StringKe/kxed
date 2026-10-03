@@ -1,7 +1,5 @@
 use kxed_core::plugin::AppState;
-use kxed_resident::{
-    Resident, ResidentCtx, ResidentFuture, ResidentId, ResidentService, ResidentSettings,
-};
+use kxed_resident::{Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,27 +25,21 @@ impl<const MODE: u8> Resident for ControlledTick<MODE> {
     };
     const TICK_INTERVAL: Duration = Duration::from_millis(5);
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Self) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn tick<'a>(&'a mut self, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Unit>> {
-        Box::pin(async move {
-            match MODE {
-                0 => ctx.stop(),
-                1 => ctx.supersede(),
-                _ => tokio::time::sleep(Duration::from_millis(50)).await,
-            }
-            Ok(())
-        })
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), Unit> {
+        match MODE {
+            0 => ctx.stop(),
+            1 => ctx.supersede(),
+            _ => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+        Ok(())
     }
 }
 

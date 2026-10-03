@@ -27,26 +27,20 @@ impl Resident for SlowTick {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
     const TICK_INTERVAL: Duration = Duration::from_millis(10);
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move { Ok(Self(ctx.state::<TickProbe>().unwrap())) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self(ctx.state::<TickProbe>().unwrap()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn tick<'a>(&'a mut self, _ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Unit>> {
-        Box::pin(async move {
-            if self.0.ticks.fetch_add(1, Ordering::SeqCst) == 0 {
-                self.0.started.notify_one();
-                self.0.release.notified().await;
-            }
-            Ok(())
-        })
+    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), Unit> {
+        if self.0.ticks.fetch_add(1, Ordering::SeqCst) == 0 {
+            self.0.started.notify_one();
+            self.0.release.notified().await;
+        }
+        Ok(())
     }
 }
 

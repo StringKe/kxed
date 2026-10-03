@@ -1,6 +1,6 @@
 use kxed::{
     task, ChildKey, CronSchedule, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskFuture, TaskOptions, TaskOutcome, TaskService,
+    ReduceContext, TaskContext, TaskOptions, TaskOutcome, TaskService,
 };
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,8 +18,8 @@ mod storage;
 struct FacadeTask(u32);
 
 impl NormalTask for FacadeTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0 + 1) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0 + 1)
     }
 }
 
@@ -34,8 +34,8 @@ impl NormalTask for FacadeTask {
 struct FacadeChild(u32);
 
 impl NormalTask for FacadeChild {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0)
     }
 }
 
@@ -52,14 +52,12 @@ struct FacadeMap(u32);
 impl MapTask for FacadeMap {
     type Child = FacadeChild;
 
-    fn map(self, context: MapContext<Self::Child>) -> TaskFuture<'static, Result<(), Self::Error>> {
-        Box::pin(async move {
-            context
-                .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<Self::Child>) -> Result<(), Self::Error> {
+        context
+            .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 
@@ -77,33 +75,25 @@ struct FacadeReduce(u32);
 impl MapReduceTask for FacadeReduce {
     type Child = FacadeChild;
 
-    fn map<'a>(
-        &'a mut self,
-        context: MapContext<Self::Child>,
-    ) -> TaskFuture<'a, Result<(), Self::Error>> {
-        let value = self.0;
-        Box::pin(async move {
-            context
-                .emit(ChildKey::new("one").unwrap(), FacadeChild(value))
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<Self::Child>) -> Result<(), Self::Error> {
+        context
+            .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<kxed::ChildOutcomeOf<Self::Child>>,
-    ) -> TaskFuture<'a, Result<Self::Output, Self::Error>> {
-        Box::pin(async move {
-            let mut total = 0;
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                if let TaskOutcome::Succeeded(value) = child.outcome.as_ref() {
-                    total += *value;
-                }
+    ) -> Result<Self::Output, Self::Error> {
+        let mut total = 0;
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            if let TaskOutcome::Succeeded(value) = child.outcome.as_ref() {
+                total += *value;
             }
-            Ok(total)
-        })
+        }
+        Ok(total)
     }
 }
 

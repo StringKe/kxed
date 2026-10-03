@@ -3,7 +3,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, ReduceContext,
-    TaskFuture, TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -70,64 +70,60 @@ impl TaskSpec for Fold {
 impl MapReduceTask for Fold {
     type Child = Probe;
 
-    fn map<'a>(&'a mut self, context: MapContext<Probe>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            let stages = context.task().app().state::<Stages>().unwrap();
-            let host = context.task().app().state::<ProbeState>().unwrap().host;
-            stages.maps.fetch_add(1, Ordering::AcqRel);
-            for child in 0..self.children {
-                context
-                    .emit(
-                        ChildKey::new(child.to_string()).unwrap(),
-                        Probe {
-                            wait: self.hold_children,
-                            failures: self.failures,
-                        },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-                stages.emitted.fetch_add(1, Ordering::AcqRel);
-                if child == 0 && host == 1 && matches!(self.pause, Pause::Map) {
-                    stages.paused.fetch_add(1, Ordering::AcqRel);
-                    std::future::pending::<()>().await;
-                }
-            }
-            context.seal().await.map_err(|error| error.to_string())?;
-            if host == 1 && matches!(self.pause, Pause::Sealed) {
+    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+        let stages = context.task().app().state::<Stages>().unwrap();
+        let host = context.task().app().state::<ProbeState>().unwrap().host;
+        stages.maps.fetch_add(1, Ordering::AcqRel);
+        for child in 0..self.children {
+            context
+                .emit(
+                    ChildKey::new(child.to_string()).unwrap(),
+                    Probe {
+                        wait: self.hold_children,
+                        failures: self.failures,
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+            stages.emitted.fetch_add(1, Ordering::AcqRel);
+            if child == 0 && host == 1 && matches!(self.pause, Pause::Map) {
                 stages.paused.fetch_add(1, Ordering::AcqRel);
                 std::future::pending::<()>().await;
             }
-            self.offset += 100;
-            if self.grow {
-                self.padding.resize(512, 0);
-            }
-            Ok(())
-        })
+        }
+        context.seal().await.map_err(|error| error.to_string())?;
+        if host == 1 && matches!(self.pause, Pause::Sealed) {
+            stages.paused.fetch_add(1, Ordering::AcqRel);
+            std::future::pending::<()>().await;
+        }
+        self.offset += 100;
+        if self.grow {
+            self.padding.resize(512, 0);
+        }
+        Ok(())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Probe>>,
-    ) -> TaskFuture<'a, Result<Summary, String>> {
-        Box::pin(async move {
-            let stages = context.task().app().state::<Stages>().unwrap();
-            let host = context.task().app().state::<ProbeState>().unwrap().host;
-            stages.reducers.fetch_add(1, Ordering::AcqRel);
-            let mut children = Vec::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded((executor, _)) = child.outcome.as_ref() else {
-                    return Err("child failed".to_owned());
-                };
-                children.push((child.child_key.to_string(), *executor, child.attempts));
-                if host == 1 && matches!(self.pause, Pause::Reduce) {
-                    stages.paused.fetch_add(1, Ordering::AcqRel);
-                    std::future::pending::<()>().await;
-                }
+    ) -> Result<Summary, String> {
+        let stages = context.task().app().state::<Stages>().unwrap();
+        let host = context.task().app().state::<ProbeState>().unwrap().host;
+        stages.reducers.fetch_add(1, Ordering::AcqRel);
+        let mut children = Vec::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded((executor, _)) = child.outcome.as_ref() else {
+                return Err("child failed".to_owned());
+            };
+            children.push((child.child_key.to_string(), *executor, child.attempts));
+            if host == 1 && matches!(self.pause, Pause::Reduce) {
+                stages.paused.fetch_add(1, Ordering::AcqRel);
+                std::future::pending::<()>().await;
             }
-            Ok(Summary {
-                offset: self.offset,
-                children,
-            })
+        }
+        Ok(Summary {
+            offset: self.offset,
+            children,
         })
     }
 }
@@ -153,25 +149,23 @@ impl TaskSpec for Batch {
 impl MapTask for Batch {
     type Child = Probe;
 
-    fn map(self, context: MapContext<Probe>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for child in 0..self.children {
-                context
-                    .emit(
-                        ChildKey::new(child.to_string()).unwrap(),
-                        Probe {
-                            wait: false,
-                            failures: self.failures,
-                        },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            if self.seal {
-                context.seal().await.map_err(|error| error.to_string())?;
-            }
-            Ok(())
-        })
+    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+        for child in 0..self.children {
+            context
+                .emit(
+                    ChildKey::new(child.to_string()).unwrap(),
+                    Probe {
+                        wait: false,
+                        failures: self.failures,
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        if self.seal {
+            context.seal().await.map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 }
 

@@ -4,8 +4,8 @@
 
 use bytes::Bytes;
 use kxed::{
-    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, ResidentFuture,
-    RuntimeConfig, TaskAffinity, TaskContext, TaskFuture, TaskOptions, TaskOutcome, TaskService,
+    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
+    TaskAffinity, TaskContext, TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
@@ -34,8 +34,8 @@ pub(crate) mod storage;
 struct AffineTask(u32);
 
 impl NormalTask for AffineTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0 + 1) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0 + 1)
     }
 }
 
@@ -60,16 +60,12 @@ struct AffineRoom;
     version = 1,
 )]
 impl Resident for AffineRoom {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(AffineRoom) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(AffineRoom)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: RoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async { Ok(RoomReply) })
+    async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        Ok(RoomReply)
     }
 }
 

@@ -1,6 +1,5 @@
 use kxed_resident::{
-    validate_residents, Resident, ResidentCtx, ResidentDecl, ResidentFuture,
-    ResidentRegistrationError,
+    validate_residents, Resident, ResidentCtx, ResidentDecl, ResidentRegistrationError,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -23,16 +22,12 @@ impl Resident for Dummy {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Dummy) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Dummy)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

@@ -6,7 +6,7 @@ use super::super::*;
 use super::AskFuture;
 use crate::{
     dispatch_call, dispatch_release, erased_resident, Resident, ResidentCtx, ResidentDecl,
-    ResidentFuture, ResidentId, ResidentMetricsSnapshot, ResidentPlugin, ResidentService,
+    ResidentId, ResidentMetricsSnapshot, ResidentPlugin, ResidentService,
 };
 use bytes::Bytes;
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
@@ -36,16 +36,12 @@ impl Resident for Lobby {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Lobby) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Lobby)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

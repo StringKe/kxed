@@ -17,21 +17,19 @@ pub(crate) struct TouchNote {
 }
 
 impl NormalTask for TouchNote {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            let db = context
-                .app()
-                .state::<DatabaseConnection>()
-                .ok_or_else(|| "database unavailable".to_owned())?;
-            let note = entity::visible(&db, self.id)
-                .await
-                .map_err(|error| format!("note lookup failed: {error}"))?
-                .ok_or_else(|| "note not found".to_owned())?;
-            note.into_active_model()
-                .update(&*db)
-                .await
-                .map_err(|error| format!("note update failed: {error}"))?;
-            Ok(())
-        })
+    async fn run(self, context: TaskContext) -> Result<(), String> {
+        let db = context
+            .app()
+            .state::<DatabaseConnection>()
+            .ok_or_else(|| "database unavailable".to_owned())?;
+        let note = entity::visible(&db, self.id)
+            .await
+            .map_err(|error| format!("note lookup failed: {error}"))?
+            .ok_or_else(|| "note not found".to_owned())?;
+        note.into_active_model()
+            .update(&*db)
+            .await
+            .map_err(|error| format!("note update failed: {error}"))?;
+        Ok(())
     }
 }

@@ -95,8 +95,8 @@ pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
     resident, DeactivateReason, OwnershipToken, PlacementMetricsSnapshot, PlacementWatch, Resident,
     ResidentCallError, ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError,
-    ResidentFuture, ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot,
-    ResidentPlugin, ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettingBound,
+    ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot, ResidentPlugin,
+    ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettingBound,
     ResidentSettingRule, ResidentSettings, ResidentSettingsError, IDLE_TIMEOUT_UNSET,
     MAX_RESIDENT_CALL_ATTEMPTS, MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF,
     MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE,

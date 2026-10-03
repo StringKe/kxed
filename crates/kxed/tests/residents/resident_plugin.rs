@@ -35,24 +35,18 @@ struct Room {
     version = 1,
 )]
 impl Resident for Room {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move { Ok(Room { turn: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Room { turn: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: RoomCall,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async move {
-            match call {
-                RoomCall::Tick => {
-                    self.turn += 1;
-                    let broadcast_ok = ctx.jobs().broadcast("kxed.tests.room", RoomTick).is_ok();
-                    Ok(RoomReply::Turn(self.turn, broadcast_ok))
-                }
+    async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        match call {
+            RoomCall::Tick => {
+                self.turn += 1;
+                let broadcast_ok = ctx.jobs().broadcast("kxed.tests.room", RoomTick).is_ok();
+                Ok(RoomReply::Turn(self.turn, broadcast_ok))
             }
-        })
+        }
     }
 }
 

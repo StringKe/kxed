@@ -5,8 +5,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_resident::{
-    DeactivateReason, Resident, ResidentCtx, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentService, ResidentSettings,
+    DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -27,20 +27,16 @@ impl Resident for Blocking {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Blocking) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Blocking)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async { std::thread::sleep(Duration::from_secs(4)) })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        std::thread::sleep(Duration::from_secs(4))
     }
 }
 

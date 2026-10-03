@@ -11,8 +11,8 @@ struct S11Echo {
 }
 
 impl NormalTask for S11Echo {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<u64, String>> {
-        Box::pin(async move { Ok(self.sequence) })
+    async fn run(self, _: TaskContext) -> std::result::Result<u64, String> {
+        Ok(self.sequence)
     }
 }
 

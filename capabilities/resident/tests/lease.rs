@@ -5,8 +5,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_resident::{
-    Resident, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentService, ResidentSettings,
+    Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentPlugin, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -39,19 +39,13 @@ impl Resident for Counter {
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(Counter { count: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Counter { count: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Call,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Reply, String>> {
-        Box::pin(async move {
-            self.count += 1;
-            Ok(Reply::Count(self.count))
-        })
+    async fn handle(&mut self, _call: Call, _ctx: &ResidentCtx) -> Result<Reply, String> {
+        self.count += 1;
+        Ok(Reply::Count(self.count))
     }
 }
 

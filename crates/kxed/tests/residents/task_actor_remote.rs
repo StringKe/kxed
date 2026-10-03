@@ -7,8 +7,8 @@ use kxed::audit::{as_actor, current_actor, Actor};
 use kxed::plugin::PluginManager;
 use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
-    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, ResidentFuture,
-    RuntimeConfig, TaskAffinity, TaskContext, TaskFuture, TaskOptions, TaskOutcome, TaskService,
+    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
+    TaskAffinity, TaskContext, TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
@@ -42,8 +42,8 @@ fn view(actor: &Actor) -> ActorView {
 struct WhoRuns(u8);
 
 impl NormalTask for WhoRuns {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok((view(&current_actor()), view(context.actor()))) })
+    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok((view(&current_actor()), view(context.actor())))
     }
 }
 
@@ -67,16 +67,12 @@ struct ActorRoom;
     version = 1,
 )]
 impl Resident for ActorRoom {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(ActorRoom) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(ActorRoom)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: RoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async { Ok(RoomReply) })
+    async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        Ok(RoomReply)
     }
 }
 

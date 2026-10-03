@@ -56,11 +56,9 @@ pub(super) struct SleepTask {
 }
 
 impl NormalTask for SleepTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(self.millis)).await;
-            Ok(self.millis)
-        })
+    async fn run(self, _: TaskContext) -> Result<u64, String> {
+        tokio::time::sleep(Duration::from_millis(self.millis)).await;
+        Ok(self.millis)
     }
 }
 

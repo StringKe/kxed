@@ -10,7 +10,7 @@ mod release;
 
 use super::*;
 use crate::contract::DeactivateReason;
-use crate::{ResidentCtx, ResidentFuture, ResidentSettings};
+use crate::{ResidentCtx, ResidentSettings};
 use kxed_core::plugin::AppState;
 use kxed_fabric::NodeId;
 use serde::{Deserialize, Serialize};
@@ -35,16 +35,12 @@ impl Resident for Fast {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Fast) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Fast)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 
@@ -63,20 +59,16 @@ impl Resident for SlowDeactivate {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(SlowDeactivate) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(SlowDeactivate)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        tokio::time::sleep(Duration::from_secs(2)).await
     }
 }
 
@@ -238,19 +230,13 @@ impl Resident for SlowHandler {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(SlowHandler) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(SlowHandler)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        Ok(Unit)
     }
 }
 

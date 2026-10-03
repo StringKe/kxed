@@ -1,9 +1,10 @@
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, OwnershipToken, Resident, ResidentCallError, ResidentCtx, ResidentFuture,
-    ResidentId, ResidentService, ResidentSettings,
+    DeactivateReason, OwnershipToken, Resident, ResidentCallError, ResidentCtx, ResidentId,
+    ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -45,39 +46,39 @@ impl<const PHASE: u8> Resident for Hooks<PHASE> {
         Duration::ZERO
     };
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+    fn activate(ctx: ResidentCtx) -> impl Future<Output = Result<Self, Unit>> + Send {
         let observed = ctx.state::<Observed>().unwrap();
         observed.activations.fetch_add(1, Ordering::AcqRel);
         observed.tokens.lock().unwrap().push(ctx.ownership());
         if PHASE == 0 {
             observed.panic_once();
         }
-        Box::pin(async move { Ok(Self(observed)) })
+        async move { Ok(Self(observed)) }
     }
 
-    fn handle<'a>(
-        &'a mut self,
+    fn handle(
+        &mut self,
         _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        _ctx: &ResidentCtx,
+    ) -> impl Future<Output = Result<Unit, Unit>> + Send {
         if PHASE == 1 {
             self.0.panic_once();
         }
-        Box::pin(async { Ok(Unit) })
+        async { Ok(Unit) }
     }
 
-    fn tick<'a>(&'a mut self, _ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Unit>> {
+    fn tick(&mut self, _ctx: &ResidentCtx) -> impl Future<Output = Result<(), Unit>> + Send {
         if PHASE == 2 {
             self.0.panic_once();
         }
-        Box::pin(async { Ok(()) })
+        async { Ok(()) }
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
+    fn deactivate(&mut self, _reason: DeactivateReason) -> impl Future<Output = ()> + Send {
         if PHASE == 3 {
             self.0.panic_once();
         }
-        Box::pin(async {})
+        async {}
     }
 }
 

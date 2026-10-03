@@ -10,9 +10,9 @@ use kxed_fabric::{
 };
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_release, encode_bounded, Resident, ResidentCallFrame,
-    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, ResidentService,
-    ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin, ResidentReleaseFrame,
+    ResidentReleaseOutcome, ResidentReleaseReply, ResidentService, ResidentSettings,
+    WIRE_MAX_PAYLOAD,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -41,19 +41,13 @@ impl Resident for Pace {
     const MAX_ENCODED_REPLY_BYTES: usize = 16;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(Pace) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Pace)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        millis: u64,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<u64, String>> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(millis)).await;
-            Ok(millis)
-        })
+    async fn handle(&mut self, millis: u64, _ctx: &ResidentCtx) -> Result<u64, String> {
+        tokio::time::sleep(Duration::from_millis(millis)).await;
+        Ok(millis)
     }
 }
 

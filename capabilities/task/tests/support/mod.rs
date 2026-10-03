@@ -9,7 +9,7 @@ pub mod graph;
 pub mod logs;
 pub mod metrics;
 
-use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskSpec, TaskStatus};
+use kxed_task::{NormalTask, TaskContext, TaskMode, TaskOptions, TaskSpec, TaskStatus};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,27 +47,25 @@ impl TaskSpec for GateTask {
 }
 
 impl NormalTask for GateTask {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move {
-            let signal = gate(self.id);
-            if !self.cooperative {
-                signal.notified().await;
-                return Ok(self.padding.len());
+    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+        let signal = gate(self.id);
+        if !self.cooperative {
+            signal.notified().await;
+            return Ok(self.padding.len());
+        }
+        loop {
+            if context.is_cancelled() {
+                return Err("cancelled".to_owned());
             }
-            loop {
-                if context.is_cancelled() {
-                    return Err("cancelled".to_owned());
-                }
-                let notified = signal.notified();
-                if context.is_cancelled() {
-                    return Err("cancelled".to_owned());
-                }
-                tokio::select! {
-                    _ = notified => return Ok(self.padding.len()),
-                    _ = tokio::task::yield_now() => {},
-                }
+            let notified = signal.notified();
+            if context.is_cancelled() {
+                return Err("cancelled".to_owned());
             }
-        })
+            tokio::select! {
+                _ = notified => return Ok(self.padding.len()),
+                _ = tokio::task::yield_now() => {},
+            }
+        }
     }
 }
 
@@ -87,8 +85,8 @@ impl TaskSpec for EchoTask {
 }
 
 impl NormalTask for EchoTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0) })
+    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0)
     }
 }
 
@@ -108,8 +106,8 @@ impl TaskSpec for PanicTask {
 }
 
 impl NormalTask for PanicTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { panic!("intentional Task panic") })
+    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+        panic!("intentional Task panic")
     }
 }
 
@@ -153,11 +151,9 @@ impl TaskSpec for CountingTask {
 }
 
 impl NormalTask for CountingTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move {
-            COUNTING_RUNS.fetch_add(1, Ordering::AcqRel);
-            Ok(self.0)
-        })
+    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+        COUNTING_RUNS.fetch_add(1, Ordering::AcqRel);
+        Ok(self.0)
     }
 }
 
@@ -177,9 +173,8 @@ impl TaskSpec for OriginTask {
 }
 
 impl NormalTask for OriginTask {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        let origin = context.origin().clone();
-        Box::pin(async move { Ok(origin) })
+    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(context.origin().clone())
     }
 }
 
@@ -236,8 +231,8 @@ impl TaskSpec for BadOutputTask {
 }
 
 impl NormalTask for BadOutputTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<BadOutput, String>> {
-        Box::pin(async move { Ok(BadOutput) })
+    async fn run(self, _context: TaskContext) -> Result<BadOutput, String> {
+        Ok(BadOutput)
     }
 }
 
@@ -258,14 +253,12 @@ impl TaskSpec for FlakyTask {
 }
 
 impl NormalTask for FlakyTask {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
-        Box::pin(async move {
-            if context.attempt() < self.fail_before {
-                Err(format!("attempt {}", context.attempt()))
-            } else {
-                Ok(context.attempt())
-            }
-        })
+    async fn run(self, context: TaskContext) -> Result<u32, String> {
+        if context.attempt() < self.fail_before {
+            Err(format!("attempt {}", context.attempt()))
+        } else {
+            Ok(context.attempt())
+        }
     }
 }
 
@@ -286,11 +279,9 @@ impl TaskSpec for TimeoutTask {
 }
 
 impl NormalTask for TimeoutTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            TIMEOUT_STARTS.fetch_add(1, Ordering::AcqRel);
-            std::future::pending().await
-        })
+    async fn run(self, _context: TaskContext) -> Result<(), String> {
+        TIMEOUT_STARTS.fetch_add(1, Ordering::AcqRel);
+        std::future::pending().await
     }
 }
 
@@ -320,14 +311,13 @@ impl TaskSpec for IdentityTask {
 }
 
 impl NormalTask for IdentityTask {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<ObservedContext, String>> {
-        let observed = ObservedContext {
+    async fn run(self, context: TaskContext) -> Result<ObservedContext, String> {
+        Ok(ObservedContext {
             id: context.id().to_string(),
             attempt: context.attempt(),
             origin: context.origin().clone(),
             idempotency_key: context.idempotency_key().map(|key| key.as_str().to_owned()),
             has_deadline: context.deadline().is_some(),
-        };
-        Box::pin(async move { Ok(observed) })
+        })
     }
 }

@@ -3,7 +3,7 @@
 //! 进 inbox 的调用不能凭陈旧内存状态执行。
 
 use super::{CallReply, Envelope, PendingCall};
-use crate::contract::{Resident, ResidentCtx, ResidentFuture};
+use crate::contract::{Resident, ResidentCtx};
 use crate::error::ResidentCallError;
 use crate::service::RouteTarget;
 use crate::{ResidentId, ResidentService, ResidentSettings};
@@ -38,21 +38,15 @@ impl Resident for Gated {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Gated) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Gated)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            if ENTERED.fetch_add(1, Ordering::SeqCst) == 0 {
-                GATE.notified().await;
-            }
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        if ENTERED.fetch_add(1, Ordering::SeqCst) == 0 {
+            GATE.notified().await;
+        }
+        Ok(Unit)
     }
 }
 
@@ -132,20 +126,14 @@ impl Resident for Busy {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Busy) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Busy)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            BUSY_ENTERED.notify_one();
-            BUSY_GATE.notified().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        BUSY_ENTERED.notify_one();
+        BUSY_GATE.notified().await;
+        Ok(Unit)
     }
 }
 
@@ -195,19 +183,13 @@ impl Resident for Plain {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Plain) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Plain)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            PLAIN_HANDLED.fetch_add(1, Ordering::SeqCst);
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        PLAIN_HANDLED.fetch_add(1, Ordering::SeqCst);
+        Ok(Unit)
     }
 }
 
@@ -274,18 +256,14 @@ impl Resident for Retried {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
         RETRIED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(Retried) })
+        Ok(Retried)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
         RETRIED_HANDLED.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(Unit) })
+        Ok(Unit)
     }
 }
 

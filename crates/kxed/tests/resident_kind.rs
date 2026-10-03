@@ -18,16 +18,12 @@ macro_rules! declare_room {
             idle = "1m",
         )]
         impl Resident for $name {
-            fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-                Box::pin(async { Ok($name) })
+            async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+                Ok($name)
             }
 
-            fn handle<'a>(
-                &'a mut self,
-                call: String,
-                _ctx: &'a ResidentCtx,
-            ) -> ResidentFuture<'a, Result<String, String>> {
-                Box::pin(async move { Ok(call) })
+            async fn handle(&mut self, call: String, _ctx: &ResidentCtx) -> Result<String, String> {
+                Ok(call)
             }
         }
     };
@@ -58,16 +54,12 @@ pub struct Ambient;
     max_reply = 64,
 )]
 impl Resident for Ambient {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(Ambient) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Ambient)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: String,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<String, String>> {
-        Box::pin(async move { Ok(call) })
+    async fn handle(&mut self, call: String, _ctx: &ResidentCtx) -> Result<String, String> {
+        Ok(call)
     }
 }
 

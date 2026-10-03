@@ -3,8 +3,8 @@
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, Resident, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings,
+    DeactivateReason, Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -44,27 +44,19 @@ impl Resident for Drained {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Drained) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Drained)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async {
-            DRAINED_ENTERED.notify_one();
-            DRAINED_RELEASE.notified().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        DRAINED_ENTERED.notify_one();
+        DRAINED_RELEASE.notified().await;
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async {
-            DRAINED_DEACTIVATING.notify_one();
-            DRAINED_FINISH.notified().await;
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        DRAINED_DEACTIVATING.notify_one();
+        DRAINED_FINISH.notified().await;
     }
 }
 
@@ -126,28 +118,20 @@ impl Resident for Stopped {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Stopped) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Stopped)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            STOPPED_ENTERED.notify_one();
-            STOPPED_RELEASE.notified().await;
-            ctx.stop();
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        STOPPED_ENTERED.notify_one();
+        STOPPED_RELEASE.notified().await;
+        ctx.stop();
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async {
-            STOPPED_DEACTIVATING.notify_one();
-            STOPPED_FINISH.notified().await;
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        STOPPED_DEACTIVATING.notify_one();
+        STOPPED_FINISH.notified().await;
     }
 }
 

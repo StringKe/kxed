@@ -1,7 +1,6 @@
 use kxed::plugin::{Plugin, PluginFuture, PluginReady};
 use kxed::{
-    task, App, NormalTask, RuntimeConfig, TaskContext, TaskFuture, TaskOptions, TaskService,
-    TaskSubmitError,
+    task, App, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService, TaskSubmitError,
 };
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -11,8 +10,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct HealthTask;
 
 impl NormalTask for HealthTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async { Ok(()) })
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        Ok(())
     }
 }
 

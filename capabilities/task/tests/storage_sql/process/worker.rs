@@ -2,7 +2,7 @@ use super::super::service_support::settings;
 use super::super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::SqlTaskStore;
-use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskPlugin, TaskService, TaskSpec};
+use kxed_task::{NormalTask, TaskContext, TaskMode, TaskPlugin, TaskService, TaskSpec};
 use sea_orm::DbBackend;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -33,14 +33,12 @@ impl TaskSpec for ProcessTask {
 }
 
 impl NormalTask for ProcessTask {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
-        Box::pin(async move {
-            let state = context.app().state::<HostState>().unwrap();
-            append(&state.log, &format!("started:{}", context.id()));
-            tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
-            append(&state.log, &format!("finished:{}", context.id()));
-            Ok(state.host)
-        })
+    async fn run(self, context: TaskContext) -> Result<u32, String> {
+        let state = context.app().state::<HostState>().unwrap();
+        append(&state.log, &format!("started:{}", context.id()));
+        tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
+        append(&state.log, &format!("finished:{}", context.id()));
+        Ok(state.host)
     }
 }
 

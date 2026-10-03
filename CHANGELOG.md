@@ -48,6 +48,7 @@
 - Auth：`auth.stateful.token_lifetime_seconds` 默认由 2592000（30 天）改为 604800（7 天），它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
 - Security：`SecurityPlugin` 由单元结构体改为带字段的结构体，用 `SecurityPlugin::new()` 构造；start 读取 framework state `ProcessTopology`。kxed host 与 `PluginHarness` 已提供，直接用 `PluginManager` 的宿主要 `provide_framework_state(ProcessTopology::single_process())`。`SecurityReject` 新增 `RateBackend`。
 - fly-tenant 示例的账户表改由 `SeaOrmAccountService::migrate` 建出，列与约束随之变化，用户 id 由数据库分配；旧版本留下的 SQLite 文件要删掉重建。
+- Task 与 Resident handler 改为 `async fn`：`NormalTask::run`、`MapTask::map`、`MapReduceTask::{map, reduce}` 与 `Resident::{activate, handle, tick, deactivate}` 返回 `impl Future + Send`，不再手写 `Box::pin` 与显式生命周期；`MapReduceTask::reduce` 由 `&mut self` 改为 `self`。`ResidentFuture` 删除，`TaskFuture` 与 `ResidentFuture` 移出 prelude。迁移：把 `fn run(self, ctx: TaskContext) -> TaskFuture<'static, Result<T, E>> { Box::pin(async move { .. }) }` 改成 `async fn run(self, ctx: TaskContext) -> Result<T, E> { .. }`，Resident 方法去掉 `'a`。
 
 ### 新增
 

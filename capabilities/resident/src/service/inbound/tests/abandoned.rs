@@ -26,22 +26,16 @@ impl Resident for FirstBlocks {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move { Ok(Self(ctx.state::<Probe>().unwrap())) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async move {
-            if self.0.handled.fetch_add(1, SeqCst) == 0 {
-                self.0.entered.notify_one();
-                self.0.gate.notified().await;
-            }
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        if self.0.handled.fetch_add(1, SeqCst) == 0 {
+            self.0.entered.notify_one();
+            self.0.gate.notified().await;
+        }
+        Ok(Unit)
     }
 }
 

@@ -1,6 +1,6 @@
 use super::{NormalRunner, Registration, Registry, TaskRegistrationError};
 use crate::storage::MAX_STORE_DECLARATIONS;
-use crate::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec};
+use crate::{NormalTask, TaskContext, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::any::TypeId;
 use std::marker::PhantomData;
@@ -21,8 +21,8 @@ impl TaskSpec for Last {
 }
 
 impl NormalTask for Last {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), ()>> {
-        Box::pin(async { Ok(()) })
+    async fn run(self, _context: TaskContext) -> Result<(), ()> {
+        Ok(())
     }
 }
 
@@ -41,8 +41,8 @@ impl TaskSpec for Overflow {
 }
 
 impl NormalTask for Overflow {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), ()>> {
-        Box::pin(async { Ok(()) })
+    async fn run(self, _context: TaskContext) -> Result<(), ()> {
+        Ok(())
     }
 }
 

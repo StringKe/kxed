@@ -27,18 +27,16 @@ pub struct Compute {
 }
 
 impl NormalTask for Compute {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, String>> {
-        Box::pin(async move {
-            let started = now_micros();
-            let value = kxed_bench::cpu::run(self.sequence).await;
-            Ok((
-                self.sequence,
-                value,
-                std::process::id(),
-                started,
-                now_micros(),
-            ))
-        })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, String> {
+        let started = now_micros();
+        let value = kxed_bench::cpu::run(self.sequence).await;
+        Ok((
+            self.sequence,
+            value,
+            std::process::id(),
+            started,
+            now_micros(),
+        ))
     }
 }
 
@@ -50,59 +48,54 @@ pub struct Fold {
 impl MapReduceTask for Fold {
     type Child = Compute;
 
-    fn map<'a>(&'a mut self, context: MapContext<Compute>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            let children = (self.first..self.first + CHILDREN)
-                .map(|sequence| {
-                    let key =
-                        ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?;
-                    Ok((key, Compute { sequence }))
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            if crate::worker::emits_each() {
-                for (key, child) in children {
-                    context
-                        .emit(key, child)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                }
-            } else {
+    async fn map(&mut self, context: MapContext<Compute>) -> Result<(), String> {
+        let children = (self.first..self.first + CHILDREN)
+            .map(|sequence| {
+                let key = ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?;
+                Ok((key, Compute { sequence }))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        if crate::worker::emits_each() {
+            for (key, child) in children {
                 context
-                    .emit_all(children)
+                    .emit(key, child)
                     .await
                     .map_err(|error| error.to_string())?;
             }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+        } else {
+            context
+                .emit_all(children)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
+    async fn reduce(
+        self,
         mut context: ReduceContext<ChildOutcomeOf<Compute>>,
-    ) -> TaskFuture<'a, Result<Self::Output, String>> {
-        Box::pin(async move {
-            let mut expected = self.first;
-            let mut checksum = 0_u64;
-            let mut workers = BTreeMap::new();
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded((sequence, value, pid, _, _)) = child.outcome.as_ref()
-                else {
-                    return Err(format!("partition did not succeed: {:?}", child.outcome));
-                };
-                if *sequence != expected {
-                    return Err(format!(
-                        "partition order: expected {expected}, got {sequence}"
-                    ));
-                }
-                expected += 1;
-                checksum = checksum.wrapping_add(*value);
-                *workers.entry(*pid).or_insert(0_u64) += 1;
+    ) -> Result<Self::Output, String> {
+        let mut expected = self.first;
+        let mut checksum = 0_u64;
+        let mut workers = BTreeMap::new();
+        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            let TaskOutcome::Succeeded((sequence, value, pid, _, _)) = child.outcome.as_ref()
+            else {
+                return Err(format!("partition did not succeed: {:?}", child.outcome));
+            };
+            if *sequence != expected {
+                return Err(format!(
+                    "partition order: expected {expected}, got {sequence}"
+                ));
             }
-            if expected != self.first + CHILDREN {
-                return Err("reducer did not read every partition".into());
-            }
-            Ok((checksum, workers.into_iter().collect()))
-        })
+            expected += 1;
+            checksum = checksum.wrapping_add(*value);
+            *workers.entry(*pid).or_insert(0_u64) += 1;
+        }
+        if expected != self.first + CHILDREN {
+            return Err("reducer did not read every partition".into());
+        }
+        Ok((checksum, workers.into_iter().collect()))
     }
 }
 

@@ -29,54 +29,46 @@ pub(crate) enum CounterCall {
     idle = "5m",
 )]
 impl Resident for Counter {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            let db = ctx
-                .state::<DatabaseConnection>()
-                .ok_or("SeaORM DatabaseConnection is not installed")?;
-            let id = ctx.id().as_str().to_owned();
-            store::ensure_table(&db).await.map_err(text)?;
-            match store::claim(&db, &id, ctx.fence()).await.map_err(text)? {
-                Some(value) => Ok(Counter { id, value, db }),
-                None => {
-                    ctx.supersede();
-                    Err(format!("counter {id} is owned by a newer activation"))
-                }
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        let db = ctx
+            .state::<DatabaseConnection>()
+            .ok_or("SeaORM DatabaseConnection is not installed")?;
+        let id = ctx.id().as_str().to_owned();
+        store::ensure_table(&db).await.map_err(text)?;
+        match store::claim(&db, &id, ctx.fence()).await.map_err(text)? {
+            Some(value) => Ok(Counter { id, value, db }),
+            None => {
+                ctx.supersede();
+                Err(format!("counter {id} is owned by a newer activation"))
             }
-        })
+        }
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: CounterCall,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<i64, String>> {
-        Box::pin(async move {
-            match call {
-                CounterCall::Get => Ok(self.value),
-                CounterCall::Increment => {
-                    let next = self.value + 1;
-                    // 写入出错时库里可能已经是 next，内存缓存不再可信，让出后由下一次激活从库里重读。
-                    match store::commit(&self.db, &self.id, ctx.fence(), next).await {
-                        Ok(true) => {
-                            self.value = next;
-                            Ok(next)
-                        }
-                        Ok(false) => {
-                            ctx.supersede();
-                            Err(format!(
-                                "counter {} was taken over by a newer owner",
-                                self.id
-                            ))
-                        }
-                        Err(error) => {
-                            ctx.supersede();
-                            Err(error.to_string())
-                        }
+    async fn handle(&mut self, call: CounterCall, ctx: &ResidentCtx) -> Result<i64, String> {
+        match call {
+            CounterCall::Get => Ok(self.value),
+            CounterCall::Increment => {
+                let next = self.value + 1;
+                // 写入出错时库里可能已经是 next，内存缓存不再可信，让出后由下一次激活从库里重读。
+                match store::commit(&self.db, &self.id, ctx.fence(), next).await {
+                    Ok(true) => {
+                        self.value = next;
+                        Ok(next)
+                    }
+                    Ok(false) => {
+                        ctx.supersede();
+                        Err(format!(
+                            "counter {} was taken over by a newer owner",
+                            self.id
+                        ))
+                    }
+                    Err(error) => {
+                        ctx.supersede();
+                        Err(error.to_string())
                     }
                 }
             }
-        })
+        }
     }
 }
 

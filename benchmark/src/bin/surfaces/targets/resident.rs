@@ -1,7 +1,7 @@
 use super::support::{runtime_config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
 use kxed::serde::{Deserialize, Serialize};
-use kxed::{App, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId, ResidentService};
+use kxed::{App, ResidentCallError, ResidentCtx, ResidentId, ResidentService};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -32,19 +32,13 @@ struct Counter {
     idle = "0s",
 )]
 impl kxed::Resident for Counter {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, CounterError>> {
-        Box::pin(async { Ok(Counter { value: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, CounterError> {
+        Ok(Counter { value: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Bump,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Count, CounterError>> {
-        Box::pin(async move {
-            self.value += 1;
-            Ok(Count(self.value))
-        })
+    async fn handle(&mut self, _call: Bump, _ctx: &ResidentCtx) -> Result<Count, CounterError> {
+        self.value += 1;
+        Ok(Count(self.value))
     }
 }
 

@@ -2,9 +2,8 @@ use crate::support;
 
 use kxed_task::{
     CancelOutcome, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, CronSchedule,
-    InstanceTrigger, NormalTask, ResultReadError, TaskContext, TaskControlError, TaskFuture,
-    TaskHandle, TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus,
-    TaskSubmitError,
+    InstanceTrigger, NormalTask, ResultReadError, TaskContext, TaskControlError, TaskHandle,
+    TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,12 +32,10 @@ impl TaskSpec for TrackedTask {
 }
 
 impl NormalTask for TrackedTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            TRACKED_RUNS.fetch_add(1, Ordering::AcqRel);
-            TRACKED_STARTED.notify_one();
-            std::future::pending::<Result<(), String>>().await
-        })
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        TRACKED_RUNS.fetch_add(1, Ordering::AcqRel);
+        TRACKED_STARTED.notify_one();
+        std::future::pending::<Result<(), String>>().await
     }
 }
 

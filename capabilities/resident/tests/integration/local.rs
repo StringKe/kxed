@@ -4,8 +4,8 @@
 
 use kxed_core::plugin::{AppState, PluginManager};
 use kxed_resident::{
-    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentPlugin, ResidentService, ResidentSettings,
+    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentId, ResidentPlugin,
+    ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -49,36 +49,28 @@ impl Resident for Counter {
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::from_millis(150);
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async move {
-            Ok(Counter {
-                count: 0,
-                fence: ctx.fence(),
-            })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Counter {
+            count: 0,
+            fence: ctx.fence(),
         })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: Call,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Reply, Error>> {
-        Box::pin(async move {
-            match call {
-                Call::Increment => {
-                    self.count += 1;
-                    Ok(Reply::Count(self.count))
-                }
-                Call::Fail => Err("business failure".to_string()),
-                Call::PanicNow => panic!("resident handler intentionally panicked"),
-                Call::SupersedeSlow => {
-                    ctx.supersede();
-                    tokio::time::sleep(Duration::from_millis(80)).await;
-                    Ok(Reply::Ack)
-                }
-                Call::WhichFence => Ok(Reply::Fence(self.fence)),
+    async fn handle(&mut self, call: Call, ctx: &ResidentCtx) -> Result<Reply, Error> {
+        match call {
+            Call::Increment => {
+                self.count += 1;
+                Ok(Reply::Count(self.count))
             }
-        })
+            Call::Fail => Err("business failure".to_string()),
+            Call::PanicNow => panic!("resident handler intentionally panicked"),
+            Call::SupersedeSlow => {
+                ctx.supersede();
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                Ok(Reply::Ack)
+            }
+            Call::WhichFence => Ok(Reply::Fence(self.fence)),
+        }
     }
 }
 
@@ -97,20 +89,14 @@ impl Resident for LongLived {
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(LongLived { count: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(LongLived { count: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: Call,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Reply, Error>> {
-        Box::pin(async move {
-            self.count += 1;
-            let _ = call;
-            Ok(Reply::Count(self.count))
-        })
+    async fn handle(&mut self, call: Call, _ctx: &ResidentCtx) -> Result<Reply, Error> {
+        self.count += 1;
+        let _ = call;
+        Ok(Reply::Count(self.count))
     }
 }
 
@@ -133,16 +119,12 @@ impl Resident for Tiny {
     const MAX_ENCODED_REPLY_BYTES: usize = 4;
     const IDLE_TIMEOUT: Duration = Duration::from_secs(5);
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Tiny) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Tiny)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: TinyCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<TinyReply, Error>> {
-        Box::pin(async move { Ok(TinyReply(vec![0u8; 32])) })
+    async fn handle(&mut self, _call: TinyCall, _ctx: &ResidentCtx) -> Result<TinyReply, Error> {
+        Ok(TinyReply(vec![0u8; 32]))
     }
 }
 

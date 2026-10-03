@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn concurrent_calls_on_one_key_do_not_share_retry_entropy() {
-        use crate::{ResidentCtx, ResidentFuture};
+        use crate::ResidentCtx;
         struct Room;
         impl Resident for Room {
             type Call = u8;
@@ -195,16 +195,12 @@ mod tests {
             const MAX_ENCODED_REPLY_BYTES: usize = 16;
             const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-            fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-                Box::pin(async { Ok(Room) })
+            async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+                Ok(Room)
             }
 
-            fn handle<'a>(
-                &'a mut self,
-                call: u8,
-                _ctx: &'a ResidentCtx,
-            ) -> ResidentFuture<'a, Result<u8, String>> {
-                Box::pin(async move { Ok(call) })
+            async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, String> {
+                Ok(call)
             }
         }
         let id = ResidentId::new("room-1").expect("valid id");

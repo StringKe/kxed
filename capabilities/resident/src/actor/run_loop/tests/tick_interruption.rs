@@ -32,31 +32,23 @@ impl Resident for WaitingTick {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
     const TICK_INTERVAL: Duration = Duration::from_millis(10);
 
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async move { Ok(Self(ctx.state::<TickState>().unwrap())) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Self(ctx.state::<TickState>().unwrap()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 
-    fn tick<'a>(&'a mut self, _ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Unit>> {
-        Box::pin(async move {
-            let _guard = TickGuard(self.0.clone());
-            self.0.started.notify_one();
-            std::future::pending().await
-        })
+    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), Unit> {
+        let _guard = TickGuard(self.0.clone());
+        self.0.started.notify_one();
+        std::future::pending().await
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            assert!(self.0.dropped.load(Ordering::Acquire));
-            self.0.deactivated.store(true, Ordering::Release);
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        assert!(self.0.dropped.load(Ordering::Acquire));
+        self.0.deactivated.store(true, Ordering::Release);
     }
 }
 

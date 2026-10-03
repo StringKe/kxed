@@ -6,8 +6,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{FabricConfig, FabricHandle, NodeCapabilities, NodeId, PLACEMENT_PROBE_TTL};
 use kxed_resident::{
-    Resident, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentReleaseOutcome, ResidentService, ResidentSettings,
+    Resident, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin, ResidentReleaseOutcome,
+    ResidentService, ResidentSettings,
 };
 use predecessor::ScriptedPredecessor;
 use serde::{Deserialize, Serialize};
@@ -37,16 +37,12 @@ impl Resident for Room {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Room) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Room)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

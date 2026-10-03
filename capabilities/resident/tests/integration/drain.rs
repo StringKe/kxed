@@ -3,8 +3,8 @@
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, ResidentSettings,
+    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -33,19 +33,13 @@ impl Resident for Counter {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Count>> {
-        Box::pin(async { Ok(Counter { count: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Count> {
+        Ok(Counter { count: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Increment,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Count, Count>> {
-        Box::pin(async move {
-            self.count += 1;
-            Ok(Count(self.count))
-        })
+    async fn handle(&mut self, _call: Increment, _ctx: &ResidentCtx) -> Result<Count, Count> {
+        self.count += 1;
+        Ok(Count(self.count))
     }
 }
 

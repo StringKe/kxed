@@ -1,5 +1,5 @@
 use task_runtime::{
-    task, NormalTask, TaskContext, TaskDeclaration, TaskFuture, TaskOptions, TaskOutcome, TaskSpec,
+    task, NormalTask, TaskContext, TaskDeclaration, TaskOptions, TaskOutcome, TaskSpec,
 };
 
 #[task(
@@ -13,8 +13,8 @@ use task_runtime::{
 struct RenamedTask(u32);
 
 impl NormalTask for RenamedTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(self.0 + 1) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(self.0 + 1)
     }
 }
 
@@ -30,8 +30,8 @@ impl NormalTask for RenamedTask {
 struct StableTask;
 
 impl NormalTask for StableTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+        Ok(())
     }
 }
 

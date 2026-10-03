@@ -4,8 +4,8 @@ use kxed_core::plugin::{
 };
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskContext, TaskFuture, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService,
-    TaskSettings, TaskSpec,
+    TaskContext, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService, TaskSettings,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -90,16 +90,14 @@ impl TaskSpec for PendingTask {
 }
 
 impl NormalTask for PendingTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            RUNS.fetch_add(1, Ordering::Release);
-            if self.0 {
-                let _guard = DropSignal;
-                STARTED.notify_one();
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        RUNS.fetch_add(1, Ordering::Release);
+        if self.0 {
+            let _guard = DropSignal;
+            STARTED.notify_one();
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 }
 

@@ -1,7 +1,7 @@
 use kxed::plugin::{Plugin, PluginFuture, PluginStart};
 use kxed::{
-    App, ConfigLoader, DeactivateReason, Resident, ResidentCtx, ResidentFuture, ResidentId,
-    ResidentService, RuntimeConfig,
+    App, ConfigLoader, DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService,
+    RuntimeConfig,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,25 +55,17 @@ struct HeldResident(Arc<Observed>);
     version = 1,
 )]
 impl Resident for HeldResident {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            ctx.state::<Observed>()
-                .map(Self)
-                .ok_or_else(|| "Observed state was not provided".to_owned())
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        ctx.state::<Observed>()
+            .map(Self)
+            .ok_or_else(|| "Observed state was not provided".to_owned())
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _: Unit,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, String>> {
-        Box::pin(async move {
-            let _guard = DropSignal(self.0.dropped.clone());
-            self.0.started.notify_one();
-            self.0.release.notified().await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
+        let _guard = DropSignal(self.0.dropped.clone());
+        self.0.started.notify_one();
+        self.0.release.notified().await;
+        Ok(Unit)
     }
 }
 
@@ -90,30 +82,20 @@ struct SlowResident(Arc<Observed>);
     version = 1,
 )]
 impl Resident for SlowResident {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            ctx.state::<Observed>()
-                .map(Self)
-                .ok_or_else(|| "Observed state was not provided".to_owned())
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        ctx.state::<Observed>()
+            .map(Self)
+            .ok_or_else(|| "Observed state was not provided".to_owned())
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _: Unit,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, String>> {
-        Box::pin(async move {
-            self.0.started.notify_one();
-            tokio::time::sleep(SLOW_HANDLE).await;
-            Ok(Unit)
-        })
+    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
+        self.0.started.notify_one();
+        tokio::time::sleep(SLOW_HANDLE).await;
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            *self.0.deactivated.lock().unwrap() = Some(reason);
-        })
+    async fn deactivate(&mut self, reason: DeactivateReason) {
+        *self.0.deactivated.lock().unwrap() = Some(reason);
     }
 }
 

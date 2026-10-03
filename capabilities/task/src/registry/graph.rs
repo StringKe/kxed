@@ -136,7 +136,7 @@ impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async move {
-            let mut task = self.0;
+            let task = self.0;
             let source = scope.source::<T::Child>();
             let actor = context.actor().clone();
             let reduced = async move { task.reduce(ReduceContext::new(context, source)).await };

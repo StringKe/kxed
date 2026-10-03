@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::wire::{self, ResidentCallReply};
-use crate::{ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentSettings};
+use crate::{ResidentCallRetry, ResidentCtx, ResidentSettings};
 use bytes::Bytes;
 use kxed_core::plugin::AppState;
 use kxed_fabric::{tcp_pair, AskHandlerError, Envelope, MailboxHandler, NodeId};
@@ -44,16 +44,12 @@ impl Resident for Counter {
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Error>> {
-        Box::pin(async { Ok(Counter) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+        Ok(Counter)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Call,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Reply, Error>> {
-        Box::pin(async { Ok(Reply::Count(1)) })
+    async fn handle(&mut self, _call: Call, _ctx: &ResidentCtx) -> Result<Reply, Error> {
+        Ok(Reply::Count(1))
     }
 }
 

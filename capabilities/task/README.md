@@ -17,7 +17,7 @@ kxed-task = "0.1"
 用 `#[task(...)]` 声明，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）且在进程内唯一；经 facade 时 `kind` 可省略，由类型路径派生。
 
 ```rust
-use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskOptions, TaskOutcome, TaskService};
+use kxed_task::{NormalTask, TaskContext, TaskOptions, TaskOutcome, TaskService};
 
 #[kxed_task::task(mode = "normal", output = u64, error = String, max_input = 4096, max_result = 64, kind = 6100)]
 struct Sum {
@@ -25,11 +25,9 @@ struct Sum {
 }
 
 impl NormalTask for Sum {
-    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            self.values.into_iter().try_fold(0_u64, |total, value| {
-                total.checked_add(value).ok_or_else(|| "sum overflow".to_owned())
-            })
+    async fn run(self, _ctx: TaskContext) -> Result<u64, String> {
+        self.values.into_iter().try_fold(0_u64, |total, value| {
+            total.checked_add(value).ok_or_else(|| "sum overflow".to_owned())
         })
     }
 }
@@ -45,7 +43,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 宏为每个声明生成四个入口：`submit` 立即入队，`submit_at` 在绝对时刻触发，`submit_after` 在相对延迟后触发，`schedule_cron` 注册 schedule。它们分别对应 `InstanceTrigger::Now`、`At`、`After` 与 `CronSchedule`。
 
-`TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
+`TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。handler 直接写成 `async fn`：`NormalTask::run(self, ..)`、`MapTask::map(self, ..)`、`MapReduceTask::map(&mut self, ..)` 与 `MapReduceTask::reduce(self, ..)`，trait 要求返回的 future 是 `Send`。MapReduce 的 `map` 改过的字段随 mapper 完成态持久化，`reduce` 从这个值开始。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 
 `TaskContext::app()` 读取实际执行进程的 typed state 和 config。Map 与 Reduce 用 `context.task().app()` 访问同一个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskContext::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
 

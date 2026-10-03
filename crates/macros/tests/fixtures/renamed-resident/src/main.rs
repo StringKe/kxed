@@ -1,4 +1,4 @@
-use resident_runtime::{resident, Resident, ResidentCtx, ResidentDecl, ResidentFuture};
+use resident_runtime::{resident, Resident, ResidentCtx, ResidentDecl};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -31,23 +31,17 @@ struct Room {
     tick = "5s"
 )]
 impl Resident for Room {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, RoomError>> {
-        Box::pin(async { Ok(Room { members: 0 }) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, RoomError> {
+        Ok(Room { members: 0 })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: RoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, RoomError>> {
-        Box::pin(async move {
-            match call {
-                RoomCall::Join => {
-                    self.members += 1;
-                    Ok(RoomReply::Members(self.members))
-                }
+    async fn handle(&mut self, call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, RoomError> {
+        match call {
+            RoomCall::Join => {
+                self.members += 1;
+                Ok(RoomReply::Members(self.members))
             }
-        })
+        }
     }
 }
 

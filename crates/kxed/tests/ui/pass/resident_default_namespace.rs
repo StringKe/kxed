@@ -12,16 +12,12 @@ pub struct RoomReply;
 
 #[resident(call = RoomCall, reply = RoomReply, error = String, max_call = 64, max_reply = 64)]
 impl Resident for game::Room {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async { Ok(game::Room) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(game::Room)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: RoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async { Ok(RoomReply) })
+    async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        Ok(RoomReply)
     }
 }
 

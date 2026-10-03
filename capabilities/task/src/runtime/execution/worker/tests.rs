@@ -152,8 +152,8 @@ impl crate::TaskSpec for RetryProbe {
 }
 
 impl crate::NormalTask for RetryProbe {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async { Err("boom".to_owned()) })
+    async fn run(self, _context: TaskContext) -> Result<(), String> {
+        Err("boom".to_owned())
     }
 
     fn is_retryable(error: &String) -> bool {

@@ -4,8 +4,7 @@
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use kxed_core::plugin::AppState;
 use kxed_resident::{
-    DeactivateReason, Resident, ResidentCtx, ResidentFuture, ResidentId, ResidentService,
-    ResidentSettings,
+    DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
@@ -29,28 +28,18 @@ impl Resident for Recorder {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async {
-            SEEN.lock().unwrap().push(("activate", current_actor()));
-            Ok(Recorder)
-        })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+        SEEN.lock().unwrap().push(("activate", current_actor()));
+        Ok(Recorder)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: Touch,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Touch, String>> {
-        Box::pin(async move {
-            SEEN.lock().unwrap().push(("handle", current_actor()));
-            Ok(call)
-        })
+    async fn handle(&mut self, call: Touch, _ctx: &ResidentCtx) -> Result<Touch, String> {
+        SEEN.lock().unwrap().push(("handle", current_actor()));
+        Ok(call)
     }
 
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async {
-            SEEN.lock().unwrap().push(("deactivate", current_actor()));
-        })
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        SEEN.lock().unwrap().push(("deactivate", current_actor()));
     }
 }
 

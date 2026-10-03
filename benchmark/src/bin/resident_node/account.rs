@@ -46,40 +46,36 @@ pub(super) struct Account;
     idle = "0s",
 )]
 impl Resident for Account {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, AccountError>> {
-        Box::pin(async move {
-            let upstream = *UPSTREAM
-                .get()
-                .ok_or_else(|| AccountError("KXED_ACCOUNT_UPSTREAM is not set".into()))?;
-            let mut stream = TcpStream::connect(upstream)
-                .await
-                .map_err(|error| AccountError(error.to_string()))?;
-            let hello = format!(
-                "HELLO {} {} {}\n",
-                ctx.id().as_str(),
-                ctx.fence(),
-                std::process::id()
-            );
-            stream
-                .write_all(hello.as_bytes())
-                .await
-                .map_err(|error| AccountError(error.to_string()))?;
-            kxed::tokio::spawn(hold(stream, ctx.ownership()));
-            Ok(Account)
-        })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, AccountError> {
+        let upstream = *UPSTREAM
+            .get()
+            .ok_or_else(|| AccountError("KXED_ACCOUNT_UPSTREAM is not set".into()))?;
+        let mut stream = TcpStream::connect(upstream)
+            .await
+            .map_err(|error| AccountError(error.to_string()))?;
+        let hello = format!(
+            "HELLO {} {} {}\n",
+            ctx.id().as_str(),
+            ctx.fence(),
+            std::process::id()
+        );
+        stream
+            .write_all(hello.as_bytes())
+            .await
+            .map_err(|error| AccountError(error.to_string()))?;
+        kxed::tokio::spawn(hold(stream, ctx.ownership()));
+        Ok(Account)
     }
 
-    fn handle<'a>(
-        &'a mut self,
+    async fn handle(
+        &mut self,
         _call: Ping,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<AccountReply, AccountError>> {
-        Box::pin(async move {
-            Ok(AccountReply {
-                pid: std::process::id(),
-                value: 0,
-                fence: ctx.fence(),
-            })
+        ctx: &ResidentCtx,
+    ) -> Result<AccountReply, AccountError> {
+        Ok(AccountReply {
+            pid: std::process::id(),
+            value: 0,
+            fence: ctx.fence(),
         })
     }
 }

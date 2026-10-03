@@ -11,7 +11,7 @@ use kxed_fabric::{
 };
 use kxed_resident::{
     decode_bounded, dispatch_notify, encode_bounded, Resident, ResidentCallFrame, ResidentCtx,
-    ResidentDecl, ResidentFuture, ResidentId, ResidentPlugin, ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentDecl, ResidentId, ResidentPlugin, ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -40,16 +40,12 @@ impl Resident for Room {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Room) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Room)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
     }
 }
 

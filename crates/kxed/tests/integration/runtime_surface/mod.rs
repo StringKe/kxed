@@ -133,8 +133,8 @@ async fn panic_then_continue(_event: PanicThenContinue) {
 struct GatewayTask;
 
 impl NormalTask for GatewayTask {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        Ok(())
     }
 }
 

@@ -29,19 +29,17 @@ pub(super) struct DeliverReport {
 }
 
 impl NormalTask for DeliverReport {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            context
-                .app()
-                .push(
-                    Uid(Bytes::from(self.uid)),
-                    ServerMessage {
-                        message_type: ServerMessageType::ReportReady,
-                        text: self.report,
-                    },
-                )
-                .map_err(|reject| reject.to_string())
-        })
+    async fn run(self, context: TaskContext) -> std::result::Result<(), String> {
+        context
+            .app()
+            .push(
+                Uid(Bytes::from(self.uid)),
+                ServerMessage {
+                    message_type: ServerMessageType::ReportReady,
+                    text: self.report,
+                },
+            )
+            .map_err(|reject| reject.to_string())
     }
 }
 
@@ -56,14 +54,12 @@ impl NormalTask for DeliverReport {
 pub(super) struct CronHeartbeat;
 
 impl NormalTask for CronHeartbeat {
-    fn run(self, ctx: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            AuditEvent {
-                action: format!("cron:{:?}", ctx.origin()),
-            }
-            .emit()
-            .map_err(|reject| reject.to_string())
-        })
+    async fn run(self, ctx: TaskContext) -> std::result::Result<(), String> {
+        AuditEvent {
+            action: format!("cron:{:?}", ctx.origin()),
+        }
+        .emit()
+        .map_err(|reject| reject.to_string())
     }
 }
 

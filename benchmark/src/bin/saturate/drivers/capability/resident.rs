@@ -1,7 +1,7 @@
 use super::{finish, start_app, yielded};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::serde::{Deserialize, Serialize};
-use kxed::{ResidentCallError, ResidentCtx, ResidentFuture, ResidentId, ResidentService};
+use kxed::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,16 +32,12 @@ struct Holder;
     idle = "0s",
 )]
 impl kxed::Resident for Holder {
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, HolderError>> {
-        Box::pin(async { Ok(Holder) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, HolderError> {
+        Ok(Holder)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Touch,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Ack, HolderError>> {
-        Box::pin(async { Ok(Ack) })
+    async fn handle(&mut self, _call: Touch, _ctx: &ResidentCtx) -> Result<Ack, HolderError> {
+        Ok(Ack)
     }
 }
 

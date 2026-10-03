@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity,
-    TaskContext, TaskFailure, TaskFuture, TaskMode, TaskOptions, TaskOutcome, TaskRoute,
-    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
+    TaskContext, TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskRoute, TaskRouteAdapter,
+    TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,9 +28,9 @@ impl TaskSpec for CountedTask {
 }
 
 impl NormalTask for CountedTask {
-    fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<u8, String>> {
+    async fn run(self, _context: TaskContext) -> Result<u8, String> {
         LOCAL_RUNS.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async move { Ok(self.0) })
+        Ok(self.0)
     }
 }
 

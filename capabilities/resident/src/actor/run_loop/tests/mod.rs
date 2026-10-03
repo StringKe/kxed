@@ -1,7 +1,7 @@
 //! `Resident::tick` 的合同：只在 owner 进程上跑、与 `handle` 串行、失败不停用
 //! 实体、不延长空闲寿命、让出之后立刻停止。
 
-use crate::contract::{Resident, ResidentCtx, ResidentFuture};
+use crate::contract::{Resident, ResidentCtx};
 use crate::service::RouteTarget;
 use crate::{ResidentId, ResidentService, ResidentSettings};
 use kxed_core::plugin::AppState;
@@ -33,26 +33,17 @@ macro_rules! trivial_resident {
             const IDLE_TIMEOUT: Duration = $idle;
             const TICK_INTERVAL: Duration = $tick;
 
-            fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-                Box::pin(async { Ok($name) })
+            async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+                Ok($name)
             }
 
-            fn handle<'a>(
-                &'a mut self,
-                _call: Unit,
-                _ctx: &'a ResidentCtx,
-            ) -> ResidentFuture<'a, Result<Unit, Unit>> {
-                Box::pin(async {
-                    $name::on_handle();
-                    Ok(Unit)
-                })
+            async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+                $name::on_handle();
+                Ok(Unit)
             }
 
-            fn tick<'a>(
-                &'a mut self,
-                _ctx: &'a ResidentCtx,
-            ) -> ResidentFuture<'a, Result<(), Unit>> {
-                Box::pin($name::on_tick())
+            async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), Unit> {
+                $name::on_tick().await
             }
         }
     };

@@ -1,6 +1,6 @@
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, NormalTask, ReduceContext, TaskContext,
-    TaskFuture, TaskMode, TaskSpec,
+    TaskMode, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,15 +48,13 @@ impl TaskSpec for Probe {
 }
 
 impl NormalTask for Probe {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            if self.wait {
-                observed(self.id).wait_then_apply().await;
-            } else if self.record {
-                observed(self.id).effects.fetch_add(1, Ordering::Relaxed);
-            }
-            Ok(self.id)
-        })
+    async fn run(self, _: TaskContext) -> Result<u64, String> {
+        if self.wait {
+            observed(self.id).wait_then_apply().await;
+        } else if self.record {
+            observed(self.id).effects.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(self.id)
     }
 }
 
@@ -87,35 +85,28 @@ impl TaskSpec for GraphProbe {
 impl MapReduceTask for GraphProbe {
     type Child = Probe;
 
-    fn map<'a>(&'a mut self, context: MapContext<Probe>) -> TaskFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            if self.stage == Stage::Mapper {
-                observed(self.id).wait_then_apply().await;
-            }
-            context
-                .emit(
-                    ChildKey::new("child").unwrap(),
-                    Probe {
-                        id: self.id,
-                        wait: self.stage == Stage::Child,
-                        record: false,
-                    },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+        if self.stage == Stage::Mapper {
+            observed(self.id).wait_then_apply().await;
+        }
+        context
+            .emit(
+                ChildKey::new("child").unwrap(),
+                Probe {
+                    id: self.id,
+                    wait: self.stage == Stage::Child,
+                    record: false,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 
-    fn reduce<'a>(
-        &'a mut self,
-        _: ReduceContext<ChildOutcomeOf<Probe>>,
-    ) -> TaskFuture<'a, Result<u64, String>> {
-        Box::pin(async move {
-            if self.stage == Stage::Reducer {
-                observed(self.id).wait_then_apply().await;
-            }
-            Ok(self.id)
-        })
+    async fn reduce(self, _: ReduceContext<ChildOutcomeOf<Probe>>) -> Result<u64, String> {
+        if self.stage == Stage::Reducer {
+            observed(self.id).wait_then_apply().await;
+        }
+        Ok(self.id)
     }
 }

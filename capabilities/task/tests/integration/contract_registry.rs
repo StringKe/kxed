@@ -2,10 +2,10 @@ use crate::support;
 
 use kxed_task::{
     CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger, MapChildOutcome,
-    MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskFuture, TaskMode,
-    TaskOptions, TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService,
-    TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
-    MAX_REMOTE_ENCODED_BYTES, REQUEST_ENVELOPE_OVERHEAD,
+    MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskMode, TaskOptions,
+    TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError,
+    TaskSettings, TaskSpec, TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES,
+    REQUEST_ENVELOPE_OVERHEAD,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -203,11 +203,8 @@ macro_rules! spec {
             const MAX_ENCODED_RESULT_BYTES: usize = $result;
         }
         impl NormalTask for $task {
-            fn run(
-                self,
-                _context: TaskContext,
-            ) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
-                Box::pin(async { Ok(()) })
+            async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+                Ok(())
             }
         }
     };

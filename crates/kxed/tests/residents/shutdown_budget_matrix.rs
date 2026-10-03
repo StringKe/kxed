@@ -56,23 +56,16 @@ struct Ledger(String);
     version = 1,
 )]
 impl Resident for Ledger {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        let id = ctx.id().as_str().to_owned();
-        Box::pin(async move { Ok(Self(id)) })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Self(ctx.id().as_str().to_owned()))
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _: Unit,
-        _: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, String>> {
-        Box::pin(async { Ok(Unit) })
+    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
+        Ok(Unit)
     }
 
-    fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
-            DEACTIVATED.lock().unwrap().push((self.0.clone(), reason));
-        })
+    async fn deactivate(&mut self, reason: DeactivateReason) {
+        DEACTIVATED.lock().unwrap().push((self.0.clone(), reason));
     }
 }
 
@@ -80,11 +73,9 @@ impl Resident for Ledger {
 struct Stuck;
 
 impl NormalTask for Stuck {
-    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
-        Box::pin(async {
-            enter(Phase::Task);
-            std::future::pending().await
-        })
+    async fn run(self, _ctx: TaskContext) -> Result<u32, String> {
+        enter(Phase::Task);
+        std::future::pending().await
     }
 }
 

@@ -63,52 +63,42 @@ pub(super) enum RoomReply {
     version = 3,
 )]
 impl Resident for GameRoom {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            Ok(GameRoom {
-                room: ctx.id().as_str().to_owned(),
-                ledger: RoomLedger::new(ctx.fence()),
-            })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(GameRoom {
+            room: ctx.id().as_str().to_owned(),
+            ledger: RoomLedger::new(ctx.fence()),
         })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: RoomCall,
-        ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async move {
-            match call {
-                RoomCall::Score(points) => self.ledger.score(points),
-                RoomCall::Settled { fence, round, .. } => self.ledger.settle(fence, round),
-                RoomCall::Snapshot => {
-                    let (round, pending, settled) = self.ledger.snapshot();
-                    return Ok(RoomReply::Snapshot {
-                        round,
-                        pending,
-                        settled,
-                        fence: ctx.fence(),
-                    });
-                }
+    async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        match call {
+            RoomCall::Score(points) => self.ledger.score(points),
+            RoomCall::Settled { fence, round, .. } => self.ledger.settle(fence, round),
+            RoomCall::Snapshot => {
+                let (round, pending, settled) = self.ledger.snapshot();
+                return Ok(RoomReply::Snapshot {
+                    round,
+                    pending,
+                    settled,
+                    fence: ctx.fence(),
+                });
             }
-            Ok(RoomReply::Accepted)
-        })
+        }
+        Ok(RoomReply::Accepted)
     }
 
     /// 周期封盘与 `handle` 走同一条 actor loop，天然独占 `&mut self`，
     /// 也只在当前 owner 上触发，因此一个回合在整个集群里只会被封一次。
-    fn tick<'a>(&'a mut self, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            let overdue = self.ledger.advance();
-            if let Some(settlement) = self.ledger.seal() {
-                submit_settlement(ctx, &self.room, settlement).await?;
-                self.ledger.submitted(settlement.round);
-            }
-            if let Some(settlement) = overdue {
-                submit_settlement(ctx, &self.room, settlement).await?;
-            }
-            Ok(())
-        })
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), String> {
+        let overdue = self.ledger.advance();
+        if let Some(settlement) = self.ledger.seal() {
+            submit_settlement(ctx, &self.room, settlement).await?;
+            self.ledger.submitted(settlement.round);
+        }
+        if let Some(settlement) = overdue {
+            submit_settlement(ctx, &self.room, settlement).await?;
+        }
+        Ok(())
     }
 }
 
@@ -148,28 +138,26 @@ pub(super) struct SettleRoom {
 }
 
 impl NormalTask for SettleRoom {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            let room = room_ref(&self.room).map_err(text)?;
-            // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
-            // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
-            room.call(RoomCall::Settled {
-                fence: self.fence,
-                round: self.round,
-                amount: self.amount,
-            })
-            .await
-            .map_err(text)?;
-            JobCtx::current()
-                .broadcast(
-                    "lobby",
-                    ServerMessage {
-                        message_type: ServerMessageType::RoomSettled,
-                        text: format!("{} round {} +{}", self.room, self.round, self.amount),
-                    },
-                )
-                .map_err(text)
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        let room = room_ref(&self.room).map_err(text)?;
+        // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
+        // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
+        room.call(RoomCall::Settled {
+            fence: self.fence,
+            round: self.round,
+            amount: self.amount,
         })
+        .await
+        .map_err(text)?;
+        JobCtx::current()
+            .broadcast(
+                "lobby",
+                ServerMessage {
+                    message_type: ServerMessageType::RoomSettled,
+                    text: format!("{} round {} +{}", self.room, self.round, self.amount),
+                },
+            )
+            .map_err(text)
     }
 }
 

@@ -1,4 +1,4 @@
-use kxed::{task, ChildKey, MapContext, MapTask, NormalTask, TaskContext, TaskFuture};
+use kxed::{task, ChildKey, MapContext, MapTask, NormalTask, TaskContext};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -63,12 +63,10 @@ pub(super) struct Tiny {
 }
 
 impl NormalTask for Tiny {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            let _running = Running::enter(self.root);
-            tokio::task::yield_now().await;
-            Ok(self.root)
-        })
+    async fn run(self, _: TaskContext) -> Result<u64, String> {
+        let _running = Running::enter(self.root);
+        tokio::task::yield_now().await;
+        Ok(self.root)
     }
 }
 
@@ -84,12 +82,10 @@ impl Held {
 }
 
 impl NormalTask for Held {
-    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            let _running = Running::enter(self.root);
-            context.cancelled().await;
-            Ok(self.padding.len() as u64)
-        })
+    async fn run(self, context: TaskContext) -> Result<u64, String> {
+        let _running = Running::enter(self.root);
+        context.cancelled().await;
+        Ok(self.padding.len() as u64)
     }
 }
 
@@ -99,11 +95,9 @@ pub(super) struct Wide {
 }
 
 impl NormalTask for Wide {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(self.hold_ms)).await;
-            Ok(self.hold_ms)
-        })
+    async fn run(self, _: TaskContext) -> Result<u64, String> {
+        tokio::time::sleep(Duration::from_millis(self.hold_ms)).await;
+        Ok(self.hold_ms)
     }
 }
 
@@ -116,16 +110,14 @@ pub(super) struct Fanout {
 impl MapTask for Fanout {
     type Child = Tiny;
 
-    fn map(self, context: MapContext<Tiny>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for index in 0..self.children {
-                context
-                    .emit(key(index)?, Tiny { root: self.root })
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<Tiny>) -> Result<(), String> {
+        for index in 0..self.children {
+            context
+                .emit(key(index)?, Tiny { root: self.root })
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 
@@ -138,20 +130,18 @@ pub(super) struct Heavy {
 impl MapTask for Heavy {
     type Child = Held;
 
-    fn map(self, context: MapContext<Held>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            for index in 0..self.children {
-                let child = Held {
-                    root: self.root,
-                    padding: vec![7; Held::PADDING],
-                };
-                context
-                    .emit(key(index)?, child)
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            Err(OVERSUBSCRIBED.to_owned())
-        })
+    async fn map(self, context: MapContext<Held>) -> Result<(), String> {
+        for index in 0..self.children {
+            let child = Held {
+                root: self.root,
+                padding: vec![7; Held::PADDING],
+            };
+            context
+                .emit(key(index)?, child)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        Err(OVERSUBSCRIBED.to_owned())
     }
 }
 
@@ -163,19 +153,17 @@ pub(super) struct Spread {
 impl MapTask for Spread {
     type Child = Wide;
 
-    fn map(self, context: MapContext<Wide>) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            context
-                .emit(
-                    key(0)?,
-                    Wide {
-                        hold_ms: self.hold_ms,
-                    },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
-        })
+    async fn map(self, context: MapContext<Wide>) -> Result<(), String> {
+        context
+            .emit(
+                key(0)?,
+                Wide {
+                    hold_ms: self.hold_ms,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        context.seal().await.map_err(|error| error.to_string())
     }
 }
 

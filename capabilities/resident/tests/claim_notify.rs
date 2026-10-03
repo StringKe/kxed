@@ -10,9 +10,9 @@ use kxed_fabric::{
     PLACEMENT_PROBE_TTL,
 };
 use kxed_resident::{
-    encode_bounded, Resident, ResidentCtx, ResidentDecl, ResidentFuture, ResidentId,
-    ResidentPlugin, ResidentReleaseOutcome, ResidentReleaseReply, ResidentService,
-    ResidentSettings, WIRE_MAX_PAYLOAD,
+    encode_bounded, Resident, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin,
+    ResidentReleaseOutcome, ResidentReleaseReply, ResidentService, ResidentSettings,
+    WIRE_MAX_PAYLOAD,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -40,17 +40,13 @@ impl Resident for Account {
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
-        Box::pin(async { Ok(Account) })
+    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+        Ok(Account)
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        _call: Unit,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
         HANDLED.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(Unit) })
+        Ok(Unit)
     }
 }
 
