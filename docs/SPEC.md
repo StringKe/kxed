@@ -78,7 +78,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。prelude 提供 App、协议上下文、`TaskContext`、`JobCtx`、`InstanceTrigger`、`CronSchedule`、宏、`Reject`、axum extractor 和常用 routing function，不提供 Fabric 节点 API。
+`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`；`kxed::prelude::tokio` 仍是 tokio crate 本身。prelude 提供 App、协议上下文、`TaskContext`、`JobCtx`、`InstanceTrigger`、`CronSchedule`、宏、`Reject`、axum extractor 和常用 routing function，不提供 Fabric 节点 API。
 
 仓库提供六个非 Livecell 可运行应用：
 
@@ -607,7 +607,7 @@ handler 对外部系统的副作用仍要幂等，`submit_in` 只保证「接纳
 
 以下 Cron HRW、Seen window、模板宣告和取消传播规则只适用于未安装 TaskStore 的显式内存模式。
 
-每条Cron schedule在具有scheduling资格的进程集合上用HRW独立选择owner，没有全局leader。N=1 owner是本进程。N>1 时 owner 判定只在放置视图一致性 quorum 成立时有效：与本机视图指纹一致的成员数低于 `fabric.placement.quorum` 的进程既不创建 occurrence 也不发起 handoff，主循环以 250ms 退避等待而不是热自旋。成员或generation变化时，旧owner停止创建occurrence，并以acknowledged handoff传递容量8的Seen window；pending snapshot使用单调revision，旧target的late Ack不能删除更新snapshot。单轮scan、catch-up和transfer各最多32项，同时accepted occurrence最多1024项。owner存活时capacity满让cursor停在最后一个accepted或Seen occurrence；进程停机期间没有持久catch-up或replay。crash、时钟变化和owner收敛仍可能丢失或重复：接管发生时若接任者cursor落后于已触发位置，最多重复`tasks.cron.catch_up_limit`（默认32、上限32）个occurrence，超出部分由catch-up直接跳过；默认occurrence idempotency key由schedule identity与occurrence id组成，但ledger是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个occurrence id做durable条件写。
+每条Cron schedule在具有scheduling资格的进程集合上用HRW独立选择owner，没有全局leader。N=1 owner是本进程。N>1 时 owner 判定只在放置视图一致性 quorum 成立时有效：与本机视图指纹一致的成员数低于 `fabric.placement.quorum` 的进程既不创建 occurrence 也不发起 handoff，主循环以 250ms 退避等待而不是热自旋。成员或generation变化时，旧owner停止创建occurrence，并以acknowledged handoff传递容量8的Seen window；pending snapshot使用单调revision，旧target的late Ack不能删除更新snapshot。单轮scan、catch-up和transfer各最多32项，同时accepted occurrence最多1024项。owner存活时capacity满让cursor停在最后一个accepted或Seen occurrence；进程停机期间没有持久catch-up或replay。crash、时钟变化和owner收敛仍可能丢失或重复：接管发生时若接任者cursor落后于已触发位置，最多重复`tasks.cron.catch_up_limit`（默认32、上限32）个occurrence，超出部分由catch-up直接跳过；默认occurrence idempotency key由schedule identity与occurrence id组成，但ledger是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个occurrence id做durable条件写。Seen window 交接按 `outcome="applied|stale|unknown|failed"` 计入 `kxed_task_cron_seen_transfer_total`；归属判定返回 `Unavailable`（quorum 不成立或候选集为空）的次数计入 `kxed_task_cron_placement_unavailable_total`。
 
 schedule 模板必须在每个可能成为 owner 的进程上都存在，否则 HRW 会把 owner 判给一个没有该 record 的进程，schedule 静默永不触发。因此 `schedule_cron` 在返回前用 `KIND_TASK_CRON_ADMIT` 向全部具备 scheduling 资格的成员扇出一次模板，owner 另外每 30 秒轮转重宣告自己拥有的 schedule，让晚加入的进程在一轮内收敛。`CronScheduleId` 由 `(declaration identity, VERSION, 规范化表达式, payload, options)` 内容派生，接收侧按同一组字段重新派生，因此重复宣告幂等，既不占第二个 schedule slot 也不产生第二条 record；接收侧还按自己的注册表 fail-closed 校验声明，identity、`VERSION` 或字节上限不匹配时拒绝落地。
 
@@ -883,7 +883,7 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 
 框架的公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：core 的 `Reject`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`，Resident、Task 与 Security 的错误见各自章节。
 
-`AppErr` 跨进程传输（`#[dispatch]` 应答、业务错误载荷）时编码为 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>)` 五元组，反序列化拒绝非法 status 与保留 detail 键。这个形状与旧的两元组不兼容，滚动升级须整批替换。
+`AppErr` 跨进程传输（`#[dispatch]` 应答、业务错误载荷）时编码为 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>)` 五元组，反序列化拒绝非法 status 与保留 detail 键。这个形状与只带 status 和 message 的形状不兼容，滚动升级须整批替换。
 
 同步 `dispatch`、`emit`、`push` 和 `broadcast` 是有界试探，不等待远端业务 handler。投递分为三层：
 
@@ -1038,7 +1038,7 @@ Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与�
 - 每个代码文件最多 350 个物理行，每个连续 line comment 或 block comment 最多 3 行；`cargo xtask code-shape` 扫描全仓并拒绝 scope 参数；超限实现按职责拆分，长说明写入 Markdown。
 - 根 workspace 的 fmt、strict Clippy、tests 和 rustdoc 全部 PASS。
 - 所有 product library crate 能生成 distributable crate tarball；仓库外分别运行只声明 `kxed = "=0.1.0"` 的默认 assembly consumer，以及直接声明 `kxed-core` 与官方 Plugin package 的开放组合 consumer。
-- 五个非 Livecell `examples/*` 应用能够在根 workspace 构建；hello 完成真实 HTTP 启动和 signal 退出，full-backend 完成全部公开协议、三种 TaskMode、四种 Trigger 和 push，custom framer 验证 partial/multiple frame，plugin lifecycle 覆盖 custom dependency、typed state、managed service/work task、测试 harness 和逆序退出，plugin-stack 覆盖直接 package 与 facade re-export 两种官方 Plugin 组合、HTTP pipeline、cache、Redis 与 ORM state，并验证缺失外部 resource secret 时 fail closed。example 构建或静态 QA 不替代真实进程运行门禁。
+- 六个非 Livecell `examples/*` 应用能够在根 workspace 构建；hello 完成真实 HTTP 启动和 signal 退出，full-backend 完成全部公开协议、三种 TaskMode、四种 Trigger 和 push，custom framer 验证 partial/multiple frame，plugin lifecycle 覆盖 custom dependency、typed state、managed service/work task、测试 harness 和逆序退出，plugin-stack 覆盖直接 package 与 facade re-export 两种官方 Plugin 组合、HTTP pipeline、cache、Redis 与 ORM state，并验证缺失外部 resource secret 时 fail closed。example 构建或静态 QA 不替代真实进程运行门禁。
 - package 门禁从实际 `.crate` artifact 在仓库外编译并运行两类 consumer：只使用默认 `kxed` 组装的普通 backend，以及直接依赖 `kxed-core` 与官方 `kxed-plugin-*` package 的开放组合。两类测试都断言运行行为，不检查源码文本，也不动态生成虚构 consumer source。
 - HTTP、WebSocket、TCP、UDP、Task、Event、Presence、process capability、配置拒绝、过载和 shutdown 有功能测试；Task 测试覆盖 typed submit/lookup、`TaskHandle<T> -> Arc<TaskOutcome<T>>`、内存执行的 `Lost` 和 `ResultExpired`、持久记录保留与存储错误、TaskOptions/retry/idempotency/linked cancellation、过去 At 与非法 After(0)、UTC Cron、execution/scheduling 组合、MapReport、有序 streaming reduce、容量与 permit 释放。`cargo xtask task-cluster-smoke` 用两个真实 OS 进程和共享存储证明跨进程 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管并完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。SQL adapter 另覆盖三个后端的竞争、事务回滚、SIGSTOP/SIGKILL、旧租约 fencing 与各图阶段恢复。
 - Livecell 的 `examples/livecell-foundation`、`examples/livecell-custom-field` 与 `examples/livecell-cluster` 能在根 workspace 构建；`plugins/livecell/engine` 的 browser bundle 由 `vp check`、`vp test`、`vp run bundle` 重跑后与仓库内 `assets/` 逐字节一致；`cargo xtask livecell-cluster-smoke` 用两个真实 OS 进程证明 Pinned 归址转发、owner SIGKILL 后带 `event_id` 的 remount 信号、带 store 快照的真实重挂与同 `event_id` 重放幂等。
