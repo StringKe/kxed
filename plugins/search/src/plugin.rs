@@ -65,12 +65,14 @@ impl Plugin for SearchPlugin {
             let backend = match config.engine {
                 EngineKind::Memory => {
                     let topology = ctx.state::<ProcessTopology>()?;
-                    if topology.is_clustered() {
-                        return Err(PluginError::message(
-                            "search.engine = memory keeps a process-local index and cannot serve a cluster",
-                        ));
+                    if !config.allow_process_local_in_cluster {
+                        if topology.is_clustered() {
+                            return Err(PluginError::message(
+                                "search.engine = memory keeps a process-local index and cannot serve a cluster; set search.allow_process_local_in_cluster = true if a per-process index is intended",
+                            ));
+                        }
+                        topology.when_clustered(warn_memory_in_cluster);
                     }
-                    topology.when_clustered(warn_memory_in_cluster);
                     SearchBackend::Memory(MemoryEngine::new())
                 }
                 EngineKind::Database => {
@@ -188,7 +190,9 @@ fn warn_memory_in_cluster() {
     tracing::warn!(
         "search: this process joined a cluster but `search.engine = memory` keeps a \
          process-local index; other processes neither see its documents nor receive its \
-         writes. Switch to `search.engine = database` or an external engine."
+         writes. Switch to `search.engine = database` or an external engine, or set \
+         `search.allow_process_local_in_cluster = true` to record that a per-process index \
+         is intended."
     );
 }
 

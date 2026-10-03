@@ -3,8 +3,8 @@
 //! 且没有 dead letter。需要 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`。
 
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, DatabaseConnection, EntityTrait,
-    Select, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
+    DatabaseConnection, EntityTrait, Select, TransactionTrait,
 };
 use kxed_plugin_search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugin_search::{
@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const TABLE: &str = "kxed_search_proc_items";
+const ISOLATED: &str = "kxed_search_proc";
 const ROWS: i64 = 200;
 const CHILD: &str = "KXED_SEARCH_SYNC_CHILD_PREFIX";
 const LEASE: Duration = Duration::from_secs(2);
@@ -82,12 +83,39 @@ fn settings() -> SyncSettings {
     }
 }
 
+fn base_url() -> String {
+    std::env::var("KXED_TEST_SEARCH_DATABASE_URL").expect("set KXED_TEST_SEARCH_DATABASE_URL")
+}
+
+fn is_postgres(url: &str) -> bool {
+    url.starts_with("postgres:") || url.starts_with("postgresql:")
+}
+
+/// 与同库运行的 `shared_database_sync` 分开：outbox、dead letter 与进度表建在独立 schema（PostgreSQL）或库（MySQL、TiDB）里。
+fn isolated_options(base: &str) -> ConnectOptions {
+    if is_postgres(base) {
+        let mut options = ConnectOptions::new(base.to_owned());
+        options.set_schema_search_path(ISOLATED);
+        return options;
+    }
+    let authority = base.find("://").map_or(0, |scheme| scheme + 3);
+    let path = base[authority..]
+        .find('/')
+        .map_or(base.len(), |slash| authority + slash);
+    let query = base[path..]
+        .find('?')
+        .map_or(base.len(), |mark| path + mark);
+    ConnectOptions::new(format!("{}/{ISOLATED}{}", &base[..path], &base[query..]))
+}
+
 async fn connect(prefix: &str) -> (Arc<DatabaseConnection>, Arc<Search<ElasticsearchEngine>>) {
-    let url =
-        std::env::var("KXED_TEST_SEARCH_DATABASE_URL").expect("set KXED_TEST_SEARCH_DATABASE_URL");
     let cluster = std::env::var("KXED_TEST_SEARCH_ELASTICSEARCH_URL")
         .expect("set KXED_TEST_SEARCH_ELASTICSEARCH_URL");
-    let db = Arc::new(Database::connect(url).await.unwrap());
+    let db = Arc::new(
+        Database::connect(isolated_options(&base_url()))
+            .await
+            .unwrap(),
+    );
     let engine =
         ElasticsearchEngine::new(&cluster, ElasticsearchOptions::new().index_prefix(prefix))
             .unwrap();
@@ -137,17 +165,32 @@ fn signal(child: &Child, name: &str) {
     assert!(status.success(), "kill {name}");
 }
 
+/// 测试账户需要建 schema 或库的权限。
+async fn recreate_isolated(create: bool) {
+    let base = base_url();
+    let admin = Database::connect(base.as_str()).await.unwrap();
+    let statements: &[String] = &if is_postgres(&base) {
+        [
+            format!("DROP SCHEMA IF EXISTS {ISOLATED} CASCADE"),
+            format!("CREATE SCHEMA {ISOLATED}"),
+        ]
+    } else {
+        [
+            format!("DROP DATABASE IF EXISTS {ISOLATED}"),
+            format!("CREATE DATABASE {ISOLATED}"),
+        ]
+    };
+    let statements = if create { statements } else { &statements[..1] };
+    for statement in statements {
+        admin.execute_unprepared(statement).await.unwrap();
+    }
+    admin.close().await.unwrap();
+}
+
 async fn reset(db: &DatabaseConnection) {
     sync::migrate(db).await.unwrap();
-    let statements = [
-        format!("DROP TABLE IF EXISTS {TABLE}"),
-        format!("CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, rev BIGINT NOT NULL, hidden BOOLEAN NOT NULL)"),
-        format!("DELETE FROM {} WHERE index_name = '{}'", sync::OUTBOX_TABLE, Item::INDEX),
-        format!("DELETE FROM {} WHERE index_name = '{}'", sync::DEAD_LETTER_TABLE, Item::INDEX),
-    ];
-    for statement in statements {
-        db.execute_unprepared(&statement).await.unwrap();
-    }
+    let create = format!("CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, rev BIGINT NOT NULL, hidden BOOLEAN NOT NULL)");
+    db.execute_unprepared(&create).await.unwrap();
 }
 
 async fn write(
@@ -206,6 +249,7 @@ async fn assert_index_matches(db: &DatabaseConnection, search: &Search<Elasticse
 #[ignore = "requires KXED_TEST_SEARCH_DATABASE_URL and KXED_TEST_SEARCH_ELASTICSEARCH_URL"]
 async fn relays_survive_kill_and_stop() {
     let prefix = format!("kxedp{}_", std::process::id());
+    recreate_isolated(true).await;
     let (db, search) = connect(&prefix).await;
     reset(&db).await;
     search.engine().ensure_index(&Item::schema()).await.unwrap();
@@ -258,7 +302,5 @@ async fn relays_survive_kill_and_stop() {
         child.wait().unwrap();
     }
     search.engine().drop_index(Item::INDEX).await.unwrap();
-    db.execute_unprepared(&format!("DROP TABLE {TABLE}"))
-        .await
-        .unwrap();
+    recreate_isolated(false).await;
 }

@@ -201,4 +201,62 @@ mod tests {
             .await
             .unwrap();
     }
+
+    const HITS: &str = "kxed_search_fts_hits";
+
+    /// MySQL 上用同名存储函数代替 TiDB Cloud 的 `fts_match_word`（返回出现次数），验证生成语句、参数绑定、
+    /// 多列 OR 与相关度排序能在真实服务端执行；TiDB Cloud 的真实分词与 BM25 语义不在此证明。
+    #[tokio::test]
+    #[ignore = "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated MySQL test database"]
+    async fn full_text_hits_rank_and_bind_through_fts_match_word() {
+        let url = std::env::var("KXED_TEST_SEARCH_DATABASE_URL")
+            .expect("set KXED_TEST_SEARCH_DATABASE_URL");
+        let db = Arc::new(Database::connect(url).await.unwrap());
+        let dialect = kxed_plugin_seaorm::dialect(&*db).await.unwrap();
+        assert_eq!(
+            dialect,
+            SqlDialect::MySql,
+            "this scenario needs a MySQL database"
+        );
+        let setup = [
+            "DROP FUNCTION IF EXISTS fts_match_word".to_owned(),
+            "CREATE FUNCTION fts_match_word(q VARCHAR(255), c VARCHAR(1024)) RETURNS DOUBLE DETERMINISTIC NO SQL RETURN (CHAR_LENGTH(LOWER(c)) - CHAR_LENGTH(REPLACE(LOWER(c), LOWER(q), ''))) / GREATEST(CHAR_LENGTH(q), 1)".to_owned(),
+            format!("DROP TABLE IF EXISTS {HITS}"),
+            format!("CREATE TABLE {HITS} (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, title VARCHAR(128) NOT NULL, body VARCHAR(256) NOT NULL)"),
+            format!("INSERT INTO {HITS} VALUES (1, 1, 'Rust search', ''), (2, 1, 'Rust rust notes', ''), (3, 1, 'Cooking', 'rust in the body'), (4, 1, 'Gardening', ''), (5, 2, 'Rust tenants', ''), (6, 1, 'O''Reilly books', '')"),
+        ];
+        for statement in &setup {
+            db.execute_unprepared(statement).await.unwrap();
+        }
+        let schema = IndexSchema::new("hits", HITS, "id")
+            .searchable(["title", "body"])
+            .filterable(["tenant_id"]);
+        let engine = DatabaseEngine::new(db.clone(), SqlDialect::TiDb);
+        assert!(engine.full_text_available(&schema).await.unwrap());
+        assert!(engine.caps().full_text);
+        assert!(engine.caps().relevance);
+
+        let request = SearchRequest::new(Scope::tenant("tenant_id", 1)).text("rust");
+        let hits = engine.search(&schema, &request).await.unwrap();
+        assert_eq!(
+            hits.keys.first().map(String::as_str),
+            Some("2"),
+            "{:?}",
+            hits.keys
+        );
+        let mut rest = hits.keys[1..].to_vec();
+        rest.sort();
+        assert_eq!(rest, ["1", "3"]);
+
+        let quoted = SearchRequest::new(Scope::tenant("tenant_id", 1)).text("O'Reilly");
+        let hits = engine.search(&schema, &quoted).await.unwrap();
+        assert_eq!(hits.keys, ["6"]);
+
+        for statement in [
+            format!("DROP TABLE {HITS}"),
+            "DROP FUNCTION fts_match_word".to_owned(),
+        ] {
+            db.execute_unprepared(&statement).await.unwrap();
+        }
+    }
 }

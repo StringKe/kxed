@@ -73,7 +73,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout_ms` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
-`MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。
+`MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。确实需要每个进程各有一份索引时设置 `search.allow_process_local_in_cluster = true`，start 不再失败，也不写告警。
 
 ## 接入
 
@@ -101,6 +101,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | key | default | contract |
 |---|---:|---|
 | `search.engine` | `database` | `database`、`memory`，或已编译的 `elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense` |
+| `search.allow_process_local_in_cluster` | `false` | 只对 `engine = memory` 生效；为 `true` 时 N>1 不拒绝启动，也不写降级告警 |
 | `search.default_limit` | `20` | `1..=max_limit` |
 | `search.max_limit` | `1000` | `1..=1000` |
 | `search.postgres_text_search_config` | `simple` | 1 到 63 字节的 `[a-z0-9_.]` |
@@ -108,7 +109,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
 | `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出；shutdown 关闭分析连接池的等待上限不短于这个期限（受剩余退出窗口限制），见 kxed-plugin-seaorm README「State 与 lifecycle」 |
-| `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`。MySQL 与 TiDB 的分析账户需在服务端设置 `max_execution_time`，SQLite 没有服务端期限 |
+| `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`，MySQL 与 TiDB 分析连接建立时设置的会话变量 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
 | `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password；没有 `api_key` 时 `password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
@@ -142,6 +143,22 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 `search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。外部引擎的 HTTP 客户端不跟随重定向，3xx 回包按 `Engine` 返回，认证头与 Typesense API key 不会随跨主机重定向发出；`url` 要写最终地址，例如服务端只接受 HTTPS 时直接写 `https://`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 
+## 版本
+
+下限由代码依赖的服务端能力决定；仓库测试轮次只覆盖「测试版本」一列，下限与测试版本之间的版本状态为 UNKNOWN。
+
+| 后端 | 下限 | 依据 | 测试版本 |
+|---|---|---|---|
+| PostgreSQL | UNKNOWN | `to_tsvector`、`plainto_tsquery`、`ts_rank`、`INSERT ... RETURNING` 与 `statement_timeout` 在所有仍受社区支持的大版本中都可用；SQLx 0.9 的最低版本未单独核实 | 18.6 |
+| MySQL | 5.7.8 | `MATCH ... AGAINST` 的 InnoDB FULLTEXT 与 ngram parser（5.7.6），分析连接的 `max_execution_time`（5.7.8） | 8.4.11 |
+| TiDB | UNKNOWN | 未开放全文检索的部署按 `LIKE` 检索；`fts_match_word` 只在部分 TiDB Cloud 部署可用，真实全文语义 UNKNOWN | v8.5.8 |
+| SQLite | SQLx 自带 | 由 `libsqlite3-sys` 打包编译，不依赖系统库 | SQLx 0.9 打包版本 |
+| Elasticsearch | 8.0 | REST 实现与 `_sql?format=json` 回包按 8.x/9.x 编写，7.x 不支持 | 9.5.3 |
+| OpenSearch | 2.0 | REST 实现与 `_plugins/_sql` 的 jdbc 回包按 2.x/3.x 编写，1.x 不支持 | 3.9.0 |
+| ClickHouse | UNKNOWN | `ReplacingMergeTree(_version, _deleted)` 与 `ngrambf_v1` 跳数索引 | 26.8.15.10 |
+| Meilisearch | 1.0 | v1 API 与 `/swap-indexes` | v1.54.3 |
+| Typesense | UNKNOWN | collection 别名与导入 API | 30.2 |
+
 ## 错误
 
 `SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。外部引擎的回包按块累计读取并设字节上限：成功回包至多 64 MiB（`MAX_ANALYTICS_ROWS + 1` 行按平均每行 640 字节约 61 MiB，100000 条 bulk 结果按每条约 200 字节约 19 MiB），超出时返回 `Engine`；非 2xx 回包至多 1 MiB，超出时不再读正文，只按状态码分类（5xx、429、408、401、403 为 `Unavailable`，其余为 `Engine`），依赖正文细分的错误（Elasticsearch 的 `max_result_window` 越界、Typesense 资源耗尽、Lake 错误码）这时退回到状态码分类。Lake 的上限按每一页计。请求发送失败与读回包途中失败都返回 `Unavailable`，并共用一条限频的 `warn`（`search engine request failed`，字段 `engine`、`operation`、`timeout`、`connect`，`body` 为 true 表示失败发生在读回包阶段）。非 2xx 回包里 401、403 记限频的 `error`，其余记限频的 `warn`；404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志，不占真实拒绝的限频窗口。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
@@ -149,6 +166,8 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 ## 测试
 
 `cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test search contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表，PostgreSQL 与 MySQL 上还会临时创建并删除写库函数 `kxed_search_bump_views`，MySQL 账号需要 `CREATE ROUTINE` 权限，开启 binlog 时还需要 SUPER 权限或 `log_bin_trust_function_creators = 1`。同步链路见 SYNC.md「测试」。
+
+TiDB 全文检索的语句路径用 MySQL 测试库验证：`cargo test --locked -p kxed-plugin-search --all-features --lib database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word -- --ignored --exact` 临时创建同名存储函数 `fts_match_word`（返回出现次数）与表 `kxed_search_fts_hits`，以 TiDB 方言执行检索，验证生成语句、参数绑定、多列 OR 与相关度排序，权限前提同上；TiDB Cloud 的真实分词与 BM25 语义 UNKNOWN。指向自建 TiDB 时运行同路径下的 `tidb_without_full_text_falls_back_to_like`，验证探测失败后回退 `LIKE`。
 
 外部引擎的测试标为 ignored，需要指向可丢弃的测试服务，每个用例使用随机前缀并删除自己的索引。本机服务由仓库根 `compose.yaml` 的 `search` profile 提供，下表的环境变量由 `cargo xtask services env` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)：
 

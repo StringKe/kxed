@@ -16,7 +16,7 @@ const MAX_TEXT_SEARCH_CONFIG_BYTES: usize = 63;
 #[serde(rename_all = "lowercase")]
 pub enum EngineKind {
     Database,
-    /// 进程内索引，只用于单进程开发与测试；N>1 时启动失败。
+    /// 进程内索引，只用于单进程开发与测试；N>1 时启动失败，除非 `allow_process_local_in_cluster` 显式承认。
     Memory,
     #[cfg(feature = "elasticsearch")]
     Elasticsearch,
@@ -33,6 +33,8 @@ pub enum EngineKind {
 #[derive(Deserialize)]
 pub struct SearchConfig {
     pub engine: EngineKind,
+    /// 承认 `memory` 引擎在集群里每个进程各有一份索引：不再拒绝启动，也不写降级告警。
+    pub allow_process_local_in_cluster: bool,
     pub default_limit: u32,
     pub max_limit: u32,
     pub postgres_text_search_config: String,
@@ -106,6 +108,7 @@ impl ConfigSection for SearchConfig {
 fn base_defaults() -> Value {
     json!({
         "engine": "database",
+        "allow_process_local_in_cluster": false,
         "default_limit": 20,
         "max_limit": MAX_LIMIT,
         "postgres_text_search_config": "simple",

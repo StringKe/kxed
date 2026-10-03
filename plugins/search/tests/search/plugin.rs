@@ -132,7 +132,7 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
 }
 
 #[tokio::test]
-async fn memory_engine_rejects_a_cluster() {
+async fn memory_engine_rejects_an_unacknowledged_cluster() {
     let mut single = harness()
         .config_override("search.engine", "memory")
         .boot()
@@ -150,6 +150,21 @@ async fn memory_engine_rejects_a_cluster() {
     )
     .await;
     assert!(message.contains("search.engine = memory"), "{message}");
+    assert!(
+        message.contains("allow_process_local_in_cluster"),
+        "{message}"
+    );
+
+    let mut acknowledged = harness()
+        .config_override("search.engine", "memory")
+        .config_override("search.allow_process_local_in_cluster", true)
+        .topology(ProcessTopology::cluster())
+        .boot()
+        .await
+        .unwrap();
+    let search = acknowledged.require_state::<Search>().unwrap();
+    assert!(matches!(search.engine(), SearchBackend::Memory(_)));
+    acknowledged.shutdown().await.unwrap();
 }
 
 /// 分析库在启动时不可达不影响 readiness，调用时返回 `Unavailable`，错误里不带连接串。
