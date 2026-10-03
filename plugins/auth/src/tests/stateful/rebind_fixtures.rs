@@ -14,12 +14,13 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 /// `held` 时 rebind 停在写入之前，直到 `open` 被关闭；`entered` 是同时停在这里的改绑数。
-/// `down` 时 rebind 与 revoke 直接失败，`revokes` 是 revoke 的调用次数。
+/// `down` 时 rebind 与 revoke 直接失败，`revoke_held` 时 revoke 不再返回，`revokes` 是 revoke 的调用次数。
 pub(super) struct Gate {
     pub(super) held: AtomicBool,
     pub(super) entered: AtomicUsize,
     pub(super) open: Semaphore,
     pub(super) down: AtomicBool,
+    pub(super) revoke_held: AtomicBool,
     pub(super) revokes: AtomicUsize,
 }
 
@@ -30,6 +31,7 @@ impl Gate {
             entered: AtomicUsize::new(0),
             open: Semaphore::new(0),
             down: AtomicBool::new(false),
+            revoke_held: AtomicBool::new(false),
             revokes: AtomicUsize::new(0),
         })
     }
@@ -97,6 +99,9 @@ impl AuthStore for GatedRebind {
         audit: &'a AuthAudit,
     ) -> AuthFuture<'a, u64> {
         self.gate.revokes.fetch_add(1, Ordering::SeqCst);
+        if self.gate.revoke_held.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
         if self.gate.down.load(Ordering::SeqCst) {
             return Box::pin(async { Err(AuthError::Unavailable) });
         }

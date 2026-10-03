@@ -5,7 +5,7 @@ use crate::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{sync::Arc, time::Duration};
 
-/// 存储超时按调用来源分开计数：请求与管理 API 的超时直接变成 503，后台清理与健康探测的超时只影响 readiness。
+/// 存储超时按调用来源分开计数：请求与管理 API 的超时直接变成 503，后台清理、健康探测与旧 cookie ID 重试的超时不直接影响请求。
 #[derive(Default)]
 pub(crate) struct StoreTimeouts {
     request: AtomicU64,
@@ -26,6 +26,15 @@ impl StoreTimeouts {
 
 tokio::task_local! {
     static DEADLINE: tokio::time::Instant;
+    static BACKGROUND: ();
+}
+
+/// `future` 里经 `TimedAuthStore` 的调用都按后台计时，供请求之外的重试使用。
+#[cfg(feature = "session")]
+pub(crate) fn in_background<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    BACKGROUND.scope((), future)
 }
 
 /// 外层 `operation_timeout` 的剩余时间；存储在期限内做可放弃的附带写入时据此收紧预算。
@@ -49,7 +58,7 @@ impl TimedAuthStore {
             .scope(deadline, tokio::time::timeout_at(deadline, future))
             .await
             .map_err(|_| {
-                let counter = if background {
+                let counter = if background || BACKGROUND.try_with(|_| ()).is_ok() {
                     &self.timeouts.background
                 } else {
                     &self.timeouts.request

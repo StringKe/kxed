@@ -81,7 +81,7 @@ impl AuthMetrics {
         self
     }
 
-    /// `path` 为 `request`（请求与管理 API）或 `background`（后台清理与存储健康探测）。
+    /// `path` 为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
     pub fn store_timeouts(&self, guard: &str, path: &str) -> u64 {
         self.timeouts
             .get(guard)

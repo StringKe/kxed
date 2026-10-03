@@ -1,4 +1,5 @@
 use super::cookie_store_broken;
+use crate::stateful::store::timed::in_background;
 use crate::stateful::{now, AuthSessions, AuthStore, RevokeScope};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::SessionStoreHandle;
@@ -59,7 +60,7 @@ impl AuthSessions {
         };
         if binding
             .tasks
-            .spawn("auth-cookie-retirement", retry)
+            .spawn("auth-cookie-retirement", in_background(retry))
             .is_err()
         {
             let _ = cookie_store_broken("old cookie id retirement could not be scheduled");
