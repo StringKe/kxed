@@ -42,16 +42,22 @@ pub struct SearchConfig {
     pub analytics: AnalyticsConfig,
     pub sync: SyncConfig,
     #[cfg(feature = "elasticsearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "elasticsearch")))]
     pub elasticsearch: crate::ClusterConfig,
     #[cfg(feature = "opensearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "opensearch")))]
     pub opensearch: crate::ClusterConfig,
     #[cfg(feature = "clickhouse")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "clickhouse")))]
     pub clickhouse: crate::ClickHouseConfig,
     #[cfg(feature = "meilisearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "meilisearch")))]
     pub meilisearch: crate::MeilisearchConfig,
     #[cfg(feature = "typesense")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "typesense")))]
     pub typesense: crate::TypesenseConfig,
     #[cfg(feature = "lake")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "lake")))]
     pub lake: crate::LakeConfig,
 }
 

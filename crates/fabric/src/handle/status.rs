@@ -239,6 +239,7 @@ impl FabricHandle {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
     pub fn pause_peer(&self, peer: NodeId, pause: bool) {
         if let Some(session) = self.inner.sessions.lock().get(&peer) {
             session.pause_app(pause);
@@ -246,6 +247,7 @@ impl FabricHandle {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
     pub fn pause_all_peers(&self, pause: bool) {
         for session in self.inner.sessions.lock().values() {
             session.pause_app(pause);

@@ -1,5 +1,7 @@
 //! `kxed-plugin-seaorm` 的 `#[audit]` 实体属性宏，经 `kxed_plugin_seaorm::audit` 或 `kxed::audit` 使用。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod entity;
 mod expand;
 mod path;

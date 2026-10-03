@@ -48,5 +48,9 @@ http-body = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [lints]
 workspace = true

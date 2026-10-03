@@ -1,5 +1,7 @@
 //! 为 kxed 请求图提供按 guard 索引的 domain-aware RBAC 授权。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod config;
 mod engine;
 mod layer;

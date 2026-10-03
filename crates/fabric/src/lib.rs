@@ -1,5 +1,7 @@
 //! kxed Fabric：成员、tell/ask、信用、session。不进应用 prelude。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod ask_table;
 mod auth;
 mod budget;
@@ -23,6 +25,7 @@ pub use config::{ConfigError as FabricConfigError, FabricConfig, FabricDetector,
 pub use handle::FabricHandle;
 pub use handle::PLACEMENT_PROBE_TTL;
 #[cfg(any(test, feature = "testing"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use handle::{tcp_pair, CountingHandler, EchoHandler};
 pub use handle::{
     DegradedReason, LocalPushInstalled, PlacementAgreement, ResidentHosts, SchedulerPlacement,

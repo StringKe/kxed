@@ -69,6 +69,7 @@ impl TaskPlugin {
     }
 
     #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     pub fn with_sql_storage(mut self, config: crate::storage::SqlTaskStoreConfig) -> Self {
         #[cfg(feature = "storage-redis")]
         {
@@ -80,6 +81,7 @@ impl TaskPlugin {
     }
 
     #[cfg(feature = "storage-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-redis")))]
     pub fn with_redis_storage(mut self, config: crate::storage::RedisTaskStoreConfig) -> Self {
         #[cfg(feature = "storage-sql")]
         {

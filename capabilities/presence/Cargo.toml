@@ -24,5 +24,9 @@ tracing = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [lints]
 workspace = true

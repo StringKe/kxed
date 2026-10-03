@@ -44,6 +44,7 @@ pub struct RedisConfig {
     pub reconnect_max_delay: Duration,
     pub reconnect_backoff_base: u32,
     #[cfg(feature = "replicas")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "replicas")))]
     pub replica: ReplicaSection,
 }
 

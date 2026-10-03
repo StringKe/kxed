@@ -1,5 +1,7 @@
 //! 服务端认证记录让登出与撤销在 HTTP 和长连接之间保持一致。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod cleanup;
 mod config;
 mod guards;
@@ -19,6 +21,7 @@ pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use plugin::{AuthCapability, AuthPlugin};
 pub use scope::TokenScope;
 #[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use stateful::SqlAuthStore;
 pub use stateful::{
     AuthAudit, AuthError, AuthFuture, AuthKind, AuthPrincipal, AuthSessionInfo,
@@ -29,6 +32,7 @@ pub use stateful::{
 pub use argon2;
 pub use jsonwebtoken;
 #[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sea_orm;
 
 #[cfg(test)]

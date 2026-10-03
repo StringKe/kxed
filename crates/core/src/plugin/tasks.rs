@@ -27,6 +27,7 @@ impl PluginStopToken {
 /// 让没有 PluginManager 的单测能驱动 service future 的取消路径。
 /// 生产路径的 token 一律由 TaskGroup 发放，这个句柄不参与 lifecycle。
 #[cfg(any(test, feature = "testing"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub struct PluginStopSignal(watch::Sender<bool>);
 
 #[cfg(any(test, feature = "testing"))]

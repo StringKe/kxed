@@ -1,6 +1,7 @@
 //! 由 `kxed` facade 重新导出的官方集成。每个 module 显式列出再导出的名字，plugin crate 新增的公开项要在这里登记后才进入 facade。
 
 #[cfg(feature = "auth")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth {
     pub use kxed_plugin_auth::{
         argon2, jsonwebtoken, AuthAudit, AuthCapability, AuthConfig, AuthError, AuthFuture,
@@ -16,10 +17,19 @@ pub mod auth {
         feature = "auth-postgres",
         feature = "auth-mysql"
     ))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(
+            feature = "auth-sqlite",
+            feature = "auth-postgres",
+            feature = "auth-mysql"
+        )))
+    )]
     pub use kxed_plugin_auth::{sea_orm, SqlAuthStore};
 }
 
 #[cfg(feature = "authz")]
+#[cfg_attr(docsrs, doc(cfg(feature = "authz")))]
 pub mod authz {
     pub use kxed_plugin_authz::{
         AuthorizationCapability, AuthorizationConfig, AuthorizationError, AuthorizationMetrics,
@@ -29,6 +39,7 @@ pub mod authz {
 }
 
 #[cfg(feature = "cache")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache {
     pub use kxed_plugin_cache::{
         moka, CacheCapability, CacheConfig, CacheKey, CachePlugin, CacheScope, CacheValue,
@@ -37,10 +48,13 @@ pub mod cache {
 }
 
 #[cfg(feature = "livecell")]
+#[cfg_attr(docsrs, doc(cfg(feature = "livecell")))]
 pub mod livecell {
     #[cfg(feature = "livecell-fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_livecell_fly as fly;
     #[cfg(feature = "livecell-sdui")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
     pub use kxed_plugin_livecell::sdui;
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, mesh, runtime_metrics, script,
@@ -62,23 +76,29 @@ pub mod livecell {
         REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
         FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
     };
 }
 
 #[cfg(feature = "redis")]
+#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub mod redis {
     #[cfg(feature = "redis-replicas")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "redis-replicas")))]
     pub use kxed_plugin_redis::ReplicaSection;
     pub use kxed_plugin_redis::{fred, RedisCapability, RedisConfig, RedisPlugin, RedisPool};
 }
 
 #[cfg(feature = "search")]
+#[cfg_attr(docsrs, doc(cfg(feature = "search")))]
 pub mod search {
     #[cfg(feature = "search-elasticsearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-elasticsearch")))]
     pub use kxed_plugin_search::ElasticsearchEngine;
     #[cfg(feature = "search-opensearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-opensearch")))]
     pub use kxed_plugin_search::OpenSearchEngine;
     pub use kxed_plugin_search::{
         hydrate, scope_condition, sync, AnalyticsConfig, AnalyticsEngine, AnalyticsOrder,
@@ -91,24 +111,33 @@ pub mod search {
         MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
     };
     #[cfg(feature = "search-clickhouse")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-clickhouse")))]
     pub use kxed_plugin_search::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
     #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(feature = "search-elasticsearch", feature = "search-opensearch")))
+    )]
     pub use kxed_plugin_search::{
         ClusterAuth, ClusterConfig, ElasticsearchOptions, OpenSearchOptions, Refresh,
         RefreshSetting,
     };
     #[cfg(feature = "search-lake")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-lake")))]
     pub use kxed_plugin_search::{
         LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
         MAX_LAKE_QUERY_TIMEOUT,
     };
     #[cfg(feature = "search-meilisearch")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-meilisearch")))]
     pub use kxed_plugin_search::{MeilisearchConfig, MeilisearchEngine};
     #[cfg(feature = "search-typesense")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "search-typesense")))]
     pub use kxed_plugin_search::{TypesenseConfig, TypesenseEngine};
 }
 
 #[cfg(feature = "security")]
+#[cfg_attr(docsrs, doc(cfg(feature = "security")))]
 pub mod security {
     pub use kxed_plugin_security::{
         CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityCapability,
@@ -122,10 +151,20 @@ pub mod security {
     feature = "session-redis",
     feature = "auth-session"
 ))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "session-memory",
+        feature = "session-redis",
+        feature = "auth-session"
+    )))
+)]
 pub mod session {
     #[cfg(feature = "session-memory")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "session-memory")))]
     pub use kxed_plugin_session::MokaStore;
     #[cfg(feature = "session-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
     pub use kxed_plugin_session::RedisStore;
     pub use kxed_plugin_session::{
         clear_authenticated, cycle_id_keep_old, is_authenticated, mark_authenticated,
@@ -142,6 +181,14 @@ pub mod session {
     feature = "seaorm-mysql",
     feature = "seaorm-sqlite"
 ))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql",
+        feature = "seaorm-sqlite"
+    )))
+)]
 pub mod seaorm {
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, sea_orm, DatabaseCapability, DatabaseConfig,

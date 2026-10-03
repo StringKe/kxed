@@ -1,5 +1,7 @@
 //! kxed 的 typed、bounded、best-effort server-side Event 能力。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod codec;
 mod contract;
 mod fanout;
@@ -10,6 +12,7 @@ mod plugin;
 mod registry;
 mod service;
 #[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 mod wire;
 

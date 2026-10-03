@@ -44,5 +44,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net",
 [target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [lints]
 workspace = true

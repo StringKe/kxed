@@ -31,5 +31,9 @@ kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testin
 kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [lints]
 workspace = true

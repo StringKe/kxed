@@ -2,6 +2,8 @@
 //! 负责配置、进程能力、plugin SPI、lifecycle、health、task ownership，
 //! 以及 handler 上下文、错误类型与 WebSocket transport 合同。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 pub mod access;
 pub mod audit;
 mod capability;
@@ -12,6 +14,7 @@ mod kind;
 pub mod plugin;
 mod request;
 #[cfg(any(test, feature = "testing"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 mod topology;
 mod transport;

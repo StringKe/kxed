@@ -38,6 +38,7 @@ pub struct SessionPlugin {
 
 impl SessionPlugin {
     #[cfg(feature = "memory-store")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "memory-store")))]
     pub fn new() -> Self {
         let install: StoreInstaller = Box::new(|config| {
             config
@@ -70,6 +71,7 @@ impl SessionPlugin {
     }
 
     #[cfg(feature = "redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
     pub fn redis() -> Self {
         Self {
             source: StoreSource::Redis,

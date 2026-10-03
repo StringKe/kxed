@@ -2,6 +2,8 @@
 //! `ElementKind` 主题槽位。runtime 层 `kxed-livecell` 在这里整体 re-export，只依赖本 crate
 //! 即可写完整页面。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 pub mod account;
 pub mod action_bar;
 pub mod actions;

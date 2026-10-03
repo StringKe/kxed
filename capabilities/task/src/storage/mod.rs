@@ -30,11 +30,13 @@ mod connection_rules;
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::{SqlTaskStore, SqlTaskStoreConfig};
 
 #[cfg(feature = "storage-redis")]
 mod redis;
 #[cfg(feature = "storage-redis")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-redis")))]
 pub use redis::{RedisTaskStore, RedisTaskStoreConfig};
 
 pub const MAX_STORED_TASK_BYTES: usize = 131_072;

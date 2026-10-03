@@ -1,5 +1,7 @@
 //! 为 kxed 提供 Tower Sessions lifecycle 与 HTTP pipeline 集成。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod backend;
 mod class;
 mod config;
@@ -31,8 +33,10 @@ pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 
 #[cfg(feature = "memory-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "memory-store")))]
 pub use memory::MokaStore;
 #[cfg(feature = "redis")]
+#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub use redis::RedisStore;
 
 pub use tower_sessions;

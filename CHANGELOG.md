@@ -71,6 +71,7 @@
 - benchmark：基线记录与比较（`KXED_BENCH_RECORD`、`KXED_BENCH_BASELINE`、`KXED_BENCH_BASELINE_TOLERANCE`、`KXED_BENCH_REVISION`），surfaces 绝对下限只在参照画像上判定，ssh 放置预检硬件画像与 binary SHA-256，Resident R11 不可传递分区，Task `--partition` 场景。
 - 示例 `examples/resident-sql`：Resident 状态存在 SQL 里，用激活 fence 做条件写。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。code-shape 不把 rustdoc fenced 代码块的行计入 3 行注释上限。
+- docs.rs：全部发布 crate 配置 `all-features` 与 `--cfg docsrs`，feature 门控的公开项在文档里标注所需 feature。
 
 ### 变更
 

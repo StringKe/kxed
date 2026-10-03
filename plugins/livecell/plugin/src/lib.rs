@@ -2,6 +2,8 @@
 //! WebSocket 面。跨进程投递经 `mesh` 的 SPI 由 host 反向注入，本 package 不认识
 //! Fabric，也不反向依赖 facade。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 pub use kxed_livecell::elements;
 pub use kxed_livecell::store;
 pub use kxed_livecell::{html, script, style};
@@ -24,6 +26,7 @@ pub use kxed_livecell::{
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
 /// 因此产品页面只从这一个 module 取类型。
 #[cfg(feature = "sdui")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
 pub mod sdui {
     pub use kxed_livecell_sdui::*;
 }
@@ -47,6 +50,7 @@ mod errors;
 #[cfg(feature = "fly")]
 mod fly;
 #[cfg(feature = "fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
 pub(crate) mod fanout;
 mod forward;

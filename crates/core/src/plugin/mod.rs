@@ -25,5 +25,6 @@ pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
 pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTaskAborted, PluginTasks};
 #[cfg(any(test, feature = "testing"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use tasks::PluginStopSignal;
 pub use tasks::PluginStopToken;

@@ -1,5 +1,7 @@
 //! 为 kxed public request graph 集成 Tower HTTP security policy。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod body_limit;
 mod config;
 mod csrf;

@@ -1,6 +1,8 @@
 //! kxed 是官方默认组装与便利 facade。应用也可以直接组合独立 capability
 //! crate、官方 plugin crate 和第三方 plugin；Fabric node API 不进入 [`prelude`]。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 extern crate self as kxed;
 
 pub use axum;
@@ -55,6 +57,14 @@ use kxed_fabric::{
     feature = "seaorm-mysql",
     feature = "seaorm-sqlite"
 ))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql",
+        feature = "seaorm-sqlite"
+    )))
+)]
 pub use kxed_plugin_seaorm::audit;
 
 #[cfg(test)]
@@ -134,6 +144,7 @@ mod residents;
 mod runtime;
 mod serialization;
 #[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 mod topic;
 

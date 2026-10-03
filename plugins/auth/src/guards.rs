@@ -39,6 +39,7 @@ impl AuthGuard {
     }
 
     #[cfg(feature = "session")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "session")))]
     pub fn with_sessions(mut self) -> Self {
         self.sessions = true;
         self

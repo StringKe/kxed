@@ -1,5 +1,7 @@
 //! 为 kxed 提供基于 Moka 的有界本地 cache lifecycle。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 mod config;
 mod plugin;
 mod topology;

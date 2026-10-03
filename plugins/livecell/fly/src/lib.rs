@@ -1,11 +1,14 @@
 //! 应用层依赖 SDUI 组件；数据操作留在异步 handler 中，render 只使用已取得的状态。
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 pub mod account;
 mod audit;
 pub mod panel;
 pub mod relation;
 pub mod resource;
 #[cfg(feature = "seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
 pub mod seaorm;
 
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
