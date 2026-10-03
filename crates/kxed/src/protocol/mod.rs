@@ -11,7 +11,7 @@ mod udp;
 mod write_timeout;
 mod ws;
 
-pub use router::{PluginRoutes, Router};
+pub use router::Router;
 pub use tcp::{LengthPrefixTcpFramer, Tcp, TcpDecoder, TcpFramer, MAX_TCP_PAYLOAD};
 pub use udp::{Datagram, UdpCtx, MAX_UDP_PAYLOAD};
 pub use ws::{Ws, WsExt, WsFrame};

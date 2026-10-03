@@ -32,7 +32,7 @@ pub use kxed_core::audit;
 pub use kxed_core::{
     config_schema_error, Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
     ConfigSources, EnvironmentSource, ExposeSecret, Guard, GuardName, GuardNameError, Identity,
-    IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret, SecretString,
+    IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret, SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -181,8 +181,8 @@ pub(crate) use protocol::{
 #[cfg(test)]
 pub(crate) use protocol::{new_connection, new_ws_connection};
 pub use protocol::{
-    Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws,
-    WsExt, WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    Datagram, LengthPrefixTcpFramer, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws, WsExt,
+    WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
 pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{

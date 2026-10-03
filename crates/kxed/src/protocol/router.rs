@@ -5,10 +5,8 @@ use kxed_core::is_reserved_http_path;
 use std::future::Future;
 use std::sync::Arc;
 
-/// plugin 侧的 WebSocket 路由表由 kxed-core 拥有，facade 只保留 `PluginRoutes` 这个名字，
-/// 让第三方 plugin 依赖 kernel 就能注册 WebSocket 路由。
-pub use kxed_core::WsRoutes as PluginRoutes;
-
+/// 应用自己的路由表，交给 `App::routes`；与 `axum::Router`（facade 再导出为 [`AxumRouter`]）不是同一个类型。
+/// plugin 侧注册 WebSocket 用 kxed-core 的 [`kxed_core::WsRoutes`]。
 pub struct Router {
     pub(crate) inner: AxumRouter,
     pub(crate) ws: Vec<WsRoute>,

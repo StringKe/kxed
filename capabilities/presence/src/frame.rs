@@ -7,8 +7,8 @@ use tokio::sync::mpsc;
 #[derive(Default)]
 #[doc(hidden)]
 pub struct EventFrameState {
-    json: OnceLock<Result<Bytes, EventJsonError>>,
-    text: OnceLock<Result<Box<dyn std::any::Any + Send + Sync>, EventJsonError>>,
+    json: OnceLock<Result<Bytes, FrameJsonError>>,
+    text: OnceLock<Result<Box<dyn std::any::Any + Send + Sync>, FrameJsonError>>,
     retention: OnceLock<Option<FrameRetentionLease>>,
 }
 
@@ -49,14 +49,14 @@ pub enum ClientFrame {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EventJsonError {
+pub enum FrameJsonError {
     MissingCodec,
     Decode,
     Encode,
     TooLarge,
 }
 
-impl EventJsonError {
+impl FrameJsonError {
     pub fn reject(self) -> Reject {
         match self {
             Self::TooLarge => Reject::TooLarge,
@@ -69,7 +69,7 @@ impl EventJsonError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameDeliveryError {
     Reject(Reject),
-    EventJson(EventJsonError),
+    EventJson(FrameJsonError),
 }
 
 impl FrameDeliveryError {
@@ -87,8 +87,8 @@ impl From<Reject> for FrameDeliveryError {
     }
 }
 
-impl From<EventJsonError> for FrameDeliveryError {
-    fn from(value: EventJsonError) -> Self {
+impl From<FrameJsonError> for FrameDeliveryError {
+    fn from(value: FrameJsonError) -> Self {
         Self::EventJson(value)
     }
 }
@@ -179,15 +179,15 @@ impl ClientFrame {
 
     pub fn websocket_bytes(
         &self,
-        render: impl FnOnce(&[u8; 16], &[u8]) -> Result<Bytes, EventJsonError>,
-    ) -> Result<Bytes, EventJsonError> {
+        render: impl FnOnce(&[u8; 16], &[u8]) -> Result<Bytes, FrameJsonError>,
+    ) -> Result<Bytes, FrameJsonError> {
         let Self::Event {
             codec,
             body,
             websocket,
         } = self
         else {
-            return Err(EventJsonError::Decode);
+            return Err(FrameJsonError::Decode);
         };
         websocket.json.get_or_init(|| render(codec, body)).clone()
     }
@@ -195,13 +195,13 @@ impl ClientFrame {
     #[doc(hidden)]
     pub fn websocket_text<T>(
         &self,
-        validate: impl FnOnce() -> Result<T, EventJsonError>,
-    ) -> Result<T, EventJsonError>
+        validate: impl FnOnce() -> Result<T, FrameJsonError>,
+    ) -> Result<T, FrameJsonError>
     where
         T: Clone + Send + Sync + 'static,
     {
         let Self::Event { websocket, .. } = self else {
-            return Err(EventJsonError::Decode);
+            return Err(FrameJsonError::Decode);
         };
         let cached = websocket.text.get_or_init(|| {
             validate().map(|text| Box::new(text) as Box<dyn std::any::Any + Send + Sync>)
@@ -210,7 +210,7 @@ impl ClientFrame {
             Ok(text) => text
                 .downcast_ref::<T>()
                 .cloned()
-                .ok_or(EventJsonError::Encode),
+                .ok_or(FrameJsonError::Encode),
             Err(error) => Err(*error),
         }
     }

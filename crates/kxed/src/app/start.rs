@@ -3,8 +3,8 @@ use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
 use crate::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, AppErr,
-    FabricHandle, FabricKernel, PluginRoutes, Result, Runtime, RuntimeConfig, RuntimeConfigParts,
-    RuntimeOwner, APP_SLOT,
+    FabricHandle, FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner,
+    APP_SLOT,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -75,7 +75,7 @@ impl App {
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
-        plugins.provide_framework_state(PluginRoutes::default())?;
+        plugins.provide_framework_state(crate::WsRoutes::default())?;
         let kernel = tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),

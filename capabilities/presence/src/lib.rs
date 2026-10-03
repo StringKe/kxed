@@ -9,7 +9,7 @@ mod types;
 pub use config::PresenceConfig;
 pub use connections::ConnMap;
 pub use frame::{
-    ClientFrame, EventFrameState, EventJsonError, FrameDeliveryError, FrameRetentionLease,
+    ClientFrame, EventFrameState, FrameDeliveryError, FrameJsonError, FrameRetentionLease,
     FrameSendError, FrameSink, FrameValidator,
 };
 pub use handler::PresenceHandler;

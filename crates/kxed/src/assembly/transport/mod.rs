@@ -9,8 +9,8 @@ use crate::plugin::{
     PluginShutdown, PluginStart,
 };
 use crate::{
-    http_bind, App, PluginError, PluginId, PluginRoutes, Router, Runtime, TcpFn, TcpFramer, UdpFn,
-    WsRoute, MAX_TCP_PAYLOAD,
+    http_bind, App, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn, WsRoute,
+    WsRoutes, MAX_TCP_PAYLOAD,
 };
 use spawn::BoundSockets;
 use std::net::SocketAddr;
@@ -119,7 +119,7 @@ impl Plugin for TransportPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = Self::runtime(&ctx)?;
-            let routes = ctx.state::<PluginRoutes>()?.seal()?;
+            let routes = ctx.state::<WsRoutes>()?.seal()?;
             self.router
                 .as_mut()
                 .ok_or_else(|| PluginError::message("transport routes were already consumed"))?

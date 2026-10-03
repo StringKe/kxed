@@ -5,7 +5,7 @@ use crate::{
     Runtime, TopicFanout, TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
 };
 use axum::extract::ws::Utf8Bytes;
-use kxed_presence::{EventJsonError as PresenceEventJsonError, FrameSendError, FrameSink};
+use kxed_presence::{FrameJsonError, FrameSendError, FrameSink};
 use std::sync::Arc;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
@@ -26,9 +26,7 @@ pub(crate) fn websocket_event_frame<E: Event>(
     })
 }
 
-pub(crate) fn event_json_bytes(
-    frame: &ClientFrame,
-) -> std::result::Result<Bytes, PresenceEventJsonError> {
+pub(crate) fn event_json_bytes(frame: &ClientFrame) -> std::result::Result<Bytes, FrameJsonError> {
     frame.websocket_bytes(|codec, body| {
         event_json_from_parts(codec, body).map_err(map_event_json_error)
     })
@@ -36,7 +34,7 @@ pub(crate) fn event_json_bytes(
 
 pub(crate) fn event_websocket_text(
     frame: &ClientFrame,
-) -> std::result::Result<Utf8Bytes, PresenceEventJsonError> {
+) -> std::result::Result<Utf8Bytes, FrameJsonError> {
     frame.websocket_text(|| {
         let json = event_json_bytes(frame)?;
         validated_websocket_text(json, || record_event_utf8_validation(frame))
@@ -46,12 +44,12 @@ pub(crate) fn event_websocket_text(
 pub(crate) fn validated_websocket_text(
     json: Bytes,
     on_validation: impl FnOnce(),
-) -> std::result::Result<Utf8Bytes, PresenceEventJsonError> {
+) -> std::result::Result<Utf8Bytes, FrameJsonError> {
     if json.len() > protocol::MAX_WEBSOCKET_PAYLOAD {
-        return Err(PresenceEventJsonError::TooLarge);
+        return Err(FrameJsonError::TooLarge);
     }
     on_validation();
-    Utf8Bytes::try_from(json).map_err(|_| PresenceEventJsonError::Encode)
+    Utf8Bytes::try_from(json).map_err(|_| FrameJsonError::Encode)
 }
 
 /// 已是 `Utf8Bytes` 的文本只剩帧长上限要判。
@@ -76,25 +74,25 @@ pub(crate) const UTF8_PROBE_CODEC: [u8; 16] = [0xa5; 16];
 pub(crate) static UTF8_PROBE_VALIDATIONS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-pub(crate) fn event_json_reject(error: PresenceEventJsonError) -> Reject {
+pub(crate) fn event_json_reject(error: FrameJsonError) -> Reject {
     error.reject()
 }
 
-pub(crate) fn event_json_category(error: PresenceEventJsonError) -> &'static str {
+pub(crate) fn event_json_category(error: FrameJsonError) -> &'static str {
     match error {
-        PresenceEventJsonError::MissingCodec => "missing_codec",
-        PresenceEventJsonError::Decode => "decode",
-        PresenceEventJsonError::Encode => "encode",
-        PresenceEventJsonError::TooLarge => "too_large",
+        FrameJsonError::MissingCodec => "missing_codec",
+        FrameJsonError::Decode => "decode",
+        FrameJsonError::Encode => "encode",
+        FrameJsonError::TooLarge => "too_large",
     }
 }
 
-fn map_event_json_error(error: EventJsonError) -> PresenceEventJsonError {
+fn map_event_json_error(error: EventJsonError) -> FrameJsonError {
     match error {
-        EventJsonError::MissingCodec => PresenceEventJsonError::MissingCodec,
-        EventJsonError::Decode => PresenceEventJsonError::Decode,
-        EventJsonError::Encode => PresenceEventJsonError::Encode,
-        EventJsonError::TooLarge => PresenceEventJsonError::TooLarge,
+        EventJsonError::MissingCodec => FrameJsonError::MissingCodec,
+        EventJsonError::Decode => FrameJsonError::Decode,
+        EventJsonError::Encode => FrameJsonError::Encode,
+        EventJsonError::TooLarge => FrameJsonError::TooLarge,
     }
 }
 
