@@ -195,10 +195,13 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
             .unwrap()
             .load()
             .unwrap();
-        assert!(
-            repository.section::<AuthConfig>().is_err(),
-            "{key} accepted"
-        );
+        let Err(error) = repository.section::<AuthConfig>() else {
+            panic!("{key} accepted");
+        };
+        let field = key.rsplit('.').next().unwrap();
+        if field.ends_with("_seconds") || field.ends_with("_secs") {
+            assert!(error.to_string().contains(field), "{key}: {error}");
+        }
     }
     let repository = ConfigLoader::testing()
         .with_override("auth.stateful.operation_timeout", "1500ms")
