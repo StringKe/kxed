@@ -10,7 +10,7 @@
 
 ## 1. 起点
 
-kxed 固定使用 Rust `1.98.0`。
+kxed 固定使用 Rust `1.98.1`。
 
 ```bash
 cargo new chat-backend

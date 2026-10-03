@@ -45,7 +45,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 
 | 工具 | 用于 | 安装 | 缺失时 |
 |---|---|---|---|
-| rustup | 全部步骤 | 按 [rustup.rs](https://rustup.rs/) 安装；仓库的 `rust-toolchain.toml` 自动装 Rust `1.98.0`、clippy 与 rustfmt | 无法构建 |
+| rustup | 全部步骤 | 按 [rustup.rs](https://rustup.rs/) 安装；仓库的 `rust-toolchain.toml` 自动装 Rust `1.98.1`、clippy 与 rustfmt | 无法构建 |
 | cargo-nextest | gate 的 `test-build`、`test`，Task SQL 轮次 | `cargo install --locked cargo-nextest` | 该步 FAIL |
 | cargo-audit | gate 的 `advisory` | `cargo install --locked cargo-audit` | 该步 FAIL |
 | cargo-deny | release 的 `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
@@ -59,7 +59,7 @@ gate 的 `cluster-smokes` 固定占用 `default-process-smoke` 的 TCP 8080、94
 
 ## 本地门禁
 
-仓库固定使用 Rust `1.98.0`。提交前从仓库根目录运行：
+仓库固定使用 Rust `1.98.1`。提交前从仓库根目录运行：
 
 ```bash
 cargo xtask gate

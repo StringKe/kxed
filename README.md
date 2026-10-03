@@ -8,7 +8,7 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 
 ## 快速开始
 
-仓库使用 Rust `1.98.0`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。kxed 还没有发布到 crates.io，应用从 git 仓库依赖它，并照抄下面的 `[patch.crates-io]`，原因见[依赖补丁](#依赖补丁)：
+仓库使用 Rust `1.98.1`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。kxed 还没有发布到 crates.io，应用从 git 仓库依赖它，并照抄下面的 `[patch.crates-io]`，原因见[依赖补丁](#依赖补丁)：
 
 ```toml
 [package]
