@@ -103,6 +103,7 @@
 - 部署：production 下 session cookie 为 `Secure`；代理拓扑的 `server.connections.max_per_source` 设为 4096；EC2 binary 按 revision 安装；nginx、caddy、redis 与 debian 镜像升级。
 - HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条（原为全进程一条），新增 `code` 字段取 `AppErr` 的 code，不写 message；`AppErr` 转成响应时把 code 附在 response extensions 的 `kxed_core::AppErrCode` 上。
 - Auth：jsonwebtoken 改用 plugin 内的 ring `CryptoProvider`（`kxed_plugin_auth::RING_PROVIDER`、`install_crypto_provider()`），`auth`、`auth-session`、`authz` 与 `livecell-fly` 不再编译 aws-lc-rs，构建不再需要 cmake。`kxed_plugin_auth::jsonwebtoken` 的 `encode` 与 `decode` 先安装该后端；直接依赖 jsonwebtoken、在 AuthPlugin 启动前签发 JWT 的应用先调用 `install_crypto_provider()`。
+- 示例 full-backend 与 plugin-stack 删除手写的提交结局包装，Task 提交错误直接经框架转换成 `AppErr`。504 `commit_unknown` 正文多一个 `message` 字段，`error` 与 `task_id` 不变。
 
 ### 修复
 

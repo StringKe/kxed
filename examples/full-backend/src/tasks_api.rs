@@ -1,5 +1,5 @@
 use crate::access::Operator;
-use crate::submission::{submit_error, with_client_key, SubmitErr};
+use crate::submission::with_client_key;
 use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
 use kxed::{CancelOutcome, TaskId, TaskStatus};
@@ -62,20 +62,18 @@ pub(super) async fn submit_sleep(
     Query(query): Query<SleepQuery>,
     headers: HeaderMap,
     ctx: AppCtx,
-) -> Result<Json<TaskIdResponse>, SubmitErr> {
+) -> Result<Json<TaskIdResponse>, AppErr> {
     if query.ms > MAX_SLEEP_MS {
         return Err(AppErr::new(
             StatusCode::BAD_REQUEST,
             format!("ms must be in 0..={MAX_SLEEP_MS}"),
-        )
-        .into());
+        ));
     }
     let service = service(&ctx)?;
     let options = with_client_key(TaskOptions::default(), &headers)?;
     let handle = SleepTask { millis: query.ms }
         .submit(&service, options)
-        .await
-        .map_err(submit_error)?;
+        .await?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),
     }))

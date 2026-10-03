@@ -1,5 +1,5 @@
 use super::access::Operator;
-use super::submission::{submit_error, with_client_key, SubmitErr};
+use super::submission::with_client_key;
 use super::tasks_api::service;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::{HeaderMap, StatusCode};
@@ -69,7 +69,7 @@ pub(super) async fn dispatch_report(
     headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<&'static str, SubmitErr> {
+) -> std::result::Result<&'static str, AppErr> {
     let service = service(&ctx)?;
     let task = DeliverReport {
         uid: user,
@@ -83,8 +83,7 @@ pub(super) async fn dispatch_report(
             return Err(AppErr::new(
                 StatusCode::BAD_REQUEST,
                 format!("delay_ms must be in 1..={MAX_DELAY_MS}"),
-            )
-            .into());
+            ));
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
             let at = SystemTime::now() + Duration::from_millis(delay_ms);
@@ -95,6 +94,6 @@ pub(super) async fn dispatch_report(
                 .await
         }
     };
-    result.map_err(submit_error)?;
+    result?;
     Ok("queued\n")
 }

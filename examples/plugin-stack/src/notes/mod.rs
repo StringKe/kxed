@@ -3,10 +3,9 @@ mod touch;
 
 use crate::logged;
 use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
-use kxed::axum::response::{IntoResponse, Response};
 use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
 use kxed::prelude::*;
-use kxed::{IdempotencyKey, TaskId, TaskSubmitError};
+use kxed::IdempotencyKey;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
@@ -19,41 +18,6 @@ use touch::TouchNote;
 /// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
 const SCHEMA_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)";
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
-
-#[derive(Serialize)]
-struct CommitUnknownResponse {
-    error: &'static str,
-    task_id: String,
-}
-
-/// 提交确认丢失时 Task 可能已经接纳：回 504 并带上 TaskId，不给可重试的 503，
-/// 客户端用原 `Idempotency-Key` 重提时存储返回原 Task，不会产生第二个。
-pub(crate) enum TouchErr {
-    App(AppErr),
-    CommitUnknown(TaskId),
-}
-
-impl From<AppErr> for TouchErr {
-    fn from(error: AppErr) -> Self {
-        Self::App(error)
-    }
-}
-
-impl IntoResponse for TouchErr {
-    fn into_response(self) -> Response {
-        match self {
-            Self::App(error) => error.into_response(),
-            Self::CommitUnknown(id) => (
-                StatusCode::GATEWAY_TIMEOUT,
-                Json(CommitUnknownResponse {
-                    error: "commit_unknown",
-                    task_id: id.to_string(),
-                }),
-            )
-                .into_response(),
-        }
-    }
-}
 
 /// 建表放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
 pub(crate) struct NotesPlugin;
@@ -154,11 +118,12 @@ pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<N
 }
 
 /// 等 Task 到达终态再读库返回，响应里的 updated_* 就是 Task handler 写下的值。
+/// 提交确认丢失时框架回带 `task_id` 的 504 `commit_unknown`，客户端用原 `Idempotency-Key` 重提取回原 Task。
 pub(crate) async fn touch_note(
     Path(id): Path<i64>,
     headers: HeaderMap,
     ctx: AppCtx,
-) -> Result<Json<NoteView>, TouchErr> {
+) -> Result<Json<NoteView>, AppErr> {
     let db = database(&ctx)?;
     visible(&db, id).await?;
     let service = ctx
@@ -178,11 +143,8 @@ pub(crate) async fn touch_note(
             })?;
         options = options.with_idempotency_key(key);
     }
-    let handle = TouchNote { id }
-        .submit(&service, options)
-        .await
-        .map_err(submit_error)?;
-    let outcome = handle.result().await.map_err(AppErr::from)?;
+    let handle = TouchNote { id }.submit(&service, options).await?;
+    let outcome = handle.result().await?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(()) => Ok(Json(visible(&db, id).await?.into())),
         // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
@@ -192,8 +154,7 @@ pub(crate) async fn touch_note(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "note touch failed",
                 format!("{other:?}"),
-            )
-            .into())
+            ))
         }
     }
 }
@@ -214,12 +175,4 @@ async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppE
 fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
     ctx.state::<DatabaseConnection>()
         .ok_or_else(|| AppErr::message("database connection unavailable"))
-}
-
-fn submit_error(error: TaskSubmitError) -> TouchErr {
-    if let Some(id) = error.commit_unknown_id() {
-        tracing::error!(task_id = %id, "touch task commit outcome is unknown");
-        return TouchErr::CommitUnknown(id);
-    }
-    AppErr::from(error).into()
 }

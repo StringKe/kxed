@@ -1,5 +1,5 @@
 use super::access::Operator;
-use super::submission::{submit_error, with_client_key, SubmitErr};
+use super::submission::with_client_key;
 use super::tasks_api::{service as task_service, status_name};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
@@ -131,7 +131,7 @@ pub(super) async fn compute_report(
     headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<(HeaderMap, String), SubmitErr> {
+) -> std::result::Result<(HeaderMap, String), AppErr> {
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
     let service = task_service(&ctx)?;
@@ -139,19 +139,15 @@ pub(super) async fn compute_report(
     let reduce_options = with_client_key(TaskOptions::default(), &headers)?;
     let map = ComputeFanout { text: text.clone() }
         .submit(&service, map_options)
-        .await
-        .map_err(submit_error)?;
-    let mapped = map.result().await.map_err(AppErr::from)?;
+        .await?;
+    let mapped = map.result().await?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
-        return Err(unfinished("map", mapped.status()).into());
+        return Err(unfinished("map", mapped.status()));
     }
-    let reduced = ComputeJob { text }
-        .submit(&service, reduce_options)
-        .await
-        .map_err(submit_error)?;
-    let outcome = reduced.result().await.map_err(AppErr::from)?;
+    let reduced = ComputeJob { text }.submit(&service, reduce_options).await?;
+    let outcome = reduced.result().await?;
     let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
-        return Err(unfinished("reduce", outcome.status()).into());
+        return Err(unfinished("reduce", outcome.status()));
     };
     let mut response = HeaderMap::new();
     response.insert(
