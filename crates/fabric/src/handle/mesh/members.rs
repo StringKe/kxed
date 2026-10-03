@@ -1,4 +1,11 @@
-use super::*;
+use crate::handle::{
+    allowed_peers, retire_session, warn_passive_join, FabricHandle, Inner, MembershipProjection,
+};
+use crate::membership::{LivePeer, LivePeerSnapshot};
+use crate::types::{NodeId, MAX_NODES};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePeerSnapshot) {
     let peers = &observed.peers;

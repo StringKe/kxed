@@ -1,6 +1,8 @@
-use super::*;
+use super::{PeerHello, HELLO_VERSION};
 use crate::auth::{AuthKey, HandshakeRole};
 use crate::wire_shape::WireShapes;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 mod auth;
 mod codec;

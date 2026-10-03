@@ -1,4 +1,7 @@
-use super::*;
+use super::{CloseReason, Session, SessionTask};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tokio::task::JoinHandle;
 
 impl Session {
     pub(crate) fn task_count(&self) -> usize {

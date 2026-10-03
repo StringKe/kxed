@@ -1,4 +1,8 @@
-use super::*;
+use super::Inner;
+use crate::session::Session;
+use crate::types::{AckErr, AskErr, NodeId, Reject, MAX_NODES};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 pub(super) struct NodeTargets {
     nodes: [NodeId; MAX_NODES - 1],

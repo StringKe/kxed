@@ -1,4 +1,4 @@
-use super::*;
+use super::Session;
 
 impl Session {
     pub(crate) fn set_route_token(&self, token: u64) {

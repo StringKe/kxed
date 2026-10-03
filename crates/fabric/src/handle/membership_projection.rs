@@ -1,4 +1,9 @@
-use super::*;
+use super::{Inner, NodeTargets};
+use crate::membership::LivePeer;
+use crate::session::PeerHello;
+use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
+use crate::TaskAdmissionGates;
+use std::collections::HashMap;
 
 pub(super) struct MembershipProjection {
     pub(super) peers: HashMap<NodeId, LivePeer>,

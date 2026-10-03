@@ -1,4 +1,9 @@
 use super::*;
+use crate::membership::LivePeerSnapshot;
+use crate::types::{
+    ASK_SLOTS, KIND_BROADCAST, KIND_CONNECTION_PUSH, KIND_CRON_SEEN, KIND_RESIDENT_CALL,
+    KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT,
+};
 use support::*;
 
 #[cfg(unix)]

@@ -1,4 +1,5 @@
-use super::*;
+use super::PresenceTable;
+use crate::types::NodeId;
 
 /// snapshot 收尾的清扫在调用方的批次之间推进，避免 owner route 规模阻塞 session reader。
 pub(super) struct OwnerSweep {

@@ -1,4 +1,8 @@
-use super::*;
+use super::FrameSet;
+use crate::codec::WIRE_SEGMENTS;
+use crate::types::BATCH_FRAMES;
+use std::io::IoSlice;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 const MAX_WRITE_SLICES: usize = BATCH_FRAMES * WIRE_SEGMENTS;
 

@@ -1,8 +1,5 @@
-use crate::types::{
-    Dest, Envelope, EnvelopeParts, NodeId, Reject, ReplyParts, TopicId, Uid, ACK_BATCH_IDS,
-    MAX_METADATA, MAX_PAYLOAD,
-};
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use crate::types::{EnvelopeParts, Reject, ReplyParts, MAX_METADATA, MAX_PAYLOAD};
+use bytes::Bytes;
 
 pub const FLAG_TELL: u8 = 0;
 pub const FLAG_ASK: u8 = 1;
@@ -125,7 +122,6 @@ mod validation;
 pub use decode::decode_rest;
 pub use encode::encode;
 pub(crate) use encode::{encode_ack_batch, encode_wire};
-use validation::{decode_dest, validate_control_header};
 pub(crate) use validation::{encoded_envelope_len, encoded_envelope_parts_len};
 pub use validation::{validate_envelope, validate_envelope_parts};
 

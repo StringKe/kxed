@@ -6,29 +6,23 @@ use crate::codec::{
 };
 use crate::config::{ConfigError, FabricConfig};
 use crate::inbound::{InboundLease, InboundTracker};
-use crate::membership::{LivePeer, LivePeerSnapshot, Membership};
+use crate::membership::{LivePeer, Membership};
 use crate::metrics::Metrics;
 use crate::session::{
     confirm_admission, exchange_hello, hello_version_mismatch, CloseReason, PeerHello,
     PresenceTable, Session, SessionDepartureHook, SessionFailureHook,
 };
 use crate::types::{
-    allows_tell_tag, is_presence_control_kind, is_task_transport_kind, AckErr, AskErr,
-    AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler, NodeCapabilities,
-    NodeId, Reject, ReplyParts, TopicId, Uid, ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD,
-    HANDSHAKE_SLOTS, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
-    KIND_CONNECTION_PUSH, KIND_CRON_SEEN, KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE,
-    KIND_JOB_STEAL, KIND_PLACEMENT_VIEW, KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL,
-    KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT,
-    KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT, KIND_TASK_SETTLE,
-    KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES,
+    AckErr, AskErr, AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler,
+    NodeCapabilities, NodeId, Reject, ReplyParts, TopicId, Uid, FABRIC_TASK_SLOTS,
+    HANDLER_PANIC_PAYLOAD, KIND_PLACEMENT_VIEW, MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES,
     TASK_FAILURE_MESSAGE_BYTES,
 };
 use crate::wire_shape::WireShapes;
 use crate::TaskAdmissionGates;
 use arc_swap::ArcSwap;
 use bytes::Bytes;
-use flume::{bounded, Receiver, Sender, TrySendError};
+use flume::{Receiver, Sender, TrySendError};
 use futures_util::{stream::FuturesUnordered, FutureExt, StreamExt};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
@@ -267,12 +261,9 @@ pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts, Scheduler
 pub use status::LocalPushInstalled;
 
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
-use lifecycle::local::local_worker;
 use lifecycle::shutdown::session_departure_hook;
 use lifecycle::tasks::{
-    advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, drain_tasks, local_hello,
-    register_required_task, register_task, reserve_gossip_addr, retire_session,
-    session_failure_hook,
+    drain_tasks, local_hello, register_task, retire_session, session_failure_hook,
 };
 use lifecycle::warnings::warn_passive_join;
 use lifecycle::{boot_inner, boot_inner_with_shapes};
@@ -292,7 +283,7 @@ use direct::{install_direct_session, wait_credit};
 #[cfg(test)]
 use lifecycle::boot_inner_with_seed_lookup;
 #[cfg(test)]
-use lifecycle::tasks::busy_ratio_exceeds_threshold;
+use lifecycle::tasks::{advertised_with_actual_port, busy_ratio_exceeds_threshold};
 #[cfg(test)]
 use mesh::{dial_peer, next_gossip_peer, update_members};
 #[cfg(test)]
