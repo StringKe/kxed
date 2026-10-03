@@ -86,6 +86,8 @@ struct RuntimeInner {
     mounting: AtomicUsize,
     /// 已摘除、等待 `drop_component` 的组件，由周期 sweep 与 shutdown 执行。
     retiring: Mutex<Vec<retiring::Retiring>>,
+    /// 命令结束后才摘除旧页的后台任务各持一个 receiver 直到释放结束，shutdown 等 receiver 全部放下。
+    deferred_retirements: tokio::sync::watch::Sender<()>,
     counters: counters::RuntimeCounters,
     /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
     topics: Mutex<topics::TopicIndex>,

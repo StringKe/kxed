@@ -41,6 +41,14 @@ impl LivecellRuntime {
         for job in self.inner.take_retiring() {
             dropping.push(retiring::retire_component(self.inner.clone(), job).boxed());
         }
+        let deferred = self.inner.clone();
+        dropping.push(
+            async move {
+                deferred.deferred_retirements.closed().await;
+                ("deferred retirements".to_string(), Ok(()))
+            }
+            .boxed(),
+        );
         let mut window = std::pin::pin!(window);
         loop {
             let step = match select(dropping.next(), window.as_mut()).await {

@@ -2,6 +2,7 @@ use super::super::*;
 use super::support::remount_message;
 use crate::ClientKind;
 use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -29,19 +30,40 @@ impl LiveComponent for Parked {
     }
 }
 
-#[tokio::test]
-async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends() {
-    let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
-    let parked = Parked::default();
-    let factory = parked.clone();
-    runtime.page("/parked", move || factory.clone()).unwrap();
-    let viewer = Viewer::anonymous();
-    let old = runtime
-        .mount("/parked", None, viewer.clone())
-        .await
-        .unwrap();
-    let event = crate::ClientMessage {
+#[derive(Clone, Default)]
+struct StuckFirstDrop {
+    parked: Parked,
+    dropping: Arc<Notify>,
+    stuck: bool,
+}
+
+impl LiveComponent for StuckFirstDrop {
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut crate::EventContext<'_>,
+    ) -> crate::ComponentFuture<'a> {
+        self.parked.event(event, context)
+    }
+
+    fn render(&self, context: crate::RenderContext<'_>) -> crate::Html {
+        self.parked.render(context)
+    }
+
+    fn drop_component<'a>(&'a mut self) -> crate::ComponentFuture<'a> {
+        let (stuck, dropping) = (self.stuck, self.dropping.clone());
+        Box::pin(async move {
+            if stuck {
+                dropping.notify_one();
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        })
+    }
+}
+
+fn slow_event(old: &MountedPage) -> crate::ClientMessage {
+    crate::ClientMessage {
         version: crate::PROTOCOL_VERSION,
         connection: old.connection.clone(),
         page: old.page.clone(),
@@ -58,7 +80,22 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
             params: Vec::new(),
             metadata: json!({}),
         }],
-    };
+    }
+}
+
+#[tokio::test]
+async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends() {
+    let runtime = LivecellRuntime::default();
+    runtime.recovery(true);
+    let parked = Parked::default();
+    let factory = parked.clone();
+    runtime.page("/parked", move || factory.clone()).unwrap();
+    let viewer = Viewer::anonymous();
+    let old = runtime
+        .mount("/parked", None, viewer.clone())
+        .await
+        .unwrap();
+    let event = slow_event(&old);
     let (handling, entered) = (runtime.clone(), parked.entered.clone());
     let command = tokio::spawn({
         let viewer = viewer.clone();
@@ -86,6 +123,52 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        drop_timeout: Duration::from_millis(100),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let template = StuckFirstDrop::default();
+    let built = Arc::new(AtomicUsize::new(0));
+    let factory = template.clone();
+    runtime
+        .page("/stuck", move || StuckFirstDrop {
+            stuck: built.fetch_add(1, Ordering::AcqRel) == 0,
+            ..factory.clone()
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let old = runtime.mount("/stuck", None, viewer.clone()).await.unwrap();
+    let command = tokio::spawn({
+        let (handling, event, viewer) = (runtime.clone(), slow_event(&old), viewer.clone());
+        async move { handling.handle(event, &viewer).await }
+    });
+    tokio::time::timeout(Duration::from_secs(5), template.parked.entered.notified())
+        .await
+        .expect("the command reaches the component");
+    let remount = remount_message(&old.page, old.revision, "r1", "/stuck", Vec::new());
+    runtime
+        .remount(remount, &viewer, Some(&old.session))
+        .await
+        .unwrap();
+
+    template.parked.release.notify_one();
+    let _ = command.await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), template.dropping.notified())
+        .await
+        .expect("the old page reaches drop_component after its command");
+    runtime.shutdown().await.unwrap();
+    let stats = runtime.stats();
+    assert_eq!(
+        stats.drop_timeouts, 1,
+        "shutdown returned before the old page's drop_component ran out its drop_timeout"
+    );
+    assert_eq!(stats.pages, 0);
 }
 
 #[tokio::test]
