@@ -1054,6 +1054,8 @@ ConfigLoader::with_default
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1` | `seeds` 为空时必须是 `1`，非空时必须 `>= 2` |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本教程第 2 节的 `ChatConfig` |
+| `database.url` | `KXED__DATABASE__URL` | 空 | 第 10 节的 `SeaOrmPlugin` |
+| `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | 第 10 节的 Search outbox 与 relay |
 
 声明了 `#[resident]` 的进程要求 `residents.hosting.enabled` 与 `tasks.execution.enabled` 同时为 `true`，两者矛盾时启动失败。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 显式设为 `false`。
 

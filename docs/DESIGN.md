@@ -1246,7 +1246,7 @@ NGINX UDP association timeout 为 60 秒并允许持续响应，严格覆盖默�
 
 ### 21.3 Kubernetes
 
-Kustomize base 提供 namespace、ServiceAccount、headless mesh Service 和 NetworkPolicy。两个 workload overlay：
+Kustomize base 提供 namespace、ServiceAccount、headless mesh Service，以及入站与出站两条 NetworkPolicy。两个 workload overlay：
 
 - `app`：一个使用默认 capability 的 Deployment。
 - `split`：相同 image 的 `public` 与 `background` Deployment；public Service 只选择 `public`。
