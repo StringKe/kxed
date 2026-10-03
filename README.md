@@ -96,7 +96,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
 | Session 与 Cache | Session 用 `SessionPlugin::redis()`；Cache plugin 只有进程内实现，跨进程共享的缓存直接用 Redis plugin。进程内的 store 在集群里每个进程各一份，启动时写 warn |
 | Livecell 上传 | `UploadHandler` 写全集群可读的共享存储 |
-| Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-nn1) |
+| Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-n1) |
 
 Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner 退出后从浏览器允许恢复的字段重挂。Rust 私有内存和进行中的上传不恢复。多实例上传需要共享存储，详见 [Livecell 合同](docs/LIVECELL.md)。
 
