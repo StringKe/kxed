@@ -30,3 +30,6 @@ axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

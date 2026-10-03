@@ -41,3 +41,6 @@ kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testin
 kxed-plugin-session = { version = "0.1.0", path = "../session", features = ["memory-store"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

@@ -1,4 +1,6 @@
 //! 计数分配器作用于整个进程，因此单独成一个测试进程。
+// GlobalAlloc 是 unsafe trait，计数分配器必须实现它。
+#![allow(unsafe_code)]
 use kxed::prelude::*;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};

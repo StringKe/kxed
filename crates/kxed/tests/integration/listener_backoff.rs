@@ -1,4 +1,6 @@
 //! 耗尽文件描述符会影响同进程的其他用例，因此单独成一个测试进程。
+// 压低 RLIMIT_NOFILE 只有 libc FFI。
+#![allow(unsafe_code)]
 
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};

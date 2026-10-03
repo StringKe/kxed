@@ -179,6 +179,7 @@ static PROBE_ALLOCS: AtomicUsize = AtomicUsize::new(0);
 struct ProbeAllocator;
 
 // SAFETY: 全部委托给 `System`，只额外对一个特定大小的分配计数。
+#[allow(unsafe_code)]
 unsafe impl GlobalAlloc for ProbeAllocator {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
         if layout.size() == PROBE_ALLOC {

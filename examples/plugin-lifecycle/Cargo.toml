@@ -14,3 +14,6 @@ kxed = { path = "../../crates/kxed" }
 
 [dev-dependencies]
 kxed = { path = "../../crates/kxed", features = ["testing"] }
+
+[lints]
+workspace = true

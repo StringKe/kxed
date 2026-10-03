@@ -23,3 +23,6 @@ tracing = "0.1"
 [dev-dependencies]
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }
+
+[lints]
+workspace = true

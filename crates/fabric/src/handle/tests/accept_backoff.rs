@@ -1,4 +1,6 @@
 //! 压低 fd 上限会波及同进程的其他用例，所以只在子进程里跑这一个用例。
+// 压低 RLIMIT_NOFILE 只有 libc FFI。
+#![allow(unsafe_code)]
 use super::*;
 
 const CHILD: &str = "KXED_FABRIC_ACCEPT_BACKOFF_CHILD";

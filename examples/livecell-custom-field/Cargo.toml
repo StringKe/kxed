@@ -7,3 +7,6 @@ publish = false
 
 [dependencies]
 kxed = { path = "../../crates/kxed", features = ["livecell-sdui"] }
+
+[lints]
+workspace = true

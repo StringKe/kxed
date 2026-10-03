@@ -9,3 +9,6 @@ publish = false
 kxed = { path = "../../crates/kxed", features = ["livecell-fly"] }
 serde_json = "1"
 tracing = "0.1"
+
+[lints]
+workspace = true

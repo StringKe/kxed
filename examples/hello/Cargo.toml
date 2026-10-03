@@ -7,3 +7,6 @@ publish = false
 
 [dependencies]
 kxed = { path = "../../crates/kxed" }
+
+[lints]
+workspace = true
