@@ -1,4 +1,5 @@
 mod config;
+pub(crate) mod crypto;
 
 use crate::AuthConfig;
 use base64::engine::general_purpose::STANDARD;
@@ -43,6 +44,7 @@ struct MetadataMapping {
 
 impl JwtVerifier {
     pub(crate) fn compile(auth: &AuthConfig, actor_id: ActorIdKind) -> PluginResult<Option<Self>> {
+        crypto::install_crypto_provider();
         let config = &auth.jwt;
         let mut keys = Vec::with_capacity(config.keys.len());
         let mut keyed = HashMap::with_capacity(config.keys.len());

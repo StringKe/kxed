@@ -111,7 +111,19 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 
 HMAC key 使用标准 Base64，encoded material 最多 8192 bytes，HS256、HS384、HS512 的 decoded key 分别至少为 32、48、64 bytes（RFC 7518 第 3.2 节），解码失败或长度不足在配置加载时拒绝，错误只写算法与下限。RSA、EC 与 EdDSA key 使用最多 65536 bytes 的 PEM。algorithm 与 material format 必须匹配。所有已配置 key 即使 JWT 当前关闭，也会在 plugin startup 解析；错误只返回稳定类别，不输出 secret。
 
-JWT 验签使用 `jsonwebtoken` 的 `aws_lc_rs` 后端，启用本 package（以及 facade 的 `auth`、`auth-session`、`authz`、`livecell-fly`）会编译 aws-lc-rs，构建环境需要 C 编译器与 cmake。另一后端 `rust_crypto` 依赖的 `rsa` crate 有尚无修复版本的 RUSTSEC-2023-0071，不作为可选项。
+## feature 与密码学后端
+
+| package feature | facade feature | 带进的依赖 | 密码学后端 |
+|---|---|---|---|
+| 无 | `auth` | jsonwebtoken（只开 `use_pem`）、Argon2、SHA-256 | ring |
+| `session` | `auth-session` | `kxed-plugin-session` | ring |
+| `storage-sqlite` | `auth-sqlite` | sea-orm SQLite | ring（sea-orm 的 rustls） |
+| `storage-postgres` | `auth-postgres` | sea-orm PostgreSQL | ring（sea-orm 的 rustls） |
+| `storage-mysql` | `auth-mysql` | sea-orm MySQL 与 TiDB | ring（sea-orm 的 rustls） |
+
+jsonwebtoken 不开启它自带的 `aws_lc_rs` 或 `rust_crypto` 后端。框架的 TLS 依赖已经编译 ring，再编译 aws-lc-rs 只会多一套 C 构建；`rust_crypto` 依赖的 `rsa` crate 有尚无修复版本的 RUSTSEC-2023-0071。本 package 用 ring 实现 jsonwebtoken 的 `CryptoProvider`（`RING_PROVIDER`），覆盖 HS256/384/512、RS256/384/512、PS256/384/512、ES256/384 与 EdDSA 的签名和验签，不支持 JWK 辅助函数。
+
+jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，之后不能更换。AuthPlugin 启动时调用 `install_crypto_provider()` 安装 ring 后端；`kxed_plugin_auth::jsonwebtoken` 是上游 crate 的再导出，其中 `encode` 与 `decode` 先做同样的安装，可以在 plugin 启动前使用。应用直接依赖 jsonwebtoken 并在 AuthPlugin 启动前签发 JWT 时，先调用 `install_crypto_provider()`；应用已经安装了自己的后端时，这个调用保留应用的选择。
 
 ## token abilities 与授权上限
 

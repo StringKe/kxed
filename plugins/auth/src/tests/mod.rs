@@ -1,5 +1,6 @@
 mod claims;
 mod config;
+mod crypto;
 mod http;
 mod issuers;
 mod metrics;

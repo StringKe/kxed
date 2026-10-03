@@ -22,9 +22,10 @@ base64 = "0.23"
 const-hex = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"], optional = true }
 getrandom = "0.3"
-jsonwebtoken = { version = "11.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+jsonwebtoken = { version = "11.0.0", default-features = false, features = ["use_pem"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-session = { version = "0.1.0", path = "../session", default-features = false, optional = true }
+ring = "0.17"
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

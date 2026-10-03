@@ -15,6 +15,7 @@ mod stateful;
 
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use guards::{AuthGuard, AuthGuards};
+pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use metrics::{AuthMetrics, AuthOutcome};
 pub use password::{PasswordVerifier, PasswordVerifyError};
@@ -30,7 +31,6 @@ pub use stateful::{
 };
 
 pub use argon2;
-pub use jsonwebtoken;
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sea_orm;

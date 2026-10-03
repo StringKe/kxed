@@ -297,7 +297,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 前缀规则 `/` 覆盖全部路径，等同于改写 `default_policy`。只公开首页时把首页之外的公开入口放进各自前缀，首页本身保持要求身份，或改由 `AuthorizationPlugin` 的 `object_match = "exact"` policy 控制。
 
-`auth`、`auth-session`、`authz` 与 `livecell-fly` feature 经 jsonwebtoken 的 `aws_lc_rs` backend 带进 aws-lc-rs；`rust_crypto` backend 会带进受 `RUSTSEC-2023-0071` 影响的 `rsa`，因此不可用，见 [`SECURITY.md`](../SECURITY.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。
+JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，feature 与后端的对应见 [Auth README](../plugins/auth/README.md#feature-与密码学后端)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。
 
 ## 不提供的能力
 

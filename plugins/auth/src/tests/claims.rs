@@ -1,7 +1,7 @@
 use super::support::*;
+use crate::jsonwebtoken::{encode, EncodingKey, Header};
 use crate::AuthPolicy;
 use axum::http::StatusCode;
-use jsonwebtoken::{encode, EncodingKey, Header};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 

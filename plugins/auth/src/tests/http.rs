@@ -295,7 +295,7 @@ async fn float_and_unrepresentable_exp_keep_the_identity_expiry_contract() {
             "sub": "alice", "tenant": "tenant-a", "role": "admin",
             "iss": "https://issuer.example", "aud": "kxed-api", "exp": exp,
         });
-        jsonwebtoken::encode(
+        crate::jsonwebtoken::encode(
             &header,
             &claims,
             &jsonwebtoken::EncodingKey::from_secret(KEY),

@@ -1,3 +1,4 @@
+use crate::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use crate::{AuthPlugin, AuthPolicy};
 use axum::body::Body;
 use axum::extract::{Path, Request};
@@ -10,7 +11,6 @@ use axum::Router;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use http_body_util::BodyExt;
-use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_core::plugin::{
     AppState, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady,
     PublicHttpGraphs, SealedHttpPipeline,

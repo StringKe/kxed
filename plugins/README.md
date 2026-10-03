@@ -22,8 +22,8 @@
 
 | facade feature | 密码学后端 | 说明 |
 | --- | --- | --- |
-| `auth`、`auth-session`、`authz`、`livecell-fly` | aws-lc-rs | jsonwebtoken 的 `aws_lc_rs` backend，构建机需要 C 编译器；`rust_crypto` backend 会带进受 `RUSTSEC-2023-0071` 影响的 `rsa`，不可用 |
-| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider |
+| `auth`、`auth-session`、`authz`、`livecell-fly` | ring | Auth plugin 给 jsonwebtoken 安装的 ring `CryptoProvider`，与 TLS 共用一份 ring，见 [Auth README](auth/README.md#feature-与密码学后端) |
+| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider；是唯一带进 aws-lc-rs 的 feature，只要 ring 时改用 `redis-rustls-ring` |
 | `redis-rustls-ring` | ring | rustls 的 crypto provider；与 `redis-rustls` 同时开启时用 ring |
 | `seaorm-*` | ring | 经 sea-orm 的 TLS 依赖固定编入 |
 

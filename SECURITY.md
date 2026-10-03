@@ -136,7 +136,7 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 ## 依赖与 advisory 门禁
 
-Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，并启用官方 `aws_lc_rs` 与 `use_pem` backend；`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不可用。active dependency graph 不包含 `rsa` package。启用 `auth`、`auth-session`、`authz` 或 `livecell-fly` facade feature 的应用都会带进 aws-lc-rs，构建机需要 C 编译器。
+Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。除 facade `redis-rustls` 外，依赖图只有 ring 一套密码学后端。
 
 根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
 
