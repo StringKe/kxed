@@ -78,14 +78,15 @@ fn dependency_path(package: &'static str) -> Result<CratePath, proc_macro_crate:
 fn itself_path(package: &'static str) -> CratePath {
     let rust_name = package.replace('-', "_");
     let library_target = std::env::var("CARGO_CRATE_NAME").is_ok_and(|name| name == rust_name)
-        && std::env::var_os("CARGO_BIN_NAME").is_none();
+        && std::env::var_os("CARGO_BIN_NAME").is_none()
+        && std::env::var_os("UNSTABLE_RUSTDOC_TEST_PATH").is_none();
     if library_target {
         CratePath {
             tokens: quote!(crate),
             root: "crate".to_owned(),
         }
     } else {
-        // integration、example 和 bin target 通过 package 的 library 名称回到同一 crate。
+        // integration、example、bin target 与 rustdoc 示例通过 package 的 library 名称回到同一 crate。
         external_path(&rust_name)
     }
 }
