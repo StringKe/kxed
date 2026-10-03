@@ -1,5 +1,5 @@
-//! Livecell 的 shutdown 窗口是按 `ctx.slice` 取的子预算：卡住的 `drop_component` 只让剩余 page
-//! 被跳过，排在后面的 plugin（如关连接池的 SeaORM）仍有自己的预算。
+//! Livecell 的 shutdown 窗口是按 `ctx.slice` 取的子预算，drain 等在途命令时先为它和其后的 plugin 留出预留：
+//! 卡住的命令与卡住的 `drop_component` 都只影响 Livecell 自己，排在后面的 plugin（如关连接池的 SeaORM）仍有预算。
 
 use kxed_core::plugin::PluginShutdown;
 use kxed_livecell::{LivecellRuntime, RuntimeError};
@@ -196,7 +196,8 @@ mod tests {
         let _ = running.shutdown().await;
         let started = *downstream.0.lock().unwrap();
         let started = started.expect("the downstream shutdown ran to completion");
-        assert!(started - began < TOTAL, "{:?}", started - began);
+        let spent = started - began;
+        assert!(spent > TOTAL / 4 && spent < TOTAL, "{spent:?}");
         assert_eq!(command.await.unwrap(), Err(RuntimeError::Interrupted));
     }
 }

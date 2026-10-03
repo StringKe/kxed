@@ -34,7 +34,7 @@ impl CommandTasks {
 
 /// 调用方会在 handler await 中途被丢弃（HTTP 断开、转发超时后的 CancelAsk）。handler 已写的 store
 /// 这时还没记入 revision 与 processed，同一 event_id 重放会再执行一次副作用，所以命令登记进 task group：
-/// 调用方 await 时就地执行，中途被丢弃时剩余部分转交 task group 跑完；drain 按剩余窗口减去 shutdown 预留 join 它们，排队上限由 engine 按 page 执行。
+/// 调用方 await 时就地执行，中途被丢弃时剩余部分转交 task group 跑完；drain 按剩余窗口减去 Livecell 声明的预留 join 它们，排队上限由 engine 按 page 执行。
 pub(crate) async fn handle_detached(
     runtime: &LivecellRuntime,
     commands: &CommandTasks,
