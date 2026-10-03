@@ -19,6 +19,9 @@ require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
 require_match 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
 require_match '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf
 require_match '^TimeoutStopSec=20s$' deploy/ec2/caddy/kxed.conf
+require_match '^ExecStop=$' deploy/ec2/nginx/kxed.conf
+require_match '^KillSignal=SIGQUIT$' deploy/ec2/nginx/kxed.conf
+require_match '^TimeoutStopSec=20s$' deploy/ec2/nginx/kxed.conf
 require_match '^\tgrace_period 15s$' deploy/ec2/caddy/Caddyfile
 require_match '^\tgrace_period 15s$' deploy/compose/caddy/Caddyfile
 if rg -n 'server 127\.0\.0\.1:944[34];' deploy/ec2/nginx/nginx.conf; then
