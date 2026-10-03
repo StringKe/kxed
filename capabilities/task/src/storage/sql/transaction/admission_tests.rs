@@ -10,10 +10,6 @@ use std::time::Duration;
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_permit() {
     let url = database_url();
-    if !url.starts_with("postgres") && !url.starts_with("mysql") {
-        eprintln!("SKIP: SQLite admissions queue in group commit, not on the admission gate");
-        return;
-    }
     let config = SqlTaskStoreConfig {
         url: url.into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),

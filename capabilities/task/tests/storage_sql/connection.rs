@@ -90,6 +90,10 @@ async fn concurrent_startup_initializes_one_schema_and_reconnects_to_accepted_wo
 async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup() {
     let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
         .expect("KXED_TEST_TASK_DATABASE_URL must name the MySQL test database");
+    assert!(
+        !url.starts_with("sqlite:"),
+        "the lock wait limit case needs a server database"
+    );
     if !url.starts_with("mysql:") {
         eprintln!("SKIP: only MySQL connections carry the lock wait limit checked here");
         return;

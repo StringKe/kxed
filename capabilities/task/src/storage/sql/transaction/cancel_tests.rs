@@ -13,10 +13,6 @@ use tokio::time::Instant;
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_abandoned_cancel_returns_its_control_permit_within_one_connect_timeout() {
     let url = database_url();
-    if !url.starts_with("postgres") && !url.starts_with("mysql") {
-        eprintln!("SKIP: SQLite does not bound the continuation of abandoned cancels");
-        return;
-    }
     let connect_timeout = Duration::from_secs(1);
     let config = SqlTaskStoreConfig {
         url: url.into(),

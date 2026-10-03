@@ -7,10 +7,15 @@ use sea_orm::sea_query::Query;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
-/// 这些用例标了 `#[ignore]`，只在真实库轮次里运行；变量缺失就是轮次配置错误，直接失败而不是静默通过。
+/// 这些用例标了 `#[ignore]`，只在真实库轮次里运行；变量缺失或指向 SQLite 都是轮次配置错误，直接失败而不是静默通过。
 pub(super) fn database_url() -> String {
-    std::env::var("KXED_TEST_TASK_DATABASE_URL")
-        .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL test database")
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
+        .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL test database");
+    assert!(
+        url.starts_with("postgres") || url.starts_with("mysql"),
+        "KXED_TEST_TASK_DATABASE_URL must name a PostgreSQL or MySQL test database, not SQLite"
+    );
+    url
 }
 
 pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
@@ -35,10 +40,6 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {
     let url = database_url();
-    if !url.starts_with("postgres") && !url.starts_with("mysql") {
-        eprintln!("SKIP: SQLite admissions queue in group commit, not on the pool");
-        return;
-    }
     let config = super::super::SqlTaskStoreConfig {
         url: url.into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
@@ -171,10 +172,6 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     let mut options = ConnectOptions::new(database_url());
     options.max_connections(2).sqlx_logging(false);
     let database = Database::connect(options).await.unwrap();
-    if database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite cannot terminate a suspended process holding a file lock");
-        return;
-    }
     SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
         .await
         .unwrap();
@@ -245,15 +242,12 @@ async fn statements_outside_transactions_carry_session_wait_limits() {
             "SELECT current_setting('statement_timeout') AS a, current_setting('lock_timeout') AS b",
             &["5s", "5s"],
         )
-    } else if url.starts_with("mysql") {
+    } else {
         (
             DbBackend::MySql,
             "SELECT CAST(@@SESSION.lock_wait_timeout AS CHAR) AS a, CAST(@@SESSION.innodb_lock_wait_timeout AS CHAR) AS b",
             &["5", "5"],
         )
-    } else {
-        eprintln!("SKIP: only PostgreSQL and MySQL have session wait limits");
-        return;
     };
     let config = super::super::SqlTaskStoreConfig {
         url: url.into(),

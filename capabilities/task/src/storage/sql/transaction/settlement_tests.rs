@@ -13,10 +13,6 @@ use tokio::time::Instant;
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe() {
     let url = database_url();
-    if !url.starts_with("postgres") && !url.starts_with("mysql") {
-        eprintln!("SKIP: SQLite settles in group commit, not in a detached transaction");
-        return;
-    }
     let connect_timeout = Duration::from_secs(1);
     let config = SqlTaskStoreConfig {
         url: url.into(),

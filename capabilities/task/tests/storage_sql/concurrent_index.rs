@@ -6,6 +6,10 @@ use std::time::Duration;
 async fn postgres_url(name: &str) -> Option<String> {
     let shared = std::env::var("KXED_TEST_TASK_DATABASE_URL")
         .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL test database");
+    assert!(
+        !shared.starts_with("sqlite:"),
+        "concurrent index cases need a server database"
+    );
     if !shared.starts_with("postgres") {
         eprintln!("SKIP: only PostgreSQL builds added indexes concurrently");
         return None;
