@@ -367,7 +367,8 @@ impl<DB: Database> PoolInner<DB> {
                         Err(error) => {
                             tracing::error!(%error, "error returned from after_connect");
                             // The connection is broken, don't try to close nicely.
-                            let _ = raw.close_hard().await;
+                            // kxed patch: 直接丢弃连接，不经驱动 close_hard 的 flush。
+                            drop(raw);
 
                             // Fall through to the backoff.
                         }

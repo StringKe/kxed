@@ -335,7 +335,8 @@ impl<DB: Database> Floating<DB, Live<DB>> {
     }
 
     pub async fn close_hard(self) {
-        let _ = self.inner.raw.close_hard().await;
+        // kxed patch: 驱动的 close_hard 先 flush 写缓冲，对端不读时一直等到内核放弃；直接丢弃连接，由内核关闭 socket。
+        drop(self.inner.raw);
     }
 
     pub fn detach(self) -> DB::Connection {
@@ -388,7 +389,8 @@ impl<DB: Database> Floating<DB, Idle<DB>> {
     }
 
     pub async fn close_hard(self) -> DecrementSizeGuard<DB> {
-        let _ = self.inner.live.raw.close_hard().await;
+        // kxed patch: 直接丢弃连接，不经驱动 close_hard 的 flush。
+        drop(self.inner.live.raw);
 
         self.guard
     }
