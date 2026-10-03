@@ -68,6 +68,6 @@ impl<E: IndexWriter> Search<E> {
         self: &Arc<Self>,
         options: ImportOptions,
     ) -> Result<ImportReport, SearchError> {
-        import::run::<E, M>(self, options, true).await
+        import::run::<E, M>(self, options, true, None).await
     }
 }

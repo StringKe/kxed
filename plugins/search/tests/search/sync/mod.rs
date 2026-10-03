@@ -1,6 +1,7 @@
 //! outbox、relay、导入与重建的同步合同。SQLite 默认运行；PostgreSQL、MySQL 与 TiDB
 //! 在 `KXED_TEST_SEARCH_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
 
+mod abandoned;
 mod changes;
 mod checkpoint;
 mod engine;

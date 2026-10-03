@@ -45,16 +45,16 @@ impl<E: IndexWriter> SyncRelay<E> {
         options: ReindexOptions,
     ) -> Result<ReindexReport, SearchError> {
         let db = self.search.database().clone();
-        let physical = match progress::running_rebuild(&*db, M::INDEX).await? {
-            Some(progress) => progress.target,
-            None => format!("{}__{}", M::INDEX, now_ms()),
+        let (physical, resume) = match progress::running_rebuild(&*db, M::INDEX).await? {
+            Some(progress) => (progress.target, Some(progress.started_seq)),
+            None => (format!("{}__{}", M::INDEX, now_ms()), None),
         };
         let import = ImportOptions {
             target: Some(physical.clone()),
             page_size: options.page_size,
             max_pages: None,
         };
-        let imported = import::run::<E, M>(&self.search, import, false).await?;
+        let imported = import::run::<E, M>(&self.search, import, false, resume).await?;
         let horizon = progress::allocate_seq(&db).await?;
         let caught_up = self
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)

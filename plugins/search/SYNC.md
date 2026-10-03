@@ -121,7 +121,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 `SyncRelay::reindex::<M>(ReindexOptions)` 零停机重建：
 
-1. 新物理索引名为 `{index}__{毫秒时间戳}`；已有进行中的重建时复用它，从断点继续。
+1. 新物理索引名为 `{index}__{毫秒时间戳}`；已有进行中的重建时复用它，从断点继续。复用时导入只续传读到的那一次导入（以进度行的 `started_seq` 识别），不重新登记进度：导入开始前重读进度，已不是 `preparing`、`running` 或 `switching`（被 `abandon_rebuild` 或 relay 放弃），或 `started_seq` 已变（另一次调用重新登记了同一目标）时返回 `SearchError::Engine`，表示这次重建已放弃，不切换别名，也不重建已被删除的目标；再次调用 `reindex` 按届时的进度复用或新建物理索引；已由同一次导入切换为 `done` 时按下文的并发完成返回成功。只有新物理索引名才登记新的进度行。
 2. 导入新物理索引。进度先以 `preparing` 登记（对外报告为 `Running`），`ensure_index` 成功后用条件 UPDATE 改为 `running`，之后才扫描第一页。relay 只在进度为 `running` 与 `switching` 期间对它双写，导入期间的新变更不会丢失；`preparing` 期间目标还不存在，relay 只写主索引，不会因写到缺失的索引而放弃重建。这段时间结算的变更不会漏写目标：relay 领取之后才读进度，读到 `preparing` 时领到的行都提交在进度改为 `running` 之前，导入随后扫描到的已是它们的结果。
 3. 再分配一个序号 `horizon`，等待序号不超过它的 outbox 行全部处理完，本 relay 同时参与处理；超过 `catch_up_timeout` 仍会切换，未追平的变更由 relay 继续写入新索引。积压计数以剩余的 `catch_up_timeout` 为期限，计数超时、计数或本 relay 的一轮返回 `Unavailable`（慢盘、数据库忙、引擎不可达）时按连续失败次数退避后继续，不让重建失败；其他错误照常返回。切换前用一条条件 UPDATE 把进度从 `running` 改为 `switching`（对外仍报告为 `Running`，relay 照常双写）：进度已被放弃（`failed`）时返回错误，不切换到被放弃的索引；进度已是 `switching`（上次调用在切换中途失败或崩溃，或并发的另一次调用正在切换）时接着切换。
 4. 改指向的引擎先用 `IndexWriter::alias_target(index)` 读出别名当前指向，写入进度行的 `previous_index`（没有指向时写空串）；已有记录时沿用，不再读取。

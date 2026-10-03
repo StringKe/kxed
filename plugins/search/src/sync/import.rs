@@ -38,10 +38,12 @@ pub struct ImportReport {
 }
 
 /// `finish` 为 false 时扫描完成也保持 running：重建在切换别名前仍需要 relay 双写。
+/// `resume` 是调用方读到的进行中导入的 `started_seq`，只续传这一次导入，不重新登记进度。
 pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     search: &Arc<Search<E>>,
     options: ImportOptions,
     finish: bool,
+    resume: Option<u64>,
 ) -> Result<ImportReport, SearchError> {
     let db = search.database().clone();
     let settings = *search.sync_settings();
@@ -62,7 +64,31 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     };
     // 先登记进度再建索引，中断时留下的物理索引总有进度行可续传或放弃。写过页后不再 ensure：
     // ClickHouse 重建在互换表名后崩溃时这个名字已持有旧表，不能再按新 schema 校验。
-    let progress = match progress::load(&*db, &target).await? {
+    let loaded = progress::load(&*db, &target).await?;
+    if let Some(seq) = resume {
+        let current = loaded
+            .as_ref()
+            .filter(|current| current.started_seq == seq && current.index == M::INDEX);
+        match current {
+            Some(current) if current.state == ImportState::Running => {}
+            Some(current) if current.state == ImportState::Done => {
+                return Ok(ImportReport {
+                    index: M::INDEX.to_owned(),
+                    target,
+                    started_seq: seq,
+                    rows: current.rows,
+                    failed: 0,
+                    completed: true,
+                });
+            }
+            _ => {
+                return Err(SearchError::Engine(format!(
+                    "rebuild {target} was abandoned or restarted before its import resumed; run reindex again"
+                )))
+            }
+        }
+    }
+    let progress = match loaded {
         Some(progress) if progress.state == ImportState::Running && progress.index == M::INDEX => {
             let stage = progress::stage(&*db, &target).await?;
             if stage.as_deref() == Some(PREPARING) {
