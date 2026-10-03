@@ -122,7 +122,6 @@ impl Cluster {
             .current_dir(&self.directory)
             .env_clear()
             .env("KXED_ENV", "testing")
-            .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
             .env("FLY_TENANT_DATABASE_URL", database)
             .env(
                 "KXED__SERVER__HTTP__BIND",
@@ -153,6 +152,19 @@ impl Cluster {
             .with_context(|| format!("could not launch {}", self.binary.display()))?;
         self.nodes[index].child = Some(ChildGuard::new(child));
         Ok(())
+    }
+
+    /// fly-tenant 没有 Task 声明，默认 assembly 不该在工作目录打开 Task 存储：目录里只允许业务库与日志。
+    pub fn unexpected_files(&self) -> Result<Vec<String>> {
+        let mut unexpected = Vec::new();
+        for entry in std::fs::read_dir(&self.directory)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("fly-tenant.sqlite") && !name.ends_with(".log") {
+                unexpected.push(name);
+            }
+        }
+        unexpected.sort();
+        Ok(unexpected)
     }
 
     pub fn logs(&self) -> Vec<PathBuf> {

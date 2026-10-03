@@ -76,6 +76,7 @@ fn ports(cluster: &Cluster) -> Vec<u16> {
 fn single(cluster: &mut Cluster, password: &str) -> Result<()> {
     let label = "C3 N=1";
     wait_ready(cluster, 1)?;
+    no_task_storage(cluster, label)?;
     let mut accounts = tenant::run(&ports(cluster), password, label)?;
     recovery::restart_single(cluster, &mut accounts, label)?;
     tenant::check_totals(&mut accounts, label)?;
@@ -87,6 +88,7 @@ fn single(cluster: &mut Cluster, password: &str) -> Result<()> {
 fn three(cluster: &mut Cluster, password: &str) -> Result<()> {
     let label = "C3 N=3";
     wait_ready(cluster, 3)?;
+    no_task_storage(cluster, label)?;
     let ports = ports(cluster);
     let mut accounts = tenant::run(&ports, password, label)?;
     let forwarded = recovery::forwarded_mount(&ports, &mut accounts, label)?;
@@ -95,6 +97,17 @@ fn three(cluster: &mut Cluster, password: &str) -> Result<()> {
     tenant::check_totals(&mut accounts, label)?;
     tenant::rate_limit(ports[1], password, label)?;
     println!("{label} PASS");
+    Ok(())
+}
+
+/// 进程不配置 `tasks.storage` 也要就绪，且工作目录里不出现默认 Task 存储文件。
+fn no_task_storage(cluster: &Cluster, label: &str) -> Result<()> {
+    let unexpected = cluster.unexpected_files()?;
+    ensure!(
+        unexpected.is_empty(),
+        "{label}: fly-tenant created files besides its database and logs: {unexpected:?}"
+    );
+    println!("{label} task_storage=unopened");
     Ok(())
 }
 

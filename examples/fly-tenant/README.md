@@ -67,7 +67,6 @@ cargo build --locked -p kxed-example-fly-tenant
 FLY_TENANT_DATABASE_URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
 FLY_TENANT_SEED_PASSWORD='<至少 12 个字符的本地密码>' \
 FLY_TENANT_TOTP_KEY="$(openssl rand -hex 32)" \
-KXED__TASKS__STORAGE__URL='sqlite::memory:' \
   target/debug/kxed-fly-tenant
 ```
 
