@@ -10,6 +10,7 @@ use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::rooms_cluster::window::wait_converged;
 use crate::rooms_cluster::{session_key, shutdown};
+use crate::support::evidence::Evidence;
 use crate::support::idempotent::{self, Keys, Tally};
 use crate::support::{self, jwt::Signer};
 use crate::task_cluster_smoke::spawn::build_example;
@@ -30,23 +31,27 @@ const RECOVERY: Duration = Duration::from_secs(30);
 const SLEEP_MS: u64 = 50;
 
 pub fn run() -> Result<()> {
+    evidence()?.print("slow-disk");
+    Ok(())
+}
+
+pub fn evidence() -> Result<Evidence> {
     if let Some(missing) = missing_condition() {
-        println!("UNKNOWN: slow-disk {missing}");
-        return Ok(());
+        return Ok(Evidence::Unknown(missing));
     }
     let binary = build_example()?;
     for count in [1, 3] {
         run_cluster(&binary, count)?;
     }
-    println!("PASS: slow-disk");
-    Ok(())
+    Ok(Evidence::Pass)
 }
 
+#[allow(unsafe_code)]
 fn missing_condition() -> Option<String> {
     if !cfg!(target_os = "linux") {
         return Some("needs a Linux host: fsfreeze on a loop-mounted ext4".to_owned());
     }
-    // SAFETY: geteuid 没有前置条件，只读取进程凭据。
+    // SAFETY: geteuid 没有前置条件，只读取进程凭据；std 没有对应的安全封装。
     if unsafe { libc::geteuid() } != 0 {
         return Some("needs root for the loop mount and fsfreeze".to_owned());
     }

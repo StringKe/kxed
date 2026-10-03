@@ -125,8 +125,9 @@ fn path_str(path: &Path) -> Result<&str> {
     path.to_str().context("volume path is not UTF-8")
 }
 
+#[allow(unsafe_code)]
 fn privileged(args: &[&str]) -> Result<()> {
-    // SAFETY: geteuid 没有前置条件，只读取进程凭据。
+    // SAFETY: geteuid 没有前置条件，只读取进程凭据；std 没有对应的安全封装。
     let root = unsafe { libc::geteuid() } == 0;
     let mut command = if root {
         Command::new(args[0])

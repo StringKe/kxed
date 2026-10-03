@@ -2,6 +2,7 @@ mod advisory;
 mod assets;
 mod browser;
 mod doctest;
+mod preflight;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -13,14 +14,22 @@ use std::time::{Duration, Instant};
 use steps::{Action, Step};
 
 pub fn run(args: Vec<String>) -> Result<()> {
-    run_steps("gate", steps::all(), args)
+    run_steps("gate", steps::all(), args, |plan| {
+        preflight::scrub_test_services();
+        preflight::smoke_ports(plan)
+    })
 }
 
 pub fn release(args: Vec<String>) -> Result<()> {
-    run_steps("release", steps::release(), args)
+    run_steps("release", steps::release(), args, |_| Ok(()))
 }
 
-fn run_steps(command: &str, all: Vec<Step>, args: Vec<String>) -> Result<()> {
+fn run_steps(
+    command: &str,
+    all: Vec<Step>,
+    args: Vec<String>,
+    preflight: impl FnOnce(&[&Step]) -> Result<()>,
+) -> Result<()> {
     if args.iter().any(|arg| arg == "--list") {
         for step in &all {
             println!("{}", step.name);
@@ -34,6 +43,7 @@ fn run_steps(command: &str, all: Vec<Step>, args: Vec<String>) -> Result<()> {
     if plan.is_empty() {
         bail!("no {command} step selected");
     }
+    preflight(plan.as_slice())?;
     execute(command, plan)
 }
 

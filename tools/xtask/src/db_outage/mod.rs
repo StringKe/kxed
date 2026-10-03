@@ -11,6 +11,7 @@ mod recovery;
 mod run;
 
 use crate::rooms_cluster::{session_key, spawn::Cluster};
+use crate::support::evidence::Evidence;
 use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly};
 use anyhow::{anyhow, bail, Result};
 use client::{Client, Visits};
@@ -70,6 +71,15 @@ const CELLS: [Cell; 5] = [
 
 /// 不带参数时跑全部格子；带格子名时只跑这些，用于单独复现某个后端。
 pub fn run(names: &[String]) -> Result<()> {
+    match evidence(names)? {
+        Evidence::Pass => println!("PASS: db-outage"),
+        Evidence::Unknown(reason) => println!("PASS: db-outage stop/pause; UNKNOWN: {reason}"),
+    }
+    Ok(())
+}
+
+/// stop 与 pause 跑过而黑洞缺镜像时返回 Unknown：整体结论不能算 PASS。
+pub fn evidence(names: &[String]) -> Result<Evidence> {
     if !cfg!(unix) {
         bail!("db-outage requires POSIX signals");
     }
@@ -98,11 +108,10 @@ pub fn run(names: &[String]) -> Result<()> {
     for cell in selected {
         run_counts(&binary, cell, netfilter.as_deref())?;
     }
-    match netfilter {
-        Some(_) => println!("PASS: db-outage"),
-        None => println!("PASS: db-outage stop/pause; UNKNOWN: blackhole needs {NETFILTER_IMAGE}"),
-    }
-    Ok(())
+    Ok(match netfilter {
+        Some(_) => Evidence::Pass,
+        None => Evidence::Unknown(format!("blackhole needs {NETFILTER_IMAGE}")),
+    })
 }
 
 /// 每个进程数与故障组合各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。

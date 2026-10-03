@@ -43,7 +43,7 @@ pub fn build_examples() -> Result<PathBuf> {
     Ok(support::target_directory(&root)?.join("debug"))
 }
 
-fn require_ports_available() -> Result<()> {
+pub(crate) fn require_ports_available() -> Result<()> {
     process::require_ports_available(TCP_PORTS, UDP_PORTS)
 }
 

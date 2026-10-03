@@ -34,6 +34,22 @@ fn unattributed_snippets_and_superseded_fragments_are_skipped() {
 }
 
 #[test]
+fn only_self_consistent_intermediate_sections_become_projects() {
+    let markdown = format!(
+        "## 1. 起点\n\n{CARGO}\n`src/main.rs`：\n\n```rust\nfn main() {{}}\n```\n\n## 2. 模块\n\n新建 `src/a.rs`：\n\n```rust\nfn a() {{}}\n```\n\n## 3. 接上\n\n到这一步 `src/main.rs` 的完整内容是：\n\n```rust\nmod a;\nfn main() {{}}\n```\n\n## 4. 结束\n\n完。\n"
+    );
+    let (last, sections) = super::parse::parse_sections(&markdown).unwrap();
+    assert_eq!(last["src/main.rs"], "mod a;\nfn main() {}\n");
+    let headings: Vec<&str> = sections
+        .iter()
+        .map(|section| section.heading.as_str())
+        .collect();
+    assert_eq!(headings, ["1. 起点"]);
+    let names: Vec<&str> = sections[0].files.keys().map(String::as_str).collect();
+    assert_eq!(names, ["Cargo.toml", "src/main.rs"]);
+}
+
+#[test]
 fn a_heading_that_names_a_file_gives_its_full_content() {
     let markdown = guide("## 2. assets/app.css\n\n```css\n.a {}\n```\n");
     assert_eq!(parse(&markdown).unwrap()["assets/app.css"], ".a {}\n");

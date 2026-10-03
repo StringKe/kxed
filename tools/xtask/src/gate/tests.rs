@@ -1,5 +1,5 @@
 use super::steps::{Action, Step};
-use super::{invoke_concurrently, parts, plan, position, steps};
+use super::{invoke_concurrently, parts, plan, position, preflight, steps};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn names(args: &[&str]) -> Vec<String> {
@@ -226,4 +226,67 @@ fn release_checks_stay_out_of_the_daily_gate() {
     let gate: Vec<&str> = steps::all().iter().map(|step| step.name).collect();
     let release: Vec<&str> = steps::release().iter().map(|step| step.name).collect();
     assert!(release.iter().all(|name| !gate.contains(name)), "{gate:?}");
+}
+
+#[test]
+fn rustdoc_lint_and_license_checks_run_only_in_release() {
+    let release: Vec<&str> = steps::release().iter().map(|step| step.name).collect();
+    assert_eq!(
+        release,
+        vec!["package", "license", "rustdoc", "compose", "deploy-static"]
+    );
+    let rustdoc = steps::release()
+        .into_iter()
+        .find(|step| step.name == "rustdoc")
+        .unwrap();
+    let Action::Spawn { args, env, .. } = rustdoc.action else {
+        panic!("rustdoc must spawn cargo doc");
+    };
+    assert_eq!(args.first().copied(), Some("doc"));
+    assert!(args.contains(&"--locked") && args.contains(&"--all-features"));
+    assert!(env.contains(&("RUSTDOCFLAGS", "-D warnings")), "{env:?}");
+    assert!(env.contains(&("CARGO_TARGET_DIR", "target/all-features")));
+}
+
+#[test]
+fn docs_check_runs_after_code_shape_and_before_clippy() {
+    let selected = names(&[]);
+    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
+    assert_eq!(index("code-shape") + 1, index("docs-check"));
+    assert!(index("docs-check") < index("clippy"));
+    assert_eq!(names(&["--only", "docs-check"]), vec!["docs-check"]);
+}
+
+#[test]
+fn only_variables_with_the_test_service_prefix_are_cleared() {
+    use std::ffi::OsString;
+    let vars = [
+        ("KXED_TEST_TASK_DATABASE_URL", "postgres://pg"),
+        ("KXED_TEST_SEARCH_DATABASE_URL", "x"),
+        ("KXED_ENV", "production"),
+        ("PATH", "/bin"),
+    ]
+    .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+    assert_eq!(
+        preflight::test_service_vars(vars),
+        vec![
+            OsString::from("KXED_TEST_SEARCH_DATABASE_URL"),
+            OsString::from("KXED_TEST_TASK_DATABASE_URL")
+        ]
+    );
+    assert!(preflight::test_service_vars(Vec::new()).is_empty());
+}
+
+#[test]
+fn smoke_ports_are_checked_only_when_the_plan_runs_a_cluster_smoke() {
+    let all = steps::all();
+    let needs = |args: &[&str]| {
+        let owned: Vec<String> = args.iter().map(|value| (*value).to_string()).collect();
+        preflight::needs_smoke_ports(&plan(&all, &owned).unwrap())
+    };
+    assert!(needs(&[]));
+    assert!(needs(&["--only", "task-cluster-smoke"]));
+    assert!(needs(&["--only", "cluster-smokes"]));
+    assert!(!needs(&["--only", "fmt"]));
+    assert!(!needs(&["--from", "browser-regression"]));
 }

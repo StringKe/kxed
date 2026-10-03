@@ -1,0 +1,156 @@
+use super::slug::{slug, Slugger};
+use super::{check, links, Tracked};
+use tempfile::TempDir;
+
+fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
+    let directory = tempfile::tempdir().unwrap();
+    for (path, content) in files {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+    let tracked = Tracked::new(files.iter().map(|(path, _)| (*path).to_string()));
+    (directory, tracked)
+}
+
+fn failures(files: &[(&str, &str)]) -> Vec<String> {
+    let (directory, tracked) = repository(files);
+    check(directory.path(), &tracked).unwrap()
+}
+
+#[test]
+fn headings_slug_like_github() {
+    assert_eq!(slug("3.8 实例放置与单实例基线"), "38-实例放置与单实例基线");
+    assert_eq!(slug("主题 token"), "主题-token");
+    assert_eq!(slug("13. 生命周期"), "13-生命周期");
+    assert_eq!(slug("「本地门禁」，说明。"), "本地门禁说明");
+    assert_eq!(slug("Run `cargo xtask` now"), "run-cargo-xtask-now");
+    let mut slugger = Slugger::default();
+    assert_eq!(slugger.anchor("示例"), "示例");
+    assert_eq!(slugger.anchor("示例"), "示例-1");
+    assert_eq!(slugger.anchor("示例"), "示例-2");
+}
+
+#[test]
+fn links_inside_code_are_not_links() {
+    let source = "`[x](missing.md)`\n\n```text\n[y](missing.md)\n```\n\n[z](real.md)\n";
+    let outline = links::outline(source);
+    let targets: Vec<&str> = outline
+        .links
+        .iter()
+        .map(|link| link.target.as_str())
+        .collect();
+    assert_eq!(targets, vec!["real.md"]);
+    assert_eq!(outline.links[0].line, 7);
+}
+
+#[test]
+fn relative_links_and_anchors_must_resolve() {
+    let guide = "# 指南\n\n## 3.8 实例放置\n\n<a id=\"pinned\"></a>\n";
+    let readme = "[ok](docs/GUIDE.md#38-实例放置)\n\
+        [encoded](docs/GUIDE.md#38-%E5%AE%9E%E4%BE%8B%E6%94%BE%E7%BD%AE)\n\
+        [html](docs/GUIDE.md#pinned)\n\
+        [dir](docs/)\n\
+        [line](src/lib.rs#L10)\n\
+        [web](https://example.com/missing.md)\n\
+        [self](#readme)\n\
+        [broken](docs/MISSING.md)\n\
+        [anchor](docs/GUIDE.md#missing)\n\
+        [escape](../outside.md)\n\n# Readme\n";
+    let found = failures(&[
+        ("README.md", readme),
+        ("docs/GUIDE.md", guide),
+        ("src/lib.rs", "fn main() {}\n"),
+    ]);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert!(
+        found[0].starts_with("README.md:8:") && found[0].contains("docs/MISSING.md does not exist")
+    );
+    assert!(
+        found[1].starts_with("README.md:9:") && found[1].contains("no heading or id `missing`")
+    );
+    assert!(found[2].starts_with("README.md:10:") && found[2].contains("leaves the repository"));
+}
+
+const TREE: &str = "# Layout\n\n```text layout\ncrates/kxed/src/\n  app/           App\n  lib.rs         exports\n  topology.rs    topology\n```\n";
+
+fn layout_repository(layout: &str) -> Vec<String> {
+    failures(&[
+        ("docs/LAYOUT.md", layout),
+        ("crates/kxed/src/app/mod.rs", ""),
+        ("crates/kxed/src/lib.rs", ""),
+        ("crates/kxed/src/topology.rs", ""),
+        ("benchmark/README.md", ""),
+        ("benchmark/src/bin/gates/main.rs", ""),
+        ("benchmark/src/bin/node/main.rs", ""),
+        ("benchmark/src/lib.rs", ""),
+    ])
+}
+
+#[test]
+fn a_complete_layout_tree_passes() {
+    assert_eq!(layout_repository(TREE), Vec::<String>::new());
+    let benchmark = "```text layout\nbenchmark/  bench\n  README.md   entry\n  src/        library\n    bin/      binaries\n      gates/  gate\n      node/   node\ndocs/       docs\ncrates/     crates\n```\n";
+    let found = layout_repository(benchmark);
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn layout_entries_must_exist_with_the_listed_kind() {
+    let tree = TREE.replace("  topology.rs    topology\n", "  topology.rs    topology\n  gone.rs        removed\n  lib.rs/        wrong\n  app            wrong\n");
+    let found = layout_repository(&tree);
+    assert!(
+        found
+            .iter()
+            .any(|line| line
+                == "docs/LAYOUT.md:8 lists crates/kxed/src/gone.rs but it does not exist"),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|line| line
+                .contains("lists crates/kxed/src/lib.rs/ as a directory but it is a file")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|line| line.contains("lists crates/kxed/src/app as a file but it is a directory")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn layout_trees_must_list_every_directory_and_rust_file() {
+    let found = layout_repository(&TREE.replace("  topology.rs    topology\n", ""));
+    assert_eq!(
+        found,
+        vec!["docs/LAYOUT.md:6 crates/kxed/src/ omits crates/kxed/src/topology.rs"]
+    );
+    let found = layout_repository(&TREE.replace("  app/           App\n", ""));
+    assert_eq!(
+        found,
+        vec!["docs/LAYOUT.md:4 crates/kxed/src/ omits crates/kxed/src/app/"]
+    );
+    let partial = "```text layout\nbenchmark/   bench\n  src/bin/   binaries\n    gates/   gate\ncrates/      crates\ndocs/        docs\n```\n";
+    let found = layout_repository(partial);
+    assert_eq!(
+        found,
+        vec!["docs/LAYOUT.md:3 benchmark/src/bin/ omits benchmark/src/bin/node/"]
+    );
+    let rooted = "```text layout\ncrates/   crates\n```\n";
+    let found = layout_repository(rooted);
+    assert!(
+        found
+            .iter()
+            .any(|line| line.ends_with("the repository root omits benchmark/")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn plain_text_blocks_are_not_layout_contracts() {
+    let found = layout_repository("```text\nmissing/   not checked\n```\n");
+    assert_eq!(found, Vec::<String>::new());
+}

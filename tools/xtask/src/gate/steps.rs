@@ -1,5 +1,6 @@
 use crate::{
-    code_shape, default_smoke, guide_check, livecell_cluster_smoke, package, task_cluster_smoke,
+    code_shape, default_smoke, docs_check, guide_check, livecell_cluster_smoke, package,
+    task_cluster_smoke,
 };
 use anyhow::Result;
 
@@ -23,6 +24,11 @@ pub struct Step {
 
 const ALL_FEATURES: &[(&str, &str)] = &[("CARGO_TARGET_DIR", "target/all-features")];
 const DEFAULT_FEATURES: &[(&str, &str)] = &[];
+/// HTML 只是 lint 的副产物，不发布；stable rustdoc 没有不产 HTML 的 lint 方式。
+const RUSTDOC_LINT: &[(&str, &str)] = &[
+    ("CARGO_TARGET_DIR", "target/all-features"),
+    ("RUSTDOCFLAGS", "-D warnings"),
+];
 const ENGINE: Option<&str> = Some("plugins/livecell/engine");
 
 fn spawn(
@@ -87,6 +93,7 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("code-shape", || code_shape::run(Vec::new())),
+        in_process("docs-check", docs_check::run),
         in_process("advisory", super::advisory::run),
         spawn(
             "clippy",
@@ -197,6 +204,29 @@ pub fn all() -> Vec<Step> {
 pub fn release() -> Vec<Step> {
     vec![
         in_process("package", package::run),
+        spawn(
+            "license",
+            "cargo",
+            &["deny", "--locked", "check", "licenses"],
+            None,
+            DEFAULT_FEATURES,
+        ),
+        spawn(
+            "rustdoc",
+            "cargo",
+            &[
+                "doc",
+                "--locked",
+                "--workspace",
+                "--exclude",
+                "xtask",
+                "--no-deps",
+                "--all-features",
+                "--lib",
+            ],
+            None,
+            RUSTDOC_LINT,
+        ),
         spawn(
             "compose",
             "deploy/compose/validate.sh",

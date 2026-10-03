@@ -21,7 +21,10 @@ pub(super) fn check_external_consumers(
     let target_directory = support::metadata_target_directory(metadata)?;
     let workspace = target_directory.join("package-consumers");
     let unpacked = unpack_all(&target_directory, packages, &workspace.join("crates"))?;
-    let patch = consumer_patch_config(&unpacked);
+    let manifest_path = root.join("Cargo.toml");
+    let manifest = std::fs::read_to_string(&manifest_path)
+        .with_context(|| format!("could not read {}", manifest_path.display()))?;
+    let patch = consumer_patch_config(&unpacked, &root_patches(root, &manifest)?);
     let target = workspace.join("target");
     let consumers = workspace.join("consumers");
     let fixtures = root.join("tests/repo/fixtures");
@@ -102,13 +105,75 @@ fn consumer_command(arguments: &[&str], consumer: &Path, target: &Path) -> Resul
     )
 }
 
-fn consumer_patch_config(unpacked: &BTreeMap<String, PathBuf>) -> String {
+/// 打包的 crate 之外还要带上根 workspace 的上游补丁：consumer 解析到未打补丁的 fred 与 sqlx-core
+/// 就测不到发布后用户实际拿到的依赖组合。
+fn consumer_patch_config(
+    unpacked: &BTreeMap<String, PathBuf>,
+    upstream: &BTreeMap<String, PathBuf>,
+) -> String {
     let mut config = String::from("[patch.crates-io]\n");
-    for (package, path) in unpacked {
+    for (package, path) in unpacked.iter().chain(upstream) {
         config.push_str(&format!(
             "{package} = {{ path = {:?} }}\n",
             path.to_string_lossy()
         ));
     }
     config
+}
+
+/// 只接受 `name = { path = "..." }` 形式，其他写法直接报错，避免静默漏掉一条补丁。
+pub(super) fn root_patches(root: &Path, manifest: &str) -> Result<BTreeMap<String, PathBuf>> {
+    let mut patches = BTreeMap::new();
+    let mut inside = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            inside = line == "[patch.crates-io]";
+            continue;
+        }
+        if !inside || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parsed = line.split_once('=').and_then(|(name, value)| {
+            let value = value.trim().strip_prefix('{')?.strip_suffix('}')?.trim();
+            let (key, path) = value.split_once('=')?;
+            let path = path.trim().strip_prefix('"')?.strip_suffix('"')?;
+            (key.trim() == "path").then(|| (name.trim().to_string(), root.join(path)))
+        });
+        let Some((name, path)) = parsed else {
+            bail!("root [patch.crates-io] entry is not `name = {{ path = \"...\" }}`: {line}");
+        };
+        patches.insert(name, path);
+    }
+    Ok(patches)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{consumer_patch_config, root_patches};
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn consumers_carry_the_root_upstream_patches() {
+        let manifest = "[workspace]\nmembers = []\n\n# 说明\n[patch.crates-io]\nfred = { path = \"third_party/fred\" }\nsqlx-core = { path = \"third_party/sqlx-core\" }\n\n[workspace.package]\nversion = \"0.1.0\"\n";
+        let upstream = root_patches(Path::new("/repo"), manifest).unwrap();
+        assert_eq!(upstream.len(), 2);
+        assert_eq!(upstream["fred"], PathBuf::from("/repo/third_party/fred"));
+        let unpacked = BTreeMap::from([("kxed".to_string(), PathBuf::from("/pkg/kxed-0.1.0"))]);
+        let config = consumer_patch_config(&unpacked, &upstream);
+        assert!(
+            config.contains("kxed = { path = \"/pkg/kxed-0.1.0\" }"),
+            "{config}"
+        );
+        assert!(
+            config.contains("sqlx-core = { path = \"/repo/third_party/sqlx-core\" }"),
+            "{config}"
+        );
+    }
+
+    #[test]
+    fn an_unrecognized_patch_entry_fails_instead_of_being_dropped() {
+        let manifest = "[patch.crates-io]\nfred = { git = \"https://example.com/fred\" }\n";
+        assert!(root_patches(Path::new("/repo"), manifest).is_err());
+    }
 }

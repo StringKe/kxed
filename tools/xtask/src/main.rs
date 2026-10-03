@@ -4,6 +4,7 @@ mod db_outage;
 mod default_smoke;
 #[cfg(unix)]
 mod disk_full;
+mod docs_check;
 mod ec2_env;
 mod fabric_failure_smoke;
 mod fly_cluster;
@@ -15,6 +16,7 @@ mod livecell_cluster_smoke;
 mod mixed_cluster;
 mod package;
 mod protocol;
+mod reliability;
 mod rooms_cluster;
 mod services;
 mod shutdown_load;
@@ -40,6 +42,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     let command = args.remove(0);
     match command.as_str() {
         "code-shape" => code_shape::run(args),
+        "docs-check" => no_arguments(&command, args, docs_check::run),
+        "reliability" => reliability::run(args),
         "gate" => gate::run(args),
         "release" => gate::release(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
@@ -97,8 +101,10 @@ fn print_help() {
         "cargo xtask <command>\n\n\
          commands:\n\
            code-shape\n\
+           docs-check\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
+           reliability [--only <step>] [--list]\n\
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\

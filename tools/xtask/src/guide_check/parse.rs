@@ -30,12 +30,26 @@ struct Block {
     body: String,
 }
 
+/// 一节结束时的工程快照，`heading` 是该节标题。
+pub(super) struct Section {
+    pub heading: String,
+    pub files: BTreeMap<String, String>,
+}
+
 /// 返回「工程内相对路径 -> 文件内容」。
+#[cfg(test)]
 pub(super) fn parse(markdown: &str) -> Result<BTreeMap<String, String>> {
+    parse_sections(markdown).map(|(files, _)| files)
+}
+
+/// 最终工程之外，再给出每个二级标题结束时自洽的中间工程：读者照着做到任何一节都应能编译。
+pub(super) fn parse_sections(markdown: &str) -> Result<(BTreeMap<String, String>, Vec<Section>)> {
     let mut files = BTreeMap::new();
     let mut fragments: BTreeMap<String, usize> = BTreeMap::new();
     let mut marker = Marker::None;
     let mut block: Option<Block> = None;
+    let mut sections: Vec<Section> = Vec::new();
+    let mut heading: Option<String> = None;
     for (index, line) in markdown.lines().enumerate() {
         let number = index + 1;
         if line.trim() == FENCE {
@@ -66,6 +80,11 @@ pub(super) fn parse(markdown: &str) -> Result<BTreeMap<String, String>> {
                 body: String::new(),
             });
         } else if !trimmed.is_empty() {
+            if let Some(title) = trimmed.strip_prefix("## ") {
+                if let Some(previous) = heading.replace(title.to_owned()) {
+                    snapshot(&mut sections, previous, &files, &fragments);
+                }
+            }
             marker = Marker::Line(number, trimmed.to_owned());
         }
     }
@@ -76,7 +95,48 @@ pub(super) fn parse(markdown: &str) -> Result<BTreeMap<String, String>> {
         bail!("line {line}: fragment of `{path}` is never followed by its complete content");
     }
     require_modules(&files)?;
-    Ok(files)
+    sections.retain(|section| section.files != files);
+    Ok((files, sections))
+}
+
+/// 只收自洽的快照：缺 manifest、留有未补全片段或模块树与文件不对应的中间态是教程有意的半成品。
+fn snapshot(
+    sections: &mut Vec<Section>,
+    heading: String,
+    files: &BTreeMap<String, String>,
+    fragments: &BTreeMap<String, usize>,
+) {
+    let complete = fragments.is_empty()
+        && require_modules(files).is_ok()
+        && declared_modules(files).iter().all(|name| {
+            files.contains_key(&format!("src/{name}.rs"))
+                || files.contains_key(&format!("src/{name}/mod.rs"))
+        });
+    let changed = sections.last().is_none_or(|last| &last.files != files);
+    if complete && changed {
+        sections.push(Section {
+            heading,
+            files: files.clone(),
+        });
+    }
+}
+
+fn declared_modules(files: &BTreeMap<String, String>) -> Vec<String> {
+    let Some(main) = files.get("src/main.rs") else {
+        return Vec::new();
+    };
+    main.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            line.strip_prefix("mod ")?
+                .strip_suffix(';')
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 fn action_for(marker: &Marker, open: usize) -> Result<Action> {

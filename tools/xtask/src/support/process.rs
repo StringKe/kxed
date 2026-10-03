@@ -25,7 +25,9 @@ pub fn ensure_running(process: &mut Child, name: &str) -> Result<()> {
 }
 
 #[cfg(unix)]
+#[allow(unsafe_code)]
 fn signal(process: &Child, signal: libc::c_int, name: &str) -> Result<()> {
+    // SAFETY: kill 只接收 pid 与信号编号，不读写调用方内存；std 只提供 SIGKILL。
     let result = unsafe { libc::kill(process.id() as libc::pid_t, signal) };
     if result != 0 {
         return Err(std::io::Error::last_os_error())
@@ -159,6 +161,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(unsafe_code)]
     fn dropping_a_child_guard_reaps_a_running_process() {
         let process = shell("while :; do sleep 0.05; done");
         let pid = process.id() as libc::pid_t;

@@ -1,4 +1,5 @@
-//! 把上手教程里的代码按句式重建成独立工程并编译，证明只读文档就能写出能编译的应用。
+//! 把上手教程里的代码按句式重建成独立工程并编译，证明只读文档就能写出能编译的应用；
+//! 每个二级标题结束时自洽的中间工程也编译一次，读者停在任何一节都能跑起来。
 
 mod manifest;
 mod parse;
@@ -7,7 +8,7 @@ mod tests;
 
 use crate::support;
 use anyhow::{Context, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,29 +24,47 @@ pub fn run() -> Result<()> {
     let base = support::target_directory(&root)?.join("guide-check");
     let root_manifest = read(&root.join("Cargo.toml"))?;
     for (name, document) in GUIDES {
-        println!("guide-check: {document}");
+        let markdown = read(&root.join(document))?;
+        let (last, sections) =
+            parse::parse_sections(&markdown).with_context(|| format!("parse {document}"))?;
         let project = base.join(name);
-        write_project(&root, &root_manifest, document, &project)?;
-        // 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
-        // `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
-        let mut command = Command::new("cargo");
-        command
-            .current_dir(&project)
-            .env("CARGO_TARGET_DIR", base.join("cargo-target"))
-            .args(["check", "--offline"]);
-        support::run(&mut command).with_context(|| format!("{document} does not compile"))?;
+        let stages = sections
+            .into_iter()
+            .map(|section| {
+                (
+                    format!("{document} at the end of `## {}`", section.heading),
+                    section.files,
+                )
+            })
+            .chain([(document.to_string(), last)]);
+        for (stage, files) in stages {
+            println!("guide-check: {stage}");
+            write_project(&root, &root_manifest, files, &project)
+                .with_context(|| format!("write the project of {stage}"))?;
+            // 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
+            // `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
+            let mut command = Command::new("cargo");
+            command
+                .current_dir(&project)
+                .env("CARGO_TARGET_DIR", base.join("cargo-target"))
+                .args(["check", "--offline"]);
+            support::run(&mut command).with_context(|| format!("{stage} does not compile"))?;
+        }
     }
     Ok(())
 }
 
-fn write_project(root: &Path, root_manifest: &str, document: &str, project: &Path) -> Result<()> {
-    let markdown = read(&root.join(document))?;
-    let mut files = parse::parse(&markdown).with_context(|| format!("parse {document}"))?;
+fn write_project(
+    root: &Path,
+    root_manifest: &str,
+    mut files: BTreeMap<String, String>,
+    project: &Path,
+) -> Result<()> {
     let manifest = files
         .get("Cargo.toml")
         .context("guide without Cargo.toml")?;
     let rewritten = manifest::rewrite(manifest, &root.join("crates/kxed"), root_manifest, root)
-        .with_context(|| format!("rewrite the Cargo.toml of {document}"))?;
+        .context("rewrite the guide Cargo.toml")?;
     files.insert("Cargo.toml".to_owned(), rewritten);
     let lock = project.join("Cargo.lock");
     let wanted: BTreeSet<PathBuf> = files
