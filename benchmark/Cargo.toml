@@ -49,6 +49,10 @@ path = "src/bin/browser/main.rs"
 name = "kxed-dispatch-orchestrator"
 path = "src/bin/dispatch_orchestrator/main.rs"
 
+[[bin]]
+name = "kxed-bench-compare"
+path = "src/bin/compare/main.rs"
+
 [dependencies]
 bytes = "1"
 futures-util = "0.3"

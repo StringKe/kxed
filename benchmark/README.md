@@ -111,6 +111,15 @@ KXED_BENCH_BASELINE=benchmark/baselines/local-macos-arm64/kxed-gates.json ./targ
 
 每项输出一行 `BASELINE {json}`，字段为 metric、unit、current、baseline、ratio、better、verdict。
 
+两份已保存的记录可以离线比较，不启动任何负载：
+
+```bash
+cargo xtask bench-compare benchmark/baselines/local-macos-arm64/kxed-gates.json /tmp/kxed-gates.json
+cargo xtask bench-compare old.json new.json --tolerance 0.2
+```
+
+第一个参数是基线，第二个是本次记录。它构建并运行 `kxed-bench-compare`，判定规则与上面的运行时比较相同，`--tolerance` 的取值范围与 `KXED_BENCH_BASELINE_TOLERANCE` 相同。逐项输出 `BASELINE {json}`，每个失败项另起一行 `FAIL ...`，最后一行是 `BENCH_COMPARE PASS` 或 `BENCH_COMPARE FAIL`；有失败项、文件读不了或不是 `format = 1` 的记录时非零退出。
+
 基线文件放在 `benchmark/baselines/<host-label>/<tool>[-<backend>].json`，只在一次被接受的验收运行之后提交，提交时把 `KXED_BENCH_REVISION` 设为该次运行的 commit。
 
 `kxed-surfaces` 的绝对下限与 N=10 倍率只在参照画像（ssh 放置、aarch64、1 vCPU、c7gd.medium）上判定，其他画像逐面输出 `SURFACE_THRESHOLD ... UNKNOWN` 并在最后输出 `SURFACES THRESHOLDS UNKNOWN`。对照模式与 kxed 的比值（`S<n> N<n> <mode>/kxed`，越低越好）和 kxed 自身的 N 倍率与硬件无关，在任何机型上都经基线比较判定。

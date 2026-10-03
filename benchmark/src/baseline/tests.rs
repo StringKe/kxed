@@ -1,4 +1,4 @@
-use super::{compare, tolerance, HostProfile, Metric, Report};
+use super::{compare, compare_files, tolerance, HostProfile, Metric, Report};
 
 fn host(product: &str, cpus: usize) -> HostProfile {
     HostProfile {
@@ -163,4 +163,50 @@ fn a_recorded_report_reads_back_unchanged() {
     let decoded: Report = kxed::serde_json::from_str(&source).unwrap();
     assert_eq!(decoded, original);
     assert!(source.contains("\"better\": \"higher\""), "{source}");
+}
+
+#[test]
+fn saved_records_compare_offline_with_the_same_verdicts() {
+    let write = |metrics| {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let encoded = kxed::serde_json::to_string(&report(host("c7gd.medium", 1), metrics));
+        std::fs::write(file.path(), encoded.unwrap()).unwrap();
+        file
+    };
+    let old = write(vec![
+        Metric::higher("B1", "ops/s", 100.0),
+        Metric::lower("B2", "us", 10.0),
+    ]);
+    let new = write(vec![
+        Metric::higher("B1", "ops/s", 85.0),
+        Metric::lower("B2", "us", 10.5),
+    ]);
+    let comparison = compare_files(old.path(), new.path(), 0.10).unwrap();
+    assert_eq!(comparison.failures.len(), 1, "{:?}", comparison.failures);
+    assert!(
+        comparison.failures[0].starts_with("B1 85.000"),
+        "{:?}",
+        comparison.failures
+    );
+    assert!(
+        comparison
+            .lines
+            .iter()
+            .any(|line| line.contains("\"ratio\":0.85")),
+        "{:?}",
+        comparison.lines
+    );
+    assert!(compare_files(old.path(), new.path(), 0.20)
+        .unwrap()
+        .failures
+        .is_empty());
+
+    let missing = old.path().with_extension("missing");
+    assert!(compare_files(&missing, new.path(), 0.10)
+        .unwrap_err()
+        .contains("could not read"));
+    std::fs::write(new.path(), "{}").unwrap();
+    assert!(compare_files(old.path(), new.path(), 0.10)
+        .unwrap_err()
+        .contains("is not a baseline record"));
 }

@@ -625,6 +625,8 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 
 `kxed-dispatch-orchestrator` 是 dispatch 与 Tokio 对照的诊断入口，输出 `DISPATCH PASS`，不替代上表任何门禁。
 
+`kxed-gates`、`kxed-task-orchestrator` 与 `kxed-surfaces` 用 `KXED_BENCH_RECORD` 写下的机器可读记录可以离线比较：`cargo xtask bench-compare <基线.json> <本次.json> [--tolerance <0.01..=0.50>]` 逐项输出比值，按 [benchmark README](../benchmark/README.md#基线记录与比较) 的规则判定，默认容差 `0.10`，即越高越好的指标低于基线 0.90 倍、越低越好的指标高于 1.10 倍时 FAIL。它只比较已有结果，不运行负载，也不进入日常 gate；上表的绝对门槛仍由各 binary 在运行时判定。
+
 多机运行时，把 binary 复制到每台机器的同一目录，控制进程从另一目录启动，例如：
 
 ```bash

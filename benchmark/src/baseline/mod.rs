@@ -10,6 +10,7 @@ pub use host::HostProfile;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::serde_json::{self, json};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const FORMAT: u32 = 1;
@@ -235,6 +236,29 @@ pub fn compare(baseline: &Report, current: &Report, tolerance: f64) -> Result<Co
         ));
     }
     Ok(comparison)
+}
+
+/// 离线比较两份已保存的记录，判定与运行时的 `KXED_BENCH_BASELINE` 比较相同。
+pub fn compare_files(
+    baseline: &Path,
+    current: &Path,
+    tolerance: f64,
+) -> Result<Comparison, String> {
+    let read = |path: &Path| -> Result<Report, String> {
+        let source = std::fs::read_to_string(path)
+            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let report: Report = serde_json::from_str(&source)
+            .map_err(|error| format!("{} is not a baseline record: {error}", path.display()))?;
+        if report.format != FORMAT {
+            return Err(format!(
+                "{} has format {}, not {FORMAT}",
+                path.display(),
+                report.format
+            ));
+        }
+        Ok(report)
+    };
+    compare(&read(baseline)?, &read(current)?, tolerance)
 }
 
 fn line(value: serde_json::Value) -> String {

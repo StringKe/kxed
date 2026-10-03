@@ -1,3 +1,4 @@
+mod bench_compare;
 mod code_shape;
 mod compose;
 mod db_outage;
@@ -49,6 +50,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "services" => services::run(args),
+        "bench-compare" => bench_compare::run(args),
         "package" => no_arguments(&command, args, package::run),
         "guide-check" => no_arguments(&command, args, guide_check::run),
         "protocol-smoke" => protocol::run_cli(args),
@@ -109,6 +111,7 @@ fn print_help() {
            compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\
            services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--only <round>] [--list]\n\
+           bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\
            package\n\
            guide-check\n\
            protocol-smoke [options]\n\
