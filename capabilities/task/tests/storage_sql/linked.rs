@@ -131,7 +131,8 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
     config.result_items = 1;
-    config.admission_deadline = Duration::from_millis(100);
+    // 期限同时约束接纳写入；真实库并发轮次里 100ms 偶尔不够首个提交 COMMIT，会得到 CommitUnknown。
+    config.admission_deadline = Duration::from_secs(1);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let first = CancellationToken::new();
     let task = host
