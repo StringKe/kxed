@@ -11,6 +11,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 理解请求、任务、事件和有状态实体的区别 | [运行模型](MODEL.md) |
 | 配置进程、Task 数据源和框架容量 | [配置参考](CONFIGURATION.md) |
 | 运行完整应用或单项示例 | [示例目录](../examples/README.md) |
+| 查术语 | [术语表](GLOSSARY.md) |
 
 ## 功能合同
 
