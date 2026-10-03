@@ -1,7 +1,9 @@
 use crate::targets::Surface;
+use crate::thresholds::{self, Verdict};
 use crate::worker::{Job, Sample, JOB_ENV};
 use futures_util::future::try_join_all;
 use kxed::serde_json::json;
+use kxed_bench::baseline::{HostProfile, Metric};
 use kxed_bench::histogram::Histogram;
 use kxed_bench::launch::{Launcher, HOST_ENV};
 use std::process::Stdio;
@@ -41,12 +43,19 @@ struct Aggregate {
     first_error: Option<String>,
 }
 
-/// 返回失败描述；空表示该面全部 PASS。
+pub(crate) struct Outcome {
+    /// 空表示该面全部 PASS。
+    pub failures: Vec<String>,
+    pub metrics: Vec<Metric>,
+    pub thresholds_unknown: bool,
+}
+
 pub(crate) async fn surface(
     launcher: &Launcher,
+    host: &HostProfile,
     surface: &Surface,
     settings: &Settings,
-) -> Result<Vec<String>, String> {
+) -> Result<Outcome, String> {
     let mut failures = Vec::new();
     let mut medians = Vec::new();
     for &n in &settings.ns {
@@ -97,13 +106,52 @@ pub(crate) async fn surface(
             json!({"surface": surface.id, "n": n, "mode": mode, "median_ops_per_second": value, "ratio_vs_n1": versus_n1, "ratio_vs_kxed": versus_kxed})
         );
     }
-    if launcher.kind() == "ssh" {
-        failures.extend(crate::thresholds::check(surface.id, &medians));
-    }
+    let metrics = metrics(surface.id, &medians);
+    let thresholds_unknown = match thresholds::check(surface.id, &medians, host) {
+        Verdict::Checked(found) => {
+            failures.extend(found);
+            false
+        }
+        Verdict::Unknown(_) => true,
+    };
     if let Some(capacity) = baseline {
         failures.extend(overload(launcher, surface, settings, capacity).await?);
     }
-    Ok(failures)
+    Ok(Outcome {
+        failures,
+        metrics,
+        thresholds_unknown,
+    })
+}
+
+/// 吞吐依赖硬件；对照/kxed 与 kxed 自身的 N 倍率与硬件无关。对照变快或 kxed 变慢都让比值升高，所以对照比值越低越好。
+fn metrics(id: &str, medians: &[(usize, &str, f64)]) -> Vec<Metric> {
+    let find = |n: usize, mode: &str| {
+        medians
+            .iter()
+            .find(|row| row.0 == n && row.1 == mode)
+            .map(|row| row.2)
+    };
+    let mut metrics = Vec::new();
+    for &(n, mode, value) in medians {
+        metrics.push(Metric::higher(format!("{id} N{n} {mode}"), "ops/s", value));
+        if mode != "kxed" {
+            if let Some(kxed) = find(n, "kxed") {
+                metrics.push(
+                    Metric::lower(format!("{id} N{n} {mode}/kxed"), "ratio", value / kxed)
+                        .host_independent(),
+                );
+            }
+        } else if n != 1 {
+            if let Some(single) = find(1, "kxed") {
+                metrics.push(
+                    Metric::higher(format!("{id} N{n}/N1 kxed"), "ratio", value / single)
+                        .host_independent(),
+                );
+            }
+        }
+    }
+    metrics
 }
 
 async fn overload(

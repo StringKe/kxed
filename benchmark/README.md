@@ -44,7 +44,7 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 ./target/release/kxed-dispatch-orchestrator
 ```
 
-多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
+多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。ssh launcher 启动前逐台核对目录存在且硬件画像（`nproc`、`uname -m`、机型）一致，首次在某台机器上启动某个 binary 时核对其 SHA-256 与控制进程本地文件一致，不一致拒绝启动。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
 
 ```bash
 export KXED_BENCH_LAUNCHER=ssh
@@ -72,7 +72,7 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 
 下面三段用到的专用数据源（`KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL`、`KXED_TASK_BENCH_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
 
-`kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。`KXED_SURFACES_N`（默认 `1,10`）、`KXED_SURFACES_SECS`（默认 3）与 `KXED_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择；ssh 放置下另按 BENCH 第 3.9 节的 N=1 下限与 N=10 倍率下限判定。S12 需要 `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL` 与 `KXED_SURFACES_TASK_VALKEY_URL` 分别指向专用的 PostgreSQL、MySQL 与 Valkey（AOF `always`、`noeviction`），S12b 需要 `KXED_SURFACES_TASK_TIDB_URL` 指向专用 TiDB，S18 需要把 `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey，S23 需要 `KXED_SURFACES_SEARCH_PG_URL`、`KXED_SURFACES_SEARCH_MEILI_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`；`all` 包含这四个面，缺少对应变量时在 setup 失败。S20 测进程启动、空闲与每连接成本，逐模式输出 `SURFACE_COST`，只接受本机放置。
+`kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。`KXED_SURFACES_N`（默认 `1,10`）、`KXED_SURFACES_SECS`（默认 3）与 `KXED_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择；参照画像上另按 BENCH 第 3.9 节的 N=1 下限与 N=10 倍率下限判定，见下文「基线记录与比较」。S12 需要 `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL` 与 `KXED_SURFACES_TASK_VALKEY_URL` 分别指向专用的 PostgreSQL、MySQL 与 Valkey（AOF `always`、`noeviction`），S12b 需要 `KXED_SURFACES_TASK_TIDB_URL` 指向专用 TiDB，S18 需要把 `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey，S23 需要 `KXED_SURFACES_SEARCH_PG_URL`、`KXED_SURFACES_SEARCH_MEILI_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`；`all` 包含这四个面，缺少对应变量时在 setup 失败。S20 测进程启动、空闲与每连接成本，逐模式输出 `SURFACE_COST`，只接受本机放置。
 
 `kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
 
@@ -82,7 +82,38 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 ./target/release/kxed-task-orchestrator
 ```
 
-四种数据源分别验收，每个 N 使用独立 namespace，进程退出后清理该 namespace 的记录或键，并检查剩余为 0。Redis/Valkey 须使用测试配置表的 AOF 与淘汰配置；异步复制故障切换的持久性限制见 [Redis/Valkey 存储合同](../capabilities/task/REDIS.md)。`--distribution-control` 固定 10 个 App，只让第 2 个 App 具备 scheduling 资格，用于验证 root 协调与 child 计算位于不同实例的场景；它没有 N=1 对照，不替代默认配置的扩容门禁。
+四种数据源分别验收，每个 N 使用独立 namespace，进程退出后清理该 namespace 的记录或键，并检查剩余为 0。Redis/Valkey 须使用测试配置表的 AOF 与淘汰配置；异步复制故障切换的持久性限制见 [Redis/Valkey 存储合同](../capabilities/task/REDIS.md)。`--distribution-control` 固定 10 个 App，只让第 2 个 App 具备 scheduling 资格，用于验证 root 协调与 child 计算位于不同实例的场景；它没有 N=1 对照，不替代默认配置的扩容门禁。`--partition` 拉起 3 个 App，把进程 2 与另外两个进程之间的 Fabric 双向切断后各提交一批 Normal 与 MapReduce，判定任务全部完成、校验和一致且恢复后 Fabric 重新汇合；分区注入与 R10 相同，只在 docker 或 ssh 放置的 netfilter 下运行，本机放置输出 `TASK_PARTITION=SKIP`。
+
+## 基线记录与比较
+
+固定下限只能发现大幅退化。`kxed-gates`、`kxed-task-orchestrator` 与 `kxed-surfaces` 还能把本次结果写成机器可读的记录，并与上一次被接受的记录比较：
+
+```bash
+KXED_BENCH_RECORD=benchmark/baselines/local-macos-arm64/kxed-gates.json ./target/release/kxed-gates --single-process
+KXED_BENCH_BASELINE=benchmark/baselines/local-macos-arm64/kxed-gates.json ./target/release/kxed-gates --single-process
+```
+
+| 环境变量 | 用途 |
+|---|---|
+| `KXED_BENCH_RECORD` | 把本次结果写成 JSON 记录 |
+| `KXED_BENCH_BASELINE` | 读取基线记录并逐项比较，回退并入本次失败 |
+| `KXED_BENCH_BASELINE_TOLERANCE` | 容差，默认 `0.10`，只接受 `0.01` 至 `0.50`，越界或非数字直接失败 |
+| `KXED_BENCH_REVISION` | 写进记录的 revision，缺省为 null |
+
+记录格式 `format = 1`：`tool`、`scope`（backend、轮询间隔、launcher 种类等改变测量含义的参数）、`revision`、`recorded_at_ms`、`host`（os、arch、cpus、product、launcher，ssh 放置另带 `workers` 远端画像）与 `metrics`（`name`、`unit`、`value`、`better`、`host_independent`）。
+
+判定规则：
+
+- `better = higher` 的指标在本次值低于基线的 `1 - 容差` 倍时 FAIL，`lower` 在高于 `1 + 容差` 倍时 FAIL，`info` 只打印。容差端点算通过。
+- `tool` 或 `scope` 不同直接报错，不做比较。
+- `host` 画像不同时只判定 `host_independent` 的比值类指标，其余逐项记 `UNKNOWN`，并追加一条 `baseline host differs` 失败，提示在本机重新记录基线。
+- 只比较两边都有的指标；基线有而本次没测的指标打印 INFO，子集运行合法。
+
+每项输出一行 `BASELINE {json}`，字段为 metric、unit、current、baseline、ratio、better、verdict。
+
+基线文件放在 `benchmark/baselines/<host-label>/<tool>[-<backend>].json`，只在一次被接受的验收运行之后提交，提交时把 `KXED_BENCH_REVISION` 设为该次运行的 commit。
+
+`kxed-surfaces` 的绝对下限与 N=10 倍率只在参照画像（ssh 放置、aarch64、1 vCPU、c7gd.medium）上判定，其他画像逐面输出 `SURFACE_THRESHOLD ... UNKNOWN` 并在最后输出 `SURFACES THRESHOLDS UNKNOWN`。对照模式与 kxed 的比值（`S<n> N<n> <mode>/kxed`，越低越好）和 kxed 自身的 N 倍率与硬件无关，在任何机型上都经基线比较判定。
 
 ## 编排与诊断
 
@@ -96,6 +127,6 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `KXED_TASK_BENCH_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
 | `KXED_TASK_BENCH_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
 
-Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。`kxed-gates` 与各节点进程把框架 warn 以上日志写到 stderr，`RUST_LOG` 可覆盖级别；F1d 至 F3 出现存储错误时，错误类别只在这些日志里。网络分区只由 Resident 编排的 R10 在 docker 放置下注入。
+Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。`kxed-gates` 与各节点进程把框架 warn 以上日志写到 stderr，`RUST_LOG` 可覆盖级别；F1d 至 F3 出现存储错误时，错误类别只在这些日志里。网络分区由 Resident 编排的 R10（对称切分）、R11（owner 与一个进程互不可达、第三个进程两边都通）与 `kxed-task-orchestrator --partition` 在 docker 或 ssh 放置下注入，本机放置输出 `R10 partition=SKIP`、`R11 partition=SKIP` 与 `TASK_PARTITION=SKIP`。
 
 阈值、负载、资源统计范围与输出格式由 [性能与容量验收](../docs/BENCH.md) 维护，[验收记录](../docs/verification/README.md) 保存各 revision 的结果。本机临时日志不是阅读结果的前提。新增 benchmark 必须调用产品公开或稳定的内部实现，使用 release build，以退出码和 PASS/FAIL 输出判定结果。

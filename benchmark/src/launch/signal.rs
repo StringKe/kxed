@@ -1,3 +1,6 @@
+// 向本机实例发送任意信号只有 libc::kill，std 只提供 SIGKILL。
+#![allow(unsafe_code)]
+
 use super::ssh::Target;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};

@@ -5,6 +5,7 @@ mod host;
 mod http_control;
 mod network_control;
 
+use kxed_bench::baseline::{self, HostProfile, Metric, Report};
 use kxed_bench::{b1_local_tell, b2_local_ask, b3_tcp_tell, b4_busy, b4b_ok};
 
 const B4_BUSY_LIMIT_US: f64 = 1_000.0;
@@ -48,24 +49,63 @@ fn gates_main() {
     }
 }
 
+#[derive(Default)]
+struct Run {
+    failures: Vec<String>,
+    metrics: Vec<Metric>,
+    /// 容量档位由 launcher 放置；为 None 时全部指标都在本机测得。
+    host: Option<HostProfile>,
+}
+
+/// 固定下限之外再与上次被接受的记录比较；基线失败并入 failures，`GATES PASS` 仍是唯一成功标记。
 async fn run_gates(capacity: bool) -> Vec<String> {
-    let mut failures = Vec::<String>::new();
-    host::print(&host::measure().await);
+    let mut run = Run::default();
+    single_process(&mut run).await;
+    if capacity {
+        match capacity::sweep().await {
+            Ok((measurements, profile)) => {
+                capacity::print(&measurements);
+                run.failures.extend(capacity::failures(&measurements));
+                run.metrics.extend(capacity::metrics(&measurements));
+                run.host = Some(profile);
+            }
+            Err(error) => run
+                .failures
+                .push(format!("capacity measurement failed: {error}")),
+        }
+    }
+    let host = run.host.unwrap_or_else(HostProfile::local);
+    let report = Report::new("kxed-gates", host, run.metrics).scope("capacity", capacity);
+    match baseline::finish(&report) {
+        Ok(regressions) => run.failures.extend(regressions),
+        Err(error) => run.failures.push(format!("baseline: {error}")),
+    }
+    run.failures
+}
+
+async fn single_process(run: &mut Run) {
+    let failures = &mut run.failures;
+    let reference = host::measure().await;
+    host::print(&reference);
+    run.metrics.push(host::metric(&reference));
 
     let b1 = b1_local_tell().await;
     println!("B1 {b1:.3e} tell/s");
+    run.metrics.push(Metric::higher("B1", "tell/s", b1));
     if !b1.is_finite() || b1 < 1_000_000.0 {
         failures.push(format!("B1 {b1:.3e} < 1e6 tell/s"));
     }
 
     let b2 = b2_local_ask().await;
     println!("B2 {b2:.3e} ask/s");
+    run.metrics.push(Metric::higher("B2", "ask/s", b2));
     if !b2.is_finite() || b2 <= 0.0 {
         failures.push("B2 did not complete a local oneshot ask".into());
     }
 
     let b3 = b3_tcp_tell().await;
     println!("B3 {b3:.3e} tell/s");
+    run.metrics.push(Metric::higher("B3", "tell/s", b3));
     if !b3.is_finite() || b3 < 100_000.0 {
         failures.push(format!("B3 {b3:.3e} < 1e5 tell/s"));
     }
@@ -75,6 +115,9 @@ async fn run_gates(capacity: bool) -> Vec<String> {
         "B4 observed={} accepted={} latency={:.1}us",
         b4.observed, b4.accepted, b4.latency_us
     );
+    // 单次 Busy 返回只有微秒级，噪声大于任何可判定的回退幅度。
+    run.metrics
+        .push(Metric::info("B4 latency", "us", b4.latency_us));
     let app_credit = kxed_fabric::INITIAL_CREDIT - kxed_fabric::PROBE_CREDIT_RESERVE;
     if !b4.observed || b4.accepted != u64::from(app_credit) {
         failures.push(format!("B4 did not exhaust exactly {app_credit} credits"));
@@ -93,19 +136,8 @@ async fn run_gates(capacity: bool) -> Vec<String> {
         Ok(measurement) => {
             framework::print(&measurement);
             failures.extend(framework::failures(&measurement));
+            run.metrics.extend(framework::metrics(&measurement));
         }
         Err(error) => failures.push(format!("framework measurement failed: {error}")),
     }
-    if !capacity {
-        return failures;
-    }
-
-    match capacity::sweep().await {
-        Ok(measurements) => {
-            capacity::print(&measurements);
-            failures.extend(capacity::failures(&measurements));
-        }
-        Err(error) => failures.push(format!("capacity measurement failed: {error}")),
-    }
-    failures
 }

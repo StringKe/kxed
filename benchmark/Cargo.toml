@@ -57,6 +57,7 @@ kxed = { path = "../crates/kxed", features = ["auth-session", "authz", "cache", 
 kxed-fabric = { path = "../crates/fabric", features = ["testing"] }
 kxed-presence = { path = "../capabilities/presence" }
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
+sha2 = "0.11"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
 tokio-tungstenite = "0.29"

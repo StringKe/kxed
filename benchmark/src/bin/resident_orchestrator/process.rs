@@ -95,8 +95,8 @@ pub(super) struct Settings<'a> {
 
 /// 全部多进程门禁里唯一一组开着 `fabric.psk` 的进程：PSK 改变握手 transcript 与
 /// gossip kv 取值格式，只有真实跑一遍才能证明 mesh 形成、冻结重连与 crash 接管
-/// 在认证通道上同样成立。取值只需满足最小长度，harness 之外不复用。
-const PSK: &str = "kxed-resident-harness-psk";
+/// 在认证通道上同样成立。取值满足 32 字节下限，harness 之外不复用。
+const PSK: &str = "kxed-resident-harness-psk-32-bytes-or-more";
 
 /// `lease_ttl + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
 /// 基数必须严格大于前任），所以这里配的 700ms 实际按 1s 生效；配置本身仍要满足

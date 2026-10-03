@@ -1,3 +1,6 @@
+// 调整 RLIMIT_NOFILE 只有 libc FFI，std 没有安全封装。
+#![allow(unsafe_code)]
+
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed_fabric::{

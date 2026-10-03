@@ -1,3 +1,6 @@
+// 设置 socket 选项只有 libc FFI，std 没有对应的安全封装。
+#![allow(unsafe_code)]
+
 use super::support::{text, Registry};
 use kxed::ConnCtx;
 use std::net::SocketAddr;

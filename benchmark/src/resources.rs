@@ -1,3 +1,6 @@
+// getrusage 只有 libc FFI，std 没有安全封装。
+#![allow(unsafe_code)]
+
 use kxed::serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

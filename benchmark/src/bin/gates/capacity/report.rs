@@ -1,4 +1,5 @@
 use super::{LEVELS, TRIALS};
+use kxed_bench::baseline::Metric;
 
 const HIGH_TIER_FLOOR_PERCENT: u64 = 90;
 
@@ -99,6 +100,22 @@ pub(crate) fn print(measurements: &[Measurement]) {
     println!(
         "CAPACITY CONTRACT N2 HTTP/tell/CPU>=N1; N4/N8/N10 tell/CPU>=0.90*N1; ask=INFO-only; trials={TRIALS} median"
     );
+}
+
+/// 每档的中位聚合吞吐；固定下限只比 N=1，基线比较让 N=1 自身的回退也能被发现。
+pub(crate) fn metrics(measurements: &[Measurement]) -> Vec<Metric> {
+    measurements
+        .iter()
+        .flat_map(|row| {
+            let n = row.processes;
+            [
+                Metric::higher(format!("C N{n} tell"), "ops/s", row.tell as f64),
+                Metric::higher(format!("C N{n} cpu"), "ops/s", row.cpu as f64),
+                Metric::higher(format!("C N{n} http"), "requests/s", row.http as f64),
+                Metric::higher(format!("C N{n} ask"), "ops/s", row.ask as f64),
+            ]
+        })
+        .collect()
 }
 
 pub(crate) fn failures(measurements: &[Measurement]) -> Vec<String> {

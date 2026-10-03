@@ -81,7 +81,7 @@
    done
    ```
 
-5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录。
+5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
 
 ## 子命令与门禁
 

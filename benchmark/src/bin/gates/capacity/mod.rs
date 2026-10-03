@@ -1,9 +1,10 @@
 mod report;
 mod worker;
 
-pub(super) use report::{failures, print, Measurement};
+pub(super) use report::{failures, metrics, print, Measurement};
 use report::{Trial, WorkerResult};
 
+use kxed_bench::baseline::HostProfile;
 use kxed_bench::epoch_ms;
 use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
 use std::collections::HashSet;
@@ -27,8 +28,9 @@ pub(super) fn worker_main() {
     worker::main();
 }
 
-pub(super) async fn sweep() -> Result<Vec<Measurement>, String> {
+pub(super) async fn sweep() -> Result<(Vec<Measurement>, HostProfile), String> {
     let launcher = Launcher::from_env()?;
+    let profile = launcher.host_profile();
     let largest = LEVELS.iter().copied().max().unwrap_or(1);
     println!(
         "CAPACITY_CONFIG {}",
@@ -46,7 +48,7 @@ pub(super) async fn sweep() -> Result<Vec<Measurement>, String> {
         }
         measurements.push(Measurement::from_trials(processes, &trials)?);
     }
-    Ok(measurements)
+    Ok((measurements, profile))
 }
 
 /// 容器启动耗时只推迟共同起跑时刻与回收期限，测量窗口本身不变。

@@ -1,3 +1,6 @@
+// proc_pidinfo、sysconf 与 rlimit 只有 libc FFI，std 没有安全封装。
+#![allow(unsafe_code)]
+
 /// 进程此刻的内存与打开的描述符数；峰值 `ru_maxrss` 只增不减，判不出撤负载后的回落。
 #[derive(Clone, Copy, Debug)]
 pub struct Usage {

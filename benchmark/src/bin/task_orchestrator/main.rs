@@ -1,5 +1,6 @@
 mod exercise;
 mod fixture;
+mod partition;
 mod process;
 mod report;
 mod resources;
@@ -10,6 +11,7 @@ mod workload;
 
 use exercise::Case;
 use fixture::Fixture;
+use kxed_bench::baseline::{finish, Report};
 use kxed_bench::launch::Launcher;
 use process::Node;
 use scale::Summary;
@@ -19,28 +21,26 @@ use sustained::check::Expected;
 async fn main() {
     kxed_bench::require_release_build();
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let distribution = matches!(args.as_slice(), [mode] if mode == "--distribution-control");
+    let label = match args.first().map(String::as_str) {
+        Some("--distribution-control") => "TASK_DISTRIBUTION",
+        Some("--partition") => "TASK_PARTITION",
+        _ => "DURABLE_TASKS",
+    };
     let result = match args.as_slice() {
         [] => run(false).await,
         [mode] if mode == "--distribution-control" => run(true).await,
+        [mode] if mode == "--partition" => run_partition().await,
         [mode] if mode == "--worker" => worker::run().await,
-        _ => Err("usage: kxed-task-orchestrator [--distribution-control]".into()),
+        _ => Err("usage: kxed-task-orchestrator [--distribution-control | --partition]".into()),
     };
     if let Err(error) = result {
-        let label = if distribution {
-            "TASK_DISTRIBUTION"
-        } else {
-            "DURABLE_TASKS"
-        };
         eprintln!("{label} FAIL: {error}");
         std::process::exit(1);
     }
 }
 
 async fn run(distribution: bool) -> Result<(), String> {
-    let url = std::env::var("KXED_TASK_BENCH_DATABASE_URL").map_err(|_| {
-        "KXED_TASK_BENCH_DATABASE_URL must select a dedicated PostgreSQL, MySQL, Redis or Valkey datasource"
-    })?;
+    let url = database_url()?;
     let checksum = workload::expected_checksum(workload::PARTITIONS);
     let warmup_checksum = workload::expected_checksum(worker::WARMUP);
     let launcher = Launcher::from_env()?;
@@ -86,6 +86,7 @@ async fn run(distribution: bool) -> Result<(), String> {
     );
     let mut baseline = None;
     let mut failures = Vec::new();
+    let mut metrics = Vec::new();
     let mut expected = Expected::default();
     for &count in counts {
         let case = Case {
@@ -97,6 +98,7 @@ async fn run(distribution: bool) -> Result<(), String> {
             sustained_ms,
         };
         let summary = run_case(&launcher, &url, case, baseline.as_ref(), &mut expected).await?;
+        metrics.extend(summary.metrics(count));
         if let Some(reference) = &baseline {
             for (mode, actual, base) in [
                 ("normal", summary.normal, reference.normal),
@@ -113,6 +115,15 @@ async fn run(distribution: bool) -> Result<(), String> {
             baseline = Some(summary);
         }
     }
+    // 非默认轮询间隔与分布控制组改变了测量含义，记录到 scope 里，与默认基线比较时直接报错。
+    let report = Report::new("kxed-task-orchestrator", launcher.host_profile(), metrics)
+        .scope("backend", fixture::backend(&url))
+        .scope("poll_interval_ms", poll_interval_millis)
+        .scope("distribution_control", distribution);
+    match finish(&report) {
+        Ok(regressions) => failures.extend(regressions),
+        Err(error) => failures.push(format!("baseline: {error}")),
+    }
     if !failures.is_empty() {
         return Err(failures.join("; "));
     }
@@ -127,6 +138,35 @@ async fn run(distribution: bool) -> Result<(), String> {
     Ok(())
 }
 
+async fn run_partition() -> Result<(), String> {
+    let url = database_url()?;
+    let launcher = Launcher::from_env()?;
+    if let Some(reason) = partition::unsupported(&launcher) {
+        println!("TASK_PARTITION=SKIP reason={reason:?}");
+        return Ok(());
+    }
+    let case = Case {
+        nodes: partition::NODES,
+        repetitions: 1,
+        scheduler: None,
+        checksum: workload::expected_checksum(workload::PARTITIONS),
+        warmup_checksum: workload::expected_checksum(worker::WARMUP),
+        sustained_ms: sustained::window_ms()?,
+    };
+    let fixture = Fixture::new(&url).await?;
+    let mut nodes = Vec::with_capacity(case.nodes);
+    let result = partition::run(&launcher, &url, &fixture, &mut nodes, case).await;
+    settle(&fixture, &mut nodes, case.nodes, result).await?;
+    println!("TASK_PARTITION PASS");
+    Ok(())
+}
+
+fn database_url() -> Result<String, String> {
+    std::env::var("KXED_TASK_BENCH_DATABASE_URL").map_err(|_| {
+        "KXED_TASK_BENCH_DATABASE_URL must select a dedicated PostgreSQL, MySQL, Redis or Valkey datasource".to_string()
+    })
+}
+
 async fn run_case(
     launcher: &Launcher,
     url: &str,
@@ -134,13 +174,22 @@ async fn run_case(
     baseline: Option<&Summary>,
     expected: &mut Expected,
 ) -> Result<Summary, String> {
-    let count = case.nodes;
     let fixture = Fixture::new(url).await?;
-    let mut nodes = Vec::with_capacity(count);
+    let mut nodes = Vec::with_capacity(case.nodes);
     let result = exercise::run(
         launcher, url, &fixture, &mut nodes, case, baseline, expected,
     )
     .await;
+    settle(&fixture, &mut nodes, case.nodes, result).await
+}
+
+/// 无论测量成败都停掉 worker 并清理 namespace；worker 未退出时保留 namespace 供排查。
+async fn settle<T>(
+    fixture: &Fixture,
+    nodes: &mut [Node],
+    count: usize,
+    result: Result<T, String>,
+) -> Result<T, String> {
     let mut failures = Vec::new();
     if let Err(error) = &result {
         failures.push(error.clone());

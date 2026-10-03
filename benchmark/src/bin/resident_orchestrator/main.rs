@@ -1,6 +1,6 @@
 //! Resident 多进程门禁：三个真实 `kxed-resident-node` 进程，验证同一实体在稳态、
-//! 冻结、quorum 收缩、crash、同 NodeId 重启与优雅交接下始终只有一个执行者。双
-//! owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
+//! 冻结、quorum 收缩、对称与不可传递分区（R0-R11）、crash、同 NodeId 重启与优雅交接下
+//! 始终只有一个执行者。双 owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
 
 mod account;
 mod fence_cas;
@@ -123,6 +123,7 @@ async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), S
     quorum::contraction(&nodes, &mut ledger).await?;
     wait_converged(&nodes, NODES, Duration::from_secs(30)).await?;
     partition::scenarios(launcher, &nodes, &mut ledger).await?;
+    partition::indirect(launcher, &nodes, &mut ledger).await?;
     let successor = fence_cas::late_write(&nodes, &mut ledger).await?;
     let (killed, _) = phases::crash(&mut nodes, &mut ledger, successor).await?;
     let reclaimed = restart::same_identity(&settings, &mut nodes, &mut ledger, killed).await?;

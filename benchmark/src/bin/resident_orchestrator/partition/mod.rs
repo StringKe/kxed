@@ -2,7 +2,10 @@
 //! 两者都切、只切 owner 的入站方向，以及只丢 owner 发出的 gossip。分区期间持续从三个进程调用同一
 //! key 由账本判定执行者唯一且接管后旧 owner 不再执行，同时轮询放置面，判定两侧不会同时成立 agreement。
 
+mod indirect;
 mod tally;
+
+pub(super) use indirect::indirect;
 
 use super::http::{self, Outcome};
 use super::ledger::Ledger;

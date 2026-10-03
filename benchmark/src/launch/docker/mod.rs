@@ -151,6 +151,10 @@ impl DockerConfig {
         })
     }
 
+    pub(super) fn cpus_per_node(&self) -> usize {
+        self.cpus_per_node
+    }
+
     pub(super) fn settings(&self) -> kxed::serde_json::Value {
         kxed::serde_json::json!({
             "image": self.image, "netfilter_image": self.netfilter_image, "network": self.network, "subnet": self.subnet_text(),

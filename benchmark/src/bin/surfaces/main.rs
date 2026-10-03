@@ -9,6 +9,7 @@ mod targets;
 mod thresholds;
 mod worker;
 
+use kxed_bench::baseline::{self, Report};
 use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
 
@@ -130,20 +131,34 @@ fn main() {
             launcher.kind(),
             launcher.settings()
         );
+        let host = launcher.host_profile();
         let mut failed = false;
+        let mut metrics = Vec::new();
+        let mut thresholds_unknown = false;
         for surface in selected {
-            match sweep::surface(&launcher, surface, &settings).await {
-                Ok(failures) => {
-                    for failure in &failures {
+            match sweep::surface(&launcher, &host, surface, &settings).await {
+                Ok(outcome) => {
+                    for failure in &outcome.failures {
                         println!("SURFACE_FAIL {failure}");
                     }
-                    failed |= !failures.is_empty();
+                    failed |= !outcome.failures.is_empty();
+                    metrics.extend(outcome.metrics);
+                    thresholds_unknown |= outcome.thresholds_unknown;
                 }
                 Err(error) => {
                     println!("SURFACE_FAIL {} setup: {error}", surface.id);
                     failed = true;
                 }
             }
+        }
+        if thresholds_unknown {
+            println!("SURFACES THRESHOLDS UNKNOWN");
+        }
+        // local 与 ssh 放置的比值不可互比，launcher 种类进入 scope。
+        let report = Report::new("kxed-surfaces", host, metrics).scope("launcher", launcher.kind());
+        for failure in baseline::finish(&report)? {
+            println!("SURFACE_FAIL baseline {failure}");
+            failed = true;
         }
         if with_cost {
             if launcher.kind() != "local" {

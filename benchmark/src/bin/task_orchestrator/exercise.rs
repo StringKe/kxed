@@ -32,6 +32,24 @@ pub async fn run(
     expected: &mut Expected,
 ) -> Result<Summary, String> {
     let count = case.nodes;
+    let pids = launch(launcher, url, fixture, nodes, case).await?;
+    let required = if count == 1 {
+        pids.clone()
+    } else {
+        nodes.iter().skip(1).map(|node| node.pid).collect()
+    };
+    measure_case(nodes, case, &pids, &required, baseline, expected).await
+}
+
+/// 拉起 `case.nodes` 个 worker、等 Fabric 汇合并打印集群身份，返回全部 worker 的 pid。
+pub async fn launch(
+    launcher: &Launcher,
+    url: &str,
+    fixture: &Fixture,
+    nodes: &mut Vec<Node>,
+    case: Case,
+) -> Result<BTreeSet<u32>, String> {
+    let count = case.nodes;
     let reservations = (0..count)
         .map(|index| launcher.reserve_udp(index, ports::GOSSIP))
         .collect::<Result<Vec<_>, _>>()?;
@@ -63,11 +81,6 @@ pub async fn run(
     }
     wait_cluster(nodes, count).await?;
     let pids: BTreeSet<_> = nodes.iter().map(|node| node.pid).collect();
-    let required = if count == 1 {
-        pids.clone()
-    } else {
-        nodes.iter().skip(1).map(|node| node.pid).collect()
-    };
     println!(
         "TASK_CLUSTER {}",
         kxed::serde_json::json!({
@@ -104,10 +117,19 @@ pub async fn run(
         &BTreeSet::new(),
         &BTreeSet::new(),
     )?;
-    let proof = Proof {
-        pids: &pids,
-        required: &required,
-    };
+    Ok(pids)
+}
+
+async fn measure_case(
+    nodes: &mut [Node],
+    case: Case,
+    pids: &BTreeSet<u32>,
+    required: &BTreeSet<u32>,
+    baseline: Option<&Summary>,
+    expected: &mut Expected,
+) -> Result<Summary, String> {
+    let count = case.nodes;
+    let proof = Proof { pids, required };
     let mut rates = Rates::default();
     for repetition in 1..=case.repetitions {
         for mode in ["normal", "map_reduce"] {
@@ -223,7 +245,7 @@ async fn samples(nodes: &mut [Node]) -> Result<Vec<resources::Sample>, String> {
     futures_util::future::try_join_all(nodes.iter_mut().map(Node::sample)).await
 }
 
-async fn wait_cluster(nodes: &mut [Node], expected: usize) -> Result<(), String> {
+pub async fn wait_cluster(nodes: &mut [Node], expected: usize) -> Result<(), String> {
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let mut converged = true;

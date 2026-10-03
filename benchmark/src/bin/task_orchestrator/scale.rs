@@ -1,8 +1,33 @@
+use kxed_bench::baseline::Metric;
+
 pub struct Summary {
     pub normal: f64,
     pub map_reduce: f64,
     pub normal_sustained: f64,
     pub map_reduce_sustained: f64,
+}
+
+impl Summary {
+    pub fn metrics(&self, nodes: usize) -> Vec<Metric> {
+        vec![
+            Metric::higher(format!("D N{nodes} normal"), "tasks/s", self.normal),
+            Metric::higher(
+                format!("D N{nodes} map_reduce"),
+                "partitions/s",
+                self.map_reduce,
+            ),
+            Metric::higher(
+                format!("D N{nodes} normal_sustained"),
+                "tasks/s",
+                self.normal_sustained,
+            ),
+            Metric::higher(
+                format!("D N{nodes} map_reduce_sustained"),
+                "partitions/s",
+                self.map_reduce_sustained,
+            ),
+        ]
+    }
 }
 
 #[derive(Default)]

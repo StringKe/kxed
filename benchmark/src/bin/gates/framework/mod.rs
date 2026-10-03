@@ -5,6 +5,7 @@ mod metrics;
 mod plugins;
 
 use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed_bench::baseline::Metric;
 use std::time::Duration;
 
 pub(super) struct Measurement {
@@ -154,6 +155,35 @@ pub(super) fn print(measurement: &Measurement) {
     println!(
         "FRAMEWORK CONTRACT memory-immediate>=2e4/s durable-immediate>=1e3/s delayed-admit/cancel>=1e3/s due<=250000us MapReduce>=2e2 partitions/s global-inflight=2..16 per-root<=8"
     );
+}
+
+/// 到期延迟受定时器粒度与调度抖动支配，只记录不判定。
+pub(super) fn metrics(measurement: &Measurement) -> Vec<Metric> {
+    let jobs = &measurement.jobs;
+    vec![
+        Metric::higher(
+            "F1 memory_immediate",
+            "tasks/s",
+            measurement.memory_immediate_per_second,
+        ),
+        Metric::higher(
+            "F1d durable_immediate",
+            "tasks/s",
+            jobs.immediate_per_second,
+        ),
+        Metric::higher("F2 delayed_admit", "tasks/s", jobs.delayed_admit_per_second),
+        Metric::higher(
+            "F2 delayed_cancel",
+            "tasks/s",
+            jobs.delayed_cancel_per_second,
+        ),
+        Metric::info("F2 due_latency", "us", jobs.due_latency_us),
+        Metric::higher(
+            "F3 partitions",
+            "partitions/s",
+            measurement.map_reduce.partitions_per_second,
+        ),
+    ]
 }
 
 pub(super) fn failures(measurement: &Measurement) -> Vec<String> {

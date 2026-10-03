@@ -1,3 +1,4 @@
+use kxed_bench::baseline::Metric;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
@@ -47,6 +48,15 @@ async fn round_trips(
         completed += 1;
     }
     completed
+}
+
+/// 宿主参照随机器负载波动，只记录不判定。
+pub(super) fn metric(baseline: &HostBaseline) -> Metric {
+    Metric::info(
+        "B0 round_trips",
+        "round_trips/s",
+        baseline.round_trips_per_second,
+    )
 }
 
 pub(super) fn print(baseline: &HostBaseline) {

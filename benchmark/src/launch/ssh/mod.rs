@@ -1,11 +1,15 @@
+mod preflight;
+
 use super::vars::{absolute, optional, required};
+use crate::baseline::HostProfile;
 use kxed::serde_json::{json, Value};
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::Write;
-use std::net::{Ipv4Addr, UdpSocket};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub(super) const VARIABLES: [&str; 4] = [
     "KXED_BENCH_SSH_HOSTS",
@@ -37,6 +41,9 @@ pub(super) struct SshConfig {
     binary_dir: PathBuf,
     shared_dir: Option<PathBuf>,
     netfilter: bool,
+    profile: HostProfile,
+    /// 已核对过构建摘要的（实例序号, binary 名）。
+    verified: Mutex<HashSet<(usize, OsString)>>,
 }
 
 pub(super) struct Target {
@@ -48,69 +55,37 @@ impl SshConfig {
     pub(super) fn from_env() -> Result<Self, String> {
         let user = optional("KXED_BENCH_SSH_USER")?;
         let targets = parse_hosts(&required("KXED_BENCH_SSH_HOSTS")?, user.as_deref())?;
-        let config = Self {
+        let binary_dir = absolute(
+            "KXED_BENCH_SSH_BINARY_DIR",
+            required("KXED_BENCH_SSH_BINARY_DIR")?,
+        )?;
+        let shared_dir = optional("KXED_BENCH_SHARED_DIR")?
+            .map(|value| absolute("KXED_BENCH_SHARED_DIR", value))
+            .transpose()?;
+        let netfilter = match optional("KXED_BENCH_SSH_NETFILTER")?.as_deref() {
+            None | Some("0") => false,
+            Some("1") => true,
+            Some(other) => {
+                return Err(format!(
+                    "KXED_BENCH_SSH_NETFILTER must be 0 or 1, got {other:?}"
+                ))
+            }
+        };
+        preflight::check_controller(&targets, &binary_dir)?;
+        let profile = preflight::probe_hosts(&targets, &binary_dir, shared_dir.as_deref())?;
+        Ok(Self {
             targets,
             user,
-            binary_dir: absolute(
-                "KXED_BENCH_SSH_BINARY_DIR",
-                required("KXED_BENCH_SSH_BINARY_DIR")?,
-            )?,
-            shared_dir: optional("KXED_BENCH_SHARED_DIR")?
-                .map(|value| absolute("KXED_BENCH_SHARED_DIR", value))
-                .transpose()?,
-            netfilter: match optional("KXED_BENCH_SSH_NETFILTER")?.as_deref() {
-                None | Some("0") => false,
-                Some("1") => true,
-                Some(other) => {
-                    return Err(format!(
-                        "KXED_BENCH_SSH_NETFILTER must be 0 or 1, got {other:?}"
-                    ))
-                }
-            },
-        };
-        config.check_controller()?;
-        config.check_hosts()?;
-        Ok(config)
+            binary_dir,
+            shared_dir,
+            netfilter,
+            profile,
+            verified: Mutex::default(),
+        })
     }
 
-    /// 残留清理按 binary 目录杀进程，控制器从该目录运行在某台目标机上时会先杀掉自己。
-    fn check_controller(&self) -> Result<(), String> {
-        let current = std::env::current_exe().map_err(|error| error.to_string())?;
-        if !current.starts_with(&self.binary_dir) {
-            return Ok(());
-        }
-        match self
-            .targets
-            .iter()
-            .find(|target| UdpSocket::bind((target.host, 0)).is_ok())
-        {
-            Some(target) => Err(format!(
-                "controller {} runs on target {} from KXED_BENCH_SSH_BINARY_DIR; start it from another directory",
-                current.display(),
-                target.host
-            )),
-            None => Ok(()),
-        }
-    }
-
-    /// 在拉起任何实例前确认每台机器可登录、binary 目录与共享目录存在，避免把配置错误拖成启动超时。
-    fn check_hosts(&self) -> Result<(), String> {
-        let mut check = format!("test -d {}", quote(&text(&self.binary_dir)?));
-        if let Some(shared) = &self.shared_dir {
-            check.push_str(&format!(" && test -d {}", quote(&text(shared)?)));
-        }
-        for target in &self.targets {
-            let output = target.run(&check)?;
-            if !output.status.success() {
-                return Err(format!(
-                    "{} lacks {} or the shared directory: {}",
-                    target.destination,
-                    self.binary_dir.display(),
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ));
-            }
-        }
-        Ok(())
+    pub(super) fn profile(&self) -> &HostProfile {
+        &self.profile
     }
 
     /// 上一次运行被中断时，远端 worker 仍占着固定端口，R10 的分区规则也还留在主机 filter 表里。
@@ -172,6 +147,7 @@ impl SshConfig {
         json!({
             "hosts": hosts, "user": self.user, "binary_dir": self.binary_dir,
             "shared_dir": self.shared_dir, "pid_namespace": "per host", "netfilter": self.netfilter,
+            "hosts_profile": self.profile,
         })
     }
 
@@ -234,6 +210,8 @@ impl SshConfig {
         let name = program
             .file_name()
             .ok_or_else(|| format!("program {} has no file name", program.display()))?;
+        let target = self.target(index)?;
+        self.verify_build(&target, index, program)?;
         let mut words = Vec::new();
         if let Some(directory) = workdir {
             words.push(format!("cd {} &&", quote(&text(directory)?)));
@@ -255,7 +233,7 @@ impl SshConfig {
         let mut command = tokio::process::Command::new("ssh");
         command
             .args(SSH_OPTIONS)
-            .arg(&self.target(index)?.destination)
+            .arg(&target.destination)
             .arg(words.join(" "));
         Ok(command)
     }
