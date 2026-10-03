@@ -22,8 +22,9 @@ const DATABASE_CONNECTIONS: u32 = 8;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    // 未声明的路径默认要求登录；账户路由自己校验会话，登录与二次验证入口必须匿名可达。
     let repository = ConfigLoader::new()
-        .root(env!("CARGO_MANIFEST_DIR"))
+        .with_override("auth.anonymous_paths", ["/account"])?
         .load()?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
 
