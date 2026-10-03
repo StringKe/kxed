@@ -82,6 +82,7 @@ async fn read_response(stream: &mut TcpStream) {
 #[tokio::test]
 async fn idle_slow_header_and_keep_alive_connections_close_after_the_header_read_timeout() {
     let served = serve_with(8, SHORT_HEADER_READ).await;
+    let connected = Instant::now();
     let mut idle = TcpStream::connect(served.addr).await.unwrap();
     let mut slow = TcpStream::connect(served.addr).await.unwrap();
     slow.write_all(b"GET / HTTP/1.1\r\nHost: kxed\r\n")
@@ -92,7 +93,6 @@ async fn idle_slow_header_and_keep_alive_connections_close_after_the_header_read
         .await
         .unwrap();
     read_response(&mut kept).await;
-    let started = Instant::now();
 
     let bound = Duration::from_secs(5);
     tokio::time::timeout(bound, wait_closed(&mut idle))
@@ -104,7 +104,8 @@ async fn idle_slow_header_and_keep_alive_connections_close_after_the_header_read
     tokio::time::timeout(bound, wait_closed(&mut kept))
         .await
         .expect("an idle keep-alive connection stayed open past the header read timeout");
-    assert!(started.elapsed() >= SHORT_HEADER_READ);
+    // 期限从 accept 起算，下界只能对连接建立前的时刻断言；读完 kept 的响应之后再取时刻会吃掉期限的一部分。
+    assert!(connected.elapsed() >= SHORT_HEADER_READ);
 }
 
 /// 不带 `Connection: close`：只有服务端在一次响应后主动关闭，`read_to_end` 才会返回。
