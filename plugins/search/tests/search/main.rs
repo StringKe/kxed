@@ -6,6 +6,8 @@ mod contract;
 #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
 mod elasticsearch;
 #[cfg(feature = "elasticsearch")]
+mod elasticsearch_replies;
+#[cfg(feature = "elasticsearch")]
 mod elasticsearch_sql;
 #[cfg(feature = "elasticsearch")]
 mod elasticsearch_status;

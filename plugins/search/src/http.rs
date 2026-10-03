@@ -16,6 +16,11 @@ use std::time::Duration;
 ))]
 use {reqwest::StatusCode, serde::de::DeserializeOwned};
 
+mod transport;
+
+#[cfg(feature = "clickhouse")]
+pub(crate) use transport::MAX_REPLY_BYTES;
+
 /// 外部引擎的 HTTP 接入。连接串与凭据只在构造时解析，错误与日志只保留操作名和状态码。
 #[derive(Clone)]
 pub(crate) struct HttpClient {
@@ -161,25 +166,8 @@ impl HttpClient {
         builder: RequestBuilder,
         operation: &'static str,
     ) -> Result<Reply<T>, SearchError> {
-        let response = builder.send().await.map_err(|error| {
-            static GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
-            if let Some(suppressed) = GATE.admit() {
-                tracing::warn!(
-                    engine = self.engine,
-                    operation,
-                    timeout = error.is_timeout(),
-                    connect = error.is_connect(),
-                    suppressed,
-                    "search engine request failed"
-                );
-            }
-            SearchError::Unavailable
-        })?;
-        let status = response.status();
-        let text = response
-            .text()
-            .await
-            .map_err(|_| SearchError::Unavailable)?;
+        let response = self.fetch(builder, operation).await?;
+        let (status, text) = self.read(response, operation).await?;
         if status.is_success() {
             return serde_json::from_str(if text.is_empty() { "null" } else { &text })
                 .map(Reply::Ok)

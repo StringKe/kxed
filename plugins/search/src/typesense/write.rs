@@ -1,6 +1,5 @@
 use super::{filter, missing_index, TypesenseEngine, ID_FIELD};
 use crate::http::Reply;
-use crate::log_gate::LogGate;
 use crate::{FieldType, FilterValue, IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
 use reqwest::{header, Method, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -171,7 +170,7 @@ fn settle_imports(
 }
 
 /// 导入端点固定返回 200，逐行 JSONL 结果对应提交顺序；响应不是单个 JSON 值，
-/// 绕过 `HttpClient::json`/`raw` 的整体解析，直接发送并按行反序列化。
+/// 不走 `HttpClient::json`/`raw` 的整体解析，取回正文后按行反序列化。
 async fn import(
     engine: &TypesenseEngine,
     index: &str,
@@ -183,25 +182,8 @@ async fn import(
         .query(&[("action", "upsert")])
         .header(header::CONTENT_TYPE, "text/plain")
         .body(ndjson);
-    let response = builder.send().await.map_err(|error| {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
-            tracing::warn!(
-                engine = "typesense",
-                operation = "upsert_batch",
-                timeout = error.is_timeout(),
-                connect = error.is_connect(),
-                suppressed,
-                "search engine request failed"
-            );
-        }
-        SearchError::Unavailable
-    })?;
-    let status = response.status();
-    let text = response
-        .text()
-        .await
-        .map_err(|_| SearchError::Unavailable)?;
+    let response = engine.http.fetch(builder, "upsert_batch").await?;
+    let (status, text) = engine.http.read(response, "upsert_batch").await?;
     // collection 缺失出现在重建切换的缺口期或被外部删除之后，relay 重新 ensure 或等别名建好即可恢复，不消耗 attempts。
     if status == StatusCode::NOT_FOUND || super::out_of_resource(status, &text) {
         return Err(SearchError::Unavailable);

@@ -60,6 +60,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 - `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
 - 每个请求带 `max_execution_time`（`timeout_ms` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
 - 写入前的版本预查每 1000 个 key 一条查询，key 列表与 In 过滤的取值按值类型装进 `Array` 查询参数，多个参数之间用 `OR` 连接：HTTP 接口每个请求最多解析 1000 个 URL 参数，逐值绑定会在 key 或取值较多时被服务端拒绝；单个参数值按 URL 编码后的长度受 `http_max_field_value_size`（默认 128 KiB）限制，长 key 与非 ASCII key 编码后膨胀，所以每个数组参数编码后不超过 64 KiB，超出时拆成下一个参数。
+- 引擎生成的查询另带 `max_result_bytes`（与客户端成功回包上限同为 64 MiB，见「错误」），超出时服务端以 `396` 中止，按 `Engine` 返回。它计的是服务端内存中的结果块字节而不是 JSON 输出字节，客户端上限仍然生效。原生 SQL 不带它：`result_overflow_mode = break` 对字节上限同样生效，会静默截断结果而不置 `truncated`，原生 SQL 只受客户端上限约束。
 - 写入是一条 INSERT，没有逐条结果；过载、超时与副本不可用这类可重试异常码整批返回 `Unavailable`。
 
 ### Meilisearch 与 Typesense
@@ -143,7 +144,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。外部引擎的回包按块累计读取并设字节上限：成功回包至多 64 MiB（`MAX_ANALYTICS_ROWS + 1` 行按平均每行 640 字节约 61 MiB，100000 条 bulk 结果按每条约 200 字节约 19 MiB），超出时返回 `Engine`；非 2xx 回包至多 1 MiB，超出时不再读正文，只按状态码分类（5xx、429、408、401、403 为 `Unavailable`，其余为 `Engine`），依赖正文细分的错误（Elasticsearch 的 `max_result_window` 越界、Typesense 资源耗尽、Lake 错误码）这时退回到状态码分类。Lake 的上限按每一页计。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
 
 ## 测试
 
@@ -155,7 +156,8 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
-| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口、缺失 collection 与跨主机重定向不跟随；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置（含 `max_result_bytes`）、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口、缺失 collection 与跨主机重定向不跟随；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_replies` | `elasticsearch` | 无，不标 ignored；本地 stub 验证超过上限的成功与错误回包的分类 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `opensearch_sql` | `opensearch` | `KXED_TEST_SEARCH_OPENSEARCH_URL`；集群默认 `size_limit` 下写入 10001 条，验证翻页取全与 LIMIT、聚合被截断时的 `truncated` |

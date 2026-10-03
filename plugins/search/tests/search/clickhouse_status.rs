@@ -298,7 +298,7 @@ async fn a_result_truncated_by_a_midstream_failure_is_an_error() {
     assert!(raw.is_err(), "{raw:?}");
 }
 
-/// 查询带服务端执行上限，只读查询在客户端断开时由服务端取消。
+/// 查询带服务端执行上限，只读查询在客户端断开时由服务端取消；引擎生成的查询另以排在最前的 `max_result_bytes` 限制结果字节数。
 #[tokio::test]
 async fn queries_carry_a_server_side_time_limit_and_cancel_on_disconnect() {
     let (engine, log) = engine().await;
@@ -327,4 +327,10 @@ async fn queries_carry_a_server_side_time_limit_and_cancel_on_disconnect() {
         );
         assert!(pairs.contains(&readonly), "{query}");
     }
+    assert!(
+        queries[0].starts_with("max_result_bytes=67108864&"),
+        "{}",
+        queries[0]
+    );
+    assert!(!queries[1].contains("max_result_bytes"), "{}", queries[1]);
 }

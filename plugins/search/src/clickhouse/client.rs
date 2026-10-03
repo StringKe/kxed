@@ -154,10 +154,18 @@ struct Meta {
 /// 以 POST 发送：URL 参数携带设置与查询参数，正文是语句或 `INSERT` 的数据行。
 pub(super) async fn send(
     http: &HttpClient,
-    pairs: Vec<(String, String)>,
+    mut pairs: Vec<(String, String)>,
     body: String,
     operation: &'static str,
 ) -> Result<String, Failure> {
+    // 原生 SQL 的 `result_overflow_mode=break` 对字节上限同样生效，超限时静默截断而不报 truncated，只靠客户端回包上限。
+    let breaks = pairs
+        .iter()
+        .any(|(name, value)| name == "result_overflow_mode" && value == "break");
+    if !breaks {
+        let limit = crate::http::MAX_REPLY_BYTES.to_string();
+        pairs.insert(0, ("max_result_bytes".to_owned(), limit));
+    }
     let mut url = reqwest::Url::parse("http://clickhouse.invalid/").map_err(|_| {
         Failure::Rejected(
             None,
@@ -169,27 +177,22 @@ pub(super) async fn send(
     let builder = http
         .request(Method::POST, &path)
         .map_err(|error| Failure::Rejected(None, error))?;
-    let response = builder.body(body).send().await.map_err(|error| {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
-            tracing::warn!(
-                engine = http.engine(),
-                operation,
-                timeout = error.is_timeout(),
-                connect = error.is_connect(),
-                suppressed,
-                "search engine request failed"
-            );
-        }
-        Failure::Unreachable
-    })?;
-    let status = response.status();
+    let response = http
+        .fetch(builder.body(body), operation)
+        .await
+        .map_err(|_| Failure::Unreachable)?;
     let header_code = response
         .headers()
         .get(EXCEPTION_CODE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<u32>().ok());
-    let text = response.text().await.map_err(|_| Failure::Unreachable)?;
+    let (status, text) = http
+        .read(response, operation)
+        .await
+        .map_err(|error| match error {
+            SearchError::Unavailable => Failure::Unreachable,
+            other => Failure::Rejected(None, other),
+        })?;
     if status.is_success() && header_code.is_none() {
         return Ok(text);
     }
