@@ -11,7 +11,6 @@
 - `#[event]` 和每进程 `#[on]`
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
-- `#[local]` 显式本机 handler
 - `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和可选 Redis plugin
 - 应用指标追加到核心 `/metrics`
 

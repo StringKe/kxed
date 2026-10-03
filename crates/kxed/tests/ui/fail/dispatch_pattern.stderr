@@ -1,4 +1,4 @@
-error: #[dispatch] arguments must use simple identifier patterns
+error: #[dispatch] arguments must use simple identifier patterns; bind the value to a name and destructure it in the body
  --> tests/ui/fail/dispatch_pattern.rs:4:18
   |
 4 | async fn compute((left, right): (u32, u32)) -> std::result::Result<u32, AppErr> {

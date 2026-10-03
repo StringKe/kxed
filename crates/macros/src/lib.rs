@@ -21,12 +21,7 @@ pub fn on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::on(attr, item)
 }
 
-#[proc_macro_attribute]
-pub fn local(attr: TokenStream, item: TokenStream) -> TokenStream {
-    expand::local(attr, item)
-}
-
-/// 生成跨进程 dispatch 入口。`#[dispatch(kind = K, version = N)]` 两项都可省，
+/// 生成跨进程 dispatch 入口。`#[dispatch(kind = K, version = N, identity = "..")]` 都可省，
 /// `version` 从 1 起算、缺省为 1，改动参数或返回形状时必须显式抬升；接收侧按
 /// identity + version fail-closed，对不上直接拒绝而不是错解 payload。
 #[proc_macro_attribute]
@@ -39,4 +34,16 @@ pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)
+}
+
+/// facade 以 `kxed::tokio::main` 导出；转发给 Tokio 的 `main` 并指定 `crate = "kxed::tokio"`。
+#[proc_macro_attribute]
+pub fn tokio_main(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::runtime_entry(attr, item, "main")
+}
+
+/// facade 以 `kxed::tokio::test` 导出；转发给 Tokio 的 `test` 并指定 `crate = "kxed::tokio"`。
+#[proc_macro_attribute]
+pub fn tokio_test(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::runtime_entry(attr, item, "test")
 }

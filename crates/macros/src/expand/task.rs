@@ -1,3 +1,6 @@
+use crate::support::postcard::reject_postcard_incompatible;
+use crate::support::shape::{fingerprint, struct_body, type_text};
+use crate::support::wire::{parse_identity, parse_kind};
 use crate::support::{add_serde_derives, parse_integer, parse_version, set_once, task_path};
 use proc_macro::TokenStream;
 use quote::quote;
@@ -10,6 +13,16 @@ enum Mode {
     MapReduce,
 }
 
+impl Mode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Map => "map",
+            Self::MapReduce => "map_reduce",
+        }
+    }
+}
+
 #[derive(Default)]
 struct Arguments {
     mode: Option<Mode>,
@@ -20,6 +33,7 @@ struct Arguments {
     max_result: Option<usize>,
     kind: Option<u16>,
     version: Option<u32>,
+    identity: Option<LitStr>,
 }
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -31,7 +45,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !input.generics.params.is_empty() || input.generics.where_clause.is_some() {
         return syn::Error::new_spanned(
             &input.generics,
-            "#[task] requires a non-generic struct declaration",
+            "#[task] requires a non-generic struct declaration; move the type parameter into a concrete field type",
         )
         .to_compile_error()
         .into();
@@ -43,8 +57,24 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     if let Err(error) = validate_arguments(&arguments) {
         return error.to_compile_error().into();
     }
+    if let Err(error) = reject_postcard_incompatible(&input, "task") {
+        return error.to_compile_error().into();
+    }
+    let shape = shape(&input, &arguments);
     input = add_serde_derives(input, &task);
-    render(input, arguments, &task.tokens).into()
+    render(input, arguments, &task.tokens, shape).into()
+}
+
+fn shape(input: &ItemStruct, arguments: &Arguments) -> u64 {
+    let mut body = struct_body(input);
+    body.push_str(&format!(
+        "mode={};output={};error={};child={};",
+        arguments.mode.map_or("-", Mode::name),
+        type_text(arguments.output.as_ref()),
+        type_text(arguments.error.as_ref()),
+        type_text(arguments.child.as_ref()),
+    ));
+    fingerprint("task", &body)
 }
 
 fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
@@ -73,13 +103,16 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_integer::<usize>("task", &meta)?;
             set_once("task", &mut arguments.max_result, value, &meta)
         } else if meta.path.is_ident("kind") {
-            let value = parse_integer::<u16>("task", &meta)?;
+            let value = parse_kind("task", &meta)?;
             set_once("task", &mut arguments.kind, value, &meta)
         } else if meta.path.is_ident("version") {
             let value = parse_version("task", &meta)?;
             set_once("task", &mut arguments.version, value, &meta)
+        } else if meta.path.is_ident("identity") {
+            let value = parse_identity("task", &meta)?;
+            set_once("task", &mut arguments.identity, value, &meta)
         } else {
-            Err(meta.error("unsupported #[task] argument"))
+            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version or identity"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -93,66 +126,85 @@ fn parse_mode(value: LitStr) -> syn::Result<Mode> {
         "map_reduce" => Ok(Mode::MapReduce),
         _ => Err(syn::Error::new_spanned(
             value,
-            "task mode must be normal, map, or map_reduce",
+            "task mode must be normal, map, or map_reduce; write mode = \"normal\", \"map\" or \"map_reduce\"",
         )),
     }
 }
 
 fn validate_arguments(arguments: &Arguments) -> syn::Result<()> {
     let Some(mode) = arguments.mode else {
-        return Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            "#[task] requires mode",
+        return Err(call_site(
+            "#[task] requires mode; add mode = \"normal\", \"map\" or \"map_reduce\"",
         ));
     };
-    for (present, name) in [
-        (arguments.error.is_some(), "error"),
-        (arguments.max_input.is_some(), "max_input"),
-        (arguments.max_result.is_some(), "max_result"),
+    for (present, name, example) in [
+        (arguments.error.is_some(), "error", "error = MyError"),
+        (
+            arguments.max_input.is_some(),
+            "max_input",
+            "max_input = 65536",
+        ),
+        (
+            arguments.max_result.is_some(),
+            "max_result",
+            "max_result = 65536",
+        ),
     ] {
         if !present {
-            return Err(syn::Error::new(
-                proc_macro2::Span::call_site(),
-                format!("#[task] requires {name}"),
-            ));
+            return Err(call_site(&format!(
+                "#[task] requires {name}; add {example}"
+            )));
         }
     }
     match mode {
-        Mode::Normal if arguments.output.is_none() => missing("output"),
+        Mode::Normal if arguments.output.is_none() => {
+            missing("output", "normal", "output = MyOutput")
+        }
         Mode::Normal if arguments.child.is_some() => forbidden("child", "normal"),
-        Mode::Map if arguments.child.is_none() => missing("child"),
+        Mode::Map if arguments.child.is_none() => missing("child", "map", "child = MyChild"),
         Mode::Map if arguments.output.is_some() => forbidden("output", "map"),
-        Mode::MapReduce if arguments.child.is_none() => missing("child"),
-        Mode::MapReduce if arguments.output.is_none() => missing("output"),
+        Mode::MapReduce if arguments.child.is_none() => {
+            missing("child", "map_reduce", "child = MyChild")
+        }
+        Mode::MapReduce if arguments.output.is_none() => {
+            missing("output", "map_reduce", "output = MyOutput")
+        }
         _ => Ok(()),
     }
 }
 
-fn missing(name: &str) -> syn::Result<()> {
-    Err(syn::Error::new(
-        proc_macro2::Span::call_site(),
-        format!("#[task] requires {name} for this mode"),
-    ))
+fn call_site(message: &str) -> syn::Error {
+    syn::Error::new(proc_macro2::Span::call_site(), message)
+}
+
+fn missing(name: &str, mode: &str, example: &str) -> syn::Result<()> {
+    Err(call_site(&format!(
+        "#[task] requires {name} for {mode} mode; add {example}"
+    )))
 }
 
 fn forbidden(name: &str, mode: &str) -> syn::Result<()> {
-    Err(syn::Error::new(
-        proc_macro2::Span::call_site(),
-        format!("#[task] does not accept {name} for {mode} mode"),
-    ))
+    Err(call_site(&format!(
+        "#[task] does not accept {name} for {mode} mode; remove {name} or change mode"
+    )))
 }
 
 fn render(
     input: ItemStruct,
     arguments: Arguments,
     task: &proc_macro2::TokenStream,
+    shape: u64,
 ) -> proc_macro2::TokenStream {
     let name = &input.ident;
     let error = arguments.error.expect("validated error");
     let max_input = arguments.max_input.expect("validated input limit");
     let max_result = arguments.max_result.expect("validated result limit");
     let version = arguments.version.unwrap_or(1);
-    let identity = quote!(concat!(module_path!(), "::", stringify!(#name)));
+    // 显式 identity 同时固定派生 kind：移动 module 后持久记录与 Fabric kind 都不变。
+    let identity = match &arguments.identity {
+        Some(identity) => quote!(#identity),
+        None => quote!(concat!(module_path!(), "::", stringify!(#name))),
+    };
     let kind = arguments
         .kind
         .map(|kind| quote!(#kind))
@@ -211,6 +263,9 @@ fn render(
         }
 
         impl #name {
+            #[doc(hidden)]
+            pub const __KXED_TASK_SHAPE: u64 = #shape;
+
             pub async fn submit(self, service: &#task::TaskService, options: #task::TaskOptions)
                 -> ::std::result::Result<#task::TaskHandle<Self>, #task::TaskSubmitError>
             {
@@ -248,6 +303,15 @@ fn render(
                 version: <#name as #task::TaskSpec>::VERSION,
                 mode: <#name as #task::TaskSpec>::MODE,
                 register: |service| #register,
+            }
+        }
+
+        #task::__inventory::submit! {
+            #task::__WireShape {
+                surface: #task::__WireSurface::Task,
+                identity: <#name as #task::TaskSpec>::IDENTITY,
+                version: <#name as #task::TaskSpec>::VERSION,
+                shape: #name::__KXED_TASK_SHAPE,
             }
         }
     }

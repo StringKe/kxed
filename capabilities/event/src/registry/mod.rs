@@ -1,5 +1,6 @@
 use crate::{Bytes, Event, EventJsonError};
 use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::AppCtx;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -7,11 +8,15 @@ use std::sync::LazyLock;
 
 pub const MAX_EVENT_REGISTRATIONS: usize = 1024;
 
+/// WebSocket 信封的 `kind` 是前端分辨事件的唯一依据，与宏的 `name` 校验同一上限。
+pub const MAX_EVENT_KIND_BYTES: usize = 256;
+
 pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 
 #[doc(hidden)]
 pub struct EventCodecReg {
     pub identity: &'static str,
+    pub kind: &'static str,
     pub version: u32,
     pub codec: [u8; 16],
     pub json: EventJsonResult,
@@ -46,7 +51,7 @@ pub enum EventOnOutcome {
 
 #[doc(hidden)]
 pub type OnFut = Pin<Box<dyn Future<Output = EventOnOutcome> + Send>>;
-pub type OnCall = fn(Bytes) -> OnFut;
+pub type OnCall = fn(Bytes, AppCtx) -> OnFut;
 
 #[doc(hidden)]
 pub struct EventOn {
@@ -105,8 +110,11 @@ fn validate_inventory<'a>(
 
     let mut identities = HashMap::new();
     let mut by_codec = HashMap::new();
+    // 覆盖整个二进制的 codec，而不只是显式声明的事件：前端按 kind 分辨，任意两条同名都会混淆。
+    let mut by_kind: HashMap<&str, &str> = HashMap::new();
     for registration in codecs {
         validate_identity(registration.identity)?;
+        validate_kind(registration)?;
         if registration.codec != __event_codec(registration.identity) {
             return Err(PluginError::message(format!(
                 "event codec for {} does not match its full identity",
@@ -126,6 +134,12 @@ fn validate_inventory<'a>(
             return Err(PluginError::message(format!(
                 "event codec collision between {previous} and {}",
                 registration.identity
+            )));
+        }
+        if let Some(previous) = by_kind.insert(registration.kind, registration.identity) {
+            return Err(PluginError::message(format!(
+                "event kind \"{}\" is used by both {previous} and {}; give one of them #[event(name = \"...\")]",
+                registration.kind, registration.identity
             )));
         }
     }
@@ -178,6 +192,22 @@ fn validate_identity(identity: &str) -> PluginResult {
     Ok(())
 }
 
+fn validate_kind(registration: &EventCodecReg) -> PluginResult {
+    if registration.kind.is_empty() {
+        return Err(PluginError::message(format!(
+            "event kind for {} must not be empty",
+            registration.identity
+        )));
+    }
+    if registration.kind.len() > MAX_EVENT_KIND_BYTES {
+        return Err(PluginError::message(format!(
+            "event kind for {} exceeds {MAX_EVENT_KIND_BYTES} bytes",
+            registration.identity
+        )));
+    }
+    Ok(())
+}
+
 #[doc(hidden)]
 pub const fn __event_codec(identity: &str) -> [u8; 16] {
     let mut hash = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
@@ -192,69 +222,4 @@ pub const fn __event_codec(identity: &str) -> [u8; 16] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn json(_bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-        Ok(Bytes::new())
-    }
-
-    fn call(_bytes: Bytes) -> OnFut {
-        Box::pin(async { EventOnOutcome::Handled })
-    }
-
-    #[test]
-    fn validation_rejects_duplicate_declarations_and_unknown_handlers() {
-        let codec = EventCodecReg {
-            identity: "crate::Known",
-            version: 2,
-            codec: __event_codec("crate::Known"),
-            json,
-        };
-        let unknown = EventOn {
-            identity: "crate::Unknown",
-            version: 2,
-            call,
-        };
-        let stale = EventOn {
-            identity: "crate::Known",
-            version: 1,
-            call,
-        };
-        assert!(validate_inventory(
-            [("crate::Known", 2), ("crate::Known", 2)].into_iter(),
-            [&codec].into_iter(),
-            [].into_iter(),
-        )
-        .is_err());
-        assert!(validate_inventory(
-            [("crate::Known", 2)].into_iter(),
-            [&codec].into_iter(),
-            [&unknown].into_iter(),
-        )
-        .is_err());
-        assert!(validate_inventory(
-            [("crate::Known", 2)].into_iter(),
-            [&codec].into_iter(),
-            [&stale].into_iter(),
-        )
-        .is_err());
-        assert!(validate_inventory(
-            [("crate::Known", 1)].into_iter(),
-            [&codec].into_iter(),
-            [].into_iter(),
-        )
-        .is_err());
-        assert!(validate_inventory(
-            [("crate::Known", 2)].into_iter(),
-            [&codec].into_iter(),
-            [&EventOn {
-                identity: "crate::Known",
-                version: 2,
-                call,
-            }]
-            .into_iter(),
-        )
-        .is_ok());
-    }
-}
+mod tests;

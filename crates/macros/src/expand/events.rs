@@ -1,80 +1,112 @@
-use crate::support::{add_serde_derives, event_path};
+use crate::support::postcard::reject_postcard_incompatible;
+use crate::support::shape::{fingerprint, struct_body};
+use crate::support::wire::{parse_identity, parse_wire_name};
+use crate::support::{add_serde_derives, event_path, parse_version, set_once};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
-use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct, LitInt};
+use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct, LitStr};
 
 /// 版本从 1 起算，改动 wire 形状的人必须显式写 `version = N` 抬升，
 /// 否则滚动升级期新旧定义会互相错解。
 const FIRST_VERSION: u32 = 1;
+
+#[derive(Default)]
+struct EventArgs {
+    version: Option<u32>,
+    name: Option<LitStr>,
+    identity: Option<LitStr>,
+}
 
 pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
         Ok(path) => path,
         Err(error) => return error,
     };
-    let version = match parse_version(attr) {
-        Ok(version) => version,
+    let args = match parse_args(attr) {
+        Ok(args) => args,
         Err(error) => return error.to_compile_error().into(),
     };
-    let input = add_serde_derives(parse_macro_input!(item as ItemStruct), &capability);
+    let input = parse_macro_input!(item as ItemStruct);
+    if let Err(error) = reject_postcard_incompatible(&input, "event") {
+        return error.to_compile_error().into();
+    }
+    let shape = fingerprint("event", &struct_body(&input));
+    let input = add_serde_derives(input, &capability);
     let event = &capability.tokens;
     let name = &input.ident;
-    let name_str = name.to_string();
-    let identity = quote! { concat!(module_path!(), "::", stringify!(#name)) };
+    let version = args.version.unwrap_or(FIRST_VERSION);
+    let identity = match &args.identity {
+        Some(identity) => quote!(#identity),
+        None => quote!(concat!(module_path!(), "::", stringify!(#name))),
+    };
+    let kind = match &args.name {
+        Some(kind) => quote!(#kind),
+        None => {
+            let type_name = name.to_string();
+            quote!(#type_name)
+        }
+    };
     let json_fn = format_ident!("__kxed_json_{name}");
     let expanded = quote! {
         #input
         impl #event::Event for #name {
             const IDENTITY: &'static str = #identity;
-            const KIND: &'static str = #name_str;
+            const KIND: &'static str = #kind;
             const VERSION: u32 = #version;
         }
         impl #name {
             pub fn emit(self) -> ::std::result::Result<(), #event::Reject> {
                 <Self as #event::Event>::emit(self)
             }
+
+            #[doc(hidden)]
+            pub const __KXED_EVENT_SHAPE: u64 = #shape;
         }
         fn #json_fn(bytes: &[u8]) -> ::std::result::Result<#event::Bytes, #event::EventJsonError> {
             let value = #event::postcard_from::<#name>(bytes)
                 .ok_or(#event::EventJsonError::Decode)?;
-            #event::event_json_result(#name_str, &value)
+            #event::event_json_result(<#name as #event::Event>::KIND, &value)
         }
         #event::__inventory::submit! {
             #event::EventCodecReg {
-                identity: #identity,
-                version: #version,
-                codec: #event::__event_codec(#identity),
+                identity: <#name as #event::Event>::IDENTITY,
+                kind: <#name as #event::Event>::KIND,
+                version: <#name as #event::Event>::VERSION,
+                codec: #event::__event_codec(<#name as #event::Event>::IDENTITY),
                 json: #json_fn,
+            }
+        }
+        #event::__inventory::submit! {
+            #event::__WireShape {
+                surface: #event::__WireSurface::Event,
+                identity: <#name as #event::Event>::IDENTITY,
+                version: <#name as #event::Event>::VERSION,
+                shape: #name::__KXED_EVENT_SHAPE,
             }
         }
     };
     expanded.into()
 }
 
-fn parse_version(attr: TokenStream) -> syn::Result<u32> {
-    let mut version = None;
+fn parse_args(attr: TokenStream) -> syn::Result<EventArgs> {
+    let mut args = EventArgs::default();
     let parser = syn::meta::parser(|meta| {
-        if !meta.path.is_ident("version") {
-            return Err(meta.error("unsupported #[event] argument"));
+        if meta.path.is_ident("version") {
+            let value = parse_version("event", &meta)?;
+            set_once("event", &mut args.version, value, &meta)
+        } else if meta.path.is_ident("name") {
+            let value = parse_wire_name("event", "name", &meta)?;
+            set_once("event", &mut args.name, value, &meta)
+        } else if meta.path.is_ident("identity") {
+            let value = parse_identity("event", &meta)?;
+            set_once("event", &mut args.identity, value, &meta)
+        } else {
+            Err(meta.error("unsupported #[event] argument; expected name, identity or version"))
         }
-        let literal: LitInt = meta.value()?.parse()?;
-        let parsed = literal
-            .base10_parse::<u32>()
-            .map_err(|_| syn::Error::new_spanned(&literal, "invalid #[event] version"))?;
-        if parsed == 0 {
-            return Err(syn::Error::new_spanned(
-                &literal,
-                "#[event] version must start at 1",
-            ));
-        }
-        if version.replace(parsed).is_some() {
-            return Err(meta.error("duplicate #[event] argument"));
-        }
-        Ok(())
     });
     syn::parse::Parser::parse(parser, attr)?;
-    Ok(version.unwrap_or(FIRST_VERSION))
+    Ok(args)
 }
 
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -89,14 +121,24 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let input = parse_macro_input!(item as ItemFn);
     if input.sig.asyncness.is_none() {
-        return syn::Error::new_spanned(&input.sig, "#[on] requires an async function")
-            .to_compile_error()
-            .into();
+        return syn::Error::new_spanned(
+            &input.sig,
+            "#[on] requires an async function; write `async fn`",
+        )
+        .to_compile_error()
+        .into();
     }
-    if input.sig.inputs.len() != 1 || !matches!(input.sig.inputs.first(), Some(FnArg::Typed(_))) {
+    let arguments = input.sig.inputs.len();
+    if !(1..=2).contains(&arguments)
+        || input
+            .sig
+            .inputs
+            .iter()
+            .any(|argument| !matches!(argument, FnArg::Typed(_)))
+    {
         return syn::Error::new_spanned(
             &input.sig.inputs,
-            "#[on(Event)] requires exactly one event argument",
+            "#[on(Event)] takes the event and an optional AppCtx: `async fn handler(event: Event)` or `async fn handler(event: Event, ctx: AppCtx)`",
         )
         .to_compile_error()
         .into();
@@ -117,13 +159,18 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     let fname = &input.sig.ident;
     let reg_fn = format_ident!("__kxed_on_{}", fname.unraw(), span = fname.span());
+    let (ctx_param, call) = if arguments == 2 {
+        (quote!(__kxed_ctx), quote!(#fname(event, __kxed_ctx).await))
+    } else {
+        (quote!(_), quote!(#fname(event).await))
+    };
     let expanded = quote! {
         #input
-        fn #reg_fn(bytes: #event::Bytes) -> #event::OnFut {
+        fn #reg_fn(bytes: #event::Bytes, #ctx_param: #event::__AppCtx) -> #event::OnFut {
             Box::pin(async move {
                 match #event::postcard_from::<#ev>(&bytes) {
                     Some(event) => {
-                        #fname(event).await;
+                        #call;
                         #event::EventOnOutcome::Handled
                     }
                     None => #event::EventOnOutcome::DecodeRejected,

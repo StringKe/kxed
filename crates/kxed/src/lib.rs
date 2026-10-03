@@ -7,8 +7,16 @@ pub use axum;
 pub use metrics;
 pub use serde;
 pub use serde_json;
-pub use tokio;
 pub use tower_http;
+
+/// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：
+/// 只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`。
+pub mod tokio {
+    pub use ::tokio::*;
+    #[doc(hidden)]
+    pub use ::tokio::{main as __main, test as __test};
+    pub use kxed_macros::{tokio_main as main, tokio_test as test};
+}
 
 #[cfg(test)]
 use axum::http::StatusCode;
@@ -73,7 +81,7 @@ use std::time::Instant;
 pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
-pub use kxed_macros::{dispatch, event, local, on};
+pub use kxed_macros::{dispatch, event, on};
 #[doc(hidden)]
 pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
@@ -113,6 +121,7 @@ mod app;
 mod assembly;
 mod connection;
 mod context;
+mod dispatch_ctx;
 mod events;
 mod jobs;
 mod log_window;
@@ -137,6 +146,8 @@ pub(crate) use connection::{
 };
 pub use context::{AppCtx, AppCtxExt};
 pub(crate) use context::{HttpRequestBody, HttpRequestGuard};
+#[doc(hidden)]
+pub use dispatch_ctx::{dispatch_app_ctx, dispatch_reply_undecodable};
 pub(crate) use events::{
     bounded_websocket_text, broadcast_with_runtime, event_frame, event_json_category,
     event_json_reject, event_websocket_text, push_with_runtime, validated_websocket_text,
@@ -199,6 +210,8 @@ pub(crate) use topic::{TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACIT
 #[cfg(test)]
 pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
 
+#[doc(hidden)]
+pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
 #[doc(hidden)]
 pub use kxed_event::__inventory;
 #[doc(hidden)]

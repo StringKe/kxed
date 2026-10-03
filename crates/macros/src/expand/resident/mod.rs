@@ -2,27 +2,15 @@
 //! `Resident` 把元数据常量和 `activate`/`handle` 放进同一个 trait，Rust 不
 //! 允许拆成两个 `impl` 块，只能补齐业务手写块里缺的常量。
 
+mod args;
 mod duration;
 
-use crate::support::{parse_integer, parse_version, resident_path, set_once};
+use crate::support::resident_path;
+use crate::support::shape::{fingerprint, type_text};
+use args::{default_namespace, parse_arguments};
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::ext::IdentExt;
 use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
-
-#[derive(Default)]
-struct Arguments {
-    namespace: Option<LitStr>,
-    call: Option<Type>,
-    reply: Option<Type>,
-    error: Option<Type>,
-    max_call: Option<usize>,
-    max_reply: Option<usize>,
-    idle: Option<LitStr>,
-    tick: Option<LitStr>,
-    version: Option<u32>,
-    kind: Option<u16>,
-}
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let resident = match resident_path() {
@@ -45,9 +33,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     {
         Some(Ok(tokens)) => tokens,
         Some(Err(error)) => return error.to_compile_error().into(),
-        // 省略 `idle` 时写入 `kxed_resident::IDLE_TIMEOUT_UNSET` 的值，运行期
-        // 改用进程级 `residents.idle_timeout`。这里直接写 `Duration::MAX` 而
-        // 不是引用那个常量，避免宏产物依赖 facade 再导出一次哨兵。
+        // 省略 `idle` 时写入 `kxed_resident::IDLE_TIMEOUT_UNSET` 的值，运行期改用进程级
+        // `residents.idle_timeout`；直接写 `Duration::MAX`，宏产物不依赖 facade 再导出哨兵。
         None => quote!(::std::time::Duration::MAX),
     };
     let tick = match arguments
@@ -62,11 +49,21 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let (call, reply, error_ty) = match (&arguments.call, &arguments.reply, &arguments.error) {
         (Some(call), Some(reply), Some(error)) => (call, reply, error),
-        _ => return missing("call, reply and error"),
+        _ => {
+            return missing(
+                "call, reply and error",
+                "call = MyCall, reply = MyReply, error = MyError",
+            )
+        }
     };
     let (max_call, max_reply) = match (arguments.max_call, arguments.max_reply) {
         (Some(call), Some(reply)) => (call, reply),
-        _ => return missing("max_call and max_reply"),
+        _ => {
+            return missing(
+                "max_call and max_reply",
+                "max_call = 16384, max_reply = 16384",
+            )
+        }
     };
     let namespace = match arguments.namespace.clone() {
         Some(literal) => literal,
@@ -75,6 +72,15 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             Err(error) => return error.to_compile_error().into(),
         },
     };
+    let shape = fingerprint(
+        "resident",
+        &format!(
+            "call={};reply={};error={};",
+            type_text(Some(call)),
+            type_text(Some(reply)),
+            type_text(Some(error_ty))
+        ),
+    );
     render(
         input,
         &resident.tokens,
@@ -90,6 +96,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             version: arguments.version.unwrap_or(1),
             namespace,
             kind: arguments.kind,
+            shape,
         },
     )
     .into()
@@ -107,38 +114,14 @@ struct RenderArgs<'a> {
     version: u32,
     namespace: LitStr,
     kind: Option<u16>,
-}
-
-/// 默认 namespace 只取类型名最后一段：module 路径或写法变化不能改变实体身份，
-/// 泛型实参、非 ASCII 名称无法得到稳定合法的 namespace，只能显式声明。
-fn default_namespace(self_ty: &Type) -> syn::Result<LitStr> {
-    let segment = match self_ty {
-        Type::Path(path) if path.qself.is_none() => path.path.segments.last(),
-        _ => None,
-    };
-    match segment {
-        Some(segment) if segment.arguments.is_none() => {
-            let name = segment.ident.unraw().to_string();
-            if name.is_ascii() {
-                return Ok(LitStr::new(&name, segment.ident.span()));
-            }
-            Err(syn::Error::new_spanned(
-                &segment.ident,
-                "#[resident] default namespace requires an ASCII type name; write `namespace = \"...\"`",
-            ))
-        }
-        _ => Err(syn::Error::new_spanned(
-            self_ty,
-            "#[resident] default namespace requires a plain type name without generic arguments; write `namespace = \"...\"`",
-        )),
-    }
+    shape: u64,
 }
 
 fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
     if !input.generics.params.is_empty() || input.generics.where_clause.is_some() {
         return Err(syn::Error::new_spanned(
             &input.generics,
-            "#[resident] requires a non-generic impl block",
+            "#[resident] requires a non-generic impl block; implement Resident for a concrete type",
         ));
     }
     let Some((_, path, _)) = &input.trait_ else {
@@ -156,91 +139,10 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
     }
 }
 
-fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
-    let mut arguments = Arguments::default();
-    let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("namespace") {
-            set_once(
-                "resident",
-                &mut arguments.namespace,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("call") {
-            set_once(
-                "resident",
-                &mut arguments.call,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("reply") {
-            set_once(
-                "resident",
-                &mut arguments.reply,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("error") {
-            set_once(
-                "resident",
-                &mut arguments.error,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("max_call") {
-            set_once(
-                "resident",
-                &mut arguments.max_call,
-                parse_integer("resident", &meta)?,
-                &meta,
-            )
-        } else if meta.path.is_ident("max_reply") {
-            set_once(
-                "resident",
-                &mut arguments.max_reply,
-                parse_integer("resident", &meta)?,
-                &meta,
-            )
-        } else if meta.path.is_ident("idle") {
-            set_once(
-                "resident",
-                &mut arguments.idle,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("tick") {
-            set_once(
-                "resident",
-                &mut arguments.tick,
-                meta.value()?.parse()?,
-                &meta,
-            )
-        } else if meta.path.is_ident("version") {
-            set_once(
-                "resident",
-                &mut arguments.version,
-                parse_version("resident", &meta)?,
-                &meta,
-            )
-        } else if meta.path.is_ident("kind") {
-            set_once(
-                "resident",
-                &mut arguments.kind,
-                parse_integer("resident", &meta)?,
-                &meta,
-            )
-        } else {
-            Err(meta.error("unsupported #[resident] argument"))
-        }
-    });
-    syn::parse::Parser::parse(parser, attr)?;
-    Ok(arguments)
-}
-
-fn missing(names: &str) -> TokenStream {
+fn missing(names: &str, example: &str) -> TokenStream {
     syn::Error::new(
         proc_macro2::Span::call_site(),
-        format!("#[resident] requires {names}"),
+        format!("#[resident] requires {names}; add {example}"),
     )
     .to_compile_error()
     .into()
@@ -263,6 +165,7 @@ fn render(
         version,
         namespace,
         kind,
+        shape,
     } = args;
     // KIND 只从 NAMESPACE 派生：namespace 才是实体类别的身份，把类型移到别的
     // module 不能悄悄改变 wire kind，否则滚动升级期间新旧进程互相 NotRegistered。
@@ -289,6 +192,11 @@ fn render(
     quote! {
         #input
 
+        impl #self_ty {
+            #[doc(hidden)]
+            pub const __KXED_RESIDENT_SHAPE: u64 = #shape;
+        }
+
         #resident::__inventory::submit! {
             #resident::ResidentDecl {
                 kind: <#self_ty as #resident::Resident>::KIND,
@@ -301,6 +209,15 @@ fn render(
                 max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,
                 idle_timeout: <#self_ty as #resident::Resident>::IDLE_TIMEOUT,
                 erased: #resident::erased_resident::<#self_ty>,
+            }
+        }
+
+        #resident::__inventory::submit! {
+            #resident::__WireShape {
+                surface: #resident::__WireSurface::Resident,
+                identity: <#self_ty as #resident::Resident>::NAMESPACE,
+                version: <#self_ty as #resident::Resident>::VERSION,
+                shape: <#self_ty>::__KXED_RESIDENT_SHAPE,
             }
         }
     }

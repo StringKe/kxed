@@ -53,7 +53,7 @@ where
             Ok(Ok(reply)) => match decode_recycled::<DispatchReply<T, E>>(reply) {
                 Some(DispatchReply::Ok(value)) => Ok(value),
                 Some(DispatchReply::BusinessErr(error)) => Err(error),
-                None => Err(E::from(AppErr::message("dispatch decode"))),
+                None => Err(E::from(crate::dispatch_reply_undecodable())),
             },
             Ok(Err(error)) => Err(E::from(local_handler_error(error))),
             Err(error) => Err(E::from(error.into_app())),

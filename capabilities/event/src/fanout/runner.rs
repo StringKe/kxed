@@ -3,6 +3,7 @@ use crate::handler::invoke_event_on;
 use crate::metrics::EventMetrics;
 use crate::EventOn;
 use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::AppCtx;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::{mpsc, watch};
@@ -11,6 +12,7 @@ pub(crate) struct SubscriberRunner {
     pub(super) handler: &'static EventOn,
     pub(super) receiver: mpsc::Receiver<EventDelivery>,
     pub(super) metrics: Arc<EventMetrics>,
+    pub(super) app: AppCtx,
 }
 
 impl SubscriberRunner {
@@ -28,7 +30,7 @@ impl SubscriberRunner {
             let timer = self.metrics.start_handler(self.handler.identity);
             let cancelled = tokio::select! {
                 biased;
-                () = invoke_event_on(self.handler, payload, &self.metrics) => false,
+                () = invoke_event_on(self.handler, payload, self.app.clone(), &self.metrics) => false,
                 () = abandoned(&mut abandon) => true,
             };
             drop((timer, process, subscriber));

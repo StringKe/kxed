@@ -84,6 +84,16 @@ async fn main() {
         registered,
         "ResidentDecl must be submitted to the inventory registry"
     );
+    assert!(
+        resident_runtime::__inventory::iter::<resident_runtime::__WireShape>
+            .into_iter()
+            .any(
+                |shape| shape.surface == resident_runtime::__WireSurface::Resident
+                    && shape.identity == "chat.room"
+                    && shape.version == 1
+                    && shape.shape == Room::__KXED_RESIDENT_SHAPE
+            )
+    );
 }
 
 #[test]

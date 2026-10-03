@@ -78,4 +78,6 @@ pub use trigger::{AfterTrigger, AtTrigger, CronSchedule, InstanceTrigger};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
+pub use kxed_core::{WireShape as __WireShape, WireSurface as __WireSurface};
+#[doc(hidden)]
 pub use serde as __serde;

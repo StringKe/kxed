@@ -1,4 +1,4 @@
-error: #[dispatch] requires an async function
+error: #[dispatch] requires an async function; write `async fn`
  --> tests/ui/fail/dispatch_sync.rs:4:1
   |
 4 | fn compute() -> std::result::Result<(), AppErr> {

@@ -35,19 +35,23 @@ async fn add(left: u32, right: u32) -> std::result::Result<u32, AppErr> {
     Ok(left + right)
 }
 
+#[dispatch]
+async fn scale(value: u32, ctx: AppCtx) -> std::result::Result<u32, AppErr> {
+    let factor = ctx.state::<u32>().map_or(1, |factor| *factor);
+    Ok(value * factor)
+}
+
 #[on(Ping)]
 async fn observe(_event: Ping) -> () {}
 
-#[local]
-async fn local_handler() -> &'static str {
-    "ok"
-}
+#[on(Ping)]
+async fn observe_with_context(_event: Ping, _ctx: AppCtx) {}
 
 #[test]
 fn compiles_and_runs() {
     let _ = Ping { value: 1 }.emit();
     let _ = Work { value: 1 };
     let _ = add;
-    let _ = local_handler;
+    let _ = scale(1);
     let _ = ExplicitSerde { value: 1 };
 }

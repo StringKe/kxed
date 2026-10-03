@@ -34,9 +34,10 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 ## 声明与订阅
 
 ```rust
+use kxed_core::AppCtx;
 use kxed_event::{event, on};
 
-#[event]
+#[event(name = "audit.recorded")]
 #[derive(Debug)]
 struct AuditEvent {
     action: String,
@@ -46,11 +47,24 @@ struct AuditEvent {
 async fn record_audit(event: AuditEvent) {
     tracing::info!(action = %event.action, "audit");
 }
+
+#[on(AuditEvent)]
+async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
+    if let Some(counter) = ctx.state::<std::sync::atomic::AtomicU64>() {
+        counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 ```
 
 发布用 `event.emit()`，返回 `Result<(), Reject>`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
 
-`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字。`KIND` 是分类标签。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+`#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
+
+`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `module_path!()` 与类型名拼接。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+
+`EventCodecReg` 登记 identity、kind、version、codec 与 JSON 函数。`EventPlugin` build 时检查整个二进制的全部登记，不只是 `Events` 显式声明的事件：两个 module 里同名的 `#[event]` 类型 kind 相同，启动失败，错误给出两个 identity，改法是给其中一个写 `#[event(name = "..")]`。
+
+payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多出字节时，例如新版本追加了字段而没有抬升 version，接收方按解码失败处理，计入 `kxed_event_decode_reject_total`，不丢掉尾部继续执行。`#[event]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期被拒绝：postcard 按位置编解码，这两种写法要到运行时才失败。
 
 ## 容量
 
@@ -62,7 +76,7 @@ async fn record_audit(event: AuditEvent) {
 
 `emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
 
-跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。
+跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。每个 `#[event]` 另登记一条 wire 形状指纹（`kxed_core::wire_shapes()`），规则见 [kxed-macros](../../crates/macros/README.md)。
 
 订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。
 

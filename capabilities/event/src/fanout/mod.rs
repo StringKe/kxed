@@ -2,6 +2,7 @@ mod runner;
 
 use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn};
+use kxed_core::AppCtx;
 use parking_lot::Mutex;
 pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
@@ -106,6 +107,7 @@ impl EventFanout {
     pub(crate) fn from_handlers(
         handlers: impl IntoIterator<Item = &'static EventOn>,
         metrics: Arc<EventMetrics>,
+        app: AppCtx,
     ) -> (Self, Vec<SubscriberRunner>) {
         let mut subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)> = HashMap::new();
         let mut runners = Vec::new();
@@ -120,6 +122,7 @@ impl EventFanout {
                 handler,
                 receiver,
                 metrics: metrics.clone(),
+                app: app.clone(),
             });
         }
         (Self::from_subscribers(subscribers, metrics), runners)

@@ -10,7 +10,7 @@ fn macro_contract_diagnostics() {
 mod dispatch_attributes;
 
 #[path = "ui/pass/facade_surface.rs"]
-#[allow(dead_code, clippy::unused_unit)]
+#[allow(dead_code, clippy::unused_unit, clippy::let_underscore_future)]
 mod facade_surface;
 
 #[path = "ui/pass/raw_identifiers.rs"]

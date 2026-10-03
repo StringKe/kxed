@@ -1,4 +1,4 @@
-error: #[resident] requires call, reply and error
+error: #[resident] requires call, reply and error; add call = MyCall, reply = MyReply, error = MyError
  --> tests/ui/fail/resident_arguments.rs:8:1
   |
 8 | #[resident(max_call = 64, max_reply = 64)]
@@ -6,7 +6,7 @@ error: #[resident] requires call, reply and error
   |
   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error: #[resident] requires max_call and max_reply
+error: #[resident] requires max_call and max_reply; add max_call = 16384, max_reply = 16384
   --> tests/ui/fail/resident_arguments.rs:11:1
    |
 11 | #[resident(call = (), reply = (), error = String)]
@@ -14,19 +14,19 @@ error: #[resident] requires max_call and max_reply
    |
    = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error: duplicate #[resident] argument
+error: duplicate #[resident] argument `call`; keep a single `call = ..`
   --> tests/ui/fail/resident_arguments.rs:14:23
    |
 14 | #[resident(call = (), call = (), reply = (), error = String, max_call = 64, max_reply = 64)]
    |                       ^^^^^^^^^
 
-error: unsupported #[resident] argument
+error: unsupported #[resident] argument; expected namespace, call, reply, error, max_call, max_reply, idle, tick, version or kind
   --> tests/ui/fail/resident_arguments.rs:17:82
    |
 17 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, owner = "x")]
    |                                                                                  ^^^^^
 
-error: invalid #[resident] integer
+error: invalid #[resident] max_call integer; write an unsigned decimal that fits in usize
   --> tests/ui/fail/resident_arguments.rs:20:62
    |
 20 | #[resident(call = (), reply = (), error = String, max_call = -1, max_reply = 64)]
@@ -44,13 +44,13 @@ error: #[resident] must be applied to an `impl Resident for Type` block
 27 | impl Clone for Room {}
    |      ^^^^^
 
-error: #[resident] requires a non-generic impl block
+error: #[resident] requires a non-generic impl block; implement Resident for a concrete type
   --> tests/ui/fail/resident_arguments.rs:30:5
    |
 30 | impl<T> Resident for Wrapper<T> {}
    |     ^^^
 
-error: #[resident] version must start at 1
+error: #[resident] version must start at 1; write version = 1 or omit it
   --> tests/ui/fail/resident_arguments.rs:32:92
    |
 32 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, version = 0)]

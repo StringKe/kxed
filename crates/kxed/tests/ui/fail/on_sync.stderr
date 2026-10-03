@@ -1,4 +1,4 @@
-error: #[on] requires an async function
+error: #[on] requires an async function; write `async fn`
  --> tests/ui/fail/on_sync.rs:6:1
   |
 6 | fn observe(_event: Notice) {}

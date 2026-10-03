@@ -1,4 +1,6 @@
 use super::*;
+// 根模块的 `tokio` 是 facade 包装模块；显式取回 extern crate，`use tokio::..` 与 `#[tokio::test]` 才不与 glob 冲突。
+use ::tokio;
 
 mod config;
 mod config_http;

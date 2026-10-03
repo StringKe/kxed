@@ -7,6 +7,7 @@ use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
     PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
+use kxed_core::AppCtx;
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -78,7 +79,11 @@ impl Plugin for EventPlugin {
                     .into_iter()
                     .map(|handler| handler.identity),
             ));
-            let (fanout, runners) = EventFanout::from_handlers(inventory::iter::<EventOn>, metrics);
+            let (fanout, runners) = EventFanout::from_handlers(
+                inventory::iter::<EventOn>,
+                metrics,
+                AppCtx::new(ctx.app_state()),
+            );
             let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()));
             // 先钉住全图 activation 再 provide：服务对任何持有者可见的第一刻起就带着完整准入闸门，
             // 不依赖 `open` 尚为 false 这一时序巧合来兜底。

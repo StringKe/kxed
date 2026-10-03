@@ -1,0 +1,23 @@
+error: #[task] kind 0..=31 is reserved by the framework; use a value above 31 or omit kind to derive it
+ --> tests/ui/fail/kind_reserved.rs:5:94
+  |
+5 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, kind = 0)]
+  |                                                                                              ^
+
+error: #[task] kind 0..=31 is reserved by the framework; use a value above 31 or omit kind to derive it
+ --> tests/ui/fail/kind_reserved.rs:8:94
+  |
+8 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, kind = 31)]
+  |                                                                                              ^^
+
+error: #[dispatch] kind 0..=31 is reserved by the framework; use a value above 31 or omit kind to derive it
+  --> tests/ui/fail/kind_reserved.rs:11:19
+   |
+11 | #[dispatch(kind = 31)]
+   |                   ^^
+
+error: #[resident] kind 0..=31 is reserved by the framework; use a value above 31 or omit kind to derive it
+  --> tests/ui/fail/kind_reserved.rs:18:89
+   |
+18 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, kind = 5)]
+   |                                                                                         ^

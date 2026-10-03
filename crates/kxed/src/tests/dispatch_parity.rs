@@ -166,7 +166,7 @@ fn expected() -> Vec<String> {
             "dispatch argument encode",
         ),
         transport(StatusCode::INTERNAL_SERVER_ERROR, "dispatch reply encode"),
-        transport(StatusCode::INTERNAL_SERVER_ERROR, "dispatch decode"),
+        transport(StatusCode::BAD_GATEWAY, "dispatch reply undecodable"),
         transport(StatusCode::INTERNAL_SERVER_ERROR, "decode"),
         format!("{:?}", Ok::<_, ()>(1usize)),
         format!("{:?}", Ok::<_, ()>(envelope_filling_len(SYSTEM_WIRE))),

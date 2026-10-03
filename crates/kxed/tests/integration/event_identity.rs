@@ -24,10 +24,11 @@ mod first {
     }
 }
 
+/// 同名类型的 WebSocket `kind` 必须不同，否则启动期拒绝；第二个用 `name` 给出对外名字。
 mod second {
     use super::*;
 
-    #[event]
+    #[event(name = "second.Same")]
     pub struct Same {
         pub second: u32,
     }
@@ -57,8 +58,8 @@ async fn next_json(socket: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpSt
     serde_json::from_str(message.to_text().unwrap()).expect("Event JSON")
 }
 
-fn assert_wire(json: Value, body: Value) {
-    assert_eq!(json["kind"], "Same");
+fn assert_wire(json: Value, kind: &str, body: Value) {
+    assert_eq!(json["kind"], kind);
     assert_eq!(json["body"], body);
 }
 
@@ -73,12 +74,12 @@ async fn wait_for_hits(counter: &AtomicUsize, expected: usize) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn same_short_event_names_keep_internal_identity_and_short_wire_kind() {
+async fn same_type_names_keep_distinct_identities_and_wire_kinds() {
     FIRST_HITS.store(0, Ordering::SeqCst);
     SECOND_HITS.store(0, Ordering::SeqCst);
     assert_ne!(first::Same::IDENTITY, second::Same::IDENTITY);
     assert_eq!(first::Same::KIND, "Same");
-    assert_eq!(second::Same::KIND, "Same");
+    assert_eq!(second::Same::KIND, "second.Same");
 
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
@@ -106,23 +107,35 @@ async fn same_short_event_names_keep_internal_identity_and_short_wire_kind() {
     let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}/socket", running.http))
         .await
         .expect("WebSocket connect");
-    assert_wire(next_json(&mut socket).await, json!({ "first": 11 }));
-    assert_wire(next_json(&mut socket).await, json!({ "second": 12 }));
+    assert_wire(next_json(&mut socket).await, "Same", json!({ "first": 11 }));
+    assert_wire(
+        next_json(&mut socket).await,
+        "second.Same",
+        json!({ "second": 12 }),
+    );
 
     let app = running.app_ctx();
     app.push(Uid(Bytes::from_static(UID)), first::Same { first: 21 })
         .expect("push first");
     app.push(Uid(Bytes::from_static(UID)), second::Same { second: 22 })
         .expect("push second");
-    assert_wire(next_json(&mut socket).await, json!({ "first": 21 }));
-    assert_wire(next_json(&mut socket).await, json!({ "second": 22 }));
+    assert_wire(next_json(&mut socket).await, "Same", json!({ "first": 21 }));
+    assert_wire(
+        next_json(&mut socket).await,
+        "second.Same",
+        json!({ "second": 22 }),
+    );
 
     app.broadcast(TOPIC, first::Same { first: 31 })
         .expect("broadcast first");
     app.broadcast(TOPIC, second::Same { second: 32 })
         .expect("broadcast second");
-    assert_wire(next_json(&mut socket).await, json!({ "first": 31 }));
-    assert_wire(next_json(&mut socket).await, json!({ "second": 32 }));
+    assert_wire(next_json(&mut socket).await, "Same", json!({ "first": 31 }));
+    assert_wire(
+        next_json(&mut socket).await,
+        "second.Same",
+        json!({ "second": 32 }),
+    );
 
     socket.close(None).await.expect("WebSocket close");
     running.shutdown().await.expect("shutdown");

@@ -1,4 +1,5 @@
-use backend::prelude::*;
+//! 不 glob 导入 prelude：`#[backend::tokio::main]` 必须在 `tokio` 不在作用域时也能展开。
+use backend::{event, on, Event};
 
 #[event]
 struct FacadeEvent {
@@ -6,16 +7,23 @@ struct FacadeEvent {
 }
 
 #[on(FacadeEvent)]
-async fn consume(_event: FacadeEvent) {}
+async fn consume(_event: FacadeEvent, _ctx: backend::AppCtx) {}
 
-fn main() {
-    let identity = <FacadeEvent as backend::Event>::IDENTITY;
+#[backend::tokio::main(flavor = "current_thread")]
+async fn main() {
+    let identity = FacadeEvent::IDENTITY;
+    backend::tokio::task::yield_now().await;
     assert!(backend::__inventory::iter::<backend::EventCodecReg>
         .into_iter()
         .any(|registration| registration.identity == identity));
     assert!(backend::__inventory::iter::<backend::EventOn>
         .into_iter()
         .any(|registration| registration.identity == identity));
+    assert!(backend::__inventory::iter::<backend::__WireShape>
+        .into_iter()
+        .any(|shape| shape.surface == backend::__WireSurface::Event
+            && shape.identity == identity
+            && shape.shape == FacadeEvent::__KXED_EVENT_SHAPE));
     assert_eq!(
         FacadeEvent { value: 7 }.emit(),
         Err(backend::Reject::Closed)

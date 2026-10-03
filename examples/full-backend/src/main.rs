@@ -126,7 +126,6 @@ async fn schedule_heartbeat(running: &Running) -> kxed::Result<()> {
     Ok(())
 }
 
-#[local]
 async fn index() -> &'static str {
     "kxed full backend: HTTP + WebSocket + TCP + UDP + Task + Event\n"
 }

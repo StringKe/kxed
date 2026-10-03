@@ -11,8 +11,10 @@ struct Notice {
 }
 
 #[on(Notice)]
-async fn observe(event: Notice) {
-    EVENT_VALUE.store(event.value, Ordering::Release);
+async fn observe(event: Notice, ctx: AppCtx) {
+    if ctx.state::<TaskService>().is_some() {
+        EVENT_VALUE.store(event.value, Ordering::Release);
+    }
 }
 
 #[task(
@@ -41,9 +43,10 @@ async fn add_one(value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 
-#[local]
-async fn local_value() -> u32 {
-    9
+#[dispatch]
+async fn add_with_state(value: u32, ctx: AppCtx) -> Result<u32, AppErr> {
+    let present = ctx.state::<TaskService>().is_some();
+    Ok(value + u32::from(present))
 }
 
 async fn wait_for(value: &AtomicU32, expected: u32) {
@@ -82,7 +85,7 @@ async fn main() -> backend::Result<()> {
         .await
         .expect("task result");
     assert_eq!(add_one(41).await?, 42);
-    assert_eq!(local_value().await, 9);
+    assert_eq!(add_with_state(8).await?, 9);
     wait_for(&EVENT_VALUE, 7).await;
     wait_for(&TASK_VALUE, 11).await;
     Work { value: 12 }

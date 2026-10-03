@@ -40,4 +40,6 @@ pub use wire::{
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
+pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
+#[doc(hidden)]
 pub use serde as __serde;

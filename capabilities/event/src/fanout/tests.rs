@@ -220,7 +220,11 @@ static QUEUED_CALLS: AtomicUsize = AtomicUsize::new(0);
 static HANG_STARTED: AtomicBool = AtomicBool::new(false);
 static SLOW_STARTED: AtomicBool = AtomicBool::new(false);
 
-fn slow(_payload: Bytes) -> OnFut {
+fn app() -> AppCtx {
+    AppCtx::new(kxed_core::plugin::AppState::default())
+}
+
+fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
     SLOW_STARTED.store(true, SeqCst);
     Box::pin(async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -238,7 +242,7 @@ static SLOW: EventOn = EventOn {
 #[tokio::test]
 async fn handler_duration_and_in_flight_are_reported_per_identity() {
     let metrics = Arc::new(EventMetrics::with_identities([SLOW.identity].into_iter()));
-    let (fanout, mut runners) = EventFanout::from_handlers([&SLOW], metrics.clone());
+    let (fanout, mut runners) = EventFanout::from_handlers([&SLOW], metrics.clone(), app());
     dispatch(&fanout, SLOW.identity, Bytes::from_static(b"x"));
     drop(fanout);
     let (_abandon, deadline) = watch::channel(None);
@@ -260,12 +264,12 @@ async fn handler_duration_and_in_flight_are_reported_per_identity() {
     assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 0"#));
 }
 
-fn count_queued(_payload: Bytes) -> OnFut {
+fn count_queued(_payload: Bytes, _app: AppCtx) -> OnFut {
     QUEUED_CALLS.fetch_add(1, SeqCst);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
-fn hang(_payload: Bytes) -> OnFut {
+fn hang(_payload: Bytes, _app: AppCtx) -> OnFut {
     HANG_STARTED.store(true, SeqCst);
     Box::pin(std::future::pending())
 }
@@ -285,7 +289,7 @@ static HANG: EventOn = EventOn {
 #[tokio::test]
 async fn elapsed_abandon_starts_no_queued_handler_and_counts_the_queue() {
     let metrics = Arc::new(EventMetrics::default());
-    let (fanout, mut runners) = EventFanout::from_handlers([&QUEUED], metrics.clone());
+    let (fanout, mut runners) = EventFanout::from_handlers([&QUEUED], metrics.clone(), app());
     for _ in 0..3 {
         dispatch(&fanout, QUEUED.identity, Bytes::from_static(b"x"));
     }
@@ -302,7 +306,7 @@ async fn elapsed_abandon_starts_no_queued_handler_and_counts_the_queue() {
 #[tokio::test]
 async fn in_flight_abandon_counts_the_queued_events_it_drops() {
     let metrics = Arc::new(EventMetrics::default());
-    let (fanout, mut runners) = EventFanout::from_handlers([&HANG], metrics.clone());
+    let (fanout, mut runners) = EventFanout::from_handlers([&HANG], metrics.clone(), app());
     for _ in 0..3 {
         dispatch(&fanout, HANG.identity, Bytes::from_static(b"x"));
     }

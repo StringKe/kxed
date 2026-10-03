@@ -1,4 +1,4 @@
-error: #[dispatch] is only supported on free functions without self
+error: #[dispatch] is only supported on free functions without self; move the function out of the impl block
  --> tests/ui/fail/dispatch_receiver.rs:7:22
   |
 7 |     async fn compute(&self) -> std::result::Result<(), AppErr> {

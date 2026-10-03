@@ -1,8 +1,8 @@
 use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::{
-    __event_codec, __inventory, Bytes, EventCodecReg, EventJsonError, EventOn, EventOnOutcome,
-    EventService, OnFut, Reject,
+    __event_codec, __inventory, AppCtx, Bytes, EventCodecReg, EventJsonError, EventOn,
+    EventOnOutcome, EventService, OnFut, Reject,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ fn no_json(_body: &[u8]) -> Result<Bytes, EventJsonError> {
 }
 
 /// 超限窗口内每条投递占住 subscriber 20ms，队列与字节预算持续满载；窗口外立即完成。
-fn slow(_payload: Bytes) -> OnFut {
+fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
     Box::pin(async {
         if SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(HANDLER_DELAY).await;
@@ -36,7 +36,7 @@ fn slow(_payload: Bytes) -> OnFut {
 }
 
 /// 窗口内不消费：它的 1MiB 一旦占满，进程预算有空位时的投递只能被 subscriber 字节上限拒绝。
-fn stalled(_payload: Bytes) -> OnFut {
+fn stalled(_payload: Bytes, _app: AppCtx) -> OnFut {
     Box::pin(async {
         while SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -49,7 +49,7 @@ fn stalled(_payload: Bytes) -> OnFut {
 macro_rules! subscriber {
     ($identity:expr, $call:expr) => {
         __inventory::submit! {
-            EventCodecReg { identity: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
+            EventCodecReg { identity: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
         }
         __inventory::submit! {
             EventOn { identity: $identity, version: VERSION, call: $call }

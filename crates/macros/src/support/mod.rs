@@ -1,3 +1,7 @@
+pub(crate) mod postcard;
+pub(crate) mod shape;
+pub(crate) mod wire;
+
 use proc_macro::TokenStream;
 use proc_macro2::Span;
 use proc_macro_crate::{crate_name, FoundCrate};
@@ -12,14 +16,21 @@ const RESIDENT_PACKAGE: &str = "kxed-resident";
 
 pub(crate) struct CratePath {
     pub(crate) tokens: proc_macro2::TokenStream,
-    serde: LitStr,
+    /// 同一路径的字符串形式，供 `serde(crate = ..)` 与 `tokio::main(crate = ..)` 这类只收字面量的参数使用。
+    pub(crate) root: String,
+}
+
+impl CratePath {
+    fn serde(&self) -> LitStr {
+        LitStr::new(&format!("{}::__serde", self.root), Span::call_site())
+    }
 }
 
 pub(crate) fn facade_path() -> Result<CratePath, TokenStream> {
     dependency_path(FACADE_PACKAGE).map_err(|error| {
         syn::Error::new(
             Span::call_site(),
-            format!("kxed macro requires the kxed facade dependency: {error}"),
+            format!("kxed macro requires the kxed facade dependency: {error}; add `kxed` to [dependencies]"),
         )
         .to_compile_error()
         .into()
@@ -27,42 +38,21 @@ pub(crate) fn facade_path() -> Result<CratePath, TokenStream> {
 }
 
 pub(crate) fn event_path() -> Result<CratePath, TokenStream> {
-    let event_error = match dependency_path(EVENT_PACKAGE) {
-        Ok(path) => return Ok(path),
-        Err(error) => error,
-    };
-    match dependency_path(FACADE_PACKAGE) {
-        Ok(path) => Ok(path),
-        Err(facade_error) => Err(syn::Error::new(
-            Span::call_site(),
-            format!("kxed Event macro requires kxed-event or kxed: {event_error}; {facade_error}"),
-        )
-        .to_compile_error()
-        .into()),
-    }
+    capability_or_facade(EVENT_PACKAGE, "#[event] and #[on]")
 }
 
 pub(crate) fn task_path() -> Result<CratePath, TokenStream> {
-    let task_error = match dependency_path(TASK_PACKAGE) {
-        Ok(path) => return Ok(path),
-        Err(error) => error,
-    };
-    match dependency_path(FACADE_PACKAGE) {
-        Ok(path) => Ok(path),
-        Err(facade_error) => Err(syn::Error::new(
-            Span::call_site(),
-            format!("#[task] requires kxed-task or kxed: {task_error}; {facade_error}"),
-        )
-        .to_compile_error()
-        .into()),
-    }
+    capability_or_facade(TASK_PACKAGE, "#[task]")
 }
 
-/// `#[resident]` 先找直接依赖 `kxed-resident`，找不到再回退到 facade
-/// `kxed`，形状与 [`task_path`] 完全一致，使 `kxed-resident` 自己的测试
-/// 与依赖 facade 的业务 crate 都能直接使用宏。
+/// 先找直接依赖的 capability crate，找不到再回退到 facade `kxed`，
+/// 使 capability 自己的测试与依赖 facade 的业务 crate 都能直接使用宏。
 pub(crate) fn resident_path() -> Result<CratePath, TokenStream> {
-    let resident_error = match dependency_path(RESIDENT_PACKAGE) {
+    capability_or_facade(RESIDENT_PACKAGE, "#[resident]")
+}
+
+fn capability_or_facade(package: &'static str, macros: &str) -> Result<CratePath, TokenStream> {
+    let capability_error = match dependency_path(package) {
         Ok(path) => return Ok(path),
         Err(error) => error,
     };
@@ -70,7 +60,7 @@ pub(crate) fn resident_path() -> Result<CratePath, TokenStream> {
         Ok(path) => Ok(path),
         Err(facade_error) => Err(syn::Error::new(
             Span::call_site(),
-            format!("#[resident] requires kxed-resident or kxed: {resident_error}; {facade_error}"),
+            format!("{macros} needs {package} or kxed: {capability_error}; {facade_error}; add one of them to [dependencies]"),
         )
         .to_compile_error()
         .into()),
@@ -79,30 +69,32 @@ pub(crate) fn resident_path() -> Result<CratePath, TokenStream> {
 
 fn dependency_path(package: &'static str) -> Result<CratePath, proc_macro_crate::Error> {
     let found = crate_name(package)?;
-    let (tokens, serde) = match found {
+    Ok(match found {
         FoundCrate::Itself => itself_path(package),
-        FoundCrate::Name(name) => {
-            let rust_name = name.replace('-', "_");
-            let ident = Ident::new(&rust_name, Span::call_site());
-            (quote!(::#ident), format!("::{rust_name}::__serde"))
-        }
-    };
-    Ok(CratePath {
-        tokens,
-        serde: LitStr::new(&serde, Span::call_site()),
+        FoundCrate::Name(name) => external_path(&name.replace('-', "_")),
     })
 }
 
-fn itself_path(package: &'static str) -> (proc_macro2::TokenStream, String) {
+fn itself_path(package: &'static str) -> CratePath {
     let rust_name = package.replace('-', "_");
     let library_target = std::env::var("CARGO_CRATE_NAME").is_ok_and(|name| name == rust_name)
         && std::env::var_os("CARGO_BIN_NAME").is_none();
     if library_target {
-        (quote!(crate), "crate::__serde".to_owned())
+        CratePath {
+            tokens: quote!(crate),
+            root: "crate".to_owned(),
+        }
     } else {
         // integration、example 和 bin target 通过 package 的 library 名称回到同一 crate。
-        let ident = Ident::new(&rust_name, Span::call_site());
-        (quote!(::#ident), format!("::{rust_name}::__serde"))
+        external_path(&rust_name)
+    }
+}
+
+fn external_path(rust_name: &str) -> CratePath {
+    let ident = Ident::new(rust_name, Span::call_site());
+    CratePath {
+        tokens: quote!(::#ident),
+        root: format!("::{rust_name}"),
     }
 }
 
@@ -115,9 +107,16 @@ where
     T::Err: std::fmt::Display,
 {
     let value: syn::LitInt = meta.value()?.parse()?;
-    value
-        .base10_parse()
-        .map_err(|_| syn::Error::new_spanned(value, format!("invalid #[{attribute}] integer")))
+    value.base10_parse().map_err(|_| {
+        syn::Error::new_spanned(
+            &value,
+            format!(
+                "invalid #[{attribute}] {} integer; write an unsigned decimal that fits in {}",
+                argument_name(meta),
+                std::any::type_name::<T>()
+            ),
+        )
+    })
 }
 
 pub(crate) fn parse_version(
@@ -126,12 +125,15 @@ pub(crate) fn parse_version(
 ) -> syn::Result<u32> {
     let literal: syn::LitInt = meta.value()?.parse()?;
     let version = literal.base10_parse::<u32>().map_err(|_| {
-        syn::Error::new_spanned(&literal, format!("invalid #[{attribute}] integer"))
+        syn::Error::new_spanned(
+            &literal,
+            format!("invalid #[{attribute}] version; write an unsigned decimal that fits in u32"),
+        )
     })?;
     if version == 0 {
         return Err(syn::Error::new_spanned(
             &literal,
-            format!("#[{attribute}] version must start at 1"),
+            format!("#[{attribute}] version must start at 1; write version = 1 or omit it"),
         ));
     }
     Ok(version)
@@ -144,22 +146,20 @@ pub(crate) fn set_once<T>(
     meta: &syn::meta::ParseNestedMeta<'_>,
 ) -> syn::Result<()> {
     if slot.replace(value).is_some() {
-        Err(meta.error(format!("duplicate #[{attribute}] argument")))
+        let name = argument_name(meta);
+        Err(meta.error(format!(
+            "duplicate #[{attribute}] argument `{name}`; keep a single `{name} = ..`"
+        )))
     } else {
         Ok(())
     }
 }
 
-pub(crate) fn reject_arguments(attr: TokenStream, attribute: &str) -> Option<TokenStream> {
-    if attr.is_empty() {
-        return None;
-    }
-    let tokens = proc_macro2::TokenStream::from(attr);
-    Some(
-        syn::Error::new_spanned(tokens, format!("#[{attribute}] does not accept arguments"))
-            .to_compile_error()
-            .into(),
-    )
+fn argument_name(meta: &syn::meta::ParseNestedMeta<'_>) -> String {
+    meta.path
+        .get_ident()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "argument".to_owned())
 }
 
 fn has_derive(input: &ItemStruct, derive_name: &str) -> bool {
@@ -214,7 +214,7 @@ pub(crate) fn add_serde_derives(mut input: ItemStruct, facade: &CratePath) -> It
         (true, true) => {}
     }
     if !has_serde_crate_attr(&input) {
-        let serde = &facade.serde;
+        let serde = facade.serde();
         input.attrs.push(parse_quote!(#[serde(crate = #serde)]));
     }
     input

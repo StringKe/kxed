@@ -1,6 +1,6 @@
 use kxed_core::audit::{current_actor, Actor};
 use kxed_core::plugin::PluginManager;
-use kxed_core::{execution_origin, ExecutionOrigin};
+use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
     encode_event_frame, event_json_result, postcard_from, Bytes, EncodedEvent, Event,
     EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, Events,
@@ -55,7 +55,7 @@ fn probe_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Probe::KIND, &event)
 }
 
-fn probe_on(bytes: Bytes) -> OnFut {
+fn probe_on(bytes: Bytes, _app: AppCtx) -> OnFut {
     Box::pin(async move {
         let Some(event) = postcard_from::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
@@ -82,6 +82,7 @@ fn probe_on(bytes: Bytes) -> OnFut {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Probe::IDENTITY,
+        kind: Probe::KIND,
         version: Probe::VERSION,
         codec: kxed_event::__event_codec(Probe::IDENTITY),
         json: probe_json,

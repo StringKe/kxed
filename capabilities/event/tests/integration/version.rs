@@ -6,11 +6,12 @@ use kxed_event::{
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 static HANDLED: AtomicU64 = AtomicU64::new(0);
 static LAST_VALUE: AtomicU64 = AtomicU64::new(0);
+static SAW_APP_STATE: AtomicBool = AtomicBool::new(false);
 
 const UNSUBSCRIBED: &str = "version::Unsubscribed";
 
@@ -21,7 +22,7 @@ struct Probe {
 
 impl Event for Probe {
     const IDENTITY: &'static str = "version::Probe";
-    const KIND: &'static str = "Probe";
+    const KIND: &'static str = "VersionProbe";
     const VERSION: u32 = 2;
 }
 
@@ -30,11 +31,14 @@ fn probe_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Probe::KIND, &event)
 }
 
-fn probe_on(bytes: Bytes) -> OnFut {
+fn probe_on(bytes: Bytes, app: kxed_core::AppCtx) -> OnFut {
     Box::pin(async move {
         let Some(event) = postcard_from::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
         };
+        if app.state::<FabricHandle>().is_some() {
+            SAW_APP_STATE.store(true, Ordering::Relaxed);
+        }
         LAST_VALUE.store(event.value, Ordering::Relaxed);
         HANDLED.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -44,6 +48,7 @@ fn probe_on(bytes: Bytes) -> OnFut {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Probe::IDENTITY,
+        kind: Probe::KIND,
         version: Probe::VERSION,
         codec: kxed_event::__event_codec(Probe::IDENTITY),
         json: probe_json,
@@ -118,6 +123,8 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     let current = encode_event_frame(Probe::IDENTITY, Probe::VERSION, &body).unwrap();
     service.accept(Probe::IDENTITY, current).unwrap();
     wait_handled(1).await;
+    // handler 拿到的 AppCtx 来自 plugin 的 AppState：这里能读到 build 前 provide 的 FabricHandle。
+    assert!(SAW_APP_STATE.load(Ordering::Relaxed));
 
     let elsewhere = encode_event_frame(UNSUBSCRIBED, 1, &body).unwrap();
     service.accept(UNSUBSCRIBED, elsewhere.clone()).unwrap();
@@ -136,6 +143,22 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     assert_eq!(service.metrics().decode_reject_total, 0);
     assert_eq!(service.metrics().version_mismatch_total, 1);
     assert_eq!(service.metrics().wire_reject_total, 2);
+
+    // 对端在末尾多出一个字节（例如新版本追加了字段）：按解码失败拒绝，不丢尾执行。
+    let mut longer = postcard_bytes(&Probe { value: 11 }).unwrap().to_vec();
+    longer.push(0);
+    let longer = encode_event_frame(Probe::IDENTITY, Probe::VERSION, &Bytes::from(longer)).unwrap();
+    service.accept(Probe::IDENTITY, longer).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while service.metrics().decode_reject_total < 1 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("trailing bytes were rejected before the deadline");
+    assert_eq!(HANDLED.load(Ordering::Relaxed), 2);
+    assert_eq!(LAST_VALUE.load(Ordering::Relaxed), 9);
+    assert_eq!(service.metrics().version_mismatch_total, 1);
 
     let limit = event_payload_limit(Probe::IDENTITY.len());
     assert_eq!(

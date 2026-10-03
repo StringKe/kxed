@@ -4,7 +4,7 @@
 
 展开使用 facade `Cargo.toml` 里的实际依赖名，依赖被 rename 后仍展开到同一公开 API。
 
-## 六个 macro
+## 五个 macro
 
 | Macro | 作用 |
 |---|---|
@@ -13,9 +13,36 @@
 | `#[on(T)]` | 把一个 async fn 注册为事件 `T` 的订阅者 |
 | `#[dispatch(...)]` | 生成跨进程 dispatch 入口 |
 | `#[resident(...)]` | 在业务手写的 `impl Resident for Type` 块上补齐关联常量并注册 `ResidentDecl` |
-| `#[local]` | 意图标记，原样展开不生成任何代码，标注这个 handler 是进程本地的、刻意不做成 `#[dispatch]` |
 
-`#[local]` 只做一件事：拒绝参数，然后原样返回被标注的 item（`expand/schedule.rs:4-9`）。它不改变编译产物，价值在于让「这个 handler 没有跨进程入口」是显式声明而不是遗漏。
+facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转发给 Tokio 的同名宏并补上 `crate = "kxed::tokio"`（facade 改名时用实际依赖名）。只依赖 `kxed`、没有 `use kxed::prelude::*` 的应用也能直接写 `#[kxed::tokio::main]`；调用方自己写了 `crate = ..` 时原样转发。
+
+## 参数
+
+| Macro | 参数 |
+|---|---|
+| `#[task]` | `mode`、`output`、`error`、`child`、`max_input`、`max_result`、`kind`、`version`、`identity` |
+| `#[event]` | `name`、`identity`、`version`，都可省 |
+| `#[dispatch]` | `kind`、`version`、`identity`，都可省 |
+| `#[resident]` | `namespace`、`call`、`reply`、`error`、`max_call`、`max_reply`、`idle`、`tick`、`version`、`kind` |
+
+未知参数、重复参数和非法取值都在编译期报错，报错同时给出改法，例如缺少 `mode` 时提示 `add mode = "normal", "map" or "map_reduce"`。
+
+## identity 与 Event 名字
+
+`#[task]`、`#[dispatch]` 与 `#[event]` 的 identity 缺省是 `module_path!()` 与类型名或函数名拼接，`identity = ".."` 可显式固定。`#[resident]` 的 identity 是 `NAMESPACE`，与类型所在 module 无关。
+
+| Macro | 移动 module 或改名的后果 |
+|---|---|
+| `#[task]` | 缺省 identity 变化，旧进程写下的持久记录不再被认领，派生 kind 也随之变化 |
+| `#[dispatch]` | 请求帧携带 identity，滚动升级期新旧进程互相拒绝 |
+| `#[event]` | 跨进程信封按 identity 匹配，新旧进程互相丢弃 |
+| `#[resident]` | 不受影响 |
+
+已上线的持久 Task 应写显式 identity，移动 module 后原记录才能继续被认领。显式 identity 同时固定派生 kind。
+
+`#[event(name = "..")]` 指定 WebSocket 信封里的 `kind`，缺省是类型名。整个二进制内 kind 必须唯一：两个 module 里同名的 `#[event]` 类型会让 `EventPlugin` 在 build 阶段失败，错误给出两个 identity。
+
+`name` 与 `identity` 都要求 1..=256 个可见 ASCII 字符，不含空白和控制字符，与 Task 注册期的 identity 校验一致。
 
 ## version 是 fail-closed 的
 
@@ -30,18 +57,47 @@
 | `#[dispatch]` | dispatch 请求帧 | 调用方收到错误，不执行 handler |
 | `#[resident]` | owner 侧 Resident 调用帧 | `ResidentCallError::NotRegistered` |
 
-这些规则合起来保证滚动升级期新旧定义不会互相错解。完整合同见 `docs/SPEC.md` 与 `docs/RESIDENT.md`。
+postcard 解码要求恰好用尽输入：对端在末尾追加字段而没有抬升 version 时，接收侧按解码失败拒绝，不丢掉尾部继续执行。
+
+## wire 形状指纹
+
+四个宏从声明的 token 计算一个 `u64` 指纹（FNV-1a 64），生成 `#[doc(hidden)]` 常量并登记到 `kxed_core::wire_shapes()`，条目为 surface、identity、version 与指纹：
+
+| Macro | 常量 | 计入项 |
+|---|---|---|
+| `#[task]` | `<Type>::__KXED_TASK_SHAPE` | 结构体形态、容器与字段的 `#[serde(..)]`（`crate = ..` 除外）、字段名、字段类型，以及 `mode`、`output`、`error`、`child` |
+| `#[event]` | `<Type>::__KXED_EVENT_SHAPE` | 结构体形态、容器与字段的 `#[serde(..)]`（`crate = ..` 除外）、字段名、字段类型 |
+| `#[dispatch]` | 模块级 `__KXED_DISPATCH_SHAPE_{FN}` | 按序参数类型（不含参数名与 `AppCtx`）与返回类型 |
+| `#[resident]` | `<Type>::__KXED_RESIDENT_SHAPE` | `call`、`reply`、`error` 三个类型 |
+
+同一 surface、identity 与 version 而指纹不同，说明改了形状却没有抬升 version。指纹由 Fabric 握手后交换比对。
+
+doc 注释、可见性与非 serde 属性不计入。宏只看得到声明处的 token，边界如下：
+
+- 嵌套类型内部的变化看不到：字段类型 `Inner` 的字段变了，外层指纹不变。
+- 类型别名展开前后不同，`Vec<u8>` 与 `std::vec::Vec<u8>` 也被视为不同形状。
+- 改字段名算形状变化，需要抬升 version。字段名是 Event JSON 协议的一部分，同类型字段换序也只有带字段名才看得出。
+
+## postcard 不支持的写法
+
+`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 和 `#[serde(skip_serializing_if = ..)]` 在编译期报错：postcard 不支持长度未知的 map，且按位置解码，省略字段会让后续字段错位。宏看不到外部类型的定义，`#[dispatch]` 参数与返回里的外部类型、`serde_json::Value` 这类依赖 `deserialize_any` 的类型仍在运行时以编码错误失败。
 
 ## kind 的分配
 
-`#[task]`、`#[dispatch]` 与 `#[resident]` 共用同一张 u16 kind 表，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）。0..=31 是框架保留区间且已占满。写入保留区间或与另一个声明碰撞的 kind 能编译通过，但进程启动时校验失败。
+`#[task]`、`#[dispatch]` 与 `#[resident]` 共用同一张 u16 kind 表。0..=31 是框架保留区间（`kxed_fabric::KIND_RESERVED`），显式写 `kind = N` 且 `N <= 31` 在编译期报错。本包不能依赖 Fabric，保留上限在宏里另存一份，facade 的 `macro_contract` 测试锁住两者一致。
 
-经 facade 或直接依赖 `kxed-task`、`kxed-resident` 时 `kind` 都可以省略，由 identity 派生；派生值碰撞时再显式指定。三个宏的 identity 取法不同，后果也不同：
+`kind` 可以省略，由 identity 派生，取值落在 32..=65535。派生值是哈希，有生日碰撞：同一二进制里 50 个声明约 2% 概率碰撞，100 个约 7%，300 个约 50%。碰撞在 `App::start` 报错并指出两个声明，补救是给其中一个写 `kind = N`，或写 `identity = ".."` 换一个派生值。显式 `kind = N` 只固定 kind，不能保持 identity 兼容。
 
-- `#[task]` 的 identity 是 `module_path!()` 与类型名拼接，kind 派生实现在 `capabilities/task/src/identity/kind.rs`。移动源码文件时应保留任务类型的 Rust module path。移动类型所属 module 会改变 identity，派生的 kind 也随之变化；显式 `kind = N` 只能固定 kind，不能保持持久记录和跨进程信封的 identity 兼容。
-- `#[dispatch]` 的 identity 是 `module_path!()` 与函数名拼接，派生规则与 `#[task]` 相同。搬 module 或改函数名会同时改变 identity 与派生 kind，请求帧携带 identity，接收侧不匹配就拒绝，滚动升级期新旧进程互相调用失败；显式 `kind = N` 同样不能保持 identity 兼容，需要兼容时保留 module path 与函数名。
-- `#[resident]` 的 identity 只是 `NAMESPACE`，与类型所在 module 无关。搬家不影响归属。
+## AppCtx 参数
+
+`#[on(T)]` handler 可选第二个参数 `AppCtx`：`async fn handler(event: T, ctx: AppCtx)`，取自 `EventPlugin` 所在的 `AppState`。
+
+`#[dispatch]` 函数可以有一个 `AppCtx` 参数（按类型路径最后一段识别，类型别名识别不到）。它不进入 wire payload，也不出现在生成的公开签名里，调用方不传；执行侧在所在进程取得，本机执行与远端执行一致。
+
+## dispatch 生成代码
 
 `#[dispatch]` 生成的公开入口只保留 `doc`、`deprecated`、`must_use` 与 lint 属性，其余属性作用于执行函数体。`#[tracing::instrument]` 未写 `name` 时，span 名补为原函数名，本机与远端执行一致。
+
+远端已执行、应答却解不开时返回 502 `dispatch reply undecodable`：handler 已经执行，调用方不应盲目重试。
 
 API 文档：https://docs.rs/kxed-macros

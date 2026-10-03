@@ -40,6 +40,11 @@ fn main() {
     assert!(events::__inventory::iter::<events::EventOn>
         .into_iter()
         .any(|registration| registration.identity == identity));
+    assert!(events::__inventory::iter::<events::__WireShape>
+        .into_iter()
+        .any(|shape| shape.surface == events::__WireSurface::Event
+            && shape.identity == identity
+            && shape.shape == DirectEvent::__KXED_EVENT_SHAPE));
     assert_eq!(
         DirectEvent { value: Counted(7) }.emit(),
         Err(events::Reject::Closed)
