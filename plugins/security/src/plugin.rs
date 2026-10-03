@@ -45,14 +45,14 @@ impl SecurityPlugin {
         #[cfg(feature = "redis")]
         if self.shared_rate_limit {
             let pool = ctx
-                .state::<kxed_plugin_redis::RedisPool>()?
+                .require_state::<kxed_plugin_redis::RedisPool>()?
                 .as_ref()
                 .clone();
             let limits =
                 crate::shared_rate::SharedLimits::new(pool, &config.rate_limit, key, metrics);
             return Ok(RateStage::Shared(limits));
         }
-        ctx.state::<ProcessTopology>()?
+        ctx.require_state::<ProcessTopology>()?
             .when_clustered(warn_process_local);
         Ok(RateStage::Process(key))
     }
