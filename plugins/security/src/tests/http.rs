@@ -3,6 +3,7 @@ use axum::body::{Body, Bytes};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_LENGTH, ORIGIN, RETRY_AFTER, SET_COOKIE,
+    VARY,
 };
 use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use axum::routing::{get, post};
@@ -128,6 +129,7 @@ async fn cors_allows_only_the_configured_origin() {
         "https://client.example"
     );
     assert_eq!(allowed.headers()[ACCESS_CONTROL_ALLOW_CREDENTIALS], "true");
+    assert_eq!(allowed.headers()[VARY], "origin");
 
     let denied = app
         .http

@@ -100,6 +100,14 @@ async fn a_wildcard_origin_does_not_allow_cross_site_writes() {
     let mut app = app(&[("security.cors.allow_origins", json!(["*"]))]).await;
     let evil = request(Method::POST, &[("origin", EVIL)]);
     assert_eq!(status(&app, evil).await, StatusCode::FORBIDDEN);
+    let read = app
+        .http
+        .clone()
+        .oneshot(request(Method::GET, &[("origin", EVIL)]))
+        .await
+        .unwrap();
+    assert_eq!(read.headers()["access-control-allow-origin"], "*");
+    assert!(!read.headers().contains_key("vary"));
     app.manager.shutdown().await.unwrap();
 }
 

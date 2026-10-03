@@ -19,7 +19,7 @@ typesense = ["http"]
 lake = ["http", "dep:percent-encoding"]
 
 [dependencies]
-base64 = { version = "0.22", optional = true }
+base64 = { version = "0.23", optional = true }
 form_urlencoded = { version = "1.2.2", optional = true }
 percent-encoding = { version = "2", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2", "query"], optional = true }

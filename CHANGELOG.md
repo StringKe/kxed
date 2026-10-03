@@ -36,6 +36,7 @@
 - SDUI 内置校验与字段默认文案由中文改为英文，例如 `The :attribute field is required.`。依赖原文案的断言与覆盖需要更新。
 - fly-tenant 示例新增必填环境变量 `FLY_TENANT_TOTP_KEY`（64 个十六进制字符，全部进程同一个值），恢复码格式改为 `xxxxx-xxxxx-xxxxx-xxxxx`，表结构变化：新增 `fly_login_limits`，`fly_recovery_codes` 改为 id 主键并加 `salt` 列，`fly_users` 删除 `login_failures` 与 `login_window`、新增 `totp_pending_expires`。
 - `database.statement_timeout_ms` 默认 30000，PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`）；`kxed_plugin_seaorm::bound_release` 增加第三个参数 `statement_timeout`。
+- 工具链与依赖：Rust 升到 `1.98.1`；facade 再导出的 `kxed::tower_http` 为 tower-http 0.7，`kxed_plugin_session::tower_sessions` 为 tower-sessions 0.15。直接使用这两个再导出的应用按上游 0.7 与 0.15 的变更调整。
 - 部署：k8s app overlay 要求先创建 `kxed-fabric` Secret（PSK），运维端点只在 9090，公网 Ingress 与 HTTPRoute 不再发布 `/healthz`、`/readyz`；Compose 的 PostgreSQL 18 数据卷挂到 `/var/lib/postgresql`，旧卷数据不迁移。
 
 ### 新增
@@ -77,6 +78,7 @@
 - `kxed_fabric_peak_live_nodes` 在对端优雅退出时下降；Ask 与 Ack 表空闲时 10ms 清扫不再取锁。
 - Resident：集群内未显式配置 `fabric.node_id` 的提示由 warn 降为 info，告警以 `kxed_placement_unstable_identity` 为准。
 - Search：`sync_processes` 在独立的 `kxed_search_proc` schema 或库中自建自删；`search.analytics.statement_timeout_ms` 在 MySQL 与 TiDB 生效。
+- Security 的 CORS 响应 `Vary` 只列影响结果的请求头：`security.cors.allow_origins` 为来源列表时是 `Origin`，为 `["*"]` 时不带 `Vary`，不再固定附带 `Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。
 - 部署：production 下 session cookie 为 `Secure`；代理拓扑的 `server.connections.max_per_source` 设为 4096；EC2 binary 按 revision 安装；nginx、caddy、redis 与 debian 镜像升级。
 
 ### 修复

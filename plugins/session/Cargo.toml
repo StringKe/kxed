@@ -16,7 +16,7 @@ redis = ["dep:kxed-plugin-redis"]
 [dependencies]
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false }
-base64 = "0.22"
+base64 = "0.23"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }
 moka = { version = "0.12", features = ["future"], optional = true }
@@ -26,7 +26,7 @@ time = { version = "0.3", features = ["serde"] }
 tokio = { version = "1", features = ["rt", "time"] }
 tower = "0.5"
 tower-cookies = { version = "0.11.0", default-features = false, features = ["private", "signed"] }
-tower-sessions = { version = "0.14.0", default-features = false, features = ["axum-core", "private", "signed"] }
+tower-sessions = { version = "0.15.0", default-features = false, features = ["axum-core", "private", "signed"] }
 tracing = "0.1"
 zeroize = "1"
 
