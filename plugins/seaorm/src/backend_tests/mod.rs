@@ -4,6 +4,7 @@
 mod proxy;
 #[cfg(feature = "mysql")]
 mod start_cancel;
+mod timeout;
 
 use crate::health::{probe, PoolState};
 use crate::test_metrics::Counters;

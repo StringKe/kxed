@@ -1,3 +1,4 @@
+use crate::config::is_postgres;
 use sea_orm::ConnectOptions;
 use std::time::Duration;
 
@@ -11,17 +12,30 @@ pub(crate) enum Released {
     ReadOnly,
 }
 
-/// 给连接池装上限时的归还检查：被取消的 `BEGIN` 在服务端开启的事务不随连接回池，
-/// 超过 `limit` 不应答的连接直接硬关闭。每个 backend 只能有一个 `after_release`，自建连接池用它代替自己的钩子。
-pub fn bound_release(options: &mut ConnectOptions, limit: Duration) {
-    install(options, limit, false);
+/// 给连接池装上限时的归还检查与语句期限：被取消的 `BEGIN` 在服务端开启的事务不随连接回池，超过 `limit` 不应答的连接直接硬关闭。
+/// `statement_timeout` 在 PostgreSQL 上是连接参数，在 MySQL 与 TiDB 上是建连时设置的 `max_execution_time`，SQLite 不生效。
+/// 每个 backend 只能有一组 `map_sqlx_*_pool_opts` 回调，自建连接池用它代替自己的钩子。
+pub fn bound_release(
+    options: &mut ConnectOptions,
+    limit: Duration,
+    statement_timeout: Option<Duration>,
+) {
+    install(options, limit, false, statement_timeout);
 }
 
 #[cfg_attr(
     not(any(feature = "postgres", feature = "mysql")),
     allow(unused_variables)
 )]
-pub(crate) fn install(options: &mut ConnectOptions, limit: Duration, writable: bool) {
+pub(crate) fn install(
+    options: &mut ConnectOptions,
+    limit: Duration,
+    writable: bool,
+    statement_timeout: Option<Duration>,
+) {
+    if let Some(timeout) = statement_timeout.filter(|_| is_postgres(options.get_url())) {
+        options.statement_timeout(timeout);
+    }
     #[cfg(feature = "postgres")]
     options.map_sqlx_postgres_pool_opts(move |pool| {
         pool.after_release(move |connection, _| {
@@ -32,10 +46,29 @@ pub(crate) fn install(options: &mut ConnectOptions, limit: Duration, writable: b
         })
     });
     #[cfg(feature = "mysql")]
+    let session = statement_timeout.map(|timeout| {
+        std::sync::Arc::<str>::from(format!(
+            "SET SESSION max_execution_time = {}",
+            timeout.as_millis()
+        ))
+    });
+    #[cfg(feature = "mysql")]
     options.map_sqlx_mysql_pool_opts(move |pool| {
-        pool.after_release(move |connection, _| {
+        let pool = pool.after_release(move |connection, _| {
             Box::pin(bounded_release(limit, release_mysql(connection, writable)))
-        })
+        });
+        match session.clone() {
+            Some(statement) => pool.after_connect(move |connection, _| {
+                let statement = sea_orm::sqlx::AssertSqlSafe(statement.clone());
+                Box::pin(async move {
+                    sea_orm::sqlx::raw_sql(statement)
+                        .execute(connection)
+                        .await
+                        .map(|_| ())
+                })
+            }),
+            None => pool,
+        }
     });
     #[cfg(feature = "sqlite")]
     options.map_sqlx_sqlite_pool_opts(move |pool| {

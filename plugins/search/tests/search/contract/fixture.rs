@@ -216,7 +216,7 @@ pub async fn shared() -> Fixture {
     let url =
         std::env::var("KXED_TEST_SEARCH_DATABASE_URL").expect("set KXED_TEST_SEARCH_DATABASE_URL");
     let mut options = ConnectOptions::new(url);
-    kxed_plugin_seaorm::bound_release(&mut options, Duration::from_secs(5));
+    kxed_plugin_seaorm::bound_release(&mut options, Duration::from_secs(5), None);
     let db = Arc::new(Database::connect(options).await.unwrap());
     let engine = DatabaseEngine::detect(db.clone()).await.unwrap();
     let dialect = engine.dialect();

@@ -87,22 +87,28 @@ fn unknown_modes_and_non_sqlite_urls_fail_closed_without_echoing_the_url() {
     }
 }
 
+/// SQLite 没有语句期限，值被接受但不生效；默认值不能让 SQLite 部署启动失败。
 #[test]
-fn statement_timeout_on_a_non_postgres_url_fails_closed() {
-    let repository = ConfigLoader::testing()
-        .with_override("database.url", "sqlite:secret.db?mode=rwc")
-        .unwrap()
-        .with_override("database.statement_timeout_ms", 5_000)
+fn statement_timeout_is_accepted_on_a_sqlite_url() {
+    let defaults = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
         .unwrap()
         .load()
-        .unwrap();
-    let error = repository
+        .unwrap()
         .section::<DatabaseConfig>()
-        .err()
-        .expect("must fail closed")
-        .to_string();
-    assert!(error.contains("statement_timeout_ms"), "{error}");
-    assert!(!error.contains("secret"), "{error}");
+        .unwrap();
+    assert_eq!(defaults.statement_timeout_ms, Some(30_000));
+    assert_eq!(defaults.connect_options().get_statement_timeout(), None);
+    let disabled = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.statement_timeout_ms", serde_json::Value::Null)
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<DatabaseConfig>()
+        .unwrap();
+    assert_eq!(disabled.statement_timeout_ms, None);
 }
 
 #[tokio::test]

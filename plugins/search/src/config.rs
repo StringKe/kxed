@@ -243,8 +243,6 @@ impl SearchConfig {
     }
 
     /// 延迟建连：分析库在启动时不可达不阻止启动，调用时返回 `SearchError::Unavailable`。
-    /// SeaORM 只把 `statement_timeout` 交给 PostgreSQL 连接；MySQL 与 TiDB 的分析账户需在服务端设置
-    /// `max_execution_time`。
     pub fn analytics_connect_options(&self) -> Option<ConnectOptions> {
         let url = self.analytics.url.expose_secret();
         if url.is_empty() {
@@ -258,11 +256,12 @@ impl SearchConfig {
             .acquire_timeout(acquire)
             .connect_lazy(true)
             .sqlx_logging(false);
-        if matches!(url.split_once(':'), Some(("postgres" | "postgresql", _))) {
-            options.statement_timeout(Duration::from_millis(self.analytics.statement_timeout_ms));
-        }
         // WHY: SQLx 自带的归还 ping 没有期限，被撤销的慢查询会让连接占着池名额直到语句结束或内核判死
-        kxed_plugin_seaorm::bound_release(&mut options, acquire);
+        kxed_plugin_seaorm::bound_release(
+            &mut options,
+            acquire,
+            Some(Duration::from_millis(self.analytics.statement_timeout_ms)),
+        );
         Some(options)
     }
 

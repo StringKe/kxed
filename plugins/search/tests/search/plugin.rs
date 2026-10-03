@@ -176,7 +176,7 @@ async fn unreachable_analytics_keeps_the_process_ready() {
     running.shutdown().await.unwrap();
 }
 
-/// PostgreSQL 分析连接带服务端语句期限，客户端放弃等待后语句不再占用分析库；MySQL 由分析账户在服务端设置。
+/// PostgreSQL 分析连接带服务端语句期限，客户端放弃等待后语句不再占用分析库；MySQL 的期限是建连时的会话变量，不是连接参数。
 #[test]
 fn analytics_connections_carry_a_statement_timeout() {
     let options = |url: &str, timeout: Option<u64>| {

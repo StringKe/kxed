@@ -61,7 +61,7 @@ impl ConfigSection for DatabaseConfig {
             "acquire_timeout_ms": 5_000,
             "idle_timeout_secs": 600,
             "max_lifetime_secs": 1_800,
-            "statement_timeout_ms": null,
+            "statement_timeout_ms": 30_000,
             "health_check_interval_secs": 30,
             "health_check_timeout_ms": 2_000,
             "health_failure_threshold": 3,
@@ -77,12 +77,6 @@ impl ConfigSection for DatabaseConfig {
         if self.sqlite_journal_mode.is_some() && !self.url.expose_secret().starts_with("sqlite:") {
             return Err(section_error(
                 "sqlite_journal_mode requires a sqlite database URL",
-            ));
-        }
-        // WHY: SeaORM 只有 PostgreSQL driver 读取 statement_timeout，其他 backend 接受后不生效
-        if self.statement_timeout_ms.is_some() && !is_postgres(self.url.expose_secret()) {
-            return Err(section_error(
-                "statement_timeout_ms requires a postgres database URL",
             ));
         }
         if self.require_writable && !has_primary(self.url.expose_secret()) {
@@ -170,7 +164,7 @@ fn supported_scheme(value: &str) -> bool {
         || (cfg!(feature = "sqlite") && scheme == "sqlite")
 }
 
-fn is_postgres(value: &str) -> bool {
+pub(crate) fn is_postgres(value: &str) -> bool {
     matches!(value.split_once(':'), Some(("postgres" | "postgresql", _)))
 }
 
@@ -208,9 +202,6 @@ impl DatabaseConfig {
             .test_before_acquire_if_idle_for(IDLE_PING_AFTER);
         options.idle_timeout(self.idle_timeout_secs.map(Duration::from_secs));
         options.max_lifetime(self.max_lifetime_secs.map(Duration::from_secs));
-        if let Some(timeout) = self.statement_timeout_ms {
-            options.statement_timeout(Duration::from_millis(timeout));
-        }
         #[cfg(feature = "sqlite")]
         if let Some(mode) = self.sqlite_journal_mode {
             options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
@@ -219,6 +210,7 @@ impl DatabaseConfig {
             &mut options,
             self.release_ping_timeout(),
             self.require_writable,
+            self.statement_timeout_ms.map(Duration::from_millis),
         );
         options
     }
