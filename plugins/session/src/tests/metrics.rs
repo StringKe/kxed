@@ -59,6 +59,14 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     assert_eq!(metrics.record_write_rejects(), 1);
     assert_eq!(metrics.record_load_rejects(), 0);
     let text = metrics.render_metrics();
+    for family in [
+        "kxed_session_evicted_total",
+        "kxed_session_anonymous_evicted_total",
+        "kxed_session_record_reject_total",
+        "kxed_session_backend_errors_total",
+    ] {
+        assert!(text.contains(&format!("# HELP {family} ")), "{text}");
+    }
     assert!(
         text.contains("kxed_session_anonymous_evicted_total 60\n"),
         "{text}"

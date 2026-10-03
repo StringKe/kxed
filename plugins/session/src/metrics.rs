@@ -91,14 +91,23 @@ impl SessionMetrics {
 
 fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
     let mut output = String::new();
-    let _ = writeln!(output, "# TYPE kxed_session_evicted_total counter");
+    family(
+        &mut output,
+        "kxed_session_evicted_total",
+        "Authenticated sessions evicted by the memory store capacity limit.",
+    );
     let _ = writeln!(output, "kxed_session_evicted_total {evicted}");
-    let _ = writeln!(
-        output,
-        "# TYPE kxed_session_anonymous_evicted_total counter"
+    family(
+        &mut output,
+        "kxed_session_anonymous_evicted_total",
+        "Anonymous sessions evicted by the memory store capacity limit.",
     );
     let _ = writeln!(output, "kxed_session_anonymous_evicted_total {anonymous}");
-    let _ = writeln!(output, "# TYPE kxed_session_record_reject_total counter");
+    family(
+        &mut output,
+        "kxed_session_record_reject_total",
+        "Session records rejected for exceeding session.max_record_bytes, by operation.",
+    );
     let _ = writeln!(
         output,
         "kxed_session_record_reject_total{{op=\"write\"}} {write}"
@@ -107,7 +116,11 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
         output,
         "kxed_session_record_reject_total{{op=\"load\"}} {load}"
     );
-    let _ = writeln!(output, "# TYPE kxed_session_backend_errors_total counter");
+    family(
+        &mut output,
+        "kxed_session_backend_errors_total",
+        "Session store backend calls that returned an error, by operation.",
+    );
     for (op, value) in BackendOp::ALL.into_iter().zip(backend) {
         let _ = writeln!(
             output,
@@ -116,4 +129,9 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
         );
     }
     output
+}
+
+fn family(output: &mut String, name: &str, help: &str) {
+    let _ = writeln!(output, "# HELP {name} {help}");
+    let _ = writeln!(output, "# TYPE {name} counter");
 }
