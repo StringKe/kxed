@@ -45,9 +45,13 @@ impl LiveComponent for Tick {
 }
 
 /// 首屏准入闸按 `X-Forwarded-For` 分桶，驱动的每个请求换一个来源，负载因此打到 page 预算而不是单一来源的限速。
+/// 转发通道与附着数默认 4096，build 要求不超过 `max_pages`，随 page 上限一起压到 512。
 fn behind_trusted_proxy() -> Result<RuntimeConfig, String> {
     let mut loader = ConfigLoader::testing();
+    let max_pages = MAX_PAGES.to_string();
     for (path, value) in [
+        ("livecell.forward.max_channels", max_pages.as_str()),
+        ("livecell.forward.max_attachments", max_pages.as_str()),
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),
         ("server.http.bind", "127.0.0.1:0"),
