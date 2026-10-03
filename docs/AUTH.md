@@ -71,7 +71,13 @@ let plugin = AuthPlugin::new()
 
 只按 subject 分桶时，一个 guard 的用户可以耗尽另一个 guard 同名用户的配额，或读到对方的缓存结果。
 
-`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401，该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
+`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`。`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。
+
+`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401，该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
+
+三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。
+
+请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
 
 ## 角色与权限
 
@@ -184,11 +190,53 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。`AuthStore::health` 只证明存储可连通、表与列可读：`SqlAuthStore` 查询两张表并核对列类型，不解析记录 body，单条损坏的记录不让启动失败或 readiness 转红，读到它的认证按 `store_corrupt` 返回 503。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。清理失败以 warn 记录错误，从 1 秒起按指数退避重试（上限为该 guard 的间隔），并开始每秒一次的存储健康探测（`AuthStore::health`），直到探测或清理成功；探测失败只写 debug。清理失败本身不计入 readiness：清理与业务共用连接池，池被负载占满时清理等不到连接，与存储故障无法区分。readiness 按 guard 只由探测结果经 `HealthGate` 去抖：连续探测失败达到 `health_failure_threshold`（默认 3）才以 `not_ready_soft` 把 readiness 转为 NotReady 并写一条 warn，降级后任意一次探测或清理成功即恢复 Ready 并写 info，恢复时间不随清理退避增长。存储不可用时的降级时间分两种。存储快速失败（拒绝连接、表不可读）时每次调用立即返回，探测每秒一次，降级在清理首次失败后约 `health_failure_threshold` 秒内发生，默认约 3 秒。存储无应答时每次清理与探测都要等满 `operation_timeout_seconds` 才失败，且同一轮里先执行已到期的清理、再执行探测；退避初期每次探测前都有一次清理先占满一个期限，降级至多在清理首次失败后 `1 + health_failure_threshold × 2 × operation_timeout_seconds` 秒发生，默认（5 秒、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout_seconds + 1` 秒。存储健康而清理本身失败时 readiness 不转红，只留清理的 warn。与其他官方 plugin 一样，降级只摘 readiness，不关闭 admission。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。`AuthStore::health` 只证明存储可连通、表与列可读：`SqlAuthStore` 查询两张表并核对列类型，不解析记录 body。单条损坏的记录不让启动失败或 readiness 转红，读到它的认证按 `store_corrupt` 返回 503。
 
-`SqlAuthStore` 的健康探测先在业务连接池上执行；在本次 `operation_timeout_seconds` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住）时，改用探测连接复查，由复查结果决定这次探测成败。探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout_ms` 默认 30000：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。探测连接只有一条、首次复查时才建连，不占业务池名额，随存储释放；归还时在 500 毫秒内确认连接仍应答，否则直接关闭，下次复查重新建连。复查成功时这次探测计为成功，`kxed_auth_store_pool_exhausted_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取）并写一条 `kind = "pool_exhausted"` 的 warn：全部实例同时被负载占满时摘掉 readiness 会把过载放大成整体不可用（与 [SeaORM plugin](../plugins/seaorm/README.md) 的 `kxed_database_pool_exhausted_total` 同一原则），所以只暴露计数，由告警按它的持续增长判断池被卡住。业务池借出的连接在连接层快速失败时（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱）同样改用探测连接复查：这只说明那条连接已死，复查成功计为成功，不计 `kxed_auth_store_pool_exhausted_total`；服务端返回的数据库错误码不在此列，按语句错误处理。数据库拒绝连接、无应答或表不可读时复查同样失败，这次探测计为失败，连续失败照常让 readiness 转红；业务池已关闭与语句错误不经复查直接计为失败。自定义 `AuthStore` 的 `health` 应同样只在存储本身不可用时失败。
+plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。清理不影响到期即时拒绝。
 
-`AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。`SqlAuthStore` 的数据库错误只写类别（`pool_timeout`、`pool_closed`、`connection`、`execute`、`query`、`decode`、`unique_violation`、`foreign_key_violation`、`record_not_found`、`other`），不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址；续期失败日志的 `detail` 同样只写类别。存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出；不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
+| 条件 | 行为 | 日志与 readiness |
+| --- | --- | --- |
+| 清理失败 | 从 1 秒起按指数退避重试（上限为该 guard 的间隔），并开始每秒一次的存储健康探测（`AuthStore::health`），直到探测或清理成功 | 以 warn 记录错误；清理失败本身不计入 readiness |
+| 探测失败 | 计入该 guard 的 `HealthGate` | 只写 debug |
+| 连续探测失败达到 `health_failure_threshold`（默认 3） | 以 `not_ready_soft` 把该 guard 的 readiness 转为 NotReady | 写一条 warn |
+| 降级后任意一次探测或清理成功 | 恢复 Ready，恢复时间不随清理退避增长 | 写 info |
+| 存储健康而清理本身失败 | readiness 不转红 | 只留清理的 warn |
+
+清理失败不计入 readiness，因为清理与业务共用连接池，池被负载占满时清理等不到连接，与存储故障无法区分。readiness 按 guard 只由探测结果经 `HealthGate` 去抖。
+
+存储不可用时的降级时间分两种：
+
+| 存储故障 | 降级时间 |
+| --- | --- |
+| 快速失败（拒绝连接、表不可读）：每次调用立即返回，探测每秒一次 | 清理首次失败后约 `health_failure_threshold` 秒内，默认约 3 秒 |
+| 无应答：每次清理与探测都要等满 `operation_timeout_seconds` 才失败，且同一轮里先执行已到期的清理、再执行探测 | 退避初期每次探测前都有一次清理先占满一个期限，至多在清理首次失败后 `1 + health_failure_threshold × 2 × operation_timeout_seconds` 秒，默认（5 秒、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout_seconds + 1` 秒 |
+
+与其他官方 plugin 一样，降级只摘 readiness，不关闭 admission。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+
+`SqlAuthStore` 的健康探测先在业务连接池上执行，按结果决定是否改用探测连接复查：
+
+| 业务池上的结果 | 处理 | 这次探测 | 指标或日志 |
+| --- | --- | --- | --- |
+| 在本次 `operation_timeout_seconds` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhausted_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
+| 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhausted_total` |
+| 复查时数据库拒绝连接、无应答或表不可读 | 复查同样失败 | 计为失败，连续失败照常让 readiness 转红 | - |
+| 业务池已关闭，或语句错误（含服务端返回的数据库错误码） | 不经复查 | 直接计为失败 | - |
+
+池被占满时只暴露计数：全部实例同时被负载占满时摘掉 readiness 会把过载放大成整体不可用（与 [SeaORM plugin](../plugins/seaorm/README.md) 的 `kxed_database_pool_exhausted_total` 同一原则），由告警按它的持续增长判断池被卡住。
+
+探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout_ms` 默认 30000：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。
+
+探测连接只有一条、首次复查时才建连，不占业务池名额，随存储释放；归还时在 500 毫秒内确认连接仍应答，否则直接关闭，下次复查重新建连。自定义 `AuthStore` 的 `health` 应同样只在存储本身不可用时失败。
+
+`AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。
+
+产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
+
+`SqlAuthStore` 的数据库错误只写类别（`pool_timeout`、`pool_closed`、`connection`、`execute`、`query`、`decode`、`unique_violation`、`foreign_key_violation`、`record_not_found`、`other`），不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `detail` 同样只写类别。
+
+存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出。不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。
+
+自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
 `store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval_seconds` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
