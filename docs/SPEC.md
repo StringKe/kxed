@@ -783,7 +783,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 | 结局 | HTTP 状态 | code |
 |---|---|---|
-| 确定未执行的容量与关闭类 | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_owner_unavailable` |
+| 确定未执行的容量与关闭类 | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable`；`task_storage_overloaded` 对应 `TaskStoreError::Overloaded`，与 `kxed_task_reject_total{reason="overload"}` 同源 |
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
 | 等待结果或控制超时 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |

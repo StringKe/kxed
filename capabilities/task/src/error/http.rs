@@ -48,8 +48,11 @@ fn storage(error: TaskStoreError) -> AppErr {
         )
         .with_code("commit_unknown")
         .with_detail("schedule_id", id.to_string()),
-        TaskStoreError::Unavailable | TaskStoreError::Overloaded => {
+        TaskStoreError::Unavailable => {
             unavailable("task_storage_unavailable", "Task storage is unavailable")
+        }
+        TaskStoreError::Overloaded => {
+            unavailable("task_storage_overloaded", "Task storage is overloaded")
         }
         TaskStoreError::IdempotencyConflict => coded(
             StatusCode::CONFLICT,

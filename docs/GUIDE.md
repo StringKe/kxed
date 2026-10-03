@@ -478,7 +478,7 @@ Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin �
 
 | 状态码 | code | 含义 |
 |---|---|---|
-| 503，带 `Retry-After: 1` | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_owner_unavailable` | 确定没有写入或没有执行，客户端可以退避重试 |
+| 503，带 `Retry-After: 1` | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable` | 确定没有写入或没有执行，客户端可以退避重试 |
 | 504 | `commit_unknown`，响应多一个 `task_id`（Cron 为 `schedule_id`） | 存储提交结局未知，Task 可能已经接纳。客户端按 `task_id` 查询，不要直接重提交 |
 | 504 | `task_timeout` | 控制操作超时 |
 | 413 | `task_too_large` | 输入或声明的结果超过配置上限 |

@@ -38,6 +38,11 @@ fn submission_errors_map_to_their_http_class() {
     check(
         E::Storage(TaskStoreError::Overloaded),
         unavailable,
+        "task_storage_overloaded",
+    );
+    check(
+        E::Storage(TaskStoreError::Unavailable),
+        unavailable,
         "task_storage_unavailable",
     );
     let internal = StatusCode::INTERNAL_SERVER_ERROR;
