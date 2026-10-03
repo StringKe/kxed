@@ -49,9 +49,13 @@ impl HttpClient {
         feature = "typesense",
         feature = "lake"
     ))]
+    /// 404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志也不占限频窗口。
     fn log_status(&self, operation: &'static str, status: StatusCode) {
         static AUTH_GATE: LogGate = LogGate::new();
         static REJECT_GATE: LogGate = LogGate::new();
+        if matches!(status, StatusCode::NOT_FOUND | StatusCode::CONFLICT) {
+            return;
+        }
         if super::is_auth_failure(status) {
             if let Some(suppressed) = AUTH_GATE.admit() {
                 tracing::error!(

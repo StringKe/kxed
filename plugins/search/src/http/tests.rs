@@ -93,6 +93,24 @@ async fn a_reply_cut_off_mid_body_is_unavailable_and_logged() {
     assert_eq!(warnings.load(Ordering::SeqCst), 1);
 }
 
+/// 404 与 409 交给调用方判断，不写 `warn`，预期内的探测不占掉真实拒绝的限频窗口。
+#[tokio::test]
+async fn not_found_and_conflict_replies_are_not_logged() {
+    let url = serve(vec![
+        "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+        "HTTP/1.1 409 Conflict\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+    ]);
+    let (_guard, warnings) = count(Level::WARN);
+    let client = client(&url);
+    let builder = client.request(Method::GET, "probe").unwrap();
+    let reply = client.raw::<Value>(builder, "probe").await.unwrap();
+    assert!(matches!(reply, super::Reply::NotFound), "{reply:?}");
+    let builder = client.request(Method::GET, "probe").unwrap();
+    let reply = client.raw::<Value>(builder, "probe").await.unwrap();
+    assert!(matches!(reply, super::Reply::Conflict), "{reply:?}");
+    assert_eq!(warnings.load(Ordering::SeqCst), 0);
+}
+
 /// Typesense 导入不走 JSON 回包解析，被拒的凭据同样记 `error` 日志。
 #[cfg(feature = "typesense")]
 #[tokio::test]
