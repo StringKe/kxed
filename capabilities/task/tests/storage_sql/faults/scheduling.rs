@@ -45,11 +45,11 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     config.running_concurrency = 4;
     config.graph_per_root_in_flight = 4;
     config.scheduling_enabled = false;
-    config.storage_lease_duration = Duration::from_secs(6);
-    config.storage_poll_interval = Duration::from_secs(1);
+    config.storage_lease_duration = Duration::from_secs(12);
+    config.storage_poll_interval = Duration::from_secs(4);
     let executor = Host::with_settings(store, 2, config).await;
     until(|| !executor.state.attempts.lock().unwrap().is_empty()).await;
-    let filled = tokio::time::timeout(Duration::from_millis(500), async {
+    let filled = tokio::time::timeout(Duration::from_secs(2), async {
         until(|| executor.state.attempts.lock().unwrap().len() == 4).await;
     })
     .await;
@@ -65,7 +65,7 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
         );
     }
     executor.service.shutdown().await.unwrap();
-    filled.expect("领取到部分任务后，空闲执行槽不能等待下一轮 1 秒 storage poll");
+    filled.expect("领取到部分任务后，空闲执行槽不能等待下一轮 4 秒 storage poll");
 }
 
 #[tokio::test]

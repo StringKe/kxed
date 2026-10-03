@@ -204,8 +204,9 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo("test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1", None),
         ],
         ("seaorm", Target::Sql(sql)) => {
-            let feature = if sql == Sql::Pg { "postgres" } else { "mysql" };
-            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm --features {feature} --lib --test audit -- --ignored"), None)]
+            // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
+            let features = if sql == Sql::Pg { "--features postgres" } else { "--no-default-features --features mysql" };
+            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit -- --ignored"), None)]
         }
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored", all)],
         ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored", all)],
