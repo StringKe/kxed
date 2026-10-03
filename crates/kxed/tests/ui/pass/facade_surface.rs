@@ -12,6 +12,12 @@ struct ExplicitSerde {
     value: u32,
 }
 
+#[event]
+#[derive(Deserialize, Serialize)]
+struct PreludeSerde {
+    value: u32,
+}
+
 #[task(
     mode = "normal",
     output = (),
@@ -54,4 +60,5 @@ fn compiles_and_runs() {
     let _ = add;
     let _ = scale(1);
     let _ = ExplicitSerde { value: 1 };
+    let _ = PreludeSerde { value: 1 };
 }

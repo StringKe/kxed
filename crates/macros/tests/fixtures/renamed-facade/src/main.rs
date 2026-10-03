@@ -1,6 +1,8 @@
 //! 不 glob 导入 prelude：`#[backend::tokio::main]` 必须在 `tokio` 不在作用域时也能展开。
 use backend::{event, on, Event};
 
+mod payloads;
+
 #[event]
 struct FacadeEvent {
     value: u8,
@@ -11,6 +13,7 @@ async fn consume(_event: FacadeEvent, _ctx: backend::AppCtx) {}
 
 #[backend::tokio::main(flavor = "current_thread")]
 async fn main() {
+    payloads::round_trips();
     let identity = FacadeEvent::IDENTITY;
     backend::tokio::task::yield_now().await;
     assert!(backend::__inventory::iter::<backend::EventCodecReg>

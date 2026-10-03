@@ -4,7 +4,7 @@
 pub mod check;
 pub mod run;
 
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 
 pub const MODES: [&str; 2] = ["normal_sustained", "map_reduce_sustained"];
 pub const WARMUP_MS: u64 = 1_000;
@@ -13,7 +13,6 @@ const DEFAULT_WINDOW_MS: u64 = 3_000;
 const LEAD_MS: u64 = 200;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Sustained {
     pub warmup_seconds: f64,
     pub window_seconds: f64,
@@ -24,7 +23,6 @@ pub struct Sustained {
 
 /// 一个已排空的任务：Normal 的 `value` 是计算结果，MapReduce root 的 `value` 是分区校验和。
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Completed {
     pub sequence: u64,
     pub value: u64,

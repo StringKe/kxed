@@ -9,25 +9,21 @@ use std::time::Duration;
 const MAX_SLEEP_MS: u64 = 60_000;
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct SleepQuery {
     ms: u64,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct TaskIdResponse {
     id: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct StatusResponse {
     status: &'static str,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct OutcomeResponse {
     outcome: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,7 +31,6 @@ pub(super) struct OutcomeResponse {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct CancelResponse {
     cancel: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]

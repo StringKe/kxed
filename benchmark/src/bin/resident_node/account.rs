@@ -18,20 +18,17 @@ pub(super) fn install(upstream: SocketAddr) {
     let _ = UPSTREAM.set(upstream);
 }
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Ping;
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct AccountReply {
     pid: u32,
     value: u64,
     fence: u64,
 }
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct AccountError(String);
 
 pub(super) struct Account;

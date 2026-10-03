@@ -1,4 +1,4 @@
-use kxed::serde::Deserialize;
+use kxed::prelude::Deserialize;
 
 /// 预热段（第二个四分之一）到末段（最后四分之一）的 RSS 上限：比例加一个绝对余量，余量覆盖小进程的分配器粒度。
 const MEMORY_DRIFT_RATIO: f64 = 1.10;
@@ -8,7 +8,6 @@ const LATENCY_DRIFT_RATIO: u64 = 2;
 const THREAD_SLACK: u64 = 4;
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Window {
     pub accepted: u64,
     pub rejected: u64,
@@ -22,14 +21,12 @@ pub(crate) struct Window {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Snapshot {
     pub fds: u64,
     pub threads: u64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct End {
     pub idle: Snapshot,
     pub drained: Snapshot,

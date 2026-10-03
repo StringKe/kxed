@@ -14,8 +14,7 @@ pub(super) async fn read(Path(id): Path<String>) -> Result<Json<CounterReply>, A
     dispatch(id, CounterCall::Read).await
 }
 
-#[derive(kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Deserialize)]
 pub(super) struct BlockFor {
     millis: u64,
 }
@@ -79,8 +78,7 @@ async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, A
     }
 }
 
-#[derive(kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Serialize)]
 pub(super) struct Probe {
     pid: u32,
     dispatched: u64,
@@ -97,8 +95,7 @@ pub(super) async fn probe() -> Json<Probe> {
     })
 }
 
-#[derive(kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Serialize)]
 pub(super) struct Stored {
     fence: u64,
     value: u64,

@@ -1,6 +1,6 @@
 use crate::load::{drive, Client, Tally};
 use crate::targets;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -9,7 +9,6 @@ const RECOVERY_WINDOW: Duration = Duration::from_secs(1);
 const RECOVERY_PAUSE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Job {
     pub surface: String,
     pub mode: String,
@@ -21,7 +20,6 @@ pub(crate) struct Job {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Sample {
     pub pid: u32,
     pub accepted: u64,

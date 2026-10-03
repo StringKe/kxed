@@ -15,7 +15,6 @@ const MAPPER_DELAY: Duration = Duration::from_millis(15);
 const PID_HEADER: HeaderName = HeaderName::from_static("x-kxed-mapper-pids");
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 struct ComputeOutput {
     sequence: usize,
     segment: String,
@@ -23,7 +22,6 @@ struct ComputeOutput {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 struct ComputeResult {
     text: String,
     pids: usize,

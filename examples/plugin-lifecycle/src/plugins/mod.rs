@@ -19,8 +19,7 @@ pub struct LifecycleState {
     lifecycle: Mutex<Vec<&'static str>>,
 }
 
-#[derive(kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(kxed::prelude::Serialize)]
 pub struct StatusSnapshot {
     ready: bool,
     service_ticks: u64,

@@ -1,11 +1,10 @@
 use super::support::{runtime_config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
 use kxed::axum::http::StatusCode;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::{dispatch, App, AppErr};
 
 #[derive(Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Echo {
     sequence: u64,
 }

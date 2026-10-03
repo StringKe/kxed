@@ -6,7 +6,6 @@ use kxed::{IdempotencyKey, TaskId, TaskSubmitError};
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct CommitUnknownResponse {
     error: &'static str,
     task_id: String,

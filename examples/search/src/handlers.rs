@@ -9,7 +9,6 @@ use kxed::prelude::*;
 use std::sync::Arc;
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct NewArticle {
     title: String,
     body: String,
@@ -17,13 +16,11 @@ pub(crate) struct NewArticle {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Created {
     id: i64,
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SearchQuery {
     q: String,
     category: Option<String>,
@@ -31,7 +28,6 @@ pub(crate) struct SearchQuery {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Hit {
     id: i64,
     title: String,
@@ -39,7 +35,6 @@ pub(crate) struct Hit {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Results {
     total: Option<u64>,
     items: Vec<Hit>,

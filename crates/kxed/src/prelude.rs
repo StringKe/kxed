@@ -11,6 +11,8 @@ pub use crate::{
 pub use axum::extract::{Json, Path, Query, State};
 pub use axum::routing::{delete, get, head, options, patch, post, put, trace};
 pub use bytes::{Bytes, BytesMut};
+pub use kxed_macros::{Deserialize, Serialize};
 pub use metrics;
-pub use serde::{Deserialize, Serialize};
+pub use serde::de::Deserialize;
+pub use serde::ser::Serialize;
 pub use tokio;

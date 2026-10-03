@@ -10,8 +10,7 @@ use kxed::prelude::*;
 use std::path::PathBuf;
 use std::time::Duration;
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 enum CounterCall {
     Increment,
     /// 只读当前值，不写存储：接任者只激活不写时 fence 仍要挡住前任的迟到写入。
@@ -23,16 +22,14 @@ enum CounterCall {
     },
 }
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct CounterReply {
     pid: u32,
     value: u64,
     fence: u64,
 }
 
-#[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct CounterError(String);
 
 struct Counter {

@@ -1,10 +1,9 @@
 // getrusage 只有 libc FFI，std 没有安全封装。
 #![allow(unsafe_code)]
 
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Sample {
     pub pid: u32,
     pub cpu_micros: u64,

@@ -22,7 +22,6 @@ pub(super) struct GameRoom {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) enum RoomCall {
     Score(u64),
     /// 结算 Task 的回执；房间按 `(fence, round)` 精确去重，迟到的旧回合照常入账，
@@ -36,7 +35,6 @@ pub(super) enum RoomCall {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) enum RoomReply {
     Accepted,
     /// `fence` 标识当前激活：归属迁移后新激活从空账本开始，调用方据此区分两次激活的计数。
@@ -213,7 +211,6 @@ pub(super) async fn snapshot(
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct ScoreRequest {
     points: u64,
 }

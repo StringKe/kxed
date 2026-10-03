@@ -4,7 +4,6 @@ use kxed::prelude::*;
 
 /// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `AppErr` 转来。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) enum QuoteError {
     UnknownSku(String),
     InvalidQuantity {
@@ -18,7 +17,7 @@ pub(crate) enum QuoteError {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(crate = "kxed::serde", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Retry {
     /// 函数没有执行，原样重发不会重复副作用。
     Safe,
@@ -80,7 +79,6 @@ pub(crate) struct QuoteFailure {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct FailureBody<'a> {
     error: &'a str,
     message: String,

@@ -6,7 +6,6 @@ pub(crate) const MAX_QUANTITY: u32 = 1_000;
 const CATALOG: [(&str, u64); 3] = [("apple", 120), ("pear", 95), ("melon", 640)];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Quote {
     pub sku: String,
     pub quantity: u32,

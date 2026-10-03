@@ -1,6 +1,6 @@
 use crate::load::{drive, Client};
 use crate::targets;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::serde_json::json;
 use std::io::Write;
 use std::time::Duration;
@@ -8,7 +8,6 @@ use std::time::Duration;
 pub(crate) const SOAK_ENV: &str = "KXED_SURFACE_SOAK";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SoakJob {
     pub surface: String,
     pub clients: usize,

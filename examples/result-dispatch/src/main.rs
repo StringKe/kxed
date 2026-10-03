@@ -28,7 +28,6 @@ pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct QuoteReply {
     quote: Quote,
     gateway_pid: u32,

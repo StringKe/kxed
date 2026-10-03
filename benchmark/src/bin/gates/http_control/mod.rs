@@ -1,13 +1,12 @@
 mod worker;
 
 use futures_util::future::try_join_all;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed_bench::launch::{Launcher, HOST_ENV};
 use std::process::Stdio;
 use std::time::Duration;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Sample {
     pid: u32,
     requests: u64,

@@ -77,6 +77,7 @@
 - xtask：`cargo xtask docs-check`（LAYOUT 目录树、相对链接与标题锚点）、`cargo xtask reliability`（发布前的可靠性聚合）、`cargo xtask services rounds`（真实库轮次的唯一来源）；release 新增 `license` 与 `rustdoc` 步；gate 启动时清除 `KXED_TEST_*` 并预检 smoke 端口；guide-check 编译每个二级标题结束时自洽的中间工程；package consumer 带上根 `[patch.crates-io]`。
 - benchmark：基线记录与比较（`KXED_BENCH_RECORD`、`KXED_BENCH_BASELINE`、`KXED_BENCH_BASELINE_TOLERANCE`、`KXED_BENCH_REVISION`），surfaces 绝对下限只在参照画像上判定，ssh 放置预检硬件画像与 binary SHA-256，Resident R11 不可传递分区，Task `--partition` 场景。
 - 示例 `examples/resident-sql`：Resident 状态存在 SQL 里，用激活 fence 做条件写。
+- `kxed::prelude` 的 `#[derive(Serialize, Deserialize)]` 改由 `kxed-macros` 提供，只依赖 `kxed` 的应用不再需要 `#[serde(crate = "kxed::serde")]`，其他 `#[serde(..)]` 属性不变。`Deserialize` 不支持泛型类型，这类类型继续用 `kxed::serde::Deserialize` 加 crate 属性。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。code-shape 不把 rustdoc fenced 代码块的行计入 3 行注释上限。
 - docs.rs：全部发布 crate 配置 `all-features` 与 `--cfg docsrs`，feature 门控的公开项在文档里标注所需 feature。
 - xtask：`cargo xtask db-outage` 每个场景的 PASS 行汇总 Task 的 Lost、接管、读不到结果与存储时钟跳变和偏差，结算失败时随容器现场一起输出。

@@ -20,13 +20,11 @@ pub(super) fn ticks() -> u64 {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct ScheduleIdResponse {
     id: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct CronCancelResponse {
     cancel: String,
 }

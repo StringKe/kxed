@@ -16,6 +16,8 @@
 
 facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转发给 Tokio 的同名宏并补上 `crate = "kxed::tokio"`（facade 改名时用实际依赖名）。只依赖 `kxed`、没有 `use kxed::prelude::*` 的应用也能直接写 `#[kxed::tokio::main]`；调用方自己写了 `crate = ..` 时原样转发。
 
+`kxed::prelude` 里的 `#[derive(Serialize, Deserialize)]` 也由本包实现，应用不必写 `#[serde(crate = "kxed::serde")]`，其余 `#[serde(..)]` 属性照常生效。`Serialize` 支持泛型与带生命周期的类型；`Deserialize` 不支持泛型类型，编译期报错，这类类型改用 `kxed::serde::Deserialize` 加 `#[serde(crate = "kxed::serde")]`。实现方式见 [`docs/DESIGN.md`](../../docs/DESIGN.md) 的 facade 一节。
+
 ## 参数
 
 | Macro | 参数 |

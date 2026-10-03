@@ -1,7 +1,7 @@
 use super::{Completed, Sustained, Window};
 use crate::{resources, workload};
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::TaskService;
 use kxed_bench::resources::{capture, Sample};
 use std::future::Future;
@@ -23,7 +23,6 @@ pub async fn map_reduce(service: &TaskService, window: Window) -> Result<Sustain
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct WindowSample {
     pub process: Sample,
     pub normal_succeeded: u64,

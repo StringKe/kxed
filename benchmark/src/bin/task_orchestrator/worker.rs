@@ -1,7 +1,7 @@
 use super::sustained::run::WindowSample;
 use super::sustained::{self, Sustained, Window};
 use super::{resources, workload};
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::{App, ConfigLoader, RuntimeConfig, TaskService};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
@@ -10,7 +10,6 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 pub const WARMUP: u64 = 32;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub enum Reply {
     Ready {
         pid: u32,

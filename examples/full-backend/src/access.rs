@@ -16,8 +16,8 @@ pub(super) const OPERATOR_ROLE: &str = "operator";
 /// 未列出的路由按 `auth.default_policy = "required"` 要求 JWT，新增路由默认受保护。
 const PUBLIC_PATHS: [&str; 1] = ["/plugins"];
 
-#[derive(kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde", deny_unknown_fields)]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct AccessConfig {
     jwt_key_base64: SecretString,
 }

@@ -1,6 +1,6 @@
 use super::{finish, start_app, yielded};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,15 +8,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Touch;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Ack;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct HolderError;
 
 /// 常驻实体：`idle = "0s"` 让已激活实例一直占住名额，只有显式 `stop` 才归还。

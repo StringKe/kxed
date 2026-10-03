@@ -13,7 +13,6 @@ pub(crate) struct Counter {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) enum CounterCall {
     Increment,
     Get,

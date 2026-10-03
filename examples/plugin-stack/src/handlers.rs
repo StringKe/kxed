@@ -11,7 +11,6 @@ use std::sync::Arc;
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct BackendInfo {
     name: String,
     environment: String,
@@ -19,7 +18,6 @@ pub(crate) struct BackendInfo {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct TokenResponse {
     access_token: String,
     token_type: &'static str,
@@ -27,7 +25,6 @@ pub(crate) struct TokenResponse {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct Claims<'a> {
     sub: &'a str,
     tenant: &'a str,
@@ -38,26 +35,22 @@ struct Claims<'a> {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct VisitCount {
     visits: u64,
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct CacheInput {
     value: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct CacheOutput {
     key: String,
     value: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Profile {
     subject: String,
     tenant: String,

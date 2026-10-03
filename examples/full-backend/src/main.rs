@@ -18,8 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Debug, kxed::serde::Deserialize, kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Debug, Deserialize, Serialize)]
 struct ClientMessage {
     text: String,
 }
@@ -31,8 +30,7 @@ struct ServerMessage {
     text: String,
 }
 
-#[derive(Clone, Copy, Debug, kxed::serde::Deserialize, kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 enum ServerMessageType {
     #[serde(rename = "report.ready")]
     ReportReady,

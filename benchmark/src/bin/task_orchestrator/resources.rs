@@ -1,11 +1,10 @@
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::TaskService;
 use kxed_bench::resources::{capture, Sample as ProcessSample};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Sample {
     pub process: ProcessSample,
     pub started: BTreeMap<String, u64>,

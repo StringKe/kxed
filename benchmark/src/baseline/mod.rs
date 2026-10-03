@@ -7,7 +7,7 @@ mod tests;
 
 pub use host::HostProfile;
 
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::serde_json::{self, json};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,7 +23,7 @@ const TOLERANCE_RANGE: std::ops::RangeInclusive<f64> = 0.01..=0.50;
 const EPSILON: f64 = 1e-9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde", rename_all = "lowercase")]
+#[serde(rename_all = "lowercase")]
 pub enum Better {
     Higher,
     Lower,
@@ -32,7 +32,6 @@ pub enum Better {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Metric {
     pub name: String,
     pub unit: String,
@@ -72,7 +71,6 @@ impl Metric {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Report {
     pub format: u32,
     pub tool: String,

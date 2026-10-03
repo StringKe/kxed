@@ -11,14 +11,14 @@ use std::sync::Arc;
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 
-#[derive(kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde", deny_unknown_fields)]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ResourcesConfig {
     mode: ResourceMode,
 }
 
-#[derive(Clone, Copy, kxed::serde::Deserialize, PartialEq, Eq)]
-#[serde(crate = "kxed::serde", rename_all = "snake_case")]
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum ResourceMode {
     Local,
     External,
@@ -41,8 +41,7 @@ impl ConfigSection for ResourcesConfig {
     }
 }
 
-#[derive(kxed::serde::Serialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Serialize)]
 struct ResourceStatus {
     mode: &'static str,
     visits: u64,

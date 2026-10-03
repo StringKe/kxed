@@ -7,7 +7,7 @@ use proc_macro2::Span;
 use proc_macro_crate::{crate_name, FoundCrate};
 use quote::quote;
 use syn::parse::Parser;
-use syn::{parse_quote, punctuated::Punctuated, Ident, ItemStruct, LitStr, Meta, Token};
+use syn::{parse_quote, punctuated::Punctuated, Attribute, Ident, ItemStruct, LitStr, Meta, Token};
 
 const FACADE_PACKAGE: &str = "kxed";
 const EVENT_PACKAGE: &str = "kxed-event";
@@ -21,7 +21,7 @@ pub(crate) struct CratePath {
 }
 
 impl CratePath {
-    fn serde(&self) -> LitStr {
+    pub(crate) fn serde(&self) -> LitStr {
         LitStr::new(&format!("{}::__serde", self.root), Span::call_site())
     }
 }
@@ -183,8 +183,8 @@ fn has_derive(input: &ItemStruct, derive_name: &str) -> bool {
     })
 }
 
-fn has_serde_crate_attr(input: &ItemStruct) -> bool {
-    input.attrs.iter().any(|attr| {
+pub(crate) fn has_serde_crate_attr(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
         if !attr.path().is_ident("serde") {
             return false;
         }
@@ -213,7 +213,7 @@ pub(crate) fn add_serde_derives(mut input: ItemStruct, facade: &CratePath) -> It
             .push(parse_quote!(#[derive(#path::__serde::Deserialize)])),
         (true, true) => {}
     }
-    if !has_serde_crate_attr(&input) {
+    if !has_serde_crate_attr(&input.attrs) {
         let serde = facade.serde();
         input.attrs.push(parse_quote!(#[serde(crate = #serde)]));
     }

@@ -9,7 +9,6 @@ use std::time::{Duration, SystemTime};
 const MAX_DELAY_MS: u64 = 60_000;
 
 #[derive(Default, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(super) struct DispatchQuery {
     delay_ms: Option<u64>,
     at: Option<bool>,

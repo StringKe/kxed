@@ -44,7 +44,7 @@ facade 是便利面，公开：
 - `ConfigLoader`、`ConfigRepository`、`ConfigSection`、`SecretString`、`Identity` 和 `RequestContext`。
 - `plugin` module 中的 `Plugin`、阶段 context、typed `AppState`、typed plugin capability、`PluginHealth` 和 `PluginError`。
 - `MAX_TCP_PAYLOAD`、`MAX_UDP_PAYLOAD`。
-- `axum`、`serde`、`serde_json`、`tower_http`、`metrics`、`Bytes` 和 `BytesMut` 的 facade re-export。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只写 `#[kxed::tokio::main]` 不需要 `tokio` 在作用域。`kxed::prelude::tokio` 仍是 tokio crate 本身。
+- `axum`、`serde`、`serde_json`、`tower_http`、`metrics`、`Bytes` 和 `BytesMut` 的 facade re-export。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只写 `#[kxed::tokio::main]` 不需要 `tokio` 在作用域。`kxed::prelude::tokio` 仍是 tokio crate 本身。prelude 的 `Serialize`、`Deserialize` 在 trait 命名空间是 serde 的 trait，在 derive 命名空间是 `kxed-macros` 的 derive：serde derive 生成 `extern crate serde`，只依赖 `kxed` 的应用解析不到；derive 又不能改写原类型补 `#[serde(crate)]`，所以 kxed 的 derive 生成字段与 `#[serde(..)]` 属性相同的影子类型，经 serde 的 `remote` derive 生成实现，再为原类型写转发 impl。`Deserialize` 不支持泛型类型，这类类型改用 `kxed::serde::Deserialize` 并显式写 `#[serde(crate = "kxed::serde")]`。
 - `kxed::logging`：日志初始化入口，见第 18.3 节。
 
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：core 的 `Reject`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`；resident 的 `ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`；Task 的提交、读取、控制、查找、Cron 与存储错误；Security 的 `SecurityReject`。`TaskOutcome` 的五个终态与 Fabric SPI 的 wire 枚举不加，前者是封闭的业务结局，后者由 wire golden 锁定。

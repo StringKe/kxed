@@ -1,15 +1,15 @@
 use kxed::{ConfigError, ConfigSection};
 
-#[derive(kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde", deny_unknown_fields)]
+#[derive(kxed::prelude::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AppConfig {
     pub name: String,
     pub resources: ResourceMode,
     pub demo_token_issuer: bool,
 }
 
-#[derive(Clone, Copy, Debug, kxed::serde::Deserialize, PartialEq, Eq)]
-#[serde(crate = "kxed::serde", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, kxed::prelude::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum ResourceMode {
     Local,
     External,

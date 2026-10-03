@@ -3,7 +3,7 @@
 
 mod echo;
 
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed_bench::epoch_ms;
 use kxed_bench::launch::{ports, Instance, Launcher, HOST_ENV};
 use std::collections::HashMap;
@@ -24,7 +24,6 @@ const REPETITIONS: usize = 3;
 const LEAD_MS: u64 = 500;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 enum Command {
     Run {
         target: SocketAddr,
@@ -36,7 +35,6 @@ enum Command {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 enum Reply {
     Ready { pid: u32, server: SocketAddr },
     Done(Outcome),
@@ -44,7 +42,6 @@ enum Reply {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Outcome {
     pid: u32,
     target: SocketAddr,

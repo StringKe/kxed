@@ -1,6 +1,6 @@
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed::prelude::*;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -11,7 +11,6 @@ pub const CHILDREN: u64 = PARTITIONS / ROOTS;
 pub const IN_FLIGHT: usize = 128;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Measurement {
     pub elapsed_seconds: f64,
     pub latencies_micros: Vec<u64>,

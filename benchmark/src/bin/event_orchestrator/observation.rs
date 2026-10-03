@@ -1,6 +1,6 @@
 use super::compute::Compute;
 use kxed::prelude::*;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::EventService;
 use kxed_bench::resources::{self, Sample};
 use std::collections::BTreeSet;
@@ -103,7 +103,6 @@ struct Ledger {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Counts {
     pub delivered: [usize; 2],
     pub duplicates: u64,
@@ -118,7 +117,6 @@ pub struct Counts {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct Report {
     pub counts: Counts,
     pub latencies: Vec<u64>,

@@ -38,6 +38,19 @@ pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)
 }
 
+/// facade prelude 的 `Serialize` derive，等价于 serde derive 加 `#[serde(crate = "kxed::serde")]`；
+/// 不支持泛型类型，接受全部 `#[serde(..)]` 属性。
+#[proc_macro_derive(Serialize, attributes(serde))]
+pub fn derive_serialize(item: TokenStream) -> TokenStream {
+    expand::serde_derive(item, expand::SerdeDirection::Serialize)
+}
+
+/// facade prelude 的 `Deserialize` derive，规则同 [`derive_serialize`]。
+#[proc_macro_derive(Deserialize, attributes(serde))]
+pub fn derive_deserialize(item: TokenStream) -> TokenStream {
+    expand::serde_derive(item, expand::SerdeDirection::Deserialize)
+}
+
 /// facade 以 `kxed::tokio::main` 导出；转发给 Tokio 的 `main` 并指定 `crate = "kxed::tokio"`。
 #[proc_macro_attribute]
 pub fn tokio_main(attr: TokenStream, item: TokenStream) -> TokenStream {

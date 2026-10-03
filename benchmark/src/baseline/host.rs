@@ -1,11 +1,10 @@
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use std::fmt;
 
 const UNKNOWN: &str = "unknown";
 
 /// 结果所依赖的硬件画像；画像不同的两次运行，绝对吞吐不可互比。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub struct HostProfile {
     pub os: String,
     pub arch: String,

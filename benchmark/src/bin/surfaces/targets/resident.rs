@@ -1,20 +1,17 @@
 use super::support::{runtime_config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::{App, ResidentCallError, ResidentCtx, ResidentId, ResidentService};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Bump;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Count(u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct CounterError;
 
 /// 状态只在内存里从 0 起算：本面测调用路径，不测存储；`idle = "0s"` 保证测量期间不被停用后清零。

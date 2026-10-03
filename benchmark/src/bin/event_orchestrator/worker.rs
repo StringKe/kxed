@@ -1,7 +1,7 @@
 use super::compute::Compute;
 use super::observation::{self, Convergence, Counts, Fault, Probe, Report};
 use kxed::prelude::*;
-use kxed::serde::{Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize};
 use kxed::{ConfigLoader, EventService, RuntimeConfig};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
@@ -10,7 +10,6 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub enum Command {
     Cluster,
     Probe,
@@ -50,7 +49,6 @@ pub enum Command {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub enum Reply {
     Ready {
         pid: u32,

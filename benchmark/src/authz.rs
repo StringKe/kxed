@@ -2,7 +2,7 @@ use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
 };
 use kxed::plugins::auth::{AuthFuture, AuthSessionValidator, StoredAuthSession};
-use kxed::serde::Serialize;
+use kxed::prelude::Serialize;
 use kxed::serde_json::{json, Value};
 
 /// 压测身份没有账户表，账户总是有效；每次认证仍调用一次，开销计入测量。
@@ -23,7 +23,6 @@ const AUDIENCE: &str = "kxed-bench";
 pub const SUBJECT: &str = "1001";
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct Claims<'a> {
     sub: &'a str,
     iss: &'a str,

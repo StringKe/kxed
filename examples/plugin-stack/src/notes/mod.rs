@@ -21,7 +21,6 @@ const SCHEMA_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)"
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct CommitUnknownResponse {
     error: &'static str,
     task_id: String,
@@ -89,13 +88,11 @@ pub async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct NoteInput {
     title: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct NoteView {
     id: i64,
     title: String,

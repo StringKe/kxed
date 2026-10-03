@@ -10,7 +10,7 @@ use kxed::plugins::auth::{
 };
 use kxed::plugins::security::SecurityConfig;
 use kxed::plugins::session::{Session, SessionConfig};
-use kxed::serde::Serialize;
+use kxed::prelude::Serialize;
 use kxed::{ConfigLoader, ConfigRepository, ExposeSecret, Identity, RequestContext, Running};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -56,7 +56,6 @@ pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 struct Claims<'a> {
     sub: &'a str,
     iss: &'a str,
