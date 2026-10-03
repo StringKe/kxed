@@ -21,8 +21,7 @@ impl Session {
     /// 让它们立即回 `Reject::Closed`，对端按 never-delivered 改投；拖到 session 关闭只剩 EOF，
     /// 对端只能结算成 Interrupted。已在执行的 handler 不受影响。
     pub(crate) fn refuse_queued_asks(&self) {
-        self.session_ask_handlers.close();
-        self.session_control_asks.close();
+        self.ask_lanes.close();
     }
 
     pub(super) fn take_pending_departure(&self) -> bool {

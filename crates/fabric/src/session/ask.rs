@@ -1,3 +1,4 @@
+use super::ask_lanes::LanePermit;
 use super::*;
 use crate::executor::{route_tell_contained, AbandonableAsk};
 
@@ -29,15 +30,13 @@ pub(super) async fn execute_remote_ask(
     received: Budgeted<RemoteInbound>,
 ) {
     let permits = {
-        let cancel = received
-            .item()
-            .cancel
-            .as_ref()
-            .expect("ask has cancellation guard");
+        let inbound = received.item();
+        let cancel = inbound.cancel.as_ref().expect("ask has cancellation guard");
+        let kind = inbound.envelope.envelope().kind;
         tokio::select! {
             biased;
             _ = cancel.cancelled() => return,
-            permits = acquire_ask_permits(&session, ask_handlers) => permits,
+            permits = acquire_ask_permits(&session, kind, ask_handlers) => permits,
         }
     };
     match permits {
@@ -65,7 +64,8 @@ pub(super) fn try_spawn_remote_ask(
     ask_handlers: &Arc<Semaphore>,
     received: Budgeted<RemoteInbound>,
 ) -> Option<Budgeted<RemoteInbound>> {
-    let Ok(local) = session.session_ask_handlers.clone().try_acquire_owned() else {
+    let kind = received.item().envelope.envelope().kind;
+    let Ok(local) = session.ask_lanes.try_acquire(kind) else {
         return Some(received);
     };
     let Ok(global) = ask_handlers.clone().try_acquire_owned() else {
@@ -83,9 +83,8 @@ pub(super) fn spawn_control_ask(
     received: Budgeted<RemoteInbound>,
 ) {
     let permits = session
-        .session_control_asks
-        .clone()
-        .try_acquire_owned()
+        .ask_lanes
+        .try_acquire_control()
         .and_then(|local| Ok((local, ask_handlers.clone().try_acquire_owned()?)));
     let reason = match permits {
         Ok(permits) => {
@@ -196,17 +195,13 @@ fn spawn_remote_ask<P: Send + 'static>(
 /// 没有本地上限时，一个对端压满在途 ask 就能占尽全局池，其它 session 的信用归还一并停止。
 async fn acquire_ask_permits(
     session: &Session,
+    kind: u16,
     ask_handlers: Arc<Semaphore>,
-) -> Option<(OwnedSemaphorePermit, OwnedSemaphorePermit)> {
-    let local = session
-        .session_ask_handlers
-        .clone()
-        .acquire_owned()
-        .await
-        .ok()?;
+) -> Option<(LanePermit, OwnedSemaphorePermit)> {
+    let local = session.ask_lanes.acquire(kind).await?;
     let global = ask_handlers.acquire_owned().await.ok()?;
     // 等全局额度期间 session 可能已拒收排队 ask；已持有的本地额度不再代表可以开始执行。
-    if session.session_ask_handlers.is_closed() {
+    if session.ask_lanes.is_closed() {
         return None;
     }
     Some((local, global))

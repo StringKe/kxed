@@ -78,7 +78,7 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
         .await
         .unwrap();
     let peer = callee.local_id();
-    let running = crate::types::SESSION_ASK_HANDLERS as u64;
+    let running = crate::session::SESSION_ASK_CLASS_HANDLERS as u64;
     let asks = (0..=running)
         .map(|_| {
             let caller = caller.clone();

@@ -5,6 +5,7 @@ use support::*;
 mod accept_backoff;
 mod admission;
 mod ask_cancel;
+mod ask_lanes;
 mod boot_validation;
 mod closed_backlog;
 mod cron_placement;

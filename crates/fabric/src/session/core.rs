@@ -51,8 +51,7 @@ impl Session {
             outbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
             inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
             reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
-            session_ask_handlers: Arc::new(Semaphore::new(SESSION_ASK_HANDLERS)),
-            session_control_asks: Arc::new(Semaphore::new(SESSION_CONTROL_ASK_HANDLERS)),
+            ask_lanes: AskLanes::new(),
             ask_tasks: crate::executor::AskExecutor::default(),
             reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
             aborted: AtomicBool::new(false),
@@ -254,8 +253,7 @@ impl Session {
             tracing::debug!(peer = %self.peer, reason = reason.label(), "fabric session closed");
             self.close_outbound();
             self.reply_slots.close();
-            self.session_ask_handlers.close();
-            self.session_control_asks.close();
+            self.ask_lanes.close();
             self.ask_tasks.close();
             self.reply_tx.lock().take();
             self.ack_tx.lock().take();

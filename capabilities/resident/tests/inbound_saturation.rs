@@ -259,7 +259,7 @@ async fn a_slow_entity_neither_blocks_other_entities_nor_the_release_handshake()
     );
     assert!(owner.metrics_snapshot().mailbox_reject_remote_calls >= 20);
 
-    // 七个慢实体各 4 个 call 占满这条 session 的 24 个业务 ask 额度，release 询问仍立即得到结论。
+    // 七个慢实体各 4 个 call 占满这条 session 上 Resident call 的额度，release 询问仍立即得到结论。
     let saturating = flood(&caller, owner_id, &owned[2..], 4);
     tokio::time::sleep(Duration::from_millis(200)).await;
     let foreign = ids_owned_by(caller_id, owner_id).next().unwrap();

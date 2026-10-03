@@ -24,10 +24,6 @@ pub const PEER_ASK_SLOTS: usize = INITIAL_CREDIT as usize;
 pub const PEER_ACK_SLOTS: usize = INITIAL_CREDIT as usize;
 pub(crate) const FABRIC_TASK_SLOTS: usize = 1024;
 pub(crate) const HANDSHAKE_SLOTS: usize = 256;
-/// 每 session 的 ask handler 并发上限。31 个远端 peer × 24 = 744 < ASK_SLOTS，
-/// 余下的额度留给本机 `Dest::Local` ask 与突发。
-pub(crate) const SESSION_ASK_HANDLERS: usize = 24;
-pub(crate) const SESSION_CONTROL_ASK_HANDLERS: usize = 4;
 pub(crate) const TASK_FAILURE_MESSAGES: usize = 64;
 pub(crate) const TASK_FAILURE_MESSAGE_BYTES: usize = 512;
 pub const CTRL_Q: usize = 32;
