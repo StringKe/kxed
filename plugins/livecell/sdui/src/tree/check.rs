@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 /// 一次联动的结果。`half` 是半选节点，只用于展示 `aria-checked="mixed"`，不进值。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CheckState {
+pub struct TreeCheckState {
     pub checked: BTreeSet<String>,
     pub half: BTreeSet<String>,
 }
@@ -22,14 +22,17 @@ pub enum ShowChecked {
 }
 
 /// 按父子关联把一组勾选 id 规范成完整勾选集合与半选集合。树里不存在的 id 直接丢掉。
-pub fn conduct(nodes: &[super::TreeNode], keys: impl IntoIterator<Item = String>) -> CheckState {
+pub fn conduct(
+    nodes: &[super::TreeNode],
+    keys: impl IntoIterator<Item = String>,
+) -> TreeCheckState {
     conduct_index(&TreeIndex::new(nodes), keys)
 }
 
 pub(crate) fn conduct_index(
     index: &TreeIndex,
     keys: impl IntoIterator<Item = String>,
-) -> CheckState {
+) -> TreeCheckState {
     let mut checked: BTreeSet<String> = keys.into_iter().filter(|id| index.contains(id)).collect();
     let seeds: Vec<String> = checked
         .iter()
@@ -65,7 +68,7 @@ pub(crate) fn conduct_index(
             }
         }
     }
-    CheckState { checked, half }
+    TreeCheckState { checked, half }
 }
 
 /// 切换一个节点的勾选。未知或禁用节点返回 `None`，调用方据此判定这次操作不成立。

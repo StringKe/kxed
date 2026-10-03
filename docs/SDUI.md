@@ -287,7 +287,7 @@ QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
-树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染成 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
+树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染成 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。`TableState::check_state(key, selected)` 给出一行勾选框的 `RowCheckState`（`Checked`、`Mixed`、`Unchecked`）。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
 
 树形表格的渲染深度硬上限是 `MAX_DEPTH`（32），根行深度为 0。深度 32 的行照常渲染，它的子行一律不输出：既不渲染成行，也不提示被截断，该行的展开按钮仍然显示，展开后看不到任何子行。数据源返回的树不受这个上限约束，超出的层级只是不显示；上限不可配置，需要更深的层级时应在数据源一侧拍平或换用 `Tree`。
 
@@ -537,7 +537,7 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 展开状态由服务端持有。`default_expand_all` 展开已取回的全部父节点，`default_expanded` 指定展开项。展开一个 `lazy()` 节点时，`handle` 在 event 里等待 `TreeLoader::load(parent, viewer)`，render 只读已取回的节点，仍是同步的。`viewer` 是本次事件的可信身份，loader 据此表达租户与行级条件。取数失败时 `TreeError` 的文案显示在该节点下方的 `role="alert"` 里，节点保持折叠，再次展开即重试。已取回的子节点不重复取数。
 
-选择默认单选，`multiple()` 改为多选切换，`selectable(false)` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `CheckState { checked, half }`。
+选择默认单选，`multiple()` 改为多选切换，`selectable(false)` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `TreeCheckState { checked, half }`。
 
 搜索框写 `field:$tree.<名>.search`，过滤在服务端按已取回的节点做，大小写不敏感。命中节点与它的祖先保留，祖先在渲染时自动展开，不改动用户的展开集合。命中节点之下的子树按用户的展开状态显示，命中片段包进 `<mark class="kxed-tree-mark">`。搜索词上限 256 个字符。
 
@@ -806,7 +806,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
-`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。
+`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。
 
 `FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
 

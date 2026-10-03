@@ -1,7 +1,7 @@
 //! 全局搜索的运行时状态：搜索词、上一次成功的结果快照与取数状态。
 //! 搜索词是一次性状态，只活在持有进程的组件里，不进 URL；换页之后重新键入即可。
 
-use super::source::{GlobalSearchSource, SearchError, SearchQuery, SearchResult};
+use super::source::{GlobalSearchError, GlobalSearchSource, SearchQuery, SearchResult};
 use crate::{ComponentEvent, ComponentOperation, Viewer, MAX_SEARCH_CHARS};
 use serde_json::Value;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ pub enum SearchStatus {
     Idle,
     Loading,
     Ready,
-    Failed(SearchError),
+    Failed(GlobalSearchError),
 }
 
 impl SearchStatus {
@@ -35,7 +35,7 @@ impl SearchStatus {
         matches!(self, Self::Ready)
     }
 
-    pub const fn error(&self) -> Option<&SearchError> {
+    pub const fn error(&self) -> Option<&GlobalSearchError> {
         match self {
             Self::Failed(error) => Some(error),
             _ => None,

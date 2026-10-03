@@ -38,8 +38,8 @@ mod product_tests;
 pub use kxed_livecell::*;
 
 pub use account::{
-    search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchSource,
-    GlobalSearchState, SearchError, SearchEvent, SearchFuture, SearchLoader, SearchQuery,
+    search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchError,
+    GlobalSearchSource, GlobalSearchState, SearchEvent, SearchFuture, SearchLoader, SearchQuery,
     SearchResult, SearchStatus, SimplePage, TenantChoice, TenantSwitcher, UserMenu,
 };
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
@@ -138,7 +138,7 @@ pub use table::{
 };
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{
-    conduct, tree_loader, CheckState, DropPosition, ShowChecked, Tree, TreeError, TreeEvent,
+    conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,
     TreeFuture, TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
 };
 pub use value::{cell_text, css_color, truncate, truthy};

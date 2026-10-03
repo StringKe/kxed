@@ -2,7 +2,7 @@
 //! （`write_back`）。浏览器写进来的任何集合都先过滤成树里存在的 id，再按模式规范化。
 
 use super::{TreeState, KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED};
-use crate::tree::check::{conduct_index, strategy_values, CheckState, ShowChecked};
+use crate::tree::check::{conduct_index, strategy_values, ShowChecked, TreeCheckState};
 use crate::tree::index::TreeIndex;
 use crate::EventContext;
 use serde_json::Value;
@@ -30,7 +30,7 @@ pub(crate) struct ValueBinding {
 pub(crate) struct TreeView {
     pub expanded: BTreeSet<String>,
     pub selected: BTreeSet<String>,
-    pub check: CheckState,
+    pub check: TreeCheckState,
     pub search: String,
 }
 

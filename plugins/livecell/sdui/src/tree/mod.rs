@@ -11,7 +11,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use check::{conduct, CheckState, ShowChecked};
+pub use check::{conduct, ShowChecked, TreeCheckState};
 pub use loader::{tree_loader, TreeError, TreeFuture, TreeLoader};
 pub use node::TreeNode;
 pub use render::Tree;

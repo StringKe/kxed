@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 /// 一个勾选框的三态。`Mixed` 表示自身未选而有后代被选，渲染成 indeterminate。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CheckState {
+pub enum RowCheckState {
     Checked,
     Mixed,
     Unchecked,
@@ -44,12 +44,12 @@ impl TableState {
     }
 
     /// 一个节点在给定选中集合下的勾选态。
-    pub fn check_state(&self, key: &str, selected: &[String]) -> CheckState {
+    pub fn check_state(&self, key: &str, selected: &[String]) -> RowCheckState {
         if selected.iter().any(|item| item == key) {
-            return CheckState::Checked;
+            return RowCheckState::Checked;
         }
         if self.check_strictly {
-            return CheckState::Unchecked;
+            return RowCheckState::Unchecked;
         }
         let mixed = self.find_record(key).is_some_and(|record| {
             tree::descendants(record)
@@ -57,9 +57,9 @@ impl TableState {
                 .any(|child| selected.contains(child))
         });
         if mixed {
-            CheckState::Mixed
+            RowCheckState::Mixed
         } else {
-            CheckState::Unchecked
+            RowCheckState::Unchecked
         }
     }
 

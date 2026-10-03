@@ -34,7 +34,7 @@ pub use records::{
     RecordFuture, RecordGroup, RecordLoader, RecordPage, RecordSource,
 };
 pub use state::{
-    CheckState, LoadStatus, TableEvent, TableState, COLUMN_MOVE, DRAFT_PREFIX, FILTERS_SEGMENT,
+    LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, DRAFT_PREFIX, FILTERS_SEGMENT,
     FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED,
     REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
 };

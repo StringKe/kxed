@@ -108,11 +108,11 @@ impl SearchResult {
 
 /// 搜索失败。面板显示错误而不是清空输入，用户不必重新键入。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchError {
+pub struct GlobalSearchError {
     message: String,
 }
 
-impl SearchError {
+impl GlobalSearchError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -124,21 +124,21 @@ impl SearchError {
     }
 }
 
-impl fmt::Display for SearchError {
+impl fmt::Display for GlobalSearchError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
     }
 }
 
-impl std::error::Error for SearchError {}
+impl std::error::Error for GlobalSearchError {}
 
-impl From<String> for SearchError {
+impl From<String> for GlobalSearchError {
     fn from(message: String) -> Self {
         Self::new(message)
     }
 }
 
-impl From<&str> for SearchError {
+impl From<&str> for GlobalSearchError {
     fn from(message: &str) -> Self {
         Self::new(message)
     }
@@ -146,7 +146,7 @@ impl From<&str> for SearchError {
 
 /// 数据源返回的 future。借用 self 与 query 都活到 await 结束，
 /// 实现不必先把查询条件复制一份再取数。
-pub type SearchFuture<'a> = ComponentFuture<'a, Result<Vec<SearchResult>, SearchError>>;
+pub type SearchFuture<'a> = ComponentFuture<'a, Result<Vec<SearchResult>, GlobalSearchError>>;
 
 /// 全局搜索取数的唯一入口。实现方自己聚合多个数据域，并按 `SearchResult::group`
 /// 标出每条结果的来源。trait 保持 dyn 安全，组件因此能持有 `Arc<dyn GlobalSearchSource>`。
@@ -162,7 +162,7 @@ pub struct SearchLoader<F> {
 impl<F, Fut> SearchLoader<F>
 where
     F: Fn(SearchQuery) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<Vec<SearchResult>, SearchError>> + Send + 'static,
+    Fut: Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send + 'static,
 {
     pub fn new(search: F) -> Self {
         Self { search }
@@ -172,7 +172,7 @@ where
 impl<F, Fut> GlobalSearchSource for SearchLoader<F>
 where
     F: Fn(SearchQuery) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<Vec<SearchResult>, SearchError>> + Send + 'static,
+    Fut: Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send + 'static,
 {
     fn search<'a>(&'a self, query: &'a SearchQuery) -> SearchFuture<'a> {
         Box::pin((self.search)(query.clone()))
@@ -183,7 +183,7 @@ where
 pub fn search_loader<F, Fut>(search: F) -> Arc<dyn GlobalSearchSource>
 where
     F: Fn(SearchQuery) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<Vec<SearchResult>, SearchError>> + Send + 'static,
+    Fut: Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send + 'static,
 {
     Arc::new(SearchLoader::new(search))
 }

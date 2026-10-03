@@ -12,7 +12,7 @@ mod status;
 pub use drafts::{DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN};
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
-pub use selection::CheckState;
+pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};

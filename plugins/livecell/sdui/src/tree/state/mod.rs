@@ -9,7 +9,7 @@ pub use events::TreeEvent;
 pub use moves::{DropPosition, TreeMove};
 pub(crate) use sync::{ids as value_ids, TreeView, ValueBinding, ValueMode};
 
-use super::check::{conduct_index, CheckState};
+use super::check::{conduct_index, TreeCheckState};
 use super::index::TreeIndex;
 use super::loader::TreeLoader;
 use super::node::TreeNode;
@@ -190,7 +190,7 @@ impl TreeState {
     }
 
     /// 联动之后的勾选与半选；严格模式下没有半选。
-    pub fn checked(&self) -> CheckState {
+    pub fn checked(&self) -> TreeCheckState {
         self.check_state(&TreeIndex::new(&self.nodes))
     }
 
@@ -225,13 +225,13 @@ impl TreeState {
         format!("{}.${operation}", self.field_root())
     }
 
-    pub(crate) fn check_state(&self, index: &TreeIndex) -> CheckState {
+    pub(crate) fn check_state(&self, index: &TreeIndex) -> TreeCheckState {
         if self.check_strictly {
             let checked = index
                 .known(self.checked.iter().cloned())
                 .into_iter()
                 .collect();
-            return CheckState {
+            return TreeCheckState {
                 checked,
                 half: BTreeSet::new(),
             };

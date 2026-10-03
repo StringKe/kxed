@@ -5,7 +5,7 @@ use super::Frame;
 use crate::schema::{ClosureCtx, Color, ElementKind, Size, Variant};
 use crate::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
 use crate::table::records::Record;
-use crate::table::state::{CheckState, SET_TOGGLE};
+use crate::table::state::{RowCheckState, SET_TOGGLE};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 use serde_json::{json, Value};
 
@@ -24,7 +24,7 @@ pub(super) fn render(
     if frame.tree {
         row = row.data("depth", depth.to_string());
     }
-    if check == CheckState::Checked {
+    if check == RowCheckState::Checked {
         row = row.aria("selected", "true");
     }
     let mut lead = 0;
@@ -237,7 +237,7 @@ fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool) -> Html {
 
 /// 普通表格的选择框按 array 形状回传：浏览器在 `data-livecell-field` 范围内收集同一条 model 上
 /// 全部勾中的 value。树形表格改发切换意图，父子联动由服务端按应用时的树计算，半选渲染成 indeterminate。
-fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: CheckState) -> Html {
+fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: RowCheckState) -> Html {
     let mut control = HtmlInput::new()
         .class(ElementKind::CHECKBOX.default_classes())
         .r#type("checkbox")
@@ -245,7 +245,7 @@ fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: CheckState)
         .aria("label", frame.table.rows.select_row_label.get(&frame.ctx));
     if frame.tree {
         let params = json!([frame.state.selected_target(), { SET_TOGGLE: record.key() }]);
-        let mixed = check == CheckState::Mixed;
+        let mixed = check == RowCheckState::Mixed;
         control = control
             .attr("x-data", "{}")
             .attr("x-init", format!("$el.indeterminate = {mixed}"))
@@ -262,7 +262,7 @@ fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: CheckState)
             .data("livecell-value", "array")
             .data("livecell-events", "change");
     }
-    if check == CheckState::Checked {
+    if check == RowCheckState::Checked {
         control = control.checked();
     }
     HtmlTd::new()

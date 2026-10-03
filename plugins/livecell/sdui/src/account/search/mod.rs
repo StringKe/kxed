@@ -8,7 +8,7 @@ mod state;
 
 pub use component::{GlobalSearch, DEFAULT_SEARCH_DEBOUNCE};
 pub use source::{
-    search_loader, GlobalSearchSource, SearchError, SearchFuture, SearchLoader, SearchQuery,
+    search_loader, GlobalSearchError, GlobalSearchSource, SearchFuture, SearchLoader, SearchQuery,
     SearchResult, DEFAULT_SEARCH_LIMIT,
 };
 pub use state::{

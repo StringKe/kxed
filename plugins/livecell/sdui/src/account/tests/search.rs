@@ -1,7 +1,7 @@
 use super::support::update;
 use crate::account::{
-    GlobalSearch, GlobalSearchSource, GlobalSearchState, SearchError, SearchEvent, SearchFuture,
-    SearchQuery, SearchResult,
+    GlobalSearch, GlobalSearchError, GlobalSearchSource, GlobalSearchState, SearchEvent,
+    SearchFuture, SearchQuery, SearchResult,
 };
 use crate::{Viewer, MAX_SEARCH_CHARS};
 use serde_json::json;
@@ -46,7 +46,7 @@ impl GlobalSearchSource for Flaky {
             if served == 0 {
                 Ok(vec![SearchResult::new("Ada", "/people/ada")])
             } else {
-                Err(SearchError::new("upstream unavailable"))
+                Err(GlobalSearchError::new("upstream unavailable"))
             }
         })
     }
@@ -185,7 +185,7 @@ async fn a_failed_search_keeps_the_previous_results_and_reports_the_error() {
     state.load(&Viewer::anonymous()).await;
     assert_eq!(state.results().len(), 1);
     assert_eq!(
-        state.status().error().map(SearchError::message),
+        state.status().error().map(GlobalSearchError::message),
         Some("upstream unavailable")
     );
 

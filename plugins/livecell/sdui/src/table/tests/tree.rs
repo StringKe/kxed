@@ -2,7 +2,7 @@ use super::support::{update, Render};
 use crate::table::query::TableQuery;
 use crate::table::records::{tree_records, MemoryRecords};
 use crate::table::state::{TableEvent, TableState};
-use crate::table::{CheckState, Table, TextColumn};
+use crate::table::{RowCheckState, Table, TextColumn};
 use crate::SchemaComponent;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -148,11 +148,11 @@ async fn checking_a_parent_selects_loaded_descendants_and_unchecking_a_child_cle
     assert_eq!(state.selected(&render.ctx()), ["12"]);
     assert_eq!(
         state.check_state("1", &["12".to_string()]),
-        CheckState::Mixed
+        RowCheckState::Mixed
     );
     assert_eq!(
         state.check_state("11", &["12".to_string()]),
-        CheckState::Unchecked
+        RowCheckState::Unchecked
     );
 
     state.apply_event(&update(&selected, json!({"$toggle": "111"})));
@@ -175,7 +175,7 @@ async fn check_strictly_toggles_each_node_on_its_own() {
     assert_eq!(state.selected(&render.ctx()), ["1"]);
     assert_eq!(
         state.check_state("1", &["11".to_string()]),
-        CheckState::Unchecked
+        RowCheckState::Unchecked
     );
 }
 

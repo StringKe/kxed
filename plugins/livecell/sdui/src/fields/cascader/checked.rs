@@ -2,7 +2,7 @@
 //! 两个组件对同一棵树、同一组勾选因此得到同样的值。树里找不到的路径（懒加载尚未取回的层级）原样保留在末尾。
 
 use super::tree::{Node, Path};
-use crate::tree::{conduct_index, strategy_values, toggle_check, CheckState, TreeIndex};
+use crate::tree::{conduct_index, strategy_values, toggle_check, TreeCheckState, TreeIndex};
 use crate::{ShowChecked, TreeNode};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +26,7 @@ impl Mark {
 pub(super) struct Checked {
     index: TreeIndex,
     paths: BTreeMap<String, Path>,
-    state: CheckState,
+    state: TreeCheckState,
     unknown: Vec<Path>,
 }
 
