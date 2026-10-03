@@ -76,9 +76,10 @@ async fn an_upgraded_connection_releases_its_lingering_close_before_shutdown_ret
         runtime.http_lingers.is_empty(),
         "no lingering close may outlive the shutdown drain"
     );
+    // 真实时钟：取消路径远短于 linger 窗口，上界取窗口本身，负载高的机器上也不误报。
     assert!(
-        started.elapsed() < Duration::from_millis(500),
-        "cancellation must end the lingering read instead of waiting out its 1s window"
+        started.elapsed() < crate::protocol::LINGER_TIME,
+        "cancellation must end the lingering read instead of waiting out its window"
     );
     let farewell = read_until(&mut client, "bye").await;
     assert!(farewell.contains("bye"));

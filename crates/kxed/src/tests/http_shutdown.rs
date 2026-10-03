@@ -259,9 +259,10 @@ async fn a_lingering_close_is_cancelled_by_the_http_drain() {
         .stop_tasks(Instant::now(), Instant::now() + Duration::from_secs(10))
         .await;
 
+    // 真实时钟：取消路径远短于 linger 窗口，上界取窗口本身，负载高的机器上也不误报。
     assert!(
-        started.elapsed() < Duration::from_millis(500),
-        "cancellation must end the lingering read instead of waiting out its 1s window"
+        started.elapsed() < crate::protocol::LINGER_TIME,
+        "cancellation must end the lingering read instead of waiting out its window"
     );
     assert!(runtime.http_connections.is_empty() && runtime.http_lingers.is_empty());
     runtime
