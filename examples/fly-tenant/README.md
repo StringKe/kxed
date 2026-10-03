@@ -86,6 +86,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署要把 `src/d
 
 ## 关键代码
 
+- `config/auth.toml`：`auth.default_policy` 默认要求登录，只把 `/account` 列为匿名路径，Panel 与新增路由都要求登录。
 - `src/main.rs`：配置、种子写入、`SqlAuthStore::migrate`、Panel 注册与插件组装。
 - `src/accounts/`：`AccountService` 的 SQLite 实现。
   - `login.rs`：登录、二次验证与一次性码的消费。

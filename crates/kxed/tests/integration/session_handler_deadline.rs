@@ -3,7 +3,8 @@
 use crate::transport_limits::transport_config;
 use kxed::axum::routing::get;
 use kxed::plugins::auth::{
-    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
+    AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::session::tower_sessions::session::Id;
 use kxed::plugins::session::tower_sessions::session_store;
@@ -19,6 +20,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+struct Anyone;
+
+impl AuthSessionValidator for Anyone {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
 
 type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = session_store::Result<T>> + Send + 'a>>;
 
@@ -148,10 +157,16 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
     };
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            Arc::new(Anyone),
+        )
         .with_sessions();
     let auth = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            Arc::new(Anyone),
+        )
         .with_sessions()
         .guard(admin);
     let routes = AxumRouter::new()
@@ -168,6 +183,7 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         .runtime_config(transport_config(&[
             ("server.http.handler_timeout", json!("1s")),
             ("audit.actor_id_type", json!("varchar")),
+            ("auth.anonymous_paths", json!(["/login", "/who"])),
         ]))
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(auth)

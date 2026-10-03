@@ -13,7 +13,10 @@ async fn login_survives_an_anonymous_session_flood() {
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_sessions(),
         )
         .boot()

@@ -6,11 +6,27 @@ use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness
 use kxed_core::RequestContext;
 use kxed_livecell::Viewer;
 use kxed_plugin_auth::{
-    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
+    AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::{json, Value};
 use std::sync::Arc;
+
+/// `user` guard 不是被测对象，它的账户总是有效。
+struct Anyone;
+
+impl AuthSessionValidator for Anyone {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
+
+fn user_guard() -> AuthPlugin {
+    AuthPlugin::new()
+        .with_store(store(), Arc::new(Anyone))
+        .with_sessions()
+}
 
 fn admin_accounts(directory: Arc<Directory>) -> Arc<FlyAccounts> {
     Arc::new(
@@ -32,6 +48,7 @@ async fn boot(
 ) -> Result<RunningPluginHarness, PluginHarnessError> {
     PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "anonymous")
         .plugin(SessionPlugin::new())
         .plugin(user.guard(admin))
         .plugin(FlyAccountPlugin::new(accounts))
@@ -87,16 +104,9 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
     let accounts = admin_accounts(directory);
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(store())
-        .with_sessions()
-        .with_validator(accounts.clone());
-    let mut running = boot(
-        accounts.clone(),
-        admin,
-        AuthPlugin::new().with_store(store()).with_sessions(),
-    )
-    .await
-    .unwrap();
+        .with_store(store(), accounts.clone())
+        .with_sessions();
+    let mut running = boot(accounts.clone(), admin, user_guard()).await.unwrap();
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,
@@ -149,11 +159,9 @@ async fn a_completed_challenge_does_not_survive_logout_while_another_guard_keeps
     let accounts = admin_accounts(directory);
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(store())
-        .with_sessions()
-        .with_validator(accounts.clone());
-    let user = AuthPlugin::new().with_store(store()).with_sessions();
-    let mut running = boot(accounts, admin, user).await.unwrap();
+        .with_store(store(), accounts.clone())
+        .with_sessions();
+    let mut running = boot(accounts, admin, user_guard()).await.unwrap();
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,
@@ -188,11 +196,9 @@ async fn a_stale_challenge_is_dropped_without_signing_out_other_guards() {
     let accounts = admin_accounts(directory.clone());
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(store())
-        .with_sessions()
-        .with_validator(accounts.clone());
-    let user = AuthPlugin::new().with_store(store()).with_sessions();
-    let mut running = boot(accounts, admin, user).await.unwrap();
+        .with_store(store(), accounts.clone())
+        .with_sessions();
+    let mut running = boot(accounts, admin, user_guard()).await.unwrap();
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,
@@ -213,17 +219,15 @@ async fn a_stale_challenge_is_dropped_without_signing_out_other_guards() {
 }
 
 #[tokio::test]
-async fn accounts_fail_to_start_when_their_guard_has_no_account_validator() {
+async fn accounts_fail_to_start_when_their_guard_has_no_cookie_login() {
     let directory = Arc::new(Directory::default());
     let accounts = admin_accounts(directory);
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(store())
-        .with_sessions();
+        .with_store(store(), accounts.clone());
     let user = AuthPlugin::new()
-        .with_store(store())
-        .with_sessions()
-        .with_validator(accounts.clone());
+        .with_store(store(), accounts.clone())
+        .with_sessions();
     let error = match boot(accounts, admin, user).await {
         Ok(mut running) => {
             running.shutdown().await.unwrap();

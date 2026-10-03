@@ -1,10 +1,20 @@
 use kxed_core::{audit::ActorIdKind, testing::PluginHarness, ExposeSecret};
 use kxed_plugin_auth::{
     sea_orm::{ConnectOptions, Database},
-    AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, RevokeScope, SqlAuthStore,
+    AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    RevokeScope, SqlAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
 use std::sync::Arc;
+
+/// consumer 没有账户表，账户总是有效；真实应用在这里查询账户状态与安全戳。
+struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = ConnectOptions::new("sqlite::memory:");
@@ -15,7 +25,11 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let cookies = MokaStore::new(16, 16);
     let mut running = PluginHarness::new()
         .plugin(SessionPlugin::with_backend(cookies.clone()))
-        .plugin(AuthPlugin::new().with_store(store).with_sessions())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, Arc::new(Accounts))
+                .with_sessions(),
+        )
         .boot()
         .await?;
     let auth = running.require_state::<AuthSessions>()?;

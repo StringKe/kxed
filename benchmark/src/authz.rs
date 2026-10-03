@@ -1,8 +1,18 @@
 use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
 };
+use kxed::plugins::auth::{AuthFuture, AuthSessionValidator, StoredAuthSession};
 use kxed::serde::Serialize;
 use kxed::serde_json::{json, Value};
+
+/// 压测身份没有账户表，账户总是有效；每次认证仍调用一次，开销计入测量。
+pub struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
 
 /// 与 `framework::plugins` 使用同一组 HS256 测试密钥，避免额外引入未经验证的密钥材料。
 const JWT_KEY_BASE64: &str =

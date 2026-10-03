@@ -85,13 +85,16 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
         });
         let admin = AuthGuard::new("admin")
             .unwrap()
-            .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+            .with_store(
+                Arc::new(MemoryAuthStore::new(16).unwrap()),
+                super::accepting(),
+            )
             .with_sessions();
         let mut running = super::harness()
             .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
-                    .with_store(store.clone())
+                    .with_store(store.clone(), super::accepting())
                     .with_sessions()
                     .guard(admin),
             )
@@ -148,13 +151,19 @@ async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() 
         let cookies = MokaStore::new(16, 16);
         let admin = AuthGuard::new("admin")
             .unwrap()
-            .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+            .with_store(
+                Arc::new(MemoryAuthStore::new(16).unwrap()),
+                super::accepting(),
+            )
             .with_sessions();
         let mut running = super::harness()
             .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
-                    .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                    .with_store(
+                        Arc::new(MemoryAuthStore::new(16).unwrap()),
+                        super::accepting(),
+                    )
                     .with_sessions()
                     .guard(admin),
             )
@@ -228,9 +237,11 @@ async fn login_and_tenant_switch_consult_the_validator_once_per_record() {
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-                .with_sessions()
-                .with_validator(validator.clone()),
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    validator.clone(),
+                )
+                .with_sessions(),
         )
         .boot()
         .await

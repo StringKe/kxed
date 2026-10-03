@@ -15,7 +15,11 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
         .plugin(SessionPlugin::with_backend(cookies.clone()))
-        .plugin(AuthPlugin::new().with_store(store).with_sessions())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, super::accepting())
+                .with_sessions(),
+        )
         .boot()
         .await
         .unwrap();
@@ -68,9 +72,8 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
                 .plugin(SessionPlugin::with_backend(cookies.clone()))
                 .plugin(
                     AuthPlugin::new()
-                        .with_store(store.clone())
-                        .with_sessions()
-                        .with_validator(version.clone()),
+                        .with_store(store.clone(), version.clone())
+                        .with_sessions(),
                 )
                 .boot()
                 .await
@@ -162,9 +165,8 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
             .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
-                    .with_store(store)
-                    .with_sessions()
-                    .with_validator(validator.clone()),
+                    .with_store(store, validator.clone())
+                    .with_sessions(),
             )
             .boot()
             .await
@@ -244,7 +246,10 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_sessions(),
         )
         .boot()
@@ -281,7 +286,10 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_sessions(),
         )
         .boot()

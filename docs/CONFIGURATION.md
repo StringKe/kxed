@@ -179,6 +179,7 @@ ConfigLoader::with_default
 | `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认进程内 cache 语义 |
 | `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认每进程 session 语义 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
+| `auth.default_policy` | `KXED__AUTH__DEFAULT_POLICY` | `required`；未匹配 `auth.anonymous_paths` 与 `auth.required_paths` 的路径要求身份，见 [认证配置](AUTH.md#配置) |
 | `auth.guard_paths` | `KXED__AUTH__GUARD_PATHS__<i>__PREFIX`、`KXED__AUTH__GUARD_PATHS__<i>__GUARD` | `[]`；`{ prefix, guard }` 列表，最长前缀选择 primary guard；环境变量用从 0 开始的下标，整体替换文件里的列表 |
 | `auth.guards.<guard>.stateful` | `KXED__AUTH__GUARDS__<GUARD>__STATEFUL__*` | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | token、session 有效期、闲置超时、容量、操作期限、清理预算和撤销保留期见 [认证配置](AUTH.md#配置) |

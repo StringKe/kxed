@@ -21,7 +21,7 @@ pub struct StatefulAuthConfig {
 impl Default for StatefulAuthConfig {
     fn default() -> Self {
         Self {
-            token_lifetime_seconds: 2_592_000,
+            token_lifetime_seconds: 604_800,
             session_lifetime_seconds: 86_400,
             session_idle_seconds: 1_800,
             max_sessions_per_subject: 64,

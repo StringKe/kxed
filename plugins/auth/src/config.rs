@@ -117,13 +117,13 @@ impl ConfigSection for AuthConfig {
     fn defaults() -> Value {
         json!({
             "default_guard": "user",
-            "default_policy": "anonymous",
+            "default_policy": "required",
             "anonymous_paths": [],
             "required_paths": [],
             "guard_paths": [],
             "max_bearer_bytes": 8_192,
             "stateful": {
-                "token_lifetime_seconds": 2_592_000,
+                "token_lifetime_seconds": 604_800,
                 "session_lifetime_seconds": 86_400,
                 "session_idle_seconds": 1_800,
                 "max_sessions_per_subject": 64,

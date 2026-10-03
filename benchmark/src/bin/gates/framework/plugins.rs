@@ -50,7 +50,7 @@ pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
         .map_err(|error| error.to_string())?
         .with_access(Arc::new(SubjectAccess(ADMIN_PERMISSION)));
     Ok(AuthPlugin::new()
-        .with_store(Arc::new(store))
+        .with_store(Arc::new(store), Arc::new(kxed_bench::authz::Accounts))
         .with_access(Arc::new(SubjectAccess(USER_PERMISSION)))
         .guard(admin))
 }

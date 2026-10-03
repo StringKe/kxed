@@ -3,7 +3,7 @@ use super::service::Directory;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::session::SessionPlugin;
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use std::sync::Arc;
 
 /// 提取器拒绝的账户表单仍是带恢复入口的账户失败页，带 no-store 与 no-referrer，状态码保留 413、415、422。
@@ -12,14 +12,16 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
     let accounts =
         Arc::new(FlyAccounts::new("/account", "/work", Arc::new(Directory::default())).unwrap());
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .runtime_config(super::fly_config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-                .with_sessions()
-                .with_validator(accounts.clone()),
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    accounts.clone(),
+                )
+                .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))
         .plugin(LivecellPlugin::new())

@@ -204,7 +204,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
     let save_down = Arc::new(AtomicBool::new(false));
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&admin_gate, 16))
+        .with_store(gated(&admin_gate, 16), super::accepting())
         .with_sessions();
     let backend = FailingDelete {
         inner: cookies.clone(),
@@ -216,7 +216,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(
             AuthPlugin::new()
-                .with_store(user_store.clone())
+                .with_store(user_store.clone(), super::accepting())
                 .with_sessions()
                 .guard(admin_guard),
         )

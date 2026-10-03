@@ -14,7 +14,10 @@ use tower::ServiceExt;
 async fn middleware_accepts_tokens_and_rejects_them_after_revocation() {
     let mut running = super::harness()
         .config_override("auth.required_paths", ["/private"])
-        .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(16).unwrap())))
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        ))
         .boot_http(
             Router::new().route(
                 "/private",
@@ -87,7 +90,10 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_sessions(),
         )
         .boot_http(routes, None)
@@ -168,7 +174,8 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap();
     let config = repository.section::<AuthConfig>().unwrap();
     assert_eq!(config.stateful.max_sessions_per_subject, 2);
-    assert_eq!(config.stateful.token_lifetime_seconds, 2_592_000);
+    assert_eq!(config.stateful.token_lifetime_seconds, 604_800);
+    assert!(config.default_policy == crate::AuthPolicy::Required);
     for (field, value) in [
         ("session_lifetime_seconds", 0),
         ("session_idle_seconds", 86_401),
@@ -225,7 +232,10 @@ async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
         .config_override("auth.stateful.operation_timeout_seconds", 1)
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_access(Arc::new(Reports)),
         )
         .boot_http(report_route(), None)
@@ -260,7 +270,10 @@ async fn guard_access_supplies_grants_to_handler_permission_checks() {
     let mut running = super::harness()
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_access(Arc::new(Reports)),
         )
         .boot_http(report_route(), None)

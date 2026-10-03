@@ -12,6 +12,11 @@ use kxed::plugins::livecell::{
 use kxed::plugins::session::SessionPlugin;
 use kxed::{App, RuntimeConfig};
 use serde_json::{json, Value};
+
+/// 未声明的路径要求登录，Fly 账户路由自己校验会话，与 `examples/fly-tenant` 的配置一致。
+fn fly_config() -> RuntimeConfig {
+    crate::transport_limits::transport_config(&[("auth.anonymous_paths", json!(["/account"]))])
+}
 use std::{
     net::SocketAddr,
     sync::{
@@ -114,14 +119,16 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .unwrap();
     let runtime = plugin.runtime();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .runtime_config(fly_config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(256).unwrap()))
-                .with_sessions()
-                .with_validator(accounts.clone()),
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(256).unwrap()),
+                    accounts.clone(),
+                )
+                .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))
         .plugin(plugin)

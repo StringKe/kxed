@@ -141,15 +141,8 @@ async fn device_replacement_and_other_session_logout_preserve_the_selected_sessi
 async fn credential_versions_fail_closed_and_are_not_logged() {
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let principal = AuthPrincipal::new("alice").with_security_stamp("0");
-    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
-    assert_eq!(
-        auth.issue_token(principal.clone(), LoginOptions::default())
-            .await
-            .err(),
-        Some(AuthError::Unavailable)
-    );
     let version = Arc::new(super::AccountVersion::default());
-    let auth = auth.with_validator(version.clone());
+    let auth = super::validated(store, StatefulAuthConfig::default(), version.clone());
     let token = auth
         .issue_token(principal, LoginOptions::default())
         .await
@@ -253,8 +246,7 @@ async fn revocation_during_account_validation_cannot_be_renewed() {
         store: store.clone(),
         revoke: std::sync::atomic::AtomicBool::new(false),
     });
-    let auth =
-        super::sessions(store, StatefulAuthConfig::default()).with_validator(validator.clone());
+    let auth = super::validated(store, StatefulAuthConfig::default(), validator.clone());
     let token = auth
         .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
         .await

@@ -16,23 +16,24 @@ kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"]
 
 ```rust
 use kxed_core::audit::AuditConfig;
-use kxed_plugin_auth::{AuthError, AuthPlugin, SqlAuthStore};
+use kxed_plugin_auth::{AuthError, AuthPlugin, AuthSessionValidator, SqlAuthStore};
 use kxed_plugin_auth::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 async fn authentication(
     database: DatabaseConnection,
     audit: &AuditConfig,
+    accounts: Arc<dyn AuthSessionValidator>,
 ) -> Result<AuthPlugin, AuthError> {
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database, "business").await?);
-    Ok(AuthPlugin::new().with_store(store).with_sessions())
+    Ok(AuthPlugin::new().with_store(store, accounts).with_sessions())
 }
 ```
 
 `with_sessions()` 要求同时注册 `SessionPlugin`。生产环境为 cookie 数据提供共享 SessionStore，例如现有 Redis adapter；认证记录与 cookie 数据必须都可由接入实例读取。仅使用 bearer token 时省略 `with_sessions()`。`MemoryAuthStore::new(capacity)` 用于明确接受进程内语义的场景。
 
-`with_*` 声明默认 guard `user`。另一套用户体系用 `AuthPlugin::guard(AuthGuard::new("admin")?.with_store(..).with_sessions())` 追加，业务从 `AuthGuards::get("admin")` 取它的 `AuthSessions`。principal 的 subject 必须能转换成 `audit.actor_id_type`，默认是十进制主键。
+`with_store` 的第二个参数是账户 validator，存储与它必须一起声明，见 [认证合同](../../docs/AUTH.md#身份方式)。`with_*` 声明默认 guard `user`。另一套用户体系用 `AuthPlugin::guard(AuthGuard::new("admin")?.with_store(..).with_sessions())` 追加，业务从 `AuthGuards::get("admin")` 取它的 `AuthSessions`。principal 的 subject 必须能转换成 `audit.actor_id_type`，默认是十进制主键。
 
 业务验证密码或其他凭据后调用 `AuthSessions::issue_token` 或 `login`。token 原文只在签发结果的 `SecretString` 中返回一次；数据库只保存摘要。应用使用 `revoke_current`、`RevokeScope` 和 `logout` 撤销登录态，用 `AuthSessionValidator` 检查账户状态、租户资格与安全戳。Fly 的 `FlyAccounts` 实现该 validator。
 
@@ -42,7 +43,7 @@ async fn authentication(
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
 
-`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份时返回 `401`；任何路由上 `Bearer` 凭据无效都返回 `401`。`Basic` 等其他 scheme 的 `Authorization` 不是本层凭据，按无凭据交给路径策略，反向代理转发的 Basic 认证头不会让公开路由失败。路径规则按 percent-decode 后的路径匹配，配置须写解码后的形式，不满足 `kxed_core::is_path_rule` 的规则在启动前拒绝，完整规则见 [AUTH.md](../../docs/AUTH.md#身份合同)；无法唯一解码的请求路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回带 `Retry-After: 1` 的 `503`；响应不带原因，原因类别见 [AUTH.md](../../docs/AUTH.md#存储与生命周期)。非 required 路由上 cookie 登录的某个 guard 存储故障时请求照常执行，该 guard 的身份缺席并带不可用标记，authz、`Authenticated<G>` 与 `AppCtx::require_*` 读到它时返回 `503` 而不是 `401`，规则见 [AUTH.md](../../docs/AUTH.md#身份合同)。
+`default_policy` 默认为 `required`，未声明的路径都要求身份。登录等公开入口用 `anonymous_paths` 列出；`required_paths` 在公开前缀下再划出要求身份的子路径。required 路由缺少 primary guard 的身份时返回 `401`；任何路由上 `Bearer` 凭据无效都返回 `401`。`Basic` 等其他 scheme 的 `Authorization` 不是本层凭据，按无凭据交给路径策略，反向代理转发的 Basic 认证头不会让公开路由失败。路径规则按 percent-decode 后的路径匹配，配置须写解码后的形式，不满足 `kxed_core::is_path_rule` 的规则在启动前拒绝，完整规则见 [AUTH.md](../../docs/AUTH.md#身份合同)；无法唯一解码的请求路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回带 `Retry-After: 1` 的 `503`；响应不带原因，原因类别见 [AUTH.md](../../docs/AUTH.md#存储与生命周期)。非 required 路由上 cookie 登录的某个 guard 存储故障时请求照常执行，该 guard 的身份缺席并带不可用标记，authz、`Authenticated<G>` 与 `AppCtx::require_*` 读到它时返回 `503` 而不是 `401`，规则见 [AUTH.md](../../docs/AUTH.md#身份合同)。
 
 start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为 `kxed_auth_decisions_total{guard,outcome}`。guard 是请求路径的 primary guard；路径无法解码或缺少请求上下文时记在默认 guard 下。
 
@@ -75,7 +76,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `auth.default_guard` | `user` | `with_*` 声明的 guard 名 |
 | `auth.guard_paths` | `[]` | `{ prefix, guard }`，最长前缀选择 primary guard |
 | `auth.guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
-| `auth.default_policy` | `anonymous` | `anonymous` 或 `required` |
+| `auth.default_policy` | `required` | `anonymous` 或 `required` |
 | `auth.anonymous_paths` | `[]` | 与 required path 合计最多 64 条，每条最多 512 bytes |
 | `auth.required_paths` | `[]` | 绝对 path prefix，不含 query、fragment 或结尾 `/` |
 | `auth.max_bearer_bytes` | `8192` | `128..=16384` |
@@ -120,7 +121,7 @@ JWT 验签使用 `jsonwebtoken` 的 `aws_lc_rs` 后端，启用本 package（以
 
 ## 默认值的取舍
 
-`default_policy` 默认 `anonymous`：登录与公开入口必须匿名可达，默认拒绝由 `AuthorizationPlugin` 的 default deny 提供。token 默认有效期 30 天：token 是可撤销的服务端记录，签发时可用 `LoginOptions::lifetime_seconds` 缩短。guard 有 `AuthStore` 而没有 `AuthSessionValidator` 时，启动写一条 warn：停用或删除账户不会让已签发的 token 与 session 失效，需要显式 `revoke` 或注册 validator。
+`default_policy` 默认 `required`，新增路由默认受保护。token 默认及最大有效期 7 天。`with_store` 必须同时给出 `AuthSessionValidator`。三项的理由见 [认证合同](../../docs/AUTH.md#配置)。
 
 ## Password verification 与 lifecycle
 

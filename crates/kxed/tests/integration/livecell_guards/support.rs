@@ -68,6 +68,9 @@ pub(super) fn config(overrides: &[(&str, Value)]) -> RuntimeConfig {
         ("fabric.gossip.bind", json!("127.0.0.1:0")),
         ("server.tcp.bind", json!("127.0.0.1:0")),
         ("server.udp.bind", json!("127.0.0.1:0")),
+        ("server.http.bind", json!("127.0.0.1:0")),
+        // 页面与测试登录入口默认公开，各用例用 required_paths 或 guard_paths 声明受保护部分。
+        ("auth.default_policy", json!("anonymous")),
     ]
     .into_iter()
     .chain(overrides.iter().cloned())

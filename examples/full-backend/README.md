@@ -43,7 +43,7 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 cargo run --locked -p kxed-example-full-backend
 ```
 
-`/`、`/plugins` 与运维路径不需要凭据。其余业务路由要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
+`/plugins` 与运维路径不需要凭据。其余路由（包括首页 `/` 与以后新增的路由）要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
 
 ```bash
 operator="$(cargo xtask full-backend-token)"
@@ -107,11 +107,12 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 
 ## 安全边界
 
-`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与受保护路径以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
 
 | 入口 | 无凭据 | 普通用户 token | `role=operator` token |
 | --- | --- | --- | --- |
-| `/`、`/plugins`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
+| `/plugins`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
+| `/` | 401 | 允许 | 允许 |
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 

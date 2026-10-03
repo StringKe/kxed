@@ -114,11 +114,13 @@ async fn one_guard_outage_does_not_fail_anonymous_paths_of_the_shared_cookie() {
     let outage = Arc::new(Outage::default());
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-        .with_validator(outage.clone())
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), outage.clone())
         .with_sessions();
     let plugin = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        )
         .with_sessions()
         .guard(admin);
     let mut running = super::harness()
@@ -181,12 +183,16 @@ async fn cookie_guards_authenticate_concurrently() {
     });
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-        .with_validator(rendezvous.clone())
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            rendezvous.clone(),
+        )
         .with_sessions();
     let plugin = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-        .with_validator(rendezvous.clone())
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            rendezvous.clone(),
+        )
         .with_sessions()
         .guard(admin);
     let mut running = super::harness()
@@ -248,10 +254,16 @@ async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
     };
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        )
         .with_sessions();
     let plugin = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        )
         .with_sessions()
         .guard(admin);
     let mut running = super::harness()

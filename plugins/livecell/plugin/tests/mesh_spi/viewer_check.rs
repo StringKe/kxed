@@ -4,13 +4,25 @@
 use crate::scripted::{plugin, ScriptedMesh};
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_auth::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore};
+use kxed_plugin_auth::{
+    AuthFuture, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    MemoryAuthStore, StoredAuthSession,
+};
 use kxed_plugin_livecell::mesh::{MeshInbound, OwnerId};
 use kxed_plugin_livecell::LivecellInbound;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 const PEER: OwnerId = OwnerId::new(9);
+
+/// 被测对象是认证记录与 viewer 的比对，账户本身总是有效。
+struct Anyone;
+
+impl AuthSessionValidator for Anyone {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
 
 async fn render(inbound: &Arc<LivecellInbound>, viewer: Value) -> Value {
     let mut header = json!({"version": 5, "epoch": [1, 2, 3, 4, 5, 6, 7, 8], "op": "Render",
@@ -37,7 +49,10 @@ async fn forwarded_viewers_must_match_a_live_authentication_record() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
-        .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(16).unwrap())))
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            Arc::new(Anyone),
+        ))
         .plugin(livecell)
         .boot()
         .await

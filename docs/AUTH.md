@@ -14,7 +14,9 @@
 
 JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs` 再减 `reject_expiring_in_less_than_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
 
-`AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。这三个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, config, actor_id)` 创建只使用 token 的实例。
+`AuthPlugin::with_store(store, validator)` 同时接受 `Arc<dyn AuthStore>` 与账户有效性检查 `Arc<dyn AuthSessionValidator>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这两个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
+
+认证记录存储总是与 validator 一起声明。没有 validator 时，停用或删除账户不会让已签发的 token 与 session 失效，所以这个组合在编译期就不能写出。没有账户表的应用也要写一个 validator，在其中写明哪些账户有效。
 
 subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUDIT.md#actor-id-类型)。默认 `bigint` 下 subject 是用户表的十进制主键。无法转换的 principal 在签发时返回 `Invalid`；JWT 的 `sub` 无法转换时拒绝认证。
 
@@ -26,13 +28,11 @@ subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUD
 
 ```rust
 let admin = AuthGuard::new("admin")?
-    .with_store(admin_store)
-    .with_sessions()
-    .with_validator(admins);
+    .with_store(admin_store, admins)
+    .with_sessions();
 let plugin = AuthPlugin::new()
-    .with_store(user_store)
+    .with_store(user_store, users)
     .with_sessions()
-    .with_validator(users)
     .guard(admin);
 ```
 
@@ -104,7 +104,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 ## 签发与使用
 
-`AuthPrincipal` 包含 subject、可选 tenant 和安全戳。签发前由业务验证密码、TOTP、账户状态与租户资格。携带安全戳的 principal 必须配置 validator；缺少 validator 时拒绝签发和认证。`AuthSessionValidator::valid` 每次查询当前账户状态，不能使用长期缓存绕过撤销。
+`AuthPrincipal` 包含 subject、可选 tenant 和安全戳。签发前由业务验证密码、TOTP、账户状态与租户资格。签发、每次认证与长连接复查都调用 validator，validator 结束后再读一次认证记录，校验期间被撤销的记录不会因活动续期复活。`AuthSessionValidator::valid` 每次查询当前账户状态，不能使用长期缓存绕过撤销。
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
@@ -248,7 +248,6 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
 | `validator_timeout` | validator 超过 `operation_timeout_seconds` |
-| `validator_missing` | 记录带安全戳但 guard 没有 validator |
 | `validator_failed` | validator 的后端返回错误 |
 | `cookie_store` | cookie session 存储读写失败 |
 | `cookie_unbound` | 未启用 cookie 登录的 guard 被要求做 cookie 操作 |
@@ -263,7 +262,10 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 | 字段 | 默认值 | 用途 |
 | --- | --- | --- |
-| `default_guard` | `user` | `with_store`、`with_sessions`、`with_validator` 声明的 guard 名 |
+| `default_guard` | `user` | `with_store`、`with_sessions` 声明的 guard 名 |
+| `default_policy` | `required` | 未匹配 `anonymous_paths` 与 `required_paths` 的路径是否要求身份 |
+| `anonymous_paths` | `[]` | 不要求身份的路径前缀，登录等公开入口写在这里 |
+| `required_paths` | `[]` | 要求身份的路径前缀；与 `anonymous_paths` 合计最多 64 条，最长前缀优先 |
 | `guard_paths` | `[]` | `{ prefix, guard }` 列表，最多 64 条，最长前缀选择 primary guard |
 | `guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful`；最多 16 个 guard |
 | `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard`；`jwt.keys[].guard` 按 key 覆盖；默认 guard 带 AuthStore 时必须显式设置，见[身份合同](#身份合同) |
@@ -272,7 +274,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 | 字段 | 默认值 | 范围与用途 |
 | --- | ---: | --- |
-| `token_lifetime_seconds` | 2592000 | 1..=31536000，token 默认及单次签发最大有效期 |
+| `token_lifetime_seconds` | 604800 | 1..=31536000，token 默认及单次签发最大有效期 |
 | `session_lifetime_seconds` | 86400 | 1..=31536000，session 默认及单次签发最大有效期 |
 | `session_idle_seconds` | 1800 | 0..=session 有效期，0 关闭闲置限制；token 默认无闲置限制 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
@@ -288,10 +290,12 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 | 默认 | 理由 |
 | --- | --- |
-| `auth.default_policy = "anonymous"` | 登录与公开入口必须匿名可达；默认拒绝由 `AuthorizationPlugin` 的 default deny 提供，安装 AuthPlugin 本身不隐式保护路由 |
-| token 有效期 30 天（`token_lifetime_seconds`） | token 是可撤销的服务端记录，泄露后可以单条撤销；签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
+| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导 |
+| token 有效期 7 天（`token_lifetime_seconds`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
-| guard 有 `AuthStore` 而没有 `AuthSessionValidator` | 允许启动，但写一条 warn：停用或删除账户不会让已签发的 token 与 session 失效，需要显式 `revoke` 或注册 validator |
+| `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |
+
+前缀规则 `/` 覆盖全部路径，等同于改写 `default_policy`。只公开首页时把首页之外的公开入口放进各自前缀，首页本身保持要求身份，或改由 `AuthorizationPlugin` 的 `object_match = "exact"` policy 控制。
 
 `auth`、`auth-session`、`authz` 与 `livecell-fly` feature 经 jsonwebtoken 的 `aws_lc_rs` backend 带进 aws-lc-rs；`rust_crypto` backend 会带进受 `RUSTSEC-2023-0071` 影响的 `rsa`，因此不可用，见 [`SECURITY.md`](../SECURITY.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。
 

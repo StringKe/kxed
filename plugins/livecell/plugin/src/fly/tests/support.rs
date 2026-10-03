@@ -61,12 +61,12 @@ impl Fixture {
             .unwrap();
         let running = PluginHarness::new()
             .config_override("audit.actor_id_type", "varchar")
+            .config_override("auth.default_policy", "anonymous")
             .plugin(SessionPlugin::new())
             .plugin(
                 AuthPlugin::new()
-                    .with_store(store)
-                    .with_sessions()
-                    .with_validator(accounts.clone()),
+                    .with_store(store, accounts.clone())
+                    .with_sessions(),
             )
             .plugin(FlyAccountPlugin::new(accounts.clone()))
             .plugin(livecell)

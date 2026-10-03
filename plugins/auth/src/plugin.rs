@@ -32,13 +32,13 @@ impl AuthPlugin {
         Self::default()
     }
 
-    pub fn with_store(mut self, store: Arc<dyn AuthStore>) -> Self {
-        self.default.store = Some(store);
-        self
-    }
-
-    pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
-        self.default.validator = Some(validator);
+    /// 见 [`AuthGuard::with_store`]：存储与账户 validator 一起声明。
+    pub fn with_store(
+        mut self,
+        store: Arc<dyn AuthStore>,
+        validator: Arc<dyn AuthSessionValidator>,
+    ) -> Self {
+        self.default.store = Some((store, validator));
         self
     }
 
@@ -150,13 +150,7 @@ impl Plugin for AuthPlugin {
                 .collect();
             let mut built = BTreeMap::new();
             for (name, guard) in declared {
-                if guard.validator.is_some() && guard.store.is_none() {
-                    return Err(format!(
-                        "authentication guard {name} has a validator without an AuthStore"
-                    )
-                    .into());
-                }
-                let Some(store) = &guard.store else {
+                let Some((store, validator)) = &guard.store else {
                     #[cfg(feature = "session")]
                     if guard.sessions {
                         return Err(format!(
@@ -166,20 +160,15 @@ impl Plugin for AuthPlugin {
                     }
                     continue;
                 };
+                #[cfg_attr(not(feature = "session"), allow(unused_mut))]
                 let mut sessions = AuthSessions::new(
                     name.clone(),
                     store.clone(),
+                    validator.clone(),
                     config.stateful_for(name.as_str()),
                     actor_id,
                 )
                 .map_err(|error| error.to_string())?;
-                match &guard.validator {
-                    Some(validator) => sessions = sessions.with_validator(validator.clone()),
-                    None => tracing::warn!(
-                        guard = %name,
-                        "authentication guard has an AuthStore without an AuthSessionValidator: disabling or deleting an account does not invalidate issued tokens or sessions until they are revoked"
-                    ),
-                }
                 #[cfg(feature = "session")]
                 if guard.sessions {
                     sessions = sessions.with_cookie_store(

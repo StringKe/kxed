@@ -100,7 +100,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
         .config_override("auth.required_paths", ["/private"])
         .config_override("auth.stateful.operation_timeout_seconds", 1)
         .config_override("auth.stateful.cleanup_interval_seconds", 3_600)
-        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot_http(
             Router::new().route("/private", get(|| async { "ok" })),
             None,

@@ -94,12 +94,13 @@ fn issuers_sharing_a_guard_are_rejected() {
 #[tokio::test]
 async fn jwt_defaulting_onto_a_store_backed_guard_fails_closed_until_the_guard_is_explicit() {
     let store = || Arc::new(MemoryAuthStore::new(16).unwrap());
+    let validator = super::stateful::accepting;
     let mut manager = PluginManager::new();
     manager
         .provide_framework_state(repository(AuthPolicy::Required, &[], 8_192))
         .unwrap();
     manager
-        .register(AuthPlugin::new().with_store(store()))
+        .register(AuthPlugin::new().with_store(store(), validator()))
         .unwrap();
     let message = manager.boot().await.unwrap_err().to_string();
     assert!(message.contains("auth.jwt.guard"), "{message}");
@@ -112,7 +113,7 @@ async fn jwt_defaulting_onto_a_store_backed_guard_fails_closed_until_the_guard_i
         .unwrap();
     for config in [explicit, separate] {
         let plugin = AuthPlugin::new()
-            .with_store(store())
+            .with_store(store(), validator())
             .guard(AuthGuard::new("partner").unwrap());
         let (_, mut manager) = boot_with(config.load().unwrap(), plugin).await;
         manager.shutdown().await.unwrap();

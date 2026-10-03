@@ -85,14 +85,13 @@ fn routes() -> Router {
 }
 
 fn plugin() -> AuthPlugin {
-    let admin = AuthGuard::new("admin")
-        .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+    let store = || Arc::new(MemoryAuthStore::new(16).unwrap());
+    let admin = AuthGuard::new("admin").unwrap();
+    let admin = admin
+        .with_store(store(), super::accepting())
         .with_sessions();
-    AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-        .with_sessions()
-        .guard(admin)
+    let user = AuthPlugin::new().with_store(store(), super::accepting());
+    user.with_sessions().guard(admin)
 }
 
 struct Reply {

@@ -132,10 +132,16 @@ fn routes() -> Router {
 async fn boot(backend: Scripted) -> RunningPluginHarness {
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        )
         .with_sessions();
     let plugin = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(
+            Arc::new(MemoryAuthStore::new(16).unwrap()),
+            super::accepting(),
+        )
         .with_sessions()
         .guard(admin);
     super::harness()

@@ -22,7 +22,9 @@ const DATABASE_CONNECTIONS: u32 = 8;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let repository = ConfigLoader::new().load()?;
+    let repository = ConfigLoader::new()
+        .root(env!("CARGO_MANIFEST_DIR"))
+        .load()?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
 
     // 必须显式提供：每个进程各开一个默认文件，登录态、限流计数与订单就会按进程分裂，而且不会报错。
@@ -64,9 +66,8 @@ async fn main() -> kxed::Result<()> {
         )))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(auth_store))
-                .with_sessions()
-                .with_validator(accounts.clone()),
+                .with_store(Arc::new(auth_store), accounts.clone())
+                .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))
         .plugin(plugin)

@@ -53,11 +53,35 @@ pub(super) fn user() -> GuardName {
 }
 
 pub(super) fn sessions(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) -> AuthSessions {
-    AuthSessions::new(user(), store, config, TEXT_IDS).unwrap()
+    validated(store, config, accepting())
 }
 
+pub(super) fn validated(
+    store: Arc<dyn AuthStore>,
+    config: StatefulAuthConfig,
+    validator: Arc<dyn AuthSessionValidator>,
+) -> AuthSessions {
+    AuthSessions::new(user(), store, validator, config, TEXT_IDS).unwrap()
+}
+
+/// 账户状态不是被测对象时使用：每条记录的账户都有效。
+pub(crate) fn accepting() -> Arc<dyn AuthSessionValidator> {
+    Arc::new(Accepting)
+}
+
+struct Accepting;
+
+impl AuthSessionValidator for Accepting {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
+
+/// 这里的路由同时承担登录入口，路径策略由 `tests::policy` 单独覆盖，此处按匿名默认。
 pub(super) fn harness() -> PluginHarness {
-    PluginHarness::new().config_override("audit.actor_id_type", "varchar")
+    PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "anonymous")
 }
 
 pub(super) fn audit(now: i64) -> AuthAudit {

@@ -25,7 +25,9 @@ async fn boot(
     let directory = Arc::new(Directory::default());
     let accounts =
         Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());
-    let mut harness = PluginHarness::new().config_override("audit.actor_id_type", "varchar");
+    let mut harness = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.anonymous_paths", ["/account/login"]);
     if let Some(mode) = trusted_proxy {
         harness = harness.config_override("fly.accounts.trusted_proxy", mode);
     }
@@ -33,9 +35,11 @@ async fn boot(
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(64).unwrap()))
-                .with_sessions()
-                .with_validator(accounts.clone()),
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(64).unwrap()),
+                    accounts.clone(),
+                )
+                .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))
         .plugin(LivecellPlugin::new())

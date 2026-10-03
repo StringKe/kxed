@@ -18,13 +18,13 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
     let gate = Gate::new();
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&gate, 16))
+        .with_store(gated(&gate, 16), super::accepting())
         .with_sessions();
     let mut running = super::harness()
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&gate, 16))
+                .with_store(gated(&gate, 16), super::accepting())
                 .with_sessions()
                 .guard(admin_guard),
         )
@@ -101,7 +101,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&admin_gate, 16))
+        .with_store(gated(&admin_gate, 16), super::accepting())
         .with_sessions();
     let backend = FailingDelete {
         inner: cookies.clone(),
@@ -112,7 +112,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&user_gate, 16))
+                .with_store(gated(&user_gate, 16), super::accepting())
                 .with_sessions()
                 .guard(admin_guard),
         )
@@ -226,7 +226,7 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
-        .with_store(gated(&admin_gate, 256))
+        .with_store(gated(&admin_gate, 256), super::accepting())
         .with_sessions();
     let backend = FailingDelete {
         inner: cookies.clone(),
@@ -237,7 +237,7 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&user_gate, 256))
+                .with_store(gated(&user_gate, 256), super::accepting())
                 .with_sessions()
                 .guard(admin_guard),
         )

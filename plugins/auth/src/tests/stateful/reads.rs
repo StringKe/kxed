@@ -82,48 +82,12 @@ fn counting(fresh: bool) -> Arc<CountingStore> {
     })
 }
 
-#[tokio::test]
-async fn token_checks_without_validator_read_the_store_once() {
-    let store = counting(false);
-    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
-    let token = auth
-        .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
-        .await
-        .unwrap();
-    let identity = auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .unwrap();
-    store.loads.store(0, Ordering::SeqCst);
-    assert!(auth.validate_identity(&identity).await.unwrap());
-    assert_eq!(store.loads.load(Ordering::SeqCst), 1);
-    assert!(auth.session(&token.session.id).await.unwrap().is_some());
-    assert_eq!(store.loads.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn bearer_already_renewed_this_second_is_not_read_again() {
-    let store = counting(true);
-    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
-    let token = auth
-        .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
-        .await
-        .unwrap();
-    store.loads.store(0, Ordering::SeqCst);
-    let identity = auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .unwrap();
-    assert_eq!(identity.subject(), "alice");
-    assert_eq!(store.loads.load(Ordering::SeqCst), 1);
-}
-
+/// 本秒已续期的记录也要在 validator 之后重读，validator 期间的撤销不能被这次认证放行。
 #[tokio::test]
 async fn validator_keeps_the_post_validation_reread() {
     let store = counting(true);
     let version = Arc::new(super::AccountVersion::default());
-    let auth =
-        super::sessions(store.clone(), StatefulAuthConfig::default()).with_validator(version);
+    let auth = super::validated(store.clone(), StatefulAuthConfig::default(), version);
     let token = auth
         .issue_token(
             AuthPrincipal::new("alice").with_security_stamp("0"),

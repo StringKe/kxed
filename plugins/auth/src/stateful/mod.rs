@@ -34,15 +34,17 @@ pub struct AuthSessions {
     store: Arc<dyn AuthStore>,
     timeouts: Arc<store::timed::StoreTimeouts>,
     config: StatefulAuthConfig,
-    validator: Option<Arc<dyn AuthSessionValidator>>,
+    validator: Arc<dyn AuthSessionValidator>,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
 }
 
 impl AuthSessions {
+    /// validator 是必需参数：没有它时停用或删除账户不会让已签发的 token 与 session 失效。
     pub fn new(
         guard: GuardName,
         store: Arc<dyn AuthStore>,
+        validator: Arc<dyn AuthSessionValidator>,
         config: StatefulAuthConfig,
         actor_id: ActorIdKind,
     ) -> Result<Self, AuthError> {
@@ -59,7 +61,7 @@ impl AuthSessions {
             store,
             timeouts,
             config,
-            validator: None,
+            validator,
             #[cfg(feature = "session")]
             cookie: None,
         })
@@ -67,11 +69,6 @@ impl AuthSessions {
 
     pub fn guard(&self) -> &GuardName {
         &self.guard
-    }
-
-    pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
-        self.validator = Some(validator);
-        self
     }
 
     /// 没有登录用户时，签发由被签发的 principal 自己完成；其余写入记录当前操作者。
@@ -86,10 +83,6 @@ impl AuthSessions {
             by: actor.stamp(self.actor_id).map_err(|_| AuthError::Invalid)?,
             retention_seconds: self.config.revoked_retention_seconds,
         })
-    }
-
-    pub fn has_validator(&self) -> bool {
-        self.validator.is_some()
     }
 
     pub(crate) fn store_timeouts(&self) -> Arc<store::timed::StoreTimeouts> {
@@ -239,33 +232,17 @@ impl AuthSessions {
         record: StoredAuthSession,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        // 没有验证器也不是 cookie 记录时首次读取之后没有 await，重读得不到新结论；本秒已续期的记录也无需再写。
-        if self.validator.is_none()
-            && record.info.kind != AuthKind::Session
-            && (!touch || record.info.last_seen_at >= now()?)
-        {
-            return Ok(Some(record));
-        }
         // 验证器可能执行远程调用，结束后再次读取，不能让已撤销记录被活动续期复活。
         self.store.load(&record.info.id, now()?, touch).await
     }
 
     async fn principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        match &self.validator {
-            Some(validator) => tokio::time::timeout(
-                std::time::Duration::from_secs(self.config.operation_timeout_seconds),
-                validator.valid(record),
-            )
-            .await
-            .map_err(|_| {
-                AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)
-            })?,
-            None if record.principal.security_stamp.is_some() => Err(AuthError::unavailable_by(
-                UnavailableCause::ValidatorMissing,
-                &self.guard,
-            )),
-            None => Ok(true),
-        }
+        tokio::time::timeout(
+            std::time::Duration::from_secs(self.config.operation_timeout_seconds),
+            self.validator.valid(record),
+        )
+        .await
+        .map_err(|_| AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard))?
     }
 
     fn prepare(

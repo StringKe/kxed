@@ -14,7 +14,6 @@ pub enum UnavailableCause {
     StoreCorrupt,
     ForeignGuard,
     ValidatorTimeout,
-    ValidatorMissing,
     ValidatorFailed,
     CookieStore,
     CookieUnbound,
@@ -24,7 +23,7 @@ pub enum UnavailableCause {
     Entropy,
 }
 
-const CAUSES: usize = 14;
+const CAUSES: usize = 13;
 const LOG_WINDOW: Duration = Duration::from_secs(10);
 
 static COUNTS: [AtomicU64; CAUSES] = [const { AtomicU64::new(0) }; CAUSES];
@@ -49,7 +48,6 @@ impl UnavailableCause {
         Self::StoreCorrupt,
         Self::ForeignGuard,
         Self::ValidatorTimeout,
-        Self::ValidatorMissing,
         Self::ValidatorFailed,
         Self::CookieStore,
         Self::CookieUnbound,
@@ -72,7 +70,6 @@ impl UnavailableCause {
             Self::StoreCorrupt => "store_corrupt",
             Self::ForeignGuard => "foreign_guard",
             Self::ValidatorTimeout => "validator_timeout",
-            Self::ValidatorMissing => "validator_missing",
             Self::ValidatorFailed => "validator_failed",
             Self::CookieStore => "cookie_store",
             Self::CookieUnbound => "cookie_unbound",

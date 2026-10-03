@@ -32,7 +32,10 @@ async fn token_abilities_cap_the_registered_grants() {
     let mut running = PluginHarness::new()
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::stateful::accepting(),
+                )
                 .with_access(Arc::new(StaffAccess)),
         )
         .boot()

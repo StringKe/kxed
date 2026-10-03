@@ -12,7 +12,7 @@ use kxed::plugins::auth::{
 };
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -31,7 +31,7 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
     }
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), accepting())
         .with_sessions();
     let running = App::new()
         .runtime_config(config(&[(
@@ -43,7 +43,7 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), accepting())
                 .with_sessions()
                 .guard(admin),
         )
@@ -82,7 +82,12 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
     running.shutdown().await.unwrap();
 }
 
-struct CountingValidator(Arc<AtomicUsize>);
+/// 账户状态不是被测对象的用例使用：校验只计数、总是通过。
+pub(super) fn accepting() -> Arc<CountingValidator> {
+    Arc::new(CountingValidator(Arc::default()))
+}
+
+pub(super) struct CountingValidator(Arc<AtomicUsize>);
 
 impl AuthSessionValidator for CountingValidator {
     fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
@@ -102,13 +107,15 @@ async fn a_websocket_frame_checks_the_session_once() {
         .page("/desk", move || Probe(seen.clone(), "probe"))
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .runtime_config(config(&[]))
         .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
-                .with_validator(Arc::new(CountingValidator(checks.clone())))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    Arc::new(CountingValidator(checks.clone())),
+                )
                 .with_sessions(),
         )
         .plugin(plugin)

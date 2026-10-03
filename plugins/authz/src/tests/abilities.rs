@@ -13,10 +13,20 @@ use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
 use kxed_plugin_auth::{
-    AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore, RevokeScope,
+    AuthFuture, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use serde_json::json;
 use std::sync::Arc;
+
+/// 被测对象是 abilities 上限，账户本身总是有效。
+struct Anyone;
+
+impl AuthSessionValidator for Anyone {
+    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
 
 struct ReportAccess;
 
@@ -70,7 +80,10 @@ async fn token_abilities_narrow_authorization_decisions() {
         .config_override("authorization", config())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    Arc::new(Anyone),
+                )
                 .with_access(Arc::new(ReportAccess)),
         )
         .plugin(AuthorizationPlugin::new())

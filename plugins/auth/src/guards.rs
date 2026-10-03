@@ -8,8 +8,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
-    pub(crate) store: Option<Arc<dyn AuthStore>>,
-    pub(crate) validator: Option<Arc<dyn AuthSessionValidator>>,
+    pub(crate) store: Option<(Arc<dyn AuthStore>, Arc<dyn AuthSessionValidator>)>,
     pub(crate) access: Option<Arc<dyn GuardAccess>>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
@@ -23,13 +22,13 @@ impl AuthGuard {
         })
     }
 
-    pub fn with_store(mut self, store: Arc<dyn AuthStore>) -> Self {
-        self.store = Some(store);
-        self
-    }
-
-    pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
-        self.validator = Some(validator);
+    /// 认证记录存储总是与账户 validator 一起声明，停用或删除账户才能让已签发的记录失效。
+    pub fn with_store(
+        mut self,
+        store: Arc<dyn AuthStore>,
+        validator: Arc<dyn AuthSessionValidator>,
+    ) -> Self {
+        self.store = Some((store, validator));
         self
     }
 
@@ -50,7 +49,7 @@ impl AuthGuard {
         if self.sessions {
             return false;
         }
-        self.store.is_none() && self.validator.is_none() && self.access.is_none()
+        self.store.is_none() && self.access.is_none()
     }
 }
 

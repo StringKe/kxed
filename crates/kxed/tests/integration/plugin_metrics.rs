@@ -91,8 +91,9 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
     assert_series(
         &metrics,
         &[
-            "kxed_auth_decisions_total{guard=\"user\",outcome=\"anonymous\"} 1",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 1",
+            "kxed_auth_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 1",
+            "kxed_auth_decisions_total{guard=\"user\",outcome=\"anonymous\"} 0",
+            "kxed_authz_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 0",
             "kxed_authz_decisions_total{guard=\"user\",outcome=\"allow\"} 0",
         ],
     );

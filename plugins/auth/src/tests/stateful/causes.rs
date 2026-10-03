@@ -100,8 +100,11 @@ async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
         operation_timeout_seconds: 1,
         ..crate::StatefulAuthConfig::default()
     };
-    let auth = super::sessions(Arc::new(MemoryAuthStore::new(16).unwrap()), config)
-        .with_validator(Arc::new(HangingValidator));
+    let auth = super::validated(
+        Arc::new(MemoryAuthStore::new(16).unwrap()),
+        config,
+        Arc::new(HangingValidator),
+    );
     let result = tokio::time::timeout(
         Duration::from_secs(3),
         auth.issue_token(AuthPrincipal::new("alice"), LoginOptions::default()),

@@ -32,7 +32,10 @@ async fn start(recovery: bool) -> kxed::Running {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    super::accepting(),
+                )
                 .with_sessions(),
         )
         .plugin(plugin)

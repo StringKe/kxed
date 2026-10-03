@@ -13,17 +13,8 @@ pub(super) const ISSUER: &str = "kxed-full-backend";
 pub(super) const AUDIENCE: &str = "kxed-full-backend";
 pub(super) const ROLE_CLAIM: &str = "role";
 pub(super) const OPERATOR_ROLE: &str = "operator";
-const PROTECTED_PATHS: [&str; 9] = [
-    "/ws",
-    "/audit",
-    "/compute",
-    "/jobs",
-    "/push",
-    "/broadcast",
-    "/tasks",
-    "/cron",
-    "/rooms",
-];
+/// 未列出的路由按 `auth.default_policy = "required"` 要求 JWT，新增路由默认受保护。
+const PUBLIC_PATHS: [&str; 1] = ["/plugins"];
 
 #[derive(kxed::serde::Deserialize)]
 #[serde(crate = "kxed::serde", deny_unknown_fields)]
@@ -45,7 +36,7 @@ impl ConfigSection for AccessConfig {
     }
 }
 
-/// 两次加载同一组来源：第一次只取签名密钥，第二次把 JWT 校验与受保护路径作为 override 写入。
+/// 两次加载同一组来源：第一次只取签名密钥，第二次把 JWT 校验与路径策略作为 override 写入。
 pub(super) fn runtime(
     loader: impl Fn() -> Result<ConfigLoader, ConfigError>,
 ) -> kxed::Result<RuntimeConfig> {
@@ -56,7 +47,8 @@ pub(super) fn runtime(
         .expose_secret()
         .to_owned();
     let overrides = [
-        ("auth.required_paths", json!(PROTECTED_PATHS)),
+        ("auth.default_policy", json!("required")),
+        ("auth.anonymous_paths", json!(PUBLIC_PATHS)),
         ("auth.jwt.enabled", json!(true)),
         ("auth.jwt.issuers", json!([ISSUER])),
         ("auth.jwt.audiences", json!([AUDIENCE])),

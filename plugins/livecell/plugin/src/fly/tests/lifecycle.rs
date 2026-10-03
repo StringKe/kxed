@@ -14,9 +14,8 @@ fn accounts() -> Arc<FlyAccounts> {
 
 fn auth(accounts: Arc<FlyAccounts>) -> AuthPlugin {
     AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(128).unwrap()))
+        .with_store(Arc::new(MemoryAuthStore::new(128).unwrap()), accounts)
         .with_sessions()
-        .with_validator(accounts)
 }
 
 #[tokio::test]

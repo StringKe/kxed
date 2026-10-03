@@ -110,7 +110,11 @@ impl IssueFaults {
 async fn boot(store: Arc<IssueFaults>, cookies: &MokaStore) -> RunningPluginHarness {
     super::harness()
         .plugin(SessionPlugin::with_backend(cookies.clone()))
-        .plugin(AuthPlugin::new().with_store(store).with_sessions())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, super::accepting())
+                .with_sessions(),
+        )
         .boot()
         .await
         .unwrap()

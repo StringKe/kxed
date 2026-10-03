@@ -43,6 +43,9 @@
 - 同物异名与同名异物整理：facade 的 `kxed::PluginRoutes` 删除，统一用 `kxed::WsRoutes`（prelude 同步）；`kxed_presence::EventJsonError` 改名 `FrameJsonError`；`kxed_fabric::ConfigError` 改名 `FabricConfigError`。`kxed::auth`、`kxed::search` 等 9 个官方 plugin module 与 `kxed_fabric` 根部改为显式再导出，plugin crate 新增的公开项不再自动出现在 facade。
 - 新配置 `server.http.max_body_bytes`（默认 2097152，范围 1..=1073741824，常量 `kxed::MAX_HTTP_BODY_LIMIT`）约束全部 HTTP 路由的请求体，含直接读 `Body` 流的 handler 与 plugin 路由；读到超限回带 `Connection: close` 的 413，handler 自己已回 413 时保留其响应。与 `security.body_limit_bytes` 同时存在时取较小值。迁移：Livecell 上传或其他接收超过 2MiB 请求体的路由调大该值。
 - 新配置 `presence.max_owner_routes`（默认 8192，范围 1..=262144）取代写死的 Presence 单进程 route 上限，本机 bind 与对端快照 count 校验都用它，集群内必须一致。
+- Auth：`auth.default_policy` 默认改为 `required`，未声明的路径要求身份。迁移：把登录等公开入口写进 `auth.anonymous_paths`，Fly 应用写入账户前缀（例如 `/account`）；装了 AuthorizationPlugin 的公开路径还要写进 `authorization.public_paths`。
+- Auth：`AuthPlugin::with_store` 与 `AuthGuard::with_store` 改为 `with_store(store, validator)`，`with_validator` 删除；`AuthSessions::new` 增加 `validator` 参数，`AuthSessions::has_validator` 与 `UnavailableCause::ValidatorMissing` 删除。没有账户表的应用自己实现一个 `AuthSessionValidator`。
+- Auth：`auth.stateful.token_lifetime_seconds` 默认由 2592000（30 天）改为 604800（7 天），它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
 
 ### 新增
 
@@ -59,7 +62,7 @@
 - Fabric：`WireShape`、`MAX_WIRE_SHAPES`、`HELLO_VERSION`、`FabricHandle::boot_gated_with_wire_shapes`、`peer_wire_shape_matches`；`reset_peak_live_nodes` 公开并返回 u64。未配置 PSK、被动加入且 quorum 为 1、bind 或 advertise 为公网地址时启动写 warn。
 - Presence：`presence.single_connection` 在每个进程 start 时打开单登录；只用 `set_single_connection` 打开且进程处于集群时写 warn。
 - Livecell：`UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})`，集群中声明 `ProcessLocal` 时启动失败；`LivecellRuntime::upload_locality()`、`report_upload_store_degraded()`、`recovery_enabled()`。
-- Auth：`AuthGuards::requires_identity`、`TokenScope` 与 `AuthGuards::token_scope`；有 store 无 validator 的 guard 启动写 warn。
+- Auth：`AuthGuards::requires_identity`、`TokenScope` 与 `AuthGuards::token_scope`。
 - SDUI：`Validator::from_schema`、`without`、`schema`，`Dehydrator::from_schema`（白名单提交面）、`without`、`schema`，`impl IntoSchema for SchemaSource`，`Action::modal_form()`，`Infolist::from_schema`。
 - Fly：`ResourceContract` 的 `validator`、`dehydrator`、`infolist`、`routes`、`record_id` 有默认实现，从 `form()` 等派生；`ResourceErrorKind::Invalid` 与 `ResourceError::invalid`、`on_field`、`field`。
 - 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_duration_seconds`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。

@@ -43,9 +43,12 @@ impl Plugin for FlyAccountPlugin {
             let sessions = guards
                 .get(guard.as_str())
                 .cloned()
-                .filter(|sessions| sessions.supports_sessions() && sessions.has_validator());
+                .filter(|sessions| sessions.supports_sessions());
             let Some(sessions) = sessions else {
-                return Err(format!("Fly accounts require AuthPlugin session authentication and an account validator on guard `{guard}`").into());
+                return Err(format!(
+                    "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
+                )
+                .into());
             };
             self.accounts.install(sessions, config.clone())?;
             if let Err(error) = context.provide(self.accounts.as_ref().clone()) {

@@ -27,7 +27,11 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             let store = Arc::new(MemoryAuthStore::new(4096).map_err(text)?);
             app = app
                 .plugin(SessionPlugin::new())
-                .plugin(AuthPlugin::new().with_store(store).with_sessions())
+                .plugin(
+                    AuthPlugin::new()
+                        .with_store(store, Arc::new(authz::Accounts))
+                        .with_sessions(),
+                )
                 .plugin(AuthorizationPlugin::new());
         }
         "jwt" => {
