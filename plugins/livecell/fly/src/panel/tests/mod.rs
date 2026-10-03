@@ -1,5 +1,6 @@
 mod concurrency;
 mod navigation;
+mod teardown;
 mod theme;
 
 use super::{Panel, PanelAccess, PanelFuture};

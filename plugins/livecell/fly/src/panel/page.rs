@@ -52,10 +52,13 @@ impl PanelPage {
 
     async fn clear(&mut self) -> Result<(), String> {
         self.navigation = ResolvedNavigation::default();
-        if let Some(mut inner) = self.inner.take() {
-            inner.drop_component().await?;
-        }
-        Ok(())
+        let Some(inner) = &mut self.inner else {
+            return Ok(());
+        };
+        // 释放完成后才摘掉内层：中途取消时外层回到待释放队列，重试仍能释放内层。
+        let released = inner.drop_component().await;
+        self.inner = None;
+        released
     }
 }
 
@@ -83,12 +86,11 @@ impl LiveComponent for PanelPage {
                 return Ok(());
             };
             self.navigation = resolved;
-            let mut inner = (self.factory)(context)?;
+            let inner = self.inner.insert((self.factory)(context)?);
             if let Err(error) = inner.mount(context).await {
-                inner.drop_component().await?;
+                self.clear().await?;
                 return Err(error);
             }
-            self.inner = Some(inner);
             Ok(())
         })
     }
