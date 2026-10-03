@@ -252,3 +252,32 @@ async fn search_fetches_only_ids_and_rejects_hits_without_one() {
     let error = engine.search(&schema, &request).await.unwrap_err();
     assert!(matches!(error, SearchError::Engine(_)), "{error:?}");
 }
+
+/// 重定向不跟随：跨主机的 3xx 按引擎错误返回，API key 不会随请求发到另一台主机。
+#[tokio::test]
+async fn a_cross_host_redirect_is_not_followed() {
+    let other = Stub {
+        aliased: false,
+        exhausted: false,
+        missing_id: false,
+        put_failures: Arc::default(),
+        log: Arc::default(),
+    };
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_url = format!("http://{}", target.local_addr().unwrap());
+    let app = Router::new().fallback(reply).with_state(other.clone());
+    tokio::spawn(async move { axum::serve(target, app).await.unwrap() });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(move |uri: Uri| {
+        let location = format!("{other_url}{uri}");
+        async move { (StatusCode::FOUND, [("location", location)]).into_response() }
+    });
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
+    let schema = IndexSchema::new("docs", "docs", "id").searchable(["title"]);
+    let request = SearchRequest::new(Scope::global()).text("a");
+    let error = engine.search(&schema, &request).await.unwrap_err();
+    assert!(matches!(error, SearchError::Engine(_)), "{error:?}");
+    assert!(other.log.lock().unwrap().is_empty());
+}

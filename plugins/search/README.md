@@ -139,7 +139,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 `search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，其余外部引擎为 `timeout_ms`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
-`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
+`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。外部引擎的 HTTP 客户端不跟随重定向，3xx 回包按 `Engine` 返回，认证头与 Typesense API key 不会随跨主机重定向发出；`url` 要写最终地址，例如服务端只接受 HTTPS 时直接写 `https://`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 
 ## 错误
 
@@ -155,7 +155,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 |---|---|---|
 | `engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense,lake` | 无，不标 ignored；覆盖配置优先级、fail-closed、脱敏与 plugin 装配 |
 | `plugin` | 无 | 无，不标 ignored；`SearchPlugin` 的依赖、配置 fail-closed、readiness 与 shutdown |
-| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口与缺失 collection；Meilisearch 管理类 task 失败）与同步期限校验 |
+| `elasticsearch_status`、`clickhouse_status`、`typesense_status`、`meilisearch_status`、`sync_config` | 对应引擎 feature | 无，不标 ignored；本地 stub 验证状态分类（Elasticsearch 与 OpenSearch 的凭据类整批 `Unavailable`、探测到从未确认过的索引缺失逐条 `Failed`、bulk 条目回 `index_not_found_exception` 及其后再探测到缺失都整批 `Unavailable`、导入中途索引被删时返回错误且不写 dead letter、断点不越过失败页；ClickHouse 的请求设置、过载与大批量 key 的 URL 参数个数；Typesense 的别名切换缺口、缺失 collection 与跨主机重定向不跟随；Meilisearch 管理类 task 失败）与同步期限校验 |
 | `elasticsearch_sql` | `elasticsearch` | 无，不标 ignored；本地 stub 验证 `_sql` 翻页出错时补发 cursor 关闭，关闭失败仍返回已取到的行 |
 | `elasticsearch` | `elasticsearch` 或 `opensearch` | `KXED_TEST_SEARCH_ELASTICSEARCH_URL`、`KXED_TEST_SEARCH_OPENSEARCH_URL` |
 | `opensearch_sql` | `opensearch` | `KXED_TEST_SEARCH_OPENSEARCH_URL`；集群默认 `size_limit` 下写入 10001 条，验证翻页取全与 LIMIT、聚合被截断时的 `truncated` |

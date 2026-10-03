@@ -79,6 +79,7 @@ impl HttpClient {
         let client = reqwest::Client::builder()
             .timeout(timeout)
             .connect_timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| SearchError::Engine(format!("{engine} client could not be built")))?;
         Ok(Self {
