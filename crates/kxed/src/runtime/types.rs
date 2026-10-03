@@ -282,7 +282,7 @@ pub(crate) struct Runtime {
     pub(super) http_abandoned: HttpAbandonedRequests,
     pub(crate) http_handler_timeouts: HttpHandlerTimeouts,
     pub(crate) http_latency: super::metrics::http_latency::HttpLatency,
-    pub(crate) http_error_log: crate::log_window::LogWindow,
+    pub(crate) http_error_log: crate::log_window::KeyedLogWindow,
     pub(crate) http_timeout_log: crate::log_window::LogWindow,
     pub(crate) request_ids: super::request_id::RequestIdPrefix,
     pub(crate) app_version: Arc<str>,

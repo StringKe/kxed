@@ -3,6 +3,8 @@ mod response;
 mod tests;
 mod wire;
 
+pub use response::AppErrCode;
+
 use super::log_gate::LogGate;
 use crate::Reject;
 use axum::http::StatusCode;

@@ -86,7 +86,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         http_abandoned: Default::default(),
         http_handler_timeouts: Default::default(),
         http_latency: Default::default(),
-        http_error_log: LogWindow::new(HTTP_LOG_WINDOW),
+        http_error_log: crate::log_window::KeyedLogWindow::new(HTTP_LOG_WINDOW),
         http_timeout_log: LogWindow::new(HTTP_LOG_WINDOW),
         request_ids,
         app_version: settings.app_version,

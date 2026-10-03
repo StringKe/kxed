@@ -86,6 +86,7 @@
 - 仓库工具链升到 Rust `1.98.1`。
 - Security 的 CORS 响应 `Vary` 只列影响结果的请求头：`security.cors.allow_origins` 为来源列表时是 `Origin`，为 `["*"]` 时不带 `Vary`，不再固定附带 `Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。
 - 部署：production 下 session cookie 为 `Secure`；代理拓扑的 `server.connections.max_per_source` 设为 4096；EC2 binary 按 revision 安装；nginx、caddy、redis 与 debian 镜像升级。
+- HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条（原为全进程一条），新增 `code` 字段取 `AppErr` 的 code，不写 message；`AppErr` 转成响应时把 code 附在 response extensions 的 `kxed_core::AppErrCode` 上。
 
 ### 修复
 

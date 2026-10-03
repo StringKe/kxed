@@ -295,7 +295,8 @@ fn is_operations_path(path: &str) -> bool {
 }
 
 fn attach_request_guard(mut response: Response, guard: HttpRequestGuard) -> Response {
-    guard.record_response(response.status());
+    let code = response.extensions().get::<kxed_core::AppErrCode>();
+    guard.record_response(response.status(), code.map(kxed_core::AppErrCode::as_str));
     let request_id = axum::http::HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
     response.headers_mut().insert("x-request-id", request_id);

@@ -4,6 +4,17 @@ use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
+
+/// `AppErr` 转成响应时附在 response extensions 上的错误码，供 host 与中间件写日志时读取，不必解析响应体。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppErrCode(Cow<'static, str>);
+
+impl AppErrCode {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 impl IntoResponse for AppErr {
     fn into_response(self) -> Response {
@@ -11,6 +22,7 @@ impl IntoResponse for AppErr {
         let retry_after = self
             .retry_after_secs
             .or((self.status == StatusCode::SERVICE_UNAVAILABLE).then_some(1));
+        let code = self.code.clone().map(AppErrCode);
         let mut response = if self.code.is_none() && self.details.is_empty() {
             (self.status, self.message).into_response()
         } else {
@@ -20,6 +32,9 @@ impl IntoResponse for AppErr {
             response
                 .headers_mut()
                 .insert(RETRY_AFTER, HeaderValue::from(secs));
+        }
+        if let Some(code) = code {
+            response.extensions_mut().insert(code);
         }
         response
     }

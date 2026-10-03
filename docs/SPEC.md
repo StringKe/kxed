@@ -368,7 +368,7 @@ handler 从准入到返回响应头受 `server.http.handler_timeout`（默认 30
 | 条件 | 行为 | 指标与日志 |
 |---|---|---|
 | handler 在期限内没有返回响应头 | 返回 504（`text/plain`，message 为 `HTTP handler did not finish before server.http.handler_timeout`），带 `connection: close`，不再读取残留请求体；经 `kxed_core::DeadlineSetCookie` 登记的 `Set-Cookie`（如登录轮换出的新 session ID）随 504 下发。handler 可能已经执行 | `kxed_http_handler_timeout_total`；warn 每 10 秒至多一条，其余计入下一条的 `suppressed` |
-| handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每 10 秒至多一条 |
+| handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每个路由模板每 10 秒至多一条，字段为 `request_id`、`route`、`method`、`status`、`code`（`AppErr` 的 code，没有时为 `none`）与 `suppressed`，不写 message |
 
 请求体字节上限是 `server.http.max_body_bytes`（默认 2097152，即 2MiB，范围 1..=`kxed::MAX_HTTP_BODY_LIMIT`），对全部 HTTP 路由生效，包括直接读 `Body` 流的 handler 与 plugin 路由。注册 `SecurityPlugin` 后 `security.body_limit_bytes`（第 3.2 节）在内层再约束一次，生效上限取两者较小值。Livecell 等需要更大请求体的路由要求运维同时调大这两个值。
 
@@ -1171,7 +1171,7 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 | binary 以 `panic = "abort"` 构建 | WARN | 见第 4 节 |
 | Linux glibc 下没有设置 `MALLOC_ARENA_MAX` | INFO | `MALLOC_ARENA_MAX is not set; glibc creates up to 8 malloc arenas per core, set it (for example to 2) to bound resident memory` |
 
-四种协议的错误按同一张表分级。HTTP 的 handler `Err` 由响应状态码表达，框架不另写日志，只把取得 permit 之后的每个响应按状态类计入 `kxed_http_responses_total{class}`（`1xx` 到 `5xx`）。取得 permit 后、handler 产生响应前连接就被关闭的请求没有状态码，不进任何 class，改计入 `kxed_http_requests_abandoned_total{reason}`：`client_gone` 是客户端或负载均衡器先断开（依赖故障拖慢 handler 时，5xx 曲线可能持平而它上升），`shutdown_abort` 是停机的 HTTP drain 切片到期后取消连接。WebSocket、TCP 与 UDP 没有响应可承载状态码，由框架按 `AppErr` 状态码写日志：
+四种协议的错误按同一张表分级。HTTP 的 handler `Err` 由响应状态码表达：4xx 不写日志，5xx 每个路由模板每 10 秒写一条 WARN（字段见第 5.1 节），每个响应按状态类计入 `kxed_http_responses_total{class}`（`1xx` 到 `5xx`）。取得 permit 后、handler 产生响应前连接就被关闭的请求没有状态码，不进任何 class，改计入 `kxed_http_requests_abandoned_total{reason}`：`client_gone` 是客户端或负载均衡器先断开（依赖故障拖慢 handler 时，5xx 曲线可能持平而它上升），`shutdown_abort` 是停机的 HTTP drain 切片到期后取消连接。WebSocket、TCP 与 UDP 没有响应可承载状态码，由框架按 `AppErr` 状态码写日志：
 
 | 来源 | 状态码 | 级别 | 字段 |
 | --- | --- | --- | --- |

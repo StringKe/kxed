@@ -63,3 +63,62 @@ async fn a_panicking_handler_logs_inside_its_request_span_and_5xx_warnings_are_w
     let warnings = with_message(&events, "HTTP request ended with a server error");
     assert_eq!(warnings.len(), 1, "one 5xx warning per window");
 }
+
+async fn get(addr: SocketAddr, path: &str) -> String {
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
+        .await
+        .expect("request");
+    read_until(&mut client, "\r\n\r\n").await
+}
+
+/// 业务 handler 返回的 5xx 每个路由各写一条 warn，带 code 不带 message；4xx 不写。
+#[tokio::test]
+async fn business_server_errors_are_logged_per_route_without_their_message() {
+    let (capture, events) = Capture::new();
+    let _subscriber = tracing::subscriber::set_default(capture);
+    kxed_core::testing::pin_callsite_interest();
+    let runtime = http_shutdown_runtime().await;
+    let failing =
+        || async { Err::<(), _>(AppErr::message("card 4111 declined").with_code("billing_down")) };
+    let router = AxumRouter::new()
+        .route("/billing", axum::routing::get(failing))
+        .route("/report", axum::routing::get(failing))
+        .route(
+            "/missing",
+            axum::routing::get(|| async {
+                Err::<(), _>(AppErr::new(StatusCode::NOT_FOUND, "card 4111 missing"))
+            }),
+        );
+    let addr = serve_probe_http(&runtime, router).await;
+
+    for path in ["/billing", "/billing", "/report", "/missing"] {
+        get(addr, path).await;
+    }
+    runtime.shutdown().await.expect("shutdown");
+
+    let events = events.lock().clone();
+    let warnings = with_message(&events, "HTTP request ended with a server error");
+    let routes: Vec<_> = warnings
+        .iter()
+        .map(|event| event.fields.get("route").cloned().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        routes,
+        ["/billing", "/report"],
+        "one warning per route and window, none for 4xx"
+    );
+    for warning in &warnings {
+        assert_eq!(
+            warning.fields.get("code").map(String::as_str),
+            Some("billing_down")
+        );
+        assert_eq!(
+            warning.fields.get("status").map(String::as_str),
+            Some("500")
+        );
+        assert!(warning.fields.contains_key("request_id"));
+        assert!(warning.fields.values().all(|value| !value.contains("4111")));
+    }
+}

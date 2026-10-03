@@ -37,3 +37,15 @@ fn a_repeated_detail_key_keeps_only_the_last_value() {
     assert_eq!(error.detail("task_id"), Some("2"));
     assert_eq!(error.detail("missing"), None);
 }
+
+#[test]
+fn the_error_code_travels_on_the_response_extensions() {
+    let coded = AppErr::message("billing backend failed")
+        .with_code("billing_down")
+        .into_response();
+    let code = coded.extensions().get::<super::AppErrCode>().unwrap();
+    assert_eq!(code.as_str(), "billing_down");
+
+    let plain = AppErr::message("plain").into_response();
+    assert!(plain.extensions().get::<super::AppErrCode>().is_none());
+}

@@ -70,8 +70,9 @@ impl HttpRequestGuard {
             .handler_panicked("http", handler, Some(self.request_id()));
     }
 
-    /// 响应头产生时调用一次：计入状态码类别与耗时直方图，5xx 按窗口抽样写 warn。
-    pub(crate) fn record_response(&self, status: axum::http::StatusCode) {
+    /// 响应头产生时调用一次：计入状态码类别与耗时直方图，5xx 每个路由按窗口抽样写 warn。
+    /// 日志只带 `AppErr` 的 code，不带 message：message 由业务填写，可能含用户数据。
+    pub(crate) fn record_response(&self, status: axum::http::StatusCode, code: Option<&str>) {
         self.runtime.record_http_response(status);
         let route = self.labels.route();
         self.runtime.http_latency.record(
@@ -83,13 +84,18 @@ impl HttpRequestGuard {
         if !status.is_server_error() {
             return;
         }
-        if let Some(suppressed) = self.runtime.http_error_log.admit(std::time::Instant::now()) {
+        if let Some(suppressed) = self
+            .runtime
+            .http_error_log
+            .admit(route, std::time::Instant::now())
+        {
             let _entered = self.span.enter();
             tracing::warn!(
                 category = "http",
                 status = status.as_u16(),
                 method = %self.labels.method,
                 route,
+                code = code.unwrap_or("none"),
                 request_id = self.request_id(),
                 suppressed,
                 "HTTP request ended with a server error"

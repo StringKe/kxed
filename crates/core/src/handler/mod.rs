@@ -6,5 +6,5 @@ mod guard;
 mod log_gate;
 
 pub use context::AppCtx;
-pub use error::AppErr;
+pub use error::{AppErr, AppErrCode};
 pub use guard::{Authenticated, Guard};

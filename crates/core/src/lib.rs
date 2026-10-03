@@ -29,7 +29,7 @@ pub use config::{
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
-pub use handler::{AppCtx, AppErr, Authenticated, Guard};
+pub use handler::{AppCtx, AppErr, AppErrCode, Authenticated, Guard};
 #[doc(hidden)]
 pub use kind::kind_of;
 pub use request::{
