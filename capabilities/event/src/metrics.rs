@@ -182,14 +182,29 @@ impl EventMetrics {
     pub(crate) fn render(&self, inflight_bytes: usize) -> String {
         let snapshot = self.snapshot(inflight_bytes);
         let mut output = String::new();
-        render_by_identity(&mut output, "kxed_event_drop_total", &self.drop_by_identity);
-        let _ = writeln!(output, "# TYPE kxed_event_inflight_bytes gauge");
+        render_by_identity(
+            &mut output,
+            "kxed_event_drop_total",
+            "Event deliveries dropped before a subscriber ran them, by identity.",
+            &self.drop_by_identity,
+        );
+        header(
+            &mut output,
+            "kxed_event_inflight_bytes",
+            "gauge",
+            "Event payload bytes queued for local subscribers.",
+        );
         let _ = writeln!(
             output,
             "kxed_event_inflight_bytes {}",
             snapshot.inflight_bytes
         );
-        let _ = writeln!(output, "# TYPE kxed_event_admission_reject_total counter");
+        header(
+            &mut output,
+            "kxed_event_admission_reject_total",
+            "counter",
+            "Event deliveries refused because a byte or item budget was full, by scope.",
+        );
         for (scope, value) in [
             ("process_bytes", snapshot.process_byte_reject_total),
             ("subscriber_bytes", snapshot.subscriber_byte_reject_total),
@@ -200,15 +215,30 @@ impl EventMetrics {
                 "kxed_event_admission_reject_total{{scope=\"{scope}\"}} {value}"
             );
         }
-        let _ = writeln!(output, "# TYPE kxed_event_decode_reject_total counter");
+        header(
+            &mut output,
+            "kxed_event_decode_reject_total",
+            "counter",
+            "Event payloads a subscriber could not decode, including trailing bytes.",
+        );
         let _ = writeln!(
             output,
             "kxed_event_decode_reject_total {}",
             snapshot.decode_reject_total
         );
-        let _ = writeln!(output, "# TYPE kxed_event_panic_total counter");
+        header(
+            &mut output,
+            "kxed_event_panic_total",
+            "counter",
+            "Event handler invocations that panicked.",
+        );
         let _ = writeln!(output, "kxed_event_panic_total {}", snapshot.panic_total);
-        let _ = writeln!(output, "# TYPE kxed_event_wire_reject_total counter");
+        header(
+            &mut output,
+            "kxed_event_wire_reject_total",
+            "counter",
+            "Cross-process Event frames rejected before decoding the envelope.",
+        );
         let _ = writeln!(
             output,
             "kxed_event_wire_reject_total {}",
@@ -217,6 +247,7 @@ impl EventMetrics {
         render_by_identity(
             &mut output,
             "kxed_event_version_mismatch_total",
+            "Cross-process Event frames dropped because the schema version differs, by identity.",
             &self.version_mismatch_by_identity,
         );
         render_handlers(&mut output, &self.handler_by_identity);
@@ -231,8 +262,18 @@ impl EventMetrics {
     }
 }
 
+fn header(output: &mut String, name: &str, kind: &str, help: &str) {
+    let _ = writeln!(output, "# HELP {name} {help}");
+    let _ = writeln!(output, "# TYPE {name} {kind}");
+}
+
 fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, HandlerCounters>) {
-    let _ = writeln!(output, "# TYPE kxed_event_handler_total counter");
+    header(
+        output,
+        "kxed_event_handler_total",
+        "counter",
+        "Event handler invocations completed, by identity.",
+    );
     for (identity, counters) in handlers {
         let value = counters.completed.load(Ordering::Relaxed);
         let _ = writeln!(
@@ -240,7 +281,12 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
             "kxed_event_handler_total{{identity=\"{identity}\"}} {value}"
         );
     }
-    let _ = writeln!(output, "# TYPE kxed_event_handler_seconds_total counter");
+    header(
+        output,
+        "kxed_event_handler_seconds_total",
+        "counter",
+        "Seconds spent in completed Event handler invocations, by identity.",
+    );
     for (identity, counters) in handlers {
         let seconds = counters.nanos.load(Ordering::Relaxed) as f64 / 1e9;
         let _ = writeln!(
@@ -248,7 +294,12 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
             "kxed_event_handler_seconds_total{{identity=\"{identity}\"}} {seconds}"
         );
     }
-    let _ = writeln!(output, "# TYPE kxed_event_handler_inflight gauge");
+    header(
+        output,
+        "kxed_event_handler_inflight",
+        "gauge",
+        "Event handler invocations currently running, by identity.",
+    );
     for (identity, counters) in handlers {
         let value = counters.inflight.load(Ordering::Relaxed);
         let _ = writeln!(
@@ -263,9 +314,10 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
 fn render_by_identity(
     output: &mut String,
     name: &str,
+    help: &str,
     counters: &HashMap<&'static str, AtomicU64>,
 ) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    header(output, name, "counter", help);
     for (identity, counter) in counters {
         let _ = writeln!(
             output,

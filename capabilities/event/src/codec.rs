@@ -120,8 +120,13 @@ fn encode_rejection(error: &postcard::Error) -> Reject {
     }
 }
 
+/// 输入必须恰好用尽：对端在末尾追加字段时，`from_bytes` 会静默丢掉多出的字节，
+/// 旧进程按旧形状继续执行而不是拒绝这条形状不符的帧。
 pub fn postcard_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    postcard::from_bytes(bytes).ok()
+    match postcard::take_from_bytes(bytes) {
+        Ok((value, [])) => Some(value),
+        _ => None,
+    }
 }
 
 pub fn event_json_result<E: Serialize>(kind: &str, event: &E) -> Result<Bytes, EventJsonError> {
@@ -147,5 +152,17 @@ pub fn event_json_result<E: Serialize>(kind: &str, event: &E) -> Result<Bytes, E
             );
             Err(EventJsonError::Encode)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::postcard_from;
+
+    #[test]
+    fn postcard_from_rejects_trailing_bytes() {
+        assert_eq!(postcard_from::<u32>(&[1]), Some(1));
+        assert_eq!(postcard_from::<u32>(&[1, 0]), None);
+        assert_eq!(postcard_from::<(u32, u32)>(&[1]), None);
     }
 }
