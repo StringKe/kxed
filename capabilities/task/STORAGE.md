@@ -60,6 +60,20 @@ Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可�
 
 租约期内存储不可达会让 owner 失去租约，下一个 owner 按接管计一次 attempt（每个 attempt 至多 `MAX_TAKEOVERS` = 2 次接管），连续中断可能把任务结算为 `Lost`。`storage_lease_duration` 应大于预期的存储故障切换时间，排查时看 `kxed_task_settlement_ignored_total{reason="generation"}` 与下文的存储时钟指标。
 
+`cargo xtask db-outage` 给出了单次中断的放大量。条件：租期 6s，中断持续 10 至 19s（停机或冻结到 `/readyz` 翻为 503 后才恢复），中断前提交 6 个 0.5 至 10s 的任务。
+
+| 存储 | 场景数 | 每场景任务数 | 每场景执行次数 | Lost |
+| --- | --- | --- | --- | --- |
+| PostgreSQL、MySQL（N=1） | 各 10 | 7 | 13 | 0 |
+| PostgreSQL、MySQL（N=3） | 各 10 | 9 | 15 | 0 |
+| Redis、Valkey（N=1） | 10、40 | 9 | 15（Valkey 有 2 场景为 14） | 0 |
+| Redis、Valkey（N=3） | 9、40 | 15 | 21 | 0 |
+| 只断 Redis，Task 在 SQL 上 | 20 | 3 或 9 | 与任务数相同 | 0 |
+
+中断前提交的 6 个任务每个多执行一次，其余任务只执行一次。原因是中断长于租期：本机按已确认的租期停止执行，已跑完的任务也提交不了终态。存储恢复后租约已过期，任务由任一进程接管并从头执行。中断期间没有进程能领取，所以单次中断只多一次接管，到不了 `Lost`。`Lost` 需要同一 attempt 被接管超过 `MAX_TAKEOVERS` 次，即至少三次长于租期的中断落在同一个 attempt 里。
+
+按续租协议，租期内恢复的中断不产生重复执行，上表没有覆盖这种场景。旧 owner 租约过期后不能再提交结果（见[租约与执行权](#租约与执行权)），这是 fencing 的前提，放大量因此只能靠调大 `storage_lease_duration` 降低，代价是进程崩溃后的接管等待同样变长。
+
 默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
 
 停机先等本机 handler 停下，再写回或释放记录，这段等待以 `control_deadline` 为界。超时记带 `task_id` 的 warn 后照常写回或释放，下一个 owner 的 attempt 可能与仍在运行的 handler 重叠。handler 已返回而终态尚未提交的任务在 `control_deadline` 内先提交终态。
