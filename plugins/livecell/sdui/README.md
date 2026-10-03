@@ -35,7 +35,7 @@ Fly 在 SDUI 上组合后台应用，拥有 Panel、Resource、账户、租户�
 - [扩展指南](../../../docs/LIVECELL-COMPONENT.md)：自定义字段、列、Entry、Widget 和主题槽位。
 - [自定义字段示例](../../../examples/livecell-custom-field/README.md)：仓库外类型与内置组件组合。
 
-样式使用普通 CSS 文件、语义 class 或 `style!`。浏览器协议与资产交付由 [runtime](../engine/README.md) 负责。
+默认样式的颜色、阴影、圆角与主题配色参照 Mantine，外部参考见 [REFERENCES](../../../docs/REFERENCES.md#sdui-与应用开发)。样式使用普通 CSS 文件、语义 class 或 `style!`。浏览器协议与资产交付由 [runtime](../engine/README.md) 负责。
 
 ## 本地验证
 

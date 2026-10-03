@@ -12,7 +12,8 @@
 | [Filament Resource](https://filamentphp.com/docs/5.x/resources/overview) | 资源、页面与 CRUD 的应用组织 |
 | [Filament nested resources](https://filamentphp.com/docs/5.x/resources/nesting) | 父资源与子资源路由 |
 | [Filament tenancy](https://filamentphp.com/docs/5.x/users/tenancy) | 资源归属与租户上下文 |
-| [Ant Design docs/spec](https://github.com/ant-design/ant-design/tree/230af2a36430609a5164569522bfd0065dd0c059/docs/spec) | Fly 后台页面与主题设计，完整主题映射见 [Fly 设计规范](FLY-DESIGN.md) |
+| [Mantine](https://mantine.dev/)、[Mantine colors](https://mantine.dev/theming/colors/) | SDUI 组件的视觉：颜色、阴影、圆角与主题配色，以及 Card、Badge、Indicator、SemiCircleProgress 等组件的形态与命名 |
+| [Ant Design docs/spec](https://github.com/ant-design/ant-design/tree/230af2a36430609a5164569522bfd0065dd0c059/docs/spec) | Fly 后台的布局、动效、字号与交互规范，完整主题映射见 [Fly 设计规范](FLY-DESIGN.md) |
 
 kxed 对应合同分别是 [Livecell runtime](LIVECELL.md)、[SDUI](SDUI.md) 和 [Fly](FLY.md)。Rust 显式契约、同步 render、service 数据操作和普通 CSS 是本项目的实现边界。
 
