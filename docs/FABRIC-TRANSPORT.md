@@ -11,7 +11,8 @@ N=1 与 N>1 使用同一套 App 和 handler。N=1 的本机投递直接走 mailb
 kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品实现位于 `crates/fabric`：
 
 - 本机路径使用有界 mailbox 和 oneshot，不进入 codec、socket 或 serde。
-- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。Hello（与 MAC）之后双方各回 1 字节接纳确认：发起方先答，响应方收到后才答。接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限。任一条不成立就回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 `kxed_fabric_dial_failed_total`，日志只到 debug。对同一对端（按 NodeId、generation 与 capability）连续 dial 失败时逐 peer 指数退避：首次失败仍在下一个 mesh tick 重拨，之后间隔从 200ms 翻倍，封顶 5 秒；session 装上、对端换代或 capability 变化时清零，每次失败照常计数。对端已宣告 Departing 的同一代不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入。确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机时，安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算。当前 Hello version 为 6，读到 magic 与 version 这 5 字节就校验版本，不等 Hello 其余部分；版本不同 fail closed，两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total`。版本不同与 PSK 鉴权失败不会随重拨自愈，日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口；同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加。跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
+- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。Hello（与 MAC）之后双方各回 1 字节接纳确认：发起方先答，响应方收到后才答。接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限。任一条不成立就回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 `kxed_fabric_dial_failed_total`，日志只到 debug。对同一对端（按 NodeId、generation 与 capability）连续 dial 失败时逐 peer 指数退避：首次失败仍在下一个 mesh tick 重拨，之后间隔从 200ms 翻倍，封顶 5 秒；session 装上、对端换代或 capability 变化时清零，每次失败照常计数。对端已宣告 Departing 的同一代不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入。确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机时，安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算。当前 Hello version 为 7（crate 根导出 `kxed_fabric::HELLO_VERSION`），读到 magic 与 version 这 5 字节就校验版本，不等 Hello 其余部分；版本不同 fail closed，两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total`。版本不同与 PSK 鉴权失败不会随重拨自愈，日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口；同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加。跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
+- Hello 在 33 字节定长部分（magic 4、version 1、capabilities 3、node 16、generation 8、task gates 1）之后带 wire 形状表：u16 LE 条目数，加至多 `MAX_WIRE_SHAPES`（4096）条 `(u64 LE id, u64 LE shape)`，id 严格升序；配置 PSK 时 MAC 覆盖包括形状表在内的完整 Hello。比对规则见下文「wire 形状表」。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，`tell_acked` 把它与发送前的 `TooLarge`、`Closed` 一样按 `tell` 口径计数（零 deadline 计入 `kxed_fabric_tell_busy_total`），超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
 - control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。信用窗口 256 条分两档：Event、广播、持久 Task 存储变更提示（扇出类），单连接 push 与 Event（`KIND_CONNECTION_PUSH`、`KIND_CONNECTION_EVENT`）、`KIND_PLUGIN_SESSION` 与 Resident notify（由用户与会话流量直接驱动，可被洪泛）这 8 个 kind 只能用地板以上的 224 条；Ask 帧（Resident call、Resident release、业务 dispatch 等）最多用 240 条，因为在途 ask 的信用要等对端 Reply 离开写队列才归还，对端 handler 挂起时会一直占到调用方 deadline；其余 tell（Presence 控制帧、除存储变更提示外的 Task 传输）可用到 255 条，最后一条留给放置探针。入站侧业务 ask 的 handler 额度是每 session 24 个，按类别分四条队列：`KIND_TASK_EXECUTE`、`KIND_RESIDENT_CALL`、其余 Task 传输 ask（含 result long poll）与其余业务 ask。每条队列按到达顺序先取本类别额度（每类至多 16 个），再取 session 共用的 24 个，因此一类 handler 全部挂起时最多占 16 个，其余类别仍有 8 个可用且不排在它后面；四类合计与全进程 1024 个 handler 额度不变。控制面 ask（目前只有 `KIND_RESIDENT_RELEASE`）不进这四条队列，直接取每 session 4 个独立额度与全进程额度，取不到回 `Busy`，额度已关闭回 `Closed`。洪泛类流量把窗口压满后，ask 仍有 16 条、控制面 tell 仍有 31 条信用；挂起的 ask 占满自己的份额后，控制面 tell 仍有 15 条信用。
@@ -58,6 +59,24 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 `Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；全部失败时返回按优先级聚合的原因（`Busy` 优先，其次 `TooLarge`、`Closed`、`PeerDead`、`NoRoute`），`Busy` 计入 `kxed_fabric_tell_busy_total{dest="topic"}`，`Closed`、`PeerDead`、`NoRoute` 与 `TooLarge` 计入对应的 `kxed_fabric_tell_reject_total{reason}`，对端全部断连不会被报成背压；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；`tell` 的各候选同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。`tell_acked` 的 fallback 中非 owner 在 admission 回 `NoRoute`，只有 owner 能 ack 成功，因此任一候选 ack 成功即返回 `Ok`，全部失败时才按上面的优先级返回错误。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），换代触发 `presence.evict_generation`（只清空旧 generation 写入的 route，新一代在驱逐前已写入的 route 保留），在 Presence 全量对账完成之前，受影响 uid 的推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。从未登录或已离线的 uid 永远没有 route，这个放大是稳态而不是短窗口，所以 fallback 有两道上限：同一 uid 在 1 秒窗口内最多扇出 4 次，超出的推送不再向 peer 发帧，本机 hook 之外按 `NoRoute` 返回并计入 `kxed_fabric_user_convergence_suppressed_total`，窗口结束后恢复；acked 版本每次占 N-1 个 ack 槽，同时在途的 acked 扇出最多 16 个，满时立即返回 `Overloaded` 并计入 `kxed_fabric_user_convergence_acked_full_total`；这次 `Overloaded` 不计入该 uid 的扇出窗口，重试不会被短路成 `NoRoute`。窗口只跟踪 4096 个 uid，表满且清不出过期项时对新 uid 放行不限流，宁可多扇出也不丢刚 bind 的用户的推送；表满期间清扫过期项在全局锁内遍历全表，每 250ms（窗口的四分之一）至多一次，间隔内的新 uid 直接放行，不再逐条重扫。route 一旦传播到本机，推送直接走 canonical owner，不再经过这两道上限。
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
+
+`#[dispatch]` 的应答在 handler 返回 `AppErr` 时按 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>)` 五元组编码，反序列化拒绝非法 status 与保留的 detail 键（`error`、`message`）。这个形状与只带 status 和 message 的旧形状不兼容，滚动升级须整批替换。
+
+### wire 形状表
+
+宏为 `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]` 声明计算的形状指纹（见 [`SPEC.md`](SPEC.md) 第 7.10 节）由 facade 收集后放进 Hello 的形状表，Fabric 只负责交换与比对：
+
+| 条件 | 行为 | 指标 |
+|---|---|---|
+| id 是 Fabric kind（`KIND_RESERVED < id <= u16::MAX`，即 `#[dispatch]` 的 kind），两端都声明且形状不同 | 选 peer 时跳过该对端，定向发送与入站解码前按 `NoRoute` 拒绝 | `kxed_fabric_wire_shape_mismatch_total` 逐次计数；存在不符项的 session 数是 gauge `kxed_fabric_wire_shape_mismatch_peers` |
+| id 在宿主命名空间（大于 `u16::MAX`：最高字节是 surface，其余 56 位是 `fnv1a64("{identity}:{version}")`），用于 Task、Event、Resident | Fabric 不执行，宿主用 `FabricHandle::peer_wire_shape_matches(peer, id)` 查询；Task 远端执行的接收侧据此拒收形状不符的发送端 | 同上 |
+| 只有一端声明了某个 id | 不受影响 | 无 |
+
+新增一个 kind 不改变已有条目，可以滚动升级；Hello 版本不同仍须整批替换。直接组装 Fabric 的 host 用 `FabricHandle::boot_gated_with_wire_shapes` 传入形状表，类型是 `kxed_fabric::WireShape { id, shape }`。
+
+### wire golden
+
+`crates/fabric/src/tests/wire_golden.rs` 把 Hello、全部 Frame、放置探针 payload、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。
 
 ### 能力校验
 
@@ -133,13 +152,13 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 ### `fabric.placement.quorum` 的传输面含义
 
-`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 digest，并以帧中回显的本机时钟戳作为该指纹的新鲜时刻，未带回显的探针不计入；`agreeing` 只计入指纹匹配且新鲜时刻未超过 3 秒 TTL 的成员数含本机，接收时刻只用于 15 秒静默判定与 `kxed_fabric_placement_silent_peers`，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
+`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。seeds 为空、quorum 为 1 的进程被别的进程当作 seed 拉进集群时配置层拦不住，它在第一次观察到远端成员时写一条 warn，提示配置 seeds 与多数派 quorum。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 digest，并以帧中回显的本机时钟戳作为该指纹的新鲜时刻，未带回显的探针不计入；`agreeing` 只计入指纹匹配且新鲜时刻未超过 3 秒 TTL 的成员数含本机，接收时刻只用于 15 秒静默判定与 `kxed_fabric_placement_silent_peers`，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
 
 quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影与经 gossip 发布的静默报告，不读本机 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。session 断开而 gossip 仍可达的进程要等被 quorum 个成员报告静默满 15 秒才退出 Resident 候选集与显式内存 Cron 的 scheduler 候选集，此前它名下的 key 与 schedule 不可用，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节；Cron 的取消、probe 与模板扇出仍投给全部 scheduling 成员，被隔离的副本计入 unreachable。
 
 `N/2 + 1` 是硬要求而不是建议：quorum 配得不是活节点数的多数派时，对称分区的两侧可以同时成立 agreement 并各自激活同一实体。配置了 `fabric.placement.expected_nodes` 时这条要求在启动期就 fail-closed，`quorum * 2 <= expected_nodes` 直接拒绝启动；没有声明规模时配置层比不了实际规模，复核落在 mesh tick。
 
-运行期复核用两个不同口径，这个不对称是有意的。告警用活节点数的**高水位**：`peak > 1 && quorum <= peak / 2` 时 `kxed_fabric_placement_quorum_undersized` 置 1，进入该状态写一条 error，恢复时写一条 info。用当前值会让告警恰好在最危险的一侧熄灭，因为对称分区后少数派一侧的活节点数同样缩小，`quorum <= 当前活节点数 / 2` 在那一侧反而不成立。高水位只增不减，真实缩容后需要 `#[doc(hidden)] reset_peak_live_nodes()` 显式复位；刻意不做基于时间的自动衰减，那会在长分区里把高水位悄悄降回来，正好复现缺陷。
+运行期复核用两个不同口径，这个不对称是有意的。告警用活节点数的**高水位**：`peak > 1 && quorum <= peak / 2` 时 `kxed_fabric_placement_quorum_undersized` 置 1，进入该状态写一条 error，恢复时写一条 info。用当前值会让告警恰好在最危险的一侧熄灭，因为对称分区后少数派一侧的活节点数同样缩小，`quorum <= 当前活节点数 / 2` 在那一侧反而不成立。高水位只在对端优雅退出时下降：对端发出 Departing 后，该 (peer, generation) 第一次记入时高水位降一格，下限 1，已宣告离开但仍在视图里的成员不计入高水位。crash、分区与 SIGKILL 不下降，crash 缩容后由应用调用 `Running::reset_fabric_peak_live_nodes()`（返回复位后的值）或重启进程复位，Fabric 层的接口是 `FabricHandle::reset_peak_live_nodes() -> u64`。刻意不做基于时间的自动衰减，那会在长分区里把高水位悄悄降回来，正好复现缺陷。
 
 fail-closed 用**当前**活节点数并带 30 秒 grace：`quorum <= 当前活节点数 / 2` 连续成立 30 秒后，`resident_hosts()` 返回 `DegradedReason::QuorumUndersized`，放置面停止发放新归属。这里不能用高水位，因为它不衰减，一次滚动扩容的瞬时峰值会把放置面永久关死。30 秒 grace 让滚动扩容与冷启动正常经过 undersized 而不制造放置中断。
 
@@ -205,7 +224,9 @@ Fabric 自有 task 的失败不可恢复：service 在停机前退出（membersh
 
 ### `fabric.psk` 提供什么
 
-Fabric TCP 与 chitchat UDP 支持可选预共享密钥 `fabric.psk`（`KXED__FABRIC__PSK`，至少 8 字符）。密钥经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。
+Fabric TCP 与 chitchat UDP 支持可选预共享密钥 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时报 `fabric.psk must be at least 32 bytes`，不回显密钥）。密钥经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。
+
+没有配置 PSK 的进程在多节点部署里写一条 warn（`fabric.psk is not set; any process that can reach the Fabric TCP and gossip ports can join this mesh`）：`fabric.seeds` 非空时启动即写，seeds 为空的进程在第一次观察到远端成员时写。gauge `kxed_fabric_psk_configured` 为 0 表示本进程没有 PSK，告警 `KxedFabricPskMissing` 据此发现全部进程都缺 PSK、谁也不拒绝谁的情形。
 
 TCP 握手：双方各发一个 49 字节包（33 字节 Hello，magic 换成 `KXEA`，加 16 字节 CSPRNG nonce），再交换 16 字节 MAC。MAC 的输入是 `角色 domain 前缀 || 本条 TCP 连接的 (initiator, responder) socket 地址 || 按角色排序的两个 Hello || 按角色排序的两个 nonce`；两端对同一条连接算出同一份 transcript，但 initiator 与 responder 用不同的 domain 前缀，所以一侧的 MAC 不能当作另一侧的应答。responder 先验证对端 MAC 再发送自己的，不持 PSK 的探测方因此拿不到任何可搬运的 MAC。dial 与 accept 两侧的鉴权失败都断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn。v4-mapped IPv6 地址在参与 MAC 前归一为 IPv4，IPv6 的 scope_id 与 flowinfo 参与 MAC 前置 0，双栈监听与两端网卡索引不同的 link-local 地址都不会误判。
 
@@ -221,9 +242,19 @@ gossip：每个 UDP datagram 末尾追加 16 字节 keyed MAC，输入是 domain
 
 因此 PSK 是端点准入与纵深防护，不是通道安全。`7900/tcp` 与 `7901/udp` 仍然必须只存在于可信私网，由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面。轮换流程见 [`SECURITY.md`](../SECURITY.md)。
 
+### 帧不加密的取舍
+
+Fabric 帧不做加密与完整性保护是有意的取舍，不是待补的缺口：
+
+- 执行面之间的流量都在同一应用的私网内，加一层 TLS 或 AEAD 会让每条 tell、ask 与 Reply 多一次加解密，并引入证书或密钥分发；这些成本落在 Fabric 的每消息热路径上。
+- 需要跨不可信网络时，链路层的方案已经成熟：WireGuard、IPsec、云厂商 VPC 内网或服务网格的 mTLS 隧道都能在不改 kxed 的前提下提供机密性与完整性。
+- PSK 只解决「谁能加入」，不解决「链路上的人能看到或改什么」，两件事分开配置。
+
+部署要求因此固定为：Fabric TCP（默认 7900）与 gossip UDP（默认 7901）只走私有网络或隧道。`fabric.cluster.bind`、`fabric.cluster.advertise`、`fabric.gossip.bind` 或 `fabric.gossip.advertise` 落在公网地址时，启动写一条 warn（`Fabric <endpoint> uses a public address; Fabric frames are neither encrypted nor integrity-protected, keep the mesh on a private network or a tunnel`）。不算公网的地址是：通配地址、回环、私网段、CGNAT 共享段 `100.64.0.0/10`、IPv6 ULA 与链路本地地址。
+
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端在被静默排除之前仍在 HRW 候选集里；`kxed_fabric_placement_excluded_peers` 是被 quorum 报告为静默而退出 Resident 或显式内存 Cron 任一候选集的成员数，可能含本机；`kxed_fabric_mesh_tick_stall_total` 是本机 mesh tick 相邻两次间隔超过 3 秒（SIGSTOP、调度饥饿）的次数，每次同时写一条带停顿时长 `stall_ms` 的 warn，60 秒内至多一条并带省略次数 `suppressed`，对端把本机报成静默时用它区分本机阻塞与链路故障；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。`kxed_fabric_inbound_drop_total{reason}` 按 `busy`（入站容量、byte budget 或 accepting 拒绝）、`drop_oldest`（信用失同步时淘汰最旧 entry）、`no_route`（本进程没有该 kind 的 route 或 admission 判非 owner）、`rejected`（handler 自己的其他拒绝，含关闭中的 `Closed`）与 `panic`（Tell route panic）分开计数；`kxed_fabric_ask_reject_total{reason}` 按 `busy`、`closed`、`peer_dead`、`no_route`、`too_large`、`overloaded` 统计本机发出的 ask 被拒，发送前的准入失败与对端回来的 session 级 Busy 都在其中，超时不计入。Tell 被 handler 拒绝时，`busy` 与 `no_route` 只计数不写日志，其余拒绝与 panic 同一 kind 每 5 秒最多写一条 warn 或 error，洪泛不会逐帧写日志。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`（对端 Departing 时下降，见上文 quorum 一节）、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject、task failure，以及 `kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total` 与 `kxed_fabric_wire_shape_mismatch_peers` series，全部 family 都带 `# HELP`；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端在被静默排除之前仍在 HRW 候选集里；`kxed_fabric_placement_excluded_peers` 是被 quorum 报告为静默而退出 Resident 或显式内存 Cron 任一候选集的成员数，可能含本机；`kxed_fabric_mesh_tick_stall_total` 是本机 mesh tick 相邻两次间隔超过 3 秒（SIGSTOP、调度饥饿）的次数，每次同时写一条带停顿时长 `stall_ms` 的 warn，60 秒内至多一条并带省略次数 `suppressed`，对端把本机报成静默时用它区分本机阻塞与链路故障；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。`kxed_fabric_inbound_drop_total{reason}` 按 `busy`（入站容量、byte budget 或 accepting 拒绝）、`drop_oldest`（信用失同步时淘汰最旧 entry）、`no_route`（本进程没有该 kind 的 route 或 admission 判非 owner）、`rejected`（handler 自己的其他拒绝，含关闭中的 `Closed`）与 `panic`（Tell route panic）分开计数；`kxed_fabric_ask_reject_total{reason}` 按 `busy`、`closed`、`peer_dead`、`no_route`、`too_large`、`overloaded` 统计本机发出的 ask 被拒，发送前的准入失败与对端回来的 session 级 Busy 都在其中，超时不计入。Tell 被 handler 拒绝时，`busy` 与 `no_route` 只计数不写日志，其余拒绝与 panic 同一 kind 每 5 秒最多写一条 warn 或 error，洪泛不会逐帧写日志。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 
@@ -236,8 +267,8 @@ KXED_N=10 ./target/release/kxed-orchestrator
 ./target/release/kxed-resident-orchestrator
 ```
 
-B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R10、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。运行时性能与多进程结论必须对应实际运行的 revision、环境、命令和结果；缺少对应验证时为 `UNKNOWN`，不以历史结果代替。
+B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R11、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。运行时性能与多进程结论必须对应实际运行的 revision、环境、命令和结果；缺少对应验证时为 `UNKNOWN`，不以历史结果代替。
 
 PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R10 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行对应场景，汇总配置、指标和判定。
 
-Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者、单向入站与被隔离进程发出的 gossip，证明执行者唯一，五种分区下多数派都接管被隔离进程名下的 key 且接管之后被隔离进程不再执行调用，除只丢出向 gossip 外探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立；只断 session 或只断入站时接管经静默排除，不早于 15 秒。多机 ssh 放置与间接连通分区是 `UNKNOWN`，解除条件：在对应拓扑中注入分区并按 R10 的判据汇总。
+Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者、单向入站与被隔离进程发出的 gossip，证明执行者唯一，五种分区下多数派都接管被隔离进程名下的 key 且接管之后被隔离进程不再执行调用，除只丢出向 gossip 外探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立；只断 session 或只断入站时接管经静默排除，不早于 15 秒。间接连通分区由同一 harness 的 R11 注入（只切断 owner 与第三个进程之间的两个平面，经中间进程的路径保持连通），放置面不 degraded、互报静默的两端不被排除这组结论已由 `crates/fabric` 的单元测试证明，见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。R11 与多机 ssh 放置的分区在当前 revision 上没有运行记录，是 `UNKNOWN`，解除条件：在 docker 放置下运行 R11、在 ssh 放置下注入分区，并按 R10 的安全性判据汇总。
