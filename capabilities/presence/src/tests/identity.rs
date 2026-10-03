@@ -121,4 +121,29 @@ async fn presence_frames_not_bound_to_the_session_identity_are_refused() {
     fabric.shutdown().await;
 }
 
+/// 快照 count 的接收端上限取 `presence.max_owner_routes` 的配置值，而不是固定常量。
+#[tokio::test]
+async fn snapshot_counts_are_bounded_by_the_configured_owner_route_limit() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::managed(fabric.clone()).unwrap();
+    presence.set_max_owner_routes(4);
+    let node = fabric.local_id();
+    let generation = fabric.local_generation();
+    let begin = |count: u64| {
+        let frame = SyncFrame::Begin {
+            node: node.0,
+            generation,
+            revision: presence.next_sequence(),
+            count,
+        };
+        let payload = postcard::to_allocvec(&frame).unwrap();
+        envelope(KIND_PRESENCE_SYNC, payload, Some(node), Some(generation))
+    };
+
+    assert_eq!(presence.validate_sync(&begin(4)), Ok(()));
+    assert_eq!(presence.validate_sync(&begin(5)), Err(Reject::TooLarge));
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 use super::*;

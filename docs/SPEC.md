@@ -913,7 +913,7 @@ sequence 是混合逻辑时钟：高 48 位取本次变更时刻的墙钟毫秒�
 
 Put 和 Evict 是增量传播。新 peer、新 generation 或对该 peer 的明确发送失败触发权威快照，运行时另以 5 秒周期修复晚加入和丢帧；普通成功 mutation 不发送全量。接收端把每个 Put、Evict 和 Sync 的 claimed node、generation 与实际 Fabric Session peer identity 绑定，不能代报其它活节点。
 
-单 owner snapshot 最多声明 8192 条 route，与默认的 4096 个 WS/TCP connection slot 加 4096 个 UDP binding 对应，但不随 `server.connections.max` 与 `server.udp.max_bindings` 变化；接收端对超限 count 返回 `TooLarge`。发送端在 bind 时执行同一上限：本进程已持有 8192 条 canonical route 时，新 uid 的 bind 返回 `Busy` 且不改变本机状态，已持有 uid 的重绑不受影响，快照 count 因此不会越界。
+单 owner snapshot 最多声明 `presence.max_owner_routes` 条 route（默认 8192，与默认的 4096 个 WS/TCP connection slot 加 4096 个 UDP binding 对应），它不随 `server.connections.max` 与 `server.udp.max_bindings` 变化；接收端用本进程的配置值校验，对超限 count 返回 `TooLarge`。发送端在 bind 时执行同一上限：本进程已持有这么多条 canonical route 时，新 uid 的 bind 返回 `Busy` 且不改变本机状态，已持有 uid 的重绑不受影响，快照 count 因此不会越界。两端配置不同时，配置较大的进程发出的快照会被配置较小的进程整份拒收，所以集群内必须使用同一个值。
 
 快照使用 generation、revision 和 Begin/Entry/End 边界：
 

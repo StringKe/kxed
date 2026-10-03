@@ -14,7 +14,9 @@ pub(super) const FRAME_RETRY_LIMIT: Duration = Duration::from_millis(500);
 pub(super) const END_ACK_DEADLINE: Duration = Duration::from_secs(1);
 pub(super) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(1);
 pub(crate) const PRESENCE_TOPIC: &[u8] = b"presence";
-pub(super) const PRESENCE_OWNER_ROUTE_CAPACITY: u64 = 8_192;
+pub(super) const DEFAULT_OWNER_ROUTES: u64 = 8_192;
+/// 与 Fabric PresenceTable 的全表 route 上限相同，单个 owner 不可能持有更多。
+pub(super) const MAX_OWNER_ROUTES: u64 = 262_144;
 pub(super) const OWNER_SWEEP_BATCH: usize = 256;
 pub(super) const EVICT_TOMBSTONE_CAPACITY: usize = 8_192;
 pub(super) const MAX_SEQUENCE_LEAD: Duration = Duration::from_secs(24 * 60 * 60);

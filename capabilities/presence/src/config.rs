@@ -1,16 +1,39 @@
-use kxed_core::{ConfigSection, ProcessTopology};
+use crate::types::{DEFAULT_OWNER_ROUTES, MAX_OWNER_ROUTES};
+use kxed_core::{ConfigError, ConfigSection, ProcessTopology};
 use serde::Deserialize;
 
-/// `presence` 配置段，缺省全部为 false。
-#[derive(Clone, Debug, Default, Deserialize)]
+/// `presence` 配置段。
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct PresenceConfig {
     /// 单登录的集群级开关：每个进程在 `start` 时按它打开，同一份配置保证全部进程一致。
     pub single_connection: bool,
+    /// 单进程持有的 canonical route 上限，也是接收端校验对端快照 count 的上限，集群内必须一致。
+    pub max_owner_routes: u64,
+}
+
+impl Default for PresenceConfig {
+    fn default() -> Self {
+        Self {
+            single_connection: false,
+            max_owner_routes: DEFAULT_OWNER_ROUTES,
+        }
+    }
 }
 
 impl ConfigSection for PresenceConfig {
     const NAMESPACE: &'static str = "presence";
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if (1..=MAX_OWNER_ROUTES).contains(&self.max_owner_routes) {
+            Ok(())
+        } else {
+            Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: format!("max_owner_routes must be in 1..={MAX_OWNER_ROUTES}"),
+            })
+        }
+    }
 }
 
 /// 旧连接由它所在的进程按自己的开关摘下，只在部分进程用代码打开时，落在其他进程上的

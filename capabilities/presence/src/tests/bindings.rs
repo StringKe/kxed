@@ -168,7 +168,8 @@ async fn uid_admission_guarantees_every_presence_control_frame_fits() {
 async fn bind_stops_admitting_new_uids_at_the_owner_snapshot_capacity() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let presence = PresenceRuntime::new(fabric.clone()).unwrap();
-    let capacity = crate::types::PRESENCE_OWNER_ROUTE_CAPACITY as usize;
+    let capacity = 64;
+    presence.set_max_owner_routes(capacity as u64);
     let uid = |index: usize| Uid(Bytes::from(format!("owned-{index}")));
     let mut receivers = Vec::new();
     let mut bind = |uid: Uid, id: ConnId| {

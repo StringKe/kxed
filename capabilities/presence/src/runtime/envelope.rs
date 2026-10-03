@@ -40,7 +40,7 @@ impl PresenceRuntime {
     fn validate_sync_frame(&self, env: &Envelope, frame: &SyncFrame) -> Result<(), Reject> {
         let (node, generation, count) = sync_identity(frame);
         self.validate_source(env, node, generation, sync_frame_sequence(frame))?;
-        if count.is_some_and(|count| count > PRESENCE_OWNER_ROUTE_CAPACITY) {
+        if count.is_some_and(|count| count > self.max_owner_routes()) {
             return Err(Reject::TooLarge);
         }
         Ok(())

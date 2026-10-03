@@ -42,6 +42,7 @@
 - plugin lifecycle 上下文（`PluginBuild`、`PluginStart`、`PluginReady`、`PluginDrain`、`PluginShutdown`）的 `state::<T>()` 改名 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`；handler 侧的 `AppCtx::state` 保持返回 `Option`。迁移：plugin hook 里的 `ctx.state::<T>()?` 改为 `ctx.require_state::<T>()?`。
 - 同物异名与同名异物整理：facade 的 `kxed::PluginRoutes` 删除，统一用 `kxed::WsRoutes`（prelude 同步）；`kxed_presence::EventJsonError` 改名 `FrameJsonError`；`kxed_fabric::ConfigError` 改名 `FabricConfigError`。`kxed::auth`、`kxed::search` 等 9 个官方 plugin module 与 `kxed_fabric` 根部改为显式再导出，plugin crate 新增的公开项不再自动出现在 facade。
 - 新配置 `server.http.max_body_bytes`（默认 2097152，范围 1..=1073741824，常量 `kxed::MAX_HTTP_BODY_LIMIT`）约束全部 HTTP 路由的请求体，含直接读 `Body` 流的 handler 与 plugin 路由；`Content-Length` 超限不调用 handler 直接回 413，流式读到超限回 413，均带 `Connection: close`。与 `security.body_limit_bytes` 同时存在时取较小值。迁移：Livecell 上传或其他接收超过 2MiB 请求体的路由调大该值。
+- 新配置 `presence.max_owner_routes`（默认 8192，范围 1..=262144）取代写死的 Presence 单进程 route 上限，本机 bind 与对端快照 count 校验都用它，集群内必须一致。
 
 ### 新增
 

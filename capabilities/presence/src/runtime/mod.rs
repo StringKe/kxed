@@ -26,9 +26,9 @@ use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
 use crate::types::{
     Evict, PendingSync, PresenceShutdownError, PresenceStartError, Put, SyncFrame, SyncedPeer,
-    END_ACK_DEADLINE, EVICT_TOMBSTONE_CAPACITY, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL,
-    MAX_SEQUENCE_LEAD, MAX_UID_BYTES, OWNER_SWEEP_BATCH, PRESENCE_OWNER_ROUTE_CAPACITY,
-    PRESENCE_TOPIC, RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
+    DEFAULT_OWNER_ROUTES, END_ACK_DEADLINE, EVICT_TOMBSTONE_CAPACITY, FRAME_RETRY_LIMIT,
+    FULL_SYNC_INTERVAL, MAX_SEQUENCE_LEAD, MAX_UID_BYTES, OWNER_SWEEP_BATCH, PRESENCE_TOPIC,
+    RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
 };
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};

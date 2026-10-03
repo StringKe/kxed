@@ -50,7 +50,7 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 用配置 `presence.single_connection = true` 打开：每个进程的 `PresencePlugin` 在 `start` 时按同一份配置打开，接受连接之前全部进程已经一致。`PresenceRuntime::set_single_connection` 仍可在运行期切换单个进程；只用它打开而没有设置这个配置键时，进程一旦处于集群（启动时已在集群，或运行期被其他成员加入）就写一条 warn，提示改用配置键。`presence` 段的未知键在启动时报错。
 
-一个进程最多持有 8192 条 canonical route，与单 owner 快照的 count 上限相同。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
+一个进程最多持有 `presence.max_owner_routes` 条 canonical route（默认 8192，范围 1..=262144），接收端用同一个值校验单 owner 快照的 count，所以集群内全部进程必须配置相同的值。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
 
 `PresenceRuntime::render_metrics()` 输出快照同步的失败次数（按 reason）、完成次数、当前同步失败的对端数、全量对账请求次数、sequence 领先本机墙钟超过 24 小时而被拒的远端帧数、增量广播漏投的对端次数（`kxed_presence_missed_delivery_total`）与本机 sequence 越过墙钟允许领先量后重新编号的次数（`kxed_presence_clock_rebase_total`），合同见 [SPEC](../../docs/SPEC.md) 第 8 节，facade 把它并入 `/metrics`，独立组装的 host 需要自己暴露。某个对端的同步转入失败时记一条 warn，恢复时记一条 info，持续失败期间不重复告警。
 

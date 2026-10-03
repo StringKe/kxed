@@ -86,7 +86,16 @@ impl PresenceRuntime {
         let presence = self.fabric.presence();
         let local = self.fabric.local_id();
         presence.get_owner(uid, local).is_none()
-            && presence.owner_count(local) as u64 >= PRESENCE_OWNER_ROUTE_CAPACITY
+            && presence.owner_count(local) as u64 >= self.max_owner_routes()
+    }
+
+    /// `presence.max_owner_routes`：本机 bind 与对端快照校验共用，所以集群内必须一致。
+    pub(crate) fn set_max_owner_routes(&self, routes: u64) {
+        self.max_owner_routes.store(routes, Ordering::Release);
+    }
+
+    pub(super) fn max_owner_routes(&self) -> u64 {
+        self.max_owner_routes.load(Ordering::Acquire)
     }
 
     pub(super) fn live_generation(&self, node: NodeId) -> Option<u64> {

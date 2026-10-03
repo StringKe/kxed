@@ -53,6 +53,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
+| 单进程持有的 Presence canonical route | `presence.max_owner_routes`，默认 8192，范围 1..=262144；也是单 owner 快照 count 的接收上限与被顶替集合的上限，集群内必须一致 | `capabilities/presence/src/config.rs`、`capabilities/presence/src/runtime/state.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic/mod.rs` |
 | Livecell page | 每进程 4096、每 session 32；每 page field store 1MiB，已处理 outcome 回放 128 条且 1MiB（最新一条总保留）；全局 retired 与 remount 回放各 4096 条且 64MiB；每 session 推送通道 128 条且 16MiB（空通道总接纳一条，超出改投 `livecell:realtime-lagged`）；接入节点每条 WS 回推通道排队与组装中合计 32MiB（空通道总接纳一条）；component 自身 state 不计量 | `plugins/livecell/engine/src/runtime/limits.rs`、`plugins/livecell/plugin/src/socket/channels/mod.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |

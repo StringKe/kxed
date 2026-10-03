@@ -86,7 +86,7 @@ impl PresenceRuntime {
         if displaced.contains(uid) {
             return false;
         }
-        if displaced.len() >= PRESENCE_OWNER_ROUTE_CAPACITY as usize {
+        if displaced.len() as u64 >= self.max_owner_routes() {
             self.displaced_overflow.store(true, Ordering::Release);
             return false;
         }

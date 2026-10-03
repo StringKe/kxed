@@ -39,6 +39,7 @@ impl Plugin for PresencePlugin {
             let fabric = ctx.require_state::<FabricHandle>()?;
             let runtime = PresenceRuntime::managed(fabric.as_ref().clone())
                 .map_err(|error| error.to_string())?;
+            runtime.set_max_owner_routes(config.max_owner_routes);
             if config.single_connection {
                 runtime.set_single_connection(true);
             }
