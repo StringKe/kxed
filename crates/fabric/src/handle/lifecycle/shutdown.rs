@@ -5,6 +5,8 @@ use crate::handle::*;
 const DEPARTURE_FLUSH: Duration = Duration::from_millis(50);
 
 impl FabricHandle {
+    /// 零期限的强制关闭：不等入站 handler、排队的应答与拒绝帧和 session 收尾，在途 ask 结算为 `Interrupted`。
+    /// 正常停机用 [`FabricHandle::shutdown_by`] 给出期限。
     pub async fn shutdown(&self) {
         self.shutdown_until(Some(Instant::now())).await;
     }

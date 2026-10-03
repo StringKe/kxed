@@ -16,6 +16,7 @@ kxed-event = "0.1"
 use kxed_core::plugin::PluginManager;
 use kxed_event::{EventPlugin, EventService};
 use kxed_fabric::FabricHandle;
+use std::time::{Duration, Instant};
 
 async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>> {
     let mut plugins = PluginManager::new();
@@ -25,7 +26,7 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 
     let _service = plugins.app_state().require::<EventService>()?;
     plugins.shutdown().await?;
-    fabric.shutdown().await;
+    fabric.shutdown_by(Instant::now() + Duration::from_secs(3)).await;
     Ok(())
 }
 ```

@@ -17,6 +17,7 @@ kxed-presence = "0.1"
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::FabricHandle;
 use kxed_presence::{PresencePlugin, PresenceService};
+use std::time::{Duration, Instant};
 
 # async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>> {
 let mut plugins = PluginManager::new();
@@ -27,7 +28,7 @@ plugins.boot().await?;
 let service = plugins.app_state().require::<PresenceService>()?;
 let runtime = service.runtime().clone();
 plugins.shutdown().await?;
-# fabric.shutdown().await;
+# fabric.shutdown_by(Instant::now() + Duration::from_secs(3)).await;
 # Ok(())
 # }
 ```
