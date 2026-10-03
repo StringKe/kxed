@@ -11,6 +11,8 @@ require_match '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf
 require_match 'location = /metrics' deploy/ec2/nginx/nginx.conf
 require_match 'access_log /var/log/nginx/access\.log combined buffer=64k flush=5s;' deploy/ec2/nginx/nginx.conf
 for nginx_config in deploy/ec2/nginx/nginx.conf deploy/compose/nginx/nginx.conf deploy/compose/full-stack/nginx.conf; do
+  require_match '^        keepalive_timeout 20s;$' "$nginx_config"
+  require_match '^        listen 9443 so_keepalive=30s:10s:3;$' "$nginx_config"
   require_match '^            proxy_request_buffering off;$' "$nginx_config"
   require_match '^            proxy_max_temp_file_size 0;$' "$nginx_config"
 done
@@ -24,6 +26,9 @@ require_match '^KillSignal=SIGQUIT$' deploy/ec2/nginx/kxed.conf
 require_match '^TimeoutStopSec=20s$' deploy/ec2/nginx/kxed.conf
 require_match '^\tgrace_period 15s$' deploy/ec2/caddy/Caddyfile
 require_match '^\tgrace_period 15s$' deploy/compose/caddy/Caddyfile
+require_match '^\t\t\t\tkeepalive 20s$' deploy/ec2/caddy/Caddyfile
+require_match '^\t\t\t\tkeepalive 20s$' deploy/compose/caddy/Caddyfile
+require_match '^        listen \[::\]:9443 so_keepalive=30s:10s:3;$' deploy/ec2/nginx/nginx.conf
 if rg -n 'server 127\.0\.0\.1:944[34];' deploy/ec2/nginx/nginx.conf; then
   echo "FAIL: NGINX upstream ports must not conflict with public listen ports" >&2
   exit 1

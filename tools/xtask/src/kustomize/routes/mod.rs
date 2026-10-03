@@ -44,7 +44,25 @@ fn validate_gateway_api(documents: &[Value], separated: bool) -> Result<()> {
         validate_route(documents, kind, name, section, backend, port)?;
     }
     validate_http_route(documents, separated)?;
-    validate_backend_idle(documents)
+    validate_backend_idle(documents)?;
+    validate_client_keepalive(documents)
+}
+
+fn validate_client_keepalive(documents: &[Value]) -> Result<()> {
+    let policy = one(documents, "ClientTrafficPolicy", "kxed-client-keepalive")?;
+    let keepalive = |field: &str| text(policy, &["spec", "tcpKeepalive", field]);
+    contract(
+        text(policy, &["apiVersion"]) == Some("gateway.envoyproxy.io/v1alpha1")
+            && keepalive("idleTime") == Some("30s")
+            && keepalive("interval") == Some("10s")
+            && policy
+                .get("spec")
+                .and_then(|spec| spec.get("tcpKeepalive"))
+                .and_then(|tcp| tcp.get("probes"))
+                .and_then(Value::as_i64)
+                == Some(3),
+        "ClientTrafficPolicy/kxed-client-keepalive must set tcpKeepalive idleTime 30s, interval 10s and probes 3",
+    )
 }
 
 fn validate_backend_idle(documents: &[Value]) -> Result<()> {
