@@ -1,0 +1,58 @@
+use crate::config::section_error;
+use crate::tls;
+use kxed_core::ConfigError;
+
+const MAX_URL_BYTES: usize = 8_192;
+
+/// 错误只回显 scheme：URL 其余部分可能带密码或内网节点地址。
+pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
+    if value.is_empty()
+        || value.len() > MAX_URL_BYTES
+        || value.trim() != value
+        || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+    {
+        return Err(section_error(
+            "redis URL must be non-empty, at most 8192 bytes, without surrounding whitespace or control characters",
+        ));
+    }
+    let scheme = value.split_once("://").map(|(scheme, _)| scheme);
+    let Some(scheme) = scheme.filter(|scheme| known_scheme(scheme)) else {
+        return Err(section_error(
+            "redis URL scheme is not supported; use redis, rediss, valkey, valkeys, their -cluster or -sentinel variants, or redis+unix and valkey+unix",
+        ));
+    };
+    let tls = scheme.starts_with("rediss") || scheme.starts_with("valkeys");
+    if tls && !cfg!(any(feature = "rustls", feature = "rustls-ring")) {
+        return Err(section_error(format!(
+            "redis URL scheme `{scheme}` needs TLS: enable the kxed feature `redis-rustls` or `redis-rustls-ring` (kxed-plugin-redis feature `rustls` or `rustls-ring`)"
+        )));
+    }
+    if scheme.ends_with("+unix") && !cfg!(feature = "unix-sockets") {
+        return Err(section_error(format!(
+            "redis URL scheme `{scheme}` needs the kxed feature `redis-unix-sockets` (kxed-plugin-redis feature `unix-sockets`)"
+        )));
+    }
+    tls::parse(value)
+        .map(|_| ())
+        .map_err(|_| section_error("redis URL could not be parsed"))
+}
+
+fn known_scheme(scheme: &str) -> bool {
+    matches!(
+        scheme,
+        "redis"
+            | "rediss"
+            | "valkey"
+            | "valkeys"
+            | "redis-cluster"
+            | "rediss-cluster"
+            | "valkey-cluster"
+            | "valkeys-cluster"
+            | "redis-sentinel"
+            | "rediss-sentinel"
+            | "valkey-sentinel"
+            | "valkeys-sentinel"
+            | "redis+unix"
+            | "valkey+unix"
+    )
+}

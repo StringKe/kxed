@@ -3,12 +3,16 @@ use crate::config::fred_error;
 use crate::config::redis_error;
 use crate::RedisConfig;
 use fred::error::Error;
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+use fred::error::ErrorKind;
 use fred::prelude::Config;
 #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
 use fred::types::config::TlsConnector;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::ExposeSecret;
 use std::borrow::Cow;
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+use std::sync::Arc;
 #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
 use std::time::Duration;
 
@@ -27,7 +31,7 @@ fn plain_scheme(url: &str) -> Cow<'_, str> {
 }
 
 fn invalid_url() -> PluginError {
-    redis_error("redis URL is invalid or unsupported")
+    redis_error("redis URL could not be parsed")
 }
 
 impl RedisConfig {
@@ -35,13 +39,44 @@ impl RedisConfig {
     #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
     pub(crate) async fn client_config(&self) -> PluginResult<Config> {
         let url = self.url.expose_secret();
-        with_roots(url, self.startup_timeout(), TlsConnector::default_rustls).await
+        with_roots(url, self.startup_timeout(), rustls_connector).await
     }
 
     #[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
     pub(crate) async fn client_config(&self) -> PluginResult<Config> {
         parse(self.url.expose_secret()).map_err(|_| invalid_url())
     }
+}
+
+/// 两个 provider 同时编入时 rustls 无法自选进程级默认值；显式传 provider，不改进程全局状态。
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
+    let loaded = fred::rustls_native_certs::load_native_certs();
+    if let Some(error) = loaded.errors.last() {
+        return Err(Error::new(ErrorKind::Tls, format!("{error:?}")));
+    }
+    let mut roots = fred::rustls::RootCertStore::empty();
+    for certificate in loaded.certs {
+        roots
+            .add(certificate)
+            .map_err(|error| Error::new(ErrorKind::Tls, error.to_string()))?;
+    }
+    let config = fred::rustls::ClientConfig::builder_with_provider(Arc::new(provider()))
+        .with_safe_default_protocol_versions()
+        .map_err(|error| Error::new(ErrorKind::Tls, error.to_string()))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(config.into())
+}
+
+#[cfg(feature = "rustls-ring")]
+fn provider() -> fred::rustls::crypto::CryptoProvider {
+    fred::rustls::crypto::ring::default_provider()
+}
+
+#[cfg(all(feature = "rustls", not(feature = "rustls-ring")))]
+fn provider() -> fred::rustls::crypto::CryptoProvider {
+    fred::rustls::crypto::aws_lc_rs::default_provider()
 }
 
 #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
@@ -75,22 +110,13 @@ where
 
 #[cfg(all(test, any(feature = "rustls", feature = "rustls-ring")))]
 mod tests {
-    use super::{parse, with_roots, TlsConnector};
+    use super::{parse, rustls_connector, with_roots, TlsConnector};
     use crate::RedisConfig;
     use fred::prelude::ClientLike;
     use kxed_core::ConfigLoader;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
-
-    /// 同时启用 aws-lc-rs 与 ring 时 rustls 无法自选进程级 provider，测试显式安装一个。
-    fn roots() -> Result<TlsConnector, fred::error::Error> {
-        #[cfg(feature = "rustls-ring")]
-        let _ = fred::rustls::crypto::ring::default_provider().install_default();
-        #[cfg(all(feature = "rustls", not(feature = "rustls-ring")))]
-        let _ = fred::rustls::crypto::aws_lc_rs::default_provider().install_default();
-        TlsConnector::default_rustls()
-    }
 
     #[test]
     fn tls_schemes_parse_without_loading_roots() {
@@ -108,7 +134,7 @@ mod tests {
     async fn a_slow_certificate_store_is_bounded_by_the_startup_timeout() {
         let slow = || {
             std::thread::sleep(Duration::from_secs(2));
-            roots()
+            rustls_connector()
         };
         let started = Instant::now();
         let error = with_roots("rediss://localhost:6380", Duration::from_millis(100), slow)
@@ -125,7 +151,7 @@ mod tests {
         let counted = loads.clone();
         let load = move || {
             counted.fetch_add(1, Ordering::SeqCst);
-            roots()
+            rustls_connector()
         };
         let url = "rediss://localhost:6380";
         let settings = ConfigLoader::testing()

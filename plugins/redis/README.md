@@ -8,7 +8,11 @@ kxed-core = "0.1"
 kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 ```
 
-可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时启动失败，不能退化为明文连接。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
+可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-rustls` 或 `redis-rustls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
+
+`rustls` 用 aws-lc-rs 作为 rustls 的 crypto provider，`rustls-ring` 用 ring；两者同时开启时用 ring。plugin 在建立 TLS 配置时显式传入所选 provider，不调用 `CryptoProvider::install_default`，不依赖也不修改进程级默认 provider，因此依赖图里同时出现 aws-lc-rs 与 ring（例如 facade 经 sea-orm 固定编入 ring）时 start 不会 panic。应用其他组件若依赖进程级默认 provider，仍由应用自己安装。
+
+Task 的 Redis 存储只接受 standalone 实例；本 plugin 的 cluster 与 sentinel scheme 有配置解析覆盖，仓库没有真实 cluster 或 sentinel 拓扑的测试轮次。
 
 ## Config
 
@@ -16,7 +20,7 @@ kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 
 | key | default | contract |
 |---|---:|---|
-| `redis.url` | `""` | 启用 plugin 时必须是 Fred 支持且不超过 8192 bytes 的 URL |
+| `redis.url` | `""` | 启用 plugin 时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
 | `redis.pool_size` | `8` | `1..=256` |
 | `redis.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 TLS 根证书加载、connect 与握手 |
 | `redis.connection_timeout_ms` | `5000` | `1..=300000` |
@@ -42,5 +46,9 @@ Plugin start 建立并验证 Fred `RedisPool`，成功后才发布 state。每�
 `redis.command_timeout_ms` 到期只让本次命令返回超时错误，Fred 不因此断开连接。每个连接因此开启 Fred 的 unresponsive 检查：非 pub/sub、非阻塞命令在途超过 `redis.command_timeout_ms` 仍收不到任何回复时，断开该连接并按 `redis.reconnect_*` 重连，检查间隔为该值的三分之一（至少 10ms）。不回 RST 的黑洞主节点因此在一个命令超时量级内被替换，不必等内核重传耗尽（Linux 默认约 15 分钟）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `redis.command_timeout_ms`，已发出的数据超过该时长未被确认时由内核断开连接。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。执行时间合法地超过 `redis.command_timeout_ms` 的命令（例如大型 Lua 脚本）会触发这次重连，需相应调大该值。
 
 shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline），其后 plugin 的 shutdown 共用剩下的期限。全部 client 都处于已连接状态时，shutdown 发送 quit 并逐个 join 每个 client 自己的 connection task。任一 client 正在重连时直接 abort 并 join 全部 connection task：重连中的 Fred router 收不到 quit 的关闭通知，也不读取命令队列。quit 失败、超时与 emergency drop 都逐个 abort，避免任何 Fred router task 脱离应用生命周期。quit 失败或超时时错误以 quit 错误为首因，abort 后回收到的 connection task panic 作为附带错误一并返回，与 start 回滚的结构一致。quit 成功后的逐个 join 与直接 abort 的路径同样不丢结局：首个失败 task 的错误作首因，其余每个 task 的失败、panic 或 join 超时都作为附带错误返回。直接 package consumer 从 `AppState` 取得公开的 `RedisPool`，命令编码、reconnect 和 protocol 行为继续由 Fred 提供。
+
+## 测试
+
+默认测试连接仓库内的仿造服务端。真实服务端用例 `a_real_server_serves_commands_through_the_plugin_pool` 读 `KXED_TEST_REDIS_URL`，运行 `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`。
 
 API 文档：https://docs.rs/kxed-plugin-redis

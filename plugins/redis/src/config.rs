@@ -1,4 +1,4 @@
-use crate::tls;
+use crate::url;
 use fred::clients::{Client, Pool};
 use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
@@ -18,7 +18,6 @@ const MAX_COMMAND_BUFFER_LEN: usize = 65_536;
 const MAX_TOTAL_COMMAND_BUFFER_LEN: usize = 1_048_576;
 const MAX_RECONNECT_DELAY_MS: u32 = 300_000;
 const MAX_RECONNECT_BACKOFF_BASE: u32 = 16;
-const MAX_URL_BYTES: usize = 8_192;
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(15);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -74,7 +73,7 @@ impl ConfigSection for RedisConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        validate_url(self.url.expose_secret())?;
+        url::validate(self.url.expose_secret())?;
         ConfigError::ensure_range(
             Self::NAMESPACE,
             "pool_size",
@@ -182,48 +181,6 @@ impl RedisConfig {
     }
 }
 
-fn validate_url(value: &str) -> Result<(), ConfigError> {
-    let invalid =
-        || section_error("redis URL is invalid or unsupported; url must not exceed 8192 bytes");
-    if value.is_empty()
-        || value.len() > MAX_URL_BYTES
-        || value.trim() != value
-        || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-        || !supported_scheme(value)
-    {
-        return Err(invalid());
-    }
-    tls::parse(value).map(|_| ()).map_err(|_| invalid())
-}
-
-fn supported_scheme(value: &str) -> bool {
-    let Some((scheme, _)) = value.split_once("://") else {
-        return false;
-    };
-    let known = matches!(
-        scheme,
-        "redis"
-            | "rediss"
-            | "valkey"
-            | "valkeys"
-            | "redis-cluster"
-            | "rediss-cluster"
-            | "valkey-cluster"
-            | "valkeys-cluster"
-            | "redis-sentinel"
-            | "rediss-sentinel"
-            | "valkey-sentinel"
-            | "valkeys-sentinel"
-            | "redis+unix"
-            | "valkey+unix"
-    );
-    let tls = scheme.starts_with("rediss") || scheme.starts_with("valkeys");
-    let unix = scheme.ends_with("+unix");
-    known
-        && (!tls || cfg!(any(feature = "rustls", feature = "rustls-ring")))
-        && (!unix || cfg!(feature = "unix-sockets"))
-}
-
 impl RedisConfig {
     pub fn startup_timeout(&self) -> Duration {
         Duration::from_millis(self.startup_timeout_ms)
@@ -303,7 +260,7 @@ impl RedisConfig {
     }
 }
 
-fn section_error(message: impl Into<String>) -> ConfigError {
+pub(crate) fn section_error(message: impl Into<String>) -> ConfigError {
     ConfigError::Section {
         namespace: RedisConfig::NAMESPACE,
         message: message.into(),

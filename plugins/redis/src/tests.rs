@@ -100,10 +100,19 @@ fn zero_sized_pool_is_rejected() {
 
 #[test]
 fn malformed_or_oversized_urls_are_rejected_without_echoing_secrets() {
-    for value in [
-        " redis://alice:secret@localhost:6379".to_owned(),
-        "http://alice:secret@localhost:6379".to_owned(),
-        format!("redis://alice:secret@{}.invalid", "x".repeat(8_192)),
+    for (value, expected) in [
+        (
+            " redis://alice:secret@localhost:6379".to_owned(),
+            "8192 bytes",
+        ),
+        (
+            "http://alice:secret@localhost:6379".to_owned(),
+            "scheme is not supported",
+        ),
+        (
+            format!("redis://alice:secret@{}.invalid", "x".repeat(8_192)),
+            "8192 bytes",
+        ),
     ] {
         let repository = ConfigLoader::testing()
             .with_override("redis.url", value)
@@ -115,8 +124,8 @@ fn malformed_or_oversized_urls_are_rejected_without_echoing_secrets() {
             .err()
             .expect("invalid URL must fail")
             .to_string();
-        assert!(message.contains("8192 bytes"));
-        assert!(!message.contains("secret"));
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("secret"), "{message}");
     }
 }
 
@@ -132,7 +141,7 @@ fn tls_url_requires_a_compiled_tls_backend() {
         .section::<RedisConfig>()
         .err()
         .expect("TLS URL without a TLS backend must fail");
-    assert!(error.to_string().contains("invalid or unsupported"));
+    assert!(error.to_string().contains("redis-rustls"), "{error}");
 }
 
 #[test]
@@ -189,7 +198,10 @@ async fn invalid_url_failure_never_exposes_redis_credentials() {
     manager.register(RedisPlugin::new()).unwrap();
     let error = manager.boot().await.unwrap_err();
     let message = error.to_string();
-    assert!(message.contains("redis URL is invalid or unsupported"));
+    assert!(
+        message.contains("redis URL scheme is not supported"),
+        "{message}"
+    );
     assert!(!message.contains("super-secret"));
     assert!(matches!(
         error,
