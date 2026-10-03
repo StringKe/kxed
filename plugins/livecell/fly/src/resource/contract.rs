@@ -4,7 +4,7 @@ use super::{ActionTarget, ResourceAccess, ResourceAction, ResourceError, Resourc
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
-use kxed_livecell_sdui::{ComponentFuture, MountReason, Viewer};
+use kxed_livecell_sdui::{cell_text, ComponentFuture, MountReason, Viewer};
 use serde_json::{Map, Value};
 use std::fmt::Display;
 use std::str::FromStr;
@@ -21,8 +21,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 记录身份。`Display` 用来拼 URL，`FromStr` 用来从路由参数取回。
     type Id: Clone + Send + Sync + Display + FromStr + 'static;
 
-    /// 四条地址：列表、新建、详情、编辑。
-    fn routes() -> ResourceRoutes;
+    /// 四条地址：列表、新建、详情、编辑。默认由 `plural_label` 规整成路径，`Articles` 得到
+    /// `/articles`；嵌套在父记录下的关联资源或要固定地址的资源自己实现。
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new(super::routes::slug(&Self::plural_label()))
+    }
 
     /// 单数标题，用于新建、编辑与详情页的标题。
     fn label() -> String;
@@ -60,28 +63,41 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`。
     fn form() -> Schema;
 
-    /// 详情页的只读视图，求值根是这条记录。
-    fn infolist(record: &Value) -> Infolist;
-
-    /// 保存前的服务端校验。默认空校验器等于不校验，声明了规则的字段必须列进来，
-    /// 否则浏览器约束属性是唯一防线。
-    fn validator() -> Validator {
-        Validator::new()
+    /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
+    fn infolist(record: &Value) -> Infolist {
+        Infolist::from_schema(record.clone(), Self::form())
     }
 
-    /// 提交面转换。默认不改写任何字段，因此 disabled 字段也会原样进入 `create` 与 `update`；
-    /// 表单里有 disabled 或需要归一的字段时必须列进来。
+    /// 保存前的服务端校验，默认按 `form()` 派生：字段规则在服务端执行，不可见字段不校验。
+    /// 增减字段写成 `Validator::from_schema(Self::form()).field(&extra).without("name")`。
+    fn validator() -> Validator {
+        Validator::from_schema(Self::form())
+    }
+
+    /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，
+    /// `create` 与 `update` 只收到表单字段。增减字段的写法同 `validator`。
     fn dehydrator() -> Dehydrator {
-        Dehydrator::new()
+        Dehydrator::from_schema(Self::form())
     }
 
     /// 一条记录的渲染面。表格、详情与编辑表单都读它。
     fn record_value(record: &Self::Record) -> Value;
 
-    /// 一条记录的身份。`create` 之后的跳转与 `update` 都用它。
-    fn record_id(record: &Self::Record) -> Self::Id;
+    /// 一条记录的身份，四个页面骨架都不调用它，供 service 在自己的集合里定位记录。默认取 `record_value`
+    /// 里 `key_field` 的文本再按 `FromStr` 解析；`key_field` 必须与 `Self::Id` 的文本形式一致，不一致是实现错误。
+    fn record_id(record: &Self::Record) -> Self::Id {
+        let value = Self::record_value(record);
+        let text = cell_text(value.get(Self::key_field()));
+        text.parse().unwrap_or_else(|_| {
+            panic!(
+                "{} record field `{}` is not a valid id: {text:?}",
+                Self::label(),
+                Self::key_field()
+            )
+        })
+    }
 
-    /// 新建表单的初始值。它必须是纯函数：重挂会再执行一次。
+    /// 新建表单的初始值。它必须是纯函数：重挂会再执行一次。不是表单字段的键不会进入提交面。
     fn blank_form(&self) -> Value {
         Value::Object(Map::new())
     }

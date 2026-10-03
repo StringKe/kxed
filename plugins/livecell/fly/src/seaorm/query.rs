@@ -159,7 +159,7 @@ where
         let data = Map::from_iter([(column.json_key().to_string(), value)]);
         match self.active_model(data)?.get(column) {
             ActiveValue::Set(value) | ActiveValue::Unchanged(value) => Ok(value),
-            ActiveValue::NotSet => Err(ResourceError::failed("Invalid filter value").into()),
+            ActiveValue::NotSet => Err(ResourceError::invalid("Invalid filter value").into()),
         }
     }
 
@@ -175,7 +175,9 @@ where
                 data.insert(column.json_key().to_string(), json_value(&value));
             }
         }
-        let mut model = E::ActiveModel::from_json(Value::Object(data))?;
+        // 浏览器能把任意 JSON 写进字段，类型不符是输入问题，不是数据库故障。
+        let mut model = E::ActiveModel::from_json(Value::Object(data))
+            .map_err(|_| ResourceError::invalid("A field value has the wrong type"))?;
         for column in missing {
             model.not_set(column);
         }

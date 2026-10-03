@@ -49,20 +49,29 @@ fn valid_reference(reference: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// 表单校验之外服务端再校验一次：写入只认这里放行的值。
+/// 表单校验之外服务端再校验一次：写入只认这里放行的值，不合格的字段带着名字退回表单。
 pub fn draft(data: &Value) -> Result<Draft, ResourceError> {
     let reference = cell_text(data.get("reference")).trim().to_owned();
-    let title = cell_text(data.get("title")).trim().to_owned();
-    let amount = amount_of(data).filter(|amount| (0..=MAX_AMOUNT).contains(amount));
-    let title_ok = !title.is_empty() && title.chars().count() <= MAX_TITLE_CHARS;
-    match amount {
-        Some(amount) if valid_reference(&reference) && title_ok => Ok(Draft {
-            reference,
-            title,
-            amount,
-        }),
-        _ => Err(ResourceError::conflict(
-            "Reference, title or amount is invalid",
-        )),
+    if !valid_reference(&reference) {
+        return Err(
+            ResourceError::invalid("Use up to 40 letters, digits, dashes or underscores")
+                .on_field("reference"),
+        );
     }
+    let title = cell_text(data.get("title")).trim().to_owned();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err(
+            ResourceError::invalid("Enter a title of up to 120 characters").on_field("title"),
+        );
+    }
+    let Some(amount) = amount_of(data).filter(|amount| (0..=MAX_AMOUNT).contains(amount)) else {
+        return Err(
+            ResourceError::invalid("Enter a whole amount from 0 to 1000000").on_field("amount"),
+        );
+    };
+    Ok(Draft {
+        reference,
+        title,
+        amount,
+    })
 }

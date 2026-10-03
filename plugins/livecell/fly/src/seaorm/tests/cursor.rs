@@ -120,7 +120,9 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
     for cursor in ["{}".to_string(), "x".repeat(16_385), malformed.to_string()] {
         query.set_cursor(Some(cursor));
         statements.lock().unwrap().clear();
-        assert!(store.list(&member, &query).await.is_err());
+        let refused = ResourceError::from(store.list(&member, &query).await.unwrap_err());
+        assert_eq!(refused.kind(), crate::ResourceErrorKind::Invalid);
+        assert!(!kxed_livecell_sdui::RecordError::from(refused).is_denied());
         assert!(statements.lock().unwrap().is_empty());
     }
     query.set_search("Z");

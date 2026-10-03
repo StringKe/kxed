@@ -67,6 +67,17 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         .update(&alpha, first.0, &json!({"secret":"discard"}))
         .await
         .unwrap();
+    for (data, creating) in [(json!({"score":"eleven"}), false), (json!(["x"]), true)] {
+        let refused = if creating {
+            store.create(&alpha, &data).await.unwrap_err()
+        } else {
+            store.update(&alpha, first.0, &data).await.unwrap_err()
+        };
+        assert_eq!(
+            ResourceError::from(refused).kind(),
+            ResourceErrorKind::Invalid
+        );
+    }
     let query = TableQuery::new()
         .with_per_page(1)
         .with_sort(TableSort::descending("score"));
@@ -103,6 +114,9 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert_eq!(filtered.total(), Some(1));
+    let mistyped = TableQuery::new().with_filter("score", json!(["eleven"]));
+    let refused = ResourceError::from(store.list(&alpha, &mistyped).await.unwrap_err());
+    assert_eq!(refused.kind(), ResourceErrorKind::Invalid);
     let grouped = store
         .list(
             &alpha,

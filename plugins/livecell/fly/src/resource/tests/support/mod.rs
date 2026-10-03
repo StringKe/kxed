@@ -2,14 +2,17 @@
 //! 页面因此能按结果断言，而不是按调用次数断言。
 
 mod actions;
+mod derived;
 mod load;
+
+pub use derived::Drafts;
 
 use crate::resource::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
     ResourceRoutes,
 };
 use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
-use kxed_livecell_sdui::schema::{Dehydrator, Rule, Schema, Validator};
+use kxed_livecell_sdui::schema::{Rule, Schema};
 use kxed_livecell_sdui::table::{
     record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState,
 };
@@ -165,14 +168,6 @@ impl ResourceContract for Notes {
 
     fn infolist(record: &Value) -> Infolist {
         Infolist::make(record.clone()).entry(TextEntry::make("title").label("Title"))
-    }
-
-    fn validator() -> Validator {
-        Validator::new().field(&title_field())
-    }
-
-    fn dehydrator() -> Dehydrator {
-        Dehydrator::new().field(&title_field())
     }
 
     fn record_value(record: &Value) -> Value {

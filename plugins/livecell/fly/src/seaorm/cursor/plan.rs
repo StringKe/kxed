@@ -190,12 +190,12 @@ impl CursorPlan {
         let token =
             json!({"v":1,"before":before,"position":position,"context":self.context}).to_string();
         if token.len() > 16_384 {
-            return Err(ResourceError::denied("Cursor exceeds the supported size").into());
+            return Err(ResourceError::invalid("Cursor exceeds the supported size").into());
         }
         Ok(Some(token))
     }
 }
 
 fn invalid() -> ResourceError {
-    ResourceError::denied("Invalid cursor for this query")
+    ResourceError::invalid("Invalid cursor for this query")
 }

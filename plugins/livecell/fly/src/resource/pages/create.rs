@@ -1,7 +1,7 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
-use crate::resource::feedback::{back_link, failure_view};
+use crate::resource::feedback::{back_link, failure_view, report_write_error};
 use crate::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -117,7 +117,7 @@ impl<R: ResourceContract> CreatePage<R> {
                 context.notify(error.level(), error.message());
                 context.navigate(self.routes.index());
             }
-            Err(error) => context.notify(error.level(), error.message()),
+            Err(error) => report_write_error(context, &error, str::to_string),
         }
     }
 }

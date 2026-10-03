@@ -1,6 +1,7 @@
-use super::support::Notes;
+use super::support::{Drafts, Notes};
 use crate::{
-    CreatePage, EditPage, ListPage, ResourceError, ResourceErrorKind, ResourceRoutes, ViewPage,
+    CreatePage, EditPage, ListPage, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceRoutes, ViewPage,
 };
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
@@ -15,7 +16,7 @@ fn record_errors_map_to_the_resource_kind_of_each_failure() {
         (RecordError::denied("no access"), ResourceErrorKind::Denied),
         (
             RecordError::permanent("bad cursor"),
-            ResourceErrorKind::Conflict,
+            ResourceErrorKind::Invalid,
         ),
     ];
     for (record, kind) in cases {
@@ -26,16 +27,37 @@ fn record_errors_map_to_the_resource_kind_of_each_failure() {
     }
 }
 
+/// Conflict 与 Invalid 都转成 permanent，回到 Resource 时统一读作输入非法。
 #[test]
-fn kinds_other_than_not_found_survive_a_round_trip_through_record_error() {
-    for kind in [
-        ResourceErrorKind::Denied,
-        ResourceErrorKind::Failed,
-        ResourceErrorKind::Conflict,
+fn kinds_survive_a_round_trip_through_record_error() {
+    for (kind, back) in [
+        (ResourceErrorKind::Denied, ResourceErrorKind::Denied),
+        (ResourceErrorKind::Failed, ResourceErrorKind::Failed),
+        (ResourceErrorKind::Invalid, ResourceErrorKind::Invalid),
+        (ResourceErrorKind::Conflict, ResourceErrorKind::Invalid),
     ] {
-        let back = ResourceError::from(RecordError::from(ResourceError::new(kind, "x")));
-        assert_eq!(back.kind(), kind);
+        let error = ResourceError::from(RecordError::from(ResourceError::new(kind, "x")));
+        assert_eq!(error.kind(), back);
     }
+}
+
+#[test]
+fn invalid_input_is_a_warning_that_can_name_its_field() {
+    let error = ResourceError::invalid("Amount is over the limit").on_field("amount");
+    assert_eq!(error.kind(), ResourceErrorKind::Invalid);
+    assert_eq!(error.level(), "warning");
+    assert_eq!(error.field(), Some("amount"));
+    assert_eq!(ResourceError::conflict("taken").field(), None);
+    assert!(!RecordError::from(error).is_retryable());
+}
+
+#[test]
+fn default_routes_follow_the_plural_label() {
+    assert_eq!(
+        <Drafts as ResourceContract>::routes().index(),
+        "/draft-notes"
+    );
+    assert_eq!(<Notes as ResourceContract>::routes().index(), "/notes");
 }
 
 #[test]

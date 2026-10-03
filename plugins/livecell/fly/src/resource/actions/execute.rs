@@ -1,8 +1,10 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::resource::access::authorize_bounded;
-use crate::{ResourceContract, ResourceError};
+use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
-use kxed_livecell_sdui::{ComponentEvent, ComponentOperation, EventContext};
+use kxed_livecell_sdui::{
+    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventContext,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -65,14 +67,20 @@ impl ActionState {
         let Some(form) = self.forms.get(&key) else {
             return Err(denied());
         };
-        let Some(data) = form.submit(&action.validator, &action.dehydrator, context) else {
+        let validator = action.submit_validator();
+        let dehydrator = action.submit_dehydrator();
+        let Some(data) = form.submit(&validator, &dehydrator, context) else {
             return Ok(false);
         };
         if let Err(error) = resource
             .run_action(context.viewer(), &action.name, &target, &data)
             .await
         {
-            context.invalidate(kxed_livecell_sdui::modal_scope(&key), error.message());
+            let path = match (error.kind(), error.field()) {
+                (ResourceErrorKind::Invalid, Some(field)) => modal_field(&key, field),
+                _ => modal_scope(&key),
+            };
+            context.invalidate(path, error.message());
             return Err(error);
         }
         Ok(true)

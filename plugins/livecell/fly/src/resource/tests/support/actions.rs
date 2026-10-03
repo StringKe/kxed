@@ -1,6 +1,6 @@
 use super::{title_field, Notes};
 use crate::{ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError};
-use kxed_livecell_sdui::{cell_text, Dehydrator, Modal, Validator, Viewer};
+use kxed_livecell_sdui::{cell_text, Modal, Viewer};
 use serde_json::{json, Value};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
@@ -13,14 +13,11 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
     ]
     .into_iter()
     .map(|(name, scope)| {
-        ResourceAction::new(name, scope)
-            .configure(|action| {
-                action
-                    .label(name)
-                    .modal(Modal::make(name).schema([title_field()]))
-            })
-            .validator(Validator::new().field(&title_field()))
-            .dehydrator(Dehydrator::new().field(&title_field()))
+        ResourceAction::new(name, scope).configure(|action| {
+            action
+                .label(name)
+                .modal(Modal::make(name).schema([title_field()]))
+        })
     })
     .collect()
 }

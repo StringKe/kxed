@@ -1,4 +1,4 @@
-//! Resource 操作的失败面。五类失败对应五种页面反应：找不到渲染空态，无权渲染拒绝，
+//! Resource 操作的失败面。六类失败对应六种页面反应：找不到渲染空态，无权渲染拒绝，输入非法落到字段上，
 //! 冲突提示重试，结果未确认回列表核对，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
 
 use kxed_livecell_sdui::table::RecordError;
@@ -12,6 +12,8 @@ pub enum ResourceErrorKind {
     NotFound,
     /// 当前 viewer 无权执行这个操作。
     Denied,
+    /// 输入不合法：服务端二次校验、类型不符、无效筛选或游标。改了输入才会成功，原样重试没有用。
+    Invalid,
     /// 并发写冲突、唯一约束冲突这类重试前需要用户介入的失败。
     Conflict,
     /// 写入的结果未确认，例如 COMMIT 回执丢失：记录可能已经生效，重提前要先核对。
@@ -20,11 +22,12 @@ pub enum ResourceErrorKind {
     Failed,
 }
 
-/// 一次 Resource 操作的失败。
+/// 一次 Resource 操作的失败。`field` 指向出错的表单字段，页面把文案落到该字段下方。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
     kind: ResourceErrorKind,
     message: String,
+    field: Option<String>,
 }
 
 impl ResourceError {
@@ -32,6 +35,7 @@ impl ResourceError {
         Self {
             kind,
             message: message.into(),
+            field: None,
         }
     }
 
@@ -41,6 +45,10 @@ impl ResourceError {
 
     pub fn denied(message: impl Into<String>) -> Self {
         Self::new(ResourceErrorKind::Denied, message)
+    }
+
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::Invalid, message)
     }
 
     pub fn conflict(message: impl Into<String>) -> Self {
@@ -55,12 +63,22 @@ impl ResourceError {
         Self::new(ResourceErrorKind::Failed, message)
     }
 
+    /// 标出出错的表单字段，名字与表单字段名相同，例如 `amount` 或 `lines.0.qty`。
+    pub fn on_field(mut self, field: impl Into<String>) -> Self {
+        self.field = Some(field.into());
+        self
+    }
+
     pub const fn kind(&self) -> ResourceErrorKind {
         self.kind
     }
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    pub fn field(&self) -> Option<&str> {
+        self.field.as_deref()
     }
 
     pub const fn is_not_found(&self) -> bool {
@@ -75,11 +93,12 @@ impl ResourceError {
         matches!(self.kind, ResourceErrorKind::Unconfirmed)
     }
 
-    /// 通知级别：找不到、无权与结果未确认按 warning 报；其余按 danger 报。
+    /// 通知级别：找不到、无权、输入非法与结果未确认按 warning 报；其余按 danger 报。
     pub const fn level(&self) -> &'static str {
         match self.kind {
             ResourceErrorKind::NotFound
             | ResourceErrorKind::Denied
+            | ResourceErrorKind::Invalid
             | ResourceErrorKind::Unconfirmed => "warning",
             ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "danger",
         }
@@ -91,6 +110,7 @@ impl ResourceError {
         match self.kind {
             ResourceErrorKind::NotFound => "Record not found",
             ResourceErrorKind::Denied => "Access denied",
+            ResourceErrorKind::Invalid => "Invalid request",
             ResourceErrorKind::Conflict
             | ResourceErrorKind::Unconfirmed
             | ResourceErrorKind::Failed => "Unable to load",
@@ -118,7 +138,8 @@ impl From<ResourceError> for RecordError {
     }
 }
 
-/// 无权仍是 `Denied`；其余永久失败（非法筛选、失效游标）要用户改了输入才会好，归 `Conflict`。
+/// 无权仍是 `Denied`；permanent（非法筛选、失效游标）要用户改了输入才会好，归 `Invalid`。
+/// `Conflict` 经 RecordError 往返后因此读作 `Invalid`。
 impl From<RecordError> for ResourceError {
     fn from(error: RecordError) -> Self {
         let kind = if error.is_denied() {
@@ -126,7 +147,7 @@ impl From<RecordError> for ResourceError {
         } else if error.is_retryable() {
             ResourceErrorKind::Failed
         } else {
-            ResourceErrorKind::Conflict
+            ResourceErrorKind::Invalid
         };
         Self::new(kind, error.message())
     }

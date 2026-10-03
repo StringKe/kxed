@@ -10,11 +10,10 @@ use crate::db::Db;
 use form::{amount_field, draft, reference_field, title_field};
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceOperation,
-    ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Dehydrator, Infolist, Record, RecordError, RecordPage, RecordSource,
-    Schema, Table, TableQuery, TableState, TextColumn, TextEntry, Validator, Viewer,
+    cell_text, record_loader, Infolist, Record, RecordError, RecordPage, RecordSource, Schema,
+    Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -68,10 +67,6 @@ impl ResourceContract for Orders {
     type Record = Value;
     type Id = i64;
 
-    fn routes() -> ResourceRoutes {
-        ResourceRoutes::new("/orders")
-    }
-
     fn label() -> String {
         "Order".to_owned()
     }
@@ -105,20 +100,6 @@ impl ResourceContract for Orders {
             .entry(TextEntry::make("title").label("Title"))
             .entry(TextEntry::make("amount").label("Amount"))
             .entry(TextEntry::make("owner").label("Created by"))
-    }
-
-    fn validator() -> Validator {
-        Validator::new()
-            .field(&reference_field())
-            .field(&title_field())
-            .field(&amount_field())
-    }
-
-    fn dehydrator() -> Dehydrator {
-        Dehydrator::new()
-            .field(&reference_field())
-            .field(&title_field())
-            .field(&amount_field())
     }
 
     fn record_value(record: &Value) -> Value {

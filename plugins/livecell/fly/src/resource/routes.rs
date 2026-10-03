@@ -146,6 +146,24 @@ impl ResourceRoutes {
     }
 }
 
+/// 标题规整成路径段：ASCII 字母数字转小写，其余字符连成一个 `-`，`Order Lines` 得到 `order-lines`。
+pub(crate) fn slug(label: &str) -> String {
+    let mut slug = String::with_capacity(label.len());
+    for character in label.chars() {
+        if character.is_ascii_alphanumeric() {
+            slug.push(character.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    if slug.is_empty() {
+        "records".to_string()
+    } else {
+        slug.to_string()
+    }
+}
+
 fn normalize(base: &str) -> String {
     let trimmed = base.trim().trim_matches('/');
     if trimmed.is_empty() {

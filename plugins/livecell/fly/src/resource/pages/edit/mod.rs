@@ -1,6 +1,8 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
+mod submit;
+
 use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
     access::authorize,
@@ -150,41 +152,6 @@ impl<R: ResourceContract> EditPage<R> {
                 self.actions.clear();
                 self.error = Some(error);
             }
-        }
-    }
-
-    async fn save(&mut self, context: &mut EventContext<'_>) {
-        let Some(id) = self.id.clone() else {
-            return;
-        };
-        let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
-            return;
-        };
-        let outcome = self.resource.update(context.viewer(), &id, &data).await;
-        match outcome {
-            Ok(()) => {
-                self.record = data;
-                context.notify("success", format!("{} saved", R::label()));
-            }
-            Err(error) => context.notify(error.level(), error.message()),
-        }
-    }
-
-    async fn delete(&mut self, context: &mut EventContext<'_>) {
-        if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            context.notify("warning", "This operation is not allowed");
-            return;
-        }
-        let Some(id) = self.id.clone() else {
-            return;
-        };
-        let outcome = self.resource.delete(context.viewer(), &id).await;
-        match outcome {
-            Ok(()) => {
-                context.notify("success", format!("{} deleted", R::label()));
-                context.navigate(self.routes.index());
-            }
-            Err(error) => context.notify(error.level(), error.message()),
         }
     }
 

@@ -2,28 +2,21 @@ use super::{title_field, Notes, MAX_TITLE_CHARS};
 use kxed::plugins::livecell::fly::{
     ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError,
 };
-use kxed::plugins::livecell::sdui::{cell_text, Dehydrator, Modal, Rule, TextInput, Validator};
+use kxed::plugins::livecell::sdui::{cell_text, Modal, Rule, TextInput};
 use serde_json::{json, Value};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
-    let suffix = suffix_field();
     vec![
-        ResourceAction::new("rename", ActionScope::Record)
-            .configure(|action| {
-                action
-                    .label("Rename")
-                    .modal(Modal::make("Rename note").schema([title_field()]))
-            })
-            .validator(Validator::new().field(&title_field()))
-            .dehydrator(Dehydrator::new().field(&title_field())),
-        ResourceAction::new("append_suffix", ActionScope::Bulk)
-            .configure(|action| {
-                action
-                    .label("Append suffix")
-                    .modal(Modal::make("Append to selected notes").schema([suffix_field()]))
-            })
-            .validator(Validator::new().field(&suffix))
-            .dehydrator(Dehydrator::new().field(&suffix)),
+        ResourceAction::new("rename", ActionScope::Record).configure(|action| {
+            action
+                .label("Rename")
+                .modal(Modal::make("Rename note").schema([title_field()]))
+        }),
+        ResourceAction::new("append_suffix", ActionScope::Bulk).configure(|action| {
+            action
+                .label("Append suffix")
+                .modal(Modal::make("Append to selected notes").schema([suffix_field()]))
+        }),
         ResourceAction::new("add_sample", ActionScope::Page).configure(|action| {
             action
                 .label("Add sample")
@@ -78,9 +71,15 @@ impl Notes {
             ids.contains(&Self::record_id(row)) && title_of(row).chars().count() > MAX_TITLE_CHARS
         });
         if too_long {
-            return Err(ResourceError::conflict(format!(
+            let field = if action == "rename" {
+                "title"
+            } else {
+                "suffix"
+            };
+            return Err(ResourceError::invalid(format!(
                 "Title is limited to {MAX_TITLE_CHARS} characters"
-            )));
+            ))
+            .on_field(field));
         }
         for row in &mut notes.rows {
             if ids.contains(&Self::record_id(row)) {

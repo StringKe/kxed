@@ -100,7 +100,7 @@ where
                                 self.links.related.typed_value(*column, value.clone())
                             }
                         }
-                        .map_err(|_| ResourceError::denied("Invalid cursor value").into())
+                        .map_err(|_| ResourceError::invalid("Invalid cursor value").into())
                     })
                     .collect::<StoreResult<Vec<_>>>()
             })

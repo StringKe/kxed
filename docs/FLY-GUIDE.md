@@ -77,13 +77,11 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::fly::{
     Panel, PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
-    ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture,
-    Dehydrator, EventContext, Html, Infolist, LiveComponent, MemoryRecords,
-    RecordSource, RenderContext, Rule, Schema, Select, SelectOption, Table,
-    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, Viewer,
+    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, EventContext, Html,
+    LiveComponent, MemoryRecords, RecordSource, RenderContext, Rule, Schema, Select, SelectOption,
+    Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
 use kxed::prelude::*;
@@ -150,10 +148,6 @@ impl ResourceContract for Articles {
     type Record = Value;
     type Id = u64;
 
-    fn routes() -> ResourceRoutes {
-        ResourceRoutes::new("/articles")
-    }
-
     fn label() -> String {
         "Article".to_string()
     }
@@ -182,30 +176,8 @@ impl ResourceContract for Articles {
             .component(body_field())
     }
 
-    fn infolist(record: &Value) -> Infolist {
-        Infolist::make(record.clone())
-            .entry(TextEntry::make("title").label("Title"))
-            .entry(TextEntry::make("status").label("Status"))
-            .entry(TextEntry::make("body").label("Body"))
-    }
-
-    fn validator() -> Validator {
-        Validator::new().field(&title_field())
-    }
-
-    fn dehydrator() -> Dehydrator {
-        Dehydrator::new()
-            .field(&title_field())
-            .field(&status_field())
-            .field(&body_field())
-    }
-
     fn record_value(record: &Value) -> Value {
         record.clone()
-    }
-
-    fn record_id(record: &Value) -> u64 {
-        record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
     // 公开示例允许全部操作；有身份与租户的数据必须查询实际权限。
@@ -362,7 +334,7 @@ cargo run --locked
 
 在搜索框里输入：搜索词写进地址栏的 query，刷新与浏览器回退都停在同一份结果上。表格状态不从进程内存恢复，换进程重挂后仍是同一页。
 
-点某一行：进入 `/articles/{id}/edit`，顶栏面包屑是 `Articles / Edit <标题>`，点 `Articles` 回到列表。表单单列限宽，底部依次是 `Save` 主按钮与 `Cancel`。改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 在带边框的纸面上平铺只读字段，页头右侧是 `Edit` 主按钮。
+点某一行：进入 `/articles/{id}/edit`，顶栏面包屑是 `Articles / Edit <标题>`，点 `Articles` 回到列表。表单单列限宽，底部依次是 `Save` 主按钮与 `Cancel`。改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 在带边框的纸面上平铺 `Title`、`Status`、`Body` 三个只读字段，页头右侧是 `Edit` 主按钮。
 
 点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先在旁边弹出 `Delete this Article?` 确认，焦点落在 `Cancel` 上，点 `Delete` 才落到 `delete()`。
 
@@ -370,7 +342,7 @@ cargo run --locked
 
 ## 5. 四个页面各自要什么
 
-四条路由由 `ResourceRoutes::new("/articles")` 派生：`index_pattern()`、`create_pattern()`、`view_pattern()` 与 `edit_pattern()` 各给一条，`patterns()` 按注册顺序一次给全四条。每个页面骨架只调用契约里它需要的那几个方法，缺哪个就补哪个。
+`routes()` 默认把 `plural_label()` 规整成路径，`Articles` 得到 `ResourceRoutes::new("/articles")`；地址要固定或嵌在父记录下时自己实现 `routes()`。四条路由由它派生：`index_pattern()`、`create_pattern()`、`view_pattern()` 与 `edit_pattern()` 各给一条，`patterns()` 按注册顺序一次给全四条。每个页面骨架只调用契约里它需要的那几个方法，缺哪个就补哪个。
 
 | 页面 | 路由 pattern | 调用的契约方法 |
 |---|---|---|
@@ -379,7 +351,7 @@ cargo run --locked
 | `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
 | `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
 
-表里的方法按有没有默认实现分两组。没有默认实现、每个 Resource 都必须写的：`routes`、`label`、`table`、`form`、`infolist`、`record_value`、`record_id`、`access`、`records`、`find`、`create`、`update`、`delete`，`Record` 与 `Id` 两个关联类型也在其中。有默认实现的：`plural_label`（同 `label`）、`record_label`（同 `label`）、`key_field`（`"id"`）、`table_defaults`（`TableQuery::new()`）、`tree_parent`（`None`，不渲染成树形表格）、`validator` 与 `dehydrator`（空，不校验也不改写任何字段）、`blank_form`（空对象）、`mount_form`（原样返回初始值）、`actions`（空列表）、`authorize_action`（一律返回 `false`）、`run_action`（一律返回 `Denied`）。
+表里的方法按有没有默认实现分两组。没有默认实现、每个 Resource 都必须写的：`label`、`table`、`form`、`record_value`、`access`、`records`、`find`、`create`、`update`、`delete`，`Record` 与 `Id` 两个关联类型也在其中。有默认实现的：`routes`（由 `plural_label` 规整成路径）、`plural_label`（同 `label`）、`record_label`（同 `label`）、`key_field`（`"id"`）、`table_defaults`（`TableQuery::new()`）、`tree_parent`（`None`，不渲染成树形表格）、`infolist`（`form()` 的每个顶层字段一条文本 entry，敏感字段不展示）、`validator` 与 `dehydrator`（从 `form()` 派生：服务端执行字段规则，disabled、不可见字段与表单外的键不进提交面）、`record_id`（`record_value` 里 `key_field` 的文本按 `FromStr` 解析）、`blank_form`（空对象）、`mount_form`（原样返回初始值）、`actions`（空列表）、`authorize_action`（一律返回 `false`）、`run_action`（一律返回 `Denied`）。
 
 几个方法的调用方式与页面骨架的名字不完全对应：
 
@@ -388,13 +360,17 @@ cargo run --locked
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装：`load`、`children` 与展开行的 `detail` 每次都用当前 viewer 重新取一次数据源。
-- `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`，它只是契约要求实现的身份映射。
+- `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。教程的 `find`、`update`、`delete` 用它在集合里定位记录。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 
-`validator()` 与 `dehydrator()` 默认是空的：不列进去的字段，浏览器约束属性就是唯一防线，disabled 字段也会原样进 `create` 与 `update`。凡是声明了 `Rule` 或需要归一的字段都要在这两处列出来。
+`validator()` 与 `dehydrator()` 默认从 `form()` 派生。保存时服务端把表单按当前取值渲染一遍，取回其中的全部字段，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内：字段声明的 `Rule` 与 `required` 在服务端执行，不可见容器里的字段不校验；提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键（例如 `role`）都不会进 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不经过这次渲染，不在派生范围内。
+
+要增减字段时手写这两个方法，写法是 `Validator::from_schema(Self::form()).field(&extra).without("name")`，`Dehydrator` 同理：`field` 追加字段或替换同名字段的声明，`without` 去掉一个字段及其子字段。
+
+表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。页面发出 warning 通知，文案同时落在该字段下方，表单与输入保留；不标字段时只发通知。唯一约束冲突仍用 `ResourceError::conflict`。
 
 ## 6. 生命周期与部署
 

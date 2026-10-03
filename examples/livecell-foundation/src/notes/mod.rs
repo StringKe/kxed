@@ -10,8 +10,8 @@ use kxed::plugins::livecell::fly::{
     ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Dehydrator, Infolist, MemoryRecords, RecordSource, Rule, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, Viewer,
+    cell_text, record_loader, Infolist, MemoryRecords, RecordSource, Rule, Schema, Table,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -41,10 +41,17 @@ impl NotesData {
 }
 
 fn checked(title: &str, body: &str) -> Result<(), ResourceError> {
-    if title.chars().count() > MAX_TITLE_CHARS || body.chars().count() > MAX_BODY_CHARS {
-        return Err(ResourceError::conflict(format!(
-            "Title is limited to {MAX_TITLE_CHARS} characters and body to {MAX_BODY_CHARS}"
-        )));
+    if title.chars().count() > MAX_TITLE_CHARS {
+        return Err(ResourceError::invalid(format!(
+            "Title is limited to {MAX_TITLE_CHARS} characters"
+        ))
+        .on_field("title"));
+    }
+    if body.chars().count() > MAX_BODY_CHARS {
+        return Err(ResourceError::invalid(format!(
+            "Body is limited to {MAX_BODY_CHARS} characters"
+        ))
+        .on_field("body"));
     }
     Ok(())
 }
@@ -126,14 +133,6 @@ impl ResourceContract for Notes {
         Infolist::make(record.clone())
             .entry(TextEntry::make("title").label("Title"))
             .entry(TextEntry::make("body").label("Body"))
-    }
-
-    fn validator() -> Validator {
-        Validator::new().field(&title_field()).field(&body_field())
-    }
-
-    fn dehydrator() -> Dehydrator {
-        Dehydrator::new().field(&title_field()).field(&body_field())
     }
 
     fn record_value(record: &Value) -> Value {

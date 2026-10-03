@@ -3,7 +3,8 @@
 
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
 use kxed_livecell_sdui::{
-    Color, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView, ViewState,
+    Color, EventContext, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView,
+    ViewState,
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
@@ -24,6 +25,15 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .extra(extra);
             StatusView::make(ViewState::NotFound).not_found(result)
         }
+        // 原样重进只会得到同样的结果，因此只给返回。
+        ResourceErrorKind::Invalid => {
+            extra = extra.components(back);
+            let result = ResultView::error()
+                .title("Invalid request")
+                .subtitle(message.clone())
+                .extra(extra);
+            StatusView::make(ViewState::Error(message)).error(result)
+        }
         _ => {
             extra = extra
                 .component(Link::make("Try again", retry).color(Color::Primary))
@@ -34,6 +44,18 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .extra(extra);
             StatusView::make(ViewState::Error(message)).error(result)
         }
+    }
+}
+
+/// 写操作失败的反馈：一律发通知；输入非法且标了字段时，文案再落到 `field_path` 换算出的字段下方。
+pub(crate) fn report_write_error(
+    context: &mut EventContext<'_>,
+    error: &ResourceError,
+    field_path: impl Fn(&str) -> String,
+) {
+    context.notify(error.level(), error.message());
+    if let (ResourceErrorKind::Invalid, Some(field)) = (error.kind(), error.field()) {
+        context.invalidate(field_path(field), error.message());
     }
 }
 

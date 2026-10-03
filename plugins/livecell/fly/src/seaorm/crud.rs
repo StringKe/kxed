@@ -177,7 +177,7 @@ where
     ) -> StoreResult<E::ActiveModel> {
         let data = data
             .as_object()
-            .ok_or_else(|| ResourceError::failed("Expected a record object"))?;
+            .ok_or_else(|| ResourceError::invalid("Expected a record object"))?;
         let mut writable = Map::new();
         for (name, rule) in &self.columns {
             let allowed = if creating { rule.create } else { rule.update };

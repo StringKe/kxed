@@ -7,7 +7,7 @@ pub(crate) use header::PageHeader;
 pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
 
-use kxed_livecell_sdui::{Action, Dehydrator, Validator};
+use kxed_livecell_sdui::{Action, Dehydrator, IntoSchema, Schema, SchemaSource, Validator};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionScope {
@@ -29,8 +29,8 @@ pub struct ResourceAction {
     name: String,
     scope: ActionScope,
     action: Action,
-    validator: Validator,
-    dehydrator: Dehydrator,
+    validator: Option<Validator>,
+    dehydrator: Option<Dehydrator>,
 }
 
 impl ResourceAction {
@@ -47,8 +47,8 @@ impl ResourceAction {
             action: Action::make(format!("$resource.action.{name}")),
             name,
             scope,
-            validator: Validator::new(),
-            dehydrator: Dehydrator::new(),
+            validator: None,
+            dehydrator: None,
         }
     }
 
@@ -59,14 +59,34 @@ impl ResourceAction {
         self
     }
 
+    /// 不设时按 modal 表单派生，没有 modal 时不校验任何字段。
     pub fn validator(mut self, validator: Validator) -> Self {
-        self.validator = validator;
+        self.validator = Some(validator);
         self
     }
 
+    /// 不设时按 modal 表单派生，没有 modal 时提交面是空对象。
     pub fn dehydrator(mut self, dehydrator: Dehydrator) -> Self {
-        self.dehydrator = dehydrator;
+        self.dehydrator = Some(dehydrator);
         self
+    }
+
+    pub(crate) fn submit_validator(&self) -> Validator {
+        self.validator
+            .clone()
+            .unwrap_or_else(|| Validator::from_schema(self.modal_form()))
+    }
+
+    pub(crate) fn submit_dehydrator(&self) -> Dehydrator {
+        self.dehydrator
+            .clone()
+            .unwrap_or_else(|| Dehydrator::from_schema(self.modal_form()))
+    }
+
+    fn modal_form(&self) -> SchemaSource {
+        self.action
+            .modal_form()
+            .unwrap_or_else(|| Schema::new().into_schema())
     }
 
     pub fn name(&self) -> &str {

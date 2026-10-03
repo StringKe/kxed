@@ -233,14 +233,12 @@ fn resubmitting_the_same_reference_returns_the_existing_order() {
                 .kind(),
             ResourceErrorKind::Conflict
         );
-        assert_eq!(
-            orders
-                .create(&bob, &order("R-8", "Too much", 1_000_001))
-                .await
-                .unwrap_err()
-                .kind(),
-            ResourceErrorKind::Conflict
-        );
+        let too_much = orders
+            .create(&bob, &order("R-8", "Too much", 1_000_001))
+            .await
+            .unwrap_err();
+        assert_eq!(too_much.kind(), ResourceErrorKind::Invalid);
+        assert_eq!(too_much.field(), Some("amount"));
         assert_eq!(total(&orders, &alice).await, 1);
     });
 }
