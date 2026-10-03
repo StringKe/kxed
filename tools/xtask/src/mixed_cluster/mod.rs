@@ -7,8 +7,11 @@ pub(crate) mod probes;
 mod reconcile;
 
 use crate::rooms_cluster::client::Client;
+use crate::rooms_cluster::ledger::Tally;
 use crate::rooms_cluster::spawn::Cluster;
-use crate::rooms_cluster::window::{rooms, score_all, settle, wait_converged, wait_stable, Books};
+use crate::rooms_cluster::window::{
+    rooms, score_all, settle, wait_converged, wait_stable, Books, Settled,
+};
 use crate::rooms_cluster::{session_key, shutdown, signal};
 use crate::support::{self, jwt::Signer};
 use anyhow::{bail, ensure, Result};
@@ -24,6 +27,7 @@ struct Run<'a> {
     rooms: Vec<String>,
     books: Books,
     round: usize,
+    unknown: usize,
 }
 
 pub fn run() -> Result<()> {
@@ -70,6 +74,7 @@ pub fn run() -> Result<()> {
             rooms: rooms(&format!("mixed{count}"), 3 * count),
             books: Books::default(),
             round: 0,
+            unknown: 0,
         };
         let result = run.scenario(count);
         if let Err(error) = result {
@@ -103,15 +108,8 @@ impl Run<'_> {
     }
 
     fn faults(&mut self, count: usize, load: &Load) -> Result<()> {
-        score_all(&self.client, &self.cluster, &self.rooms, 7)?;
-        settle(
-            &self.client,
-            &self.cluster,
-            &mut self.books,
-            &self.rooms,
-            0,
-            7,
-        )?;
+        let window = self.score(7)?;
+        self.settle(Tally::default(), window)?;
         self.check(count, load, "baseline")?;
         for index in 0..count {
             self.freeze(index, count)?;
@@ -124,7 +122,7 @@ impl Run<'_> {
 
     /// 冻结期间只要存活进程还够 quorum，房间就要被接管并继续落账；N=1 时冻结只持续 2s。
     fn freeze(&mut self, index: usize, count: usize) -> Result<()> {
-        score_all(&self.client, &self.cluster, &self.rooms, 4)?;
+        let mut carried = self.score(4)?;
         let pid = self.cluster.nodes[index].pid().expect("node runs");
         self.cluster.nodes[index].frozen = true;
         self.publish();
@@ -133,36 +131,22 @@ impl Run<'_> {
         if count == 1 {
             std::thread::sleep(Duration::from_secs(2));
         } else {
-            score_all(&self.client, &self.cluster, &self.rooms, 5)?;
-            settle(
-                &self.client,
-                &self.cluster,
-                &mut self.books,
-                &self.rooms,
-                4,
-                5,
-            )?;
+            let window = self.score(5)?;
+            self.settle(std::mem::take(&mut carried), window)?;
         }
         std::thread::sleep(Duration::from_secs(3).saturating_sub(stopped.elapsed()));
         signal(pid, "-CONT")?;
         self.cluster.nodes[index].frozen = false;
         self.rejoin(count)?;
         if count == 1 {
-            score_all(&self.client, &self.cluster, &self.rooms, 5)?;
-            settle(
-                &self.client,
-                &self.cluster,
-                &mut self.books,
-                &self.rooms,
-                4,
-                5,
-            )?;
+            let window = self.score(5)?;
+            self.settle(carried, window)?;
         }
         self.steady()
     }
 
     fn crash(&mut self, index: usize, count: usize) -> Result<()> {
-        score_all(&self.client, &self.cluster, &self.rooms, 3)?;
+        let mut carried = self.score(3)?;
         let pid = self.cluster.nodes[index].pid().expect("node runs");
         self.cluster.nodes[index].frozen = true;
         self.publish();
@@ -170,28 +154,14 @@ impl Run<'_> {
         self.cluster.nodes[index].forget();
         self.cluster.nodes[index].frozen = false;
         if count > 1 {
-            score_all(&self.client, &self.cluster, &self.rooms, 6)?;
-            settle(
-                &self.client,
-                &self.cluster,
-                &mut self.books,
-                &self.rooms,
-                3,
-                6,
-            )?;
+            let window = self.score(6)?;
+            self.settle(std::mem::take(&mut carried), window)?;
         }
         self.cluster.relaunch(index)?;
         self.rejoin(count)?;
         if count == 1 {
-            score_all(&self.client, &self.cluster, &self.rooms, 6)?;
-            let moved = settle(
-                &self.client,
-                &self.cluster,
-                &mut self.books,
-                &self.rooms,
-                3,
-                6,
-            )?;
+            let window = self.score(6)?;
+            let moved = self.settle(carried, window)?.moved;
             ensure!(
                 moved.len() == self.rooms.len(),
                 "N=1 restart kept {} activations alive",
@@ -199,6 +169,23 @@ impl Run<'_> {
             );
         }
         self.steady()
+    }
+
+    fn score(&self, points: u64) -> Result<Tally> {
+        score_all(&self.client, &self.cluster, &self.rooms, points)
+    }
+
+    fn settle(&mut self, carried: Tally, window: Tally) -> Result<Settled> {
+        let settled = settle(
+            &self.client,
+            &self.cluster,
+            &mut self.books,
+            &self.rooms,
+            carried,
+            window,
+        )?;
+        self.unknown += settled.unknown;
+        Ok(settled)
     }
 
     fn rejoin(&mut self, count: usize) -> Result<()> {
@@ -210,15 +197,8 @@ impl Run<'_> {
     /// 接管与归还结束后再开一个不换激活的窗口，窗口内的计分必须原样落账。
     fn steady(&mut self) -> Result<()> {
         wait_stable(&self.client, &self.cluster, &mut self.books, &self.rooms)?;
-        score_all(&self.client, &self.cluster, &self.rooms, 2)?;
-        settle(
-            &self.client,
-            &self.cluster,
-            &mut self.books,
-            &self.rooms,
-            0,
-            2,
-        )?;
+        let window = self.score(2)?;
+        self.settle(Tally::default(), window)?;
         Ok(())
     }
 
@@ -242,8 +222,8 @@ impl Run<'_> {
         );
         let (tasks, audit, push) = (load.tasks.counts(), load.audit.counts(), load.push.counts());
         println!(
-            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} slowest={}ms; cron 6s={ticks}; rooms settled",
-            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.slowest_ms,
+            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
+            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.slowest_ms, std::mem::take(&mut self.unknown),
         );
         Ok(())
     }

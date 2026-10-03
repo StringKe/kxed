@@ -85,24 +85,21 @@ impl Client {
             .map(|response| response.status)
     }
 
-    /// `Ok(true)` 表示房间确认收下这次计分；503 与连接失败是「没有可用 owner」，由调用方重试。
-    pub fn score(&self, port: u16, room: &str, points: u64) -> Result<bool> {
+    pub fn score(&self, port: u16, room: &str, points: u64) -> Result<Scored> {
         let body = format!(r#"{{"points":{points}}}"#);
-        match self.request(
-            port,
-            "POST",
-            &format!("/rooms/{room}/score"),
-            Some(body.as_bytes()),
-        ) {
-            Ok(response) if response.status == 200 => Ok(true),
-            Ok(response) if response.status == 503 => Ok(false),
-            Ok(response) => bail!(
-                "score {room} on {port} returned {}: {}",
-                response.status,
-                String::from_utf8_lossy(&response.body)
-            ),
-            Err(_) => Ok(false),
-        }
+        let response = self
+            .request(
+                port,
+                "POST",
+                &format!("/rooms/{room}/score"),
+                Some(body.as_bytes()),
+            )
+            .ok();
+        classify(
+            response.as_ref().map(|response| response.status),
+            response.as_ref().map_or(&[][..], |response| &response.body),
+        )
+        .with_context(|| format!("score {room} on {port}"))
     }
 
     pub fn snapshot(&self, port: u16, room: &str) -> Result<Option<Snapshot>> {
@@ -149,6 +146,46 @@ impl Client {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Scored {
+    Accepted,
+    Retry,
+    Unknown,
+}
+
+/// `ResidentCallError::may_have_executed` 的框架结局；`resident_panic` 也在其中，
+/// 房间 handler 的 panic 因此只记未知额，由 settle 的上限兜住重复入账。
+const MAY_HAVE_EXECUTED: [&str; 4] = [
+    "resident_interrupted",
+    "resident_reply_undeliverable",
+    "resident_timeout",
+    "resident_panic",
+];
+
+/// 200 是收下；503 与连接失败（`status` 为 `None`）确定没进 handler，可重发；
+/// 按响应体 `error` 里的 code 判定可能已执行的结局，其余一律失败。
+pub fn classify(status: Option<u16>, body: &[u8]) -> Result<Scored> {
+    match status {
+        None | Some(503) => return Ok(Scored::Retry),
+        Some(200) => return Ok(Scored::Accepted),
+        Some(_) => {}
+    }
+    let code = serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("error")?.as_str().map(str::to_owned));
+    if code
+        .as_deref()
+        .is_some_and(|code| MAY_HAVE_EXECUTED.contains(&code))
+    {
+        return Ok(Scored::Unknown);
+    }
+    bail!(
+        "returned {}: {}",
+        status.unwrap_or_default(),
+        String::from_utf8_lossy(body)
+    )
+}
+
 pub fn series(text: &str, name: &str) -> Result<f64> {
     let prefix = format!("{name} ");
     text.lines()
@@ -157,4 +194,43 @@ pub fn series(text: &str, name: &str) -> Result<f64> {
         .trim()
         .parse()
         .with_context(|| format!("metric {name} is not a number"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{classify, Scored};
+
+    #[test]
+    fn score_outcomes_follow_the_resident_error_code() {
+        assert_eq!(
+            classify(Some(200), b"accepted\n").unwrap(),
+            Scored::Accepted
+        );
+        assert_eq!(classify(None, b"").unwrap(), Scored::Retry);
+        let busy = br#"{"error":"resident_busy","message":"x"}"#;
+        assert_eq!(classify(Some(503), busy).unwrap(), Scored::Retry);
+        for (status, code) in [
+            (502, "resident_interrupted"),
+            (502, "resident_reply_undeliverable"),
+            (504, "resident_timeout"),
+            (500, "resident_panic"),
+        ] {
+            let body = format!(r#"{{"error":"{code}","message":"resident call was interrupted"}}"#);
+            assert_eq!(
+                classify(Some(status), body.as_bytes()).unwrap(),
+                Scored::Unknown,
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_code_marks_an_outcome_unknown() {
+        let message_only = br#"{"message":"resident_interrupted"}"#;
+        assert!(classify(Some(502), message_only).is_err());
+        assert!(classify(Some(502), b"bad gateway").is_err());
+        let too_large = br#"{"error":"resident_too_large","message":"x"}"#;
+        assert!(classify(Some(413), too_large).is_err());
+        assert!(classify(Some(400), br#"{"error":"bad_request"}"#).is_err());
+    }
 }

@@ -1,4 +1,5 @@
-use super::client::{series, Client, Snapshot};
+use super::client::{series, Client, Scored, Snapshot};
+use super::ledger::{bounds, verdict, Tally, Verdict};
 use super::spawn::Cluster;
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
@@ -14,38 +15,57 @@ pub fn rooms(prefix: &str, count: usize) -> Vec<String> {
         .collect()
 }
 
-/// 经存活进程轮流投递，直到房间确认收下；只计 200，没收到确认的计分不入期望。
-pub fn score_all(client: &Client, cluster: &Cluster, rooms: &[String], points: u64) -> Result<()> {
+/// 经存活进程轮流投递：200 记收下，确定未执行的结局换进程重发，结局未知的不重发、只记未知额。
+pub fn score_all(
+    client: &Client,
+    cluster: &Cluster,
+    rooms: &[String],
+    points: u64,
+) -> Result<Tally> {
     let ports: Vec<u16> = cluster
         .nodes
         .iter()
         .filter(|node| node.serving())
         .map(|node| node.http)
         .collect();
+    let mut tally = Tally::default();
     for (turn, room) in rooms.iter().enumerate() {
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut attempt = turn;
-        while !client.score(ports[attempt % ports.len()], room, points)? {
-            if Instant::now() >= deadline {
-                bail!("{room}: no owner accepted a score within 30s");
+        loop {
+            match client.score(ports[attempt % ports.len()], room, points)? {
+                Scored::Accepted => tally.accept(room, points),
+                Scored::Unknown => tally.unknown(room, points),
+                Scored::Retry => {
+                    if Instant::now() >= deadline {
+                        bail!("{room}: no owner accepted a score within 30s");
+                    }
+                    attempt += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
             }
-            attempt += 1;
-            std::thread::sleep(Duration::from_millis(100));
+            break;
         }
     }
-    Ok(())
+    Ok(tally)
 }
 
-/// 等全部房间封盘并落账。同一激活上期望 `上次 settled + carried + points`，换了激活期望 `points`：
-/// carried 是上一窗口末尾投递、只会留在原激活里的计分。轮询中 settled 超过期望立即判失败，即重复入账。
+pub struct Settled {
+    pub moved: Vec<String>,
+    pub unknown: usize,
+}
+
+/// 等全部房间封盘并落账，判定见 `ledger::bounds`：carried 是上一窗口末尾投递的计分。
+/// 两份 `Tally` 按值传入，窗口结束即被吸收；轮询中 settled 超过上限立即判重复入账。
 pub fn settle(
     client: &Client,
     cluster: &Cluster,
     books: &mut Books,
     rooms: &[String],
-    carried: u64,
-    points: u64,
-) -> Result<Vec<String>> {
+    carried: Tally,
+    window: Tally,
+) -> Result<Settled> {
     let port = cluster
         .nodes
         .iter()
@@ -58,28 +78,24 @@ pub fn settle(
         let previous = books.0.get(room).copied();
         loop {
             if let Some(now) = client.snapshot(port, room)? {
-                let same = previous.is_some_and(|previous| previous.fence == now.fence);
-                let expected = if same {
-                    previous.map_or(0, |previous| previous.settled) + carried + points
-                } else {
-                    points
-                };
-                if now.settled > expected {
-                    bail!(
-                        "{room}: settled {} exceeds {expected} (fence {}, previous {previous:?})",
+                let expected = bounds(room, previous, now.fence, &carried, &window);
+                match verdict(expected, now) {
+                    Verdict::Duplicate => bail!(
+                        "{room}: settled {} exceeds {expected:?} (fence {}, previous {previous:?})",
                         now.settled,
                         now.fence
-                    );
-                }
-                if now.pending == 0 && now.settled == expected {
-                    if !same {
-                        moved.push(room.clone());
+                    ),
+                    Verdict::Settled => {
+                        if !expected.same {
+                            moved.push(room.clone());
+                        }
+                        books.0.insert(room.clone(), now);
+                        break;
                     }
-                    books.0.insert(room.clone(), now);
-                    break;
+                    Verdict::Waiting => {}
                 }
                 if Instant::now() >= deadline {
-                    bail!("{room}: expected settled {expected}, last snapshot {now:?}, previous {previous:?}");
+                    bail!("{room}: expected settled {expected:?}, last snapshot {now:?}, previous {previous:?}");
                 }
             } else if Instant::now() >= deadline {
                 bail!("{room}: no snapshot before the deadline");
@@ -87,7 +103,10 @@ pub fn settle(
             std::thread::sleep(Duration::from_millis(200));
         }
     }
-    Ok(moved)
+    Ok(Settled {
+        moved,
+        unknown: carried.unknown_calls() + window.unknown_calls(),
+    })
 }
 
 /// 两次快照间隔 1.5s，fence 全部不变才返回：接管与归还结束后再开窗口，窗口内不再换激活。

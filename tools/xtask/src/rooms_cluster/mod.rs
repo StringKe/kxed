@@ -3,12 +3,14 @@
 //! 旧激活的迟到回执不入账；每个回合只有一个结算 Task，亲和转发全部执行成功。
 
 pub(crate) mod client;
+pub(crate) mod ledger;
 pub(crate) mod spawn;
 pub(crate) mod window;
 
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
 use anyhow::{bail, ensure, Result};
 use client::Client;
+use ledger::Tally;
 use spawn::Cluster;
 use std::process::Command;
 use std::time::Duration;
@@ -75,35 +77,45 @@ fn single(client: &Client, cluster: &mut Cluster) -> Result<()> {
     );
     let rooms = rooms("solo", 4);
     let mut books = Books::default();
-    score_all(client, cluster, &rooms, 7)?;
-    settle(client, cluster, &mut books, &rooms, 0, 7)?;
+    let window = score_all(client, cluster, &rooms, 7)?;
+    let settled = settle(
+        client,
+        cluster,
+        &mut books,
+        &rooms,
+        Tally::default(),
+        window,
+    )?;
+    println!("C2 N=1 first window unknown={}", settled.unknown);
     let pid = cluster.nodes[0].pid().expect("node 0 runs");
-    score_all(client, cluster, &rooms, 4)?;
+    let carried = score_all(client, cluster, &rooms, 4)?;
     freeze(cluster, 0, Duration::from_secs(2))?;
     wait_converged(client, cluster, 1)?;
-    score_all(client, cluster, &rooms, 5)?;
-    let moved = settle(client, cluster, &mut books, &rooms, 4, 5)?;
+    let window = score_all(client, cluster, &rooms, 5)?;
+    let settled = settle(client, cluster, &mut books, &rooms, carried, window)?;
     println!(
-        "C2 N=1 freeze pid={pid} reactivated={}/{}",
-        moved.len(),
-        rooms.len()
+        "C2 N=1 freeze pid={pid} reactivated={}/{} unknown={}",
+        settled.moved.len(),
+        rooms.len(),
+        settled.unknown
     );
-    score_all(client, cluster, &rooms, 3)?;
+    let carried = score_all(client, cluster, &rooms, 3)?;
     signal(pid, "-KILL")?;
     cluster.nodes[0].forget();
     cluster.relaunch(0)?;
     wait_converged(client, cluster, 1)?;
-    score_all(client, cluster, &rooms, 6)?;
-    let moved = settle(client, cluster, &mut books, &rooms, 3, 6)?;
+    let window = score_all(client, cluster, &rooms, 6)?;
+    let settled = settle(client, cluster, &mut books, &rooms, carried, window)?;
     ensure!(
-        moved.len() == rooms.len(),
+        settled.moved.len() == rooms.len(),
         "N=1 restart kept {} activations alive",
-        rooms.len() - moved.len()
+        rooms.len() - settled.moved.len()
     );
     println!(
-        "C2 N=1 PASS restart reactivated={}/{}",
-        moved.len(),
-        rooms.len()
+        "C2 N=1 PASS restart reactivated={}/{} unknown={}",
+        settled.moved.len(),
+        rooms.len(),
+        settled.unknown
     );
     Ok(())
 }
@@ -119,51 +131,71 @@ fn three(client: &Client, cluster: &mut Cluster) -> Result<()> {
     let mut books = Books::default();
     map_owners(client, cluster, &rooms)?;
     let before = task_counters(client, cluster)?;
-    score_all(client, cluster, &rooms, 7)?;
-    settle(client, cluster, &mut books, &rooms, 0, 7)?;
+    let window = score_all(client, cluster, &rooms, 7)?;
+    let settled = settle(
+        client,
+        cluster,
+        &mut books,
+        &rooms,
+        Tally::default(),
+        window,
+    )?;
     check_affinity(&before, &task_counters(client, cluster)?, Some(rooms.len()))?;
+    println!("C2 N=3 first window unknown={}", settled.unknown);
 
     let frozen = busiest(client, cluster)?;
-    score_all(client, cluster, &rooms, 4)?;
+    let carried = score_all(client, cluster, &rooms, 4)?;
     let pid = cluster.nodes[frozen].pid().expect("frozen node runs");
     signal(pid, "-STOP")?;
     cluster.nodes[frozen].frozen = true;
-    score_all(client, cluster, &rooms, 5)?;
-    let moved = settle(client, cluster, &mut books, &rooms, 4, 5)?;
+    let window = score_all(client, cluster, &rooms, 5)?;
+    let settled = settle(client, cluster, &mut books, &rooms, carried, window)?;
     ensure!(
-        !moved.is_empty(),
+        !settled.moved.is_empty(),
         "no room moved off the frozen node {frozen}"
     );
     println!(
-        "C2 N=3 sigstop node={frozen} moved={}/{}",
-        moved.len(),
-        rooms.len()
+        "C2 N=3 sigstop node={frozen} moved={}/{} unknown={}",
+        settled.moved.len(),
+        rooms.len(),
+        settled.unknown
     );
     signal(pid, "-CONT")?;
     cluster.nodes[frozen].frozen = false;
     wait_converged(client, cluster, 3)?;
     wait_stable(client, cluster, &mut books, &rooms)?;
     let before = task_counters(client, cluster)?;
-    score_all(client, cluster, &rooms, 2)?;
-    settle(client, cluster, &mut books, &rooms, 0, 2)?;
+    let window = score_all(client, cluster, &rooms, 2)?;
+    let settled = settle(
+        client,
+        cluster,
+        &mut books,
+        &rooms,
+        Tally::default(),
+        window,
+    )?;
     check_affinity(&before, &task_counters(client, cluster)?, None)?;
-    println!("C2 N=3 sigcont rejoined, steady window settled on room owners");
+    println!(
+        "C2 N=3 sigcont rejoined, steady window settled on room owners unknown={}",
+        settled.unknown
+    );
 
     let victim = busiest(client, cluster)?;
-    score_all(client, cluster, &rooms, 3)?;
+    let carried = score_all(client, cluster, &rooms, 3)?;
     let pid = cluster.nodes[victim].pid().expect("victim runs");
     signal(pid, "-KILL")?;
     cluster.nodes[victim].forget();
-    score_all(client, cluster, &rooms, 6)?;
-    let moved = settle(client, cluster, &mut books, &rooms, 3, 6)?;
+    let window = score_all(client, cluster, &rooms, 6)?;
+    let settled = settle(client, cluster, &mut books, &rooms, carried, window)?;
     ensure!(
-        !moved.is_empty(),
+        !settled.moved.is_empty(),
         "no room moved off the killed node {victim}"
     );
     println!(
-        "C2 N=3 PASS sigkill node={victim} moved={}/{}",
-        moved.len(),
-        rooms.len()
+        "C2 N=3 PASS sigkill node={victim} moved={}/{} unknown={}",
+        settled.moved.len(),
+        rooms.len(),
+        settled.unknown
     );
     Ok(())
 }
