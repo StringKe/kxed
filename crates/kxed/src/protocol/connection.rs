@@ -39,6 +39,13 @@ static PROTOCOL_BUSY: [AtomicU64; 4] = [
     AtomicU64::new(0),
 ];
 static PROTOCOL_BUSY_LOG: LogWindow = LogWindow::new(Duration::from_secs(30));
+/// UDP 的 handler 错误随 datagram 逐条放大；按协议分窗，一个协议的洪泛不吞掉其他协议的错误日志。
+static PROTOCOL_ERROR_LOG: [LogWindow; 4] = [
+    LogWindow::new(Duration::from_secs(30)),
+    LogWindow::new(Duration::from_secs(30)),
+    LogWindow::new(Duration::from_secs(30)),
+    LogWindow::new(Duration::from_secs(30)),
+];
 
 pub(crate) fn render_protocol_busy_metrics(output: &mut String) {
     let _ = writeln!(output, "# TYPE kxed_protocol_busy_total counter");
@@ -51,15 +58,18 @@ pub(crate) fn render_protocol_busy_metrics(output: &mut String) {
     }
 }
 
-fn protocol_busy_counter(protocol: &str) -> &'static AtomicU64 {
-    let index = PROTOCOL_LABELS
+fn protocol_index(protocol: &str) -> usize {
+    PROTOCOL_LABELS
         .iter()
         .position(|label| *label == protocol)
-        .unwrap_or(PROTOCOL_LABELS.len() - 1);
-    &PROTOCOL_BUSY[index]
+        .unwrap_or(PROTOCOL_LABELS.len() - 1)
 }
 
-/// 与 HTTP 响应的状态码语义一致：4xx 是对端或协议问题，只记 debug；503 类只计数并限流；其余 5xx 才是 handler 内部错误，记 error。
+fn protocol_busy_counter(protocol: &str) -> &'static AtomicU64 {
+    &PROTOCOL_BUSY[protocol_index(protocol)]
+}
+
+/// 与 HTTP 响应的状态码语义一致：4xx 是对端或协议问题，只记 debug；503 类只计数并限流；其余 5xx 才是 handler 内部错误，按协议限流记 error。
 /// 错误文本可能含业务数据不输出，`request_id` 把这条日志关联到具体连接。
 pub(super) fn log_protocol_error(
     protocol: &'static str,
@@ -70,6 +80,7 @@ pub(super) fn log_protocol_error(
 ) {
     log_protocol_error_in(
         &PROTOCOL_BUSY_LOG,
+        &PROTOCOL_ERROR_LOG[protocol_index(protocol)],
         protocol,
         handler,
         lifecycle,
@@ -79,7 +90,8 @@ pub(super) fn log_protocol_error(
 }
 
 fn log_protocol_error_in(
-    window: &LogWindow,
+    busy_window: &LogWindow,
+    error_window: &LogWindow,
     protocol: &'static str,
     handler: &'static str,
     lifecycle: &'static str,
@@ -89,7 +101,7 @@ fn log_protocol_error_in(
     let status = error.status().as_u16();
     if error.status() == StatusCode::SERVICE_UNAVAILABLE {
         protocol_busy_counter(protocol).fetch_add(1, Ordering::Relaxed);
-        if let Some(suppressed) = window.admit(Instant::now()) {
+        if let Some(suppressed) = busy_window.admit(Instant::now()) {
             tracing::warn!(
                 category = "overload",
                 status,
@@ -102,15 +114,18 @@ fn log_protocol_error_in(
             );
         }
     } else if error.status().is_server_error() {
-        tracing::error!(
-            category = "app_error",
-            status,
-            handler,
-            protocol,
-            lifecycle,
-            request_id,
-            "protocol handler failed"
-        );
+        if let Some(suppressed) = error_window.admit(Instant::now()) {
+            tracing::error!(
+                category = "app_error",
+                status,
+                handler,
+                protocol,
+                lifecycle,
+                request_id,
+                suppressed,
+                "protocol handler failed"
+            );
+        }
     } else {
         tracing::debug!(
             category = "client_error",
@@ -169,27 +184,43 @@ mod tests {
         AppErr::from(Reject::Busy)
     }
 
+    fn hour_window() -> LogWindow {
+        LogWindow::new(Duration::from_secs(3600))
+    }
+
+    fn log_datagram_error(busy_window: &LogWindow, error_window: &LogWindow, error: &AppErr) {
+        log_protocol_error_in(
+            busy_window,
+            error_window,
+            "test-only",
+            "datagram",
+            "finished",
+            None,
+            error,
+        );
+    }
+
     #[test]
     fn busy_rejects_are_counted_and_never_logged_as_errors() {
         let counter = protocol_busy_counter("test-only");
         let before = counter.load(Ordering::Relaxed);
-        let window = LogWindow::new(Duration::from_secs(3600));
+        let (window, error_window) = (hour_window(), hour_window());
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
             kxed_core::testing::pin_callsite_interest();
             for _ in 0..50 {
-                log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
+                log_datagram_error(&window, &error_window, &busy());
             }
         });
         assert_eq!(error_count.load(Ordering::SeqCst), 0);
         assert_eq!(counter.load(Ordering::Relaxed) - before, 50);
 
-        let window = LogWindow::new(Duration::from_secs(3600));
+        let (window, error_window) = (hour_window(), hour_window());
         let (warnings, warn_count) = EventCount::at(tracing::Level::WARN);
         tracing::subscriber::with_default(warnings, || {
             kxed_core::testing::pin_callsite_interest();
             for _ in 0..50 {
-                log_protocol_error_in(&window, "test-only", "datagram", "finished", None, &busy());
+                log_datagram_error(&window, &error_window, &busy());
             }
         });
         assert_eq!(warn_count.load(Ordering::SeqCst), 1);
@@ -199,19 +230,14 @@ mod tests {
     }
 
     #[test]
-    fn internal_errors_still_log_at_error() {
-        let window = LogWindow::new(Duration::from_secs(3600));
+    fn internal_errors_log_at_error_once_per_window() {
+        let (window, error_window) = (hour_window(), hour_window());
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
             kxed_core::testing::pin_callsite_interest();
-            log_protocol_error_in(
-                &window,
-                "udp",
-                "datagram",
-                "finished",
-                None,
-                &AppErr::message("x"),
-            );
+            for _ in 0..50 {
+                log_datagram_error(&window, &error_window, &AppErr::message("x"));
+            }
         });
         assert_eq!(error_count.load(Ordering::SeqCst), 1);
     }
