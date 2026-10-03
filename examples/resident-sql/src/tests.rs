@@ -1,0 +1,104 @@
+use super::store;
+use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
+use kxed::ConfigLoader;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+async fn database(directory: &tempfile::TempDir) -> DatabaseConnection {
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("counters.sqlite").display()
+    );
+    let db = Database::connect(url).await.unwrap();
+    store::ensure_table(&db).await.unwrap();
+    db
+}
+
+const F1: u64 = (1_000 << 32) | 1;
+const F2: u64 = (1_001 << 32) | 1;
+
+#[tokio::test]
+async fn a_newer_fence_takes_over_and_the_predecessor_write_is_rejected() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = database(&directory).await;
+    assert_eq!(store::claim(&db, "c", F1).await.unwrap(), Some(0));
+    assert!(store::commit(&db, "c", F1, 1).await.unwrap());
+    assert_eq!(store::claim(&db, "c", F2).await.unwrap(), Some(1));
+    assert!(
+        !store::commit(&db, "c", F1, 5).await.unwrap(),
+        "the predecessor wrote after the takeover"
+    );
+    assert_eq!(store::read(&db, "c").await.unwrap(), Some((1, F2)));
+    assert_eq!(
+        store::claim(&db, "c", F1).await.unwrap(),
+        None,
+        "an older activation reclaimed the row"
+    );
+    assert_eq!(
+        store::claim(&db, "c", F2).await.unwrap(),
+        Some(1),
+        "the same activation must be able to reclaim"
+    );
+    assert!(store::commit(&db, "c", F2, 2).await.unwrap());
+    assert_eq!(store::read(&db, "c").await.unwrap(), Some((2, F2)));
+}
+
+async fn request(address: std::net::SocketAddr, method: &str, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let head = format!("{method} {path} HTTP/1.1\r\nhost: localhost\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    let status = response
+        .split(' ')
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
+    let body = response
+        .split_once("\r\n\r\n")
+        .map_or("", |(_, body)| body)
+        .trim()
+        .to_string();
+    (status, body)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn increments_through_http_persist_with_the_activation_fence() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("app.sqlite").display()
+    );
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in [
+        ("database.url", url.as_str()),
+        ("server.http.bind", "127.0.0.1:0"),
+        ("server.tcp.bind", "127.0.0.1:0"),
+        ("server.udp.bind", "127.0.0.1:0"),
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+    ] {
+        loader = loader.with_override(path, value).unwrap();
+    }
+    let running = super::app(loader).unwrap().start().await.unwrap();
+    let address = running.http_addr();
+    for expected in 1..=3 {
+        assert_eq!(
+            request(address, "POST", "/counters/visits").await,
+            (200, expected.to_string())
+        );
+    }
+    assert_eq!(
+        request(address, "GET", "/counters/visits").await,
+        (200, "3".to_string())
+    );
+    running.shutdown().await.unwrap();
+
+    let db = Database::connect(url).await.unwrap();
+    let (value, fence) = store::read(&db, "visits")
+        .await
+        .unwrap()
+        .expect("the counter row exists");
+    assert_eq!(value, 3);
+    assert!(fence > 0, "the activation claimed the row with its fence");
+}

@@ -1,0 +1,20 @@
+[package]
+name = "kxed-example-resident-sql"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-resident-sql"
+path = "src/main.rs"
+
+[dependencies]
+kxed = { path = "../../crates/kxed", features = ["seaorm-sqlite", "seaorm-postgres"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+
+[lints]
+workspace = true

@@ -37,6 +37,7 @@ members = [
     "examples/plugin-stack",
     "examples/livecell-cluster",
     "examples/fly-tenant",
+    "examples/resident-sql",
     "tools/xtask",
 ]
 
@@ -73,6 +74,7 @@ default-members = [
     "examples/plugin-stack",
     "examples/livecell-cluster",
     "examples/fly-tenant",
+    "examples/resident-sql",
 ]
 exclude = ["third_party/fred", "third_party/sqlx-core"]
 

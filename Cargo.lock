@@ -2378,6 +2378,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-resident-sql"
+version = "0.1.0"
+dependencies = [
+ "kxed",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "kxed-fabric"
 version = "0.1.0"
 dependencies = [
