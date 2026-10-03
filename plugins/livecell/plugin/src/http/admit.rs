@@ -66,13 +66,16 @@ impl LocalGate {
 }
 
 /// 同名 subject 在不同 guard 下是不同身份，key 带 guard；地址与身份分属不同前缀，subject 不能冒用某个 IP 的桶。
+/// 只信任单层代理：X-Forwarded-For 取最右一项，即可信代理亲自追加的对端地址，左侧各项客户端可伪造。
 fn admission_source(trusts_forwarded: bool, caller: &Caller<'_>) -> Option<String> {
     if trusts_forwarded {
         if let Some(client) = caller
             .headers
-            .get("x-forwarded-for")
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
             .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(',').next())
+            .and_then(|value| value.rsplit(',').next())
             .map(str::trim)
             .filter(|value| !value.is_empty())
         {
@@ -125,6 +128,24 @@ mod tests {
             source(&admin, Some("10.0.0.1:80")),
             source(&admin, Some("10.0.0.2:80"))
         );
+    }
+
+    #[test]
+    fn a_trusted_forwarded_for_uses_the_address_the_proxy_appended() {
+        let mut headers = HeaderMap::new();
+        headers.append("x-forwarded-for", "1.1.1.1".parse().unwrap());
+        headers.append("x-forwarded-for", "6.6.6.6, 10.0.0.9".parse().unwrap());
+        let viewer = Viewer::anonymous();
+        let caller = Caller {
+            headers: &headers,
+            viewer: &viewer,
+            peer: None,
+        };
+        assert_eq!(
+            admission_source(true, &caller).as_deref(),
+            Some("ip:10.0.0.9")
+        );
+        assert_eq!(admission_source(false, &caller), None);
     }
 
     #[test]

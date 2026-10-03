@@ -1,7 +1,7 @@
 use super::{Notification, NotificationDuration, NotificationTheme};
 use crate::actions::{Action, Button};
 use crate::{Color, Html};
-use kxed_livecell::{AssetDescriptor, AssetDescriptorSource, Notification as NotificationRecord};
+use kxed_livecell::{AssetDescriptor, AssetDescriptorSource, NotificationRecord};
 
 const ID: &str = "a1b2c3d4";
 /// 空 live region 的收尾片段：区域自身还在，只是没有子节点。

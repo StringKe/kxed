@@ -106,7 +106,12 @@ impl LivecellMetrics {
 
     pub(crate) fn render(&self) -> String {
         let mut out = String::new();
-        let _ = writeln!(out, "# TYPE kxed_livecell_locate_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_locate_total",
+            "Livecell page and session token locations resolved by this node.",
+            "counter",
+        );
         for (index, label) in LOCATE_RESULTS.iter().enumerate() {
             let _ = writeln!(
                 out,
@@ -114,19 +119,36 @@ impl LivecellMetrics {
                 self.locate[index].load(Ordering::Relaxed)
             );
         }
-        render_outcomes(&mut out, "kxed_livecell_forward_total", &self.forward);
-        render_micros(
+        render_outcomes(
             &mut out,
-            "kxed_livecell_forward_micros_total",
+            "kxed_livecell_forward_total",
+            "Livecell operations forwarded to the owning node, counted on the entry node.",
+            &self.forward,
+        );
+        render_seconds(
+            &mut out,
+            "kxed_livecell_forward_seconds_total",
+            "Time spent forwarding Livecell operations, measured on the entry node.",
             &self.forward_micros,
         );
-        render_outcomes(&mut out, "kxed_livecell_forward_owner_total", &self.owner);
-        render_micros(
+        render_outcomes(
             &mut out,
-            "kxed_livecell_forward_owner_micros_total",
+            "kxed_livecell_forward_owner_total",
+            "Forwarded Livecell operations handled by this node as owner.",
+            &self.owner,
+        );
+        render_seconds(
+            &mut out,
+            "kxed_livecell_forward_owner_seconds_total",
+            "Time spent handling forwarded Livecell operations as owner.",
             &self.owner_micros,
         );
-        let _ = writeln!(out, "# TYPE kxed_livecell_remount_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_remount_total",
+            "Livecell page remounts by outcome.",
+            "counter",
+        );
         for outcome in RemountOutcome::ALL {
             let _ = writeln!(
                 out,
@@ -135,7 +157,12 @@ impl LivecellMetrics {
                 self.remount[outcome.index()].load(Ordering::Relaxed)
             );
         }
-        let _ = writeln!(out, "# TYPE kxed_livecell_relay_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_relay_total",
+            "Livecell cluster relay frames by target and outcome.",
+            "counter",
+        );
         for (target_index, target) in RELAY_TARGETS.iter().enumerate() {
             for (outcome_index, outcome) in RELAY_OUTCOMES.iter().enumerate() {
                 let _ = writeln!(
@@ -145,7 +172,12 @@ impl LivecellMetrics {
                 );
             }
         }
-        let _ = writeln!(out, "# TYPE kxed_livecell_push_dropped_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_push_dropped_total",
+            "Livecell server pushes dropped as a whole, by reason.",
+            "counter",
+        );
         for reason in PushDrop::ALL {
             let _ = writeln!(
                 out,
@@ -157,24 +189,32 @@ impl LivecellMetrics {
         render_counter(
             &mut out,
             "kxed_livecell_forward_inflight_rejected_total",
+            "Livecell forwards rejected because the in-flight limit was reached.",
             &self.inflight_rejected,
         );
         render_counter(
             &mut out,
             "kxed_livecell_forward_rate_rejected_total",
+            "Livecell forwards rejected by the per-source rate limit.",
             &self.rate_rejected,
         );
         render_counter(
             &mut out,
             "kxed_livecell_relay_asset_dropped_total",
+            "Relayed Livecell assets dropped because the local registry lacks them.",
             &self.asset_dropped,
         );
         out
     }
 }
 
-fn render_outcomes(out: &mut String, family: &str, rows: &[OutcomeRow]) {
-    let _ = writeln!(out, "# TYPE {family} counter");
+pub(crate) fn header(out: &mut String, family: &str, help: &str, kind: &str) {
+    let _ = writeln!(out, "# HELP {family} {help}");
+    let _ = writeln!(out, "# TYPE {family} {kind}");
+}
+
+fn render_outcomes(out: &mut String, family: &str, help: &str, rows: &[OutcomeRow]) {
+    header(out, family, help, "counter");
     for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
         for outcome in ForwardOutcome::ALL {
             let _ = writeln!(
@@ -188,20 +228,25 @@ fn render_outcomes(out: &mut String, family: &str, rows: &[OutcomeRow]) {
     }
 }
 
-fn render_micros(out: &mut String, family: &str, micros: &[AtomicU64]) {
-    let _ = writeln!(out, "# TYPE {family} counter");
+/// 内部按微秒累计，导出按秒，与其他 family 的时间单位一致。
+fn render_seconds(out: &mut String, family: &str, help: &str, micros: &[AtomicU64]) {
+    header(out, family, help, "counter");
     for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
         let _ = writeln!(
             out,
             "{family}{{op=\"{}\"}} {}",
             op.as_str(),
-            micros[op_index].load(Ordering::Relaxed)
+            seconds(micros[op_index].load(Ordering::Relaxed))
         );
     }
 }
 
-fn render_counter(out: &mut String, family: &str, value: &AtomicU64) {
-    let _ = writeln!(out, "# TYPE {family} counter");
+pub(crate) fn seconds(micros: u64) -> String {
+    format!("{:.6}", micros as f64 / 1e6)
+}
+
+fn render_counter(out: &mut String, family: &str, help: &str, value: &AtomicU64) {
+    header(out, family, help, "counter");
     let _ = writeln!(out, "{family} {}", value.load(Ordering::Relaxed));
 }
 
@@ -209,4 +254,33 @@ fn render_counter(out: &mut String, family: &str, value: &AtomicU64) {
 /// 否则告警规则会把「没有这条曲线」和「值为 0」混为一谈。
 pub fn idle_metrics() -> String {
     Arc::new(LivecellMetrics::new()).render()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ForwardOp, LivecellMetrics};
+
+    #[test]
+    fn forward_durations_render_in_seconds_with_help() {
+        let metrics = LivecellMetrics::new();
+        metrics.record_forward_micros(ForwardOp::Render, 1500);
+        let rendered = metrics.render();
+        assert!(
+            rendered.contains("kxed_livecell_forward_seconds_total{op=\"render\"} 0.001500\n"),
+            "{rendered}"
+        );
+        assert!(
+            rendered
+                .contains("kxed_livecell_forward_owner_seconds_total{op=\"render\"} 0.000000\n"),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("micros"), "{rendered}");
+        for line in rendered.lines().filter(|line| line.starts_with("# TYPE ")) {
+            let family = line.split(' ').nth(2).unwrap();
+            assert!(
+                rendered.contains(&format!("# HELP {family} ")),
+                "{family} has no HELP"
+            );
+        }
+    }
 }

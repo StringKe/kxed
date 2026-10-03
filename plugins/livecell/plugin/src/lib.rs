@@ -7,18 +7,18 @@ pub use kxed_livecell::store;
 pub use kxed_livecell::{html, script, style};
 pub use kxed_livecell::{
     install_viewer_profile_source, AddressError, AssetDescriptor, AssetDescriptorSource,
-    AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, ClientKind,
-    ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
+    AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AuthorizeReason,
+    ClientKind, ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
     ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document,
     DocumentError, Effect, EventContext, HeadTag, Html, Layout, LiveComponent, LivecellLimits,
     LivecellRuntime, LivecellStats, LocalAddressing, MountContext, MountError, MountReason,
-    MountedPage, Notification, NotificationRenderer, PageAddressing, PageChrome, QueryContext,
-    RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style,
-    TopicAuthorizer, UploadCredentials, UploadError, UploadHandler, UploadRequest, UploadedFile,
-    Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
-    FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
-    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, PROTOCOL_VERSION, STYLE_CSS,
-    THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    MountedPage, NotificationRecord, NotificationRenderer, PageAddressing, PageChrome,
+    QueryContext, RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage,
+    Slot, Style, TopicAuthorizer, UploadCredentials, UploadError, UploadHandler, UploadLocality,
+    UploadRequest, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
+    ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
+    FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
+    FIELD_TOGGLE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
@@ -40,6 +40,7 @@ use std::sync::Arc;
 mod assembly;
 mod assets;
 mod capability;
+mod cluster;
 mod commands;
 mod config;
 mod errors;
@@ -62,6 +63,7 @@ mod socket;
 mod sweep;
 #[cfg(all(test, feature = "fly"))]
 mod tests;
+mod upload_scope;
 #[cfg(test)]
 mod warn_count;
 
@@ -74,10 +76,7 @@ pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 
 pub(crate) use assembly::{as_viewer, guard_viewer, identity_unavailable, page_guard};
-use assembly::{
-    guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
-    validate_endpoint,
-};
+use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, validate_endpoint};
 pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
@@ -180,9 +179,8 @@ impl Plugin for LivecellPlugin {
         assets::install(&mut self.layout, section.assets())?;
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
-        let clustered = mesh.cluster_configured();
-        let forward = section.forward().enabled.resolve(clustered);
-        if forward && !mesh.accepts_public_connections() {
+        let forward = section.forward().enabled;
+        if forward.resolve(mesh.cluster_configured()) && !mesh.accepts_public_connections() {
             // Pinned 放置下任何节点都可能成为 owner：接不了公开连接的进程铸造的
             // token 对全集群永远 Gone，形成静默分区，必须 fail-closed。
             return Err(
@@ -190,10 +188,16 @@ impl Plugin for LivecellPlugin {
                     .into(),
             );
         }
-        validate_cross_limits(&section, &self.runtime.config(), clustered)?;
+        // auto 可能在运行期才打开，限额按「可能开启」校验。
+        validate_cross_limits(
+            &section,
+            &self.runtime.config(),
+            forward != SwitchMode::Off,
+            section.recovery().mode != SwitchMode::Off,
+        )?;
         let runtime = ctx.provide(self.runtime.clone())?;
         // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此
-        // 占位，start 期填充。N=1 / forward 关闭时槽位恒空，走纯本地路径。
+        // 占位，forward 激活时填充。槽位为空时走纯本地路径。
         let forward_slot = ctx.provide(socket::ForwardSlot::new())?;
         let slot = forward_slot.clone();
         let uploads = capability::upload_deadlines(&*ctx.config_repository()?)?;
@@ -230,76 +234,33 @@ impl Plugin for LivecellPlugin {
                     .actor_id_kind(),
             ))?;
             route_authz::install(&runtime, &ctx.app_state());
-            let mesh = installed_mesh(&ctx.app_state());
+            upload_scope::guard(&runtime, &ctx.app_state())?;
             let section = ctx.config::<LivecellSection>()?;
-            let clustered = mesh.cluster_configured();
-            let recovery = section.recovery().mode.resolve(clustered);
-            let forward_on = section.forward().enabled.resolve(clustered);
-            runtime.recovery(recovery);
-            let forward_section = section.forward();
             // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
             // 配置项与它的范围校验都会变成空承诺。
             runtime.host_limits(
                 section.recovery().max_store_bytes,
-                forward_section.max_pending_uploads,
+                section.forward().max_pending_uploads,
             )?;
             let tasks = ctx.tasks()?;
             tasks.reserve_after_drain(
                 shutdown::DRAIN_RESERVE_FRACTION,
                 shutdown::DRAIN_RESERVE_FLOOR,
             );
-            ctx.state::<socket::ForwardSlot>()?
-                .install_commands(tasks.clone());
-            let forward = if forward_on {
-                let forwarder = LivecellForward::new(
-                    mesh.clone(),
-                    runtime.clone(),
-                    self.layout.clone(),
-                    forward_section.gone_grace,
-                    forward_section.timeout,
-                    forward_section.stream_window,
-                    forward_section.stream_budget_bytes,
-                    forward_section.max_inflight,
-                    forward_section.source_rps,
-                    recovery,
-                    forward_section.max_channels,
-                    forward_section.max_attachments,
-                    forward_section.connection_ttl,
-                    forward_section.trusted_proxy.trusts_forwarded(),
-                );
-                forwarder.install_commands(tasks.clone());
-                runtime.addressing(forwarder.addressing());
-                runtime.prewarm_assets();
-                runtime.cluster_relay(fanout::relay_closure(
-                    mesh.clone(),
-                    forwarder.stage(),
-                    forwarder.metrics(),
-                    forwarder.epoch(),
-                    forwarder.sequencer(),
-                ));
-                let inbound = forwarder.inbound();
-                let forwarder: Arc<LivecellForward> = ctx.provide(forwarder)?;
-                fanout::spawn_relay_ingress(&ctx, forwarder.clone())?;
-                ctx.state::<socket::ForwardSlot>()?.set(forwarder.clone());
-                ctx.provide(inbound)?;
-                ctx.provide(notify::LivecellFanout::new(
-                    runtime.clone(),
-                    Some(forwarder.clone()),
-                ))?;
-                spawn_attach_reaper(
-                    &ctx,
-                    forwarder.attachments(),
-                    forward_section.connection_ttl,
-                )?;
-                Some(forwarder)
-            } else {
-                ctx.provide(notify::LivecellFanout::new(runtime.clone(), None))?;
-                fanout::spawn_cluster_guard(&ctx, mesh.clone())?;
-                None
-            };
-            let local_gate = forward
-                .is_none()
-                .then(|| Arc::new(http::LocalGate::new(&forward_section)));
+            let slot = ctx.state::<socket::ForwardSlot>()?;
+            slot.install_commands(tasks.clone());
+            cluster::assemble(
+                &ctx,
+                cluster::ClusterInputs {
+                    runtime: &runtime,
+                    layout: &self.layout,
+                    mesh: installed_mesh(&ctx.app_state()),
+                    section: &section,
+                    slot: slot.clone(),
+                    tasks: &tasks,
+                },
+            )?;
+            let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
             let endpoint = self.endpoint.clone();
             let layout = self.layout.clone();
             let secure_cookie = section.session_cookie().secure;
@@ -311,9 +272,7 @@ impl Plugin for LivecellPlugin {
                 Ok(())
             })?;
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let router = http::router(
-                    &endpoint, runtime, layout, forward, local_gate, recovery, tasks,
-                );
+                let router = http::router(&endpoint, runtime, layout, slot, local_gate, tasks);
                 graphs.merge_main(session_cookie::finalize(router, secure_cookie))
             })
         })

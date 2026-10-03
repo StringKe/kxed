@@ -4,7 +4,7 @@ use super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
 use crate::{
     elements::{HtmlDiv, ToHtml},
     live::NotificationDraft,
-    Assets, Effect, Notification,
+    Assets, Effect, NotificationRecord,
 };
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -140,11 +140,11 @@ impl RuntimeInner {
     fn notifications_from_drafts(
         &self,
         drafts: Vec<NotificationDraft>,
-    ) -> Result<Vec<Notification>, RuntimeError> {
+    ) -> Result<Vec<NotificationRecord>, RuntimeError> {
         drafts
             .into_iter()
             .map(|draft| {
-                Ok(Notification {
+                Ok(NotificationRecord {
                     id: opaque_token().map_err(|_| RuntimeError::Entropy)?,
                     level: draft.level,
                     message: draft.message,
@@ -193,9 +193,9 @@ impl LivecellRuntime {
         session: &str,
         level: impl Into<String>,
         message: impl Into<String>,
-    ) -> Result<Notification, RuntimeError> {
+    ) -> Result<NotificationRecord, RuntimeError> {
         let (lane, channel) = self.inner.session_lane(session)?;
-        let notification = Notification {
+        let notification = NotificationRecord {
             id: opaque_token().map_err(|_| RuntimeError::Entropy)?,
             level: level.into(),
             message: message.into(),

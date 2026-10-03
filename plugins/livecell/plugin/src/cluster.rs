@@ -1,0 +1,165 @@
+//! forward 与 recovery 的装配。`auto` 跟随运行期 membership：seeds 为空的进程可能在运行期
+//! 被别人当 seed 加入，转发器因此在 start 期就建好并登记 owner 侧路由，首次观察到集群成员时
+//! 才接上归址、扇出与 recovery。激活前铸造的 page 不带 pinned tag，其他节点经 recovery 重挂。
+
+use crate::assembly::spawn_attach_reaper;
+use crate::config::{LivecellSection, SwitchMode};
+use crate::forward::{LivecellForward, ViewerCheck};
+use crate::mesh::LivecellMesh;
+use crate::socket::ForwardSlot;
+use crate::{fanout, notify};
+use kxed_core::plugin::{PluginResult, PluginStart, PluginTasks};
+use kxed_livecell::{Layout, LivecellRuntime};
+use std::sync::Arc;
+
+pub(crate) struct ClusterInputs<'a> {
+    pub runtime: &'a Arc<LivecellRuntime>,
+    pub layout: &'a Layout,
+    pub mesh: Arc<dyn LivecellMesh>,
+    pub section: &'a LivecellSection,
+    pub slot: Arc<ForwardSlot>,
+    pub tasks: &'a PluginTasks,
+}
+
+pub(crate) fn assemble(ctx: &PluginStart, inputs: ClusterInputs<'_>) -> PluginResult {
+    let ClusterInputs {
+        runtime,
+        layout,
+        mesh,
+        section,
+        slot,
+        tasks,
+    } = inputs;
+    let configured = mesh.cluster_configured();
+    let forward_mode = section.forward().enabled;
+    let recovery_mode = section.recovery().mode;
+    runtime.recovery(recovery_mode.resolve(configured));
+    let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;
+    let builds = match forward_mode {
+        SwitchMode::On => true,
+        SwitchMode::Auto => mesh.accepts_public_connections(),
+        SwitchMode::Off => false,
+    };
+    if !builds {
+        ctx.provide(notify::LivecellFanout::new(runtime.clone(), None))?;
+        fanout::spawn_cluster_guard(ctx, mesh.clone())?;
+        return spawn_recovery(ctx, runtime, mesh, recovery_pending);
+    }
+    let settings = section.forward();
+    let forwarder = LivecellForward::new(
+        mesh.clone(),
+        runtime.clone(),
+        layout.clone(),
+        settings.gone_grace,
+        settings.timeout,
+        settings.stream_window,
+        settings.stream_budget_bytes,
+        settings.max_inflight,
+        settings.source_rps,
+        Arc::new(ViewerCheck::from_state(&ctx.app_state())),
+        settings.max_channels,
+        settings.max_attachments,
+        settings.connection_ttl,
+        settings.trusted_proxy.trusts_forwarded(),
+    );
+    forwarder.install_commands(tasks.clone());
+    let inbound = forwarder.inbound();
+    let forwarder: Arc<LivecellForward> = ctx.provide(forwarder)?;
+    fanout::spawn_relay_ingress(ctx, forwarder.clone())?;
+    ctx.provide(inbound)?;
+    ctx.provide(notify::LivecellFanout::new(
+        runtime.clone(),
+        Some(forwarder.clone()),
+    ))?;
+    spawn_attach_reaper(ctx, forwarder.attachments(), settings.connection_ttl)?;
+    let immediate = forward_mode == SwitchMode::On || configured;
+    let activation = Activation {
+        runtime: runtime.clone(),
+        forwarder,
+        slot,
+        mesh: mesh.clone(),
+        recovery: recovery_pending && !immediate,
+    };
+    if !immediate {
+        return spawn_activation(ctx, mesh, move || activation.run());
+    }
+    activation.run();
+    spawn_recovery(ctx, runtime, mesh, recovery_pending)
+}
+
+/// forward 不随 membership 激活时，`auto` 的 recovery 单独等首次观察到集群成员。
+fn spawn_recovery(
+    ctx: &PluginStart,
+    runtime: &Arc<LivecellRuntime>,
+    mesh: Arc<dyn LivecellMesh>,
+    pending: bool,
+) -> PluginResult {
+    if !pending {
+        return Ok(());
+    }
+    let runtime = runtime.clone();
+    spawn_activation(ctx, mesh, move || runtime.recovery(true))
+}
+
+struct Activation {
+    runtime: Arc<LivecellRuntime>,
+    forwarder: Arc<LivecellForward>,
+    slot: Arc<ForwardSlot>,
+    mesh: Arc<dyn LivecellMesh>,
+    /// `auto` 的 recovery 随这次激活一起打开。
+    recovery: bool,
+}
+
+impl Activation {
+    /// 归址先于 slot：slot 一旦可见，请求就按 pinned tag 判定归属。
+    fn run(self) {
+        let forwarder = &self.forwarder;
+        self.runtime.addressing(forwarder.addressing());
+        self.runtime.prewarm_assets();
+        self.runtime.cluster_relay(fanout::relay_closure(
+            self.mesh.clone(),
+            forwarder.stage(),
+            forwarder.metrics(),
+            forwarder.epoch(),
+            forwarder.sequencer(),
+        ));
+        if self.recovery {
+            self.runtime.recovery(true);
+        }
+        self.slot.set(self.forwarder.clone());
+        tracing::info!(
+            target: "kxed::livecell",
+            recovery = self.runtime.recovery_enabled(),
+            "livecell forward is active: pages minted from now on carry this node's pinned tag"
+        );
+    }
+}
+
+/// 首次观察到集群成员时执行一次。service task 在 drain 之前返回会让 plugin health 失败，
+/// 所以激活后与 membership 通道关闭后都等到停机才返回。
+fn spawn_activation(
+    ctx: &PluginStart,
+    mesh: Arc<dyn LivecellMesh>,
+    activate: impl FnOnce() + Send + 'static,
+) -> PluginResult {
+    let stop = ctx.stop_token();
+    ctx.spawn("livecell-cluster-activation", async move {
+        let mut membership = mesh.subscribe_membership();
+        loop {
+            if mesh.cluster_observed() {
+                activate();
+                break;
+            }
+            tokio::select! {
+                _ = stop.cancelled() => return Ok(()),
+                changed = membership.changed() => {
+                    if changed.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        stop.cancelled().await;
+        Ok(())
+    })
+}

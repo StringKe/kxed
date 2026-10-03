@@ -40,6 +40,10 @@ impl LivecellRuntime {
             .ok_or(RuntimeError::PageNotFound)?;
         // 凭据与排队名额都在等页锁之前判定：慢 page 的锁队列只容纳本页持有者的有限条命令。
         page.authorize(&message.connection, &message.csrf, viewer)?;
+        // Navigate 的目标由导航自己裁决；Drop 是 pagehide 回收，撤权后也要能释放。
+        if matches!(message.kind, ClientKind::Event | ClientKind::Query) {
+            self.authorize_page(&page, viewer).await?;
+        }
         let _queued = page
             .enqueue(
                 self.inner.config.max_queued_commands_per_page,

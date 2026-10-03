@@ -210,7 +210,8 @@ impl LivecellRuntime {
                     Ok((session, queued_commands)) => {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();
-                        let cell = PageCell::new(page_state, queued_commands);
+                        let route = (path.to_string(), query.map(str::to_string));
+                        let cell = PageCell::new(page_state, route, queued_commands);
                         pages.insert(page.clone(), Arc::new(cell));
                         self.inner
                             .topics

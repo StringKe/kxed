@@ -6,6 +6,7 @@ mod batch;
 mod busy;
 mod cancellation;
 mod collections;
+mod command_authorize;
 mod component;
 mod component_panic;
 mod connection;

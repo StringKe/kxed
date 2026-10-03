@@ -24,8 +24,8 @@ pub const STYLE_CSS: &str = concat!(
 pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
 /// 页面能工作所需的最小 Content-Security-Policy。`script-src` 必须带 `'unsafe-eval'`：
 /// vendor 的 Alpine 是标准构建，`x-data`、`x-show` 等表达式经 AsyncFunction 构造器求值，
-/// 被 CSP 视同 eval，`'unsafe-inline'` 不覆盖这一项。
-pub const REQUIRED_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'";
+/// 被 CSP 视同 eval；`connect-src 'self'` 按 CSP3 覆盖同源的 ws 与 wss。
+pub const REQUIRED_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 type HtmlTransform = Arc<dyn Fn(&mut HtmlHtml) + Send + Sync>;
 type HeadTransform = Arc<dyn Fn(&mut Vec<HeadTag>) + Send + Sync>;

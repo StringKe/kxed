@@ -131,7 +131,7 @@ pub(crate) fn forward_on(mesh: Arc<ScriptedMesh>) -> LivecellForward {
         1024 * 1024,
         8,
         32,
-        true,
+        Default::default(),
         8,
         8,
         Duration::from_secs(30),

@@ -11,6 +11,7 @@ mod wire;
 pub(crate) use attach::LivecellAttachments;
 pub(crate) use budget::{Admission, AdmissionGate, AdmissionRejected};
 pub(crate) use failure::{ForwardFailure, InboundFailure};
+pub(crate) use inbound::ViewerCheck;
 pub use inbound::{InboxFuture, LivecellInbound};
 pub(crate) use socket::{RelaySequencer, SeqVerdict};
 pub(crate) use stream::stage::StreamStage;
@@ -64,7 +65,7 @@ pub struct LivecellForward {
     timeout: Duration,
     stream_window: usize,
     connection_ttl: Duration,
-    recovery: bool,
+    viewers: Arc<ViewerCheck>,
     trusted_forwarded: bool,
     max_inflight: usize,
     relay_tx: mpsc::Sender<RelayInbound>,
@@ -86,7 +87,7 @@ impl LivecellForward {
         stream_budget_bytes: usize,
         max_inflight: usize,
         source_rps: usize,
-        recovery: bool,
+        viewers: Arc<ViewerCheck>,
         max_channels: usize,
         max_attachments: usize,
         connection_ttl: Duration,
@@ -127,7 +128,7 @@ impl LivecellForward {
             timeout,
             stream_window,
             connection_ttl,
-            recovery,
+            viewers,
             trusted_forwarded,
             max_inflight,
             relay_tx,
@@ -236,6 +237,7 @@ impl LivecellForward {
             self.stage(),
             self.metrics(),
             self.attachments.clone(),
+            self.viewers.clone(),
         )
     }
 
@@ -243,8 +245,9 @@ impl LivecellForward {
         self.placement.locate(token)
     }
 
+    /// 跟随 runtime：`auto` 下 recovery 可能在运行期首次观察到集群成员时才打开。
     pub(crate) fn recovery_enabled(&self) -> bool {
-        self.recovery
+        self.runtime.recovery_enabled()
     }
 
     pub(crate) async fn admit(&self, source: Option<&str>) -> Result<Admission, AdmissionRejected> {

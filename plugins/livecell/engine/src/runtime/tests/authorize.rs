@@ -27,7 +27,7 @@ impl LiveComponent for MountProbe {
 /// 只放行前缀匹配的路径，其余一律 Deny：宿主的 path rule 在 engine 侧的最小复刻。
 struct PrefixAuthorizer {
     allowed: &'static str,
-    seen: Arc<Mutex<Vec<(String, MountReason)>>>,
+    seen: Arc<Mutex<Vec<(String, AuthorizeReason)>>>,
 }
 
 impl NavigationAuthorizer for PrefixAuthorizer {
@@ -100,8 +100,8 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
     assert_eq!(
         *seen.lock().unwrap(),
         vec![
-            ("/admin".to_string(), MountReason::Navigate),
-            ("/admin".to_string(), MountReason::Remount),
+            ("/admin".to_string(), AuthorizeReason::Navigate),
+            ("/admin".to_string(), AuthorizeReason::Remount),
         ]
     );
 

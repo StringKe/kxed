@@ -52,10 +52,21 @@ pub struct UploadedFile {
 
 type DiscardFn = Arc<dyn Fn(UploadedFile, Viewer) -> UploadDiscardFuture + Send + Sync>;
 
+/// handler 写入的存储对集群中其他进程是否可读。多进程部署里上传与后续读取可能落在
+/// 不同进程，宿主据此在集群中拒绝 `ProcessLocal`、对 `Unspecified` 告警。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UploadLocality {
+    #[default]
+    Unspecified,
+    ProcessLocal,
+    Shared,
+}
+
 #[derive(Clone)]
 pub struct UploadHandler {
     upload: Arc<dyn Fn(UploadRequest) -> UploadFuture + Send + Sync>,
     discard: Option<DiscardFn>,
+    locality: UploadLocality,
 }
 
 impl UploadHandler {
@@ -67,7 +78,17 @@ impl UploadHandler {
         Self {
             upload: Arc::new(move |request| Box::pin(handler(request))),
             discard: None,
+            locality: UploadLocality::Unspecified,
         }
+    }
+
+    pub fn locality(mut self, locality: UploadLocality) -> Self {
+        self.locality = locality;
+        self
+    }
+
+    pub fn declared_locality(&self) -> UploadLocality {
+        self.locality
     }
 
     /// 字节写完之后、浏览器拿到 200 之前的任一失败都让这份文件失去唯一引用方，

@@ -26,8 +26,8 @@ pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
 pub(crate) use rejection::{Echo, Echoed};
 
 /// build 期注册、start 期填充的槽位：WS 路由必须在 build 期挂上，而 LivecellForward
-/// 与 plugin task group 到 start 期才存在。转发器恒空即 N=1 / forward 关闭。
-pub(super) struct ForwardSlot {
+/// 与 plugin task group 到 start 期才存在。转发器为空即 N=1、forward 关闭或 `auto` 尚未激活。
+pub(crate) struct ForwardSlot {
     forward: OnceLock<Arc<LivecellForward>>,
     commands: CommandTasks,
 }
@@ -53,7 +53,7 @@ impl ForwardSlot {
         &self.commands
     }
 
-    fn get(&self) -> Option<Arc<LivecellForward>> {
+    pub(crate) fn get(&self) -> Option<Arc<LivecellForward>> {
         self.forward.get().cloned()
     }
 }

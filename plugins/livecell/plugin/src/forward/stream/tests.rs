@@ -82,7 +82,7 @@ fn forward(mesh: Arc<dyn LivecellMesh>) -> LivecellForward {
         1024 * 1024,
         8,
         32,
-        true,
+        Default::default(),
         8,
         8,
         Duration::from_secs(30),

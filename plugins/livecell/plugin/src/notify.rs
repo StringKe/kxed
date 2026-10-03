@@ -7,7 +7,7 @@ use super::forward::{
 };
 use super::placement::Locality;
 use bytes::Bytes;
-use kxed_livecell::{Effect, LivecellRuntime, Notification, RuntimeError, Viewer};
+use kxed_livecell::{Effect, LivecellRuntime, NotificationRecord, RuntimeError, Viewer};
 use std::sync::Arc;
 
 /// owner 侧 session 扇出的 ask 入口：Notify 执行 engine notify 并回传生成的
@@ -226,7 +226,7 @@ impl LivecellFanout {
         session: &str,
         level: impl Into<String>,
         message: impl Into<String>,
-    ) -> Result<Notification, RuntimeError> {
+    ) -> Result<NotificationRecord, RuntimeError> {
         let Some(forward) = &self.forward else {
             return self.runtime.notify(session, level, message);
         };
@@ -325,9 +325,9 @@ impl LivecellFanout {
     }
 }
 
-fn notification_from_reply(body: &[u8]) -> Option<Notification> {
+fn notification_from_reply(body: &[u8]) -> Option<NotificationRecord> {
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
-    Some(Notification {
+    Some(NotificationRecord {
         id: value.get("id")?.as_str()?.to_string(),
         level: value.get("level")?.as_str()?.to_string(),
         message: value.get("message")?.as_str()?.to_string(),

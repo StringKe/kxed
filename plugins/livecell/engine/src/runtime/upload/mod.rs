@@ -145,8 +145,8 @@ impl LivecellRuntime {
         result
     }
 
-    /// handler 之前的凭据校验：凭据不符不排进慢 page 的锁队列，等页锁超过 `command_timeout` 回 Busy，
-    /// 宿主据此回带 `Retry-After` 的 503。不占每 page 的命令排队名额。
+    /// handler 之前的凭据与页面路径授权校验：不符的不排进慢 page 的锁队列，等页锁超过
+    /// `command_timeout` 回 Busy，宿主据此回带 `Retry-After` 的 503。不占每 page 的命令排队名额。
     async fn verify_within_deadline(
         &self,
         page: &PageCell,
@@ -154,6 +154,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Result<(), RuntimeError> {
         page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
+        self.authorize_page(page, viewer).await?;
         let state = self.lock_within_deadline(page, &credentials.page).await?;
         verify(&state, credentials, viewer)?;
         self.inner.touch_page(&state.session, &credentials.page)
@@ -297,9 +298,12 @@ fn verify(
     viewer: &Viewer,
 ) -> Result<(), RuntimeError> {
     state.ensure_live()?;
-    if state.connection != credentials.connection
-        || state.csrf != credentials.csrf
-        || &state.viewer != viewer
+    if !super::credentials::credentials_match(
+        &state.connection,
+        &state.csrf,
+        &credentials.connection,
+        &credentials.csrf,
+    ) || &state.viewer != viewer
     {
         return Err(RuntimeError::Unauthorized);
     }

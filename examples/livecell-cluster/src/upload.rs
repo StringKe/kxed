@@ -1,4 +1,6 @@
-use kxed::plugins::livecell::{UploadError, UploadHandler, UploadRequest, UploadedFile};
+use kxed::plugins::livecell::{
+    UploadError, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
+};
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -41,6 +43,7 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
             stored.map_err(UploadError::from)
         }
     })
+    .locality(UploadLocality::Shared)
 }
 
 /// 文件平铺为 `<dir>/<page>-<name>`，同名再次上传覆盖旧文件，每个 page 最多

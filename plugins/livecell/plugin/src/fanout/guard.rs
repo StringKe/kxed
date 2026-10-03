@@ -1,6 +1,6 @@
-//! forward 关闭时的集群偏差守卫：forward 只看启动配置 `fabric.seeds`，Resident
-//! 看运行期 membership，seeds 为空却被别的节点 gossip 进来时 page token 不带
-//! pinned tag，跨节点访问静默丢页面。守卫把这个偏差变成显式错误日志。
+//! forward 不会激活时的集群偏差守卫：显式关闭 `livecell.forward.enabled`，或进程不接公开连接，
+//! 运行期却观察到集群成员时 page token 不带 pinned tag，跨节点访问静默丢页面。
+//! 守卫把这个偏差变成显式错误日志。
 
 use crate::mesh::LivecellMesh;
 use kxed_core::plugin::{PluginResult, PluginStart};
@@ -17,17 +17,20 @@ pub(crate) fn spawn_cluster_guard(ctx: &PluginStart, mesh: Arc<dyn LivecellMesh>
                 tracing::error!(
                     target: "kxed::livecell",
                     live_nodes = mesh.live_owners().len(),
-                    "livecell.forward is disabled but this process is already in a cluster: page tokens carry no pinned tag and cross-node requests will lose pages; set livecell.forward.enabled=true or configure fabric.seeds"
+                    "livecell.forward is inactive but this process is in a cluster: page tokens carry no pinned tag and cross-node requests will lose pages; leave livecell.forward.enabled at auto or true on processes that accept public connections"
                 );
             }
             tokio::select! {
                 _ = stop.cancelled() => return Ok(()),
                 changed = membership.changed() => {
                     if changed.is_err() {
-                        return Ok(());
+                        break;
                     }
                 }
             }
         }
+        // service task 在 drain 之前返回会让 plugin health 失败。
+        stop.cancelled().await;
+        Ok(())
     })
 }

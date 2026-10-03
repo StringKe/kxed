@@ -15,6 +15,7 @@ use kxed_plugin_livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
     RenderContext,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -31,6 +32,7 @@ const PEER_OWNER: OwnerId = OwnerId::new(11);
 
 pub struct ScriptedMesh {
     clustered: bool,
+    observed: AtomicBool,
     public: bool,
     membership: watch::Sender<u64>,
     failing_peer: Option<MeshAskError>,
@@ -40,6 +42,7 @@ impl ScriptedMesh {
     pub fn clustered() -> Self {
         Self {
             clustered: true,
+            observed: AtomicBool::new(true),
             public: true,
             membership: watch::channel(1).0,
             failing_peer: None,
@@ -49,10 +52,23 @@ impl ScriptedMesh {
     pub fn single_process() -> Self {
         Self {
             clustered: false,
+            observed: AtomicBool::new(false),
             public: true,
             membership: watch::channel(1).0,
             failing_peer: None,
         }
+    }
+
+    /// 启动配置没有声明集群的进程在运行期被别的进程当 seed 加入。
+    pub fn observe_peer(&self) {
+        self.observed.store(true, Ordering::Release);
+        self.membership.send_modify(|version| *version += 1);
+    }
+
+    /// 测试保留一份句柄以便运行期改变 membership。
+    pub fn shared(self) -> (Arc<Self>, InstalledLivecellMesh) {
+        let mesh = Arc::new(self);
+        (mesh.clone(), InstalledLivecellMesh::new(mesh))
     }
 
     pub fn with_failing_peer(mut self, error: MeshAskError) -> Self {
@@ -103,7 +119,7 @@ impl LivecellMesh for ScriptedMesh {
     }
 
     fn cluster_observed(&self) -> bool {
-        self.clustered
+        self.observed.load(Ordering::Acquire)
     }
 
     fn accepts_public_connections(&self) -> bool {

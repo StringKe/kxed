@@ -6,10 +6,10 @@
 use super::plugin;
 use super::support::config_with;
 
-const OPEN_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'";
+const OPEN_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'";
 /// Alpine 标准构建用 AsyncFunction 求值 x-* 表达式：少了 'unsafe-eval' 页面在
 /// 浏览器里静默不工作，因此它与 script-src 缺失同属 fail-closed 条件。
-const NO_EVAL_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'";
+const NO_EVAL_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'";
 
 async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<kxed::Running, String> {
     kxed::App::new()
@@ -39,7 +39,10 @@ async fn a_locked_down_content_security_policy_fails_the_process_closed() {
     .expect("a CSP that blocks the runtime must not start");
     assert!(error.contains("content_security_policy"), "{error}");
     assert!(error.contains("script-src"), "{error}");
-    assert!(error.contains("connect-src 'self' ws: wss:"), "{error}");
+    assert!(
+        error.contains(kxed::plugins::livecell::REQUIRED_CSP),
+        "{error}"
+    );
     assert!(error.contains("/_livecell"), "{error}");
 }
 

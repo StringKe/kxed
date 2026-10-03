@@ -5,7 +5,7 @@ use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
 use crate::schema::ElementKind;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
-use kxed_livecell::{Notification as NotificationRecord, NotificationRenderer};
+use kxed_livecell::{NotificationRecord, NotificationRenderer};
 
 /// 自动消失的计时步长，毫秒。悬停与聚焦暂停靠停表再续，不需要更细的粒度。
 const TICK: &str = "250";

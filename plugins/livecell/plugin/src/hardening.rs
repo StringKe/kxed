@@ -81,7 +81,8 @@ fn body_limit_error(configured: usize, required: usize) -> String {
 fn csp_error(endpoint: &str, missing: &[&'static str]) -> String {
     let missing = missing.join(", ");
     format!(
-        "security.headers.content_security_policy blocks Livecell ({missing}): use `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'` or serve {endpoint} from a route without this policy"
+        "security.headers.content_security_policy blocks Livecell ({missing}): use `{}` or serve {endpoint} from a route without this policy",
+        kxed_livecell::REQUIRED_CSP
     )
 }
 
@@ -161,6 +162,7 @@ mod tests {
             "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'"
         )
         .is_none());
+        assert!(missing_csp_directives(kxed_livecell::REQUIRED_CSP).is_none());
         assert!(missing_csp_directives("frame-ancestors 'none'").is_none());
         assert!(missing_csp_directives("").is_none());
     }
@@ -191,7 +193,8 @@ mod tests {
         assert!(body.contains("33554432"));
         let csp = csp_error("/_livecell", &["script-src"]);
         assert!(csp.contains("'unsafe-eval'"));
-        assert!(csp.contains("connect-src 'self' ws: wss:"));
+        assert!(csp.contains("connect-src 'self';"));
+        assert!(!csp.contains("ws:"));
         assert!(csp.contains("/_livecell"));
     }
 }

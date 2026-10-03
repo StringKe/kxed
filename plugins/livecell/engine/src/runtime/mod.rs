@@ -14,6 +14,7 @@ mod authorize;
 mod budget;
 mod configuration;
 mod counters;
+mod credentials;
 mod delivery;
 mod dispatch;
 mod lifecycle;
@@ -39,7 +40,8 @@ mod topics;
 mod unwind;
 mod upload;
 pub use authorize::{
-    NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, NavigationDecisionFuture,
+    AuthorizeReason, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
+    NavigationDecisionFuture,
 };
 pub use delivery::EffectDelivery;
 pub use limits::LivecellLimits;
@@ -96,6 +98,7 @@ struct RuntimeInner {
     notification_renderer: Mutex<NotificationRenderer>,
     topic_authorizer: Mutex<crate::TopicAuthorizer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
+    upload_store_degraded: AtomicBool,
     assets: Mutex<crate::Assets>,
     retired: Mutex<replay::ReplayRing<replay::PageEvent, retired::RetiredEvent>>,
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，

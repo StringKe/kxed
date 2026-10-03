@@ -2,6 +2,7 @@
 //! token 与 fail-closed 的唯一依据。整组用例不链接 facade 也不链接 Fabric，
 //! 依赖方向因此由能否编译并跑通来证明，而不是由声明来证明。
 
+mod activation;
 mod document;
 mod first_screen;
 mod recovery;
@@ -9,7 +10,10 @@ mod scripted;
 mod stopped_owner;
 mod undelivered;
 mod upload_admission;
+mod upload_locality;
 mod upload_release;
+#[cfg(feature = "auth")]
+mod viewer_check;
 
 use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessTopology;
@@ -53,9 +57,10 @@ async fn a_clustered_host_mesh_turns_the_forwarder_on() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_single_process_host_mesh_keeps_the_forwarder_out_of_state() {
+async fn a_disabled_forward_keeps_the_forwarder_out_of_state() {
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::single_process().installed())
+        .config_override("livecell.forward.enabled", serde_json::json!(false))
         .plugin(plugin())
         .boot()
         .await
@@ -63,7 +68,7 @@ async fn a_single_process_host_mesh_keeps_the_forwarder_out_of_state() {
 
     assert!(
         running.state::<LivecellForward>().is_none(),
-        "N=1 不该付出转发器的代价"
+        "显式关闭 forward 的进程不建转发器"
     );
     running
         .require_state::<LivecellRuntime>()

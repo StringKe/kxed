@@ -1,4 +1,5 @@
-use crate::{MountReason, Viewer};
+use super::page_cell::PageCell;
+use crate::Viewer;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -7,12 +8,22 @@ pub type NavigationDecisionFuture<'a> =
     Pin<Box<dyn Future<Output = NavigationDecision> + Send + 'a>>;
 
 /// 客户端可以在 navigate 与 remount 里指定任意目标路径，这些路径不再经过 HTTP router
-/// 的授权层，因此 engine 必须把目标路径交回宿主重新裁决。
+/// 的授权层，因此 engine 必须把目标路径交回宿主重新裁决；已打开页面上的写入命令
+/// 同样按页面路径复查，撤销的权限不会在页面关闭前一直有效。
 pub trait NavigationAuthorizer: Send + Sync + 'static {
     fn authorize<'a>(
         &'a self,
         request: NavigationAuthorizeRequest<'a>,
     ) -> NavigationDecisionFuture<'a>;
+}
+
+/// 裁决发生的位置；`Command` 是已打开页面上的 event、query 与上传。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AuthorizeReason {
+    Navigate,
+    Remount,
+    Command,
 }
 
 #[derive(Debug)]
@@ -21,7 +32,7 @@ pub struct NavigationAuthorizeRequest<'a> {
     pub path: &'a str,
     pub query: Option<&'a str>,
     pub viewer: &'a Viewer,
-    pub reason: MountReason,
+    pub reason: AuthorizeReason,
 }
 
 impl<'a> NavigationAuthorizeRequest<'a> {
@@ -29,7 +40,7 @@ impl<'a> NavigationAuthorizeRequest<'a> {
         path: &'a str,
         query: Option<&'a str>,
         viewer: &'a Viewer,
-        reason: MountReason,
+        reason: AuthorizeReason,
     ) -> Self {
         Self {
             path,
@@ -44,8 +55,8 @@ impl<'a> NavigationAuthorizeRequest<'a> {
 pub enum NavigationDecision {
     Allow,
     Deny,
-    /// 目标页不能沿用当前 viewer（例如属于另一个 guard）：navigate 改为整页加载，
-    /// 由 HTTP 首屏按目标路径重新确定 viewer；remount 没有整页加载的出口，按拒绝处理。
+    /// 目标页不能沿用当前 viewer（例如属于另一个 guard 或要求登录）：navigate 改为整页加载，
+    /// 由 HTTP 首屏按目标路径重新确定 viewer；remount 与命令没有整页加载的出口，按拒绝处理。
     Reload,
     /// 授权后端暂时不可用：不是拒绝，按可重试的 Busy 回复，调用方稍后重试即可。
     Unavailable,
@@ -59,7 +70,7 @@ impl super::LivecellRuntime {
         path: &str,
         query: Option<&str>,
         viewer: &Viewer,
-        reason: MountReason,
+        reason: AuthorizeReason,
     ) -> Result<NavigationDecision, super::RuntimeError> {
         let authorizer = self
             .inner
@@ -73,7 +84,7 @@ impl super::LivecellRuntime {
         let request = NavigationAuthorizeRequest::new(path, query, viewer, reason);
         match authorizer.authorize(request).await {
             NavigationDecision::Deny => Err(super::RuntimeError::Forbidden),
-            NavigationDecision::Reload if reason != MountReason::Navigate => {
+            NavigationDecision::Reload if reason != AuthorizeReason::Navigate => {
                 Err(super::RuntimeError::Forbidden)
             }
             NavigationDecision::Unavailable => {
@@ -87,5 +98,17 @@ impl super::LivecellRuntime {
             }
             decision => Ok(decision),
         }
+    }
+
+    /// 已打开页面上的命令按 mount 时的路径复查；凭据校验之后、排队之前调用。
+    pub(super) async fn authorize_page(
+        &self,
+        page: &PageCell,
+        viewer: &Viewer,
+    ) -> Result<(), super::RuntimeError> {
+        let (path, query) = page.route();
+        self.authorize_navigation(path, query, viewer, AuthorizeReason::Command)
+            .await
+            .map(|_| ())
     }
 }

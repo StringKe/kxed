@@ -36,7 +36,7 @@ pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivecellMesh) -> 
 
 /// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）
 /// 的清理都由这个周期任务执行，间隔取 connection_ttl 的三分之一。
-pub(super) fn spawn_attach_reaper(
+pub(crate) fn spawn_attach_reaper(
     ctx: &PluginStart,
     attachments: Arc<LivecellAttachments>,
     connection_ttl: std::time::Duration,
@@ -57,11 +57,12 @@ pub(super) fn spawn_attach_reaper(
 pub(super) fn validate_cross_limits(
     section: &LivecellSection,
     limits: &kxed_livecell::LivecellLimits,
-    clustered: bool,
+    may_forward: bool,
+    may_recover: bool,
 ) -> PluginResult {
     let forward = section.forward();
     let recovery = section.recovery();
-    if forward.enabled.resolve(clustered) {
+    if may_forward {
         if forward.stream_budget_bytes < limits.max_response_bytes {
             return Err(
                 "livecell.forward.stream_budget_bytes must be >= the engine max_response_bytes"
@@ -75,7 +76,7 @@ pub(super) fn validate_cross_limits(
             return Err("livecell.forward.max_attachments must be <= the engine max_pages".into());
         }
     }
-    if recovery.mode.resolve(clustered) && recovery.max_store_bytes > limits.max_html_bytes {
+    if may_recover && recovery.max_store_bytes > limits.max_html_bytes {
         return Err(
             "livecell.recovery.max_store_bytes must be <= the engine max_html_bytes".into(),
         );

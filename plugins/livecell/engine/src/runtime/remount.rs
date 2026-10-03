@@ -50,7 +50,7 @@ impl LivecellRuntime {
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
         let (path, query) = navigation_target(&message.target)?;
-        self.authorize_navigation(path, query, viewer, MountReason::Remount)
+        self.authorize_navigation(path, query, viewer, super::AuthorizeReason::Remount)
             .await?;
         if let Some(echo) = self.replay_remount(&message, viewer) {
             return echo;

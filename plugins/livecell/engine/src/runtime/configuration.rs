@@ -71,6 +71,7 @@ impl LivecellRuntime {
                 notification_renderer: Mutex::new(NotificationRenderer::default()),
                 topic_authorizer: Mutex::new(TopicAuthorizer::default()),
                 upload_handler: Mutex::new(None),
+                upload_store_degraded: AtomicBool::new(false),
                 assets: Mutex::new(crate::Assets::default()),
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
@@ -106,6 +107,10 @@ impl LivecellRuntime {
     /// 依据 `livecell.recovery` 配置与 `is_clustered()` 判定后调用一次。
     pub fn recovery(&self, enabled: bool) {
         self.inner.recovery.store(enabled, Ordering::Release);
+    }
+
+    pub fn recovery_enabled(&self) -> bool {
+        self.inner.recovery_enabled()
     }
 
     /// store 快照预算与挂起上传票据上限的唯一入口，未调用时为 256 KiB 与 256。宿主从
@@ -180,6 +185,23 @@ impl LivecellRuntime {
             .upload_handler
             .lock()
             .expect("Livecell upload handler") = Some(handler);
+    }
+
+    /// 未注册 UploadHandler 时为 `None`。
+    pub fn upload_locality(&self) -> Option<crate::UploadLocality> {
+        self.inner
+            .upload_handler
+            .lock()
+            .expect("Livecell upload handler")
+            .as_ref()
+            .map(crate::UploadHandler::declared_locality)
+    }
+
+    /// 宿主判定进程已进入集群而 handler 没有声明共享存储时调用，经 stats 导出为 gauge。
+    pub fn report_upload_store_degraded(&self) {
+        self.inner
+            .upload_store_degraded
+            .store(true, Ordering::Release);
     }
 
     pub fn asset(&self, logical_path: &str) -> Option<&'static str> {

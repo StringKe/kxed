@@ -5,9 +5,7 @@ use super::duration::NotificationDuration;
 use super::payload::{encode, NotificationPayload};
 use crate::actions::Action;
 use crate::schema::Color;
-use kxed_livecell::{
-    EventContext, Html, LivecellRuntime, Notification as NotificationRecord, RuntimeError,
-};
+use kxed_livecell::{EventContext, Html, LivecellRuntime, NotificationRecord, RuntimeError};
 
 /// 内置 level。level 原样写进 `data-level`，主题据它取边色，产品也可以用 `level` 声明自己的取值。
 pub const LEVEL_INFO: &str = "info";

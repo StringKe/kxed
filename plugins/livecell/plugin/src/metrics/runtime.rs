@@ -1,5 +1,6 @@
 //! engine 容量与运行指标：page、session、全局回放环字节、满载拒绝、session 推送落后、待释放组件与上传结局。
 
+use super::{header, seconds};
 use kxed_livecell::{LivecellRuntime, LivecellStats};
 use std::fmt::Write as _;
 
@@ -11,9 +12,24 @@ pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
 
 fn render(stats: &LivecellStats) -> String {
     let mut out = String::new();
-    gauge(&mut out, "kxed_livecell_pages", stats.pages);
-    gauge(&mut out, "kxed_livecell_sessions", stats.sessions);
-    let _ = writeln!(out, "# TYPE kxed_livecell_replay_bytes gauge");
+    gauge(
+        &mut out,
+        "kxed_livecell_pages",
+        "Livecell pages held in this process.",
+        stats.pages,
+    );
+    gauge(
+        &mut out,
+        "kxed_livecell_sessions",
+        "Livecell sessions held in this process.",
+        stats.sessions,
+    );
+    header(
+        &mut out,
+        "kxed_livecell_replay_bytes",
+        "Bytes held by the process-wide Livecell replay rings.",
+        "gauge",
+    );
     let _ = writeln!(
         out,
         "kxed_livecell_replay_bytes{{ring=\"retired\"}} {}",
@@ -27,34 +43,45 @@ fn render(stats: &LivecellStats) -> String {
     counter(
         &mut out,
         "kxed_livecell_mount_capacity_rejected_total",
+        "Livecell mounts rejected because max_pages was reached.",
         stats.capacity_rejected,
     );
     gauge(
         &mut out,
         "kxed_livecell_retiring_components",
+        "Retired Livecell components waiting for drop_component.",
         stats.retiring_components,
     );
     counter(
         &mut out,
         "kxed_livecell_command_busy_rejected_total",
+        "Livecell commands rejected as busy before execution.",
         stats.command_busy_rejected,
     );
     counter(
         &mut out,
         "kxed_livecell_session_push_lagged_total",
+        "Livecell session pushes replaced by a lag marker because the byte budget was full.",
         stats.session_push_lagged,
     );
     gauge(
         &mut out,
         "kxed_livecell_upload_inflight_bytes",
+        "Livecell upload bytes currently reserved.",
         stats.upload_inflight_bytes,
     );
     counter(
         &mut out,
         "kxed_livecell_upload_budget_rejected_total",
+        "Livecell uploads rejected because the byte budget was exhausted.",
         stats.upload_budget_rejected,
     );
-    let _ = writeln!(out, "# TYPE kxed_livecell_upload_handler_total counter");
+    header(
+        &mut out,
+        "kxed_livecell_upload_handler_total",
+        "Livecell UploadHandler calls by outcome.",
+        "counter",
+    );
     for (outcome, value) in [
         ("ok", stats.upload_handler_ok),
         ("failed", stats.upload_handler_failed),
@@ -66,12 +93,23 @@ fn render(stats: &LivecellStats) -> String {
             "kxed_livecell_upload_handler_total{{outcome=\"{outcome}\"}} {value}"
         );
     }
-    counter(
+    header(
         &mut out,
-        "kxed_livecell_upload_handler_micros_total",
-        stats.upload_handler_micros,
+        "kxed_livecell_upload_handler_seconds_total",
+        "Time spent in the Livecell UploadHandler.",
+        "counter",
     );
-    let _ = writeln!(out, "# TYPE kxed_livecell_upload_discard_total counter");
+    let _ = writeln!(
+        out,
+        "kxed_livecell_upload_handler_seconds_total {}",
+        seconds(stats.upload_handler_micros)
+    );
+    header(
+        &mut out,
+        "kxed_livecell_upload_discard_total",
+        "Livecell upload discard callbacks by outcome.",
+        "counter",
+    );
     for (outcome, value) in [
         ("ok", stats.upload_discard_ok),
         ("failed", stats.upload_discard_failed),
@@ -84,18 +122,25 @@ fn render(stats: &LivecellStats) -> String {
     counter(
         &mut out,
         "kxed_livecell_upload_cleanup_fallback_total",
+        "Livecell upload cleanups spawned outside the plugin task group.",
         stats.upload_cleanup_fallback,
+    );
+    gauge(
+        &mut out,
+        "kxed_livecell_upload_store_degraded",
+        "1 when this process is clustered and the UploadHandler does not declare shared storage.",
+        usize::from(stats.upload_store_degraded),
     );
     out
 }
 
-fn gauge(out: &mut String, family: &str, value: usize) {
-    let _ = writeln!(out, "# TYPE {family} gauge");
+fn gauge(out: &mut String, family: &str, help: &str, value: usize) {
+    header(out, family, help, "gauge");
     let _ = writeln!(out, "{family} {value}");
 }
 
-fn counter(out: &mut String, family: &str, value: u64) {
-    let _ = writeln!(out, "# TYPE {family} counter");
+fn counter(out: &mut String, family: &str, help: &str, value: u64) {
+    header(out, family, help, "counter");
     let _ = writeln!(out, "{family} {value}");
 }
 
@@ -143,10 +188,31 @@ mod tests {
             "kxed_livecell_upload_budget_rejected_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",
-            "kxed_livecell_upload_handler_micros_total 0",
+            "kxed_livecell_upload_handler_seconds_total 0.000000",
             "kxed_livecell_upload_cleanup_fallback_total 0",
+            "kxed_livecell_upload_store_degraded 0",
         ] {
             assert!(idle.contains(family), "{family} missing from {idle}");
         }
+        for line in idle.lines().filter(|line| line.starts_with("# TYPE ")) {
+            let family = line.split(' ').nth(2).unwrap();
+            assert!(idle.contains(&format!("# HELP {family} ")), "{family}");
+        }
+    }
+
+    #[test]
+    fn a_degraded_upload_store_is_exported_as_a_gauge() {
+        let runtime = LivecellRuntime::default();
+        let before = runtime_metrics(Some(&runtime));
+        assert!(
+            before.contains("kxed_livecell_upload_store_degraded 0\n"),
+            "{before}"
+        );
+        runtime.report_upload_store_degraded();
+        let after = runtime_metrics(Some(&runtime));
+        assert!(
+            after.contains("kxed_livecell_upload_store_degraded 1\n"),
+            "{after}"
+        );
     }
 }

@@ -13,6 +13,9 @@ kxed-plugin-livecell = "0.1"
 ## 接线职责
 
 - `LivecellPlugin`：build 期挂 WebSocket 路由与能力发现 GET，start 期挂 HTTP router、页面清扫任务与转发面，drain 期回收全部远端 attachment 并拒绝新的远端连接。
+- 转发与恢复的 `auto`：`livecell.forward.enabled` 不是 `false` 且进程接公开连接时，start 期就建好转发器并登记 owner 侧路由；启动配置声明集群时立即激活，否则在运行期首次观察到集群成员时激活（pinned tag 归址、Relay 扇出、资产预热），`livecell.recovery` 的 `auto` 同时打开。激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。显式 `true` 且进程不接公开连接时 build 失败；`auto` 下的限额在 build 期按「可能开启」校验。
+- 路径裁决：装了 `AuthPlugin` 或 `AuthorizationPlugin` 时注入 `NavigationAuthorizer`。navigate、remount 以及已打开页面上的 event、query 与上传都按页面路径复查 `auth.guard_paths`、`auth.required_paths`/`default_policy` 与 authz 策略（action 按 GET，表示仍可查看该页）；匿名 viewer 进入要求登录的路径时 navigate 改为整页加载，重挂与命令回 forbidden。受限 token 的 abilities 上限同样生效。
+- owner 侧复核转发来的已认证 viewer：Render、Connect、Message 与上传授权、提交在执行前按本机 `AuthGuards` 确认 guard、subject、tenant 与认证记录 ID 属于一条有效记录，不符回 Unauthorized，存储故障回 Busy；只接受 JWT 的 guard 没有记录可查，依赖 Fabric PSK 准入。
 - `livecell.*` typed `ConfigSection`：`LivecellSection` 及其 `recovery` / `forward` 两组设置是默认值、取值范围与 fail-closed 校验的唯一 owner。
 - Pinned 归址：page token 前 16 个十六进制字符是铸造进程的归址标签，`Locality` 的 Local / Foreign / Gone / Unsettled 四态判定在本 package 内完成。
 - 转发面：HTTP 命令、首屏渲染、上传三段式与 WebSocket 代理会话的单跳投递，含准入闸、按来源令牌桶、大响应分块暂存与拉取。
@@ -25,7 +28,7 @@ kxed-plugin-livecell = "0.1"
 
 - UI 结构、组件 lifecycle、wire protocol 与 browser runtime 属于 `kxed-livecell`；字段、布局与主题槽位属于 `kxed-livecell-sdui`。本 package 只做进程接线。
 - 跨进程传输、成员视图与节点标识属于 host。本 package 只声明需要什么，不选择怎么送。
-- `UploadHandler` 的存储由应用提供。它与 page 归属无关：N>1 部署下必须写全集群可读的共享存储，否则接入进程与持有进程会看到不同的文件集合。
+- `UploadHandler` 的存储由应用提供。它与 page 归属无关：N>1 部署下必须写全集群可读的共享存储，否则接入进程与持有进程会看到不同的文件集合。handler 用 `.locality(UploadLocality::Shared)` 声明共享存储；进程已在集群中而声明 `ProcessLocal` 时 start 失败；运行期进入集群而声明不是 `Shared` 时写一条日志（`ProcessLocal` 为 error，`Unspecified` 为 warn）并把 `kxed_livecell_upload_store_degraded` 置为 1。
 
 ## 依赖边界
 
@@ -60,7 +63,7 @@ page 状态住在持有它的那个进程内存里。N>1 时接入进程要把�
 
 1. 按 `ProcessTopology` 在 plugin build 前注入 `InstalledLivecellMesh`。集群进程不能省略该注入。
 2. 把 `MESH_WIRE_KIND` 的入站 ask 路由到 `LivecellInbound::on_ask_parts`，tell 路由到 `LivecellForward::on_socket_tell`，两者都用 `LivecellInbound::owner_id()` 作为 owner。
-3. 在 `/metrics` 渲染里调 `LivecellForward::render_metrics`，转发面缺席时调 `idle_metrics`。
+3. 在 `/metrics` 渲染里调 `LivecellForward::render_metrics`，转发面缺席时调 `idle_metrics`。耗时类计数以秒输出（`*_seconds_total`），每个 family 带 `# HELP`。
 4. WebSocket 面的单帧上限不得低于 64 KiB，本地路径按它决定何时分块。
 
 协议、恢复和安全边界见 [Livecell 合同](../../../docs/LIVECELL.md)，默认值和校验范围见 [配置参考](../../../docs/CONFIGURATION.md)。可运行接线见 [集群示例](../../../examples/livecell-cluster/README.md)。

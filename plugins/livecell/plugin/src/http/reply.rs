@@ -32,7 +32,7 @@ pub(crate) fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::res
 /// owner 停止接纳：recovery 开启时让浏览器迁往存活节点重挂，关闭时回可重试的 503。
 pub(super) fn draining_reply(
     forward: &LivecellForward,
-    probe: &super::MessageProbe,
+    probe: &super::command::MessageProbe,
 ) -> axum::response::Response {
     if !forward.recovery_enabled() {
         return retry_after(StatusCode::SERVICE_UNAVAILABLE);

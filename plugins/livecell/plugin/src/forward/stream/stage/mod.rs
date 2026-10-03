@@ -167,21 +167,37 @@ impl StreamStage {
     }
 
     pub(crate) fn render(&self) -> String {
+        use crate::metrics::header;
         use std::fmt::Write as _;
         let mut out = String::new();
-        let _ = writeln!(out, "# TYPE kxed_livecell_stream_active gauge");
+        header(
+            &mut out,
+            "kxed_livecell_stream_active",
+            "Staged Livecell reply streams waiting to be fetched.",
+            "gauge",
+        );
         let _ = writeln!(
             out,
             "kxed_livecell_stream_active {}",
             self.active.load(Ordering::Relaxed)
         );
-        let _ = writeln!(out, "# TYPE kxed_livecell_stream_bytes_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_stream_bytes_total",
+            "Bytes staged for chunked Livecell replies.",
+            "counter",
+        );
         let _ = writeln!(
             out,
             "kxed_livecell_stream_bytes_total {}",
             self.bytes_total.load(Ordering::Relaxed)
         );
-        let _ = writeln!(out, "# TYPE kxed_livecell_stream_rejected_total counter");
+        header(
+            &mut out,
+            "kxed_livecell_stream_rejected_total",
+            "Livecell replies rejected because the stream budget was exhausted.",
+            "counter",
+        );
         let _ = writeln!(
             out,
             "kxed_livecell_stream_rejected_total {}",

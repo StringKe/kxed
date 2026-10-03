@@ -21,9 +21,12 @@ impl LivecellRuntime {
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
         retired.expire_while(|event| event.completed_at.elapsed() >= self.inner.config.resume_ttl);
         let event = retired.get(&(message.page.clone(), message.event_id.clone()))?;
-        if event.viewer != *viewer
-            || event.connection != message.connection
-            || event.csrf != message.csrf
+        if !super::credentials::credentials_match(
+            &event.connection,
+            &event.csrf,
+            &message.connection,
+            &message.csrf,
+        ) || event.viewer != *viewer
         {
             return Some(Err(RuntimeError::Unauthorized));
         }

@@ -30,7 +30,7 @@ pub use live::{
 };
 #[doc(hidden)]
 pub use markup::append_html;
-pub use notification::{Notification, NotificationRenderer};
+pub use notification::{NotificationRecord, NotificationRenderer};
 pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS};
 pub use protocol::{
     command_ack_frame, command_ack_requested, probe_frame_id, ClientKind, ClientMessage,
@@ -47,17 +47,18 @@ pub use protocol::{
 };
 pub use render::{RenderContext, RenderOperation};
 pub use runtime::{
-    ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, LivecellLimits, LivecellRuntime,
-    LivecellStats, MountError, MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer,
-    NavigationDecision, NavigationDecisionFuture, RelayFrame, RelayTarget, Remounted, RuntimeError,
-    SessionPush, UploadCredentials, UploadReservation,
+    AuthorizeReason, ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, LivecellLimits,
+    LivecellRuntime, LivecellStats, MountError, MountedPage, NavigationAuthorizeRequest,
+    NavigationAuthorizer, NavigationDecision, NavigationDecisionFuture, RelayFrame, RelayTarget,
+    Remounted, RuntimeError, SessionPush, UploadCredentials, UploadReservation,
 };
 pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
 pub use upload::{
-    UploadDiscardFuture, UploadError, UploadFuture, UploadHandler, UploadRequest, UploadedFile,
+    UploadDiscardFuture, UploadError, UploadFuture, UploadHandler, UploadLocality, UploadRequest,
+    UploadedFile,
 };
 #[doc(hidden)]
 pub use warn_window::WarnWindow;

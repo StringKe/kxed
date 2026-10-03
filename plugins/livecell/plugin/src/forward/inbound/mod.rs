@@ -1,23 +1,22 @@
 //! owner 侧入站处理：把会话 kind 的分段 ask 翻译成 engine 调用并回 LcReply。
 
+mod upload;
+mod viewer;
+
 use super::attach::LivecellAttachments;
 use super::failure::{error_body, owner_outcome, InboundFailure};
 use super::stream::stage::{inline_or_stream, StreamStage};
-use super::wire::{
-    LcHeader, LcMessage, LcOp, LcRender, LcReply, LcUploadAuth, LcUploadCommit,
-    LcUploadCredentials, LcUploadRelease,
-};
+use super::wire::{LcHeader, LcMessage, LcOp, LcRender, LcReply};
 use crate::mesh::{MeshHandlerError, MeshInbound, MeshReply, OwnerId};
 use crate::metrics::{ForwardOp, LivecellMetrics, RemountOutcome};
 use bytes::Bytes;
 use kxed_core::plugin::PluginId;
-use kxed_livecell::{
-    ClientKind, Layout, LivecellRuntime, MountError, MountedPage, RuntimeError, UploadCredentials,
-};
+use kxed_livecell::{ClientKind, Layout, LivecellRuntime, MountError, MountedPage, RuntimeError};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Instant;
+pub(crate) use viewer::ViewerCheck;
 
 pub type InboxFuture = Pin<Box<dyn Future<Output = Result<MeshReply, MeshHandlerError>> + Send>>;
 
@@ -29,6 +28,7 @@ pub struct LivecellInbound {
     stage: Arc<StreamStage>,
     metrics: Arc<LivecellMetrics>,
     attach: Arc<LivecellAttachments>,
+    viewers: Arc<ViewerCheck>,
 }
 
 impl LivecellInbound {
@@ -38,6 +38,7 @@ impl LivecellInbound {
         stage: Arc<StreamStage>,
         metrics: Arc<LivecellMetrics>,
         attach: Arc<LivecellAttachments>,
+        viewers: Arc<ViewerCheck>,
     ) -> Self {
         Self {
             runtime,
@@ -45,6 +46,7 @@ impl LivecellInbound {
             stage,
             metrics,
             attach,
+            viewers,
         }
     }
 
@@ -66,6 +68,9 @@ impl LivecellInbound {
         let started = Instant::now();
         let viewer = header.viewer();
         let outcome: Result<(LcReply, Bytes), InboundFailure> = crate::as_viewer(&viewer, async {
+            if carries_viewer(op) {
+                self.viewers.verify(&viewer).await?;
+            }
             match op {
                 LcOp::Render => self.render(&header, &payload).await,
                 // channel 非 0 的 Message 是接入节点代理的 WS 帧；channel 0 是
@@ -258,77 +263,14 @@ impl LivecellInbound {
             Err(RuntimeError::SessionNotFound)
         )
     }
-
-    async fn upload_auth(
-        &self,
-        header: &LcHeader,
-        payload: &[u8],
-    ) -> Result<(LcReply, Bytes), InboundFailure> {
-        let request: LcUploadAuth =
-            serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        let viewer = header.viewer();
-        let credentials = UploadCredentials::from(request.credentials);
-        let ticket = self
-            .runtime
-            .upload_authorize_with_nonce(&credentials, &viewer, request.size, request.nonce)
-            .await?;
-        let body = serde_json::to_vec(&serde_json::json!({ "ticket": ticket }))
-            .map_err(|_| InboundFailure::Payload)?;
-        Ok((
-            LcReply::Inline {
-                http_status: 200,
-                session: None,
-            },
-            Bytes::from(body),
-        ))
-    }
-
-    async fn upload_commit(
-        &self,
-        header: &LcHeader,
-        payload: &[u8],
-    ) -> Result<(LcReply, Bytes), InboundFailure> {
-        let request: LcUploadCommit =
-            serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        let viewer = header.viewer();
-        self.runtime
-            .upload_commit(request.ticket, &request.uploaded, &viewer)
-            .await?;
-        Ok((
-            LcReply::Inline {
-                http_status: 200,
-                session: None,
-            },
-            Bytes::new(),
-        ))
-    }
-
-    fn upload_release(&self, payload: &[u8]) -> Result<(LcReply, Bytes), InboundFailure> {
-        let request: LcUploadRelease =
-            serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        self.runtime.upload_release_nonce(&request.nonce);
-        Ok((
-            LcReply::Inline {
-                http_status: 200,
-                session: None,
-            },
-            Bytes::new(),
-        ))
-    }
 }
 
-impl From<LcUploadCredentials> for UploadCredentials {
-    fn from(value: LcUploadCredentials) -> Self {
-        Self {
-            page: value.page,
-            connection: value.connection,
-            csrf: value.csrf,
-            revision: value.revision,
-            field: value.field,
-            name: value.name,
-            content_type: value.content_type,
-        }
-    }
+/// 以 viewer 身份建页、执行命令或校验上传凭据的 op；回收、取分块、扇出与通知不按 viewer 授权。
+fn carries_viewer(op: LcOp) -> bool {
+    matches!(
+        op,
+        LcOp::Render | LcOp::Connect | LcOp::Message | LcOp::UploadAuth | LcOp::UploadCommit
+    )
 }
 
 fn owner_op(op: LcOp) -> ForwardOp {

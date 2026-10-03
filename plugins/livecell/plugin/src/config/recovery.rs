@@ -5,7 +5,8 @@ use serde::de::{self, value::MapAccessDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 
-/// `auto` 跟随 `fabric.seeds` 是否非空；显式 bool 强制开或关。
+/// `auto` 在启动配置声明集群时立即开启，否则在运行期首次观察到集群成员时开启；
+/// 显式 bool 强制开或关。`resolve` 给出启动期的取值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SwitchMode {
     #[default]

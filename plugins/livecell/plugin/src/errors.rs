@@ -221,10 +221,7 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
 }
 
 pub(super) fn reject_app_error(error: Reject) -> AppErr {
-    AppErr::new(
-        StatusCode::SERVICE_UNAVAILABLE,
-        format!("Livecell connection rejected output: {error:?}"),
-    )
+    AppErr::from(error)
 }
 
 #[cfg(test)]

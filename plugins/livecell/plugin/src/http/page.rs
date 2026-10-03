@@ -1,5 +1,6 @@
 use super::super::forward::{LcOp, LcRender, LcReply, LivecellForward};
 use super::super::placement::Locality;
+use super::super::socket::ForwardSlot;
 use super::super::{guard_viewer, page_guard, session_cookie};
 use super::{
     admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie,
@@ -29,8 +30,8 @@ pub(super) fn page_route(
     path: String,
     runtime: Arc<LivecellRuntime>,
     layout: Layout,
-    forward: Option<Arc<LivecellForward>>,
-    local_gate: Option<Arc<LocalGate>>,
+    slot: Arc<ForwardSlot>,
+    local_gate: Arc<LocalGate>,
 ) -> Router {
     let route = path.clone();
     let endpoint = endpoint.to_string();
@@ -43,8 +44,8 @@ pub(super) fn page_route(
                   headers: HeaderMap| {
                 let runtime = runtime.clone();
                 let layout = layout.clone().endpoint(endpoint.clone());
-                let forward = forward.clone();
-                let local_gate = local_gate.clone();
+                let forward = slot.get();
+                let local_gate = forward.is_none().then(|| local_gate.clone());
                 async move {
                     let guard = match page_guard(&ctx.app_state(), uri.path()) {
                         Ok(guard) => guard,

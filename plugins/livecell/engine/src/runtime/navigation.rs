@@ -2,8 +2,8 @@ use super::delivery::EffectDelivery;
 use super::mount::MountTurn;
 use super::retiring::{Requeue, Tombstone};
 use super::{
-    navigation_target, LivecellRuntime, MountError, MountReason, MountedPage, NavigationDecision,
-    PageState,
+    navigation_target, AuthorizeReason, LivecellRuntime, MountError, MountReason, MountedPage,
+    NavigationDecision, PageState,
 };
 use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -85,7 +85,7 @@ impl LivecellRuntime {
     ) -> Result<Option<MountedPage>, RuntimeError> {
         let (path, query) = navigation_target(url)?;
         if self
-            .authorize_navigation(path, query, &viewer, MountReason::Navigate)
+            .authorize_navigation(path, query, &viewer, AuthorizeReason::Navigate)
             .await?
             == NavigationDecision::Reload
         {

@@ -45,6 +45,8 @@ pub struct LivecellStats {
     pub navigation_unavailable: u64,
     /// session 推送字节预算已满、推送改发落后标记的累计次数。
     pub session_push_lagged: u64,
+    /// 进程已进入集群而 UploadHandler 没有声明 `UploadLocality::Shared`。
+    pub upload_store_degraded: bool,
 }
 
 impl LivecellRuntime {
@@ -61,6 +63,7 @@ impl LivecellRuntime {
                 .bytes(),
             capacity_rejected: self.inner.capacity_rejected.load(Ordering::Relaxed),
             retiring_components: self.inner.retiring_len(),
+            upload_store_degraded: self.inner.upload_store_degraded.load(Ordering::Acquire),
             ..LivecellStats::default()
         };
         self.inner.counters.fill(&mut stats);

@@ -1,8 +1,9 @@
 use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, ToHtml};
 use std::sync::Arc;
 
+/// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Notification {
+pub struct NotificationRecord {
     pub id: String,
     pub level: String,
     pub message: String,
@@ -10,7 +11,7 @@ pub struct Notification {
 }
 
 /// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`。
-type NotificationRenderFn = Arc<dyn Fn(&[Notification]) -> Html + Send + Sync>;
+type NotificationRenderFn = Arc<dyn Fn(&[NotificationRecord]) -> Html + Send + Sync>;
 
 #[derive(Clone)]
 pub struct NotificationRenderer(NotificationRenderFn);
@@ -18,12 +19,12 @@ pub struct NotificationRenderer(NotificationRenderFn);
 impl NotificationRenderer {
     pub fn new<F>(renderer: F) -> Self
     where
-        F: Fn(&[Notification]) -> Html + Send + Sync + 'static,
+        F: Fn(&[NotificationRecord]) -> Html + Send + Sync + 'static,
     {
         Self(Arc::new(renderer))
     }
 
-    pub fn render(&self, notifications: &[Notification]) -> Html {
+    pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
         (self.0)(notifications)
     }
 }

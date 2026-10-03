@@ -1,3 +1,4 @@
+use super::credentials::credentials_match;
 use super::{PageState, RuntimeError};
 use crate::Viewer;
 use std::ops::Deref;
@@ -11,17 +12,25 @@ pub(super) struct PageCell {
     connection: String,
     csrf: String,
     viewer: Viewer,
+    path: Arc<str>,
+    query: Option<Arc<str>>,
     queued: AtomicUsize,
     session_queued: Arc<AtomicUsize>,
     state: Arc<AsyncMutex<PageState>>,
 }
 
 impl PageCell {
-    pub(super) fn new(state: PageState, session_queued: Arc<AtomicUsize>) -> Self {
+    pub(super) fn new(
+        state: PageState,
+        route: (String, Option<String>),
+        session_queued: Arc<AtomicUsize>,
+    ) -> Self {
         Self {
             connection: state.connection.clone(),
             csrf: state.csrf.clone(),
             viewer: state.viewer.clone(),
+            path: route.0.into(),
+            query: route.1.map(Into::into),
             queued: AtomicUsize::new(0),
             session_queued,
             state: Arc::new(AsyncMutex::new(state)),
@@ -32,13 +41,20 @@ impl PageCell {
         self.state.clone()
     }
 
+    /// mount 时的路径与查询串，命令复查授权时按它裁决。
+    pub(super) fn route(&self) -> (&str, Option<&str>) {
+        (&self.path, self.query.as_deref())
+    }
+
     pub(super) fn authorize(
         &self,
         connection: &str,
         csrf: &str,
         viewer: &Viewer,
     ) -> Result<(), RuntimeError> {
-        if self.connection != connection || self.csrf != csrf || &self.viewer != viewer {
+        if !credentials_match(&self.connection, &self.csrf, connection, csrf)
+            || &self.viewer != viewer
+        {
             return Err(RuntimeError::Unauthorized);
         }
         Ok(())

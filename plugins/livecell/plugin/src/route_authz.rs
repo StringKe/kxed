@@ -1,6 +1,6 @@
-//! navigate 与 remount 的目标路径裁决：这两条路径由客户端指定路径，不再经过
-//! HTTP router，AuthPlugin 的 guard 路径与 AuthorizationPlugin 的 path rule 只覆盖
-//! `/_livecell` 本身。engine 把目标路径交回宿主，这里按 HTTP 首屏相同的语义重新裁决。
+//! navigate、remount 与已打开页面上命令的路径裁决：这些路径不再经过 HTTP router，
+//! AuthPlugin 与 AuthorizationPlugin 的路径规则只覆盖 `/_livecell` 本身。engine 把
+//! 页面路径交回宿主，这里按 HTTP 首屏相同的语义重新裁决，命令与导航用同一裁决。
 
 use kxed_core::plugin::AppState;
 use kxed_livecell::{
@@ -56,8 +56,9 @@ impl RouteAuthorizer {
         false
     }
 
-    /// 目标路径属于另一个 guard 时整页加载，让首屏按目标路径取身份；无法唯一解码的路径
-    /// 在 HTTP layer 是 400，这里拒绝。同一 guard 内再与 authz layer 逐条对齐。
+    /// 目标路径属于另一个 guard，或按 `auth.required_paths` 要求登录而 viewer 匿名时整页加载，
+    /// 由首屏按目标路径取身份或回 401；无法唯一解码的路径在 HTTP layer 是 400，这里拒绝。
+    /// 同一 guard 内再与 authz layer 逐条对齐。
     async fn decide(&self, path: &str, viewer: &Viewer) -> NavigationDecision {
         #[cfg(feature = "auth")]
         if let Some(guards) = &self.guards {
@@ -65,6 +66,9 @@ impl RouteAuthorizer {
                 return NavigationDecision::Deny;
             };
             if viewer.guard() != Some(target.as_str()) {
+                return NavigationDecision::Reload;
+            }
+            if guards.requires_identity(path) == Some(true) && viewer.subject().is_none() {
                 return NavigationDecision::Reload;
             }
         }
@@ -95,8 +99,7 @@ async fn authorize(
         Some(guard) => kxed_core::GuardName::new(guard).ok(),
         None => Some(service.default_guard().clone()),
     };
-    let Some(identity) = guard.and_then(|guard| identity_of(guard, subject, viewer.tenant()))
-    else {
+    let Some(identity) = guard.and_then(|guard| identity_of(guard, subject, viewer)) else {
         return NavigationDecision::Deny;
     };
     match service.authorize(&identity, path, "GET").await {
@@ -112,16 +115,19 @@ async fn authorize(
     }
 }
 
-/// scheme 不参与裁决，用固定标记补齐。
+/// scheme 不参与裁决，用固定标记补齐；带上认证记录 ID，受限 token 的 abilities 上限因此同样生效。
 #[cfg(feature = "authz")]
 fn identity_of(
     guard: kxed_core::GuardName,
     subject: &str,
-    tenant: Option<&str>,
+    viewer: &Viewer,
 ) -> Option<kxed_core::Identity> {
-    let identity = kxed_core::Identity::new(guard, subject, "livecell").ok()?;
-    match tenant {
-        Some(tenant) => identity.with_tenant(tenant).ok(),
-        None => Some(identity),
+    let mut identity = kxed_core::Identity::new(guard, subject, "livecell").ok()?;
+    if let Some(tenant) = viewer.tenant() {
+        identity = identity.with_tenant(tenant).ok()?;
     }
+    if let Some(session) = viewer.auth_session() {
+        identity = identity.with_auth_session(session).ok()?;
+    }
+    Some(identity)
 }

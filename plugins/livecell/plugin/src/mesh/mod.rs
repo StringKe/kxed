@@ -83,7 +83,8 @@ pub trait LivecellMesh: Send + Sync {
     /// 重新判定，而不是按固定周期轮询。
     fn subscribe_membership(&self) -> watch::Receiver<u64>;
 
-    /// 启动配置是否声明了多进程。转发与恢复两组开关的 auto 默认值按它解析。
+    /// 启动配置是否声明了多进程。成立时转发与恢复的 auto 在 start 期立即开启，
+    /// 不成立时等 `cluster_observed` 在运行期首次成立再开启。
     fn cluster_configured(&self) -> bool;
 
     /// 本机是否确实处在集群里：配置声明过，或运行期观察到过远端进程。配置没声明

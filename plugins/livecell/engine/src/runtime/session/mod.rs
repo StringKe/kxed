@@ -5,7 +5,9 @@ mod registry;
 
 use super::remount::connect_remount_signal;
 use super::{LivecellRuntime, RuntimeError};
-use crate::{ClientKind, ClientMessage, Notification, ServerMessage, Viewer, PROTOCOL_VERSION};
+use crate::{
+    ClientKind, ClientMessage, NotificationRecord, ServerMessage, Viewer, PROTOCOL_VERSION,
+};
 use lease::PageLease;
 pub(super) use push::PushChannel;
 pub use push::SessionPush;
@@ -45,7 +47,7 @@ impl SessionState {
 
 #[derive(Clone)]
 pub(super) struct SessionNotification {
-    pub(super) notification: Notification,
+    pub(super) notification: NotificationRecord,
     pub(super) visible_pages: HashSet<String>,
 }
 
