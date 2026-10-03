@@ -54,6 +54,7 @@
 
 - `ConfigError::ensure_duration_range`：时长字段的范围校验，越界消息按 humantime 写出上下界。
 - `kxed::logging::init()`：按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）安装非阻塞 stdout subscriber，缓冲 8192 行，满了丢行并经 `LogGuard::dropped_lines()` 计数；另有 `Logging` builder。示例改用它，默认日志级别由 warn 变为 info。
+- `App::cron(task, schedule, options)`：全部 plugin ready 后、`start` 返回前排 Cron 计划，失败时启动回滚并返回错误。启动时就要排的 Cron 不再需要 `App::supervise()` 与手写的失败停机。
 - `App::version`（写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready`）、`App::provide`（不写 Plugin 注入业务 state）、`App::run_blocking`（同步 main 入口，停机后 runtime 至多再等 10 秒）、`Running::reset_fabric_peak_live_nodes`、`kxed::testing::TestApp`。
 - 配置：`server.http.handler_timeout`、`server.connections.max`、`server.connections.max_per_source`、`server.connections.exempt_sources`、`server.tcp.first_frame_timeout`、`server.tcp.read_idle_timeout`、`server.websocket.read_idle_timeout`、`server.udp.max_bindings`、`dispatch.timeout`、`config.strict`、`presence.single_connection`、`tasks.storage.allow_process_local_in_cluster`、`search.allow_process_local_in_cluster`、`security.csrf.enabled`、`security.rate_limit.routes`、`fly.accounts.trusted_proxy`。见 [配置参考](docs/CONFIGURATION.md)。
 - 列表配置在环境变量里可写逗号分隔文本，对象列表用 `KXED__A__B__0__FIELD` 下标写法；`.env` 里的 `KXED_ENV`、`KXED_CONFIG_DIR` 生效。启动写一行 `configuration loaded` 来源日志，`ConfigRepository::sources()` 返回同样的信息。

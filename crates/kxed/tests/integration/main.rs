@@ -1,3 +1,4 @@
+mod app_cron;
 mod app_slot;
 #[cfg(all(
     feature = "authz",

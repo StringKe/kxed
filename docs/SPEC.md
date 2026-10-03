@@ -114,6 +114,7 @@ async fn main() -> kxed::Result<()> {
 | `management_bind` | 用代码覆盖运维端口（`/metrics`、`/healthz`、`/readyz`）的监听地址，同 `server.management.bind` |
 | `runtime_config` | 接收 facade-owned `RuntimeConfig`，供测试、嵌入或显式 Config Repository 使用 |
 | `task_store` | 注入应用自己构造的 `TaskStore`，替代按 `tasks.storage` 建立的存储（第 7 节） |
+| `cron` | 登记一个 Cron 计划（Task 实例、`CronSchedule`、`TaskOptions`）。全部 plugin ready、`start` 返回之前按登记顺序调用 `schedule_cron`；任一失败时启动回滚，`start`、`run` 与 `supervise` 返回指名 Task identity 的错误。同内容重复登记复用已有计划；要拿 `CronHandle` 时改在 `Running` 上调用 `schedule_cron`（第 7 节） |
 | `task_concurrency` | 覆盖 `tasks.concurrency`，设置本进程 Normal Task 并发上限；范围 1..=4096 且不低于 `tasks.map.per_root_in_flight`，不满足时 `start` 在注册 plugin 前返回指名配置键的错误 |
 | `udp_idle_timeout` | 设置 UDP Presence 空闲回收时间，范围大于 0 且不超过 1 小时 |
 | `metrics_renderer`、`metrics_text` | 向核心 `/metrics` 追加应用指标文本；renderer 在 async worker 上同步调用，必须廉价且不得阻塞 |

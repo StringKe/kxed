@@ -1,3 +1,4 @@
+use super::builder::CronRegistration;
 use super::{App, Running};
 use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
@@ -118,6 +119,18 @@ impl App {
             Ok(parts) => parts,
             Err(error) => return Err(abandon_with(owner, error).await),
         };
+        let crons = std::mem::take(&mut self.crons);
+        let service = owner.plugins().app_state().get::<crate::TaskService>();
+        let scheduled = tokio::select! {
+            biased;
+            _ = &mut aborted => None,
+            result = schedule_crons(service, crons) => Some(result),
+        };
+        match scheduled {
+            Some(Ok(())) => {}
+            Some(Err(error)) => return Err(abandon_with(owner, error).await),
+            None => return Ok(Startup::Aborted(owner.abandon().await)),
+        }
         Ok(Startup::Ready(Box::new(Running {
             runtime,
             owner: Some(owner),
@@ -192,6 +205,21 @@ async fn abandon_with(owner: RuntimeOwner, error: BoxError) -> BoxError {
         tracing::error!(error = %cleanup, "startup rollback cleanup failed");
     }
     error
+}
+
+/// 排程要求 TaskService 已激活，所以只能在全部 plugin ready 之后进行。
+async fn schedule_crons(
+    service: Option<Arc<crate::TaskService>>,
+    crons: Vec<CronRegistration>,
+) -> Result<()> {
+    if crons.is_empty() {
+        return Ok(());
+    }
+    let service = service.ok_or_else(|| AppErr::message("App::cron requires the TaskService"))?;
+    for schedule in crons {
+        schedule(service.clone()).await?;
+    }
+    Ok(())
 }
 
 fn running_parts(owner: &RuntimeOwner) -> Result<(Arc<Runtime>, Arc<TransportState>)> {

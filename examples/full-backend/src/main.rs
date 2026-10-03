@@ -13,7 +13,7 @@ mod tests;
 use access::Operator;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{Bytes, BytesMut, Running};
+use kxed::{Bytes, BytesMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
@@ -59,16 +59,7 @@ async fn record_audit(_event: AuditEvent) {
 async fn main() -> kxed::Result<()> {
     let _log_guard = logging::install();
     let runtime = resources::load_runtime()?;
-    let Some(app) = build_app(runtime)?.supervise().await? else {
-        return Ok(());
-    };
-    // Drop 只 spawn 收口任务，main 返回后 runtime 随即销毁，drain 不会执行，所以失败也要显式停机。
-    if let Err(error) = schedule_heartbeat(&app).await {
-        tracing::error!(error = %error, "heartbeat Cron schedule failed");
-        app.shutdown().await?;
-        return Err(error);
-    }
-    app.wait().await
+    build_app(runtime)?.run().await
 }
 
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
@@ -95,6 +86,11 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 .route("/push/{uid}", post(push_to_user))
                 .route("/broadcast/{topic}", post(broadcast_to_topic));
         })
+        .cron(
+            jobs::CronHeartbeat,
+            CronSchedule::parse("0/30 * * * * *")?,
+            TaskOptions::new(64)?,
+        )
         .ws("/ws", websocket)
         .on_tcp(tcp)
         .on_udp(udp)
@@ -110,19 +106,6 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
             )
         });
     Ok(access::install(resources::install(app, resource_mode)))
-}
-
-async fn schedule_heartbeat(running: &Running) -> kxed::Result<()> {
-    if let Some(service) = running.state::<TaskService>() {
-        jobs::CronHeartbeat
-            .schedule_cron(
-                &service,
-                CronSchedule::parse("0/30 * * * * *")?,
-                TaskOptions::new(64)?,
-            )
-            .await?;
-    }
-    Ok(())
 }
 
 async fn index() -> &'static str {

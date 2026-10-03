@@ -1,11 +1,12 @@
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
-    AppErr, AxumRouter, ConnCtx, Datagram, Events, LengthPrefixTcpFramer, Router, RuntimeConfig,
-    Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
+    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Events, LengthPrefixTcpFramer, Router,
+    RuntimeConfig, TaskOptions, TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
 };
 use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,9 +30,13 @@ pub struct App {
     pub(crate) plugins: PluginRegistry,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
+    pub(crate) crons: Vec<CronRegistration>,
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
+pub(crate) type CronRegistration = Box<
+    dyn FnOnce(Arc<TaskService>) -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>> + Send,
+>;
 
 impl App {
     /// 创建自动组装 framework 默认能力的 backend composition root。
@@ -56,7 +61,30 @@ impl App {
             plugins: PluginRegistry::new(),
             version: None,
             provided: Vec::new(),
+            crons: Vec::new(),
         }
+    }
+
+    /// 全部 plugin ready 之后、`start` 返回之前排一个 Cron 计划；排程失败时启动回滚并返回错误。
+    /// 计划 id 由内容派生，每次启动重复排同一计划不会多触发；需要 `CronHandle` 时改用 `T::schedule_cron`。
+    pub fn cron<T: TaskSpec>(
+        mut self,
+        task: T,
+        schedule: CronSchedule,
+        options: TaskOptions,
+    ) -> Self {
+        self.crons.push(Box::new(move |service: Arc<TaskService>| {
+            Box::pin(async move {
+                service
+                    .schedule_cron(task, schedule, options)
+                    .await
+                    .map(drop)
+                    .map_err(|error| {
+                        format!("Cron schedule for {} failed: {error}", T::IDENTITY).into()
+                    })
+            })
+        }));
+        self
     }
 
     /// 应用版本，写进 `kxed_build_info{app_version}` 与就绪日志，通常传 `env!("CARGO_PKG_VERSION")`。
