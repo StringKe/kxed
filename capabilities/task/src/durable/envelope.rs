@@ -162,4 +162,33 @@ mod tests {
         assert_eq!(before.handoffs, 0);
         assert_eq!(before.payload, envelope.payload);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn stored_envelopes_reencode_to_the_same_record(
+            mode in proptest::sample::select(vec![TaskMode::Normal, TaskMode::Map, TaskMode::MapReduce]),
+            payload in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..2048),
+            deadline_millis in proptest::option::of(proptest::prelude::any::<u32>()),
+            result_limit in crate::MIN_ENCODED_RESULT_BYTES..65_536,
+            key in proptest::option::of("[A-Za-z0-9-]{1,32}"),
+            attempt in 0..MAX_TAKEOVERS,
+            handoffs in 0..=MAX_HANDOFFS,
+        ) {
+            let mut options = TaskOptions::new(result_limit).unwrap();
+            if let Some(key) = key {
+                options = options.with_idempotency_key(IdempotencyKey::new(key).unwrap());
+            }
+            let deadline = deadline_millis.map(|millis| UNIX_EPOCH + Duration::from_millis(u64::from(millis)));
+            let mut envelope = Envelope::new(mode, Bytes::from(payload), TaskOrigin::Instance(crate::InstanceTrigger::Now), deadline, &options);
+            envelope.attempt = attempt;
+            envelope.handoffs = handoffs;
+            let record = envelope.encode().unwrap();
+            proptest::prop_assert_eq!(Envelope::decode(&record).unwrap().encode().unwrap(), record);
+        }
+
+        #[test]
+        fn arbitrary_records_never_panic(record in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..4096)) {
+            let _ = Envelope::decode(&record);
+        }
+    }
 }

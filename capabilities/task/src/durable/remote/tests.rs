@@ -176,3 +176,93 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
         assert!(decode(&frame).is_err(), "{tail:?}");
     }
 }
+
+fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecuteRequest> {
+    use proptest::prelude::*;
+    let origin = prop_oneof![
+        Just(TaskOrigin::Instance(crate::InstanceTrigger::Now)),
+        any::<u32>().prop_map(|millis| TaskOrigin::Instance(crate::InstanceTrigger::at(
+            std::time::UNIX_EPOCH + std::time::Duration::from_millis(u64::from(millis))
+        ))),
+        ("[0-9a-f]{32}", any::<i64>(), any::<u32>()).prop_map(|(schedule, at, sequence)| {
+            TaskOrigin::Cron(format!("{schedule}:{at}:{sequence}").parse().unwrap())
+        }),
+    ];
+    let identity = (
+        "\\PC{1,32}",
+        any::<u16>(),
+        any::<u32>(),
+        any::<[u8; 16]>(),
+        any::<u32>(),
+        origin,
+    );
+    let options = (
+        proptest::option::of(any::<u64>()),
+        proptest::option::of(
+            "[A-Za-z0-9-]{1,32}".prop_map(|key| IdempotencyKey::new(key).unwrap()),
+        ),
+        any::<u32>(),
+        proptest::collection::vec(any::<u8>(), 0..2048),
+        proptest::option::of(
+            "\\PC{1,8}".prop_map(|key| TaskAffinity::new("room", key.into_bytes()).unwrap()),
+        ),
+        proptest::option::of(
+            ("[a-z]{1,8}", "[a-z0-9]{1,16}").prop_map(|(kind, id)| Actor::new(kind, id).unwrap()),
+        ),
+        proptest::option::of(any::<u64>()),
+    );
+    (identity, options).prop_map(
+        |(
+            (identity, kind, version, task_id, attempt, origin),
+            (
+                context_deadline_unix_millis,
+                idempotency_key,
+                result_limit,
+                payload,
+                affinity,
+                actor,
+                attempt_deadline_unix_millis,
+            ),
+        )| RemoteExecuteRequest {
+            kind,
+            identity,
+            version,
+            task_id: TaskId::from_bytes(task_id),
+            attempt,
+            origin,
+            context_deadline_unix_millis,
+            idempotency_key,
+            result_limit,
+            payload: payload.into(),
+            affinity,
+            actor,
+            attempt_deadline_unix_millis,
+        },
+    )
+}
+
+proptest::proptest! {
+    #[test]
+    fn requests_with_and_without_a_lease_reencode_to_the_same_frame(
+        request in arbitrary_request(),
+        fenced in proptest::prelude::any::<bool>(),
+        incarnation in proptest::prelude::any::<[u8; 16]>(),
+        generation in 1u64..,
+    ) {
+        let lease = fenced.then_some(TaskLease { id: request.task_id, incarnation, owner: incarnation, generation });
+        let wire = encode(&request, lease).unwrap();
+        let (decoded, received) = decode(&wire).unwrap();
+        proptest::prop_assert_eq!(received, lease);
+        proptest::prop_assert_eq!(encode(&decoded, received).unwrap(), wire);
+    }
+
+    #[test]
+    fn arbitrary_frames_never_panic(
+        prefix in proptest::sample::select(vec![&[][..], &[0, 1][..], &[0, 2][..], &[0, FENCED_FRAME_VERSION][..]]),
+        body in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..4096),
+    ) {
+        let mut wire = prefix.to_vec();
+        wire.extend_from_slice(&body);
+        let _ = decode(&wire);
+    }
+}

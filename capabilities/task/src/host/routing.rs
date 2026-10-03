@@ -207,13 +207,58 @@ impl InstalledTaskAdapter {
 
 #[cfg(test)]
 mod tests {
-    use super::{LocalTaskAdapter, TaskRoute, TaskRouteAdapter};
+    use super::{
+        decode_remote_reply, LocalTaskAdapter, RemoteExecuteReply, RemoteRejection, TaskRoute,
+        TaskRouteAdapter,
+    };
     use crate::TaskAffinity;
+    use bytes::Bytes;
 
     #[test]
     fn n1_adapter_never_exposes_a_remote_identity() {
         let affinity = TaskAffinity::new("room", &b"r-1"[..]).unwrap();
         assert_eq!(LocalTaskAdapter.route(None), TaskRoute::Local);
         assert_eq!(LocalTaskAdapter.route(Some(&affinity)), TaskRoute::Local);
+    }
+
+    fn reply() -> impl proptest::strategy::Strategy<Value = RemoteExecuteReply> {
+        use proptest::prelude::*;
+        let bytes = || proptest::collection::vec(any::<u8>(), 0..2048).prop_map(Bytes::from);
+        let rejection = proptest::sample::select(vec![
+            RemoteRejection::Busy,
+            RemoteRejection::Closed,
+            RemoteRejection::NoExecutor,
+            RemoteRejection::SchemaMismatch,
+        ]);
+        prop_oneof![
+            bytes().prop_map(RemoteExecuteReply::Success),
+            bytes().prop_map(RemoteExecuteReply::Business),
+            bytes().prop_map(RemoteExecuteReply::Reduce),
+            rejection.prop_map(RemoteExecuteReply::Rejected),
+            proptest::sample::select(vec![
+                RemoteExecuteReply::ResultTooLarge,
+                RemoteExecuteReply::Codec,
+                RemoteExecuteReply::Panic,
+                RemoteExecuteReply::Aborted,
+                RemoteExecuteReply::Interrupted
+            ]),
+        ]
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn replies_reencode_to_the_same_bytes_and_reject_trailing_bytes(reply in reply()) {
+            let wire = postcard::to_stdvec(&reply).unwrap();
+            let decoded = decode_remote_reply(&wire).unwrap();
+            proptest::prop_assert_eq!(postcard::to_stdvec(&decoded).unwrap(), wire.clone());
+            let mut extended = wire;
+            extended.push(0);
+            proptest::prop_assert!(decode_remote_reply(&extended).is_none());
+        }
+
+        #[test]
+        fn arbitrary_reply_bytes_never_panic(wire in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..4096)) {
+            let _ = decode_remote_reply(&wire);
+        }
     }
 }

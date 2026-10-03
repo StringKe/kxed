@@ -133,3 +133,6 @@ mod tests;
 
 #[cfg(test)]
 mod segmented_tests;
+
+#[cfg(test)]
+mod property_tests;

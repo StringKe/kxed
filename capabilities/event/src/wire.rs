@@ -121,4 +121,32 @@ mod tests {
             }
         }
     }
+
+    proptest::proptest! {
+        #[test]
+        fn encoded_frames_decode_to_the_same_identity_version_and_payload(
+            identity in "\\PC{1,64}",
+            version in proptest::prelude::any::<u32>(),
+            payload in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..2048),
+        ) {
+            let payload = Bytes::from(payload);
+            let frame = encode_event_frame(&identity, version, &payload).unwrap();
+            let decoded = decode_event_frame(&frame).unwrap();
+            proptest::prop_assert_eq!(decoded, EventFrame { identity: &identity, version, payload });
+        }
+
+        #[test]
+        fn arbitrary_bytes_never_panic_and_a_decoded_payload_is_the_frame_tail(
+            with_magic in proptest::prelude::any::<bool>(),
+            bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..4096),
+        ) {
+            let mut frame = if with_magic { postcard::to_allocvec(&EVENT_FRAME_MAGIC).unwrap() } else { Vec::new() };
+            frame.extend_from_slice(&bytes);
+            let frame = Bytes::from(frame);
+            if let Ok(decoded) = decode_event_frame(&frame) {
+                proptest::prop_assert!(!decoded.identity.is_empty());
+                proptest::prop_assert!(frame.ends_with(&decoded.payload));
+            }
+        }
+    }
 }

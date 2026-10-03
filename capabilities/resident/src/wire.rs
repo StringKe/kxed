@@ -174,3 +174,117 @@ impl Flavor for CappedBytes {
         Ok(self.bytes.freeze())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+    use std::fmt::Debug;
+
+    fn bytes(max: usize) -> impl Strategy<Value = Bytes> {
+        vec(any::<u8>(), 0..max).prop_map(Bytes::from)
+    }
+
+    fn call_frame() -> impl Strategy<Value = ResidentCallFrame> {
+        let id = "\\PC{1,64}".prop_map(|id| ResidentId::new(id).unwrap());
+        (
+            any::<u16>(),
+            any::<u32>(),
+            id,
+            bytes(2048),
+            any::<u32>(),
+            any::<u8>(),
+            any::<u64>(),
+        )
+            .prop_map(|(kind, version, id, call, reply_limit, hops, budget_ms)| {
+                ResidentCallFrame {
+                    kind,
+                    version,
+                    id,
+                    call,
+                    reply_limit,
+                    hops,
+                    budget_ms,
+                }
+            })
+    }
+
+    fn call_reply() -> impl Strategy<Value = ResidentCallReply> {
+        prop_oneof![
+            bytes(2048).prop_map(ResidentCallReply::Ok),
+            bytes(2048).prop_map(ResidentCallReply::Business),
+            bytes(2048).prop_map(ResidentCallReply::ActivateFailed),
+            prop::sample::select(vec![
+                ResidentCallReply::NotOwner,
+                ResidentCallReply::NotRegistered,
+                ResidentCallReply::Busy,
+                ResidentCallReply::Superseded,
+                ResidentCallReply::TooLarge,
+                ResidentCallReply::Codec,
+                ResidentCallReply::Panic,
+                ResidentCallReply::Timeout,
+                ResidentCallReply::ReplyUndeliverable,
+            ]),
+        ]
+    }
+
+    fn release_reply() -> impl Strategy<Value = ResidentReleaseReply> {
+        let outcome = prop::sample::select(vec![
+            ResidentReleaseOutcome::Released,
+            ResidentReleaseOutcome::Retained,
+            ResidentReleaseOutcome::Absent,
+            ResidentReleaseOutcome::Busy,
+        ]);
+        (outcome, any::<u64>())
+            .prop_map(|(outcome, fence)| ResidentReleaseReply::new(outcome, fence))
+    }
+
+    fn roundtrips<T: Serialize + DeserializeOwned + PartialEq + Debug>(
+        value: &T,
+    ) -> Result<(), TestCaseError> {
+        let encoded = encode_bounded(value, MAX_PAYLOAD)
+            .map_err(|error| TestCaseError::fail(format!("{error:?}")))?;
+        prop_assert_eq!(
+            &decode_bounded::<T>(&encoded)
+                .map_err(|error| TestCaseError::fail(format!("{error:?}")))?,
+            value
+        );
+        let mut extended = encoded.to_vec();
+        extended.push(0);
+        prop_assert_eq!(decode_bounded::<T>(&extended), Err(WireError::Codec));
+        Ok(())
+    }
+
+    proptest! {
+        #[test]
+        fn frames_and_replies_roundtrip_and_reject_trailing_bytes(
+            call in call_frame(),
+            reply in call_reply(),
+            id in "\\PC{1,64}",
+            kind in any::<u16>(),
+            release in release_reply(),
+        ) {
+            roundtrips(&call)?;
+            roundtrips(&reply)?;
+            roundtrips(&ResidentReleaseFrame { kind, id: ResidentId::new(id).unwrap() })?;
+            roundtrips(&release)?;
+        }
+
+        #[test]
+        fn arbitrary_bytes_never_panic(input in vec(any::<u8>(), 0..4096)) {
+            let _ = decode_bounded::<ResidentCallFrame>(&input);
+            let _ = decode_bounded::<ResidentCallReply>(&input);
+            let _ = decode_bounded::<ResidentReleaseFrame>(&input);
+            let _ = decode_bounded::<ResidentReleaseReply>(&input);
+        }
+
+        #[test]
+        fn encoding_never_exceeds_the_limit(call in call_frame(), limit in 0usize..4096) {
+            match encode_bounded(&call, limit) {
+                Ok(encoded) => prop_assert!(encoded.len() <= limit),
+                Err(error) => prop_assert_eq!(error, WireError::TooLarge),
+            }
+        }
+    }
+}
