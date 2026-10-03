@@ -22,8 +22,7 @@ use tower_service::Service;
 
 /// 准入、request context 与 panic 收口直接写成 tower service：`from_fn` 每个请求都要克隆并装箱
 /// 下游 service、再装箱两层 future，这里只为下游 future 装箱一次。
-/// `DefaultBodyLimit` 装在最外层：SecurityPlugin 与路由自己设置的值在内层覆盖它，
-/// 而准入层的字节计数对所有路由生效，生效上限取两者较小值。
+/// `DefaultBodyLimit` 在最外层，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
 pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
     let max_body = runtime.limits.http_max_body_bytes;
     router
