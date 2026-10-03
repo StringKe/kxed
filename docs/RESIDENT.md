@@ -131,7 +131,16 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ## 4. 调用语义
 
-`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until` 显式指定；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。收到 `NotOwner`，或发送前发现对端已退休、session 未建立或 Fabric 已关闭（`PeerDead`、`NoRoute`、`Closed`），都证明 handler 没执行过：选路之后本机视图 epoch 已变时按新视图重新 `route`，最多 `residents.placement.max_redirects` 次，全程共享同一个截止时间；视图没变时重新选路仍选中同一个节点，因此按 `Unavailable` 走第 4.1 节的退避重试，不消耗重定向预算，不计入 `kxed_resident_redirect_total`。owner 侧接管握手未完成、drain、视图 degraded、租约过期或归属已陈旧时同样回 `NotOwner`，调用方视图未变就按这条退避，不会在接管跨度内对同一 owner 零等待连发。传输层背压（`AskErr::is_backpressure`：本机或对端的 peer credit、在途上限已满）同样证明 handler 没执行过，但视图没变时重新选路会立刻撞上同一个饱和节点，因此按 `Busy` 走第 4.1 节的退避重试：不消耗重定向预算，不计入 `kxed_resident_redirect_total`，每次重试计入 `kxed_resident_call_retried_total`，预算耗尽时以 `kxed_resident_call_total{outcome="busy"}` 结束。
+`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until` 显式指定；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
+
+调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。下表各条都证明 handler 没执行过，区别在于怎么重试：
+
+| 条件 | 处理 | 指标 |
+|---|---|---|
+| 收到 `NotOwner`，或发送前发现对端已退休、session 未建立、Fabric 已关闭（`PeerDead`、`NoRoute`、`Closed`），且选路之后本机视图 epoch 已变 | 按新视图重新 `route`，最多 `residents.placement.max_redirects` 次，全程共享同一个截止时间 | `kxed_resident_redirect_total` |
+| 同上，但视图没变 | 重新选路仍选中同一个节点，因此按 `Unavailable` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retried_total` |
+| owner 侧接管握手未完成、drain、视图 degraded、租约过期或归属已陈旧 | owner 回 `NotOwner`，调用方按上两行处理，不会在接管跨度内对同一 owner 零等待连发 | 同上 |
+| 传输层背压（`AskErr::is_backpressure`：本机或对端的 peer credit、在途上限已满） | 按 `Busy` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retried_total`；预算耗尽时 `kxed_resident_call_total{outcome="busy"}` |
 
 接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
@@ -266,7 +275,22 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 4. 全部前任清除后，再等到与步骤 1 相同的 `ready_at()` 锚点之后满一个接管跨度，即 max(进程就绪时刻, 最近一次开始持有租约的时刻) 起算，租约失效后重新续约会重置起点（覆盖启动前就已离开、本进程从未见过的前任）；且 `(视图 epoch, 租约代次)` 未变，才把该 key 标记为该代次下的 `Cleared`。任一维度变化则本轮结果作废（`stale`），超过一个接管跨度未完成则放弃（`timeout`）；下一次调用重新发起。等待期间每次醒来都重算锚点，因此中途发生的租约失效会立刻把等待延长而不是提前放行。
 5. `Cleared` 只对同一 `(epoch, 租约代次)` 有效且只放行一次。
 
-前任收到 release 请求时只依赖自己的视图：没有 slot 不等于不是 owner，本机没有该实体时先复核视图，仍判定自己是 `Local` owner 回 `Retained`（未冷激活但仍应持有归属），只有视图已不认为自己是 owner（`Foreign`/`Degraded`/`LeaseExpired`/`Bootstrapping`）且复核之后再查一次仍没有 slot 才回 `Absent`（首次查表与复核之间按旧视图插入的 slot 由第二次查表发现，复核之后的插入必须通过对同一份或更新视图的归属校验）；有 slot 时同样先按视图复核，仍是 owner 回 `Retained`，否则触发 `Relocated` 停用，在 `release_timeout` 内完成回 `Released`，未完成回 `Busy`。停机期间的前任不再看视图，因为它的 watch loop 已停、视图冻结在「自己是 owner」：`begin_drain` 之后没有 slot 直接回 `Absent`，`route()` 在分片写锁内复核的准入标志只会由真变假，本机不会再冷激活；`drain` 之后已有 slot 正在以 `Shutdown` 停用，等它在 `release_timeout` 内离表后回 `Released`，未完成回 `Busy`。`begin_drain` 与 `drain` 之间已激活实体仍在服务，有 slot 时照常按视图回 `Retained`。接任者要等 gossip 带来本机撤销的 `resident_hosting`、自己的下一次 lease tick 发布新视图之后才会发起握手，而 facade 在 plugin shutdown 阶段最先执行 Mailbox shutdown、关闭 `HandlerSlot`，此后到达的 release 不再被回答，在 admission 回 `Closed`。所以 Resident 的 `drain` 在实体全部停用之后还要等交接：轮询 `FabricHandle::resident_peers_adopted`，直到每个 Resident 候选对端经放置探针发布的视图指纹都与本机撤销 hosting 后的视图一致，再停留 `2 × lease_tick + release_timeout` 答复接任者的握手；这段等待以 `departed_hold` 与 drain 剩余预算（扣除 abort join 预留，再给其后收尾的 Event、Presence 留出总窗口的 10%、至少 250ms）中较小者为上限，没有其他 hosting 对端时立即结束，采纳或停留任一段被上限截短都记 warn，接任者对本机退化为 `lease_wait`。从未以接纳中且 hosting 的身份进入过候选集的进程（`residents.hosting.enabled=false`，或启动失败回滚）没有接任者需要交接，不做这段等待。优雅停机因此只需一次握手往返就能交接，不退化成崩溃时的 `lease_wait`；停留结束后才被路由到的冷 key 仍按 `lease_wait` 放行。请求帧解不开时前任不知道问的是哪个实体，回 `Busy` 而不是 `Absent`；kind 未注册的请求仍回 `Absent`。四种应答都携带前任当前的 fence 高水位，接管方在激活前吸收它。接管方每次 release ask 的截止取接管跨度剩余时间与 `call_timeout` 中较小者，`validate()` 要求 `release_timeout` 严格小于这两者。前任等满 `release_timeout` 后的 `Busy` 只在剩余接管跨度大于 `release_timeout` 时先于 ask 超时到达，走上表的退避重试；剩余跨度不足时 ask 先超时，按「可能已执行」判未清除并放弃本轮。下文的最后探测时刻保证最后一次探测仍留足 `release_timeout`。这个时序要求 release 一到就开始执行：`KIND_RESIDENT_RELEASE` 是 Fabric 的控制面 ask，不与业务 call 共用每 session 24 个入站 handler 额度、也不排在它们之后，而是取每 session 4 个的独立额度，取不到时立即回 Fabric `Busy`，接管方按背压退避重试；慢实体占满业务额度时握手因此仍得到 `Busy` 或明确结论，不会超时成 Uncertain。
+前任收到 release 请求时只依赖自己的视图，没有 slot 不等于不是 owner：
+
+| 前任状态 | 应答 |
+|---|---|
+| 运行中，没有 slot，复核视图后仍判定自己是 `Local` owner | `Retained`（未冷激活但仍应持有归属） |
+| 运行中，没有 slot，视图已不认为自己是 owner（`Foreign`、`Degraded`、`LeaseExpired`、`Bootstrapping`），复核之后再查一次仍没有 slot | `Absent`。首次查表与复核之间按旧视图插入的 slot 由第二次查表发现，复核之后的插入必须通过对同一份或更新视图的归属校验 |
+| 运行中，有 slot，复核视图后仍是 owner | `Retained` |
+| 运行中，有 slot，已不是 owner | 触发 `Relocated` 停用，`release_timeout` 内完成回 `Released`，未完成回 `Busy` |
+| `begin_drain` 之后、`drain` 之前，有 slot | 已激活实体仍在服务，照常按视图回 `Retained` |
+| `begin_drain` 之后，没有 slot | 直接回 `Absent`，不再看视图：watch loop 已停、视图冻结在「自己是 owner」，而 `route()` 在分片写锁内复核的准入标志只会由真变假，本机不会再冷激活 |
+| `drain` 之后，slot 正在以 `Shutdown` 停用 | 等它在 `release_timeout` 内离表后回 `Released`，未完成回 `Busy` |
+| 请求帧解不开 | `Busy`（不知道问的是哪个实体，不能回 `Absent`）；kind 未注册的请求回 `Absent` |
+
+接任者要等 gossip 带来本机撤销的 `resident_hosting`、自己的下一次 lease tick 发布新视图之后才会发起握手，而 facade 在 plugin shutdown 阶段最先执行 Mailbox shutdown、关闭 `HandlerSlot`，此后到达的 release 不再被回答，在 admission 回 `Closed`。所以 Resident 的 `drain` 在实体全部停用之后还要等交接：轮询 `FabricHandle::resident_peers_adopted`，直到每个 Resident 候选对端经放置探针发布的视图指纹都与本机撤销 hosting 后的视图一致，再停留 `2 × lease_tick + release_timeout` 答复接任者的握手；这段等待以 `departed_hold` 与 drain 剩余预算（扣除 abort join 预留，再给其后收尾的 Event、Presence 留出总窗口的 10%、至少 250ms）中较小者为上限，没有其他 hosting 对端时立即结束，采纳或停留任一段被上限截短都记 warn，接任者对本机退化为 `lease_wait`。从未以接纳中且 hosting 的身份进入过候选集的进程（`residents.hosting.enabled=false`，或启动失败回滚）没有接任者需要交接，不做这段等待。优雅停机因此只需一次握手往返就能交接，不退化成崩溃时的 `lease_wait`；停留结束后才被路由到的冷 key 仍按 `lease_wait` 放行。
+
+四种应答都携带前任当前的 fence 高水位，接管方在激活前吸收它。接管方每次 release ask 的截止取接管跨度剩余时间与 `call_timeout` 中较小者，`validate()` 要求 `release_timeout` 严格小于这两者。前任等满 `release_timeout` 后的 `Busy` 只在剩余接管跨度大于 `release_timeout` 时先于 ask 超时到达，走上表的退避重试；剩余跨度不足时 ask 先超时，按「可能已执行」判未清除并放弃本轮。下文的最后探测时刻保证最后一次探测仍留足 `release_timeout`。这个时序要求 release 一到就开始执行：`KIND_RESIDENT_RELEASE` 是 Fabric 的控制面 ask，不与业务 call 共用每 session 24 个入站 handler 额度、也不排在它们之后，而是取每 session 4 个的独立额度，取不到时立即回 Fabric `Busy`，接管方按背压退避重试；慢实体占满业务额度时握手因此仍得到 `Busy` 或明确结论，不会超时成 Uncertain。
 
 同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个接管跨度长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
 

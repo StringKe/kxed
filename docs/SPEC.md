@@ -175,7 +175,19 @@ Plugin hook 固定为：
 
 `PluginTasks::spawn_blocking` 是显式的同步工作边界。它使用 process-scoped 有界 worker pool，worker 数为可用并行度且限制在 1..=32，global queue 容量为 1024；提交满载同步返回 `PluginError`，并继续占用所属 plugin 的 managed task 配额。丢弃返回的 `PluginBlockingTask` 不取消已提交的作业：请求路径上客户端断开、handler future 被丢弃后，作业仍排队执行并占用 worker 与队列名额；需要随请求限流的调用方把 permit 移进 closure，让名额在作业结束时才释放。Rust 不能抢占已经开始的 `FnOnce`：operation 必须自行限制输入、计算量和最长耗时，且不能依赖 App、Fabric 或 plugin shutdown hook 才能结束。shutdown 在共享 deadline 内等待；deadline 到达后标记仍排队的 operation 为取消，停止等待已经运行的 closure，记录 timeout 并继续逆拓扑 cleanup，因此 shutdown 有界返回。已经运行的 closure 可以在 App 和 Fabric 停止后继续占用 process worker，捕获的 owned value 也保留到 closure 自行返回；这是 blocking API 的公开边界，不属于 async task 的 abort/join 保证。
 
-work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是 failure；每条保留的 task/health failure 在 UTF-8 边界截断到 1024 bytes。health history、TaskGroup completed history、owner JoinError history 和 shutdown 返回的最终 task error list 各最多 64 条；shutdown timeout 必须占用最终 list 的一个保留槽，不能被较早失败挤掉。所有 task failure 仍由 `PluginHealth` 的独立饱和 counter 累计，不以截断后的 history 长度冒充总数。scope 在该 plugin 进入 drain 前原子关闭，不能产生晚到 task。`PluginStopToken` 是 service task 的退出信号。`PluginDrain` 和 `PluginShutdown` 暴露同一个绝对 `deadline()`、动态 `remaining()`、进程级总预算 `total_budget()` 和按比例取子预算的 `slice(fraction, floor)`。`total_budget()` 是 `shutdown_timeout` 本身；`slice` 返回 `total_budget() * fraction`，不小于 `floor`，也不超过 `remaining()`，`fraction` 为负、为 `NaN` 或过大时按 `floor` 与 `remaining()` 夹住。需要「主体收尾加一小段兜底 grace」的 cleanup 用 `slice` 派生自己的子预算，不硬编码常量：`shutdown_timeout` 被调小时子预算随之缩小，测试 harness 也能把整个退出压到几百毫秒。内建和 custom cleanup 都不得重新创建逐节点完整超时。所有节点共享一个 shutdown deadline，不按节点叠加 graceful 等待窗口。deadline 已耗尽时，其余 bounded hook 仍按逆序创建并优先 poll 一次；立即完成的 cleanup 被保留，进入 Pending 的 hook 才被取消并记录 timeout，因此一个 plugin 的失败或超时不会跳过其他 hook。取消是在当前 await 点直接丢弃该 hook future，plugin 收不到任何取消回调或第二次 poll 机会，未完成的清理不会重试；因此 hook 实现必须在自己内部用 `deadline()`/`remaining()` 主动收口，不能依赖框架事后通知。这次超时仍会被包装成 `PluginError::LifecycleTimeout{plugin, phase, timeout}` 并计入退出错误聚合，可归因到具体 plugin 与 phase；只有以 `CleanupBarrier::Drain`/`Shutdown` 注册的 plugin 不受这条 deadline 约束，其余 plugin 一律可能被硬取消。terminal Transport 与双 gate Task drain 是 facade assembly 的内部 completion barrier；deadline 结束 graceful wait 后仍必须完成它们拥有的 async task abort 和逐一 join。PluginManager lifecycle 完成后，`FabricKernel` 使用独立 3 秒 deadline 收口 session、ask/ack、membership 与 owned task。
+work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是 failure；每条保留的 task/health failure 在 UTF-8 边界截断到 1024 bytes。health history、TaskGroup completed history、owner JoinError history 和 shutdown 返回的最终 task error list 各最多 64 条；shutdown timeout 必须占用最终 list 的一个保留槽，不能被较早失败挤掉。所有 task failure 仍由 `PluginHealth` 的独立饱和 counter 累计，不以截断后的 history 长度冒充总数。scope 在该 plugin 进入 drain 前原子关闭，不能产生晚到 task。`PluginStopToken` 是 service task 的退出信号。
+
+`PluginDrain` 和 `PluginShutdown` 暴露同一个绝对 `deadline()`、动态 `remaining()`、进程级总预算 `total_budget()` 和按比例取子预算的 `slice(fraction, floor)`。`total_budget()` 是 `shutdown_timeout` 本身；`slice` 返回 `total_budget() * fraction`，不小于 `floor`，也不超过 `remaining()`，`fraction` 为负、为 `NaN` 或过大时按 `floor` 与 `remaining()` 夹住。需要「主体收尾加一小段兜底 grace」的 cleanup 用 `slice` 派生自己的子预算，不硬编码常量：`shutdown_timeout` 被调小时子预算随之缩小，测试 harness 也能把整个退出压到几百毫秒。内建和 custom cleanup 都不得重新创建逐节点完整超时。所有节点共享一个 shutdown deadline，不按节点叠加 graceful 等待窗口。
+
+| 条件 | 行为 |
+|---|---|
+| deadline 已耗尽，仍有 hook 没执行 | 其余 bounded hook 仍按逆序创建并优先 poll 一次；立即完成的 cleanup 被保留，进入 Pending 的 hook 才被取消，一个 plugin 的失败或超时不会跳过其他 hook |
+| hook 被取消 | 记为 `PluginError::LifecycleTimeout{plugin, phase, timeout}`，计入退出错误聚合 |
+| plugin 以 `CleanupBarrier::Drain` 或 `Shutdown` 注册 | 不受这条 deadline 约束，由 hook 自己有界收口 |
+| terminal Transport 与双 gate Task drain | facade assembly 的内部 completion barrier，deadline 结束 graceful wait 后仍完成它们拥有的 async task abort 和逐一 join |
+| PluginManager lifecycle 完成 | `FabricKernel` 使用独立 3 秒 deadline 收口 session、ask/ack、membership 与 owned task |
+
+取消是在当前 await 点直接丢弃该 hook future，plugin 收不到任何取消回调或第二次 poll 机会，未完成的清理不会重试；因此 hook 实现必须在自己内部用 `deadline()`/`remaining()` 主动收口，不能依赖框架事后通知；除上表注册了 `CleanupBarrier` 的 plugin 外，其余 plugin 一律可能被硬取消。
 
 框架分别维护三个状态，不用一个 bool 混合语义：activation 表示全图 ready 后 service task 可以执行，admission 表示本节点可以接纳新 HTTP/WS/TCP/UDP/Fabric 工作，operational 表示依赖资源仍可供已接纳工作和 drain hook 使用。Task 另有 external root 与 internal child 两个 admission gate。shutdown 先关闭全局 admission 和 Task external gate，但 operational 与 Task internal gate继续服务已接纳 graph，直到 graph terminal 或统一 deadline 到期。因此在途 handler 可以完成远端清理、Task timer/Seen 迁移和已有工作的下游调用，同时所有新入站都 fail closed。
 
@@ -315,7 +327,19 @@ HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续
 
 每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connections`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
 
-业务 HTTP 和 WebSocket upgrade 共用独立于 WS/TCP connection slot 的 request semaphore。`server.http.max_in_flight` 默认 4096，范围 1..=`kxed::MAX_HTTP_IN_FLIGHT_LIMIT`，当前公开上限为 65536。最外层 pipeline 在进入 custom middleware 或 handler 前同步 `try_acquire`，满载或 admission 已关闭时固定返回 503，不创建等待 future、queue、per-request task 或 monitor。request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（request semaphore、operations semaphore、scrape semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成。`/healthz`、`/readyz` 和 `/metrics` 使用独立固定 64-slot operations semaphore，仍建立相同 request context 并持有 operations permit 到 body drop；业务满载不遮蔽运维面，运维面自身满载也固定返回 503。`/metrics` 另外持有独立 48-slot scrape semaphore 的 permit，两个 permit 都用 `try_acquire` 原子获取，因此并发 scrape 至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz`；scrape 满载时在取得 operations permit 前返回 503。配置 `server.management.bind` 后这三个路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。body drop 同步归还相应 permit。
+HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，满载时固定返回 503，不创建等待 future、queue、per-request task 或 monitor：
+
+| semaphore | 容量 | 覆盖 | 满载时 |
+|---|---|---|---|
+| request | `server.http.max_in_flight`，默认 4096，范围 1..=`kxed::MAX_HTTP_IN_FLIGHT_LIMIT`（65536） | 业务 HTTP 与 WebSocket upgrade，独立于 WS/TCP connection slot；admission 已关闭时同样拒绝 | 503 |
+| operations | 固定 64 | `/healthz`、`/readyz`、`/metrics`；业务满载不遮蔽运维面 | 503 |
+| scrape | 固定 48 | `/metrics` 另外持有，与 operations 一起原子获取，因此并发 scrape 至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz` | 在取得 operations permit 前返回 503 |
+
+request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（三个 semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成，body drop 同步归还 permit。
+
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
+
+shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。
 
 request permit 覆盖 handler 内部的全部等待：Task 提交在 ready 或 scheduled 队列满时等待 `tasks.admission_timeout`、SeaORM 从连接池取连接最多等待 `database.acquire_timeout_ms`、Resident 调用按 `residents.call_retry.*` 退避，这些等待期间请求一直占着 permit。依赖变慢时 permit 被这类等待占满，新请求在最外层直接得到 503，而不是在内部排起无界的队。等待的上界由 `server.http.handler_timeout` 收口；需要更快失败的路由应把内部等待调得比它短，否则请求先撞上 504。
 
@@ -336,7 +360,20 @@ handler 从准入到返回响应头受 `server.http.handler_timeout`（默认 30
 
 未注册 `SecurityPlugin` 时，`Json`、`Bytes`、`String`、`Form` extractor 只受 axum 默认的 2MiB（2097152 字节）上限约束；直接读 `Body` 流没有字节上限，只受 `server.http.body_idle_timeout` 与 `body_timeout` 约束。注册后上限跟随 `security.body_limit_bytes`（第 3.2 节）。
 
-request permit 在请求头解析完成后才获取，连接本身另有两道边界。每个 HTTP listener（业务端口、独立 WebSocket 端口、运维端口）各自限制并发连接数，上限是该 listener 请求容量的 2 倍：业务端口与独立 WebSocket 端口为 `2 × server.http.max_in_flight`，运维端口为 128。满载时新连接 accept 后立即关闭，计入 `kxed_connection_admission_reject_total{protocol="http",reason="busy"}`，客户端或负载均衡器马上看到失败，不在 backlog 里等到超时。业务端口同时提供 `/healthz`、`/readyz` 时（未配置 `server.management.bind`，或 `server.public.enabled = false`），普通名额之外另有 16 条探针预留连接：普通名额满载后接纳的连接只服务这两个路径，其他路径返回 503 并同样计入 `kxed_connection_admission_reject_total{protocol="http",reason="busy"}`，且一次响应后关闭连接，业务连接占满时探针仍能得到回答。预留连接同样受 30s 读头时限约束，持续的慢速请求头攻击仍可能占满它；需要探针完全不受业务连接影响时，把探针指向运维端口。每个请求头必须在 30s 内读完，keep-alive 连接等待下一个请求的空闲期同样计入，超时即关闭连接。每条 HTTP/1 连接的读写缓冲上限为 16 KiB：请求行加全部请求头超过 16384 字节时返回 431 并关闭连接，已接纳的连接在请求拿到 permit 之前因此各自最多保留 16 KiB 请求头。handler 读取请求体时，相邻两帧的等待不超过 `server.http.body_idle_timeout`，从第一次读取起的总时长不超过 `server.http.body_timeout`；任一超时都让读取返回错误，response 固定改为 408 并带 `Connection: close`，不再读取剩余请求体。连接上的每次写（响应头、响应体和升级后的 WebSocket 帧）持续无进展超过 `server.http.write_idle_timeout` 即关闭连接，停止读取响应的对端不能让 response body 与 request permit 一直存活。服务端先结束连接时（handler 未读完请求体就应答、`Connection: close` 或上述超时），写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额，但收尾 task 计入 HTTP 连接 drain：停机在 HTTP drain 切片内等它结束，切片到期时与连接一同取消并立即关闭 socket，shutdown 返回前它一定已经不存在；它对应的响应已经写完，被取消不计入「cancelled N open connection(s)」，不让停机报错；收尾 task 另受进程级 256 个名额约束，名额用尽时直接关闭 socket、不再读取，计入 `kxed_http_linger_skipped_total`，`kxed_http_linger_active` 报告当前占用；业务 TCP 连接的收尾（见 5.2 节连接终止语义）共用这 256 个名额、同一 drain 与取消，也计入这两个指标。WebSocket upgrade 成交后 HTTP 连接名额立即释放，升级后的连接改由 WS connection slot 计数。
+request permit 在请求头解析完成后才获取，连接本身另有几道边界。每个 HTTP listener（业务端口、独立 WebSocket 端口、运维端口）各自限制并发连接数，上限是该 listener 请求容量的 2 倍：业务端口与独立 WebSocket 端口为 `2 × server.http.max_in_flight`，运维端口为 128。WebSocket upgrade 成交后 HTTP 连接名额立即释放，升级后的连接改由 WS connection slot 计数。
+
+| 条件 | 行为 | 指标 |
+|---|---|---|
+| listener 的连接名额已满 | 新连接 accept 后立即关闭，客户端或负载均衡器马上看到失败，不在 backlog 里等到超时 | `kxed_connection_admission_reject_total{protocol="http",reason="busy"}` |
+| 业务端口同时提供 `/healthz`、`/readyz`（未配置 `server.management.bind`，或 `server.public.enabled = false`），普通名额已满 | 另有 16 条探针预留连接，只服务这两个路径；其他路径返回 503，一次响应后关闭连接。预留连接同样受 30s 读头时限约束，持续的慢速请求头攻击仍可能占满它，需要探针完全不受业务连接影响时把探针指向运维端口 | 同上 |
+| 请求头 30s 内没有读完（keep-alive 连接等待下一个请求的空闲期同样计入） | 关闭连接 | 无 |
+| 请求行加全部请求头超过 16384 字节（每条 HTTP/1 连接读写缓冲上限 16 KiB） | 返回 431 并关闭连接；已接纳的连接在拿到 permit 之前因此各自最多保留 16 KiB 请求头 | 无 |
+| handler 读请求体时相邻两帧的等待超过 `server.http.body_idle_timeout`，或从第一次读取起超过 `server.http.body_timeout` | 读取返回错误，response 固定改为 408 并带 `Connection: close`，不再读取剩余请求体 | 无 |
+| 连接上的一次写（响应头、响应体、升级后的 WebSocket 帧）持续无进展超过 `server.http.write_idle_timeout` | 关闭连接，停止读取响应的对端不能让 response body 与 request permit 一直存活 | `kxed_outbound_write_timeout_total{lifecycle="write"}` |
+| 服务端先结束连接（handler 未读完请求体就应答、`Connection: close` 或上述超时） | 写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额 | `kxed_http_linger_active` 报告收尾 task 占用 |
+| 收尾 task 的进程级 256 个名额用尽 | 直接关闭 socket，不再读取；业务 TCP 连接的收尾（第 5.2 节）共用这 256 个名额 | `kxed_http_linger_skipped_total` |
+
+收尾 task 计入 HTTP 连接 drain：停机在 HTTP drain 切片内等它结束，切片到期时与连接一同取消并立即关闭 socket，shutdown 返回前它一定已经不存在。它对应的响应已经写完，被取消不计入「cancelled N open connection(s)」，不让停机报错。
 
 ### 5.2 WebSocket
 
