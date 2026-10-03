@@ -15,4 +15,5 @@ pub fn dispatch_app_ctx() -> std::result::Result<AppCtx, AppErr> {
 #[doc(hidden)]
 pub fn dispatch_reply_undecodable() -> AppErr {
     AppErr::new(StatusCode::BAD_GATEWAY, "dispatch reply undecodable")
+        .with_code("dispatch_reply_undecodable")
 }
