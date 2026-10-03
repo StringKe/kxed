@@ -1,0 +1,94 @@
+use super::HttpClient;
+use crate::SearchError;
+use reqwest::Method;
+use serde_json::Value;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Level, Metadata, Subscriber};
+
+/// 只统计本 crate 某一级别的日志条数。日志限频窗口是进程级的，断言日志的用例放在这里，
+/// 集成测试里其他用例的同类失败不会先占掉窗口。
+struct EventCount {
+    level: Level,
+    count: Arc<AtomicUsize>,
+}
+
+impl Subscriber for EventCount {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        *metadata.level() == self.level && metadata.target().starts_with("kxed_plugin_search")
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, _: &Event<'_>) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+fn count(level: Level) -> (tracing::subscriber::DefaultGuard, Arc<AtomicUsize>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let subscriber = EventCount {
+        level,
+        count: count.clone(),
+    };
+    let guard = tracing::subscriber::set_default(subscriber);
+    kxed_core::testing::pin_callsite_interest();
+    (guard, count)
+}
+
+/// 按顺序给每个连接回一段原样的 HTTP 回包，回完即关闭连接。
+fn serve(replies: Vec<&'static str>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for (reply, stream) in replies.into_iter().zip(listener.incoming()) {
+            let mut stream = stream.unwrap();
+            let mut head = Vec::new();
+            let mut byte = [0; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).unwrap();
+            stream.write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    url
+}
+
+fn client(url: &str) -> HttpClient {
+    HttpClient::new("typesense", url, None, Duration::from_secs(5)).unwrap()
+}
+
+#[tokio::test]
+async fn a_reply_cut_off_mid_body_is_unavailable_and_logged() {
+    let url = serve(vec![
+        "HTTP/1.1 200 OK\r\ncontent-length: 100\r\nconnection: close\r\n\r\n{\"a\"",
+    ]);
+    let (_guard, warnings) = count(Level::WARN);
+    let client = client(&url);
+    let builder = client.request(Method::GET, "probe").unwrap();
+    let reply = client.raw::<Value>(builder, "probe").await;
+    assert_eq!(reply.unwrap_err(), SearchError::Unavailable);
+    assert_eq!(warnings.load(Ordering::SeqCst), 1);
+}

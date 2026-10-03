@@ -333,3 +333,14 @@ impl Auth {
         Ok(value)
     }
 }
+
+#[cfg(all(
+    test,
+    any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "typesense",
+        feature = "lake"
+    )
+))]
+mod tests;

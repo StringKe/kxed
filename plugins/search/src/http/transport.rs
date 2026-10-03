@@ -14,20 +14,32 @@ impl HttpClient {
         builder: RequestBuilder,
         operation: &'static str,
     ) -> Result<Response, SearchError> {
-        builder.send().await.map_err(|error| {
-            static GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
-            if let Some(suppressed) = GATE.admit() {
-                tracing::warn!(
-                    engine = self.engine,
-                    operation,
-                    timeout = error.is_timeout(),
-                    connect = error.is_connect(),
-                    suppressed,
-                    "search engine request failed"
-                );
-            }
-            SearchError::Unavailable
-        })
+        builder
+            .send()
+            .await
+            .map_err(|error| self.unreachable(operation, &error, false))
+    }
+
+    /// 发送失败与读回包失败共用一个限频窗口，`body` 区分失败发生在哪个阶段。
+    fn unreachable(
+        &self,
+        operation: &'static str,
+        error: &reqwest::Error,
+        body: bool,
+    ) -> SearchError {
+        static GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                engine = self.engine,
+                operation,
+                timeout = error.is_timeout(),
+                connect = error.is_connect(),
+                body,
+                suppressed,
+                "search engine request failed"
+            );
+        }
+        SearchError::Unavailable
     }
 
     /// 按块累计读取回包。成功回包超过上限返回 `Engine`；非 2xx 回包超过上限时正文按空返回，由调用方按状态码分类。
@@ -46,7 +58,7 @@ impl HttpClient {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| SearchError::Unavailable)?
+            .map_err(|error| self.unreachable(operation, &error, true))?
         {
             if body.len() + chunk.len() > limit {
                 if !status.is_success() {
