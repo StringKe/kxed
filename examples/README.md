@@ -13,6 +13,9 @@
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | `cargo xtask livecell-cluster-smoke` |
 | [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、跨节点重挂 | `cargo xtask fly-cluster` |
+| [resident-sql](resident-sql/README.md) | Resident 状态存在 SQL 里，用激活 fence 做条件写 | `cargo run --locked -p kxed-example-resident-sql` |
+| [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程调用、错误 code 与重发判断 | `cargo run --locked -p kxed-example-result-dispatch` |
+| [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
 
 ## 数据与资源
 
@@ -23,6 +26,8 @@
 `livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录。自动 smoke 负责创建和清理自己的 fixture。
 
 `fly-tenant` 的账户、cookie session、认证记录与订单都在 `FLY_TENANT_DATABASE_URL` 指向的同一个 SQLite 文件里，种子账户密码只从 `FLY_TENANT_SEED_PASSWORD` 读取。
+
+`resident-sql` 与 `search` 默认把数据写进当前目录的 SQLite 文件（`resident-sql.sqlite`、`search.sqlite`），多进程时把 `KXED__DATABASE__URL` 指向共享的 PostgreSQL。`search` 默认的内存引擎只用于单进程。
 
 ## 学习入口
 

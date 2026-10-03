@@ -41,7 +41,8 @@ ConfigLoader::with_default
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444` |
 | `server.udp.idle_timeout` | `KXED__SERVER__UDP__IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h` |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，将 `/healthz`、`/readyz`、`/metrics` 与公网业务端口物理隔离 |
-| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` |
+| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true`；为 `false` 时本进程不执行 Task，也不作为 `#[dispatch]` 的执行进程 |
+| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 100ms..=10m；`#[dispatch]` 调用方的等待期限，也是执行侧的执行上限，集群内各进程必须设成同一个值 |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` |
 | `tasks.concurrency` | `KXED__TASKS__CONCURRENCY` | `64`，范围 1..=4096 |
 | `tasks.ready.items` | `KXED__TASKS__READY__ITEMS` | `1024`，范围 1..=`u32::MAX` |

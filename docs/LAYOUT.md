@@ -104,6 +104,9 @@ examples/                  可运行普通 backend
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SQLite 账户 service、TOTP 与恢复码、租户与行级授权的订单 Resource
+  resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
+  result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
+  search/                  Search 建索引、outbox 同步、查询回表与引擎切换
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
@@ -364,7 +367,11 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
 - `livecell-foundation` 证明官方 Livecell SDUI 底座的字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情与仪表盘页面；
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
-- `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
+- `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂；
+- `fly-tenant` 证明 Fly 多租户后台的账户登录、TOTP、租户与行级授权；
+- `resident-sql` 证明 Resident 状态落在 SQL 时用激活 fence 拒绝前任 owner 的迟到写入；
+- `result-dispatch` 用网关与 worker 两个真实进程证明 `#[dispatch]` 跨进程执行、业务错误原样返回与框架错误 code；
+- `search` 证明 Search 内存引擎与数据库引擎的建索引、outbox 同步、过滤查询与重启后重新导入。
 
 `livecell-foundation/src/pages/` 归集通用 SDUI 演示页面，`admin/` 组合 Fly Panel，`notes/` 拥有 Resource 与业务 service。benchmark 的每个 binary 使用 `src/bin/<target>/main.rs` 作为入口，相关实现与测试位于同一目录；Cargo target 名称与内部业务模块身份保持独立。
 
