@@ -38,7 +38,8 @@ impl ConfigSection for SecurityConfig {
             "rate_limit": {
                 "requests_per_second": 100,
                 "burst": 200,
-                "routes": []
+                "routes": [],
+                "redis_timeout_ms": 100
             },
             "cors": {
                 "allow_origins": [],

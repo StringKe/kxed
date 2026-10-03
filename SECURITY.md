@@ -24,7 +24,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 |---|---|---|---|
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | upgrade 的 `Origin` 的 host 与端口等于 `Host`（不比较 scheme），或按字节等于 `security.cors.allow_origins` 的某个非 `*` 条目；缺 `Origin` 返回 403 | 入口代理必须转发原始 `Host`；非浏览器客户端要发送同源 `Origin` |
 | CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法：有 `Sec-Fetch-Site` 时 `same-origin` 或 `none` 放行；没有时缺 `Origin` 放行，`Origin` 同源或在 allowlist 放行；其余 403。无状态，不发 token | 同上；GET 等安全方法不能有副作用 |
-| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。限额按进程计数，N 个副本时整个部署的上限是 N 倍 | 需要集群级限流时在入口层实现 |
+| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。`SecurityPlugin::new()` 按进程计数，N 个副本时整个部署的上限是 N 倍，进程在集群中时启动写 warn；`SecurityPlugin::redis()`（facade `security-redis`）把计数放进 Redis，全集群共用一个上限，Redis 不可用时返回 503 | 集群部署选 `SecurityPlugin::redis()`，或在入口层限流 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
 `X-Forwarded-For` 只支持单层可信代理，一律取最右一项：那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造。这条规则同时用于 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`）。三个键默认都是 `disabled`，只认连接对端；只有入口代理删除客户端写入的值并改写 `X-Forwarded-For` 时才打开。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。Security 的来源 header 合计超过 2048 bytes 或无法解析时返回 503，不回落到连接对端。

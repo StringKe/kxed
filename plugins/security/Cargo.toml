@@ -8,14 +8,21 @@ description = "Tower HTTP security policy plugin for kxed"
 documentation = "https://docs.rs/kxed-plugin-security"
 readme = "README.md"
 
+[features]
+redis = ["dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
+
 [dependencies]
 axum = "0.8"
+fred = { version = "10.1.0", default-features = false, features = ["i-scripts"], optional = true }
 governor = "0.10"
 http-body-util = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
+kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"], optional = true }
 tower = "0.5"
+tracing = "0.1"
 tower-governor = { package = "tower_governor", version = "0.8", default-features = false, features = ["axum"] }
 tower-http = { version = "0.7.1", features = [
     "cors",
@@ -27,6 +34,7 @@ url = "2"
 
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws"] }
+kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }

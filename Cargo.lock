@@ -2637,9 +2637,11 @@ name = "kxed-plugin-security"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "fred",
  "governor",
  "http-body-util",
  "kxed-core",
+ "kxed-plugin-redis",
  "serde",
  "serde_json",
  "tokio",
@@ -2647,6 +2649,7 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tower_governor",
+ "tracing",
  "url",
 ]
 

@@ -46,6 +46,7 @@
 - Auth：`auth.default_policy` 默认改为 `required`，未声明的路径要求身份。迁移：把登录等公开入口写进 `auth.anonymous_paths`，Fly 应用写入账户前缀（例如 `/account`）；装了 AuthorizationPlugin 的公开路径还要写进 `authorization.public_paths`。
 - Auth：`AuthPlugin::with_store` 与 `AuthGuard::with_store` 改为 `with_store(store, validator)`，`with_validator` 删除；`AuthSessions::new` 增加 `validator` 参数，`AuthSessions::has_validator` 与 `UnavailableCause::ValidatorMissing` 删除。没有账户表的应用自己实现一个 `AuthSessionValidator`。
 - Auth：`auth.stateful.token_lifetime_seconds` 默认由 2592000（30 天）改为 604800（7 天），它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
+- Security：`SecurityPlugin` 由单元结构体改为带字段的结构体，用 `SecurityPlugin::new()` 构造；start 读取 framework state `ProcessTopology`。kxed host 与 `PluginHarness` 已提供，直接用 `PluginManager` 的宿主要 `provide_framework_state(ProcessTopology::single_process())`。`SecurityReject` 新增 `RateBackend`。
 
 ### 新增
 
@@ -63,6 +64,7 @@
 - Presence：`presence.single_connection` 在每个进程 start 时打开单登录；只用 `set_single_connection` 打开且进程处于集群时写 warn。
 - Livecell：`UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})`，集群中声明 `ProcessLocal` 时启动失败；`LivecellRuntime::upload_locality()`、`report_upload_store_degraded()`、`recovery_enabled()`。
 - Auth：`AuthGuards::requires_identity`、`TokenScope` 与 `AuthGuards::token_scope`。
+- Security：`SecurityPlugin::redis()`（package feature `redis`，facade `security-redis`）把全局与分档限流计数放进 `RedisPlugin` 的 Redis，集群内所有进程共用一个上限；Redis 出错或超过 `security.rate_limit.redis_timeout_ms`（默认 100）时返回 503，计入 `kxed_security_reject_total{reason="rate_backend"}`。`SecurityPlugin::new()` 在进程处于集群中时启动写 warn。
 - SDUI：`Validator::from_schema`、`without`、`schema`，`Dehydrator::from_schema`（白名单提交面）、`without`、`schema`，`impl IntoSchema for SchemaSource`，`Action::modal_form()`，`Infolist::from_schema`。
 - Fly：`ResourceContract` 的 `validator`、`dehydrator`、`infolist`、`routes`、`record_id` 有默认实现，从 `form()` 等派生；`ResourceErrorKind::Invalid` 与 `ResourceError::invalid`、`on_field`、`field`。
 - 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_duration_seconds`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。

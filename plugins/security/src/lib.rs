@@ -13,6 +13,8 @@ mod rate;
 mod reject;
 mod route_rate;
 mod same_origin;
+#[cfg(feature = "redis")]
+mod shared_rate;
 
 pub use config::{
     CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityConfig,

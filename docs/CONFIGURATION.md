@@ -234,7 +234,8 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 |---|---|---|---|
 | `security.cors.enforce_websocket_origin` | `true` | WebSocket upgrade 的 `Origin` 必须同源（`host[:port]` 等于 `Host`）或按字节等于 `allow_origins` 中的条目，缺 `Origin` 返回 403 | [Security](../plugins/security/README.md) |
 | `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，不需要 token；部署入口必须保留原始 `Host` | [Security](../plugins/security/README.md) |
-| `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上，按进程计数 | [Security](../plugins/security/README.md) |
+| `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上；`SecurityPlugin::new()` 按进程计数，`SecurityPlugin::redis()` 全集群共用 | [Security](../plugins/security/README.md) |
+| `security.rate_limit.redis_timeout_ms` | `100` | `1..=5000`，`SecurityPlugin::redis()` 每次限流判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 按连接对端 IP 分限流 key；`forwarded_headers` 取 `X-Forwarded-For` 最右一项，只支持单层可信代理 | [Security](../plugins/security/README.md) |
 | `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `search.allow_process_local_in_cluster` | `false` | 只对 `search.engine = memory` 生效；`true` 时 N>1 不拒绝启动，也不写降级告警 | [Search](../plugins/search/README.md) |

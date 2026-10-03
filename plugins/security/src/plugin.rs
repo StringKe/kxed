@@ -1,26 +1,70 @@
-use crate::layer::build_transform;
+use crate::layer::{build_transform, RateStage};
 use crate::rate::ClientKey;
 use crate::{SecurityConfig, SecurityMetrics};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginResult,
+    PluginStart,
 };
+use kxed_core::ProcessTopology;
 
 pub struct SecurityCapability;
 
 impl PluginCapability for SecurityCapability {}
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SecurityPlugin;
+pub struct SecurityPlugin {
+    #[cfg(feature = "redis")]
+    shared_rate_limit: bool,
+}
 
 impl SecurityPlugin {
+    /// 限流在进程内计数，N 个进程的整体上限是配置值的 N 倍。
     pub const fn new() -> Self {
-        Self
+        Self {
+            #[cfg(feature = "redis")]
+            shared_rate_limit: false,
+        }
+    }
+
+    /// 限流计数存在 `RedisPlugin` 的 Redis 里，集群内所有进程共用同一个计数。
+    #[cfg(feature = "redis")]
+    pub const fn redis() -> Self {
+        Self {
+            shared_rate_limit: true,
+        }
+    }
+
+    #[cfg_attr(not(feature = "redis"), allow(unused_variables))]
+    fn rate_stage(
+        &self,
+        ctx: &PluginStart,
+        config: &SecurityConfig,
+        key: ClientKey,
+        metrics: SecurityMetrics,
+    ) -> PluginResult<RateStage> {
+        #[cfg(feature = "redis")]
+        if self.shared_rate_limit {
+            let pool = ctx
+                .state::<kxed_plugin_redis::RedisPool>()?
+                .as_ref()
+                .clone();
+            let limits =
+                crate::shared_rate::SharedLimits::new(pool, &config.rate_limit, key, metrics);
+            return Ok(RateStage::Shared(limits));
+        }
+        ctx.state::<ProcessTopology>()?
+            .when_clustered(warn_process_local);
+        Ok(RateStage::Process(key))
     }
 }
 
 impl Plugin for SecurityPlugin {
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
         dependencies.provide_capability::<SecurityCapability>();
+        #[cfg(feature = "redis")]
+        if self.shared_rate_limit {
+            dependencies.require_capability::<kxed_plugin_redis::RedisCapability>();
+        }
     }
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
@@ -33,8 +77,15 @@ impl Plugin for SecurityPlugin {
             let metrics = SecurityMetrics::default();
             ctx.provide(metrics.clone())?;
             let key = ClientKey::new(&config.trusted_proxy);
-            let transform = build_transform(config.as_ref(), key, metrics)?;
+            let rate = self.rate_stage(&ctx, &config, key, metrics.clone())?;
+            let transform = build_transform(config.as_ref(), rate, metrics)?;
             ctx.http_transform(HttpStage::Security, transform)
         })
     }
+}
+
+fn warn_process_local() {
+    tracing::warn!(
+        "security: this process is part of a cluster but rate limits are counted per process, so the effective limit is the configured value times the number of processes; use SecurityPlugin::redis() (facade feature security-redis) to share one counter"
+    );
 }

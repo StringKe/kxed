@@ -35,37 +35,28 @@ struct PreparedSecurity {
     referrer_policy: HeaderValue,
 }
 
+/// 限流计数所在：进程内 governor，或 `SecurityPlugin::redis()` 的集群共享计数。
+pub(crate) enum RateStage {
+    Process(ClientKey),
+    #[cfg(feature = "redis")]
+    Shared(std::sync::Arc<crate::shared_rate::SharedLimits>),
+}
+
 /// 由内到外：body limit、分档限流、全局限流、413 计数、CSRF、CORS、WebSocket Origin、响应头。
 /// 被 CSRF 拒绝的请求不消耗限流 token，403 与 429 仍带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
-    key: ClientKey,
+    rate: RateStage,
     metrics: SecurityMetrics,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
     let prepared = prepare(config)?;
-    let routes = RouteLimits::new(&config.rate_limit.routes, key.clone(), metrics.clone())?;
-    let mut defaults = GovernorConfigBuilder::default();
-    let mut builder = defaults.key_extractor(key);
-    builder
-        .period(prepared.rate_period)
-        .burst_size(prepared.rate_burst);
-    let governor = builder
-        .finish()
-        .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
-    let governor_metrics = metrics.clone();
-    let governor = GovernorLayer::<_, _, Body>::new(governor)
-        .error_handler(move |error| governor_metrics.governor_response(error));
+    let rate = rate_layers(config, &prepared, rate, metrics.clone())?;
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
         // axum extractor 在没有该扩展时按 2 MiB 截断，与 body_limit_bytes 对齐；路由自带的上限在内层仍优先。
         graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
-        if let Some(routes) = routes {
-            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
-                route_rate::guard(routes.clone(), request, next)
-            }));
-        }
-        graphs = graphs.layer_all(governor);
+        graphs = rate(graphs);
         let body_metrics = metrics.clone();
         graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
             count_body_limit(body_metrics.clone(), request, next)
@@ -97,6 +88,48 @@ pub(crate) fn build_transform(
             PROXY_AUTHORIZATION,
         ]))
     })
+}
+
+type GraphLayer = Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send>;
+
+/// 分档在内、全局在外：两档都按同一个来源 key 计数，全局先扣。
+#[cfg_attr(not(feature = "redis"), allow(clippy::infallible_destructuring_match))]
+fn rate_layers(
+    config: &SecurityConfig,
+    prepared: &PreparedSecurity,
+    rate: RateStage,
+    metrics: SecurityMetrics,
+) -> PluginResult<GraphLayer> {
+    let key = match rate {
+        RateStage::Process(key) => key,
+        #[cfg(feature = "redis")]
+        RateStage::Shared(limits) => {
+            return Ok(Box::new(move |graphs: PublicHttpGraphs| {
+                graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                    crate::shared_rate::guard(limits.clone(), request, next)
+                }))
+            }));
+        }
+    };
+    let routes = RouteLimits::new(&config.rate_limit.routes, key.clone(), metrics.clone())?;
+    let mut defaults = GovernorConfigBuilder::default();
+    let mut builder = defaults.key_extractor(key);
+    builder
+        .period(prepared.rate_period)
+        .burst_size(prepared.rate_burst);
+    let governor = builder
+        .finish()
+        .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
+    let governor = GovernorLayer::<_, _, Body>::new(governor)
+        .error_handler(move |error| metrics.governor_response(error));
+    Ok(Box::new(move |mut graphs: PublicHttpGraphs| {
+        if let Some(routes) = routes {
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                route_rate::guard(routes.clone(), request, next)
+            }));
+        }
+        graphs.layer_all(governor)
+    }))
 }
 
 /// 413 既可能来自 limit 层，也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。

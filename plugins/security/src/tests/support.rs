@@ -8,7 +8,7 @@ use kxed_core::plugin::{
     Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady, PublicHttpGraphs,
     SealedHttpPipeline,
 };
-use kxed_core::{ConfigLoader, ConfigRepository};
+use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -52,6 +52,9 @@ pub(crate) async fn secured(
     let pipeline = Arc::new(Mutex::new(None));
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
     manager.register(SealPipeline(pipeline.clone())).unwrap();
     manager.register(SecurityPlugin::new()).unwrap();
     manager.boot().await.unwrap();

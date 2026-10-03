@@ -10,7 +10,7 @@ const REJECT_METRIC: &str = "kxed_security_reject_total";
 const REJECT_HELP: &str =
     "Requests rejected by the security plugin before reaching a handler, by reason.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
-const REASONS: usize = 5;
+const REASONS: usize = 6;
 
 /// `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +21,8 @@ pub enum SecurityReject {
     ForwardedHeader,
     WebsocketOrigin,
     Csrf,
+    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout_ms`。
+    RateBackend,
 }
 
 impl SecurityReject {
@@ -30,6 +32,7 @@ impl SecurityReject {
         Self::ForwardedHeader,
         Self::WebsocketOrigin,
         Self::Csrf,
+        Self::RateBackend,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -39,6 +42,7 @@ impl SecurityReject {
             Self::ForwardedHeader => "forwarded_header",
             Self::WebsocketOrigin => "websocket_origin",
             Self::Csrf => "csrf",
+            Self::RateBackend => "rate_backend",
         }
     }
 }
