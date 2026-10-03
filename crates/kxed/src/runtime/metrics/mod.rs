@@ -80,7 +80,7 @@ impl Runtime {
         self.topics.render_metrics(&mut output);
         output.push_str(&self.events.render_metrics());
         self.udp_inbound.render(&mut output);
-        crate::protocol::render_protocol_busy_metrics(&mut output);
+        crate::protocol::render_protocol_metrics(&mut output);
         crate::protocol::render_linger_metrics(&mut output);
         crate::protocol::render_write_timeout_metrics(&mut output);
         crate::protocol::render_listener_error_metrics(&mut output);

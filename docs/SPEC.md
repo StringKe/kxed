@@ -710,9 +710,9 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 | 来源 | 状态码 | 级别 | 字段 |
 | --- | --- | --- | --- |
 | WebSocket 入站超限、协议违规、非法 UTF-8（`Ws::recv` 的 `Err`） | 400 | 由 handler 传出时 DEBUG | `category="client_error"`、`handler="connection"`、`lifecycle="finished"` |
-| TCP 解码失败、payload 超 64KiB、wire buffer 到达 `max_frame_len`、对端以 FIN、RST、超时或不可达离开时残留半帧（`Tcp::recv` 的 `Err`） | decoder 给出的状态码，框架路径为 400 | 4xx 为 DEBUG，5xx 为 ERROR 并与 handler 的 5xx 共用 TCP 的限频窗口，不论 handler 是否传出 | `handler="framer"`、`lifecycle="decode"` |
+| TCP 解码失败、payload 超 64KiB、wire buffer 到达 `max_frame_len`、对端以 FIN、RST、超时或不可达离开时残留半帧（`Tcp::recv` 的 `Err`） | decoder 给出的状态码，框架路径为 400 | 4xx 为 DEBUG，5xx 为 ERROR 并与 handler 的 5xx 共用 TCP 的计数器与限频窗口，不论 handler 是否传出 | `handler="framer"`、`lifecycle="decode"` |
 | WebSocket、TCP、UDP handler 返回的 `Err` | 4xx | DEBUG | `category="client_error"`、`lifecycle="finished"` |
-| WebSocket、TCP、UDP handler 返回的 `Err` | 5xx（503 除外） | ERROR，每个协议每 30 秒至多一条，期间其余计入下一条的 `suppressed` | `category="app_error"`、`lifecycle="finished"` |
+| WebSocket、TCP、UDP handler 返回的 `Err` | 5xx（503 除外） | 逐条计入 `kxed_protocol_error_total{protocol}`；ERROR 每个协议每 30 秒至多一条，期间其余计入下一条的 `suppressed` | `category="app_error"`、`lifecycle="finished"` |
 | WebSocket、TCP、UDP handler 返回的 503（`Busy`、`Closed`、`PeerDead` 一类） | 503 | 逐条计入 `kxed_protocol_busy_total{protocol}`；WARN 每 30 秒至多一条，期间其余计入下一条的 `suppressed` | `category="overload"`、`lifecycle="finished"` |
 | 远端 Tell 被本机 mailbox 拒收（含 topic、connection push 的 `Busy`） | `Reject` | 逐条计入既有拒收计数器；WARN 每 30 秒至多一条并带 `suppressed`，不逐帧记录 | `kind`、`reject` |
 | 连接出站队首帧排队超过 120 秒，或积压持续不低于 256KiB 超过 120 秒，被判为慢读连接 | 无 | WARN，计入 `kxed_outbound_stall_eviction_total`，连接随后关闭 | `category="overload"`、`status="evicted"`、`handler="writer"` |

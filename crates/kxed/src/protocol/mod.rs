@@ -16,7 +16,7 @@ pub use udp::{Datagram, UdpCtx, MAX_UDP_PAYLOAD};
 pub use ws::{Ws, WsExt, WsFrame};
 
 pub(crate) use accept::{render_listener_error_metrics, PEER_UNRESPONSIVE_TIMEOUT};
-pub(crate) use connection::render_protocol_busy_metrics;
+pub(crate) use connection::render_protocol_metrics;
 #[cfg(test)]
 pub(crate) use connection::{new_connection, new_ws_connection};
 pub(crate) use http::track_http_requests;

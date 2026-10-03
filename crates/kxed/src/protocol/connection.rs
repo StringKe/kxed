@@ -39,6 +39,12 @@ static PROTOCOL_BUSY: [AtomicU64; 4] = [
     AtomicU64::new(0),
 ];
 static PROTOCOL_BUSY_LOG: LogWindow = LogWindow::new(Duration::from_secs(30));
+static PROTOCOL_ERRORS: [AtomicU64; 4] = [
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+];
 /// UDP 的 handler 错误随 datagram 逐条放大；按协议分窗，一个协议的洪泛不吞掉其他协议的错误日志。
 static PROTOCOL_ERROR_LOG: [LogWindow; 4] = [
     LogWindow::new(Duration::from_secs(30)),
@@ -47,14 +53,19 @@ static PROTOCOL_ERROR_LOG: [LogWindow; 4] = [
     LogWindow::new(Duration::from_secs(30)),
 ];
 
-pub(crate) fn render_protocol_busy_metrics(output: &mut String) {
-    let _ = writeln!(output, "# TYPE kxed_protocol_busy_total counter");
-    for (label, counter) in PROTOCOL_LABELS.iter().zip(&PROTOCOL_BUSY) {
-        let _ = writeln!(
-            output,
-            "kxed_protocol_busy_total{{protocol=\"{label}\"}} {}",
-            counter.load(Ordering::Relaxed)
-        );
+pub(crate) fn render_protocol_metrics(output: &mut String) {
+    for (name, counters) in [
+        ("kxed_protocol_busy_total", &PROTOCOL_BUSY),
+        ("kxed_protocol_error_total", &PROTOCOL_ERRORS),
+    ] {
+        let _ = writeln!(output, "# TYPE {name} counter");
+        for (label, counter) in PROTOCOL_LABELS.iter().zip(counters) {
+            let _ = writeln!(
+                output,
+                "{name}{{protocol=\"{label}\"}} {}",
+                counter.load(Ordering::Relaxed)
+            );
+        }
     }
 }
 
@@ -69,7 +80,11 @@ fn protocol_busy_counter(protocol: &str) -> &'static AtomicU64 {
     &PROTOCOL_BUSY[protocol_index(protocol)]
 }
 
-/// 与 HTTP 响应的状态码语义一致：4xx 是对端或协议问题，只记 debug；503 类只计数并限流；其余 5xx 才是 handler 内部错误，按协议限流记 error。
+fn protocol_error_counter(protocol: &str) -> &'static AtomicU64 {
+    &PROTOCOL_ERRORS[protocol_index(protocol)]
+}
+
+/// 与 HTTP 响应的状态码语义一致：4xx 是对端或协议问题，只记 debug；503 类只计数并限流；其余 5xx 才是 handler 内部错误，逐条计数并按协议限流记 error。
 /// 错误文本可能含业务数据不输出，`request_id` 把这条日志关联到具体连接。
 pub(super) fn log_protocol_error(
     protocol: &'static str,
@@ -114,6 +129,7 @@ fn log_protocol_error_in(
             );
         }
     } else if error.status().is_server_error() {
+        protocol_error_counter(protocol).fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = error_window.admit(Instant::now()) {
             tracing::error!(
                 category = "app_error",
@@ -225,12 +241,14 @@ mod tests {
         });
         assert_eq!(warn_count.load(Ordering::SeqCst), 1);
         let mut rendered = String::new();
-        render_protocol_busy_metrics(&mut rendered);
+        render_protocol_metrics(&mut rendered);
         assert!(rendered.contains("kxed_protocol_busy_total{protocol=\"other\"}"));
     }
 
     #[test]
-    fn internal_errors_log_at_error_once_per_window() {
+    fn internal_errors_are_counted_and_logged_at_error_once_per_window() {
+        let counter = protocol_error_counter("test-only");
+        let before = counter.load(Ordering::Relaxed);
         let (window, error_window) = (hour_window(), hour_window());
         let (errors, error_count) = EventCount::at(tracing::Level::ERROR);
         tracing::subscriber::with_default(errors, || {
@@ -240,5 +258,9 @@ mod tests {
             }
         });
         assert_eq!(error_count.load(Ordering::SeqCst), 1);
+        assert_eq!(counter.load(Ordering::Relaxed) - before, 50);
+        let mut rendered = String::new();
+        render_protocol_metrics(&mut rendered);
+        assert!(rendered.contains("kxed_protocol_error_total{protocol=\"other\"}"));
     }
 }
