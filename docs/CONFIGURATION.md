@@ -99,11 +99,11 @@ ConfigLoader::with_default
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 返回 429，业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，将 `/healthz`、`/readyz`、`/metrics` 与公网业务端口物理隔离；未配置且 HTTP 绑定在 loopback 之外时，启动写 warn 提示运维端点在业务端口上无认证公开 |
-| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致 |
+| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或 identity、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"identity"\|"version"}` |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败，`false` 时只写 warn，见[来源与优先级](#来源与优先级) |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；`true` 时每个进程的 `PresencePlugin` 在 `start` 打开单登录，同一 uid 的新 bind 关闭其余连接，同一份配置保证全部进程一致；`presence` 段的未知键让启动失败 |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true`；为 `false` 时本进程不执行 Task，也不作为 `#[dispatch]` 的执行进程 |
-| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` |
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true`；显式内存模式的 Cron 在进程间交接 seen 窗口计入 `kxed_task_cron_seen_transfer_total{outcome="applied"\|"stale"\|"unknown"\|"failed"}`，放置面不可用而推迟的判定计入 `kxed_task_cron_placement_unavailable_total` |
 | `tasks.concurrency` | `KXED__TASKS__CONCURRENCY` | `64`，范围 1..=4096 |
 | `tasks.ready.items` | `KXED__TASKS__READY__ITEMS` | `1024`，范围 1..=`u32::MAX` |
 | `tasks.ready.bytes` | `KXED__TASKS__READY__BYTES` | `67108864`（64MiB），范围 1..=`u32::MAX`，按 encoded payload 的精确长度计费 |
