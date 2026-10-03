@@ -47,6 +47,7 @@
 - Auth：`AuthPlugin::with_store` 与 `AuthGuard::with_store` 改为 `with_store(store, validator)`，`with_validator` 删除；`AuthSessions::new` 增加 `validator` 参数，`AuthSessions::has_validator` 与 `UnavailableCause::ValidatorMissing` 删除。没有账户表的应用自己实现一个 `AuthSessionValidator`。
 - Auth：`auth.stateful.token_lifetime_seconds` 默认由 2592000（30 天）改为 604800（7 天），它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
 - Security：`SecurityPlugin` 由单元结构体改为带字段的结构体，用 `SecurityPlugin::new()` 构造；start 读取 framework state `ProcessTopology`。kxed host 与 `PluginHarness` 已提供，直接用 `PluginManager` 的宿主要 `provide_framework_state(ProcessTopology::single_process())`。`SecurityReject` 新增 `RateBackend`。
+- fly-tenant 示例的账户表改由 `SeaOrmAccountService::migrate` 建出，列与约束随之变化，用户 id 由数据库分配；旧版本留下的 SQLite 文件要删掉重建。
 
 ### 新增
 
@@ -78,6 +79,7 @@
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。code-shape 不把 rustdoc fenced 代码块的行计入 3 行注释上限。
 - docs.rs：全部发布 crate 配置 `all-features` 与 `--cfg docsrs`，feature 门控的公开项在文档里标注所需 feature。
 - xtask：`cargo xtask db-outage` 每个场景的 PASS 行汇总 Task 的 Lost、接管、读不到结果与存储时钟跳变和偏差，结算失败时随容器现场一起输出。
+- Fly：`seaorm::SeaOrmAccountService` 是 `AccountService` 的参考实现，支持 SQLite、PostgreSQL、MySQL 与 TiDB：argon2 密码哈希、按（账户, 来源）、来源与账户三维登录限流、AES-256-GCM 加密落库的 TOTP 密钥与待启用期限、逐条加盐的恢复码、成员资格与安全戳轮换；管理面 `migrate`、`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`、`import_totp`。fly-tenant 改用它。
 
 ### 变更
 
