@@ -21,6 +21,13 @@ impl Probe {
         self.status == Some(503) && self.elapsed <= bounds::request()
     }
 
+    /// hang 场景：handler 等满 `server.http.handler_timeout` 被取消，上限内返回 504。
+    pub fn timed_out(&self) -> bool {
+        self.status == Some(504)
+            && self.elapsed <= bounds::request()
+            && self.body["error"] != "commit_unknown"
+    }
+
     /// 写入发出后才失去确认的提交：上限内返回 504，响应体带可查询的 TaskId。
     pub fn commit_unknown(&self) -> bool {
         self.status == Some(504)

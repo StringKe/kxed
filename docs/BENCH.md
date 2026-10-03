@@ -283,7 +283,7 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 | redis | PostgreSQL | Redis | 同一 Redis | Redis |
 | valkey | PostgreSQL | Valkey | 同一 Valkey | Valkey |
 
-进程配置取 external overlay 与各 plugin 默认值，只覆盖六项：`security.request_timeout_ms = 10000`（默认 30000，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`redis.reconnect_max_delay_ms = 2000`（external 为 30000，缩短恢复时等 Fred 下一次退避重连的时间），`tasks.storage.lease_duration = 6s`，`tasks.storage.poll_interval = 100ms`。N=1 与 N=3 各用自己的容器、端口与临时目录，同时运行。流程：
+进程配置取 external overlay 与各 plugin 默认值，只覆盖六项：`server.http.handler_timeout = 10s`（默认 30s，缩短 hang 场景的等待），`database.health_check_interval_secs` 与 `redis.health_check_interval_secs` 为 1（external 为 30），`redis.reconnect_max_delay_ms = 2000`（external 为 30000，缩短恢复时等 Fred 下一次退避重连的时间），`tasks.storage.lease_duration = 6s`，`tasks.storage.poll_interval = 100ms`。N=1 与 N=3 各用自己的容器、端口与临时目录，同时运行。流程：
 
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503。
@@ -294,7 +294,7 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 
 判定如下，括号里是上限的推导：
 
-- 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（request timeout 10s 加 2s）。pause 下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条请求由 request timeout 取消并返回 503；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
+- 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（handler timeout 10s 加 2s）。pause 与黑洞下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条 `/plugins` 请求由 `server.http.handler_timeout` 取消并返回 504，挂在同类连接上的 Task 提交同样返回不带 TaskId 的 504，不进对账；其余路径由 `acquire_timeout_ms`、Redis `command_timeout_ms` 或 `tasks.admission_timeout` 更早结束。
 - `/readyz` 对全部进程转为 503。合同见 [`PLUGIN.md`](PLUGIN.md) 的 `not_ready_soft`：SeaORM 与 Redis plugin 连续 `health_failure_threshold`（3）次探测失败才降级，只摘 readiness，不关 admission；Task 存储故障本身不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。上限是 `(3 + 1) × 一轮探测 + 5s`，SQL 一轮为 `interval + 2 × health_check_timeout_ms`（业务池 ping 超时后再用独立探测池复查），Redis 一轮为 `interval + health_check_timeout_ms`，即 SQL 25s、Redis 17s。
 - 故障中与恢复后所有进程都存活。
 - 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout_ms + interval + 2 × health_check_timeout_ms + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay_ms + connection_timeout_ms + interval + health_check_timeout_ms + 5s`，即 15s。黑洞期间 TCP 重传间隔按指数退避，规则撤销后下一次重传最迟在故障持续时长之后才到，黑洞的恢复上限与 Task 上限各加上本次故障持续时长。

@@ -44,6 +44,11 @@ impl Fault<'_> {
         }
     }
 
+    /// 连接不断、报文无人应答：请求可能挂到 handler 期限。
+    fn hangs(self) -> bool {
+        !matches!(self, Self::Stop)
+    }
+
     /// 丢包期间重传间隔按指数退避，恢复后下一次重传最迟在故障时长之后才到，恢复上限加上这段。
     fn retransmit_backlog(self, lasted: Duration) -> Duration {
         match self {
@@ -55,7 +60,8 @@ impl Fault<'_> {
 
 impl Run<'_> {
     /// `tasks_on_store` 为真时故障的是 Task 存储：故障前提交一批跨越故障的任务，故障中的提交必须 503，
-    /// 语句已发出后失败时为带 TaskId 的 504；否则故障不涉及 Task，故障中的提交必须照常成功。
+    /// 语句已发出后失败时为带 TaskId 的 504，挂到 handler 期限时为不带 TaskId 的 504（不进对账）；
+    /// 否则故障不涉及 Task，故障中的提交必须照常成功。
     pub fn outage(
         &mut self,
         store: &Container,
@@ -75,7 +81,7 @@ impl Run<'_> {
         let mut unconfirmed = Vec::new();
         for (node, plugins, submit, key) in self.probe_rounds(2)? {
             ensure!(
-                plugins.unavailable(),
+                plugins.unavailable() || (fault.hangs() && plugins.timed_out()),
                 "{scene}: /plugins on node {node} while {} is down: {}",
                 store.name(),
                 plugins.describe()
@@ -83,7 +89,9 @@ impl Run<'_> {
             self.visits.record(&plugins, node)?;
             worst = worst.max(plugins.elapsed);
             if tasks_on_store {
-                let rejected = submit.unavailable() || submit.commit_unknown();
+                let rejected = submit.unavailable()
+                    || submit.commit_unknown()
+                    || (fault.hangs() && submit.timed_out());
                 ensure!(
                     rejected,
                     "{scene}: task submission on node {node}: {}",

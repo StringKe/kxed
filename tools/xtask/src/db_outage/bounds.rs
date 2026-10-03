@@ -5,8 +5,8 @@
 use super::docker::Kind;
 use std::time::Duration;
 
-/// 覆盖 `security.request_timeout_ms` 的默认 30000：hang 场景的请求要等满它，缩短只为控制总时长。
-pub const REQUEST_TIMEOUT: Duration = Duration::from_millis(10_000);
+/// 覆盖 `server.http.handler_timeout` 的默认 30s：hang 场景的请求要等满它，缩短只为控制总时长。
+pub const HANDLER_TIMEOUT: Duration = Duration::from_secs(10);
 /// 覆盖两个 plugin 的 `health_check_interval_secs`（external 为 30），readiness 翻转才能在秒级观察到。
 const HEALTH_INTERVAL: Duration = Duration::from_secs(1);
 const HEALTH_THRESHOLD: u32 = 3;
@@ -24,8 +24,8 @@ const SLACK: Duration = Duration::from_secs(5);
 pub fn overrides() -> Vec<(String, String)> {
     [
         (
-            "KXED__SECURITY__REQUEST_TIMEOUT_MS",
-            REQUEST_TIMEOUT.as_millis().to_string(),
+            "KXED__SERVER__HTTP__HANDLER_TIMEOUT",
+            format!("{}s", HANDLER_TIMEOUT.as_secs()),
         ),
         (
             "KXED__DATABASE__HEALTH_CHECK_INTERVAL_SECS",
@@ -50,9 +50,9 @@ pub fn overrides() -> Vec<(String, String)> {
     .collect()
 }
 
-/// handler 超过 request timeout 即被取消并返回 503；其余失败路径（acquire、command、admission）都更短。
+/// handler 超过 handler timeout 即被取消并返回 504；其余失败路径（acquire、command、admission）都更短。
 pub fn request() -> Duration {
-    REQUEST_TIMEOUT + Duration::from_secs(2)
+    HANDLER_TIMEOUT + Duration::from_secs(2)
 }
 
 /// 读超时大于判定上限，挂住的请求会以超限耗时被判 FAIL，而不是被客户端自己截断。
