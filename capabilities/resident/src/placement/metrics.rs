@@ -2,6 +2,7 @@
 //! 某个具体 Resident 实例的生命周期。
 
 use crate::fence::FenceSkew;
+use crate::metrics::write_header;
 use kxed_fabric::{DegradedReason, PlacementAgreement};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -164,7 +165,7 @@ impl PlacementMetrics {
             u64::from(self.degraded.load(Ordering::Relaxed)),
         );
         let reason = self.degraded_reason.load(Ordering::Relaxed);
-        let _ = writeln!(output, "# TYPE kxed_placement_degraded_reason gauge");
+        write_header(&mut output, "kxed_placement_degraded_reason", "gauge");
         for (index, name) in DEGRADED_REASONS.iter().enumerate() {
             let active = u64::from(reason == index as u64 + 1);
             let _ = writeln!(
@@ -263,12 +264,12 @@ impl PlacementMetrics {
 }
 
 fn write_gauge(output: &mut String, name: &str, value: u64) {
-    let _ = writeln!(output, "# TYPE {name} gauge");
+    write_header(output, name, "gauge");
     let _ = writeln!(output, "{name} {value}");
 }
 
 fn write_counter(output: &mut String, name: &str, value: u64) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter");
     let _ = writeln!(output, "{name} {value}");
 }
 
@@ -279,7 +280,7 @@ fn write_single_labeled(
     values: &[&str],
     slots: &[AtomicU64],
 ) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter");
     for (index, value_name) in values.iter().enumerate() {
         let value = slots[index].load(Ordering::Relaxed);
         let _ = writeln!(output, "{name}{{{label}=\"{value_name}\"}} {value}");

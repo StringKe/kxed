@@ -7,11 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
 
 mod clock;
+mod help;
 mod log_gate;
 mod render;
 mod snapshot;
 
 use clock::{PhaseClock, PhaseTimer};
+pub(crate) use help::write_header;
 use log_gate::LogGate;
 pub(crate) use log_gate::OwnerLog;
 pub use snapshot::ResidentMetricsSnapshot;

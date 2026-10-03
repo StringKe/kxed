@@ -156,6 +156,10 @@ impl SyncHealth {
     }
 
     pub(super) fn render(&self, output: &mut String) {
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_sync_failure_total Presence snapshot rounds to a peer that failed, by reason."
+        );
         let _ = writeln!(output, "# TYPE kxed_presence_sync_failure_total counter");
         for reason in SyncFailure::ALL {
             let _ = writeln!(
@@ -165,11 +169,19 @@ impl SyncHealth {
                 self.failures[reason as usize].load(Ordering::Relaxed)
             );
         }
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_sync_complete_total Presence snapshot rounds a peer accepted in full."
+        );
         let _ = writeln!(output, "# TYPE kxed_presence_sync_complete_total counter");
         let _ = writeln!(
             output,
             "kxed_presence_sync_complete_total {}",
             self.completed.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_sync_failing_peers Peers whose latest Presence snapshot round failed."
         );
         let _ = writeln!(output, "# TYPE kxed_presence_sync_failing_peers gauge");
         let _ = writeln!(
@@ -177,11 +189,19 @@ impl SyncHealth {
             "kxed_presence_sync_failing_peers {}",
             self.failing.lock().len()
         );
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_resync_request_total Full Presence resyncs requested after a missed delivery or an incomplete snapshot."
+        );
         let _ = writeln!(output, "# TYPE kxed_presence_resync_request_total counter");
         let _ = writeln!(
             output,
             "kxed_presence_resync_request_total {}",
             self.resync_requests.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_missed_delivery_total Peers that missed or rejected an incremental Presence broadcast."
         );
         let _ = writeln!(output, "# TYPE kxed_presence_missed_delivery_total counter");
         let _ = writeln!(
@@ -191,12 +211,20 @@ impl SyncHealth {
         );
         let _ = writeln!(
             output,
+            "# HELP kxed_presence_sequence_ahead_reject_total Presence frames rejected because their sequence led the local wall clock by more than 24 hours."
+        );
+        let _ = writeln!(
+            output,
             "# TYPE kxed_presence_sequence_ahead_reject_total counter"
         );
         let _ = writeln!(
             output,
             "kxed_presence_sequence_ahead_reject_total {}",
             self.sequence_ahead.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_clock_rebase_total Times the local Presence clock and routes were renumbered to the current wall clock."
         );
         let _ = writeln!(output, "# TYPE kxed_presence_clock_rebase_total counter");
         let _ = writeln!(

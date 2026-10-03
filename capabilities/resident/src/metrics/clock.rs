@@ -1,5 +1,6 @@
 //! 业务回调的在途数与累计耗时：慢但成功的回调不出现在任何结局计数里，只能从这两项上看出来。
 
+use super::help::write_header;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
@@ -48,13 +49,13 @@ impl Drop for PhaseTimer<'_> {
 
 /// 写出 `{prefix}_inflight` gauge 与 `{prefix}_seconds_total` counter。
 pub(super) fn write_clock(output: &mut String, prefix: &str, clock: &PhaseClock) {
-    let _ = writeln!(output, "# TYPE {prefix}_inflight gauge");
+    write_header(output, &format!("{prefix}_inflight"), "gauge");
     let _ = writeln!(output, "{prefix}_inflight {}", clock.inflight());
-    let _ = writeln!(output, "# TYPE {prefix}_seconds_total counter");
+    write_header(output, &format!("{prefix}_seconds_total"), "counter");
     let _ = writeln!(output, "{prefix}_seconds_total {}", clock.seconds());
 }
 
-/// 同一对指标按 `label` 分行，每个指标只写一行 `# TYPE`。
+/// 同一对指标按 `label` 分行，每个指标只写一组 `# HELP` 与 `# TYPE`。
 pub(super) fn write_labeled_clocks(
     output: &mut String,
     prefix: &str,
@@ -62,7 +63,7 @@ pub(super) fn write_labeled_clocks(
     values: &[&str],
     clocks: &[PhaseClock],
 ) {
-    let _ = writeln!(output, "# TYPE {prefix}_inflight gauge");
+    write_header(output, &format!("{prefix}_inflight"), "gauge");
     for (value, clock) in values.iter().zip(clocks) {
         let _ = writeln!(
             output,
@@ -70,7 +71,7 @@ pub(super) fn write_labeled_clocks(
             clock.inflight()
         );
     }
-    let _ = writeln!(output, "# TYPE {prefix}_seconds_total counter");
+    write_header(output, &format!("{prefix}_seconds_total"), "counter");
     for (value, clock) in values.iter().zip(clocks) {
         let _ = writeln!(
             output,

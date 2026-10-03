@@ -2,6 +2,7 @@
 //! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
 
 use super::clock::{write_clock, write_labeled_clocks};
+use super::help::write_header;
 use super::{
     ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
     MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics,
@@ -284,18 +285,18 @@ pub(super) fn release_index(outcome: ReleaseOutcome) -> usize {
 }
 
 fn write_gauge(output: &mut String, name: &str, value: usize) {
-    let _ = writeln!(output, "# TYPE {name} gauge");
+    write_header(output, name, "gauge");
     let _ = writeln!(output, "{name} {value}");
 }
 
 fn write_counter(output: &mut String, name: &str, value: u64) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter");
     let _ = writeln!(output, "{name} {value}");
 }
 
 fn write_handle(output: &mut String, slots: &[[AtomicU64; 6]; 2]) {
     let name = "kxed_resident_handle_total";
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter");
     for (source, row) in HANDLE_SOURCES.iter().zip(slots) {
         for (outcome, slot) in HANDLE_OUTCOMES.iter().zip(row) {
             let value = slot.load(Ordering::Relaxed);
@@ -314,7 +315,7 @@ fn write_single_labeled(
     values: &[&str],
     slots: &[AtomicU64],
 ) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter");
     for (index, value_name) in values.iter().enumerate() {
         let value = slots[index].load(Ordering::Relaxed);
         let _ = writeln!(output, "{name}{{{label}=\"{value_name}\"}} {value}");
