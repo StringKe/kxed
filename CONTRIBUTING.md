@@ -20,7 +20,8 @@
 - `crates/` 是契约内核与 facade，都不实现 Plugin；`capabilities/` 是默认 assembly 无条件注册的 Plugin；`plugins/` 是 optional facade feature 选入的官方集成；`examples/` 同时证明便利组装和 direct package 组合。
 - `benchmark/` 直接链接当前产品代码，不保存替代 runtime、传输原型或第二份 lockfile。
 - `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
-- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。
+- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行，围栏外的散文仍按同一块累计。
+- 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 局部放开，并用一行注释写明标准库为什么没有安全封装。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
 
@@ -40,6 +41,22 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 
 修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。
 
+## 前置工具
+
+| 工具 | 用于 | 安装 | 缺失时 |
+|---|---|---|---|
+| rustup | 全部步骤 | 按 [rustup.rs](https://rustup.rs/) 安装；仓库的 `rust-toolchain.toml` 自动装 Rust `1.98.0`、clippy 与 rustfmt | 无法构建 |
+| cargo-nextest | gate 的 `test-build`、`test`，Task SQL 轮次 | `cargo install --locked cargo-nextest` | 该步 FAIL |
+| cargo-audit | gate 的 `advisory` | `cargo install --locked cargo-audit` | 该步 FAIL |
+| cargo-deny | release 的 `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
+| vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
+| Chrome | gate 的 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
+| docker | ignored 真实库测试、`cargo xtask db-outage`、`cargo xtask reliability`、部署验证；`KXED_DEPLOY_DOCKER=1` 时 deploy-static 用容器跑校验工具 | Docker Desktop 或 OrbStack | 相关轮次无法运行 |
+| promtool、kubeconform、systemd-analyze、caddy、nginx | release 的 `deploy-static` | 各自官方发行包；或设 `KXED_DEPLOY_DOCKER=1` 改用容器 | 本机记 SKIP；CI（`CI=true`）里为 FAIL |
+| stdagent | 只在修改 `.stdai/standards/` 时需要 | 维护者本机由 mise 管理 | 不影响 gate |
+
+gate 的 `cluster-smokes` 固定占用 `default-process-smoke` 的 TCP 8080、9443、7900 与 UDP 9444、7901，以及另外两个 smoke 的 181xx、182xx 端口；计划含这一步时 gate 在第一步之前检查这些端口，被占用就直接失败。
+
 ## 本地门禁
 
 仓库固定使用 Rust `1.98.0`。提交前从仓库根目录运行：
@@ -56,12 +73,13 @@ cargo xtask gate
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
+cargo xtask docs-check
 tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
-cargo check --locked -p 'kxed-example-*'
+cargo check --locked -p 'kxed-example-*' -p renamed-event-consumer -p renamed-facade-consumer -p renamed-resident-consumer -p renamed-task-consumer
 cargo xtask guide-check
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 cargo build --locked -p kxed-example-full-backend -p kxed-example-hello && cargo build --locked -p kxed-example-livecell-cluster && cargo build --locked -p kxed-example-livecell-foundation
@@ -69,15 +87,19 @@ cargo xtask default-process-smoke & cargo xtask livecell-cluster-smoke & cargo x
 cargo build --locked -p kxed-example-livecell-foundation && KXED_EXAMPLE_HTTP_BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 ```
 
+gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`docs-check` 是秒级检查：`docs/LAYOUT.md` 里 info string 为 `text layout` 的目录树与 git 跟踪的文件逐项比对，全部 Markdown 的相对链接与标题锚点必须能解析，树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
 ```bash
 cargo xtask package
+cargo deny --locked check licenses
+CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --exclude xtask --no-deps --all-features --lib
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
 
-`package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行。gate 不生成 rustdoc HTML：文档示例由 `doctest` 步编译运行，HTML 由 docs.rs 在发布时构建。
+`package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 
 `--all-features` 三条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
 
@@ -108,6 +130,44 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
 
+### CI 覆盖
+
+`.github/workflows/` 里的三个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
+
+| workflow | 运行内容 | 触发 |
+|---|---|---|
+| `ci.yml` | gate 的 fmt、xtask-test、code-shape、docs-check、advisory、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，以及 release 的 rustdoc | push 到 main 与 pull request |
+| `deploy.yml` | 以 `KXED_DEPLOY_DOCKER=1` 跑 release 的 compose 与 deploy-static，再跑 image、容器、EC2 与 Compose smoke | push 到 main 与 pull request |
+| `services.yml` | `cargo xtask services rounds` 的真实库轮次 | 每天 19:17 UTC |
+
+browser-check、browser-test、browser-bundle、browser-assets-clean 与 browser-regression 只在本地运行。引用 CI 结果作为证据时写明 commit SHA 与 workflow run id，历史 run 不能证明当前 HEAD。
+
+## 可靠性聚合
+
+发布前在 Linux root 环境运行：
+
+```bash
+cargo xtask reliability
+```
+
+`--only <step>` 运行单步，`--list` 打印步骤名。各步互相独立，不在首个失败处停止，全部跑完后输出 `--- reliability summary ---`，每步一行 `PASS`、`FAIL` 或 `UNKNOWN`：
+
+| 步骤 | 前提 |
+|---|---|
+| `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
+| `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库，网络切断需要 docker 或 ssh 放置的 netfilter |
+| `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE` |
+| `slow-disk` | Linux root |
+| `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster` | 本机多进程 |
+
+| 结果 | 退出 |
+|---|---|
+| 全部 PASS | 0 |
+| 有 FAIL | 非零，报 `reliability failed: <步骤>` |
+| 没有 FAIL 但有 UNKNOWN | 非零，报 `reliability incomplete: <步骤 (原因)>`；UNKNOWN 不算通过 |
+
+`slow-disk` 在 macOS 上总是 UNKNOWN，所以这条命令在 macOS 上总是非零退出。
+
 ## 本地测试服务
 
 ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `compose.yaml`（project `kxed-test`）统一提供，端口只绑 `127.0.0.1:25xxx`。部署用的 Compose 拓扑在 `deploy/compose/`，与它无关。
@@ -126,25 +186,34 @@ PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，
 
 测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL` 与 `_CONTAINER`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_TASK_BENCH_DATABASE_URL`；检索引擎、session、netfilter 镜像与 `benchmark/` 的 `KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
 
+真实库轮次的唯一来源是 `cargo xtask services rounds`，它为每一轮自己生成同一组变量再运行测试，不需要先 `eval`：
+
 ```bash
-( eval "$(cargo xtask services env --sql mysql --kv valkey)"; CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests)::/))' )
+cargo xtask services rounds --sql pg
+cargo xtask services rounds --sql mysql --kv valkey
+cargo xtask services rounds --only search-engines
+cargo xtask services rounds --list
 ```
 
-Task SQL 轮次用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction::tests`、`cancel_tests` 与 `settlement_tests`；其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
+`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 只选 `task-kv`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
 
-| 轮次 | 生成参数 | 测试命令 |
+| 轮次 | 后端 | 命令 |
 |---|---|---|
-| Task SQL | `--sql pg`，`--sql mysql` 各一轮 | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --lib --test storage_sql -E 'binary(storage_sql) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests)::/))'` |
-| Task SQL 冻结 | `--sql pg`，`--sql mysql` 各一轮 | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause kxed-test-pg` 或 `kxed-test-mysql`，运行期间不并行其他轮次 |
-| Task Redis/Valkey | `--kv redis`，`--kv valkey` 各一轮，每轮前重建 `task` profile | `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
-| SeaORM | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --test audit -- --ignored`（TiDB 用 `mysql`） |
-| auth | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
-| Fly | `--sql pg`、`mysql`、`tidb` | 见 [Fly README](plugins/livecell/fly/README.md) 的共享数据库验证 |
-| Search 数据库与同步 | `--sql pg`、`mysql`、`tidb` | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored` 与 `--test search shared_database_sync -- --ignored` |
-| Search 外部引擎 | 任意，需启动 `search` profile | 见 [Search README](plugins/search/README.md#测试) 的引擎表 |
-| session | 任意 | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
-| plugin-stack | `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
-| benchmark 本机诊断 | `--bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
+| `task-sql` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))'` |
+| `task-sql-pause` | pg、mysql | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
+| `seaorm` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --lib --test audit -- --ignored`（TiDB 用 `mysql`），含语句期限用例 |
+| `auth` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
+| `fly` | pg、mysql、tidb | `cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
+| `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `--lib -- --ignored --exact` |
+| `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`；`sync_processes` 自建并删除 `kxed_search_proc` schema 或库，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |
+| `session` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
+| `redis` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
+| `plugin-stack` | 跟随 `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
+| `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
+| `search-engines` | 只能 `--only` 选择，需要 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
+| benchmark 本机诊断 | `services env --bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
+
+`task-sql` 用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction` 四组用例；行锁、会话上限、连接池、并发建索引等用例标为 ignored，只在这一轮由 `--run-ignored all` 运行，gate 里计为 ignored。变量缺失时这些用例直接失败，不打印 SKIP 后通过。其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
 
 `cargo xtask db-outage` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。
 
@@ -153,7 +222,10 @@ Task SQL 轮次用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_
 Docker 或部署资产变化还要构建真实 image，并运行受影响 topology 的协议与退出测试：
 
 ```bash
-docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
+docker build -f examples/full-backend/Dockerfile \
+  --build-arg KXED_REVISION="$(git rev-parse HEAD)" \
+  --build-arg KXED_VERSION="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "kxed") | .version')" \
+  -t kxed-full-backend:local .
 tests/deploy/container-smoke.sh
 tests/deploy/ec2-proxy-smoke.sh
 deploy/compose/smoke.sh n1
