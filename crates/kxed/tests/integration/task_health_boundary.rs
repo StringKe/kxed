@@ -89,7 +89,7 @@ struct StopTaskAfterReady;
 impl Plugin for StopTaskAfterReady {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<TaskService>()?;
+            let service = ctx.require_state::<TaskService>()?;
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 let _ = service.shutdown().await;
@@ -120,7 +120,7 @@ struct StopTaskDuringReady;
 impl Plugin for StopTaskDuringReady {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<TaskService>()?
+            ctx.require_state::<TaskService>()?
                 .shutdown()
                 .await
                 .map_err(|error| error.to_string().into())

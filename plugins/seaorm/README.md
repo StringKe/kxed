@@ -12,7 +12,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 ## 后端
 
-一级后端是 PostgreSQL、MySQL 与 TiDB（自建与 TiDB Cloud），SQLite 用于单机与测试。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.state::<DatabaseCapability>()?.dialect()` 读取。
+一级后端是 PostgreSQL、MySQL 与 TiDB（自建与 TiDB Cloud），SQLite 用于单机与测试。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
 
 TiDB Cloud 连接串：
 

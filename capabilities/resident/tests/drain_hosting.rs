@@ -71,7 +71,7 @@ impl Plugin for DrainCaller {
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<ResidentService>()?;
+            let service = ctx.require_state::<ResidentService>()?;
             // 超过数个 lease_tick：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
             tokio::time::sleep(Duration::from_millis(250)).await;
             let reply = room(&service)

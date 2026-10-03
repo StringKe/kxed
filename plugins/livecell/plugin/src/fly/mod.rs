@@ -35,7 +35,7 @@ impl Plugin for FlyAccountPlugin {
     fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = context.config::<FlyAccountConfig>()?;
-            let guards = context.state::<AuthGuards>()?;
+            let guards = context.require_state::<AuthGuards>()?;
             let guard = self
                 .accounts
                 .guard()

@@ -95,8 +95,8 @@ impl Plugin for MailboxPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let kernel = ctx.state::<FabricState>()?;
-            let view = ctx.state::<RuntimeViewState>()?;
+            let kernel = ctx.require_state::<FabricState>()?;
+            let view = ctx.require_state::<RuntimeViewState>()?;
             let router = build_mailbox_router(&view)?;
             kernel
                 .handler
@@ -113,7 +113,7 @@ impl Plugin for MailboxPlugin {
             if let Some(router) = &self.router {
                 router.open.store(false, Ordering::Release);
             }
-            let fabric = ctx.state::<FabricState>()?.fabric.clone();
+            let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
             let window = ctx.remaining().saturating_sub(barrier::residual(&ctx));
             let inbound = tokio::time::timeout(window, fabric.wait_mailbox_inbound_idle())
                 .await
@@ -135,7 +135,7 @@ impl Plugin for MailboxPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<FabricState>()?.handler.close();
+            ctx.require_state::<FabricState>()?.handler.close();
             self.router.take();
             Ok(())
         })

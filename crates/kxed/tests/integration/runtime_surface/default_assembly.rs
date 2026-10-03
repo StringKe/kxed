@@ -118,7 +118,7 @@ struct TaskBarrierProbe {
 impl kxed::plugin::Plugin for TaskBarrierProbe {
     fn drain<'a>(&'a mut self, ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<TaskService>()?;
+            let service = ctx.require_state::<TaskService>()?;
             let submitted = DrainOrderTask(1)
                 .submit(&service, TaskOptions::new(64).unwrap())
                 .await;

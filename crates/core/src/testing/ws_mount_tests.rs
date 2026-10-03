@@ -14,7 +14,7 @@ struct Routes(Arc<AtomicBool>);
 
 impl Plugin for Routes {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let routes = ctx.state::<WsRoutes>()?;
+        let routes = ctx.require_state::<WsRoutes>()?;
         routes.ws("/_bare", |_socket| async { Ok(()) })?;
         routes.ws_with_get(
             "/_page",

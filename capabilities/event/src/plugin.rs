@@ -73,7 +73,7 @@ impl Plugin for EventPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let fabric = ctx.state::<FabricHandle>()?;
+            let fabric = ctx.require_state::<FabricHandle>()?;
             let metrics = Arc::new(EventMetrics::with_identities(
                 inventory::iter::<EventOn>
                     .into_iter()

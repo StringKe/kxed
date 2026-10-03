@@ -66,7 +66,7 @@ impl Plugin for NotesPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let db = ctx.state::<DatabaseConnection>()?;
+            let db = ctx.require_state::<DatabaseConnection>()?;
             ensure_table(&db).await.map_err(|error| {
                 tracing::error!(error = %error, "notes table creation failed");
                 PluginError::message("notes table creation failed")

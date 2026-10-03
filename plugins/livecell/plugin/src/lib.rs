@@ -206,7 +206,7 @@ impl Plugin for LivecellPlugin {
             section.recovery().max_store_bytes,
             uploads,
         );
-        let routes = ctx.state::<WsRoutes>()?;
+        let routes = ctx.require_state::<WsRoutes>()?;
         routes.ws_with_get(
             &self.endpoint,
             move |socket| socket::websocket(socket, runtime.clone(), slot.clone()),
@@ -221,7 +221,7 @@ impl Plugin for LivecellPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let runtime = ctx.state::<LivecellRuntime>()?;
+            let runtime = ctx.require_state::<LivecellRuntime>()?;
             hardening::validate_http_hardening(
                 &ctx.app_state(),
                 ctx.config_repository()?.as_ref(),
@@ -247,7 +247,7 @@ impl Plugin for LivecellPlugin {
                 shutdown::DRAIN_RESERVE_FRACTION,
                 shutdown::DRAIN_RESERVE_FLOOR,
             );
-            let slot = ctx.state::<socket::ForwardSlot>()?;
+            let slot = ctx.require_state::<socket::ForwardSlot>()?;
             slot.install_commands(tasks.clone());
             cluster::assemble(
                 &ctx,
@@ -282,7 +282,7 @@ impl Plugin for LivecellPlugin {
     /// 否则这段窗口里经 mesh 转发的首屏、重挂与握手仍会在本机建新 page。已有 page 照常服务到 drain。
     fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         self.runtime.begin_drain();
-        if let Ok(forward) = ctx.state::<LivecellForward>() {
+        if let Ok(forward) = ctx.require_state::<LivecellForward>() {
             forward.attachments().close();
         }
         Box::pin(async { Ok(()) })
@@ -291,7 +291,7 @@ impl Plugin for LivecellPlugin {
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
         // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
-        if let Ok(forward) = ctx.state::<LivecellForward>() {
+        if let Ok(forward) = ctx.require_state::<LivecellForward>() {
             forward.attachments().reap_all();
         }
         Box::pin(async { Ok(()) })

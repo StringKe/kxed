@@ -96,7 +96,7 @@ impl Plugin for SessionPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<SessionConfig>()?;
-            let topology = ctx.state::<ProcessTopology>()?;
+            let topology = ctx.require_state::<ProcessTopology>()?;
             let locality = self.source.locality();
             let installed = match &mut self.source {
                 StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
@@ -124,7 +124,7 @@ fn redis_transform(
     ctx: &PluginStart,
     config: &SessionConfig,
 ) -> kxed_core::plugin::PluginResult<InstalledStore> {
-    let pool = ctx.state::<kxed_plugin_redis::RedisPool>()?;
+    let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
     let store = crate::RedisStore::new(pool.as_ref().clone());
     build_transform(store, config, Default::default())
 }

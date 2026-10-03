@@ -34,7 +34,7 @@ impl Plugin for CachePlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<CacheConfig>()?;
-            let topology = ctx.state::<ProcessTopology>()?;
+            let topology = ctx.require_state::<ProcessTopology>()?;
             let cache = ctx.provide(config.build_cache())?;
             ctx.provide(CacheScope::evaluate(&topology, &config))?;
             self.cache = Some(cache);

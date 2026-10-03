@@ -235,7 +235,7 @@ struct RuntimeBarrierProbe {
 impl Plugin for RuntimeBarrierProbe {
     fn start<'a>(&'a mut self, ctx: plugin::PluginStart) -> plugin::PluginFuture<'a> {
         Box::pin(async move {
-            let state = ctx.state::<FabricState>()?;
+            let state = ctx.require_state::<FabricState>()?;
             state
                 .handler
                 .install(Arc::new(BarrierPendingHandler {

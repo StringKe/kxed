@@ -128,7 +128,7 @@ impl Plugin for SeaOrmPlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<DatabaseConfig>()?;
-            let connection = ctx.state::<DatabaseConnection>()?;
+            let connection = ctx.require_state::<DatabaseConnection>()?;
             let fallback = Database::connect(config.probe_connect_options())
                 .await
                 .map_err(|error| {

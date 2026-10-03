@@ -52,7 +52,7 @@ impl Plugin for SearchPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<SearchConfig>()?;
-            let db = ctx.state::<DatabaseConnection>()?;
+            let db = ctx.require_state::<DatabaseConnection>()?;
             let registry = match (config.sync.enabled, self.registry.clone()) {
                 (false, _) => None,
                 (true, Some(registry)) => Some(registry),
@@ -64,7 +64,7 @@ impl Plugin for SearchPlugin {
             };
             let backend = match config.engine {
                 EngineKind::Memory => {
-                    let topology = ctx.state::<ProcessTopology>()?;
+                    let topology = ctx.require_state::<ProcessTopology>()?;
                     if !config.allow_process_local_in_cluster {
                         if topology.is_clustered() {
                             return Err(PluginError::message(
@@ -76,7 +76,7 @@ impl Plugin for SearchPlugin {
                     SearchBackend::Memory(MemoryEngine::new())
                 }
                 EngineKind::Database => {
-                    let dialect = ctx.state::<DatabaseCapability>()?.dialect();
+                    let dialect = ctx.require_state::<DatabaseCapability>()?.dialect();
                     let mut engine = DatabaseEngine::new(db.clone(), dialect)
                         .with_text_search_config(config.postgres_text_search_config.clone());
                     if let Some(options) = config.analytics_connect_options() {

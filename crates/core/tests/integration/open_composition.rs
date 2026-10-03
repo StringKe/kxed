@@ -17,7 +17,7 @@ struct StatePlugin;
 
 impl Plugin for StatePlugin {
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
-        let seed = context.state::<Seed>()?;
+        let seed = context.require_state::<Seed>()?;
         context.provide(Observed(seed.0 + 1))?;
         Ok(())
     }

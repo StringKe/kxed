@@ -279,7 +279,7 @@ fail-closed 口径用**当前**活节点数，并要求连续成立 30 秒：`qu
 
 框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
 
-这条路径的三个入口都可以从 facade 直接用：`kxed::ResidentService`、`kxed::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `AppCtx::state::<ResidentService>()`（返回 `Option<Arc<_>>`），或依赖它的 plugin 在 `start` 里 `PluginStart::state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到。
+这条路径的三个入口都可以从 facade 直接用：`kxed::ResidentService`、`kxed::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `AppCtx::state::<ResidentService>()`（返回 `Option<Arc<_>>`），或依赖它的 plugin 在 `start` 里 `PluginStart::require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到。
 
 ## 6. 接管门控
 

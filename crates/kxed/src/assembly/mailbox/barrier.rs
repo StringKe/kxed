@@ -10,7 +10,7 @@ const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
 // SPEC 13.3-13.5 要求 Task barrier 先于本机 route admission 关闭，而 MailboxPlugin 在依赖图上必然排在 TaskPlugin
 // 之后、逆拓扑 drain 里必然排在它之前，顺序只能由 Mailbox 在关闭路由前主动驱动一次 barrier 来满足。
 pub(super) async fn run_task_barrier(ctx: &PluginDrain) -> PluginResult {
-    let Ok(view) = ctx.state::<RuntimeViewState>() else {
+    let Ok(view) = ctx.require_state::<RuntimeViewState>() else {
         return Ok(());
     };
     let Some(service) = view.runtime.plugin_state.get::<crate::TaskService>() else {

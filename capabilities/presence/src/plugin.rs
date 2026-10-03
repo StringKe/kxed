@@ -36,7 +36,7 @@ impl Plugin for PresencePlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<PresenceConfig>()?;
-            let fabric = ctx.state::<FabricHandle>()?;
+            let fabric = ctx.require_state::<FabricHandle>()?;
             let runtime = PresenceRuntime::managed(fabric.as_ref().clone())
                 .map_err(|error| error.to_string())?;
             if config.single_connection {
@@ -66,7 +66,7 @@ impl Plugin for PresencePlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = &self.service {
-                let topology = ctx.state::<ProcessTopology>()?;
+                let topology = ctx.require_state::<ProcessTopology>()?;
                 check_single_connection(
                     &topology,
                     self.single_connection_configured,

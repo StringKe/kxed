@@ -24,7 +24,8 @@ impl PluginBuild {
         self.state.insert(self.plugin, value)
     }
 
-    pub fn state<T>(&self) -> PluginResult<Arc<T>>
+    /// 缺少时返回 `PluginError`，与 handler 侧返回 `Option` 的 `AppCtx::state` 区分。
+    pub fn require_state<T>(&self) -> PluginResult<Arc<T>>
     where
         T: Send + Sync + 'static,
     {
@@ -112,7 +113,7 @@ impl ContextGate {
 
 macro_rules! active_accessors {
     () => {
-        pub fn state<T>(&self) -> PluginResult<Arc<T>>
+        pub fn require_state<T>(&self) -> PluginResult<Arc<T>>
         where
             T: Send + Sync + 'static,
         {
@@ -256,7 +257,7 @@ macro_rules! stop_context {
         }
 
         impl $name {
-            pub fn state<T>(&self) -> PluginResult<Arc<T>>
+            pub fn require_state<T>(&self) -> PluginResult<Arc<T>>
             where
                 T: Send + Sync + 'static,
             {

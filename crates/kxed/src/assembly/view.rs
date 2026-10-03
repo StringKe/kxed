@@ -76,13 +76,13 @@ impl Plugin for RuntimeViewPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let kernel = ctx.state::<FabricState>()?;
-            let presence = ctx.state::<PresenceService>()?;
-            let events = ctx.state::<EventService>()?;
+            let kernel = ctx.require_state::<FabricState>()?;
+            let presence = ctx.require_state::<PresenceService>()?;
+            let events = ctx.require_state::<EventService>()?;
             let app_state = ctx.app_state();
             let topics =
                 TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
-            let task_service = ctx.state::<kxed_task::TaskService>().ok();
+            let task_service = ctx.require_state::<kxed_task::TaskService>().ok();
             let runtime = compose_runtime(
                 RuntimeComponents {
                     fabric: kernel.fabric.clone(),

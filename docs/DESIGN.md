@@ -300,7 +300,7 @@ FabricState -> MailboxPlugin
 
 `TaskPlugin` 不消费任何 Fabric framework state；Fabric 接线由 facade 私有 assembly 以 `FabricTaskAdapter` 与 `FabricCronPlacement` 反向注入（`crates/kxed/src/assembly/default.rs`）。`TaskPlugin` 是唯一 Task capability provider，始终注册；`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 独立控制 execution 与 scheduling admission。`RuntimeViewPlugin` 强依赖 Presence 与 Event；对 `TaskPlugin` 只用 `after` 排序，`TaskService` 缺席时仍构建 Runtime，只是不发布 `queue_depth`。
 
-`MailboxPlugin` 强依赖 `RuntimeViewPlugin`（`ctx.state::<RuntimeViewState>()` 在 start 内必须可用），并用 `PluginManager::register_all_after` 对全部 custom plugin 建立不依赖注册下标的显式 `after` 边，动态排在其后；`TransportPlugin` 强依赖 `MailboxPlugin` 并作为唯一 terminal plugin；custom plugin 不能依赖这两个 private 节点。listener 在 start 只 bind，ready 才启动 gated accept。
+`MailboxPlugin` 强依赖 `RuntimeViewPlugin`（`ctx.require_state::<RuntimeViewState>()` 在 start 内必须可用），并用 `PluginManager::register_all_after` 对全部 custom plugin 建立不依赖注册下标的显式 `after` 边，动态排在其后；`TransportPlugin` 强依赖 `MailboxPlugin` 并作为唯一 terminal plugin；custom plugin 不能依赖这两个 private 节点。listener 在 start 只 bind，ready 才启动 gated accept。
 
 退出时 Transport completion barrier 先收口公开协议，随后 `MailboxPlugin` 在自己的 drain hook 里先驱动 Task completion barrier、再关闭业务 route admission；这样 accepted graph 可以完成 child、settlement 和 Seen handoff，又不会重新开放 external root。顺序由 Mailbox 主动驱动而不是靠注册顺序表达：逆拓扑要求 Mailbox 排在 `TaskPlugin` 之后 start，而 drain 走同一拓扑序的逆序，单靠注册顺序只能得到相反的结果。
 

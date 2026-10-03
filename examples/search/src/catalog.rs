@@ -14,11 +14,11 @@ impl Plugin for CatalogPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let db = ctx.state::<DatabaseConnection>()?;
+            let db = ctx.require_state::<DatabaseConnection>()?;
             ensure_table(&*db).await.map_err(|error| {
                 PluginError::message(format!("articles table setup failed: {error}"))
             })?;
-            let search = ctx.state::<Search>()?;
+            let search = ctx.require_state::<Search>()?;
             search.prepare::<Article>().await.map_err(search_error)?;
             if matches!(search.engine(), SearchBackend::Memory(_)) {
                 search

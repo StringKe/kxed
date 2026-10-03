@@ -189,7 +189,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 | 能力 | `PluginBuild` | `PluginStart` | `PluginReady` | `PluginDrain` / `PluginShutdown` |
 |---|:---:|:---:|:---:|:---:|
 | `provide::<T>(value)` | 有 | 有 | 无 | 无 |
-| `state::<T>()` | 有 | 有 | 有 | 有 |
+| `require_state::<T>()` | 有 | 有 | 有 | 有 |
 | `app_state()` | 有 | 有 | 有 | 有 |
 | `config::<T>()`、`config_repository()` | 有 | 有 | 有 | 有 |
 | `health()` | 无 | 有 | 有 | 无 |
@@ -204,7 +204,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 
 `PluginStart` 与 `PluginReady` 的上下文只在本次 hook 执行期间有效。把它们克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
 
-state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`state::<T>()` 缺失时返回 `PluginError::MissingState`。Plugin 之间共享的是 `Arc<T>`，不是副本。
+state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::state::<T>()` 缺失时返回 `None`，两者名字不同以区分返回形状。Plugin 之间共享的是 `Arc<T>`，不是副本。
 
 ## 4. lifecycle 与 rollback
 
@@ -334,7 +334,7 @@ pub struct ChatPlugin;
 
 impl Plugin for ChatPlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        ctx.state::<WsRoutes>()?.ws("/ws/echo", echo)?;
+        ctx.require_state::<WsRoutes>()?.ws("/ws/echo", echo)?;
         Ok(())
     }
 }
@@ -389,7 +389,7 @@ async fn upgrade_required(_request: RequestContext) -> Response {
 ```
 
 ```rust
-ctx.state::<WsRoutes>()?
+ctx.require_state::<WsRoutes>()?
     .ws_with_get("/ws/echo", echo, upgrade_required)?;
 ```
 

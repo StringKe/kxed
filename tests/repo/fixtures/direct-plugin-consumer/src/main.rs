@@ -53,7 +53,7 @@ impl Plugin for ConsumerPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let cache = ctx.state::<LocalCache>()?;
+            let cache = ctx.require_state::<LocalCache>()?;
             ctx.provide(ConsumerState { cache })?;
             Ok(())
         })

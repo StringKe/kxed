@@ -60,7 +60,7 @@ impl ChatPlugin {
 
 impl Plugin for ChatPlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let routes = ctx.state::<WsRoutes>()?;
+        let routes = ctx.require_state::<WsRoutes>()?;
         routes.ws_with_get(ECHO_PATH, echo, upgrade_required)?;
         routes.ws(PLAIN_PATH, echo)?;
 
@@ -89,7 +89,7 @@ impl Plugin for ChatPlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         let log = self.log.clone();
         Box::pin(async move {
-            ctx.state::<Greeting>()?;
+            ctx.require_state::<Greeting>()?;
             log.record("ready");
             Ok(())
         })

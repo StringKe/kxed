@@ -136,28 +136,29 @@ impl Plugin for StatePlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("state:start");
+            ctx.require_state::<LifecycleState>()?.record("state:start");
             Ok(())
         })
     }
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("state:ready");
+            ctx.require_state::<LifecycleState>()?.record("state:ready");
             Ok(())
         })
     }
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("state:drain");
+            ctx.require_state::<LifecycleState>()?.record("state:drain");
             Ok(())
         })
     }
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("state:shutdown");
+            ctx.require_state::<LifecycleState>()?
+                .record("state:shutdown");
             Ok(())
         })
     }
@@ -171,34 +172,35 @@ impl Plugin for AuditPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        ctx.state::<LifecycleState>()?.record("audit:build");
+        ctx.require_state::<LifecycleState>()?.record("audit:build");
         Ok(())
     }
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("audit:start");
+            ctx.require_state::<LifecycleState>()?.record("audit:start");
             Ok(())
         })
     }
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("audit:ready");
+            ctx.require_state::<LifecycleState>()?.record("audit:ready");
             Ok(())
         })
     }
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("audit:drain");
+            ctx.require_state::<LifecycleState>()?.record("audit:drain");
             Ok(())
         })
     }
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("audit:shutdown");
+            ctx.require_state::<LifecycleState>()?
+                .record("audit:shutdown");
             Ok(())
         })
     }
@@ -212,13 +214,13 @@ impl Plugin for WorkPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        ctx.state::<LifecycleState>()?.record("work:build");
+        ctx.require_state::<LifecycleState>()?.record("work:build");
         Ok(())
     }
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let state = ctx.state::<LifecycleState>()?;
+            let state = ctx.require_state::<LifecycleState>()?;
             state.record("work:start");
             ctx.provide(WorkControl::new(ctx.tasks()?, ctx.stop_token()))?;
             let service_state = state.clone();
@@ -241,8 +243,8 @@ impl Plugin for WorkPlugin {
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<WorkControl>()?;
-            let state = ctx.state::<LifecycleState>()?;
+            ctx.require_state::<WorkControl>()?;
+            let state = ctx.require_state::<LifecycleState>()?;
             state.set_ready(true);
             state.record("work:ready");
             Ok(())
@@ -251,7 +253,7 @@ impl Plugin for WorkPlugin {
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            let state = ctx.state::<LifecycleState>()?;
+            let state = ctx.require_state::<LifecycleState>()?;
             state.set_ready(false);
             state.record("work:drain");
             Ok(())
@@ -260,7 +262,8 @@ impl Plugin for WorkPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<LifecycleState>()?.record("work:shutdown");
+            ctx.require_state::<LifecycleState>()?
+                .record("work:shutdown");
             Ok(())
         })
     }

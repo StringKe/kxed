@@ -17,7 +17,7 @@ struct KernelOwnershipProbe {
 impl Plugin for KernelOwnershipProbe {
     fn start<'a>(&'a mut self, ctx: plugin::PluginStart) -> plugin::PluginFuture<'a> {
         Box::pin(async move {
-            let fabric = ctx.state::<FabricState>()?.fabric.clone();
+            let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
             self.fabric = Some(fabric.clone());
             if let Some(sender) = self.sender.take() {
                 let _ = sender.send(fabric);

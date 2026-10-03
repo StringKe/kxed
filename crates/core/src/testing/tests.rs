@@ -41,7 +41,7 @@ impl Plugin for ProbePlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
         self.events.lock().unwrap().push("build");
         let config = ctx.config::<TestConfig>()?;
-        let seed = ctx.state::<HostSeed>()?;
+        let seed = ctx.require_state::<HostSeed>()?;
         ctx.provide(ObservedConfig {
             label: config.label.clone(),
             limit: config.limit,
@@ -300,7 +300,7 @@ struct TopologyProbe;
 
 impl Plugin for TopologyProbe {
     fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
-        let topology = ctx.state::<ProcessTopology>()?;
+        let topology = ctx.require_state::<ProcessTopology>()?;
         ctx.provide(ObservedTopology(topology.as_ref().clone()))?;
         Ok(())
     }

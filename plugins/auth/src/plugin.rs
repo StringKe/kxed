@@ -182,7 +182,7 @@ impl Plugin for AuthPlugin {
                 #[cfg(feature = "session")]
                 if guard.sessions {
                     sessions = sessions.with_cookie_store(
-                        ctx.state::<kxed_plugin_session::SessionStoreHandle>()?,
+                        ctx.require_state::<kxed_plugin_session::SessionStoreHandle>()?,
                         peers.clone(),
                         ctx.tasks()?,
                         retries.clone(),
@@ -248,7 +248,7 @@ impl Plugin for AuthPlugin {
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            let guards = ctx.state::<AuthGuards>()?;
+            let guards = ctx.require_state::<AuthGuards>()?;
             let config = ctx.config::<AuthConfig>()?;
             let Some(mut janitor) = Janitor::new(&guards, &config) else {
                 return Ok(());

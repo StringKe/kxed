@@ -89,7 +89,7 @@ impl Plugin for ResidentPlugin {
             if !Self::has_declarations() {
                 return Ok(());
             }
-            let fabric = ctx.state::<FabricHandle>()?;
+            let fabric = ctx.require_state::<FabricHandle>()?;
             hosting_requires_task_execution(&fabric, self.settings.hosting_enabled)?;
             // 不发布这个 kv，本机就不在自己的候选集里，degraded 恒真、租约永不
             // 刷新，连 N=1 的调用都会拿到 Unavailable。

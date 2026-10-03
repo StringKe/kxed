@@ -105,7 +105,7 @@ impl Plugin for FailingService {
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<TaskService>()?;
+            let service = ctx.require_state::<TaskService>()?;
             service.register_normal::<CountingTask>().unwrap();
             let rejected = self.0.clone();
             ctx.spawn("startup-probe", async move {

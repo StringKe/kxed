@@ -57,7 +57,7 @@ impl Plugin for EmitBeforeStartupFailure {
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<EventService>()?;
+            let service = ctx.require_state::<EventService>()?;
             let rejected = self.rejected.clone();
             if self.first_poll {
                 return ctx.spawn("startup-probe", async move {

@@ -51,7 +51,7 @@ impl Plugin for EnableByCode {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            ctx.state::<PresenceService>()?
+            ctx.require_state::<PresenceService>()?
                 .runtime()
                 .set_single_connection(true);
             Ok(())

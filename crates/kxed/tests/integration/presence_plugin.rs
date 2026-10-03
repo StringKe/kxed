@@ -15,7 +15,7 @@ impl Plugin for PresenceConsumer {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let service = ctx.state::<PresenceService>()?;
+            let service = ctx.require_state::<PresenceService>()?;
             self.observed
                 .store(service.runtime().fabric.is_running(), Ordering::Release);
             Ok(())

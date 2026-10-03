@@ -44,7 +44,7 @@ struct FailFabricAfterReady;
 impl Plugin for FailFabricAfterReady {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            let fabric = ctx.state::<FabricHandle>()?;
+            let fabric = ctx.require_state::<FabricHandle>()?;
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 fabric.inject_task_failure(FAILURE);
