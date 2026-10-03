@@ -125,6 +125,46 @@ pub(super) fn slow_reader(mut stream: TcpStream, chunk: usize, pause: Duration) 
     })
 }
 
+/// 与 `slow_reader` 同速，但按 RFC 6455 解出服务端帧并回 Pong：服务端读空闲期限只认入站帧，不回 Ping 的客户端到期被关闭。
+pub(super) fn slow_ws_reader(stream: TcpStream, chunk: usize, pause: Duration) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let (read, mut write) = stream.into_split();
+        let mut read = tokio::io::BufReader::with_capacity(chunk, read);
+        let mut payload = Vec::new();
+        let mut since_pause = 0;
+        loop {
+            let mut head = [0_u8; 2];
+            if read.read_exact(&mut head).await.is_err() {
+                return;
+            }
+            let length = match head[1] & 0x7f {
+                126 => read.read_u16().await.map(usize::from),
+                127 => read.read_u64().await.map(|length| length as usize),
+                length => Ok(usize::from(length)),
+            };
+            let Some(length) = length.ok().filter(|length| *length <= MAX_FRAME) else {
+                return;
+            };
+            payload.resize(length, 0);
+            if read.read_exact(&mut payload).await.is_err() {
+                return;
+            }
+            if head[0] & 0x0f == 0x9 {
+                let mut pong = vec![0x8a, 0x80 | length as u8, 0, 0, 0, 0];
+                pong.extend_from_slice(&payload);
+                if write.write_all(&pong).await.is_err() {
+                    return;
+                }
+            }
+            since_pause += 2 + length;
+            if since_pause >= chunk {
+                since_pause = 0;
+                tokio::time::sleep(pause).await;
+            }
+        }
+    })
+}
+
 pub(super) enum Reply {
     Status(u16, Vec<u8>),
     Closed,

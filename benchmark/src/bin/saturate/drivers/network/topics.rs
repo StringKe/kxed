@@ -1,6 +1,6 @@
 use super::client::{metric, open_tcp};
 use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, yielded, Registry,
+    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Registry,
 };
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::ConnCtx;
@@ -133,7 +133,7 @@ pub(crate) async fn topic_memberships(
                     other => other,
                 }
             };
-            Box::pin(yielded(outcome))
+            Box::pin(std::future::ready(outcome))
         }
     };
     let probe = {

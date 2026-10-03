@@ -41,14 +41,6 @@ pub(super) fn reject_outcome(result: Result<(), Reject>) -> Result<Outcome, Stri
     }
 }
 
-/// 拒绝后让出执行权，否则同步 try_send 在 Busy 上自旋，writer 与读者得不到时间片。
-pub(super) async fn yielded(outcome: Result<Outcome, String>) -> Result<Outcome, String> {
-    if matches!(outcome, Ok(Outcome::Rejected)) {
-        tokio::task::yield_now().await;
-    }
-    outcome
-}
-
 /// 客户端连接的首帧是 4 字节编号，handler 据此登记自己的 `ConnCtx`，驱动直接在服务端连接上调用公开 API。
 #[derive(Clone, Default)]
 pub(super) struct Registry(Arc<Mutex<HashMap<u32, ConnCtx>>>);

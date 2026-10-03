@@ -1,5 +1,5 @@
 use super::client::{metric, IO_LIMIT};
-use super::support::{raise_fd_limit, runtime_config, text, yielded};
+use super::support::{raise_fd_limit, runtime_config, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed::{App, AppErr, Datagram, Reject, UdpCtx, Uid};
@@ -87,7 +87,7 @@ pub(crate) async fn udp_bindings(window: Duration) -> Result<Report, String> {
             let (held, extra) = (held.clone(), extra.clone());
             let step = turn.fetch_add(1, Ordering::Relaxed);
             Box::pin(async move {
-                let outcome = if step.is_multiple_of(2) {
+                if step.is_multiple_of(2) {
                     let index = (step / 2) % BINDING_CAPACITY;
                     let socket = held[index].lock().await;
                     match bind_from(&socket, udp, &format!("held-{index}")).await? {
@@ -103,8 +103,7 @@ pub(crate) async fn udp_bindings(window: Duration) -> Result<Report, String> {
                         }
                         other => Ok(other),
                     }
-                };
-                yielded(outcome).await
+                }
             })
         }
     };

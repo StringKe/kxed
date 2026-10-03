@@ -1,10 +1,11 @@
-use super::client::{open_tcp, open_ws, slow_reader};
+use super::client::{open_tcp, open_ws, slow_reader, slow_ws_reader};
 use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, yielded, Registry,
+    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Registry,
 };
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed::{ConnCtx, Reject};
+use std::future::ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,8 +13,9 @@ use std::time::{Duration, Instant};
 const READ_CHUNK: usize = 64 * 1024;
 /// 读者每 50ms 只取 64KiB（约 1.3MB/s），远慢于发送方，队列持续顶在上限上又不断腾出名额。
 const DESTINATION_READ_PAUSE: Duration = Duration::from_millis(50);
-/// 128 条连接各 1MiB 合计 128MiB，是进程 64MiB 的两倍；轮转发送使每条平均只到 0.5MiB，先触发的是进程预算。
-const PROCESS_CONNECTIONS: u32 = 128;
+/// 进程余量低于 16MiB 时积压已达 256KiB 的连接不再入队，探针要一次放满 64MiB，每条连接至多 4 帧，因此需要 256 条。
+/// 256 条各 1MiB 合计是进程预算的 4 倍，轮转发送先触发的仍是进程预算。
+const PROCESS_CONNECTIONS: u32 = 256;
 const PROCESS_READ_PAUSE: Duration = Duration::from_millis(100);
 const PROCESS_BUDGET: usize = 64 * 1024 * 1024;
 const TCP_FRAME: usize = 65_536;
@@ -85,12 +87,17 @@ pub(crate) async fn destination(window: Duration, kind: Destination) -> Result<R
             open_tcp(addr, &registry, 0).await?
         }
     };
-    let reader = slow_reader(stream, READ_CHUNK, DESTINATION_READ_PAUSE);
+    let reader = match kind {
+        Destination::WebSocket => slow_ws_reader(stream, READ_CHUNK, DESTINATION_READ_PAUSE),
+        Destination::TcpItems | Destination::TcpBytes => {
+            slow_reader(stream, READ_CHUNK, DESTINATION_READ_PAUSE)
+        }
+    };
     let (size, burst) = kind.payload_and_burst();
     let payload = Bytes::from(vec![7_u8; size]);
     let load = {
         let (ctx, payload) = (ctx.clone(), payload.clone());
-        move || -> LoadFuture { Box::pin(yielded(reject_outcome(ctx.send_bytes(payload.clone())))) }
+        move || -> LoadFuture { Box::pin(ready(reject_outcome(ctx.send_bytes(payload.clone())))) }
     };
     let probe = {
         let targets = [ctx.clone()];
@@ -109,7 +116,7 @@ pub(crate) async fn destination(window: Duration, kind: Destination) -> Result<R
     report
 }
 
-/// 128 条慢读连接轮转接收 64KiB 帧，全部 WS/TCP/UDP outbound 共享的 64MiB 进程预算持续满载。
+/// 256 条慢读连接轮转接收 64KiB 帧，全部 WS/TCP/UDP outbound 共享的 64MiB 进程预算持续满载。
 pub(crate) async fn process_outbound(window: Duration) -> Result<Report, String> {
     raise_fd_limit(2 * PROCESS_CONNECTIONS as u64 + 1_024)?;
     let registry = Registry::default();
@@ -135,7 +142,7 @@ pub(crate) async fn process_outbound(window: Duration) -> Result<Report, String>
         let (targets, payload) = (targets.clone(), payload.clone());
         move || -> LoadFuture {
             let target = &targets[turn.fetch_add(1, Ordering::Relaxed) % targets.len()];
-            Box::pin(yielded(reject_outcome(target.send_bytes(payload.clone()))))
+            Box::pin(ready(reject_outcome(target.send_bytes(payload.clone()))))
         }
     };
     let probe = {
