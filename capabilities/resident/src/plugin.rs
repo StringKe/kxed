@@ -180,8 +180,8 @@ impl Plugin for ResidentPlugin {
                 // 自愿收尾的预算用完了，剩下的只能强制取消：留着它们等进程退出
                 // 等于把业务状态的析构交给 `exit()`，`Drop` 一次都不会跑。
                 service.abort_actors();
-                // drain 受外层期限约束，越过它的 join 只会让本 future 被丢弃、下面的事实无从报告；下界留给 shutdown。
-                let joined = service.join_actors(ctx.remaining()).await;
+                // join 只用预留窗口：同步阻塞的 actor 等不完时交给 shutdown 再 abort 并 join，排在后面的 plugin 保有剩余预算。
+                let joined = service.join_actors(reserve.min(ctx.remaining())).await;
                 tracing::warn!(
                     remaining,
                     joined,
