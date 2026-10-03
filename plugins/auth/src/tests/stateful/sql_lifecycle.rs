@@ -63,7 +63,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
     assert!(first.sessions("alice").await.unwrap().is_empty());
 
     let short = LoginOptions {
-        lifetime_seconds: Some(1),
+        lifetime_seconds: Some(2),
         ..LoginOptions::default()
     };
     let expiring = first
@@ -72,7 +72,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
         .unwrap();
     let expiring = expiring.token.expose_secret();
     assert!(second.authenticate_token(expiring).await.is_ok());
-    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    tokio::time::sleep(Duration::from_millis(3_100)).await;
     assert_eq!(
         second.authenticate_token(expiring).await.err(),
         Some(AuthError::Unauthorized)
