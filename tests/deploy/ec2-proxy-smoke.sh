@@ -185,6 +185,7 @@ start_split_public() {
     --env KXED__FABRIC__GOSSIP__ADVERTISE=127.0.0.1:7901 \
     --env KXED__FABRIC__SEEDS= \
     --env KXED__FABRIC__PLACEMENT__QUORUM=1 \
+    --env KXED__FABRIC__PLACEMENT__EXPECTED_NODES=1 \
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
@@ -203,7 +204,7 @@ assert_split_public_proxy() {
   port="$(published_port 80 tcp)"
   for ((attempt = 1; attempt <= 40; attempt += 1)); do
     if curl --fail --silent --header "Host: $host" "http://127.0.0.1:$port/readyz" >/dev/null 2>&1 &&
-      curl --fail --silent --header "Host: $host" "http://127.0.0.1:$port/" >/dev/null 2>&1; then
+      curl --fail --silent --header "Host: $host" "http://127.0.0.1:$port/plugins" >/dev/null 2>&1; then
       stop_topology
       return
     fi

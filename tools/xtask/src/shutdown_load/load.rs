@@ -148,7 +148,7 @@ fn drive(
         turn += 1;
         if let Some(port) = port {
             let start = Instant::now();
-            let outcome = exchange(port, "GET", "/", None).outcome;
+            let outcome = exchange(port, "GET", "/plugins", None).outcome;
             samples.push(Sample {
                 start,
                 end: Instant::now(),

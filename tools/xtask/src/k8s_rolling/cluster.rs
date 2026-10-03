@@ -141,7 +141,7 @@ pub fn wait_serving(host_port: u16, replicas: usize) -> Result<Vec<String>> {
     let mut streak = 0;
     while Instant::now() < deadline {
         let pods = app_pods()?;
-        let ok = exchange(host_port, "GET", "/", None).outcome == Outcome::Status(200);
+        let ok = exchange(host_port, "GET", "/plugins", None).outcome == Outcome::Status(200);
         streak = if ok && pods.len() == replicas {
             streak + 1
         } else {
