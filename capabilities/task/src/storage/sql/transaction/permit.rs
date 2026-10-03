@@ -47,7 +47,7 @@ impl SqlTaskStore {
         let Some(permit) = permit else {
             return work.await;
         };
-        self.detach(async move {
+        self.detach(|_| async move {
             let _permit = permit;
             work.await
         })

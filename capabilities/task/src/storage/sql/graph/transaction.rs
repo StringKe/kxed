@@ -1,6 +1,6 @@
 use super::links::GraphKey;
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
-use crate::storage::sql::transaction::SqlTransaction;
+use crate::storage::sql::transaction::{Cutoff, SqlTransaction};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -17,7 +17,15 @@ impl SqlTaskStore {
         &self,
         root: TaskLease,
     ) -> Result<Option<SqlTransaction>, TaskStoreError> {
-        let transaction = self.begin_locked_read().await?;
+        self.graph_transaction_until(root, Cutoff::default()).await
+    }
+
+    pub(super) async fn graph_transaction_until(
+        &self,
+        root: TaskLease,
+        cutoff: Cutoff,
+    ) -> Result<Option<SqlTransaction>, TaskStoreError> {
+        let transaction = self.begin_locked_read_until(cutoff).await?;
         let condition = self.live_lease(root)?;
         if !self.lock_graph_root(&transaction, condition).await? {
             transaction

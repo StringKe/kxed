@@ -25,8 +25,8 @@ impl SqlTaskStore {
     ) -> Result<GraphAppendOutcome, TaskStoreError> {
         batch.validate()?;
         let store = self.clone();
-        self.detach(async move {
-            let Some(transaction) = store.graph_transaction(batch.root).await? else {
+        self.detach(|cutoff| async move {
+            let Some(transaction) = store.graph_transaction_until(batch.root, cutoff).await? else {
                 return Ok(GraphAppendOutcome::Fenced);
             };
             let result = store

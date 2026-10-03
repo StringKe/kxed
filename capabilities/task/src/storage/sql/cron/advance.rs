@@ -25,8 +25,8 @@ impl SqlTaskStore {
         advance.validate()?;
         let task = self.audit.stamp(&advance.task.actor)?;
         let store = self.clone();
-        self.detach(async move {
-            let transaction = store.begin_transaction().await?;
+        self.detach(|cutoff| async move {
+            let transaction = store.begin_transaction_until(cutoff).await?;
             let result = store
                 .advance_cron_transaction(&transaction, &advance, &task)
                 .await;

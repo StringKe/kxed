@@ -1,6 +1,7 @@
 use super::driver::Driver;
 use super::{SqlTaskStore, TaskStoreError};
-use detached::{detached, detached_until, Cutoff};
+pub(super) use detached::Cutoff;
+use detached::{detached, detached_until};
 use sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, ExecResult,
     IsolationLevel, StatementBuilder, TransactionTrait,
@@ -19,6 +20,8 @@ mod detached;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod gate_tests;
 mod permit;
+#[cfg(test)]
+mod settlement_tests;
 #[cfg(test)]
 mod tests;
 
@@ -111,20 +114,26 @@ impl Drop for SqlTransaction {
 
 impl SqlTaskStore {
     pub(super) async fn begin_transaction(&self) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_with(None, None).await
+        self.begin_transaction_until(Cutoff::default()).await
     }
 
     pub(super) async fn begin_locked_read(&self) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_with(self.driver.locked_read_isolation(), None)
-            .await
+        self.begin_locked_read_until(Cutoff::default()).await
     }
 
-    pub(super) async fn begin_with(
+    pub(super) async fn begin_transaction_until(
         &self,
-        isolation: Option<IsolationLevel>,
-        deadline: Option<Instant>,
+        cutoff: Cutoff,
     ) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_config(isolation, None, deadline, None).await
+        self.begin_config(None, None, None, None, cutoff).await
+    }
+
+    pub(super) async fn begin_locked_read_until(
+        &self,
+        cutoff: Cutoff,
+    ) -> Result<SqlTransaction, TaskStoreError> {
+        let isolation = self.driver.locked_read_isolation();
+        self.begin_config(isolation, None, None, None, cutoff).await
     }
 
     /// 许可随 BEGIN 进入独立任务：调用方放弃后仍在排队的 BEGIN 继续计入闸门。
@@ -133,16 +142,22 @@ impl SqlTaskStore {
         permit: Option<OwnedSemaphorePermit>,
         deadline: Option<Instant>,
     ) -> Result<SqlTransaction, TaskStoreError> {
-        self.begin_config(self.driver.locked_read_isolation(), None, deadline, permit)
+        let isolation = self.driver.locked_read_isolation();
+        self.begin_config(isolation, None, deadline, permit, Cutoff::default())
             .await
     }
 
     /// 调用方期限到了只停止等待，事务体在独立任务里继续到提交；重试靠 fence 读到已提交的结果。
-    pub(super) async fn detach<T: Send + 'static>(
+    pub(super) async fn detach<T, F>(
         &self,
-        work: impl Future<Output = Result<T, TaskStoreError>> + Send + 'static,
-    ) -> Result<T, TaskStoreError> {
-        self.detach_until(work, Cutoff::default()).await
+        work: impl FnOnce(Cutoff) -> F,
+    ) -> Result<T, TaskStoreError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
+    {
+        let cutoff = Cutoff::default();
+        self.detach_until(work(cutoff.clone()), cutoff).await
     }
 
     /// 事务体带着事务续跑时传入事务的 `cutoff`：放弃后事务体、提交、回滚合计只续跑一个 `begin_limit`。
@@ -165,11 +180,13 @@ impl SqlTaskStore {
                 .driver
                 .read_only_transactions()
                 .then_some(AccessMode::ReadOnly);
+            let isolation = Some(IsolationLevel::RepeatableRead);
             return self
-                .begin_config(Some(IsolationLevel::RepeatableRead), access, None, permit)
+                .begin_config(isolation, access, None, permit, Cutoff::default())
                 .await;
         }
-        begin_detached(&self.database, None, None, self.begin_limit, None, permit).await
+        let (limit, cutoff) = (self.begin_limit, Cutoff::default());
+        begin_detached(&self.database, None, None, limit, None, permit, cutoff).await
     }
 
     async fn begin_config(
@@ -178,11 +195,12 @@ impl SqlTaskStore {
         access: Option<AccessMode>,
         deadline: Option<Instant>,
         permit: Option<OwnedSemaphorePermit>,
+        cutoff: Cutoff,
     ) -> Result<SqlTransaction, TaskStoreError> {
         let writer = self.writer().await;
-        let limit = self.begin_limit;
+        let (database, limit) = (&self.database, self.begin_limit);
         let mut begun =
-            begin_detached(&self.database, isolation, access, limit, deadline, permit).await?;
+            begin_detached(database, isolation, access, limit, deadline, permit, cutoff).await?;
         begun.writer = writer;
         let limits = self
             .driver
@@ -229,7 +247,8 @@ pub(super) async fn begin(
     database: &DatabaseConnection,
     driver: &dyn Driver,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
-    let mut begun = begin_detached(database, None, None, None, None, None).await?;
+    let mut begun =
+        begin_detached(database, None, None, None, None, None, Cutoff::default()).await?;
     limit_waits(&begun, driver.session_limits()).await?;
     Ok(begun
         .transaction
@@ -246,6 +265,7 @@ async fn begin_detached(
     limit: Option<Duration>,
     deadline: Option<Instant>,
     permit: Option<OwnedSemaphorePermit>,
+    cutoff: Cutoff,
 ) -> Result<SqlTransaction, TaskStoreError> {
     let begin = begin_within(database.clone(), isolation, access, limit, deadline);
     let begun = async move {
@@ -254,7 +274,7 @@ async fn begin_detached(
             writer: None,
             permit,
             grace: limit,
-            cutoff: Cutoff::default(),
+            cutoff,
         })
     };
     detached(begun)

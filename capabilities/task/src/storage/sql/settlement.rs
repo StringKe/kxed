@@ -65,8 +65,8 @@ impl SqlTaskStore {
             return self.grouped_finish(group, finish).await;
         }
         let store = self.clone();
-        self.detach(async move {
-            let transaction = store.begin_locked_read().await?;
+        self.detach(|cutoff| async move {
+            let transaction = store.begin_locked_read_until(cutoff).await?;
             let updated = store
                 .finish_on(&transaction, &statement, lease, status, retention)
                 .await?;
