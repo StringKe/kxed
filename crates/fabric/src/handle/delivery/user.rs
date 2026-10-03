@@ -1,5 +1,11 @@
 use super::user_fanout::AckedFanoutLease;
-use crate::handle::*;
+use crate::codec::{encode_wire, Frame};
+use crate::handle::{
+    capabilities_allow_kind, AckSummary, FabricHandle, NodeTargets, RejectSummary,
+};
+use crate::types::{AckErr, Dest, Envelope, EnvelopeParts, NodeId, Reject, Uid};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 struct UserRoutes {
     convergence: bool,

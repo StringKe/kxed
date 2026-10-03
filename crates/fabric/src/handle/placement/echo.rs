@@ -2,8 +2,12 @@
 //! 对端采样指纹一定晚于它收到这枚时钟戳，发送队列、内核缓冲、重传与接收端积压造成的迟到只会让记账时刻偏早，
 //! 旧指纹探针因此不会因为晚到而被当作新鲜。
 
-use crate::handle::*;
-use crate::types::PLACEMENT_PROBE_PAYLOAD;
+use crate::handle::MembershipProjection;
+use crate::types::{NodeId, PLACEMENT_PROBE_PAYLOAD};
+use bytes::Bytes;
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::time::Duration;
 use tokio::time::Instant;
 
 /// 一帧放置探针：发送方指纹、发送方时钟戳，以及发送方最近一次从接收方收到的时钟戳（0 表示还没有）。

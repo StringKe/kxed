@@ -1,4 +1,5 @@
-use crate::handle::*;
+use crate::config::FabricConfig;
+use crate::handle::Inner;
 
 const PSK_MISSING: &str = "fabric.psk is not set; any process that can reach the Fabric TCP and gossip ports can join this mesh";
 

@@ -1,4 +1,13 @@
-use crate::handle::*;
+use crate::handle::FabricHandle;
+use crate::membership::Membership;
+use futures_util::stream::FuturesUnordered;
+use futures_util::StreamExt;
+use std::collections::HashSet;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// 集群形成后 hostname seed 的重解析周期，沿用 chitchat 自带 DNS 刷新的 60 秒节奏。
 const FORMED_SEED_REFRESH: Duration = Duration::from_secs(60);

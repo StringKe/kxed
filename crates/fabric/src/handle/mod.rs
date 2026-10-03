@@ -1,38 +1,20 @@
-use crate::ask_table::{AckTable, AskOwner, AskTable};
-use crate::auth::HandshakeRole;
+use crate::ask_table::{AckTable, AskTable};
 use crate::budget::{Budgeted, ByteBudget};
-use crate::codec::{
-    encode_wire, encoded_envelope_len, encoded_envelope_parts_len, validate_envelope, Frame,
-};
-use crate::config::{ConfigError, FabricConfig};
 use crate::inbound::{InboundLease, InboundTracker};
-use crate::membership::{LivePeer, Membership};
+use crate::membership::Membership;
 use crate::metrics::Metrics;
-use crate::session::{
-    confirm_admission, exchange_hello, hello_version_mismatch, CloseReason, PeerHello,
-    PresenceTable, Session, SessionDepartureHook, SessionFailureHook,
-};
-use crate::types::{
-    AckErr, AskErr, AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler,
-    NodeCapabilities, NodeId, Reject, ReplyParts, TopicId, Uid, FABRIC_TASK_SLOTS,
-    HANDLER_PANIC_PAYLOAD, KIND_PLACEMENT_VIEW, MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES,
-    TASK_FAILURE_MESSAGE_BYTES,
-};
+use crate::session::{PresenceTable, Session};
+use crate::types::{EnvelopeParts, MailboxHandler, NodeCapabilities, NodeId, Reject, Uid};
 use crate::wire_shape::WireShapes;
-use crate::TaskAdmissionGates;
 use arc_swap::ArcSwap;
 use bytes::Bytes;
-use flume::{Receiver, Sender, TrySendError};
-use futures_util::{stream::FuturesUnordered, FutureExt, StreamExt};
+use flume::Sender;
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::net::SocketAddr;
-use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
 use std::sync::{Arc, OnceLock, Weak};
-use std::time::{Duration, Instant};
-use tokio::net::{TcpListener, TcpStream};
+use std::time::Duration;
 use tokio::sync::{watch, Mutex as TokioMutex, Notify, Semaphore};
 use tokio::task::JoinHandle;
 
@@ -272,7 +254,8 @@ use mesh::accept::accept_loop;
 use mesh::backoff::{DialBackoff, InboundWarnings};
 use mesh::seed::{seed_refresh_loop, system_seed_lookup};
 use mesh::{departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible};
-use placement::probe::{PlacementProbeHandler, PlacementProbes};
+use placement::interceptor::PlacementProbeHandler;
+use placement::probe::PlacementProbes;
 use results::{
     emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
 };

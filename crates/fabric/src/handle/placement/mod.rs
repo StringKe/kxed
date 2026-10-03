@@ -1,5 +1,6 @@
 mod cluster;
 pub(super) mod echo;
+pub(super) mod interceptor;
 pub(super) mod probe;
 mod silence;
 

@@ -1,6 +1,15 @@
 use super::backoff::WarnCause;
 use super::{enable_liveness_bounds, has_current_session, install_session, session_admissible};
-use crate::handle::*;
+use crate::auth::HandshakeRole;
+use crate::handle::{
+    local_hello, peer_is_current_and_allowed, register_task, start_session, FabricHandle,
+    MembershipProjection, TaskKind,
+};
+use crate::membership::LivePeer;
+use crate::session::{confirm_admission, exchange_hello, hello_version_mismatch, PeerHello};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+use tokio::net::TcpStream;
 
 /// 较小 NodeId 一侧负责 dial。对端已宣告 Departing 的同一代不再重拨：它正在退出，
 /// 重拨只会在 phi 判死之前每 tick 累加 `dial_failed`。

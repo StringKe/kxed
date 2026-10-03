@@ -1,4 +1,19 @@
-use crate::handle::*;
+use crate::budget::Budgeted;
+use crate::codec::{
+    encode_wire, encoded_envelope_len, encoded_envelope_parts_len, validate_envelope, Frame,
+};
+use crate::handle::{
+    capabilities_allow_kind, kind_is_accepted, required_capability, FabricHandle, LocalMsg,
+    NodeTargets, SessionTarget, SessionTargets,
+};
+use crate::session::Session;
+use crate::types::{
+    AckErr, Dest, Envelope, EnvelopeParts, InboundMode, NodeId, Reject, MAX_PAYLOAD,
+};
+use flume::TrySendError;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
 
 impl FabricHandle {
     pub(in crate::handle) fn next_id(&self) -> u128 {

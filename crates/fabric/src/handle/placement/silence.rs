@@ -3,7 +3,12 @@
 //! 被至少 quorum 个成员（含本机）同时报告的成员退出放置候选集。协议与接管等待见 `docs/RESIDENT.md` 第 7 节。
 
 use super::probe::{PLACEMENT_PROBE_SILENCE, PLACEMENT_PROBE_TTL};
-use crate::handle::*;
+use crate::handle::{FabricHandle, MembershipProjection};
+use crate::types::{NodeCapabilities, NodeId};
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tokio::time::Instant;
 
 /// 恢复期内相邻探针的最大间隔；超过就重新计时，稀疏穿过的探针凑不满一个 TTL。
