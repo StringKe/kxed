@@ -11,7 +11,7 @@ use kxed_livecell::{Effect, LivecellRuntime, NotificationRecord, RuntimeError, V
 use std::sync::Arc;
 
 /// owner 侧 session 扇出的 ask 入口：Notify 执行 engine notify 并回传生成的
-/// Notification；NotificationAction 执行 engine notification_action 并回传 Effect。
+/// NotificationRecord；NotificationAction 执行 engine notification_action 并回传 Effect。
 pub(crate) async fn session_reply(
     runtime: &LivecellRuntime,
     op: LcOp,

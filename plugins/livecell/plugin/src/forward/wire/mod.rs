@@ -39,7 +39,7 @@ pub(crate) enum LcOp {
     UploadCommit,
     /// 接入节点在 commit 之前放弃上传：owner 立即归还票据名额，不等 TTL。
     UploadRelease,
-    /// session 扇出：owner 侧执行 engine notify 并回传生成的 Notification。
+    /// session 扇出：owner 侧执行 engine notify 并回传生成的 NotificationRecord。
     Notify,
     /// session 扇出：owner 侧执行 engine notification_action 并回传产生的 Effect。
     NotificationAction,

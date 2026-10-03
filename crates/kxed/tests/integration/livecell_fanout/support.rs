@@ -218,7 +218,7 @@ pub(crate) async fn next_push(socket: &mut Ws) -> Value {
     }
 }
 
-/// 脚本化 peer：记录收到的 tell op 与载荷片段，Notify/Action ask 回罐头 Notification，
+/// 脚本化 peer：记录收到的 tell op 与载荷片段，Notify/Action ask 回罐头 NotificationRecord，
 /// 载荷含 `overflow` 时回 owner 侧 ResourceLimit 的失败回复。
 pub(crate) struct ScriptedPeer {
     pub(crate) tells: Mutex<Vec<String>>,

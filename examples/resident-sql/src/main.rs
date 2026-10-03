@@ -43,28 +43,16 @@ async fn read(Path(id): Path<String>) -> Result<String, AppErr> {
 async fn call(id: &str, call: CounterCall) -> Result<String, AppErr> {
     let id = ResidentId::new(id)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let counter = kxed::resident::<Counter>(id)
-        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
-    let value = counter.call(call).await.map_err(call_error)?;
-    Ok(format!("{value}\n"))
-}
-
-/// 503 只给确定没有写入的错误，调用方退避重试即由新激活从库里重读；增量写入失败（业务错误）
-/// 与超时、中断可能已经落库，不能盲目重发。
-fn call_error(error: ResidentCallError<String>) -> AppErr {
-    let status = match error {
-        ResidentCallError::Activate(_)
-        | ResidentCallError::Unavailable
-        | ResidentCallError::Busy
-        | ResidentCallError::Superseded
-        | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,
-        ResidentCallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
-        ResidentCallError::Interrupted | ResidentCallError::ReplyUndeliverable => {
-            StatusCode::BAD_GATEWAY
+    let counter = kxed::resident::<Counter>(id)?;
+    let value = counter.call(call).await.map_err(|error| match error {
+        // 激活失败时 handler 没有运行、没有写入，调用方退避重试即由新激活从库里重读；
+        // 框架把它当业务错误给 500，这里改成可重试的 503。
+        ResidentCallError::Activate(_) => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
         }
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    AppErr::new(status, error.to_string())
+        other => other.into(),
+    })?;
+    Ok(format!("{value}\n"))
 }
 
 fn text(error: impl std::fmt::Display) -> String {
