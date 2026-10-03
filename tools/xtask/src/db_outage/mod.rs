@@ -105,12 +105,21 @@ pub fn run(names: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// N=1 与 N=3 各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
+/// 每个进程数与故障组合各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
 fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()> {
+    let mut faults = vec![Fault::Stop, Fault::Pause];
+    match netfilter {
+        Some(image) => faults.push(Fault::Blackhole(image)),
+        None => println!(
+            "C4 {} blackhole UNKNOWN: {NETFILTER_IMAGE} is not set",
+            cell.name
+        ),
+    }
     let results: Vec<Result<()>> = std::thread::scope(|scope| {
         let handles: Vec<_> = [1, 3]
             .into_iter()
-            .map(|count| scope.spawn(move || run_cell(binary, cell, count, netfilter)))
+            .flat_map(|count| faults.iter().map(move |fault| (count, *fault)))
+            .map(|(count, fault)| scope.spawn(move || run_cell(binary, cell, count, fault)))
             .collect();
         handles
             .into_iter()
@@ -131,8 +140,8 @@ fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()>
     Err(first)
 }
 
-/// 每个格子与进程数都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
-fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -> Result<()> {
+/// 每个格子、进程数与故障组合都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
+fn run_cell(binary: &Path, cell: &Cell, count: usize, fault: Fault<'_>) -> Result<()> {
     let (sql, kv) = std::thread::scope(|scope| {
         let kv = scope.spawn(|| Container::start(cell.kv));
         (Container::start(cell.sql), kv.join())
@@ -162,12 +171,8 @@ fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -
     env.extend(bounds::overrides());
     let mut cluster = Cluster::start(binary, temporary.path(), count, env)?;
     let label = format!("{} N={count}", cell.name);
-    let stores = Stores {
-        sql: &sql,
-        kv: &kv,
-        netfilter,
-    };
-    let result = scenario(cell, &label, &signer, &mut cluster, &stores)
+    let stores = Stores { sql: &sql, kv: &kv };
+    let result = scenario(cell, &label, &signer, &mut cluster, &stores, fault)
         .and_then(|()| shutdown(&mut cluster));
     if let Err(error) = result {
         cluster.cleanup();
@@ -187,7 +192,6 @@ fn run_cell(binary: &Path, cell: &Cell, count: usize, netfilter: Option<&str>) -
 struct Stores<'a> {
     sql: &'a Container,
     kv: &'a Container,
-    netfilter: Option<&'a str>,
 }
 
 fn scenario(
@@ -196,6 +200,7 @@ fn scenario(
     signer: &Signer,
     cluster: &mut Cluster,
     stores: &Stores<'_>,
+    fault: Fault<'_>,
 ) -> Result<()> {
     let mut run = Run {
         label: label.to_owned(),
@@ -211,16 +216,8 @@ fn scenario(
     } else {
         stores.kv
     };
-    run.outage(primary, Fault::Stop, true)?;
-    run.outage(primary, Fault::Pause, true)?;
-    match stores.netfilter {
-        Some(image) => run.outage(primary, Fault::Blackhole(image), true)?,
-        None => println!(
-            "C4 {label} blackhole-{} UNKNOWN: {NETFILTER_IMAGE} is not set",
-            primary.kind.name()
-        ),
-    }
-    if cell.tasks_on_sql {
+    run.outage(primary, fault, true)?;
+    if cell.tasks_on_sql && matches!(fault, Fault::Stop) {
         run.outage(stores.kv, Fault::Stop, false)?;
     }
     Ok(())
