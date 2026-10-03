@@ -7,14 +7,14 @@ use std::time::Duration;
 
 /// 覆盖 `server.http.handler_timeout` 的默认 30s：hang 场景的请求要等满它，缩短只为控制总时长。
 pub const HANDLER_TIMEOUT: Duration = Duration::from_secs(10);
-/// 覆盖两个 plugin 的 `health_check_interval_secs`（external 为 30），readiness 翻转才能在秒级观察到。
+/// 覆盖两个 plugin 的 `health_check_interval`（external 为 30s），readiness 翻转才能在秒级观察到。
 const HEALTH_INTERVAL: Duration = Duration::from_secs(1);
 const HEALTH_THRESHOLD: u32 = 3;
 const DATABASE_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
 const DATABASE_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 const REDIS_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
 const REDIS_CONNECTION_TIMEOUT: Duration = Duration::from_millis(5_000);
-/// 覆盖 `redis.reconnect_max_delay_ms`（external 为 30000）：恢复要等 Fred 的下一次退避重连，封顶压低后恢复耗时不再随故障时长跳到下一档。
+/// 覆盖 `redis.reconnect_max_delay`（external 为 30s）：恢复要等 Fred 的下一次退避重连，封顶压低后恢复耗时不再随故障时长跳到下一档。
 const REDIS_RECONNECT_MAX_DELAY: Duration = Duration::from_millis(2_000);
 const TASK_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const LEASE: Duration = Duration::from_secs(6);
@@ -28,16 +28,16 @@ pub fn overrides() -> Vec<(String, String)> {
             format!("{}s", HANDLER_TIMEOUT.as_secs()),
         ),
         (
-            "KXED__DATABASE__HEALTH_CHECK_INTERVAL_SECS",
-            HEALTH_INTERVAL.as_secs().to_string(),
+            "KXED__DATABASE__HEALTH_CHECK_INTERVAL",
+            format!("{}s", HEALTH_INTERVAL.as_secs()),
         ),
         (
-            "KXED__REDIS__HEALTH_CHECK_INTERVAL_SECS",
-            HEALTH_INTERVAL.as_secs().to_string(),
+            "KXED__REDIS__HEALTH_CHECK_INTERVAL",
+            format!("{}s", HEALTH_INTERVAL.as_secs()),
         ),
         (
-            "KXED__REDIS__RECONNECT_MAX_DELAY_MS",
-            REDIS_RECONNECT_MAX_DELAY.as_millis().to_string(),
+            "KXED__REDIS__RECONNECT_MAX_DELAY",
+            format!("{}ms", REDIS_RECONNECT_MAX_DELAY.as_millis()),
         ),
         (
             "KXED__TASKS__STORAGE__LEASE_DURATION",

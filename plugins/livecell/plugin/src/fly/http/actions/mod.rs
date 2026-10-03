@@ -126,7 +126,7 @@ pub(super) async fn login(
                         subject: challenge.principal.subject,
                         security_stamp: challenge.principal.security_stamp,
                         expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
-                            + accounts.installed()?.config.challenge_seconds as i64,
+                            + accounts.installed()?.config.challenge_ttl.as_secs() as i64,
                         verified: false,
                     },
                 )

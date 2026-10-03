@@ -44,8 +44,8 @@ async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.health_failure_threshold", 1),
+            ("redis.health_check_interval", "1s"),
+            ("redis.health_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -90,10 +90,10 @@ async fn a_saturated_business_pool_does_not_degrade_readiness() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.health_check_timeout_ms", 300),
-            ("redis.health_failure_threshold", 1),
-            ("redis.command_timeout_ms", 30_000),
+            ("redis.health_check_interval", "1s"),
+            ("redis.health_check_timeout", "300ms"),
+            ("redis.health_failure_threshold", "1"),
+            ("redis.command_timeout", "30s"),
         ],
     );
     manager.boot().await.unwrap();
@@ -122,8 +122,8 @@ async fn a_primary_demoted_to_replica_degrades_readiness_although_ping_succeeds(
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.health_failure_threshold", 1),
+            ("redis.health_check_interval", "1s"),
+            ("redis.health_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -152,8 +152,8 @@ async fn a_dns_failover_moves_the_probe_to_the_new_primary() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.health_failure_threshold", 1),
+            ("redis.health_check_interval", "1s"),
+            ("redis.health_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -180,12 +180,12 @@ async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.health_check_timeout_ms", 300),
-            ("redis.health_failure_threshold", 1),
-            ("redis.command_timeout_ms", 300),
-            ("redis.reconnect_min_delay_ms", 1),
-            ("redis.reconnect_max_delay_ms", 50),
+            ("redis.health_check_interval", "1s"),
+            ("redis.health_check_timeout", "300ms"),
+            ("redis.health_failure_threshold", "1"),
+            ("redis.command_timeout", "300ms"),
+            ("redis.reconnect_min_delay", "1ms"),
+            ("redis.reconnect_max_delay", "50ms"),
         ],
     );
     manager.boot().await.unwrap();
@@ -239,9 +239,9 @@ async fn failed_pool_reconnects_are_logged() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.reconnect_min_delay_ms", 1),
-            ("redis.reconnect_max_delay_ms", 50),
+            ("redis.health_check_interval", "1s"),
+            ("redis.reconnect_min_delay", "1ms"),
+            ("redis.reconnect_max_delay", "50ms"),
         ],
     );
     manager.boot().await.unwrap();
@@ -265,10 +265,10 @@ async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.connection_timeout_ms", 60_000),
-            ("redis.command_timeout_ms", 60_000),
-            ("redis.reconnect_min_delay_ms", 1),
-            ("redis.reconnect_max_delay_ms", 1),
+            ("redis.connection_timeout", "60s"),
+            ("redis.command_timeout", "60s"),
+            ("redis.reconnect_min_delay", "1ms"),
+            ("redis.reconnect_max_delay", "1ms"),
         ],
     );
     manager.boot().await.unwrap();
@@ -299,10 +299,10 @@ async fn an_exhausted_reconnect_policy_fails_the_plugin() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.health_check_interval_secs", 1),
-            ("redis.reconnect_max_attempts", 1),
-            ("redis.reconnect_min_delay_ms", 1),
-            ("redis.reconnect_max_delay_ms", 1),
+            ("redis.health_check_interval", "1s"),
+            ("redis.reconnect_max_attempts", "1"),
+            ("redis.reconnect_min_delay", "1ms"),
+            ("redis.reconnect_max_delay", "1ms"),
         ],
     );
     manager.boot().await.unwrap();

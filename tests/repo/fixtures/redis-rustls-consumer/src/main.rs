@@ -6,7 +6,7 @@ use kxed::{App, ConfigLoader, RuntimeConfig};
 async fn main() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "rediss://127.0.0.1:1")
-        .and_then(|loader| loader.with_override("redis.startup_timeout_ms", 2_000))
+        .and_then(|loader| loader.with_override("redis.startup_timeout", "2s"))
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))

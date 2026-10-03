@@ -19,6 +19,7 @@ bytes = { version = "1", features = ["serde"] }
 dotenvy = "0.15"
 config = { version = "0.15", default-features = false, features = ["toml"] }
 futures-util = "0.3"
+humantime = "2"
 http-body = { version = "1", optional = true }
 inventory = "0.3"
 parking_lot = "0.12"

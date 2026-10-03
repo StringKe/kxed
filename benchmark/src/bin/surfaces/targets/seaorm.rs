@@ -33,7 +33,10 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 ("database.url", json!(url)),
                 ("database.max_connections", json!(POOL_SIZE)),
                 ("database.min_connections", json!(POOL_SIZE)),
-                ("database.acquire_timeout_ms", json!(ACQUIRE_TIMEOUT_MS)),
+                (
+                    "database.acquire_timeout",
+                    json!(format!("{ACQUIRE_TIMEOUT_MS}ms")),
+                ),
                 ("database.sqlite_journal_mode", json!("wal")),
             ])?;
             let running = App::new()

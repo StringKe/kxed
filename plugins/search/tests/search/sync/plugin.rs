@@ -18,7 +18,7 @@ fn harness(url: &str, plugin: SearchPlugin) -> PluginHarness {
         .config_override("database.url", url)
         .config_override("search.engine", "memory")
         .config_override("search.sync.enabled", true)
-        .config_override("search.sync.poll_interval_ms", 10)
+        .config_override("search.sync.poll_interval", "10ms")
         .plugin(SeaOrmPlugin::new())
         .plugin(plugin)
 }
@@ -33,14 +33,18 @@ fn load_config(overrides: &[(&str, serde_json::Value)]) -> Result<Arc<SearchConf
 
 #[test]
 fn invalid_sync_config_fails_closed() {
-    let cases: [(&str, serde_json::Value); 12] = [
+    let cases: [(&str, serde_json::Value); 16] = [
         ("search.sync.batch_size", 0.into()),
         ("search.sync.batch_size", 5_001.into()),
-        ("search.sync.lease_ms", 999.into()),
-        ("search.sync.lease_ms", 3_600_001.into()),
-        ("search.sync.poll_interval_ms", 5.into()),
-        ("search.sync.poll_interval_ms", 60_001.into()),
-        ("search.sync.max_backoff_ms", 1.into()),
+        ("search.sync.lease", "999ms".into()),
+        ("search.sync.lease", "3600001ms".into()),
+        ("search.sync.lease", 30_000.into()),
+        ("search.sync.poll_interval", "5ms".into()),
+        ("search.sync.poll_interval", "60001ms".into()),
+        ("search.sync.max_backoff", "1ms".into()),
+        ("search.sync.lease_ms", 30_000.into()),
+        ("search.sync.poll_interval_ms", 500.into()),
+        ("search.sync.max_backoff_ms", 60_000.into()),
         ("search.sync.max_attempts", 0.into()),
         ("search.sync.max_attempts", 1_001.into()),
         ("search.sync.import_page_size", 0.into()),
@@ -52,12 +56,12 @@ fn invalid_sync_config_fails_closed() {
         assert!(error.to_string().contains("search"), "{path}: {error}");
     }
     let equal = load_config(&[
-        ("search.sync.lease_ms", 2_000.into()),
-        ("search.sync.poll_interval_ms", 2_000.into()),
+        ("search.sync.lease", "2s".into()),
+        ("search.sync.poll_interval", "2s".into()),
     ])
     .err()
     .expect("poll interval equal to lease");
-    assert!(equal.to_string().contains("poll_interval_ms"), "{equal}");
+    assert!(equal.to_string().contains("poll_interval"), "{equal}");
 
     let upper = load_config(&[
         ("search.sync.batch_size", 5_000.into()),
@@ -74,7 +78,7 @@ fn invalid_sync_config_fails_closed() {
         ),
         (5_000, 10_000, 1_000)
     );
-    let longest_lease = load_config(&[("search.sync.lease_ms", 3_600_000.into())]).unwrap();
+    let longest_lease = load_config(&[("search.sync.lease", "1h".into())]).unwrap();
     assert_eq!(
         longest_lease.sync.settings().lease,
         Duration::from_millis(3_600_000)

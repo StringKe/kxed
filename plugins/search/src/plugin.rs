@@ -212,7 +212,7 @@ mod tests {
             .unwrap()
             .with_override("search.analytics.max_connections", 1)
             .unwrap()
-            .with_override("search.analytics.acquire_timeout_ms", 300)
+            .with_override("search.analytics.acquire_timeout", "300ms")
             .unwrap()
             .load()
             .unwrap()

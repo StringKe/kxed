@@ -113,7 +113,7 @@ async fn degraded_probes_log_the_cause_once() {
         ConfigLoader::testing()
             .with_override("database.url", "sqlite::memory:")
             .unwrap()
-            .with_override("database.health_check_interval_secs", 1)
+            .with_override("database.health_check_interval", "1s")
             .unwrap()
             .with_override("database.health_failure_threshold", 1)
             .unwrap(),

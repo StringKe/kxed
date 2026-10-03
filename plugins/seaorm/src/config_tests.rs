@@ -1,0 +1,58 @@
+use crate::tests::CONFIGURED_URL;
+use crate::DatabaseConfig;
+use kxed_core::ConfigLoader;
+
+fn rejected(path: &str, value: serde_json::Value) -> String {
+    ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .with_override(path, value)
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<DatabaseConfig>()
+        .err()
+        .unwrap_or_else(|| panic!("{path} must fail closed"))
+        .to_string()
+}
+
+/// SeaORM 把 connect_timeout 写进 SQLx 的 acquire_timeout 后又被 acquire_timeout 覆盖，这个 key 不能被静默接受。
+#[test]
+fn connect_timeout_and_unknown_keys_are_rejected_without_echoing_secrets() {
+    for key in [
+        "database.connect_timeout",
+        "database.acquire_timout",
+        "database.startup_timeout_ms",
+        "database.acquire_timeout_ms",
+        "database.idle_timeout_secs",
+        "database.max_lifetime_secs",
+        "database.statement_timeout_ms",
+        "database.health_check_interval_secs",
+        "database.health_check_timeout_ms",
+        "database.release_ping_timeout_ms",
+    ] {
+        let message = rejected(key, 1_000.into());
+        assert!(!message.contains("secret"), "{message}");
+        assert!(
+            message.contains(key.trim_start_matches("database.")),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn resource_amplifying_configuration_is_rejected() {
+    for (path, value) in [
+        ("database.max_connections", "257"),
+        ("database.startup_timeout", "300001ms"),
+        ("database.health_check_interval", "86401s"),
+        ("database.health_failure_threshold", "0"),
+        ("database.health_failure_threshold", "101"),
+        ("database.idle_timeout", "366days"),
+        ("database.statement_timeout", "86400001ms"),
+        ("database.statement_timeout", "30000"),
+    ] {
+        let message = rejected(path, value.into());
+        assert!(!message.contains("secret"), "{message}");
+    }
+}

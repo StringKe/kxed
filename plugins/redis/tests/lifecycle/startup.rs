@@ -3,9 +3,9 @@ use crate::{eventually, manager, POOL_SIZE};
 use kxed_core::plugin::{PluginError, PluginPhase};
 use kxed_plugin_redis::fred::prelude::Builder;
 
-const SLOW_SERVER: [(&str, u64); 2] = [
-    ("redis.connection_timeout_ms", 30_000),
-    ("redis.command_timeout_ms", 30_000),
+const SLOW_SERVER: [(&str, &str); 2] = [
+    ("redis.connection_timeout", "30s"),
+    ("redis.command_timeout", "30s"),
 ];
 
 fn start_failure(error: &PluginError) -> &PluginError {
@@ -44,7 +44,7 @@ async fn a_startup_timeout_reports_only_the_timeout_and_reclaims_every_connectio
     let server = FakeRedis::start().await;
     server.go_silent();
     let mut overrides = SLOW_SERVER.to_vec();
-    overrides.push(("redis.startup_timeout_ms", 300));
+    overrides.push(("redis.startup_timeout", "300ms"));
     let mut manager = manager(server.url(), &overrides);
     let error = manager.boot().await.unwrap_err();
     let source = start_failure(&error);
@@ -64,7 +64,7 @@ async fn a_start_cancelled_while_connecting_releases_every_connection() {
     let server = FakeRedis::start().await;
     server.go_silent();
     let mut overrides = SLOW_SERVER.to_vec();
-    overrides.push(("redis.startup_timeout_ms", 30_000));
+    overrides.push(("redis.startup_timeout", "30s"));
     let mut manager = manager(server.url(), &overrides);
     tokio::select! {
         result = manager.boot() => panic!("boot must still be connecting: {result:?}"),

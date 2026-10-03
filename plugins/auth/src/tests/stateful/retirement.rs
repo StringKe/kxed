@@ -116,7 +116,7 @@ async fn a_store_timeout_inside_the_retirement_retry_counts_as_background() {
 /// 旧 ID 删除挂住时重试在总时限 60s 内放弃、归还名额，与重试用尽同样计入 `cookie_store`。
 #[tokio::test(start_paused = true)]
 async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
-    let harness = super::harness().config_override("session.backend_timeout_ms", 300_000);
+    let harness = super::harness().config_override("session.backend_timeout", "5m");
     let mut fixture = two_guards(harness).await;
     fixture.user_gate.down.store(true, Ordering::SeqCst);
     fixture.delete_down.store(true, Ordering::SeqCst);

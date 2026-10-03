@@ -68,7 +68,7 @@ async fn start(directory: &Path, engine: &str) -> kxed::Running {
         ("database.url", url.as_str()),
         ("search.engine", engine),
         ("search.sync.enabled", "true"),
-        ("search.sync.poll_interval_ms", "50"),
+        ("search.sync.poll_interval", "50ms"),
         ("server.http.bind", "127.0.0.1:0"),
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),

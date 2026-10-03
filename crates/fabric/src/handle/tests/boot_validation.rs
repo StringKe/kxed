@@ -109,9 +109,7 @@ async fn boot_refuses_a_retire_deadline_outside_the_supported_range() {
     config.retire_deadline = Duration::from_millis(30);
     let error = boot_result(config).await.err().expect("必须拒绝启动");
     assert!(
-        error
-            .to_string()
-            .contains("fabric.session.retire_deadline_ms"),
+        error.to_string().contains("fabric.session.retire_deadline"),
         "{error}"
     );
     assert!(!error.to_string().contains("30"), "{error}");

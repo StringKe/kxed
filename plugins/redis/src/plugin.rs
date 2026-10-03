@@ -66,7 +66,7 @@ impl Plugin for RedisPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<RedisConfig>()?;
-            let deadline = Instant::now() + config.startup_timeout();
+            let deadline = Instant::now() + config.startup_timeout;
             let client = config.client_config().await?;
             let pool = config.build_pool(client.clone())?;
             self.client = Some(client);
@@ -100,7 +100,7 @@ impl Plugin for RedisPlugin {
                 .clone()
                 .ok_or_else(|| redis_error("redis plugin was not started"))?;
             let probe_client = ProbeClient::connect(&config, client).await?;
-            probe(&probe_client, config.health_check_timeout()).await?;
+            probe(&probe_client, config.health_check_timeout).await?;
             let watch = HealthWatch {
                 probe: probe_client,
                 connections: self.connections.clone(),
@@ -112,8 +112,8 @@ impl Plugin for RedisPlugin {
                     .collect(),
                 health: ctx.health(),
                 stop: ctx.stop_token(),
-                interval: config.health_check_interval(),
-                probe_timeout: config.health_check_timeout(),
+                interval: config.health_check_interval,
+                probe_timeout: config.health_check_timeout,
                 gate: HealthGate::new(config.health_failure_threshold),
             };
             ctx.spawn("redis-health", watch.run())

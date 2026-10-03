@@ -8,7 +8,8 @@ use std::time::Duration;
 
 const MAX_URL_BYTES: usize = 8_192;
 const MAX_CONNECTIONS: u64 = 256;
-const MAX_TIMEOUT_MS: u64 = 300_000;
+pub(crate) const MIN_TIMEOUT: Duration = Duration::from_millis(1);
+pub(crate) const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_TEXT_SEARCH_CONFIG_BYTES: usize = 63;
 
 /// 外部引擎的取值只在对应 feature 启用时存在，未启用时配置反序列化失败。
@@ -60,9 +61,11 @@ pub struct AnalyticsConfig {
     pub url: SecretString,
     pub max_rows: u32,
     pub max_connections: u32,
-    pub acquire_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub acquire_timeout: Duration,
     /// 分析连接上单条语句的服务端期限；客户端放弃等待后语句不再占用分析库。
-    pub statement_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub statement_timeout: Duration,
 }
 
 impl ConfigSection for SearchConfig {
@@ -116,8 +119,8 @@ fn base_defaults() -> Value {
             "url": "",
             "max_rows": 10_000,
             "max_connections": 5,
-            "acquire_timeout_ms": 5_000,
-            "statement_timeout_ms": 30_000
+            "acquire_timeout": "5s",
+            "statement_timeout": "30s"
         },
         "sync": SyncConfig::defaults()
     })
@@ -192,19 +195,19 @@ impl SearchConfig {
             1,
             MAX_CONNECTIONS,
         )?;
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             Self::NAMESPACE,
-            "analytics.acquire_timeout_ms",
-            self.analytics.acquire_timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
+            "analytics.acquire_timeout",
+            self.analytics.acquire_timeout,
+            MIN_TIMEOUT,
+            MAX_TIMEOUT,
         )?;
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             Self::NAMESPACE,
-            "analytics.statement_timeout_ms",
-            self.analytics.statement_timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
+            "analytics.statement_timeout",
+            self.analytics.statement_timeout,
+            MIN_TIMEOUT,
+            MAX_TIMEOUT,
         )?;
         self.sync.validate(Self::NAMESPACE)?;
         let url = self.analytics.url.expose_secret();
@@ -242,7 +245,7 @@ impl SearchConfig {
 
     /// 分析连接的取连接期限，同时是归还检查的期限。
     pub fn analytics_acquire_timeout(&self) -> Duration {
-        Duration::from_millis(self.analytics.acquire_timeout_ms)
+        self.analytics.acquire_timeout
     }
 
     /// 延迟建连：分析库在启动时不可达不阻止启动，调用时返回 `SearchError::Unavailable`。
@@ -263,41 +266,44 @@ impl SearchConfig {
         kxed_plugin_seaorm::bound_release(
             &mut options,
             acquire,
-            Some(Duration::from_millis(self.analytics.statement_timeout_ms)),
+            Some(self.analytics.statement_timeout),
         );
         Some(options)
     }
 
     /// 选中引擎单次写入的最长耗时；进程内索引与业务库引擎没有独立的请求期限。
-    fn engine_write_timeout_ms(&self) -> Option<u64> {
+    fn engine_write_timeout(&self) -> Option<Duration> {
         match self.engine {
             EngineKind::Database | EngineKind::Memory => None,
             #[cfg(feature = "elasticsearch")]
-            EngineKind::Elasticsearch => Some(self.elasticsearch.timeout_ms),
+            EngineKind::Elasticsearch => Some(self.elasticsearch.timeout),
             #[cfg(feature = "opensearch")]
-            EngineKind::OpenSearch => Some(self.opensearch.timeout_ms),
+            EngineKind::OpenSearch => Some(self.opensearch.timeout),
             #[cfg(feature = "clickhouse")]
-            EngineKind::ClickHouse => Some(self.clickhouse.timeout_ms),
+            EngineKind::ClickHouse => Some(self.clickhouse.timeout),
             #[cfg(feature = "meilisearch")]
-            EngineKind::Meilisearch => Some(self.meilisearch.write_timeout_ms()),
+            EngineKind::Meilisearch => Some(self.meilisearch.write_timeout()),
             #[cfg(feature = "typesense")]
-            EngineKind::Typesense => Some(self.typesense.timeout_ms),
+            EngineKind::Typesense => Some(self.typesense.timeout),
         }
     }
 
     /// relay 在四分之三租约处停止提交并放弃超时的写入；一次写入的期限不短于它时每批都会被放弃。
     fn validate_sync_budget(&self) -> Result<(), ConfigError> {
-        let Some(write) = self.engine_write_timeout_ms().filter(|_| self.sync.enabled) else {
+        let Some(write) = self.engine_write_timeout().filter(|_| self.sync.enabled) else {
             return Ok(());
         };
-        let budget = self.sync.settings().round_budget().as_millis() as u64;
-        if write < budget {
+        if write < self.sync.settings().round_budget() {
             return Ok(());
         }
         Err(section_error(
-            "the engine write timeout must be shorter than three quarters of sync.lease_ms",
+            "the engine write timeout must be shorter than three quarters of sync.lease",
         ))
     }
+}
+
+pub(crate) fn humantime(duration: Duration) -> String {
+    humantime_serde::re::humantime::format_duration(duration).to_string()
 }
 
 fn section_error(message: &str) -> ConfigError {

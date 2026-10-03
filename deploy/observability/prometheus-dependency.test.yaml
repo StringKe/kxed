@@ -28,7 +28,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed keeps hard-closing database connections whose release check timed out or failed
-              description: The check that runs when a connection returns to the pool has timed out or failed in every five-minute window for ten minutes, so those connections were hard-closed on the client side. The database keeps running a cancelled statement until it finishes or notices the disconnect, so the server can hold more connections than database.max_connections. Statements are often cancelled mid-flight on a slow database; raise database.release_ping_timeout_ms or lower database.statement_timeout_ms (30 seconds by default; statement_timeout on PostgreSQL, max_execution_time on MySQL and TiDB), and reserve server-side connection headroom for the hard-closed connections.
+              description: The check that runs when a connection returns to the pool has timed out or failed in every five-minute window for ten minutes, so those connections were hard-closed on the client side. The database keeps running a cancelled statement until it finishes or notices the disconnect, so the server can hold more connections than database.max_connections. Statements are often cancelled mid-flight on a slow database; raise database.release_ping_timeout or lower database.statement_timeout (30s by default; statement_timeout on PostgreSQL, max_execution_time on MySQL and TiDB), and reserve server-side connection headroom for the hard-closed connections.
 
   # time() 是从 0 起算的评估秒数。app-1 的 relay 持续成功而统计冻结，app-4 的统计从未成功，都必须告警；
   # app-2 的 relay 也停了（由 KxedSearchSyncRelayStalled 覆盖），app-3 统计正常，app-5 没有 relay 序列，都必须静默。

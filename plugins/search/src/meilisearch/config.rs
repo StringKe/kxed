@@ -6,16 +6,17 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_URL_BYTES: u64 = 8_192;
-const MAX_TIMEOUT_MS: u64 = 300_000;
 
 /// `search.meilisearch` 配置段，由 `search.engine = "meilisearch"` 选用；`url` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
 pub struct MeilisearchConfig {
     pub url: SecretString,
     pub api_key: SecretString,
-    pub timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
     /// 等待一个写入或索引管理 task 完成的上限，超过后按 `Unavailable` 处理。
-    pub task_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub task_timeout: Duration,
     pub index_prefix: String,
 }
 
@@ -24,15 +25,15 @@ impl MeilisearchConfig {
         json!({
             "url": "",
             "api_key": "",
-            "timeout_ms": 10_000,
-            "task_timeout_ms": super::DEFAULT_TASK_TIMEOUT.as_millis() as u64,
+            "timeout": "10s",
+            "task_timeout": crate::config::humantime(super::DEFAULT_TASK_TIMEOUT),
             "index_prefix": ""
         })
     }
 
     /// 单次写入的最长耗时，引擎以它为整次写入的期限，同步配置据此与租约比较。
-    pub fn write_timeout_ms(&self) -> u64 {
-        self.timeout_ms.saturating_add(self.task_timeout_ms)
+    pub fn write_timeout(&self) -> Duration {
+        self.timeout.saturating_add(self.task_timeout)
     }
 
     /// `required` 为 true 表示 Meilisearch 是当前引擎，此时 `url` 不能为空。错误不回显 URL 与 key。
@@ -41,20 +42,18 @@ impl MeilisearchConfig {
             namespace,
             message: message.to_owned(),
         };
-        ConfigError::ensure_range(
-            namespace,
-            "meilisearch.timeout_ms",
-            self.timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
-        )?;
-        ConfigError::ensure_range(
-            namespace,
-            "meilisearch.task_timeout_ms",
-            self.task_timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
-        )?;
+        for (name, value) in [
+            ("meilisearch.timeout", self.timeout),
+            ("meilisearch.task_timeout", self.task_timeout),
+        ] {
+            ConfigError::ensure_duration_range(
+                namespace,
+                name,
+                value,
+                crate::config::MIN_TIMEOUT,
+                crate::config::MAX_TIMEOUT,
+            )?;
+        }
         crate::http::index_prefix("meilisearch", self.index_prefix.clone())
             .map_err(|error| section(&error.to_string()))?;
         let url = self.url.expose_secret();
@@ -85,9 +84,9 @@ impl MeilisearchConfig {
         MeilisearchEngine::new(
             self.url.expose_secret(),
             self.api_key.expose_secret(),
-            Duration::from_millis(self.timeout_ms),
+            self.timeout,
         )?
-        .with_task_timeout(Duration::from_millis(self.task_timeout_ms))
+        .with_task_timeout(self.task_timeout)
         .with_index_prefix(self.index_prefix.clone())
     }
 }

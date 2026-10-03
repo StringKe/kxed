@@ -7,7 +7,6 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_URL_BYTES: u64 = 8_192;
-const MAX_TIMEOUT_MS: u64 = 300_000;
 const MAX_BATCH_DOCS: u64 = 100_000;
 const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -19,7 +18,8 @@ pub struct ClickHouseConfig {
     pub password: SecretString,
     pub database: String,
     pub table_prefix: String,
-    pub timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
     pub max_batch_docs: u32,
     pub max_batch_bytes: u64,
     pub async_insert: bool,
@@ -33,7 +33,7 @@ impl ClickHouseConfig {
             "password": "",
             "database": "default",
             "table_prefix": "",
-            "timeout_ms": 10_000,
+            "timeout": "10s",
             "max_batch_docs": DEFAULT_MAX_BATCH_DOCS,
             "max_batch_bytes": DEFAULT_MAX_BATCH_BYTES,
             "async_insert": false
@@ -46,12 +46,12 @@ impl ClickHouseConfig {
             namespace,
             message: message.to_owned(),
         };
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             namespace,
-            "clickhouse.timeout_ms",
-            self.timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
+            "clickhouse.timeout",
+            self.timeout,
+            crate::config::MIN_TIMEOUT,
+            crate::config::MAX_TIMEOUT,
         )?;
         ConfigError::ensure_range(
             namespace,
@@ -113,7 +113,7 @@ impl ClickHouseConfig {
             password: (!password.is_empty()).then(|| password.to_owned()),
             database: self.database.clone(),
             table_prefix: self.table_prefix.clone(),
-            timeout: Duration::from_millis(self.timeout_ms),
+            timeout: self.timeout,
             max_batch_docs: self.max_batch_docs,
             max_batch_bytes: self.max_batch_bytes,
             async_insert: self.async_insert,

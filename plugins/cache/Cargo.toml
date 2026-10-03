@@ -9,6 +9,7 @@ documentation = "https://docs.rs/kxed-plugin-cache"
 readme = "README.md"
 
 [dependencies]
+humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 moka = { version = "0.12.16", features = ["future"] }
 serde = { version = "1", features = ["derive"] }

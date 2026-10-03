@@ -54,8 +54,8 @@ fn invalid_capacity_and_entry_bounds_are_rejected() {
 
 #[test]
 fn expiration_outside_one_second_and_the_moka_limit_is_rejected_before_build() {
-    for key in ["cache.time_to_live_secs", "cache.time_to_idle_secs"] {
-        for value in [0_u64, 31_536_000_001] {
+    for key in ["cache.time_to_live", "cache.time_to_idle"] {
+        for value in ["0s", "31536000001s"] {
             let repository = ConfigLoader::testing()
                 .with_override(key, value)
                 .unwrap()
@@ -72,6 +72,25 @@ fn expiration_outside_one_second_and_the_moka_limit_is_rejected_before_build() {
                 "{key}={value}: {message}"
             );
         }
+    }
+}
+
+#[test]
+fn unit_suffixed_expiration_keys_are_rejected() {
+    for key in ["cache.time_to_live_secs", "cache.time_to_idle_secs"] {
+        let message = ConfigLoader::testing()
+            .with_override(key, 300)
+            .unwrap()
+            .load()
+            .unwrap()
+            .section::<CacheConfig>()
+            .err()
+            .unwrap_or_else(|| panic!("{key} must fail closed"))
+            .to_string();
+        assert!(
+            message.contains(key.trim_start_matches("cache.")),
+            "{message}"
+        );
     }
 }
 
@@ -190,7 +209,7 @@ async fn configured_expiration_reaches_the_matching_cache_policy() {
     assert_eq!(defaults.policy().time_to_idle(), None);
 
     let idle = ConfigLoader::testing()
-        .with_override("cache.time_to_idle_secs", 2)
+        .with_override("cache.time_to_idle", "2s")
         .unwrap()
         .load()
         .unwrap()
@@ -210,7 +229,7 @@ async fn configured_expiration_reaches_the_matching_cache_policy() {
 #[tokio::test]
 async fn an_entry_whose_expiration_has_not_elapsed_is_still_readable() {
     let cache = ConfigLoader::testing()
-        .with_override("cache.time_to_live_secs", 31_536_000)
+        .with_override("cache.time_to_live", "365days")
         .unwrap()
         .load()
         .unwrap()

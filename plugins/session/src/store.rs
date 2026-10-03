@@ -1,5 +1,5 @@
 use crate::config::{
-    DEFAULT_ANONYMOUS_TTL_SECS, DEFAULT_BACKEND_TIMEOUT_MS, DEFAULT_MAX_RECORD_BYTES,
+    lifetime, DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES,
 };
 use crate::failure::BackendOp;
 use crate::{LoadedRecord, SessionBackend, SessionClass, SessionMetrics, StoredRecord};
@@ -25,8 +25,8 @@ impl Default for RecordLimits {
     fn default() -> Self {
         Self {
             max_record_bytes: DEFAULT_MAX_RECORD_BYTES,
-            anonymous_ttl: Duration::seconds(DEFAULT_ANONYMOUS_TTL_SECS as i64),
-            backend_timeout: std::time::Duration::from_millis(DEFAULT_BACKEND_TIMEOUT_MS),
+            anonymous_ttl: lifetime(DEFAULT_ANONYMOUS_TTL),
+            backend_timeout: DEFAULT_BACKEND_TIMEOUT,
         }
     }
 }
@@ -41,7 +41,7 @@ pub struct SessionRecords {
 }
 
 impl SessionRecords {
-    /// 使用 `session.max_record_bytes` 与 `session.anonymous.ttl_seconds` 的默认值；plugin 按配置另行构造。
+    /// 使用 `session.max_record_bytes` 与 `session.anonymous.ttl` 的默认值；plugin 按配置另行构造。
     pub fn new(backend: impl SessionBackend) -> Self {
         Self::configured(backend, RecordLimits::default(), SessionMetrics::default())
     }

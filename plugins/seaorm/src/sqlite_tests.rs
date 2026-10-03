@@ -97,18 +97,18 @@ fn statement_timeout_is_accepted_on_a_sqlite_url() {
         .unwrap()
         .section::<DatabaseConfig>()
         .unwrap();
-    assert_eq!(defaults.statement_timeout_ms, Some(30_000));
+    assert_eq!(defaults.statement_timeout, Some(Duration::from_secs(30)));
     assert_eq!(defaults.connect_options().get_statement_timeout(), None);
     let disabled = ConfigLoader::testing()
         .with_override("database.url", "sqlite::memory:")
         .unwrap()
-        .with_override("database.statement_timeout_ms", serde_json::Value::Null)
+        .with_override("database.statement_timeout", serde_json::Value::Null)
         .unwrap()
         .load()
         .unwrap()
         .section::<DatabaseConfig>()
         .unwrap();
-    assert_eq!(disabled.statement_timeout_ms, None);
+    assert_eq!(disabled.statement_timeout, None);
 }
 
 #[tokio::test]
@@ -118,9 +118,9 @@ async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
         .unwrap()
         .with_override("database.max_connections", 1)
         .unwrap()
-        .with_override("database.health_check_interval_secs", 1)
+        .with_override("database.health_check_interval", "1s")
         .unwrap()
-        .with_override("database.health_check_timeout_ms", 200)
+        .with_override("database.health_check_timeout", "200ms")
         .unwrap()
         .with_override("database.health_failure_threshold", 1)
         .unwrap()
@@ -153,9 +153,9 @@ async fn a_memory_database_survives_pool_connection_recycling() {
         .unwrap()
         .with_override("database.max_connections", 1)
         .unwrap()
-        .with_override("database.idle_timeout_secs", 1)
+        .with_override("database.idle_timeout", "1s")
         .unwrap()
-        .with_override("database.max_lifetime_secs", 1)
+        .with_override("database.max_lifetime", "1s")
         .unwrap()
         .load()
         .unwrap();
@@ -304,7 +304,7 @@ async fn shutdown_waits_for_a_release_check_behind_a_cancelled_statement() {
         .unwrap()
         .with_override("database.max_connections", 1)
         .unwrap()
-        .with_override("database.release_ping_timeout_ms", 1_000)
+        .with_override("database.release_ping_timeout", "1s")
         .unwrap()
         .load()
         .unwrap();

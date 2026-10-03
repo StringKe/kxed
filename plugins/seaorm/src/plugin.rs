@@ -61,7 +61,7 @@ impl Plugin for SeaOrmPlugin {
             check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
             let config = ctx.config::<DatabaseConfig>()?;
             let started = Instant::now();
-            let startup_timeout = config.startup_timeout();
+            let startup_timeout = config.startup_timeout;
             // 超时失败时 startup 预算已经用完，关闭新 pool 至少还有一次归还检查的期限。
             let rollback = || {
                 startup_timeout
@@ -140,7 +140,7 @@ impl Plugin for SeaOrmPlugin {
             if let Err(error) = probe(
                 &connection,
                 &fallback,
-                config.health_check_timeout(),
+                config.health_check_timeout,
                 writable,
             )
             .await
@@ -150,8 +150,8 @@ impl Plugin for SeaOrmPlugin {
             }
             let health = ctx.health();
             let stop = ctx.stop_token();
-            let interval = config.health_check_interval();
-            let probe_timeout = config.health_check_timeout();
+            let interval = config.health_check_interval;
+            let probe_timeout = config.health_check_timeout;
             let mut gate = HealthGate::new(config.health_failure_threshold);
             ctx.spawn("database-health", async move {
                 loop {

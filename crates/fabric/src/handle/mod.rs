@@ -142,7 +142,7 @@ struct Inner {
     explicit_identity: bool,
     /// 稳态下每隔多少个 mesh tick 做一次定向 gossip，由 detector 配置换算。
     gossip_ticks: u64,
-    /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_deadline_ms`。
+    /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_deadline`。
     retire_deadline: Duration,
     accepting: AcceptingCheck,
     /// 新 dispatch 与新 Task 执行的接纳位，drain 一开始就关；accepting 要到 drain 结束才关，

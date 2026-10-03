@@ -67,7 +67,7 @@ async fn configured_limits_reach_the_handle() {
 
 #[tokio::test]
 async fn invalid_config_fails_closed_without_echoing_secrets() {
-    let cases: [(&str, serde_json::Value); 10] = [
+    let cases: [(&str, serde_json::Value); 12] = [
         ("search.max_limit", 0.into()),
         ("search.max_limit", 1_001.into()),
         ("search.default_limit", 2_000.into()),
@@ -76,7 +76,9 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         ("search.postgres_text_search_config", "simple; drop".into()),
         ("search.analytics.max_rows", 0.into()),
         ("search.analytics.max_rows", 100_001.into()),
-        ("search.analytics.acquire_timeout_ms", 0.into()),
+        ("search.analytics.acquire_timeout", "0s".into()),
+        ("search.analytics.acquire_timeout_ms", 5_000.into()),
+        ("search.analytics.statement_timeout_ms", 30_000.into()),
         (
             "search.analytics.url",
             "redis://kxed:hunter2@127.0.0.1:6379".into(),
@@ -171,7 +173,7 @@ async fn memory_engine_rejects_an_unacknowledged_cluster() {
 async fn with_unreachable_analytics() -> RunningPluginHarness {
     harness()
         .config_override("search.analytics.url", UNREACHABLE)
-        .config_override("search.analytics.acquire_timeout_ms", 200)
+        .config_override("search.analytics.acquire_timeout", "200ms")
         .boot()
         .await
         .unwrap()
@@ -194,13 +196,13 @@ async fn unreachable_analytics_keeps_the_process_ready() {
 /// PostgreSQL 分析连接带服务端语句期限，客户端放弃等待后语句不再占用分析库；MySQL 的期限是建连时的会话变量，不是连接参数。
 #[test]
 fn analytics_connections_carry_a_statement_timeout() {
-    let options = |url: &str, timeout: Option<u64>| {
+    let options = |url: &str, timeout: Option<&str>| {
         let mut loader = ConfigLoader::testing()
             .with_override("search.analytics.url", url)
             .unwrap();
         if let Some(timeout) = timeout {
             loader = loader
-                .with_override("search.analytics.statement_timeout_ms", timeout)
+                .with_override("search.analytics.statement_timeout", timeout)
                 .unwrap();
         }
         let config = loader.load().unwrap().section::<SearchConfig>().unwrap();
@@ -211,7 +213,7 @@ fn analytics_connections_carry_a_statement_timeout() {
         default.get_statement_timeout(),
         Some(std::time::Duration::from_secs(30))
     );
-    let configured = options(UNREACHABLE, Some(1_500));
+    let configured = options(UNREACHABLE, Some("1500ms"));
     assert_eq!(
         configured.get_statement_timeout(),
         Some(std::time::Duration::from_millis(1_500))
@@ -220,7 +222,7 @@ fn analytics_connections_carry_a_statement_timeout() {
     assert_eq!(mysql.get_statement_timeout(), None);
 
     let zero = ConfigLoader::testing()
-        .with_override("search.analytics.statement_timeout_ms", 0)
+        .with_override("search.analytics.statement_timeout", "0s")
         .and_then(|loader| loader.load())
         .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()));
     assert!(zero.is_err());

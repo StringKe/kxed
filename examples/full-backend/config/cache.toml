@@ -1,3 +1,3 @@
 max_capacity_bytes = 16777216
-time_to_live_secs = 300
-time_to_idle_secs = 60
+time_to_live = "5m"
+time_to_idle = "1m"

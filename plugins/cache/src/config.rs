@@ -4,7 +4,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const MAX_EXPIRATION_SECS: u64 = 31_536_000_000;
+/// moka 在 build 时对超过 1000 个 365 天的期限 panic，配置期先拒绝。
+const MAX_EXPIRATION: Duration = Duration::from_secs(31_536_000_000);
 const MAX_CAPACITY_BYTES: u64 = 1_073_741_824;
 const MAX_ENTRIES: u64 = 1_048_576;
 
@@ -12,8 +13,10 @@ const MAX_ENTRIES: u64 = 1_048_576;
 pub struct CacheConfig {
     pub max_capacity_bytes: u64,
     pub max_entries: u64,
-    pub time_to_live_secs: Option<u64>,
-    pub time_to_idle_secs: Option<u64>,
+    #[serde(with = "humantime_serde")]
+    pub time_to_live: Option<Duration>,
+    #[serde(with = "humantime_serde")]
+    pub time_to_idle: Option<Duration>,
     pub allow_process_local_in_cluster: bool,
 }
 
@@ -24,8 +27,8 @@ impl ConfigSection for CacheConfig {
         json!({
             "max_capacity_bytes": 67_108_864,
             "max_entries": 65_536,
-            "time_to_live_secs": 300,
-            "time_to_idle_secs": null,
+            "time_to_live": "5m",
+            "time_to_idle": null,
             "allow_process_local_in_cluster": false
         })
     }
@@ -45,8 +48,8 @@ impl ConfigSection for CacheConfig {
             1,
             MAX_ENTRIES,
         )?;
-        validate_optional("time_to_live_secs", self.time_to_live_secs)?;
-        validate_optional("time_to_idle_secs", self.time_to_idle_secs)
+        validate_optional("time_to_live", self.time_to_live)?;
+        validate_optional("time_to_idle", self.time_to_idle)
     }
 }
 
@@ -60,30 +63,25 @@ impl CacheConfig {
                     u32::try_from(key.len().saturating_add(value.len())).unwrap_or(u32::MAX);
                 payload.max(minimum_weight)
             });
-        if let Some(seconds) = self.time_to_live_secs {
-            builder = builder.time_to_live(Duration::from_secs(seconds));
+        if let Some(duration) = self.time_to_live {
+            builder = builder.time_to_live(duration);
         }
-        if let Some(seconds) = self.time_to_idle_secs {
-            builder = builder.time_to_idle(Duration::from_secs(seconds));
+        if let Some(duration) = self.time_to_idle {
+            builder = builder.time_to_idle(duration);
         }
         builder.build()
     }
 }
 
-fn validate_optional(name: &str, value: Option<u64>) -> Result<(), ConfigError> {
-    if let Some(value) = value {
-        if !(1..=MAX_EXPIRATION_SECS).contains(&value) {
-            return Err(section_error(format!(
-                "{name} must be between 1 and {MAX_EXPIRATION_SECS}"
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn section_error(message: impl Into<String>) -> ConfigError {
-    ConfigError::Section {
-        namespace: CacheConfig::NAMESPACE,
-        message: message.into(),
+fn validate_optional(name: &str, value: Option<Duration>) -> Result<(), ConfigError> {
+    match value {
+        Some(value) => ConfigError::ensure_duration_range(
+            CacheConfig::NAMESPACE,
+            name,
+            value,
+            Duration::from_secs(1),
+            MAX_EXPIRATION,
+        ),
+        None => Ok(()),
     }
 }

@@ -1,4 +1,4 @@
-use super::{LakeEngine, TextMatch, MAX_LAKE_QUERY_TIMEOUT};
+use super::{LakeEngine, TextMatch, DEFAULT_LAKE_QUERY_TIMEOUT, MAX_LAKE_QUERY_TIMEOUT};
 use crate::SearchError;
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -12,7 +12,8 @@ const MAX_URL_BYTES: usize = 8_192;
 pub struct LakeConfig {
     /// `lake://user:password@host:443/database?warehouse=name`，是 secret。
     pub url: SecretString,
-    pub query_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub query_timeout: Duration,
     pub text_match: TextMatchSetting,
 }
 
@@ -27,19 +28,18 @@ impl LakeConfig {
     pub fn defaults() -> Value {
         json!({
             "url": "",
-            "query_timeout_ms": 30_000,
+            "query_timeout": crate::config::humantime(DEFAULT_LAKE_QUERY_TIMEOUT),
             "text_match": "inverted_index"
         })
     }
 
     pub fn validate(&self, namespace: &'static str) -> Result<(), ConfigError> {
-        let max = MAX_LAKE_QUERY_TIMEOUT.as_millis() as u64;
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             namespace,
-            "lake.query_timeout_ms",
-            self.query_timeout_ms,
-            1_000,
-            max,
+            "lake.query_timeout",
+            self.query_timeout,
+            Duration::from_secs(1),
+            MAX_LAKE_QUERY_TIMEOUT,
         )?;
         let url = self.url.expose_secret();
         if url.is_empty() {
@@ -70,7 +70,7 @@ impl LakeConfig {
             TextMatchSetting::Substring => TextMatch::Substring,
         };
         let engine = LakeEngine::new(url)?
-            .with_query_timeout(Duration::from_millis(self.query_timeout_ms))
+            .with_query_timeout(self.query_timeout)
             .with_text_match(text_match);
         Ok(Some(engine))
     }

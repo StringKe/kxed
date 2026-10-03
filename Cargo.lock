@@ -2242,6 +2242,7 @@ dependencies = [
  "dotenvy",
  "futures-util",
  "http-body",
+ "humantime",
  "inventory",
  "libc",
  "parking_lot",
@@ -2412,6 +2413,8 @@ dependencies = [
  "flume",
  "futures-util",
  "getrandom 0.3.4",
+ "humantime",
+ "humantime-serde",
  "kxed-core",
  "libc",
  "parking_lot",
@@ -2527,6 +2530,7 @@ dependencies = [
 name = "kxed-plugin-cache"
 version = "0.1.0"
 dependencies = [
+ "humantime-serde",
  "kxed-core",
  "moka",
  "serde",
@@ -2569,6 +2573,7 @@ name = "kxed-plugin-redis"
 version = "0.1.0"
 dependencies = [
  "fred",
+ "humantime-serde",
  "kxed-core",
  "serde",
  "serde_json",
@@ -2581,6 +2586,7 @@ dependencies = [
 name = "kxed-plugin-seaorm"
 version = "0.1.0"
 dependencies = [
+ "humantime-serde",
  "inventory",
  "kxed-core",
  "kxed-plugin-seaorm-macros",
@@ -2613,6 +2619,7 @@ dependencies = [
  "chrono",
  "form_urlencoded",
  "futures-util",
+ "humantime-serde",
  "kxed-core",
  "kxed-plugin-seaorm",
  "metrics",
@@ -2652,6 +2659,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "http-body-util",
+ "humantime-serde",
  "kxed-core",
  "kxed-plugin-redis",
  "moka",

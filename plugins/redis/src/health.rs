@@ -24,7 +24,7 @@ impl ProbeClient {
         let task = connect_single(
             client.connect(),
             client.wait_for_connect(),
-            config.startup_timeout(),
+            config.startup_timeout,
             &PROBE,
         )
         .await?;

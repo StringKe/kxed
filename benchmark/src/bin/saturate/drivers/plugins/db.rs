@@ -34,8 +34,8 @@ pub(crate) async fn seaorm_pool(window: Duration) -> Result<Report, String> {
         ("database.max_connections", json!(POOL)),
         ("database.min_connections", json!(POOL)),
         (
-            "database.acquire_timeout_ms",
-            json!(ACQUIRE_TIMEOUT.as_millis() as u64),
+            "database.acquire_timeout",
+            json!(format!("{}ms", ACQUIRE_TIMEOUT.as_millis())),
         ),
     ])?;
     let mut manager = PluginManager::new();

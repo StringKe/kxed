@@ -86,7 +86,7 @@ async fn anonymous_records_expire_after_the_anonymous_ttl() {
         .route("/login", get(login))
         .route("/whoami", get(whoami));
     let mut running = PluginHarness::new()
-        .config_override("session.anonymous.ttl_seconds", 1)
+        .config_override("session.anonymous.ttl", "1s")
         .plugin(SessionPlugin::new())
         .boot_http(router, None)
         .await

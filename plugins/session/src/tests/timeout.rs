@@ -60,7 +60,7 @@ async fn mark(session: Session) -> StatusCode {
     }
 }
 
-/// 卡住的 backend 在 `session.backend_timeout_ms` 内让请求以 503 结束，并按操作计入 backend 错误。
+/// 卡住的 backend 在 `session.backend_timeout` 内让请求以 503 结束，并按操作计入 backend 错误。
 #[tokio::test]
 async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     let hung = Arc::new(AtomicBool::new(false));
@@ -69,7 +69,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         hung: hung.clone(),
     };
     let mut running = PluginHarness::new()
-        .config_override("session.backend_timeout_ms", 100)
+        .config_override("session.backend_timeout", "100ms")
         .plugin(SessionPlugin::with_backend(backend))
         .boot_http(Router::new().route("/", get(mark)), None)
         .await
@@ -175,7 +175,7 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
         backend.deletes.clone(),
     );
     let mut running = PluginHarness::new()
-        .config_override("session.backend_timeout_ms", 100)
+        .config_override("session.backend_timeout", "100ms")
         .plugin(SessionPlugin::with_backend(backend))
         .boot_http(Router::new().route("/", get(read_twice)), None)
         .await
@@ -203,15 +203,12 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
 fn backend_timeout_defaults_and_rejects_out_of_range_values() {
     let defaults = ConfigLoader::testing().load().unwrap();
     assert_eq!(
-        defaults
-            .section::<SessionConfig>()
-            .unwrap()
-            .backend_timeout_ms,
-        5_000
+        defaults.section::<SessionConfig>().unwrap().backend_timeout,
+        std::time::Duration::from_secs(5)
     );
-    for value in [0_u64, 300_001] {
+    for value in ["0s", "300001ms"] {
         let message = ConfigLoader::testing()
-            .with_override("session.backend_timeout_ms", value)
+            .with_override("session.backend_timeout", value)
             .unwrap()
             .load()
             .unwrap()
@@ -219,6 +216,6 @@ fn backend_timeout_defaults_and_rejects_out_of_range_values() {
             .err()
             .expect("an out of range backend timeout must fail closed")
             .to_string();
-        assert!(message.contains("backend_timeout_ms"), "{message}");
+        assert!(message.contains("backend_timeout"), "{message}");
     }
 }

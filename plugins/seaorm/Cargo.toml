@@ -18,6 +18,7 @@ with-time = ["sea-orm/with-time"]
 stream = ["sea-orm/stream"]
 
 [dependencies]
+humantime-serde = "1"
 inventory = "0.3"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-seaorm-macros = { version = "0.1.0", path = "macros" }

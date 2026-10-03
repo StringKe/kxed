@@ -6,14 +6,14 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_URL_BYTES: u64 = 8_192;
-const MAX_TIMEOUT_MS: u64 = 300_000;
 
 /// `search.typesense` 配置段，由 `search.engine = "typesense"` 选用；`url` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
 pub struct TypesenseConfig {
     pub url: SecretString,
     pub api_key: SecretString,
-    pub timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
     pub index_prefix: String,
     pub locale: String,
 }
@@ -23,7 +23,7 @@ impl TypesenseConfig {
         json!({
             "url": "",
             "api_key": "",
-            "timeout_ms": 10_000,
+            "timeout": "10s",
             "index_prefix": "",
             "locale": ""
         })
@@ -35,12 +35,12 @@ impl TypesenseConfig {
             namespace,
             message: message.to_owned(),
         };
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             namespace,
-            "typesense.timeout_ms",
-            self.timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
+            "typesense.timeout",
+            self.timeout,
+            crate::config::MIN_TIMEOUT,
+            crate::config::MAX_TIMEOUT,
         )?;
         crate::http::index_prefix("typesense", self.index_prefix.clone())
             .map_err(|error| section(&error.to_string()))?;
@@ -80,7 +80,7 @@ impl TypesenseConfig {
         TypesenseEngine::new(
             self.url.expose_secret(),
             self.api_key.expose_secret(),
-            Duration::from_millis(self.timeout_ms),
+            self.timeout,
         )?
         .with_index_prefix(self.index_prefix.clone())?
         .with_locale(self.locale.clone())

@@ -12,11 +12,11 @@ mod session;
 
 pub use boot::MIN_PSK_BYTES;
 use boot::{validate_advertise, validate_psk};
-use detector::detector;
 pub use detector::FabricDetector;
+use detector::{detector, validate_detector};
 use placement::placement_quorum;
 use section::FabricSection;
-use session::retire_deadline;
+use session::{retire_deadline, validate_retire_deadline};
 
 use seed::parse_seed_list;
 
@@ -139,10 +139,10 @@ impl FabricConfig {
         )?;
         let detector = detector(
             get("DETECTOR_PHI_THRESHOLD")?.as_deref(),
-            get("DETECTOR_GOSSIP_INTERVAL_MS")?.as_deref(),
-            get("DETECTOR_DEAD_NODE_GRACE_SECS")?.as_deref(),
+            get("DETECTOR_GOSSIP_INTERVAL")?.as_deref(),
+            get("DETECTOR_DEAD_NODE_GRACE")?.as_deref(),
         )?;
-        let retire_deadline = retire_deadline(get("SESSION_RETIRE_DEADLINE_MS")?.as_deref())?;
+        let retire_deadline = retire_deadline(get("SESSION_RETIRE_DEADLINE")?.as_deref())?;
         Ok(Self {
             node_id,
             generation,
@@ -190,13 +190,14 @@ impl FabricConfig {
             &seeds,
         )?;
         let psk = validate_psk(settings.psk.clone())?;
-        let detector = detector(
-            Some(&settings.detector.phi_threshold.to_string()),
-            Some(&settings.detector.gossip_interval_ms.to_string()),
-            Some(&settings.detector.dead_node_grace_secs.to_string()),
-        )?;
-        let retire_deadline =
-            retire_deadline(Some(&settings.session.retire_deadline_ms.to_string()))?;
+        let detector = FabricDetector {
+            phi_threshold: settings.detector.phi_threshold,
+            gossip_interval: settings.detector.gossip_interval,
+            dead_node_grace: settings.detector.dead_node_grace,
+        };
+        validate_detector(&detector)?;
+        let retire_deadline = settings.session.retire_deadline;
+        validate_retire_deadline(retire_deadline)?;
         Ok(Self {
             node_id,
             generation,

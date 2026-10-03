@@ -23,6 +23,8 @@ constant_time_eq = "0.4"
 flume = "0.12"
 futures-util = "0.3"
 getrandom = "0.3"
+humantime = "2"
+humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../core" }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }

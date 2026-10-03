@@ -52,8 +52,8 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
 async fn account_configuration_has_defaults_precedence_and_bounded_credentials() {
     let first = accounts();
     let mut running = PluginHarness::new()
-        .config_override("fly.accounts.challenge_seconds", 60)
-        .config_override("fly.accounts.challenge_seconds", 90)
+        .config_override("fly.accounts.challenge_ttl", "60s")
+        .config_override("fly.accounts.challenge_ttl", "90s")
         .plugin(SessionPlugin::new())
         .plugin(auth(first.clone()))
         .plugin(FlyAccountPlugin::new(first))
@@ -61,7 +61,7 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
         .await
         .unwrap();
     let config = running.config::<FlyAccountConfig>().unwrap();
-    assert_eq!(config.challenge_seconds, 90);
+    assert_eq!(config.challenge_ttl, std::time::Duration::from_secs(90));
     assert_eq!(config.max_form_bytes, 16384);
     assert_eq!(config.max_credential_bytes, 1024);
     running.shutdown().await.unwrap();
@@ -78,6 +78,27 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
         .unwrap()
         .to_string()
         .contains("max_credential_bytes"));
+    for (key, value) in [
+        ("fly.accounts.challenge_seconds", serde_json::json!(300)),
+        ("fly.accounts.challenge_ttl", serde_json::json!("29s")),
+        ("fly.accounts.challenge_ttl", serde_json::json!("901s")),
+    ] {
+        let third = accounts();
+        let message = PluginHarness::new()
+            .config_override(key, value)
+            .plugin(SessionPlugin::new())
+            .plugin(auth(third.clone()))
+            .plugin(FlyAccountPlugin::new(third))
+            .boot()
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("{key} must fail closed"))
+            .to_string();
+        assert!(
+            message.contains(key.trim_start_matches("fly.accounts.")),
+            "{message}"
+        );
+    }
 }
 
 struct ConflictingAuthentication;

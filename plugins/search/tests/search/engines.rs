@@ -8,6 +8,7 @@ use kxed_plugin_search::{
     SearchConfig, SearchEngine, SearchError, SearchPlugin, SearchRequest, TextMatchSetting,
 };
 use std::fs;
+use std::time::Duration;
 
 /// 端口 1 上没有服务：引擎构造不建连，调用时返回 `Unavailable`。
 const CLOSED: &str = "http://kxed:hunter2@127.0.0.1:1";
@@ -35,24 +36,23 @@ fn load(overrides: &[(&str, serde_json::Value)]) -> Result<(), String> {
 fn engine_sections_follow_source_precedence() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("config")).unwrap();
-    let file = "engine = \"clickhouse\"\n[clickhouse]\nurl = \"http://file:8123\"\ntimeout_ms = 1000\n\
-                [elasticsearch]\nrefresh = \"wait_for\"\ntimeout_ms = 1000\n[lake]\ntext_match = \"substring\"\n";
+    let file = "engine = \"clickhouse\"\n[clickhouse]\nurl = \"http://file:8123\"\ntimeout = \"1s\"\n\
+                [elasticsearch]\nrefresh = \"wait_for\"\ntimeout = \"1s\"\n[lake]\ntext_match = \"substring\"\n";
     fs::write(root.path().join("config/search.toml"), file).unwrap();
-    let dotenv =
-        "KXED__SEARCH__CLICKHOUSE__TIMEOUT_MS=2000\nKXED__SEARCH__ELASTICSEARCH__TIMEOUT_MS=2000\n";
+    let dotenv = "KXED__SEARCH__CLICKHOUSE__TIMEOUT=2s\nKXED__SEARCH__ELASTICSEARCH__TIMEOUT=2s\n";
     fs::write(root.path().join(".env"), dotenv).unwrap();
     let repository = ConfigLoader::testing()
         .root(root.path())
         .read_files(true)
         .read_dotenv(true)
-        .with_override("search.clickhouse.timeout_ms", 3_000)
+        .with_override("search.clickhouse.timeout", "3s")
         .unwrap()
         .load()
         .unwrap();
     let config = repository.section::<SearchConfig>().unwrap();
     assert_eq!(config.engine, EngineKind::ClickHouse);
-    assert_eq!(config.clickhouse.timeout_ms, 3_000);
-    assert_eq!(config.elasticsearch.timeout_ms, 2_000);
+    assert_eq!(config.clickhouse.timeout, Duration::from_secs(3));
+    assert_eq!(config.elasticsearch.timeout, Duration::from_secs(2));
     assert_eq!(config.elasticsearch.refresh, RefreshSetting::WaitFor);
     assert_eq!(config.opensearch.refresh, RefreshSetting::None);
     assert_eq!(config.lake.text_match, TextMatchSetting::Substring);
@@ -79,7 +79,11 @@ fn engine_sections_fail_closed_without_echoing_secrets() {
             "search.lake.url",
             "mysql://kxed:hunter2@127.0.0.1/db".into(),
         )],
-        vec![("search.lake.query_timeout_ms", 300_001.into())],
+        vec![("search.lake.query_timeout", "300001ms".into())],
+        vec![("search.lake.query_timeout_ms", 30_000.into())],
+        vec![("search.clickhouse.timeout_ms", 10_000.into())],
+        vec![("search.elasticsearch.timeout_ms", 10_000.into())],
+        vec![("search.meilisearch.task_timeout_ms", 10_000.into())],
         vec![("search.lake.text_match", "fuzzy".into())],
         vec![("search.engine", "meilisearch".into())],
         vec![("search.engine", "typesense".into())],
@@ -87,7 +91,8 @@ fn engine_sections_fail_closed_without_echoing_secrets() {
             "search.meilisearch.url",
             "tcp://kxed:hunter2@127.0.0.1:7700".into(),
         )],
-        vec![("search.typesense.timeout_ms", 0.into())],
+        vec![("search.typesense.timeout", "0s".into())],
+        vec![("search.typesense.timeout_ms", 10_000.into())],
     ];
     for overrides in cases {
         let message = load(&overrides).expect_err(overrides[0].0);
@@ -143,7 +148,7 @@ async fn plugin_builds_the_selected_engine_without_connecting() {
         let mut running = harness()
             .config_override("search.engine", engine)
             .config_override(url, CLOSED)
-            .config_override(&format!("search.{engine}.timeout_ms"), 500)
+            .config_override(&format!("search.{engine}.timeout"), "500ms")
             .boot()
             .await
             .unwrap();
@@ -176,7 +181,7 @@ async fn lake_is_published_beside_the_main_engine() {
             "search.lake.url",
             "lake://kxed:hunter2@127.0.0.1:1/sales?sslmode=disable",
         )
-        .config_override("search.lake.query_timeout_ms", 1_000)
+        .config_override("search.lake.query_timeout", "1s")
         .boot()
         .await
         .unwrap();

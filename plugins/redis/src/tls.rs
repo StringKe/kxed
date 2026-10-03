@@ -35,11 +35,11 @@ fn invalid_url() -> PluginError {
 }
 
 impl RedisConfig {
-    /// pool 与探测 client 共用的 Fred `Config`。根证书读盘在阻塞线程里完成，受 `startup_timeout_ms` 约束。
+    /// pool 与探测 client 共用的 Fred `Config`。根证书读盘在阻塞线程里完成，受 `startup_timeout` 约束。
     #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
     pub(crate) async fn client_config(&self) -> PluginResult<Config> {
         let url = self.url.expose_secret();
-        with_roots(url, self.startup_timeout(), rustls_connector).await
+        with_roots(url, self.startup_timeout, rustls_connector).await
     }
 
     #[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
@@ -100,7 +100,7 @@ where
         Ok(Err(_)) => return Err(redis_error("redis TLS root certificate loading panicked")),
         Err(_) => {
             return Err(redis_error(
-                "redis TLS root certificates were not loaded within startup_timeout_ms",
+                "redis TLS root certificates were not loaded within startup_timeout",
             ))
         }
     };
@@ -142,7 +142,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(started.elapsed() < Duration::from_secs(1), "{error}");
-        assert!(error.contains("startup_timeout_ms"), "{error}");
+        assert!(error.contains("startup_timeout"), "{error}");
     }
 
     #[tokio::test]

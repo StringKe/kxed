@@ -5,11 +5,12 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_CONNECTIONS: u32 = 256;
-const MAX_TIMEOUT_MS: u64 = 300_000;
-const MAX_HEALTH_INTERVAL_SECS: u64 = 86_400;
+const MIN_TIMEOUT: Duration = Duration::from_millis(1);
+const MAX_TIMEOUT: Duration = Duration::from_secs(300);
+const MAX_HEALTH_INTERVAL: Duration = Duration::from_secs(86_400);
 const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
-const MAX_RETENTION_SECS: u64 = 31_536_000;
-const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
+const MAX_RETENTION: Duration = Duration::from_secs(31_557_600);
+const MAX_STATEMENT_TIMEOUT: Duration = Duration::from_secs(86_400);
 const MAX_URL_BYTES: usize = 8_192;
 /// 取出前不逐次 ping；空闲这么久的连接可能已被服务端或中间设备断开，借出前探活一次。
 pub(crate) const IDLE_PING_AFTER: Duration = Duration::from_secs(60);
@@ -19,17 +20,25 @@ pub struct DatabaseConfig {
     pub url: SecretString,
     pub max_connections: u32,
     pub min_connections: u32,
-    pub startup_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub startup_timeout: Duration,
     /// SQLx 的 acquire 期限同时约束建连，没有独立的建连超时。
-    pub acquire_timeout_ms: u64,
-    pub idle_timeout_secs: Option<u64>,
-    pub max_lifetime_secs: Option<u64>,
-    pub statement_timeout_ms: Option<u64>,
-    pub health_check_interval_secs: u64,
-    pub health_check_timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub acquire_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    pub idle_timeout: Option<Duration>,
+    #[serde(with = "humantime_serde")]
+    pub max_lifetime: Option<Duration>,
+    #[serde(with = "humantime_serde")]
+    pub statement_timeout: Option<Duration>,
+    #[serde(with = "humantime_serde")]
+    pub health_check_interval: Duration,
+    #[serde(with = "humantime_serde")]
+    pub health_check_timeout: Duration,
     pub health_failure_threshold: u32,
     /// 归还 ping 要先读完被取消语句的剩余结果，慢库上需要比健康探测更宽的期限。
-    pub release_ping_timeout_ms: Option<u64>,
+    #[serde(with = "humantime_serde")]
+    pub release_ping_timeout: Option<Duration>,
     /// URL 可能本来就指向只读副本，所以默认不检查；开启后连到只读节点算探测失败，归还的连接被关闭。
     pub require_writable: bool,
     pub sqlx_logging: bool,
@@ -57,15 +66,15 @@ impl ConfigSection for DatabaseConfig {
             "url": "",
             "max_connections": 20,
             "min_connections": 1,
-            "startup_timeout_ms": 10_000,
-            "acquire_timeout_ms": 5_000,
-            "idle_timeout_secs": 600,
-            "max_lifetime_secs": 1_800,
-            "statement_timeout_ms": 30_000,
-            "health_check_interval_secs": 30,
-            "health_check_timeout_ms": 2_000,
+            "startup_timeout": "10s",
+            "acquire_timeout": "5s",
+            "idle_timeout": "10m",
+            "max_lifetime": "30m",
+            "statement_timeout": "30s",
+            "health_check_interval": "30s",
+            "health_check_timeout": "2s",
             "health_failure_threshold": 3,
-            "release_ping_timeout_ms": null,
+            "release_ping_timeout": null,
             "require_writable": false,
             "sqlx_logging": false,
             "sqlite_journal_mode": null
@@ -97,18 +106,17 @@ impl ConfigSection for DatabaseConfig {
             ));
         }
         for (name, value) in [
-            ("startup_timeout_ms", self.startup_timeout_ms),
-            ("acquire_timeout_ms", self.acquire_timeout_ms),
-            ("health_check_timeout_ms", self.health_check_timeout_ms),
+            ("startup_timeout", self.startup_timeout),
+            ("acquire_timeout", self.acquire_timeout),
+            ("health_check_timeout", self.health_check_timeout),
         ] {
-            ConfigError::ensure_range(DatabaseConfig::NAMESPACE, name, value, 1, MAX_TIMEOUT_MS)?;
+            validate_duration(name, value, MIN_TIMEOUT, MAX_TIMEOUT)?;
         }
-        ConfigError::ensure_range(
-            DatabaseConfig::NAMESPACE,
-            "health_check_interval_secs",
-            self.health_check_interval_secs,
-            1,
-            MAX_HEALTH_INTERVAL_SECS,
+        validate_duration(
+            "health_check_interval",
+            self.health_check_interval,
+            Duration::from_secs(1),
+            MAX_HEALTH_INTERVAL,
         )?;
         ConfigError::ensure_range(
             DatabaseConfig::NAMESPACE,
@@ -117,26 +125,37 @@ impl ConfigSection for DatabaseConfig {
             1,
             MAX_HEALTH_FAILURE_THRESHOLD,
         )?;
-        validate_optional(
-            "release_ping_timeout_ms",
-            self.release_ping_timeout_ms,
-            MAX_TIMEOUT_MS,
-        )?;
-        validate_optional(
-            "idle_timeout_secs",
-            self.idle_timeout_secs,
-            MAX_RETENTION_SECS,
-        )?;
-        validate_optional(
-            "max_lifetime_secs",
-            self.max_lifetime_secs,
-            MAX_RETENTION_SECS,
-        )?;
-        validate_optional(
-            "statement_timeout_ms",
-            self.statement_timeout_ms,
-            MAX_STATEMENT_TIMEOUT_MS,
-        )
+        for (name, value, min, max) in [
+            (
+                "release_ping_timeout",
+                self.release_ping_timeout,
+                MIN_TIMEOUT,
+                MAX_TIMEOUT,
+            ),
+            (
+                "idle_timeout",
+                self.idle_timeout,
+                Duration::from_secs(1),
+                MAX_RETENTION,
+            ),
+            (
+                "max_lifetime",
+                self.max_lifetime,
+                Duration::from_secs(1),
+                MAX_RETENTION,
+            ),
+            (
+                "statement_timeout",
+                self.statement_timeout,
+                MIN_TIMEOUT,
+                MAX_STATEMENT_TIMEOUT,
+            ),
+        ] {
+            if let Some(value) = value {
+                validate_duration(name, value, min, max)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -173,23 +192,10 @@ fn has_primary(value: &str) -> bool {
 }
 
 impl DatabaseConfig {
-    pub fn startup_timeout(&self) -> Duration {
-        Duration::from_millis(self.startup_timeout_ms)
-    }
-
-    pub fn health_check_interval(&self) -> Duration {
-        Duration::from_secs(self.health_check_interval_secs)
-    }
-
-    pub fn health_check_timeout(&self) -> Duration {
-        Duration::from_millis(self.health_check_timeout_ms)
-    }
-
+    /// 未配置时取健康探测与 acquire 期限中较长的一个。
     pub fn release_ping_timeout(&self) -> Duration {
-        Duration::from_millis(
-            self.release_ping_timeout_ms
-                .unwrap_or(self.health_check_timeout_ms.max(self.acquire_timeout_ms)),
-        )
+        self.release_ping_timeout
+            .unwrap_or(self.health_check_timeout.max(self.acquire_timeout))
     }
 
     pub(crate) fn connect_options(&self) -> ConnectOptions {
@@ -197,11 +203,11 @@ impl DatabaseConfig {
         options
             .max_connections(self.max_connections)
             .min_connections(self.min_connections)
-            .acquire_timeout(Duration::from_millis(self.acquire_timeout_ms))
+            .acquire_timeout(self.acquire_timeout)
             .sqlx_logging(self.sqlx_logging)
             .test_before_acquire_if_idle_for(IDLE_PING_AFTER);
-        options.idle_timeout(self.idle_timeout_secs.map(Duration::from_secs));
-        options.max_lifetime(self.max_lifetime_secs.map(Duration::from_secs));
+        options.idle_timeout(self.idle_timeout);
+        options.max_lifetime(self.max_lifetime);
         #[cfg(feature = "sqlite")]
         if let Some(mode) = self.sqlite_journal_mode {
             options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
@@ -210,7 +216,7 @@ impl DatabaseConfig {
             &mut options,
             self.release_ping_timeout(),
             self.require_writable,
-            self.statement_timeout_ms.map(Duration::from_millis),
+            self.statement_timeout,
         );
         options
     }
@@ -220,7 +226,7 @@ impl DatabaseConfig {
         options
             .max_connections(1)
             .min_connections(0)
-            .acquire_timeout(self.health_check_timeout())
+            .acquire_timeout(self.health_check_timeout)
             .connect_lazy(true);
         options
     }
@@ -240,11 +246,13 @@ impl From<SqliteJournalMode> for sea_orm::sqlx::sqlite::SqliteJournalMode {
     }
 }
 
-fn validate_optional(name: &str, value: Option<u64>, max: u64) -> Result<(), ConfigError> {
-    if let Some(value) = value {
-        ConfigError::ensure_range(DatabaseConfig::NAMESPACE, name, value, 1, max)?;
-    }
-    Ok(())
+fn validate_duration(
+    name: &str,
+    value: Duration,
+    min: Duration,
+    max: Duration,
+) -> Result<(), ConfigError> {
+    ConfigError::ensure_duration_range(DatabaseConfig::NAMESPACE, name, value, min, max)
 }
 
 fn section_error(message: impl Into<String>) -> ConfigError {

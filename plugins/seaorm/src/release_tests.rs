@@ -5,7 +5,7 @@ use kxed_core::ConfigLoader;
 use std::sync::Arc;
 use std::time::Duration;
 
-fn config(overrides: &[(&str, u64)]) -> Result<Arc<DatabaseConfig>, kxed_core::ConfigError> {
+fn config(overrides: &[(&str, &str)]) -> Result<Arc<DatabaseConfig>, kxed_core::ConfigError> {
     let mut loader = ConfigLoader::testing()
         .with_override("database.url", "sqlite::memory:")
         .unwrap();
@@ -30,26 +30,26 @@ fn writable(url: &str, value: bool) -> Result<Arc<DatabaseConfig>, kxed_core::Co
 #[test]
 fn the_release_ping_bound_is_independent_of_the_health_probe() {
     let default = config(&[]).unwrap();
-    assert_eq!(default.health_check_timeout(), Duration::from_secs(2));
+    assert_eq!(default.health_check_timeout, Duration::from_secs(2));
     assert_eq!(default.release_ping_timeout(), Duration::from_secs(5));
 
     let slow_probe = config(&[
-        ("database.acquire_timeout_ms", 1_000),
-        ("database.health_check_timeout_ms", 3_000),
+        ("database.acquire_timeout", "1s"),
+        ("database.health_check_timeout", "3s"),
     ])
     .unwrap();
     assert_eq!(slow_probe.release_ping_timeout(), Duration::from_secs(3));
 
-    let explicit = config(&[("database.release_ping_timeout_ms", 12_000)]).unwrap();
+    let explicit = config(&[("database.release_ping_timeout", "12s")]).unwrap();
     assert_eq!(explicit.release_ping_timeout(), Duration::from_secs(12));
-    assert_eq!(explicit.health_check_timeout(), Duration::from_secs(2));
+    assert_eq!(explicit.health_check_timeout, Duration::from_secs(2));
 
-    for rejected in [0, 300_001] {
-        let error = config(&[("database.release_ping_timeout_ms", rejected)])
+    for rejected in ["0s", "300001ms"] {
+        let error = config(&[("database.release_ping_timeout", rejected)])
             .err()
             .expect("out of range release ping timeout must fail closed")
             .to_string();
-        assert!(error.contains("release_ping_timeout_ms"), "{error}");
+        assert!(error.contains("release_ping_timeout"), "{error}");
     }
 }
 

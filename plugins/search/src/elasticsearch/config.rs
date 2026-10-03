@@ -5,7 +5,6 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_URL_BYTES: usize = 8_192;
-const MAX_TIMEOUT_MS: u64 = 300_000;
 const MAX_BATCH_DOCS: u64 = 100_000;
 const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -22,7 +21,8 @@ pub struct ClusterConfig {
     /// 为空时检索使用 `analyzer`。
     pub search_analyzer: String,
     pub refresh: RefreshSetting,
-    pub timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
     pub max_batch_docs: u32,
     pub max_batch_bytes: u64,
 }
@@ -46,7 +46,7 @@ impl ClusterConfig {
             "analyzer": "standard",
             "search_analyzer": "",
             "refresh": "none",
-            "timeout_ms": 10_000,
+            "timeout": "10s",
             "max_batch_docs": 1_000,
             "max_batch_bytes": 10 * 1024 * 1024
         })
@@ -60,12 +60,12 @@ impl ClusterConfig {
         required: bool,
     ) -> Result<(), ConfigError> {
         let error = |message: String| ConfigError::Section { namespace, message };
-        ConfigError::ensure_range(
+        ConfigError::ensure_duration_range(
             namespace,
-            &format!("{section}.timeout_ms"),
-            self.timeout_ms,
-            1,
-            MAX_TIMEOUT_MS,
+            &format!("{section}.timeout"),
+            self.timeout,
+            crate::config::MIN_TIMEOUT,
+            crate::config::MAX_TIMEOUT,
         )?;
         ConfigError::ensure_range(
             namespace,
@@ -125,7 +125,7 @@ impl ClusterConfig {
                 RefreshSetting::WaitFor => Refresh::WaitFor,
                 RefreshSetting::Immediate => Refresh::Immediate,
             })
-            .timeout(Duration::from_millis(self.timeout_ms))
+            .timeout(self.timeout)
             .max_batch(self.max_batch_docs, self.max_batch_bytes);
         if !self.search_analyzer.is_empty() {
             options = options.search_analyzer(self.search_analyzer.clone());

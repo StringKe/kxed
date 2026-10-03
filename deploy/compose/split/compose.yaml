@@ -44,10 +44,10 @@ services:
       # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
       # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
       KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
-      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS: "500"
-      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS: "3600"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
       # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-      KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS: "3000"
+      KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
       # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
       # 这个 preset 只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
       KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
@@ -125,10 +125,10 @@ services:
       # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
       # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
       KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
-      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS: "500"
-      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS: "3600"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
       # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-      KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS: "3000"
+      KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
       # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
       KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY: "4"
       # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。

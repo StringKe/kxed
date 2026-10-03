@@ -19,7 +19,7 @@ use socket::enable_liveness_bounds;
 /// 这三件事的节奏不随 gossip 间隔变化。定向 gossip 只按整数个 tick 抽稀。
 pub(super) const MESH_TICK: Duration = Duration::from_millis(100);
 
-/// 稳态下每隔多少个 tick 做一次定向 gossip；由 `fabric.detector.gossip_interval_ms`
+/// 稳态下每隔多少个 tick 做一次定向 gossip；由 `fabric.detector.gossip_interval`
 /// 换算，否则配置改了间隔而 mesh 仍按固定 500ms 推送。
 pub(super) fn gossip_ticks(interval: Duration) -> u64 {
     let ticks = interval.as_millis() / MESH_TICK.as_millis();

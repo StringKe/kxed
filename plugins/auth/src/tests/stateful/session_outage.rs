@@ -139,7 +139,7 @@ async fn boot(backend: Scripted) -> RunningPluginHarness {
         .with_sessions()
         .guard(admin);
     super::harness()
-        .config_override("session.backend_timeout_ms", 250)
+        .config_override("session.backend_timeout", "250ms")
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(plugin)
         .boot_http(routes(), None)

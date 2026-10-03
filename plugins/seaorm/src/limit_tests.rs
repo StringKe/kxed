@@ -53,7 +53,7 @@ async fn a_pool_of_256_lends_every_connection_and_times_out_the_next() {
     let repository = loader("sqlite::memory:")
         .with_override("database.max_connections", 256)
         .unwrap()
-        .with_override("database.acquire_timeout_ms", 200)
+        .with_override("database.acquire_timeout", "200ms")
         .unwrap()
         .load()
         .unwrap();

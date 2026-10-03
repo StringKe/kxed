@@ -16,8 +16,8 @@ async fn backpressure_rejections_leave_the_connection_flushing_later_commands() 
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.max_command_buffer_len", 1),
-            ("redis.command_timeout_ms", 30_000),
+            ("redis.max_command_buffer_len", "1"),
+            ("redis.command_timeout", "30s"),
         ],
     );
     manager.boot().await.unwrap();

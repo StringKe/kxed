@@ -3,7 +3,6 @@
 //! 际抖动定，硬编码常量在任何一端都不成立。
 
 use super::ConfigError;
-use std::str::FromStr;
 use std::time::Duration;
 
 /// chitchat 失效检测与 gossip 节奏。默认值与曾经的硬编码常量逐位相同，
@@ -22,8 +21,8 @@ impl Default for FabricDetector {
     fn default() -> Self {
         Self {
             phi_threshold: DEFAULT_PHI,
-            gossip_interval: Duration::from_millis(DEFAULT_GOSSIP_MS),
-            dead_node_grace: Duration::from_secs(DEFAULT_GRACE_SECS),
+            gossip_interval: DEFAULT_GOSSIP,
+            dead_node_grace: DEFAULT_GRACE,
         }
     }
 }
@@ -41,37 +40,39 @@ impl FabricDetector {
 }
 
 const DEFAULT_PHI: f64 = 8.0;
-const DEFAULT_GOSSIP_MS: u64 = 500;
-const DEFAULT_GRACE_SECS: u64 = 3600;
+const DEFAULT_GOSSIP: Duration = Duration::from_millis(500);
+const DEFAULT_GRACE: Duration = Duration::from_secs(3600);
 const MAX_INTERVAL_ROUNDS: u32 = 10;
 const PHI_MAX: f64 = 64.0;
-const GOSSIP_MS_MIN: u64 = 50;
-const GOSSIP_MS_MAX: u64 = 5_000;
-const GRACE_SECS_MIN: u64 = 60;
-const GRACE_SECS_MAX: u64 = 86_400;
+const GOSSIP_MIN: Duration = Duration::from_millis(50);
+const GOSSIP_MAX: Duration = Duration::from_secs(5);
+const GRACE_MIN: Duration = Duration::from_secs(60);
+const GRACE_MAX: Duration = Duration::from_secs(86_400);
 
 const PHI_FIELD: &str = "fabric.detector.phi_threshold";
-const GOSSIP_FIELD: &str = "fabric.detector.gossip_interval_ms";
-const GRACE_FIELD: &str = "fabric.detector.dead_node_grace_secs";
+const GOSSIP_FIELD: &str = "fabric.detector.gossip_interval";
+const GRACE_FIELD: &str = "fabric.detector.dead_node_grace";
 
 /// 三个值一律 fail-closed：越界即拒绝启动，错误只报字段路径，不回显输入。
 pub(super) fn detector(
     phi_threshold: Option<&str>,
-    gossip_interval_ms: Option<&str>,
-    dead_node_grace_secs: Option<&str>,
+    gossip_interval: Option<&str>,
+    dead_node_grace: Option<&str>,
 ) -> Result<FabricDetector, ConfigError> {
     let parsed = FabricDetector {
-        phi_threshold: scalar(phi_threshold, PHI_FIELD, DEFAULT_PHI)?,
-        gossip_interval: Duration::from_millis(scalar(
-            gossip_interval_ms,
+        phi_threshold: scalar(phi_threshold, PHI_FIELD, DEFAULT_PHI, str::parse)?,
+        gossip_interval: scalar(
+            gossip_interval,
             GOSSIP_FIELD,
-            DEFAULT_GOSSIP_MS,
-        )?),
-        dead_node_grace: Duration::from_secs(scalar(
-            dead_node_grace_secs,
+            DEFAULT_GOSSIP,
+            humantime::parse_duration,
+        )?,
+        dead_node_grace: scalar(
+            dead_node_grace,
             GRACE_FIELD,
-            DEFAULT_GRACE_SECS,
-        )?),
+            DEFAULT_GRACE,
+            humantime::parse_duration,
+        )?,
     };
     validate_detector(&parsed)?;
     Ok(parsed)
@@ -82,26 +83,23 @@ pub(super) fn validate_detector(detector: &FabricDetector) -> Result<(), ConfigE
     if !(detector.phi_threshold > 0.0 && detector.phi_threshold <= PHI_MAX) {
         return Err(ConfigError::Invalid(PHI_FIELD.into()));
     }
-    let gossip_ms = detector.gossip_interval.as_millis();
-    if !(u128::from(GOSSIP_MS_MIN)..=u128::from(GOSSIP_MS_MAX)).contains(&gossip_ms) {
+    if !(GOSSIP_MIN..=GOSSIP_MAX).contains(&detector.gossip_interval) {
         return Err(ConfigError::Invalid(GOSSIP_FIELD.into()));
     }
-    let grace_secs = detector.dead_node_grace.as_secs();
-    if !(GRACE_SECS_MIN..=GRACE_SECS_MAX).contains(&grace_secs) {
+    if !(GRACE_MIN..=GRACE_MAX).contains(&detector.dead_node_grace) {
         return Err(ConfigError::Invalid(GRACE_FIELD.into()));
     }
     Ok(())
 }
 
-fn scalar<T: FromStr>(
+pub(super) fn scalar<T, E>(
     value: Option<&str>,
     field: &'static str,
     fallback: T,
+    parse: impl FnOnce(&str) -> Result<T, E>,
 ) -> Result<T, ConfigError> {
     match value.map(str::trim).filter(|value| !value.is_empty()) {
         None => Ok(fallback),
-        Some(value) => value
-            .parse::<T>()
-            .map_err(|_| ConfigError::Invalid(field.into())),
+        Some(value) => parse(value).map_err(|_| ConfigError::Invalid(field.into())),
     }
 }

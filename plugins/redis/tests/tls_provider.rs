@@ -10,7 +10,7 @@ async fn tls_start_does_not_depend_on_a_process_wide_crypto_provider() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "rediss://127.0.0.1:1")
         .unwrap()
-        .with_override("redis.startup_timeout_ms", 2_000)
+        .with_override("redis.startup_timeout", "2s")
         .unwrap()
         .load()
         .unwrap();

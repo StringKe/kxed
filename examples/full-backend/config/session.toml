@@ -6,7 +6,7 @@ max_capacity = 12288
 anonymous_max_capacity = 4096
 
 [anonymous]
-ttl_seconds = 1800
+ttl = "30m"
 
 [cookie]
 name = "kxed_full_backend"
@@ -18,4 +18,4 @@ protection = { mode = "signed", key_base64 = "" }
 
 [expiry]
 kind = "on_inactivity"
-seconds = 3600
+duration = "1h"

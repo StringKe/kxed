@@ -1,5 +1,6 @@
 use crate::{SessionConfig, SessionExpiry};
 use kxed_core::ConfigLoader;
+use std::time::Duration;
 use time::OffsetDateTime;
 use tower_sessions::Expiry;
 
@@ -21,31 +22,38 @@ fn zero_memory_capacity_is_rejected() {
 fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
     let defaults = ConfigLoader::testing().load().unwrap();
     let config = defaults.section::<SessionConfig>().unwrap();
-    assert_eq!(config.anonymous.ttl_seconds, 3_600);
+    assert_eq!(config.anonymous.ttl, Duration::from_secs(3_600));
     assert_eq!(config.memory.max_capacity, 12_288);
     assert_eq!(config.memory.anonymous_max_capacity, 4_096);
 
     let layered = ConfigLoader::testing()
-        .with_default("session.anonymous.ttl_seconds", 600)
+        .with_default("session.anonymous.ttl", "10m")
         .unwrap()
-        .with_override("session.anonymous.ttl_seconds", 60)
+        .with_override("session.anonymous.ttl", "1m")
         .unwrap()
         .with_default("session.memory.anonymous_max_capacity", 128)
         .unwrap()
         .load()
         .unwrap();
     let config = layered.section::<SessionConfig>().unwrap();
-    assert_eq!(config.anonymous.ttl_seconds, 60);
+    assert_eq!(config.anonymous.ttl, Duration::from_secs(60));
     assert_eq!(config.memory.anonymous_max_capacity, 128);
 
     for (path, value) in [
-        ("session.anonymous.ttl_seconds", 0_u64),
-        ("session.anonymous.ttl_seconds", 31_536_001),
-        ("session.memory.anonymous_max_capacity", 0),
-        ("session.memory.anonymous_max_capacity", 1_000_001),
+        ("session.anonymous.ttl", serde_json::json!("0s")),
+        ("session.anonymous.ttl", serde_json::json!("366days")),
+        ("session.anonymous.ttl", serde_json::json!(60)),
+        (
+            "session.memory.anonymous_max_capacity",
+            serde_json::json!(0),
+        ),
+        (
+            "session.memory.anonymous_max_capacity",
+            serde_json::json!(1_000_001),
+        ),
     ] {
         let repository = ConfigLoader::testing()
-            .with_override(path, value)
+            .with_override(path, &value)
             .unwrap()
             .load()
             .unwrap();
@@ -57,7 +65,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
 
     let secret = "confidential-anonymous-setting";
     for path in [
-        "session.anonymous.ttl_seconds",
+        "session.anonymous.ttl",
         "session.memory.anonymous_max_capacity",
     ] {
         let repository = ConfigLoader::testing()
@@ -79,6 +87,41 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
         .load()
         .unwrap();
     assert!(typo.section::<SessionConfig>().is_err());
+}
+
+#[test]
+fn unit_suffixed_duration_keys_are_rejected() {
+    for (path, value) in [
+        ("session.backend_timeout_ms", 5_000_u64),
+        ("session.anonymous.ttl_seconds", 3_600),
+        ("session.expiry.seconds", 86_400),
+    ] {
+        let message = ConfigLoader::testing()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap()
+            .section::<SessionConfig>()
+            .err()
+            .unwrap_or_else(|| panic!("{path} must fail closed"))
+            .to_string();
+        let leaf = path.rsplit('.').next().unwrap();
+        assert!(message.contains(leaf), "{message}");
+    }
+}
+
+#[test]
+fn inactivity_expiry_reads_a_humantime_duration() {
+    let repository = ConfigLoader::testing()
+        .with_override("session.expiry.duration", "2h")
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<SessionConfig>().unwrap();
+    let Expiry::OnInactivity(duration) = config.expiry.into_tower().unwrap() else {
+        panic!("on_inactivity must map to Expiry::OnInactivity");
+    };
+    assert_eq!(duration, time::Duration::hours(2));
 }
 
 #[test]
@@ -129,7 +172,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
     assert!(message.contains("exceeds 4096 bytes"), "{message}");
 
     let relative = ConfigLoader::testing()
-        .with_override("session.expiry.seconds", 31_536_001_u64)
+        .with_override("session.expiry.duration", "366days")
         .unwrap()
         .load()
         .unwrap();
@@ -140,7 +183,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
         .unwrap()
         .with_override(
             "session.expiry.unix_timestamp",
-            OffsetDateTime::now_utc().unix_timestamp() + 31_536_001,
+            OffsetDateTime::now_utc().unix_timestamp() + 31_557_601,
         )
         .unwrap()
         .load()

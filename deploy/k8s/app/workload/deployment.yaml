@@ -110,13 +110,13 @@ spec:
             # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
             - name: KXED__FABRIC__DETECTOR__PHI_THRESHOLD
               value: "8"
-            - name: KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS
-              value: "500"
-            - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS
-              value: "3600"
+            - name: KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL
+              value: 500ms
+            - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE
+              value: 1h
             # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-            - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS
-              value: "3000"
+            - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE
+              value: 3s
             # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
             - name: KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY
               value: "4"

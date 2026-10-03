@@ -25,6 +25,8 @@ pub type DatabasePool = DatabaseConnection;
 mod backend_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod cause_tests;
+#[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
+mod config_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod limit_tests;
 #[cfg(all(test, feature = "sqlite"))]

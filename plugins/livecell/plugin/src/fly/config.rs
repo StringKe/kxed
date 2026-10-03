@@ -2,10 +2,13 @@ use crate::TrustedProxyMode;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 #[derive(Deserialize)]
 pub struct FlyAccountConfig {
-    pub challenge_seconds: u64,
+    /// 密码通过后等待第二因素的有效期。
+    #[serde(with = "humantime_serde")]
+    pub challenge_ttl: Duration,
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
     /// 登录限流的来源判定。只有入口代理改写 X-Forwarded-For 时才开 `forwarded_headers`，
@@ -18,7 +21,7 @@ impl ConfigSection for FlyAccountConfig {
 
     fn defaults() -> Value {
         json!({
-            "challenge_seconds": 300,
+            "challenge_ttl": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
             "trusted_proxy": "disabled"
@@ -26,9 +29,13 @@ impl ConfigSection for FlyAccountConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        if !(30..=900).contains(&self.challenge_seconds) {
-            return Err(invalid("challenge_seconds must be between 30 and 900"));
-        }
+        ConfigError::ensure_duration_range(
+            Self::NAMESPACE,
+            "challenge_ttl",
+            self.challenge_ttl,
+            Duration::from_secs(30),
+            Duration::from_secs(900),
+        )?;
         if !(1024..=65536).contains(&self.max_form_bytes) {
             return Err(invalid("max_form_bytes must be between 1024 and 65536"));
         }

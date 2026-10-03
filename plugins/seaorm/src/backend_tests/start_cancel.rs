@@ -26,7 +26,7 @@ async fn a_start_cancelled_during_dialect_detection_closes_its_pool_on_shutdown(
         .unwrap()
         .with_override("database.min_connections", 2)
         .unwrap()
-        .with_override("database.release_ping_timeout_ms", 10_000)
+        .with_override("database.release_ping_timeout", "10s")
         .unwrap()
         .load()
         .unwrap();

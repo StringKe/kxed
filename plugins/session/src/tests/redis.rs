@@ -63,7 +63,7 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
     let mut running = PluginHarness::new()
         .config_override("redis.url", url)
         .config_override("session.max_record_bytes", 256)
-        .config_override("session.anonymous.ttl_seconds", 60)
+        .config_override("session.anonymous.ttl", "60s")
         .plugin(RedisPlugin::new())
         .plugin(SessionPlugin::redis())
         .boot_http(router, None)
@@ -171,7 +171,7 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
         .route("/logout-race", get(delete_then_save));
     let mut running = PluginHarness::new()
         .config_override("redis.url", url)
-        .config_override("session.anonymous.ttl_seconds", 60)
+        .config_override("session.anonymous.ttl", "60s")
         .plugin(RedisPlugin::new())
         .plugin(SessionPlugin::redis())
         .boot_http(router, None)

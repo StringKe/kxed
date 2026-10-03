@@ -4,6 +4,8 @@ use kxed_core::{ConfigError, ConfigLoader};
 use kxed_plugin_search::SearchConfig;
 use serde_json::Value;
 use std::sync::Arc;
+#[cfg(feature = "meilisearch")]
+use std::time::Duration;
 
 fn load(overrides: &[(&str, Value)]) -> Result<Arc<SearchConfig>, ConfigError> {
     let mut loader = ConfigLoader::testing();
@@ -23,18 +25,18 @@ fn an_engine_timeout_at_or_above_the_round_budget_fails_closed() {
             Value::from("http://127.0.0.1:9200"),
         ),
         ("search.sync.enabled", Value::from(true)),
-        ("search.sync.lease_ms", Value::from(10_000)),
+        ("search.sync.lease", Value::from("10s")),
     ];
-    let with = |timeout: u64| {
+    let with = |timeout: &str| {
         let mut overrides = base.to_vec();
-        overrides.push(("search.elasticsearch.timeout_ms", Value::from(timeout)));
+        overrides.push(("search.elasticsearch.timeout", Value::from(timeout)));
         load(&overrides)
     };
-    let error = with(7_500)
+    let error = with("7500ms")
         .map(|_| ())
         .expect_err("7500ms is not below 7500ms");
-    assert!(error.to_string().contains("sync.lease_ms"), "{error}");
-    assert!(with(7_499).is_ok());
+    assert!(error.to_string().contains("sync.lease"), "{error}");
+    assert!(with("7499ms").is_ok());
 
     let disabled = [
         ("search.engine", Value::from("elasticsearch")),
@@ -42,7 +44,7 @@ fn an_engine_timeout_at_or_above_the_round_budget_fails_closed() {
             "search.elasticsearch.url",
             Value::from("http://127.0.0.1:9200"),
         ),
-        ("search.sync.lease_ms", Value::from(1_000)),
+        ("search.sync.lease", Value::from("1s")),
     ];
     assert!(load(&disabled).is_ok(), "sync disabled needs no budget");
 }
@@ -59,19 +61,22 @@ fn meilisearch_counts_the_request_and_the_task_wait() {
         ("search.sync.enabled", Value::from(true)),
     ];
     let defaults = load(&base).unwrap();
-    assert_eq!(defaults.meilisearch.task_timeout_ms, 10_000);
+    assert_eq!(defaults.meilisearch.task_timeout, Duration::from_secs(10));
 
     let mut slow = base.to_vec();
-    slow.push(("search.meilisearch.task_timeout_ms", Value::from(15_000)));
+    slow.push(("search.meilisearch.task_timeout", Value::from("15s")));
     let error = load(&slow)
         .map(|_| ())
         .expect_err("10s + 15s exceeds 22.5s");
-    assert!(error.to_string().contains("sync.lease_ms"), "{error}");
+    assert!(error.to_string().contains("sync.lease"), "{error}");
 
-    slow.push(("search.sync.lease_ms", Value::from(40_000)));
-    assert_eq!(load(&slow).unwrap().meilisearch.task_timeout_ms, 15_000);
+    slow.push(("search.sync.lease", Value::from("40s")));
+    assert_eq!(
+        load(&slow).unwrap().meilisearch.task_timeout,
+        Duration::from_secs(15)
+    );
 
     let mut invalid = base.to_vec();
-    invalid.push(("search.meilisearch.task_timeout_ms", Value::from(0)));
+    invalid.push(("search.meilisearch.task_timeout", Value::from("0s")));
     assert!(load(&invalid).is_err());
 }

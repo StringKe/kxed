@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 const POOL_SIZE: u64 = 2;
 
-fn manager(url: &str, overrides: &[(&str, u64)]) -> PluginManager {
+fn manager(url: &str, overrides: &[(&str, &str)]) -> PluginManager {
     let mut loader = ConfigLoader::testing()
         .with_override("redis.url", url)
         .unwrap()

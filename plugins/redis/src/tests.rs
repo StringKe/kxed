@@ -14,7 +14,7 @@ async fn pool_detects_black_holed_connections_within_the_command_timeout() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "redis://localhost:6379")
         .unwrap()
-        .with_override("redis.command_timeout_ms", 1_500)
+        .with_override("redis.command_timeout", "1500ms")
         .unwrap()
         .load()
         .unwrap();
@@ -147,15 +147,24 @@ fn tls_url_requires_a_compiled_tls_backend() {
 #[test]
 fn resource_amplifying_configuration_is_rejected() {
     for (path, value) in [
-        ("redis.pool_size", 257_u64),
-        ("redis.command_timeout_ms", 300_001),
-        ("redis.health_check_interval_secs", 86_401),
-        ("redis.health_failure_threshold", 0),
-        ("redis.health_failure_threshold", 101),
-        ("redis.max_command_buffer_len", 65_537),
-        ("redis.reconnect_min_delay_ms", 0),
-        ("redis.reconnect_max_delay_ms", 300_001),
-        ("redis.reconnect_backoff_base", 17),
+        ("redis.pool_size", serde_json::json!(257)),
+        ("redis.command_timeout", serde_json::json!("300001ms")),
+        ("redis.health_check_interval", serde_json::json!("86401s")),
+        ("redis.health_failure_threshold", serde_json::json!(0)),
+        ("redis.health_failure_threshold", serde_json::json!(101)),
+        ("redis.max_command_buffer_len", serde_json::json!(65_537)),
+        ("redis.reconnect_min_delay", serde_json::json!("0s")),
+        ("redis.reconnect_max_delay", serde_json::json!("300001ms")),
+        ("redis.reconnect_min_delay", serde_json::json!("31s")),
+        ("redis.reconnect_backoff_base", serde_json::json!(17)),
+        ("redis.command_timeout", serde_json::json!(5_000)),
+        ("redis.startup_timeout_ms", serde_json::json!(10_000)),
+        ("redis.connection_timeout_ms", serde_json::json!(5_000)),
+        ("redis.command_timeout_ms", serde_json::json!(5_000)),
+        ("redis.health_check_interval_secs", serde_json::json!(30)),
+        ("redis.health_check_timeout_ms", serde_json::json!(2_000)),
+        ("redis.reconnect_min_delay_ms", serde_json::json!(100)),
+        ("redis.reconnect_max_delay_ms", serde_json::json!(30_000)),
     ] {
         let repository = ConfigLoader::testing()
             .with_override("redis.url", "redis://localhost:6379")

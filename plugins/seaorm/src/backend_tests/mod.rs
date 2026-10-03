@@ -38,7 +38,7 @@ fn config(url: &str, writable: bool) -> Arc<DatabaseConfig> {
         .unwrap()
         .with_override("database.min_connections", 1)
         .unwrap()
-        .with_override("database.release_ping_timeout_ms", 10_000)
+        .with_override("database.release_ping_timeout", "10s")
         .unwrap()
         .with_override("database.require_writable", writable)
         .unwrap()

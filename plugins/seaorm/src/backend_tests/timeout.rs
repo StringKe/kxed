@@ -1,4 +1,4 @@
-//! `database.statement_timeout_ms` 经插件自己的 `connect_options` 落到真实服务端会话上。
+//! `database.statement_timeout` 经插件自己的 `connect_options` 落到真实服务端会话上。
 
 use super::server_with;
 use crate::DatabaseConfig;
@@ -6,22 +6,22 @@ use kxed_core::ConfigLoader;
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
 
-fn config(url: &str, timeout_ms: Option<u64>) -> Arc<DatabaseConfig> {
+fn config(url: &str, timeout: Option<&str>) -> Arc<DatabaseConfig> {
     let mut loader = ConfigLoader::testing()
         .with_override("database.url", url)
         .unwrap()
         .with_override("database.max_connections", 1)
         .unwrap();
-    if let Some(timeout_ms) = timeout_ms {
+    if let Some(timeout) = timeout {
         loader = loader
-            .with_override("database.statement_timeout_ms", timeout_ms)
+            .with_override("database.statement_timeout", timeout)
             .unwrap();
     }
     loader.load().unwrap().section::<DatabaseConfig>().unwrap()
 }
 
-async fn connect(url: &str, timeout_ms: Option<u64>) -> DatabaseConnection {
-    Database::connect(config(url, timeout_ms).connect_options())
+async fn connect(url: &str, timeout: Option<&str>) -> DatabaseConnection {
+    Database::connect(config(url, timeout).connect_options())
         .await
         .unwrap()
 }
@@ -39,7 +39,7 @@ async fn postgres_statements_are_cancelled_at_the_configured_timeout() {
     assert_eq!(row.try_get_by_index::<String>(0).unwrap(), "30s");
     defaults.close().await.unwrap();
 
-    let short = connect(&url, Some(200)).await;
+    let short = connect(&url, Some("200ms")).await;
     let error = short
         .execute_unprepared("SELECT pg_sleep(2)")
         .await
@@ -61,7 +61,7 @@ async fn mysql_sessions_carry_the_configured_max_execution_time() {
     let defaults = connect(&url, None).await;
     assert_eq!(scalar(&defaults, query).await, 30_000);
     defaults.close().await.unwrap();
-    let short = connect(&url, Some(250)).await;
+    let short = connect(&url, Some("250ms")).await;
     assert_eq!(scalar(&short, query).await, 250);
     short.close().await.unwrap();
 }

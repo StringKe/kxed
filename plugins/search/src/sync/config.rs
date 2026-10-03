@@ -1,3 +1,4 @@
+use crate::config::humantime;
 use kxed_core::ConfigError;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -7,16 +8,19 @@ pub const DEFAULT_BATCH_SIZE: u32 = 500;
 pub const MAX_BATCH_SIZE: u32 = 5_000;
 pub const DEFAULT_IMPORT_PAGE_SIZE: u32 = 500;
 pub const MAX_IMPORT_PAGE_SIZE: u32 = 10_000;
-const MAX_WAIT_MS: u64 = 3_600_000;
+const MAX_WAIT: Duration = Duration::from_secs(3_600);
 
-/// `search.sync` 配置段。时长以毫秒书写，与 `search.analytics.acquire_timeout_ms` 一致。
+/// `search.sync` 配置段。
 #[derive(Clone, Debug, Deserialize)]
 pub struct SyncConfig {
     pub enabled: bool,
     pub batch_size: u32,
-    pub lease_ms: u64,
-    pub poll_interval_ms: u64,
-    pub max_backoff_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub lease: Duration,
+    #[serde(with = "humantime_serde")]
+    pub poll_interval: Duration,
+    #[serde(with = "humantime_serde")]
+    pub max_backoff: Duration,
     pub max_attempts: u32,
     pub import_page_size: u32,
 }
@@ -69,45 +73,53 @@ impl SyncConfig {
         json!({
             "enabled": false,
             "batch_size": settings.batch_size,
-            "lease_ms": settings.lease.as_millis() as u64,
-            "poll_interval_ms": settings.poll_interval.as_millis() as u64,
-            "max_backoff_ms": settings.max_backoff.as_millis() as u64,
+            "lease": humantime(settings.lease),
+            "poll_interval": humantime(settings.poll_interval),
+            "max_backoff": humantime(settings.max_backoff),
             "max_attempts": settings.max_attempts,
             "import_page_size": settings.import_page_size,
         })
     }
 
     pub(crate) fn validate(&self, namespace: &'static str) -> Result<(), ConfigError> {
-        let ranges = [
+        let counts = [
             (
                 "sync.batch_size",
                 u64::from(self.batch_size),
-                1,
                 u64::from(MAX_BATCH_SIZE),
             ),
-            ("sync.lease_ms", self.lease_ms, 1_000, MAX_WAIT_MS),
-            ("sync.poll_interval_ms", self.poll_interval_ms, 10, 60_000),
-            (
-                "sync.max_backoff_ms",
-                self.max_backoff_ms,
-                self.poll_interval_ms,
-                MAX_WAIT_MS,
-            ),
-            ("sync.max_attempts", u64::from(self.max_attempts), 1, 1_000),
+            ("sync.max_attempts", u64::from(self.max_attempts), 1_000),
             (
                 "sync.import_page_size",
                 u64::from(self.import_page_size),
-                1,
                 u64::from(MAX_IMPORT_PAGE_SIZE),
             ),
         ];
-        for (name, value, min, max) in ranges {
-            ConfigError::ensure_range(namespace, name, value, min, max)?;
+        for (name, value, max) in counts {
+            ConfigError::ensure_range(namespace, name, value, 1, max)?;
         }
-        if self.poll_interval_ms >= self.lease_ms {
+        let durations = [
+            ("sync.lease", self.lease, Duration::from_secs(1), MAX_WAIT),
+            (
+                "sync.poll_interval",
+                self.poll_interval,
+                Duration::from_millis(10),
+                Duration::from_secs(60),
+            ),
+            (
+                "sync.max_backoff",
+                self.max_backoff,
+                self.poll_interval,
+                MAX_WAIT,
+            ),
+        ];
+        for (name, value, min, max) in durations {
+            ConfigError::ensure_duration_range(namespace, name, value, min, max)?;
+        }
+        if self.poll_interval >= self.lease {
             return Err(ConfigError::Section {
                 namespace,
-                message: "sync.poll_interval_ms must be shorter than sync.lease_ms".to_owned(),
+                message: "sync.poll_interval must be shorter than sync.lease".to_owned(),
             });
         }
         Ok(())
@@ -116,9 +128,9 @@ impl SyncConfig {
     pub fn settings(&self) -> SyncSettings {
         SyncSettings {
             batch_size: self.batch_size,
-            lease: Duration::from_millis(self.lease_ms),
-            poll_interval: Duration::from_millis(self.poll_interval_ms),
-            max_backoff: Duration::from_millis(self.max_backoff_ms),
+            lease: self.lease,
+            poll_interval: self.poll_interval,
+            max_backoff: self.max_backoff,
             max_attempts: self.max_attempts,
             import_page_size: self.import_page_size,
         }

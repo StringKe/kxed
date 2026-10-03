@@ -25,6 +25,7 @@ percent-encoding = { version = "2", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2", "query"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 futures-util = "0.3"
+humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, features = ["stream"] }
 metrics = "0.24"

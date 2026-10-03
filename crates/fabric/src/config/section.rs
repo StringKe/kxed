@@ -1,6 +1,7 @@
 use kxed_core::ConfigSection;
 use serde::Deserialize;
 use serde_json::json;
+use std::time::Duration;
 
 #[derive(Deserialize)]
 pub(super) struct FabricSection {
@@ -25,13 +26,14 @@ pub(super) struct FabricSection {
 /// session 生命周期上界的原始取值；范围校验在 `config/session.rs`。
 #[derive(Deserialize)]
 pub(super) struct SessionLimits {
-    pub(super) retire_deadline_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub(super) retire_deadline: Duration,
 }
 
 impl Default for SessionLimits {
     fn default() -> Self {
         Self {
-            retire_deadline_ms: 3_000,
+            retire_deadline: Duration::from_secs(3),
         }
     }
 }
@@ -40,16 +42,18 @@ impl Default for SessionLimits {
 #[derive(Deserialize)]
 pub(super) struct Detector {
     pub(super) phi_threshold: f64,
-    pub(super) gossip_interval_ms: u64,
-    pub(super) dead_node_grace_secs: u64,
+    #[serde(with = "humantime_serde")]
+    pub(super) gossip_interval: Duration,
+    #[serde(with = "humantime_serde")]
+    pub(super) dead_node_grace: Duration,
 }
 
 impl Default for Detector {
     fn default() -> Self {
         Self {
             phi_threshold: 8.0,
-            gossip_interval_ms: 500,
-            dead_node_grace_secs: 3600,
+            gossip_interval: Duration::from_millis(500),
+            dead_node_grace: Duration::from_secs(3600),
         }
     }
 }
@@ -134,10 +138,10 @@ impl ConfigSection for FabricSection {
             "placement": { "quorum": 1, "expected_nodes": null },
             "detector": {
                 "phi_threshold": 8.0,
-                "gossip_interval_ms": 500,
-                "dead_node_grace_secs": 3600
+                "gossip_interval": "500ms",
+                "dead_node_grace": "1h"
             },
-            "session": { "retire_deadline_ms": 3000 }
+            "session": { "retire_deadline": "3s" }
         })
     }
 }

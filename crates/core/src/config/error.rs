@@ -80,6 +80,27 @@ impl ConfigError {
             ))
         }
     }
+
+    pub fn ensure_duration_range(
+        namespace: &'static str,
+        name: &str,
+        value: std::time::Duration,
+        min: std::time::Duration,
+        max: std::time::Duration,
+    ) -> Result<(), Self> {
+        if (min..=max).contains(&value) {
+            Ok(())
+        } else {
+            Err(Self::section(
+                namespace,
+                format!(
+                    "{name} must be between {} and {}",
+                    humantime::format_duration(min),
+                    humantime::format_duration(max)
+                ),
+            ))
+        }
+    }
 }
 
 pub(crate) fn sanitized(error: &config::ConfigError) -> String {
