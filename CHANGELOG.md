@@ -36,7 +36,6 @@
 - SDUI 内置校验与字段默认文案由中文改为英文，例如 `The :attribute field is required.`。依赖原文案的断言与覆盖需要更新。
 - fly-tenant 示例新增必填环境变量 `FLY_TENANT_TOTP_KEY`（64 个十六进制字符，全部进程同一个值），恢复码格式改为 `xxxxx-xxxxx-xxxxx-xxxxx`，表结构变化：新增 `fly_login_limits`，`fly_recovery_codes` 改为 id 主键并加 `salt` 列，`fly_users` 删除 `login_failures` 与 `login_window`、新增 `totp_pending_expires`。
 - `database.statement_timeout_ms` 默认 30000，PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`）；`kxed_plugin_seaorm::bound_release` 增加第三个参数 `statement_timeout`。
-- `kxed::testing` 改为 facade 模块；`kxed::tokio` 由 crate 再导出改为模块，其中 `main` 与 `test` 自动补 crate 路径。
 - 部署：k8s app overlay 要求先创建 `kxed-fabric` Secret（PSK），运维端点只在 9090，公网 Ingress 与 HTTPRoute 不再发布 `/healthz`、`/readyz`；Compose 的 PostgreSQL 18 数据卷挂到 `/var/lib/postgresql`，旧卷数据不迁移。
 
 ### 新增
@@ -68,6 +67,7 @@
 
 ### 变更
 
+- `kxed::testing` 改为 facade 模块，继续再导出 `PluginHarness`；`kxed::tokio` 由 crate 再导出改为模块，原有路径不变，其中 `main` 与 `test` 自动补 crate 路径，只写 `#[kxed::tokio::main]` 不再要求 `tokio` 在作用域。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储。
 - 没有注册 `on_tcp` 或 `on_udp` 时不绑定业务 TCP、UDP listener，`Running::tcp`、`Running::udp` 为 `None`。
 - Task 结果保留区满时立即返回 `ResultsFull`，不再等 `tasks.admission_timeout`。SQL 后端在同一租约内拒绝 attempt 或写序号倒退的检查点；无法解释的记录第 5 次领取时以 `Failed/Unreadable` 结算。
