@@ -20,21 +20,7 @@ spec:
                 name: kxed-http
                 port:
                   number: 8080
-          - path: /healthz
-            pathType: Exact
-            backend:
-              service:
-                name: kxed-http
-                port:
-                  number: 8080
           - path: /plugins
-            pathType: Exact
-            backend:
-              service:
-                name: kxed-http
-                port:
-                  number: 8080
-          - path: /readyz
             pathType: Exact
             backend:
               service:

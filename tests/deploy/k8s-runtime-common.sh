@@ -3,7 +3,8 @@
 runtime_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 runtime_context="${KXED_RUNTIME_CONTEXT:-}"
 runtime_protocol_options=()
-runtime_metrics_port=8080
+runtime_metrics_port=9090
+runtime_split=0
 runtime_forward_pid=""
 runtime_forward_log=""
 
@@ -104,12 +105,12 @@ runtime_stop_management_forward() {
   fi
 }
 
-# split 的 public Pod 把 /readyz 等运维路径从 8080 移到 9090，且 9090 不经任何 Service 暴露。
+# 每个 overlay 都把 /readyz 等运维路径从 8080 移到 9090，且 9090 不经任何 Service 暴露。
 runtime_forward_management() {
-  local attempt port
+  local deployment="$1" attempt port
   runtime_forward_log="$(mktemp)"
   trap runtime_stop_management_forward EXIT
-  runtime_kube -n kxed port-forward --address 127.0.0.1 deployment/kxed-public :9090 \
+  runtime_kube -n kxed port-forward --address 127.0.0.1 "deployment/$deployment" :9090 \
     >"$runtime_forward_log" 2>&1 &
   runtime_forward_pid=$!
   for ((attempt = 1; attempt <= 30; attempt += 1)); do
@@ -121,7 +122,7 @@ runtime_forward_management() {
     kill -0 "$runtime_forward_pid" 2>/dev/null || break
     sleep 1
   done
-  echo "FAIL: kubectl port-forward to kxed-public:9090 did not start" >&2
+  echo "FAIL: kubectl port-forward to $deployment:9090 did not start" >&2
   cat "$runtime_forward_log" >&2
   return 1
 }
@@ -130,17 +131,15 @@ runtime_prepare() {
   runtime_require_environment
   runtime_wait_rollouts
   runtime_protocol_options=()
-  runtime_metrics_port=8080
-  local split=false
+  runtime_split=0
+  local public_deployment=kxed
   if runtime_kube -n kxed get deployment/kxed-background >/dev/null 2>&1; then
-    split=true
+    runtime_split=1
     runtime_protocol_options+=(--public-only --min-mapper-pids 2)
-    runtime_metrics_port=9090
+    public_deployment=kxed-public
   fi
   runtime_wait_fabric_topology
-  if [[ "$split" == "true" ]]; then
-    runtime_forward_management
-  fi
+  runtime_forward_management "$public_deployment"
 }
 
 runtime_kind_node_address() {
@@ -182,19 +181,19 @@ runtime_run_protocol_smoke() {
 runtime_check_private_metrics() {
   local metrics_deployment private_metrics
   metrics_deployment=kxed
-  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
+  if [[ "$runtime_split" -ne 0 ]]; then
     metrics_deployment=kxed-public
   fi
   private_metrics="$(runtime_kube -n kxed exec "deployment/$metrics_deployment" -- \
     curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics")"
-  runtime_assert_private_metrics "$private_metrics" "${#runtime_protocol_options[@]}"
+  runtime_assert_private_metrics "$private_metrics" "$runtime_split"
 }
 
 # cookie 名只在 image 基础层 session.toml 里；Secret overlay 覆盖或替换了基础层时回落到框架默认名。
 runtime_check_config_layer() {
   local deployment headers
   deployment=kxed
-  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
+  if [[ "$runtime_split" -ne 0 ]]; then
     deployment=kxed-public
   fi
   headers="$(runtime_kube -n kxed exec "deployment/$deployment" -- \

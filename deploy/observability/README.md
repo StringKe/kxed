@@ -13,7 +13,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`，与 Prometheus 默认的 web 监听端口相同，同机运行的 agent 须以 `--web.listen-address` 改用其他端口。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
-Kubernetes workload 为每个 Pod 声明 `prometheus.io/scrape=true` 和 `prometheus.io/path=/metrics`；`app` 与 `rollback` overlay 的 `prometheus.io/port` 是 `8080`，`split` overlay 是运维端口 `9090`。Prometheus 的 Pod discovery 必须按这些注解保留 target，不能只抓 `kxed-http` Service，因为 split preset 的该 Service 只选择 public Pod，而 background Pod 也有 Task、Cron 和 Fabric 指标。Gateway API 和 Ingress 的公网 route 不匹配 `/metrics`；抓取器从集群内直接访问 Pod。
+Kubernetes workload 为每个 Pod 声明 `prometheus.io/scrape=true` 和 `prometheus.io/path=/metrics`；全部 overlay 都把运维面放在独立端口，`prometheus.io/port` 是 `9090`。Prometheus 的 Pod discovery 必须按这些注解保留 target，不能只抓 `kxed-http` Service，因为 split preset 的该 Service 只选择 public Pod，而 background Pod 也有 Task、Cron 和 Fabric 指标。Gateway API 和 Ingress 的公网 route 不匹配 `/metrics`；抓取器从集群内直接访问 Pod。
 
 抓取结果必须保留 `namespace`、`pod` 和 `app.kubernetes.io/component` 标签，并把唯一 Pod 名纳入 `instance`。Prometheus 是否自动解释注解取决于安装方式；没有 annotation discovery 的发行版必须在现有 scrape configuration 或 PodMonitor 中显式实现同一筛选和端口路径，不能假定注解本身会启动抓取。
 

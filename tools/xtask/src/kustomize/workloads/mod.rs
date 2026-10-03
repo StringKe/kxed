@@ -14,9 +14,8 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     let deployments = resources(documents, "Deployment");
     let rollback = overlay.starts_with("deploy/k8s/rollback");
     let staged_rollback = overlay.ends_with("rollback/stage-app");
-    let clustered = overlay.contains("/split");
     for deployment in &deployments {
-        validate_deployment(deployment, rollback, clustered)?;
+        validate_deployment(deployment, rollback, !rollback)?;
     }
     rollout::validate(&deployments, overlay)?;
 

@@ -71,7 +71,7 @@ kubectl apply -k deploy/k8s/app
 kubectl apply -k deploy/k8s/split
 ```
 
-`split` 的两个 Deployment 用 `secretKeyRef` 读取 Fabric 预共享密钥，因此 apply 之前必须先创建 Secret，否则 Pod 停在 `CreateContainerConfigError`：
+每个 Deployment 都用 `secretKeyRef` 读取 Fabric 预共享密钥，因此 apply 之前必须先创建 Secret，否则 Pod 停在 `CreateContainerConfigError`：
 
 ```bash
 kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
@@ -79,7 +79,7 @@ kubectl -n kxed create secret generic kxed-fabric \
   --from-literal=psk="$(openssl rand -hex 32)"
 ```
 
-`secretKeyRef` 故意不加 `optional: true`：Secret 名字写错时 Pod 起不来，而不是静默退回没有认证的 mesh。`app` 与 `rollback` overlay 不引入这个前置条件，`rollback` 是 seeds 为空的单节点紧急路径。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+`secretKeyRef` 故意不加 `optional: true`：Secret 名字写错时 Pod 起不来，而不是静默退回没有认证的 mesh。`rollback` 继承 `app` 的这条引用，seeds 为空的单节点不组成 mesh，但 Secret 仍须存在，扩回 N>1 时不必再补。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
 image 内的 `/etc/kxed/environments/production/session.toml` 把 session cookie 设为 `Secure`，而 `kxed-resources` Secret 整卷挂在同一目录上，会把这份文件连同目录一起遮住。因此每个 Deployment 另设 `KXED__SESSION__COOKIE__SECURE=true`，环境变量优先于 Secret 里的文件，`kustomize-contract` 要求每个 Deployment 都写出 `"true"`。Secret 里的 `session.toml` 不能写 `secure = false`：环境变量会盖住它，写了也只会让配置读起来和实际行为不一致。浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS。
 
@@ -94,11 +94,11 @@ kubectl apply -k deploy/k8s/ingress/split
 
 从第一天就以 N=1 运行时，直接选择后文与入口匹配的最终 rollback overlay。它不是另一套 runtime，只是把同一个默认 `app` Deployment 固定为一个 replica 和空 seeds；扩到 N>1 时 apply 普通 `app` 或 `split` overlay。
 
-Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有 mTLS，握手后的数据帧也不加密；`split` 配置的 `fabric.psk` 只增加端点准入。跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
+Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有 mTLS，握手后的数据帧也不加密；各 overlay 配置的 `fabric.psk` 只增加端点准入。跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
 
-公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径，任何 overlay 都不匹配 `/metrics`。`app` 与 `rollback` 的路由还发布 `/healthz`、`/readyz`；`split` 的 public Pod 只在 `9090` 提供这两个 endpoint，业务端口 `8080` 对它们返回 404，所以 `ingress/split` 与 `gateway-api/split` 用 patch 从共享路由中去掉这两条路径，`kustomize-contract` 按 `kxed-http` 后端 Pod 是否配置 `KXED__SERVER__MANAGEMENT__BIND` 要求发布或不发布它们。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
+公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径，任何 overlay 都不匹配 `/metrics`、`/healthz` 与 `/readyz`：每个 Pod 只在 `9090` 提供这三个 endpoint，业务端口 `8080` 对它们返回 404，`kustomize-contract` 拒绝发布它们的路由。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
 
-抓取端口按 overlay 不同：`app` 与 `rollback` 用业务端口 `8080`，`split` 设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，只绑 `127.0.0.1` 且不声明容器端口，Pod 外只能经 `9090` 访问这三个 endpoint。NetworkPolicy 只对带 `kxed.io/metrics-scraper=true` 标签的 namespace 放行 `9090`，部署前给 Prometheus 所在 namespace 打标签：`kubectl label namespace <monitoring> kxed.io/metrics-scraper=true`；kubelet 探针来自 Pod 所在 node，不受该规则限制。没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。`app` 与 `rollback` 的探针与业务共用 `8080` 的连接上限，业务连接占满时探针依靠 [SPEC 5.1](../../docs/SPEC.md) 的探针预留连接；要让探针完全不受业务连接影响，按 `split` 的方式配置运维端口。
+全部 overlay 都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`app` 与 `public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，只绑 `127.0.0.1` 且不声明容器端口，Pod 外只能经 `9090` 访问这三个 endpoint。NetworkPolicy 只对带 `kxed.io/metrics-scraper=true` 标签的 namespace 放行 `9090`，部署前给 Prometheus 所在 namespace 打标签：`kubectl label namespace <monitoring> kxed.io/metrics-scraper=true`；kubelet 探针来自 Pod 所在 node，不受该规则限制。没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。探针因此不与业务共用 `8080` 的连接上限，业务连接占满时探针照常应答。
 
 NetworkPolicy 只写入站规则。出站目标因部署而异，需要限制出站时由部署方补一条 egress 策略，至少放行：集群 DNS（`kube-system` 的 UDP 与 TCP `53`）；同一 namespace 内带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 的 TCP `7900` 与 UDP `7901`；Task 数据库、业务数据库与 Redis 的地址和端口（`kxed-task-storage` 与 `kxed-resources` 里的 URL）。缺少其中任一条时，Pod 会表现为 seed 解析失败、mesh 不收敛或启动期存储连接超时。
 
@@ -192,7 +192,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 `app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 提供共享 Redis Session。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
 
-`startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。进程在全部 Plugin start 完成后才开始应答 `/healthz`，`startupProbe` 以 `periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30` 给出 60 秒启动预算，与 EC2 liveness 的 60 秒启动宽限一致。这个预算必须大于各启动步骤的 `startup_timeout` 之和（`database.startup_timeout_ms`、`redis.startup_timeout_ms`、`tasks.storage.startup_timeout` 默认各 10 秒，最大 300 秒）；调大其中任一项时同步调大 `failureThreshold`，否则慢启动的 Pod 会在启动步骤自己超时前被 kubelet 反复重启。`cargo xtask kustomize-contract` 要求 `timeoutSeconds` 显式写出且 `failureThreshold × periodSeconds` 不小于 60 秒。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式；PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
+`startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。进程在全部 Plugin start 完成后才开始应答 `/healthz`，`startupProbe` 以 `periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30` 给出 60 秒启动预算，与 EC2 liveness 的 60 秒启动宽限一致。这个预算必须大于各启动步骤的 `startup_timeout` 之和（`database.startup_timeout_ms`、`redis.startup_timeout_ms`、`tasks.storage.startup_timeout` 默认各 10 秒，最大 300 秒）；调大其中任一项时同步调大 `failureThreshold`，否则慢启动的 Pod 会在启动步骤自己超时前被 kubelet 反复重启。`cargo xtask kustomize-contract` 要求 `timeoutSeconds` 显式写出且 `failureThreshold × periodSeconds` 不小于 60 秒。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式；PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
 各 Deployment 的 `limits.memory: 512Mi` 是示例起点，不由框架容量上限推导。[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等内存上限各自独立成立，多项同时接近上限时合计会超过 512Mi；示例把 `tasks.concurrency` 设为 `256`，并发 handler 自身的内存也随之增长。按角色实际启用的 capability 与 `tasks.concurrency`，用压测得到的进程峰值 RSS 加余量设置 limit。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
 
@@ -352,11 +352,11 @@ kubectl -n kxed get events --sort-by=.lastTimestamp
 kubectl -n kxed get deployment \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}'
 pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
-kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:8080/healthz
-kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:8080/readyz
-kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:8080/metrics | grep '^kxed_ready '
+kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/healthz
+kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/readyz
+kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/metrics | grep '^kxed_ready '
 kubectl -n kxed get deployment \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.terminationGracePeriodSeconds}{"\n"}{end}'
 ```
 
-生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `25`。Gateway 或 Ingress 的公网地址请求 `/metrics` 必须返回 403 或 404；Pod 内请求必须返回完整指标。`split` 的 Pod 把这三个 endpoint 移到了 `9090`，上面的 `curl` 需要相应改用 `http://127.0.0.1:9090`，此时公网端口 `8080` 对它们返回 404，Gateway 或 Ingress 也不发布 `/healthz`、`/readyz`。
+生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `25`。Gateway 或 Ingress 的公网地址请求 `/metrics`、`/healthz`、`/readyz` 必须返回 403 或 404；Pod 内经 `9090` 请求必须返回完整指标，业务端口 `8080` 对这三个路径返回 404。

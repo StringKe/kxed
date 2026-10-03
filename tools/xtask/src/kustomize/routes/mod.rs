@@ -6,20 +6,20 @@ use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
+/// 每个 workload 都把探针放在不经 Service 暴露的运维端口，业务端口对这两条路径返回 404。
 const OPERATIONS_PATHS: [&str; 2] = ["/healthz", "/readyz"];
 
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
-    let separated = super::operations::public_http_separates_operations(documents)?;
     if overlay.contains("gateway-api") {
-        validate_gateway_api(documents, separated)
+        validate_gateway_api(documents)
     } else if overlay.contains("ingress") {
-        validate_ingress(documents, separated)
+        validate_ingress(documents)
     } else {
         Ok(())
     }
 }
 
-fn validate_gateway_api(documents: &[Value], separated: bool) -> Result<()> {
+fn validate_gateway_api(documents: &[Value]) -> Result<()> {
     let gateway_class = one(documents, "GatewayClass", "kxed-envoy")?;
     contract(
         super::helpers::at(gateway_class, &["metadata", "namespace"]).is_none_or(Value::is_null),
@@ -43,7 +43,7 @@ fn validate_gateway_api(documents: &[Value], separated: bool) -> Result<()> {
     ] {
         validate_route(documents, kind, name, section, backend, port)?;
     }
-    validate_http_route(documents, separated)?;
+    validate_http_route(documents)?;
     validate_backend_idle(documents)?;
     validate_client_keepalive(documents)
 }
@@ -157,7 +157,7 @@ fn validate_route(
     )
 }
 
-fn validate_http_route(documents: &[Value], separated: bool) -> Result<()> {
+fn validate_http_route(documents: &[Value]) -> Result<()> {
     let route = one(documents, "HTTPRoute", "kxed-http")?;
     let rules = sequence(route, &["spec", "rules"], "HTTPRoute/kxed-http rules")?;
     let mut paths = Vec::new();
@@ -186,24 +186,22 @@ fn validate_http_route(documents: &[Value], separated: bool) -> Result<()> {
             paths.push((path_type, value));
         }
     }
-    validate_paths(paths, separated, "HTTPRoute/kxed-http")
+    validate_paths(paths, "HTTPRoute/kxed-http")
 }
 
-fn validate_paths(mut paths: Vec<(&str, &str)>, separated: bool, route: &str) -> Result<()> {
+fn validate_paths(mut paths: Vec<(&str, &str)>, route: &str) -> Result<()> {
     paths.sort();
-    if separated {
-        contract(
-            !paths.iter().any(|(_, value)| OPERATIONS_PATHS.contains(value)),
-            format!("{route} must not publish /healthz or /readyz; the public workload serves them only on its operations port"),
-        )?;
-    }
     contract(
-        paths == expected_http_paths(separated),
+        !paths.iter().any(|(_, value)| OPERATIONS_PATHS.contains(value)),
+        format!("{route} must not publish /healthz or /readyz; workloads serve them only on their operations port"),
+    )?;
+    contract(
+        paths == expected_http_paths(),
         format!("{route} must expose exactly the public HTTP and WebSocket paths"),
     )
 }
 
-fn validate_ingress(documents: &[Value], separated: bool) -> Result<()> {
+fn validate_ingress(documents: &[Value]) -> Result<()> {
     let ingress = one(documents, "Ingress", "kxed-http")?;
     contract(
         text(ingress, &["apiVersion"]) == Some("networking.k8s.io/v1"),
@@ -246,7 +244,7 @@ fn validate_ingress(documents: &[Value], separated: bool) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("Ingress path must be a string"))?;
         paths.push((path_type, value));
     }
-    validate_paths(paths, separated, "Ingress/kxed-http")?;
+    validate_paths(paths, "Ingress/kxed-http")?;
     for name in ["kxed-tcp", "kxed-udp"] {
         contract(
             text(one(documents, "Service", name)?, &["spec", "type"]) == Some("LoadBalancer"),
@@ -256,8 +254,8 @@ fn validate_ingress(documents: &[Value], separated: bool) -> Result<()> {
     Ok(())
 }
 
-fn expected_http_paths(separated: bool) -> Vec<(&'static str, &'static str)> {
-    let mut paths = vec![
+fn expected_http_paths() -> Vec<(&'static str, &'static str)> {
+    vec![
         ("Exact", "/"),
         ("Exact", "/audit"),
         ("Exact", "/compute"),
@@ -266,10 +264,5 @@ fn expected_http_paths(separated: bool) -> Vec<(&'static str, &'static str)> {
         ("PathPrefix", "/broadcast"),
         ("PathPrefix", "/jobs"),
         ("PathPrefix", "/push"),
-    ];
-    if !separated {
-        paths.extend(OPERATIONS_PATHS.map(|path| ("Exact", path)));
-    }
-    paths.sort();
-    paths
+    ]
 }

@@ -14,13 +14,7 @@ spec:
             value: /
         - path:
             type: Exact
-            value: /healthz
-        - path:
-            type: Exact
             value: /plugins
-        - path:
-            type: Exact
-            value: /readyz
         - path:
             type: Exact
             value: /ws
