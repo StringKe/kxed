@@ -75,8 +75,8 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
 | `TaskStoreError::Overloaded` | SQLite 写入队列满，或 PostgreSQL、MySQL 接纳在取得许可、连接、BEGIN 前到期 | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_unavailable`，与存储故障同码 | `kxed_task_reject_total{reason="overload"}` | true |
 | 远端执行 `Busy`（内部应答） | 接收端 ready、result 或 running 额度不足 | 不等 | 不出现在 HTTP，协调者回落本机或交给 `RetryPolicy` | `kxed_task_remote_execute_total{outcome="fallback"}` 或 `{outcome="affinity_unavailable"}` | - |
-| Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | Resident 指标 | true |
-| dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | dispatch 指标 | true |
+| Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | `kxed_resident_activate_reject_total`、`kxed_resident_mailbox_reject_total` | true |
+| dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | - | true |
 
 ## 重试与错误分类
 
