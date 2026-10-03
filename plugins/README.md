@@ -18,6 +18,17 @@
 
 `authz` 隐含 `auth`，`session-redis` 隐含 `redis`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
 
+部分 feature 会带进密码学后端，构建环境与供应链审计要按它准备：
+
+| facade feature | 密码学后端 | 说明 |
+| --- | --- | --- |
+| `auth`、`auth-session`、`authz`、`livecell-fly` | aws-lc-rs | jsonwebtoken 的 `aws_lc_rs` backend，构建机需要 C 编译器；`rust_crypto` backend 会带进受 `RUSTSEC-2023-0071` 影响的 `rsa`，不可用 |
+| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider |
+| `redis-rustls-ring` | ring | rustls 的 crypto provider；与 `redis-rustls` 同时开启时用 ring |
+| `seaorm-*` | ring | 经 sea-orm 的 TLS 依赖固定编入 |
+
+Redis plugin 建立 TLS 配置时显式传入所选 provider，不安装、也不依赖进程级默认 `CryptoProvider`，两种后端同时出现在依赖图里时 start 不会 panic。应用其他组件若依赖进程级默认 provider，由应用自己安装。
+
 ## Livecell 分层
 
 | 包 | facade feature | 所有权 |
