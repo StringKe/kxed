@@ -1,8 +1,73 @@
 use super::rebind_fixtures::two_guards;
 use crate::stateful::RETRY_LIMIT;
-use crate::{AuthMetrics, AuthStore, UnavailableCause};
+use crate::{AuthError, AuthMetrics, AuthStore, UnavailableCause};
+use kxed_plugin_session::{SessionRecords, SessionStore};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+
+/// 改绑在途时调用方被丢弃、随后开始停机：drain 等改绑与删除旧 ID 做完才返回。
+#[tokio::test(start_paused = true)]
+async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
+    let fixture = two_guards(super::harness()).await;
+    let gate = fixture.user_gate.clone();
+    let old = fixture.session.id().unwrap();
+    let record = fixture
+        .session
+        .get::<String>("kxed.auth.user")
+        .await
+        .unwrap()
+        .unwrap();
+    gate.held.store(true, Ordering::SeqCst);
+    let cycle = tokio::spawn({
+        let (admin, session) = (fixture.admin.clone(), fixture.session.clone());
+        async move { admin.cycle_session(&session).await }
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while gate.entered.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the user rebind did not start");
+    cycle.abort();
+    let _ = cycle.await;
+
+    let mut running = fixture.running;
+    let stopping = tokio::spawn(async move { running.shutdown().await });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        !stopping.is_finished(),
+        "shutdown returned while the rebind was still in flight"
+    );
+    gate.open.close();
+    stopping.await.unwrap().unwrap();
+
+    let current = fixture.session.id().unwrap();
+    assert_ne!(current, old);
+    let records = SessionRecords::new(fixture.cookies.clone());
+    assert!(records.load(&old).await.unwrap().is_none());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let stored = fixture.user_store.load(&record, now, false).await.unwrap();
+    assert_eq!(stored.unwrap().cookie_id, Some(current.to_string()));
+}
+
+/// plugin 停机后改绑登记失败：轮换按 `cookie_store` 回 503，旧 ID 不被删除。
+#[tokio::test]
+async fn a_cycle_after_shutdown_is_refused_as_unavailable_and_keeps_the_old_id() {
+    let mut fixture = two_guards(super::harness()).await;
+    let old = fixture.session.id().unwrap();
+    fixture.running.shutdown().await.unwrap();
+
+    let failures = UnavailableCause::CookieStore.count();
+    let cycled = fixture.admin.cycle_session(&fixture.session).await;
+    assert_eq!(cycled, Err(AuthError::Unavailable));
+    assert!(UnavailableCause::CookieStore.count() > failures);
+    let records = SessionRecords::new(fixture.cookies.clone());
+    assert!(records.load(&old).await.unwrap().is_some());
+}
 
 /// drain 中止在飞的旧 ID 重试时与重试用尽同样计入 `cookie_store`。
 #[tokio::test]

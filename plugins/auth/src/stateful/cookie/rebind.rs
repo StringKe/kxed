@@ -21,7 +21,7 @@ impl AuthSessions {
 
     /// 新 ID 已 create 成功后才改绑并删除旧 ID：create 失败时旧 ID 与其他 guard 的登录原样保留。
     /// 改绑出错也删除旧 ID，未改绑的认证记录不能凭旧 cookie 继续生效；删除失败时交给 `retry_retirement`：plugin 内在飞至多 `RETRY_LIMIT`（64）个且至多 60s，与密码验证共用的受管 task 名额只占这些；超出时计入 `cookie_store`，旧 cookie 到记录到期或被撤销前仍可认证。
-    /// 改绑与删除在独立 task 里跑完：调用方中途被丢弃也不会留下一部分 guard 在旧 ID、旧 ID 仍可用。
+    /// 改绑与删除是 plugin 受管 work：调用方中途被丢弃时剩余部分在受管 task 里跑完、停机 drain 等待它，不会留下一部分 guard 在旧 ID、旧 ID 仍可用；登记失败时两者都不做，回 503。
     pub(super) async fn retire_previous(
         &self,
         session: &Session,
@@ -37,7 +37,7 @@ impl AuthSessions {
         let session = session.clone();
         let current = current.to_owned();
         let store = binding.store.clone();
-        let retiring = tokio::spawn(async move {
+        let retiring = async move {
             let mut stranded = Vec::new();
             let rebound = sessions
                 .rebind_peers(
@@ -53,12 +53,13 @@ impl AuthSessions {
                 sessions.retry_retirement(previous, stranded);
             }
             rebound
-        });
-        match retiring.await {
-            Ok(rebound) => rebound,
-            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-            Err(_) => Err(cookie_store_broken("cookie rebind task was cancelled")),
-        }
+        };
+        binding
+            .tasks
+            .detachable("auth-cookie-rebind", retiring)
+            .map_err(|_| cookie_store_broken("cookie rebind could not be scheduled"))?
+            .await
+            .unwrap_or_else(|_| Err(cookie_store_broken("cookie rebind was aborted at shutdown")))
     }
 
     /// 各 guard 的改绑并发执行，耗时不随 guard 数累加；改绑失败的 guard 从 session 中移除，按未登录处理，
