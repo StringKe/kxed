@@ -24,18 +24,102 @@ fn management_rule() -> JsonValue {
     })
 }
 
+fn dns_egress() -> JsonValue {
+    json!({
+        "to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}}],
+        "ports": [port(53, "UDP"), port(53, "TCP")]
+    })
+}
+
+fn fabric_egress() -> JsonValue {
+    json!({
+        "to": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend"}}}],
+        "ports": [port(7900, "TCP"), port(7901, "UDP")]
+    })
+}
+
+fn data_egress() -> JsonValue {
+    json!({"ports": [port(5432, "TCP"), port(3306, "TCP"), port(4000, "TCP"), port(6379, "TCP")]})
+}
+
+fn documents(ingress: Vec<JsonValue>, egress: Vec<JsonValue>) -> Vec<Value> {
+    let selector = json!({"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend"}});
+    [
+        json!({
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {"name": "kxed-ingress"},
+            "spec": {"ingress": ingress}
+        }),
+        json!({
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {"name": "kxed-egress"},
+            "spec": {"podSelector": selector, "policyTypes": ["Egress"], "egress": egress}
+        }),
+    ]
+    .into_iter()
+    .map(|document| serde_yaml_ng::to_value(document).unwrap())
+    .collect()
+}
+
 fn policy(rules: Vec<JsonValue>) -> Vec<Value> {
-    let document = json!({
-        "apiVersion": "networking.k8s.io/v1",
-        "kind": "NetworkPolicy",
-        "metadata": {"name": "kxed-ingress"},
-        "spec": {"ingress": rules}
-    });
-    vec![serde_yaml_ng::to_value(document).unwrap()]
+    documents(rules, vec![dns_egress(), fabric_egress(), data_egress()])
 }
 
 fn rejection(rules: Vec<JsonValue>) -> String {
     validate(&policy(rules)).unwrap_err().to_string()
+}
+
+fn egress_rejection(rules: Vec<JsonValue>) -> String {
+    let ingress = vec![fabric_rule(), public_rule(), management_rule()];
+    validate(&documents(ingress, rules))
+        .unwrap_err()
+        .to_string()
+}
+
+#[test]
+fn egress_allows_only_dns_fabric_and_data_ports() {
+    let open = egress_rejection(vec![
+        dns_egress(),
+        fabric_egress(),
+        json!({"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]}),
+    ]);
+    assert!(open.contains("every port"), "{open}");
+    let https = egress_rejection(vec![
+        dns_egress(),
+        fabric_egress(),
+        json!({"ports": [port(443, "TCP")]}),
+    ]);
+    assert!(
+        https.contains("may only open DNS, Fabric and database"),
+        "{https}"
+    );
+    let range = egress_rejection(vec![
+        dns_egress(),
+        fabric_egress(),
+        json!({"ports": [{"port": 5000, "endPort": 7000, "protocol": "TCP"}]}),
+    ]);
+    assert!(range.contains("may only open"), "{range}");
+}
+
+#[test]
+fn egress_dns_and_fabric_rules_are_restricted_and_required() {
+    let mut wide_dns = dns_egress();
+    wide_dns["to"] = json!([{"namespaceSelector": {}}]);
+    let error = egress_rejection(vec![wide_dns, fabric_egress()]);
+    assert!(error.contains("kube-system"), "{error}");
+    let mut wide_fabric = fabric_egress();
+    wide_fabric["to"][0]["namespaceSelector"] = json!({});
+    let error = egress_rejection(vec![dns_egress(), wide_fabric]);
+    assert!(
+        error.contains("same-namespace kxed application Pods"),
+        "{error}"
+    );
+    let error = egress_rejection(vec![fabric_egress(), data_egress()]);
+    assert!(error.contains("must allow DNS"), "{error}");
+    let error = egress_rejection(vec![dns_egress(), data_egress()]);
+    assert!(error.contains("must allow Fabric"), "{error}");
 }
 
 #[test]

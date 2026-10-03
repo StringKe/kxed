@@ -34,3 +34,43 @@ spec:
       ports:
         - port: 9090
           protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kxed-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kxed-full-backend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-full-backend
+      ports:
+        - port: 7900
+          protocol: TCP
+        - port: 7901
+          protocol: UDP
+    # 数据库与 Redis 地址由部署方的 Secret 决定，这里只按端口放行；部署方应把 to 收窄到实际地址。
+    - ports:
+        - port: 5432
+          protocol: TCP
+        - port: 3306
+          protocol: TCP
+        - port: 4000
+          protocol: TCP
+        - port: 6379
+          protocol: TCP

@@ -100,7 +100,15 @@ Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架�
 
 全部 overlay 都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`app` 与 `public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，只绑 `127.0.0.1` 且不声明容器端口，Pod 外只能经 `9090` 访问这三个 endpoint。NetworkPolicy 只对带 `kxed.io/metrics-scraper=true` 标签的 namespace 放行 `9090`，部署前给 Prometheus 所在 namespace 打标签：`kubectl label namespace <monitoring> kxed.io/metrics-scraper=true`；kubelet 探针来自 Pod 所在 node，不受该规则限制。没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。探针因此不与业务共用 `8080` 的连接上限，业务连接占满时探针照常应答。
 
-NetworkPolicy 只写入站规则。出站目标因部署而异，需要限制出站时由部署方补一条 egress 策略，至少放行：集群 DNS（`kube-system` 的 UDP 与 TCP `53`）；同一 namespace 内带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 的 TCP `7900` 与 UDP `7901`；Task 数据库、业务数据库与 Redis 的地址和端口（`kxed-task-storage` 与 `kxed-resources` 里的 URL）。缺少其中任一条时，Pod 会表现为 seed 解析失败、mesh 不收敛或启动期存储连接超时。
+base 里有两条 NetworkPolicy。`kxed-ingress` 限制入站，规则见上文。`kxed-egress` 选中应用 Pod 后只放行下表三类出站，其余出站全部拒绝：
+
+| 目的 | 端口 | 放行范围 | 缺少时的现象 |
+|---|---|---|---|
+| 集群 DNS | UDP 与 TCP `53` | `kube-system` namespace | seed 解析失败，mesh 不收敛 |
+| Fabric | TCP `7900`、UDP `7901` | 同一 namespace 内带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod | mesh 不收敛，放置面 degraded |
+| Task 数据库、业务数据库与 Redis | TCP `5432`（PostgreSQL）、`3306`（MySQL）、`4000`（TiDB）、`6379`（Redis 与 Valkey） | 任意地址 | 启动期存储连接超时 |
+
+数据存储的地址来自 `kxed-task-storage` 与 `kxed-resources` 里的 URL，base 不知道，所以第三条只按端口放行。部署方应在自己的 overlay 里给这条规则加上 `to`，收窄到实际的数据库与 Redis 地址；存储用了其他端口时改这条规则的端口。集群用 node-local DNS 这类不在 `kube-system` Pod 上的解析地址时，DNS 规则改成对应的 `ipBlock`。应用还要访问外部检索引擎、对象存储或 OTLP collector 时，为每个目的地补一条带 `to` 与端口的规则。`cargo xtask kustomize-contract` 要求 `kxed-egress` 存在、每条规则写出端口、DNS 只到 `kube-system`、Fabric 只到同 namespace 的应用 Pod，其余规则只开上表的数据存储端口。
 
 清单不保存证书或私钥，示例 HTTP listener 是明文 `80/tcp`，业务 TCP、UDP 也不自动增加传输加密。公网部署必须由平台 LoadBalancer、Gateway/Ingress controller 或业务协议终止所需的 TLS 和对端认证；证书 Secret 由集群的密钥与证书流程提供，不能提交到本目录。
 
@@ -194,9 +202,11 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 `startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。进程在全部 Plugin start 完成后才开始应答 `/healthz`，`startupProbe` 以 `periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30` 给出 60 秒启动预算，与 EC2 liveness 的 60 秒启动宽限一致。这个预算必须大于各启动步骤的 `startup_timeout` 之和（`database.startup_timeout`、`redis.startup_timeout`、`tasks.storage.startup_timeout` 默认各 10 秒，最大 300 秒）；调大其中任一项时同步调大 `failureThreshold`，否则慢启动的 Pod 会在启动步骤自己超时前被 kubelet 反复重启。`cargo xtask kustomize-contract` 要求 `timeoutSeconds` 显式写出且 `failureThreshold × periodSeconds` 不小于 60 秒。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式；PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
-各 Deployment 的 `limits.memory: 512Mi` 是示例起点，不由框架容量上限推导。[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等内存上限各自独立成立，多项同时接近上限时合计会超过 512Mi；示例把 `tasks.concurrency` 设为 `256`，并发 handler 自身的内存也随之增长。按角色实际启用的 capability 与 `tasks.concurrency`，用压测得到的进程峰值 RSS 加余量设置 limit。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
+### 内存上限
 
-估算 limit 时按下表把角色会用到的有界预算相加，再加上 handler 自身、连接缓冲与分配器保留的部分。表中的值是框架持有字节的上限，不是常驻用量：
+各 Deployment 的 `limits.memory: 512Mi` 是示例起点，低于下面公式在默认预算下算出的值：它假定各项预算不会同时打满。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
+
+框架持有的内存都有上限，[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等上限各自独立成立。下表列出这些预算，值是框架持有字节的上限，不是常驻用量：
 
 | 预算 | 配置键 | 默认上限 | 出处 |
 |---|---|---|---|
@@ -214,9 +224,42 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 | Fabric 本机 mailbox | 固定，无配置键 | 16MiB | SPEC 背压一节 |
 | Fabric 每个远端 session 的 inbound 与 outbound | 固定，无配置键 | 各 8MiB，乘以对端数 | 同上 |
 
-`public` 不执行 Task，Task 各行可以不计；`background` 不持有公网连接，outbound、Presence 与 topic 各行可以不计。
+`public` 不执行 Task，Task 各行可以不计；`background` 不持有公网连接，outbound、Presence 与 topic 各行可以不计。没有启用 Livecell 的应用不计 Livecell 一行。
+
+一个角色的 memory limit 按下式推导：
+
+```text
+limits.memory >= 1.25 × (R_idle + ΣB + (N - 1) × 16MiB + tasks.concurrency × W_task)
+requests.memory = 压测稳态 RSS
+```
+
+| 项 | 含义 | 取值 |
+|---|---|---|
+| `R_idle` | 空闲进程 RSS | BENCH 的空闲 RSS 预算 10MiB |
+| `ΣB` | 上表中该角色用到的预算之和，不含 Fabric session 一行 | 按角色启用的 capability 相加 |
+| `(N - 1) × 16MiB` | 每个远端 session 的 inbound 与 outbound 各 8MiB | `N` 取滚动峰值，即 `replicas + maxSurge` 之和 |
+| `tasks.concurrency × W_task` | 同时执行的 Task handler 自身的工作集，框架不计量 | `W_task` 是单个 handler 的峰值内存，由应用压测得到 |
+| `1.25` | 分配器保留与碎片余量 | Linux glibc 下同时设 `MALLOC_ARENA_MAX=2`，原因见 [`deploy/README.md`](../README.md) |
+
+`app` overlay 的算例：3 副本、`maxSurge: 0`、`tasks.concurrency=256`，不启用 Livecell，假定 `W_task` 为 256KiB。Task 四项 576MiB，Resident 两项 72MiB，outbound、Event subscriber、Presence route 各 64MiB，topic 与 Fabric mailbox 各 16MiB，`ΣB` 合计 872MiB。代入得 `1.25 × (10 + 872 + 2 × 16 + 256 × 0.25)` MiB，约 1223MiB。
+
+公式结果高于可给的 limit 时，有两个办法：一是调小上表中有配置键的预算，例如 `tasks.map.total_bytes` 与 `tasks.scheduled.bytes`，让 `ΣB` 落进 limit；二是调小 `tasks.concurrency`。不要只按空闲或稳态 RSS 设 limit，预算打满的那一刻正是负载最高的时候。
+
+`requests.memory` 决定调度，按压测稳态 RSS 设置即可。CPU 不由框架上限推导：`requests.cpu` 按稳态负载设，`limits.cpu` 限制 Tokio worker 实际可用的核数，压测确认 p99 时延达标后再定。
+
+### 副本数、HPA 与滚动
 
 不提供 HPA。`fabric.placement.quorum` 与 `fabric.placement.expected_nodes` 是写在 manifest 里的静态值，HPA 改副本数时这两个值不会跟着变：扩出的副本让 quorum 不再是多数派，缩容则可能让放置面跌到 quorum 以下。改规模时同时改 `replicas`、quorum 与 expected_nodes，并按下文的滚动不变量检查。
+
+部署方自己加 HPA 时，副本区间必须让下文的滚动不变量在区间两端都成立：
+
+| 约束 | 原因 |
+|---|---|
+| `maxReplicas + maxSurge < 2 × quorum` | 扩到上限并滚动时，不出现两组互不相交、各自满足 quorum 的成员 |
+| `minReplicas - maxUnavailable >= quorum` | 缩到下限并滚动时，放置面不跌到 quorum 以下 |
+| `fabric.placement.expected_nodes` 取 `maxReplicas` | 启动期校验 `quorum * 2 > expected_nodes`，把 quorum 不是上限规模多数派的配置挡在启动前；运行期超出时放置面按 `quorum_undersized` degraded |
+
+例如 quorum 3 时可行区间是 `minReplicas` 4（`maxUnavailable: 1`）到 `maxReplicas` 5（`maxSurge: 0`）。区间很窄，因为 quorum 是静态值。需要更大伸缩范围的部署按 `split` 的方式拆分：不托管 Resident 的 `public` workload 不改变放置候选集，但它仍是 Fabric 成员并计入成员数，扩缩前同样按上式检查。
 
 滚动策略受一条静态不变量约束，由 `cargo xtask kustomize-contract` 强制：同一 overlay 内 `2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。发布流程用一次 apply 同时更新 overlay 内全部 Deployment 的 image，各 controller 并发滚动，所以下限按各 Deployment 的 `maxUnavailable` 之和计算。`app` 是单 Deployment、3 副本、quorum 2，用 `maxUnavailable: 1` 与 `maxSurge: 0`：峰值 3 小于两个 quorum，最低 2 不低于 quorum。`maxSurge: 1` 会使峰值到 4，等于两个 quorum，不满足不变量。`split` 是 2+2 副本、quorum 3，`public` 用 `maxUnavailable: 0` 与 `maxSurge: 1`，`background` 用 `maxUnavailable: 1` 与 `maxSurge: 0`：并发滚动时非 Terminating 节点在 3 到 5 之间，峰值 5 小于两个 quorum，最低 3 不低于 quorum，public 可服务副本始终不少于 2。两侧都用 `maxSurge: 1` 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum 并各自激活同一个 Resident；两侧都用 `maxUnavailable: 1` 会让活节点跌到 2，放置面在滚动期间 degraded。
 
