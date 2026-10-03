@@ -29,6 +29,8 @@ services:
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
+      # 全部 WS 连接都从 Caddy 容器的同一个地址进来，按来源计的连接上限放到与总上限相同。
+      KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE: "4096"
       KXED__SERVER__TCP__BIND: 0.0.0.0:9443
       KXED__SERVER__UDP__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "true"
@@ -58,7 +60,7 @@ services:
     restart: unless-stopped
 
   caddy:
-    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
     mem_limit: 128m
     init: true
     user: "1001:118"

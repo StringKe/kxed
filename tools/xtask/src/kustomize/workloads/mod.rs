@@ -136,6 +136,10 @@ fn validate_environment(
         format!("Deployment/{name} must select the production config environment"),
     )?;
     contract(
+        env_text("KXED__SESSION__COOKIE__SECURE", &["value"]) == Some("true"),
+        format!("Deployment/{name} must set KXED__SESSION__COOKIE__SECURE to \"true\"; the resources Secret shadows the image's production session.toml"),
+    )?;
+    contract(
         env_text(
             "KXED__FABRIC__POD_IP",
             &["valueFrom", "fieldRef", "fieldPath"],

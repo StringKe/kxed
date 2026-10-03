@@ -1,6 +1,10 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。公开路由按 `kxed-http` 后端 Pod 是否配置独立运维端口区分：配置了的 split overlay 不得发布 `/healthz`、`/readyz`，其余 overlay 必须发布。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、Dependabot、Cargo `--locked`、systemd和Dockerfile。promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走容器；yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
+`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`；每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派，多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`，每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。所有 overlay 都配置独立运维端口，公开路由不得发布 `/healthz`、`/readyz`。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、systemd和Dockerfile。
+
+`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard，并用 actionlint 校验 `.github/workflows`；`static-manifests.sh` 检查 workflow 的每个 `uses:` 都固定到 40 位 commit SHA、Dependabot 覆盖 github-actions 生态与全部按 digest 固定的镜像、`.github` 与 Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`。
+
+promtool、kubeconform、actionlint、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走按 digest 固定的容器；shellcheck 与 yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。本机条件都不满足的项输出 SKIP；`CI=true` 时这些项一律 `FAIL`，CI 不允许跳过校验。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
 
 YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 等外部进程，不再调用仓库内 Python 或 Ruby 驱动。
 
@@ -61,14 +65,17 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 ## Container 运行验证
 
-从仓库根目录构建 image，然后执行完整公网协议和退出冒烟：
+从仓库根目录构建 image，然后执行完整公网协议和退出冒烟。`KXED_REVISION` 进入 `kxed_build_info` 与 `org.opencontainers.image.revision`，`KXED_VERSION` 进入 `org.opencontainers.image.version`：
 
 ```bash
-docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
+docker build -f examples/full-backend/Dockerfile \
+  --build-arg KXED_REVISION="$(git rev-parse HEAD)" \
+  --build-arg KXED_VERSION="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "kxed") | .version')" \
+  -t kxed-full-backend:local .
 tests/deploy/container-smoke.sh
 ```
 
-脚本以随机 loopback host port 启动只读、无 Linux capability、禁止 privilege escalation 的容器，验证 HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Task、MapReduce、push 和 core metrics，随后发送 SIGTERM 并要求进程在 20s 内以 code 0 退出。用其他tag时设置`KXED_IMAGE`：
+脚本以随机 loopback host port 启动只读、无 Linux capability、禁止 privilege escalation 的容器，验证 HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Task、MapReduce、push 和 core metrics，再抓取 `/metrics`，要求 `deploy/observability/grafana-kxed.json` 与 `prometheus-service.yaml` 引用的每个 `kxed_*` 指标都有 `# TYPE` 行，随后发送 SIGTERM 并要求进程在 20s 内以 code 0 退出。用其他tag时设置`KXED_IMAGE`：
 
 ```bash
 KXED_IMAGE=kxed-full-backend:ci \

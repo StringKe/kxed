@@ -219,10 +219,10 @@ fn split_member(public: bool) -> Value {
 
 fn split_model() -> Value {
     let mut postgres = hardened(
-        "postgres:17@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94",
+        "postgres:18@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873",
     );
     postgres["volumes"] =
-        json!([{"type": "volume", "source": "postgres", "target": "/var/lib/postgresql/data"}]);
+        json!([{"type": "volume", "source": "postgres", "target": "/var/lib/postgresql"}]);
     json!({"services": {
         "public": split_member(true),
         "background": split_member(false),

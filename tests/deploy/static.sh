@@ -4,12 +4,11 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
-prometheus_image="prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0"
 # Amazon Linux 2023 容器镜像不带 systemd；UBI 9 与 AL2023 同为 systemd 252。
 systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4eff9078eb373b1f426de3e8b5560cf314715c62844b7b0fc8"
 kubeconform_image="ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
-caddy_image="caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
-nginx_image="nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8"
+caddy_image="caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b"
+nginx_image="nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7"
 gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute,ClientTrafficPolicy,BackendTrafficPolicy"
 
 overlays=(
@@ -40,6 +39,15 @@ require_match() {
   fi
 }
 
+# CI 必须真跑每个校验工具；只有本机缺工具时才允许 SKIP。
+skip_or_fail() {
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "FAIL: $1 (CI must not skip validation)" >&2
+    exit 1
+  fi
+  echo "SKIP: $1"
+}
+
 require_command kubectl
 require_command cargo
 require_command rg
@@ -50,7 +58,7 @@ if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "${shell_files[@]}"
   echo "PASS: deployment shell scripts pass shellcheck"
 else
-  echo "SKIP: shellcheck not installed"
+  skip_or_fail "shellcheck not installed"
 fi
 
 split_metrics=$'kxed_ready 1\nkxed_connections 0\nkxed_fabric_sessions 1\nkxed_fabric_live_nodes 2\nkxed_task_scheduled_items 0\nkxed_task_started_total 0\nkxed_task_ready_items 0\nkxed_task_running 0\nkxed_task_cron_occurrence_total{outcome="accepted"} 1'
@@ -84,57 +92,10 @@ if find deploy/k8s -type d \( -iname 'role*' -o -iname 'gateway' -o -iname 'work
   exit 1
 fi
 
-rule_tests=(deploy/observability/prometheus-*.test.yaml)
-# 版本管理器的 shim 在未选版本时也能被 command -v 找到，只有能实际运行才算本机可用。
-if promtool --version >/dev/null 2>&1; then
-  promtool check rules deploy/observability/prometheus-rules.yaml deploy/observability/prometheus-overload.yaml
-  promtool test rules "${rule_tests[@]}"
-elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
-  require_command docker
-  docker run --rm \
-    --entrypoint /bin/promtool \
-    --volume "$repo_root/deploy/observability/prometheus-rules.yaml:/etc/kxed-rules.yaml:ro" \
-    --volume "$repo_root/deploy/observability/prometheus-overload.yaml:/etc/kxed-overload.yaml:ro" \
-    "$prometheus_image" \
-    check rules /etc/kxed-rules.yaml /etc/kxed-overload.yaml
-  docker run --rm \
-    --entrypoint /bin/promtool \
-    --volume "$repo_root:/workspace:ro" \
-    --workdir /workspace \
-    "$prometheus_image" \
-    test rules "${rule_tests[@]}"
-else
-  echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
-fi
-
-require_match '^  - package-ecosystem: docker$' .github/dependabot.yml
-require_match '^  - package-ecosystem: docker-compose$' .github/dependabot.yml
-# 按 digest 固定的镜像只有在 Dependabot 覆盖其目录时才会收到安全更新。
-while IFS= read -r manifest; do
-  if ! rg -q -F -x -- "      - /$(dirname "$manifest")" .github/dependabot.yml; then
-    echo "FAIL: $manifest pins an image by digest but its directory is not in .github/dependabot.yml" >&2
-    exit 1
-  fi
-done < <(rg -l '^\s*(image:|(?i:from)\s).*@sha256:' deploy tests/deploy examples -g '*.yaml' -g '*.yml' -g 'Dockerfile')
-# Dependabot 不扫描 shell：脚本镜像按 digest 固定，与 compose 同仓库的引用必须逐字一致，compose 升级时这里随之失败。
-while IFS= read -r assignment; do
-  pinned="${assignment#*=\"}"
-  pinned="${pinned%\"}"
-  if [[ "$pinned" != *@sha256:* ]] || { rg -q -F -- "image: ${pinned%%[:@]*}:" deploy && ! rg -q -F -- "image: $pinned" deploy; }; then
-    echo "FAIL: $assignment must be pinned by digest and match the Dependabot-covered compose reference" >&2
-    exit 1
-  fi
-done < <(rg --no-filename '^[a-z]+_image=' tests/deploy/*.sh)
-# 用两遍纯字符串匹配代替 PCRE2 lookahead：rg 的默认正则引擎不支持
-# `(?!...)`，未编译 pcre2 支持的环境下 `rg --pcre2` 会直接报错，而
-# `if rg ...; then` 吞掉这个退出码，让检查静默变成误报 PASS。
-while IFS= read -r line; do
-  if [[ "$line" != *"--locked"* ]]; then
-    echo "FAIL: reproducible Cargo command must use --locked: $line" >&2
-    exit 1
-  fi
-done < <(rg -n 'cargo (build|check|clippy|doc|test)' examples/full-backend/Dockerfile || true)
-echo "PASS: Dependabot covers every digest-pinned image and Cargo is locked"
+# shellcheck source=tests/deploy/static-observability.sh
+source tests/deploy/static-observability.sh
+# shellcheck source=tests/deploy/static-manifests.sh
+source tests/deploy/static-manifests.sh
 
 require_match '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
 require_match '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
@@ -186,7 +147,7 @@ if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" =
   unlink "$systemd_dir/kxed-liveness.timer"
   rmdir "$systemd_dir"
 else
-  echo "SKIP: systemd-analyze validation requires systemd-analyze or KXED_DEPLOY_DOCKER=1"
+  skip_or_fail "systemd-analyze validation requires systemd-analyze or KXED_DEPLOY_DOCKER=1"
 fi
 
 cargo xtask ec2-env-contract
@@ -293,7 +254,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   done
   echo "PASS: kubeconform container"
 else
-  echo "SKIP: kubeconform not installed"
+  skip_or_fail "kubeconform validation requires kubeconform or KXED_DEPLOY_DOCKER=1"
 fi
 
 if command -v yamllint >/dev/null 2>&1; then
@@ -302,7 +263,7 @@ if command -v yamllint >/dev/null 2>&1; then
     deploy .github
   echo "PASS: yamllint"
 else
-  echo "SKIP: yamllint not installed"
+  skip_or_fail "yamllint not installed"
 fi
 
 if command -v caddy >/dev/null 2>&1; then
@@ -317,7 +278,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   echo "PASS: Caddyfile container"
 else
-  echo "SKIP: caddy not installed"
+  skip_or_fail "Caddyfile validation requires caddy or KXED_DEPLOY_DOCKER=1"
 fi
 
 if [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
@@ -328,5 +289,5 @@ if [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     nginx -t
   echo "PASS: nginx.conf container"
 else
-  echo "SKIP: nginx validation requires KXED_DEPLOY_DOCKER=1"
+  skip_or_fail "nginx validation requires KXED_DEPLOY_DOCKER=1"
 fi

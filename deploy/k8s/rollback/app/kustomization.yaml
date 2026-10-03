@@ -27,6 +27,8 @@ patches:
                     value: ""
                   - name: KXED__FABRIC__PLACEMENT__QUORUM
                     value: "1"
+                  - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
+                    value: "1"
   - target:
       kind: PodDisruptionBudget
       name: kxed

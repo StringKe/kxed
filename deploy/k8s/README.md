@@ -81,6 +81,8 @@ kubectl -n kxed create secret generic kxed-fabric \
 
 `secretKeyRef` 故意不加 `optional: true`：Secret 名字写错时 Pod 起不来，而不是静默退回没有认证的 mesh。`app` 与 `rollback` overlay 不引入这个前置条件，`rollback` 是 seeds 为空的单节点紧急路径。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
+image 内的 `/etc/kxed/environments/production/session.toml` 把 session cookie 设为 `Secure`，而 `kxed-resources` Secret 整卷挂在同一目录上，会把这份文件连同目录一起遮住。因此每个 Deployment 另设 `KXED__SESSION__COOKIE__SECURE=true`，环境变量优先于 Secret 里的文件，`kustomize-contract` 要求每个 Deployment 都写出 `"true"`。Secret 里的 `session.toml` 不能写 `secure = false`：环境变量会盖住它，写了也只会让配置读起来和实际行为不一致。浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS。
+
 Gateway API 与 Ingress overlay 已包含 workload。一次部署只应用下面四个目录之一，不能再单独重复应用 `app` 或 `split`：
 
 ```bash
@@ -97,6 +99,8 @@ Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架�
 公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径，任何 overlay 都不匹配 `/metrics`。`app` 与 `rollback` 的路由还发布 `/healthz`、`/readyz`；`split` 的 public Pod 只在 `9090` 提供这两个 endpoint，业务端口 `8080` 对它们返回 404，所以 `ingress/split` 与 `gateway-api/split` 用 patch 从共享路由中去掉这两条路径，`kustomize-contract` 按 `kxed-http` 后端 Pod 是否配置 `KXED__SERVER__MANAGEMENT__BIND` 要求发布或不发布它们。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
 
 抓取端口按 overlay 不同：`app` 与 `rollback` 用业务端口 `8080`，`split` 设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，只绑 `127.0.0.1` 且不声明容器端口，Pod 外只能经 `9090` 访问这三个 endpoint。NetworkPolicy 只对带 `kxed.io/metrics-scraper=true` 标签的 namespace 放行 `9090`，部署前给 Prometheus 所在 namespace 打标签：`kubectl label namespace <monitoring> kxed.io/metrics-scraper=true`；kubelet 探针来自 Pod 所在 node，不受该规则限制。没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。`app` 与 `rollback` 的探针与业务共用 `8080` 的连接上限，业务连接占满时探针依靠 [SPEC 5.1](../../docs/SPEC.md) 的探针预留连接；要让探针完全不受业务连接影响，按 `split` 的方式配置运维端口。
+
+NetworkPolicy 只写入站规则。出站目标因部署而异，需要限制出站时由部署方补一条 egress 策略，至少放行：集群 DNS（`kube-system` 的 UDP 与 TCP `53`）；同一 namespace 内带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 的 TCP `7900` 与 UDP `7901`；Task 数据库、业务数据库与 Redis 的地址和端口（`kxed-task-storage` 与 `kxed-resources` 里的 URL）。缺少其中任一条时，Pod 会表现为 seed 解析失败、mesh 不收敛或启动期存储连接超时。
 
 清单不保存证书或私钥，示例 HTTP listener 是明文 `80/tcp`，业务 TCP、UDP 也不自动增加传输加密。公网部署必须由平台 LoadBalancer、Gateway/Ingress controller 或业务协议终止所需的 TLS 和对端认证；证书 Secret 由集群的密钥与证书流程提供，不能提交到本目录。
 
@@ -192,11 +196,33 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 各 Deployment 的 `limits.memory: 512Mi` 是示例起点，不由框架容量上限推导。[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等内存上限各自独立成立，多项同时接近上限时合计会超过 512Mi；示例把 `tasks.concurrency` 设为 `256`，并发 handler 自身的内存也随之增长。按角色实际启用的 capability 与 `tasks.concurrency`，用压测得到的进程峰值 RSS 加余量设置 limit。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
 
+估算 limit 时按下表把角色会用到的有界预算相加，再加上 handler 自身、连接缓冲与分配器保留的部分。表中的值是框架持有字节的上限，不是常驻用量：
+
+| 预算 | 配置键 | 默认上限 | 出处 |
+|---|---|---|---|
+| Task ready 队列 | `tasks.ready.bytes` | 64MiB | [CONFIGURATION](../../docs/CONFIGURATION.md) Task 节 |
+| Task 定时项 | `tasks.scheduled.bytes` | 128MiB | 同上 |
+| Task 结果 | `tasks.results.bytes` | 128MiB | 同上 |
+| MapReduce 子任务 payload 与结果 | `tasks.map.total_bytes` | 256MiB | 同上 |
+| Resident mailbox | `residents.capacity.mailbox_bytes` | 64MiB | CONFIGURATION Resident 节 |
+| Resident id | `residents.capacity.id_bytes` | 8MiB | 同上 |
+| Livecell 跨节点转发暂存 | `livecell.forward.stream_budget_bytes` | 64MiB × 2 | CONFIGURATION Livecell 节 |
+| WS、TCP、UDP outbound | 固定，无配置键 | 64MiB | [SPEC](../../docs/SPEC.md) 连接 outbound 一节 |
+| Event subscriber 队列 | 固定，无配置键 | 64MiB | SPEC Event 一节 |
+| Presence route uid | 固定，无配置键 | 64MiB | SPEC Presence 一节 |
+| topic key | 固定，无配置键 | 16MiB | SPEC topic 一节 |
+| Fabric 本机 mailbox | 固定，无配置键 | 16MiB | SPEC 背压一节 |
+| Fabric 每个远端 session 的 inbound 与 outbound | 固定，无配置键 | 各 8MiB，乘以对端数 | 同上 |
+
+`public` 不执行 Task，Task 各行可以不计；`background` 不持有公网连接，outbound、Presence 与 topic 各行可以不计。
+
+不提供 HPA。`fabric.placement.quorum` 与 `fabric.placement.expected_nodes` 是写在 manifest 里的静态值，HPA 改副本数时这两个值不会跟着变：扩出的副本让 quorum 不再是多数派，缩容则可能让放置面跌到 quorum 以下。改规模时同时改 `replicas`、quorum 与 expected_nodes，并按下文的滚动不变量检查。
+
 滚动策略受一条静态不变量约束，由 `cargo xtask kustomize-contract` 强制：同一 overlay 内 `2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。发布流程用一次 apply 同时更新 overlay 内全部 Deployment 的 image，各 controller 并发滚动，所以下限按各 Deployment 的 `maxUnavailable` 之和计算。`app` 是单 Deployment、3 副本、quorum 2，用 `maxUnavailable: 1` 与 `maxSurge: 0`：峰值 3 小于两个 quorum，最低 2 不低于 quorum。`maxSurge: 1` 会使峰值到 4，等于两个 quorum，不满足不变量。`split` 是 2+2 副本、quorum 3，`public` 用 `maxUnavailable: 0` 与 `maxSurge: 1`，`background` 用 `maxUnavailable: 1` 与 `maxSurge: 0`：并发滚动时非 Terminating 节点在 3 到 5 之间，峰值 5 小于两个 quorum，最低 3 不低于 quorum，public 可服务副本始终不少于 2。两侧都用 `maxSurge: 1` 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum 并各自激活同一个 Resident；两侧都用 `maxUnavailable: 1` 会让活节点跌到 2，放置面在滚动期间 degraded。
 
 PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它约束，两者各自独立计算。`cargo xtask kustomize-contract` 要求单 workload overlay 的 `minAvailable` 等于 quorum：`app` 是 3 副本、quorum 2、`minAvailable: 2`，一次 drain 只能驱逐一个 Pod，剩余 2 个仍达到 quorum，替换 Pod 有时间调度和 ready，Resident 放置面不 degraded，`/readyz` 不返回 503。N=1 rollback overlay 用 `minAvailable: 1`。`split` 的两个 PodDisruptionBudget 各自只保证本 workload 保留一个副本，同时 drain 两种 workload 各一个节点会使活节点降到 2，低于 quorum 3；对 `split` 一次只 drain 一个节点，等替换 Pod ready 后再继续。滚动更新与 node drain 同时进行时，两者的不可用 Pod 会叠加，同样要错开执行。依赖断连或放置面 degraded 使全部 Pod NotReady 时，PDB 默认的 `IfHealthyBudget` 不允许驱逐 NotReady 的 Pod，node drain 会一直等待；这些 Pod 仍是 Fabric 成员并计入 quorum，所以不改成 `AlwaysAllow`：先恢复依赖，或逐个确认剩余成员仍达到 quorum 后手动删除 Pod。
 
-该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
+该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。Terminating Pod 收到 SIGTERM 后广播 Departing，各成员见过的活节点高水位随之回落，正常滚动结束后告警自行熄灭；被 SIGKILL 或 OOMKill 的 Pod 不发 Departing，rollout 完成后由应用调用一次 `Running::reset_fabric_peak_live_nodes()`，或逐个重启 Pod，见 [`deploy/observability`](../observability/README.md)。
 
 `app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `k8s-runtime-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
 
@@ -210,9 +236,17 @@ kubectl apply -k "$selected_overlay"
 
 Task 接纳成功表示已提交到配置的数据源。Task、未到期的 At/After、Cron 计划以及 MapReduce 图状态保存在数据库，进程退出不会取消尚未到期的任务。退出窗口耗尽或 Pod 故障后，其他合格实例在租约到期后接管；handler 按至少一次执行设计，业务副作用必须幂等。新 binary 必须继续注册存储中尚未完成的任务版本。业务数据库提交与 Task 提交需要原子性时使用 outbox，Pod rollout 本身不能提供该原子性。
 
+## 副本分散与成员身份
+
+PodDisruptionBudget 只约束 node drain 这类自愿驱逐，挡不住节点故障。两个副本落在同一节点时，这个节点故障会一次带走两个成员：`app` 的 3 副本、quorum 2 只剩 1 个成员，放置面失去 quorum，Resident 调用返回 `Unavailable`，`/readyz` 返回 503。因此三个 Deployment 都声明两条 `topologySpreadConstraints`：按 `kubernetes.io/hostname`、`maxSkew: 1`、`DoNotSchedule` 强制每个节点至多比其他节点多一个副本；按 `topology.kubernetes.io/zone`、`ScheduleAnyway` 尽量跨可用区。`labelSelector` 选中本 Deployment 的 name 与 component 标签，`matchLabelKeys: [pod-template-hash]` 让滚动更新时新旧 ReplicaSet 分别计算分布。节点数少于副本数时，按 hostname 的约束仍可满足（每个节点多放一个），单节点 kind 只有一个拓扑域，偏差恒为 0。`kustomize-contract` 要求副本数大于 1 的 Deployment 带上按 hostname 的这条约束。
+
+每个 Deployment 写出 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，取值是 overlay 内的稳态副本总数：`app` 为 `3`，`split` 的两个 Deployment 都是 `4`，`rollback` 为 `1`。框架启动时据此拒绝不是多数派的 quorum，`kustomize-contract` 要求它等于各 Deployment `replicas` 之和且 `2 × quorum > expected_nodes >= quorum`。
+
+manifest 不写显式的 `fabric.node_id` 与 `fabric.generation`：Pod 不是稳定身份，也没有严格递增的 generation 来源，每次启动生成新的 identity 是正确语义。因此 Resident 的 `kxed_placement_unstable_identity` 在这些 Pod 上为 1 是预期内的，不需要处理。
+
 ## 回到 N=1
 
-N=1 rollback 不切换 binary、业务 API 或 feature。选择与当前入口一致的 rollback overlay；三者都渲染一个默认 capability 的 `app` Deployment，固定 `replicas: 1`、把 `KXED__FABRIC__SEEDS` 设为空值并把 `KXED__FABRIC__PLACEMENT__QUORUM` 设为 `1`：
+N=1 rollback 只缩小执行面，不切换 binary、业务 API 或 feature；回退到上一版 binary 见 [`deploy/README.md`](../README.md#数据层运维)。选择与当前入口一致的 rollback overlay；三者都渲染一个默认 capability 的 `app` Deployment，固定 `replicas: 1`、把 `KXED__FABRIC__SEEDS` 设为空值，并把 `KXED__FABRIC__PLACEMENT__QUORUM` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 设为 `1`：
 
 | 当前入口 | rollback overlay |
 |---|---|

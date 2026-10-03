@@ -208,7 +208,9 @@ mod tests {
             .unwrap()
             .load()
             .unwrap();
-        assert!(injected.section::<SessionConfig>().is_ok());
+        let session = injected.section::<SessionConfig>().unwrap();
+        assert!(session.cookie.secure);
+        assert_eq!(session.cookie.name, "kxed_full_backend");
     }
 
     fn repository(environment: &str) -> ConfigLoader {

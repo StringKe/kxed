@@ -1,10 +1,21 @@
 FROM rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922 AS builder
 
+# kxed_build_info 的 revision label 在编译期读取 KXED_BUILD_REVISION，未传时为 unknown。
+ARG KXED_REVISION=unknown
+ENV KXED_BUILD_REVISION=${KXED_REVISION}
 WORKDIR /src
 COPY . .
 RUN cargo build --locked --release -p kxed-example-full-backend
 
-FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
+FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
+
+ARG KXED_REVISION=unknown
+ARG KXED_VERSION=unknown
+LABEL org.opencontainers.image.title="kxed-full-backend" \
+      org.opencontainers.image.source="https://github.com/StringKe/kxed" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${KXED_VERSION}" \
+      org.opencontainers.image.revision="${KXED_REVISION}"
 
 # Debian 安全软件包的 revision 跟随所选 base image repository。
 # hadolint ignore=DL3008,DL3009

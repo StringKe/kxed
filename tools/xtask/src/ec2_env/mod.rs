@@ -176,6 +176,7 @@ fn validate_network(env: &Environment, network: Network) -> Result<()> {
             expect(env, "KXED__FABRIC__GOSSIP__BIND", "127.0.0.1:7901")?;
             expect(env, "KXED__FABRIC__SEEDS", "")?;
             absent(env, "KXED__FABRIC__PLACEMENT__QUORUM")?;
+            absent(env, "KXED__FABRIC__PLACEMENT__EXPECTED_NODES")?;
             absent(env, "KXED__FABRIC__CLUSTER__ADVERTISE")?;
             absent(env, "KXED__FABRIC__GOSSIP__ADVERTISE")
         }
@@ -191,12 +192,25 @@ fn validate_network(env: &Environment, network: Network) -> Result<()> {
 }
 
 /// N>1 preset 必须显式声明放置 quorum，且不能是 1：seeds 非空而 quorum 为 1 会被
-/// framework 拒绝启动，这里在部署资产层提前拦住。
+/// framework 拒绝启动，这里在部署资产层提前拦住。expected_nodes 是启动期多数派校验的唯一规模来源。
 fn expect_quorum(env: &Environment) -> Result<()> {
     let key = "KXED__FABRIC__PLACEMENT__QUORUM";
-    match env.get(key).and_then(|value| value.parse::<u16>().ok()) {
-        Some(quorum) if quorum >= 2 => Ok(()),
+    let quorum = match env.get(key).and_then(|value| value.parse::<u16>().ok()) {
+        Some(quorum) if quorum >= 2 => quorum,
         _ => bail!("expected {key} to be an integer >= 2 for a distributed preset"),
+    };
+    let expected_key = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
+    match env
+        .get(expected_key)
+        .and_then(|value| value.parse::<u16>().ok())
+    {
+        Some(expected) if 2 * quorum > expected && expected >= quorum => Ok(()),
+        Some(expected) => {
+            bail!("{key}={quorum} must be a strict majority of {expected_key}={expected}")
+        }
+        None => bail!(
+            "expected {expected_key} to be the steady-state process count of a distributed preset"
+        ),
     }
 }
 

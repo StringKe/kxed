@@ -26,6 +26,8 @@ services:
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
+      # 全部 WS 与业务 TCP 连接都从 NGINX 容器的同一个地址进来，按来源计的连接上限放到与总上限相同。
+      KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE: "4096"
       KXED__SERVER__TCP__BIND: 0.0.0.0:19443
       KXED__SERVER__UDP__BIND: 0.0.0.0:19444
       KXED__TASKS__EXECUTION__ENABLED: "true"
@@ -69,7 +71,7 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8
+    image: nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
     mem_limit: 128m
     init: true
     user: "nginx:nginx"
@@ -111,7 +113,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     mem_limit: 512m
     init: true
     user: "70:70"
@@ -124,13 +126,13 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
       - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,mode=0770,size=16m
+    # PostgreSQL 18 的数据目录是挂载点下按大版本分的子目录，升级大版本时新旧目录可以并存。
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql
     environment:
       POSTGRES_DB: kxed
       POSTGRES_USER: kxed
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-      PGDATA: /var/lib/postgresql/data
     secrets:
       - postgres_password
     networks:
@@ -146,7 +148,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8.2.1-alpine@sha256:987c376c727652f99625c7d205a1cba3cb2c53b92b0b62aade2bd48ee1593232
+    image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
     mem_limit: 384m
     init: true
     user: "999:1000"

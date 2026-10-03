@@ -26,6 +26,26 @@ spec:
         prometheus.io/port: "8080"
         prometheus.io/scrape: "true"
     spec:
+      # 两个副本落在同一节点时，这个节点故障会同时带走放置面的多数派；PDB 只约束自愿驱逐，防不住这种情况。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/component: app
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/component: app
+          matchLabelKeys:
+            - pod-template-hash
       serviceAccountName: kxed
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 25
@@ -77,6 +97,9 @@ spec:
               value: kxed-mesh.kxed.svc.cluster.local:7901
             - name: KXED__FABRIC__PLACEMENT__QUORUM
               value: "2"
+            # 稳态副本数；启动期据此拒绝不是多数派的 quorum。
+            - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
+              value: "3"
             # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
             # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
             - name: KXED__FABRIC__DETECTOR__PHI_THRESHOLD
@@ -97,8 +120,14 @@ spec:
               value: "true"
             - name: KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER
               value: "false"
+            # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
+            - name: KXED__SESSION__COOKIE__SECURE
+              value: "true"
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
+            # Ingress、Gateway 与 LoadBalancer 的 SNAT 让大量客户端共用少数来源地址，按来源计的连接上限放到与总上限相同。
+            - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
+              value: "4096"
             - name: KXED__SERVER__TCP__BIND
               value: 0.0.0.0:9443
             - name: KXED__SERVER__UDP__BIND

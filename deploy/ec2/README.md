@@ -7,23 +7,36 @@
 在发布构建机执行：
 
 ```bash
-cargo build --locked --release -p kxed-example-full-backend
+KXED_BUILD_REVISION="$(git rev-parse HEAD)" cargo build --locked --release -p kxed-example-full-backend
 binary_sha256="$(sha256sum target/release/kxed-full-backend | awk '{print $1}')"
 printf '%s  /opt/kxed/bin/kxed-full-backend\n' "$binary_sha256" > kxed.sha256
 ```
 
-把 `kxed.sha256` 与 binary 一起作为同一 release artifact 发布。systemd 在每次启动前执行 `sha256sum --check`，checksum 不一致或文件缺失时拒绝启动；不要从实例本地重新编译不同产物。
+`KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，同一 job 的实例跑着不同 revision 时 `KxedBuildSkew` 据此告警。把 `kxed.sha256` 与 binary 一起作为同一 release artifact 发布。systemd 在每次启动前执行 `sha256sum --check`，checksum 不一致或文件缺失时拒绝启动；不要从实例本地重新编译不同产物。
 
-在每台 EC2 创建系统用户并安装相同产物：
+在每台 EC2 创建系统用户，把产物装进按 revision 分开的目录，再让 `/opt/kxed/bin/kxed-full-backend` 指向它。checksum 文件里写的是这个链接路径，`sha256sum --check` 跟随链接校验当前 release 的 binary；上一版的目录保留在原处，回退时把链接指回去，见 [`deploy/README.md`](../README.md#数据层运维)：
 
 ```bash
+revision="$(git rev-parse HEAD)"
 sudo useradd --system --home /nonexistent --shell /usr/sbin/nologin kxed
-sudo install -d -o root -g root -m 0755 /opt/kxed/bin /etc/kxed
-sudo install -o root -g root -m 0755 target/release/kxed-full-backend /opt/kxed/bin/
-sudo install -o root -g root -m 0644 kxed.sha256 /etc/kxed/kxed.sha256
+sudo install -d -o root -g root -m 0755 /opt/kxed/bin /etc/kxed "/opt/kxed/releases/$revision"
+sudo install -o root -g root -m 0755 target/release/kxed-full-backend "/opt/kxed/releases/$revision/"
+sudo install -o root -g root -m 0644 kxed.sha256 "/opt/kxed/releases/$revision/"
+sudo ln -sfn "/opt/kxed/releases/$revision/kxed-full-backend" /opt/kxed/bin/kxed-full-backend
+sudo install -o root -g root -m 0644 "/opt/kxed/releases/$revision/kxed.sha256" /etc/kxed/kxed.sha256
 sudo sha256sum --check /etc/kxed/kxed.sha256
 sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system/
 ```
+
+回退到已安装的上一版时，把 `previous` 设为它的 revision：
+
+```bash
+sudo ln -sfn "/opt/kxed/releases/$previous/kxed-full-backend" /opt/kxed/bin/kxed-full-backend
+sudo install -o root -g root -m 0644 "/opt/kxed/releases/$previous/kxed.sha256" /etc/kxed/kxed.sha256
+sudo systemctl restart kxed
+```
+
+上一版能否直接回退取决于新版本是否改了存储格式或 wire，先按 [`deploy/README.md`](../README.md#数据层运维) 的对照表确认。
 
 选择拓扑和入口后，把下表对应的环境文件安装为 `/etc/kxed/kxed.env`：
 
@@ -45,7 +58,7 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 | public | `true` | `false` | `false` |
 | background | `false` | `true` | `true` |
 
-每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。该目录分两层，与 image 的 `/etc/kxed` 布局相同：顶层是 `examples/full-backend/config` 的基础配置（server、session cookie 名、Task 并发、database 连接池、Fabric cluster id 等），`environments/production/` 是部署方的 production overlay，只写存储地址与密钥，按字段叠加在同名基础文件之上。基础文件不能被部署方的文件整体替换，否则基础层字段会退回框架默认值。安装基础层：
+每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。该目录分两层，与 image 的 `/etc/kxed` 布局相同：顶层是 `examples/full-backend/config` 的基础配置（server、session cookie 名、Task 并发、database 连接池、Fabric cluster id 等），`environments/production/` 是 production overlay，仓库只在里面放了把 session cookie 设为 `Secure` 的 `session.toml`，部署方再写入存储地址与密钥，按字段叠加在同名基础文件之上。基础文件不能被部署方的文件整体替换，否则基础层字段会退回框架默认值。安装基础层：
 
 ```bash
 sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
@@ -67,11 +80,11 @@ printf 'jwt_key_base64 = "%s"\n' "$key" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/access.toml
 ```
 
-`session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败：
+`session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，下面的命令会整体覆盖这个文件，所以同时写出 `secure = true`；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
 
 ```bash
 cookie_key="$(openssl rand 64 | base64 | tr -d '\n')"
-printf '[cookie.protection]\nmode = "signed"\nkey_base64 = "%s"\n' "$cookie_key" \
+printf '[cookie]\nsecure = true\n[cookie.protection]\nmode = "signed"\nkey_base64 = "%s"\n' "$cookie_key" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/session.toml
 ```
 
@@ -252,7 +265,7 @@ app 部署建议 3 个实例、quorum 2：停一个实例后剩余 2 个仍达�
 
 ## 回到 N=1
 
-N=1 rollback 不切换 binary、业务 API 或 feature。目标状态是一个使用默认 capability 的 app 实例、`KXED__FABRIC__SEEDS=` 为空、没有仍运行的 peer：
+N=1 rollback 只缩小执行面，不切换 binary、业务 API 或 feature；回退到上一版 binary 见 [`deploy/README.md`](../README.md#数据层运维)。目标状态是一个使用默认 capability 的 app 实例、`KXED__FABRIC__SEEDS=` 为空、没有仍运行的 peer：
 
 1. 确认保留实例使用原 Task 数据源与 namespace，并支持存储中尚未完成的任务版本。Task、Cron 与 MapReduce 状态保存在共享数据库；租约到期后接管遵循至少一次执行，业务副作用仍需要幂等。业务数据库提交与 Task 提交之间需要原子性时使用 outbox。
 2. 从 target group 注销全部实例并等待 draining；选择一个保留实例，停止其余 app、public 和 background 进程，并从 seed DNS 中移除这些 peer。
@@ -267,6 +280,8 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 ```
 
 扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（3 个 app 实例可容忍停一个，2 个实例没有余量），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。
+
+同一组 env 文件还写出 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，取值是同一执行面的稳态实例总数：`kxed-nginx.env`、`kxed-caddy.env` 为 `3`，`kxed-public-*.env` 与 `kxed-background.env` 为 `4`。框架启动时据此拒绝不是多数派的 quorum，`ec2-env-contract` 要求设置了 seeds 的 preset 写出它且 `2 × quorum > expected_nodes >= quorum`；改实例数时三个值一起改。preset 不写显式的 `fabric.node_id` 与 `fabric.generation`：实例替换后没有稳定身份，也没有严格递增的 generation 来源，每次启动生成新 identity 是正确语义，`kxed_placement_unstable_identity` 为 1 是预期内的。
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 

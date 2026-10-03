@@ -1,4 +1,4 @@
-use super::{validate_config_layer, validate_public_bindings};
+use super::{validate_config_layer, validate_environment, validate_public_bindings};
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
@@ -116,6 +116,49 @@ fn config_layer_error(container: &Value, pod: &Value, env: &HashMap<&str, &Value
     validate_config_layer(container, pod, env, "kxed-test")
         .unwrap_err()
         .to_string()
+}
+
+fn app_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
+    let mut env = vec![
+        ("KXED_ENV", value("production")),
+        (
+            "KXED__FABRIC__POD_IP",
+            serde_yaml_ng::to_value(
+                serde_json::json!({"valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}),
+            )
+            .unwrap(),
+        ),
+        ("KXED__FABRIC__CLUSTER__BIND", value("0.0.0.0:7900")),
+        ("KXED__FABRIC__GOSSIP__BIND", value("0.0.0.0:7901")),
+        (
+            "KXED__FABRIC__SEEDS",
+            value("kxed-mesh.kxed.svc.cluster.local:7901"),
+        ),
+        ("KXED__FABRIC__PLACEMENT__QUORUM", value("2")),
+    ];
+    if let Some(secure) = secure {
+        env.push(("KXED__SESSION__COOKIE__SECURE", value(secure)));
+    }
+    env
+}
+
+fn environment_check(secure: Option<&str>) -> anyhow::Result<()> {
+    let entries = app_environment(secure);
+    let env: HashMap<&str, &Value> = entries.iter().map(|(key, entry)| (*key, entry)).collect();
+    validate_environment(&env, Some("app"), "kxed-test", false)
+}
+
+/// `kxed-resources` Secret 整卷挂在 production 目录上，image 里 production/session.toml 的 `secure = true` 读不到。
+#[test]
+fn every_workload_marks_the_session_cookie_secure() {
+    environment_check(Some("true")).unwrap();
+    for secure in [None, Some("false")] {
+        let error = environment_check(secure).unwrap_err().to_string();
+        assert!(
+            error.contains("KXED__SESSION__COOKIE__SECURE"),
+            "{secure:?}: {error}"
+        );
+    }
 }
 
 #[test]

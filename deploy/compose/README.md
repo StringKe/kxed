@@ -14,7 +14,7 @@
 
 所有 public 端口默认只发布到 host 的 `127.0.0.1`。需要供局域网访问时，使用受控 firewall 或 load balancer，并在 Compose override 中显式修改 host IP。Fabric `7900/tcp` 和 gossip `7901/udp` 从不发布到 host。
 
-`n1`、`nginx`、`caddy` 显式使用 `/var/lib/kxed/tasks.sqlite`，该目录挂载命名卷。`split` 的两个应用进程共用 PostgreSQL；`split` 与 `full-stack` 的业务数据和 Task 存储共用 PostgreSQL 数据库。两个 PostgreSQL 服务的数据目录也挂载命名卷。普通 `down` 保留任务、Cron 计划、图状态和结果；`down --volumes` 会删除这些数据，仅用于清理测试环境。
+`n1`、`nginx`、`caddy` 显式使用 `/var/lib/kxed/tasks.sqlite`，该目录挂载命名卷。`split` 的两个应用进程共用 PostgreSQL；`split` 与 `full-stack` 的业务数据和 Task 存储共用 PostgreSQL 数据库。两个 PostgreSQL 服务使用 PostgreSQL 18，命名卷挂在 `/var/lib/postgresql`，数据目录是 image 默认的 `/var/lib/postgresql/18/docker`；升级大版本时新旧数据目录可以在同一个卷里并存，供 `pg_upgrade` 使用。普通 `down` 保留任务、Cron 计划、图状态和结果；`down --volumes` 会删除这些数据，仅用于清理测试环境。
 
 ## 启动
 
@@ -28,7 +28,7 @@ docker compose -f deploy/compose/n1/compose.yaml down
 
 将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
 
-image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。前者是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；后者是 session cookie 的签名密钥，解码后至少 64 字节，image 内的配置不带可用值。`n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同；应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载；卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。签发调用受保护路由的 token：
+image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。前者是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；后者是 session cookie 的签名密钥，解码后至少 64 字节，image 内的配置不带可用值。`n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同；应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载；卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它；这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。签发调用受保护路由的 token：
 
 ```bash
 key_file="$(mktemp)"
@@ -64,7 +64,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | 业务 TCP listener |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
 
-普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`，任一进程失联时 Resident 放置视图 degraded。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
+普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，任一进程失联时 Resident 放置视图 degraded；expected_nodes 让启动期拒绝不是多数派的 quorum，`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
 
 `split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/etc/kxed/environments/production/fabric.toml`，叠加在 image 的 Fabric 基础配置上；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
 

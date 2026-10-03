@@ -64,7 +64,7 @@ pub(super) fn application(
 
 pub(super) fn database(topology: &str, service: &Value) -> Result<()> {
     contract(
-        persistent_volume(service, "/var/lib/postgresql/data"),
+        persistent_volume(service, "/var/lib/postgresql"),
         format!("{topology}/postgres must persist Task state in a writable named volume"),
     )
 }

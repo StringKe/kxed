@@ -1,16 +1,63 @@
 use super::validate;
+use serde_json::json;
 use serde_yaml_ng::Value;
 
 fn deployment(name: &str, replicas: i64, surge: i64, unavailable: i64, quorum: i64) -> Value {
     serde_yaml_ng::from_str(&format!(
-        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__PLACEMENT__QUORUM\n              value: \"{quorum}\"\n"
+        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__PLACEMENT__QUORUM\n              value: \"{quorum}\"\n"
     ))
     .expect("fixture is valid YAML")
 }
 
-fn check(deployments: &[Value]) -> Result<(), String> {
+fn with_expected(mut deployment: Value, expected: i64) -> Value {
+    let env = deployment["spec"]["template"]["spec"]["containers"][0]["env"]
+        .as_sequence_mut()
+        .unwrap();
+    env.push(
+        serde_yaml_ng::to_value(json!({"name": "KXED__FABRIC__PLACEMENT__EXPECTED_NODES", "value": expected.to_string()}))
+            .unwrap(),
+    );
+    deployment
+}
+
+fn with_spread(mut deployment: Value, constraint: serde_json::Value) -> Value {
+    deployment["spec"]["template"]["spec"]["topologySpreadConstraints"] =
+        serde_yaml_ng::to_value(json!([constraint])).unwrap();
+    deployment
+}
+
+fn hostname_spread(component: &str) -> serde_json::Value {
+    json!({
+        "maxSkew": 1,
+        "topologyKey": "kubernetes.io/hostname",
+        "whenUnsatisfiable": "DoNotSchedule",
+        "labelSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend", "app.kubernetes.io/component": component}},
+        "matchLabelKeys": ["pod-template-hash"]
+    })
+}
+
+fn raw(deployments: &[Value]) -> Result<(), String> {
     let borrowed: Vec<&Value> = deployments.iter().collect();
     validate(&borrowed, "fixture").map_err(|error| error.to_string())
+}
+
+/// 补齐 expected_nodes 与 hostname 分散约束，让用例只检验各自关心的滚动不变量。
+fn check(deployments: &[Value]) -> Result<(), String> {
+    let steady: i64 = deployments
+        .iter()
+        .map(|deployment| deployment["spec"]["replicas"].as_i64().unwrap())
+        .sum();
+    let complete: Vec<Value> = deployments
+        .iter()
+        .map(|deployment| {
+            let name = deployment["metadata"]["name"].as_str().unwrap().to_owned();
+            with_spread(
+                with_expected(deployment.clone(), steady),
+                hostname_spread(&name),
+            )
+        })
+        .collect();
+    raw(&complete)
 }
 
 #[test]
@@ -74,4 +121,54 @@ fn a_rollout_that_cannot_progress_is_rejected() {
     let stuck = [deployment("kxed", 2, 0, 0, 2)];
     let error = check(&stuck).expect_err("no surge and no unavailable Pod never rolls");
     assert!(error.contains("cannot make rollout progress"), "{error}");
+}
+
+/// expected_nodes 是启动期多数派校验的唯一规模来源，必须等于 overlay 的稳态副本总数。
+#[test]
+fn expected_nodes_equals_the_steady_replica_count() {
+    let spread = |deployment: Value| {
+        let name = deployment["metadata"]["name"].as_str().unwrap().to_owned();
+        with_spread(deployment, hostname_spread(&name))
+    };
+    let missing = [spread(deployment("kxed", 3, 0, 1, 2))];
+    let error =
+        raw(&missing).expect_err("a workload without expected_nodes skips the startup check");
+    assert!(error.contains("EXPECTED_NODES"), "{error}");
+
+    let partial = [
+        spread(with_expected(deployment("kxed-public", 2, 1, 0, 3), 2)),
+        spread(with_expected(deployment("kxed-background", 2, 0, 1, 3), 2)),
+    ];
+    let error = raw(&partial).expect_err("each split workload must count the whole mesh");
+    assert!(error.contains("4 steady-state replicas"), "{error}");
+
+    let minority = [deployment("kxed", 4, 0, 1, 2)];
+    let error = check(&minority).expect_err("two of four is not a strict majority");
+    assert!(error.contains("strict majority"), "{error}");
+}
+
+#[test]
+fn replicated_workloads_spread_across_nodes() {
+    let base = || with_expected(deployment("kxed", 3, 0, 1, 2), 3);
+    raw(&[with_spread(base(), hostname_spread("kxed"))])
+        .expect("hostname spread selecting its own Pods");
+
+    let mut soft = hostname_spread("kxed");
+    soft["whenUnsatisfiable"] = json!("ScheduleAnyway");
+    let mut foreign = hostname_spread("kxed");
+    foreign["labelSelector"]["matchLabels"]["app.kubernetes.io/component"] = json!("other");
+    let mut zone_only = hostname_spread("kxed");
+    zone_only["topologyKey"] = json!("topology.kubernetes.io/zone");
+    for (case, deployment) in [
+        ("missing", base()),
+        ("ScheduleAnyway", with_spread(base(), soft)),
+        ("foreign selector", with_spread(base(), foreign)),
+        ("zone only", with_spread(base(), zone_only)),
+    ] {
+        let error = raw(&[deployment]).expect_err(case);
+        assert!(error.contains("kubernetes.io/hostname"), "{case}: {error}");
+    }
+
+    raw(&[with_expected(deployment("kxed", 1, 0, 1, 1), 1)])
+        .expect("a single replica has nothing to spread");
 }

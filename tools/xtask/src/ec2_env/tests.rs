@@ -53,10 +53,43 @@ fn background(extra: &str) -> String {
     )
 }
 
+const OPERATIONS: &str =
+    "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n";
+
+fn background_check(expected: &str) -> anyhow::Result<()> {
+    let source = background(&format!("{OPERATIONS}{expected}"));
+    validate(
+        &parse(&source).unwrap(),
+        &preset(Network::Distributed, Workload::Background),
+    )
+}
+
+/// 没有 expected_nodes 时 framework 跳过启动期多数派校验，quorum 写小了也能启动。
+#[test]
+fn a_distributed_preset_declares_expected_nodes_with_a_majority_quorum() {
+    background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n").unwrap();
+    for (case, extra, needle) in [
+        ("missing", "", "steady-state process count"),
+        (
+            "quorum is half",
+            "KXED__FABRIC__PLACEMENT__EXPECTED_NODES=6\n",
+            "strict majority",
+        ),
+        (
+            "quorum exceeds",
+            "KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2\n",
+            "strict majority",
+        ),
+    ] {
+        let error = background_check(extra).unwrap_err().to_string();
+        assert!(error.contains(needle), "{case}: {error}");
+    }
+}
+
 #[test]
 fn a_split_role_declares_a_mounted_secret_directory_and_a_loopback_operations_port() {
     let source = background(
-        "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n",
+        "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\nKXED_CONFIG_DIR=/etc/kxed/config\nKXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n",
     );
     let env = parse(&source).unwrap();
     validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap();
@@ -67,6 +100,7 @@ fn rejects_a_literal_psk_in_the_environment_file() {
     let source = background(
         "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\
          KXED_CONFIG_DIR=/etc/kxed/config\n\
+         KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n\
          KXED__FABRIC__PSK=shared-cluster-secret\n",
     );
     let env = parse(&source).unwrap();
@@ -101,7 +135,7 @@ fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
 #[test]
 fn rejects_publishing_the_operations_port_beyond_loopback() {
     let source = background(
-        "KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n",
+        "KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090\nKXED_CONFIG_DIR=/etc/kxed/config\nKXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n",
     );
     let env = parse(&source).unwrap();
     let error = validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap_err();

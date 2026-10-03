@@ -28,6 +28,26 @@ spec:
         prometheus.io/port: "9090"
         prometheus.io/scrape: "true"
     spec:
+      # 两个副本落在同一节点时，这个节点故障会同时带走放置面的多数派；PDB 只约束自愿驱逐，防不住这种情况。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/component: public
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/component: public
+          matchLabelKeys:
+            - pod-template-hash
       serviceAccountName: kxed
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 25
@@ -89,6 +109,9 @@ spec:
               value: kxed-mesh.kxed.svc.cluster.local:7901
             - name: KXED__FABRIC__PLACEMENT__QUORUM
               value: "3"
+            # 稳态副本数是 public 与 background 之和；启动期据此拒绝不是多数派的 quorum。
+            - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
+              value: "4"
             # PSK 只能来自集群外部创建的 Secret；写进 manifest 就等于把共享密钥提交进仓库。
             - name: KXED__FABRIC__PSK
               valueFrom:
@@ -112,10 +135,16 @@ spec:
               value: "true"
             - name: KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER
               value: "false"
+            # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
+            - name: KXED__SESSION__COOKIE__SECURE
+              value: "true"
             - name: KXED__SERVER__MANAGEMENT__BIND
               value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
+            # Ingress、Gateway 与 LoadBalancer 的 SNAT 让大量客户端共用少数来源地址，按来源计的连接上限放到与总上限相同。
+            - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
+              value: "4096"
             - name: KXED__SERVER__TCP__BIND
               value: 0.0.0.0:9443
             - name: KXED__SERVER__UDP__BIND
