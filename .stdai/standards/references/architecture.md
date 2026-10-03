@@ -16,6 +16,7 @@ applyTo:
 | 修改范围 | 先读 |
 | --- | --- |
 | 产品目标与能力选择 | `docs/MODEL.md`、`docs/SPEC.md` |
+| 术语含义 | `docs/GLOSSARY.md` |
 | 所有权与依赖方向 | `docs/LAYOUT.md` |
 | 内部机制与设计约束 | `docs/DESIGN.md` |
 | Fabric、背压与 wire | `docs/FABRIC-TRANSPORT.md`、`docs/BENCH.md` |
