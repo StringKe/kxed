@@ -23,8 +23,13 @@ pub fn failures(path: &Path, lines: &[&str], limit: usize) -> Vec<String> {
     let mut start = 0;
     let mut length = 0;
     let mut block_depth = 0;
+    let mut doc_fence = false;
+    let rust = path.extension().and_then(|value| value.to_str()) == Some("rs");
     for (index, line) in lines.iter().enumerate() {
         let number = index + 1;
+        if rust && block_depth == 0 && fenced_doc_line(line, &mut doc_fence) {
+            continue;
+        }
         let shebang = number == 1 && line.trim_start().starts_with("#!");
         let is_comment = match style {
             Style::C => {
@@ -60,6 +65,23 @@ pub fn failures(path: &Path, lines: &[&str], limit: usize) -> Vec<String> {
         ));
     }
     failures
+}
+
+/// rustdoc 示例是可编译代码而不是散文，不占注释预算；围栏外的散文行仍按同一块累计。
+fn fenced_doc_line(line: &str, in_fence: &mut bool) -> bool {
+    let trimmed = line.trim_start();
+    let Some(body) = trimmed
+        .strip_prefix("///")
+        .or_else(|| trimmed.strip_prefix("//!"))
+    else {
+        *in_fence = false;
+        return false;
+    };
+    if body.trim_start().starts_with("```") {
+        *in_fence = !*in_fence;
+        return true;
+    }
+    *in_fence
 }
 
 fn record(path: &Path, start: usize, length: usize, limit: usize, output: &mut Vec<String>) {

@@ -117,6 +117,45 @@ fn rejects_inline_hash_comment_continuation() {
 }
 
 #[test]
+fn fenced_rustdoc_examples_do_not_use_the_comment_budget() {
+    let lines = [
+        "/// one",
+        "/// ```",
+        "/// let a = 1;",
+        "/// let b = 2;",
+        "/// let c = 3;",
+        "/// ```",
+        "/// two",
+        "//! three",
+        "fn main() {}",
+    ];
+    assert!(comments::failures(Path::new("sample.rs"), &lines, 3).is_empty());
+}
+
+#[test]
+fn prose_around_a_rustdoc_fence_still_counts_as_one_block() {
+    let lines = [
+        "/// one",
+        "/// two",
+        "/// ```",
+        "/// let a = 1;",
+        "/// ```",
+        "/// three",
+        "/// four",
+        "fn main() {}",
+    ];
+    let failures = comments::failures(Path::new("sample.rs"), &lines, 3);
+    assert!(failures.iter().any(|failure| failure.contains("4 lines")));
+}
+
+#[test]
+fn plain_line_comment_fences_still_count() {
+    let lines = ["// ```", "// one", "// two", "// ```", "fn main() {}"];
+    let failures = comments::failures(Path::new("sample.rs"), &lines, 3);
+    assert!(failures.iter().any(|failure| failure.contains("4 lines")));
+}
+
+#[test]
 fn lua_line_comments_share_the_comment_budget() {
     let lines = ["-- one", "-- two", "-- three", "-- four", "return 1"];
     let failures = comments::failures(Path::new("claim.lua"), &lines, 3);

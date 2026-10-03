@@ -17,7 +17,7 @@ applyTo:
   - "**/Caddyfile"
 ---
 
-每个代码文件最多 350 个物理行，每个连续注释块最多 3 行。`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的代码文件，覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置；Markdown、lockfile 和生成目录不计入。
+每个代码文件最多 350 个物理行，每个连续注释块最多 3 行。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行；围栏外的散文仍按同一块累计。`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的代码文件，覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置；Markdown、lockfile 和生成目录不计入。
 
 超限实现按真实职责拆成有语义的 module，禁止编号文件分片。
 
