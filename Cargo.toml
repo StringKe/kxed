@@ -74,12 +74,13 @@ default-members = [
     "examples/livecell-cluster",
     "examples/fly-tenant",
 ]
-exclude = ["third_party/fred"]
+exclude = ["third_party/fred", "third_party/sqlx-core"]
 
-# fred 10.1.0 在 command channel 满时回 Backpressure 却不回退 cmd_buffer_len，
-# 之后单条命令只进写缓冲不 flush，直到超时；上游修复发布前用 third_party 中打过补丁的副本。
+# 上游缺陷修复发布前用 third_party 中打过补丁的副本：fred 的 Backpressure 计数泄漏，sqlx-core 的 TLS 断开等服务端回包。
+# 缺陷、补丁位置与删除条件见 third_party/README.md。
 [patch.crates-io]
 fred = { path = "third_party/fred" }
+sqlx-core = { path = "third_party/sqlx-core" }
 
 [workspace.package]
 version = "0.1.0"
