@@ -425,7 +425,7 @@ receive loop 内部用容量 256 的 `FuturesUnordered` 直接持有 handler fut
 | 来源未 bind，超出 3 倍 | 返回 `Reject::TooLarge` | `kxed_udp_reply_reject_total{reason="amplification"}` |
 | 来源已 bind | 视为业务已认证，不再受这个预算约束 | 无 |
 
-两者都先检查 payload 不超过 65507 bytes，再 `try_send` 到 outbound queue。Runtime 通过 `ArcSwapOption` 发布 datagram sender；direct reply 和 Presence sink 每次只取得 O(1) `Arc` snapshot，不锁全局 sender mutex。
+`reply` 与 `reply_bytes` 都先检查 payload 不超过 65507 bytes，再 `try_send` 到 outbound queue。Runtime 通过 `ArcSwapOption` 发布 datagram sender；direct reply 和 Presence sink 每次只取得 O(1) `Arc` snapshot，不锁全局 sender mutex。
 
 shutdown 在清理 binding 前原子 swap 为 `None`，之后的新发送同步返回 Closed；已取得的 snapshot 只允许已进入并发边界的调用完成有界 admission。direct path 和每个 Presence 地址各有 1MiB budget，且共同保留 Runtime 64MiB process permit；permit 随 queued datagram 跨 dequeue 持有到 `send_to` 完成或 drop。typed UDP push 使用同一上限；65508 bytes 同步返回 TooLarge。socket send 失败只记录稳定的 writer、protocol、lifecycle、category 和 status，不记录来源地址或 payload。
 
@@ -1103,14 +1103,14 @@ Security、Session、Auth 与 Authz 四行分别在启用 facade `security`、�
 
 标准规则文件 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 共三十二条告警：
 
-- 进程存活：`up{job="kxed"} == 0`、`absent(up{job="kxed"})`、永远成立的 `Watchdog` 心跳（Alertmanager 路由到外部 dead-man's-switch）、ready=0。
-- Task 存储：Task 存储错误持续、成功调用平均耗时持续超过 0.5s（约 `tasks.control_timeout` 默认值的一半）的 Task 存储变慢。
-- Fabric 成员与 session：成员下降、session 不一致、`kxed_fabric_over_capacity == 1`、静默 session 回收、dial 失败、seed 解析失败、1 分钟 Busy 比 >0.1、inbound drop。
-- 投递与 panic：Presence 收敛期扇出、task panic、Livecell 转发失败率、`kxed_fabric_foreign_settle_total` 增长。
-- 鉴权：`kxed_fabric_gossip_auth_reject_total` 与 `kxed_fabric_auth_reject_total` 各自增长。
-- 放置：`kxed_fabric_placement_quorum_undersized == 1`、`kxed_fabric_placement_silent_peers > 0`、`kxed_placement_readiness == 0`、`kxed_placement_degraded_reason == 1`（reason 直接进告警标签）、`kxed_placement_primed == 0`、`kxed_placement_fence_skew_total` 增长。
-- Resident：Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05。
-- Event 与 Session：越过滚动升级窗口仍在增长的 `kxed_event_version_mismatch_total`、持续 15 分钟的 `kxed_session_evicted_total` 增长和 `kxed_session_record_reject_total` 增长。
+- `up{job="kxed"} == 0`、`absent(up{job="kxed"})`、永远成立的 `Watchdog` 心跳（Alertmanager 路由到外部 dead-man's-switch）、ready=0。
+- Task 存储错误持续、成功调用平均耗时持续超过 0.5s（约 `tasks.control_timeout` 默认值的一半）的 Task 存储变慢。
+- 成员下降、session 不一致、`kxed_fabric_over_capacity == 1`、静默 session 回收、dial 失败、seed 解析失败、1 分钟 Busy 比 >0.1、inbound drop。
+- Presence 收敛期扇出、task panic、Livecell 转发失败率、`kxed_fabric_foreign_settle_total` 增长。
+- `kxed_fabric_gossip_auth_reject_total` 与 `kxed_fabric_auth_reject_total` 各自增长。
+- `kxed_fabric_placement_quorum_undersized == 1`、`kxed_fabric_placement_silent_peers > 0`、`kxed_placement_readiness == 0`、`kxed_placement_degraded_reason == 1`（reason 直接进告警标签）、`kxed_placement_primed == 0`、`kxed_placement_fence_skew_total` 增长。
+- Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05。
+- 越过滚动升级窗口仍在增长的 `kxed_event_version_mismatch_total`、持续 15 分钟的 `kxed_session_evicted_total` 增长和 `kxed_session_record_reject_total` 增长。
 
 另两份规则文件必须一起加载：`prometheus-overload.yaml` 的 19 条覆盖 admission、mailbox、handler 卡住、数据库连接池、Search 同步、认证存储与 Livecell 拒绝；`prometheus-service.yaml`（group `kxed-service`）的 12 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、缺 PSK、wire 形状不符与 Task 存储的三条信号，完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
 

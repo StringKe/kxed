@@ -566,11 +566,11 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 | 首次受控 poll 发现 scheduler 已停止 | App 启动失败 |
 | 在 plugin drain 之外停止 TaskService，或 scheduler 异常退出 | 关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误 |
 | 持久 dispatcher 在领取或清理遇到非暂时存储错误，或 panic | 永久停止并写 error 日志，收尾见下文 |
+| Cron 扫描遇到可按 `(id, incarnation)` 定位的损坏行 | 只排除该行一个存储租期，其余计划照常推进 |
+| Cron 扫描错误定位不到单行 | 暂停本机 Cron 一个存储租期，见 `capabilities/task/STORAGE.md` |
 | 正常 plugin drain | 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障 |
 
 持久 dispatcher 永久停止前放弃本机在飞执行，并发 release 其领到的租约，每次 release 受 `control_deadline` 约束，其他进程不必等租约到期。关联取消按停机规则收尾，尚未取出的关联接纳返回 `Closed`，已触发的 token 在 `control_deadline` 内继续提交取消。
-
-Cron 扫描中可按 `(id, incarnation)` 定位的损坏行只排除该行一个存储租期，其余计划照常推进；定位不到单行的扫描错误暂停本机 Cron 一个存储租期，见 `capabilities/task/STORAGE.md`。
 
 health failure 写明是存储错误（附错误文本）、panic 还是无错误退出；此后 `submit` 与 Cron 注册返回 `Closed`，不返回可重试的 `Storage(Unavailable)`。`TaskService::with_storage` 直接 assembly 没有 supervisor，调用方据 `Closed` 与这条日志判定服务已不可用，需要重建 TaskService。
 
