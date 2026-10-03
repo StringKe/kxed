@@ -1,4 +1,4 @@
-//! 放置视图与 `locate_new`/`locate_existing` 准入闸门（设计 §4）。归属不是被存储的，是被 HRW 计算
+//! 放置视图与 `locate_new`/`locate_existing` 准入闸门（docs/RESIDENT.md 第 5 节）。归属不是被存储的，是被 HRW 计算
 //! 出来的：这里只维护「本进程当前看到的候选集长什么样」与「这次调用是否被
 //! 允许」，不做任何跨进程通信——那是 [`watch`] 与更后面的 wire slice 的事。
 

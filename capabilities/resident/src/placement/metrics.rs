@@ -18,7 +18,7 @@ const CLAIM_OUTCOMES: [&str; 8] = [
     "backpressure",
 ];
 
-/// `placement/claim.rs` 门控的每一次真实结局（设计 §5.2、任务 metrics 表）；
+/// `placement/claim/` 门控的每一次真实结局（docs/RESIDENT.md 第 6 节与第 9 节指标表）；
 /// `Skipped` 是步骤 1 的零 RTT 快路径，其余五个都来自真实握手往返或超时。
 #[derive(Clone, Copy)]
 pub(crate) enum ClaimOutcome {
@@ -140,9 +140,8 @@ impl PlacementMetrics {
         self.unstable_identity.store(unstable, Ordering::Relaxed);
     }
 
-    /// `placement/claim.rs` 门控每一次真实结局的唯一自增点；稳态下
-    /// `retained` 与 `lease_wait` 应恒为 0，这是设计 §5.4(2) 给出的「无双
-    /// owner」可观测判据。
+    /// `placement/claim/` 门控每一次真实结局的唯一自增点；各 outcome 的计数粒度
+    /// 见 docs/RESIDENT.md 第 9 节。
     pub(crate) fn record_claim(&self, outcome: ClaimOutcome) {
         self.claim[claim_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }

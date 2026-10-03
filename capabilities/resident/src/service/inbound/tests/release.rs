@@ -1,4 +1,4 @@
-//! `accept_release` 的四种结局（设计 §5.3）：没有 slot 且本机视图也不再判自己
+//! `accept_release` 的四种结局（docs/RESIDENT.md 第 6 节）：没有 slot 且本机视图也不再判自己
 //! 是 owner 才是 `Absent`，仍自认 owner 一律 `Retained`。
 
 use super::*;

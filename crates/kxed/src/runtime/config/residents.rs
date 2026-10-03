@@ -6,7 +6,7 @@ use kxed_resident::{
 };
 use std::time::Duration;
 
-/// `residents` namespace 的 typed 配置。字段与上下界见设计文档 §3.4；
+/// `residents` namespace 的 typed 配置。字段与上下界见 docs/CONFIGURATION.md「配置键」与 docs/RESIDENT.md 第 8 节；
 /// 越界或跨字段矛盾一律由 [`kxed_resident::ResidentSettings::validate`]
 /// fail-closed 拒绝，本节只负责 source precedence 与字段拼接。
 #[derive(serde::Deserialize)]

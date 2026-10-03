@@ -136,7 +136,7 @@ pub enum NotifyDropReason {
     Bootstrapping,
 }
 
-/// `service/inbound/release.rs::accept_release` 的唯一出口，四选一（设计 §5.3）。
+/// `service/inbound/release.rs::accept_release` 的唯一出口，四选一（docs/RESIDENT.md 第 6 节）。
 #[derive(Clone, Copy)]
 pub(crate) enum ReleaseOutcome {
     Released,

@@ -1,5 +1,5 @@
 //! `ResidentDecl` 类型擦除声明、启动期校验，与「按 wire kind 找到具体
-//! `Resident` 类型」的擦除入口（设计 §2.6、§6.1）。
+//! `Resident` 类型」的擦除入口（docs/RESIDENT.md 第 2 节）。
 
 use crate::service::inbound::ErasedResident;
 use crate::{ResidentIdentity, ResidentRegistrationError};

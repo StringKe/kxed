@@ -1,4 +1,4 @@
-//! 接管门控黑盒合同（设计 §5.2）：真实 gossip 收敛 + 真实
+//! 接管门控黑盒合同（docs/RESIDENT.md 第 6 节）：真实 gossip 收敛 + 真实
 //! `KIND_RESIDENT_RELEASE` wire round-trip 证明门控接线；纳秒级边界与
 //! `Retained`/`Unreachable`/`lease_wait` 分支见 `src/placement/claim/tests.rs`。
 

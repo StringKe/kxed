@@ -1,4 +1,4 @@
-//! 放置视图与准入判定的黑盒合同（设计 §4）：degraded「拒新不杀旧」经真实运行的 `ResidentPlugin` +
+//! 放置视图与准入判定的黑盒合同（docs/RESIDENT.md 第 5 节）：degraded「拒新不杀旧」经真实运行的 `ResidentPlugin` +
 //! `FabricHandle` 验证。`verified_epoch` 记忆化、视图切换失效与租约过期见 `src/placement/tests/` 的白盒 `pause`/`advance` 测试。
 
 use kxed_core::plugin::PluginManager;

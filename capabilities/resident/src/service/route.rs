@@ -205,7 +205,7 @@ impl ResidentService {
             })
     }
 
-    /// 接管门控入口（设计 §5.2）：只在「本机没有 slot 但 placement 判定本机是 owner」时调用。
+    /// 接管门控入口（docs/RESIDENT.md 第 6 节）：只在「本机没有 slot 但 placement 判定本机是 owner」时调用。
     /// `Ok(_)` 才允许立即 reserve+spawn；`Started` 会 spawn 一个独立的后台任务，本次调用和其余分支一样立刻返回错误。
     /// 返回值表示本次调用是否在 ClaimSet 里留下了待撤销的占位。
     fn admit_claim(

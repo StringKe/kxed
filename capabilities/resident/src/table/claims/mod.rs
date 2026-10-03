@@ -68,7 +68,7 @@ pub(crate) enum ClaimAdmission {
     Full,
 }
 
-/// 接管门控 in-flight 的 key 集合（设计 §5.2）：有界，防止大量互不相关的
+/// 接管门控 in-flight 的 key 集合（docs/RESIDENT.md 第 6 节）：有界，防止大量互不相关的
 /// 冷 key 同时触发探测把并发 ask 打爆；容量与实例上限同阶，因为每个成功
 /// 的 claim 最终都会消耗恰好一个实例名额。
 pub(super) struct ClaimSet {

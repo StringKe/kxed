@@ -210,7 +210,7 @@ async fn wait_quiet(placement: &PlacementState, stamp: ClaimStamp, span: Duratio
 
 /// 单个前任的释放解析：明确回复直接决定结局；只有传输层错误（联系不上）
 /// 才允许退化成「等待对方租约必然过期」，且仅当我们知道它何时离开视图
-/// （`left_at` 非空）——否则只能反复重试同一个 ask（设计 §5.2 表格）。
+/// （`left_at` 非空）——否则只能反复重试同一个 ask（docs/RESIDENT.md 第 6 节步骤 3 的表）。
 async fn resolve_predecessor(
     fabric: &FabricHandle,
     placement: &Arc<PlacementState>,

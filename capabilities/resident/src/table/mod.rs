@@ -118,7 +118,7 @@ impl ResidentTable {
             .is_ok()
     }
 
-    /// 接管门控入口（设计 §5.2）：`route()` 在「placement 判定本机是 owner
+    /// 接管门控入口（docs/RESIDENT.md 第 6 节）：`route()` 在「placement 判定本机是 owner
     /// 但本机没有 slot」时调用；只有 `Proceed` 允许立即 reserve+spawn。
     pub fn claim_begin(
         &self,

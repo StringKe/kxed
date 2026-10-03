@@ -103,7 +103,7 @@ struct Body {
     admission: Option<Admission>,
 }
 
-/// 外来 page 的上传三段式（final_design §3.5）：owner 校验凭据并挂票据，
+/// 外来 page 的上传三段式（docs/LIVECELL.md 第 8.2 节）：owner 校验凭据并挂票据，
 /// 本机只执行 handler 段（handler 按合同写共享存储），最后回 owner 二次校验。
 /// 字节永不过 mesh，mesh 上只走凭据、票据与 UploadedFile 摘要。
 async fn forwarded_upload(

@@ -1,4 +1,4 @@
-//! `KIND_RESIDENT_RELEASE` 的 owner 侧判定（设计 §5.3）：`Absent`（本机没有该 slot
+//! `KIND_RESIDENT_RELEASE` 的 owner 侧判定（docs/RESIDENT.md 第 6 节）：`Absent`（本机没有该 slot
 //! 且不会再冷激活它）/ `Retained`（我的视图仍判定我是 owner）/ `Released`（在
 //! `release_timeout` 内完成停用）/ `Busy`（未完成）。
 

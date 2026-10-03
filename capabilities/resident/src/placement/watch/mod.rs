@@ -14,7 +14,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// 差分 pass 每轮最多检查这么多个已激活 slot（设计 §4.3 的「有界」上限）。
+/// 差分 pass 每轮最多检查这么多个已激活 slot（docs/RESIDENT.md 第 5.3 节的「有界」上限）。
 /// 差分 pass 只做主动 deactivate 与资源回收，不承担安全性：`locate_new`/`locate_existing`
 /// 与 `route()` 提交点的 `still_owner` 才是热路径的正确性闸门，跳过的 slot 会在下一次调用时被正确处理。
 const MAX_YIELD_SWEEP: usize = 256;
@@ -193,7 +193,7 @@ fn teardown_after_lapse(placement: &PlacementState, table: &ResidentTable) -> bo
 }
 
 /// 把不再归本机的已激活 slot 标记 relocate；degraded 时调用方不会走到这
-/// 里（design §4.4：拒绝新 claim 与新的冷激活，但不主动杀死已有 resident）。
+/// 里（docs/RESIDENT.md 第 5.2 节：拒绝新 claim 与新的冷激活，但不主动杀死已有 resident）。
 /// 返回值是「本轮是否已经覆盖全部 slot」，false 表示还要继续轮转。
 fn sweep_yield(view: &PlacementView, table: &ResidentTable, limit: usize) -> bool {
     let batch = table.sample_active(limit);

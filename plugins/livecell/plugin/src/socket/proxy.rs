@@ -99,7 +99,7 @@ impl TrackedPage {
     }
 }
 
-/// 单次回程统一处置：Missing/Draining（含 owner 已停止收发的 Closed）按 §3.9 合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
+/// 单次回程统一处置：Missing/Draining（含 owner 已停止收发的 Closed）按 docs/LIVECELL.md 第 8.3 节合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
 async fn resolve(
     forward: &Arc<LivecellForward>,
     op: LcOp,

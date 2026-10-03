@@ -1,4 +1,4 @@
-//! wire 帧 round-trip 合同（设计 §6.3、§6.4）：编码后解码等于原值，超限
+//! wire 帧 round-trip 合同（docs/RESIDENT.md 第 4 节）：编码后解码等于原值，超限
 //! 编解码被拒，畸形字节被拒且不 panic。
 
 use bytes::Bytes;

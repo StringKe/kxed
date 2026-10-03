@@ -36,7 +36,7 @@ pub struct ResidentCallFrame {
 }
 
 /// `KIND_RESIDENT_CALL` 的应答；`NotOwner` 是正常业务分支而不是传输层错
-/// 误，调用方据此重定向（设计 §6.1、§6.4）。
+/// 误，调用方据此重定向（docs/RESIDENT.md 第 4 节）。
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResidentCallReply {
@@ -67,7 +67,7 @@ pub struct ResidentReleaseFrame {
     pub id: ResidentId,
 }
 
-/// `KIND_RESIDENT_RELEASE` 的四种结局（设计 §5.3）。
+/// `KIND_RESIDENT_RELEASE` 的四种结局（docs/RESIDENT.md 第 6 节）。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResidentReleaseOutcome {
