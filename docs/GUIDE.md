@@ -32,7 +32,7 @@ rust-version = "1.98"
 kxed = "0.1"
 ```
 
-kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。本教程里的 `Cargo.toml` 都按发布后的 crates.io 写法给出。官方插件通过 feature 选入，git 依赖上写成 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session-memory"] }`；本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，到那一节再加。
+本教程里的 `Cargo.toml` 都按发布后的 crates.io 写法给出。kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。官方插件通过 feature 选入，git 依赖上写成 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session-memory"] }`；本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，到那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
