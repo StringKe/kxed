@@ -1,4 +1,5 @@
 mod dispatch;
+mod dispatch_error;
 mod dispatch_guard;
 mod dispatch_load;
 mod dispatch_local;
@@ -180,10 +181,16 @@ impl MailboxHandler for AppMailbox {
                 self.runtime.clone(),
                 registration.name,
             );
-            // 调用方的 CancelAsk 是尽力而为，接收侧按调用方同一期限自行截断，Mailbox drain 才有上界。
+            // 调用方的 CancelAsk 是尽力而为，接收侧按本机 `dispatch.timeout` 自行截断，Mailbox drain 才有上界。
+            let timeout = self
+                .runtime
+                .upgrade()
+                .map_or(DEFAULT_DISPATCH_TIMEOUT, |runtime| {
+                    runtime.limits.dispatch_timeout
+                });
             return Box::pin(async move {
                 let _active = active;
-                tokio::time::timeout(DEFAULT_DISPATCH_TIMEOUT, handler)
+                tokio::time::timeout(timeout, handler)
                     .await
                     .unwrap_or_else(|_| {
                         Err(AskHandlerError::from(Bytes::from_static(

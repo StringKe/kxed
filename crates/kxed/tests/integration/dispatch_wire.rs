@@ -179,10 +179,9 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
         matches!(decoded, DispatchReply::Ok(42)),
         "dispatch round-trip did not return the handler result"
     );
-    assert_eq!(
-        metric(app.http, "kxed_dispatch_schema_mismatch_total").await,
-        0
-    );
+    for reason in ["decode", "identity", "version"] {
+        assert_eq!(metric(app.http, &mismatch_series(reason)).await, 0);
+    }
 
     let mismatched = ask_until_routed(
         &caller,
@@ -208,13 +207,28 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
         "unexpected rejection: {foreign:?}"
     );
 
-    assert_eq!(
-        metric(app.http, "kxed_dispatch_schema_mismatch_total").await,
-        2,
-        "every refused frame must be counted"
+    let whole = frame(DISPATCH_IDENTITY, DISPATCH_VERSION, 41);
+    let truncated = ask_until_routed(&caller, target, whole.slice(..whole.len() - 2))
+        .await
+        .expect_err("a truncated envelope must be refused");
+    assert!(
+        matches!(&truncated, AskErr::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
+        "unexpected rejection: {truncated:?}"
     );
 
+    for reason in ["decode", "identity", "version"] {
+        assert_eq!(
+            metric(app.http, &mismatch_series(reason)).await,
+            1,
+            "every refused frame is counted under its reason: {reason}"
+        );
+    }
+
     app.shutdown().await.expect("app shutdown");
+}
+
+fn mismatch_series(reason: &str) -> String {
+    format!("kxed_dispatch_schema_mismatch_total{{reason=\"{reason}\"}}")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

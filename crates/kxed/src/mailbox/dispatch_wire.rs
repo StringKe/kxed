@@ -20,8 +20,7 @@ pub struct DispatchRequest {
     pub identity: String,
     pub version: u32,
     pub payload: Bytes,
-    /// 调用方的审计操作者。尾字段：旧进程的帧缺这一段时按 `None` 解出并以 `system` 执行，
-    /// 新帧多出的尾字节被旧进程的解码忽略。
+    /// 调用方的审计操作者，`None` 时以 `system` 执行。
     #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<Actor>,
 }
@@ -35,9 +34,17 @@ struct DispatchRequestRef<'a> {
     actor: Option<Actor>,
 }
 
-/// identity 与 version 不匹配的入站帧计数。固定低基数：一条无标签 counter，
-/// 带上 identity 或 kind 会让攻击者用伪造帧撑爆 metric 基数。
-static DISPATCH_SCHEMA_MISMATCH: AtomicU64 = AtomicU64::new(0);
+/// 被拒入站帧按原因计数。只按固定原因分，带上 identity 或 kind 会让攻击者用伪造帧撑爆 metric 基数。
+#[derive(Clone, Copy)]
+enum MismatchReason {
+    Decode,
+    Identity,
+    Version,
+}
+
+const MISMATCH_REASONS: [&str; 3] = ["decode", "identity", "version"];
+static DISPATCH_SCHEMA_MISMATCH: [AtomicU64; 3] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
 /// 信封携带编码时的 `current_actor()`，执行侧据此恢复操作者，本机与远端执行写出同一审计列。
 #[doc(hidden)]
@@ -80,7 +87,11 @@ fn argument_error(identity: &'static str, error: &postcard::Error) -> AppErr {
     if exceeds_frame(identity, "argument", error) {
         dispatch_error_from_reject(Reject::TooLarge)
     } else {
-        AppErr::message("dispatch argument encode")
+        super::dispatch_error::dispatch_failure(
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "dispatch argument encode",
+            "dispatch_encode",
+        )
     }
 }
 
@@ -138,35 +149,36 @@ fn exceeds_frame(identity: &'static str, part: &'static str, error: &postcard::E
 }
 
 pub(crate) fn render_dispatch_metrics(output: &mut String) {
-    let _ = writeln!(output, "# TYPE kxed_dispatch_schema_mismatch_total counter");
-    let _ = writeln!(
+    let name = "kxed_dispatch_schema_mismatch_total";
+    crate::runtime::metrics::write_family(
         output,
-        "kxed_dispatch_schema_mismatch_total {}",
-        DISPATCH_SCHEMA_MISMATCH.load(Ordering::Relaxed)
+        name,
+        "counter",
+        "Inbound dispatch frames refused before the handler because the envelope did not decode or named another identity or version.",
     );
+    for (reason, counter) in MISMATCH_REASONS.iter().zip(&DISPATCH_SCHEMA_MISMATCH) {
+        let _ = writeln!(
+            output,
+            "{name}{{reason=\"{reason}\"}} {}",
+            counter.load(Ordering::Relaxed)
+        );
+    }
 }
 
 /// 信封解不开、identity 或 version 对不上一律拒绝，绝不把字节交给 handler：
 /// 错解一份参数会让业务拿到一个从未被发送过的调用。
 pub(crate) fn invoke_dispatch(registration: &'static DispatchReg, frame: Bytes) -> DispatchFut {
-    let Some(request) = decode_request(&frame) else {
-        return schema_mismatch();
+    let Some(request) = crate::postcard_from::<DispatchRequest>(&frame) else {
+        return schema_mismatch(MismatchReason::Decode);
     };
-    if request.identity != registration.name || request.version != registration.version {
-        return schema_mismatch();
+    if request.identity != registration.name {
+        return schema_mismatch(MismatchReason::Identity);
+    }
+    if request.version != registration.version {
+        return schema_mismatch(MismatchReason::Version);
     }
     let actor = request.actor.unwrap_or_else(Actor::system);
     Box::pin(as_actor(actor, (registration.call)(request.payload)))
-}
-
-/// 旧信封缺 `actor` 尾字段，postcard 只表现为提前结束；补一个 `None` 的 0 字节再解一次。
-fn decode_request(frame: &[u8]) -> Option<DispatchRequest> {
-    crate::postcard_from::<DispatchRequest>(frame).or_else(|| {
-        let mut padded = Vec::with_capacity(frame.len() + 1);
-        padded.extend_from_slice(frame);
-        padded.push(0);
-        crate::postcard_from::<DispatchRequest>(&padded)
-    })
 }
 
 /// 版本不符的应答体，在 handler 之前发出；旧版本进程回的是同一串字节，调用方据此确认调用未执行。
@@ -175,8 +187,8 @@ pub(super) const SCHEMA_MISMATCH_PAYLOAD: &[u8] = b"dispatch schema mismatch";
 /// 执行侧本地上限到期的应答体：handler 可能已有副作用，调用方按超时处理、不重投。
 pub(super) const DISPATCH_TIMEOUT_PAYLOAD: &[u8] = b"dispatch timed out";
 
-fn schema_mismatch() -> DispatchFut {
-    DISPATCH_SCHEMA_MISMATCH.fetch_add(1, Ordering::Relaxed);
+fn schema_mismatch(reason: MismatchReason) -> DispatchFut {
+    DISPATCH_SCHEMA_MISMATCH[reason as usize].fetch_add(1, Ordering::Relaxed);
     Box::pin(async {
         Err(AskHandlerError::from(Bytes::from_static(
             SCHEMA_MISMATCH_PAYLOAD,

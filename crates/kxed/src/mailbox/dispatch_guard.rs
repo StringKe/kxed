@@ -27,7 +27,7 @@ impl ContainedDispatch {
 
     fn panicked(&self) {
         if let Some(runtime) = self.runtime.upgrade() {
-            runtime.handler_panicked("dispatch", self.name);
+            runtime.handler_panicked("dispatch", self.name, None);
         }
     }
 
@@ -92,7 +92,8 @@ struct LocalExecution<'a, F> {
 impl<F> LocalExecution<'_, F> {
     fn discard(&mut self) {
         if drop_in_handler_scope(self.future.as_mut()).is_err() {
-            self.runtime.handler_panicked("dispatch", self.identity);
+            self.runtime
+                .handler_panicked("dispatch", self.identity, None);
         }
     }
 }
@@ -145,7 +146,7 @@ where
             Ok(Poll::Pending) => {}
             Err(_) => {
                 let _ = drop_in_handler_scope(execution.future.as_mut());
-                runtime.handler_panicked("dispatch", identity);
+                runtime.handler_panicked("dispatch", identity, None);
                 return Poll::Ready(Err(DispatchRemoteError::HandlerPanic));
             }
         }

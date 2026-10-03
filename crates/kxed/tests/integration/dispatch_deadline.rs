@@ -1,4 +1,4 @@
-use kxed::{dispatch, App, AppErr, RuntimeConfig};
+use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::LazyLock;
@@ -12,7 +12,7 @@ struct Observed {
     effects: AtomicUsize,
 }
 
-static OBSERVED: LazyLock<[Observed; 3]> = LazyLock::new(Default::default);
+static OBSERVED: LazyLock<[Observed; 4]> = LazyLock::new(Default::default);
 const KIND: u16 = 64_125;
 const IDENTITY: &str = concat!(module_path!(), "::", "controlled_dispatch");
 
@@ -107,4 +107,35 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
     .expect("cancellation must release dispatch load");
     assert_eq!(OBSERVED[2].effects.load(Ordering::Relaxed), 0);
     running.shutdown().await.unwrap();
+}
+
+fn config_with_dispatch_timeout(timeout: &str) -> RuntimeConfig {
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in [
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+        ("server.http.bind", "127.0.0.1:0"),
+        ("tasks.storage.url", "sqlite::memory:"),
+        ("dispatch.timeout", timeout),
+    ] {
+        loader = loader.with_override(path, value).unwrap();
+    }
+    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn the_configured_dispatch_timeout_bounds_a_macro_call() {
+    let running = App::new()
+        .runtime_config(config_with_dispatch_timeout("200ms"))
+        .start()
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    let result = controlled_dispatch(3, true).await;
+    let elapsed = started.elapsed();
+    OBSERVED[3].release.notify_one();
+    running.shutdown().await.unwrap();
+
+    assert_eq!(result.unwrap_err().status().as_u16(), 504);
+    assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
 }

@@ -1,6 +1,12 @@
+pub(crate) use super::dispatch_error::app_error_from_ask;
+pub use super::dispatch_error::dispatch_error_from_reject;
+pub(super) use super::dispatch_error::local_handler_error;
+use super::dispatch_error::{dispatch_failure, dispatch_panic_error, dispatch_timeout_error};
 use super::dispatch_guard::run_local_until;
 use super::dispatch_load::DispatchReservation;
-use super::dispatch_wire::{invoke_dispatch, DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
+#[cfg(test)]
+use super::dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
+use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
@@ -65,7 +71,7 @@ impl DispatchRemoteError {
     pub(super) fn into_app(self) -> AppErr {
         match self {
             Self::App(error) => error,
-            Self::HandlerPanic => AppErr::message("dispatch handler panicked"),
+            Self::HandlerPanic => dispatch_panic_error(),
             Self::Timeout => dispatch_timeout_error(),
         }
     }
@@ -107,63 +113,6 @@ fn reserve_route(
     })
 }
 
-#[doc(hidden)]
-pub fn dispatch_error_from_reject(reject: Reject) -> AppErr {
-    match reject {
-        Reject::Busy => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch busy"),
-        Reject::Closed => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch closed"),
-        Reject::PeerDead => AppErr::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "dispatch peer is unavailable",
-        ),
-        Reject::NoRoute => AppErr::new(StatusCode::NOT_FOUND, "dispatch route was not found"),
-        Reject::TooLarge => AppErr::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "dispatch payload is too large",
-        ),
-        Reject::Encode => AppErr::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "dispatch payload cannot be encoded",
-        ),
-        _ => AppErr::from(reject),
-    }
-}
-
-pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
-    match error {
-        AskErr::Busy => dispatch_error_from_reject(Reject::Busy),
-        AskErr::Overloaded => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch overloaded"),
-        AskErr::Closed => dispatch_error_from_reject(Reject::Closed),
-        AskErr::PeerDead => dispatch_error_from_reject(Reject::PeerDead),
-        AskErr::NoRoute => dispatch_error_from_reject(Reject::NoRoute),
-        // 请求帧在发出前已按帧上限判定，Ask 返回的 TooLarge 只可能来自 handler 执行后的应答。
-        AskErr::TooLarge => dispatch_reply_undeliverable(),
-        AskErr::Timeout => dispatch_timeout_error(),
-        // 与超时同级：请求可能已被对端执行，HTTP 语义上同样是网关层无法确认结果。
-        AskErr::Interrupted => AppErr::new(
-            StatusCode::BAD_GATEWAY,
-            "dispatch was interrupted before a reply arrived",
-        ),
-        // 对端在 handler 之前拒绝，调用未执行，可以安全重试。
-        AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "dispatch schema mismatch")
-        }
-        AskErr::Handler(bytes) if bytes.as_ref() == DISPATCH_TIMEOUT_PAYLOAD => {
-            dispatch_timeout_error()
-        }
-        AskErr::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
-    }
-}
-
-fn dispatch_timeout_error() -> AppErr {
-    AppErr::new(StatusCode::GATEWAY_TIMEOUT, "dispatch timed out")
-}
-
-/// handler 已执行、应答超出帧上限：与请求侧的 413 分开，调用方不会把它当成未执行而缩小参数重发。
-fn dispatch_reply_undeliverable() -> AppErr {
-    AppErr::new(StatusCode::BAD_GATEWAY, "dispatch reply undeliverable")
-}
-
 pub async fn dispatch_remote(
     route: DispatchRoute,
     kind: u16,
@@ -172,9 +121,19 @@ pub async fn dispatch_remote(
     dispatch_remote_until(route, kind, payload, dispatch_deadline()).await
 }
 
+/// 读 `dispatch.timeout`；进程尚未启动或已停机时退回默认值，调用随后会以 503 结束。
 #[doc(hidden)]
 pub fn dispatch_deadline() -> tokio::time::Instant {
-    tokio::time::Instant::now() + DEFAULT_DISPATCH_TIMEOUT
+    tokio::time::Instant::now() + dispatch_timeout()
+}
+
+/// 调用方期限与执行侧上限共用 `dispatch.timeout`，集群内各进程必须配置成同一个值。
+fn dispatch_timeout() -> Duration {
+    crate::active_runtime_weak()
+        .upgrade()
+        .map_or(DEFAULT_DISPATCH_TIMEOUT, |runtime| {
+            runtime.limits.dispatch_timeout
+        })
 }
 
 /// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
@@ -272,19 +231,15 @@ pub async fn dispatch_remote_until_detailed(
 
 async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes, AppErr> {
     let Some(registration) = dispatch_registration(kind) else {
-        return Err(AppErr::message("no dispatch handler"));
+        return Err(dispatch_failure(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "no dispatch handler",
+            "dispatch_not_registered",
+        ));
     };
     invoke_dispatch(registration, payload)
         .await
         .map_err(local_handler_error)
-}
-
-/// 与远端 `AskErr::Handler` 经 `app_error_from_ask` 得到的错误相同。
-pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
-    match error {
-        AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
-        AskHandlerError::TooLarge => dispatch_reply_undeliverable(),
-    }
 }
 
 #[cfg(test)]
