@@ -23,6 +23,7 @@ mod exposure_warnings;
 #[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
 mod fly_accounts;
 mod handler_setup_panic;
+mod http_body_limit;
 mod http_handler_deadline;
 mod http_handler_panic;
 mod http_io_deadlines;

@@ -83,6 +83,7 @@ ConfigLoader::with_default
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |
+| `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.body_limit_bytes` 同时存在时取较小值 |
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`，不大于 `body_timeout` |
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围大于 0 且不超过 `1h` |
@@ -236,6 +237,6 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 | `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `search.allow_process_local_in_cluster` | `false` | 只对 `search.engine = memory` 生效；`true` 时 N>1 不拒绝启动，也不写降级告警 | [Search](../plugins/search/README.md) |
 
-请求体上限由两层决定。注册 SecurityPlugin 后，axum 的 `Json`、`Bytes`、`String`、`Form` extractor 上限跟随 `security.body_limit_bytes`（默认 `1048576`）。没有注册 SecurityPlugin 时，这些 extractor 只受 axum 默认的 `2097152` 字节（2MiB）限制；handler 直接读 `Body` 流时没有字节上限，只受 `server.http.body_timeout` 与 `server.http.body_idle_timeout` 约束。
+请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `1048576`）在内层再约束一次。Livecell 上传默认最多 32MiB，要上传超过 2MiB 的文件时同时调大这两个值。
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。

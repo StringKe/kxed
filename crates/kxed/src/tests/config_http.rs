@@ -53,6 +53,62 @@ fn http_io_deadlines_layer_defaults_file_and_env() {
     assert_eq!(env.handler, Duration::from_secs(2));
 }
 
+fn http_max_body_bytes(repository: ConfigRepository) -> usize {
+    RuntimeConfig::from_repository(repository)
+        .unwrap()
+        .into_parts()
+        .server
+        .limits
+        .http_max_body_bytes
+}
+
+#[test]
+fn http_body_limit_layers_default_file_and_env() {
+    assert_eq!(
+        http_max_body_bytes(ConfigLoader::testing().load().unwrap()),
+        2 * 1024 * 1024
+    );
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/server.toml"),
+        "[http]\nmax_body_bytes = 65536\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__SERVER__HTTP__MAX_BODY_BYTES=131072\n",
+    )
+    .unwrap();
+    let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
+
+    assert_eq!(http_max_body_bytes(loader().load().unwrap()), 65_536);
+    assert_eq!(
+        http_max_body_bytes(loader().read_dotenv(true).load().unwrap()),
+        131_072
+    );
+}
+
+#[test]
+fn http_body_limit_outside_its_range_fails_closed_without_echoing_the_value() {
+    for value in [0, MAX_HTTP_BODY_LIMIT + 1] {
+        let repository = ConfigLoader::testing()
+            .with_override("server.http.max_body_bytes", value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = RuntimeConfig::from_repository(repository)
+            .err()
+            .unwrap_or_else(|| panic!("server.http.max_body_bytes = {value} must be rejected"))
+            .to_string();
+        assert!(error.contains("http.max_body_bytes"), "{error}");
+        assert!(
+            !error.contains(&(MAX_HTTP_BODY_LIMIT + 1).to_string()),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn http_io_deadlines_outside_their_range_fail_closed() {
     for (path, value) in [

@@ -10,7 +10,7 @@ mod tasks;
 pub(crate) use dispatch::DispatchSection;
 pub(crate) use limits::TransportLimits;
 pub use limits::{
-    MAX_CONNECTION_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
+    MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 pub(crate) use residents::ResidentsSection;

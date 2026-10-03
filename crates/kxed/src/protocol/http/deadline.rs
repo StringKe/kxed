@@ -7,21 +7,51 @@ use http_body::{Frame, SizeHint};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::Sleep;
 
+/// 读请求体失败的框架原因。各 handler 对读 body 失败的映射不同（axum extractor 回 400），
+/// 记下原因后由准入层统一改写成 408 或 413。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BodyFault {
+    TimedOut = 1,
+    TooLarge = 2,
+}
+
+#[derive(Default)]
+pub(crate) struct BodyFaultCell(AtomicU8);
+
+impl BodyFaultCell {
+    fn record(&self, fault: BodyFault) {
+        let _ = self
+            .0
+            .compare_exchange(0, fault as u8, Ordering::AcqRel, Ordering::Acquire);
+    }
+
+    pub(crate) fn get(&self) -> Option<BodyFault> {
+        match self.0.load(Ordering::Acquire) {
+            1 => Some(BodyFault::TimedOut),
+            2 => Some(BodyFault::TooLarge),
+            _ => None,
+        }
+    }
+}
+
 /// handler 读请求体期间一直占着 request permit：空闲时限约束逐帧的停顿，总时限约束
 /// 每帧都卡在空闲时限内的涓流发送。计时从 handler 第一次读取开始，不读 body 的 handler 不受约束。
+/// 字节上限覆盖直接读 `Body` 流的 handler，extractor 另由 `DefaultBodyLimit` 约束。
 pub(crate) struct DeadlineBody {
     inner: Body,
     timeouts: HttpTimeouts,
+    max_bytes: u64,
+    received: u64,
     idle: Option<Pin<Box<Sleep>>>,
     total: Option<Pin<Box<Sleep>>>,
-    expired: Arc<AtomicBool>,
+    fault: Arc<BodyFaultCell>,
     clock: Arc<HandlerClock>,
 }
 
@@ -29,28 +59,38 @@ impl DeadlineBody {
     pub(crate) fn new(
         inner: Body,
         timeouts: HttpTimeouts,
-        expired: Arc<AtomicBool>,
+        max_bytes: usize,
+        fault: Arc<BodyFaultCell>,
         clock: Arc<HandlerClock>,
     ) -> Self {
         Self {
             inner,
             timeouts,
+            max_bytes: max_bytes as u64,
+            received: 0,
             idle: None,
             total: None,
-            expired,
+            fault,
             clock,
         }
     }
 
-    fn expire(&mut self) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    fn fail(&mut self, fault: BodyFault) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
         self.clock.body_ready();
-        self.expired.store(true, Ordering::Release);
+        self.fault.record(fault);
         self.idle = None;
         self.total = None;
-        Poll::Ready(Some(Err(axum::Error::new(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "HTTP request body was not received before the read deadline",
-        )))))
+        let error = match fault {
+            BodyFault::TimedOut => io::Error::new(
+                io::ErrorKind::TimedOut,
+                "HTTP request body was not received before the read deadline",
+            ),
+            BodyFault::TooLarge => io::Error::new(
+                io::ErrorKind::InvalidData,
+                "HTTP request body exceeds server.http.max_body_bytes",
+            ),
+        };
+        Poll::Ready(Some(Err(axum::Error::new(error))))
     }
 }
 
@@ -63,18 +103,27 @@ impl HttpBody for DeadlineBody {
         context: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
         let this = self.get_mut();
-        if this.expired.load(Ordering::Acquire) {
-            return this.expire();
+        if let Some(fault) = this.fault.get() {
+            return this.fail(fault);
         }
         let total = armed(&mut this.total, this.timeouts.body_total);
         if total.as_mut().poll(context).is_ready() {
-            return this.expire();
+            return this.fail(BodyFault::TimedOut);
         }
         match Pin::new(&mut this.inner).poll_frame(context) {
             Poll::Pending => this.clock.body_pending(),
             Poll::Ready(frame) => {
                 this.clock.body_ready();
                 this.idle = None;
+                if let Some(data) = frame
+                    .as_ref()
+                    .and_then(|frame| frame.as_ref().ok()?.data_ref())
+                {
+                    this.received = this.received.saturating_add(data.len() as u64);
+                    if this.received > this.max_bytes {
+                        return this.fail(BodyFault::TooLarge);
+                    }
+                }
                 if frame.is_none() {
                     this.total = None;
                 }
@@ -83,7 +132,7 @@ impl HttpBody for DeadlineBody {
         }
         let idle = armed(&mut this.idle, this.timeouts.body_idle);
         if idle.as_mut().poll(context).is_ready() {
-            return this.expire();
+            return this.fail(BodyFault::TimedOut);
         }
         Poll::Pending
     }

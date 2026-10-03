@@ -9,7 +9,10 @@ pub const MAX_UDP_IDLE_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub const MAX_CONNECTION_LIMIT: usize = 262_144;
 /// `server.udp.max_bindings` 的公开上限。
 pub const MAX_UDP_BINDING_LIMIT: usize = 262_144;
+/// `server.http.max_body_bytes` 的公开上限。
+pub const MAX_HTTP_BODY_LIMIT: usize = 1_073_741_824;
 pub(crate) const DEFAULT_HTTP_MAX_IN_FLIGHT: usize = 4_096;
+pub(super) const DEFAULT_HTTP_MAX_BODY_BYTES: usize = 2_097_152;
 pub(crate) const MAX_HTTP_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub(super) const DEFAULT_CONNECTIONS: usize = 4_096;
 pub(super) const DEFAULT_CONNECTIONS_PER_SOURCE: usize = 256;
@@ -22,6 +25,7 @@ pub(super) const DEFAULT_WEBSOCKET_READ_IDLE: Duration = Duration::from_secs(60)
 pub(crate) struct TransportLimits {
     pub(crate) http_max_in_flight: usize,
     pub(crate) http_timeouts: HttpTimeouts,
+    pub(crate) http_max_body_bytes: usize,
     pub(crate) connections_max: usize,
     pub(crate) connections_per_source: usize,
     pub(crate) exempt_sources: Vec<ipnet::IpNet>,
@@ -38,6 +42,7 @@ impl Default for TransportLimits {
         Self {
             http_max_in_flight: DEFAULT_HTTP_MAX_IN_FLIGHT,
             http_timeouts: HttpTimeouts::DEFAULT,
+            http_max_body_bytes: DEFAULT_HTTP_MAX_BODY_BYTES,
             connections_max: DEFAULT_CONNECTIONS,
             connections_per_source: DEFAULT_CONNECTIONS_PER_SOURCE,
             exempt_sources: ["127.0.0.0/8", "::1/128"]

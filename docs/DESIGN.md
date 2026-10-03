@@ -188,7 +188,7 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 - 分档限流：`security.rate_limit.routes` 按最长路径前缀叠加在全局限流之上，与全局共用来源 key；两者都是进程内计数，N 个副本时部署上限是 N 倍，集群级限流不提供。
 - CSRF：无状态判定，不发 token。浏览器发起的跨站写请求一定带 `Sec-Fetch-Site` 或 `Origin`，GET、HEAD、OPTIONS、TRACE 以外的方法据此判同源或 allowlist；两者都不带的是非浏览器客户端，放行。
 - WebSocket Origin：浏览器的 WebSocket 握手不走 CORS 预检，`CorsLayer` 只决定响应头，挡不住跨来源 upgrade，所以 `cors.enforce_websocket_origin` 默认开启，缺 `Origin` 也拒绝。同源判定比较 `Origin` 的 host 与端口和 `Host`，不比较 scheme，入口终止 TLS 后仍算同源；`allow_origins = ["*"]` 只放宽 CORS 响应头，不放宽这两道门禁。
-- body 上限同时装成 axum `DefaultBodyLimit`，extractor 不再停在 axum 默认的 2MiB；handler 执行期限不在 Security，由核心 `server.http.handler_timeout` 负责。
+- body 上限同时装成 axum `DefaultBodyLimit`，在核心 `server.http.max_body_bytes` 的内层，生效值取两者较小者；核心上限在准入层按字节计数，直接读 `Body` 流的 handler 也受约束。handler 执行期限不在 Security，由核心 `server.http.handler_timeout` 负责。
 
 Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写回恢复登出身份；机制见 [认证合同](AUTH.md)。内置授权协议是 domain RBAC。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token，框架不实现 OIDC。`cors.allow_origins` 为空时不安装 `CorsLayer`；非空时只有带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token，其他 OPTIONS 照常进入路由。
 

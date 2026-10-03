@@ -1,8 +1,9 @@
 use super::super::http_connections::HttpTimeouts;
 use super::limits::{
     TransportLimits, DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
-    DEFAULT_HTTP_MAX_IN_FLIGHT, DEFAULT_UDP_BINDINGS, DEFAULT_WEBSOCKET_READ_IDLE,
-    MAX_CONNECTION_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_HTTP_TIMEOUT_LIMIT, MAX_UDP_BINDING_LIMIT,
+    DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT, DEFAULT_UDP_BINDINGS,
+    DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
+    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_HTTP_TIMEOUT_LIMIT, MAX_UDP_BINDING_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 use super::tasks::TasksSection;
@@ -38,6 +39,7 @@ pub(crate) struct ServerSection {
 struct HttpListenerSection {
     bind: String,
     max_in_flight: usize,
+    max_body_bytes: usize,
     #[serde(with = "humantime_serde")]
     body_idle_timeout: Duration,
     #[serde(with = "humantime_serde")]
@@ -94,6 +96,7 @@ impl ConfigSection for ServerSection {
             "http": {
                 "bind": "127.0.0.1:8080",
                 "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT,
+                "max_body_bytes": DEFAULT_HTTP_MAX_BODY_BYTES,
                 "body_idle_timeout": "30s",
                 "body_timeout": "5m",
                 "write_idle_timeout": "60s",
@@ -141,6 +144,11 @@ impl TryFrom<&ServerSection> for ServerBindings {
         let limits = TransportLimits {
             http_max_in_flight,
             http_timeouts: validate_http_timeouts(&config.http)?,
+            http_max_body_bytes: bounded_count(
+                "http.max_body_bytes",
+                config.http.max_body_bytes,
+                MAX_HTTP_BODY_LIMIT,
+            )?,
             connections_max,
             connections_per_source: bounded_count(
                 "connections.max_per_source",

@@ -1,4 +1,4 @@
-use super::deadline::DeadlineBody;
+use super::deadline::{BodyFault, BodyFaultCell, DeadlineBody};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
 use super::trace::{http_span, inbound_request_id, trace_parent};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
@@ -7,7 +7,7 @@ use crate::{
     HttpRequestLabels, HttpTimeouts, Runtime,
 };
 use axum::body::{Body, HttpBody};
-use axum::extract::{MatchedPath, Request};
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kxed_core::DeadlineSetCookie;
@@ -15,7 +15,6 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower_layer::Layer;
@@ -23,8 +22,13 @@ use tower_service::Service;
 
 /// 准入、request context 与 panic 收口直接写成 tower service：`from_fn` 每个请求都要克隆并装箱
 /// 下游 service、再装箱两层 future，这里只为下游 future 装箱一次。
+/// `DefaultBodyLimit` 装在最外层：SecurityPlugin 与路由自己设置的值在内层覆盖它，
+/// 而准入层的字节计数对所有路由生效，生效上限取两者较小值。
 pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
-    router.layer(HttpAdmissionLayer { runtime })
+    let max_body = runtime.limits.http_max_body_bytes;
+    router
+        .layer(DefaultBodyLimit::max(max_body))
+        .layer(HttpAdmissionLayer { runtime })
 }
 
 #[derive(Clone)]
@@ -105,11 +109,16 @@ where
             let response = websocket_admission_rejection(ConnectionReject::Busy);
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
+        let max_body = self.runtime.limits.http_max_body_bytes;
+        if request.body().size_hint().lower() > max_body as u64 {
+            let response = body_fault_response(BodyFault::TooLarge);
+            return AdmittedResponse::finished(attach_request_guard(response, guard));
+        }
         request.extensions_mut().insert(guard.request_context());
         let set_cookie = DeadlineSetCookie::default();
         request.extensions_mut().insert(set_cookie.clone());
         let timeouts = self.runtime.limits.http_timeouts;
-        let (body_expired, clock) = bound_request_body(&mut request, timeouts);
+        let (body_fault, clock) = bound_request_body(&mut request, timeouts, max_body);
         let deadline = HandlerDeadline::new(timeouts.handler, clock, set_cookie);
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
@@ -119,7 +128,7 @@ where
             Ok(future) => AdmittedResponse::Running {
                 future: Some(Box::pin(future)),
                 guard: Some(guard),
-                body_expired,
+                body_fault,
                 deadline,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
@@ -132,7 +141,7 @@ enum AdmittedResponse<F> {
     Running {
         future: Option<Pin<Box<F>>>,
         guard: Option<HttpRequestGuard>,
-        body_expired: Option<Arc<AtomicBool>>,
+        body_fault: Option<Arc<BodyFaultCell>>,
         deadline: HandlerDeadline,
     },
 }
@@ -150,7 +159,7 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard, body_expired, deadline) = match self.get_mut() {
+        let (future, guard, body_fault, deadline) = match self.get_mut() {
             Self::Finished(response) => {
                 return Poll::Ready(Ok(response
                     .take()
@@ -159,9 +168,9 @@ where
             Self::Running {
                 future,
                 guard,
-                body_expired,
+                body_fault,
                 deadline,
-            } => (future, guard, body_expired, deadline),
+            } => (future, guard, body_fault, deadline),
         };
         let active = guard
             .as_ref()
@@ -189,16 +198,14 @@ where
             Err(_) => None,
         };
         active.drop_in_handler_scope(future.take(), "request");
-        // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时统一改回 408 并关闭连接，残留请求体不再读取。
-        let expired = body_expired
-            .as_ref()
-            .is_some_and(|expired| expired.load(Ordering::Acquire));
-        let response = match response {
-            Some(response) if expired => {
+        // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时与超限统一改回 408、413 并关闭连接，残留请求体不再读取。
+        let fault = body_fault.as_ref().and_then(|fault| fault.get());
+        let response = match (response, fault) {
+            (Some(response), Some(fault)) => {
                 active.drop_in_handler_scope(response, "request");
-                Some(request_body_timeout())
+                Some(body_fault_response(fault))
             }
-            other => other,
+            (other, _) => other,
         };
         let guard = guard
             .take()
@@ -238,28 +245,36 @@ fn handler_panicked(guard: HttpRequestGuard) -> Response {
 fn bound_request_body(
     request: &mut Request,
     timeouts: HttpTimeouts,
-) -> (Option<Arc<AtomicBool>>, Option<Arc<HandlerClock>>) {
+    max_body: usize,
+) -> (Option<Arc<BodyFaultCell>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
         return (None, None);
     }
-    let expired = Arc::new(AtomicBool::new(false));
+    let fault = Arc::new(BodyFaultCell::default());
     let clock = HandlerClock::new();
     let body = std::mem::take(request.body_mut());
     *request.body_mut() = Body::new(DeadlineBody::new(
         body,
         timeouts,
-        expired.clone(),
+        max_body,
+        fault.clone(),
         clock.clone(),
     ));
-    (Some(expired), Some(clock))
+    (Some(fault), Some(clock))
 }
 
-fn request_body_timeout() -> Response {
-    let mut response = (
-        StatusCode::REQUEST_TIMEOUT,
-        "HTTP request body was not received in time",
-    )
-        .into_response();
+fn body_fault_response(fault: BodyFault) -> Response {
+    let mut response = match fault {
+        BodyFault::TimedOut => (
+            StatusCode::REQUEST_TIMEOUT,
+            "HTTP request body was not received in time",
+        ),
+        BodyFault::TooLarge => (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "HTTP request body exceeds server.http.max_body_bytes",
+        ),
+    }
+    .into_response();
     response.headers_mut().insert(
         axum::http::header::CONNECTION,
         axum::http::HeaderValue::from_static("close"),

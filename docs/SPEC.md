@@ -370,7 +370,7 @@ handler 从准入到返回响应头受 `server.http.handler_timeout`（默认 30
 | handler 在期限内没有返回响应头 | 返回 504（`text/plain`，message 为 `HTTP handler did not finish before server.http.handler_timeout`），带 `connection: close`，不再读取残留请求体；经 `kxed_core::DeadlineSetCookie` 登记的 `Set-Cookie`（如登录轮换出的新 session ID）随 504 下发。handler 可能已经执行 | `kxed_http_handler_timeout_total`；warn 每 10 秒至多一条，其余计入下一条的 `suppressed` |
 | handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每 10 秒至多一条 |
 
-未注册 `SecurityPlugin` 时，`Json`、`Bytes`、`String`、`Form` extractor 只受 axum 默认的 2MiB（2097152 字节）上限约束；直接读 `Body` 流没有字节上限，只受 `server.http.body_idle_timeout` 与 `body_timeout` 约束。注册后上限跟随 `security.body_limit_bytes`（第 3.2 节）。
+请求体字节上限是 `server.http.max_body_bytes`（默认 2097152，即 2MiB，范围 1..=`kxed::MAX_HTTP_BODY_LIMIT`），对全部 HTTP 路由生效，包括直接读 `Body` 流的 handler 与 plugin 路由。注册 `SecurityPlugin` 后 `security.body_limit_bytes`（第 3.2 节）在内层再约束一次，生效上限取两者较小值。Livecell 等需要更大请求体的路由要求运维同时调大这两个值。
 
 request permit 在请求头解析完成后才获取，连接本身另有几道边界。每个 HTTP listener（业务端口、独立 WebSocket 端口、运维端口）各自限制并发连接数，上限是该 listener 请求容量的 2 倍：业务端口与独立 WebSocket 端口为 `2 × server.http.max_in_flight`，运维端口为 128。WebSocket upgrade 成交后 HTTP 连接名额立即释放，升级后的连接改由 WS connection slot 计数。
 
@@ -381,6 +381,8 @@ request permit 在请求头解析完成后才获取，连接本身另有几道�
 | 请求头 30s 内没有读完（keep-alive 连接等待下一个请求的空闲期同样计入） | 关闭连接 | 无 |
 | 请求行加全部请求头超过 16384 字节（每条 HTTP/1 连接读写缓冲上限 16 KiB） | 返回 431 并关闭连接；已接纳的连接在拿到 permit 之前因此各自最多保留 16 KiB 请求头 | 无 |
 | handler 读请求体时相邻两帧的等待超过 `server.http.body_idle_timeout`，或从第一次读取起超过 `server.http.body_timeout` | 读取返回错误，response 固定改为 408 并带 `Connection: close`，不再读取剩余请求体 | 无 |
+| `Content-Length` 超过 `server.http.max_body_bytes` | 不调用 handler，直接返回 413 并带 `Connection: close` | `kxed_http_responses_total{class="4xx"}` |
+| 没有 `Content-Length` 的请求体读到超过 `server.http.max_body_bytes` | 读取返回错误，response 固定改为 413 并带 `Connection: close`，不再读取剩余请求体；`Json`、`Bytes` 等 extractor 同样回 413 | 同上 |
 | 连接上的一次写（响应头、响应体、升级后的 WebSocket 帧）持续无进展超过 `server.http.write_idle_timeout` | 关闭连接，停止读取响应的对端不能让 response body 与 request permit 一直存活 | `kxed_outbound_write_timeout_total{lifecycle="write"}` |
 | 服务端先结束连接（handler 未读完请求体就应答、`Connection: close` 或上述超时） | 写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额 | `kxed_http_linger_active` 报告收尾 task 占用 |
 | 收尾 task 的进程级 256 个名额用尽 | 直接关闭 socket，不再读取；业务 TCP 连接的收尾（第 5.2 节）共用这 256 个名额 | `kxed_http_linger_skipped_total` |
