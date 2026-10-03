@@ -91,7 +91,7 @@ tower-service = "0.3"
 tracing = "0.1"
 
 [dev-dependencies]
-base64 = "0.22"
+base64 = "0.23"
 kxed-core = { version = "0.1.0", path = "../core", features = ["testing"] }
 kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
 kxed-fabric = { version = "0.1.0", path = "../fabric", features = ["testing"] }

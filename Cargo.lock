@@ -2084,7 +2084,7 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "const-hex",
  "futures-util",
@@ -2382,7 +2382,7 @@ dependencies = [
  "argon2",
  "async-trait",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "const-hex",
  "futures-util",
  "getrandom 0.3.4",
@@ -2433,7 +2433,7 @@ name = "kxed-plugin-livecell"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "const-hex",
  "futures-util",
@@ -2502,7 +2502,7 @@ name = "kxed-plugin-search"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "form_urlencoded",
  "futures-util",
@@ -2542,7 +2542,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "http-body-util",
  "kxed-core",
  "kxed-plugin-redis",
@@ -5682,7 +5682,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "flate2",
  "getrandom 0.3.4",
  "hmac 0.12.1",
