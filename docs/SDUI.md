@@ -648,6 +648,8 @@ AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 `AutoComplete` 与 `TextInput::datalist` 的区别是候选由服务端渲染成自定义 listbox，支持键盘导航、加载与空状态。静态候选按标签大小写不敏感过滤，`options_with` 的结果原样使用。
 
+`ColorPicker::make(name)` 是原生 `<input type="color">`，字段值是浏览器给出的 `#rrggbb` 文本，`value(..)` 给初始值，标签、说明、校验与可见性等字段 builder 与其他字段相同；它不走上面四个选择器的浮层与服务端候选。
+
 无障碍：输入控件与触发器是 `role="combobox"`，带 `aria-controls`、`aria-haspopup="listbox"` 与 `aria-expanded`；候选列表是 `role="listbox"`，选项是 `role="option"` 并带 `aria-selected`，Cascader 多选另带 `aria-checked`（含 `mixed`）。`extensions/combobox.ts` 处理方向键、Home、End、Enter、Escape 与 `aria-activedescendant`，morph 后恢复当前项。加载与空状态用 `role="status"` 播报。
 
 ### PinInput 与 MaskInput
@@ -767,6 +769,8 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 `GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。
 
+`FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
+
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。
 
 `ResourcePage` 提供标题和页头动作，`FormState` 管理表单回填与恢复，`render_form` 接收应用提供的提交按钮和取消链接。它们不调用业务 service。Resource、CRUD、关联及租户数据约束由 [Fly](FLY.md) 定义。
@@ -823,7 +827,7 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 注册渲染器。通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。
+`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 注册渲染器。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。
 
 ## 浮层
 
