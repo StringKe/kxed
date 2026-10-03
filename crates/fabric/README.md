@@ -7,6 +7,8 @@
 kxed-fabric = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 应用可以直接组合这个 package，也可以使用 `kxed` facade 提供的官方默认组合。业务代码不需要暴露进程身份或成员选举。
 
 Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bounded mailbox；增加相同 binary 后，同一套实现才为显式跨进程操作建立私网 session。`FabricKernel` 在 Plugin lifecycle 之前启动，在全部 Plugin 停止之后最后关闭。

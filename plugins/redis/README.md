@@ -8,6 +8,8 @@ kxed-core = "0.1"
 kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上同一行，否则拿到的是 crates.io 原版 Fred，上面两条保证不成立：
 
 ```toml

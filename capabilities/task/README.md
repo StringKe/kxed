@@ -12,6 +12,8 @@ facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 
 kxed-task = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 ## 声明与提交
 
 用 `#[task(...)]` 声明，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）且在进程内唯一；经 facade 时 `kind` 可省略，由类型路径派生。

@@ -9,6 +9,8 @@ kxed-plugin-auth = "0.1"
 kxed-plugin-authz = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 `AuthorizationPlugin` 依赖 `AuthPlugin` 提供的 authentication capability。应用可直接依赖两个 package，或通过 `kxed::plugins::authz` 便利 re-export 使用。
 
 ## Config

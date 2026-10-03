@@ -8,6 +8,8 @@ kxed-core = "0.1"
 kxed-plugin-cache = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 应用可直接把 `CachePlugin` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `cache` feature 后使用 `kxed::plugins::cache` 便利 re-export。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
 
 ## Config

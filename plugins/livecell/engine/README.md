@@ -9,6 +9,8 @@
 kxed-livecell = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
+
 应用可把 `LivecellRuntime` 与 `Layout` 接入自己的 transport，也可启用 kxed 的 `livecell` feature，注册 `LivecellPlugin`。自定义限额通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::with_config` 校验。
 
 HTML 元素从 `kxed_livecell::elements` 导入。字段与布局由 [SDUI](../sdui/README.md) 提供，Resource 与 CRUD 由独立的 [Fly](../fly/README.md) 提供。

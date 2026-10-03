@@ -8,6 +8,8 @@ kxed-core = "0.1"
 kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 `memory-store` 是默认 feature，`SessionPlugin::new()` 使用带自动 record expiry 的 `MokaStore`。`SessionPlugin::with_backend(backend)` 接受任何 `SessionBackend`，不额外要求 `Clone`；plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。使用 Redis 时启用 `redis` feature，注册 `kxed-plugin-redis::RedisPlugin` 后使用 `SessionPlugin::redis()`，`RedisStore` 复用已建立的官方 Redis pool。
 
 `SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。

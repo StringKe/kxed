@@ -8,6 +8,8 @@ typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每
 kxed-event = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 ## 独立组装
 
 `EventPlugin` 在 start 阶段从 `AppState` 读取 `FabricHandle`，composition root 必须先 `provide` 它，否则 boot 在 start 阶段失败。Fabric 由 composition root 创建，并在 `PluginManager::shutdown` 之后由它最终关闭：

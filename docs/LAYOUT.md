@@ -369,22 +369,24 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 `plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
 
+两种写法都从 git 仓库依赖，应用根 `Cargo.toml` 还要照抄 [README 快速开始](../README.md#快速开始)的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
+
 facade convenience：
 
 ```toml
 [dependencies]
-kxed = { version = "0.1", features = ["auth", "authz", "seaorm-postgres"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth", "authz", "seaorm-postgres"] }
 ```
 
 direct package composition：
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-task = "0.1"
-kxed-plugin-auth = "0.1"
-kxed-plugin-authz = "0.1"
-kxed-plugin-seaorm = { version = "0.1", features = ["postgres"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-task = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-auth = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-authz = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", features = ["postgres"] }
 ```
 
 feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外部连接。每个 integration 拥有自己的 `ConfigSection`、typed state、health、request hook、drain 和 shutdown。应用可以使用 facade 类型，也可以 direct depend、替换或不组合某个 integration。

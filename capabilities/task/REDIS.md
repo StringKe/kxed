@@ -6,8 +6,14 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.1", features = ["task-redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["task-redis"] }
+
+[patch.crates-io]
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
+
+kxed 还没有发布到 crates.io，写法与[仓库 README 快速开始](../../README.md#快速开始)一致；`fred` 补丁是下面断线保证的前提，见[依赖补丁](../../README.md#依赖补丁)。
 
 ```toml
 # config/tasks.toml

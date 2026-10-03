@@ -9,6 +9,8 @@ kxed-plugin-seaorm = "0.1"
 kxed-plugin-search = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 应用在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，也可以启用 `kxed` 的 `search` feature 后使用 `kxed::plugins::search`。plugin start 发布 `Search` state，handler 从 `AppState` 取得 `Arc<Search>`。
 
 ## 能力

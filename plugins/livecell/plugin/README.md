@@ -8,6 +8,8 @@ kxed-core = "0.1"
 kxed-plugin-livecell = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
+
 `kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。`fly` feature 选入独立的 [Fly](../fly/README.md) 应用层及账户 host 接线，facade 的 `livecell-fly` feature 选它。Fly 本身不依赖 adapter。
 
 ## 接线职责

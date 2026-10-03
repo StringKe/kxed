@@ -8,6 +8,8 @@ kxed-core = "0.1"
 kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"] }
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 `AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。`kxed::plugins::auth` 是同一 package 的 re-export。
 
 ## 接入业务认证

@@ -18,13 +18,15 @@ edition = "2021"
 
 [dependencies]
 axum = "0.8"
-kxed-core = "0.1"
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 
 [dev-dependencies]
-kxed-core = { version = "0.1", features = ["testing"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 ```
+
+kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与 [README 快速开始](../README.md#快速开始)一致。最终组装 binary 的应用照抄同一节的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
 
 示例里的 `Router` 是 `axum::Router`。Plugin 不依赖 facade，所以直接用 axum 的路径；`merge_main` 接收的就是这个类型。它与应用代码里的 `kxed::Router`（交给 `App::routes` 的路由表）不是同一个类型，facade 把 axum 的版本再导出为 `kxed::AxumRouter`。
 
@@ -153,6 +155,8 @@ tower = { version = "0.5", features = ["util"] }
 ```
 
 `kxed-core` 的 `testing` feature 只在 dev-dependencies 里打开，`PluginHarness` 不会进入发布产物。
+
+这份 manifest 是 kxed 发布到 crates.io 之后的写法：`cargo publish` 不接受 git 依赖，Plugin 要等 `kxed-core` 上架后才能发布。发布前开发时按第 1 节换成 git 依赖。
 
 ## 3. `Plugin` trait 的完整表面
 

@@ -11,6 +11,8 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate。它组合 Panel、
 kxed-livecell-fly = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
+
 在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，通过 `Panel::resource` 注册 CRUD 和导航，也可以单独组合页面。列表列、记录投影、服务端校验、提交面、详情与路由默认从 `form()` 和 `plural_label()` 派生：记录只有 `key_field` 与表单字段进入页面，disabled 字段与表单外的键不会进入 `create` 与 `update`。Fly 不依赖 facade、Fabric 或 host runtime。
 
 账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。`seaorm` feature 带有参考实现 `seaorm::SeaOrmAccountService`：argon2 密码哈希、三维登录限流、加密落库的 TOTP 与加盐恢复码，应用也可以自己实现这个 trait。

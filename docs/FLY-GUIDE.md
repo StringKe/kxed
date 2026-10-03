@@ -37,6 +37,8 @@ rust-version = "1.98"
 kxed = { version = "0.1", features = ["livecell-fly"] }
 ```
 
+这是发布后的 crates.io 写法。kxed 发布到 crates.io 之前，改用 [README 快速开始](../README.md#快速开始)里的 git 依赖并保留 `features`，再照抄同一节的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
+
 `livecell-fly` 隐含 `livecell-sdui` 与 `livecell`，选入应用层、基础组件与 runtime。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
 `assets/app.css` 必须在编译前就存在：`style!(file: ...)` 展开成 `include_str!`，缺文件是编译错误而不是运行期 404。

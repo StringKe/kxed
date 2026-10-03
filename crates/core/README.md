@@ -7,6 +7,8 @@
 kxed-core = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 第三方 plugin 直接实现 `kxed_core::plugin::Plugin`，通过 `PluginDependencies` 声明 concrete 或 typed capability 依赖，并在 build、start、ready、drain、shutdown context 中使用受生命周期约束的 state、task 与 HTTP transform。
 
 WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次。

@@ -9,6 +9,8 @@ topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 a
 kxed-presence = "0.1"
 ```
 
+这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+
 它直接依赖 `kxed-core` Plugin SPI 和 `kxed-fabric`，不要求 `kxed` facade。应用可以替换上层 transport，同时保留这套 presence 合同。
 
 `PresencePlugin` 从 `AppState` 读取 composition root 提供的 `ConfigRepository`、`ProcessTopology` 与 `FabricHandle`，并提供只读的 `PresenceService`：

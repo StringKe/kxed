@@ -21,8 +21,14 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-kxed = { version = "0.1", features = ["livecell-sdui"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-sdui"] }
+
+[patch.crates-io]
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
+
+kxed 还没有发布到 crates.io，写法与 [README 快速开始](../README.md#快速开始)一致，`[patch.crates-io]` 的原因见[依赖补丁](../README.md#依赖补丁)。
 
 ### 1.2 assets/duration.css
 
