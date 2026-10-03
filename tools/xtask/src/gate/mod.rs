@@ -2,6 +2,7 @@ mod advisory;
 mod assets;
 mod browser;
 mod doctest;
+mod msrv;
 mod preflight;
 mod steps;
 #[cfg(test)]

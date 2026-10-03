@@ -78,6 +78,7 @@ fn smoke_build() -> Result<()> {
 /// `smoke-build` 排在 bundle 之后：Livecell example 经 `include_str!` 内嵌 `assets/`。
 pub fn all() -> Vec<Step> {
     vec![
+        in_process("msrv", super::msrv::run),
         spawn(
             "fmt",
             "cargo",

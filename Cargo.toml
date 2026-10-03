@@ -91,7 +91,7 @@ sqlx-core = { path = "third_party/sqlx-core" }
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.98"
+rust-version = "1.98.1"
 license = "MIT"
 
 # unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。
