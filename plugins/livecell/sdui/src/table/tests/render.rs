@@ -31,7 +31,7 @@ async fn located(query: Option<&str>) -> TableState {
     let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
         .with_defaults(TableQuery::new().with_per_page(2))
         .declare(TableCapabilities::new().sortable(["name"]));
-    state.from_location("/users", query);
+    state.read_location("/users", query);
     state.load().await;
     state
 }
@@ -154,7 +154,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
         async move {
             let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows)))
                 .with_defaults(TableQuery::new().with_per_page(2));
-            state.from_location("/users", query);
+            state.read_location("/users", query);
             state.load().await;
             state
         }

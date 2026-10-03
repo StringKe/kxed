@@ -23,7 +23,7 @@ use crate::{Assets, ComponentEvent, Html};
 
 /// 一张表格。取数发生在组件的 `mount` 与 `event` 里，渲染只读已经取回的一页记录；
 /// 排序与分页渲染成链接，是可分享、可回退、可粘贴的状态，换进程重挂时
-/// `TableState::from_location` 从 URL 重建出同一页。
+/// `TableState::read_location` 从 URL 重建出同一页。
 pub struct Table {
     pub(super) state: TableState,
     pub(super) columns: Vec<Box<dyn TableColumn>>,

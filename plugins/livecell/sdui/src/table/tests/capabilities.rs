@@ -65,7 +65,7 @@ fn a_default_sort_column_can_flip_direction_but_not_widen() {
 fn wire_events_on_undeclared_keys_are_applied_without_changing_the_query() {
     let mut state =
         TableState::new("users", Arc::new(MemoryRecords::new(rows()))).declare(declared());
-    state.from_location("/users", Some("tab=x&users_f_secret=s1&users_sort=secret"));
+    state.read_location("/users", Some("tab=x&users_f_secret=s1&users_sort=secret"));
     assert_eq!(state.query(), &TableQuery::new());
     assert_eq!(state.page_url(2), "/users?tab=x&users_page=2");
 
@@ -185,7 +185,7 @@ fn a_numeric_table_name_keeps_the_table_namespace_an_object() {
     assert_eq!(store["$table"]["_2024"]["sort"], json!("name"));
     assert_eq!(state.apply_event(&event), TableEvent::Reload);
 
-    state.from_location("/reports", Some("2024_page=2"));
+    state.read_location("/reports", Some("2024_page=2"));
     assert_eq!(state.query().page(), 2);
     assert_eq!(state.page_url(3), "/reports?2024_page=3");
 }

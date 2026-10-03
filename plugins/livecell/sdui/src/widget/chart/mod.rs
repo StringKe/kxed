@@ -50,7 +50,7 @@ impl ChartKind {
     }
 
     /// 是否从基线画起。柱与面积必须把 0 纳入取值范围，折线只需要贴合数据。
-    pub const fn from_baseline(self) -> bool {
+    pub const fn starts_at_baseline(self) -> bool {
         matches!(self, Self::Bar | Self::Area)
     }
 }

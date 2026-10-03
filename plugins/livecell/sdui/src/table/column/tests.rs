@@ -304,7 +304,7 @@ async fn table_html(column: impl TableColumn) -> String {
     ];
     let mut state = TableState::new("demo", Arc::new(MemoryRecords::new(rows)))
         .with_defaults(TableQuery::new().with_per_page(5));
-    state.from_location("/demo", None);
+    state.read_location("/demo", None);
     state.load().await;
     Table::make(&state)
         .column(column)

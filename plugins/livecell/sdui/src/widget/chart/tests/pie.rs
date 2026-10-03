@@ -24,7 +24,7 @@ fn a_pie_fills_the_whole_radius_with_one_stroke_per_slice() {
     assert!(markup.contains("stroke-dasharray=\"211.59 70.53\" stroke-dashoffset=\"0\""));
     assert!(markup.contains("stroke-dasharray=\"70.53 211.59\" stroke-dashoffset=\"70.53\""));
     assert_eq!(ChartKind::Pie.label(), "Pie chart");
-    assert!(!ChartKind::Pie.from_baseline());
+    assert!(!ChartKind::Pie.starts_at_baseline());
     assert_eq!(ChartWidget::pie().kind(), ChartKind::Pie);
 }
 

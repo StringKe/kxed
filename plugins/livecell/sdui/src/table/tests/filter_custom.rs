@@ -25,7 +25,7 @@ async fn users(layout: FiltersLayout) -> TableState {
         .with_defaults(TableQuery::new());
     let capabilities = table(&state, layout).capabilities();
     let mut state = state.declare(capabilities);
-    state.from_location("/users", None);
+    state.read_location("/users", None);
     state.load().await;
     state
 }

@@ -148,7 +148,7 @@ impl LiveComponent for UsersPage {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let path = context.path().to_string();
         let query = context.query().map(str::to_string);
-        self.table.from_location(&path, query.as_deref());
+        self.table.read_location(&path, query.as_deref());
         Box::pin(async move {
             self.table.load().await;
             Ok(())

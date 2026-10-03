@@ -36,8 +36,8 @@ impl FilterState {
         self
     }
 
-    pub fn from_location(&mut self, path: &str, query: Option<&str>) {
-        self.table.from_location(path, query);
+    pub fn read_location(&mut self, path: &str, query: Option<&str>) {
+        self.table.read_location(path, query);
     }
 
     pub const fn query(&self) -> &TableQuery {

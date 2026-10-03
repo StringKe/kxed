@@ -54,7 +54,7 @@ impl PaginationState {
     }
 
     /// 组件 `event` 的入口：应用事件，把钳制后的页码与条数写回 store；打开 URL 同步时
-    /// 页码或条数一变就导航到新地址，数据在新地址的 mount 里按 `from_location` 取。
+    /// 页码或条数一变就导航到新地址，数据在新地址的 mount 里按 `read_location` 取。
     pub fn handle(
         &mut self,
         event: &ComponentEvent,

@@ -41,7 +41,7 @@ async fn users(layout: FiltersLayout, defaults: TableQuery, query: Option<&str>)
         TableState::new("users", Arc::new(MemoryRecords::new(rows()))).with_defaults(defaults);
     let capabilities = table(&state, layout).capabilities();
     let mut state = state.declare(capabilities);
-    state.from_location("/users", query);
+    state.read_location("/users", query);
     state.load().await;
     state
 }

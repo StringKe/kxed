@@ -127,7 +127,7 @@ impl TableState {
         self
     }
 
-    /// URL 与 wire 能驱动哪些查询维度，通常取自 `Table::capabilities`。必须在 `from_location`
+    /// URL 与 wire 能驱动哪些查询维度，通常取自 `Table::capabilities`。必须在 `read_location`
     /// 之前调用；不调用时浏览器只能翻页、改每页条数与切换列显隐。
     pub fn declare(mut self, capabilities: TableCapabilities) -> Self {
         self.url = self.url.with_capabilities(capabilities);
@@ -138,7 +138,7 @@ impl TableState {
         self.url.capabilities()
     }
 
-    /// 没有显式排序时用哪一列。必须在 `from_location` 之前调用。
+    /// 没有显式排序时用哪一列。必须在 `read_location` 之前调用。
     pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
         let sort = TableSort::new(column, direction);
         self.defaults.set_sort(Some(sort.clone()));
@@ -146,7 +146,7 @@ impl TableState {
         self
     }
 
-    /// 没有显式分组时按哪一列分组。必须在 `from_location` 之前调用。
+    /// 没有显式分组时按哪一列分组。必须在 `read_location` 之前调用。
     pub fn default_group(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
         let group = TableGroup::new(column, direction);
         self.defaults.set_group(Some(group.clone()));
@@ -211,7 +211,7 @@ impl TableState {
 
     /// 从 URL query string 重建查询。首次 mount、Navigate 与 Remount 都走这条路径，
     /// 表格状态因此不依赖任何进程内残留。
-    pub fn from_query_string(&mut self, query: Option<&str>) {
+    pub fn read_query_string(&mut self, query: Option<&str>) {
         self.location_query = query
             .unwrap_or_default()
             .trim_start_matches('?')
@@ -222,9 +222,9 @@ impl TableState {
     }
 
     /// 同时记住当前路径，分页与排序链接据此拼出完整 href。
-    pub fn from_location(&mut self, path: &str, query: Option<&str>) {
+    pub fn read_location(&mut self, path: &str, query: Option<&str>) {
         self.path = path.to_string();
-        self.from_query_string(query);
+        self.read_query_string(query);
     }
 
     /// 表格控件的 field 路径，例如 `$table.users.page`。排序、页码与筛选都显式

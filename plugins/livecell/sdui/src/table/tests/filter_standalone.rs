@@ -20,7 +20,7 @@ fn feed(query: Option<&str>) -> (FilterState, QueryFilter) {
     let state = FilterState::new("feed");
     let capabilities = QueryFilter::make(&state).filter(status()).capabilities();
     let mut state = state.declare(capabilities);
-    state.from_location("/feed", query);
+    state.read_location("/feed", query);
     let form = QueryFilter::make(&state).filter(status()).visible(1);
     (state, form)
 }
@@ -60,7 +60,7 @@ async fn submitting_a_standalone_form_moves_the_filter_into_the_shared_url() {
 
     let capabilities = QueryFilter::make(&state).filter(status()).capabilities();
     let mut list = ListState::new("feed", Arc::new(MemoryRecords::new([]))).declare(capabilities);
-    list.from_location("/feed", state.url().split_once('?').map(|(_, query)| query));
+    list.read_location("/feed", state.url().split_once('?').map(|(_, query)| query));
     assert_eq!(
         list.query().filter("status"),
         Some(&json!("closed")),

@@ -22,7 +22,7 @@ pub fn rows() -> Vec<Value> {
 pub async fn users(per_page: u32) -> TableState {
     let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
         .with_defaults(TableQuery::new().with_per_page(per_page));
-    state.from_location("/users", None);
+    state.read_location("/users", None);
     state.load().await;
     state
 }

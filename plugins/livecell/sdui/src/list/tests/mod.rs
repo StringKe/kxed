@@ -20,7 +20,7 @@ fn people(count: usize) -> Arc<MemoryRecords> {
 
 async fn loaded(state: ListState, location: Option<&str>) -> ListState {
     let mut state = state;
-    state.from_location("/people", location);
+    state.read_location("/people", location);
     state.load().await;
     state
 }
@@ -162,7 +162,7 @@ async fn a_denied_list_never_calls_the_source_and_shows_no_records_or_retry() {
         async { Ok(RecordPage::default()) }
     });
     let mut state = ListState::new("people", source);
-    state.from_location("/people", None);
+    state.read_location("/people", None);
     state.deny("");
     state.load().await;
     let html = people_list(&state).selectable().render().into_string();

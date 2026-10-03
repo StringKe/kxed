@@ -141,7 +141,7 @@ fn a_disabled_pagination_accepts_no_page_changes() {
 #[test]
 fn the_address_round_trips_page_and_per_page_and_keeps_foreign_keys() {
     let mut state = orders().with_url();
-    state.from_location("/orders", Some("?tab=a&orders_page=3&orders_per_page=20"));
+    state.read_location("/orders", Some("?tab=a&orders_page=3&orders_per_page=20"));
     assert_eq!((state.page(), state.per_page()), (3, 20));
     assert_eq!(
         state.current_url(),
@@ -150,15 +150,15 @@ fn the_address_round_trips_page_and_per_page_and_keeps_foreign_keys() {
     assert_eq!(state.page_url(1), "/orders?tab=a&orders_per_page=20");
     assert_eq!(state.url_for(2, 10), "/orders?tab=a&orders_page=2");
 
-    state.from_location("/orders", Some("orders_page=99&orders_per_page=7"));
+    state.read_location("/orders", Some("orders_page=99&orders_per_page=7"));
     assert_eq!((state.page(), state.per_page()), (10, 10));
-    state.from_location("/orders", None);
+    state.read_location("/orders", None);
     assert_eq!((state.page(), state.per_page()), (1, 10));
     assert_eq!(state.current_url(), "/orders");
 
     let mut unknown = PaginationState::new("2024 orders").with_url();
     assert_eq!(unknown.name(), "_2024_orders");
-    unknown.from_location("/o", Some("_2024_orders_page=6"));
+    unknown.read_location("/o", Some("_2024_orders_page=6"));
     assert_eq!((unknown.page(), unknown.total_pages()), (6, 6));
     assert_eq!(unknown.field_path("page"), "$pagination._2024_orders.page");
 }

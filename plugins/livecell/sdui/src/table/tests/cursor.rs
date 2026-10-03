@@ -154,7 +154,7 @@ fn the_url_cannot_switch_a_table_into_the_other_pagination_mode() {
 async fn cursor_table_links_restore_the_same_records_and_ignore_page_events() {
     let source = Arc::new(source(&[10, 20, 30, 40]));
     let mut state = TableState::new("rows", source.clone()).with_defaults(query());
-    state.from_location("/records", None);
+    state.read_location("/records", None);
     state.load().await;
     let next = state.next_url().unwrap();
     assert!(next.contains("rows_cursor="));
@@ -168,7 +168,7 @@ async fn cursor_table_links_restore_the_same_records_and_ignore_page_events() {
     assert!(html.contains("rel=\"next\""));
     assert!(!html.contains("aria-current=\"page\""));
     let mut restored = TableState::new("rows", source).with_defaults(query());
-    restored.from_location("/records", next.split_once('?').map(|(_, query)| query));
+    restored.read_location("/records", next.split_once('?').map(|(_, query)| query));
     restored.load().await;
     assert_eq!(keys(restored.snapshot()), ["30", "40"]);
     assert_eq!(

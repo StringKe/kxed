@@ -28,7 +28,7 @@ async fn tree(per_page: u32, strict: bool) -> TableState {
     if strict {
         state = state.check_strictly();
     }
-    state.from_location("/files", None);
+    state.read_location("/files", None);
     state.load().await;
     state
 }
@@ -56,7 +56,7 @@ async fn select_all_on_a_large_tree_stops_at_the_selection_limit() {
     rows.extend((0..150).map(|n| json!({"id": 1000 + n, "name": "leaf", "parent_id": 1})));
     let mut state = TableState::new("files", Arc::new(MemoryRecords::new(rows)))
         .with_defaults(TableQuery::new().with_tree("parent_id"));
-    state.from_location("/files", None);
+    state.read_location("/files", None);
     state.load().await;
     let expanded = state.expanded_target();
     state.handle_event(&update(&expanded, json!(["1"]))).await;
@@ -87,7 +87,7 @@ async fn tree_pagination_counts_and_pages_root_rows_only() {
     assert_eq!(first.total_pages(), Some(2));
 
     let mut second = tree(2, false).await;
-    second.from_location("/files", Some("files_page=2"));
+    second.read_location("/files", Some("files_page=2"));
     second.load().await;
     assert_eq!(keys(&second), ["3"]);
     assert!(!second.records()[0].has_children());

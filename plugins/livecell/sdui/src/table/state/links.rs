@@ -5,7 +5,7 @@ use crate::table::query::{SortDirection, TableGroup, TableQuery};
 
 impl TableState {
     /// 把一个查询写成本页地址。其他表与未知键原样保留，浏览器 Navigate 回来后
-    /// `from_query_string` 能重建出同一个查询。
+    /// `read_query_string` 能重建出同一个查询。
     pub fn url_for(&self, query: &TableQuery) -> String {
         let encoded = self.url.encode(&self.location_query, query, &self.defaults);
         if encoded.is_empty() {

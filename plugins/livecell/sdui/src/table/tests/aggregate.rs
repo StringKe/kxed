@@ -29,7 +29,7 @@ fn source() -> Arc<dyn RecordSource> {
 async fn grouped() -> TableState {
     let mut state = TableState::new("users", source())
         .with_defaults(TableQuery::new().with_group(TableGroup::ascending("team")));
-    state.from_location("/users", None);
+    state.read_location("/users", None);
     state.load().await;
     state
 }
@@ -95,7 +95,7 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
     let state = TableState::new("users", source());
     let capabilities = table(&state).capabilities();
     let mut state = state.declare(capabilities);
-    state.from_location("/users", Some("users_f_team=core"));
+    state.read_location("/users", Some("users_f_team=core"));
     state.load().await;
     let context = Render::empty();
     let html = table(&state).render_schema(&context.ctx()).into_string();
@@ -112,7 +112,7 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
 #[tokio::test]
 async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
     let mut state = TableState::new("users", source());
-    state.from_location("/users", None);
+    state.read_location("/users", None);
     state.load().await;
     let context = Render::empty();
     let html = Table::make(&state)

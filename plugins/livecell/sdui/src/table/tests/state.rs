@@ -66,7 +66,7 @@ impl RecordSource for FlakySource {
 #[tokio::test]
 async fn rebuilds_the_query_from_the_url_and_loads_that_page() {
     let mut table = users();
-    table.from_location(
+    table.read_location(
         "/users",
         Some("?users_page=3&users_sort=name&users_dir=desc"),
     );
@@ -88,7 +88,7 @@ async fn rebuilds_the_query_from_the_url_and_loads_that_page() {
 #[tokio::test]
 async fn events_addressed_to_another_table_are_ignored() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     table.load().await;
 
     for target in [
@@ -111,7 +111,7 @@ async fn events_addressed_to_another_table_are_ignored() {
 #[tokio::test]
 async fn table_events_move_the_query_and_reset_the_page() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let page = table.field_target("page");
     let sort = table.field_target("sort");
 
@@ -147,7 +147,7 @@ async fn table_events_move_the_query_and_reset_the_page() {
 #[tokio::test]
 async fn filter_and_search_events_land_in_the_table_namespace() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let status = table.filter_target("status");
     let search = table.field_target("search");
     assert_eq!(table.field_target("page"), "field:$table.users.page");
@@ -170,7 +170,7 @@ async fn filter_and_search_events_land_in_the_table_namespace() {
 #[tokio::test]
 async fn selecting_rows_is_recognised_but_never_reloads() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let selected = table.field_target(KEY_SELECTED);
     assert_eq!(selected, "field:$table.users.selected");
 
@@ -210,7 +210,7 @@ async fn a_failed_load_keeps_the_previous_page_and_records_the_error() {
 #[tokio::test]
 async fn page_and_sort_links_carry_the_whole_query() {
     let mut table = users();
-    table.from_location("/users", Some("tab=members&users_page=2"));
+    table.read_location("/users", Some("tab=members&users_page=2"));
 
     assert_eq!(table.page_url(3), "/users?tab=members&users_page=3");
     assert_eq!(
@@ -219,7 +219,7 @@ async fn page_and_sort_links_carry_the_whole_query() {
     );
 
     let mut revisited = users();
-    revisited.from_location("/users", Some("users_per_page=2&users_page=3"));
+    revisited.read_location("/users", Some("users_per_page=2&users_page=3"));
     assert_eq!(revisited.query().page(), 3);
     assert_eq!(revisited.query().per_page(), 2);
     assert_eq!(revisited.page_url(1), "/users");
@@ -228,7 +228,7 @@ async fn page_and_sort_links_carry_the_whole_query() {
 #[tokio::test]
 async fn changing_the_query_invalidates_the_selection() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     table.load().await;
     let before = Render::new(json!({"$table": {"users": {"selected": ["1", "2"]}}}));
     assert_eq!(table.selected(&before.ctx()), vec!["1", "2"]);
@@ -252,7 +252,7 @@ async fn changing_the_query_invalidates_the_selection() {
 #[tokio::test]
 async fn a_table_can_keep_its_selection_across_queries() {
     let mut table = users().keep_selection_on_reload();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let render = Render::new(json!({"$table": {"users": {"selected": ["1"]}}}));
     let search = table.field_target("search");
     assert_eq!(
@@ -266,7 +266,7 @@ async fn a_table_can_keep_its_selection_across_queries() {
 #[tokio::test]
 async fn toggling_a_column_is_applied_without_a_reload() {
     let mut table = users();
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let columns = table.columns_target();
     assert_eq!(columns, "field:$table.users.cols");
 
@@ -282,7 +282,7 @@ async fn toggling_a_column_is_applied_without_a_reload() {
 #[tokio::test]
 async fn grouping_and_column_search_move_the_query_and_reset_the_page() {
     let mut table = users();
-    table.from_location("/users", Some("users_page=3"));
+    table.read_location("/users", Some("users_page=3"));
     let group = table.group_target();
     let direction = table.group_direction_target();
     let column_search = table.column_search_target("name");
@@ -317,7 +317,7 @@ async fn wire_filter_values_take_the_shape_of_the_defaults() {
             .with_filter("archived", json!(false))
             .with_filter("ids", json!([0])),
     );
-    table.from_location("/users", None);
+    table.read_location("/users", None);
     let archived = table.filter_target("archived");
     let ids = table.filter_target("ids");
 

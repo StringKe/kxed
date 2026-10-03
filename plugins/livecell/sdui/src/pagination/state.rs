@@ -193,7 +193,7 @@ impl PaginationState {
     }
 
     /// 从地址重建页码与每页条数。缺席、非数字或不在可选项里的取值回到默认值。
-    pub fn from_location(&mut self, path: &str, location: Option<&str>) {
+    pub fn read_location(&mut self, path: &str, location: Option<&str>) {
         self.path = path.to_string();
         self.location_query = location
             .unwrap_or_default()

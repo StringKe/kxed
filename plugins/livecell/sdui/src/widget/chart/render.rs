@@ -63,7 +63,7 @@ fn cartesian(chart: &ChartWidget, count: usize) -> Option<Html> {
             .iter()
             .flat_map(|series| series.points().iter().copied()),
     )?;
-    if chart.kind.from_baseline() {
+    if chart.kind.starts_at_baseline() {
         bounds = bounds.including_zero();
     }
     let plot = Plot::new(VIEW_WIDTH, VIEW_HEIGHT, bounds.padded()).with_insets(

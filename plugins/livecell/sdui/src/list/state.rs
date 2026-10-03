@@ -1,5 +1,5 @@
 //! List 的运行时状态：查询、已取回的记录、加载状态与访问裁决。查询与「加载更多」的进度都在 URL 里，
-//! 首次 mount、Navigate 与 Remount 走同一条 `from_location` 加 `load`，列表因此不依赖进程内残留。
+//! 首次 mount、Navigate 与 Remount 走同一条 `read_location` 加 `load`，列表因此不依赖进程内残留。
 //! 取数复用表格的 `RecordSource`、`TableQuery` 与 URL 编码，同一个数据源可以同时喂表格与列表。
 
 use crate::layouts::{query, token};
@@ -134,7 +134,7 @@ impl ListState {
     }
 
     /// 从地址重建查询与加载进度。「加载更多」的进度夹在当前页之后的 `MAX_MORE_PAGES` 页以内。
-    pub fn from_location(&mut self, path: &str, location: Option<&str>) {
+    pub fn read_location(&mut self, path: &str, location: Option<&str>) {
         self.path = path.to_string();
         self.location_query = location
             .unwrap_or_default()

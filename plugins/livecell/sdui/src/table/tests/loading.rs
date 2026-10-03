@@ -29,7 +29,7 @@ async fn permanent_failure_discards_private_records_and_selection_until_reauthor
         }
     });
     let mut state = TableState::new("members", source).keep_selection_on_reload();
-    state.from_location("/members", None);
+    state.read_location("/members", None);
     let render = Render::new(json!({"$table":{"members":{"selected":["42"]}}}));
     state.load().await;
     assert_eq!(state.selected(&render.ctx()), vec!["42"]);

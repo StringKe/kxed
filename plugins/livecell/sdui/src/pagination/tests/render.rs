@@ -117,7 +117,7 @@ fn a_disabled_pagination_renders_no_actions() {
 #[test]
 fn url_mode_renders_navigation_links_that_keep_other_keys() {
     let mut state = orders().with_url();
-    state.from_location("/orders", Some("tab=a&orders_page=2"));
+    state.read_location("/orders", Some("tab=a&orders_page=2"));
     let html = Pagination::make(&state).render().into_string();
     assert_eq!(control_tag(&html, "Page 2"), "<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/orders?tab=a&amp;orders_page=2\"");
     assert!(control_tag(&html, "Previous page").contains("href=\"/orders?tab=a\" rel=\"prev\""));

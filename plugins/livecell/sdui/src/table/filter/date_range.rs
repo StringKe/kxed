@@ -41,11 +41,11 @@ impl DateRangeFilter {
         self
     }
 
-    pub fn from_key(&self) -> String {
+    pub fn start_key(&self) -> String {
         format!("{}_from", self.key)
     }
 
-    pub fn to_key(&self) -> String {
+    pub fn end_key(&self) -> String {
         format!("{}_to", self.key)
     }
 
@@ -65,7 +65,7 @@ impl DateRangeFilter {
 
 impl TableFilter for DateRangeFilter {
     fn keys(&self) -> Vec<String> {
-        vec![self.from_key(), self.to_key()]
+        vec![self.start_key(), self.end_key()]
     }
 
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {
@@ -80,8 +80,8 @@ impl TableFilter for DateRangeFilter {
         let to = self.to_label.get(filter.ctx());
         HtmlDiv::new()
             .class(ElementKind::INPUT_WRAP.default_classes())
-            .child(self.bound(filter, &self.from_key(), &from))
-            .child(self.bound(filter, &self.to_key(), &to))
+            .child(self.bound(filter, &self.start_key(), &from))
+            .child(self.bound(filter, &self.end_key(), &to))
             .to_html()
     }
 
@@ -91,8 +91,8 @@ impl TableFilter for DateRangeFilter {
     }
 
     fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {
-        let from = filter.text(&self.from_key());
-        let to = filter.text(&self.to_key());
+        let from = filter.text(&self.start_key());
+        let to = filter.text(&self.end_key());
         if from.is_empty() && to.is_empty() {
             return None;
         }

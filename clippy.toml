@@ -1,0 +1,2 @@
+# 0.1.0 未发版，公开 API 与内部代码同样按 clippy 建议改到最优，不为兼容保留旧形状。
+avoid-breaking-exported-api = false

@@ -142,7 +142,7 @@ TextInput::make("email")
 fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
     let path = context.path().to_string();
     let query = context.query().map(str::to_string);
-    self.table.from_location(&path, query.as_deref());
+    self.table.read_location(&path, query.as_deref());
     Box::pin(async move {
         self.table.load().await;
         Ok(())
@@ -159,7 +159,7 @@ fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<
 }
 ```
 
-浏览器只能驱动表格声明过的查询维度。`Table::capabilities()` 从表格声明收集 `TableCapabilities`：`sortable` 列的排序键、`searchable` 列的单列搜索键、已登记 `TableFilter` 的筛选键、`group` 下拉的分组列，以及工具条 `searchable()` 打开的全局搜索。构造状态时把它交给 `TableState::declare`，必须在 `from_location` 之前：
+浏览器只能驱动表格声明过的查询维度。`Table::capabilities()` 从表格声明收集 `TableCapabilities`：`sortable` 列的排序键、`searchable` 列的单列搜索键、已登记 `TableFilter` 的筛选键、`group` 下拉的分组列，以及工具条 `searchable()` 打开的全局搜索。构造状态时把它交给 `TableState::declare`，必须在 `read_location` 之前：
 
 ```rust,ignore
 fn users_table(state: &TableState) -> Table {
@@ -270,7 +270,7 @@ impl RecordSource for Users {
 
 查询表单按列宽自动铺开，操作区贴在最后一行末尾。`filters_visible(n)` 设折叠时显示的筛选项数（缺省 `DEFAULT_VISIBLE_FILTERS` = 3），其余项带 `hidden` 留在 DOM 里；筛选项多于 n 时出现展开按钮，按钮带 `aria-expanded` 与 `aria-controls`，写绝对布尔值到 `$table.<表>.filters_open`，事件返回 `Unchanged`，展开状态不进 URL。浮层筛选的触发按钮带 `aria-haspopup="dialog"`、`aria-controls` 与随开合变化的 `aria-expanded`，浮层开合与焦点是 Alpine 局部状态，规则同 `Popover`；单项清除（读屏名「清除文字 + 字段名」）与全部清除都是导航链接。摘要取 `TableFilter::summary`，缺省从 `indicator` 去掉 `<标题>: ` 前缀。文案用 `filter_texts(FilterTexts)` 整组替换，样式由 `assets/filter-layout.css` 随 `Html` 上浮。
 
-脱离表格时用 `FilterState` 加 `QueryFilter` 或 `LightFilter`。`FilterState` 没有数据源，只持有筛选、草稿与展开状态，事件规则与表格相同；它与被筛选的 `List` 同名时共用同一组 URL 键，`handle` 返回 `Reload` 后 `sync_url` 导航，`ListState::from_location` 从新地址解出同一组筛选：
+脱离表格时用 `FilterState` 加 `QueryFilter` 或 `LightFilter`。`FilterState` 没有数据源，只持有筛选、草稿与展开状态，事件规则与表格相同；它与被筛选的 `List` 同名时共用同一组 URL 键，`handle` 返回 `Reload` 后 `sync_url` 导航，`ListState::read_location` 从新地址解出同一组筛选：
 
 ```rust,ignore
 let filters = FilterState::new("feed");
@@ -400,7 +400,7 @@ Widgets::new()
 
 以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
 
-`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `from_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
+`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `read_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
@@ -465,7 +465,7 @@ Image::make(product.cover_url.clone(), &product.name).fit(ImageFit::Cover).size(
 
 ```rust,ignore
 let mut pager = PaginationState::new("orders").with_per_page(20).per_page_options([10, 20, 50]).with_url();
-pager.from_location(context.path(), context.query());
+pager.read_location(context.path(), context.query());
 let page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
 pager.set_total(page.total);
 
@@ -480,7 +480,7 @@ context.render(Pagination::make(&self.pager).with_edges().show_total())
 
 页码按钮是结构化调用 `$pagination.<name>.$page`，参数是 `[页码]`；条数下拉写 `field:$pagination.<name>.per_page`，直接写 `field:$pagination.<name>.page` 同样被接受。`PaginationState::apply` 按应用时的总页数钳制页码，返回 `PaginationEvent::Ignored`、`Unchanged` 或 `Changed`。不在 `per_page_options` 里的条数被拒绝；没有声明可选项时接受 `1..=MAX_PER_PAGE`。切换条数时保留当前页，超出新的总页数时退到最后一页，与 Ant Design 一致。`handle` 在 `apply` 之后把规范后的页码与条数写回 `$pagination.<name>.page|per_page`。`disable()` 与 `set_disabled` 同时关闭渲染出的动作和服务端的事件应用，禁用期间事件一律返回 `Unchanged`。
 
-`with_url()` 把页码与条数写进 `<name>_page` 与 `<name>_per_page` 查询参数，第 1 页与默认条数不写，其余查询键原样保留。`from_location(path, query)` 从地址重建状态，非数字或不在可选项里的取值回到默认值。URL 模式下页码是 `data-livecell-navigate` 链接；条数变化时 `handle` 导航到新地址，数据在新地址的 mount 里取。事件模式没有地址，状态只在持有 page 的进程内存里，换进程重挂后回到第 1 页；需要跨 Navigate 与 Remount 保持页码时使用 URL 模式。同页的 Table、List 与 Pagination 不能同名，否则 URL 键会冲突。
+`with_url()` 把页码与条数写进 `<name>_page` 与 `<name>_per_page` 查询参数，第 1 页与默认条数不写，其余查询键原样保留。`read_location(path, query)` 从地址重建状态，非数字或不在可选项里的取值回到默认值。URL 模式下页码是 `data-livecell-navigate` 链接；条数变化时 `handle` 导航到新地址，数据在新地址的 mount 里取。事件模式没有地址，状态只在持有 page 的进程内存里，换进程重挂后回到第 1 页；需要跨 Navigate 与 Remount 保持页码时使用 URL 模式。同页的 Table、List 与 Pagination 不能同名，否则 URL 键会冲突。
 
 页码序列由 `page_items(current, total, siblings, boundaries)` 计算，算法与 Mantine `usePagination` 相同。总页数不超过 `2 * siblings + 2 * boundaries + 3` 时列出全部页码，否则首尾各留 `boundaries` 页，当前页两侧各留 `siblings` 页，其余折叠成省略号。序列长度固定，翻页时按钮位置不移动，省略号至少代表两页。组件的 `siblings` 与 `boundaries` 缺省为 1，上限是 `MAX_PAGE_SIBLINGS`。
 
@@ -624,7 +624,7 @@ if !contact::validator().report(&self.form, context) {
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
-- 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`from_query_string` 也会复位该标志。
+- 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`read_query_string` 也会复位该标志。
 - modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key，`Action::modal_form()` 交出 modal 表单的 schema，交给 `Validator::from_schema` 与 `Dehydrator::from_schema` 派生这次提交的校验与提交面。
 
 `examples/livecell-foundation` 的 `/a` 是可运行证据：一组带规则的字段、保存时的批量校验、提交面上的 `trim` 与小写归一，以及一个被排除在提交面之外的 disabled 字段。

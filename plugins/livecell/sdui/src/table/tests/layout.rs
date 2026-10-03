@@ -23,7 +23,7 @@ async fn located(query: Option<&str>) -> TableState {
         .with_defaults(TableQuery::new().with_per_page(2));
     let capabilities = columns(&state).capabilities();
     let mut state = state.declare(capabilities);
-    state.from_location("/users", query);
+    state.read_location("/users", query);
     state.load().await;
     state
 }
@@ -95,7 +95,7 @@ async fn column_settings_move_columns_and_persist_the_order_in_the_url() {
 
     let (path, query) = url.split_once('?').unwrap_or_default();
     let mut reopened = located(None).await;
-    reopened.from_location(path, Some(query));
+    reopened.read_location(path, Some(query));
     assert!(reopened.location_matches());
     assert_eq!(
         header_order(&html(columns(&reopened))),
@@ -201,7 +201,7 @@ impl RecordSource for Orders {
 async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
     let mut state = TableState::new("users", Arc::new(Orders(MemoryRecords::new(rows()))))
         .with_defaults(TableQuery::new().with_per_page(2));
-    state.from_location("/users", None);
+    state.read_location("/users", None);
     state.load().await;
     let table = |state: &TableState| {
         html(

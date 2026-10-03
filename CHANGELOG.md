@@ -72,6 +72,7 @@
 - 部署：k8s base 新增 `kxed-egress` NetworkPolicy，应用 Pod 只能访问 `kube-system` 的 DNS、同 namespace 应用 Pod 的 Fabric 端口，以及 TCP 5432、3306、4000、6379。访问外部检索引擎、对象存储或 OTLP collector 的部署要在 overlay 里补 egress 规则，见 [Kubernetes 部署](deploy/k8s/README.md)。
 - Auth 与 Security 的时长配置改为 humantime 文本，键名去掉单位后缀：`auth.stateful` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`（`auth.guards.<guard>.stateful` 同名），`auth.jwt.clock_skew`、`auth.jwt.reject_expiring_in_less_than`，`security.rate_limit.redis_timeout`。旧的 `*_seconds`、`*_secs`、`*_ms` 键按未知字段拒绝启动。有效期、闲置期限、保留期与两个 JWT 窗口只接受整秒。
 - Auth 与 Security 的配置结构体字段同步改名并改为 `std::time::Duration`：`StatefulAuthConfig` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`，`JwtConfig` 的 `clock_skew`、`reject_expiring_in_less_than`，`RateLimitConfig` 的 `redis_timeout`。在 Rust 里构造这些结构体的代码需要改写。
+- SDUI：`TableState`、`ListState`、`PaginationState` 与 `FilterState` 的 `from_location` 改名 `read_location`，`TableState::from_query_string` 改名 `read_query_string`；`DateRangeFilter::{from_key, to_key}` 改名 `{start_key, end_key}`，URL 键 `<key>_from`、`<key>_to` 不变；`ChartKind::from_baseline` 改名 `starts_at_baseline`。迁移：按新名替换调用。
 
 ### 新增
 
