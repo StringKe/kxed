@@ -27,6 +27,18 @@ async fn a_fabric_task_failure_resolves_terminal_failure() {
     );
 }
 
+/// 单进程的活节点数就是本机，复位后高水位为 1。
+#[tokio::test]
+async fn running_resets_the_fabric_peak() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .start()
+        .await
+        .expect("app start");
+    assert_eq!(running.reset_fabric_peak_live_nodes(), 1);
+    running.shutdown().await.expect("app shutdown");
+}
+
 struct FailFabricAfterReady;
 
 impl Plugin for FailFabricAfterReady {

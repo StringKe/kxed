@@ -94,6 +94,12 @@ impl Running {
         }
     }
 
+    /// 把 Fabric 活节点数高水位复位到当前规模并返回复位后的值。对端优雅退出时高水位自动下降；
+    /// crash 缩容后调用它，`kxed_fabric_placement_quorum_undersized` 才按新规模判定。
+    pub fn reset_fabric_peak_live_nodes(&self) -> u64 {
+        self.runtime.fabric.reset_peak_live_nodes()
+    }
+
     pub async fn shutdown(mut self) -> Result<()> {
         let mut owner = self
             .owner
