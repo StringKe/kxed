@@ -62,7 +62,7 @@ fn io_failure(kind: std::io::ErrorKind) -> axum::Error {
 async fn receive_through_pump(
     events: Vec<Result<Message, axum::Error>>,
 ) -> (Vec<Result<Option<String>, StatusCode>>, bool) {
-    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events));
+    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events), None);
     let sink = Arc::new(RecordingSink::default());
     let (_stop, shutdown) = watch::channel(false);
     let mut ws = Ws {
@@ -86,7 +86,7 @@ async fn receive_through_pump(
             }
         }
     };
-    let (seen, ()) = tokio::join!(handler, pump.run());
+    let (seen, _) = tokio::join!(handler, pump.run());
     (seen, sink.is_terminated())
 }
 
@@ -151,7 +151,7 @@ async fn the_pump_keeps_reading_after_a_failure_with_or_without_a_receiver() {
         let stream = futures_util::stream::iter(events).inspect(move |_| {
             counter.fetch_add(1, Ordering::SeqCst);
         });
-        let (pump, receiver) = pump::ReadPump::new(stream);
+        let (pump, receiver) = pump::ReadPump::new(stream, None);
         let receiver = keep_receiver.then_some(receiver);
         pump.run().await;
         assert_eq!(
@@ -170,9 +170,62 @@ async fn a_dropped_ws_does_not_stop_the_pump_from_reading() {
         Ok(Message::Ping(Bytes::new())),
         Ok(Message::Text("unread".into())),
     ];
-    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events));
+    let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events), None);
     drop(receiver);
     tokio::time::timeout(std::time::Duration::from_secs(5), pump.run())
         .await
         .expect("the pump reads to the end of the stream without a receiver");
+}
+
+const IDLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// 每项是「等待多久后到达的消息」，之后流保持 pending，模拟不再发送的对端。
+fn delayed(
+    events: Vec<(std::time::Duration, Message)>,
+) -> impl futures_util::Stream<Item = Result<Message, axum::Error>> + Send + 'static {
+    futures_util::stream::iter(events)
+        .then(|(delay, message)| async move {
+            tokio::time::sleep(delay).await;
+            Ok(message)
+        })
+        .chain(futures_util::stream::pending())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_peer_ends_the_pump_with_an_idle_timeout() {
+    let (pump, mut receiver) = pump::ReadPump::new(delayed(Vec::new()), Some(IDLE));
+    let started = tokio::time::Instant::now();
+    assert_eq!(pump.run().await, ReadPumpExit::IdleTimeout);
+    assert_eq!(started.elapsed(), IDLE);
+    assert!(matches!(receiver.recv().await, Some(Ok(None))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn any_inbound_frame_including_pong_resets_the_idle_clock() {
+    let half = IDLE / 2 + std::time::Duration::from_secs(1);
+    let events = vec![
+        (half, Message::Pong(Bytes::new())),
+        (half, Message::Ping(Bytes::new())),
+        (half, Message::Pong(Bytes::new())),
+    ];
+    let (pump, _receiver) = pump::ReadPump::new(delayed(events), Some(IDLE));
+    let started = tokio::time::Instant::now();
+    assert_eq!(pump.run().await, ReadPumpExit::IdleTimeout);
+    assert_eq!(started.elapsed(), half * 3 + IDLE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unread_buffered_frame_does_not_count_as_idle() {
+    let events = vec![
+        (std::time::Duration::ZERO, Message::Text("first".into())),
+        (std::time::Duration::ZERO, Message::Text("second".into())),
+    ];
+    let (pump, mut receiver) = pump::ReadPump::new(delayed(events), Some(IDLE));
+    let pump = tokio::spawn(pump.run());
+    tokio::time::sleep(IDLE * 5).await;
+    assert!(!pump.is_finished(), "a pump parked on reserve is not idle");
+    assert!(matches!(receiver.recv().await, Some(Ok(Some(_)))));
+    assert!(matches!(receiver.recv().await, Some(Ok(Some(_)))));
+    let exit = pump.await.expect("pump task");
+    assert_eq!(exit, ReadPumpExit::IdleTimeout);
 }

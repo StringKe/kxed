@@ -45,8 +45,8 @@ pub use transport::{
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
 pub use transport::{
-    catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink, Ws,
-    WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
+    catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink,
+    ReadPumpExit, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
 pub use wire::{Reject, Uid};
 #[doc(hidden)]

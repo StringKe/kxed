@@ -9,10 +9,13 @@ use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use axum::http::StatusCode;
 use bytes::Bytes;
 use futures_util::stream::SplitStream;
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::watch;
+
+pub use pump::ReadPumpExit;
 
 /// WebSocket handler 的读写句柄。读侧是拆分后的 stream 或 host 驱动的读泵，写侧走 `ConnectionSink`，
 /// 因此 kernel 不需要认识 facade 的连接实现。
@@ -44,14 +47,15 @@ impl Ws {
     }
 
     /// 与 `new` 相同，但读 socket 的是返回的读泵：host 在连接存活期间持续驱动它，
-    /// 只推送不读取的 handler 也能应答 ping 与 close，但已预读的数据帧未被 `recv` 取走时读泵停读，
-    /// 其后的控制帧推迟到取走之后。读泵在对端离开、close 握手完成或接收错误后结束。
+    /// 只推送不读取的 handler 也能应答 ping 与 close，但已预读的数据帧未被 `recv` 取走时读泵停读。
+    /// `read_idle_timeout` 内没有任何入站帧（含 Pong）时读泵以 `ReadPumpExit::IdleTimeout` 结束。
     pub fn with_read_pump(
-        stream: SplitStream<WebSocket>,
+        stream: impl Stream<Item = Result<Message, axum::Error>> + Send + 'static,
         sink: Arc<dyn ConnectionSink>,
         shutdown: watch::Receiver<bool>,
-    ) -> (Self, impl Future<Output = ()> + Send + 'static) {
-        let (pump, receiver) = pump::ReadPump::new(stream);
+        read_idle_timeout: Option<Duration>,
+    ) -> (Self, impl Future<Output = ReadPumpExit> + Send + 'static) {
+        let (pump, receiver) = pump::ReadPump::new(stream, read_idle_timeout);
         let ws = Self {
             inbound: Inbound::Pumped(receiver),
             sink,
