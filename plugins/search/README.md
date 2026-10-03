@@ -58,7 +58,7 @@ MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，�
 - 已有表补齐缺失列，类型不符时拒绝；新列与新索引只作用于之后写入的数据。
 - 数据库必须是 Atomic 引擎，重建依赖 `EXCHANGE TABLES`。
 - `async_insert = true` 时写入走服务端异步插入并等待落盘确认，适合大量小批次。
-- 每个请求带 `max_execution_time`（`timeout_ms` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
+- 每个请求带 `max_execution_time`（`timeout` 向上取整到秒），客户端超时后服务端不再继续执行；查询另带 `cancel_http_readonly_queries_on_client_close=1`，引擎生成的查询以 `readonly=2`、原生 SQL 以 `readonly=1` 执行，断开连接即取消。
 - 写入前的版本预查每 1000 个 key 一条查询，key 列表与 In 过滤的取值按值类型装进 `Array` 查询参数，多个参数之间用 `OR` 连接：HTTP 接口每个请求最多解析 1000 个 URL 参数，逐值绑定会在 key 或取值较多时被服务端拒绝；单个参数值按 URL 编码后的长度受 `http_max_field_value_size`（默认 128 KiB）限制，长 key 与非 ASCII key 编码后膨胀，所以每个数组参数编码后不超过 64 KiB，超出时拆成下一个参数。
 - 引擎生成的查询另带 `max_result_bytes`（与客户端成功回包上限同为 64 MiB，见「错误」），超出时服务端以 `396` 中止，按 `Engine` 返回。它计的是服务端内存中的结果块字节而不是 JSON 输出字节，客户端上限仍然生效。原生 SQL 不带它：`result_overflow_mode = break` 对字节上限同样生效，会静默截断结果而不置 `truncated`，原生 SQL 只受客户端上限约束。
 - 写入是一条 INSERT，没有逐条结果；过载、超时与副本不可用这类可重试异常码整批返回 `Unavailable`。
@@ -71,7 +71,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ### TiDB Cloud Lake
 
-业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout_ms` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
+业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
 `MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。确实需要每个进程各有一份索引时设置 `search.allow_process_local_in_cluster = true`，start 不再失败，也不写告警。
 
@@ -95,7 +95,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | 后端 | 取到 `limit + 1` 行后的行为 |
 | --- | --- |
 | PostgreSQL | 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行 |
-| MySQL | 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务。连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭；这段时间仍占一个池名额，服务端在连接关闭后停止发送 |
+| MySQL | 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务。连接由连接池的归还检查在 `search.analytics.acquire_timeout`（复用业务池时是 `database.release_ping_timeout`）内读完剩余结果并回滚，超时即硬关闭；这段时间仍占一个池名额，服务端在连接关闭后停止发送 |
 | TiDB、SQLite | 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池 |
 | ClickHouse | 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束 |
 | Elasticsearch、Lake | 按同样行数分页取回 |
@@ -125,40 +125,40 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 | `search.analytics.url` | `""` | 为空时分析复用 SeaORM 连接；设置后指向只读副本或分析库，scheme 为 postgres、postgresql、mysql 或 sqlite，只能与 `engine = database` 同用 |
 | `search.analytics.max_rows` | `10000` | `1..=100000`，分析与原生 SQL 的行数上限 |
 | `search.analytics.max_connections` | `5` | `1..=256` |
-| `search.analytics.acquire_timeout_ms` | `5000` | `1..=300000`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出；shutdown 关闭分析连接池的等待上限不短于这个期限（受剩余退出窗口限制），见 kxed-plugin-seaorm README「State 与 lifecycle」 |
-| `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`，MySQL 与 TiDB 分析连接建立时设置的会话变量 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 没有服务端期限 |
+| `search.analytics.acquire_timeout` | `5s` | `1ms`..=`5m`；同时是分析连接归还检查的期限，被撤销的慢查询让归还检查超时时连接被硬关闭，池名额立即让出；shutdown 关闭分析连接池的等待上限不短于这个期限（受剩余退出窗口限制），见 kxed-plugin-seaorm README「State 与 lifecycle」 |
+| `search.analytics.statement_timeout` | `30s` | `1ms`..=`5m`；PostgreSQL 分析连接的服务端 `statement_timeout`，MySQL 与 TiDB 分析连接建立时设置的会话变量 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
 | `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password；没有 `api_key` 时 `password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
 | `.index_prefix` | `""` | 至多 64 字节的 `[a-z0-9_.-]`，不以 `-`、`_`、`+`、`.` 开头 |
 | `.analyzer`、`.search_analyzer` | `standard`、`""` | `search_analyzer` 为空时检索用 `analyzer` |
 | `.refresh` | `none` | `none`、`wait_for` 或 `immediate` |
-| `.timeout_ms` | `10000` | `1..=300000` |
+| `.timeout` | `10s` | `1ms`..=`5m` |
 | `.max_batch_docs`、`.max_batch_bytes` | `1000`、`10485760` | `1..=100000`、`1024..=268435456` |
 | `search.clickhouse.url` | `""` | 被选中时必填，http 或 https |
 | `search.clickhouse.user`、`.password` | `""` | 与 URL 里的 `user:password` 二选一，以 Basic 认证发送；`password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
 | `search.clickhouse.database` | `default` | `[A-Za-z0-9_]` 标识符，必须是 Atomic 引擎 |
 | `search.clickhouse.table_prefix` | `""` | 空或 `[A-Za-z0-9_]` 标识符 |
-| `search.clickhouse.timeout_ms` | `10000` | `1..=300000` |
+| `search.clickhouse.timeout` | `10s` | `1ms`..=`5m` |
 | `search.clickhouse.max_batch_docs`、`.max_batch_bytes` | `10000`、`33554432` | `1..=100000`、`1024..=268435456` |
 | `search.clickhouse.async_insert` | `false` | 布尔 |
 | `search.meilisearch.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
-| `search.meilisearch.timeout_ms` | `10000` | `1..=300000` |
-| `search.meilisearch.task_timeout_ms` | `10000` | `1..=300000`，等待写入与索引管理 task 完成的上限，一次写入的新增、删除与拆批重投 task 共用它，超过后取消未完成的 task 并按 `Unavailable` 处理 |
+| `search.meilisearch.timeout` | `10s` | `1ms`..=`5m` |
+| `search.meilisearch.task_timeout` | `10s` | `1ms`..=`5m`，等待写入与索引管理 task 完成的上限，一次写入的新增、删除与拆批重投 task 共用它，超过后取消未完成的 task 并按 `Unavailable` 处理 |
 | `search.meilisearch.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
 | `search.typesense.url`、`.api_key` | `""` | url 被选中时必填，http 或 https，至多 8192 字节 |
-| `search.typesense.timeout_ms` | `10000` | `1..=300000` |
+| `search.typesense.timeout` | `10s` | `1ms`..=`5m` |
 | `search.typesense.index_prefix` | `""` | 至多 64 字节的 `[A-Za-z0-9_-]` |
 | `search.typesense.locale` | `""` | 至多 16 字节的 `[A-Za-z-]`，只在建 collection 时生效 |
 | `search.lake.url` | `""` | 为空时不发布 Lake；非空时为 `lake://` 连接串 |
-| `search.lake.query_timeout_ms` | `30000` | `1..=300000` |
+| `search.lake.query_timeout` | `30s` | `1s`..=`5m` |
 | `search.lake.text_match` | `inverted_index` | `inverted_index` 或 `substring` |
 
-表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。
+表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。时长取 humantime 文本，例如 `500ms`、`10s`；整数或带 `_ms` 后缀的旧键在启动前报错。
 
-`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout_ms + task_timeout_ms`，其余外部引擎为 `timeout_ms`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease_ms` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
+`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout + task_timeout`，其余外部引擎为 `timeout`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
-`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。外部引擎的 HTTP 客户端不跟随重定向，3xx 回包按 `Engine` 返回，认证头与 Typesense API key 不会随跨主机重定向发出；`url` 要写最终地址，例如服务端只接受 HTTPS 时直接写 `https://`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout_ms` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
+`search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。外部引擎的 HTTP 客户端不跟随重定向，3xx 回包按 `Engine` 返回，认证头与 Typesense API key 不会随跨主机重定向发出；`url` 要写最终地址，例如服务端只接受 HTTPS 时直接写 `https://`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 
 ## 版本
 

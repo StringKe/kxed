@@ -124,7 +124,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 | 轮换后返回 5xx（包括响应阶段 session 层保存失败的 503、核心 `server.http.handler_timeout` 在新 ID 创建之后到期的 504） | 仍下发新 cookie ID（504 经 `kxed_core::DeadlineSetCookie` 登记），其他 guard 保持登录，见 `kxed-plugin-session` README | 无 |
 | 客户端在响应到达前断开 | 新 ID 无法送达，同一 cookie 上的其他 guard 需要重新登录 | 无 |
 
-绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl_seconds` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一顺序迁移，`change_session_tenant` 的轮换也一样；直接调用 `Session::cycle_id` 会先删除旧 ID 且不改绑，其他 guard 的登录随之失效。
+绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一顺序迁移，`change_session_tenant` 的轮换也一样；直接调用 `Session::cycle_id` 会先删除旧 ID 且不改绑，其他 guard 的登录随之失效。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。
 
@@ -224,7 +224,7 @@ plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期
 
 池被占满时只暴露计数：全部实例同时被负载占满时摘掉 readiness 会把过载放大成整体不可用（与 [SeaORM plugin](../plugins/seaorm/README.md) 的 `kxed_database_pool_exhausted_total` 同一原则），由告警按它的持续增长判断池被卡住。
 
-探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout_ms` 默认 30000：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。
+探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout` 默认 `30s`：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。
 
 探测连接只有一条、首次复查时才建连，不占业务池名额，随存储释放；归还时在 500 毫秒内确认连接仍应答，否则直接关闭，下次复查重新建连。自定义 `AuthStore` 的 `health` 应同样只在存储本身不可用时失败。
 

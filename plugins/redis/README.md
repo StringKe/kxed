@@ -16,32 +16,34 @@ Task 的 Redis 存储只接受 standalone 实例；本 plugin 的 cluster 与 se
 
 ## Config
 
-`redis.url` 使用 `SecretString`，startup、health 和 shutdown 错误不会输出 URL 或 credentials。这些错误保留 Fred 的 error kind 与原文，用来区分网络、认证、TLS 与服务端拒绝；Config 与 URL 类错误可能回显节点地址，只保留 kind。配置校验只检查 URL，不读证书库。`rediss` 与 `valkeys` 的系统根证书在 start 时于阻塞线程中加载一次，受 `redis.startup_timeout_ms` 约束，业务 pool 与 ready 阶段的探测 client 共用这次加载的 TLS connector；证书库读取失败或超时时 start 以 TLS 配置错误失败，不报告为 URL 错误。超时后后台线程仍会读完证书库，进程退出时 Tokio runtime 会等它结束。
+`redis.url` 使用 `SecretString`，startup、health 和 shutdown 错误不会输出 URL 或 credentials。这些错误保留 Fred 的 error kind 与原文，用来区分网络、认证、TLS 与服务端拒绝；Config 与 URL 类错误可能回显节点地址，只保留 kind。配置校验只检查 URL，不读证书库。`rediss` 与 `valkeys` 的系统根证书在 start 时于阻塞线程中加载一次，受 `redis.startup_timeout` 约束，业务 pool 与 ready 阶段的探测 client 共用这次加载的 TLS connector；证书库读取失败或超时时 start 以 TLS 配置错误失败，不报告为 URL 错误。超时后后台线程仍会读完证书库，进程退出时 Tokio runtime 会等它结束。
 
 | key | default | contract |
 |---|---:|---|
 | `redis.url` | `""` | 启用 plugin 时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
 | `redis.pool_size` | `8` | `1..=256` |
-| `redis.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 TLS 根证书加载、connect 与握手 |
-| `redis.connection_timeout_ms` | `5000` | `1..=300000` |
-| `redis.command_timeout_ms` | `5000` | `1..=300000` |
-| `redis.health_check_interval_secs` | `30` | `1..=86400` |
-| `redis.health_check_timeout_ms` | `2000` | `1..=300000` |
+| `redis.startup_timeout` | `10s` | `1ms`..=`5m`，覆盖 TLS 根证书加载、connect 与握手 |
+| `redis.connection_timeout` | `5s` | `1ms`..=`5m` |
+| `redis.command_timeout` | `5s` | `1ms`..=`5m` |
+| `redis.health_check_interval` | `30s` | `1s`..=`24h` |
+| `redis.health_check_timeout` | `2s` | `1ms`..=`5m` |
 | `redis.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `redis.max_command_buffer_len` | `10000` | 每个 client `1..=65536` |
 | `redis.reconnect_max_attempts` | `0` | Fred 的 `0` 表示持续重连；非 `0` 时次数耗尽即终局失败 |
-| `redis.reconnect_min_delay_ms` | `100` | `1..=300000` |
-| `redis.reconnect_max_delay_ms` | `30000` | `1..=300000`，且不小于最小 delay |
+| `redis.reconnect_min_delay` | `100ms` | `1ms`..=`5m`，按整毫秒交给 Fred |
+| `redis.reconnect_max_delay` | `30s` | `1ms`..=`5m`，且不小于最小 delay |
 | `redis.reconnect_backoff_base` | `2` | `2..=16` |
 | `redis.replica.lazy_connections` | `true` | 仅 `replicas` feature；懒连接副本节点 |
 | `redis.replica.primary_fallback` | `true` | 仅 `replicas` feature；无可用副本时回落主节点 |
 | `redis.replica.ignore_reconnection_errors` | `true` | 仅 `replicas` feature；为 `true` 时要求 `primary_fallback=true` |
 
+时长取 humantime 文本，例如 `500ms`、`5s`；整数或带 `_ms`、`_secs` 后缀的旧键在 section 解析期报错。
+
 `pool_size * max_command_buffer_len` 不得超过 `1048576`，防止两个独立合法值组合成失控的 process command backlog。
 
 ## State 与 lifecycle
 
-Plugin start 建立并验证 Fred `RedisPool`，成功后才发布 state。每个 client 的 connection task 一创建就归 plugin 持有，start 在等待连接时被取消也由 shutdown 或 emergency drop 收回。连接失败、startup timeout 或 state 冲突时 abort 并 join 全部 connection task，错误只报告首因，只有 task panic 才记为回滚失败。任一 connection task 在连接确认前结束时，start 立即失败，不等满 `redis.startup_timeout_ms`，首因取该 task 带回的 Fred 错误。
+Plugin start 建立并验证 Fred `RedisPool`，成功后才发布 state。每个 client 的 connection task 一创建就归 plugin 持有，start 在等待连接时被取消也由 shutdown 或 emergency drop 收回。连接失败、startup timeout 或 state 冲突时 abort 并 join 全部 connection task，错误只报告首因，只有 task panic 才记为回滚失败。任一 connection task 在连接确认前结束时，start 立即失败，不等满 `redis.startup_timeout`，首因取该 task 带回的 Fred 错误。
 
 ready 阶段建立一条只用于探测的独立 Fred client（配置与 pool 相同，单连接），等待它连接时同样监视 connection task：task 在连接确认前结束时 ready 立即失败，首因取该 task 带回的 Fred 错误，ready 在等待期间被取消时该 task 随即被 abort；连接成功后执行首次 `PING`，随后由 managed health task 先探测再等待地周期检查。探测不经过业务 pool，命令排满 pool 队列时探测不会因排队超时而误降级；该 client 的 connection task 由 health task 持有，health task 退出即 abort，其重连次数耗尽同样让 plugin `fail`。
 
@@ -51,7 +53,7 @@ ready 阶段建立一条只用于探测的独立 Fred client（配置与 pool �
 
 `redis.reconnect_max_attempts` 非 `0` 且重连次数耗尽时，Fred 结束该 client 的 connection task 且不再重连；health task 在下一轮检查时以 managed task 失败退出，manager 据此 `fail` 本 plugin 并关闭 admission，由编排重启进程。readiness 只反映探测连接：业务 client 重连持续失败（例如 ACL 密码轮换后的 `WRONGPASS`、`max number of clients reached`）时 Fred 不结束 connection task，这类故障对所有实例同时成立，摘流量不能恢复；health task 每轮检查汇总上一轮以来业务 client 的连接错误，写一条带失败次数与最近一条 Fred 原文的 warn。
 
-`redis.command_timeout_ms` 到期只让本次命令返回超时错误，Fred 不因此断开连接。每个连接因此开启 Fred 的 unresponsive 检查：非 pub/sub、非阻塞命令在途超过 `redis.command_timeout_ms` 仍收不到任何回复时，断开该连接并按 `redis.reconnect_*` 重连，检查间隔为该值的三分之一（至少 10ms）。不回 RST 的黑洞主节点因此在一个命令超时量级内被替换，不必等内核重传耗尽（Linux 默认约 15 分钟）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `redis.command_timeout_ms`，已发出的数据超过该时长未被确认时由内核断开连接。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。执行时间合法地超过 `redis.command_timeout_ms` 的命令（例如大型 Lua 脚本）会触发这次重连，需相应调大该值。
+`redis.command_timeout` 到期只让本次命令返回超时错误，Fred 不因此断开连接。每个连接因此开启 Fred 的 unresponsive 检查：非 pub/sub、非阻塞命令在途超过 `redis.command_timeout` 仍收不到任何回复时，断开该连接并按 `redis.reconnect_*` 重连，检查间隔为该值的三分之一（至少 10ms）。不回 RST 的黑洞主节点因此在一个命令超时量级内被替换，不必等内核重传耗尽（Linux 默认约 15 分钟）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `redis.command_timeout`，已发出的数据超过该时长未被确认时由内核断开连接。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。执行时间合法地超过 `redis.command_timeout` 的命令（例如大型 Lua 脚本）会触发这次重连，需相应调大该值。
 
 shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline），其后 plugin 的 shutdown 共用剩下的期限。全部 client 都处于已连接状态时，shutdown 发送 quit 并逐个 join 每个 client 自己的 connection task。任一 client 正在重连时直接 abort 并 join 全部 connection task：重连中的 Fred router 收不到 quit 的关闭通知，也不读取命令队列。quit 失败、超时与 emergency drop 都逐个 abort，避免任何 Fred router task 脱离应用生命周期。quit 失败或超时时错误以 quit 错误为首因，abort 后回收到的 connection task panic 作为附带错误一并返回，与 start 回滚的结构一致。quit 成功后的逐个 join 与直接 abort 的路径同样不丢结局：首个失败 task 的错误作首因，其余每个 task 的失败、panic 或 join 超时都作为附带错误返回。直接 package consumer 从 `AppState` 取得公开的 `RedisPool`，命令编码、reconnect 和 protocol 行为继续由 Fred 提供。
 

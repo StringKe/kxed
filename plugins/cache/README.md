@@ -16,11 +16,11 @@ kxed-plugin-cache = "0.1"
 |---|---:|---|
 | `cache.max_capacity_bytes` | `67108864` | `1..=1073741824`，按 key 与 value payload bytes 加权 |
 | `cache.max_entries` | `65536` | `1..=1048576`，限制低 payload 条目的数量 |
-| `cache.time_to_live_secs` | `300` | `null` 或 `1..=31536000000` |
-| `cache.time_to_idle_secs` | `null` | `null` 或 `1..=31536000000` |
+| `cache.time_to_live` | `5m` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
+| `cache.time_to_idle` | `null` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
 | `cache.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 cache 发降级告警 |
 
-每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限。key 与 value 合计超过 `max_capacity_bytes` 的记录不会被保留：写入新 key 时 Moka 在下一次 maintenance 拒绝这一条；更新已有 key 时 Moka 先淘汰其余全部记录，最后淘汰这条记录。单值大小由调用方在写入前限制。Moka 的 expiry 最大值是 1000 年，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。
+每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限。key 与 value 合计超过 `max_capacity_bytes` 的记录不会被保留：写入新 key 时 Moka 在下一次 maintenance 拒绝这一条；更新已有 key 时 Moka 先淘汰其余全部记录，最后淘汰这条记录。单值大小由调用方在写入前限制。Moka 的 expiry 最大值是 1000 个 365 天，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。整数或旧的 `time_to_live_secs`、`time_to_idle_secs` 在 section 解析期报错。
 
 ## State 与 lifecycle
 

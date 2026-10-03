@@ -120,7 +120,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 ## 成员面与放置视图
 
-每个进程通过 chitchat 发布以下 gossip KV，mesh loop 每 100ms 刷新一次；新发现或换代的 peer 立即被主动 gossip 一次，轮询 gossip 在启动前 3 秒每 100ms 一次、之后按 `fabric.detector.gossip_interval_ms`（默认 500ms）一次，chitchat 自身的 gossip 间隔取同一个值：
+每个进程通过 chitchat 发布以下 gossip KV，mesh loop 每 100ms 刷新一次；新发现或换代的 peer 立即被主动 gossip 一次，轮询 gossip 在启动前 3 秒每 100ms 一次、之后按 `fabric.detector.gossip_interval`（默认 `500ms`）一次，chitchat 自身的 gossip 间隔取同一个值：
 
 | key | 编码 | 缺失或非法时 |
 |---|---|---|
@@ -155,13 +155,13 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | Config key | 默认值与范围 | 含义 |
 |---|---|---|
 | `fabric.detector.phi_threshold` | `8.0`，大于 0 且不超过 `64.0` | phi accrual 判死阈值，越大越迟钝 |
-| `fabric.detector.gossip_interval_ms` | `500`，50..=5000 | gossip 轮次间隔，同时决定 mesh 定向 gossip 与孤立期 seed 重解析的节奏；采样窗口的初值取它、上界取它的 10 倍 |
-| `fabric.detector.dead_node_grace_secs` | `3600`，60..=86400 | 判死成员在 gossip 状态里保留多久后彻底删除 |
-| `fabric.session.retire_deadline_ms` | `3000`，100..=60000 | 被替换的 session 允许 drain 多久后强制回收 |
+| `fabric.detector.gossip_interval` | `500ms`，`50ms`..=`5s` | gossip 轮次间隔，同时决定 mesh 定向 gossip 与孤立期 seed 重解析的节奏；采样窗口的初值取它、上界取它的 10 倍 |
+| `fabric.detector.dead_node_grace` | `1h`，`1m`..=`24h` | 判死成员在 gossip 状态里保留多久后彻底删除 |
+| `fabric.session.retire_deadline` | `3s`，`100ms`..=`60s` | 被替换的 session 允许 drain 多久后强制回收 |
 
 采样窗口没有独立旋钮：单独开一个只会让部署方配出一组互相矛盾的参数，而它对判死的影响只有相对 gossip 间隔才有意义。
 
-`fabric.session.retire_deadline_ms` 只约束运行期：session 被同 peer 的新 session 替换后，旧 session 在这个窗口内发完已排队的帧，到期强制回收，漏唤醒因此不会变成永久泄漏。它不参与关停，也不需要小于进程 shutdown deadline：shutdown 直接 abort 全部退休 session 的清理 task，再在 Fabric 自己的 shutdown deadline 内回收这些 session。
+`fabric.session.retire_deadline` 只约束运行期：session 被同 peer 的新 session 替换后，旧 session 在这个窗口内发完已排队的帧，到期强制回收，漏唤醒因此不会变成永久泄漏。它不参与关停，也不需要小于进程 shutdown deadline：shutdown 直接 abort 全部退休 session 的清理 task，再在 Fabric 自己的 shutdown deadline 内回收这些 session。
 
 四个值一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径，不回显输入。直接构造 `FabricConfig` 的 low-level assembly 没经过解析器，`boot` 用同一段判据复核，判据与文案只有这一份。
 

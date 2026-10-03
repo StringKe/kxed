@@ -876,12 +876,12 @@ conn_count
 
 | 项 | 值 |
 |---|---|
-| gossip interval | `fabric.detector.gossip_interval_ms`，默认 500ms |
+| gossip interval | `fabric.detector.gossip_interval`，默认 `500ms` |
 | phi threshold | `fabric.detector.phi_threshold`，默认 8.0 |
 | sampling window | 1000 |
 | max interval | gossip interval 的 10 倍，默认 5s |
 | initial interval | 等于 gossip interval，默认 500ms |
-| dead node grace | `fabric.detector.dead_node_grace_secs`，默认 3600s |
+| dead node grace | `fabric.detector.dead_node_grace`，默认 `1h` |
 | marked-for-deletion grace | 15min |
 
 三个配置键的取值范围见 [配置参考](CONFIGURATION.md)，max 与 initial interval 由 gossip interval 派生，不单独配置。
@@ -896,7 +896,7 @@ mesh loop 每 100ms 借用 chitchat 自己维护的 `BTreeMap<ChitchatId, NodeSt
 
 只有 NodeId、generation、capability、admission gate 资格、`resident_hosting`、`placement_view` 或 `placement_silent` 投影改变，以及本机静默报告改变时才推进 membership epoch；queue depth 独立更新负载快照，conn_count 只用于观测。
 
-启动前 3 秒主动 gossip burst，随后按 500ms cadence。本机 membership 投影里没有任何对端时，seed hostname 按 `fabric.detector.gossip_interval_ms` 重解析，每个 seed 每轮只向解析结果中轮换选出的一个非本机地址发 Syn；投影里出现对端后降为每 60 秒一轮，只解析 hostname seed，并排除成员视图里已有的 gossip 地址，用于合并分区。IP seed 交给 chitchat 自己的 gossip 轮次；hostname seed 不交给 chitchat，否则 boot 会在绑定 UDP 前同步等一次系统 DNS，chitchat 的 DNS 刷新 task 也不受 Fabric shutdown 管理。seed 只引导加入，不参与 steady-state 路由。
+启动前 3 秒主动 gossip burst，随后按 500ms cadence。本机 membership 投影里没有任何对端时，seed hostname 按 `fabric.detector.gossip_interval` 重解析，每个 seed 每轮只向解析结果中轮换选出的一个非本机地址发 Syn；投影里出现对端后降为每 60 秒一轮，只解析 hostname seed，并排除成员视图里已有的 gossip 地址，用于合并分区。IP seed 交给 chitchat 自己的 gossip 轮次；hostname seed 不交给 chitchat，否则 boot 会在绑定 UDP 前同步等一次系统 DNS，chitchat 的 DNS 刷新 task 也不受 Fabric shutdown 管理。seed 只引导加入，不参与 steady-state 路由。
 
 ### 14.2 数据面 session
 
@@ -1035,8 +1035,8 @@ Session Hello 固化对端实际 capability mask。Task execute、result-dispatc
 - seed 逐项接受 DNS hostname、IPv4 或括号 IPv6 加非零端口；空项、缺失 host/port、裸 IPv6 和端口 0 启动失败，语法校验不查询 DNS。
 - `fabric.node_id` 和 `fabric.generation` 必须同时省略或同时显式设置；稳定 NodeId 的 generation 必须为每次重启严格递增的正数，单边设置、空字符串或 0 启动失败。
 - `fabric.placement.quorum` 默认 `1`；seeds 非空时必须 `>= 2`，seeds 为空时必须为 `1`，否则启动失败。N 进程部署取 `N/2 + 1`。声明 `fabric.placement.expected_nodes` 时另要求 `quorum * 2 > expected_nodes`。
-- `fabric.detector.phi_threshold`（默认 `8.0`，`(0, 64]`）、`fabric.detector.gossip_interval_ms`（默认 `500`，`50..=5000`）与 `fabric.detector.dead_node_grace_secs`（默认 `3600`，`60..=86400`）配置失效检测与 gossip 节奏；采样窗口初值取 gossip 间隔、上界取它的 10 倍，不单独开旋钮。
-- `fabric.session.retire_deadline_ms`（默认 `3000`，`100..=60000`）是被替换 session 运行期 drain 的强制回收上界；shutdown 直接 abort 退休 session 的清理 task 并按 Fabric shutdown deadline 回收，不受它约束。
+- `fabric.detector.phi_threshold`（默认 `8.0`，`(0, 64]`）、`fabric.detector.gossip_interval`（默认 `500ms`，`50ms`..=`5s`）与 `fabric.detector.dead_node_grace`（默认 `1h`，`1m`..=`24h`）配置失效检测与 gossip 节奏；采样窗口初值取 gossip 间隔、上界取它的 10 倍，不单独开旋钮。
+- `fabric.session.retire_deadline`（默认 `3s`，`100ms`..=`60s`）是被替换 session 运行期 drain 的强制回收上界；shutdown 直接 abort 退休 session 的清理 task 并按 Fabric shutdown deadline 回收，不受它约束。
 
 以上四项与 quorum 一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径不回显输入；直接构造 `FabricConfig` 的 low-level assembly 由 `boot` 用同一段判据复核。
 
@@ -1079,7 +1079,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Placement | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`、`kxed_placement_claim_total{outcome}` |
 | Livecell | `kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_seconds_total{op}`、`kxed_livecell_forward_owner_total{op,outcome}`、`kxed_livecell_forward_owner_seconds_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_push_dropped_total{reason}`、`kxed_livecell_remount_total{outcome}`、`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{ring}`、`kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_retiring_components`、`kxed_livecell_command_busy_rejected_total`、`kxed_livecell_session_push_lagged_total`、`kxed_livecell_upload_inflight_bytes`、`kxed_livecell_upload_budget_rejected_total`、`kxed_livecell_upload_handler_total{outcome}`、`kxed_livecell_upload_handler_seconds_total`、`kxed_livecell_upload_store_degraded`、`kxed_livecell_upload_discard_total{outcome}`、`kxed_livecell_upload_cleanup_fallback_total`、`kxed_livecell_stream_active`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_rejected_total` |
 | Security | `kxed_security_reject_total{reason}` |
-| Session | `kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}`、`kxed_session_backend_errors_total{op}`（含超过 `session.backend_timeout_ms` 的调用） |
+| Session | `kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}`、`kxed_session_backend_errors_total{op}`（含超过 `session.backend_timeout` 的调用） |
 | Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`（`path` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhausted_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failures_total` |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |
 
@@ -1170,7 +1170,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | shutdown | Resident abort 后 join | `max(剩余, 250ms)` | 返回 cleanup error |
 | shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；Redis 存储关闭用自有切片 10%（至少 250 ms），任一 client 重连中时直接 abort；SQL 存储关池用自有切片 10%（至少 250 ms）与 `connect_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | abort driver 后 join |
 | shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort | abort 后 join |
-| shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `release_ping_timeout_ms` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
+| shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
 | shutdown | cache pending task | 自有切片 10%（至少 250 ms） | 返回 `cache shutdown timed out` |
 | shutdown | Livecell 页面 `drop_component` | 自有切片 25%（至少 500 ms）；每次调用另受 `drop_timeout` 约束 | 超时计入 `drop_timeouts`；窗口结束跳过剩余 page、取消重挂后延后摘除旧页的任务，分别计数告警 |
 | shutdown | 其余 hook | 全局剩余 | drop hook future |

@@ -40,7 +40,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout_ms` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
 
 数据库语句没有客户端期限，整轮（领取、读进度、回读与结算）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
 
@@ -85,7 +85,7 @@ HTTP 引擎（Elasticsearch、OpenSearch、Meilisearch、Typesense）把 `401`�
 
 引擎整体过载同样按整批 `Unavailable` 处理：Elasticsearch 与 OpenSearch 的 bulk 回包里每一条都是 `429` 或 `5xx` 时整批返回 `Unavailable`；只有部分条目为 `429`、`503` 或错误类型为 `es_rejected_execution_exception` 时，这些条目逐条返回 `OpOutcome::Unavailable`，relay 按不可达退避、不计 attempts，导入按整批不可达重试，其余 `5xx` 条目逐条 `Retryable`；ClickHouse 的写入是一条 INSERT，可重试的异常码（过载，含 CPU 过载 `745` `SERVER_OVERLOADED`、配额超限 `201`、超时、副本暂不可用，以及磁盘空间不足 `243` 与写盘 IO 失败 `75`、`204`、`275`、`294`）整批返回 `Unavailable`，写入前的版本预查遇到这些码时同样如此。Typesense 在磁盘或内存越过阈值后以 `422` 和 `running out of resource type` 拒绝写入，导入、按 id 删除、建 collection 与 `PUT /aliases` 同样返回 `Unavailable`。过载与资源耗尽不是文档的问题，不应在约三分钟的退避序列后把正常变更推进 dead letter。导入与重建也一样：一页整批不可达或条目 `Unavailable` 用尽 `max_attempts` 时导入返回错误、不写 dead letter，重建不切换别名、不删除旧索引，进度保持 `running`，资源恢复后再次调用从断点续传。Elasticsearch 与 OpenSearch 的已确认索引在导入中途被外部删除时同样如此：这一页重投时探测到索引缺失，按整批不可达用尽 `max_attempts` 后导入返回 `Unavailable`，不写 dead letter，断点停在上一页。这种情形不能续传：relay 下一轮重新 `ensure_index` 建出的是空索引，断点之前已写的页不在里面；再次调用 `import` 时断点有值，不会调用 `ensure_index`，索引未被重建前一直返回 `Unavailable`，被 relay 或其他进程重建后续传能成功，但只补断点之后的行。须放弃这次进度从头导入，做法是调用 `reindex`：它从头导入一个新的物理索引，再切换别名。
 
-Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。等待 task 超过 `meilisearch.task_timeout_ms` 时先尽力 `POST /tasks/cancel?uids=<uid>` 再返回 `Unavailable`，这个取消请求途中被丢弃时在后台补发；轮询 task 失败，或等待被调用方丢弃（relay 的本轮截止、停止宽限、整次写入期限）时，同样在后台尽力取消这个未完成的 task。取消失败只记 `warn`；relay 或导入重投整批时队列里不会叠加同一批的旧 task。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
+Meilisearch 的一个 task 只能整体成功或整体失败，引擎据此把失败还原成逐条结果：`internal` 与 `system` 类错误整批返回 `Unavailable`；输入类错误把这一段对半拆开重投，直到坏文档落到单条并返回 `Failed`，同批其他文档照常写入；索引不存在或主键无法推断这类索引级错误不拆分，整段返回 `Failed`。`ensure_index`、`drop_index` 与 `swap_alias` 的 task 失败同样按类型区分：`internal`、`system` 与被取消的 task 返回 `Unavailable`，其余返回 `Engine`。等待 task 超过 `meilisearch.task_timeout` 时先尽力 `POST /tasks/cancel?uids=<uid>` 再返回 `Unavailable`，这个取消请求途中被丢弃时在后台补发；轮询 task 失败，或等待被调用方丢弃（relay 的本轮截止、停止宽限、整次写入期限）时，同样在后台尽力取消这个未完成的 task。取消失败只记 `warn`；relay 或导入重投整批时队列里不会叠加同一批的旧 task。逐条 `Failed` 与 `Engine` 的消息只带 Meilisearch 错误码，不带回包里的 `message`，后者可能含文档字段值；Typesense 导入失败的条目同样只返回固定文本。
 
 删除与释放都带 `lease_owner = token` 条件：租约过期后被他人接手的行，由接手者决定去向。移入 dead letter 时先在事务里用一条带 `lease_owner = token` 的语句删除这一批的全部行，删除行数等于行数时整批写入 dead letter；不相等说明有行已被接手，回滚后逐个 key 删除，只为删除到行的 key 写入 dead letter。结算晚于租约到期、行已被接手时不会多出一条 dead letter；没有行被接手的常见情况下，整批 dead letter 只用一条删除语句，慢库上满批结算不会拖过租约。
 
@@ -187,13 +187,15 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名。�
 |---|---:|---|
 | `search.sync.enabled` | `false` | 为 true 时 plugin 必须由 `SearchPlugin::with_sync(registry)` 构造，否则 start 失败 |
 | `search.sync.batch_size` | `500` | `1..=5000`，每轮领取的 outbox 行数 |
-| `search.sync.lease_ms` | `30000` | `1000..=3600000`，须大于 `poll_interval_ms` |
-| `search.sync.poll_interval_ms` | `500` | `10..=60000`，空闲轮询间隔与退避起点 |
-| `search.sync.max_backoff_ms` | `60000` | `poll_interval_ms..=3600000` |
+| `search.sync.lease` | `30s` | `1s`..=`1h`，须大于 `poll_interval` |
+| `search.sync.poll_interval` | `500ms` | `10ms`..=`1m`，空闲轮询间隔与退避起点 |
+| `search.sync.max_backoff` | `1m` | `poll_interval`..=`1h` |
 | `search.sync.max_attempts` | `10` | `1..=1000` |
 | `search.sync.import_page_size` | `500` | `1..=10000` |
 
-租约应远大于一轮领取、回读与引擎写入的耗时；否则 relay 会频繁放弃提交，行在租约到期后被重复处理。启用同步时，选中引擎的单次写入期限（Meilisearch 为 `meilisearch.timeout_ms + meilisearch.task_timeout_ms`，Elasticsearch、OpenSearch、ClickHouse、Typesense 为各自的 `timeout_ms`）必须短于 `lease_ms` 的四分之三，否则配置加载失败；默认值为 20 秒与 10 秒，低于默认租约的 22.5 秒。Meilisearch 的一次写入可能提交新增与删除两个 task，输入类失败还会拆批重投更多 task：这些 task 的等待共用一个 `task_timeout_ms`，整次写入（含读取主键与提交请求）以 `timeout_ms + task_timeout_ms` 为界，到期返回 `Unavailable` 并取消未完成的 task，期限不随 task 个数叠加。ClickHouse 的一次写入依次发出列信息、版本预查与 INSERT 请求，Typesense 依次发出导入与删除请求，Elasticsearch、OpenSearch 首次写入某个索引时依次发出索引探测与 bulk 请求，整次写入同样以 `timeout_ms` 为界，到期返回 `Unavailable`。
+时长取 humantime 文本；整数或带 `_ms` 后缀的旧键在启动前报错。
+
+租约应远大于一轮领取、回读与引擎写入的耗时；否则 relay 会频繁放弃提交，行在租约到期后被重复处理。启用同步时，选中引擎的单次写入期限（Meilisearch 为 `meilisearch.timeout + meilisearch.task_timeout`，Elasticsearch、OpenSearch、ClickHouse、Typesense 为各自的 `timeout`）必须短于 `lease` 的四分之三，否则配置加载失败；默认值为 20 秒与 10 秒，低于默认租约的 22.5 秒。Meilisearch 的一次写入可能提交新增与删除两个 task，输入类失败还会拆批重投更多 task：这些 task 的等待共用一个 `task_timeout`，整次写入（含读取主键与提交请求）以 `timeout + task_timeout` 为界，到期返回 `Unavailable` 并取消未完成的 task，期限不随 task 个数叠加。ClickHouse 的一次写入依次发出列信息、版本预查与 INSERT 请求，Typesense 依次发出导入与删除请求，Elasticsearch、OpenSearch 首次写入某个索引时依次发出索引探测与 bulk 请求，整次写入同样以 `timeout` 为界，到期返回 `Unavailable`。
 
 ## 为什么不经过 kxed-task
 

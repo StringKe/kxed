@@ -438,22 +438,23 @@ impl Plugin for MailPlugin {
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 const MAX_ENDPOINT_BYTES: usize = 2_048;
-const MAX_TIMEOUT_MS: u64 = 300_000;
 
 #[derive(Deserialize)]
 pub struct MailConfig {
     pub endpoint: String,
     pub api_key: SecretString,
-    pub timeout_ms: u64,
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
 }
 
 impl ConfigSection for MailConfig {
     const NAMESPACE: &'static str = "plugins.mail";
 
     fn defaults() -> Value {
-        json!({ "endpoint": "", "api_key": "", "timeout_ms": 5_000 })
+        json!({ "endpoint": "", "api_key": "", "timeout": "5s" })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
@@ -463,10 +464,13 @@ impl ConfigSection for MailConfig {
         if self.api_key.expose_secret().is_empty() {
             return Err(section_error("api_key must not be empty"));
         }
-        if !(1..=MAX_TIMEOUT_MS).contains(&self.timeout_ms) {
-            return Err(section_error("timeout_ms must be between 1 and 300000"));
-        }
-        Ok(())
+        ConfigError::ensure_duration_range(
+            Self::NAMESPACE,
+            "timeout",
+            self.timeout,
+            Duration::from_millis(1),
+            Duration::from_secs(300),
+        )
     }
 }
 
@@ -505,7 +509,7 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT_MS`。`ConfigSection::defaults()` 位于这条链之下，是所有来源都没给值时的兜底。
+文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT=5s`。时长字段用 `humantime_serde` 读 `500ms`、`5s` 这类文本，键名不带单位后缀；字节数用整数字节，键名以 `_bytes` 结尾。`ConfigSection::defaults()` 位于这条链之下，是所有来源都没给值时的兜底。
 
 namespace 由第一个读取它的类型认领。另一个类型再用同一个 `NAMESPACE` 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
 
@@ -514,7 +518,7 @@ namespace 由第一个读取它的类型认领。另一个类型再用同一个 
 错误消息只能包含键名与约束，不能包含取值。
 
 - 密码、token、URL、cookie key 用 `SecretString`。它的 `Debug` 与 `Display` 不泄露内容，取值必须显式 `expose_secret()`。
-- `validate()` 的消息写 `timeout_ms must be between 1 and 300000`，不写 `timeout_ms=0 is invalid`。
+- `validate()` 的消息写 `timeout must be between 1ms and 5m`，不写 `timeout=0s is invalid`。
 - 底层解析错误由框架统一脱敏后才进入 `ConfigError`，Plugin 不要自己把 `config` crate 的原始错误 `to_string()` 拼进消息。
 
 ### fail-closed

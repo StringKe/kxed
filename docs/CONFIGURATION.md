@@ -62,7 +62,7 @@ ConfigLoader::with_default
 |---|---|
 | 字节数 | 一律写整数字节数，例如 `67108864`，不接受 `64MiB` 这类带单位的字符串；下表在括号里给出换算 |
 | 不带单位后缀的时长键 | humantime 文本，例如 `500ms`、`5s`、`5m`、`30d` |
-| 以 `_ms`、`_secs` 结尾的键 | 整数，单位由键名决定 |
+| 以 `_ms`、`_secs`、`_seconds` 结尾的键 | 整数，单位由键名决定 |
 | 列表 | TOML 数组；环境变量里写逗号分隔文本，见下文 |
 | 对象列表 | TOML 数组表；环境变量里用从 0 开始的下标，见下文 |
 
@@ -150,9 +150,9 @@ ConfigLoader::with_default
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 `>= 2`，为空时必须为 `1`；不超过集群成员上限 32。seeds 为空的进程被其他进程当作 seed 拉进集群而 quorum 仍为 1 时，第一次观察到远端成员写一条 warn |
 | `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时必须 `>= 1`，且要求 `expected_nodes >= quorum` 与 `quorum * 2 > expected_nodes` |
 | `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围大于 0 且不超过 `64.0` |
-| `fabric.detector.gossip_interval_ms` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS` | `500`，范围 50..=5000 |
-| `fabric.detector.dead_node_grace_secs` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS` | `3600`，范围 60..=86400 |
-| `fabric.session.retire_deadline_ms` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` | `3000`，范围 100..=60000；只约束运行期被替换 session 的 drain，不影响关停时长 |
+| `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms`..=`5s` |
+| `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m`..=`24h` |
+| `fabric.session.retire_deadline` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
 | `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。未配置时 `kxed_fabric_psk_configured` 为 0，有 seeds 的进程启动即写一条 warn，seeds 为空的进程在第一次观察到远端成员时写一条。配置时为 Fabric TCP 握手加连接绑定的双向 MAC 质询，并给每个被解析的 gossip kv 加 keyed MAC；MAC 绑定 TCP 两端 socket 地址，节点间路径不得有 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
@@ -180,7 +180,7 @@ ConfigLoader::with_default
 | `auth.guard_paths` | `KXED__AUTH__GUARD_PATHS__<i>__PREFIX`、`KXED__AUTH__GUARD_PATHS__<i>__GUARD` | `[]`；`{ prefix, guard }` 列表，最长前缀选择 primary guard；环境变量用从 0 开始的下标，整体替换文件里的列表 |
 | `auth.guards.<guard>.stateful` | `KXED__AUTH__GUARDS__<GUARD>__STATEFUL__*` | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | token、session 有效期、闲置超时、容量、操作期限、清理预算和撤销保留期见 [认证配置](AUTH.md#配置) |
-| `fly.accounts.challenge_seconds` | `KXED__FLY__ACCOUNTS__CHALLENGE_SECONDS` | `300`；第二因素挑战有效期，范围 30..=900 秒 |
+| `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
 | `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `disabled`；Fly 登录限流的来源判定。`disabled` 只用连接对端地址；`forwarded_headers` 取 `X-Forwarded-For` 最右一项，只支持单层可信代理，只有入口代理会改写这个 header 时才开启；其他取值让启动失败 |
@@ -233,7 +233,7 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 | `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，不需要 token；部署入口必须保留原始 `Host` | [Security](../plugins/security/README.md) |
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上，按进程计数 | [Security](../plugins/security/README.md) |
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 按连接对端 IP 分限流 key；`forwarded_headers` 取 `X-Forwarded-For` 最右一项，只支持单层可信代理 | [Security](../plugins/security/README.md) |
-| `database.statement_timeout_ms` | `30000` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
+| `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `search.allow_process_local_in_cluster` | `false` | 只对 `search.engine = memory` 生效；`true` 时 N>1 不拒绝启动，也不写降级告警 | [Search](../plugins/search/README.md) |
 
 请求体上限由两层决定。注册 SecurityPlugin 后，axum 的 `Json`、`Bytes`、`String`、`Form` extractor 上限跟随 `security.body_limit_bytes`（默认 `1048576`）。没有注册 SecurityPlugin 时，这些 extractor 只受 axum 默认的 `2097152` 字节（2MiB）限制；handler 直接读 `Body` 流时没有字节上限，只受 `server.http.body_timeout` 与 `server.http.body_idle_timeout` 约束。

@@ -39,7 +39,7 @@ App::new()
 
 `src/handlers.rs` 的 `create` 在一个事务里插入文章，再调用 `search.record::<Article, _>(&txn, &model)` 写 outbox，最后提交。事务回滚时 outbox 记录一起回滚。`remove` 删除行后调用 `record_change` 记录同一个 key，relay 回读时发现行已不存在，就从索引删除。
 
-relay 每隔 `search.sync.poll_interval_ms`（默认 500 ms）领取一批变更，所以写入后要等一小段时间才能搜到。
+relay 每隔 `search.sync.poll_interval`（默认 `500ms`）领取一批变更，所以写入后要等一小段时间才能搜到。
 
 ### 4. 查询
 

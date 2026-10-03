@@ -330,7 +330,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 
 ## 7. 容错边界
 
-- 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval_ms` 默认 500ms）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
+- 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval` 默认 `500ms`）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
 - 进程冻结（SIGSTOP、GC 停顿，以及第 3.3 节所述墙钟可检测的整机挂起）：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在开始 `activate` 之前、在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），`activate` 或 `tick` 执行期间租约到期同样打断它；已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，已激活的实体以 `Relocated` 停用，未完成的激活计入 `kxed_resident_activate_total{outcome="interrupted"}` 且不调用 `deactivate`，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结前已经开始执行的 `handle` 不被打断：恢复后它在 `call_timeout` 内继续执行，期间可能与别处新激活的实例同时运行，它的写入由 `is_lost()` 自检与 `fence` CAS 拒绝，冻结期间尚未开始的回调不会与新实例并存执行。
 - 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
 - 多数派：少数派的 gossip 同样到不了多数派时，多数派把它移出 membership，继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线，前提是新实例的 `activate` 已按第 3 节先做过一次 fencing 写；SQL 上的完整写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。

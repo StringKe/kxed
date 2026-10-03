@@ -28,15 +28,17 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
-| `session.expiry.seconds` | `86400` | inactivity expiry 为 `1..=31536000` |
+| `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
 | `session.max_record_bytes` | `16384` | 每条 serialized `Record` 为 `256..=1048576` bytes |
-| `session.backend_timeout_ms` | `5000` | 每次 backend 调用（create、save、load、delete）的期限为 `1..=300000` 毫秒，内置与 custom backend 一律适用 |
+| `session.backend_timeout` | `5s` | 每次 backend 调用（create、save、load、delete）的期限，范围 `1ms`..=`5m`，内置与 custom backend 一律适用 |
 | `session.memory.max_capacity` | `12288` | Moka memory store 已登录池的 record 数为 `1..=1000000` |
 | `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
-| `session.anonymous.ttl_seconds` | `3600` | 匿名 record 在任何 backend 中的存活上限为 `1..=31536000` 秒 |
+| `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
 | `session.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 store 发降级告警 |
+
+时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 
 `session.expiry` 与 `session.cookie.protection` 的随附字段必须与各自的 `kind` 和 `mode` 匹配：`expiry.unix_timestamp` 只在 `kind=at_unix_timestamp` 时接受，两个子树里任何拼错的 key 都在 section 解析期报错，不被静默忽略。
 
@@ -48,11 +50,11 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 
 所有内置或 custom backend 都经过 `SessionRecords`。create 与 save 把 record 编码成 JSON，写入缓冲超过 `session.max_record_bytes` 时立即停止，返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie；写入 backend 的字节就是被计量的字节。load 把上限交给 backend，backend 只按原始字节长度判断超限，超限时返回 `Oversized` 而不返回内容；`Encoded` 结果超过上限同样按超限处理，超限记录从不进入解码。adapter 从 backend 删除超限记录并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。JSON 解码失败的记录（存储损坏或格式不兼容）同样按 session 不存在处理：adapter 先删除该记录，再记一条不含记录内容的 `warn` 日志，请求获得新 session id；删除失败时返回 store error。
 
-只有 backend 本身不可用才让请求失败为 `503`：`SessionRecords` 给每次 backend 调用加 `session.backend_timeout_ms` 期限，超时即丢弃调用 future 并按 backend 错误处理，所以 custom backend 不必自带期限，但必须能在任意 `.await` 点被取消；`SessionRecords` 记下本次请求里 backend 返回的错误或超时，session 层外侧的中间件把这类请求的 `500` 改成带 `Retry-After: 1` 的 `503`，包括 Tower Sessions 在响应后保存失败时换上的空 `500`，以及 handler 读取 session 失败后自行返回的 `500`。这种响应不下发 cookie，handler 已轮换 id 的情况除外，见下一段。
+只有 backend 本身不可用才让请求失败为 `503`：`SessionRecords` 给每次 backend 调用加 `session.backend_timeout` 期限，超时即丢弃调用 future 并按 backend 错误处理，所以 custom backend 不必自带期限，但必须能在任意 `.await` 点被取消；`SessionRecords` 记下本次请求里 backend 返回的错误或超时，session 层外侧的中间件把这类请求的 `500` 改成带 `Retry-After: 1` 的 `503`，包括 Tower Sessions 在响应后保存失败时换上的空 `500`，以及 handler 读取 session 失败后自行返回的 `500`。这种响应不下发 cookie，handler 已轮换 id 的情况除外，见下一段。
 
 backend 错误按进程每 10 秒至多记一条 `warn`（`session backend call failed`，字段 `op`、`kind` 与期间省略的次数 `suppressed`，不写错误文本；超时的 `kind` 为 `timeout`）。Tower Sessions 自身另有两类不限频的 `error` 日志，每次 backend 失败都会出现，plugin 无法关闭：target `tower_sessions_core::session` 来自 `Session` 读写方法上的 `#[tracing::instrument(err)]`（tower-sessions-core 0.15.0 仍保留），handler 或认证层每次 `get`、`insert`、`save` 等调用失败各写一条；target `tower_sessions::service` 是响应阶段保存失败的 `failed to save session`。需要时在应用的 tracing 过滤里按这两个 target 降级，例如 `EnvFilter` 写 `tower_sessions_core::session=off,tower_sessions::service=off`，plugin 的限频 `warn` 与 backend 错误计数不受影响。
 
-同一请求里某个 id 的 load 已失败时（包括读出超限或无法解码的记录后删除失败），`SessionRecords` 对该 id 的后续 load 直接返回错误，不再调用 backend，也不再计入 backend 错误，多个 guard 读同一个 cookie session 时请求只等一次 `session.backend_timeout_ms`；每次失败的读取仍各写一条 `tower_sessions_core::session` 日志。`RedisStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
+同一请求里某个 id 的 load 已失败时（包括读出超限或无法解码的记录后删除失败），`SessionRecords` 对该 id 的后续 load 直接返回错误，不再调用 backend，也不再计入 backend 错误，多个 guard 读同一个 cookie session 时请求只等一次 `session.backend_timeout`；每次失败的读取仍各写一条 `tower_sessions_core::session` 日志。`RedisStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
 
 Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler 可能在返回 5xx 前已经调用 `cycle_id` 并保存了新 id，此时旧 id 已从 store 删除。这种情况下 plugin 仍按原状态码返回，同时照常下发新 id 的 cookie。handler 成功后 Tower Sessions 在响应阶段再次保存失败、请求变成 `503` 时同理：新 id 在 handler 内已创建成功，plugin 在 session 层之前把它写进 cookie jar，jar 对任何响应都写出，所以这个 `503` 仍带新 id 的 cookie。kxed host 的 `server.http.handler_timeout` 到期时 handler 与 session 层都被取消，plugin 在请求开始时向 host admission 放进请求扩展的 `kxed_core::DeadlineSetCookie` 登记取值函数，到期时新 id 已创建成功，host 返回的 `504` 就同样带上新 id 的 cookie。浏览器因此不会停在已删除的旧 id 上，同一 cookie 上其他 guard 的登录不受这次失败影响。
 
@@ -64,7 +66,7 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 `SessionClass` 把 record 分成 `Authenticated` 与 `Anonymous`：session 数据里 `kxed.session.authenticated` 为 `true` 的是已登录记录，其余都是匿名记录。认证方在确认登录后调用 `mark_authenticated(&session)`，该 session 上不再有任何登录时调用 `clear_authenticated(&session)`；`is_authenticated(&session)` 读取当前标记。`kxed-plugin-auth` 在 cookie 登录、换租户和改绑时维护这个标记，最后一个 guard 退出时整个 session 被 flush。`kxed.session.` 前缀保留给框架，应用数据不得使用。
 
-匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl_seconds`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
+匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
 
 `SessionPlugin::new()` 的 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
 
@@ -77,7 +79,7 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 | `kxed_session_evicted_total` | `SessionPlugin::new()` 的 `MokaStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::evicted()` |
 | `kxed_session_anonymous_evicted_total` | 同一 `MokaStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::anonymous_evicted()` |
 | `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
-| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout_ms` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
+| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。`SessionPlugin::with_backend()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这两个计数保持 0。
 

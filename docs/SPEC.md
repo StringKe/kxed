@@ -353,7 +353,7 @@ request id 在取得 permit 之后才随 request context 分配，所以取得 p
 
 shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。
 
-request permit 覆盖 handler 内部的全部等待：Task 提交在 ready 或 scheduled 队列满时等待 `tasks.admission_timeout`、SeaORM 从连接池取连接最多等待 `database.acquire_timeout_ms`、Resident 调用按 `residents.call_retry.*` 退避，这些等待期间请求一直占着 permit。依赖变慢时 permit 被这类等待占满，新请求在最外层直接得到 503，而不是在内部排起无界的队。等待的上界由 `server.http.handler_timeout` 收口；需要更快失败的路由应把内部等待调得比它短，否则请求先撞上 504。
+request permit 覆盖 handler 内部的全部等待：Task 提交在 ready 或 scheduled 队列满时等待 `tasks.admission_timeout`、SeaORM 从连接池取连接最多等待 `database.acquire_timeout`、Resident 调用按 `residents.call_retry.*` 退避，这些等待期间请求一直占着 permit。依赖变慢时 permit 被这类等待占满，新请求在最外层直接得到 503，而不是在内部排起无界的队。等待的上界由 `server.http.handler_timeout` 收口；需要更快失败的路由应把内部等待调得比它短，否则请求先撞上 504。
 
 每个请求有一个 request id，取得 permit 后写进 `RequestContext`、响应头 `x-request-id` 与 `http_request` tracing span：
 
