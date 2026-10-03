@@ -216,7 +216,12 @@ impl AckTable {
         }
     }
 
+    /// 在途数 gauge 在每次增删的锁内写入，读到 0 时表里没有可过期的项；
+    /// 与并发插入的竞争至多把新项的超时推迟一个清扫周期。
     pub fn sweep(&self) {
+        if self.metrics.ack_inflight.load(Ordering::Relaxed) == 0 {
+            return;
+        }
         let now = Instant::now();
         let expired = {
             let mut g = self.inner.lock();
