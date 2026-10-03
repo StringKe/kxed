@@ -1,7 +1,9 @@
 use super::write_timeout::record_write_timeout;
 use crate::wait_for_watch;
 use socket2::{SockRef, TcpKeepalive};
+use std::fmt::Write as _;
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::watch;
@@ -73,7 +75,30 @@ pub(crate) async fn write_before_deadline<F: Future>(
 /// 直接退出又会让进程失去 listener 却仍然对外声明可用。
 const LISTENER_ERROR_BACKOFF: Duration = Duration::from_secs(1);
 
-/// 连接类错误只属于那一个对端，返回 None 立即重试；其他错误记日志后返回退避时长。
+const LISTENER_PROTOCOLS: [&str; 3] = ["http", "tcp", "udp"];
+
+static LISTENER_ERRORS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+
+fn listener_errors(protocol: &str) -> &'static AtomicU64 {
+    let index = LISTENER_PROTOCOLS
+        .iter()
+        .position(|label| *label == protocol)
+        .expect("listener protocol is registered");
+    &LISTENER_ERRORS[index]
+}
+
+pub(crate) fn render_listener_error_metrics(output: &mut String) {
+    let _ = writeln!(output, "# TYPE kxed_listener_error_total counter");
+    for (protocol, value) in LISTENER_PROTOCOLS.iter().zip(&LISTENER_ERRORS) {
+        let _ = writeln!(
+            output,
+            "kxed_listener_error_total{{protocol=\"{protocol}\"}} {}",
+            value.load(Ordering::Relaxed)
+        );
+    }
+}
+
+/// 连接类错误只属于那一个对端，返回 None 立即重试；其他错误计数、记日志后返回退避时长。
 pub(crate) fn backoff(
     error: &std::io::Error,
     protocol: &'static str,
@@ -87,6 +112,7 @@ pub(crate) fn backoff(
     ) {
         return None;
     }
+    listener_errors(protocol).fetch_add(1, Ordering::Relaxed);
     tracing::error!(
         category = "io",
         status = "retrying",
@@ -137,6 +163,28 @@ mod tests {
         render_write_timeout_metrics(&mut rendered);
         assert!(rendered
             .contains("kxed_outbound_write_timeout_total{protocol=\"tcp\",lifecycle=\"write\"}"));
+    }
+
+    #[test]
+    fn local_listener_errors_are_counted_per_protocol_and_peer_errors_are_not() {
+        let before = listener_errors("udp").load(Ordering::Relaxed);
+        let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+        assert_eq!(backoff(&reset, "udp", "receive"), None);
+        let exhausted = std::io::Error::other("too many open files");
+        assert_eq!(
+            backoff(&exhausted, "udp", "receive"),
+            Some(LISTENER_ERROR_BACKOFF)
+        );
+
+        let after = listener_errors("udp").load(Ordering::Relaxed);
+        assert_eq!(after - before, 1);
+        let mut rendered = String::new();
+        render_listener_error_metrics(&mut rendered);
+        assert!(rendered.contains(&format!(
+            "kxed_listener_error_total{{protocol=\"udp\"}} {after}\n"
+        )));
+        assert!(rendered.contains("kxed_listener_error_total{protocol=\"http\"}"));
+        assert!(rendered.contains("kxed_listener_error_total{protocol=\"tcp\"}"));
     }
 
     #[tokio::test]

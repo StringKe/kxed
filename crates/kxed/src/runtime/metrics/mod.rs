@@ -83,6 +83,7 @@ impl Runtime {
         crate::protocol::render_protocol_busy_metrics(&mut output);
         crate::protocol::render_linger_metrics(&mut output);
         crate::protocol::render_write_timeout_metrics(&mut output);
+        crate::protocol::render_listener_error_metrics(&mut output);
         crate::outbound::render_outbound_metrics(&mut output);
         let _ = writeln!(output, "# TYPE kxed_udp_bindings gauge");
         let _ = writeln!(output, "kxed_udp_bindings {}", self.udp_bindings.count());

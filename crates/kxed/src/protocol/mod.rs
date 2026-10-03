@@ -15,7 +15,7 @@ pub use tcp::{LengthPrefixTcpFramer, Tcp, TcpDecoder, TcpFramer, MAX_TCP_PAYLOAD
 pub use udp::{Datagram, UdpCtx, MAX_UDP_PAYLOAD};
 pub use ws::{Ws, WsExt, WsFrame};
 
-pub(crate) use accept::PEER_UNRESPONSIVE_TIMEOUT;
+pub(crate) use accept::{render_listener_error_metrics, PEER_UNRESPONSIVE_TIMEOUT};
 pub(crate) use connection::render_protocol_busy_metrics;
 #[cfg(test)]
 pub(crate) use connection::{new_connection, new_ws_connection};
