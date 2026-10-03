@@ -2,7 +2,7 @@
 
 `kxed-presence` 是可独立依赖的 connection presence runtime，提供 uid route、connection binding、canonical owner 收敛与 bounded outbound sink 合同。
 
-topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
+topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceConfig`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
 
 ```toml
 [dependencies]
@@ -11,16 +11,19 @@ kxed-presence = "0.1"
 
 它直接依赖 `kxed-core` Plugin SPI 和 `kxed-fabric`，不要求 `kxed` facade。应用可以替换上层 transport，同时保留这套 presence 合同。
 
-`PresencePlugin` 从 `AppState` 读取 composition root 提供的 `FabricHandle`，并提供只读的 `PresenceService`：
+`PresencePlugin` 从 `AppState` 读取 composition root 提供的 `ConfigRepository`、`ProcessTopology` 与 `FabricHandle`，并提供只读的 `PresenceService`：
 
 ```rust
 use kxed_core::plugin::PluginManager;
+use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_fabric::FabricHandle;
 use kxed_presence::{PresencePlugin, PresenceService};
 use std::time::{Duration, Instant};
 
 # async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>> {
 let mut plugins = PluginManager::new();
+plugins.provide_framework_state(ConfigLoader::new().load()?)?;
+plugins.provide_framework_state(ProcessTopology::single_process())?;
 plugins.provide(fabric.clone())?;
 plugins.register(PresencePlugin::new())?;
 plugins.boot().await?;
@@ -43,7 +46,9 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead`、`Interrupted`、`Busy`、`Overloaded` 以及本机 Fabric 仍在运行时的 `Closed`，间隔从 2ms 起逐次翻倍，实际等待取该档的 50% 到 100% 并截到剩余期限；失败后发现对端已被 membership 移出或已换代时不再重试，该目标视为完成，因为对端从空表重建、不持有本机旧路由。期限内没有取得 Ack 且对端仍是同一代成员时返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。对端在关闭 session 之前发过 `Departing`，或本机已接纳它这一代 generation 的最终 Empty 时除外：它的 Presence 已不可逆地关闭并清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。后一条不依赖 `Departing` 能否在 session 关闭前被读到，单核整批退出时先退出者的 `Departing` 可能丢失。
 
-单登录默认关闭，同一 uid 可以同时有多条连接。`PresenceRuntime::set_single_connection(true)` 打开后，同一 uid 的新 bind 在 canonical Put 提交后关闭其余连接：本机旧连接由这次 bind 摘下，其他进程上的旧连接在该进程接纳这次 Put 或 snapshot Entry 时摘下，被摘下的 sink 收到 `FrameSink::close`。关闭旧连接的是旧连接所在的进程，判断依据是该进程自己的开关，所以这是集群级设置：每个进程都要在接受连接之前打开，只在部分进程打开时，旧连接落在未打开进程上的 uid 不会被抢占。使用 kxed facade 的应用在自定义 Plugin 的 `start` 里通过 `ctx.state::<PresenceService>()` 取得 runtime 后调用。
+单登录默认关闭，同一 uid 可以同时有多条连接。打开后，同一 uid 的新 bind 在 canonical Put 提交后关闭其余连接：本机旧连接由这次 bind 摘下，其他进程上的旧连接在该进程接纳这次 Put 或 snapshot Entry 时摘下，被摘下的 sink 收到 `FrameSink::close`。关闭旧连接的是旧连接所在的进程，判断依据是该进程自己的开关，所以这是集群级设置：只在部分进程打开时，旧连接落在未打开进程上的 uid 不会被抢占。
+
+用配置 `presence.single_connection = true` 打开：每个进程的 `PresencePlugin` 在 `start` 时按同一份配置打开，接受连接之前全部进程已经一致。`PresenceRuntime::set_single_connection` 仍可在运行期切换单个进程；只用它打开而没有设置这个配置键时，进程一旦处于集群（启动时已在集群，或运行期被其他成员加入）就写一条 warn，提示改用配置键。`presence` 段的未知键在启动时报错。
 
 一个进程最多持有 8192 条 canonical route，与单 owner 快照的 count 上限相同。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
 

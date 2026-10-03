@@ -1,3 +1,4 @@
+mod config;
 mod connections;
 mod frame;
 mod handler;
@@ -5,6 +6,7 @@ mod plugin;
 mod runtime;
 mod types;
 
+pub use config::PresenceConfig;
 pub use connections::ConnMap;
 pub use frame::{
     ClientFrame, EventFrameState, EventJsonError, FrameDeliveryError, FrameRetentionLease,

@@ -1,5 +1,6 @@
 use bytes::Bytes;
 use kxed_core::plugin::{LifecyclePhase, PluginManager};
+use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_fabric::{
     AskHandlerError, CountingHandler, Envelope, FabricConfig, FabricHandle, InboundMode,
     MailboxHandler, Reject, Uid, KIND_PRESENCE_SYNC,
@@ -10,12 +11,24 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// facade 在真实进程里注入的 framework state：配置仓库、进程拓扑与 Fabric。
+fn manager(fabric: &FabricHandle) -> PluginManager {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
+    manager.provide(fabric.clone()).unwrap();
+    manager.register(PresencePlugin::new()).unwrap();
+    manager
+}
+
 #[tokio::test]
 async fn public_plugin_owns_service_and_shutdown() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let mut manager = PluginManager::new();
-    manager.provide(fabric.clone()).unwrap();
-    manager.register(PresencePlugin::new()).unwrap();
+    let mut manager = manager(&fabric);
     manager.boot().await.unwrap();
 
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Ready);
@@ -36,15 +49,11 @@ async fn public_plugin_owns_service_and_shutdown() {
 #[tokio::test]
 async fn a_second_manager_on_the_same_fabric_fails_its_boot_with_a_typed_reason() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let mut first = PluginManager::new();
-    first.provide(fabric.clone()).unwrap();
-    first.register(PresencePlugin::new()).unwrap();
+    let mut first = manager(&fabric);
     first.boot().await.unwrap();
     first.shutdown().await.unwrap();
 
-    let mut second = PluginManager::new();
-    second.provide(fabric.clone()).unwrap();
-    second.register(PresencePlugin::new()).unwrap();
+    let mut second = manager(&fabric);
     let error = second.boot().await.unwrap_err().to_string();
     fabric.shutdown().await;
     assert!(
@@ -95,9 +104,7 @@ async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
     .await
     .expect("Fabric pair did not converge");
 
-    let mut manager = PluginManager::new();
-    manager.provide(fabric.clone()).unwrap();
-    manager.register(PresencePlugin::new()).unwrap();
+    let mut manager = manager(&fabric);
     manager.boot().await.unwrap();
 
     let started = Instant::now();
