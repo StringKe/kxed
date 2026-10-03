@@ -1,41 +1,120 @@
-//! 由 `kxed` facade 重新导出的官方集成。
+//! 由 `kxed` facade 重新导出的官方集成。每个 module 显式列出再导出的名字，plugin crate 新增的公开项要在这里登记后才进入 facade。
 
 #[cfg(feature = "auth")]
 pub mod auth {
-    pub use kxed_plugin_auth::*;
+    pub use kxed_plugin_auth::{
+        argon2, jsonwebtoken, AuthAudit, AuthCapability, AuthConfig, AuthError, AuthFuture,
+        AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin,
+        AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore,
+        GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig,
+        JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
+        PasswordVerifier, PasswordVerifyError, RevokeScope, StatefulAuthConfig, StoredAuthSession,
+        TokenScope, UnavailableCause,
+    };
+    #[cfg(any(
+        feature = "auth-sqlite",
+        feature = "auth-postgres",
+        feature = "auth-mysql"
+    ))]
+    pub use kxed_plugin_auth::{sea_orm, SqlAuthStore};
 }
 
 #[cfg(feature = "authz")]
 pub mod authz {
-    pub use kxed_plugin_authz::*;
+    pub use kxed_plugin_authz::{
+        AuthorizationCapability, AuthorizationConfig, AuthorizationError, AuthorizationMetrics,
+        AuthorizationOutcome, AuthorizationPlugin, AuthorizationService, GroupingRule, ObjectMatch,
+        PolicyAction, PolicyEffect, PolicyPrincipal, PolicyRule,
+    };
 }
 
 #[cfg(feature = "cache")]
 pub mod cache {
-    pub use kxed_plugin_cache::*;
+    pub use kxed_plugin_cache::{
+        moka, CacheCapability, CacheConfig, CacheKey, CachePlugin, CacheScope, CacheValue,
+        LocalCache,
+    };
 }
 
 #[cfg(feature = "livecell")]
 pub mod livecell {
-    pub use kxed_plugin_livecell::*;
-
     #[cfg(feature = "livecell-fly")]
     pub use kxed_livecell_fly as fly;
+    #[cfg(feature = "livecell-sdui")]
+    pub use kxed_plugin_livecell::sdui;
+    pub use kxed_plugin_livecell::{
+        elements, html, idle_metrics, install_viewer_profile_source, mesh, runtime_metrics, script,
+        store, style, AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError,
+        AssetOverrideReport, AssetPublishReport, AssetSettings, AssetSource, Assets,
+        AuthorizeReason, ClientKind, ClientMessage, CommandError, ComponentCall, ComponentEvent,
+        ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
+        Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html,
+        InboxFuture, Layout, LiveComponent, LivecellFanout, LivecellForward, LivecellInbound,
+        LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection, LivecellStats,
+        LocalAddressing, MountContext, MountError, MountReason, MountedPage, NotificationRecord,
+        NotificationRenderer, PageAddressing, PageChrome, QueryContext, RecoverySettings,
+        RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage,
+        SessionCookieSettings, Slot, Style, SwitchMode, TopicAuthorizer, TrustedProxyMode,
+        UploadCredentials, UploadError, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
+        Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
+        FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT,
+        FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, PROTOCOL_VERSION,
+        REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    };
+    #[cfg(feature = "livecell-fly")]
+    pub use kxed_plugin_livecell::{
+        FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
+    };
 }
 
 #[cfg(feature = "redis")]
 pub mod redis {
-    pub use kxed_plugin_redis::*;
+    #[cfg(feature = "redis-replicas")]
+    pub use kxed_plugin_redis::ReplicaSection;
+    pub use kxed_plugin_redis::{fred, RedisCapability, RedisConfig, RedisPlugin, RedisPool};
 }
 
 #[cfg(feature = "search")]
 pub mod search {
-    pub use kxed_plugin_search::*;
+    #[cfg(feature = "search-elasticsearch")]
+    pub use kxed_plugin_search::ElasticsearchEngine;
+    #[cfg(feature = "search-opensearch")]
+    pub use kxed_plugin_search::OpenSearchEngine;
+    pub use kxed_plugin_search::{
+        hydrate, scope_condition, sync, AnalyticsConfig, AnalyticsEngine, AnalyticsOrder,
+        AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, DatabaseEngine,
+        Dimension, Engine, EngineCaps, EngineKind, FieldType, Filter, FilterValue, Having,
+        Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric, OpOutcome,
+        RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig, SearchEngine,
+        SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin, SearchRequest, Searchable,
+        Sort, SortOrder, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, DEFAULT_TEXT_SEARCH_CONFIG,
+        MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+    };
+    #[cfg(feature = "search-clickhouse")]
+    pub use kxed_plugin_search::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
+    #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]
+    pub use kxed_plugin_search::{
+        ClusterAuth, ClusterConfig, ElasticsearchOptions, OpenSearchOptions, Refresh,
+        RefreshSetting,
+    };
+    #[cfg(feature = "search-lake")]
+    pub use kxed_plugin_search::{
+        LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
+        MAX_LAKE_QUERY_TIMEOUT,
+    };
+    #[cfg(feature = "search-meilisearch")]
+    pub use kxed_plugin_search::{MeilisearchConfig, MeilisearchEngine};
+    #[cfg(feature = "search-typesense")]
+    pub use kxed_plugin_search::{TypesenseConfig, TypesenseEngine};
 }
 
 #[cfg(feature = "security")]
 pub mod security {
-    pub use kxed_plugin_security::*;
+    pub use kxed_plugin_security::{
+        CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityCapability,
+        SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin, SecurityReject,
+        TrustedProxyConfig, TrustedProxyPolicy,
+    };
 }
 
 #[cfg(any(
@@ -44,7 +123,18 @@ pub mod security {
     feature = "auth-session"
 ))]
 pub mod session {
-    pub use kxed_plugin_session::*;
+    #[cfg(feature = "session-memory")]
+    pub use kxed_plugin_session::MokaStore;
+    #[cfg(feature = "session-redis")]
+    pub use kxed_plugin_session::RedisStore;
+    pub use kxed_plugin_session::{
+        clear_authenticated, cycle_id_keep_old, is_authenticated, mark_authenticated,
+        tower_sessions, CookieProtection, Expiry, LoadedRecord, SameSiteConfig, Session,
+        SessionAnonymousConfig, SessionBackend, SessionCapability, SessionClass, SessionConfig,
+        SessionCookieConfig, SessionExpiry, SessionMemoryConfig, SessionMetrics, SessionPlugin,
+        SessionRecords, SessionStore, SessionStoreHandle, SessionStoreLocality, SessionStoreScope,
+        StoredRecord, AUTHENTICATED_KEY,
+    };
 }
 
 #[cfg(any(
@@ -53,5 +143,8 @@ pub mod session {
     feature = "seaorm-sqlite"
 ))]
 pub mod seaorm {
-    pub use kxed_plugin_seaorm::*;
+    pub use kxed_plugin_seaorm::{
+        audit, bound_release, close_budget, dialect, sea_orm, DatabaseCapability, DatabaseConfig,
+        DatabaseConnection, DatabasePool, ErrorCause, SeaOrmPlugin, SqlDialect, SqliteJournalMode,
+    };
 }
