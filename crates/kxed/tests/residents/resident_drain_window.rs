@@ -71,7 +71,7 @@ impl Resident for Gate {
         Box::pin(async move {
             ctx.state::<Window>()
                 .map(Self)
-                .map_err(|error| error.to_string())
+                .ok_or_else(|| "Window state was not provided".to_owned())
         })
     }
 

@@ -67,4 +67,6 @@ impl Resident for Counter {
 
 `ctx.fence()` 是给业务存储做 `WHERE fence <= $fence` 条件写的单调 token（同一次激活内不变，相等必须放行）：高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒内自增。跨节点单调由前任在 release 应答里回报的 fence 高水位和至少 1 秒的接管窗口共同保证，前提是集群时钟偏斜小于一个接管窗口。
 
-`N>1` 时放置只在参与进程看到同一份成员视图时有效：每个进程发布自己的视图指纹，与本机一致的成员数达到 `fabric.placement.quorum` 才放置，否则视图 degraded、新激活与接管一律 `Unavailable`。进程租约失效后视图恢复时，残留实例先以 `Relocated` 停用再续约；`Absent -> Activating` 只经过一个接管门控，新 owner 必须先取得全部前任的 release 结论。`call` 的 `Timeout` 与 `Interrupted` 是终局，`notify` 是 at-most-once 且只转发一跳。`ResidentPlugin::start` 在没有任何 `#[resident]` 声明时立即空转，不 provide service、不 spawn task。完整合同见仓库 `docs/RESIDENT.md`。
+`N>1` 时放置只在参与进程看到同一份成员视图时有效：每个进程发布自己的视图指纹，与本机一致的成员数达到 `fabric.placement.quorum` 才放置，否则视图 degraded、新激活与接管一律 `Unavailable`。进程租约失效后视图恢复时，残留实例先以 `Relocated` 停用再续约；`Absent -> Activating` 只经过一个接管门控，新 owner 必须先取得全部前任的 release 结论。`call` 的 `Timeout` 与 `Interrupted` 是终局，`notify` 是 at-most-once 且只转发一跳。
+
+`ResidentCallError::is_retryable()` 为 true 表示 handler 确定没有执行、原样重发可能成功（`Unavailable`、`Busy`、`Superseded`、`Closed`）；`may_have_executed()` 为 true 表示无法证明 handler 没有执行（`Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic`）。HTTP handler 里对 `call` 的结果直接用 `?`：业务错误按 `E: Into<AppErr>` 透传，框架结局按固定表转成带 `resident_*` code 的 `AppErr`，只有 `is_retryable()` 的结局是 503。公开错误枚举都是 `#[non_exhaustive]`，crate 外 `match` 要带通配臂。`ResidentPlugin::start` 在没有任何 `#[resident]` 声明时立即空转，不 provide service、不 spawn task。完整合同见仓库 `docs/RESIDENT.md`。

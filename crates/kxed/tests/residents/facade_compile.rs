@@ -74,8 +74,8 @@ impl Resident for CompileRoom {
     }
 }
 
-/// 只依赖 `kxed::prelude::*` 就能给 `ResidentCallError<E>` 穷举 match，
-/// 证明这个类型确实经由 prelude 可达，不需要额外 `use kxed_resident::*`。
+/// 只依赖 `kxed::prelude::*` 就能按变体 match `ResidentCallError<E>`，证明类型与
+/// 变体经由 prelude 可达；它是 `#[non_exhaustive]`，crate 外必须带通配臂。
 fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static str {
     match error {
         ResidentCallError::Business(_) => "business",
@@ -91,6 +91,7 @@ fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static st
         ResidentCallError::NotRegistered => "not_registered",
         ResidentCallError::Closed => "closed",
         ResidentCallError::Panic => "panic",
+        _ => "other",
     }
 }
 

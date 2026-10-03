@@ -2,10 +2,13 @@
 //! degraded 一律对外收敛成 [`ResidentCallError::Unavailable`]；`Superseded`
 //! 单独保留：它证明本调用未进入 handler，但只有业务知道重新调用前是否要先重读状态。
 
+mod app_err;
+
 use std::fmt::{Display, Formatter};
 
-/// `ResidentRef` 调用路径上的错误；`ResidentRef` 在后续 slice 落地。
+/// `ResidentRef` 调用路径上的错误。
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ResidentCallError<E> {
     /// 业务 `Resident::handle` 返回的 `Err`。
     #[error("resident handler returned an error: {0}")]
@@ -37,9 +40,8 @@ pub enum ResidentCallError<E> {
     /// call 编解码失败，或 `activate` 的错误编解码失败。handler 未执行。
     #[error("resident call could not be encoded or decoded")]
     Codec,
-    /// handler 已执行（或无法证明未执行），但 reply 或业务错误超过
-    /// `MAX_ENCODED_REPLY_BYTES`、编解码失败，无法交给调用方。副作用可能已提交，
-    /// 不能当作请求被拒；framework 不重发，是否重试由业务按幂等性决定。
+    /// handler 已执行（或无法证明未执行），但 reply 或业务错误超过上限或编解码失败。
+    /// 副作用可能已提交；framework 不重发，是否重试由业务按幂等性决定。
     #[error("resident handler ran but its reply could not be delivered")]
     ReplyUndeliverable,
     /// owner 进程未声明该 Resident 类型，或 `VERSION` 不匹配。
@@ -53,8 +55,34 @@ pub enum ResidentCallError<E> {
     Panic,
 }
 
+impl<E> ResidentCallError<E> {
+    /// 确定未进入 handler，且原样重发可能成功；与映射为 503 的集合一致。
+    /// framework 自动重试的集合更窄（只有 `Unavailable` 与 `Busy`）：`Superseded` 要业务
+    /// 决定是否先重读状态，`Closed` 是本进程停机，换实例重发才有意义。
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self,
+            Self::Unavailable | Self::Busy | Self::Superseded | Self::Closed
+        )
+    }
+
+    /// 无法证明 handler 未执行，副作用可能已提交。`Panic` 可能来自 `activate`，
+    /// 但调用方无从区分，按已执行处理。与 [`Self::is_retryable`] 不会同时为 true。
+    pub fn may_have_executed(&self) -> bool {
+        matches!(
+            self,
+            Self::Business(_)
+                | Self::Timeout
+                | Self::Interrupted
+                | Self::ReplyUndeliverable
+                | Self::Panic
+        )
+    }
+}
+
 /// [`crate::ResidentCtx`] 与本地 service 调用路径上的错误。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ResidentError {
     /// 运行时正在关闭。
     #[error("resident runtime is closed")]
@@ -68,14 +96,17 @@ pub enum ResidentError {
     /// Resident 类型未声明。
     #[error("resident type is not registered")]
     NotRegistered,
-    /// `ResidentCtx::state::<T>()` 请求的类型未通过 `PluginStart::provide` 安装。
-    #[error("resident state {0} was not provided")]
-    StateMissing(&'static str),
 }
 
-/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 是不够的：
-/// 两个不同 module 的同名类型省略 `namespace` 时，两条声明的 `NAMESPACE` 与
-/// `KIND` 完全相同，只有类型路径能指向具体是哪两处代码。
+impl ResidentError {
+    /// 原样重发可能成功；与映射为 503 的集合一致。
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, Self::Closed | Self::Unavailable | Self::Busy)
+    }
+}
+
+/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 不够：两个
+/// module 的同名类型省略 `namespace` 时 `NAMESPACE` 与 `KIND` 都相同，只有类型路径能区分。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResidentIdentity {
     /// 声明处的 `module_path!()::TypeName`。
@@ -96,6 +127,7 @@ impl Display for ResidentIdentity {
 
 /// `#[resident]` 声明在启动期校验失败的原因。
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ResidentRegistrationError {
     /// 两个声明使用了同一个 wire `KIND`。
     #[error("resident kind {kind} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace or kind")]

@@ -59,7 +59,7 @@ impl Resident for HeldResident {
         Box::pin(async move {
             ctx.state::<Observed>()
                 .map(Self)
-                .map_err(|error| error.to_string())
+                .ok_or_else(|| "Observed state was not provided".to_owned())
         })
     }
 
@@ -94,7 +94,7 @@ impl Resident for SlowResident {
         Box::pin(async move {
             ctx.state::<Observed>()
                 .map(Self)
-                .map_err(|error| error.to_string())
+                .ok_or_else(|| "Observed state was not provided".to_owned())
         })
     }
 

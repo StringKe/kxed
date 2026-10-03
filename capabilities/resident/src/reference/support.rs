@@ -32,7 +32,6 @@ pub(super) fn map_resident_error<E>(error: ResidentError) -> ResidentCallError<E
         ResidentError::Unavailable => ResidentCallError::Unavailable,
         ResidentError::Busy => ResidentCallError::Busy,
         ResidentError::NotRegistered => ResidentCallError::NotRegistered,
-        ResidentError::StateMissing(_) => ResidentCallError::Unavailable,
     }
 }
 

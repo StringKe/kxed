@@ -6,6 +6,7 @@ mod support;
 mod audit_actor;
 mod deactivate_queue;
 mod drain;
+mod error_http;
 mod idle_timeout;
 mod local;
 mod owner_outcomes;

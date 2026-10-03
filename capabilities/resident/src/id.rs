@@ -71,6 +71,7 @@ fn validate(value: &str) -> Result<(), ResidentIdError> {
 
 /// [`ResidentId::new`] 的校验失败原因。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ResidentIdError {
     /// 空字符串不是合法标识。
     #[error("resident id must not be empty")]

@@ -2,7 +2,7 @@
 
 use crate::metrics::ResidentMetrics;
 use crate::ownership::OwnershipToken;
-use crate::{ResidentError, ResidentId};
+use crate::ResidentId;
 use kxed_core::plugin::AppState;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -178,12 +178,10 @@ impl ResidentCtx {
         self.exit.wake.notify_one();
     }
 
-    /// 与 [`crate::ResidentService`] 内部持有的同一张 `AppState` 表；
-    /// 类型未通过 `PluginStart::provide` 安装时返回 [`ResidentError::StateMissing`]。
-    pub fn state<T: Send + Sync + 'static>(&self) -> Result<Arc<T>, ResidentError> {
-        self.state
-            .get::<T>()
-            .ok_or(ResidentError::StateMissing(std::any::type_name::<T>()))
+    /// 与 [`crate::ResidentService`] 内部持有的同一张 `AppState` 表；形状与
+    /// `AppCtx::state` 一致，类型未通过 `PluginStart::provide` 安装时返回 `None`。
+    pub fn state<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
+        self.state.get::<T>()
     }
 
     /// 是否已经请求停用。
@@ -243,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn state_reports_missing_type_by_name() {
+    fn state_is_none_for_a_type_that_was_not_provided() {
         let ctx = ResidentCtx::new(
             ResidentId::new("room-1").expect("valid id"),
             "chat.room",
@@ -253,9 +251,6 @@ mod tests {
             AppState::default(),
             Arc::new(ResidentMetrics::default()),
         );
-        assert_eq!(
-            ctx.state::<u64>(),
-            Err(ResidentError::StateMissing(std::any::type_name::<u64>()))
-        );
+        assert!(ctx.state::<u64>().is_none());
     }
 }

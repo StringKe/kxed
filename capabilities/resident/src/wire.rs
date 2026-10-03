@@ -97,6 +97,7 @@ impl ResidentReleaseReply {
 /// `ResidentCallError::{TooLarge,Codec}`。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WireError {
     TooLarge,
     Codec,

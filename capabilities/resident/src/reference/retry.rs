@@ -66,10 +66,9 @@ impl Schedule {
     }
 }
 
-/// 可自动重试的全部结局：`Unavailable`（放置面还没收敛或没有可用 owner）与
-/// `Busy`（容量或邮箱满，请求被就地拒绝）。这两类都证明本次调用没有进过任何
-/// handler；`Timeout` / `Interrupted` / `ReplyUndeliverable` 的 owner 可能已经执行，其余都是终局。
-fn is_retryable<E>(error: &ResidentCallError<E>) -> bool {
+/// 框架自动重试的结局只有 `Unavailable` 与 `Busy`，比公开的 `is_retryable` 窄：
+/// `Superseded` 要业务决定是否先重读状态，`Closed` 是本进程停机，原地重发没有意义。
+fn retried_by_framework<E>(error: &ResidentCallError<E>) -> bool {
     matches!(
         error,
         ResidentCallError::Unavailable | ResidentCallError::Busy
@@ -80,7 +79,7 @@ pub(super) fn classify<R: Resident>(
     error: ResidentCallError<R::Error>,
     call: R::Call,
 ) -> AttemptError<R> {
-    if is_retryable(&error) {
+    if retried_by_framework(&error) {
         AttemptError::Retry(error, call)
     } else {
         AttemptError::Final(error)
@@ -215,9 +214,9 @@ mod tests {
     }
 
     #[test]
-    fn only_unavailable_and_busy_are_retryable() {
-        assert!(is_retryable(&ResidentCallError::<u8>::Unavailable));
-        assert!(is_retryable(&ResidentCallError::<u8>::Busy));
+    fn only_unavailable_and_busy_are_retried_by_the_framework() {
+        assert!(retried_by_framework(&ResidentCallError::<u8>::Unavailable));
+        assert!(retried_by_framework(&ResidentCallError::<u8>::Busy));
         for error in [
             ResidentCallError::Timeout,
             ResidentCallError::Interrupted,
@@ -231,7 +230,10 @@ mod tests {
             ResidentCallError::Closed,
             ResidentCallError::Panic,
         ] {
-            assert!(!is_retryable(&error), "{error:?} must never be retried");
+            assert!(
+                !retried_by_framework(&error),
+                "{error:?} must never be retried"
+            );
         }
     }
 }

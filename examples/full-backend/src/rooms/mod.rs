@@ -117,7 +117,9 @@ async fn submit_settlement(
     room: &str,
     settlement: Settlement,
 ) -> Result<(), String> {
-    let service = ctx.state::<TaskService>().map_err(text)?;
+    let service = ctx
+        .state::<TaskService>()
+        .ok_or("TaskService was not provided")?;
     SettleRoom {
         room: room.to_owned(),
         fence: settlement.fence,
@@ -166,7 +168,7 @@ impl NormalTask for SettleRoom {
                         text: format!("{} round {} +{}", self.room, self.round, self.amount),
                     },
                 )
-                .map_err(|reject| format!("{reject:?}"))
+                .map_err(text)
         })
     }
 }
@@ -192,9 +194,7 @@ pub(super) async fn score(
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
     let room = room_ref(&room).map_err(bad_request)?;
-    room.call(RoomCall::Score(request.points))
-        .await
-        .map_err(call_error)?;
+    room.call(RoomCall::Score(request.points)).await?;
     Ok("accepted\n")
 }
 
@@ -203,7 +203,7 @@ pub(super) async fn snapshot(
     Path(room): Path<String>,
 ) -> Result<String, AppErr> {
     let room = room_ref(&room).map_err(bad_request)?;
-    match room.call(RoomCall::Snapshot).await.map_err(call_error)? {
+    match room.call(RoomCall::Snapshot).await? {
         RoomReply::Snapshot {
             round,
             pending,
@@ -234,51 +234,6 @@ fn bad_request(message: String) -> AppErr {
     AppErr::new(StatusCode::BAD_REQUEST, message)
 }
 
-/// 503 只给确定没进 handler 的错误，调用方可以退避重试；`Score` 不幂等，
-/// owner 可能已执行的 `Timeout`、`Interrupted`、`ReplyUndeliverable` 映射成 504/502，
-/// 与 facade 的 dispatch 口径一致，调用方不能盲目重发。
-fn call_error(error: ResidentCallError<String>) -> AppErr {
-    let status = match error {
-        ResidentCallError::Unavailable
-        | ResidentCallError::Busy
-        | ResidentCallError::Superseded
-        | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,
-        ResidentCallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
-        ResidentCallError::Interrupted | ResidentCallError::ReplyUndeliverable => {
-            StatusCode::BAD_GATEWAY
-        }
-        ResidentCallError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    AppErr::new(status, error.to_string())
-}
-
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_superseded_call_is_a_retryable_503() {
-        let error = call_error(ResidentCallError::Superseded);
-        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
-    }
-
-    #[test]
-    fn a_call_that_may_have_executed_is_never_a_retryable_503() {
-        let cases = [
-            (ResidentCallError::Timeout, StatusCode::GATEWAY_TIMEOUT),
-            (ResidentCallError::Interrupted, StatusCode::BAD_GATEWAY),
-            (
-                ResidentCallError::ReplyUndeliverable,
-                StatusCode::BAD_GATEWAY,
-            ),
-        ];
-        for (error, expected) in cases {
-            assert_eq!(call_error(error).status(), expected);
-        }
-    }
 }
