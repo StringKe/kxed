@@ -30,10 +30,19 @@ impl LiveComponent for Parked {
     }
 }
 
+struct DroppedSignal(Arc<Notify>);
+
+impl Drop for DroppedSignal {
+    fn drop(&mut self) {
+        self.0.notify_one();
+    }
+}
+
 #[derive(Clone, Default)]
 struct StuckFirstDrop {
     parked: Parked,
     dropping: Arc<Notify>,
+    cancelled: Arc<Notify>,
     stuck: bool,
 }
 
@@ -52,7 +61,9 @@ impl LiveComponent for StuckFirstDrop {
 
     fn drop_component<'a>(&'a mut self) -> crate::ComponentFuture<'a> {
         let (stuck, dropping) = (self.stuck, self.dropping.clone());
+        let cancelled = stuck.then(|| DroppedSignal(self.cancelled.clone()));
         Box::pin(async move {
+            let _cancelled = cancelled;
             if stuck {
                 dropping.notify_one();
                 std::future::pending::<()>().await;
@@ -125,10 +136,12 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
     }
 }
 
-#[tokio::test]
-async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
+/// 重挂撞上执行中的旧页，命令结束后延后摘除旧页，返回时旧页已卡在 `drop_component` 里。
+async fn old_page_stuck_in_a_deferred_drop(
+    drop_timeout: Duration,
+) -> (LivecellRuntime, StuckFirstDrop) {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
-        drop_timeout: Duration::from_millis(100),
+        drop_timeout,
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -162,6 +175,12 @@ async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
     tokio::time::timeout(Duration::from_secs(5), template.dropping.notified())
         .await
         .expect("the old page reaches drop_component after its command");
+    (runtime, template)
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
+    let (runtime, _template) = old_page_stuck_in_a_deferred_drop(Duration::from_millis(100)).await;
     runtime.shutdown().await.unwrap();
     let stats = runtime.stats();
     assert_eq!(
@@ -169,6 +188,19 @@ async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
         "shutdown returned before the old page's drop_component ran out its drop_timeout"
     );
     assert_eq!(stats.pages, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_window_end_cancels_an_old_page_still_in_its_deferred_drop() {
+    let (runtime, template) = old_page_stuck_in_a_deferred_drop(Duration::from_secs(30)).await;
+
+    runtime
+        .shutdown_until(std::future::ready(()))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(1), template.cancelled.notified())
+        .await
+        .expect("the deferred drop_component kept running after the shutdown window");
 }
 
 #[tokio::test]

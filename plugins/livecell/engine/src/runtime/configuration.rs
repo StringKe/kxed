@@ -63,7 +63,7 @@ impl LivecellRuntime {
                 pages: Mutex::new(HashMap::new()),
                 mounting: Default::default(),
                 retiring: Mutex::new(Vec::new()),
-                deferred_retirements: tokio::sync::watch::Sender::new(()),
+                deferred_retirements: Mutex::new(tokio::task::JoinSet::new()),
                 counters: Default::default(),
                 topics: Mutex::new(Default::default()),
                 sessions: Mutex::new(HashMap::new()),

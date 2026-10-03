@@ -179,7 +179,7 @@ impl LivecellRuntime {
 
     /// 旧页还在执行命令时重挂拿不到它的锁：命令结束后再按同一 viewer 与 session 摘除。
     /// 等锁以 command_timeout 为界，超时计入 command_lock_timeouts，旧页留到 resume_ttl；
-    /// 拿到锁时已在 drain 就交给 shutdown 释放；摘除开始后才进入 drain 的，shutdown 在窗口内等这次释放结束。
+    /// 拿到锁时已在 drain 就交给 shutdown 释放；摘除开始后才进入 drain 的，shutdown 在窗口内等这次释放结束，窗口结束时取消。
     pub(super) fn retire_after_command(
         &self,
         page: String,
@@ -189,9 +189,13 @@ impl LivecellRuntime {
     ) {
         let runtime = self.clone();
         let limit = self.inner.config.command_timeout;
-        let tracked = self.inner.deferred_retirements.subscribe();
-        tokio::spawn(async move {
-            let _tracked = tracked;
+        let mut deferred = self
+            .inner
+            .deferred_retirements
+            .lock()
+            .expect("Livecell deferred retirements");
+        while deferred.try_join_next().is_some() {}
+        deferred.spawn(async move {
             let Ok(mut state) = tokio::time::timeout(limit, old.lock_owned()).await else {
                 let _ = runtime.lock_timed_out(&page);
                 return;

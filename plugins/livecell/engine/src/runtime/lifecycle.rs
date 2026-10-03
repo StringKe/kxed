@@ -1,5 +1,5 @@
 use super::*;
-use futures_util::future::{select, BoxFuture, Either, FutureExt};
+use futures_util::future::{join, select, BoxFuture, Either, FutureExt};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::future::Future;
 use std::sync::atomic::Ordering;
@@ -14,7 +14,7 @@ impl LivecellRuntime {
     }
 
     /// 各 page 并发 drop：一个卡住的 page 不拖住其余 page 的 `drop_component`。
-    /// `window` 结束时仍未完成的 page 计数告警后放弃，单个 page 的 drop 失败同样只告警，与 sweep 一致。
+    /// `window` 结束时仍未完成的 page 计数告警后放弃、延后摘除被取消，单个 page 的 drop 失败同样只告警，与 sweep 一致。
     pub async fn shutdown_until(
         &self,
         window: impl Future<Output = ()>,
@@ -41,30 +41,34 @@ impl LivecellRuntime {
         for job in self.inner.take_retiring() {
             dropping.push(retiring::retire_component(self.inner.clone(), job).boxed());
         }
-        let deferred = self.inner.clone();
-        dropping.push(
-            async move {
-                deferred.deferred_retirements.closed().await;
-                ("deferred retirements".to_string(), Ok(()))
-            }
-            .boxed(),
+        let mut deferred = std::mem::take(
+            &mut *self
+                .inner
+                .deferred_retirements
+                .lock()
+                .expect("Livecell deferred retirements"),
         );
-        let mut window = std::pin::pin!(window);
-        loop {
-            let step = match select(dropping.next(), window.as_mut()).await {
-                Either::Left((next, _)) => Some(next),
-                Either::Right(_) => None,
-            };
-            let Some(next) = step else {
-                tracing::warn!(skipped = dropping.len(), "Livecell shutdown window ended before every page finished drop_component; the remaining pages are skipped");
-                break;
-            };
-            let Some((page, result)) = next else {
-                break;
-            };
-            if let Err(error) = result {
-                tracing::warn!(page = %page, error = %error, "Livecell component drop failed during shutdown");
-            }
+        let settled = join(
+            async {
+                while let Some((page, result)) = dropping.next().await {
+                    if let Err(error) = result {
+                        tracing::warn!(page = %page, error = %error, "Livecell component drop failed during shutdown");
+                    }
+                }
+            },
+            async { while deferred.join_next().await.is_some() {} },
+        );
+        let finished = matches!(
+            select(std::pin::pin!(settled), std::pin::pin!(window)).await,
+            Either::Left(_)
+        );
+        if !finished {
+            tracing::warn!(
+                skipped_pages = dropping.len(),
+                cancelled_deferred_retirements = deferred.len(),
+                "Livecell shutdown window ended before every page finished drop_component; the remaining pages are skipped and deferred retirements are cancelled"
+            );
+            deferred.abort_all();
         }
         Ok(())
     }
