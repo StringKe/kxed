@@ -185,7 +185,7 @@ fn compile_key(
                 .decode(value.expose_secret())
                 .map(Zeroizing::new)
                 .map_err(|_| invalid_key())?;
-            if bytes.len() < minimum_hmac_bytes(source.algorithm) {
+            if bytes.len() < source.algorithm.minimum_hmac_bytes() {
                 return Err(invalid_key());
             }
             DecodingKey::from_secret(bytes.as_slice())
@@ -227,15 +227,6 @@ fn compile_key(
         key,
         validation,
     })
-}
-
-fn minimum_hmac_bytes(algorithm: JwtAlgorithm) -> usize {
-    match algorithm {
-        JwtAlgorithm::Hs256 => 32,
-        JwtAlgorithm::Hs384 => 48,
-        JwtAlgorithm::Hs512 => 64,
-        _ => usize::MAX,
-    }
 }
 
 fn invalid_key() -> PluginError {

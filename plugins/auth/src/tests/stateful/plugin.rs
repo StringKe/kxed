@@ -273,11 +273,21 @@ async fn guard_access_supplies_grants_to_handler_permission_checks() {
     let auth = running.state::<AuthSessions>().unwrap();
     let router = running.http().unwrap();
     let mut statuses = Vec::new();
-    for subject in [Some("alice"), Some("bob"), None] {
+    // 默认空 abilities 的 token 没有任何权限，`*` 等同账户权限。
+    for (subject, abilities) in [
+        (Some("alice"), vec!["*"]),
+        (Some("bob"), vec!["*"]),
+        (Some("alice"), Vec::new()),
+        (None, Vec::new()),
+    ] {
         let mut request = Request::builder().uri("/report");
         if let Some(subject) = subject {
+            let options = LoginOptions {
+                abilities: abilities.into_iter().map(String::from).collect(),
+                ..LoginOptions::default()
+            };
             let issued = auth
-                .issue_token(AuthPrincipal::new(subject), LoginOptions::default())
+                .issue_token(AuthPrincipal::new(subject), options)
                 .await
                 .unwrap();
             let bearer = format!("Bearer {}", issued.token.expose_secret());
@@ -290,6 +300,7 @@ async fn guard_access_supplies_grants_to_handler_permission_checks() {
         statuses,
         [
             StatusCode::OK,
+            StatusCode::FORBIDDEN,
             StatusCode::FORBIDDEN,
             StatusCode::UNAUTHORIZED
         ]

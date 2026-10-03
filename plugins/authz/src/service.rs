@@ -2,9 +2,10 @@ use crate::config::valid_request;
 use crate::engine::{compile, GuardPolicies, Request};
 use crate::unavailable_log::UnavailableLog;
 use crate::AuthorizationConfig;
-use kxed_core::access::{AccessFailure, Grants, GuardAccessRegistry};
+use kxed_core::access::{AccessError, AccessFailure, Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{canonical_path, GuardName, Identity, PathPrefixTable};
+use kxed_plugin_auth::{AuthGuards, TokenScope};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
@@ -16,6 +17,8 @@ pub struct AuthorizationService {
     guards: BTreeMap<GuardName, GuardPolicies>,
     unavailable_log: UnavailableLog,
     access: Option<Arc<GuardAccessRegistry>>,
+    /// 其他认证 plugin 提供身份时为 `None`，没有 token abilities 可查。
+    auth: Option<Arc<AuthGuards>>,
     /// 值为 true 表示 public；未命中任何规则的路径不是 public。
     paths: PathPrefixTable<bool>,
 }
@@ -31,6 +34,7 @@ impl AuthorizationService {
         config: &AuthorizationConfig,
         default: &GuardName,
         access: Option<Arc<GuardAccessRegistry>>,
+        auth: Option<Arc<AuthGuards>>,
     ) -> PluginResult<Self> {
         let guards = compile(config, default)?;
         Ok(Self {
@@ -38,6 +42,7 @@ impl AuthorizationService {
             unavailable_log: UnavailableLog::new(guards.keys()),
             guards,
             access,
+            auth,
             paths: PathPrefixTable::new(
                 config
                     .public_paths
@@ -98,6 +103,25 @@ impl AuthorizationService {
         let Some(policies) = self.guards.get(identity.guard().as_str()) else {
             return Ok(false);
         };
+        let scope = match &self.auth {
+            Some(auth) => {
+                let started = std::time::Instant::now();
+                auth.token_scope(identity).await.map_err(|_| {
+                    let failure = AccessFailure {
+                        error: AccessError::Unavailable,
+                        timed_out: false,
+                        elapsed: started.elapsed(),
+                    };
+                    self.unavailable(identity, failure)
+                })?
+            }
+            None => TokenScope::Account,
+        };
+        let abilities = match &scope {
+            TokenScope::Revoked => return Ok(false),
+            TokenScope::Abilities(abilities) => Some(abilities.as_slice()),
+            _ => None,
+        };
         let grants = match &self.access {
             Some(access)
                 if policies.needs_grants() && access.contains(identity.guard().as_str()) =>
@@ -115,6 +139,7 @@ impl AuthorizationService {
             object,
             action,
             grants: &grants,
+            abilities,
         }))
     }
 

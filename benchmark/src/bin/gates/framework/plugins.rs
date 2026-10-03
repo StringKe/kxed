@@ -243,7 +243,13 @@ async fn get_as(addr: SocketAddr, path: &str, bearer: &str) -> Result<http::Resp
 
 async fn user_bearer(users: &AuthSessions, subject: &str) -> Result<String, String> {
     let issued = users
-        .issue_token(AuthPrincipal::new(subject), LoginOptions::default())
+        .issue_token(
+            AuthPrincipal::new(subject),
+            LoginOptions {
+                abilities: vec!["*".to_string()],
+                ..LoginOptions::default()
+            },
+        )
         .await
         .map_err(|error| error.to_string())?;
     Ok(format!("Bearer {}", issued.token.expose_secret()))

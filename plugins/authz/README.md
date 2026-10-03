@@ -40,7 +40,15 @@ policy 与 grouping 可写 `guard`，缺省为 `auth.default_guard`，与显式�
 
 permission 的 name 不能含 `*`。domain 取身份的 tenant。policy 的 `domain = "*"` 匹配任意 tenant，也匹配没有 tenant 的身份；没有 tenant 的身份只受这类 policy 约束。grouping 必须写具体 domain。
 
-裁决只看 guard、subject、tenant 与 grants，不区分身份方式，也不读取 token 签发时的 abilities：受限 token 与同一账户的 session 得到相同结论。token 的 abilities 上限由 handler 调用 `AuthSessions::allows` 检查，见 [认证合同](../../docs/AUTH.md#签发与使用)。
+有状态 token 签发时的 abilities 是账户权限的上限。使用 `AuthPlugin` 时，裁决先按 `AuthGuards::token_scope` 取得身份的范围：
+
+| 身份 | 裁决 |
+| --- | --- |
+| session、JWT、abilities 含 `*` 的 token | 与账户相同 |
+| abilities 不含 `*` 的 token | 只有 permission policy 的 allow 生效，且该 permission 必须同时被 `GuardAccess` 的权限与 abilities 覆盖（覆盖规则同权限通配，ability 可写 `report.*`）；identity 与 role policy 的 allow 不生效；全部 deny 照常生效；abilities 为空的 token 只能访问 public path |
+| 认证记录已撤销或与身份不符 | 拒绝 |
+
+认证记录读取失败与 `GuardAccess` 故障一样返回带 `Retry-After: 1` 的 503。同一上限也作用于 `GuardAccessRegistry`：`AuthPlugin` 为有认证记录存储的 guard 注册的来源对受限 token 只返回交集权限、不返回角色，`AppCtx::require_role` 与 `require_permission` 因此按同一上限裁决。其他认证 plugin 提供身份时没有 `AuthGuards`，裁决不区分身份方式。
 
 ```toml
 [[policies]]

@@ -4,5 +4,7 @@ mod http;
 mod issuers;
 mod metrics;
 mod password;
+mod policy;
+mod scope;
 mod stateful;
 mod support;

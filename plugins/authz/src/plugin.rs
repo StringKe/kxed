@@ -32,8 +32,9 @@ impl Plugin for AuthorizationPlugin {
             let auth = ctx.config::<AuthConfig>()?;
             // 其他认证 plugin 提供 AuthCapability 时没有 AuthGuards，只能沿用 auth 配置的默认 guard。
             let mut declared = Vec::new();
-            let default = match ctx.state::<AuthGuards>() {
-                Ok(guards) => {
+            let auth_guards = ctx.state::<AuthGuards>().ok();
+            let default = match &auth_guards {
+                Some(guards) => {
                     declared.extend(guards.declared().cloned());
                     let named = config
                         .policies
@@ -49,10 +50,11 @@ impl Plugin for AuthorizationPlugin {
                     }
                     guards.default_guard().clone()
                 }
-                Err(_) => auth.default_guard.clone(),
+                None => auth.default_guard.clone(),
             };
             let access = ctx.state::<GuardAccessRegistry>().ok();
-            let service = AuthorizationService::build(config.as_ref(), &default, access)?;
+            let service =
+                AuthorizationService::build(config.as_ref(), &default, access, auth_guards)?;
             declared.extend(service.policy_guards().cloned());
             let metrics = ctx.provide(AuthorizationMetrics::new(default, declared))?;
             let service = ctx.provide(service)?;

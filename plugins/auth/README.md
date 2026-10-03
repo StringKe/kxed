@@ -88,7 +88,19 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 
 每把 key 的 `issuer` 必须出现在 `auth.jwt.issuers` 中，该 key 只接受 `iss` 等于它的 token；只有一个 issuer 时 `issuer` 可省略。`Identity` 只由 guard 与 `sub` 确定，不含 issuer，所以不同 issuer 的 key 必须落在不同 guard（key 的 `guard`，未设置时为 `auth.jwt.guard`），否则启动失败。这样合作方签发的 `sub = "admin"` 属于合作方 guard，不会得到内部 guard 中 `admin` 的身份与授权；同一 issuer 的轮换 key 可以共用 guard。
 
-HMAC key 使用标准 Base64，encoded material 最多 8192 bytes，HS256、HS384、HS512 的 decoded key 分别至少为 32、48、64 bytes。RSA、EC 与 EdDSA key 使用最多 65536 bytes 的 PEM。algorithm 与 material format 必须匹配。所有已配置 key 即使 JWT 当前关闭，也会在 plugin startup 解析；错误只返回稳定类别，不输出 secret。
+HMAC key 使用标准 Base64，encoded material 最多 8192 bytes，HS256、HS384、HS512 的 decoded key 分别至少为 32、48、64 bytes（RFC 7518 第 3.2 节），解码失败或长度不足在配置加载时拒绝，错误只写算法与下限。RSA、EC 与 EdDSA key 使用最多 65536 bytes 的 PEM。algorithm 与 material format 必须匹配。所有已配置 key 即使 JWT 当前关闭，也会在 plugin startup 解析；错误只返回稳定类别，不输出 secret。
+
+JWT 验签使用 `jsonwebtoken` 的 `aws_lc_rs` 后端，启用本 package（以及 facade 的 `auth`、`auth-session`、`authz`、`livecell-fly`）会编译 aws-lc-rs，构建环境需要 C 编译器与 cmake。另一后端 `rust_crypto` 依赖的 `rsa` crate 有尚无修复版本的 RUSTSEC-2023-0071，不作为可选项。
+
+## token abilities 与授权上限
+
+`LoginOptions::abilities` 是有状态 token 的权限上限。`AuthGuards::token_scope(identity)` 给出 `TokenScope`：session、JWT 与 abilities 含 `*` 的 token 为 `Account`，其余 token 为 `Abilities(..)`，认证记录不存在或与身份的 guard、subject、tenant 不符为 `Revoked`。`AuthPlugin` 为带认证记录存储的 guard 注册到 `GuardAccessRegistry` 的来源按这个范围收窄：受限 token 只得到 `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），没有角色；`Revoked` 得到空 grants。`AppCtx::require_role`、`require_permission` 与 `AuthorizationPlugin` 因此都按 token 上限裁决，`AuthorizationPlugin` 的完整规则见其 README。`AuthSessions::allows(identity, ability)` 仍可在 handler 里检查单个 ability。
+
+`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths` 与 `auth.default_policy` 判定原始路径是否要求身份，与 HTTP layer 一样先 `canonical_path`，无法唯一解码时返回 `None`。不经过 HTTP router 的路径（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。
+
+## 默认值的取舍
+
+`default_policy` 默认 `anonymous`：登录与公开入口必须匿名可达，默认拒绝由 `AuthorizationPlugin` 的 default deny 提供。token 默认有效期 30 天：token 是可撤销的服务端记录，签发时可用 `LoginOptions::lifetime_seconds` 缩短。guard 有 `AuthStore` 而没有 `AuthSessionValidator` 时，启动写一条 warn：停用或删除账户不会让已签发的 token 与 session 失效，需要显式 `revoke` 或注册 validator。
 
 ## Password verification 与 lifecycle
 

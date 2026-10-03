@@ -8,6 +8,7 @@ mod layer;
 mod metrics;
 mod password;
 mod plugin;
+mod scope;
 mod stateful;
 
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
@@ -16,6 +17,7 @@ pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKey
 pub use metrics::{AuthMetrics, AuthOutcome};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use plugin::{AuthCapability, AuthPlugin};
+pub use scope::TokenScope;
 #[cfg(feature = "storage-sql")]
 pub use stateful::SqlAuthStore;
 pub use stateful::{

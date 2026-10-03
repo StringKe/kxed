@@ -117,6 +117,6 @@ impl AuthorizationMetrics {
 
     /// 未注册 plugin 时只输出 family 声明，没有可枚举的 guard。
     pub fn idle_metrics() -> String {
-        format!("# TYPE {FAMILY} counter\n")
+        format!("# HELP {FAMILY} HTTP authorization decisions for non-public requests by guard and outcome.\n# TYPE {FAMILY} counter\n")
     }
 }

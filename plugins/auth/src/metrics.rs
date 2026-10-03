@@ -105,7 +105,8 @@ impl AuthMetrics {
 
     /// Prometheus text；每个 guard 的每个 outcome 与每个 unavailable cause 都输出，零值也不省略。
     pub fn render_metrics(&self) -> String {
-        let mut output = format!("# TYPE {FAMILY} counter\n");
+        let mut output = String::new();
+        header(&mut output, FAMILY);
         for (guard, counters) in &self.guards {
             for outcome in AuthOutcome::ALL {
                 let value = counters[outcome.index()].load(Ordering::Relaxed);
@@ -116,7 +117,7 @@ impl AuthMetrics {
                 );
             }
         }
-        let _ = writeln!(output, "# TYPE {UNAVAILABLE_FAMILY} counter");
+        header(&mut output, UNAVAILABLE_FAMILY);
         for cause in UnavailableCause::ALL {
             let _ = writeln!(
                 output,
@@ -124,7 +125,7 @@ impl AuthMetrics {
                 cause.count()
             );
         }
-        let _ = writeln!(output, "# TYPE {TIMEOUT_FAMILY} counter");
+        header(&mut output, TIMEOUT_FAMILY);
         for (guard, timeouts) in &self.timeouts {
             for path in StoreTimeouts::PATHS {
                 let value = timeouts.count(path);
@@ -134,9 +135,9 @@ impl AuthMetrics {
                 );
             }
         }
-        let _ = writeln!(output, "# TYPE {RENEW_FAMILY} counter");
+        header(&mut output, RENEW_FAMILY);
         let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failures());
-        let _ = writeln!(output, "# TYPE {EXHAUSTED_FAMILY} counter");
+        header(&mut output, EXHAUSTED_FAMILY);
         let _ = writeln!(
             output,
             "{EXHAUSTED_FAMILY} {}",
@@ -157,8 +158,28 @@ impl AuthMetrics {
 
     /// 未注册 plugin 时只输出 family 声明，没有可枚举的 guard。
     pub fn idle_metrics() -> String {
-        format!(
-            "# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n# TYPE {TIMEOUT_FAMILY} counter\n# TYPE {RENEW_FAMILY} counter\n# TYPE {EXHAUSTED_FAMILY} counter\n"
-        )
+        let mut output = String::new();
+        for family in [
+            FAMILY,
+            UNAVAILABLE_FAMILY,
+            TIMEOUT_FAMILY,
+            RENEW_FAMILY,
+            EXHAUSTED_FAMILY,
+        ] {
+            header(&mut output, family);
+        }
+        output
     }
+}
+
+fn header(output: &mut String, family: &str) {
+    let help = match family {
+        FAMILY => "HTTP authentication results by primary guard and outcome.",
+        UNAVAILABLE_FAMILY => "Authentication unavailable results by cause.",
+        TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
+        RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
+        _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
+    };
+    let _ = writeln!(output, "# HELP {family} {help}");
+    let _ = writeln!(output, "# TYPE {family} counter");
 }

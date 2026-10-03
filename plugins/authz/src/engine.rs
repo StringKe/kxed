@@ -42,6 +42,8 @@ pub(crate) struct Request<'a> {
     pub object: &'a str,
     pub action: &'a str,
     pub grants: &'a Grants,
+    /// 受限 token 的 abilities；`Some` 时只有被它覆盖的 permission allow 生效。
+    pub abilities: Option<&'a [String]>,
 }
 
 #[derive(Default)]
@@ -89,11 +91,12 @@ impl GuardPolicies {
         !self.roles.is_empty() || !self.permissions.is_empty()
     }
 
-    /// 有任一 allow 命中且没有 deny 命中才放行。
+    /// 有任一 allow 命中且没有 deny 命中才放行。受限 token 的 identity 与 role allow 不生效，deny 照常。
     pub(crate) fn decide(&self, request: &Request<'_>) -> bool {
         let mut verdict = Verdict::default();
+        let account_allow = request.abilities.is_none();
         if let Some(objects) = self.identities.get(request.subject) {
-            objects.apply(request, &mut verdict);
+            objects.apply(request, account_allow, &mut verdict);
         }
         if !self.roles.is_empty() {
             let inherited = self.inherited_roles(request.subject, request.domain);
@@ -103,7 +106,7 @@ impl GuardPolicies {
                 .filter(|role| *role != request.subject);
             for role in inherited.chain(request.grants.roles()) {
                 if let Some(objects) = self.roles.get(role) {
-                    objects.apply(request, &mut verdict);
+                    objects.apply(request, account_allow, &mut verdict);
                 }
             }
         }
@@ -163,7 +166,7 @@ impl GuardPolicies {
     fn apply_permission(&self, grant: &str, request: &Request<'_>, verdict: &mut Verdict) {
         let Some(prefix) = grant.strip_suffix('*') else {
             if let Some(objects) = self.permissions.get(grant) {
-                objects.apply(request, verdict);
+                objects.apply(request, ability_allows(request, grant), verdict);
             }
             return;
         };
@@ -172,10 +175,19 @@ impl GuardPolicies {
             .range::<str, _>((Bound::Included(prefix), Bound::Unbounded));
         for (name, objects) in range.take_while(|(name, _)| name.starts_with(prefix)) {
             if permission_matches(grant, name) {
-                objects.apply(request, verdict);
+                objects.apply(request, ability_allows(request, name), verdict);
             }
         }
     }
+}
+
+/// policy 的 permission 名必须同时被 abilities 覆盖，allow 才生效。
+fn ability_allows(request: &Request<'_>, permission: &str) -> bool {
+    request.abilities.is_none_or(|abilities| {
+        abilities
+            .iter()
+            .any(|ability| ability == permission || permission_matches(ability, permission))
+    })
 }
 
 impl Objects {
@@ -194,28 +206,29 @@ impl Objects {
 
     /// prefix 条目覆盖自身与以 `/` 分隔的下级路径，候选只有 `/`、请求路径本身和它在每个 `/` 前的前缀。
     /// 规则不以 `/` 结尾，`/x/` 按 `/x` 裁决，否则只写 exact deny 的路径可被尾斜杠绕过。
-    fn apply(&self, request: &Request<'_>, verdict: &mut Verdict) {
+    fn apply(&self, request: &Request<'_>, allow: bool, verdict: &mut Verdict) {
         let path = match request.object.strip_suffix('/') {
             Some(trimmed) if !trimmed.is_empty() => trimmed,
             _ => request.object,
         };
         if let Some(targets) = self.0.get(path) {
-            Rule::apply_all(&targets.exact, request, verdict);
-            Rule::apply_all(&targets.prefix, request, verdict);
+            Rule::apply_all(&targets.exact, request, allow, verdict);
+            Rule::apply_all(&targets.prefix, request, allow, verdict);
         }
         let ancestors = path
             .match_indices('/')
             .map(|(index, _)| &path[..index.max(1)]);
         for ancestor in ancestors.filter(|ancestor| *ancestor != path) {
             if let Some(targets) = self.0.get(ancestor) {
-                Rule::apply_all(&targets.prefix, request, verdict);
+                Rule::apply_all(&targets.prefix, request, allow, verdict);
             }
         }
     }
 }
 
 impl Rule {
-    fn apply_all(rules: &[Rule], request: &Request<'_>, verdict: &mut Verdict) {
+    /// `allow` 为 false 时只记 deny。
+    fn apply_all(rules: &[Rule], request: &Request<'_>, allow: bool, verdict: &mut Verdict) {
         for rule in rules {
             let domain = &*rule.domain == "*" || &*rule.domain == request.domain;
             // axum 用 GET handler 响应未单独注册的 HEAD，HEAD 必须同时受 GET 规则约束。
@@ -224,7 +237,8 @@ impl Rule {
                 || (request.action == "HEAD" && &*rule.action == "GET");
             if domain && action {
                 match rule.effect {
-                    PolicyEffect::Allow => verdict.allow = true,
+                    PolicyEffect::Allow if allow => verdict.allow = true,
+                    PolicyEffect::Allow => {}
                     PolicyEffect::Deny => verdict.deny = true,
                 }
             }

@@ -1,8 +1,6 @@
 use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
-use crate::{
-    AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, AuthPolicy, UnavailableCause,
-};
+use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::{Request, State};
 use axum::http::header::{AUTHORIZATION, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -10,22 +8,14 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{
-    canonical_path, GuardName, Identity, IdentitySet, PathPrefixTable, RequestContext,
-};
+use kxed_core::{canonical_path, GuardName, Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
-    policy: PathPolicy,
     max_bearer_bytes: usize,
     jwt: Option<JwtVerifier>,
     guards: Arc<AuthGuards>,
     metrics: Arc<AuthMetrics>,
-}
-
-struct PathPolicy {
-    default: AuthPolicy,
-    rules: PathPrefixTable<AuthPolicy>,
 }
 
 impl AuthRuntime {
@@ -36,7 +26,6 @@ impl AuthRuntime {
         actor_id: ActorIdKind,
     ) -> PluginResult<Arc<Self>> {
         Ok(Arc::new(Self {
-            policy: PathPolicy::compile(config),
             max_bearer_bytes: config.max_bearer_bytes,
             jwt: JwtVerifier::compile(config, actor_id)?,
             guards,
@@ -54,27 +43,6 @@ impl AuthRuntime {
         };
         let sessions = self.guards.get(guard).ok_or(Rejection::Unauthorized)?;
         Ok(Arc::new(sessions.authenticate_token(token).await?))
-    }
-}
-
-impl PathPolicy {
-    fn compile(config: &AuthConfig) -> Self {
-        let anonymous = config
-            .anonymous_paths
-            .iter()
-            .map(|prefix| (prefix.as_str(), AuthPolicy::Anonymous));
-        let required = config
-            .required_paths
-            .iter()
-            .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
-        Self {
-            default: config.default_policy,
-            rules: PathPrefixTable::new(anonymous.chain(required)),
-        }
-    }
-
-    fn requires_identity(&self, path: &str) -> bool {
-        self.rules.lookup(path).copied().unwrap_or(self.default) == AuthPolicy::Required
     }
 }
 
@@ -110,7 +78,7 @@ async fn authenticate(
         },
         Err(rejection) => return rejection.record(metrics, guard),
     };
-    let required = runtime.policy.requires_identity(path);
+    let required = runtime.guards.requires_identity_canonical(path);
     if let Err(rejection) = resolve(&runtime, credentials, context, path, required).await {
         return rejection.record(metrics, guard);
     }

@@ -1,8 +1,11 @@
 use crate::config::section_error;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use jsonwebtoken::{Algorithm, AlgorithmFamily};
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
 use std::collections::HashSet;
+use zeroize::Zeroizing;
 
 const MAX_KEYS: usize = 32;
 const MAX_ISSUERS: usize = 16;
@@ -219,6 +222,7 @@ impl JwtKeyConfig {
         match &self.material {
             JwtKeyMaterial::HmacBase64 { value } => {
                 validate_material(value.expose_secret(), MAX_HMAC_BASE64_BYTES, true)?;
+                validate_hmac_length(self.algorithm, value.expose_secret())?;
             }
             JwtKeyMaterial::Pem { value } => {
                 validate_material(value.expose_secret(), MAX_PEM_BYTES, false)?;
@@ -249,6 +253,32 @@ impl JwtAlgorithm {
     pub(crate) fn family(self) -> AlgorithmFamily {
         self.into_jsonwebtoken().family()
     }
+
+    /// RFC 7518 3.2：HMAC key 不短于摘要长度。
+    pub(crate) fn minimum_hmac_bytes(self) -> usize {
+        match self {
+            Self::Hs256 => 32,
+            Self::Hs384 => 48,
+            Self::Hs512 => 64,
+            _ => usize::MAX,
+        }
+    }
+}
+
+/// 错误文本只写算法与下限，不回显密钥。
+fn validate_hmac_length(algorithm: JwtAlgorithm, value: &str) -> Result<(), ConfigError> {
+    let bytes = STANDARD
+        .decode(value)
+        .map(Zeroizing::new)
+        .map_err(|_| section_error("JWT verification key material is not valid base64"))?;
+    let minimum = algorithm.minimum_hmac_bytes();
+    if bytes.len() < minimum {
+        return Err(section_error(format!(
+            "JWT verification key for {:?} must decode to at least {minimum} bytes",
+            algorithm.into_jsonwebtoken()
+        )));
+    }
+    Ok(())
 }
 
 fn validate_values(name: &str, values: &[String], limit: usize) -> Result<(), ConfigError> {

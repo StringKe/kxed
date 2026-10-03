@@ -93,6 +93,38 @@ fn unknown_key_inside_jwt_key_material_is_rejected() {
     assert!(misplaced_kid.section::<AuthConfig>().is_err());
 }
 
+#[test]
+fn hmac_keys_shorter_than_the_digest_are_rejected_without_echoing_them() {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    let check = |algorithm: &str, bytes: usize| {
+        let value = STANDARD.encode(vec![7u8; bytes]);
+        let repository = ConfigLoader::testing()
+            .with_override(
+                "auth.jwt.keys",
+                [json!({
+                    "algorithm": algorithm,
+                    "material": {"format": "hmac_base64", "value": value}
+                })],
+            )
+            .unwrap()
+            .load()
+            .unwrap();
+        repository
+            .section::<AuthConfig>()
+            .map(|_| ())
+            .map_err(|error| (error.to_string(), value))
+    };
+    let (error, value) = check("HS256", 31).expect_err("31 bytes is below HS256");
+    assert!(error.contains("at least 32 bytes"), "{error}");
+    assert!(!error.contains(&value), "{error}");
+    assert!(check("HS256", 32).is_ok());
+    let (error, value) = check("HS512", 63).expect_err("63 bytes is below HS512");
+    assert!(error.contains("at least 64 bytes"), "{error}");
+    assert!(!error.contains(&value), "{error}");
+    assert!(check("HS384", 48).is_ok());
+}
+
 /// 请求路径先解码再匹配，写成 URL 形式的规则永远不会命中，保护会静默失效。
 #[test]
 fn path_rules_must_be_written_in_decoded_form() {

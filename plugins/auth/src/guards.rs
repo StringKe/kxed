@@ -1,4 +1,4 @@
-use crate::{AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig};
+use crate::{AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
 use kxed_core::access::GuardAccess;
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,6 +59,29 @@ pub struct AuthGuards {
     declared: BTreeSet<GuardName>,
     guards: BTreeMap<GuardName, Arc<AuthSessions>>,
     paths: PathPrefixTable<GuardName>,
+    policy: PathPolicy,
+}
+
+struct PathPolicy {
+    default: AuthPolicy,
+    rules: PathPrefixTable<AuthPolicy>,
+}
+
+impl PathPolicy {
+    fn compile(config: &AuthConfig) -> Self {
+        let anonymous = config
+            .anonymous_paths
+            .iter()
+            .map(|prefix| (prefix.as_str(), AuthPolicy::Anonymous));
+        let required = config
+            .required_paths
+            .iter()
+            .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
+        Self {
+            default: config.default_policy,
+            rules: PathPrefixTable::new(anonymous.chain(required)),
+        }
+    }
 }
 
 impl AuthGuards {
@@ -66,22 +89,40 @@ impl AuthGuards {
         default: GuardName,
         declared: BTreeSet<GuardName>,
         guards: BTreeMap<GuardName, Arc<AuthSessions>>,
-        paths: &[GuardPathConfig],
+        config: &AuthConfig,
     ) -> Self {
         Self {
             default,
             declared,
             guards,
             paths: PathPrefixTable::new(
-                paths
+                config
+                    .guard_paths
                     .iter()
                     .map(|rule| (rule.prefix.as_str(), rule.guard.clone())),
             ),
+            policy: PathPolicy::compile(config),
         }
     }
 
     pub fn default_guard(&self) -> &GuardName {
         &self.default
+    }
+
+    /// 原始请求路径是否按 `auth.required_paths` 与 `auth.default_policy` 要求身份；
+    /// 与 HTTP layer 同样先 `canonical_path`，无法唯一解码的路径返回 `None`。
+    pub fn requires_identity(&self, path: &str) -> Option<bool> {
+        canonical_path(path).map(|path| self.requires_identity_canonical(&path))
+    }
+
+    /// `path` 须已 canonical。
+    pub(crate) fn requires_identity_canonical(&self, path: &str) -> bool {
+        self.policy
+            .rules
+            .lookup(path)
+            .copied()
+            .unwrap_or(self.policy.default)
+            == AuthPolicy::Required
     }
 
     /// 原始请求路径的 primary guard，与 HTTP layer 同样先 `canonical_path`；

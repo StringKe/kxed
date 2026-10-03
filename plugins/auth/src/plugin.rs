@@ -1,5 +1,6 @@
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
+use crate::scope::ScopedAccess;
 use crate::{
     AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator, AuthSessions, AuthStore,
     PasswordVerifier,
@@ -142,17 +143,12 @@ impl Plugin for AuthPlugin {
             #[cfg(feature = "session")]
             let retries = crate::stateful::RetrySlots::default();
             let names = declared.keys().cloned().collect();
-            let mut access = GuardAccessRegistry::new();
+            let sources: Vec<_> = declared
+                .iter()
+                .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
+                .collect();
             let mut built = BTreeMap::new();
             for (name, guard) in declared {
-                if let Some(source) = &guard.access {
-                    let timeout = config.stateful_for(name.as_str()).operation_timeout_seconds;
-                    access.register(
-                        name.clone(),
-                        source.clone(),
-                        std::time::Duration::from_secs(timeout),
-                    );
-                }
                 if guard.validator.is_some() && guard.store.is_none() {
                     return Err(format!(
                         "authentication guard {name} has a validator without an AuthStore"
@@ -176,8 +172,12 @@ impl Plugin for AuthPlugin {
                     actor_id,
                 )
                 .map_err(|error| error.to_string())?;
-                if let Some(validator) = &guard.validator {
-                    sessions = sessions.with_validator(validator.clone());
+                match &guard.validator {
+                    Some(validator) => sessions = sessions.with_validator(validator.clone()),
+                    None => tracing::warn!(
+                        guard = %name,
+                        "authentication guard has an AuthStore without an AuthSessionValidator: disabling or deleting an account does not invalidate issued tokens or sessions until they are revoked"
+                    ),
                 }
                 #[cfg(feature = "session")]
                 if guard.sessions {
@@ -207,10 +207,21 @@ impl Plugin for AuthPlugin {
                     .into_iter()
                     .map(|(name, sessions)| (name, Arc::new(sessions))),
             );
+            let mut access = GuardAccessRegistry::new();
+            for (name, inner) in sources {
+                let timeout = config.stateful_for(name.as_str()).operation_timeout_seconds;
+                let source: Arc<dyn GuardAccess> = match guards.get(&name) {
+                    Some(sessions) => Arc::new(ScopedAccess {
+                        inner,
+                        sessions: sessions.clone(),
+                    }),
+                    None => inner,
+                };
+                access.register(name, source, std::time::Duration::from_secs(timeout));
+            }
             ctx.provide(access)?;
             let default = config.default_guard.clone();
-            let guards =
-                ctx.provide(AuthGuards::new(default, names, guards, &config.guard_paths))?;
+            let guards = ctx.provide(AuthGuards::new(default, names, guards, &config))?;
             let metrics =
                 AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
                     .with_store_timeouts(&guards);
