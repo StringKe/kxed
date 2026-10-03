@@ -182,12 +182,13 @@ impl SessionBackend for FailingSave {
 }
 
 /// user 与 admin 已在 `session` 上登录；plugin 的 session 后端按 `delete_down` 删除失败、按 `delete_held` 删除挂住，
-/// `session` 自己的保存按 `save_down` 失败，`user_gate` 控制 user 存储的改绑与撤销。
+/// `session` 自己的保存按 `save_down` 失败，`user_gate` 控制 user 存储 `user_store` 的改绑与撤销。
 pub(super) struct TwoGuards {
     pub(super) running: RunningPluginHarness,
     pub(super) user: Arc<AuthSessions>,
     pub(super) admin: Arc<AuthSessions>,
     pub(super) user_gate: Arc<Gate>,
+    pub(super) user_store: Arc<GatedRebind>,
     pub(super) cookies: MokaStore,
     pub(super) session: Session,
     pub(super) delete_down: Arc<AtomicBool>,
@@ -210,11 +211,12 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
         down: delete_down.clone(),
         held: delete_held.clone(),
     };
+    let user_store = gated(&user_gate, 16);
     let running = harness
         .plugin(SessionPlugin::with_backend(backend))
         .plugin(
             AuthPlugin::new()
-                .with_store(gated(&user_gate, 16))
+                .with_store(user_store.clone())
                 .with_sessions()
                 .guard(admin_guard),
         )
@@ -244,6 +246,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
         user,
         admin,
         user_gate,
+        user_store,
         cookies,
         session,
         delete_down,

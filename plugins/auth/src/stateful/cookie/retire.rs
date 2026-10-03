@@ -85,6 +85,7 @@ impl AuthSessions {
         previous: Id,
         mut stranded: Vec<Stranded>,
     ) -> bool {
+        let bound = previous.to_string();
         let mut delay = FIRST_DELAY;
         for _ in 0..ATTEMPTS {
             tokio::time::sleep(delay).await;
@@ -92,7 +93,9 @@ impl AuthSessions {
                 return true;
             }
             // 不用 spawn：撤销要留在 `in_background` 的计时范围内，并随总时限一起放弃。
-            let revoked = stranded.iter().map(|guard| self.revoke_stranded(guard));
+            let revoked = stranded
+                .iter()
+                .map(|guard| self.revoke_stranded(guard, &bound));
             let settled = futures_util::future::join_all(revoked).await;
             stranded = stranded
                 .into_iter()
@@ -114,13 +117,13 @@ impl AuthSessions {
             .map_or(0, |cookie| cookie.retries.0.available_permits())
     }
 
-    async fn revoke_stranded(&self, guard: &Stranded) -> bool {
+    async fn revoke_stranded(&self, guard: &Stranded, previous: &str) -> bool {
         let Ok(now) = now() else {
             return false;
         };
         let record = match guard.store.load(&guard.record, now, false).await {
-            Ok(Some(record)) => record,
-            Ok(None) => return true,
+            Ok(Some(record)) if record.cookie_id.as_deref() == Some(previous) => record,
+            Ok(_) => return true,
             Err(_) => return false,
         };
         let Ok(audit) = self.audit(None) else {
