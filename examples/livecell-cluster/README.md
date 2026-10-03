@@ -146,7 +146,17 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 - `src/main.rs` 的 `main`：先调用 `kxed::logging::init()`，默认输出 info 以上，`RUST_LOG` 可覆盖；stdout 非阻塞写入，缓冲上限 8192 行，写不及时丢新行，不阻塞 tokio worker，guard 活到 `main` 结束时刷出缓冲。进程入口是 `App::run_blocking`：停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
 - `src/main.rs` 的 `serve`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`KXED_EXAMPLE_BROADCAST_TOKEN` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
 - `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 先比对 Bearer token，再调用 `LivecellRuntime::push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
-- `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。同时落盘的上传最多 16 个，名额满时 handler 立即返回 `UploadError::Busy`，不排队等待：浏览器收到带 `Retry-After` 的 `503`，响应体是 `{"error":"livecell upload storage is full"}`，这次拒绝计入 `kxed_livecell_upload_handler_total{outcome="unavailable"}`，不计入 `failed`。不排队是因为共享卷挂起时阻塞线程既不返回也不能取消，不设上限会占满 tokio 阻塞池，饿死同池的 Fabric 地址解析。写入失败（磁盘满、只读卷）仍是 `UploadError::Failed`，浏览器收到固定文案的 `422`，原文只进日志。临时文件写完先 `sync_all` 再 rename，rename 后再 fsync 共享目录，主机崩溃后正式文件名下不会是空文件或半截文件。page 与 name 只接受 1..=128 字节的 `[A-Za-z0-9._-]` 且不以 `.` 开头，客户端给的名字因此不能写出共享目录；单个文件最多 5 MiB，每个 page 最多 4 个文件，同名上传覆盖旧文件。handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。目录总量按本文开头的三层上限回收：写入前超出 256 个文件或 256 MiB 时按修改时间删除最早的文件，不区分它属于哪个 page，被删文件的 `shared:` token 随即失效。
+- `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。
+
+  | 条件 | 行为 | 指标或日志 |
+  |---|---|---|
+  | 同时落盘的上传已有 16 个 | handler 立即返回 `UploadError::Busy`，不排队等待：浏览器收到带 `Retry-After` 的 `503`，响应体是 `{"error":"livecell upload storage is full"}`。不排队是因为共享卷挂起时阻塞线程既不返回也不能取消，不设上限会占满 tokio 阻塞池，饿死同池的 Fabric 地址解析 | 计入 `kxed_livecell_upload_handler_total{outcome="unavailable"}`，不计入 `failed` |
+  | 写入失败（磁盘满、只读卷） | `UploadError::Failed`，浏览器收到固定文案的 `422` | 原文只进日志 |
+  | 目录写入前超出 256 个文件或 256 MiB | 按本文开头的三层上限回收：按修改时间删除最早的文件，不区分它属于哪个 page，被删文件的 `shared:` token 随即失效 | - |
+
+  - 临时文件写完先 `sync_all` 再 rename，rename 后再 fsync 共享目录，主机崩溃后正式文件名下不会是空文件或半截文件。
+  - page 与 name 只接受 1..=128 字节的 `[A-Za-z0-9._-]` 且不以 `.` 开头，客户端给的名字因此不能写出共享目录；单个文件最多 5 MiB，每个 page 最多 4 个文件，同名上传覆盖旧文件。
+  - handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。
 - `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
 - `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返。

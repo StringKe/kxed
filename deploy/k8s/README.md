@@ -50,7 +50,15 @@ kubectl -n kxed create secret generic kxed-task-storage \
 
 Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL、MySQL、Redis 与 Valkey Task 驱动，自行组合 facade 的应用按数据源启用 `task-postgres`、`task-mysql` 或 `task-redis` feature；框架不按 Pod 数量选择驱动或数据源。
 
-应用还把 `kxed-resources` Secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下它是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖写出的 key，其余取值与 compose `n1` 相同；Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换；`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。其 `resources.toml` 选择 `mode = "external"`，`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥，`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
+应用还把 `kxed-resources` Secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下它是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖写出的 key，其余取值与 compose `n1` 相同。
+
+- Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
+- kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
+- 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
+- Secret 的 `resources.toml` 选择 `mode = "external"`；`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。
+- Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。
+
+配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
 
 ```bash
 : "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
@@ -162,7 +170,15 @@ KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
 
 ## Ingress：HTTP 和 WebSocket，L4 用 Service
 
-Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。服务端只在连接空闲 15 秒时发 WebSocket Ping，Ingress 用 ingress-nginx 的 `proxy-read-timeout` 与 `proxy-send-timeout` annotation 把代理读写超时设为 3600 秒，与 EC2 和 Compose 的 NGINX 一致；controller 默认的 60 秒会断开空闲 WebSocket。`proxy-request-buffering` 设为 `"off"`，请求体直接流向应用：controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接。`proxy-next-upstream-tries` 设为 `"2"`：controller 默认对连接级错误在 Pod 间最多试 3 次，Pod 连接数满后「接入即关」时，全体 Pod 过载下每个请求会多出两轮连接；设为 2 只换一次 Pod。换用其他 controller 时按它的注解设置同等超时、关闭请求体缓冲并限制重投次数。
+Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。Ingress 带下列 ingress-nginx annotation：
+
+| annotation | 取值 | 原因 |
+|---|---|---|
+| `proxy-read-timeout`、`proxy-send-timeout` | 3600 秒，与 EC2 和 Compose 的 NGINX 一致 | 服务端只在连接空闲 15 秒时发 WebSocket Ping，controller 默认的 60 秒会断开空闲 WebSocket |
+| `proxy-request-buffering` | `"off"`，请求体直接流向应用 | controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接 |
+| `proxy-next-upstream-tries` | `"2"`，只换一次 Pod | controller 默认对连接级错误在 Pod 间最多试 3 次，Pod 连接数满后「接入即关」时，全体 Pod 过载下每个请求会多出两轮连接 |
+
+换用其他 controller 时按它的注解设置同等超时、关闭请求体缓冲并限制重投次数。
 
 ingress-nginx 到 Pod 的上游 keep-alive 空闲上限默认 60 秒，长于应用 30 秒的读头时限，controller 可能把请求写到应用正在关闭的连接上而回 502。部署前在 controller 的 ConfigMap（官方 manifest 中为 `ingress-nginx/ingress-nginx-controller`）设置 `upstream-keepalive-timeout: "20"`；这是 controller 全局项，Ingress 注解改不了，本目录的 Ingress 资源因此无法携带它。换用其他 controller 时同样把上游空闲上限设到 30 秒以下。
 
@@ -200,7 +216,19 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 `app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 提供共享 Redis Session。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
 
-`startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。进程在全部 Plugin start 完成后才开始应答 `/healthz`，`startupProbe` 以 `periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30` 给出 60 秒启动预算，与 EC2 liveness 的 60 秒启动宽限一致。这个预算必须大于各启动步骤的 `startup_timeout` 之和（`database.startup_timeout`、`redis.startup_timeout`、`tasks.storage.startup_timeout` 默认各 10 秒，最大 300 秒）；调大其中任一项时同步调大 `failureThreshold`，否则慢启动的 Pod 会在启动步骤自己超时前被 kubelet 反复重启。`cargo xtask kustomize-contract` 要求 `timeoutSeconds` 显式写出且 `failureThreshold × periodSeconds` 不小于 60 秒。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式；PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
+`startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。
+
+- 进程在全部 Plugin start 完成后才开始应答 `/healthz`。`startupProbe` 以 `periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30` 给出 60 秒启动预算，与 EC2 liveness 的 60 秒启动宽限一致。
+- 这个预算必须大于各启动步骤的 `startup_timeout` 之和（`database.startup_timeout`、`redis.startup_timeout`、`tasks.storage.startup_timeout` 默认各 10 秒，最大 300 秒）。调大其中任一项时同步调大 `failureThreshold`，否则慢启动的 Pod 会在启动步骤自己超时前被 kubelet 反复重启。`cargo xtask kustomize-contract` 要求 `timeoutSeconds` 显式写出且 `failureThreshold × periodSeconds` 不小于 60 秒。
+- 发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。
+
+Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此：
+
+- 三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，随后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。
+- 宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式。
+- PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。
+
+容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
 ### 内存上限
 

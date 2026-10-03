@@ -1,6 +1,13 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`；每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派，多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`，每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。所有 overlay 都配置独立运维端口，公开路由不得发布 `/healthz`、`/readyz`。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、systemd和Dockerfile。
+`static.sh` 不创建云资源。它检查以下内容：
+
+- 用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。
+- 运维端口只走私网；所有 overlay 都配置独立运维端口，公开路由不得发布 `/healthz`、`/readyz`。
+- `fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
+- 滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。
+- 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。
+- 通过 Rust xtask 的 `ec2-env-contract` 解析 EC2 env preset，验证 proxy fd 上限、YAML、systemd 和 Dockerfile。
 
 `static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard，并用 actionlint 校验 `.github/workflows`；`static-manifests.sh` 检查 workflow 的每个 `uses:` 都固定到 40 位 commit SHA、Dependabot 覆盖 github-actions 生态与全部按 digest 固定的镜像、`.github` 与 Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`。
 
@@ -38,7 +45,14 @@ KXED_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
 kind delete cluster --name kxed-schema
 ```
 
-`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。app 与 split 的 public Pod 都只在 `9090` 提供 `/healthz`、`/readyz`、`/metrics`，脚本用 `kubectl port-forward` 把对外服务的 Deployment 的 `9090` 接到本机 loopback，经 `--management-host` 与 `--management-port` 检查 readiness 与 metrics，并要求数据面上这三个路径返回 404；Gateway 与 Ingress 不发布这三个路径，404 来自路由未匹配。完整运行验证用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 依次验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
+`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。
+
+- 协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。
+- app 与 split 的 public Pod 都只在 `9090` 提供 `/healthz`、`/readyz`、`/metrics`。脚本用 `kubectl port-forward` 把对外服务的 Deployment 的 `9090` 接到本机 loopback，经 `--management-host` 与 `--management-port` 检查 readiness 与 metrics，并要求数据面上这三个路径返回 404；Gateway 与 Ingress 不发布这三个路径，404 来自路由未匹配。
+- 完整运行验证用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 依次验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。
+- 最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。
+
+按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
 
 ```bash
 export KXED_RUNTIME_CONTEXT=kind-kxed-runtime

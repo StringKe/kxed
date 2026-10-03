@@ -1,6 +1,14 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共三十二条告警：scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；[`prometheus-overload.yaml`](prometheus-overload.yaml) 是同一 `rule_files` 列表里的第二个规则文件，共二十三条持续限载、饱和、回调超时与卡住、依赖存储故障告警，与前者一起加载：admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、共享限流后端失败、数据库连接池占满、数据库归还检查失败、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂。[`prometheus-service.yaml`](prometheus-service.yaml) 是第三个规则文件（group `kxed-service`），共十二条服务质量与版本告警：HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、多节点 mesh 未配 PSK、wire 形状不符、Task 存储只在本进程、Task 记录不可读被结算和 Task 存储时钟跳变。三个文件必须一起加载，任一个缺失都会让对应的故障面没有告警。安装前还要使用与生产 Prometheus 相同版本验证并加载：
+告警规则分三个标准 Prometheus rule file，放在同一 `rule_files` 列表里。三个文件必须一起加载，任一个缺失都会让对应的故障面没有告警。
+
+| 文件 | 告警数 | 覆盖的告警 |
+|---|---|---|
+| [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限 |
+| [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十三条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、共享限流后端失败、数据库连接池占满、数据库归还检查失败、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
+| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十二条服务质量与版本告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、多节点 mesh 未配 PSK、wire 形状不符、Task 存储只在本进程、Task 记录不可读被结算和 Task 存储时钟跳变 |
+
+`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml \
@@ -9,7 +17,22 @@ promtool check rules deploy/observability/prometheus-rules.yaml \
 promtool test rules deploy/observability/prometheus-*.test.yaml
 ```
 
-单测按告警面分成十个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发，[`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) 覆盖成员下降、full-mesh session 不一致、Busy 比与 inbound drop，[`prometheus-service.test.yaml`](prometheus-service.test.yaml) 覆盖 `kxed-service` 组的全部十二条，[`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) 覆盖 admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝，[`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) 覆盖 Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿，[`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) 覆盖数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Presence admission 与 listener 错误，[`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) 覆盖 Task 存储变慢，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event，[`prometheus-session.test.yaml`](prometheus-session.test.yaml) 覆盖 HTTP session，[`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) 覆盖 target 丢失与 Watchdog。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
+单测按告警面分成十个文件：
+
+| 文件 | 覆盖 |
+|---|---|
+| [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
+| [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
+| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十二条 |
+| [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
+| [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
+| [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Presence admission 与 listener 错误 |
+| [`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) | Task 存储变慢 |
+| [`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) | 放置面、Resident 与 Event |
+| [`prometheus-session.test.yaml`](prometheus-session.test.yaml) | HTTP session |
+| [`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) | target 丢失与 Watchdog |
+
+每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`，与 Prometheus 默认的 web 监听端口相同，同机运行的 agent 须以 `--web.listen-address` 改用其他端口。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
