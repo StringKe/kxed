@@ -381,8 +381,7 @@ request permit 在请求头解析完成后才获取，连接本身另有几道�
 | 请求头 30s 内没有读完（keep-alive 连接等待下一个请求的空闲期同样计入） | 关闭连接 | 无 |
 | 请求行加全部请求头超过 16384 字节（每条 HTTP/1 连接读写缓冲上限 16 KiB） | 返回 431 并关闭连接；已接纳的连接在拿到 permit 之前因此各自最多保留 16 KiB 请求头 | 无 |
 | handler 读请求体时相邻两帧的等待超过 `server.http.body_idle_timeout`，或从第一次读取起超过 `server.http.body_timeout` | 读取返回错误，response 固定改为 408 并带 `Connection: close`，不再读取剩余请求体 | 无 |
-| `Content-Length` 超过 `server.http.max_body_bytes` | 不调用 handler，直接返回 413 并带 `Connection: close` | `kxed_http_responses_total{class="4xx"}` |
-| 没有 `Content-Length` 的请求体读到超过 `server.http.max_body_bytes` | 读取返回错误，response 固定改为 413 并带 `Connection: close`，不再读取剩余请求体；`Json`、`Bytes` 等 extractor 同样回 413 | 同上 |
+| handler 读取的请求体累计超过 `server.http.max_body_bytes`（无论有无 `Content-Length`，至多读入这么多字节） | 读取返回错误，response 改为 413 并带 `Connection: close`，不再读取剩余请求体；handler 自己已返回 413 时保留它的响应（例如路由为超限渲染的页面）；`Json`、`Bytes` 等 extractor 同样回 413 | `kxed_http_responses_total{class="4xx"}` |
 | 连接上的一次写（响应头、响应体、升级后的 WebSocket 帧）持续无进展超过 `server.http.write_idle_timeout` | 关闭连接，停止读取响应的对端不能让 response body 与 request permit 一直存活 | `kxed_outbound_write_timeout_total{lifecycle="write"}` |
 | 服务端先结束连接（handler 未读完请求体就应答、`Connection: close` 或上述超时） | 写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额 | `kxed_http_linger_active` 报告收尾 task 占用 |
 | 收尾 task 的进程级 256 个名额用尽 | 直接关闭 socket，不再读取；业务 TCP 连接的收尾（第 5.2 节）共用这 256 个名额 | `kxed_http_linger_skipped_total` |

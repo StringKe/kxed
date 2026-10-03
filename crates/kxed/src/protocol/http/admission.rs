@@ -109,10 +109,6 @@ where
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         let max_body = self.runtime.limits.http_max_body_bytes;
-        if request.body().size_hint().lower() > max_body as u64 {
-            let response = body_fault_response(BodyFault::TooLarge);
-            return AdmittedResponse::finished(attach_request_guard(response, guard));
-        }
         request.extensions_mut().insert(guard.request_context());
         let set_cookie = DeadlineSetCookie::default();
         request.extensions_mut().insert(set_cookie.clone());
@@ -198,8 +194,14 @@ where
         };
         active.drop_in_handler_scope(future.take(), "request");
         // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时与超限统一改回 408、413 并关闭连接，残留请求体不再读取。
+        // handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
         let fault = body_fault.as_ref().and_then(|fault| fault.get());
         let response = match (response, fault) {
+            (Some(response), Some(BodyFault::TooLarge))
+                if response.status() == StatusCode::PAYLOAD_TOO_LARGE =>
+            {
+                Some(response)
+            }
             (Some(response), Some(fault)) => {
                 active.drop_in_handler_scope(response, "request");
                 Some(body_fault_response(fault))

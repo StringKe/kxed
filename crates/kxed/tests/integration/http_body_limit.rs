@@ -72,7 +72,7 @@ async fn post_chunked(addr: SocketAddr, path: &str, len: usize) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_declared_length_over_the_limit_is_rejected_before_the_handler_reads() {
+async fn a_declared_length_over_the_limit_answers_413() {
     let running = start(1024).await;
     let response = post_sized(running.http, "/stream", 1025).await;
     let within = post_sized(running.http, "/stream", 1024).await;
