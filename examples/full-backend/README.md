@@ -97,7 +97,7 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 
 Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
-框架不安装 tracing subscriber，`src/logging.rs` 在 main 开头安装：默认只输出 warn 及以上，`RUST_LOG` 可覆盖；日志经 `tracing-appender` 的非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `full_backend_log_dropped_lines_total`。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
+`src/logging.rs` 在 main 开头调用 `kxed::logging::init()`：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `full_backend_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 

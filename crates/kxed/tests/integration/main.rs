@@ -73,6 +73,7 @@ mod livecell_socket_rejection;
 #[cfg(feature = "livecell")]
 mod livecell_upload;
 mod log_redaction;
+mod logging_init;
 mod map_reduce_panic;
 mod metrics_upkeep;
 mod official_plugins;

@@ -123,6 +123,7 @@ mod dispatch_ctx;
 mod events;
 mod jobs;
 mod log_window;
+pub mod logging;
 mod mailbox;
 mod outbound;
 pub mod plugin;

@@ -7,18 +7,13 @@ use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use page::ClusterPage;
 use std::time::Duration;
-use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
-use tracing_subscriber::EnvFilter;
-
-/// stdout 落在慢盘或阻塞的日志驱动上时，写入线程跟不上就丢新行，不阻塞 tokio worker；默认 128000 行的缓冲在慢盘下会长期占内存。
-const BUFFERED_LINES: usize = 8192;
 
 /// 共享卷挂起时卡在 spawn_blocking 里的写入既不返回也不能取消：App 停机完成后 runtime 最多再等这么久，
 /// 之后放弃这些线程让进程正常退出，而不是挂到编排器 SIGKILL。
 const BLOCKING_SHUTDOWN: Duration = Duration::from_secs(5);
 
 fn main() -> kxed::Result<()> {
-    let _log_guard = install_logging();
+    let _logs = kxed::logging::init()?;
     let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -54,18 +49,4 @@ async fn serve() -> kxed::Result<()> {
         .plugin(plugin)
         .run()
         .await
-}
-
-/// 框架不安装 subscriber。默认只输出 warn 以上，`RUST_LOG` 可覆盖；返回的 guard 要活到 main 结束，drop 时刷出缓冲。
-fn install_logging() -> WorkerGuard {
-    let (writer, guard) = NonBlockingBuilder::default()
-        .lossy(true)
-        .buffered_lines_limit(BUFFERED_LINES)
-        .finish(std::io::stdout());
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(writer)
-        .init();
-    guard
 }
