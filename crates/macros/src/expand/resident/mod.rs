@@ -5,6 +5,7 @@
 mod args;
 mod duration;
 
+use crate::support::postcard::reject_self_describing;
 use crate::support::resident_path;
 use crate::support::shape::{fingerprint, type_text};
 use args::{default_namespace, parse_arguments};
@@ -56,6 +57,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             )
         }
     };
+    for ty in [call, reply, error_ty] {
+        if let Err(error) = reject_self_describing(ty, "#[resident] call, reply and error types") {
+            return error.to_compile_error().into();
+        }
+    }
     let (max_call, max_reply) = match (arguments.max_call, arguments.max_reply) {
         (Some(call), Some(reply)) => (call, reply),
         _ => {

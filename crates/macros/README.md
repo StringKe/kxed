@@ -82,7 +82,26 @@ doc 注释、可见性与非 serde 属性不计入。宏只看得到声明处的
 
 ## postcard 不支持的写法
 
-`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 和 `#[serde(skip_serializing_if = ..)]` 在编译期报错：postcard 不支持长度未知的 map，且按位置解码，省略字段会让后续字段错位。宏看不到外部类型的定义，`#[dispatch]` 参数与返回里的外部类型、`serde_json::Value` 这类依赖 `deserialize_any` 的类型仍在运行时以编码错误失败。
+`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 和 `#[serde(skip_serializing_if = ..)]` 在编译期报错：postcard 不支持长度未知的 map，且按位置解码，省略字段会让后续字段错位。
+
+postcard 不自描述，靠 `deserialize_any` 解码的动态值类型能编码，对端却解不开。下列位置直接写出这类已知类型时在编译期报错：
+
+| Macro | 检查的类型 |
+|---|---|
+| `#[task]` | 结构体字段、`output`、`error` |
+| `#[event]` | 结构体字段 |
+| `#[dispatch]` | 参数类型与返回类型 |
+| `#[resident]` | `call`、`reply`、`error` |
+
+已知类型是 `serde_json` 的 `Value`、`Map`、`Number`、`RawValue`，`toml` 的 `Value`、`Table`，`serde_yaml` 的 `Value`、`Mapping`、`Number`，以及 `ciborium::Value` 与 `rmpv::Value`。路径里要出现 crate 名，例如 `serde_json::Value`、`kxed::serde_json::Value`、`Vec<serde_json::Value>`；泛型参数、引用、元组、数组与切片里写出的类型逐层检查。
+
+宏只看得到声明处的语法，下列写法识别不到，仍在运行时以编码或解码错误失败：
+
+- 类型别名，例如 `type Json = serde_json::Value;`。
+- `use serde_json::Value;` 之后只写 `Value`。
+- 其他结构体的字段，例如参数类型 `Payload` 里有一个 `serde_json::Value` 字段。
+- 泛型类型参数实例化成这类类型，以及 `#[serde(untagged)]`、`#[serde(tag = ..)]` 枚举这类同样依赖 `deserialize_any` 的自定义类型。
+- 长度未知的序列。
 
 ## kind 的分配
 

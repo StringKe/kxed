@@ -1,4 +1,4 @@
-use crate::support::postcard::reject_postcard_incompatible;
+use crate::support::postcard::{reject_postcard_incompatible, reject_self_describing};
 use crate::support::shape::{fingerprint, struct_body, type_text};
 use crate::support::wire::{parse_identity, parse_kind};
 use crate::support::{add_serde_derives, parse_integer, parse_version, set_once, task_path};
@@ -59,6 +59,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     if let Err(error) = reject_postcard_incompatible(&input, "task") {
         return error.to_compile_error().into();
+    }
+    for ty in [&arguments.output, &arguments.error].into_iter().flatten() {
+        if let Err(error) = reject_self_describing(ty, "#[task] output and error types") {
+            return error.to_compile_error().into();
+        }
     }
     let shape = shape(&input, &arguments);
     input = add_serde_derives(input, &task);

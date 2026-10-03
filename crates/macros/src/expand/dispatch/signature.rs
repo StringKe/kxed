@@ -1,3 +1,4 @@
+use crate::support::postcard::{reject_self_describing, reject_self_describing_return};
 use syn::{FnArg, Ident, Pat, Signature, Type};
 
 /// 参数分成两类：业务参数按声明顺序进入 wire payload；`AppCtx` 参数不进 wire，
@@ -66,6 +67,10 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         }
         call_args.push(ident);
     }
+    for (_, ty) in &wire {
+        reject_self_describing(ty, "#[dispatch] arguments")?;
+    }
+    reject_self_describing_return(&sig.output, "#[dispatch] return types")?;
     Ok(DispatchSignature {
         wire,
         call_args,

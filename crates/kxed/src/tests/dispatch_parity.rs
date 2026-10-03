@@ -59,15 +59,16 @@ async fn flattened_reply() -> std::result::Result<Flattened, StructuredDispatchE
     Ok(flattened())
 }
 
+/// 宏按类型路径拒绝 `serde_json::Value`，别名识别不到，解码失败仍要在两条路径上一致。
+type JsonDocument = serde_json::Value;
+
 #[dispatch]
-async fn json_reply() -> std::result::Result<serde_json::Value, StructuredDispatchError> {
+async fn json_reply() -> std::result::Result<JsonDocument, StructuredDispatchError> {
     Ok(serde_json::json!({ "a": 1 }))
 }
 
 #[dispatch]
-async fn json_argument(
-    value: serde_json::Value,
-) -> std::result::Result<bool, StructuredDispatchError> {
+async fn json_argument(value: JsonDocument) -> std::result::Result<bool, StructuredDispatchError> {
     Ok(value.is_object())
 }
 

@@ -798,7 +798,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 ### 7.8 Result dispatch
 
-`#[dispatch]` 标注一次请求响应 async function。参数和 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经 postcard 编码再解码后交给函数与调用方，参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：参数信封超出帧上限为 413，函数不执行；应答超出帧上限时函数已经执行，为 502 "dispatch reply undeliverable"，调用方不能把它当作未执行而缩小参数重发；类型无法用 postcard 编码（如 `#[serde(flatten)]`、长度未知的序列）为 500 `dispatch_encode` 并写一条带 dispatch identity 的 warn 日志；应答无法解码（如依赖 `deserialize_any` 的 `serde_json::Value`）时函数已经执行，为 502 `dispatch_reply_undecodable`，调用方不应盲目重试。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
+`#[dispatch]` 标注一次请求响应 async function。参数和 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经 postcard 编码再解码后交给函数与调用方，参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：参数信封超出帧上限为 413，函数不执行；应答超出帧上限时函数已经执行，为 502 "dispatch reply undeliverable"，调用方不能把它当作未执行而缩小参数重发；类型无法用 postcard 编码（如 `#[serde(flatten)]`、长度未知的序列）为 500 `dispatch_encode` 并写一条带 dispatch identity 的 warn 日志；应答无法解码（如经类型别名写出、宏识别不到的 `serde_json::Value`）时函数已经执行，为 502 `dispatch_reply_undecodable`，调用方不应盲目重试。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
 
 远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。操作者是信封的固定字段，值为空时函数以 `system` 执行。信封解不开、identity 或 version 与本机注册不符时一律在 handler 前拒绝，按 `reason="decode|identity|version"` 计入 `kxed_dispatch_schema_mismatch_total`，调用方得到 503 `dispatch_unavailable`（确定未执行）。参数与应答的 postcard 解码要求恰好用尽输入，尾部多出字节按解码失败处理；信封形状变化须整批替换。
 
@@ -814,7 +814,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 ### 7.9 Event
 
-`#[event]` 标注 typed payload，宏提供同步 `emit() -> Result<(), Reject>`；`#[on(EventType)]` 接受一个 Event 参数和可选的第二个参数 `ctx: AppCtx`（取自 EventPlugin 所在 App 的 state），返回 `()` 的 async server-side handler。返回类型可以省略或显式写成 `-> ()`；fallible 或其他 non-unit 返回类型在编译期报错，框架不吞业务结果。`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期报错，因为 postcard 按位置解码；外部类型与 `serde_json::Value` 仍在运行期以编码或解码错误失败。
+`#[event]` 标注 typed payload，宏提供同步 `emit() -> Result<(), Reject>`；`#[on(EventType)]` 接受一个 Event 参数和可选的第二个参数 `ctx: AppCtx`（取自 EventPlugin 所在 App 的 state），返回 `()` 的 async server-side handler。返回类型可以省略或显式写成 `-> ()`；fallible 或其他 non-unit 返回类型在编译期报错，框架不吞业务结果。`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期报错，因为 postcard 按位置解码。Task、Event、dispatch 与 Resident 的 wire 类型里直接写出 `serde_json::Value` 这类依赖 `deserialize_any` 的已知类型同样在编译期报错；类型别名与外部类型内部的字段宏看不到，仍在运行期以编码或解码错误失败，识别范围见 [kxed-macros](../crates/macros/README.md#postcard-不支持的写法)。
 
 `emit` 对每个活进程上的对应本地 handler 各进行一次 best-effort 有界接纳尝试，适合刷新本机 cache、更新进程内索引和本机观测；只有成功进入 subscriber queue 的 delivery 才会执行。Event 不保存历史，离线进程不会补收。
 

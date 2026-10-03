@@ -74,6 +74,7 @@
 - Auth 与 Security 的配置结构体字段同步改名并改为 `std::time::Duration`：`StatefulAuthConfig` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`，`JwtConfig` 的 `clock_skew`、`reject_expiring_in_less_than`，`RateLimitConfig` 的 `redis_timeout`。在 Rust 里构造这些结构体的代码需要改写。
 - SDUI：`TableState`、`ListState`、`PaginationState` 与 `FilterState` 的 `from_location` 改名 `read_location`，`TableState::from_query_string` 改名 `read_query_string`；`DateRangeFilter::{from_key, to_key}` 改名 `{start_key, end_key}`，URL 键 `<key>_from`、`<key>_to` 不变；`ChartKind::from_baseline` 改名 `starts_at_baseline`。迁移：按新名替换调用。
 - SDUI：树的勾选联动结果 `CheckState` 改名 `TreeCheckState`，表格行勾选框的三态 `kxed_livecell_sdui::table::CheckState` 改名 `RowCheckState`，全局搜索的 `SearchError` 改名 `GlobalSearchError`，与检索 plugin 的 `SearchError` 区分。迁移：按新名替换导入与类型标注。
+- `#[task]` 字段与 `output`、`error`，`#[event]` 字段，`#[dispatch]` 参数与返回类型，`#[resident]` 的 `call`、`reply`、`error` 直接写出 `serde_json::Value`、`serde_json::Map` 等依赖 `deserialize_any` 的已知类型时编译失败，这些类型过去要到对端解码才失败。迁移：改成具体的结构体或枚举，或把 JSON 文本放进 `String`；识别范围见 `crates/macros/README.md`。
 
 ### 新增
 

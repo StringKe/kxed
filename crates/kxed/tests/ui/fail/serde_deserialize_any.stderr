@@ -1,0 +1,41 @@
+error: #[event] fields cannot use `serde_json::Value` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+ --> tests/ui/fail/serde_deserialize_any.rs:8:14
+  |
+8 |     payload: serde_json::Value,
+  |              ^^^^^^^^^^^^^^^^^
+
+error: #[event] fields cannot use `kxed::serde_json::Map<String,kxed::serde_json::Value>` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:13:17
+   |
+13 |     labels: Vec<kxed::serde_json::Map<String, kxed::serde_json::Value>>,
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[task] output and error types cannot use `serde_json::Value` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:16:34
+   |
+16 | #[task(mode = "normal", output = serde_json::Value, error = String, max_input = 64, max_result = 64)]
+   |                                  ^^^^^^^^^^^^^^^^^
+
+error: #[task] fields cannot use `serde_json::Number` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:23:24
+   |
+23 |     rows: Option<(u32, serde_json::Number)>,
+   |                        ^^^^^^^^^^^^^^^^^^
+
+error: #[dispatch] arguments cannot use `serde_json::Value` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:27:26
+   |
+27 | async fn store(document: serde_json::Value) -> std::result::Result<(), AppErr> {
+   |                          ^^^^^^^^^^^^^^^^^
+
+error: #[dispatch] return types cannot use `serde_json::value::Value` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:33:44
+   |
+33 | async fn load() -> std::result::Result<Vec<serde_json::value::Value>, AppErr> {
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[resident] call, reply and error types cannot use `serde_json::Value` because postcard is not self-describing and cannot decode types that rely on deserialize_any; use a concrete struct or enum, or carry the document as a String
+  --> tests/ui/fail/serde_deserialize_any.rs:39:19
+   |
+39 | #[resident(call = serde_json::Value, reply = (), error = String, max_call = 64, max_reply = 64)]
+   |                   ^^^^^^^^^^^^^^^^^
