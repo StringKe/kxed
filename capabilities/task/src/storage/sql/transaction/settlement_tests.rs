@@ -19,9 +19,16 @@ async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one
         eprintln!("SKIP: SQLite settles in group commit, not in a detached transaction");
         return;
     }
+    // TLS 连接被回池探测断开时，sqlx 的 rustls 关闭要等服务端回包才放出名额（STORAGE.md 回池探测一节），这里用明文连接只看截止时刻。
+    let separator = if url.contains('?') { '&' } else { '?' };
+    let plaintext = if url.starts_with("postgres") {
+        "sslmode=disable"
+    } else {
+        "ssl-mode=disabled"
+    };
     let connect_timeout = Duration::from_secs(1);
     let config = SqlTaskStoreConfig {
-        url: url.into(),
+        url: format!("{url}{separator}{plaintext}").into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
         max_connections: 2,
         connect_timeout,
