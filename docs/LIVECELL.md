@@ -65,7 +65,15 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。`vite.config.ts` 的 pack 段固定 `dts: false`、`clean: false`、`hash: false`，不设 `globalName`，`outDir` 是与 vendor IIFE 和主题 CSS 共用的 `assets/`；类型检查用该目录唯一的 `tsconfig.json` 执行 `tsc --noEmit`，不产出任何 `.d.ts`。
 
-浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `truthy` 用同一套真值集合；`$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。component、导航挂载和上传 handler 返回的原始错误串不上 wire，浏览器只收到固定文案，原文保存在 `CommandError::detail`，host adapter 在命令结束处以 `kxed::livecell` target 的 WARN 日志写出。字段更新已写入 store 后组件对该更新返回 `Err` 时写入保留、命令不失败，原因同样只进 WARN 日志。第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
+浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `truthy` 用同一套真值集合。
+
+`$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。
+
+业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。
+
+component、导航挂载和上传 handler 返回的原始错误串不上 wire，浏览器只收到固定文案，原文保存在 `CommandError::detail`，host adapter 在命令结束处以 `kxed::livecell` target 的 WARN 日志写出。字段更新已写入 store 后组件对该更新返回 `Err` 时写入保留、命令不失败，原因同样只进 WARN 日志。
+
+第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
 本地交互只使用 Alpine.js。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
 
@@ -132,7 +140,16 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livecell`。首屏 HTML 在本机渲染与跨节点转发两条路径上都携带 `Cache-Control: no-store`，登出后浏览器历史导航不会从缓存重放登录身份下的业务数据。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryContext` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
 
-首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard，无法唯一解码的目标路径直接拒绝；目标路径属于另一个 guard 时裁决为 `NavigationDecision::Reload`，navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理。授权后端出错时裁决为 `NavigationDecision::Unavailable`，它不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503），计入 `LivecellStats::navigation_unavailable`，告警按窗口合并。既未装载 `AuthPlugin` 也未装载 `AuthorizationPlugin` 的进程没有裁决入口，这些路径保持放行，与首屏在同等情况下的行为一致。
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router。engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard。
+
+| 条件 | 裁决与行为 | 指标或日志 |
+| --- | --- | --- |
+| public path | 放行 | - |
+| 无 subject，或策略拒绝 | 返回 `MountError::Forbidden`（HTTP 403，WS 拒绝挂载） | - |
+| 目标路径无法唯一解码 | 直接拒绝 | - |
+| 目标路径属于另一个 guard | `NavigationDecision::Reload`：navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理 | - |
+| 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellStats::navigation_unavailable`，告警按窗口合并 |
+| 既未装载 `AuthPlugin` 也未装载 `AuthorizationPlugin` | 没有裁决入口，这些路径保持放行，与首屏在同等情况下的行为一致 | - |
 
 裁决按页面路径进行，覆盖不经过 HTTP router 的全部入口。`NavigationAuthorizeRequest.reason` 是 `#[non_exhaustive] AuthorizeReason`（engine 与 `kxed_plugin_livecell` 都导出），宿主据此区分裁决发生的位置：
 
@@ -260,7 +277,16 @@ browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 prope
 
 `connection` 和 CSRF 是 opaque、不可预测并与 session/identity 绑定的值：两者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符。`page` 在转发未激活时同样是 32 hex 的纯随机值；转发激活后前置 16 hex 的 pinned tag，见 8.1 节。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
 
-host adapter 把每条会写状态的命令（Event、Navigate、Drop、Remount 等）作为 `livecell-command` managed task 登记进 plugin task group 并执行到结束，HTTP 客户端断开、WebSocket 连接被终止或转发方超时撤回请求都不会在 handler 中途丢弃它，已写出的状态必然连同 revision 与去重记录一起提交；task group 满额或已停止接纳时命令在执行前以 Busy 拒绝。plugin drain 等在途命令的期限是剩余停机预算减去一段预留，预留留给 Livecell 自己的 shutdown 释放窗口与排在后面的 plugin，取 `shutdown_timeout` 的 50%（至少 1 s，不超过当时剩余预算的一半）；已开始执行的命令到这个期限仍未结束时由 task group 中止，handler 可能已写出副作用，结果未知。浏览器看到的结局取决于命令到达的路径：经 mesh 转发的命令由不在停机的接入节点按结果未知回 409（`RuntimeError::Interrupted` 或 `OutcomeUnknown`），浏览器按 revision 分叉重挂而不重发；本机 HTTP 命令受 Transport 的 HTTP drain 切片约束（见 [`SPEC.md`](SPEC.md) 第 13 节第 3 步：剩余窗口的 10%，至少 100 ms），切片到期时连接被取消，浏览器看到的是连接错误而不是 409，Transport 把被取消的连接记为退出错误，进程以非零状态退出，命令本身仍在 task group 里执行到结束或到 drain 期限被中止。`command_timeout` 默认 20 s，长于默认 12 s 的全局 shutdown 窗口，执行时间超过 drain 期限的命令都会被中止；要求在途命令在停机内正常收尾的应用，把 `command_timeout` 设为不超过 shutdown 窗口的一半，或让 handler 自身在更短期限内完成。只读的 `QUERY` 不写状态，在调用方的 future 里执行，调用方断开时随之取消并立即让出 page 锁。
+host adapter 把每条会写状态的命令（Event、Navigate、Drop、Remount 等）作为 `livecell-command` managed task 登记进 plugin task group 并执行到结束，HTTP 客户端断开、WebSocket 连接被终止或转发方超时撤回请求都不会在 handler 中途丢弃它，已写出的状态必然连同 revision 与去重记录一起提交；task group 满额或已停止接纳时命令在执行前以 Busy 拒绝。
+
+plugin drain 等在途命令的期限是剩余停机预算减去一段预留，预留留给 Livecell 自己的 shutdown 释放窗口与排在后面的 plugin，取 `shutdown_timeout` 的 50%（至少 1 s，不超过当时剩余预算的一半）。已开始执行的命令到这个期限仍未结束时由 task group 中止，handler 可能已写出副作用，结果未知。浏览器看到的结局取决于命令到达的路径：
+
+| 命令路径 | 浏览器看到的结局 |
+| --- | --- |
+| 经 mesh 转发 | 不在停机的接入节点按结果未知回 409（`RuntimeError::Interrupted` 或 `OutcomeUnknown`），浏览器按 revision 分叉重挂而不重发 |
+| 本机 HTTP | 受 Transport 的 HTTP drain 切片约束（见 [`SPEC.md`](SPEC.md) 第 13 节第 3 步：剩余窗口的 10%，至少 100 ms）；切片到期时连接被取消，浏览器看到的是连接错误而不是 409。Transport 把被取消的连接记为退出错误，进程以非零状态退出；命令本身仍在 task group 里执行到结束或到 drain 期限被中止 |
+
+`command_timeout` 默认 20 s，长于默认 12 s 的全局 shutdown 窗口，执行时间超过 drain 期限的命令都会被中止；要求在途命令在停机内正常收尾的应用，把 `command_timeout` 设为不超过 shutdown 窗口的一半，或让 handler 自身在更短期限内完成。只读的 `QUERY` 不写状态，在调用方的 future 里执行，调用方断开时随之取消并立即让出 page 锁。
 
 每个 page 同时排队或执行的命令不超过 `max_queued_commands_per_page`：runtime 在等待 page 锁之前先比对不可变的 connection、CSRF 与 viewer，凭据不符直接 Unauthorized，名额已满直接 Busy，因此一个执行缓慢的 page 不会堆积无界的后台 task；同一 session 全部 page 合计同时排队或执行的命令另不超过 `max_queued_commands_per_session`，按同样的时机判定，超出同样直接 Busy，一个 session 的这些命令因此占不满全进程共用的 plugin task 名额。Remount 同样作为 `livecell-command` 占 task 名额，但不经这两级队列，它的在途上界由来源闸的 `source_rps` 与 `command_timeout` 决定；重挂的上界与各模式下的公平边界见 8.2。
 
@@ -342,7 +368,31 @@ WebSocket 连接的每一回合复查认证。服务端 push 路径（含 lag �
 
 浏览器的命令期限按服务端最坏应答时间设定。服务端等页锁至多 `command_timeout`，执行再至多 `command_timeout`（另加 100 ms mount 判定余量），执行超时或 panic 后摘除 page 不等未完成的 `drop_component`，GET capability 的 `limits.command_timeout_ms` 下发这个值，浏览器在首条命令发出时取一次，把每条命令的服务端预算定为 2 × `command_timeout_ms` + 2 s，默认 42 s。三条路径各自的上限：QUERY 不能重放，首段 8 s 后继续等到预算用尽，默认 42 s；POST 首段 8 s 后用同一 `event_id` 重放一次，重放段等到预算用尽，默认 42 s；WebSocket 见下段。capability 未取到或旧节点不下发 `command_timeout_ms` 时沿用固定节拍：QUERY 8 s，POST 两段共 16 s，WebSocket 8 s 后回落 POST 共 24 s；取失败的下一条命令再取一次。WebSocket 命令无论因 8 s 未确认还是因断线改走 POST，POST 首段都从改走时刻起重新计满 8 s，断线前在 WebSocket 上已等的时间不占用 POST 首段与那一次重放。外来 page 的命令另受 `livecell.forward.timeout`（默认 5 s）约束，先于浏览器预算到期：owner 超时未回或 ask 被中止时，写命令与 `UploadCommit` 在 HTTP 上按结果未知回 409，只读 QUERY、首屏与上传票据申请仍回带 `Retry-After` 的 503，WebSocket 代理关闭连接，浏览器按断线回落 POST。
 
-握手 `connect` 帧的 `payload` 带 `{"ack": true}` 的连接上，服务端每收到一条命令帧就先回一帧接收确认 `{"$kxed":"ack","id":<event_id>}`，早于身份复查与执行，跨节点代理时由接入节点在转发前确认；旧服务端忽略这个 payload，旧浏览器不声明它，因此都收不到确认帧。浏览器另发探活帧 `{"$kxed":"ping","id":<非空字符串>}`：服务端在解码命令前识别它，只回同 `id` 的确认帧，不复查身份、不刷新连接存活、不执行，也不断开连接；跨节点代理时由接入节点就地应答、不转发给 owner，探活证明的是浏览器到接入节点这一跳，owner 的可达性由代理 keepalive 与成员视图判定。不认识探活帧的旧服务端把它当畸形命令帧关闭连接，浏览器按断线重连。经 WebSocket 发出的命令 8 s 内连确认都没收到，按半开 socket 处理：`auto` 命令改用同一 `event_id` 走 POST，服务端按 `event_id` 去重，网络切换留下的半开 socket 因此不会让命令失败。回落 POST 的同时弃掉旧 socket 并按断线处理：派发 `livecell:disconnected`，进入重连退避，新连接握手完成后派发 `livecell:realtime-lagged`；服务端命令作为 managed task 执行到结束，断连不会打断仍在执行的慢 handler。之后按 POST 规则再重放一次，仍无应答才进入 fatal。收到确认的命令改等服务端预算，执行慢的命令不再断线；预算用尽仍无回执说明 socket 在确认之后才断开，同样按上面的规则回落 POST。强制 `websocket(...)` 的命令不改走 POST，未确认时 8 s、确认后预算用尽即进入 fatal。建连（等待 `open`）与握手（`connect` 帧发出后等待回执）各有 10 s 客户端期限，超时同样弃掉 socket 按断线重连；握手推迟到在途 HTTP 命令结算期间不计时。WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s, 250 ms × 2^n) 之间均匀随机；连接已就绪时收到 `online` 先弃掉当前 socket 按断线处理（网络切换后旧 socket 可能半开，没有出站数据就等不来 close）；回到可见时若没有在途命令（WebSocket、POST 与 QUERY 都算），向已就绪的连接发一帧探活帧，8 s 内收不到任何服务端帧同样弃掉 socket 按断线处理，期间再次回到可见不重复发送（服务端在当前命令返回后才读下一帧，推送渲染等页锁期间同样不读帧，而 POST 与 QUERY 执行时持有页锁；在途命令由它自己的期限判定半开）；`online` 与回到可见时清零退避，在 0-1 s 的随机延迟后重连，避免大量标签页同时压向服务端；降级为 HTTP-only 后的首次用户交互立即探测。
+握手 `connect` 帧的 `payload` 带 `{"ack": true}` 的连接上，服务端每收到一条命令帧就先回一帧接收确认 `{"$kxed":"ack","id":<event_id>}`，早于身份复查与执行，跨节点代理时由接入节点在转发前确认；旧服务端忽略这个 payload，旧浏览器不声明它，因此都收不到确认帧。
+
+浏览器另发探活帧 `{"$kxed":"ping","id":<非空字符串>}`：服务端在解码命令前识别它，只回同 `id` 的确认帧，不复查身份、不刷新连接存活、不执行，也不断开连接；跨节点代理时由接入节点就地应答、不转发给 owner，探活证明的是浏览器到接入节点这一跳，owner 的可达性由代理 keepalive 与成员视图判定。不认识探活帧的旧服务端把它当畸形命令帧关闭连接，浏览器按断线重连。
+
+经 WebSocket 发出的命令按确认与应答情况处理：
+
+| 条件 | 浏览器行为 |
+| --- | --- |
+| `auto` 命令 8 s 内连确认都没收到（按半开 socket 处理） | 改用同一 `event_id` 走 POST，服务端按 `event_id` 去重；同时弃掉旧 socket 并按断线处理，之后按 POST 规则再重放一次，仍无应答才进入 fatal |
+| 收到确认，预算用尽仍无回执（socket 在确认之后才断开） | 同样按上面的规则回落 POST |
+| 强制 `websocket(...)` 的命令 | 不改走 POST：未确认时 8 s、确认后预算用尽即进入 fatal |
+| 建连（等待 `open`）或握手（`connect` 帧发出后等待回执）超过 10 s 客户端期限 | 弃掉 socket 按断线重连；握手推迟到在途 HTTP 命令结算期间不计时 |
+
+网络切换留下的半开 socket 因此不会让命令失败。按断线处理时派发 `livecell:disconnected`，进入重连退避，新连接握手完成后派发 `livecell:realtime-lagged`；服务端命令作为 managed task 执行到结束，断连不会打断仍在执行的慢 handler。收到确认的命令改等服务端预算，执行慢的命令不再断线。
+
+WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s, 250 ms × 2^n) 之间均匀随机。
+
+| 条件 | 浏览器行为 |
+| --- | --- |
+| 连接已就绪时收到 `online` | 先弃掉当前 socket 按断线处理（网络切换后旧 socket 可能半开，没有出站数据就等不来 close） |
+| 回到可见，且没有在途命令（WebSocket、POST 与 QUERY 都算） | 向已就绪的连接发一帧探活帧，8 s 内收不到任何服务端帧同样弃掉 socket 按断线处理，期间再次回到可见不重复发送 |
+| `online` 或回到可见 | 清零退避，在 0-1 s 的随机延迟后重连，避免大量标签页同时压向服务端 |
+| 降级为 HTTP-only 后的首次用户交互 | 立即探测 |
+
+有在途命令时不发探活帧：服务端在当前命令返回后才读下一帧，推送渲染等页锁期间同样不读帧，而 POST 与 QUERY 执行时持有页锁；在途命令由它自己的期限判定半开。
 
 `LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、每 page 排队命令、命令与 mount 期限、`drop_component` 期限、待释放队列、进程在途上传字节与条数、每 page 上传票据、session notification、notification channel、session 推送字节、resume TTL、未连接 page 的 TTL、活跃连接存活窗口和 sweep 周期设置显式上限。`max_inflight_upload_bytes` 不能小于 `max_upload_bytes`，否则一次满额上传永远无法获准。默认值：
 
@@ -454,15 +504,72 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
-forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST 与 QUERY 命令（在读取与解析 body、归址判定之前，本机 page 的命令同样计入，来源取请求的 primary 身份）、首屏渲染（在按 cookie 归址之前；不带 cookie 或 cookie 落入 Gone/Unsettled 而在本机 mount 的首屏同样计入）、WebSocket 中继和 `POST /_livecell/upload`；上传的名额在字节预留成功后即释放，读 body 与 handler 期间不再计入（见第 4 节上传）。forward 关闭时首屏 GET 只在本机建 page，由一只同参数（`max_inflight`、`source_rps`、`trusted_proxy`）的独立闸在 mount 之前准入，不带 cookie 的 GET 因此不能不限速地占 page 名额；recovery 同时开启时，不带 cookie 的重挂 POST 同样在本机建 page，`/_livecell` 的 POST 命令在读取 body 之前经同一只闸准入，QUERY 不计入。HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。按来源限流使用定长 4096 桶的令牌桶，速率为 `source_rps`，突发为它的 2 倍。限流 key 按哈希落桶，桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存；落桶哈希使用每进程随机密钥，攻击者无法离线构造与指定来源同桶的字符串来定向耗尽其配额。HTTP 面的限流 key 依次取：`livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造）、已认证 viewer 的 guard 加 subject、连接对端 IP；三者都没有时共用一个桶。身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
+准入闸的覆盖范围按 forward 与 recovery 的组合区分：
 
-命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。Remount 不计入这两级队列：它在 owner 上同样占 task 名额，每条至多执行 `command_timeout`，只受上文的准入闸约束（forward 开启时是接入节点的闸，forward 关闭而 recovery 开启时是本机闸；recovery 关闭时没有 Remount），单个来源同时在途的重挂因此约为 `source_rps × command_timeout` 加令牌桶突发，与一个来源铸造多个 session 的情形同属来源闸的上界。session 之上没有按来源的在途上限，各模式只多出上文的准入闸：forward 开启时接入节点的闸覆盖 POST、QUERY、首屏、WebSocket 中继与上传，`max_inflight` 是全局并发额度，`source_rps` 只限来源速率；forward 关闭而 recovery 开启时本机闸覆盖首屏 GET 与 POST 命令，QUERY 不计入；两者都关闭时只有首屏 GET 经本机闸，POST 命令不经任何闸。本机 WebSocket 连接上的命令帧在任何模式下都不经闸。一个来源铸造多个 session 只受首屏闸的 `source_rps` 与 `max_pages` 约束，足够多的 session 合计仍能占满 task group，这时其他命令同样回 Busy，浏览器按 Busy 的重试预算退避，慢命令最迟在 `command_timeout` 结束后归还名额。上传的 handler 另受 `max_inflight_uploads` 约束（见第 4 节上传）。
+| 模式 | 准入闸 | 覆盖范围 |
+| --- | --- | --- |
+| forward 开启 | 接入节点的准入闸 | `/_livecell` 的全部 POST 与 QUERY 命令（在读取与解析 body、归址判定之前，本机 page 的命令同样计入，来源取请求的 primary 身份）；首屏渲染（在按 cookie 归址之前，不带 cookie 或 cookie 落入 Gone/Unsettled 而在本机 mount 的首屏同样计入）；WebSocket 中继；`POST /_livecell/upload`，名额在字节预留成功后即释放，读 body 与 handler 期间不再计入（见第 4 节上传） |
+| forward 关闭 | 一只同参数（`max_inflight`、`source_rps`、`trusted_proxy`）的本机独立闸 | 首屏 GET 只在本机建 page，在 mount 之前经这只闸准入，不带 cookie 的 GET 因此不能不限速地占 page 名额 |
+| forward 关闭、recovery 开启 | 同一只本机闸 | 在上一行之外，不带 cookie 的重挂 POST 同样在本机建 page，`/_livecell` 的 POST 命令在读取 body 之前经这只闸准入；QUERY 不计入 |
+
+HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。
+
+按来源限流使用定长 4096 桶的令牌桶，速率为 `source_rps`，突发为它的 2 倍。限流 key 按哈希落桶，桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存；落桶哈希使用每进程随机密钥，攻击者无法离线构造与指定来源同桶的字符串来定向耗尽其配额。
+
+HTTP 面的限流 key 依次取：
+
+| 顺序 | 限流 key |
+| --- | --- |
+| 1 | `livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造） |
+| 2 | 已认证 viewer 的 guard 加 subject |
+| 3 | 连接对端 IP |
+| 都没有 | 共用一个桶 |
+
+身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
+
+命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。
+
+Remount 不计入这两级队列：它在 owner 上同样占 task 名额，每条至多执行 `command_timeout`，只受上文的准入闸约束（forward 开启时是接入节点的闸，forward 关闭而 recovery 开启时是本机闸；recovery 关闭时没有 Remount），单个来源同时在途的重挂因此约为 `source_rps × command_timeout` 加令牌桶突发，与一个来源铸造多个 session 的情形同属来源闸的上界。
+
+session 之上没有按来源的在途上限，各模式只多出上文的准入闸：
+
+| 模式 | 经闸的请求 |
+| --- | --- |
+| forward 开启 | 接入节点的闸覆盖 POST、QUERY、首屏、WebSocket 中继与上传；`max_inflight` 是全局并发额度，`source_rps` 只限来源速率 |
+| forward 关闭、recovery 开启 | 本机闸覆盖首屏 GET 与 POST 命令，QUERY 不计入 |
+| 两者都关闭 | 只有首屏 GET 经本机闸，POST 命令不经任何闸 |
+
+本机 WebSocket 连接上的命令帧在任何模式下都不经闸。一个来源铸造多个 session 只受首屏闸的 `source_rps` 与 `max_pages` 约束，足够多的 session 合计仍能占满 task group，这时其他命令同样回 Busy，浏览器按 Busy 的重试预算退避，慢命令最迟在 `command_timeout` 结束后归还名额。上传的 handler 另受 `max_inflight_uploads` 约束（见第 4 节上传）。
 
 ### 8.3 状态恢复
 
-`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数；票据在 commit 时消费，其余结局由宿主经 `LivecellRuntime::upload_release`（转发上传在 owner 侧为 `upload_release_nonce`）立即归还。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.append`、`$field.toggle`、`$field.remove`、`$field.reorder`、`$field.duplicate` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.@2.phones`，身份段按 7.2 换成条目此刻的位置后再判定），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add`、`$field.append`、`$field.toggle` 与 `$field.duplicate` 的目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样；Event 的响应带 `resource_limit` command error，Remount 回放越过字节、路径结构或数组条目上限时只丢弃该条（见下文重挂流程）。
+`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数；票据在 commit 时消费，其余结局由宿主经 `LivecellRuntime::upload_release`（转发上传在 owner 侧为 `upload_release_nonce`）立即归还。
 
-优雅下线分三段。`begin_drain` 起本机不再建新 page：本地与经 mesh 转发的首屏和重挂得到 Draining（本机 HTTP 为可重试的 503），经 mesh 代理的新 WebSocket 握手同样得到 Draining，已有 page 与已附着的连接照常处理命令和推送。已有 page 的 navigate 命令与事件内导航不再在本机挂载目标页，改回 `Redirect` 整页加载，由负载均衡送到存活节点；事件已提交的写入照常推进 revision 并记入去重，重发同一 `event_id` 只拿回同一个 `Redirect`。Mailbox drain 之后 owner 不再接收转发命令，mesh ask 回 `Closed`，表示请求没有到达 handler：经 mesh 转发的首屏与 Draining 同样回落本机全新 mount；命令在 recovery 开启时由接入节点与 Draining 同样合成 `unavailable` 重挂信号（HTTP 与 WebSocket 代理一致），关闭时 HTTP 回可重试的 503、WebSocket 代理断开连接；owner 回 `Busy` 时 HTTP 仍是可重试的 503。plugin drain 回收全部远端 attachment，此后代理帧同样得到 Draining：recovery 开启时接入节点按 `unavailable` 合成 remount 信号，关闭时断开连接由浏览器重连。shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队列中过期 component 的 `drop_component`，并等待重挂后在命令结束时才开始摘除的旧页释放完毕，每次调用以 `drop_timeout` 为期限，超时计入 `LivecellStats::drop_timeouts`；整个释放窗口是 `ctx.slice(0.25, 500 ms)` 取的子预算（`shutdown_timeout` 的 25%，至少 500 ms，不超过剩余预算），不用到共享 deadline；plugin drain 等在途命令时已为这个窗口与排在后面的 plugin 留出预留（见第 5 节），卡住的命令与卡住的 `drop_component` 都不会让排在后面的 plugin（如关连接池的 SeaORM）失去预算；窗口结束时仍未完成的 page 放弃、仍在进行的延后摘除被取消（与 page 的释放 future 一样在 `drop_component` 途中丢弃），放弃的 page 数与取消的延后摘除数分别计数、汇总成一条告警，单个 page 的收尾失败（返回错误或 panic）带 page token 告警；这些都与 sweep 的释放失败一样只告警，不让 Livecell 的 shutdown hook 报错，也不改变进程退出码。
+这一层只约束序列化后的快照大小。客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束，三项同时成立才允许写入，否则整条操作拒绝：
+
+| 上限 | 取值 |
+| --- | --- |
+| 路径段数 | `<= 32` |
+| 单个数组下标 | `<= 4095` |
+| 按下标估算的全路径可新建元素总量 | `<= 4096` |
+
+判定只看路径本身、不查现有长度、不分配任何内存。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.append`、`$field.toggle`、`$field.remove`、`$field.reorder`、`$field.duplicate` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.@2.phones`，身份段按 7.2 换成条目此刻的位置后再判定），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。
+
+每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add`、`$field.append`、`$field.toggle` 与 `$field.duplicate` 的目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样；Event 的响应带 `resource_limit` command error，Remount 回放越过字节、路径结构或数组条目上限时只丢弃该条（见下文重挂流程）。
+
+优雅下线分三段。
+
+| 阶段 | 行为 |
+| --- | --- |
+| `begin_drain` 起 | 本机不再建新 page：本地与经 mesh 转发的首屏和重挂得到 Draining（本机 HTTP 为可重试的 503），经 mesh 代理的新 WebSocket 握手同样得到 Draining，已有 page 与已附着的连接照常处理命令和推送。已有 page 的 navigate 命令与事件内导航不再在本机挂载目标页，改回 `Redirect` 整页加载，由负载均衡送到存活节点；事件已提交的写入照常推进 revision 并记入去重，重发同一 `event_id` 只拿回同一个 `Redirect` |
+| Mailbox drain 之后 | owner 不再接收转发命令，mesh ask 回 `Closed`，表示请求没有到达 handler：经 mesh 转发的首屏与 Draining 同样回落本机全新 mount；命令在 recovery 开启时由接入节点与 Draining 同样合成 `unavailable` 重挂信号（HTTP 与 WebSocket 代理一致），关闭时 HTTP 回可重试的 503、WebSocket 代理断开连接；owner 回 `Busy` 时 HTTP 仍是可重试的 503 |
+| plugin drain | 回收全部远端 attachment，此后代理帧同样得到 Draining：recovery 开启时接入节点按 `unavailable` 合成 remount 信号，关闭时断开连接由浏览器重连 |
+
+shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队列中过期 component 的 `drop_component`，并等待重挂后在命令结束时才开始摘除的旧页释放完毕，每次调用以 `drop_timeout` 为期限，超时计入 `LivecellStats::drop_timeouts`。
+
+整个释放窗口是 `ctx.slice(0.25, 500 ms)` 取的子预算（`shutdown_timeout` 的 25%，至少 500 ms，不超过剩余预算），不用到共享 deadline；plugin drain 等在途命令时已为这个窗口与排在后面的 plugin 留出预留（见第 5 节），卡住的命令与卡住的 `drop_component` 都不会让排在后面的 plugin（如关连接池的 SeaORM）失去预算。
+
+窗口结束时仍未完成的 page 放弃、仍在进行的延后摘除被取消（与 page 的释放 future 一样在 `drop_component` 途中丢弃），放弃的 page 数与取消的延后摘除数分别计数、汇总成一条告警，单个 page 的收尾失败（返回错误或 panic）带 page token 告警；这些都与 sweep 的释放失败一样只告警，不让 Livecell 的 shutdown hook 报错，也不改变进程退出码。
 
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livecell.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 
@@ -523,7 +630,19 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 `notify` 的记录和分发属于 session，但可见性绑定通知产生时已经打开的 page。新开的并行 page 不追溯继承旧通知；站内导航也不会把旧 page 已显示的 toast 迁移到 new page，old page 从可见集合移除后，无其他可见 page 的旧通知会被清理。handler 在同一个成功 navigation event 中产生的新通知由 server 挂到 new page，并随导航响应显示；其他当时已经打开的 page 同时收到各自的通知 morph。导航后的 new page 继续属于同一 session，仍会收到之后产生的通知。关闭和已读是结构化、经过验证的 call。
 
-page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界 resume TTL 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。session push channel 的容量是 `notification_channel_capacity` 条且 `max_session_push_bytes` 字节，消费落后或字节预算已满时 adapter 向该连接投递 `livecell:realtime-lagged` client event 而不是静默丢弃。推送只经 WebSocket 投递、不补发，断开期间的推送丢失，浏览器在重连握手完成后同样派发一次 `livecell:realtime-lagged`；网络恢复（`online`）时已就绪的连接也按断线弃掉重连并在握手后派发它，回到可见时没有在途命令（WebSocket、POST 与 QUERY 都算）的已就绪连接发探活帧，8 s 内没有任何服务端帧同样弃掉重连并在握手后派发它。页面一直可见且没有 `online` 时，空闲连接在网络黑洞下半开，要等下一条命令 8 s 未收到确认才回落 POST 并重连。推送不推进 page revision，其 revision 只是投递时的戳：跨节点代理可能把推送排在更新 revision 的命令回程之后写出，浏览器照常应用这类推送而不回退 revision。`push`、`realtime`、`broadcast` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不获取任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
+page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界 resume TTL 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。
+
+session push channel 的容量是 `notification_channel_capacity` 条且 `max_session_push_bytes` 字节，消费落后或字节预算已满时 adapter 向该连接投递 `livecell:realtime-lagged` client event 而不是静默丢弃。推送只经 WebSocket 投递、不补发，断开期间的推送丢失。
+
+| 条件 | 浏览器行为 |
+| --- | --- |
+| 重连握手完成 | 派发一次 `livecell:realtime-lagged` |
+| 网络恢复（`online`），连接已就绪 | 按断线弃掉重连，握手后派发 `livecell:realtime-lagged` |
+| 回到可见，已就绪连接没有在途命令（WebSocket、POST 与 QUERY 都算） | 发探活帧，8 s 内没有任何服务端帧同样弃掉重连，握手后派发 `livecell:realtime-lagged` |
+
+页面一直可见且没有 `online` 时，空闲连接在网络黑洞下半开，要等下一条命令 8 s 未收到确认才回落 POST 并重连。推送不推进 page revision，其 revision 只是投递时的戳：跨节点代理可能把推送排在更新 revision 的命令回程之后写出，浏览器照常应用这类推送而不回退 revision。
+
+`push`、`realtime`、`broadcast` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不获取任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
 
 topic 消息转换为核心可消费的结果：
 
