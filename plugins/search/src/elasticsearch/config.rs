@@ -98,13 +98,22 @@ impl ClusterConfig {
             && url.trim() == url
             && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
             && (url.starts_with("http://") || url.starts_with("https://"));
-        if valid {
-            Ok(())
-        } else {
-            Err(error(format!(
+        if !valid {
+            return Err(error(format!(
                 "{section}.url must be an http or https URL of at most 8192 bytes"
-            )))
+            )));
         }
+        let url_has_user = reqwest::Url::parse(url).is_ok_and(|url| !url.username().is_empty());
+        let unused_password = !self.password.expose_secret().is_empty()
+            && self.user.is_empty()
+            && self.api_key.expose_secret().is_empty()
+            && !url_has_user;
+        if unused_password {
+            return Err(error(format!(
+                "{section}.password requires {section}.user or user:password in the URL"
+            )));
+        }
+        Ok(())
     }
 
     pub fn options(&self) -> ElasticsearchOptions {

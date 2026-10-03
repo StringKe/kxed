@@ -97,6 +97,40 @@ fn engine_sections_fail_closed_without_echoing_secrets() {
     load(&[]).unwrap();
 }
 
+/// 只配 password 不配 user 时引擎不发认证头，配置在启动时就失败，不等调用时表现成引擎不可达。
+#[test]
+fn a_password_without_a_user_fails_closed() {
+    for section in ["clickhouse", "elasticsearch", "opensearch"] {
+        let url = format!("search.{section}.url");
+        let user = format!("search.{section}.user");
+        let password = format!("search.{section}.password");
+        let (url, user, password) = (url.as_str(), user.as_str(), password.as_str());
+        let message = load(&[
+            (url, "http://127.0.0.1:1".into()),
+            (password, "hunter2".into()),
+        ])
+        .expect_err(section);
+        assert!(
+            message.contains(&format!("{section}.password requires")),
+            "{message}"
+        );
+        assert!(!message.contains("hunter2"), "{message}");
+        load(&[(url, CLOSED.into()), (password, "hunter2".into())]).unwrap();
+        load(&[
+            (url, "http://127.0.0.1:1".into()),
+            (user, "kxed".into()),
+            (password, "hunter2".into()),
+        ])
+        .unwrap();
+    }
+    load(&[
+        ("search.elasticsearch.url", "http://127.0.0.1:1".into()),
+        ("search.elasticsearch.api_key", "a2V5".into()),
+        ("search.elasticsearch.password", "hunter2".into()),
+    ])
+    .unwrap();
+}
+
 #[tokio::test]
 async fn plugin_builds_the_selected_engine_without_connecting() {
     for (engine, url) in [

@@ -110,14 +110,14 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 | `search.analytics.statement_timeout_ms` | `30000` | `1..=300000`；PostgreSQL 分析连接的服务端 `statement_timeout`。MySQL 与 TiDB 的分析账户需在服务端设置 `max_execution_time`，SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
-| `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password |
+| `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password；没有 `api_key` 时 `password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
 | `.index_prefix` | `""` | 至多 64 字节的 `[a-z0-9_.-]`，不以 `-`、`_`、`+`、`.` 开头 |
 | `.analyzer`、`.search_analyzer` | `standard`、`""` | `search_analyzer` 为空时检索用 `analyzer` |
 | `.refresh` | `none` | `none`、`wait_for` 或 `immediate` |
 | `.timeout_ms` | `10000` | `1..=300000` |
 | `.max_batch_docs`、`.max_batch_bytes` | `1000`、`10485760` | `1..=100000`、`1024..=268435456` |
 | `search.clickhouse.url` | `""` | 被选中时必填，http 或 https |
-| `search.clickhouse.user`、`.password` | `""` | 与 URL 里的 `user:password` 二选一，以 Basic 认证发送 |
+| `search.clickhouse.user`、`.password` | `""` | 与 URL 里的 `user:password` 二选一，以 Basic 认证发送；`password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
 | `search.clickhouse.database` | `default` | `[A-Za-z0-9_]` 标识符，必须是 Atomic 引擎 |
 | `search.clickhouse.table_prefix` | `""` | 空或 `[A-Za-z0-9_]` 标识符 |
 | `search.clickhouse.timeout_ms` | `10000` | `1..=300000` |

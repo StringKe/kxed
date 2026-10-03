@@ -91,13 +91,18 @@ impl ClickHouseConfig {
             && url.trim() == url
             && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
             && (url.starts_with("http://") || url.starts_with("https://"));
-        if valid {
-            Ok(())
-        } else {
-            Err(section(
+        if !valid {
+            return Err(section(
                 "clickhouse.url must be an http or https URL of at most 8192 bytes",
-            ))
+            ));
         }
+        let url_has_user = reqwest::Url::parse(url).is_ok_and(|url| !url.username().is_empty());
+        if !self.password.expose_secret().is_empty() && self.user.is_empty() && !url_has_user {
+            return Err(section(
+                "clickhouse.password requires clickhouse.user or user:password in the URL",
+            ));
+        }
+        Ok(())
     }
 
     pub fn options(&self) -> ClickHouseOptions {
