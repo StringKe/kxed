@@ -201,10 +201,10 @@ cargo xtask services rounds --list
 |---|---|---|
 | `task-sql` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))'` |
 | `task-sql-pause` | pg、mysql | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
-| `seaorm` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-seaorm --features <postgres\|mysql> --lib --test audit -- --ignored`（TiDB 用 `mysql`），含语句期限用例 |
+| `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例 |
 | `auth` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | `fly` | pg、mysql、tidb | `cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
-| `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `--lib -- --ignored --exact` |
+| `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
 | `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`；`sync_processes` 自建并删除 `kxed_search_proc` schema 或库，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |
 | `session` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
 | `redis` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
