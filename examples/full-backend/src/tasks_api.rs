@@ -161,7 +161,7 @@ const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {
     }
 }
 
-const fn status_name(status: TaskStatus) -> &'static str {
+pub(super) const fn status_name(status: TaskStatus) -> &'static str {
     match status {
         TaskStatus::Scheduled => "scheduled",
         TaskStatus::Queued => "queued",

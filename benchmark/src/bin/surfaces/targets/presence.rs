@@ -50,7 +50,7 @@ async fn serve(mut tcp: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
         let reply = match frame.first() {
             Some(&BIND) => match tcp.bind(Uid(frame.slice(1..))) {
                 Ok(()) => Bytes::from_static(BOUND),
-                Err(error) => Bytes::from(format!("bind {error:?}")),
+                Err(error) => Bytes::from(format!("bind {error}")),
             },
             Some(&PUSH) => push(&ctx, frame.slice(1..)),
             _ => Bytes::from_static(b"unknown frame"),
@@ -77,7 +77,7 @@ fn push(ctx: &ConnCtx, body: Bytes) -> Bytes {
     match ctx.push(Uid(body.slice(1..1 + len)), event) {
         Ok(()) => Bytes::from_static(&[PUSHED]),
         Err(Reject::Busy) => Bytes::from_static(&[BUSY]),
-        Err(error) => Bytes::from(format!("\x02push {error:?}")),
+        Err(error) => Bytes::from(format!("\x02push {error}")),
     }
 }
 

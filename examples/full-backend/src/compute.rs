@@ -1,9 +1,10 @@
 use super::access::Operator;
 use super::submission::{submit_error, with_client_key, SubmitErr};
-use super::tasks_api::service as task_service;
+use super::tasks_api::{service as task_service, status_name};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed::prelude::*;
+use kxed::TaskStatus;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -158,7 +159,7 @@ pub(super) async fn compute_report(
         .map_err(submit_error)?;
     let mapped = map.result().await.map_err(AppErr::from)?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
-        return Err(AppErr::message(format!("map failed: {mapped:?}")).into());
+        return Err(unfinished("map", mapped.status()).into());
     }
     let reduced = ComputeJob { text }
         .submit(&service, reduce_options)
@@ -166,7 +167,7 @@ pub(super) async fn compute_report(
         .map_err(submit_error)?;
     let outcome = reduced.result().await.map_err(AppErr::from)?;
     let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
-        return Err(AppErr::message(format!("compute failed: {outcome:?}")).into());
+        return Err(unfinished("reduce", outcome.status()).into());
     };
     let mut response = HeaderMap::new();
     response.insert(
@@ -191,6 +192,12 @@ async fn emit_partitions(
         .await
         .map_err(|error| error.to_string())?;
     context.seal().await.map_err(|error| error.to_string())
+}
+
+/// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。
+fn unfinished(stage: &str, status: TaskStatus) -> AppErr {
+    AppErr::message(format!("{stage} ended as {}", status_name(status)))
+        .with_code("compute_unfinished")
 }
 
 fn check_budget(text: &str) -> std::result::Result<(), AppErr> {

@@ -75,10 +75,7 @@ async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, A
             Err(AppErr::new(StatusCode::BAD_GATEWAY, "interrupted"))
         }
         Err(ResidentCallError::Business(error)) => Err(AppErr::new(StatusCode::CONFLICT, error.0)),
-        Err(other) => Err(AppErr::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("{other:?}"),
-        )),
+        Err(_) => Err(AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")),
     }
 }
 
