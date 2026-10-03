@@ -10,6 +10,7 @@ priority: high
 ## 执行门禁
 
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
+- gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
 - gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的固定端口。`docs-check` 紧跟 `code-shape`，核对 `docs/LAYOUT.md` 目录树与 Markdown 相对链接、标题锚点。
 - 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。
 - 发布前在 Linux root 环境运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
@@ -25,7 +26,7 @@ priority: high
 
 本地测试服务由仓库根 `compose.yaml` 提供，启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。真实库轮次的统一入口是 `cargo xtask services rounds`（`--sql <pg|mysql|tidb>`、`--kv <redis|valkey>`、`--only <round>`、`--list`），它为每一轮自己生成测试变量，轮次与命令以 `tools/xtask/src/services/rounds.rs` 为准。手工调试单个用例时才用 `cargo xtask services env` 生成变量，只在子 shell 里 `eval`，不与 gate 共用 shell。
 
-Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`。`task-sql` 轮次的命令是 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`。`task-sql` 轮次的命令是 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `rounds.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。SQLite 专属用例以 `sqlite_` 开头。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 

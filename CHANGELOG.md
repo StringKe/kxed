@@ -125,6 +125,8 @@
 - xtask：`cargo xtask rooms-cluster` 与 `mixed-cluster` 的房间计分遇到 `may_have_executed` 结局（`resident_interrupted` 等）时不重发、记为未知额，同一激活上 `settled` 允许落在 [期望, 期望 + 未知额]，每个窗口打印未知笔数，判据见 [BENCH](docs/BENCH.md) 第 3.5 节 C2。
 - benchmark：基线记录与比较（`KXED_BENCH_RECORD`、`KXED_BENCH_BASELINE`、`KXED_BENCH_BASELINE_TOLERANCE`、`KXED_BENCH_REVISION`），surfaces 绝对下限只在参照画像上判定，ssh 放置预检硬件画像与 binary SHA-256，Resident R11 不可传递分区，Task `--partition` 场景。
 - benchmark：S24 Fly Resource 表格事件面，测排序、翻页、筛选的服务端每事件耗时与回执字节。
+- xtask：`cargo xtask bench-compare <基线.json> <本次.json> [--tolerance <x>]` 离线比较两份基线记录，逐项输出比值与判定，有回退时非零退出；判定由 `kxed-bench-compare` 与 `kxed_bench::baseline::compare_files` 完成，与运行时的 `KXED_BENCH_BASELINE` 比较相同。
+- xtask：gate 第一步 `msrv` 核对 `rust-version`、`rust-toolchain.toml` 与 PATH 上 rustc 的版本一致，CI 的 lint job 同样运行。
 - 示例：`examples/resident-sql` 把 Resident 状态存在 SQL 里，用激活 fence 做条件写。
 - 示例：`examples/result-dispatch` 与 `examples/search`。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。
@@ -154,6 +156,8 @@
 - Search：`sync_processes` 在独立的 `kxed_search_proc` schema 或库中自建自删。
 - Search：`search.analytics.statement_timeout` 在 MySQL 与 TiDB 生效。
 - 仓库工具链升到 Rust `1.98.1`。
+- 工作区 `rust-version` 由 `1.98` 改为 `1.98.1`，与 `rust-toolchain.toml` 一致。
+- `cargo xtask services rounds` 的 `task-sql` 轮次按 `--sql` 排除不适用于该后端的用例；这些用例在错误后端上 panic，不再打印 SKIP 后计为通过。SQLite 专属用例改名为 `sqlite_` 开头。
 - Security 的 CORS 响应 `Vary` 只列影响结果的请求头：`security.cors.allow_origins` 为来源列表时是 `Origin`，为 `["*"]` 时不带 `Vary`，不再固定附带 `Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。
 - HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条（原为全进程一条），新增 `code` 字段取 `AppErr` 的 code，不写 message。
 - `AppErr` 转成响应时把 code 附在 response extensions 的 `kxed_core::AppErrCode` 上。
