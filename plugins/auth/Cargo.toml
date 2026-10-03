@@ -39,5 +39,5 @@ async-trait = "0.1"
 http-body-util = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 kxed-plugin-session = { version = "0.1.0", path = "../session", features = ["memory-store"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 tower = { version = "0.5", features = ["util"] }

@@ -119,11 +119,12 @@ pub(super) fn gated(gate: &Arc<Gate>, capacity: usize) -> Arc<GatedRebind> {
     })
 }
 
-/// `down` 时 delete 直接失败，其余操作照常。
+/// `down` 时 delete 直接失败，`held` 时 delete 不再返回，其余操作照常。
 #[derive(Debug)]
 pub(super) struct FailingDelete {
     pub(super) inner: MokaStore,
     pub(super) down: Arc<AtomicBool>,
+    pub(super) held: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
@@ -143,6 +144,9 @@ impl SessionBackend for FailingDelete {
     async fn delete(&self, id: &Id) -> session_store::Result<()> {
         if self.down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted delete outage".to_owned()));
+        }
+        if self.held.load(Ordering::SeqCst) {
+            return std::future::pending().await;
         }
         self.inner.delete(id).await
     }
@@ -177,7 +181,7 @@ impl SessionBackend for FailingSave {
     }
 }
 
-/// user 与 admin 已在 `session` 上登录；plugin 的 session 后端按 `delete_down` 删除失败，
+/// user 与 admin 已在 `session` 上登录；plugin 的 session 后端按 `delete_down` 删除失败、按 `delete_held` 删除挂住，
 /// `session` 自己的保存按 `save_down` 失败，`user_gate` 控制 user 存储的改绑与撤销。
 pub(super) struct TwoGuards {
     pub(super) running: RunningPluginHarness,
@@ -187,6 +191,7 @@ pub(super) struct TwoGuards {
     pub(super) cookies: MokaStore,
     pub(super) session: Session,
     pub(super) delete_down: Arc<AtomicBool>,
+    pub(super) delete_held: Arc<AtomicBool>,
     pub(super) save_down: Arc<AtomicBool>,
 }
 
@@ -194,6 +199,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
     let cookies = MokaStore::new(16, 16);
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let delete_down = Arc::new(AtomicBool::new(false));
+    let delete_held = Arc::new(AtomicBool::new(false));
     let save_down = Arc::new(AtomicBool::new(false));
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
@@ -202,6 +208,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
     let backend = FailingDelete {
         inner: cookies.clone(),
         down: delete_down.clone(),
+        held: delete_held.clone(),
     };
     let running = harness
         .plugin(SessionPlugin::with_backend(backend))
@@ -240,6 +247,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
         cookies,
         session,
         delete_down,
+        delete_held,
         save_down,
     }
 }

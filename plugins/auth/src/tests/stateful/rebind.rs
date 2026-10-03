@@ -106,6 +106,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     let backend = FailingDelete {
         inner: cookies.clone(),
         down: delete_down.clone(),
+        held: Arc::default(),
     };
     let mut running = super::harness()
         .plugin(SessionPlugin::with_backend(backend))
@@ -230,6 +231,7 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
     let backend = FailingDelete {
         inner: cookies.clone(),
         down: delete_down.clone(),
+        held: Arc::default(),
     };
     let mut running = super::harness()
         .plugin(SessionPlugin::with_backend(backend))
