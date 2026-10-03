@@ -170,8 +170,8 @@ impl TcpFramer for NewlineFramer {
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     ctx.reply(Notice { value: 1 })?;
-    ctx.reply_bytes(packet.src, packet.bytes)?;
-    ctx.bind_addr(packet.src, Uid(Bytes::from_static(b"compile-user")))?;
+    ctx.reply_bytes(packet.bytes)?;
+    ctx.bind(Uid(Bytes::from_static(b"compile-user")))?;
     Ok(())
 }
 

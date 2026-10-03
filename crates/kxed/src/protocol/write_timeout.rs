@@ -35,6 +35,10 @@ pub(crate) fn write_timeouts(protocol: &str, lifecycle: &str) -> u64 {
 }
 
 pub(crate) fn render_write_timeout_metrics(output: &mut String) {
+    let _ = writeln!(
+        output,
+        "# HELP kxed_outbound_write_timeout_total Writes that made no progress before the write deadline, by protocol and lifecycle."
+    );
     let _ = writeln!(output, "# TYPE kxed_outbound_write_timeout_total counter");
     for ((protocol, lifecycle), value) in SERIES.iter().zip(&TIMEOUTS) {
         let _ = writeln!(

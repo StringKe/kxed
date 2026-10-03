@@ -94,7 +94,7 @@ async fn a_websocket_upgrade_without_a_free_connection_slot_skips_the_user_pipel
     let permits = runtime
         .connection_slots
         .clone()
-        .try_acquire_many_owned(CONNECTION_CAPACITY as u32)
+        .try_acquire_many_owned(runtime.connection_capacity as u32)
         .expect("reserve every connection slot");
 
     let upgrade = send_ws_route_get(

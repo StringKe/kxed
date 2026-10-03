@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 /// 只覆盖已在路上的数据；对端持续发送时到点照常关闭，不为它无限占用 socket。
-const LINGER_TIME: Duration = Duration::from_secs(1);
+pub(crate) const LINGER_TIME: Duration = Duration::from_secs(1);
 const LINGER_BYTES: usize = 1024 * 1024;
 
 /// 收尾 task 仍持有 socket，因此归 `lingers` tracker、响应 `cancel`：停机在 HTTP drain 窗口内等它结束，
@@ -57,9 +57,17 @@ impl LingerBudget {
 }
 
 pub(crate) fn render_linger_metrics(output: &mut String) {
+    let _ = writeln!(
+        output,
+        "# HELP kxed_http_linger_active Closed connections still draining unread peer input."
+    );
     let _ = writeln!(output, "# TYPE kxed_http_linger_active gauge");
     let active = LINGER.capacity - LINGER.slots.available_permits();
     let _ = writeln!(output, "kxed_http_linger_active {active}");
+    let _ = writeln!(
+        output,
+        "# HELP kxed_http_linger_skipped_total Connections closed without lingering because the linger capacity was full."
+    );
     let _ = writeln!(output, "# TYPE kxed_http_linger_skipped_total counter");
     let skipped = LINGER.skipped.load(Ordering::Relaxed);
     let _ = writeln!(output, "kxed_http_linger_skipped_total {skipped}");

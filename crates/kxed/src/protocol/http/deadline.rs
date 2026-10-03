@@ -1,3 +1,4 @@
+use super::handler_deadline::HandlerClock;
 use crate::protocol::write_timeout::record_write_timeout;
 use crate::HttpTimeouts;
 use axum::body::{Body, HttpBody};
@@ -21,20 +22,28 @@ pub(crate) struct DeadlineBody {
     idle: Option<Pin<Box<Sleep>>>,
     total: Option<Pin<Box<Sleep>>>,
     expired: Arc<AtomicBool>,
+    clock: Arc<HandlerClock>,
 }
 
 impl DeadlineBody {
-    pub(crate) fn new(inner: Body, timeouts: HttpTimeouts, expired: Arc<AtomicBool>) -> Self {
+    pub(crate) fn new(
+        inner: Body,
+        timeouts: HttpTimeouts,
+        expired: Arc<AtomicBool>,
+        clock: Arc<HandlerClock>,
+    ) -> Self {
         Self {
             inner,
             timeouts,
             idle: None,
             total: None,
             expired,
+            clock,
         }
     }
 
     fn expire(&mut self) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        self.clock.body_ready();
         self.expired.store(true, Ordering::Release);
         self.idle = None;
         self.total = None;
@@ -62,8 +71,9 @@ impl HttpBody for DeadlineBody {
             return this.expire();
         }
         match Pin::new(&mut this.inner).poll_frame(context) {
-            Poll::Pending => {}
+            Poll::Pending => this.clock.body_pending(),
             Poll::Ready(frame) => {
+                this.clock.body_ready();
                 this.idle = None;
                 if frame.is_none() {
                     this.total = None;
@@ -84,6 +94,12 @@ impl HttpBody for DeadlineBody {
 
     fn size_hint(&self) -> SizeHint {
         self.inner.size_hint()
+    }
+}
+
+impl Drop for DeadlineBody {
+    fn drop(&mut self) {
+        self.clock.body_ready();
     }
 }
 

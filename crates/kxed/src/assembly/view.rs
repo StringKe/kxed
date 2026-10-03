@@ -4,8 +4,9 @@ use crate::plugin::{
     PluginStart, PluginStopToken,
 };
 use crate::{
-    compose_runtime, install_active_runtime, FabricState, HttpTimeouts, MetricsRenderer,
-    ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings, TopicFanout,
+    compose_runtime, install_active_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics,
+    RuntimeComponents, RuntimeSettings, TopicFanout, TransportLimits,
+    TOPIC_MEMBERSHIPS_PER_CONNECTION,
 };
 use kxed_event::EventService;
 use kxed_fabric::FabricHandle;
@@ -18,30 +19,27 @@ use std::time::Duration;
 const QUEUE_DEPTH_SAMPLE_INTERVAL: Duration = Duration::from_millis(100);
 
 pub(crate) struct RuntimeViewPlugin {
-    udp_idle_timeout: Duration,
     metrics: Option<MetricsRenderer>,
     readiness: PluginReadiness,
     lifecycle: PluginLifecycle,
-    http_max_in_flight: usize,
-    http_timeouts: HttpTimeouts,
+    transport: TransportLimits,
+    app_version: Arc<str>,
 }
 
 impl RuntimeViewPlugin {
     pub(crate) fn new(
-        udp_idle_timeout: Duration,
         metrics: Option<MetricsRenderer>,
         readiness: PluginReadiness,
         lifecycle: PluginLifecycle,
-        http_max_in_flight: usize,
-        http_timeouts: HttpTimeouts,
+        transport: TransportLimits,
+        app_version: Arc<str>,
     ) -> Self {
         Self {
-            udp_idle_timeout,
             metrics,
             readiness,
             lifecycle,
-            http_max_in_flight,
-            http_timeouts,
+            transport,
+            app_version,
         }
     }
 }
@@ -82,7 +80,8 @@ impl Plugin for RuntimeViewPlugin {
             let presence = ctx.state::<PresenceService>()?;
             let events = ctx.state::<EventService>()?;
             let app_state = ctx.app_state();
-            let topics = TopicFanout::new();
+            let topics =
+                TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
             let task_service = ctx.state::<kxed_task::TaskService>().ok();
             let runtime = compose_runtime(
                 RuntimeComponents {
@@ -98,10 +97,9 @@ impl Plugin for RuntimeViewPlugin {
                     plugin_state: app_state,
                     plugin_readiness: Some(self.readiness.clone()),
                     plugin_lifecycle: Some(self.lifecycle.clone()),
-                    udp_idle_timeout: self.udp_idle_timeout,
                     metrics_override: self.metrics.clone(),
-                    http_max_in_flight: self.http_max_in_flight,
-                    http_timeouts: self.http_timeouts,
+                    transport: self.transport.clone(),
+                    app_version: self.app_version.clone(),
                 },
             );
             ctx.provide(RuntimeViewState {

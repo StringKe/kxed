@@ -56,7 +56,9 @@ async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     } else if packet.bytes == Bytes::from_static(b"broadcast") {
         ctx.broadcast(TOPIC, relayed)?;
     }
-    ctx.reply_bytes(packet.src, Bytes::from(greeting))?;
+    // 回复比入站数据报长，超出未绑定来源的反放大预算，先 bind 让来源成为已认证。
+    ctx.bind(Uid(Bytes::from_static(b"udp-client")))?;
+    ctx.reply_bytes(Bytes::from(greeting))?;
     Ok(())
 }
 

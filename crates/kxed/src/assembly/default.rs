@@ -1,23 +1,29 @@
 use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
 use crate::plugin::{CleanupBarrier, PluginManager, PluginRegistry, PluginResult};
-use crate::App;
+use crate::{App, TransportLimits, MAX_APP_VERSION_BYTES};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DefaultAssembly;
 
 pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
-    pub(crate) http_max_in_flight: usize,
-    pub(crate) http_timeouts: crate::HttpTimeouts,
+    pub(crate) transport: TransportLimits,
     pub(crate) task: kxed_task::TaskSettings,
     pub(crate) task_storage: crate::runtime::TaskStorageBackend,
     pub(crate) resident: kxed_resident::ResidentSettings,
-    pub(crate) udp_idle_timeout: std::time::Duration,
     pub(crate) fabric: crate::FabricHandle,
 }
 
 impl DefaultAssembly {
     pub(crate) fn validate(app: &App) -> PluginResult {
+        if app
+            .version
+            .as_ref()
+            .is_some_and(|version| version.is_empty() || version.len() > MAX_APP_VERSION_BYTES)
+        {
+            return Err(format!("App::version must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
+        }
         EventPlugin::validate(&app.events)?;
         crate::check_kind_collision().map_err(|error| error.to_string().into())
     }
@@ -30,14 +36,15 @@ impl DefaultAssembly {
     ) -> PluginResult {
         let AssemblySettings {
             capabilities,
-            http_max_in_flight,
-            http_timeouts,
+            transport,
             task,
             task_storage,
             resident,
-            udp_idle_timeout,
             fabric,
         } = settings;
+        for provide in std::mem::take(&mut app.provided) {
+            provide(plugins)?;
+        }
         let readiness = plugins.readiness();
         let lifecycle = plugins.lifecycle();
         plugins.register(PresencePlugin::new())?;
@@ -56,13 +63,16 @@ impl DefaultAssembly {
             task_storage.configure(plugin)
         };
         plugins.register(plugin)?;
+        let app_version = app
+            .version
+            .as_deref()
+            .unwrap_or(crate::runtime::metrics::build_info::UNKNOWN_VERSION);
         plugins.register(RuntimeViewPlugin::new(
-            udp_idle_timeout,
             app.metrics.clone(),
             readiness,
             lifecycle,
-            http_max_in_flight,
-            http_timeouts,
+            transport,
+            Arc::from(app_version),
         ))?;
         // custom plugin 的 start 里 ctx.state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标
         // 在拓扑排序里打破平局来表达。
@@ -72,10 +82,23 @@ impl DefaultAssembly {
         let mailbox_after = plugins.registered_ids()?;
         plugins.register(MailboxPlugin::new(mailbox_after))?;
         let transport_after = plugins.registered_ids()?;
+        let security_registered = security_registered(&transport_after);
         plugins.register_with_cleanup(
-            TransportPlugin::from_app(app, capabilities, transport_after),
+            TransportPlugin::from_app(app, capabilities, transport_after, security_registered),
             CleanupBarrier::Drain,
         )?;
         Ok(())
     }
+}
+
+#[cfg(feature = "security")]
+fn security_registered(registered: &[crate::PluginId]) -> bool {
+    registered.contains(&crate::PluginId::of::<
+        crate::plugins::security::SecurityPlugin,
+    >())
+}
+
+#[cfg(not(feature = "security"))]
+fn security_registered(_registered: &[crate::PluginId]) -> bool {
+    false
 }

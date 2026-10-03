@@ -1,4 +1,6 @@
+mod exposure;
 mod spawn;
+mod startup_log;
 mod supervisor;
 
 use super::{MailboxPlugin, RuntimeViewState};
@@ -25,6 +27,7 @@ pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 const HTTP_DRAIN_FRACTION: f32 = 0.1;
 const HTTP_DRAIN_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
 
+#[derive(Clone)]
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
     pub(crate) ws: Option<SocketAddr>,
@@ -48,6 +51,8 @@ pub(crate) struct TransportPlugin {
     udp_addr: Option<SocketAddr>,
     management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
+    security_registered: bool,
+    addresses: Option<TransportState>,
 }
 
 impl TransportPlugin {
@@ -55,6 +60,7 @@ impl TransportPlugin {
         app: &mut App,
         capabilities: kxed_core::ProcessCapabilities,
         after: Vec<PluginId>,
+        security_registered: bool,
     ) -> Self {
         Self {
             after,
@@ -72,6 +78,8 @@ impl TransportPlugin {
             management_addr: app.management_addr,
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
+            security_registered,
+            addresses: None,
         }
     }
 
@@ -118,6 +126,7 @@ impl Plugin for TransportPlugin {
                 .ws
                 .extend(routes.into_iter().map(WsRoute::from));
             let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
+            self.addresses = Some(addresses.clone());
             ctx.provide(addresses)?;
             self.runtime = Some(runtime);
             self.pending = Some(pending);
@@ -139,6 +148,12 @@ impl Plugin for TransportPlugin {
             }
             ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
             runtime.ready.store(true, Ordering::SeqCst);
+            if let Some(addresses) = &self.addresses {
+                exposure::warn_exposed(addresses, self.public_enabled, self.security_registered);
+                startup_log::log_ready(&runtime, addresses);
+            }
+            startup_log::hint_malloc_arenas();
+            startup_log::warn_panic_abort();
             Ok(())
         })
     }
@@ -289,7 +304,12 @@ impl TransportPlugin {
         if !self.public_enabled {
             return Ok((None, None, None));
         }
-        Ok((self.ws_addr, self.tcp_addr, self.udp_addr))
+        // 没有注册 handler 的协议不占端口：空 listener 只会接受连接再立即丢弃。
+        Ok((
+            self.ws_addr,
+            self.tcp_addr.filter(|_| self.tcp.is_some()),
+            self.udp_addr.filter(|_| self.udp.is_some()),
+        ))
     }
 }
 

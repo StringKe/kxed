@@ -1,24 +1,25 @@
-use super::admission::{
-    ConnectionAdmission, ConnectionAdmissionRejects, HttpRequestAdmissionRejects,
+use super::admission::{ConnectionAdmission, ConnectionAdmissionRejects};
+use super::config::TransportLimits;
+use super::metrics::http::{
+    HttpAbandonedRequests, HttpHandlerTimeouts, HttpRequestAdmissionRejects, HttpResponseClasses,
 };
+pub(crate) use super::metrics::receiver_rejects::ReceiverRejectMetrics;
 use super::udp::bindings::UdpBindingRegistry;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     AppErr, ConnCtx, ConnInner, Datagram, DatagramSender, EventService, FabricHandle,
-    NodeCapabilities, PresenceRuntime, Reject, Tcp, TopicFanout, UdpCtx, Ws,
+    NodeCapabilities, PresenceRuntime, Tcp, TopicFanout, UdpCtx, Ws,
 };
 use arc_swap::ArcSwapOption;
 use kxed_core::{WsGetFn, WsHandlerFn};
 use parking_lot::{Mutex, RwLock};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock, Weak};
-use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -270,14 +271,21 @@ pub(crate) struct Runtime {
     pub(crate) presence: Arc<PresenceRuntime>,
     pub(crate) ready: Arc<AtomicBool>,
     pub(super) operational: AtomicBool,
+    pub(crate) limits: TransportLimits,
+    pub(crate) connection_capacity: usize,
     pub(crate) connection_slots: Arc<tokio::sync::Semaphore>,
+    pub(super) source_quota: super::source_quota::SourceQuota,
     pub(super) connection_admission_rejects: ConnectionAdmissionRejects,
     pub(super) http_request_slots: Arc<tokio::sync::Semaphore>,
-    pub(super) http_max_in_flight: usize,
-    pub(crate) http_timeouts: super::http_connections::HttpTimeouts,
     pub(super) http_request_admission_rejects: HttpRequestAdmissionRejects,
-    pub(super) http_responses: super::admission::HttpResponseClasses,
-    pub(super) http_abandoned: super::admission::HttpAbandonedRequests,
+    pub(super) http_responses: HttpResponseClasses,
+    pub(super) http_abandoned: HttpAbandonedRequests,
+    pub(crate) http_handler_timeouts: HttpHandlerTimeouts,
+    pub(crate) http_latency: super::metrics::http_latency::HttpLatency,
+    pub(crate) http_error_log: crate::log_window::LogWindow,
+    pub(crate) http_timeout_log: crate::log_window::LogWindow,
+    pub(crate) request_ids: super::request_id::RequestIdPrefix,
+    pub(crate) app_version: Arc<str>,
     pub(super) http_operations_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_scrape_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_operations_admission_rejects: HttpRequestAdmissionRejects,
@@ -300,49 +308,10 @@ pub(crate) struct Runtime {
     pub(super) next_child_task: std::sync::atomic::AtomicU64,
     pub(crate) udp_bindings: UdpBindingRegistry,
     pub(crate) udp_out: ArcSwapOption<DatagramSender>,
-    pub(crate) udp_idle_timeout: Duration,
+    pub(crate) udp_reply_amplification: std::sync::atomic::AtomicU64,
     pub(super) metrics_override: Option<MetricsRenderer>,
     pub(crate) remote_task_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) udp_inbound: super::UdpInboundStats,
     pub(super) handler_panic: std::sync::atomic::AtomicU64,
-}
-
-#[derive(Default)]
-pub(crate) struct ReceiverRejectMetrics {
-    pub(crate) busy: std::sync::atomic::AtomicU64,
-    pub(crate) closed: std::sync::atomic::AtomicU64,
-    pub(crate) no_route: std::sync::atomic::AtomicU64,
-    pub(crate) peer_dead: std::sync::atomic::AtomicU64,
-    pub(crate) too_large: std::sync::atomic::AtomicU64,
-    pub(crate) encode: std::sync::atomic::AtomicU64,
-}
-
-impl ReceiverRejectMetrics {
-    pub(crate) fn record(&self, reject: Reject) {
-        let counter = match reject {
-            Reject::Busy => &self.busy,
-            Reject::Closed => &self.closed,
-            Reject::PeerDead => &self.peer_dead,
-            Reject::NoRoute => &self.no_route,
-            Reject::TooLarge => &self.too_large,
-            Reject::Encode => &self.encode,
-            _ => &self.closed,
-        };
-        counter.fetch_add(1, Ordering::Relaxed);
-    }
-
-    pub(super) fn render(&self, output: &mut String, name: &str) {
-        let _ = writeln!(output, "# TYPE {name} counter");
-        for (reason, value) in [
-            ("busy", self.busy.load(Ordering::Relaxed)),
-            ("closed", self.closed.load(Ordering::Relaxed)),
-            ("no_route", self.no_route.load(Ordering::Relaxed)),
-            ("peer_dead", self.peer_dead.load(Ordering::Relaxed)),
-            ("too_large", self.too_large.load(Ordering::Relaxed)),
-            ("encode", self.encode.load(Ordering::Relaxed)),
-        ] {
-            let _ = writeln!(output, "{name}{{reason=\"{reason}\"}} {value}");
-        }
-    }
 }

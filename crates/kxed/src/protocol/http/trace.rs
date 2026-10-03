@@ -1,0 +1,123 @@
+use axum::http::HeaderMap;
+use std::sync::Arc;
+
+const MAX_INBOUND_REQUEST_ID_BYTES: usize = 128;
+
+/// LB 或上游服务给出的 `x-request-id` 原样沿用，跨服务日志才能按同一个 id 串起来。
+/// 字符集限制保证它能原样写回响应头和日志，不能用来注入换行或分隔符。
+pub(crate) fn inbound_request_id(headers: &HeaderMap) -> Option<Arc<str>> {
+    let value = headers.get("x-request-id")?.as_bytes();
+    let valid = (1..=MAX_INBOUND_REQUEST_ID_BYTES).contains(&value.len())
+        && value
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:/+=@-".contains(byte));
+    valid.then(|| Arc::from(std::str::from_utf8(value).expect("validated ASCII")))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TraceParent {
+    pub(crate) trace_id: [u8; 16],
+    pub(crate) parent_id: [u8; 8],
+}
+
+/// W3C Trace Context version 00：`00-<32 hex>-<16 hex>-<2 hex>`，全零 id 无效。
+pub(crate) fn trace_parent(headers: &HeaderMap) -> Option<TraceParent> {
+    let value = headers.get("traceparent")?.to_str().ok()?.trim();
+    let mut parts = value.split('-');
+    let (version, trace, parent, flags) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || version != "00" || flags.len() != 2 {
+        return None;
+    }
+    const_hex::decode_to_array::<_, 1>(flags).ok()?;
+    let lowercase = |text: &str| !text.bytes().any(|byte| byte.is_ascii_uppercase());
+    if !lowercase(trace) || !lowercase(parent) {
+        return None;
+    }
+    let trace_id = (trace.len() == 32)
+        .then(|| const_hex::decode_to_array::<_, 16>(trace).ok())
+        .flatten()?;
+    let parent_id = (parent.len() == 16)
+        .then(|| const_hex::decode_to_array::<_, 8>(parent).ok())
+        .flatten()?;
+    if trace_id == [0; 16] || parent_id == [0; 8] {
+        return None;
+    }
+    Some(TraceParent {
+        trace_id,
+        parent_id,
+    })
+}
+
+/// 每个 HTTP 请求一个 span，handler 的 poll、响应体与析构都在其中，日志自动带上 `request_id`。
+pub(crate) fn http_span(
+    request_id: &str,
+    method: &str,
+    route: &str,
+    trace: Option<TraceParent>,
+) -> tracing::Span {
+    let span = tracing::info_span!(
+        "http_request",
+        request_id,
+        method,
+        route,
+        trace_id = tracing::field::Empty,
+        parent_id = tracing::field::Empty,
+    );
+    if let Some(trace) = trace {
+        span.record("trace_id", const_hex::encode(trace.trace_id).as_str());
+        span.record("parent_id", const_hex::encode(trace.parent_id).as_str());
+    }
+    span
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(name: &'static str, value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(name, value.parse().unwrap());
+        headers
+    }
+
+    fn parse(value: &str) -> Option<TraceParent> {
+        trace_parent(&headers("traceparent", value))
+    }
+
+    #[test]
+    fn a_version_00_traceparent_is_parsed() {
+        let parsed = parse("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").unwrap();
+        assert_eq!(parsed.trace_id[0], 0x4b);
+        assert_eq!(parsed.parent_id[7], 0xb7);
+    }
+
+    #[test]
+    fn invalid_traceparents_are_ignored() {
+        for value in [
+            "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e473-00f067aa0ba902b7-01",
+            "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7",
+        ] {
+            assert_eq!(parse(value), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn inbound_request_ids_are_kept_only_when_safe() {
+        assert_eq!(
+            inbound_request_id(&headers("x-request-id", "lb-42")).as_deref(),
+            Some("lb-42")
+        );
+        assert_eq!(
+            inbound_request_id(&headers("x-request-id", "has space")),
+            None
+        );
+        let long = "a".repeat(MAX_INBOUND_REQUEST_ID_BYTES + 1);
+        assert_eq!(inbound_request_id(&headers("x-request-id", &long)), None);
+    }
+}

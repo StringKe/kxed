@@ -23,6 +23,7 @@ const WS_UID: &[u8] = b"runtime-ws";
 const TCP_UID: &[u8] = b"runtime-tcp";
 const UDP_UID: &[u8] = b"runtime-udp";
 const UDP_BOUNDARY_UID: &[u8] = b"u";
+const UDP_AMPLIFICATION_UID: &[u8] = b"runtime-udp-amplification";
 const PANIC_UID: &[u8] = b"runtime-panic";
 
 static SLOW_RELEASE: AtomicBool = AtomicBool::new(false);
@@ -159,7 +160,7 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     if packet.bytes == Bytes::from_static(b"limit") {
-        let raw = ctx.reply_bytes(packet.src, Bytes::from(vec![0_u8; 65_537]));
+        let raw = ctx.reply_bytes(Bytes::from(vec![0_u8; 65_537]));
         let event = ctx.reply(BigNotice {
             payload: vec![0_u8; 65_537],
         });
@@ -168,10 +169,10 @@ async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
         } else {
             Bytes::from_static(b"wrong")
         };
-        ctx.reply_bytes(packet.src, marker)?;
+        ctx.reply_bytes(marker)?;
         return Ok(());
     }
-    ctx.bind_addr(packet.src, Uid(Bytes::from_static(UDP_UID)))?;
+    ctx.bind(Uid(Bytes::from_static(UDP_UID)))?;
     ctx.reply(Notice { value: 3 })?;
     Ok(())
 }
@@ -184,16 +185,30 @@ async fn saturated_udp(_packet: Datagram, _ctx: UdpCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn udp_payload_boundary(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
+async fn udp_payload_boundary(_packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     ctx.bind(Uid(Bytes::from_static(UDP_BOUNDARY_UID)))?;
-    let oversized = ctx.reply_bytes(packet.src, Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1]));
+    let oversized = ctx.reply_bytes(Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1]));
     let marker = if oversized == Err(Reject::TooLarge) {
         Bytes::from_static(b"ok")
     } else {
         Bytes::from_static(b"bad")
     };
-    ctx.reply_bytes(packet.src, marker)?;
-    ctx.reply_bytes(packet.src, Bytes::from(vec![7_u8; MAX_UDP_PAYLOAD]))?;
+    ctx.reply_bytes(marker)?;
+    ctx.reply_bytes(Bytes::from(vec![7_u8; MAX_UDP_PAYLOAD]))?;
+    Ok(())
+}
+
+/// 未绑定来源收到 10 字节：回复累计不超过 30 字节，第 31 字节起计入反放大拒绝。
+async fn udp_amplification(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
+    if packet.bytes.as_ref() == b"bind-first" {
+        ctx.bind(Uid(Bytes::from_static(UDP_AMPLIFICATION_UID)))?;
+        ctx.reply_bytes(Bytes::from(vec![9_u8; MAX_UDP_PAYLOAD]))?;
+        return Ok(());
+    }
+    if ctx.reply_bytes(Bytes::from(vec![1_u8; 31])) != Err(Reject::TooLarge) {
+        return Ok(());
+    }
+    ctx.reply_bytes(Bytes::from(vec![2_u8; 30]))?;
     Ok(())
 }
 

@@ -88,6 +88,10 @@ fn listener_errors(protocol: &str) -> &'static AtomicU64 {
 }
 
 pub(crate) fn render_listener_error_metrics(output: &mut String) {
+    let _ = writeln!(
+        output,
+        "# HELP kxed_listener_error_total Accept and receive errors on public listeners, by protocol."
+    );
     let _ = writeln!(output, "# TYPE kxed_listener_error_total counter");
     for (protocol, value) in LISTENER_PROTOCOLS.iter().zip(&LISTENER_ERRORS) {
         let _ = writeln!(

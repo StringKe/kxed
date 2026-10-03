@@ -1,4 +1,5 @@
 use super::writer::{log_tcp_writer_result, tcp_writer};
+use super::TcpReadTimeouts;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
@@ -7,7 +8,6 @@ use crate::{
     wait_for_watch, ConnInner, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
     RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
 };
-use bytes::BytesMut;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -44,20 +44,24 @@ impl Drop for ReturnedRead {
 
 pub(crate) fn spawn_tcp_accept(
     listener: tokio::net::TcpListener,
-    handler: Option<TcpFn>,
+    handler: TcpFn,
     framer: Arc<dyn TcpFramer>,
     default_framer: bool,
     max_frame_len: usize,
     runtime: Arc<Runtime>,
 ) -> JoinHandle<()> {
     let mut shutdown = runtime.shutdown_tx.subscribe();
+    let read_timeouts = TcpReadTimeouts {
+        first_frame: runtime.limits.tcp_first_frame_timeout,
+        read_idle: runtime.limits.tcp_read_idle_timeout,
+    };
     tokio::spawn(async move {
         loop {
             let accepted = tokio::select! {
                 _ = wait_for_watch(&mut shutdown) => break,
                 accepted = listener.accept() => accepted,
             };
-            let (stream, _) = match accepted {
+            let (stream, peer) = match accepted {
                 Ok(accepted) => accepted,
                 Err(error) => {
                     if crate::protocol::accept::retry_after(&error, "tcp", &mut shutdown).await {
@@ -66,17 +70,14 @@ pub(crate) fn spawn_tcp_accept(
                     break;
                 }
             };
-            let Some(handler) = handler.clone() else {
-                drop(stream);
-                continue;
-            };
-            let admission = match runtime.try_admit_connection(ConnectionProtocol::Tcp) {
-                Ok(admission) => admission,
-                Err(_) => {
-                    drop(stream);
-                    continue;
-                }
-            };
+            let admission =
+                match runtime.try_admit_connection(ConnectionProtocol::Tcp, Some(peer.ip())) {
+                    Ok(admission) => admission,
+                    Err(_) => {
+                        drop(stream);
+                        continue;
+                    }
+                };
             // decoder 是用户代码：先过准入，过载时不为必然被拒的连接执行它；panic 也不能带走 accept 循环。
             let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
                 drop(stream);
@@ -88,10 +89,9 @@ pub(crate) fn spawn_tcp_accept(
             let lingers = runtime.http_lingers.clone();
             let linger_cancel = runtime.http_connection_cancel.clone();
             // 业务 TCP 没有 HTTP 认证层，context 只携带 plugin state，identity 恒为 None。
-            let request = RequestContext::cancellable(
-                Arc::<str>::from(format!("tcp-{:016x}", runtime.presence.conns.alloc().0)),
-                runtime.plugin_state.clone(),
-            );
+            let request_id = runtime.next_request_id();
+            let request =
+                RequestContext::cancellable(request_id.clone(), runtime.plugin_state.clone());
             let scope = request.clone();
             let (ctx, receiver) = new_admitted_connection(
                 &runtime,
@@ -102,6 +102,7 @@ pub(crate) fn spawn_tcp_accept(
             let connection_shutdown = runtime.shutdown_tx.subscribe();
             let mut task_shutdown = connection_shutdown.clone();
             let framer = framer.clone();
+            let handler = handler.clone();
             let task = async move {
                 let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                 let mut connection_close = ctx.inner.termination.subscribe();
@@ -116,18 +117,17 @@ pub(crate) fn spawn_tcp_accept(
                 );
                 tokio::pin!(writer);
                 let handler_ctx = ctx.clone();
-                let socket = Tcp {
-                    read: Box::new(ReturnedRead {
+                let socket = Tcp::new(
+                    Box::new(ReturnedRead {
                         half: Some(read),
                         back: Some(read_back),
                     }),
-                    buffer: BytesMut::new(),
                     decoder,
                     max_frame_len,
-                    termination: ctx.inner.termination.subscribe(),
-                    ctx: ctx.clone(),
-                    shutdown: connection_shutdown,
-                };
+                    ctx.clone(),
+                    connection_shutdown,
+                    read_timeouts,
+                );
                 let finished = tokio::select! {
                     biased;
                     _ = wait_for_watch(&mut connection_close) => None,
@@ -165,7 +165,13 @@ pub(crate) fn spawn_tcp_accept(
                     }
                 }
             };
-            runtime.track_connection_task(task, ConnectionProtocol::Tcp, "connection", admission);
+            runtime.track_connection_task(
+                task,
+                ConnectionProtocol::Tcp,
+                "connection",
+                admission,
+                request_id,
+            );
         }
     })
 }
@@ -175,7 +181,7 @@ fn new_decoder(framer: &dyn TcpFramer, runtime: &Runtime) -> Option<Box<dyn TcpD
         kxed_core::within_handler(|| framer.decoder())
     }));
     if built.is_err() {
-        runtime.handler_panicked("tcp", "decoder");
+        runtime.handler_panicked("tcp", "decoder", None);
     }
     built.ok()
 }

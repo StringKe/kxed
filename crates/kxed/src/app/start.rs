@@ -64,8 +64,9 @@ impl App {
             task.running_concurrency = validate_task_concurrency(concurrency)?;
             validate_task_settings(&task)?;
         }
-        let udp_idle_timeout =
-            validate_udp_idle_timeout(self.udp_idle_timeout.unwrap_or(server.udp_idle_timeout))?;
+        let mut transport = server.limits;
+        transport.udp_idle_timeout =
+            validate_udp_idle_timeout(self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout))?;
         let custom_plugins = std::mem::take(&mut self.plugins);
         crate::assembly::DefaultAssembly::validate(&self)?;
         let mut plugins = PluginManager::new();
@@ -80,12 +81,10 @@ impl App {
         let fabric = kernel.state().fabric;
         let settings = AssemblySettings {
             capabilities,
-            http_max_in_flight: server.http_max_in_flight,
-            http_timeouts: server.http_timeouts,
+            transport,
             task,
             task_storage,
             resident,
-            udp_idle_timeout,
             fabric: fabric.clone(),
         };
         let mut owner = RuntimeOwner::new(plugins, kernel);

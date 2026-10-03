@@ -1,4 +1,4 @@
-use crate::plugin::{Plugin, PluginRegistry};
+use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     AppErr, AxumRouter, ConnCtx, Datagram, Events, LengthPrefixTcpFramer, Router, RuntimeConfig,
@@ -27,7 +27,11 @@ pub struct App {
     pub(crate) udp_idle_timeout: Option<Duration>,
     pub(crate) metrics: Option<MetricsRenderer>,
     pub(crate) plugins: PluginRegistry,
+    pub(crate) version: Option<String>,
+    pub(crate) provided: Vec<StateProvider>,
 }
+
+pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
 
 impl App {
     /// 创建自动组装 framework 默认能力的 backend composition root。
@@ -50,7 +54,29 @@ impl App {
             udp_idle_timeout: None,
             metrics: None,
             plugins: PluginRegistry::new(),
+            version: None,
+            provided: Vec::new(),
         }
+    }
+
+    /// 应用版本，写进 `kxed_build_info{app_version}` 与就绪日志，通常传 `env!("CARGO_PKG_VERSION")`。
+    /// 超过 64 字节时 `start` 失败。
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
+
+    /// 注入业务 state：handler 与 plugin 按类型用 `state::<T>()` 读到同一个实例，不必为此写 Plugin。
+    /// 同一类型只能提供一次，与 plugin 提供的类型重复时 `start` 失败。
+    pub fn provide<T>(mut self, value: T) -> Self
+    where
+        T: Send + Sync + 'static,
+    {
+        self.provided
+            .push(Box::new(move |plugins: &mut PluginManager| {
+                plugins.provide(value).map(drop)
+            }));
+        self
     }
 
     pub fn routes(mut self, configure: impl FnOnce(&mut Router)) -> Self {

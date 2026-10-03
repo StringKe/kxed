@@ -1,13 +1,16 @@
 use super::deadline::DeadlineBody;
+use super::handler_deadline::{HandlerClock, HandlerDeadline};
+use super::trace::{http_span, inbound_request_id, trace_parent};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
 use crate::{
-    AppErr, AxumRouter, ConnectionProtocol, HttpRequestBody, HttpRequestGuard, HttpTimeouts,
-    Reject, Runtime,
+    AppErr, AxumRouter, ConnectionProtocol, ConnectionReject, HttpRequestBody, HttpRequestGuard,
+    HttpRequestLabels, HttpTimeouts, Runtime,
 };
 use axum::body::{Body, HttpBody};
-use axum::extract::Request;
+use axum::extract::{MatchedPath, Request};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use kxed_core::DeadlineSetCookie;
 use std::convert::Infallible;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -71,7 +74,20 @@ where
         let Ok(admission) = admission else {
             return AdmittedResponse::finished(http_request_admission_rejection());
         };
-        let guard = HttpRequestGuard::new(self.runtime.clone(), admission);
+        let request_id =
+            inbound_request_id(request.headers()).unwrap_or_else(|| self.runtime.next_request_id());
+        let labels = HttpRequestLabels {
+            method: request.method().clone(),
+            route: request.extensions().get::<MatchedPath>().cloned(),
+        };
+        let span = http_span(
+            &request_id,
+            labels.method.as_str(),
+            labels.route(),
+            trace_parent(request.headers()),
+        );
+        let guard =
+            HttpRequestGuard::new(self.runtime.clone(), admission, request_id, span, labels);
         if !operations && !guard.is_accepting() {
             let response = AppErr::new(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -86,11 +102,15 @@ where
                 .runtime
                 .connection_slots_exhausted(ConnectionProtocol::WebSocket)
         {
-            let response = websocket_admission_rejection(Reject::Busy);
+            let response = websocket_admission_rejection(ConnectionReject::Busy);
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         request.extensions_mut().insert(guard.request_context());
-        let body_expired = bound_request_body(&mut request, self.runtime.http_timeouts);
+        let set_cookie = DeadlineSetCookie::default();
+        request.extensions_mut().insert(set_cookie.clone());
+        let timeouts = self.runtime.limits.http_timeouts;
+        let (body_expired, clock) = bound_request_body(&mut request, timeouts);
+        let deadline = HandlerDeadline::new(timeouts.handler, clock, set_cookie);
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
@@ -100,6 +120,7 @@ where
                 future: Some(Box::pin(future)),
                 guard: Some(guard),
                 body_expired,
+                deadline,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }
@@ -112,6 +133,7 @@ enum AdmittedResponse<F> {
         future: Option<Pin<Box<F>>>,
         guard: Option<HttpRequestGuard>,
         body_expired: Option<Arc<AtomicBool>>,
+        deadline: HandlerDeadline,
     },
 }
 
@@ -128,7 +150,7 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard, body_expired) = match self.get_mut() {
+        let (future, guard, body_expired, deadline) = match self.get_mut() {
             Self::Finished(response) => {
                 return Poll::Ready(Ok(response
                     .take()
@@ -138,7 +160,8 @@ where
                 future,
                 guard,
                 body_expired,
-            } => (future, guard, body_expired),
+                deadline,
+            } => (future, guard, body_expired, deadline),
         };
         let active = guard
             .as_ref()
@@ -146,12 +169,21 @@ where
         let running = future
             .as_mut()
             .expect("HTTP response polled after completion");
+        deadline.begin_poll();
         // hyper 不捕获 handler panic：不收口会中止整条连接，客户端只看到断连。
         let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
             active.within_request(|| kxed_core::within_handler(|| running.as_mut().poll(context)))
         }));
         let response = match polled {
-            Ok(Poll::Pending) => return Poll::Pending,
+            Ok(Poll::Pending) => {
+                if !deadline.expired(context) {
+                    return Poll::Pending;
+                }
+                active.handler_timed_out();
+                active.drop_in_handler_scope(future.take(), "request");
+                let guard = guard.take().expect("HTTP request guard is present");
+                return Poll::Ready(Ok(attach_request_guard(deadline.timeout_response(), guard)));
+            }
             Ok(Poll::Ready(Ok(response))) => Some(response),
             Ok(Poll::Ready(Err(never))) => match never {},
             Err(_) => None,
@@ -203,14 +235,23 @@ fn handler_panicked(guard: HttpRequestGuard) -> Response {
 }
 
 /// 没有 body 的请求（绝大多数 GET 与探针）不包装，不为它们分配计时器。
-fn bound_request_body(request: &mut Request, timeouts: HttpTimeouts) -> Option<Arc<AtomicBool>> {
+fn bound_request_body(
+    request: &mut Request,
+    timeouts: HttpTimeouts,
+) -> (Option<Arc<AtomicBool>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
-        return None;
+        return (None, None);
     }
     let expired = Arc::new(AtomicBool::new(false));
+    let clock = HandlerClock::new();
     let body = std::mem::take(request.body_mut());
-    *request.body_mut() = Body::new(DeadlineBody::new(body, timeouts, expired.clone()));
-    Some(expired)
+    *request.body_mut() = Body::new(DeadlineBody::new(
+        body,
+        timeouts,
+        expired.clone(),
+        clock.clone(),
+    ));
+    (Some(expired), Some(clock))
 }
 
 fn request_body_timeout() -> Response {

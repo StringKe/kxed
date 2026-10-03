@@ -1,7 +1,9 @@
 mod admission;
 mod deadline;
+mod handler_deadline;
 mod linger;
 mod server;
+mod trace;
 
 pub(crate) use admission::track_http_requests;
 pub(crate) use server::serve;
@@ -15,7 +17,8 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 
 pub(crate) type MetricsRenderer = Arc<dyn Fn() -> String + Send + Sync>;
-type ReadinessCheck = Arc<dyn Fn() -> bool + Send + Sync>;
+/// 返回未就绪原因，空表示就绪。
+type ReadinessCheck = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct HttpState {
@@ -32,11 +35,17 @@ pub(crate) fn health_router(state: HttpState) -> Router {
 }
 
 async fn readyz(State(state): State<HttpState>) -> impl IntoResponse {
-    if (state.readiness)() {
-        (axum::http::StatusCode::OK, "ready")
-    } else {
-        (axum::http::StatusCode::SERVICE_UNAVAILABLE, "not ready")
+    let reasons = (state.readiness)();
+    if reasons.is_empty() {
+        return (axum::http::StatusCode::OK, String::from("ready"));
     }
+    let mut body = String::from("not ready\n");
+    for reason in reasons {
+        body.push_str("reason: ");
+        body.push_str(&reason);
+        body.push('\n');
+    }
+    (axum::http::StatusCode::SERVICE_UNAVAILABLE, body)
 }
 
 async fn metrics(State(state): State<HttpState>) -> impl IntoResponse {

@@ -1,11 +1,11 @@
 use super::compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
-use super::config::DEFAULT_HTTP_MAX_IN_FLIGHT;
+use super::config::TransportLimits;
 use super::types::{ReceiverRejectMetrics, Runtime};
 use crate::plugin::AppState;
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     ConfigLoader, FabricHandle, HandlerSlot, InternalFabricConfig, PresenceRuntime, Result,
-    TopicFanout,
+    TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,11 +16,23 @@ pub(crate) async fn boot_runtime(
     udp_idle_timeout: Duration,
     metrics_override: Option<MetricsRenderer>,
 ) -> Result<Arc<Runtime>> {
+    let transport = TransportLimits {
+        udp_idle_timeout,
+        ..TransportLimits::default()
+    };
+    boot_runtime_with(config, transport, metrics_override).await
+}
+
+pub(crate) async fn boot_runtime_with(
+    config: InternalFabricConfig,
+    transport: TransportLimits,
+    metrics_override: Option<MetricsRenderer>,
+) -> Result<Arc<Runtime>> {
     let handler_slot = Arc::new(HandlerSlot::new());
     let fabric = FabricHandle::boot(config, handler_slot.clone()).await?;
     let capabilities = fabric.capabilities();
     let presence = PresenceRuntime::new(fabric.clone())?;
-    let topics = TopicFanout::new();
+    let topics = TopicFanout::new(transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
     let events = kxed_event::testing::empty_service(fabric.clone());
     let remote_task_rejects = Arc::new(ReceiverRejectMetrics::default());
     let connection_push_rejects = Arc::new(ReceiverRejectMetrics::default());
@@ -39,10 +51,9 @@ pub(crate) async fn boot_runtime(
             plugin_state,
             plugin_readiness: None,
             plugin_lifecycle: None,
-            udp_idle_timeout,
             metrics_override,
-            http_max_in_flight: DEFAULT_HTTP_MAX_IN_FLIGHT,
-            http_timeouts: super::http_connections::HttpTimeouts::DEFAULT,
+            transport,
+            app_version: Arc::from(super::metrics::build_info::UNKNOWN_VERSION),
         },
     );
     let view = crate::assembly::RuntimeViewState {

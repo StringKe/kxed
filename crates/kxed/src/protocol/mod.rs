@@ -2,6 +2,7 @@ mod accept;
 mod connection;
 pub(crate) mod http;
 mod linger;
+mod read_timeout;
 mod router;
 mod tcp;
 #[cfg(test)]
@@ -21,6 +22,9 @@ pub(crate) use connection::render_protocol_metrics;
 pub(crate) use connection::{new_connection, new_ws_connection};
 pub(crate) use http::track_http_requests;
 pub(crate) use linger::render_linger_metrics;
+#[cfg(test)]
+pub(crate) use linger::LINGER_TIME;
+pub(crate) use read_timeout::render_read_timeout_metrics;
 pub(crate) use tcp::spawn_tcp_accept;
 pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 pub(crate) use write_timeout::render_write_timeout_metrics;

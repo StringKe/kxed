@@ -2093,6 +2093,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "inventory",
+ "ipnet",
  "kxed-core",
  "kxed-event",
  "kxed-fabric",

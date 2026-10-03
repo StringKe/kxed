@@ -29,8 +29,6 @@ pub use kxed_core::access;
     feature = "seaorm-sqlite"
 )))]
 pub use kxed_core::audit;
-#[cfg(feature = "testing")]
-pub use kxed_core::testing;
 pub use kxed_core::{
     config_schema_error, Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
     ExposeSecret, Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
@@ -134,6 +132,8 @@ mod protocol;
 mod residents;
 mod runtime;
 mod serialization;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod topic;
 
 pub use api::{AppErr, JobCtx, Result};
@@ -145,7 +145,7 @@ pub(crate) use connection::{
     ConnectionTermination, ConnectionWire, TopicSink,
 };
 pub use context::{AppCtx, AppCtxExt};
-pub(crate) use context::{HttpRequestBody, HttpRequestGuard};
+pub(crate) use context::{HttpRequestBody, HttpRequestGuard, HttpRequestLabels};
 #[doc(hidden)]
 pub use dispatch_ctx::{dispatch_app_ctx, dispatch_reply_undecodable};
 pub(crate) use events::{
@@ -187,26 +187,30 @@ pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{
     active_runtime_weak, compose_runtime, install_active_runtime, validate_task_concurrency,
     validate_task_settings, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
-    FabricKernel, FabricState, HttpConnectionLimit, HttpConnectionPermit, HttpListener,
-    HttpRequestAdmission, HttpTimeouts, ReceiverRejectMetrics, Runtime, RuntimeComponents,
-    RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT,
-    UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+    ConnectionReject, FabricKernel, FabricState, HttpConnectionLimit, HttpConnectionPermit,
+    HttpListener, HttpRequestAdmission, HttpTimeouts, ReceiverRejectMetrics, Runtime,
+    RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, TransportLimits, UdpFn,
+    WsHandler, WsRoute, APP_SLOT, MAX_APP_VERSION_BYTES, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
+    UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
 };
 #[cfg(test)]
 pub(crate) use runtime::{
-    boot_runtime, TrackedChildTask, ACTIVE_RUNTIME, CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY,
+    boot_runtime, boot_runtime_with, TrackedChildTask, ACTIVE_RUNTIME, HTTP_OPERATIONS_CAPACITY,
 };
 pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
 pub use runtime::{
-    RuntimeConfig, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT,
-    MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT,
-    MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
-    MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
+    RuntimeConfig, MAX_CONNECTION_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT,
+    MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
+    MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
+    MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    MIN_TASK_CRON_RESUME_FENCE,
 };
 pub(crate) use serialization::{event_postcard_bytes, postcard_encode};
 #[doc(hidden)]
 pub use serialization::{postcard_bytes, postcard_bytes_prefixed};
-pub(crate) use topic::{TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACITY};
+pub(crate) use topic::{
+    TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACITY, TOPIC_MEMBERSHIPS_PER_CONNECTION,
+};
 #[cfg(test)]
 pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
 

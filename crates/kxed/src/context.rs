@@ -9,21 +9,45 @@ use std::sync::Arc;
 /// `AppCtx` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能取到 state、config 与 identity。
 pub use kxed_core::AppCtx;
 
+/// 耗时直方图与 5xx 日志的标签：method 与匹配到的路由模板，没有匹配时为 `unmatched`。
+pub(crate) struct HttpRequestLabels {
+    pub(crate) method: axum::http::Method,
+    pub(crate) route: Option<axum::extract::MatchedPath>,
+}
+
+impl HttpRequestLabels {
+    pub(crate) fn route(&self) -> &str {
+        self.route
+            .as_ref()
+            .map_or(crate::UNMATCHED_ROUTE, axum::extract::MatchedPath::as_str)
+    }
+}
+
 pub(crate) struct HttpRequestGuard {
     runtime: Arc<Runtime>,
     request: RequestContext,
+    span: tracing::Span,
+    labels: HttpRequestLabels,
+    started: std::time::Instant,
     _admission: HttpRequestAdmission,
 }
 
 impl HttpRequestGuard {
-    pub(crate) fn new(runtime: Arc<Runtime>, admission: HttpRequestAdmission) -> Self {
-        let id = runtime.presence.conns.alloc();
+    pub(crate) fn new(
+        runtime: Arc<Runtime>,
+        admission: HttpRequestAdmission,
+        request_id: Arc<str>,
+        span: tracing::Span,
+        labels: HttpRequestLabels,
+    ) -> Self {
         runtime.connections_added(1);
-        let request =
-            RequestContext::cancellable(http_request_id(id.0), runtime.plugin_state.clone());
+        let request = RequestContext::cancellable(request_id, runtime.plugin_state.clone());
         Self {
             runtime,
             request,
+            span,
+            labels,
+            started: std::time::Instant::now(),
             _admission: admission,
         }
     }
@@ -41,19 +65,68 @@ impl HttpRequestGuard {
     }
 
     pub(crate) fn handler_panicked(&self, handler: &'static str) {
-        self.runtime.handler_panicked("http", handler);
+        let _entered = self.span.enter();
+        self.runtime
+            .handler_panicked("http", handler, Some(self.request_id()));
     }
 
+    /// 响应头产生时调用一次：计入状态码类别与耗时直方图，5xx 按窗口抽样写 warn。
     pub(crate) fn record_response(&self, status: axum::http::StatusCode) {
         self.runtime.record_http_response(status);
+        let route = self.labels.route();
+        self.runtime.http_latency.record(
+            &self.labels.method,
+            route,
+            status,
+            self.started.elapsed(),
+        );
+        if !status.is_server_error() {
+            return;
+        }
+        if let Some(suppressed) = self.runtime.http_error_log.admit(std::time::Instant::now()) {
+            let _entered = self.span.enter();
+            tracing::warn!(
+                category = "http",
+                status = status.as_u16(),
+                method = %self.labels.method,
+                route,
+                request_id = self.request_id(),
+                suppressed,
+                "HTTP request ended with a server error"
+            );
+        }
+    }
+
+    pub(crate) fn handler_timed_out(&self) {
+        self.runtime
+            .http_handler_timeouts
+            .0
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Some(suppressed) = self
+            .runtime
+            .http_timeout_log
+            .admit(std::time::Instant::now())
+        {
+            let _entered = self.span.enter();
+            tracing::warn!(
+                category = "http",
+                status = "timeout",
+                method = %self.labels.method,
+                route = self.labels.route(),
+                request_id = self.request_id(),
+                suppressed,
+                "HTTP handler did not finish before server.http.handler_timeout"
+            );
+        }
     }
 
     pub(crate) fn abandoned(&self) {
         self.runtime.record_http_abandoned();
     }
 
-    /// 在本请求的操作者作用域内同步执行，供逐次 poll 的 future 与响应体使用。
+    /// 在本请求的 span 与操作者作用域内同步执行，供逐次 poll 的 future 与响应体使用。
     pub(crate) fn within_request<R>(&self, run: impl FnOnce() -> R) -> R {
+        let _entered = self.span.enter();
         kxed_core::audit::poll_within_request(&self.request, run)
     }
 
@@ -66,13 +139,6 @@ impl HttpRequestGuard {
             self.handler_panicked(handler);
         }
     }
-}
-
-/// 与 `format!("http-{:016x}")` 同形，直接在栈上拼出再一次性分配 `Arc<str>`。
-fn http_request_id(id: u64) -> Arc<str> {
-    let mut text = *b"http-0000000000000000";
-    const_hex::encode_to_slice(id.to_be_bytes(), &mut text[5..]).expect("16 hex digits fit a u64");
-    Arc::from(std::str::from_utf8(&text).expect("hex request IDs are ASCII"))
 }
 
 impl Drop for HttpRequestGuard {
@@ -161,15 +227,5 @@ fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject
         Ok(view.runtime.clone())
     } else {
         Err(Reject::Closed)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn http_request_ids_keep_the_zero_padded_lowercase_hex_shape() {
-        for id in [0, 1, 0xabc, u64::MAX] {
-            assert_eq!(&*super::http_request_id(id), format!("http-{id:016x}"));
-        }
     }
 }

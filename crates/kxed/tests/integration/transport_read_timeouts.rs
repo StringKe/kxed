@@ -1,0 +1,164 @@
+//! 业务 TCP 的首帧与读空闲期限、WebSocket 的读空闲期限与固定节奏 Ping。
+
+use crate::transport_limits::{metric, transport_config};
+use futures_util::StreamExt;
+use kxed::prelude::*;
+use kxed::serde_json::json;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+async fn echo_tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+    while let Some(frame) = socket.recv().await? {
+        socket.send_bytes(frame)?;
+    }
+    Ok(())
+}
+
+async fn push_tcp(socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+    loop {
+        socket.send_bytes(Bytes::from_static(b"tick"))?;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+async fn eof_within(stream: &mut tokio::net::TcpStream, limit: Duration) -> Duration {
+    let started = Instant::now();
+    let mut buffer = [0_u8; 64];
+    loop {
+        let read = tokio::time::timeout(limit, stream.read(&mut buffer))
+            .await
+            .expect("server closed the connection in time");
+        if matches!(read, Ok(0) | Err(_)) {
+            return started.elapsed();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
+    let running = App::new()
+        .runtime_config(transport_config(&[
+            ("server.tcp.first_frame_timeout", json!("200ms")),
+            ("server.tcp.read_idle_timeout", json!("1s")),
+        ]))
+        .on_tcp(echo_tcp)
+        .start()
+        .await
+        .expect("start");
+    let tcp = running.tcp.expect("TCP listener");
+
+    let mut silent = tokio::net::TcpStream::connect(tcp).await.unwrap();
+    assert!(eof_within(&mut silent, Duration::from_secs(1)).await < Duration::from_secs(1));
+    let first_frame = "kxed_connection_read_timeout_total{protocol=\"tcp\",reason=\"first_frame\"}";
+    assert_eq!(metric(running.http, first_frame).await, 1);
+
+    let mut quiet = tokio::net::TcpStream::connect(tcp).await.unwrap();
+    quiet.write_all(&[1, 0, 0, 0, b'x']).await.unwrap();
+    let mut echoed = [0_u8; 5];
+    quiet.read_exact(&mut echoed).await.unwrap();
+    let elapsed = eof_within(&mut quiet, Duration::from_secs(5)).await;
+    assert!(
+        elapsed >= Duration::from_millis(900),
+        "closed after {elapsed:?}"
+    );
+    let read_idle = "kxed_connection_read_timeout_total{protocol=\"tcp\",reason=\"read_idle\"}";
+    assert_eq!(metric(running.http, read_idle).await, 1);
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_push_only_tcp_handler_is_not_bound_by_read_deadlines() {
+    let running = App::new()
+        .runtime_config(transport_config(&[
+            ("server.tcp.first_frame_timeout", json!("200ms")),
+            ("server.tcp.read_idle_timeout", json!("1s")),
+        ]))
+        .on_tcp(push_tcp)
+        .start()
+        .await
+        .expect("start");
+    let mut stream = tokio::net::TcpStream::connect(running.tcp.unwrap())
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut buffer = [0_u8; 64];
+    while Instant::now() < deadline {
+        let read = tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buffer))
+            .await
+            .expect("frames keep arriving")
+            .expect("read");
+        assert!(read > 0, "a push-only connection stays open");
+    }
+    running.shutdown().await.expect("shutdown");
+}
+
+async fn hold_ws(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+    while socket.recv().await?.is_some() {}
+    Ok(())
+}
+
+async fn push_ws(socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+    loop {
+        socket.send_text("tick")?;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+async fn start_ws() -> Running {
+    App::new()
+        .runtime_config(transport_config(&[(
+            "server.websocket.read_idle_timeout",
+            json!("1s"),
+        )]))
+        .ws("/hold", hold_ws)
+        .ws("/push", push_ws)
+        .start()
+        .await
+        .expect("start")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_websocket_peer_that_never_answers_pings_is_closed_after_read_idle() {
+    let running = start_ws().await;
+    let (client, _) = tokio_tungstenite::connect_async(format!("ws://{}/hold", running.http))
+        .await
+        .expect("connect");
+    // 不读 socket 的客户端不会回 Pong，服务端读泵在空闲期限内收不到任何入站帧。
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    let (_, mut read) = client.split();
+    let ended = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(Ok(message)) = read.next().await {
+            if message.is_close() {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(ended.is_ok(), "the server ends an idle WebSocket");
+    let read_idle =
+        "kxed_connection_read_timeout_total{protocol=\"websocket\",reason=\"read_idle\"}";
+    assert_eq!(metric(running.http, read_idle).await, 1);
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reading_websocket_client_answers_pings_and_stays_open() {
+    let running = start_ws().await;
+    let (mut client, _) = tokio_tungstenite::connect_async(format!("ws://{}/push", running.http))
+        .await
+        .expect("connect");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut texts = 0;
+    while Instant::now() < deadline {
+        let message = tokio::time::timeout(Duration::from_secs(1), client.next())
+            .await
+            .expect("frames keep arriving")
+            .expect("stream open")
+            .expect("frame");
+        assert!(!message.is_close(), "a reading client is not idle");
+        texts += usize::from(message.is_text());
+    }
+    assert!(texts >= 20, "received {texts} pushes");
+    client.close(None).await.ok();
+    running.shutdown().await.expect("shutdown");
+}

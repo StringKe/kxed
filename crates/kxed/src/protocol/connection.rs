@@ -54,10 +54,19 @@ static PROTOCOL_ERROR_LOG: [LogWindow; 4] = [
 ];
 
 pub(crate) fn render_protocol_metrics(output: &mut String) {
-    for (name, counters) in [
-        ("kxed_protocol_busy_total", &PROTOCOL_BUSY),
-        ("kxed_protocol_error_total", &PROTOCOL_ERRORS),
+    for (name, help, counters) in [
+        (
+            "kxed_protocol_busy_total",
+            "Handler results mapped to busy rejections, by protocol.",
+            &PROTOCOL_BUSY,
+        ),
+        (
+            "kxed_protocol_error_total",
+            "Handler and framer errors that ended a connection or datagram, by protocol.",
+            &PROTOCOL_ERRORS,
+        ),
     ] {
+        let _ = writeln!(output, "# HELP {name} {help}");
         let _ = writeln!(output, "# TYPE {name} counter");
         for (label, counter) in PROTOCOL_LABELS.iter().zip(counters) {
             let _ = writeln!(

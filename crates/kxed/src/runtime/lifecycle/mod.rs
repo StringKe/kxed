@@ -49,7 +49,7 @@ impl Runtime {
     /// 停止接纳之后等在途 HTTP 请求把 permit 交回来，让随后的实体 deactivate
     /// 不必和还在写响应的 handler 抢同一条连接。到期就直接返回，不阻塞停机。
     pub(crate) async fn settle_http_requests(&self, deadline: Instant) {
-        while self.http_request_slots.available_permits() < self.http_max_in_flight {
+        while self.http_request_slots.available_permits() < self.limits.http_max_in_flight {
             if Instant::now() >= deadline {
                 return;
             }
@@ -61,17 +61,6 @@ impl Runtime {
     /// 信号收口，而 plugin stop token 要等 drain 的第一轮 request_stop 才置位，中间存在窗口。
     pub(crate) fn shutdown_requested(&self) -> bool {
         *self.shutdown_tx.borrow()
-    }
-
-    pub(crate) fn is_ready(&self) -> bool {
-        self.is_accepting()
-            && self
-                .plugin_readiness
-                .as_ref()
-                .is_none_or(PluginReadiness::plugins_ready)
-            && self.placement_is_ready()
-            && self.task_errors.lock().is_empty()
-            && self.tasks.lock().iter().all(|task| !task.is_finished())
     }
 
     /// 长期 degraded 的放置面意味着本机对 Resident 与 Cron 只会返回 Unavailable，此时不能再向 LB 声明可接流量。

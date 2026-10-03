@@ -124,7 +124,7 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
                 setup_fuse("udp");
             }
             async move {
-                ctx.reply_bytes(datagram.src, datagram.bytes)?;
+                ctx.reply_bytes(datagram.bytes)?;
                 Ok(())
             }
         })

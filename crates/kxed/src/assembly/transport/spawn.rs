@@ -48,10 +48,9 @@ impl TransportPlugin {
         let metrics_runtime = Arc::downgrade(&runtime);
         let readiness_runtime = Arc::downgrade(&runtime);
         let health = bound_operations(health_router(HttpState {
-            readiness: Arc::new(move || {
-                readiness_runtime
-                    .upgrade()
-                    .is_some_and(|runtime| runtime.is_ready())
+            readiness: Arc::new(move || match readiness_runtime.upgrade() {
+                Some(runtime) => runtime.not_ready_reasons(),
+                None => vec!["draining".into()],
             }),
             metrics: Arc::new(move || {
                 metrics_runtime
@@ -159,13 +158,14 @@ impl TransportPlugin {
         listener: Option<(TcpListener, SocketAddr)>,
     ) -> Option<SocketAddr> {
         let (listener, addr) = listener?;
+        let handler = self.tcp.take()?;
         let max_frame_len = self.tcp_framer.max_frame_len();
         runtime
             .tasks
             .lock()
             .push(RuntimeTask::Plain(spawn_tcp_accept(
                 listener,
-                self.tcp.take(),
+                handler,
                 self.tcp_framer.clone(),
                 self.tcp_default_framer,
                 max_frame_len,

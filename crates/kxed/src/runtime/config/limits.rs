@@ -1,0 +1,55 @@
+use super::super::http_connections::HttpTimeouts;
+use std::time::Duration;
+
+/// 业务 HTTP request 并发配置的公开上限。
+pub const MAX_HTTP_IN_FLIGHT_LIMIT: usize = 65_536;
+/// UDP Presence 空闲 binding 的公开最长保留时间。
+pub const MAX_UDP_IDLE_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
+/// `server.connections.max` 的公开上限，WebSocket 与业务 TCP 共用。
+pub const MAX_CONNECTION_LIMIT: usize = 262_144;
+/// `server.udp.max_bindings` 的公开上限。
+pub const MAX_UDP_BINDING_LIMIT: usize = 262_144;
+pub(crate) const DEFAULT_HTTP_MAX_IN_FLIGHT: usize = 4_096;
+pub(crate) const MAX_HTTP_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
+pub(super) const DEFAULT_CONNECTIONS: usize = 4_096;
+pub(super) const DEFAULT_CONNECTIONS_PER_SOURCE: usize = 256;
+pub(super) const DEFAULT_UDP_BINDINGS: usize = 4_096;
+pub(super) const DEFAULT_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const DEFAULT_WEBSOCKET_READ_IDLE: Duration = Duration::from_secs(60);
+
+/// 写进 Runtime 的传输面上限与期限，来自 `server` 与 `dispatch` 两段配置。
+#[derive(Clone, Debug)]
+pub(crate) struct TransportLimits {
+    pub(crate) http_max_in_flight: usize,
+    pub(crate) http_timeouts: HttpTimeouts,
+    pub(crate) connections_max: usize,
+    pub(crate) connections_per_source: usize,
+    pub(crate) exempt_sources: Vec<ipnet::IpNet>,
+    pub(crate) tcp_first_frame_timeout: Duration,
+    pub(crate) tcp_read_idle_timeout: Duration,
+    pub(crate) websocket_read_idle_timeout: Duration,
+    pub(crate) udp_idle_timeout: Duration,
+    pub(crate) udp_max_bindings: usize,
+    pub(crate) dispatch_timeout: Duration,
+}
+
+impl Default for TransportLimits {
+    fn default() -> Self {
+        Self {
+            http_max_in_flight: DEFAULT_HTTP_MAX_IN_FLIGHT,
+            http_timeouts: HttpTimeouts::DEFAULT,
+            connections_max: DEFAULT_CONNECTIONS,
+            connections_per_source: DEFAULT_CONNECTIONS_PER_SOURCE,
+            exempt_sources: ["127.0.0.0/8", "::1/128"]
+                .iter()
+                .map(|net| net.parse().expect("loopback networks parse"))
+                .collect(),
+            tcp_first_frame_timeout: Duration::from_secs(10),
+            tcp_read_idle_timeout: Duration::from_secs(5 * 60),
+            websocket_read_idle_timeout: DEFAULT_WEBSOCKET_READ_IDLE,
+            udp_idle_timeout: Duration::from_secs(30),
+            udp_max_bindings: DEFAULT_UDP_BINDINGS,
+            dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
+        }
+    }
+}

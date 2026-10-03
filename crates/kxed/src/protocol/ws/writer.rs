@@ -1,4 +1,4 @@
-use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
+use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;
 use crate::{
     event_json_category, event_websocket_text, validate_binary_frame, ClientFrameReceiver,
@@ -7,24 +7,27 @@ use crate::{
 use axum::extract::ws::Message;
 use futures_util::{Sink, SinkExt};
 use kxed_presence::ClientFrame;
+use std::time::Duration;
 use tokio::sync::watch;
+use tokio::time::MissedTickBehavior;
 
+/// Ping 按固定节奏发出，出站繁忙时也不停：读泵的空闲期限靠对端回的 Pong 重置。
+/// 对端已关闭时第一次写换来 RST，下一次写失败，writer 结束后 owner 终止连接。
 pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
     mut sink: S,
     mut receiver: ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
+    ping_every: Duration,
 ) {
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
-        let queued = match tokio::time::timeout(
-            IDLE_LIVENESS_CHECK,
-            receiver.recv_or_terminate(&mut termination),
-        )
-        .await
-        {
-            Ok(Some(queued)) => queued,
-            Ok(None) => break,
-            // 对端已关闭时第一次写换来 RST，下一次写失败，writer 结束后 owner 终止连接。
-            Err(_) => {
+        let queued = tokio::select! {
+            queued = receiver.recv_or_terminate(&mut termination) => match queued {
+                Some(queued) => queued,
+                None => break,
+            },
+            _ = ping.tick() => {
                 let ping = sink.send(Message::Ping(Default::default()));
                 if !matches!(write_before_deadline(ping, "websocket").await, Some(Ok(()))) {
                     return;
@@ -76,7 +79,7 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
+    use crate::protocol::accept::{IDLE_LIVENESS_CHECK, PEER_UNRESPONSIVE_TIMEOUT};
     use crate::{ClientFrameSender, ConnectionTermination};
     use axum::extract::ws::Utf8Bytes;
     use std::pin::Pin;
@@ -118,7 +121,12 @@ mod tests {
         let started = tokio::time::Instant::now();
         let finished = tokio::time::timeout(
             PEER_UNRESPONSIVE_TIMEOUT * 3,
-            ws_writer(StalledPeer, receiver, termination.subscribe()),
+            ws_writer(
+                StalledPeer,
+                receiver,
+                termination.subscribe(),
+                IDLE_LIVENESS_CHECK,
+            ),
         )
         .await;
         assert!(
@@ -140,7 +148,12 @@ mod tests {
                 .unwrap();
         }
         tokio::time::advance(crate::outbound::OUTBOUND_STALL_LIMIT * 2).await;
-        let writer = tokio::spawn(ws_writer(StalledPeer, receiver, termination.subscribe()));
+        let writer = tokio::spawn(ws_writer(
+            StalledPeer,
+            receiver,
+            termination.subscribe(),
+            IDLE_LIVENESS_CHECK,
+        ));
         for _ in 0..16 {
             tokio::task::yield_now().await;
         }
@@ -193,10 +206,72 @@ mod tests {
         let started = tokio::time::Instant::now();
         tokio::time::timeout(
             IDLE_LIVENESS_CHECK * 3,
-            ws_writer(DepartedPeer { pings: 0 }, receiver, termination.subscribe()),
+            ws_writer(
+                DepartedPeer { pings: 0 },
+                receiver,
+                termination.subscribe(),
+                IDLE_LIVENESS_CHECK,
+            ),
         )
         .await
         .expect("a push-only connection must not outlive its departed peer");
         assert!(started.elapsed() >= IDLE_LIVENESS_CHECK * 2);
+    }
+
+    #[derive(Clone, Default)]
+    struct RecordingPeer(Arc<std::sync::Mutex<Vec<&'static str>>>);
+
+    impl Sink<Message> for RecordingPeer {
+        type Error = std::convert::Infallible;
+
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn start_send(self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
+            let kind = if matches!(message, Message::Ping(_)) {
+                "ping"
+            } else {
+                "data"
+            };
+            self.0.lock().unwrap().push(kind);
+            Ok(())
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    /// 持续推送的连接若只在出站空闲时发 Ping，对端不会回 Pong，读空闲期限会误关它。
+    #[tokio::test(start_paused = true)]
+    async fn pings_keep_their_cadence_while_outbound_traffic_flows() {
+        let termination = ConnectionTermination::new();
+        let (sender, receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        let peer = RecordingPeer::default();
+        let every = Duration::from_secs(1);
+        let writer = tokio::spawn(ws_writer(
+            peer.clone(),
+            receiver,
+            termination.subscribe(),
+            every,
+        ));
+        for _ in 0..50 {
+            sender
+                .try_send_local_websocket_text(Utf8Bytes::from_static("tick"))
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let sent = peer.0.lock().unwrap().clone();
+        assert!(sent.iter().filter(|kind| **kind == "data").count() >= 40);
+        assert!(sent.iter().filter(|kind| **kind == "ping").count() >= 4);
+        writer.abort();
     }
 }

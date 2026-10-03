@@ -1,10 +1,13 @@
+use super::metrics::http::HttpRequestAdmissionRejects;
+use super::metrics::write_family;
+use super::source_quota::SourcePermit;
 use super::Runtime;
 use crate::Reject;
 use std::fmt::Write as _;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-pub(crate) const CONNECTION_CAPACITY: usize = 4_096;
 pub(crate) const HTTP_OPERATIONS_CAPACITY: usize = 64;
 
 /// `/healthz` 与 `/readyz` 是编排系统判活的唯一入口，而 `/metrics` 的 permit 挂在响应体上，
@@ -28,8 +31,17 @@ impl ConnectionProtocol {
     }
 }
 
+/// 连接准入的拒绝原因。`SourceBusy` 只限一个来源，WebSocket 据此返回 429 而不是 503。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConnectionReject {
+    Busy,
+    SourceBusy,
+    Closed,
+}
+
 pub(crate) struct ConnectionAdmission {
     _permit: tokio::sync::OwnedSemaphorePermit,
+    _source: Option<SourcePermit>,
 }
 
 pub(crate) struct HttpRequestAdmission {
@@ -38,119 +50,53 @@ pub(crate) struct HttpRequestAdmission {
 }
 
 #[derive(Default)]
-pub(super) struct HttpRequestAdmissionRejects {
-    busy: std::sync::atomic::AtomicU64,
-    closed: std::sync::atomic::AtomicU64,
-}
-
-impl HttpRequestAdmissionRejects {
-    fn record(&self, reject: Reject) {
-        let counter = match reject {
-            Reject::Busy => &self.busy,
-            _ => &self.closed,
-        };
-        counter.fetch_add(1, Ordering::Relaxed);
-    }
-
-    pub(super) fn render(&self, output: &mut String, name: &str) {
-        let _ = writeln!(output, "# TYPE {name} counter");
-        for (reason, value) in [
-            ("busy", self.busy.load(Ordering::Relaxed)),
-            ("closed", self.closed.load(Ordering::Relaxed)),
-        ] {
-            let _ = writeln!(output, "{name}{{reason=\"{reason}\"}} {value}");
-        }
-    }
-}
-
-/// HTTP handler 的 `Err` 由状态码表达、框架不另写日志，依赖故障期间的 5xx 比例只能从这里看到。
-#[derive(Default)]
-pub(super) struct HttpResponseClasses([AtomicU64; 5]);
-
-impl HttpResponseClasses {
-    pub(super) fn render(&self, output: &mut String) {
-        let _ = writeln!(output, "# TYPE kxed_http_responses_total counter");
-        for (index, counter) in self.0.iter().enumerate() {
-            let value = counter.load(Ordering::Relaxed);
-            let class = index + 1;
-            let _ = writeln!(
-                output,
-                "kxed_http_responses_total{{class=\"{class}xx\"}} {value}"
-            );
-        }
-    }
-}
-
-/// 响应产生前连接就被关闭的请求没有状态码可归类；依赖故障拖慢 handler、客户端或 LB 先放弃时，只有这里留痕。
-#[derive(Default)]
-pub(super) struct HttpAbandonedRequests {
-    client_gone: AtomicU64,
-    shutdown_abort: AtomicU64,
-}
-
-impl HttpAbandonedRequests {
-    pub(super) fn render(&self, output: &mut String) {
-        let _ = writeln!(output, "# TYPE kxed_http_requests_abandoned_total counter");
-        for (reason, value) in [
-            ("client_gone", self.client_gone.load(Ordering::Relaxed)),
-            (
-                "shutdown_abort",
-                self.shutdown_abort.load(Ordering::Relaxed),
-            ),
-        ] {
-            let _ = writeln!(
-                output,
-                "kxed_http_requests_abandoned_total{{reason=\"{reason}\"}} {value}"
-            );
-        }
-    }
-}
-
-#[derive(Default)]
 pub(super) struct ConnectionAdmissionRejects {
-    websocket_busy: std::sync::atomic::AtomicU64,
-    websocket_closed: std::sync::atomic::AtomicU64,
-    tcp_busy: std::sync::atomic::AtomicU64,
-    tcp_closed: std::sync::atomic::AtomicU64,
+    websocket: [AtomicU64; 3],
+    tcp: [AtomicU64; 3],
     pub(super) http_busy: Arc<AtomicU64>,
 }
 
+const REJECT_REASONS: [(ConnectionReject, &str); 3] = [
+    (ConnectionReject::Busy, "busy"),
+    (ConnectionReject::Closed, "closed"),
+    (ConnectionReject::SourceBusy, "source_busy"),
+];
+
 impl ConnectionAdmissionRejects {
-    pub(super) fn record(&self, protocol: ConnectionProtocol, reject: Reject) {
-        let counter = match (protocol, reject) {
-            (ConnectionProtocol::WebSocket, Reject::Busy) => &self.websocket_busy,
-            (ConnectionProtocol::WebSocket, _) => &self.websocket_closed,
-            (ConnectionProtocol::Tcp, Reject::Busy) => &self.tcp_busy,
-            (ConnectionProtocol::Tcp, _) => &self.tcp_closed,
+    pub(super) fn record(&self, protocol: ConnectionProtocol, reject: ConnectionReject) {
+        let counters = match protocol {
+            ConnectionProtocol::WebSocket => &self.websocket,
+            ConnectionProtocol::Tcp => &self.tcp,
         };
-        counter.fetch_add(1, Ordering::Relaxed);
+        let index = REJECT_REASONS
+            .iter()
+            .position(|(reason, _)| *reason == reject)
+            .expect("every reject reason has a counter");
+        counters[index].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(super) fn render(&self, output: &mut String) {
+        let name = "kxed_connection_admission_reject_total";
+        write_family(
+            output,
+            name,
+            "counter",
+            "WebSocket, business TCP and HTTP connections refused at admission.",
+        );
+        for (protocol, counters) in [("websocket", &self.websocket), ("tcp", &self.tcp)] {
+            for ((_, reason), counter) in REJECT_REASONS.iter().zip(counters) {
+                let value = counter.load(Ordering::Relaxed);
+                let _ = writeln!(
+                    output,
+                    "{name}{{protocol=\"{protocol}\",reason=\"{reason}\"}} {value}"
+                );
+            }
+        }
+        let value = self.http_busy.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
-            "# TYPE kxed_connection_admission_reject_total counter"
+            "{name}{{protocol=\"http\",reason=\"busy\"}} {value}"
         );
-        for (protocol, reason, value) in [
-            (
-                "websocket",
-                "busy",
-                self.websocket_busy.load(Ordering::Relaxed),
-            ),
-            (
-                "websocket",
-                "closed",
-                self.websocket_closed.load(Ordering::Relaxed),
-            ),
-            ("tcp", "busy", self.tcp_busy.load(Ordering::Relaxed)),
-            ("tcp", "closed", self.tcp_closed.load(Ordering::Relaxed)),
-            ("http", "busy", self.http_busy.load(Ordering::Relaxed)),
-        ] {
-            let _ = writeln!(
-                output,
-                "kxed_connection_admission_reject_total{{protocol=\"{protocol}\",reason=\"{reason}\"}} {value}"
-            );
-        }
     }
 }
 
@@ -226,15 +172,25 @@ impl Runtime {
         })
     }
 
+    /// 先取来源名额再取全局槽：单个来源占满自己的名额时不会再去挤占全局槽。
+    /// `source` 为 `None` 只出现在没有对端地址的测试路径。
     pub(crate) fn try_admit_connection(
         &self,
         protocol: ConnectionProtocol,
-    ) -> std::result::Result<ConnectionAdmission, Reject> {
+        source: Option<IpAddr>,
+    ) -> std::result::Result<ConnectionAdmission, ConnectionReject> {
+        let rejected = |reject| {
+            self.connection_admission_rejects.record(protocol, reject);
+            Err(reject)
+        };
         if !self.is_accepting() {
-            self.connection_admission_rejects
-                .record(protocol, Reject::Closed);
-            return Err(Reject::Closed);
+            return rejected(ConnectionReject::Closed);
         }
+        let source = match source.map(|ip| self.source_quota.try_acquire(ip)) {
+            None | Some(Ok(None)) => None,
+            Some(Ok(Some(permit))) => Some(permit),
+            Some(Err(())) => return rejected(ConnectionReject::SourceBusy),
+        };
         let permit = self
             .connection_slots
             .clone()
@@ -246,20 +202,16 @@ impl Runtime {
                 self.reap_finished_child_tasks_if_hint();
                 self.connection_slots.clone().try_acquire_owned()
             });
-        let permit = match permit {
-            Ok(permit) => permit,
-            Err(_) => {
-                self.connection_admission_rejects
-                    .record(protocol, Reject::Busy);
-                return Err(Reject::Busy);
-            }
+        let Ok(permit) = permit else {
+            return rejected(ConnectionReject::Busy);
         };
         if !self.is_accepting() {
-            self.connection_admission_rejects
-                .record(protocol, Reject::Closed);
-            return Err(Reject::Closed);
+            return rejected(ConnectionReject::Closed);
         }
-        Ok(ConnectionAdmission { _permit: permit })
+        Ok(ConnectionAdmission {
+            _permit: permit,
+            _source: source,
+        })
     }
 
     /// 只看余量不占槽：upgrade 在进用户 pipeline 前据此提前拒绝，占槽仍由 `try_admit_connection` 完成。
@@ -270,9 +222,14 @@ impl Runtime {
                 || self.connection_slots.available_permits() == 0);
         if exhausted {
             self.connection_admission_rejects
-                .record(protocol, Reject::Busy);
+                .record(protocol, ConnectionReject::Busy);
         }
         exhausted
+    }
+
+    pub(crate) fn connections_open(&self) -> usize {
+        self.connection_capacity
+            .saturating_sub(self.connection_slots.available_permits())
     }
 }
 

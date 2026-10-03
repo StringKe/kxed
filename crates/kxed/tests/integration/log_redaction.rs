@@ -217,10 +217,13 @@ async fn protocol_logs_redact_application_errors_and_panics() {
         events.lock().unwrap().iter().any(|event| {
             event.fields.get("protocol").map(String::as_str) == Some("tcp")
                 && event.fields.get("status").map(String::as_str) == Some("418")
-                && event
-                    .fields
-                    .get("request_id")
-                    .is_some_and(|id| id.starts_with("tcp-"))
+                && event.fields.get("request_id").is_some_and(|id| {
+                    let parts: Vec<_> = id.split('-').collect();
+                    parts.len() == 3
+                        && parts
+                            .iter()
+                            .all(|part| part.chars().all(|c| c.is_ascii_hexdigit()))
+                })
         }),
         "a protocol error log must name its connection"
     );

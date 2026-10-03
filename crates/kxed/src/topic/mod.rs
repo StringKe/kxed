@@ -13,7 +13,8 @@ use state::{TopicPublished, TopicState};
 
 const TOPIC_SHARDS: usize = 64;
 pub(crate) const TOPICS_PER_CONNECTION_CAPACITY: usize = 256;
-const TOPIC_MEMBERSHIP_CAPACITY: usize = 65_536;
+/// 进程级 topic 成员上限按连接上限缩放：每条连接平均 16 个，默认 4096 条连接时为 65536。
+pub(crate) const TOPIC_MEMBERSHIPS_PER_CONNECTION: usize = 16;
 const TOPIC_KEY_BYTE_CAPACITY: usize = 16 * 1024 * 1024;
 type TopicShard = Mutex<HashMap<Arc<str>, Arc<TopicState>>>;
 
@@ -62,6 +63,7 @@ struct TopicRegistry {
     shards: Box<[TopicShard]>,
     hash: std::collections::hash_map::RandomState,
     memberships: Arc<tokio::sync::Semaphore>,
+    membership_capacity: usize,
     key_bytes: Arc<tokio::sync::Semaphore>,
     connection_rejects: std::sync::atomic::AtomicU64,
     process_rejects: std::sync::atomic::AtomicU64,
@@ -70,14 +72,15 @@ struct TopicRegistry {
 }
 
 impl TopicFanout {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(membership_capacity: usize) -> Self {
         Self {
             inner: Arc::new(TopicRegistry {
                 shards: (0..TOPIC_SHARDS)
                     .map(|_| Mutex::new(HashMap::new()))
                     .collect(),
                 hash: std::collections::hash_map::RandomState::new(),
-                memberships: Arc::new(tokio::sync::Semaphore::new(TOPIC_MEMBERSHIP_CAPACITY)),
+                memberships: Arc::new(tokio::sync::Semaphore::new(membership_capacity)),
+                membership_capacity,
                 key_bytes: Arc::new(tokio::sync::Semaphore::new(TOPIC_KEY_BYTE_CAPACITY)),
                 connection_rejects: std::sync::atomic::AtomicU64::new(0),
                 process_rejects: std::sync::atomic::AtomicU64::new(0),
@@ -184,12 +187,30 @@ impl TopicFanout {
     }
 
     pub(crate) fn render_metrics(&self, output: &mut String) {
-        let active = TOPIC_MEMBERSHIP_CAPACITY - self.inner.memberships.available_permits();
+        let active = self.inner.membership_capacity - self.inner.memberships.available_permits();
         let key_bytes = TOPIC_KEY_BYTE_CAPACITY - self.inner.key_bytes.available_permits();
+        fn help(output: &mut String, name: &str, text: &str) {
+            let _ = writeln!(output, "# HELP {name} {text}");
+        }
+        help(
+            output,
+            "kxed_topic_memberships",
+            "Topic memberships held by local connections.",
+        );
         let _ = writeln!(output, "# TYPE kxed_topic_memberships gauge");
         let _ = writeln!(output, "kxed_topic_memberships {active}");
+        help(
+            output,
+            "kxed_topic_key_bytes",
+            "Bytes of topic names held by the local topic registry.",
+        );
         let _ = writeln!(output, "# TYPE kxed_topic_key_bytes gauge");
         let _ = writeln!(output, "kxed_topic_key_bytes {key_bytes}");
+        help(
+            output,
+            "kxed_topic_admission_reject_total",
+            "Topic joins refused, by the limit that was reached.",
+        );
         let _ = writeln!(output, "# TYPE kxed_topic_admission_reject_total counter");
         for (scope, value) in [
             (
@@ -207,6 +228,11 @@ impl TopicFanout {
                 "kxed_topic_admission_reject_total{{scope=\"{scope}\"}} {value}"
             );
         }
+        help(
+            output,
+            "kxed_topic_wire_drop_total",
+            "Topic frames skipped for a member whose wire cannot carry them.",
+        );
         let _ = writeln!(output, "# TYPE kxed_topic_wire_drop_total counter");
         let _ = writeln!(
             output,

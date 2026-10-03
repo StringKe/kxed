@@ -11,23 +11,29 @@ pub(crate) mod metrics;
 mod operations;
 mod placement;
 mod public_config;
+mod readiness;
+mod request_id;
+mod source_quota;
 mod types;
 mod udp;
 
-pub(crate) use admission::{ConnectionAdmission, ConnectionProtocol, HttpRequestAdmission};
 #[cfg(test)]
-pub(crate) use admission::{CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY};
+pub(crate) use admission::HTTP_OPERATIONS_CAPACITY;
+pub(crate) use admission::{
+    ConnectionAdmission, ConnectionProtocol, ConnectionReject, HttpRequestAdmission,
+};
 #[cfg(test)]
-pub(crate) use boot::boot_runtime;
+pub(crate) use boot::{boot_runtime, boot_runtime_with};
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
 pub(crate) use config::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, wait_for_watch,
-    ShutdownSignals,
+    ShutdownSignals, TransportLimits,
 };
 pub use config::{
-    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
-    MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
-    MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
+    MAX_CONNECTION_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT,
+    MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT,
+    MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_BINDING_LIMIT,
+    MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
 #[cfg(test)]
 pub(crate) use http_connections::HTTP_HEADER_READ_TIMEOUT;
@@ -39,6 +45,8 @@ pub(crate) use http_connections::{
 pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
+pub(crate) use metrics::build_info::MAX_APP_VERSION_BYTES;
+pub(crate) use metrics::http_latency::UNMATCHED_ROUTE;
 pub use public_config::RuntimeConfig;
 pub(crate) use public_config::RuntimeConfigParts;
 pub(crate) use types::{

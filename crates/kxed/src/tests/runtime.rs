@@ -84,14 +84,14 @@ async fn saturated_admission_skips_registry_without_completion_hint() {
     let permits = runtime
         .connection_slots
         .clone()
-        .try_acquire_many_owned(CONNECTION_CAPACITY as u32)
+        .try_acquire_many_owned(runtime.connection_capacity as u32)
         .expect("reserve every connection slot");
     let scans = runtime.child_tasks.lock().reap_scans;
 
     for _ in 0..32 {
         assert!(matches!(
-            runtime.try_admit_connection(ConnectionProtocol::Tcp),
-            Err(Reject::Busy)
+            runtime.try_admit_connection(ConnectionProtocol::Tcp, None),
+            Err(ConnectionReject::Busy)
         ));
     }
     assert_eq!(runtime.child_tasks.lock().reap_scans, scans);
@@ -112,7 +112,7 @@ async fn completion_hint_reaps_handle_before_retrying_admission() {
     let permits = runtime
         .connection_slots
         .clone()
-        .try_acquire_many_owned((CONNECTION_CAPACITY - 1) as u32)
+        .try_acquire_many_owned((runtime.connection_capacity - 1) as u32)
         .expect("reserve remaining connection slots");
 
     tokio::time::timeout(Duration::from_secs(1), async {
@@ -133,7 +133,7 @@ async fn completion_hint_reaps_handle_before_retrying_admission() {
     .expect("child task did not publish its completion hint");
     let scans = runtime.child_tasks.lock().reap_scans;
     let admission = runtime
-        .try_admit_connection(ConnectionProtocol::Tcp)
+        .try_admit_connection(ConnectionProtocol::Tcp, None)
         .expect("completion hint should release a connection slot");
     assert_eq!(runtime.child_tasks.lock().reap_scans, scans + 1);
     assert_eq!(runtime.completed_child_tasks.load(Ordering::Acquire), 0);

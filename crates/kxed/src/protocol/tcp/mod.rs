@@ -56,6 +56,13 @@ impl TcpFramer for LengthPrefixTcpFramer {
     }
 }
 
+/// 只在 handler 等待入站数据时计时：只推送、从不调用 `recv` 的 handler 不受约束。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TcpReadTimeouts {
+    pub(crate) first_frame: Duration,
+    pub(crate) read_idle: Duration,
+}
+
 pub struct Tcp {
     pub(crate) read: Box<dyn AsyncRead + Send + Unpin>,
     pub(crate) buffer: BytesMut,
@@ -64,9 +71,49 @@ pub struct Tcp {
     pub(crate) ctx: ConnCtx,
     pub(crate) shutdown: watch::Receiver<bool>,
     pub(crate) termination: watch::Receiver<bool>,
+    pub(crate) timeouts: TcpReadTimeouts,
+    pub(crate) first_frame_deadline: Option<Instant>,
+    pub(crate) received_any: bool,
 }
 
 impl Tcp {
+    pub(crate) fn new(
+        read: Box<dyn AsyncRead + Send + Unpin>,
+        decoder: Box<dyn TcpDecoder>,
+        max_frame_len: usize,
+        ctx: ConnCtx,
+        shutdown: watch::Receiver<bool>,
+        timeouts: TcpReadTimeouts,
+    ) -> Self {
+        Self {
+            read,
+            buffer: BytesMut::new(),
+            decoder,
+            max_frame_len,
+            termination: ctx.inner.termination.subscribe(),
+            ctx,
+            shutdown,
+            timeouts,
+            first_frame_deadline: None,
+            received_any: false,
+        }
+    }
+
+    /// 首帧期限从第一次 `recv` 起算且不随读到的残帧顺延；收到首帧后每次等待读取各计一个空闲期限。
+    fn read_deadline(&mut self) -> (Instant, ReadTimeout) {
+        if self.received_any {
+            return (
+                Instant::now() + self.timeouts.read_idle,
+                ReadTimeout::ReadIdle,
+            );
+        }
+        let first_frame = self.timeouts.first_frame;
+        let deadline = *self
+            .first_frame_deadline
+            .get_or_insert_with(|| Instant::now() + first_frame);
+        (deadline, ReadTimeout::FirstFrame)
+    }
+
     pub async fn recv(&mut self) -> std::result::Result<Option<Bytes>, AppErr> {
         if self.ctx.inner.termination.is_requested() {
             tokio::task::yield_now().await;
@@ -74,7 +121,10 @@ impl Tcp {
         }
         loop {
             match self.decoder.decode(&mut self.buffer) {
-                Ok(Some(bytes)) if bytes.len() <= MAX_TCP_PAYLOAD => return Ok(Some(bytes)),
+                Ok(Some(bytes)) if bytes.len() <= MAX_TCP_PAYLOAD => {
+                    self.received_any = true;
+                    return Ok(Some(bytes));
+                }
                 Ok(Some(_)) => {
                     return Err(self.reject_input(AppErr::new(
                         StatusCode::BAD_REQUEST,
@@ -95,11 +145,18 @@ impl Tcp {
 
             let read_len = 8192.min(max_frame_len - self.buffer.len());
             self.buffer.reserve(read_len);
+            let (deadline, timeout) = self.read_deadline();
             let mut limited = (&mut self.read).take(read_len as u64);
             let read = tokio::select! {
                 _ = wait_for_watch(&mut self.termination) => return Ok(None),
                 _ = wait_for_watch(&mut self.shutdown) => {
                     self.ctx.inner.terminate();
+                    return Ok(None);
+                }
+                () = tokio::time::sleep_until(deadline) => {
+                    self.ctx.inner.terminate();
+                    let request_id = self.ctx.request_context().map(RequestContext::request_id);
+                    record_read_timeout("tcp", timeout, request_id);
                     return Ok(None);
                 }
                 read = limited.read_buf(&mut self.buffer) => read,
@@ -169,8 +226,11 @@ impl Tcp {
     }
 }
 
-use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
+use super::read_timeout::{record_read_timeout, ReadTimeout};
+use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, RequestContext, Uid};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::watch;
+use tokio::time::Instant;

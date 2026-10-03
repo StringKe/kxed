@@ -1,20 +1,26 @@
 use super::writer::ws_writer;
 use super::MAX_WEBSOCKET_PAYLOAD;
+use crate::protocol::accept::IDLE_LIVENESS_CHECK;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
+use crate::protocol::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::{
     wait_for_watch, AppErr, AxumRouter, ConnInner, ConnectionOwnerGuard, ConnectionProtocol,
-    ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
+    ConnectionReject, ConnectionWire, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
-use axum::extract::WebSocketUpgrade;
+use axum::extract::{ConnectInfo, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
+use axum::Extension;
 use futures_util::{FutureExt, StreamExt};
-use kxed_core::ConnectionSink;
+use kxed_core::{ConnectionSink, ReadPumpExit};
 use std::future::Future;
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::task::Poll;
+use std::time::Duration;
 
 pub(crate) fn mount_ws_routes(
     mut router: AxumRouter,
@@ -32,6 +38,7 @@ pub(crate) fn mount_ws_routes(
                     WebSocketUpgrade,
                     axum::extract::ws::rejection::WebSocketUpgradeRejection,
                 >,
+                      peer: Option<Extension<ConnectInfo<SocketAddr>>>,
                       request: RequestContext,
                       headers: axum::http::HeaderMap| {
                     let handler = handler.clone();
@@ -51,18 +58,22 @@ pub(crate) fn mount_ws_routes(
                             Ok(upgrade) => upgrade,
                             Err(rejection) => return rejection.into_response(),
                         };
-                        let admission =
-                            match runtime.try_admit_connection(ConnectionProtocol::WebSocket) {
-                                Ok(admission) => admission,
-                                Err(reject) => return websocket_admission_rejection(reject),
-                            };
+                        let source = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
+                        let admission = match runtime
+                            .try_admit_connection(ConnectionProtocol::WebSocket, source)
+                        {
+                            Ok(admission) => admission,
+                            Err(reject) => return websocket_admission_rejection(reject),
+                        };
                         upgrade
                             .max_message_size(MAX_WEBSOCKET_PAYLOAD)
                             .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
                             .on_upgrade(move |socket| async move {
                                 let (sink, stream) = socket.split();
                                 let request = connection_request_context(&request);
+                                let request_id = Arc::<str>::from(request.request_id());
                                 let scope = request.clone();
+                                let read_idle = runtime.limits.websocket_read_idle_timeout;
                                 let (ctx, receiver) = new_admitted_connection(
                                     &runtime,
                                     ConnectionWire::WebSocket,
@@ -75,11 +86,20 @@ pub(crate) fn mount_ws_routes(
                                     let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                                     let mut connection_close = ctx.inner.termination.subscribe();
                                     let writer_close = connection_close.clone();
-                                    let writer = ws_writer(sink, receiver, writer_close);
+                                    let writer = ws_writer(
+                                        sink,
+                                        receiver,
+                                        writer_close,
+                                        ping_interval(read_idle),
+                                    );
                                     tokio::pin!(writer);
                                     let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
-                                    let (ws, read_pump) =
-                                        Ws::with_read_pump(stream, socket_sink, shutdown);
+                                    let (ws, read_pump) = Ws::with_read_pump(
+                                        stream,
+                                        socket_sink,
+                                        shutdown,
+                                        Some(read_idle),
+                                    );
                                     let handler_ctx = ctx.clone();
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
                                     let invocation = async move {
@@ -97,16 +117,26 @@ pub(crate) fn mount_ws_routes(
                                         biased;
                                         _ = wait_for_watch(&mut connection_close) => false,
                                         _ = wait_for_watch(&mut task_shutdown) => false,
-                                        result = alongside(invocation, read_pump) => {
-                                            if let Err(error) = result {
-                                                log_protocol_error(
+                                        finished = alongside(invocation, read_pump) => {
+                                            let request_id = ctx
+                                                .request_context()
+                                                .map(RequestContext::request_id);
+                                            match finished {
+                                                Alongside::Handler(Err(error)) => {
+                                                    log_protocol_error(
+                                                        "websocket",
+                                                        "connection",
+                                                        "finished",
+                                                        request_id,
+                                                        &error,
+                                                    );
+                                                }
+                                                Alongside::Handler(Ok(())) => {}
+                                                Alongside::ReadIdle => record_read_timeout(
                                                     "websocket",
-                                                    "connection",
-                                                    "finished",
-                                                    ctx.request_context()
-                                                        .map(RequestContext::request_id),
-                                                    &error,
-                                                );
+                                                    ReadTimeout::ReadIdle,
+                                                    request_id,
+                                                ),
                                             }
                                             false
                                         },
@@ -130,6 +160,7 @@ pub(crate) fn mount_ws_routes(
                                     ConnectionProtocol::WebSocket,
                                     "connection",
                                     admission,
+                                    request_id,
                                 );
                             })
                     }
@@ -140,24 +171,44 @@ pub(crate) fn mount_ws_routes(
     router
 }
 
-/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧：
-/// 该帧占住预读位时读泵停读，后面的控制帧推迟到 `recv` 取走它。读泵先结束不结束连接，只推送的 handler 由 writer 的下一次写发现 socket 已关闭。
-/// 两者共用一个 task 的 coop 预算，轮流先 poll：对端控制帧洪泛时读泵总有活干，固定先 poll 它会每次吃光预算、handler 永远拿不到。
-async fn alongside<F: Future>(handler: F, read_pump: impl Future<Output = ()>) -> F::Output {
+enum Alongside<T> {
+    Handler(T),
+    ReadIdle,
+}
+
+/// 服务端按固定节奏发 Ping，有出站流量时也不停：对端的 Pong 是读空闲计时唯一可靠的入站信号。
+fn ping_interval(read_idle: Duration) -> Duration {
+    IDLE_LIVENESS_CHECK.min(read_idle / 4)
+}
+
+/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧。
+/// 读泵正常结束不结束连接（只推送的 handler 由 writer 的下一次写发现 socket 已关闭），读空闲到期则结束连接。
+/// 两者共用一个 task 的 coop 预算，轮流先 poll：对端控制帧洪泛时读泵总有活干，固定先 poll 它会每次吃光预算。
+async fn alongside<F: Future>(
+    handler: F,
+    read_pump: impl Future<Output = ReadPumpExit>,
+) -> Alongside<F::Output> {
     let mut handler = std::pin::pin!(handler);
     let mut read_pump = std::pin::pin!(read_pump.fuse());
     let mut pump_first = false;
     std::future::poll_fn(|cx| {
         pump_first = !pump_first;
-        if pump_first {
-            let _ = read_pump.as_mut().poll(cx);
-            return handler.as_mut().poll(cx);
+        let mut idle = |cx: &mut std::task::Context<'_>| {
+            matches!(
+                read_pump.as_mut().poll(cx),
+                Poll::Ready(ReadPumpExit::IdleTimeout)
+            )
+        };
+        if pump_first && idle(cx) {
+            return Poll::Ready(Alongside::ReadIdle);
         }
-        let output = handler.as_mut().poll(cx);
-        if output.is_pending() {
-            let _ = read_pump.as_mut().poll(cx);
+        if let Poll::Ready(output) = handler.as_mut().poll(cx) {
+            return Poll::Ready(Alongside::Handler(output));
         }
-        output
+        if !pump_first && idle(cx) {
+            return Poll::Ready(Alongside::ReadIdle);
+        }
+        Poll::Pending
     })
     .await
 }
@@ -182,12 +233,23 @@ pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
         .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
 }
 
-pub(crate) fn websocket_admission_rejection(reject: Reject) -> Response {
-    let message = match reject {
-        Reject::Busy => "WebSocket connection capacity is exhausted",
-        _ => "application is not accepting traffic",
+/// 来源超额是 429：只限这一个来源，换个来源或稍后重试即可；全局满与停机仍是 503。
+pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Response {
+    let (status, message) = match reject {
+        ConnectionReject::Busy => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WebSocket connection capacity is exhausted",
+        ),
+        ConnectionReject::SourceBusy => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "WebSocket connections from this source are exhausted",
+        ),
+        ConnectionReject::Closed => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "application is not accepting traffic",
+        ),
     };
-    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message).into_response()
+    AppErr::new(status, message).into_response()
 }
 
 #[cfg(test)]

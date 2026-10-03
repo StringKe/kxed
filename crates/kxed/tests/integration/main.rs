@@ -24,12 +24,17 @@ mod drain_semantics;
 mod event_identity;
 mod event_lifecycle_boundary;
 mod event_payload_boundary;
+#[cfg(all(feature = "security", feature = "testing"))]
+mod exposure_warnings;
 #[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
 mod fly_accounts;
 mod handler_setup_panic;
+mod http_handler_deadline;
 mod http_handler_panic;
 mod http_io_deadlines;
+mod http_latency;
 mod http_lingering_close;
+mod http_request_id;
 mod http_response_classes;
 mod http_retry_after;
 mod http_shutdown_graceful;
@@ -79,7 +84,10 @@ mod presence_plugin;
 mod process_topology;
 mod protocol_error_levels;
 mod protocol_plugin_state;
+mod readiness_reasons;
 mod runtime_surface;
+#[cfg(all(feature = "auth-session", feature = "session-memory"))]
+mod session_handler_deadline;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，
 // 声明一次避免重复编译。
 #[allow(dead_code)]
@@ -94,3 +102,5 @@ mod tcp_lingering_close;
 #[cfg(feature = "testing")]
 mod testing_harness;
 mod transport_begin_drain;
+mod transport_limits;
+mod transport_read_timeouts;

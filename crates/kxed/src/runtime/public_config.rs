@@ -1,6 +1,6 @@
 use super::config::{
-    process_capabilities, ResidentsSection, ServerBindings, ServerSection, TaskStorageBackend,
-    TasksSection,
+    process_capabilities, DispatchSection, ResidentsSection, ServerBindings, ServerSection,
+    TaskStorageBackend, TasksSection,
 };
 use crate::{ConfigLoader, ConfigRepository, Result};
 use kxed_fabric::FabricConfig as InternalFabricConfig;
@@ -35,11 +35,13 @@ impl RuntimeConfig {
         let server = repository.section::<ServerSection>()?;
         let tasks = repository.section::<TasksSection>()?;
         let residents = repository.section::<ResidentsSection>()?;
+        let dispatch = repository.section::<DispatchSection>()?;
         // 审计 id 类型决定认证与各表写入的列值，配置错误要在任何 plugin 启动前失败。
         repository.section::<kxed_core::audit::AuditConfig>()?;
         let mut inner = InternalFabricConfig::from_repository(&repository)?;
         inner.capabilities = process_capabilities(&server, &tasks);
-        let server = ServerBindings::try_from(server.as_ref())?;
+        let mut server = ServerBindings::try_from(server.as_ref())?;
+        server.limits.dispatch_timeout = dispatch.timeout();
         Ok(Self {
             inner,
             repository,

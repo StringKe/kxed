@@ -22,13 +22,14 @@ pub(crate) const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// 取 hyper 首次扩容后的容量（8 KiB 的 2 倍），更大的值会被 BytesMut 扩容越过，上限不再精确。
 pub(crate) const HTTP_CONNECTION_BUFFER_BYTES: usize = 16 * 1024;
 
-/// request permit 从请求头解析完一直占到响应体写完，慢速发送 body 或慢速读取响应的对端
-/// 都不能无限期持有它；三项来自 `server.http` 配置。
+/// request permit 从请求头解析完一直占到响应体写完，慢速发送 body、慢速读取响应的对端
+/// 与卡住的 handler 都不能无限期持有它；四项来自 `server.http` 配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HttpTimeouts {
     pub(crate) body_idle: Duration,
     pub(crate) body_total: Duration,
     pub(crate) write_idle: Duration,
+    pub(crate) handler: Duration,
 }
 
 impl HttpTimeouts {
@@ -36,6 +37,7 @@ impl HttpTimeouts {
         body_idle: Duration::from_secs(30),
         body_total: Duration::from_secs(300),
         write_idle: Duration::from_secs(60),
+        handler: Duration::from_secs(30),
     };
 }
 
@@ -138,7 +140,9 @@ impl Runtime {
     /// HTTP/1 每条连接同一时刻只有一个请求，连接上限取请求容量的 2 倍，余量留给 keep-alive 空闲连接。
     pub(crate) fn http_connection_limit(&self, listener: HttpListener) -> HttpConnectionLimit {
         let requests = match listener {
-            HttpListener::Business | HttpListener::BusinessWithProbes => self.http_max_in_flight,
+            HttpListener::Business | HttpListener::BusinessWithProbes => {
+                self.limits.http_max_in_flight
+            }
             HttpListener::Operations => HTTP_OPERATIONS_CAPACITY,
         };
         let limit = HttpConnectionLimit::new(
@@ -146,7 +150,7 @@ impl Runtime {
             self.connection_admission_rejects.http_busy.clone(),
             HTTP_HEADER_READ_TIMEOUT,
         )
-        .with_write_idle_timeout(self.http_timeouts.write_idle);
+        .with_write_idle_timeout(self.limits.http_timeouts.write_idle);
         match listener {
             HttpListener::BusinessWithProbes => limit.with_probe_reserve(HTTP_PROBE_RESERVED_SLOTS),
             HttpListener::Business | HttpListener::Operations => limit,

@@ -42,16 +42,78 @@ async fn test_runtime() -> Arc<Runtime> {
 }
 
 fn connection(runtime: &Arc<Runtime>, peer: EndingPeer) -> Tcp {
+    let timeouts = TcpReadTimeouts {
+        first_frame: Duration::from_secs(60),
+        read_idle: Duration::from_secs(60),
+    };
+    connection_with(runtime, Box::new(peer), timeouts)
+}
+
+fn connection_with(
+    runtime: &Arc<Runtime>,
+    peer: Box<dyn AsyncRead + Send + Unpin>,
+    timeouts: TcpReadTimeouts,
+) -> Tcp {
     let (ctx, _receiver) = new_connection(runtime);
-    Tcp {
-        read: Box::new(peer),
-        buffer: BytesMut::new(),
-        decoder: Box::new(LengthPrefixTcpFramer),
-        max_frame_len: LengthPrefixTcpFramer.max_frame_len(),
-        termination: ctx.inner.termination.subscribe(),
+    Tcp::new(
+        peer,
+        Box::new(LengthPrefixTcpFramer),
+        LengthPrefixTcpFramer.max_frame_len(),
         ctx,
-        shutdown: runtime.shutdown_tx.subscribe(),
+        runtime.shutdown_tx.subscribe(),
+        timeouts,
+    )
+}
+
+/// 先交出 `received`，之后一直不再发送，也不断开。
+struct StallingPeer(Option<&'static [u8]>);
+
+impl AsyncRead for StallingPeer {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        match self.0.take() {
+            Some(received) => {
+                buffer.put_slice(received);
+                Poll::Ready(Ok(()))
+            }
+            None => Poll::Pending,
+        }
     }
+}
+
+const SHORT: Duration = Duration::from_millis(50);
+
+#[tokio::test]
+async fn a_peer_that_never_sends_a_frame_is_closed_at_the_first_frame_deadline() {
+    let runtime = test_runtime().await;
+    let timeouts = TcpReadTimeouts {
+        first_frame: SHORT,
+        read_idle: Duration::from_secs(60),
+    };
+    let mut tcp = connection_with(&runtime, Box::new(StallingPeer(Some(&[3, 0]))), timeouts);
+    let received = tokio::time::timeout(Duration::from_secs(5), receive(&mut tcp)).await;
+    assert_eq!(received.expect("first-frame deadline"), Ok(None));
+    assert!(tcp.ctx.inner.termination.is_requested());
+    runtime.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn a_peer_that_goes_silent_after_a_frame_is_closed_at_the_read_idle_deadline() {
+    let runtime = test_runtime().await;
+    let timeouts = TcpReadTimeouts {
+        first_frame: Duration::from_secs(60),
+        read_idle: SHORT,
+    };
+    let peer = StallingPeer(Some(&[1, 0, 0, 0, b'x']));
+    let mut tcp = connection_with(&runtime, Box::new(peer), timeouts);
+    assert_eq!(receive(&mut tcp).await, Ok(Some(Bytes::from_static(b"x"))));
+    let received = tokio::time::timeout(Duration::from_secs(5), receive(&mut tcp)).await;
+    assert_eq!(received.expect("read-idle deadline"), Ok(None));
+    assert!(tcp.ctx.inner.termination.is_requested());
+    runtime.shutdown().await.expect("shutdown");
 }
 
 async fn receive(tcp: &mut Tcp) -> std::result::Result<Option<Bytes>, StatusCode> {
@@ -156,8 +218,8 @@ impl TcpFramer for CountingFramer {
 async fn a_connection_refused_by_admission_never_builds_a_decoder() {
     let runtime = test_runtime().await;
     runtime.ready.store(true, Ordering::Release);
-    let held = (0..crate::CONNECTION_CAPACITY)
-        .map(|_| runtime.try_admit_connection(ConnectionProtocol::Tcp))
+    let held = (0..runtime.connection_capacity)
+        .map(|_| runtime.try_admit_connection(ConnectionProtocol::Tcp, None))
         .collect::<std::result::Result<Vec<_>, _>>()
         .expect("fill the connection budget");
     let built = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -166,7 +228,7 @@ async fn a_connection_refused_by_admission_never_builds_a_decoder() {
     let handler: TcpFn = Arc::new(|_, _| Box::pin(async { Ok(()) }));
     let accept = spawn_tcp_accept(
         listener,
-        Some(handler),
+        handler,
         Arc::new(CountingFramer(built.clone())),
         false,
         LengthPrefixTcpFramer.max_frame_len(),
@@ -209,7 +271,7 @@ async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_close
     let address = listener.local_addr().unwrap();
     let accept = spawn_tcp_accept(
         listener,
-        Some(handler),
+        handler,
         Arc::new(LengthPrefixTcpFramer),
         true,
         LengthPrefixTcpFramer.max_frame_len(),

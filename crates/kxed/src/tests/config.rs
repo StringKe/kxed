@@ -28,7 +28,7 @@ fn zero_config_enables_every_backend_execution_surface() {
         runtime.clone().into_inner().capabilities,
         kxed_fabric::NodeCapabilities::ALL
     );
-    assert_eq!(runtime.into_parts().server.http_max_in_flight, 4_096);
+    assert_eq!(runtime.into_parts().server.limits.http_max_in_flight, 4_096);
 }
 
 #[test]

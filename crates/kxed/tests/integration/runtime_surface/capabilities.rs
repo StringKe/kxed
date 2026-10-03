@@ -34,6 +34,8 @@ async fn public_only_exposes_transports_and_task_service() {
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp_bind("127.0.0.1:0".parse().unwrap())
         .udp_bind("127.0.0.1:0".parse().unwrap())
+        .on_tcp(tcp)
+        .on_udp(udp)
         .start()
         .await
         .expect("public start");
@@ -41,6 +43,23 @@ async fn public_only_exposes_transports_and_task_service() {
     assert!(running.tcp.is_some());
     assert!(running.udp.is_some());
     running.state::<TaskService>().expect("TaskService");
+    running.shutdown().await.expect("public shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tcp_and_udp_listeners_need_a_registered_handler() {
+    let runtime = test_runtime_config(true, false, false);
+    let running = App::new()
+        .runtime_config(runtime)
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("public start");
+
+    assert_eq!(running.tcp, None);
+    assert_eq!(running.udp, None);
     running.shutdown().await.expect("public shutdown");
 }
 
