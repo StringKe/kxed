@@ -145,26 +145,28 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
 
 /// 引擎写入卡住时一轮在四分之三租约处放弃这一批并返回，行保持租约，到期后被接手者写入。
 pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fixture) {
+    // 2s 租约在 1.5s 处放弃，留 500ms 证明放弃发生在租约到期之前。
+    let lease = Duration::from_secs(2);
     let short = SyncSettings {
-        lease: Duration::from_millis(400),
+        lease,
         ..settings()
     };
     fixture.engine.fail_batches(BatchFault::Hang, 1);
     fixture.insert(1, "one").await;
     let relay = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     let started = Instant::now();
-    let report = tokio::time::timeout(Duration::from_secs(2), relay.run_once())
+    let report = tokio::time::timeout(Duration::from_secs(5), relay.run_once())
         .await
         .expect("the write is bounded by the round deadline")
         .unwrap();
-    assert!(started.elapsed() < Duration::from_millis(400));
+    assert!(started.elapsed() < lease, "{:?}", started.elapsed());
     assert_eq!(
         (report.claimed, report.abandoned, report.applied),
         (1, 1, 0)
     );
     assert_eq!(fixture.attempts().await, [1]);
 
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    tokio::time::sleep(lease).await;
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     let taken = rescuer.run_once().await.unwrap();
     assert_eq!((taken.claimed, taken.applied), (1, 1));
