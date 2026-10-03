@@ -166,33 +166,11 @@ impl HttpClient {
         builder: RequestBuilder,
         operation: &'static str,
     ) -> Result<Reply<T>, SearchError> {
-        let response = self.fetch(builder, operation).await?;
-        let (status, text) = self.read(response, operation).await?;
+        let (status, text) = self.text(builder, operation).await?;
         if status.is_success() {
             return serde_json::from_str(if text.is_empty() { "null" } else { &text })
                 .map(Reply::Ok)
                 .map_err(|_| self.failure(operation, status));
-        }
-        static AUTH_GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
-        static REJECT_GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
-        if is_auth_failure(status) {
-            if let Some(suppressed) = AUTH_GATE.admit() {
-                tracing::error!(
-                    engine = self.engine,
-                    operation,
-                    status = status.as_u16(),
-                    suppressed,
-                    "search engine rejected the credentials, check the engine auth configuration"
-                );
-            }
-        } else if let Some(suppressed) = REJECT_GATE.admit() {
-            tracing::warn!(
-                engine = self.engine,
-                operation,
-                status = status.as_u16(),
-                suppressed,
-                "search engine rejected a request"
-            );
         }
         #[cfg(feature = "typesense")]
         if self.engine == "typesense" && crate::typesense::out_of_resource(status, &text) {

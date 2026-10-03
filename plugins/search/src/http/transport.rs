@@ -1,4 +1,5 @@
 use super::HttpClient;
+use crate::log_gate::LogGate;
 use crate::SearchError;
 use reqwest::{RequestBuilder, Response, StatusCode};
 
@@ -20,6 +21,58 @@ impl HttpClient {
             .map_err(|error| self.unreachable(operation, &error, false))
     }
 
+    /// 发送并取回状态与正文；非 2xx 状态按凭据错误与其他拒绝分别限频记日志，供 JSON 回包与 Typesense 导入共用。
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
+    pub(crate) async fn text(
+        &self,
+        builder: RequestBuilder,
+        operation: &'static str,
+    ) -> Result<(StatusCode, String), SearchError> {
+        let response = self.fetch(builder, operation).await?;
+        let (status, text) = self.read(response, operation).await?;
+        if !status.is_success() {
+            self.log_status(operation, status);
+        }
+        Ok((status, text))
+    }
+
+    #[cfg(any(
+        feature = "elasticsearch",
+        feature = "opensearch",
+        feature = "meilisearch",
+        feature = "typesense",
+        feature = "lake"
+    ))]
+    fn log_status(&self, operation: &'static str, status: StatusCode) {
+        static AUTH_GATE: LogGate = LogGate::new();
+        static REJECT_GATE: LogGate = LogGate::new();
+        if super::is_auth_failure(status) {
+            if let Some(suppressed) = AUTH_GATE.admit() {
+                tracing::error!(
+                    engine = self.engine,
+                    operation,
+                    status = status.as_u16(),
+                    suppressed,
+                    "search engine rejected the credentials, check the engine auth configuration"
+                );
+            }
+        } else if let Some(suppressed) = REJECT_GATE.admit() {
+            tracing::warn!(
+                engine = self.engine,
+                operation,
+                status = status.as_u16(),
+                suppressed,
+                "search engine rejected a request"
+            );
+        }
+    }
+
     /// 发送失败与读回包失败共用一个限频窗口，`body` 区分失败发生在哪个阶段。
     fn unreachable(
         &self,
@@ -27,7 +80,7 @@ impl HttpClient {
         error: &reqwest::Error,
         body: bool,
     ) -> SearchError {
-        static GATE: crate::log_gate::LogGate = crate::log_gate::LogGate::new();
+        static GATE: LogGate = LogGate::new();
         if let Some(suppressed) = GATE.admit() {
             tracing::warn!(
                 engine = self.engine,

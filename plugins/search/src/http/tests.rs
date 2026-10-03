@@ -92,3 +92,23 @@ async fn a_reply_cut_off_mid_body_is_unavailable_and_logged() {
     assert_eq!(reply.unwrap_err(), SearchError::Unavailable);
     assert_eq!(warnings.load(Ordering::SeqCst), 1);
 }
+
+/// Typesense 导入不走 JSON 回包解析，被拒的凭据同样记 `error` 日志。
+#[cfg(feature = "typesense")]
+#[tokio::test]
+async fn a_typesense_import_with_rejected_credentials_logs_an_error() {
+    use crate::{IndexOp, IndexWriter, TypesenseEngine};
+    let url = serve(vec![
+        "HTTP/1.1 401 Unauthorized\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+    ]);
+    let (_guard, errors) = count(Level::ERROR);
+    let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
+    let ops = vec![IndexOp::Upsert {
+        key: "1".into(),
+        version: 1,
+        document: serde_json::json!({"title": "a"}),
+    }];
+    let written = engine.upsert_batch("docs", ops).await;
+    assert_eq!(written, Err(SearchError::Unavailable));
+    assert_eq!(errors.load(Ordering::SeqCst), 1);
+}

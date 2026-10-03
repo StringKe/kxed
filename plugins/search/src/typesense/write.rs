@@ -182,8 +182,7 @@ async fn import(
         .query(&[("action", "upsert")])
         .header(header::CONTENT_TYPE, "text/plain")
         .body(ndjson);
-    let response = engine.http.fetch(builder, "upsert_batch").await?;
-    let (status, text) = engine.http.read(response, "upsert_batch").await?;
+    let (status, text) = engine.http.text(builder, "upsert_batch").await?;
     // collection 缺失出现在重建切换的缺口期或被外部删除之后，relay 重新 ensure 或等别名建好即可恢复，不消耗 attempts。
     if status == StatusCode::NOT_FOUND || super::out_of_resource(status, &text) {
         return Err(SearchError::Unavailable);
