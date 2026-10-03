@@ -110,7 +110,7 @@ impl Tcp {
                 Err(error) if kxed_core::peer_departed_io(&error) => return self.peer_left(),
                 Err(error) => {
                     self.ctx.inner.terminate();
-                    return Err(AppErr::message(error.to_string()));
+                    return Err(AppErr::from(error));
                 }
             }
         }

@@ -115,15 +115,18 @@ async fn a_partial_frame_is_rejected_alike_whatever_way_the_peer_left() {
 #[tokio::test]
 async fn a_local_read_failure_stays_a_server_error() {
     let runtime = test_runtime().await;
+    let (subscriber, errors) = EventCount::at(Level::ERROR);
+    let _subscriber = tracing::subscriber::set_default(subscriber);
+    kxed_core::testing::pin_callsite_interest();
     let peer = EndingPeer {
         received: None,
         end: Some(ErrorKind::OutOfMemory),
     };
     let mut tcp = connection(&runtime, peer);
-    assert_eq!(
-        receive(&mut tcp).await,
-        Err(StatusCode::INTERNAL_SERVER_ERROR)
-    );
+    let error = tcp.recv().await.expect_err("a local read failure");
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.to_string(), "internal error");
+    assert_eq!(errors.load(Ordering::SeqCst), 1);
     assert!(tcp.ctx.inner.termination.is_requested());
 }
 
