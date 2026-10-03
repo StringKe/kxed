@@ -26,6 +26,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 ```
 
+示例里的 `Router` 是 `axum::Router`。Plugin 不依赖 facade，所以直接用 axum 的路径；`merge_main` 接收的就是这个类型。它与应用代码里的 `kxed::Router`（交给 `App::routes` 的路由表）不是同一个类型，facade 把 axum 的版本再导出为 `kxed::AxumRouter`。
+
 `src/lib.rs`：
 
 ```rust
