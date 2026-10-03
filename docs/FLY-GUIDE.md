@@ -314,7 +314,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本教程的公开临时数据；生产应用应接入实际账户与租户权限。
+`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本教程的公开临时数据；生产应用应接入实际账户与租户权限，可以直接用 `livecell-fly-seaorm` 的 `SeaOrmAccountService`，接线见 [Fly 合同](FLY.md#参考实现-seaormaccountservice) 与 [fly-tenant](../examples/fly-tenant/README.md)。
 
 `RuntimeConfig::ephemeral()` 分配 loopback 临时端口，随后的 `http_bind` 指定固定 HTTP 地址。读取配置文件与环境变量的部署使用 `RuntimeConfig::load()`。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）把框架日志写到 stdout，plugin 失败的细节与运行期 warn 都在这里，返回的 guard 要活到 `main` 结束，见 [上手教程第 1 节](GUIDE.md#1-起点)。
 

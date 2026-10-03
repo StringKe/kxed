@@ -33,7 +33,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ## 账户与会话
 
-`account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，框架不创建用户表、不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)。
+`account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)。
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin::new` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
@@ -69,12 +69,45 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时是 X-Forwarded-For 的最右一项（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。参考实现见 [fly-tenant](../examples/fly-tenant/README.md)。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时是 X-Forwarded-For 的最右一项（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用，确认码的失败与 `challenge` 一样按账户计数限流。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
+
+### 参考实现 SeaOrmAccountService
+
+`kxed-livecell-fly` 的 `seaorm` feature（facade 为 `livecell-fly-seaorm`）提供 `seaorm::SeaOrmAccountService`，它实现上面全部合同，支持 SQLite、PostgreSQL、MySQL 与 TiDB。账户来自既有系统或权限要按 Panel 与路径细分时，应用仍自己实现 `AccountService`。
+
+接线分三步：
+
+1. 启动时调用 `SeaOrmAccountService::migrate(&connection)` 建表。表与索引已存在时不变，多个进程可以同时调用。
+2. 用 `SeaOrmAccountService::new(connection, totp_key, issuer)` 构造。`totp_key` 是 `TotpKey::from_hex` 读入的 32 字节密钥，全部进程用同一把；`issuer` 是验证器 App 里显示的服务名。
+3. 把 `Arc` 包好的 service 交给 `FlyAccounts::new`。业务 service 每次操作用 `role(user, tenant)` 重新读取成员角色。
+
+| 表 | 内容 |
+| --- | --- |
+| `fly_users` | 用户名、显示名、argon2 哈希、安全戳、二次验证失败计数、加密的 TOTP 密钥与待启用密钥 |
+| `fly_tenants` | 租户 id 与名称 |
+| `fly_memberships` | （用户, 租户）与角色 |
+| `fly_login_limits` | 登录失败分桶计数 |
+| `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
+
+管理面不经过登录页：`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`，以及从旧系统迁移已绑定密钥的 `import_totp`。`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用或密码不足 `MIN_PASSWORD_CHARS`（12）个字符时返回 `Conflict`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值。
+
+| 机制 | 规则 |
+| --- | --- |
+| 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
+| 登录限流 | 窗口 300 s；同一来源对同一账户 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；成功登录清掉账户计数，来源计数只退回这一次 |
+| 二次验证 | 挑战码与 TOTP 确认码共用每账户计数，窗口内最多失败 5 次；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，同时计入账户总数 |
+| TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
+| 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
+| 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
+| 恢复码 | 8 个，每个 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`；逐条随机盐做 HMAC-SHA256 摘要，使用时按行删除 |
+| 安全戳 | 改密码、启用与停用 TOTP、`import_totp` 都更换安全戳 |
+
+每次占额度都是一条带上限条件的 `UPDATE`，命中的行一定被改写，受影响行数在各后端上都表示放行。TOTP step 推进与恢复码删除同样以受影响行数为准，多个进程并发提交同一个码只有一次成功。
 
 SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原生 HTML 呈现，单独使用不建立身份，也不调用账户服务。Fly host 负责组合流程和附加后台主题。配置见 [Configuration](CONFIGURATION.md)，接线入口见 [adapter README](../plugins/livecell/plugin/README.md)。
 

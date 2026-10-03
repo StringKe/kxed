@@ -13,7 +13,7 @@ kxed-livecell-fly = "0.1"
 
 在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，通过 `Panel::resource` 注册 CRUD 和导航，也可以单独组合页面。服务端校验、提交面、详情与路由默认从 `form()` 和 `plural_label()` 派生，disabled 字段与表单外的键不会进入 `create` 与 `update`。Fly 不依赖 facade、Fabric 或 host runtime。
 
-账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。
+账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。`seaorm` feature 带有参考实现 `seaorm::SeaOrmAccountService`：argon2 密码哈希、三维登录限流、加密落库的 TOTP 与加盐恢复码，应用也可以自己实现这个 trait。
 
 可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联，以及审计列与软删除。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql`（MySQL 与 TiDB）或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
 
@@ -33,8 +33,8 @@ cargo test --locked -p kxed-livecell-fly
 CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features
 ```
 
-共享数据库验证使用专用 fixture。`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上名为 `kxed_task_test` 的 PostgreSQL、MySQL 或 TiDB 数据库。仓库根 `compose.yaml` 已预建这个库，变量由 `cargo xtask services env --sql <pg|mysql|tidb>` 生成，见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)。测试创建并清理 `kxed_fly_test_*` 表，包含失败后的清理。
+共享数据库验证使用专用 fixture。`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上名为 `kxed_task_test` 的 PostgreSQL、MySQL 或 TiDB 数据库。仓库根 `compose.yaml` 已预建这个库，变量由 `cargo xtask services env --sql <pg|mysql|tidb>` 生成，见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)。CRUD 用例创建并清理 `kxed_fly_test_*` 表，包含失败后的清理；账户用例在每个用例开始时删除并重建 `SeaOrmAccountService` 的五张 `fly_*` 表。
 
 ```bash
-CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture
+CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored
 ```

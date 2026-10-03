@@ -107,7 +107,7 @@ examples/                  可运行普通 backend
   livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
-  fly-tenant/              Fly 多租户后台：SQLite 账户 service、TOTP 与恢复码、租户与行级授权的订单 Resource
+  fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
@@ -357,7 +357,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
-`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配。
+`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 
