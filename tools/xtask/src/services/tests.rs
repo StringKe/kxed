@@ -95,6 +95,128 @@ fn invalid_arguments_are_rejected() {
     }
 }
 
+fn planned(args: &[&str]) -> anyhow::Result<Vec<(&'static str, &'static str)>> {
+    let selection = rounds::Selection::parse(args.iter().map(|value| (*value).to_owned()))?;
+    Ok(selection
+        .plan()?
+        .into_iter()
+        .map(|(spec, target)| (spec.name, target.label()))
+        .collect())
+}
+
+#[test]
+fn a_sql_backend_selects_every_round_that_runs_on_it() {
+    let tidb = planned(&["--sql", "tidb"]).unwrap();
+    let names: Vec<_> = tidb.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            "task-sql",
+            "seaorm",
+            "auth",
+            "fly",
+            "search-db",
+            "search-sync"
+        ]
+    );
+    assert!(tidb.iter().all(|(_, backend)| *backend == "tidb"));
+
+    let pg: Vec<_> = planned(&["--sql", "pg"])
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    for name in ["task-sql-pause", "session", "redis", "plugin-stack"] {
+        assert!(pg.contains(&name), "{name} must follow --sql pg: {pg:?}");
+    }
+    assert!(!pg.contains(&"search-engines"), "{pg:?}");
+    assert!(!pg.contains(&"task-kv"), "{pg:?}");
+}
+
+#[test]
+fn a_kv_backend_selects_only_the_task_kv_round() {
+    assert_eq!(
+        planned(&["--kv", "valkey"]).unwrap(),
+        [("task-kv", "valkey")]
+    );
+}
+
+#[test]
+fn only_selects_one_round_and_names_the_choices_when_unknown() {
+    assert_eq!(
+        planned(&["--only", "search-engines"]).unwrap(),
+        [("search-engines", "pg")]
+    );
+    assert_eq!(
+        planned(&["--only", "seaorm", "--sql", "tidb"]).unwrap(),
+        [("seaorm", "tidb")]
+    );
+    let error = planned(&["--only", "storage"]).unwrap_err().to_string();
+    assert!(error.contains("unknown round storage"), "{error}");
+    assert!(error.contains("task-sql-pause"), "{error}");
+}
+
+#[test]
+fn only_rejects_a_backend_the_round_does_not_run_on() {
+    let error = planned(&["--only", "plugin-stack", "--sql", "mysql"])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("runs only on pg"), "{error}");
+    let error = planned(&["--only", "task-kv", "--sql", "pg"])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("runs only on redis, valkey"), "{error}");
+}
+
+#[test]
+fn rounds_require_a_selection_and_reject_repeated_flags() {
+    for args in [
+        &[][..],
+        &["--sql", "pg", "--sql", "mysql"][..],
+        &["--sql", "sqlite"][..],
+        &["--bench", "pg"][..],
+    ] {
+        assert!(rounds::Selection::parse(args.iter().map(|value| (*value).to_owned())).is_err());
+    }
+}
+
+#[test]
+fn every_round_targets_the_selected_backend_through_its_environment() {
+    let secrets = Secrets::parse(ENV).unwrap();
+    let selection = rounds::Selection::parse(["--sql", "mysql"].map(str::to_owned)).unwrap();
+    for (spec, target) in selection.plan().unwrap() {
+        assert!(
+            !rounds::steps(spec.name, target).is_empty(),
+            "{}",
+            spec.name
+        );
+        let env: BTreeMap<_, _> = rounds::environment(target, &secrets).into_iter().collect();
+        assert_eq!(
+            env["KXED_TEST_TASK_DATABASE_URL"],
+            "mysql://root:mysecret@127.0.0.1:25306/kxed_task_test",
+            "{}",
+            spec.name
+        );
+    }
+    let selection = rounds::Selection::parse(["--kv", "valkey"].map(str::to_owned)).unwrap();
+    let (spec, target) = selection.plan().unwrap().remove(0);
+    let env: BTreeMap<_, _> = rounds::environment(target, &secrets).into_iter().collect();
+    assert_eq!(
+        env["KXED_TEST_TASK_REDIS_URL"],
+        "valkey://:kvsecret@127.0.0.1:25381/0"
+    );
+    assert_eq!(rounds::steps(spec.name, target)[0].program, "docker");
+}
+
+#[test]
+fn the_redis_plugin_round_reads_the_shared_redis() {
+    let vars = lookup(&round(&[]));
+    assert_eq!(
+        vars["KXED_TEST_REDIS_URL"],
+        vars["KXED_TEST_SESSION_REDIS_URL"]
+    );
+}
+
 #[test]
 fn missing_or_unsafe_secrets_name_the_key_without_echoing_values() {
     let missing = ENV.replace("KXED_SERVICES_REDIS_PASSWORD=kvsecret\n", "");

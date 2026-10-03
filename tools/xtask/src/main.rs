@@ -102,6 +102,7 @@ fn print_help() {
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\
+           services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--only <round>] [--list]\n\
            package\n\
            guide-check\n\
            protocol-smoke [options]\n\

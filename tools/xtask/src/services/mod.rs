@@ -1,3 +1,5 @@
+mod rounds;
+
 use crate::support;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -9,10 +11,26 @@ const NETFILTER_IMAGE: &str = "kxed-test-netfilter:local";
 
 pub(crate) fn run(args: Vec<String>) -> Result<()> {
     let mut args = args.into_iter();
-    if args.next().as_deref() != Some("env") {
-        bail!("usage: cargo xtask {USAGE}");
+    match args.next().as_deref() {
+        Some("env") => env(args),
+        Some("rounds") => rounds::run(args.collect()),
+        _ => bail!(
+            "usage: cargo xtask {USAGE}\n       cargo xtask {}",
+            rounds::USAGE
+        ),
     }
+}
+
+fn env(args: impl Iterator<Item = String>) -> Result<()> {
     let round = Round::parse(args)?;
+    let secrets = load_secrets()?;
+    for (key, value) in variables(&round, &secrets) {
+        println!("export {key}='{value}'");
+    }
+    Ok(())
+}
+
+fn load_secrets() -> Result<Secrets> {
     let path = support::workspace_root().join(".env");
     let content = fs::read_to_string(&path).with_context(|| {
         format!(
@@ -20,11 +38,7 @@ pub(crate) fn run(args: Vec<String>) -> Result<()> {
             path.display()
         )
     })?;
-    let secrets = Secrets::parse(&content)?;
-    for (key, value) in variables(&round, &secrets) {
-        println!("export {key}='{value}'");
-    }
-    Ok(())
+    Secrets::parse(&content)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,16 +84,13 @@ impl Round {
                 bail!("{flag} given more than once");
             }
         }
-        let sql = match values.get("--sql").map(String::as_str) {
-            None | Some("pg") => Sql::Pg,
-            Some("mysql") => Sql::Mysql,
-            Some("tidb") => Sql::Tidb,
-            Some(other) => bail!("--sql accepts pg, mysql or tidb, not {other}"),
+        let sql = match values.get("--sql") {
+            None => Sql::Pg,
+            Some(value) => Sql::parse(value)?,
         };
-        let kv = match values.get("--kv").map(String::as_str) {
-            None | Some("redis") => Kv::Redis,
-            Some("valkey") => Kv::Valkey,
-            Some(other) => bail!("--kv accepts redis or valkey, not {other}"),
+        let kv = match values.get("--kv") {
+            None => Kv::Redis,
+            Some(value) => Kv::parse(value)?,
         };
         let bench = match values.get("--bench").map(String::as_str) {
             None => None,
@@ -188,6 +199,7 @@ fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, String)> {
         ("KXED_TEST_TASK_REDIS_URL", kv_url),
         ("KXED_TEST_TASK_REDIS_CONTAINER", kv_container.into()),
         ("KXED_TEST_SESSION_REDIS_URL", redis_url(secrets)),
+        ("KXED_TEST_REDIS_URL", redis_url(secrets)),
         ("KXED_TEST_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         ("KXED_DB_OUTAGE_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         (
