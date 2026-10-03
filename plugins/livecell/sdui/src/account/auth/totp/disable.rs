@@ -109,7 +109,7 @@ fn either_required(other: &'static str) -> Rule {
             if has_text(value) || has_text(ctx.get(other)) {
                 return Ok(());
             }
-            Err("需要当前密码或验证码。".to_string())
+            Err("Enter your current password or a verification code.".to_string())
         },
     )
 }

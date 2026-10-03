@@ -134,11 +134,11 @@ fn the_server_rejects_reversed_partial_and_malformed_intervals() {
     assert!(errors(&picker, json!({"stay": ""})).is_empty());
     assert_eq!(
         errors(&picker, json!({"stay": "2026-02-01/2026-01-01"})),
-        vec!["stay 的开始日期不能晚于结束日期。".to_string()]
+        vec!["The stay start date must not be after the end date.".to_string()]
     );
     assert_eq!(
         errors(&picker, json!({"stay": "2026-02-01/"})),
-        vec!["stay 需要同时填写开始与结束日期。".to_string()]
+        vec!["The stay field requires both a start and an end date.".to_string()]
     );
     for malformed in [
         json!("2026-02-01"),
@@ -147,7 +147,7 @@ fn the_server_rejects_reversed_partial_and_malformed_intervals() {
     ] {
         assert_eq!(
             errors(&picker, json!({"stay": malformed})),
-            vec!["stay 不是有效的日期区间。".to_string()]
+            vec!["The stay field is not a valid date range.".to_string()]
         );
     }
     let required = RangePicker::make("stay").required();
@@ -162,11 +162,11 @@ fn the_server_enforces_the_declared_bounds() {
     assert!(errors(&picker, json!({"stay": "2026-01-01/2026-06-30"})).is_empty());
     assert_eq!(
         errors(&picker, json!({"stay": "2025-12-31/2026-01-02"})),
-        vec!["stay 不能早于 2026-01-01。".to_string()]
+        vec!["The stay field must not be before 2026-01-01.".to_string()]
     );
     assert_eq!(
         errors(&picker, json!({"stay": "2026-06-01/2026-07-01"})),
-        vec!["stay 不能晚于 2026-06-30。".to_string()]
+        vec!["The stay field must not be after 2026-06-30.".to_string()]
     );
 }
 

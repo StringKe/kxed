@@ -57,8 +57,8 @@ impl PinInputType {
 
     fn message(self) -> &'static str {
         match self {
-            Self::Number => ":attribute 只能包含数字。",
-            Self::Alphanumeric => ":attribute 只能包含字母和数字。",
+            Self::Number => "The :attribute field must only contain digits.",
+            Self::Alphanumeric => "The :attribute field must only contain letters and numbers.",
         }
     }
 }
@@ -205,7 +205,7 @@ impl PinInput {
                 if is_blank(value) || (!text.is_empty() && text.chars().count() == length) {
                     return Ok(());
                 }
-                Err(format!(":attribute 必须是 {length} 位。"))
+                Err(format!("The :attribute field must be {length} characters."))
             }));
         let input_type = self.input_type;
         self.field

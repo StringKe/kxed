@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub(super) const RULE_KEY: &str = "tree_select";
-const UNKNOWN_MESSAGE: &str = ":attribute 包含不存在的选项。";
-const SINGLE_MESSAGE: &str = ":attribute 只能选择一项。";
+const UNKNOWN_MESSAGE: &str = "The :attribute field contains an option that does not exist.";
+const SINGLE_MESSAGE: &str = "The :attribute field accepts only one option.";
 
 /// 按构造时的树登记可接受的 id。TreeSelect 与 `Table` 一样在每次渲染与事件时按当前状态重建，
 /// 懒加载取回的节点因此在下一次构造时进入可接受集合。

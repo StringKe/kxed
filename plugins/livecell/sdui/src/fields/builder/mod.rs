@@ -153,7 +153,9 @@ impl Builder {
                 if value.and_then(Value::as_array).map_or(0, Vec::len) <= maximum {
                     return Ok(());
                 }
-                Err(format!(":attribute 最多 {maximum} 块。"))
+                Err(format!(
+                    "The :attribute field must not have more than {maximum} blocks."
+                ))
             }));
         self
     }

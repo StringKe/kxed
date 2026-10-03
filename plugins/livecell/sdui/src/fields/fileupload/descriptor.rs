@@ -13,10 +13,10 @@ pub(super) const UNSUPPORTED: &str = "Unsupported file type";
 /// 规则拒绝进字段错误，与同 crate 其它规则一样带 `:attribute`；列表里的被拒说明仍用上面的短文案。
 pub(super) fn rule_message(reason: &str) -> &'static str {
     match reason {
-        TOO_LARGE => ":attribute 超过允许的文件大小。",
-        TOO_SMALL => ":attribute 小于允许的最小文件大小。",
-        UNSUPPORTED => ":attribute 的文件类型不受支持。",
-        _ => ":attribute 的文件引用无效。",
+        TOO_LARGE => "The :attribute file is larger than allowed.",
+        TOO_SMALL => "The :attribute file is smaller than allowed.",
+        UNSUPPORTED => "The :attribute file type is not supported.",
+        _ => "The :attribute file reference is invalid.",
     }
 }
 

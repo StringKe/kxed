@@ -196,7 +196,9 @@ impl Repeater {
                 if item_count(value) >= minimum {
                     return Ok(());
                 }
-                Err(format!(":attribute 至少需要 {minimum} 项。"))
+                Err(format!(
+                    "The :attribute field must have at least {minimum} items."
+                ))
             }));
         self
     }
@@ -210,7 +212,9 @@ impl Repeater {
                 if item_count(value) <= maximum {
                     return Ok(());
                 }
-                Err(format!(":attribute 最多 {maximum} 项。"))
+                Err(format!(
+                    "The :attribute field must not have more than {maximum} items."
+                ))
             }));
         self
     }

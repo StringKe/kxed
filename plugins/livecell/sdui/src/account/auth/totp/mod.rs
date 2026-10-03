@@ -34,5 +34,5 @@ pub(super) fn code_field(name: &str, label: Closure<String>) -> TextInput {
         .min_length(TOTP_CODE_LENGTH)
         .max_length(TOTP_CODE_LENGTH)
         .extra_input_attribute("spellcheck", "false")
-        .rule(Rule::regex(TOTP_CODE_PATTERN, "六位数字"))
+        .rule(Rule::regex(TOTP_CODE_PATTERN, "six digits"))
 }

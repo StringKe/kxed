@@ -39,7 +39,7 @@ pub(super) struct Progress {
     pub active: usize,
     pub last: usize,
     /// 拦下这次前进的文案。它非空就等于用户按过 Next 而当前步没通过，空集合时不渲染提示，
-    /// 刚打开的向导因此不会先甩出一串「不能为空」。
+    /// 刚打开的向导因此不会先甩出一串必填错误。
     pub messages: Vec<String>,
 }
 

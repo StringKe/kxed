@@ -52,7 +52,7 @@ fn a_failing_step_holds_the_wizard_back_and_only_reports_after_an_attempt() {
         .into_string();
     assert!(idle.contains("data-livecell-click=\"$field.next\""));
     assert!(!idle.contains("class=\"kxed-wizard-errors\""));
-    assert!(!idle.contains("不能为空"));
+    assert!(!idle.contains("field is required"));
     assert!(idle.contains("name=\"title\""));
 
     let attempted = json!({"onboarding": 1});
@@ -60,7 +60,7 @@ fn a_failing_step_holds_the_wizard_back_and_only_reports_after_an_attempt() {
         .render_schema(&render_ctx(&errors, &attempted, &viewer))
         .into_string();
     assert!(blocked.contains("class=\"kxed-wizard-errors\""));
-    assert!(blocked.contains("不能为空"));
+    assert!(blocked.contains("field is required"));
     assert!(blocked.contains("aria-describedby=\"onboarding-wizard-errors\""));
     assert!(blocked.contains("name=\"title\""));
     assert!(!blocked.contains("name=\"role\""));

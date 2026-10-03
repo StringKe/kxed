@@ -32,14 +32,16 @@ fn validation_only_accepts_ids_from_the_data_source() {
         .run(&json!({"members": ["1", "99"]}));
     assert_eq!(
         errors.get("members"),
-        Some(&vec!["members 包含不存在的条目 99。".to_string()])
+        Some(&vec![
+            "The members field contains an unknown item 99.".to_string()
+        ])
     );
     let shape = Validator::new()
         .field(&field)
         .run(&json!({"members": [{"id": "1"}]}));
     assert_eq!(
         shape.get("members"),
-        Some(&vec!["members 的取值必须是 id 列表。".to_string()])
+        Some(&vec!["The members field must be a list of ids.".to_string()])
     );
 }
 

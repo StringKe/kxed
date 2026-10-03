@@ -82,7 +82,9 @@ impl TagsInput {
                 if value.and_then(Value::as_array).map_or(0, Vec::len) <= maximum {
                     return Ok(());
                 }
-                Err(format!(":attribute 最多 {maximum} 个标签。"))
+                Err(format!(
+                    "The :attribute field must not have more than {maximum} tags."
+                ))
             }));
         self
     }
@@ -111,7 +113,7 @@ impl TagsInput {
                     if distinct {
                         return Ok(());
                     }
-                    Err(":attribute 不能包含重复的标签。".to_string())
+                    Err("The :attribute field must not contain duplicate tags.".to_string())
                 }));
         }
         self.unique = true;

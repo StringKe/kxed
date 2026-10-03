@@ -74,7 +74,7 @@ impl RangePicker {
                 let floor = bound.get(ctx);
                 match range_value::endpoints(value).start {
                     Some(start) if !floor.is_empty() && start < floor => {
-                        Err(format!(":attribute 不能早于 {floor}。"))
+                        Err(format!("The :attribute field must not be before {floor}."))
                     }
                     _ => Ok(()),
                 }
@@ -93,7 +93,7 @@ impl RangePicker {
                 let ceiling = bound.get(ctx);
                 match range_value::endpoints(value).end {
                     Some(end) if !ceiling.is_empty() && end > ceiling => {
-                        Err(format!(":attribute 不能晚于 {ceiling}。"))
+                        Err(format!("The :attribute field must not be after {ceiling}."))
                     }
                     _ => Ok(()),
                 }

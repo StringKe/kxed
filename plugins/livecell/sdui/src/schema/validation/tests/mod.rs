@@ -22,21 +22,27 @@ fn text_field(name: &str) -> Field {
 }
 
 #[test]
-fn rules_report_chinese_messages_named_after_the_label() {
+fn rules_report_english_messages_named_after_the_label() {
     let errors = BTreeMap::new();
     let state = json!({"email": "nope", "age": "3"});
     let viewer = Viewer::anonymous();
     let ctx = render_ctx(&errors, &state, &viewer);
 
     let mut email = text_field("email");
-    email.label = Some(Closure::value("邮箱".to_string()));
+    email.label = Some(Closure::value("Work email".to_string()));
     email.rules.push(Rule::email());
-    assert_eq!(email.validate(&ctx), vec!["邮箱 必须是有效的邮箱地址。"]);
+    assert_eq!(
+        email.validate(&ctx),
+        vec!["The Work email field must be a valid email address."]
+    );
 
     let mut age = text_field("age");
-    age.validation_attribute = Some(Closure::value("年龄".to_string()));
+    age.validation_attribute = Some(Closure::value("age in years".to_string()));
     age.rules.push(Rule::min_value(18.0));
-    assert_eq!(age.validate(&ctx), vec!["年龄 不能小于 18。"]);
+    assert_eq!(
+        age.validate(&ctx),
+        vec!["The age in years field must be at least 18."]
+    );
 }
 
 #[test]
@@ -54,7 +60,10 @@ fn empty_values_only_trip_the_implicit_rules() {
     let mut mandatory = text_field("nickname");
     mandatory.required = Closure::value(true);
     mandatory.rules.push(Rule::min_length(3));
-    assert_eq!(mandatory.validate(&ctx), vec!["nickname 不能为空。"]);
+    assert_eq!(
+        mandatory.validate(&ctx),
+        vec!["The nickname field is required."]
+    );
 }
 
 #[test]
@@ -69,13 +78,16 @@ fn cross_field_rules_read_the_whole_state() {
     province.rules.push(Rule::required_if("country", "CN"));
     assert_eq!(
         province.validate(&ctx),
-        vec!["province 在 country 为 CN 时不能为空。"]
+        vec!["The province field is required when country is CN."]
     );
     assert!(province.is_required(&ctx));
 
     let mut password = text_field("password");
     password.rules.push(Rule::confirmed());
-    assert_eq!(password.validate(&ctx), vec!["password 两次输入不一致。"]);
+    assert_eq!(
+        password.validate(&ctx),
+        vec!["The password field confirmation does not match."]
+    );
 }
 
 #[test]
@@ -119,17 +131,20 @@ fn regex_rule_matches_the_html_pattern_semantics() {
     let ctx = render_ctx(&errors, &state, &viewer);
 
     let mut code = text_field("code");
-    code.rules
-        .push(Rule::regex("[A-Z]{2}-\\d{4}", "两位字母加四位数字"));
+    code.rules.push(Rule::regex(
+        "[A-Z]{2}-\\d{4}",
+        "two letters and four digits",
+    ));
     assert!(code.validate(&ctx).is_empty());
 
     let mut loose = text_field("loose");
-    loose
-        .rules
-        .push(Rule::regex("[A-Z]{2}-\\d{4}", "两位字母加四位数字"));
+    loose.rules.push(Rule::regex(
+        "[A-Z]{2}-\\d{4}",
+        "two letters and four digits",
+    ));
     assert_eq!(
         loose.validate(&ctx),
-        vec!["loose 格式不正确，需要两位字母加四位数字。"]
+        vec!["The loose field format is invalid; expected two letters and four digits."]
     );
 }
 
@@ -277,7 +292,9 @@ fn the_batch_validator_keys_errors_by_qualified_field_name() {
     assert_eq!(errors.len(), 1);
     assert_eq!(
         errors.get("email"),
-        Some(&vec!["email 必须是有效的邮箱地址。".to_string()])
+        Some(&vec![
+            "The email field must be a valid email address.".to_string()
+        ])
     );
     assert!(!Validator::new().field(&email).is_valid(&state));
     assert!(Validator::new().field(&name).is_valid(&state));

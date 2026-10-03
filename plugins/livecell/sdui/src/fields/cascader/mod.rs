@@ -57,7 +57,7 @@ impl Source {
     fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let multiple = self.multiple.get(ctx);
         let Some(paths) = tree::parse_value(value, multiple) else {
-            return Err(":attribute 的取值必须是选项路径。".to_string());
+            return Err("The :attribute field must be an option path.".to_string());
         };
         if paths.is_empty() {
             return Ok(());
@@ -74,7 +74,7 @@ impl Source {
             };
             if !valid {
                 return Err(format!(
-                    ":attribute 的路径 {} 不是有效选项。",
+                    "The :attribute path {} is not a valid option.",
                     path.join(" / ")
                 ));
             }

@@ -113,7 +113,9 @@ impl MaskInput {
                 if is_blank(value) || matched {
                     return Ok(());
                 }
-                Err(format!(":attribute 与格式 {pattern} 不符。"))
+                Err(format!(
+                    "The :attribute field does not match the format {pattern}."
+                ))
             }));
         let (mask, unmasked) = (self.mask.clone(), self.unmasked);
         self.field.dehydrate.state_using = Some(Closure::new(move |ctx: &ClosureCtx<'_>| {

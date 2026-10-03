@@ -93,7 +93,7 @@ impl Source {
 
     pub fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let Some(ids) = ids(value) else {
-            return Err(":attribute 的取值必须是 id 列表。".to_string());
+            return Err("The :attribute field must be a list of ids.".to_string());
         };
         if ids.is_empty() {
             return Ok(());
@@ -107,7 +107,9 @@ impl Source {
             None => known.iter().any(|item| item.key == id),
         };
         match ids.iter().find(|id| !exists(id)) {
-            Some(id) => Err(format!(":attribute 包含不存在的条目 {id}。")),
+            Some(id) => Err(format!(
+                "The :attribute field contains an unknown item {id}."
+            )),
             None => Ok(()),
         }
     }

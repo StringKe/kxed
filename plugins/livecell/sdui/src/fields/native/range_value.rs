@@ -73,15 +73,15 @@ pub(super) fn check_shape(value: Option<&Value>) -> Result<(), String> {
         Some(_) => None,
     };
     let Some(range) = range else {
-        return Err(":attribute 不是有效的日期区间。".to_string());
+        return Err("The :attribute field is not a valid date range.".to_string());
     };
     match (&range.start, &range.end) {
         (None, None) => Ok(()),
         (Some(start), Some(end)) if start > end => {
-            Err(":attribute 的开始日期不能晚于结束日期。".to_string())
+            Err("The :attribute start date must not be after the end date.".to_string())
         }
         (Some(_), Some(_)) => Ok(()),
-        _ => Err(":attribute 需要同时填写开始与结束日期。".to_string()),
+        _ => Err("The :attribute field requires both a start and an end date.".to_string()),
     }
 }
 

@@ -53,7 +53,10 @@ fn max_tags_guards_the_browser_and_fails_on_the_server() {
         .max_tags(2)
         .as_field()
         .validate(&ctx);
-    assert_eq!(messages, vec!["tags 最多 2 个标签。".to_string()]);
+    assert_eq!(
+        messages,
+        vec!["The tags field must not have more than 2 tags.".to_string()]
+    );
 }
 
 fn validate(input: &TagsInput, state: serde_json::Value) -> Vec<String> {
@@ -90,7 +93,7 @@ fn unique_tags_dedupe_in_the_browser_and_fail_on_the_server() {
     assert!(validate(&input, json!({"tags": ["a", "b"]})).is_empty());
     assert_eq!(
         validate(&input, json!({"tags": ["a", "b", " a"]})),
-        vec!["tags 不能包含重复的标签。".to_string()]
+        vec!["The tags field must not contain duplicate tags.".to_string()]
     );
     assert!(validate(&TagsInput::make("tags"), json!({"tags": ["a", "a"]})).is_empty());
 }

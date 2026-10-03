@@ -18,96 +18,112 @@ impl Rule {
             }
             RuleKind::Accepted => ok_if(
                 matches!(text.as_str(), "yes" | "on" | "1" | "true"),
-                ":attribute 必须被接受。",
+                "The :attribute field must be accepted.",
             ),
             RuleKind::Declined => ok_if(
                 matches!(text.as_str(), "no" | "off" | "0" | "false"),
-                ":attribute 必须被拒绝。",
+                "The :attribute field must be declined.",
             ),
             RuleKind::MinLength(min) => ok_if(
                 length_of(value, &text) >= *min,
-                &format!(":attribute 至少需要 {min} 个字符。"),
+                &format!("The :attribute field must be at least {min} characters."),
             ),
             RuleKind::MaxLength(max) => ok_if(
                 length_of(value, &text) <= *max,
-                &format!(":attribute 最多 {max} 个字符。"),
+                &format!("The :attribute field must not be greater than {max} characters."),
             ),
             RuleKind::Size(size) => self.check_size(value, &text, *size),
             RuleKind::MinValue(min) => ok_if(
                 number_of(value, &text).is_some_and(|number| number >= *min),
-                &format!(":attribute 不能小于 {}。", number_text(*min)),
+                &format!(
+                    "The :attribute field must be at least {}.",
+                    number_text(*min)
+                ),
             ),
             RuleKind::MaxValue(max) => ok_if(
                 number_of(value, &text).is_some_and(|number| number <= *max),
-                &format!(":attribute 不能大于 {}。", number_text(*max)),
+                &format!(
+                    "The :attribute field must not be greater than {}.",
+                    number_text(*max)
+                ),
             ),
             RuleKind::Between(min, max) => ok_if(
                 number_of(value, &text).is_some_and(|number| number >= *min && number <= *max),
                 &format!(
-                    ":attribute 必须在 {} 与 {} 之间。",
+                    "The :attribute field must be between {} and {}.",
                     number_text(*min),
                     number_text(*max)
                 ),
             ),
             RuleKind::MultipleOf(step) => ok_if(
                 is_multiple_of(number_of(value, &text), *step),
-                &format!(":attribute 必须是 {} 的倍数。", number_text(*step)),
+                &format!(
+                    "The :attribute field must be a multiple of {}.",
+                    number_text(*step)
+                ),
             ),
-            RuleKind::Email => ok_if(is_email(&text), ":attribute 必须是有效的邮箱地址。"),
-            RuleKind::Url => ok_if(is_url(&text), ":attribute 必须是有效的 URL。"),
+            RuleKind::Email => ok_if(
+                is_email(&text),
+                "The :attribute field must be a valid email address.",
+            ),
+            RuleKind::Url => ok_if(is_url(&text), "The :attribute field must be a valid URL."),
             RuleKind::Pattern {
                 pattern,
                 description,
             } => ok_if(
                 pattern::matches(pattern, &text),
-                &format!(":attribute 格式不正确，需要{description}。"),
+                &format!("The :attribute field format is invalid; expected {description}."),
             ),
             RuleKind::Alpha => ok_if(
                 pattern::matches(ALPHA_PATTERN, &text),
-                ":attribute 只能包含字母。",
+                "The :attribute field must only contain letters.",
             ),
             RuleKind::AlphaNum => ok_if(
                 pattern::matches(ALPHA_NUM_PATTERN, &text),
-                ":attribute 只能包含字母和数字。",
+                "The :attribute field must only contain letters and numbers.",
             ),
             RuleKind::AlphaDash => ok_if(
                 pattern::matches(ALPHA_DASH_PATTERN, &text),
-                ":attribute 只能包含字母、数字、下划线和连字符。",
+                "The :attribute field must only contain letters, numbers, dashes, and underscores.",
             ),
-            RuleKind::Numeric => {
-                ok_if(number_of(value, &text).is_some(), ":attribute 必须是数字。")
-            }
-            RuleKind::Integer => ok_if(is_integer(value, &text), ":attribute 必须是整数。"),
+            RuleKind::Numeric => ok_if(
+                number_of(value, &text).is_some(),
+                "The :attribute field must be a number.",
+            ),
+            RuleKind::Integer => ok_if(
+                is_integer(value, &text),
+                "The :attribute field must be an integer.",
+            ),
             RuleKind::StartsWith(prefix) => ok_if(
                 text.starts_with(prefix.as_str()),
-                &format!(":attribute 必须以 {prefix} 开头。"),
+                &format!("The :attribute field must start with {prefix}."),
             ),
             RuleKind::EndsWith(suffix) => ok_if(
                 text.ends_with(suffix.as_str()),
-                &format!(":attribute 必须以 {suffix} 结尾。"),
+                &format!("The :attribute field must end with {suffix}."),
             ),
             RuleKind::In(values) => ok_if(
                 values.iter().any(|allowed| allowed == &text),
-                ":attribute 不在允许的取值范围内。",
+                "The selected :attribute is invalid.",
             ),
             RuleKind::NotIn(values) => ok_if(
                 !values.iter().any(|denied| denied == &text),
-                ":attribute 不能取该值。",
+                "The selected :attribute is invalid.",
             ),
             RuleKind::Confirmed => {
                 let other = format!("{}_confirmation", ctx.name());
                 ok_if(
                     cell_text(ctx.get(&other)) == text,
-                    ":attribute 两次输入不一致。",
+                    "The :attribute field confirmation does not match.",
                 )
             }
             RuleKind::Same(other) => ok_if(
                 cell_text(ctx.get(other)) == text,
-                &format!(":attribute 必须与 {other} 相同。"),
+                &format!("The :attribute field must match {other}."),
             ),
             RuleKind::Different(other) => ok_if(
                 cell_text(ctx.get(other)) != text,
-                &format!(":attribute 不能与 {other} 相同。"),
+                &format!("The :attribute field and {other} must be different."),
             ),
             RuleKind::Custom { check, .. } => check(value, ctx),
         }
@@ -122,14 +138,14 @@ impl Rule {
                 other,
                 value: expected,
             } => format!(
-                ":attribute 在 {other} 为 {} 时不能为空。",
+                "The :attribute field is required when {other} is {}.",
                 cell_text(Some(expected))
             ),
             RuleKind::RequiredUnless {
                 other,
                 value: expected,
             } => format!(
-                ":attribute 在 {other} 不为 {} 时不能为空。",
+                "The :attribute field is required unless {other} is {}.",
                 cell_text(Some(expected))
             ),
             _ => super::REQUIRED_MESSAGE.to_string(),
@@ -141,12 +157,12 @@ impl Rule {
         if let Some(number) = numeric_value(value) {
             return ok_if(
                 number == size as f64,
-                &format!(":attribute 必须等于 {size}。"),
+                &format!("The :attribute field must be {size}."),
             );
         }
         ok_if(
             length_of(value, text) == size,
-            &format!(":attribute 的长度必须是 {size}。"),
+            &format!("The :attribute field must be {size} characters."),
         )
     }
 }
