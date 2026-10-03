@@ -6,6 +6,7 @@ mod many_to_many;
 mod models;
 mod relation_models;
 mod relations;
+mod resource;
 mod time;
 
 use super::{record_key, ColumnRule, DataScope, RecordKey, SeaOrmStore};
@@ -128,6 +129,7 @@ async fn backend(url: &str) {
         cases::composite_keys(&working).await;
         cases::scope_revocation(&working).await;
         cases::write_scope_rollback(&working).await;
+        resource::contract_crud(&working).await;
         cursor::pagination(&working).await;
         cursor::composite_keys(&working).await;
         cursor::pages_past_the_total(&working).await;
