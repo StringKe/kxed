@@ -36,7 +36,7 @@ kxed-plugin-search = "0.1"
 | `TypesenseEngine` | Typesense 相关度；中文需要 `locale = "zh"` | 单字段分组 `Count`，或不分组的 `Count`、`Sum`、`Avg`、`Min`、`Max` | 不开放 | 无外部版本；原生别名切换 |
 | `LakeEngine`（只读） | `text_match = "inverted_index"` 用 `MATCH` 并按 `SCORE()` 排相关度，`substring` 为子串匹配 | `GROUP BY` | 词法只读检查，连接应使用只读角色 | 无，数据由用户自己的管道导入 |
 
-MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。TiDB 的全文索引只在部分云部署可用，引擎按索引探测并缓存结果，`caps()` 如实声明是否有相关度。
+MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。TiDB 的全文索引只在部分云部署可用，引擎按索引探测并缓存结果，`caps()` 如实声明是否有相关度。探测语句被拒绝时按不支持缓存，10 分钟后重新探测；探测遇到连接类或暂时性错误（分类同「错误」一节）时这次检索返回 `SearchError::Unavailable`，不写缓存。
 
 外部引擎各自由 crate feature 选入：`elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense`、`lake`；facade 对应 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake`。`search.engine` 只接受已编译的引擎名，其余值启动失败。
 

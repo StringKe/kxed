@@ -5,6 +5,7 @@ use crate::condition::column;
 use crate::{IndexSchema, SearchError};
 use kxed_plugin_seaorm::sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, Order, Query};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
+use kxed_plugin_seaorm::ErrorCause;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ struct Probe {
 }
 
 impl FullTextProbes {
-    /// 连接类错误不缓存，按 `Unavailable` 返回；语句被拒绝才判定为不支持。
+    /// 连接类与暂时性错误不缓存，按 `Unavailable` 返回；语句被确定性拒绝才判定为不支持。
     pub(super) async fn available(
         &self,
         db: &DatabaseConnection,
@@ -51,11 +52,7 @@ impl FullTextProbes {
             statement.order_by_expr(rank, Order::Desc);
         }
         statement.limit(1);
-        let available = match db.query_one(&statement).await {
-            Ok(_) => true,
-            Err(DbErr::Exec(_) | DbErr::Query(_)) => false,
-            Err(error) => return Err(SearchError::database("search full-text probe", &error)),
-        };
+        let available = verdict(db.query_one(&statement).await.map(drop))?;
         tracing::info!(
             index = schema.index(),
             available,
@@ -77,6 +74,21 @@ impl FullTextProbes {
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Probe>> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// 探测语句的结论：连接类与暂时性错误不是判定，交给调用方按 `Unavailable` 处理，不写缓存。
+fn verdict(probed: Result<(), DbErr>) -> Result<bool, SearchError> {
+    match probed {
+        Ok(()) => Ok(true),
+        Err(error @ (DbErr::Exec(_) | DbErr::Query(_))) => {
+            let cause = ErrorCause::of(&error);
+            if cause.connection || cause.transient {
+                return Err(SearchError::database("search full-text probe", &error));
+            }
+            Ok(false)
+        }
+        Err(error) => Err(SearchError::database("search full-text probe", &error)),
     }
 }
 
@@ -111,8 +123,13 @@ pub(super) fn matching(table: &str, fields: &[String], text: &str) -> (Expr, Opt
 
 #[cfg(test)]
 mod tests {
-    use crate::{DatabaseEngine, Engine, IndexSchema, Scope, SearchEngine, SearchRequest};
-    use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+    use super::verdict;
+    use crate::{
+        DatabaseEngine, Engine, IndexSchema, Scope, SearchEngine, SearchError, SearchRequest,
+    };
+    use kxed_plugin_seaorm::sea_orm::{
+        sqlx, ConnectionTrait, Database, DatabaseConnection, DbErr, RuntimeErr,
+    };
     use kxed_plugin_seaorm::SqlDialect;
     use std::sync::Arc;
 
@@ -151,6 +168,19 @@ mod tests {
         let db = Arc::new(Database::connect("sqlite::memory:").await.unwrap());
         fill(&db).await;
         assert_falls_back_to_like(db, SqlDialect::TiDb).await;
+    }
+
+    /// 执行期断连被 SeaORM 包成 `Query`：按 `Unavailable` 返回、不判定为不支持；语句被拒才判定为不支持。
+    #[test]
+    fn a_connection_failure_during_the_probe_is_not_a_verdict() {
+        let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+        let dropped = DbErr::Query(RuntimeErr::SqlxError(Arc::new(sqlx::Error::Io(reset))));
+        assert_eq!(verdict(Err(dropped)), Err(SearchError::Unavailable));
+        let rejected = DbErr::Query(RuntimeErr::Internal(
+            "no such function: fts_match_word".into(),
+        ));
+        assert_eq!(verdict(Err(rejected)), Ok(false));
+        assert_eq!(verdict(Ok(())), Ok(true));
     }
 
     #[tokio::test]
