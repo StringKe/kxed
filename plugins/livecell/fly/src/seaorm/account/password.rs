@@ -1,0 +1,96 @@
+use super::random_bytes;
+use crate::account::AccountError;
+use argon2::{Argon2, Params, PasswordHash, PasswordHasher as _, PasswordVerifier as _};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+/// argon2 每次占几十 MiB 内存与一个阻塞线程，并发上限防止登录洪峰拖垮进程。
+const MAX_CONCURRENT_HASHES: usize = 4;
+pub const MIN_PASSWORD_CHARS: usize = 12;
+const MAX_PASSWORD_BYTES: usize = 256;
+
+pub(super) struct Passwords {
+    params: Params,
+    permits: Arc<Semaphore>,
+    /// 用户名不存在时也做一次同成本校验，响应时间不泄露账户是否存在。
+    dummy: String,
+}
+
+impl Passwords {
+    pub(super) fn new(params: Params) -> Result<Self, AccountError> {
+        let filler = random_bytes::<16>().ok_or(AccountError::Unavailable)?;
+        let dummy = hash_blocking(&params, &const_hex::encode(filler))?;
+        Ok(Self {
+            params,
+            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_HASHES)),
+            dummy,
+        })
+    }
+
+    /// 长度不合要求的新密码按 `Conflict` 拒绝，页面提示重新输入。
+    pub(super) async fn hash(&self, password: &str) -> Result<String, AccountError> {
+        if password.chars().count() < MIN_PASSWORD_CHARS || password.len() > MAX_PASSWORD_BYTES {
+            return Err(AccountError::Conflict);
+        }
+        let (password, params) = (password.to_owned(), self.params.clone());
+        self.blocking(move || hash_blocking(&params, &password))
+            .await?
+    }
+
+    /// `hash` 为 `None` 时校验占位哈希并恒返回 false。
+    pub(super) async fn verify(
+        &self,
+        password: &str,
+        hash: Option<String>,
+    ) -> Result<bool, AccountError> {
+        if password.len() > MAX_PASSWORD_BYTES {
+            return Ok(false);
+        }
+        let known = hash.is_some();
+        let hash = hash.unwrap_or_else(|| self.dummy.clone());
+        let password = password.to_owned();
+        let matched = self
+            .blocking(move || verify_blocking(&password, &hash))
+            .await??;
+        Ok(known && matched)
+    }
+
+    async fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, AccountError> {
+        let permit = self
+            .permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| AccountError::Unavailable)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+        .map_err(|_| AccountError::Unavailable)
+    }
+}
+
+fn hash_blocking(params: &Params, password: &str) -> Result<String, AccountError> {
+    let hasher = Argon2::new(
+        argon2::Algorithm::Argon2id,
+        argon2::Version::V0x13,
+        params.clone(),
+    );
+    let hash: PasswordHash = hasher
+        .hash_password(password.as_bytes())
+        .map_err(|_| AccountError::Unavailable)?;
+    Ok(hash.to_string())
+}
+
+/// 校验成本取哈希串里记录的参数，换了 `password_params` 之后旧哈希仍按旧参数校验。
+fn verify_blocking(password: &str, hash: &str) -> Result<bool, AccountError> {
+    match Argon2::default().verify_password(password.as_bytes(), hash) {
+        Ok(()) => Ok(true),
+        Err(argon2::password_hash::Error::PasswordInvalid) => Ok(false),
+        Err(_) => Err(AccountError::Unavailable),
+    }
+}

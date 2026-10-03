@@ -1,0 +1,137 @@
+//! 登录限流的三个维度：（账户, 来源）、来源、账户。单个来源锁不住别人的账户，换用户名也躲不开来源计数。
+
+use super::{fixture, source, PASSWORD};
+use crate::account::{AccountError, AccountLogin, AccountService};
+use crate::seaorm::account::{MAX_ACCOUNT_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES};
+use futures_util::future::join_all;
+use sea_orm::DatabaseConnection;
+use std::net::IpAddr;
+
+const WRONG: &str = "not-the-password";
+
+fn authenticated(login: Result<AccountLogin, AccountError>) -> bool {
+    matches!(login, Ok(AccountLogin::Authenticated(_)))
+}
+
+pub(super) async fn pair(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for _ in 0..MAX_PAIR_FAILURES {
+        assert_eq!(
+            accounts.login("bob", WRONG, source(1)).await.unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .login("bob", PASSWORD, source(1))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+    assert!(authenticated(
+        accounts.login("bob", PASSWORD, source(2)).await
+    ));
+}
+
+pub(super) async fn source_spray(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for attempt in 0..MAX_SOURCE_FAILURES {
+        let username = format!("nobody-{attempt}");
+        assert_eq!(
+            accounts
+                .login(&username, WRONG, source(1))
+                .await
+                .unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .login("alice", PASSWORD, source(1))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+    assert!(authenticated(
+        accounts.login("alice", PASSWORD, source(2)).await
+    ));
+}
+
+pub(super) async fn many_sources(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for index in 0..MAX_ACCOUNT_FAILURES {
+        let spread = Some(IpAddr::from([
+            198,
+            51,
+            (index / 250) as u8,
+            (index % 250) as u8,
+        ]));
+        assert_eq!(
+            accounts.login("bob", WRONG, spread).await.unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .login("bob", PASSWORD, source(9))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+}
+
+/// 攻击者用自己的账户登录成功只退回自己这一次，之前的失败仍然算数。
+pub(super) async fn success_keeps_source_count(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for attempt in 0..MAX_SOURCE_FAILURES - 1 {
+        let username = format!("nobody-{attempt}");
+        let _ = accounts.login(&username, WRONG, source(1)).await;
+    }
+    assert!(authenticated(
+        accounts.login("alice", PASSWORD, source(1)).await
+    ));
+    assert_eq!(
+        accounts
+            .login("nobody", WRONG, source(1))
+            .await
+            .unwrap_err(),
+        AccountError::InvalidCredentials
+    );
+    assert_eq!(
+        accounts
+            .login("alice", PASSWORD, source(1))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+}
+
+pub(super) async fn unknown_source(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for _ in 0..MAX_PAIR_FAILURES {
+        let _ = accounts.login("bob", WRONG, None).await;
+    }
+    assert_eq!(
+        accounts.login("bob", PASSWORD, None).await.unwrap_err(),
+        AccountError::RateLimited
+    );
+}
+
+/// 并发猜同一账户：放行的次数恰好是上限，其余全部限流。
+pub(super) async fn concurrent_guesses(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    let attempts = (0..MAX_PAIR_FAILURES * 3).map(|_| accounts.login("bob", WRONG, source(7)));
+    let outcomes = join_all(attempts).await;
+    let refused = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, Err(AccountError::InvalidCredentials)))
+        .count();
+    let limited = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, Err(AccountError::RateLimited)))
+        .count();
+    assert_eq!(
+        (refused, limited),
+        (MAX_PAIR_FAILURES as usize, MAX_PAIR_FAILURES as usize * 2)
+    );
+}

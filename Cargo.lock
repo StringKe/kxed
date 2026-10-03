@@ -2448,12 +2448,21 @@ dependencies = [
 name = "kxed-livecell-fly"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm 0.11.1",
+ "argon2",
+ "const-hex",
+ "data-encoding",
  "futures-util",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
  "kxed-livecell-sdui",
  "percent-encoding",
  "sea-orm",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
+ "subtle",
  "tokio",
  "tracing",
 ]

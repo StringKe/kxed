@@ -1,0 +1,184 @@
+use super::limits::{
+    self, MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
+};
+use super::tables::{recovery_code, user};
+use super::{codes, now, unavailable, SeaOrmAccountService};
+use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use std::net::IpAddr;
+use subtle::ConstantTimeEq;
+
+async fn reserved<C: ConnectionTrait>(
+    db: &C,
+    bucket: &str,
+    limit: i64,
+) -> Result<(), AccountError> {
+    if limits::reserve(db, bucket, limit)
+        .await
+        .map_err(unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(AccountError::RateLimited)
+    }
+}
+
+/// TOTP 码按 step 单调推进消费，恢复码按行删除；两者都以受影响行数为准，同一个码只有一次能成功。
+pub(super) async fn consume_code<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+    secret: &[u8],
+    code: &str,
+) -> Result<bool, AccountError> {
+    let code = code.trim();
+    if codes::is_totp_code(code) {
+        let Some(step) = codes::matching_step(secret, code, now()) else {
+            return Ok(false);
+        };
+        let advanced = user::Entity::update_many()
+            .col_expr(user::Column::TotpLastStep, step.into())
+            .filter(user::Column::Id.eq(id))
+            .filter(user::Column::TotpLastStep.lt(step))
+            .exec(db)
+            .await
+            .map_err(unavailable)?;
+        return Ok(advanced.rows_affected == 1);
+    }
+    if !codes::is_recovery_code(code) {
+        return Ok(false);
+    }
+    let rows = recovery_code::Entity::find()
+        .filter(recovery_code::Column::UserId.eq(id))
+        .filter(recovery_code::Column::Pending.eq(false))
+        .all(db)
+        .await
+        .map_err(unavailable)?;
+    for row in rows {
+        let salt = const_hex::decode(&row.salt).map_err(|_| AccountError::Unavailable)?;
+        let Some(digest) = codes::recovery_digest(&salt, code) else {
+            return Ok(false);
+        };
+        if bool::from(digest.as_bytes().ct_eq(row.code_hash.as_bytes())) {
+            let removed = recovery_code::Entity::delete_many()
+                .filter(recovery_code::Column::Id.eq(row.id))
+                .filter(recovery_code::Column::Pending.eq(false))
+                .exec(db)
+                .await
+                .map_err(unavailable)?;
+            return Ok(removed.rows_affected == 1);
+        }
+    }
+    Ok(false)
+}
+
+impl SeaOrmAccountService {
+    /// 先占来源额度，用户名不存在也占；账户存在时再占（账户, 来源）与账户额度。
+    pub(super) async fn sign_in(
+        &self,
+        username: &str,
+        password: &str,
+        source: Option<IpAddr>,
+    ) -> Result<AccountLogin, AccountError> {
+        limits::prune(&self.db).await.map_err(unavailable)?;
+        let source_bucket = limits::source_bucket(source);
+        reserved(&self.db, &source_bucket, MAX_SOURCE_FAILURES).await?;
+        let found = user::Entity::find()
+            .filter(user::Column::Username.eq(username))
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?;
+        let Some(found) = found else {
+            self.passwords.verify(password, None).await?;
+            return Err(AccountError::InvalidCredentials);
+        };
+        let pair_bucket = limits::pair_bucket(found.id, source);
+        let account_bucket = limits::account_bucket(found.id);
+        reserved(&self.db, &pair_bucket, MAX_PAIR_FAILURES).await?;
+        reserved(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES).await?;
+        if !self
+            .passwords
+            .verify(password, Some(found.password_hash))
+            .await?
+        {
+            return Err(AccountError::InvalidCredentials);
+        }
+        limits::reset(&self.db, &pair_bucket)
+            .await
+            .map_err(unavailable)?;
+        limits::reset(&self.db, &account_bucket)
+            .await
+            .map_err(unavailable)?;
+        limits::refund(&self.db, &source_bucket)
+            .await
+            .map_err(unavailable)?;
+        let principal = AccountPrincipal {
+            subject: found.id.to_string(),
+            security_stamp: found.stamp,
+        };
+        Ok(if found.totp_secret.is_some() {
+            AccountLogin::Challenge(AccountChallenge { principal })
+        } else {
+            AccountLogin::Authenticated(principal)
+        })
+    }
+
+    pub(super) async fn second_factor(
+        &self,
+        challenge: &AccountChallenge,
+        code: &str,
+    ) -> Result<AccountPrincipal, AccountError> {
+        let principal = &challenge.principal;
+        let id: i64 = principal
+            .subject
+            .parse()
+            .map_err(|_| AccountError::Denied)?;
+        let found = self.user(id).await?;
+        if !bool::from(
+            found
+                .stamp
+                .as_bytes()
+                .ct_eq(principal.security_stamp.as_bytes()),
+        ) {
+            return Err(AccountError::Denied);
+        }
+        let Some(sealed) = found.totp_secret else {
+            return Err(AccountError::Denied);
+        };
+        if !limits::reserve_challenge(&self.db, id, Some(&found.stamp))
+            .await
+            .map_err(unavailable)?
+        {
+            return Err(AccountError::RateLimited);
+        }
+        let secret = self.open_secret(id, &sealed)?;
+        if !consume_code(&self.db, id, &secret, code).await? {
+            return Err(AccountError::InvalidCredentials);
+        }
+        limits::release_challenge(&self.db, id)
+            .await
+            .map_err(unavailable)?;
+        Ok(principal.clone())
+    }
+
+    /// 改密码与启停 TOTP 都要重新输入密码。已登录的会话自成一桶，同时计入账户总额度。
+    pub(super) async fn confirm_password(
+        &self,
+        id: i64,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        let hash = self.user(id).await?.password_hash;
+        let reauth_bucket = limits::reauth_bucket(id);
+        let account_bucket = limits::account_bucket(id);
+        reserved(&self.db, &reauth_bucket, MAX_CHALLENGE_FAILURES).await?;
+        reserved(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES).await?;
+        if !self.passwords.verify(password, Some(hash)).await? {
+            return Err(AccountError::InvalidCredentials);
+        }
+        limits::reset(&self.db, &reauth_bucket)
+            .await
+            .map_err(unavailable)?;
+        limits::reset(&self.db, &account_bucket)
+            .await
+            .map_err(unavailable)
+    }
+}

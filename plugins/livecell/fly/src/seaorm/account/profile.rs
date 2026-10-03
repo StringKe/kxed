@@ -1,0 +1,134 @@
+use super::tables::{membership, tenant, user};
+use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
+use crate::account::{AccountError, AccountProfile, AccountTenant};
+use kxed_livecell_sdui::Viewer;
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use subtle::ConstantTimeEq;
+
+const MAX_DISPLAY_NAME_CHARS: usize = 80;
+
+impl SeaOrmAccountService {
+    /// 每个请求与 WebSocket 帧都会走到这里：安全戳变了或成员关系被撤销，旧 session 立即失效。
+    pub(super) async fn valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+        let Ok(id) = user_id(viewer) else {
+            return Ok(false);
+        };
+        let Some(found) = user::Entity::find_by_id(id)
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(false);
+        };
+        if !bool::from(found.stamp.as_bytes().ct_eq(stamp.as_bytes())) {
+            return Ok(false);
+        }
+        match viewer.tenant() {
+            Some(tenant) => Ok(self.role(id, tenant).await?.is_some()),
+            None => Ok(true),
+        }
+    }
+
+    /// Panel 只对已选租户且仍是其成员的 viewer 开放。
+    pub(super) async fn member(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        let (Ok(id), Some(tenant)) = (user_id(viewer), viewer.tenant()) else {
+            return Ok(false);
+        };
+        Ok(self.role(id, tenant).await?.is_some())
+    }
+
+    pub(super) async fn read_profile(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<AccountProfile, AccountError> {
+        let found = self.user(user_id(viewer)?).await?;
+        Ok(AccountProfile {
+            username: found.username,
+            display_name: found.display_name,
+            totp_enabled: found.totp_secret.is_some(),
+        })
+    }
+
+    pub(super) async fn rename(
+        &self,
+        viewer: &Viewer,
+        display_name: &str,
+    ) -> Result<(), AccountError> {
+        let id = user_id(viewer)?;
+        let display_name = display_name.trim();
+        if display_name.is_empty() || display_name.chars().count() > MAX_DISPLAY_NAME_CHARS {
+            return Err(AccountError::Conflict);
+        }
+        user::Entity::update_many()
+            .col_expr(user::Column::DisplayName, Expr::val(display_name))
+            .filter(user::Column::Id.eq(id))
+            .exec(&self.db)
+            .await
+            .map(drop)
+            .map_err(unavailable)
+    }
+
+    /// 新密码与新安全戳同一条 UPDATE 写入，其他进程上的旧 session 在下一次校验时失效。
+    pub(super) async fn replace_password(
+        &self,
+        viewer: &Viewer,
+        current: &str,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        let id = user_id(viewer)?;
+        self.confirm_password(id, current).await?;
+        let hash = self.passwords.hash(password).await?;
+        let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
+        user::Entity::update_many()
+            .col_expr(user::Column::PasswordHash, Expr::val(hash))
+            .col_expr(user::Column::Stamp, Expr::val(stamp))
+            .filter(user::Column::Id.eq(id))
+            .exec(&self.db)
+            .await
+            .map(drop)
+            .map_err(unavailable)
+    }
+
+    pub(super) async fn memberships(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        let id = user_id(viewer)?;
+        let tenants: Vec<String> = membership::Entity::find()
+            .filter(membership::Column::UserId.eq(id))
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|row| row.tenant_id)
+            .collect();
+        if tenants.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = tenant::Entity::find()
+            .filter(tenant::Column::Id.is_in(tenants))
+            .order_by_asc(tenant::Column::Id)
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| AccountTenant {
+                id: row.id,
+                name: row.name,
+            })
+            .collect())
+    }
+
+    pub(super) async fn switch_tenant(
+        &self,
+        viewer: &Viewer,
+        tenant: &str,
+    ) -> Result<(), AccountError> {
+        match self.role(user_id(viewer)?, tenant).await? {
+            Some(_) => Ok(()),
+            None => Err(AccountError::Denied),
+        }
+    }
+}

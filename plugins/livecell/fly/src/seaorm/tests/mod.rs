@@ -1,3 +1,4 @@
+mod account;
 mod audit;
 mod cases;
 mod cursor;
@@ -164,14 +165,34 @@ async fn sqlite_standard_crud_queries_and_scopes() {
     backend("sqlite::memory:").await;
 }
 
+#[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
-#[ignore = "需要 KXED_FLY_TEST_DATABASE_URL 指向专用本地测试数据库"]
-async fn shared_database_standard_crud_queries_and_scopes() {
+async fn sqlite_account_service() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    account::run(&db).await;
+}
+
+/// 共享库用例的 URL 必须指向本机专用测试库，用例会删表重建。
+fn shared_url() -> String {
     let url = std::env::var("KXED_FLY_TEST_DATABASE_URL").expect("test database URL");
     assert!(url.starts_with("postgres://") || url.starts_with("mysql://"));
     assert!(url.contains("@127.0.0.1:"));
     assert!(url.ends_with("/kxed_task_test"));
-    backend(&url).await;
+    url
+}
+
+#[tokio::test]
+#[ignore = "需要 KXED_FLY_TEST_DATABASE_URL 指向专用本地测试数据库"]
+async fn shared_database_standard_crud_queries_and_scopes() {
+    backend(&shared_url()).await;
+}
+
+#[tokio::test]
+#[ignore = "需要 KXED_FLY_TEST_DATABASE_URL 指向专用本地测试数据库"]
+async fn shared_database_account_service() {
+    let db = Database::connect(&shared_url()).await.unwrap();
+    account::run(&db).await;
+    db.close().await.unwrap();
 }
 
 #[test]

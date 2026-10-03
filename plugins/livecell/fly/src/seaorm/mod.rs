@@ -1,3 +1,4 @@
+pub mod account;
 mod audit;
 mod columns;
 mod crud;
@@ -13,6 +14,7 @@ mod scope;
 #[cfg(test)]
 mod tests;
 
+pub use account::SeaOrmAccountService;
 pub use columns::ColumnRule;
 pub use error::{StoreError, StoreResult};
 pub use has_many::HasMany;

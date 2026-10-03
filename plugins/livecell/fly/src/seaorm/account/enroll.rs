@@ -1,0 +1,202 @@
+use super::limits::{release_challenge, reserve_challenge};
+use super::login::consume_code;
+use super::tables::{recovery_code, user};
+use super::{
+    codes, new_stamp, now, random_bytes, unavailable, user_id, SeaOrmAccountService,
+    TOTP_ENROLLMENT_SECONDS,
+};
+use crate::account::{AccountError, TotpEnrollment};
+use kxed_livecell_sdui::Viewer;
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionTrait};
+
+/// 待启用的恢复码与启用后的恢复码同表，`pending` 区分；转正之前旧的第二因素保持不变。
+async fn insert_codes<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+    codes: &[(String, String, String)],
+) -> Result<(), AccountError> {
+    for (_, salt, digest) in codes {
+        let row = recovery_code::ActiveModel {
+            user_id: Set(id),
+            salt: Set(salt.clone()),
+            code_hash: Set(digest.clone()),
+            pending: Set(true),
+            ..Default::default()
+        };
+        recovery_code::Entity::insert(row)
+            .exec_without_returning(db)
+            .await
+            .map_err(unavailable)?;
+    }
+    Ok(())
+}
+
+async fn delete_codes<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+    pending: Option<bool>,
+) -> Result<(), AccountError> {
+    let mut delete =
+        recovery_code::Entity::delete_many().filter(recovery_code::Column::UserId.eq(id));
+    if let Some(pending) = pending {
+        delete = delete.filter(recovery_code::Column::Pending.eq(pending));
+    }
+    delete.exec(db).await.map(drop).map_err(unavailable)
+}
+
+fn fresh_codes() -> Result<Vec<(String, String, String)>, AccountError> {
+    (0..codes::RECOVERY_CODES)
+        .map(|_| {
+            let code = codes::recovery_code(random_bytes()?);
+            let salt = random_bytes::<{ codes::RECOVERY_SALT_BYTES }>()?;
+            let digest = codes::recovery_digest(&salt, &code)?;
+            Some((code, const_hex::encode(salt), digest))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(AccountError::Unavailable)
+}
+
+impl SeaOrmAccountService {
+    /// 新密钥与恢复码先以待启用状态保存。待启用的密钥有期限，一份泄露的启用页面不能在很久以后再被拿来绑定。
+    pub(super) async fn start_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<TotpEnrollment, AccountError> {
+        let id = user_id(viewer)?;
+        self.confirm_password(id, password).await?;
+        let found = self.user(id).await?;
+        if found.totp_secret.is_some() {
+            return Err(AccountError::Conflict);
+        }
+        let secret =
+            random_bytes::<{ codes::TOTP_SECRET_BYTES }>().ok_or(AccountError::Unavailable)?;
+        let sealed = self
+            .totp_key
+            .seal(id, &secret)
+            .ok_or(AccountError::Unavailable)?;
+        let codes = fresh_codes()?;
+        let txn = self.db.begin().await.map_err(unavailable)?;
+        user::Entity::update_many()
+            .col_expr(user::Column::TotpPending, Expr::val(sealed))
+            .col_expr(
+                user::Column::TotpPendingExpires,
+                Expr::val(now() + TOTP_ENROLLMENT_SECONDS),
+            )
+            .filter(user::Column::Id.eq(id))
+            .exec(&txn)
+            .await
+            .map_err(unavailable)?;
+        delete_codes(&txn, id, Some(true)).await?;
+        insert_codes(&txn, id, &codes).await?;
+        txn.commit().await.map_err(unavailable)?;
+        Ok(TotpEnrollment {
+            secret: codes::encoded_secret(&secret),
+            uri: codes::provisioning_uri(&self.issuer, &found.username, &secret),
+            recovery_codes: codes.into_iter().map(|(code, _, _)| code).collect(),
+        })
+    }
+
+    /// 启用、换恢复码与换安全戳在同一事务内完成：旧 session 失效，待启用的码只在这一刻转正。
+    /// 确认码与登录的第二因素共用一份失败计数，6 位码不能无限次猜。
+    pub(super) async fn activate_totp(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> Result<(), AccountError> {
+        let id = user_id(viewer)?;
+        if !reserve_challenge(&self.db, id, None)
+            .await
+            .map_err(unavailable)?
+        {
+            return Err(AccountError::RateLimited);
+        }
+        let found = self.user(id).await?;
+        let pending = found.totp_pending.ok_or(AccountError::Conflict)?;
+        let now = now();
+        if found.totp_pending_expires <= now {
+            self.discard_enrollment(id).await?;
+            return Err(AccountError::Conflict);
+        }
+        let secret = self.open_secret(id, &pending)?;
+        let step = codes::matching_step(&secret, code.trim(), now)
+            .ok_or(AccountError::InvalidCredentials)?;
+        let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
+        let txn = self.db.begin().await.map_err(unavailable)?;
+        let activated = user::Entity::update_many()
+            .col_expr(
+                user::Column::TotpSecret,
+                Expr::col(user::Column::TotpPending),
+            )
+            .col_expr(user::Column::TotpPending, Expr::val(Option::<String>::None))
+            .col_expr(user::Column::TotpPendingExpires, Expr::val(0_i64))
+            .col_expr(user::Column::TotpLastStep, Expr::val(step))
+            .col_expr(user::Column::Stamp, Expr::val(stamp))
+            .filter(user::Column::Id.eq(id))
+            .filter(user::Column::TotpPending.eq(pending))
+            .filter(user::Column::TotpPendingExpires.gt(now))
+            .exec(&txn)
+            .await
+            .map_err(unavailable)?;
+        if activated.rows_affected != 1 {
+            return Err(AccountError::Conflict);
+        }
+        delete_codes(&txn, id, Some(false)).await?;
+        recovery_code::Entity::update_many()
+            .col_expr(recovery_code::Column::Pending, Expr::val(false))
+            .filter(recovery_code::Column::UserId.eq(id))
+            .exec(&txn)
+            .await
+            .map_err(unavailable)?;
+        txn.commit().await.map_err(unavailable)?;
+        release_challenge(&self.db, id).await.map_err(unavailable)
+    }
+
+    /// 过期的待启用密钥与它的恢复码一起清掉，页面提示重新开始启用。
+    async fn discard_enrollment(&self, id: i64) -> Result<(), AccountError> {
+        let txn = self.db.begin().await.map_err(unavailable)?;
+        user::Entity::update_many()
+            .col_expr(user::Column::TotpPending, Expr::val(Option::<String>::None))
+            .col_expr(user::Column::TotpPendingExpires, Expr::val(0_i64))
+            .filter(user::Column::Id.eq(id))
+            .exec(&txn)
+            .await
+            .map_err(unavailable)?;
+        delete_codes(&txn, id, Some(true)).await?;
+        txn.commit().await.map_err(unavailable)
+    }
+
+    pub(super) async fn remove_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+        code: &str,
+    ) -> Result<(), AccountError> {
+        let id = user_id(viewer)?;
+        self.confirm_password(id, password).await?;
+        let sealed = self
+            .user(id)
+            .await?
+            .totp_secret
+            .ok_or(AccountError::Conflict)?;
+        let secret = self.open_secret(id, &sealed)?;
+        if !consume_code(&self.db, id, &secret, code).await? {
+            return Err(AccountError::InvalidCredentials);
+        }
+        let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
+        let txn = self.db.begin().await.map_err(unavailable)?;
+        user::Entity::update_many()
+            .col_expr(user::Column::TotpSecret, Expr::val(Option::<String>::None))
+            .col_expr(user::Column::TotpPending, Expr::val(Option::<String>::None))
+            .col_expr(user::Column::TotpPendingExpires, Expr::val(0_i64))
+            .col_expr(user::Column::TotpLastStep, Expr::val(0_i64))
+            .col_expr(user::Column::Stamp, Expr::val(stamp))
+            .filter(user::Column::Id.eq(id))
+            .exec(&txn)
+            .await
+            .map_err(unavailable)?;
+        delete_codes(&txn, id, None).await?;
+        txn.commit().await.map_err(unavailable)
+    }
+}

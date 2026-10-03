@@ -10,12 +10,21 @@ readme = "README.md"
 
 [features]
 default = []
-seaorm = ["dep:sea-orm", "dep:serde", "dep:tokio", "dep:tracing"]
+seaorm = ["dep:sea-orm", "dep:serde", "dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
 seaorm-postgres = ["seaorm", "sea-orm/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "sea-orm/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
 
 [dependencies]
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"], optional = true }
+argon2 = { version = "0.6.0", features = ["zeroize"], optional = true }
+const-hex = { version = "1", optional = true }
+data-encoding = { version = "2", optional = true }
+getrandom = { version = "0.4", optional = true }
+hmac = { version = "0.13", optional = true }
+sha1 = { version = "0.11", optional = true }
+sha2 = { version = "0.11", optional = true }
+subtle = { version = "2", optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 kxed-livecell-sdui = { version = "0.1.0", path = "../sdui" }
 percent-encoding = "2"
