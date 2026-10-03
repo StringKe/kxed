@@ -58,18 +58,23 @@ official plugins <- optional kxed facade features
 
 ## 2. 顶层目录
 
-```text
-Cargo.toml                 workspace members、feature 和共享依赖
+```text layout
+Cargo.toml                 workspace members、feature、[workspace.lints] 和共享依赖
 Cargo.lock                 唯一 locked dependency graph
+deny.toml                  release 的 license 步使用的 cargo-deny 许可证白名单
+compose.yaml               ignored 真实库测试用的本地数据库、KV 与检索引擎
 README.md                  用户入口、Quickstart 和文档索引
+CHANGELOG.md               按版本记录用户可见的行为变化
 CONTRIBUTING.md            贡献、代码规则和验证入口
 SECURITY.md                安全边界和漏洞报告
 
+.github/workflows/         CI：ci.yml 跑 gate 的 Rust 子集，deploy.yml 跑部署校验，services.yml 每天跑真实库轮次
+
 crates/                    契约内核与 facade，均不实现 Plugin
-  core/                    config、Plugin SPI、lifecycle、state、request pipeline、testing
+  core/                    config、Plugin SPI、lifecycle、state、request pipeline、wire 形状登记、testing
   fabric/                  membership、session、mailbox、credit、ack、cancel、transport
-  macros/                  task、event、on、local、resident 等 proc macro
-  kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
+  macros/                  task、event、on、dispatch、resident 等 proc macro
+  kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、日志入口、prelude
   smoke/                   facade 真实进程 smoke binary 与进程测试
 
 capabilities/              默认 assembly 无条件注册的 capability Plugin
@@ -83,10 +88,9 @@ plugins/                   optional facade feature 选入的官方 integration p
   authz/                   domain RBAC authorization
   cache/                   Moka bounded cache
   redis/                   Fred Redis/Valkey client
-  seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列
-    macros/                `#[audit]` 实体属性宏
+  seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列；macros/ 是 `#[audit]` 实体属性宏
   search/                  SeaORM 业务数据的检索、分析与索引写入同步；数据库、内存、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 TiDB Cloud Lake 引擎
-  security/                headers、CORS、body limit、timeout、rate limit
+  security/                headers、CORS、CSRF、WebSocket Origin、body limit、全局与按路径分档的 rate limit
   session/                 Tower Sessions memory 或 Redis store
   livecell/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
@@ -110,25 +114,35 @@ examples/                  可运行普通 backend
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
-  src/bin/gates/main.rs                 单进程功能与性能 gate（host、capacity、framework 子模块）
-  src/bin/node/main.rs                  多进程被测 backend
-  src/bin/orchestrator/main.rs          N=1 与 N>1 编排
-  src/bin/resident_node/main.rs         Resident 接管被测 backend：存储重建与计数延续
-  src/bin/resident_orchestrator/main.rs Resident 稳态、owner 冻结与 crash 接管门禁
-  src/bin/task_orchestrator/main.rs     持久 Task 与 MapReduce 的 N=1/2/4/8/10 性能门禁
+  aws/                     AWS 参考环境的多机驱动脚本：分发 binary、按门禁运行与采集
+  src/                     共享 harness：进程与资源采样、HTTP 驱动、直方图
+    baseline/              基线记录与比较：KXED_BENCH_RECORD、KXED_BENCH_BASELINE
+    launch/                本机与 ssh 放置的进程启动、硬件画像与 SHA-256 预检
+    bin/                   每个 binary 一个目录，入口是 main.rs
+      browser/             Livecell 真实浏览器负载
+      dispatch_orchestrator/ 原生 Tokio、dispatch、本机与指定 peer Ask 的计算与线程利用对照（诊断入口）
+      event_orchestrator/  本机与跨进程的 Event 监听回调、过载、崩溃重入和排空门禁
+      gates/               单进程功能与性能 gate（host、capacity、framework 子模块）
+      node/                多进程被测 backend
+      orchestrator/        N=1 与 N>1 编排
+      resident_node/       Resident 接管被测 backend：存储重建与计数延续
+      resident_orchestrator/ Resident 稳态、owner 冻结、crash 接管与网络分区门禁（R0-R11）
+      saturate/            各能力面的饱和压测 driver
+      surfaces/            各公开协议面与同类框架的吞吐对比
+      task_orchestrator/   持久 Task 与 MapReduce 的 N=1/2/4/8/10 性能门禁与分区场景
 
 deploy/                    同一 example image 的配置示例
   compose/                 N=1、NGINX、Caddy、split、依赖栈
   ec2/                     systemd、environment、NGINX、Caddy
   k8s/                     app、split、Gateway API、Ingress、rollback
-  observability/           Prometheus scrape 和 alert rules
+  observability/           Prometheus scrape、三份 alert rules 与 Grafana dashboard
 
 tests/                     workspace 级公开行为与 example QA
   runtime/                 真实进程、协议、Task 和退出行为
-  deploy/                  image、proxy、Kustomize 和 schema 静态检查
-  repo/                    package、文档链接和仓库形状说明
+  deploy/                  image、proxy、Kustomize、manifest 与 observability 静态检查
+  repo/                    package consumer fixture
 
-tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动与 compose/EC2/Kustomize 契约校验
+tools/xtask/               全 Rust 自动化：gate、release、reliability、docs-check、code-shape、package、smoke 驱动与部署契约校验
 third_party/               `[patch.crates-io]` 引用的打补丁上游 crate，不是 workspace 成员
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 ```
@@ -141,7 +155,7 @@ docs/                      产品规格、设计、模型、benchmark 和布局�
 
 `kxed-core` 是 framework contract kernel，不是只存放 Config 的杂项目录。它按职责包含：
 
-```text
+```text layout
 crates/core/src/
   access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
@@ -154,7 +168,9 @@ crates/core/src/
   capability.rs            ProcessCapabilities 进程 capability 开关
   execution.rs             ExecutionOrigin 执行来源标记
   kind.rs                  跨 crate kind 识别 helper
+  topology.rs              ProcessTopology：本进程是否处于集群，只升不降，供进程内状态做 N>1 自诊断
   wire.rs                  Uid 与 Reject 投递基元
+  wire_shape.rs            WireShape 登记表：宏为 Task、dispatch、Event、Resident 登记的 identity、version 与形状指纹
   lib.rs                   curated public exports
 ```
 
@@ -174,7 +190,7 @@ crates/core/src/
 
 `kxed-fabric` 是有界执行 substrate，按协议和所有权组织：
 
-```text
+```text layout
 crates/fabric/src/
   ask_table/               ask/ack slot、reply channel 与 deadline 跟踪
   codec/                   envelope frame encode/decode 与 validation
@@ -188,17 +204,21 @@ crates/fabric/src/
   membership/              chitchat gossip live view 与 capability snapshot
   placement/               HRW 与 Pinned 候选集、placement 视图摘要、quorum 判定
   session/                 peer session：hello、credit、read、ask、route、presence、remote cancel、shutdown
+    hello/                 Hello v7 编解码、PSK 握手 MAC 与 wire 形状表交换
+    presence/              跨节点 Presence 路由与清扫
     write/                 帧批次、优先级与 vectored write
     tests/                 握手、读写、取消、信用、Presence 与退出测试
   tests/                   真实 gossip、session 与 quorum 行为集成测试
   auth.rs                  PSK 派生、握手 transcript MAC 与 gossip kv MAC
   budget.rs                进程级 wire byte budget
+  executor.rs              入站 Tell 与 Ask handler 的执行与 panic 隔离
   inbound.rs               inbound lease 与 idle 收敛
   metrics/                 low-cardinality substrate metrics
   parts.rs                 Envelope 与 reply 的零拷贝 Bytes 分段
   task_gate.rs             TaskAdmissionGates 外部 root 与内部 work 门控
   task_load.rs             Task 执行节点负载 snapshot
   types/                   NodeId、Dest、Envelope、KIND_* 与 payload 容量常量
+  wire_shape.rs            Hello 形状表：两端都声明且形状不同的 kind 按 NoRoute 拒绝
   lib.rs                   curated public exports
 ```
 
@@ -210,39 +230,43 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 
 `kxed-task` 是一个完整能力 crate，不按 trigger 或 mode 拆分 package。它发布同一个 Task contract 和唯一 `TaskPlugin`：
 
-```text
+```text layout
 capabilities/task/src/
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
-  durable/                 持久执行领取、租约保护、重试检查点、Cron 补跑与结果确认
+  durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
+  error/                   公开错误分类、is_retryable 等谓词与到 AppErr 的 HTTP 映射
   graph/                   child graph admission、types 与 result
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
   identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
   idempotency/             idempotency fingerprint 与 reservation
-  metrics/                 kxed_task_* families 与渲染
-  options/                 TaskOptions、RetryPolicy、IdempotencyKey 与 cron identity
+  metrics/                 kxed_task_* families、耗时直方图、label 与渲染
+  options/                 TaskOptions、RetryPolicy 与重试分类、IdempotencyKey 与 cron identity
   registry/                registration error 与 child graph registry
   runtime/                 engine、queues、deadline、cron owner 与 graph 记账
+    cron/                  显式内存模式的 Cron owner、交接、fence 与 tombstone
+    engine/                执行启动与 linked cancellation
     execution/             Normal 与 MapReduce worker、远端 dispatch、执行额度与在途任务
-  service/                 TaskService 生命周期、持久化入口与 remote execute
+  service/                 TaskService 生命周期、持久化入口、事务内提交（outbox）与 remote execute
     admission/             一次性任务接纳与时间校验
     control/               本机、远端、持久任务的状态、结果与取消
     cron/                  Cron 模板接纳、交接、取消与持久存储入口
-  storage/                 Task 租约与 Cron 原子触发协议、可选 SeaORM SQL adapter
+  settings/                TaskSettings 与配置错误
+  storage/                 Task 租约与 Cron 原子触发协议、存储作用域判定与存储错误
+    redis/                 Redis 与 Valkey adapter：Lua 脚本、领取、Cron 与维护
+    sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
+  task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
   capacity.rs              admission 容量上限
-  codec.rs                 payload encode/decode
+  codec.rs                 payload encode/decode，拒绝剩余字节
   context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
   contract.rs              NormalTask、MapTask、MapReduceTask 与 TaskSpec
-  error.rs                 public error taxonomy
   handle.rs                TaskHandle 与 TaskResult
   mode.rs                  TaskMode
   outcome.rs               TaskOutcome、CancelOutcome 与 MapReport
   result_store.rs          terminal result 存取
-  settings.rs              TaskSettings
   status.rs                TaskStatus
-  task_plugin.rs           TaskPlugin lifecycle adapter
   lib.rs                   curated direct-package API
 ```
 
@@ -279,26 +303,31 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 
 `crates/kxed/src/` 按产品职责组织：
 
-```text
-app/                       App builder、Running、startup 与 shutdown
-assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
-connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
-mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
-outbound/                  connection frame、UDP datagram 队列、sink 与 byte permits
-plugin/                    kxed-core Plugin SPI re-export
-protocol/                  HTTP、WebSocket、TCP、UDP codec 与 connection runtime
-runtime/                   RuntimeConfig、runtime kernel、admission 与 lifecycle owner
-tests/                     facade 行为测试
-topic/                     connection topic membership 与 fanout snapshot
-api.rs                     framework Result、JobCtx 与 kxed-core AppErr re-export
-context.rs                 HTTP request guard、AppCtxExt 与 kxed-core AppCtx re-export
-events.rs                  Event websocket frame、push 与 broadcast 适配
-jobs.rs                    Task、Dispatch 与 Resident kind 注册校验
-plugins.rs                 official plugin package 的 feature-gated re-export
-prelude.rs                 普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
-residents.rs               facade #[resident] 与 ResidentCtx 扩展
-serialization.rs           postcard bytes 编码 helper
-lib.rs                     facade public surface
+```text layout
+crates/kxed/src/
+  app/                     App builder、Running、startup、shutdown 与 run_blocking
+  assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
+  connection/              connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
+  mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
+  outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
+  plugin/                  kxed-core Plugin SPI re-export
+  protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
+  runtime/                 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
+  tests/                   facade 行为测试
+  topic/                   connection topic membership 与 fanout snapshot
+  api.rs                   framework Result、JobCtx 与 kxed-core AppErr re-export
+  context.rs               HTTP request guard、AppCtxExt 与 kxed-core AppCtx re-export
+  dispatch_ctx.rs          `#[dispatch]` 执行侧取所在进程 AppCtx 的宏支持入口
+  events.rs                Event websocket frame、push 与 broadcast 适配
+  jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
+  log_window.rs            过载类拒绝日志的按窗口限频
+  logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
+  plugins.rs               official plugin package 的 feature-gated re-export
+  prelude.rs               普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
+  residents.rs             facade #[resident] 与 ResidentCtx 扩展
+  serialization.rs         postcard bytes 编码 helper
+  testing.rs               PluginHarness 再导出与在临时端口启动整个应用的 TestApp
+  lib.rs                   facade public surface
 ```
 
 HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`assembly/transport/` 负责启动与监督，`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。
@@ -405,7 +434,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 
 crate 内测试使用正常 Rust module，共享 fixture 由父模块或 `support` 提供；多文件 integration test 使用 `tests/<target>/main.rs`，避免通过 `include!` 拼接源码。多个 integration target 共享 fixture 时可以显式引用同一 support 文件。
 
-仓库自动化使用 Rust `xtask` 完成 code-shape、package archive、consumer、smoke 和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
+仓库自动化使用 Rust `xtask` 完成 code-shape、docs-check、package archive、consumer、smoke、可靠性聚合和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
 
 ## 11. 文件形状与发布门禁
 
@@ -414,6 +443,16 @@ crate 的 `lib.rs` 或 `main.rs` 负责公开导出或程序入口。具有子�
 每个 Rust、JavaScript、TypeScript、Shell 和其他代码文件最多 350 个物理行。超限实现按 config、lifecycle、protocol、queue、graph、codec 等真实职责拆成语义 module，不能用编号文件分片规避门禁。
 
 代码注释和 rustdoc 使用简体中文，只解释 WHY；每个连续注释块最多 3 行。长协议、状态机和容量说明进入相邻 Markdown 文档。测试 fixture 是真实 package、typed value、request 或 frame，不是被测源码文本。
+
+本文 info string 为 `text layout` 的代码块是目录树合同，由 `cargo xtask docs-check` 与 git 跟踪的文件逐项比对；其他 `text` 代码块是示意图，不参与比对。目录树按下面的规则书写：
+
+| 条件 | 要求 |
+|---|---|
+| 块的首行是不带说明、以 `/` 结尾的路径 | 这一行是块根，其余条目相对它解析；没有块根时相对仓库根 |
+| 子项 | 每深一级缩进 2 个空格，可以写多段路径，例如 `src/bin/` |
+| 任一条目 | 必须存在；以 `/` 结尾的必须是目录，其余必须是文件 |
+| 某目录列出了任一子项 | 必须列全它的直接子目录，隐藏目录除外 |
+| 某目录列出了任一 `.rs` 文件 | 必须列全它直接包含的 `.rs` 文件 |
 
 代码、可执行配置及发布变更的验证顺序见 [贡献指南](../CONTRIBUTING.md#本地门禁)，性能与多进程验收见 [性能合同](BENCH.md)。无法执行的检查标记 `UNKNOWN`。
 
