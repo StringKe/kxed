@@ -6,7 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-03 本机 629ed117](2026-10-03-629ed117-local.md) | `629ed117`，另列 binary 摘要 | 本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，C2、C3、C4（含黑洞）、C5b、C6 故障注入；L12-ws、L13、L19、L24、S17 两次 FAIL，L14、S23 间歇 FAIL |
+| [2026-10-03 本机 629ed117](2026-10-03-629ed117-local.md) | `629ed117`，另列 binary 摘要 | 本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，C2、C3、C4（含黑洞）、C5b、C6 故障注入；L12-ws、L13、L19、L24、S17 两次 FAIL，L14、S23 间歇 FAIL；末节为修复后在 `75e422a2` 上的复跑，七项各 2 次 PASS |
 | [2026-10-03 本机 S24](2026-10-03-s24-local.md) | 基线 3 次为 `845ef55f` 填入上限前的工作树，确认运行为 `845ef55f`，另列 binary 摘要 | 本机 S24 Fly Resource 表格排序、翻页、筛选的服务端每事件耗时与回执字节，第 3.9 节 S24 上限的基线；第 2 次过载恢复 FAIL |
 | [2026-10-02 AWS 最终验收批次](2026-10-02-aws-cb9c.md) | `cb9cede9`，另列 binary 摘要；C7b 另加只改启动器的补丁 | AWS 10 台 ssh 放置下第 3.1 至 3.7 节完整批次、性能面、有界资源超限、S20、S21 soak、PostgreSQL MapReduce 连续 20 次、MySQL MapReduce 扩容复测与多机网络分区；R9、S16、S23、L14、L24、S20 为 FAIL |
 | [2026-09-29 AWS 性能面](2026-09-29-surfaces-aws.md) | `bcbec996`，另列 binary 摘要 | AWS 10 台 ssh 放置下 S4-S9、S13、S16-S19 的吞吐、N=10 倍率、分位延迟、外部对照与 2 倍过载，第 3.9 节门槛的基线 |
