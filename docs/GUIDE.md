@@ -149,7 +149,6 @@ use kxed::prelude::*;
 /// 应用自己的 typed 配置：`NAMESPACE` 认领 `chat` 这一段，`defaults` 给出全部
 /// 默认值，`validate` 在读取该 section 时判定取值区间。
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct ChatConfig {
     pub(crate) max_text_bytes: usize,
 }
@@ -174,7 +173,6 @@ impl ConfigSection for ChatConfig {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct ConfigView {
     environment: String,
     max_text_bytes: usize,
@@ -192,13 +190,11 @@ pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr>
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct EchoRequest {
     text: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct EchoResponse {
     text: String,
     bytes: usize,
@@ -222,7 +218,7 @@ pub(crate) async fn echo(
 }
 ```
 
-`Deserialize` 与 `Serialize` 来自 prelude，`#[serde(crate = "kxed::serde")]` 是必须的：应用没有直接依赖 serde，derive 生成的代码要通过 facade 找到它。
+`Deserialize` 与 `Serialize` 来自 prelude。应用没有直接依赖 serde，prelude 的 derive 生成的代码经 facade 找到 serde，其余 `#[serde(..)]` 属性照常生效。
 
 `src/main.rs` 顶部加模块声明，并把两条路由挂上去：
 
@@ -309,14 +305,12 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 use kxed::prelude::*;
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Join {
     room: String,
     user: String,
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 struct Incoming {
     text: String,
 }
@@ -509,22 +503,18 @@ pub(crate) struct WordCount {
 }
 
 impl NormalTask for WordCount {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
-        Box::pin(async move {
-            u32::try_from(self.text.split_whitespace().count())
-                .map_err(|_| "text has too many words".to_owned())
-        })
+    async fn run(self, _: TaskContext) -> Result<u32, String> {
+        u32::try_from(self.text.split_whitespace().count())
+            .map_err(|_| "text has too many words".to_owned())
     }
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct DigestRequest {
     text: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct DigestResponse {
     words: u32,
 }
@@ -590,7 +580,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
 
-`schedule_cron` 需要一个已经启动的 `TaskService`，所以 `main` 不能直接调用 `App::run()`，改用 `App::supervise()`：它在启动之前注册 SIGINT 和 SIGTERM，全部 plugin ready 之后返回 `Supervised`。`Supervised` 可以当作 `Running` 使用，排程完成后调用 `wait()` 进入与 `run()` 相同的退出路径：收到信号或发生终局失败（任一 plugin 终局失败，或 Fabric 自有 task 失败，见 [SPEC 第 13 节](SPEC.md)）时停机，终局失败返回错误让进程非零退出，停机中再收到一次信号强制退出。启动期收到信号时启动回滚，`supervise()` 返回 `None`。
+`App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前排程，失败时启动回滚，`run()` 返回指名 Task identity 的错误。
 
 两个开关决定这个进程排不排、跑不跑：
 
@@ -601,7 +591,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 两个开关相互独立。持久 Normal 的 At/After 由 execution 实例按数据库到期时间领取，不依赖 scheduling。N=1 运行本教程的 Cron 时，两项都需要开启，分别负责生成 occurrence 和执行 Task。未安装存储的独立 TaskPlugin 使用内存调度，其资格与失败语义见 [Task 合同](SPEC.md)。
 
-在 `src/jobs.rs` 末尾追加心跳 Task、排程入口和指标渲染：
+在 `src/jobs.rs` 末尾追加心跳 Task 和指标渲染：
 
 ```rust
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -618,26 +608,10 @@ static HEARTBEATS: AtomicU64 = AtomicU64::new(0);
 pub(crate) struct Heartbeat;
 
 impl NormalTask for Heartbeat {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move {
-            HEARTBEATS.fetch_add(1, Ordering::Relaxed);
-            Ok(())
-        })
+    async fn run(self, _: TaskContext) -> Result<(), String> {
+        HEARTBEATS.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
-}
-
-pub(crate) async fn schedule_heartbeat(running: &Running) -> kxed::Result<()> {
-    let Some(service) = running.state::<TaskService>() else {
-        return Err("TaskService is unavailable".into());
-    };
-    Heartbeat
-        .schedule_cron(
-            &service,
-            CronSchedule::parse("0/5 * * * * *")?,
-            TaskOptions::default(),
-        )
-        .await?;
-    Ok(())
 }
 
 /// 自定义指标追加在框架 `/metrics` 输出之后，格式仍是 Prometheus text。
@@ -651,13 +625,13 @@ pub(crate) fn render_metrics() -> String {
 
 `metrics_renderer` 的闭包在每次抓取时于 async worker 上同步调用，没有超时可以抢占它：只读内存里的计数，不做阻塞 I/O、查库或长时间持锁，否则抓取会占住一条 worker，Fabric 与其他业务 handler 共用同一批 worker，一起变慢。
 
-排程失败不会被吞掉：`schedule_heartbeat` 返回 `Err` 时 `main` 先调用 `Supervised::shutdown()` 完成 drain，再返回这个错误。不能用 `?` 直接返回，隐式 Drop 只 spawn 收尾任务，`main` 返回后 runtime 随即销毁，drain 不会执行。框架不为失败的 occurrence 自动补偿，需要补偿的业务用 occurrence 作为幂等键自己决定。
+框架不为失败的 occurrence 自动补偿，需要补偿的业务用 occurrence 作为幂等键自己决定。
 
 ### 更换或取消计划
 
 计划的 id（`CronScheduleId`）由 Task 的 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次 `schedule_cron` 得到同一个计划，不会重复触发，所以每次启动都排一次是安全的。反过来，改了表达式、payload 或 options 就是另一个计划：持久模式下旧计划仍在数据库里，和新计划一起触发。
 
-改计划之前先取消旧计划。`schedule_cron` 返回的 `CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
+改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时在 `Running` 上取 `TaskService`，调用 `T::schedule_cron`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -688,16 +662,13 @@ async fn main() -> kxed::Result<()> {
         .events(|events| {
             events.register::<ws::ChatPosted>();
         })
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
         .metrics_renderer(jobs::render_metrics);
-    let Some(app) = app.supervise().await? else {
-        return Ok(());
-    };
-
-    if let Err(error) = jobs::schedule_heartbeat(&app).await {
-        app.shutdown().await?;
-        return Err(error);
-    }
-    app.wait().await
+    app.run().await
 }
 
 async fn index() -> &'static str {
@@ -780,14 +751,12 @@ pub(crate) struct ChatRoom {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) enum RoomCall {
     Say(String),
     Snapshot,
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) enum RoomReply {
     Accepted { posts: u64 },
     Snapshot { posts: u64, last: String, unsaved: u64 },
@@ -804,74 +773,59 @@ pub(crate) enum RoomReply {
     tick = "5s",
 )]
 impl Resident for ChatRoom {
-    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
-        Box::pin(async move {
-            let room = ctx.id().as_str().to_owned();
-            let state = load(&room);
-            Ok(ChatRoom {
-                room,
-                state,
-                unsaved: 0,
-            })
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        let room = ctx.id().as_str().to_owned();
+        let state = load(&room);
+        Ok(ChatRoom {
+            room,
+            state,
+            unsaved: 0,
         })
     }
 
-    fn handle<'a>(
-        &'a mut self,
-        call: RoomCall,
-        _ctx: &'a ResidentCtx,
-    ) -> ResidentFuture<'a, Result<RoomReply, String>> {
-        Box::pin(async move {
-            match call {
-                RoomCall::Say(text) => {
-                    self.state.posts += 1;
-                    self.state.last = text;
-                    self.unsaved += 1;
-                    Ok(RoomReply::Accepted {
-                        posts: self.state.posts,
-                    })
-                }
-                RoomCall::Snapshot => Ok(RoomReply::Snapshot {
+    async fn handle(&mut self, call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
+        match call {
+            RoomCall::Say(text) => {
+                self.state.posts += 1;
+                self.state.last = text;
+                self.unsaved += 1;
+                Ok(RoomReply::Accepted {
                     posts: self.state.posts,
-                    last: self.state.last.clone(),
-                    unsaved: self.unsaved,
-                }),
+                })
             }
-        })
+            RoomCall::Snapshot => Ok(RoomReply::Snapshot {
+                posts: self.state.posts,
+                last: self.state.last.clone(),
+                unsaved: self.unsaved,
+            }),
+        }
     }
 
-    fn tick<'a>(&'a mut self, _ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), String>> {
-        Box::pin(async move {
-            if self.unsaved > 0 {
-                save(&self.room, &self.state);
-                self.unsaved = 0;
-            }
-            Ok(())
-        })
-    }
-
-    fn deactivate<'a>(&'a mut self, _reason: DeactivateReason) -> ResidentFuture<'a, ()> {
-        Box::pin(async move {
+    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), String> {
+        if self.unsaved > 0 {
             save(&self.room, &self.state);
             self.unsaved = 0;
-        })
+        }
+        Ok(())
+    }
+
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
+        save(&self.room, &self.state);
+        self.unsaved = 0;
     }
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SayRequest {
     text: String,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SayResponse {
     posts: u64,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SnapshotResponse {
     posts: u64,
     last: String,
@@ -946,16 +900,13 @@ async fn main() -> kxed::Result<()> {
         .events(|events| {
             events.register::<ws::ChatPosted>();
         })
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
         .metrics_renderer(jobs::render_metrics);
-    let Some(app) = app.supervise().await? else {
-        return Ok(());
-    };
-
-    if let Err(error) = jobs::schedule_heartbeat(&app).await {
-        app.shutdown().await?;
-        return Err(error);
-    }
-    app.wait().await
+    app.run().await
 }
 
 async fn index() -> &'static str {
@@ -1232,7 +1183,6 @@ use kxed::prelude::*;
 const BLOCKED: [&str; 2] = ["spam", "scam"];
 
 #[derive(Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Review {
     words: usize,
     reviewed_by: u32,
@@ -1240,7 +1190,6 @@ pub(crate) struct Review {
 
 /// `Dispatch` 只在调用进程由 `From<AppErr>` 产生，从不经过网络，所以不参与编码。
 #[derive(Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) enum ReviewError {
     Blocked {
         word: String,
@@ -1270,7 +1219,6 @@ pub(crate) async fn review(text: String) -> Result<Review, ReviewError> {
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct ReviewRequest {
     text: String,
 }
@@ -1452,11 +1400,11 @@ impl Plugin for ArchivePlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let db = ctx.state::<DatabaseConnection>()?;
+            let db = ctx.require_state::<DatabaseConnection>()?;
             create_table(&*db).await.map_err(|error| {
                 PluginError::message(format!("messages table setup failed: {error}"))
             })?;
-            let search = ctx.state::<Search>()?;
+            let search = ctx.require_state::<Search>()?;
             search.prepare::<Message>().await.map_err(|error| {
                 PluginError::message(format!("messages index setup failed: {error}"))
             })
@@ -1483,7 +1431,6 @@ async fn create_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct NewMessage {
     room: String,
     author: String,
@@ -1491,7 +1438,6 @@ pub(crate) struct NewMessage {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Archived {
     id: i64,
 }
@@ -1521,14 +1467,12 @@ pub(crate) async fn archive(
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct SearchQuery {
     q: String,
     room: Option<String>,
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Hit {
     id: i64,
     room: String,
@@ -1537,7 +1481,6 @@ pub(crate) struct Hit {
 }
 
 #[derive(Serialize)]
-#[serde(crate = "kxed::serde")]
 pub(crate) struct Hits {
     total: Option<u64>,
     items: Vec<Hit>,
@@ -1648,16 +1591,13 @@ async fn main() -> kxed::Result<()> {
         .events(|events| {
             events.register::<ws::ChatPosted>();
         })
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
         .metrics_renderer(jobs::render_metrics);
-    let Some(app) = app.supervise().await? else {
-        return Ok(());
-    };
-
-    if let Err(error) = jobs::schedule_heartbeat(&app).await {
-        app.shutdown().await?;
-        return Err(error);
-    }
-    app.wait().await
+    app.run().await
 }
 
 async fn index() -> &'static str {
