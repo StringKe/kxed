@@ -5,6 +5,7 @@ mod tests;
 mod wire;
 
 use super::{ServiceInner, TaskService};
+use crate::codec::decode_bounded;
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::handle::TaskControl;
 use crate::handle::TaskResult;
@@ -132,20 +133,20 @@ pub(super) fn decode_typed<T: TaskSpec>(wire: &[u8]) -> TaskResult<T> {
 }
 
 fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, ResultReadError> {
-    let stored = postcard::from_bytes::<StoredResult>(wire).codec()?;
+    let stored = decode_bounded::<StoredResult>(wire).codec()?;
     if stored.kind != T::KIND || stored.version != T::VERSION {
         return Err(ResultReadError::Codec);
     }
     let stored = stored.outcome;
     let outcome = match stored {
         StoredOutcome::Succeeded(bytes) => {
-            TaskOutcome::Succeeded(postcard::from_bytes::<T::Output>(&bytes).codec()?)
+            TaskOutcome::Succeeded(decode_bounded::<T::Output>(&bytes).codec()?)
         }
         StoredOutcome::FailedBusiness(bytes) => TaskOutcome::Failed(TaskFailure::Business(
-            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+            decode_bounded::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::FailedMap(bytes) => TaskOutcome::Failed(TaskFailure::Map(
-            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+            decode_bounded::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::FailedMapNotSealed => TaskOutcome::Failed(TaskFailure::MapNotSealed),
         StoredOutcome::FailedMapperStateTooLarge { limit } => {
@@ -155,14 +156,21 @@ fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, Result
             TaskOutcome::Failed(TaskFailure::Children { report })
         }
         StoredOutcome::FailedReduce(bytes) => TaskOutcome::Failed(TaskFailure::Reduce(
-            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+            decode_bounded::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::RetryExhausted { attempts, last } => {
             TaskOutcome::Failed(TaskFailure::RetryExhausted {
                 attempts,
-                last: postcard::from_bytes::<T::Error>(&last).codec()?,
+                last: decode_bounded::<T::Error>(&last).codec()?,
             })
         }
+        StoredOutcome::FailedNotExecuted { attempt } => {
+            TaskOutcome::Failed(TaskFailure::NotExecuted { attempt })
+        }
+        StoredOutcome::FailedIndeterminate { attempt } => {
+            TaskOutcome::Failed(TaskFailure::Indeterminate { attempt })
+        }
+        StoredOutcome::FailedUnreadable => TaskOutcome::Failed(TaskFailure::Unreadable),
         StoredOutcome::FailedPanic => TaskOutcome::Failed(TaskFailure::Panic),
         StoredOutcome::FailedCodec => TaskOutcome::Failed(TaskFailure::Codec),
         StoredOutcome::FailedResultTooLarge { limit } => {

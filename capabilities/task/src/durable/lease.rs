@@ -175,7 +175,7 @@ impl ExecutionLease {
     }
 
     /// 目标停机或不可达时同一 attempt 写回未开始，延后时间随连续交还次数倍增；次数随记录保存，换 attempt 时清零。
-    /// 到达上限时不再写回并返回 false，调用方改按 attempt 超时交给 `RetryPolicy`。
+    /// 到达上限时不再写回并返回 false，调用方改按未执行或结果未知交给 `RetryPolicy`。
     pub async fn hand_off(&self, attempt: u32, delay: Duration) -> bool {
         let delay = {
             let mut envelope = locked(&self.envelope);

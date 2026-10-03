@@ -30,6 +30,7 @@ impl PanicMetrics {
         super::render::write_single_labeled(
             output,
             "kxed_task_panic_total",
+            "Task handler panics caught, by stage.",
             "stage",
             &STAGES,
             &self.0,

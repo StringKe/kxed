@@ -30,7 +30,7 @@ impl TaskService {
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         self.check_cron_admission()?;
-        options.validate_cron_for::<T>()?;
+        let options = options.validate_cron_for::<T>()?;
         let runner = self
             .inner
             .registry

@@ -1,6 +1,7 @@
 use super::dispatch::{Dispatch, Dispatched};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::metrics::{AttemptOutcome, PanicStage};
+use crate::registry::ErasedRunner;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic};
@@ -22,9 +23,15 @@ enum WorkerResult {
     Cancelled,
     Panic(CaughtPanic),
     AbsoluteDeadline,
+    /// 只来自本机 attempt 期限到期。
     AttemptTimeout,
+    NotExecuted,
+    Indeterminate,
     NoExecutor,
-    Handoff,
+    /// 持久任务交还存储；`started` 决定交还失败时按结果未知还是确定未执行收尾。
+    Handoff {
+        started: bool,
+    },
 }
 
 pub(in crate::runtime) fn run_worker(
@@ -91,8 +98,10 @@ pub(in crate::runtime) fn run_worker(
             {
                 Dispatched::Execution(execution) => WorkerResult::Execution(execution),
                 Dispatched::Panic => WorkerResult::Panic(CaughtPanic::default()),
-                Dispatched::Unreachable if durable => WorkerResult::Handoff,
-                Dispatched::Indeterminate | Dispatched::Unreachable => WorkerResult::AttemptTimeout,
+                Dispatched::Unreachable if durable => WorkerResult::Handoff { started: false },
+                Dispatched::Interrupted if durable => WorkerResult::Handoff { started: true },
+                Dispatched::Unreachable | Dispatched::Rejected => WorkerResult::NotExecuted,
+                Dispatched::Interrupted | Dispatched::Indeterminate => WorkerResult::Indeterminate,
                 Dispatched::NoExecutor => WorkerResult::NoExecutor,
             }
         };
@@ -126,12 +135,16 @@ pub(in crate::runtime) fn run_worker(
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };
-        if matches!(result, WorkerResult::Handoff) {
+        if let WorkerResult::Handoff { started } = result {
             // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
             result = WorkerResult::Cancelled;
             if let Some(lease) = &work.durable {
                 if !lease.hand_off(work.attempt, handoff_delay).await {
-                    result = WorkerResult::AttemptTimeout;
+                    result = if started {
+                        WorkerResult::Indeterminate
+                    } else {
+                        WorkerResult::NotExecuted
+                    };
                 }
             }
         }
@@ -149,7 +162,7 @@ pub(in crate::runtime) fn run_worker(
             );
         }
         if let Some(lease) = &work.durable {
-            if let Some(failure) = retryable(&result) {
+            if let Some(failure) = retryable(&result, work.runner.as_ref()) {
                 if work.retry.retries(failure) && work.attempt + 1 < work.retry.max_attempts() {
                     let delay = work.retry.delay(entry.id, work.attempt + 1);
                     let due = Instant::now() + delay;
@@ -171,12 +184,16 @@ pub(in crate::runtime) fn run_worker(
     })
 }
 
-fn retryable(result: &WorkerResult) -> Option<RetryableFailure> {
+fn retryable(result: &WorkerResult, runner: &dyn ErasedRunner) -> Option<RetryableFailure> {
     match result {
-        WorkerResult::Execution(Execution::Business(_)) => Some(RetryableFailure::Business),
+        WorkerResult::Execution(Execution::Business(error)) => runner
+            .business_retryable(error)
+            .then_some(RetryableFailure::Business),
         WorkerResult::Execution(Execution::Codec) => Some(RetryableFailure::Codec),
         WorkerResult::Panic(_) => Some(RetryableFailure::Panic),
         WorkerResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
+        WorkerResult::NotExecuted => Some(RetryableFailure::NotExecuted),
+        WorkerResult::Indeterminate => Some(RetryableFailure::Indeterminate),
         _ => None,
     }
 }
@@ -202,12 +219,27 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
         shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         return;
     }
+    let attempt = done.work.attempt;
     match done.result {
-        WorkerResult::Cancelled | WorkerResult::Handoff => {
+        WorkerResult::Cancelled | WorkerResult::Handoff { .. } => {
             shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         }
         WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
         WorkerResult::AttemptTimeout => finish_attempt_timeout(shared, done.entry, done.work),
+        WorkerResult::NotExecuted => finish_retryable(
+            shared,
+            done.entry,
+            done.work,
+            RetryableFailure::NotExecuted,
+            StoredOutcome::FailedNotExecuted { attempt },
+        ),
+        WorkerResult::Indeterminate => finish_retryable(
+            shared,
+            done.entry,
+            done.work,
+            RetryableFailure::Indeterminate,
+            StoredOutcome::FailedIndeterminate { attempt },
+        ),
         WorkerResult::Panic(_) => finish_retryable(
             shared,
             done.entry,
@@ -257,8 +289,10 @@ fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
         WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
         WorkerResult::Panic(_) => AttemptOutcome::Panic,
         WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
+        WorkerResult::NotExecuted => AttemptOutcome::NotExecuted,
+        WorkerResult::Indeterminate => AttemptOutcome::Indeterminate,
         WorkerResult::NoExecutor => AttemptOutcome::Lost,
-        WorkerResult::Cancelled | WorkerResult::Handoff => return None,
+        WorkerResult::Cancelled | WorkerResult::Handoff { .. } => return None,
     })
 }
 

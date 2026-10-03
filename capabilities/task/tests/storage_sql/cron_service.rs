@@ -61,7 +61,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
                 failures: 0,
             },
             every_second(),
-            options().with_timeout(Duration::from_secs(1)).unwrap(),
+            options().with_timeout(Duration::from_secs(1)),
         )
         .await
         .unwrap();
@@ -207,7 +207,11 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
     let fixture = DatabaseFixture::new().await;
     let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let expression = future_once(&fixture).await;
-    let options = options().with_retry(RetryPolicy::fixed(2, Duration::from_millis(30)).unwrap());
+    let retry = RetryPolicy::fixed(2, Duration::from_millis(30))
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
+    let options = options().with_retry(retry);
     let schedule = host
         .service
         .schedule_cron(

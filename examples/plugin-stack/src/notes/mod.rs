@@ -6,8 +6,7 @@ use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
 use kxed::prelude::*;
-use kxed::task_storage::TaskStoreError;
-use kxed::{IdempotencyKey, ResultReadError, TaskId, TaskSpec, TaskSubmitError};
+use kxed::{IdempotencyKey, TaskId, TaskSubmitError};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
@@ -168,13 +167,7 @@ pub(crate) async fn touch_note(
     let service = ctx
         .state::<TaskService>()
         .ok_or_else(|| AppErr::message("task service unavailable"))?;
-    let mut options = TaskOptions::new(TouchNote::MAX_ENCODED_RESULT_BYTES).map_err(|error| {
-        logged(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "touch task options rejected",
-            error,
-        )
-    })?;
+    let mut options = TaskOptions::default();
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
         let key = value
             .to_str()
@@ -192,13 +185,7 @@ pub(crate) async fn touch_note(
         .submit(&service, options)
         .await
         .map_err(submit_error)?;
-    let outcome = handle.result().await.map_err(|error| {
-        logged(
-            result_status(&error),
-            "touch task result unavailable",
-            error,
-        )
-    })?;
+    let outcome = handle.result().await.map_err(AppErr::from)?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(()) => Ok(Json(visible(&db, id).await?.into())),
         // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
@@ -233,37 +220,9 @@ fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
 }
 
 fn submit_error(error: TaskSubmitError) -> TouchErr {
-    if let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error {
+    if let Some(id) = error.commit_unknown_id() {
         tracing::error!(task_id = %id, "touch task commit outcome is unknown");
         return TouchErr::CommitUnknown(id);
     }
-    logged(submit_status(&error), "touch task was not accepted", error).into()
-}
-
-fn submit_status(error: &TaskSubmitError) -> StatusCode {
-    match error {
-        TaskSubmitError::Closed
-        | TaskSubmitError::AdmissionTimeout
-        | TaskSubmitError::NoExecutor => StatusCode::SERVICE_UNAVAILABLE,
-        TaskSubmitError::IdempotencyConflict => StatusCode::CONFLICT,
-        TaskSubmitError::Storage(error) => storage_status(error),
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
-}
-
-fn result_status(error: &ResultReadError) -> StatusCode {
-    match error {
-        ResultReadError::OwnerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-        ResultReadError::Storage(error) => storage_status(error),
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
-}
-
-fn storage_status(error: &TaskStoreError) -> StatusCode {
-    match error {
-        TaskStoreError::Unavailable | TaskStoreError::Overloaded => StatusCode::SERVICE_UNAVAILABLE,
-        TaskStoreError::CommitUnknown(_) => StatusCode::GATEWAY_TIMEOUT,
-        TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+    AppErr::from(error).into()
 }

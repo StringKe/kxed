@@ -5,7 +5,7 @@ use kxed_core::audit::{actor_id_zero, ActorIdKind, SqlDialect};
 use sea_orm::sea_query::{Expr, Query};
 use sea_orm::ConnectionTrait;
 
-/// 给已存在的表补审计列；存量行的时刻回填为迁移时刻，操作者为空串，读回时还原为 system。
+/// 给已存在的表补审计列与后加整数列；存量行的时刻回填为迁移时刻，操作者为空串，读回时还原为 system，整数列为 0。
 pub(super) async fn add(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
@@ -19,7 +19,9 @@ pub(super) async fn add(
     let migrated = migrated_at(database, driver).await?;
     for &(table, column) in missing {
         let mut definition = format!("{column} {}", declared_type(dialect, kind, column));
-        if column.starts_with("deleted_") {
+        if catalog::RECORD_COLUMNS.contains(&column) {
+            definition = format!("{column} BIGINT NOT NULL DEFAULT 0");
+        } else if column.starts_with("deleted_") {
             definition.push_str(" NULL");
         } else if column.ends_with("_at") {
             definition.push_str(&format!(" NOT NULL DEFAULT {migrated}"));

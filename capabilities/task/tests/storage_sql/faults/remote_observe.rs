@@ -181,13 +181,14 @@ async fn a_running_remote_handler_observes_its_lease_at_the_renewal_cadence() {
     destination.shutdown().await.unwrap();
 }
 
-/// 接收端始终读不到租约：同一 attempt 至多交还 8 次，之后按 attempt 超时交给 `RetryPolicy`，不会无限改投同一个接收端。
+/// 接收端始终读不到租约：同一 attempt 至多交还 8 次，之后按结果未知交给 `RetryPolicy`，不会无限改投同一个接收端。
+/// 接收端的 `Interrupted` 应答不区分 handler 是否开始过，所以交还用尽后不能断言它没运行。
 #[tokio::test]
 async fn a_receiver_that_never_reads_the_lease_exhausts_the_handoff_budget() {
     let (outcome, handler_runs, metrics) = run_against_unreadable_lease(false).await;
     assert_eq!(
         outcome,
-        TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 })
+        TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 })
     );
     assert_eq!(handler_runs, 0);
     assert!(
@@ -206,7 +207,7 @@ async fn a_corrupt_lease_record_counts_the_attempt_instead_of_handing_it_back() 
     let (outcome, handler_runs, metrics) = run_against_unreadable_lease(true).await;
     assert_eq!(
         outcome,
-        TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 })
+        TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 })
     );
     assert_eq!(handler_runs, 0);
     assert!(

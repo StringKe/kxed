@@ -239,7 +239,10 @@ fn encode<T: Serialize>(reply: &T) -> Result<Bytes, TaskSubmitError> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        owner_wait, Arc, Bytes, Duration, TaskControlOp, TaskService, TaskSubmitError,
+        MIN_OWNER_WAIT, OWNER_WAIT_RATIO,
+    };
     use crate::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};
 
     #[test]

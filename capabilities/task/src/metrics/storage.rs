@@ -1,5 +1,6 @@
+use super::render::{write_header, write_single_labeled};
 use std::fmt::Write;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
@@ -14,10 +15,11 @@ pub(crate) enum StorageOperation {
     Cron,
     Graph,
     Cancel,
+    Health,
     Record,
 }
 
-const OPERATIONS: [&str; 11] = [
+const OPERATIONS: [&str; 12] = [
     "claim",
     "renew",
     "checkpoint",
@@ -28,17 +30,40 @@ const OPERATIONS: [&str; 11] = [
     "cron",
     "graph",
     "cancel",
+    "health",
     "record",
 ];
 
 /// `record` 表示单条已领取记录无法继续执行，不对应一次存储调用，只有错误计数。
 const TIMED: usize = OPERATIONS.len() - 1;
+const UNEXPLAINED: [&str; 2] = ["held", "settled"];
+const DIRECTIONS: [&str; 2] = ["forward", "backward"];
 
 #[derive(Default)]
 pub(super) struct StorageMetrics {
-    errors: [AtomicU64; 11],
-    successes: [AtomicU64; 11],
-    nanos: [AtomicU64; 11],
+    errors: [AtomicU64; 12],
+    successes: [AtomicU64; 12],
+    nanos: [AtomicU64; 12],
+    unexplained: [AtomicU64; 2],
+    clock_jumps: [AtomicU64; 2],
+    clock_offset_millis: AtomicI64,
+}
+
+impl super::TaskMetrics {
+    /// `settled` 为真表示达到上限后结算为失败，否则是本次领取保留租约等它到期。
+    pub(crate) fn record_unexplained(&self, settled: bool) {
+        self.storage.unexplained[usize::from(settled)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_clock_jump(&self, forward: bool) {
+        self.storage.clock_jumps[usize::from(!forward)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_clock_offset(&self, millis: i64) {
+        self.storage
+            .clock_offset_millis
+            .store(millis, Ordering::Relaxed);
+    }
 }
 
 /// 在 drop 时累加耗时：调用方超时丢弃的调用也计入，数据库变慢在出错之前就能看到。
@@ -62,23 +87,51 @@ impl StorageMetrics {
     }
 
     pub fn render(&self, output: &mut String) {
-        super::render::write_single_labeled(
+        write_single_labeled(
             output,
             "kxed_task_storage_errors_total",
+            "Task storage calls that failed, by operation.",
             "operation",
             &OPERATIONS,
             &self.errors,
         );
-        super::render::write_single_labeled(
+        write_single_labeled(
             output,
             "kxed_task_storage_operations_total",
+            "Task storage calls that succeeded, by operation.",
             "operation",
             &OPERATIONS[..TIMED],
             &self.successes,
         );
-        let _ = writeln!(
+        write_single_labeled(
             output,
-            "# TYPE kxed_task_storage_operation_seconds_total counter"
+            "kxed_task_unexplained_total",
+            "Claimed Task records this version could not interpret: held until the lease expires, or settled as failed.",
+            "outcome",
+            &UNEXPLAINED,
+            &self.unexplained,
+        );
+        write_single_labeled(
+            output,
+            "kxed_task_storage_clock_jump_total",
+            "Jumps of the storage clock against the local monotonic clock, by direction.",
+            "direction",
+            &DIRECTIONS,
+            &self.clock_jumps,
+        );
+        write_header(
+            output,
+            "kxed_task_storage_clock_offset_seconds",
+            "gauge",
+            "Storage clock minus the local wall clock at the last sample.",
+        );
+        let offset = self.clock_offset_millis.load(Ordering::Relaxed) as f64 / 1e3;
+        let _ = writeln!(output, "kxed_task_storage_clock_offset_seconds {offset}");
+        write_header(
+            output,
+            "kxed_task_storage_operation_seconds_total",
+            "counter",
+            "Seconds spent in Task storage calls, by operation.",
         );
         for (operation, nanos) in OPERATIONS[..TIMED].iter().zip(&self.nanos) {
             let _ = writeln!(

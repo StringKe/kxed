@@ -1,5 +1,5 @@
 use super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
-use super::tests::admission;
+use super::tests::{admission, database_url};
 use crate::storage::{TaskStore, TaskStoreError};
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::Query;
@@ -10,11 +10,9 @@ use tokio::time::Instant;
 /// 取消的 UPDATE 被外部行锁卡住时调用方放弃：续跑到期后的回滚不再另续一个 `connect_timeout`，
 /// 许可在放弃后约一个 `connect_timeout` 交还，外部行锁此时仍未释放。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_abandoned_cancel_returns_its_control_permit_within_one_connect_timeout() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
+    let url = database_url();
     if !url.starts_with("postgres") && !url.starts_with("mysql") {
         eprintln!("SKIP: SQLite does not bound the continuation of abandoned cancels");
         return;

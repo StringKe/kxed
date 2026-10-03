@@ -2,7 +2,7 @@ use super::{advance, occurrences, schedule};
 use crate::support::{declaration, DatabaseFixture};
 use kxed_task::storage::{CronScan, CronStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -179,12 +179,9 @@ async fn invalid_requests_and_unknown_formats_fail_closed() {
 
 /// 推进在计划行锁上越过调用方期限：事务继续到提交，同一推进的重试按游标返回 false。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_advance_past_its_caller_deadline_still_commits() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let record = fixture.store.register_cron(schedule(0)).await.unwrap();
     let blocker = fixture.database.begin().await.unwrap();
     let lock = Query::select()

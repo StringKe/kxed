@@ -2,9 +2,8 @@ use super::{
     StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot, TaskStore,
     TaskStoreError,
 };
-use crate::{TaskFuture, TaskId, TaskStatus};
-use bytes::Bytes;
-use kxed_core::audit::{Actor, ActorIdKind};
+use crate::{TaskId, TaskStatus};
+use kxed_core::audit::ActorIdKind;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, Statement};
 use std::sync::Arc;
@@ -21,10 +20,14 @@ mod driver;
 mod gate;
 mod graph;
 mod lease;
+mod locality;
+mod outbox;
 mod record;
 mod schema;
 mod settlement;
+mod task_store;
 mod transaction;
+mod upkeep;
 
 pub use connection::SqlTaskStoreConfig;
 pub(super) use driver::read_only::observe as observe_read_only;
@@ -226,111 +229,4 @@ fn backend(database: &DatabaseConnection) -> Result<DbBackend, TaskStoreError> {
         return Err(TaskStoreError::Unavailable);
     }
     Ok(database.get_database_backend())
-}
-
-impl TaskStore for SqlTaskStore {
-    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        Box::pin(self.admit_record(task, None))
-    }
-
-    fn admit_within(
-        &self,
-        task: TaskAdmission,
-        deadline: tokio::time::Instant,
-    ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        Box::pin(self.admit_record(task, Some(deadline)))
-    }
-
-    fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
-        self.gated(move |store| async move { store.read(id).await })
-    }
-
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        self.gated(move |store| async move { store.snapshot(id).await })
-    }
-
-    fn settled_among(
-        &self,
-        ids: Vec<TaskId>,
-    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
-        self.gated(move |store| async move { store.settled_records(ids).await })
-    }
-
-    fn observe_lease(
-        &self,
-        lease: TaskLease,
-    ) -> TaskFuture<'_, Result<Option<crate::storage::TaskLeaseSnapshot>, TaskStoreError>> {
-        self.background(move |store| async move { store.observe_execution_lease(lease).await })
-    }
-
-    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
-        let claim = self.claim_records(request);
-        Box::pin(async move { claim.await.map(|claimed| claimed.tasks) })
-    }
-
-    fn claim_rounds(
-        &self,
-        request: TaskClaim,
-    ) -> TaskFuture<'_, Result<crate::storage::ClaimedTasks, TaskStoreError>> {
-        Box::pin(self.claim_records(request))
-    }
-
-    fn renew(
-        &self,
-        lease: TaskLease,
-        duration: Duration,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.renew_lease(lease, duration))
-    }
-
-    fn finish(
-        &self,
-        lease: TaskLease,
-        status: TaskStatus,
-        result: Bytes,
-        retention: Duration,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.finish_record(lease, status, result, retention))
-    }
-
-    fn checkpoint(
-        &self,
-        lease: TaskLease,
-        checkpoint: TaskCheckpoint,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.checkpoint_record(lease, checkpoint))
-    }
-
-    fn cancel(
-        &self,
-        id: TaskId,
-        result: Bytes,
-        retention: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention, actor, None))
-    }
-
-    fn cancel_within(
-        &self,
-        id: TaskId,
-        result: Bytes,
-        retention: Duration,
-        actor: Actor,
-        deadline: tokio::time::Instant,
-    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention, actor, Some(deadline)))
-    }
-
-    fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.release_lease(lease))
-    }
-
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        Box::pin(self.prune_storage(limit))
-    }
-
-    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
-        Box::pin(self.check_health())
-    }
 }

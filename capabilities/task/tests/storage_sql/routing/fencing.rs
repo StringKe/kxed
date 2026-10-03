@@ -13,7 +13,10 @@ async fn a_request_from_the_previous_attempt_cannot_execute_under_the_same_owner
         wire: Mutex::new(None),
     });
     let mut source = host(Some(&fixture), 1, forward.clone()).await;
-    let retry = kxed_task::RetryPolicy::fixed(2, Duration::from_millis(30)).unwrap();
+    let retry = kxed_task::RetryPolicy::fixed(2, Duration::from_millis(30))
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
     let task = source
         .require_state::<TaskService>()
         .unwrap()
@@ -75,13 +78,18 @@ async fn affine_execution_without_the_shared_lease_never_runs_a_handler() {
             )
             .await
             .unwrap();
+        // 没有存储的目标按声明不符拒绝，确定没运行；另一份存储上的目标验租约失败后中止，结果按未知收尾。
+        let expected = match storage {
+            None => TaskFailure::NotExecuted { attempt: 0 },
+            Some(_) => TaskFailure::Indeterminate { attempt: 0 },
+        };
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(5), settled(&task))
                 .await
                 .unwrap()
                 .unwrap()
                 .as_ref(),
-            &TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 })
+            &TaskOutcome::Failed(expected)
         );
         assert!(source
             .require_state::<ProbeState>()

@@ -37,7 +37,7 @@ impl Template {
             retry: options.retry(),
             key: options.idempotency_key().cloned(),
             affinity: options.affinity().cloned(),
-            result_limit: options.max_encoded_result_bytes(),
+            result_limit: options.result_limit(),
             timeout: options.timeout(),
         }
     }
@@ -120,9 +120,10 @@ impl Template {
             options = options.with_affinity(affinity.clone());
         }
         if let Some(timeout) = self.timeout {
-            options = options
-                .with_timeout(timeout)
-                .map_err(|_| TaskStoreError::CorruptRecord)?;
+            if timeout.is_zero() || timeout > crate::MAX_EXECUTION_TIMEOUT {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            options = options.with_timeout(timeout);
         }
         Ok(options)
     }

@@ -22,6 +22,12 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
 
 pub trait NormalTask: TaskSpec {
     fn run(self, context: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>>;
+
+    /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
+    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。
+    fn is_retryable(_error: &Self::Error) -> bool {
+        true
+    }
 }
 
 pub trait MapTask: TaskSpec<Output = MapReport> {

@@ -116,13 +116,13 @@ fn p99_limit(settings: &TaskSettings) -> Duration {
     settings.admission_deadline + SLACK
 }
 
-/// `AdmissionTimeout` 是容量满时唯一的有界拒绝，其余错误都不属于超限合同。
+/// 队列满在期限后报 `AdmissionTimeout`、结果保留区满立即报 `ResultsFull`，两者是容量满的有界拒绝，其余错误都不属于超限合同。
 fn admission<T: TaskSpec>(
     result: Result<TaskHandle<T>, TaskSubmitError>,
 ) -> Result<Option<TaskHandle<T>>, String> {
     match result {
         Ok(handle) => Ok(Some(handle)),
-        Err(TaskSubmitError::AdmissionTimeout) => Ok(None),
+        Err(TaskSubmitError::AdmissionTimeout | TaskSubmitError::ResultsFull) => Ok(None),
         Err(error) => Err(format!("submit: {error}")),
     }
 }
@@ -154,6 +154,8 @@ where
         if let Some(handle) = admission(submit().await)? {
             return Ok(handle);
         }
+        // `ResultsFull` 不等待就返回，不退避会空转占满 CPU。
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
 

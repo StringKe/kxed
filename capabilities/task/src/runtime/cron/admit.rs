@@ -105,10 +105,7 @@ impl CronAdmitRequest {
             timeout: snapshot.options.timeout(),
             retry: snapshot.options.retry(),
             idempotency_key: snapshot.options.idempotency_key().cloned(),
-            max_encoded_result_bytes: snapshot
-                .options
-                .max_encoded_result_bytes()
-                .min(u32::MAX as usize) as u32,
+            max_encoded_result_bytes: snapshot.options.result_limit().min(u32::MAX as usize) as u32,
             affinity: snapshot.options.affinity().cloned(),
             incarnation: snapshot.incarnation,
             probe: false,

@@ -49,7 +49,12 @@ impl TaskOptions {
                 hasher.update(&[0]);
             }
         }
-        hasher.update(&(self.max_encoded_result_bytes() as u64).to_be_bytes());
+        hasher.update(&(self.result_limit() as u64).to_be_bytes());
+        // 与 affinity 同理：只用旧四类与固定间隔的 schedule 一个字节都不追加，id 保持不变。
+        let extended = retry.extended_bits();
+        if extended != 0 {
+            hasher.update(&[extended]);
+        }
         // affinity 改变 occurrence 的落点，两条只差 affinity 的 schedule 必须是
         // 两个 id。没有声明时一个字节都不追加：未用亲和的 schedule 因此与引入
         // 亲和之前派生出同一个 id，滚动升级期不会把同一条 schedule 裂成两条。

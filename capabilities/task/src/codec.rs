@@ -10,8 +10,13 @@ pub(crate) fn encode_bounded<T: Serialize + ?Sized>(
     postcard::serialize_with_flavor(value, CappedBytes::new(limit))
 }
 
+/// postcard 解完一个值就停，剩余字节说明两侧类型不一致，按编码错误拒绝而不是静默截断。
 pub(crate) fn decode_bounded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, postcard::Error> {
-    postcard::from_bytes(bytes)
+    let (value, rest) = postcard::take_from_bytes(bytes)?;
+    if !rest.is_empty() {
+        return Err(postcard::Error::DeserializeBadEncoding);
+    }
+    Ok(value)
 }
 
 /// 尾部追加过字段的 wire 类型的解码入口：滚动升级期旧进程发来的帧缺那几段，
@@ -83,5 +88,21 @@ impl Flavor for CappedBytes {
 
     fn finalize(self) -> postcard::Result<Self::Output> {
         Ok(self.bytes.freeze())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_bounded;
+
+    #[test]
+    fn trailing_bytes_are_rejected() {
+        let mut wire = postcard::to_stdvec(&(7u32, 9u16)).unwrap();
+        assert_eq!(decode_bounded::<(u32, u16)>(&wire), Ok((7, 9)));
+        wire.push(0);
+        assert_eq!(
+            decode_bounded::<(u32, u16)>(&wire),
+            Err(postcard::Error::DeserializeBadEncoding)
+        );
     }
 }

@@ -2,16 +2,11 @@ use crate::access::Operator;
 use crate::submission::{submit_error, with_client_key, SubmitErr};
 use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
-use kxed::task_storage::TaskStoreError;
-use kxed::{
-    CancelOutcome, ResultReadError, TaskControlError, TaskId, TaskLookupError, TaskStatus,
-    TaskStatusError,
-};
+use kxed::{CancelOutcome, TaskId, TaskStatus};
 use std::str::FromStr;
 use std::time::Duration;
 
 const MAX_SLEEP_MS: u64 = 60_000;
-const RESULT_BYTES: usize = 64;
 
 #[derive(Deserialize)]
 #[serde(crate = "kxed::serde")]
@@ -83,9 +78,7 @@ pub(super) async fn submit_sleep(
         .into());
     }
     let service = service(&ctx)?;
-    let options = TaskOptions::new(RESULT_BYTES)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let options = with_client_key(options, &headers)?;
+    let options = with_client_key(TaskOptions::default(), &headers)?;
     let handle = SleepTask { millis: query.ms }
         .submit(&service, options)
         .await
@@ -101,21 +94,21 @@ pub(super) async fn task_status(
     ctx: AppCtx,
 ) -> Result<Json<StatusResponse>, AppErr> {
     let handle = task_handle(&ctx, &id).await?;
-    let status = handle.status().await.map_err(status_error)?;
+    let status = handle.status().await?;
     Ok(Json(StatusResponse {
         status: status_name(status),
     }))
 }
 
 /// `result` 会长轮询到终态，调用方要么先确认状态、要么只对短任务取结果，
-/// 否则会先撞上 security 的 request timeout。
+/// 否则会先撞上 `server.http.handler_timeout`。
 pub(super) async fn task_result(
     _operator: Operator,
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<OutcomeResponse>, AppErr> {
     let handle = task_handle(&ctx, &id).await?;
-    let outcome = handle.result().await.map_err(result_error)?;
+    let outcome = handle.result().await?;
     let response = match outcome.as_ref() {
         TaskOutcome::Succeeded(value) => OutcomeResponse {
             outcome: "succeeded",
@@ -135,7 +128,7 @@ pub(super) async fn cancel_task(
     ctx: AppCtx,
 ) -> Result<Json<CancelResponse>, AppErr> {
     let handle = task_handle(&ctx, &id).await?;
-    let response = match handle.cancel().await.map_err(control_error)? {
+    let response = match handle.cancel().await? {
         CancelOutcome::Cancelled => CancelResponse {
             cancel: "cancelled",
             status: None,
@@ -153,7 +146,7 @@ async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, Ap
     let Ok(id) = TaskId::from_str(id) else {
         return Err(AppErr::new(StatusCode::BAD_REQUEST, "invalid task id"));
     };
-    service.lookup::<SleepTask>(id).await.map_err(lookup_error)
+    Ok(service.lookup::<SleepTask>(id).await?)
 }
 
 pub(super) fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
@@ -166,76 +159,6 @@ const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {
         outcome,
         value: None,
     }
-}
-
-fn lookup_error(error: TaskLookupError) -> AppErr {
-    match error {
-        TaskLookupError::Storage(error) => storage_error(error),
-        TaskLookupError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
-        TaskLookupError::OwnerUnavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
-        }
-        TaskLookupError::TypeMismatch { .. } | TaskLookupError::SchemaMismatch { .. } => {
-            AppErr::new(StatusCode::CONFLICT, "task declaration mismatch")
-        }
-    }
-}
-
-fn status_error(error: TaskStatusError) -> AppErr {
-    match error {
-        TaskStatusError::Storage(error) => storage_error(error),
-        TaskStatusError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
-        TaskStatusError::OwnerUnavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
-        }
-    }
-}
-
-pub(super) fn result_error(error: ResultReadError) -> AppErr {
-    match error {
-        ResultReadError::Storage(error) => storage_error(error),
-        ResultReadError::ResultExpired => AppErr::new(StatusCode::GONE, "task result expired"),
-        ResultReadError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
-        ResultReadError::OwnerUnavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
-        }
-        ResultReadError::Codec => AppErr::message("task result could not be decoded"),
-    }
-}
-
-fn control_error(error: TaskControlError) -> AppErr {
-    match error {
-        TaskControlError::Storage(error) => storage_error(error),
-        TaskControlError::Timeout => {
-            AppErr::new(StatusCode::GATEWAY_TIMEOUT, "task control timed out")
-        }
-        TaskControlError::OwnerUnavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
-        }
-        TaskControlError::Closed => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "task control closed")
-        }
-        TaskControlError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
-    }
-}
-
-/// 确认丢失的写入可能已经生效，不能和确定没写入的错误一样给带 Retry-After 的 503；
-/// 文本里带 TaskId 或 schedule id，Cron 的 id 由内容派生，原样重提是幂等的。
-pub(super) fn storage_error(error: TaskStoreError) -> AppErr {
-    let status = match error {
-        TaskStoreError::Unavailable | TaskStoreError::Overloaded => StatusCode::SERVICE_UNAVAILABLE,
-        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => {
-            StatusCode::GATEWAY_TIMEOUT
-        }
-        TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
-        TaskStoreError::UnsupportedBackend
-        | TaskStoreError::InvalidRecord
-        | TaskStoreError::CorruptRecord
-        | TaskStoreError::SchemaMismatch
-        | TaskStoreError::InvalidConfig(_)
-        | TaskStoreError::BackendMisconfigured(_) => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    AppErr::new(status, error.to_string())
 }
 
 const fn status_name(status: TaskStatus) -> &'static str {

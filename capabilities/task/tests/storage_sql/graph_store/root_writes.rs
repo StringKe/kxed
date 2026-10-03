@@ -1,20 +1,17 @@
 use super::claim_locking::lock_graph;
-use super::{child, child_claim, definition, root, DatabaseFixture};
+use super::{child, child_claim, definition, root};
 use bytes::Bytes;
 use kxed_task::storage::{GraphAppendOutcome, GraphStore, TaskCheckpoint, TaskStore};
 use kxed_task::TaskMode;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 /// root 的检查点持有 root 任务行的写锁时，领取仍放行它的 child；领取若锁 root 行会跳过整图，反过来也会挡住检查点。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_claim_leases_children_while_a_root_checkpoint_is_uncommitted() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     for ordinal in 0..2 {
         fixture
@@ -44,12 +41,9 @@ async fn a_claim_leases_children_while_a_root_checkpoint_is_uncommitted() {
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     fixture
         .store
@@ -88,12 +82,9 @@ async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph
 
 /// emit 等 root 行锁期间 root 被接管并提交：拿到锁后必须读到最新提交，TiDB 可重复读快照仍是旧 generation。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     let by_root = || {
         Query::select()
@@ -139,12 +130,9 @@ async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile()
 
 /// emit 在 root 行锁上越过调用方期限：事务继续到提交，同一批的重试读到 `Existing`。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_emit_past_its_caller_deadline_still_commits() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     let blocker = fixture.database.begin().await.unwrap();
     let lock = Query::select()

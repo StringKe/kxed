@@ -1,6 +1,12 @@
 use crate::{ChildKey, TaskOptionsError};
 use std::time::Duration;
 
+mod class;
+mod http;
+#[cfg(test)]
+mod http_tests;
+
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TriggerError {
     #[error("After trigger must be positive")]
@@ -20,6 +26,7 @@ pub enum TriggerError {
     CronNoFuture,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskSubmitError {
     #[error("Task admission is closed")]
@@ -30,22 +37,28 @@ pub enum TaskSubmitError {
     CancelledBeforeAdmission,
     #[error("no Task executor is registered")]
     NoExecutor,
-    #[error("Task declaration exceeds its capacity")]
+    #[error("Task input or result declaration exceeds the configured limit")]
     TooLarge,
     #[error("{0}")]
-    InvalidTrigger(TriggerError),
+    InvalidTrigger(#[source] TriggerError),
     #[error("{0}")]
-    InvalidOptions(TaskOptionsError),
+    InvalidOptions(#[source] TaskOptionsError),
     #[error("Task idempotency key conflicts with an existing admission")]
     IdempotencyConflict,
-    #[error("Task admission timed out")]
+    #[error("Task admission timed out waiting for queue capacity")]
     AdmissionTimeout,
+    /// 结果保留区只在 retention 到期时腾出，排队等待只会把「满」报成超时。
+    #[error("Task result retention is full; raise tasks.results.items or tasks.results.bytes, or shorten tasks.results.ttl")]
+    ResultsFull,
+    #[error("Task storage cannot join an external transaction; it requires SQL task storage")]
+    TransactionUnsupported,
     #[error("Task payload serialization failed")]
     Serialization,
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum MapEmitError {
     #[error("duplicate Map child key: {0}")]
@@ -80,10 +93,11 @@ impl From<TaskOptionsError> for TaskSubmitError {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskStatusError {
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
     #[error("Task owner is unavailable")]
     OwnerUnavailable,
     /// owner 可达但记录已离开 retention，或同一 id 换成了别的声明。与
@@ -92,10 +106,11 @@ pub enum TaskStatusError {
     NotFound,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskControlError {
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
     #[error("Task control operation timed out")]
     Timeout,
     #[error("Task owner is unavailable")]
@@ -108,10 +123,11 @@ pub enum TaskControlError {
     NotFound,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResultReadError {
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
     #[error("Task result has expired")]
     ResultExpired,
     #[error("Task result could not be decoded")]
@@ -126,10 +142,11 @@ pub enum ResultReadError {
     OwnerUnavailable,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskLookupError {
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
     #[error("Task instance was not found")]
     NotFound,
     /// 至少有一个成员没有给出结论。`NotFound` 要求全部成员都回答「没有」，

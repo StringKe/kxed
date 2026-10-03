@@ -229,8 +229,11 @@ async fn precancel_wins_before_encode_and_first_linked_token_is_canonical() {
 async fn retry_keeps_the_same_idempotent_root() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<FlakyTask>().unwrap();
-    let options =
-        keyed("retry-root", 128).with_retry(RetryPolicy::fixed(2, Duration::ZERO).unwrap());
+    let retry = RetryPolicy::fixed(2, Duration::ZERO)
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
+    let options = keyed("retry-root", 128).with_retry(retry);
     let first = service
         .submit(
             FlakyTask { fail_before: 1 },

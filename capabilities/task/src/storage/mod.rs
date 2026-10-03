@@ -3,6 +3,12 @@ use bytes::Bytes;
 use kxed_core::audit::Actor;
 use std::time::Duration;
 
+mod error;
+pub use error::TaskStoreError;
+
+pub(crate) mod scope;
+pub use scope::{TaskStoreLocality, TaskStoreScope};
+
 mod cron;
 pub use cron::{
     retention_millis, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan,
@@ -122,11 +128,11 @@ pub struct TaskCheckpoint {
     pub input: Bytes,
     pub due_unix_millis: i64,
     pub status: TaskStatus,
-    /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，后端可在同一租约内拒绝 attempt 倒退的写入；
+    /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，内置后端在同一租约内拒绝 attempt 倒退的写入；
     /// 读回的快照不还原它，为 0，attempt 以 `input` 为准。
     pub attempt: u32,
     /// 同一租约内按发起顺序递增的写序号，重发同一检查点时不变。同一 attempt 的 begin 与 interrupt 无法靠 attempt 区分先后，
-    /// 后端可在同一租约内拒绝序号倒退的写入；读回的快照为 0。
+    /// 内置后端在同一租约内拒绝序号倒退的写入；读回的快照为 0。
     pub sequence: u64,
 }
 
@@ -168,34 +174,6 @@ pub fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
         return Err(TaskStoreError::InvalidRecord);
     }
     Ok(millis)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TaskStoreError {
-    #[error("task storage database backend is unsupported")]
-    UnsupportedBackend,
-    #[error("task storage is unavailable")]
-    Unavailable,
-    /// 写入队列已满，或排队写入在开始执行前就到期：确定没有写入，可以重试；与存储故障的 `Unavailable` 分开统计。
-    #[error("task storage write queue is overloaded and the write was not applied")]
-    Overloaded,
-    #[error("task storage commit outcome is unknown for {0}")]
-    CommitUnknown(TaskId),
-    #[error("Cron storage commit outcome is unknown for {0}")]
-    CronCommitUnknown(crate::CronScheduleId),
-    #[error("task storage record is invalid")]
-    InvalidRecord,
-    #[error("task storage record format is unsupported or corrupt")]
-    CorruptRecord,
-    #[error("task idempotency key conflicts with an existing admission")]
-    IdempotencyConflict,
-    #[error("task storage schema does not match the configured audit columns")]
-    SchemaMismatch,
-    /// 内容指出违规的连接配置字段与要求，不含配置值，避免连接串里的凭据进入错误文本。
-    #[error("task storage configuration is invalid: {0}")]
-    InvalidConfig(&'static str),
-    #[error("task storage backend is misconfigured: {0}")]
-    BackendMisconfigured(&'static str),
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
@@ -298,4 +276,11 @@ pub trait TaskStore: CronStore + GraphStore {
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>>;
+    /// 在仍有效的租约下把记录的「无法解释」计数加一并返回新值；租约已失效返回 `None`。
+    fn hold_unexplained(
+        &self,
+        lease: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>>;
+    /// 存储时钟（unix 毫秒），只供时钟跳变观测；与 `CronStore::clock_unix_millis` 分开，观测不占 Cron 的调用与故障注入。
+    fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
 }

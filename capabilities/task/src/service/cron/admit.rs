@@ -239,7 +239,7 @@ fn wire_options(request: &CronAdmitRequest, max_result_bytes: usize) -> Option<T
     }
     let mut options = TaskOptions::new(limit).ok()?;
     if let Some(timeout) = request.timeout {
-        options = options.with_timeout(timeout).ok()?;
+        options = options.with_timeout(timeout);
     }
     options = options.with_retry(request.retry);
     if let Some(key) = request.idempotency_key.clone() {

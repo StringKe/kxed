@@ -247,7 +247,10 @@ async fn duplicate_key_is_rejected_before_second_child_serialization() {
 async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
-    let retry = RetryPolicy::fixed(2, Duration::from_secs(1)).unwrap();
+    let retry = RetryPolicy::fixed(2, Duration::from_secs(1))
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
     let task_options = options(512)
         .with_retry(retry)
         .with_idempotency_key(IdempotencyKey::new("graph-retry").unwrap());
@@ -269,6 +272,33 @@ async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
+    );
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_permanent_child_error_is_not_retried() {
+    let service = TaskService::new(settings()).unwrap();
+    register_map(&service);
+    let retry = RetryPolicy::fixed(3, Duration::ZERO)
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
+    let task_options = options(512)
+        .with_retry(retry)
+        .with_idempotency_key(IdempotencyKey::new("graph-permanent").unwrap());
+    let children = vec![
+        ("bad", ChildBehavior::Permanent),
+        ("ok", ChildBehavior::Ok(1)),
+    ];
+    let handle = service
+        .submit(plan(children), InstanceTrigger::Now, task_options)
+        .await
+        .unwrap();
+    let report = MapReport::checked(1, 1, 0, 0, 0, 0, 2).unwrap();
+    assert_eq!(
+        handle.result().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::Children { report })
     );
     service.shutdown().await.unwrap();
 }

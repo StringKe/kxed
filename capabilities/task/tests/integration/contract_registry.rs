@@ -34,9 +34,14 @@ fn settings_and_options_fail_closed() {
         TaskOptions::new(63),
         Err(TaskOptionsError::InvalidResultLimit)
     );
+    // 只重试确定未执行的 attempt 不需要幂等键；选入可能已执行的类别才需要。
     let retry = RetryPolicy::fixed(2, Duration::ZERO).unwrap();
+    assert_eq!(options(128).with_retry(retry).validate(), Ok(()));
+    let business = retry
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+        .unwrap();
     assert_eq!(
-        options(128).with_retry(retry).validate(),
+        options(128).with_retry(business).validate(),
         Err(TaskOptionsError::RetryRequiresIdempotency)
     );
     assert!(RetryPolicy::none()

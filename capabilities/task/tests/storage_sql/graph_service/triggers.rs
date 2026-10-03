@@ -58,7 +58,7 @@ async fn a_mapping_deadline_closes_the_graph_and_releases_the_execution_slot() {
         .submit(
             task,
             InstanceTrigger::Now,
-            options().with_timeout(Duration::from_millis(300)).unwrap(),
+            options().with_timeout(Duration::from_millis(300)),
         )
         .await
         .unwrap();

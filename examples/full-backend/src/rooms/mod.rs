@@ -7,7 +7,7 @@ use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{IdempotencyKey, RetryPolicy, TaskAffinity};
+use kxed::{IdempotencyKey, RetryPolicy, RetryableFailure, TaskAffinity};
 use ledger::{RoomLedger, Settlement};
 use std::time::Duration;
 
@@ -180,7 +180,15 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, Str
     let affinity = TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned()).map_err(text)?;
     let Settlement { fence, round, .. } = settlement;
     let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}")).map_err(text)?;
-    let retry = RetryPolicy::fixed(5, Duration::from_secs(1)).map_err(text)?;
+    // 回写房间的 call 失败是业务错误，默认策略只重试确定未执行的 attempt，这里显式选入。
+    let retry = RetryPolicy::fixed(5, Duration::from_secs(1))
+        .and_then(|retry| {
+            retry.with_retryable_failures(&[
+                RetryableFailure::NotExecuted,
+                RetryableFailure::Business,
+            ])
+        })
+        .map_err(text)?;
     Ok(TaskOptions::new(256)
         .map_err(text)?
         .with_affinity(affinity)

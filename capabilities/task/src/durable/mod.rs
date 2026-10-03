@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 mod claim;
+mod clock;
 pub(crate) mod cron;
 mod dispatch;
 pub(crate) mod envelope;
@@ -51,6 +52,13 @@ impl DurableRuntime {
         let store: Arc<dyn TaskStore> =
             Arc::new(metered::MeteredStore::new(store, shared.metrics.clone()));
         let stop = CancellationToken::new();
+        tokio::spawn(clock::watch(
+            store.clone(),
+            shared.metrics.clone(),
+            shared.settings.storage_lease_duration / 3,
+            shared.settings.control_deadline,
+            stop.clone(),
+        ));
         let (signals, notifications) = signals::Signals::new();
         let signals = Arc::new(signals);
         let results = results::ResultPoll::new(

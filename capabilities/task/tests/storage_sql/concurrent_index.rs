@@ -4,10 +4,8 @@ use std::time::Duration;
 
 /// 每个用例在自己的库里删建格式索引：共用库上缺索引或有进行中的构建会让同时迁移的其他用例启动失败。
 async fn postgres_url(name: &str) -> Option<String> {
-    let Ok(shared) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL");
-        return None;
-    };
+    let shared = std::env::var("KXED_TEST_TASK_DATABASE_URL")
+        .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL test database");
     if !shared.starts_with("postgres") {
         eprintln!("SKIP: only PostgreSQL builds added indexes concurrently");
         return None;
@@ -87,6 +85,7 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
 
 /// 补建被 `startup_timeout` 截断后，服务端仍把 `CONCURRENTLY` 建完：不等下一次启动重建，索引自己变为有效。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_postgres_index_build_cut_off_by_the_startup_timeout_still_completes() {
     let Some(url) = postgres_url("cut_off").await else {
         return;
@@ -96,6 +95,7 @@ async fn a_postgres_index_build_cut_off_by_the_startup_timeout_still_completes()
 
 /// 连接默认开启客户端断开检查（服务器、库或角色级配置）时，被截断的补建同样建完。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_for_disconnects() {
     let Some(url) = postgres_url("checked").await else {
         return;
@@ -125,6 +125,7 @@ async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_fo
 
 /// 手工预建的 `CONCURRENTLY` 进行中时启动：启动返回 `Unavailable`，不删除那个尚未生效的索引，手工构建照常建完。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone() {
     let Some(url) = postgres_url("manual").await else {
         return;

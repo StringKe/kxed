@@ -90,8 +90,9 @@ async fn expired_scheduled_admission_cannot_accept_newly_released_capacity() {
     root_deadline(true).await;
 }
 
+/// 结果保留区满时提交不排队：立即拒绝，retention 到期腾出槽位后新的提交照常接纳。
 #[tokio::test(start_paused = true)]
-async fn expired_result_reservation_cannot_accept_capacity_after_retention_expires() {
+async fn a_full_result_retention_rejects_until_retention_expires() {
     let mut limits = settings();
     limits.result_items = 1;
     let service = TaskService::new(limits).unwrap();
@@ -101,19 +102,13 @@ async fn expired_result_reservation_cannot_accept_capacity_after_retention_expir
         .await
         .unwrap();
     first.result().await.unwrap();
-    let mut candidate =
-        Box::pin(service.submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128)));
-    poll_pending(candidate.as_mut());
+    let rejected = service
+        .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
+        .await;
+    assert!(matches!(rejected, Err(TaskSubmitError::ResultsFull)));
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
     assert_eq!(first.result().await, Err(ResultReadError::ResultExpired));
-    let result = candidate.await;
-    let timed_out = matches!(result, Err(TaskSubmitError::AdmissionTimeout));
-    if let Ok(handle) = result {
-        handle.result().await.unwrap();
-        tokio::time::advance(Duration::from_secs(6)).await;
-        settle().await;
-    }
     let recovery = service
         .submit(EchoTask(vec![3]), InstanceTrigger::Now, options(128))
         .await
@@ -123,10 +118,6 @@ async fn expired_result_reservation_cannot_accept_capacity_after_retention_expir
         &TaskOutcome::Succeeded(vec![3])
     );
     service.shutdown().await.unwrap();
-    assert!(
-        timed_out,
-        "expired admission reserved a result and executed new work"
-    );
 }
 
 #[tokio::test(start_paused = true)]

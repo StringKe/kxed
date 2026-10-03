@@ -140,7 +140,7 @@ async fn failed_fresh_admission_rolls_back_and_releases_ordered_capacity() {
     tokio::time::advance(Duration::from_secs(1)).await;
     assert!(matches!(
         blocked.await.unwrap(),
-        Err(TaskSubmitError::AdmissionTimeout)
+        Err(TaskSubmitError::ResultsFull)
     ));
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;

@@ -8,17 +8,19 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
-/// 一次 attempt 的执行结局。远端瞬时不可用不出现在这里：`run` 已经在同一
-/// attempt 内回落本机执行，因此调用方只需要区分「有结果」「panic」「结果未知」。
+/// 一次 attempt 的执行结局。非亲和请求的远端瞬时不可用不出现在这里：`run` 已经在同一
+/// attempt 内回落本机执行。其余结局按「handler 是否可能已经运行」分开，交给 `RetryPolicy`。
 pub(in crate::runtime) enum Dispatched {
     Execution(Execution),
     Panic,
-    /// 请求已经交给传输层但结果未知：按 attempt 超时收尾，交给 `RetryPolicy`，
-    /// 不折成终态 `Lost`。
+    /// 请求已经交给传输层但结果未知，handler 可能已经运行。
     Indeterminate,
-    /// 亲和目标停机或不可达，handler 没跑或被接收端停机打断：不是任务自己的失败，
-    /// 持久任务不计 attempt、放回存储交给其他进程；内存任务仍按 attempt 超时收尾。
+    /// 亲和目标停机、不可达或请求未送达，handler 确定没有运行；持久任务交还存储。
     Unreachable,
+    /// 接收端停机打断了已经开始的 handler；持久任务交还存储，内存任务按结果未知收尾。
+    Interrupted,
+    /// 亲和目标因容量、声明或 runner 不符拒绝执行，handler 确定没有运行。
+    Rejected,
     /// 本机无 execution 资格且远端没接手：配置性失败，重试不会自愈。
     NoExecutor,
 }
@@ -79,8 +81,8 @@ pub(in crate::runtime) async fn run(dispatch: Dispatch) -> Dispatched {
     )
 }
 
-/// 一次远端 attempt 的结局与它对应的 metric 标签。两者分开是因为
-/// `AffinityUnavailable` 与超时都按 `Indeterminate` 收尾，却必须分别计数。
+/// 一次远端 attempt 的结局与它对应的 metric 标签。两者分开是因为亲和目标不可用
+/// 与真正的结果未知按不同的重试类别收尾，metric 却要单独计 `affinity_unavailable`。
 struct RemoteAttempt {
     dispatched: Dispatched,
     outcome: RemoteExecuteOutcome,
@@ -91,9 +93,10 @@ impl RemoteAttempt {
         let outcome = match dispatched {
             Dispatched::Execution(_) => RemoteExecuteOutcome::Executed,
             Dispatched::Panic => RemoteExecuteOutcome::Panic,
-            Dispatched::Indeterminate | Dispatched::Unreachable => {
+            Dispatched::Indeterminate | Dispatched::Unreachable | Dispatched::Interrupted => {
                 RemoteExecuteOutcome::Indeterminate
             }
+            Dispatched::Rejected => RemoteExecuteOutcome::AffinityUnavailable,
             Dispatched::NoExecutor => RemoteExecuteOutcome::NoExecutor,
         };
         Self {
@@ -102,13 +105,13 @@ impl RemoteAttempt {
         }
     }
 
-    /// 目标拒绝（容量、schema、runner 缺失）可能长期存在，仍消耗 attempt；只有停机与不可达交给其他进程。
+    /// 停机与不可达交给其他进程（`Unreachable`）；容量、声明与 runner 不符可能长期存在（`Rejected`）。
     fn affinity_unavailable(unreachable: bool) -> Self {
         Self {
             dispatched: if unreachable {
                 Dispatched::Unreachable
             } else {
-                Dispatched::Indeterminate
+                Dispatched::Rejected
             },
             outcome: RemoteExecuteOutcome::AffinityUnavailable,
         }
@@ -185,7 +188,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Codec => Dispatched::Execution(Execution::Codec),
         RemoteExecuteReply::Panic => Dispatched::Panic,
         RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
-        RemoteExecuteReply::Interrupted => Dispatched::Unreachable,
+        RemoteExecuteReply::Interrupted => Dispatched::Interrupted,
         RemoteExecuteReply::Rejected(rejection) => {
             return fallback(dispatch, affine, rejection == RemoteRejection::Closed)
         }

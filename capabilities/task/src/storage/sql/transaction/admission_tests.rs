@@ -1,5 +1,5 @@
 use super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
-use super::tests::admission;
+use super::tests::{admission, database_url};
 use crate::storage::{TaskStore, TaskStoreError};
 use sea_orm::sea_query::Query;
 use sea_orm::{ConnectionTrait, TransactionTrait};
@@ -7,11 +7,9 @@ use std::time::Duration;
 
 /// 接纳在 BEGIN 后、COMMIT 前到期被放弃，许可随回滚留到语句结束，回滚后交还，可用许可回到 `max_connections - 1`。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_permit() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
+    let url = database_url();
     if !url.starts_with("postgres") && !url.starts_with("mysql") {
         eprintln!("SKIP: SQLite admissions queue in group commit, not on the admission gate");
         return;

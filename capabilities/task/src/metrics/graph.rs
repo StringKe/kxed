@@ -35,7 +35,12 @@ impl GraphMetrics {
     }
 
     pub(super) fn render(&self, output: &mut String) {
-        let _ = writeln!(output, "# TYPE kxed_task_graph_phase_seconds_total counter");
+        super::render::write_header(
+            output,
+            "kxed_task_graph_phase_seconds_total",
+            "counter",
+            "Seconds spent in each Map or MapReduce phase.",
+        );
         for (phase, nanos) in PHASES.iter().zip(&self.nanos) {
             let _ = writeln!(
                 output,
@@ -46,6 +51,7 @@ impl GraphMetrics {
         super::render::write_single_labeled(
             output,
             "kxed_task_graph_phase_observations_total",
+            "Map or MapReduce phase executions, by phase.",
             "phase",
             &PHASES,
             &self.calls,

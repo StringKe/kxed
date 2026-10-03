@@ -85,7 +85,8 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
     config.running_concurrency = 1;
     config.graph_per_root_in_flight = 1;
     config.ready_items = 1;
-    config.result_items = 1;
+    // 结果保留区留出余量：满了会立即拒绝，等待只发生在 ready 队列上。
+    config.result_items = 2;
     config.admission_deadline = Duration::from_secs(5);
     config.storage_lease_duration = Duration::from_secs(30);
     config.remote_execute_deadline = Duration::from_secs(30);
@@ -136,7 +137,7 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
     let mut config = settings();
     config.running_concurrency = 1;
     config.ready_items = 1;
-    config.result_items = 1;
+    config.result_items = 2;
     config.graph_per_root_in_flight = 1;
     // 同一时限也约束提交写入：20ms 时 MySQL 提交偶尔越过它而得到 CommitUnknown。
     config.admission_deadline = Duration::from_millis(100);

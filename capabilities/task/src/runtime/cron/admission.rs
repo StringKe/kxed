@@ -22,7 +22,9 @@ fn classify(error: &TaskSubmitError) -> AdmissionFailure {
     match error {
         // Closed 时 record 已被 cron.close() 置为非 active，保 cursor 没有意义；
         // IdempotencyConflict 原地重试会在 result TTL 内活锁。
-        TaskSubmitError::AdmissionTimeout => AdmissionFailure::Capacity,
+        TaskSubmitError::AdmissionTimeout | TaskSubmitError::ResultsFull => {
+            AdmissionFailure::Capacity
+        }
         TaskSubmitError::Closed
         | TaskSubmitError::IdempotencyConflict
         | TaskSubmitError::Storage(_) => AdmissionFailure::Transient,
@@ -32,6 +34,7 @@ fn classify(error: &TaskSubmitError) -> AdmissionFailure {
         | TaskSubmitError::NoExecutor
         | TaskSubmitError::InvalidTrigger(_)
         | TaskSubmitError::InvalidOptions(_)
+        | TaskSubmitError::TransactionUnsupported
         | TaskSubmitError::Serialization => AdmissionFailure::Permanent,
     }
 }

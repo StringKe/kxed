@@ -1,3 +1,4 @@
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskOptionsError {
     #[error("max encoded Task result bytes must be positive and bounded")]
@@ -16,6 +17,10 @@ pub enum TaskOptionsError {
     CronAbsoluteDeadline,
     #[error("Cron schedule cannot link a process cancellation token")]
     CronLinkedCancellation,
+    #[error(
+        "Task submitted inside an external transaction cannot link a process cancellation token"
+    )]
+    TransactionLinkedCancellation,
     #[error("Task retryable failure set exceeds its bound")]
     TooManyRetryableFailures,
     #[error("retrying Task requires a retryable failure set")]

@@ -20,11 +20,15 @@ const AUDITED: [&str; 5] = [
     "kxed_task_graph_children",
 ];
 
+/// 晚于建表加入 `kxed_task_records` 的整数列，启动时在已有表上补齐。
+pub(super) const RECORD_COLUMNS: [&str; 4] =
+    ["cp_generation", "cp_attempt", "cp_sequence", "unexplained"];
+
 pub(super) struct Catalog {
     pub(super) objects: bool,
     /// 表与其余索引齐全的 `kxed_task_records` 上仍缺的后加索引。
     pub(super) indexes: Vec<&'static Index>,
-    /// 已存在的表上缺少的审计列；尚未建立的表随建表带上全部审计列。
+    /// 已存在的表上缺少的审计列与后加整数列；尚未建立的表随建表带上全部列。
     pub(super) missing: Vec<(&'static str, &'static str)>,
 }
 
@@ -103,7 +107,11 @@ async fn missing_columns(
     driver: &dyn Driver,
     kind: ActorIdKind,
 ) -> Result<Vec<(&'static str, &'static str)>, TaskStoreError> {
-    let probed: Vec<&str> = AUDIT_COLUMNS.into_iter().chain(["namespace"]).collect();
+    let probed: Vec<&str> = AUDIT_COLUMNS
+        .into_iter()
+        .chain(RECORD_COLUMNS)
+        .chain(["namespace"])
+        .collect();
     let statement = Statement::from_string(
         database.get_database_backend(),
         driver.columns(&AUDITED, &probed),
@@ -129,6 +137,14 @@ async fn missing_columns(
         let key = |column: &str| (table.to_owned(), column.to_owned());
         if !found.contains_key(&key("namespace")) {
             continue;
+        }
+        // 只看是否存在：TiDB 把 BIGINT 报告成 bigint(20)，比对类型只会误判。
+        if table == "kxed_task_records" {
+            for column in RECORD_COLUMNS {
+                if !found.contains_key(&key(column)) {
+                    missing.push((table, column));
+                }
+            }
         }
         for column in AUDIT_COLUMNS {
             let expected = reported_type(dialect, &declared_type(dialect, kind, column));

@@ -246,7 +246,8 @@ const TASK_METRIC_SERIES: &[&str] = &[
     "kxed_task_cron_occurrence_total",
     "kxed_task_cron_migration_total",
     "kxed_task_remote_execute_total",
-    "kxed_task_duration_seconds_total",
+    "kxed_task_duration_seconds",
+    "kxed_task_storage_degraded",
 ];
 
 #[tokio::test]

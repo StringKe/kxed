@@ -117,7 +117,7 @@ async fn occurrences(
         .ok_or(TaskStoreError::CorruptRecord)?;
     if target.runner.mode() != template.mode
         || template.payload.len() > target.max_input_bytes
-        || template.options()?.max_encoded_result_bytes() > target.max_result_bytes
+        || template.options()?.result_limit() > target.max_result_bytes
         || template.id(&declaration.identity, declaration.version)? != schedule.admission.id
     {
         return Err(TaskStoreError::CorruptRecord);

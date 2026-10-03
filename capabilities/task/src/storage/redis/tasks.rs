@@ -237,6 +237,22 @@ impl TaskStore for RedisTaskStore {
                 .map(drop)
         })
     }
+
+    fn hold_unexplained(
+        &self,
+        token: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>> {
+        Box::pin(self.hold_unexplained_record(token))
+    }
+
+    fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        Box::pin(async move {
+            self.eval(&scripts::CLOCK, "clock", json!({}), &[])
+                .await?
+                .convert()
+                .map_err(record::corrupt)
+        })
+    }
 }
 
 impl RedisTaskStore {
@@ -253,7 +269,7 @@ impl RedisTaskStore {
         }
     }
 
-    async fn leased_eval(
+    pub(super) async fn leased_eval(
         &self,
         operation: &str,
         token: TaskLease,

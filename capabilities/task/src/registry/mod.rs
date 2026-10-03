@@ -1,4 +1,4 @@
-use crate::codec::encode_bounded;
+use crate::codec::{decode_bounded, encode_bounded};
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
@@ -34,6 +34,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
 
     fn child_spec(&self) -> Option<ChildSpec> {
         None
+    }
+
+    /// 远端执行回来的业务错误也由 coordinator 本地同 kind 的声明判定，wire 不带这一位。
+    fn business_retryable(&self, _error: &[u8]) -> bool {
+        true
     }
 
     fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, postcard::Error> {
@@ -290,6 +295,14 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         T::VERSION
     }
 
+    /// 解不开的错误交给 `RetryPolicy` 决定，不凭猜测把它标成永久失败。
+    fn business_retryable(&self, error: &[u8]) -> bool {
+        match decode_bounded::<T::Error>(error) {
+            Ok(error) => T::is_retryable(&error),
+            Err(_) => true,
+        }
+    }
+
     fn execute_normal(
         &self,
         payload: Bytes,
@@ -297,7 +310,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async move {
-            let task: T = match postcard::from_bytes(&payload) {
+            let task: T = match decode_bounded(&payload) {
                 Ok(task) => task,
                 Err(_) => return Execution::Codec,
             };

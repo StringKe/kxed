@@ -113,7 +113,7 @@ async fn relative_timeout_and_retry_apply_per_occurrence() {
         .schedule_cron(
             TimeoutTask,
             schedule(),
-            options(128).with_timeout(Duration::from_secs(2)).unwrap(),
+            options(128).with_timeout(Duration::from_secs(2)),
         )
         .await
         .unwrap();
@@ -121,7 +121,12 @@ async fn relative_timeout_and_retry_apply_per_occurrence() {
         .schedule_cron(
             FlakyTask { fail_before: 1 },
             schedule(),
-            options(128).with_retry(RetryPolicy::fixed(2, Duration::ZERO).unwrap()),
+            options(128).with_retry(
+                RetryPolicy::fixed(2, Duration::ZERO)
+                    .unwrap()
+                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+                    .unwrap(),
+            ),
         )
         .await
         .unwrap();

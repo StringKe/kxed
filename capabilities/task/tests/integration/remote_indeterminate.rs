@@ -96,7 +96,7 @@ async fn an_undecodable_reply_never_reruns_the_handler_locally() {
 
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 }),
+        &TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 }),
         "结果未知必须交给 RetryPolicy 收尾，不能当成远端从未尝试"
     );
     assert_eq!(

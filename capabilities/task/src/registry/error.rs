@@ -1,5 +1,6 @@
 use crate::TaskMode;
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskRegistrationError {
     #[error("Task kind {0} is already registered")]

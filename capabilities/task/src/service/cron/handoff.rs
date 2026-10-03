@@ -58,7 +58,9 @@ impl TaskService {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        Bytes, SeenHandoffReply, SeenHandoffRequest, TaskService, TaskSubmitError, SEEN_LIMIT,
+    };
     use crate::cron::{CronOccurrenceId, CronScheduleId};
     use crate::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};
     use std::sync::Arc;

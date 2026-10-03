@@ -38,7 +38,7 @@ impl Fingerprint {
             timeout: options.timeout(),
             retry: options.retry(),
             affinity: options.affinity().cloned(),
-            result_limit: options.max_encoded_result_bytes(),
+            result_limit: options.result_limit(),
             linked: options.cancellation().is_some(),
         }
     }

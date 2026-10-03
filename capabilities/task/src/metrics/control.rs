@@ -18,6 +18,7 @@ impl ControlMetrics {
         super::render::write_single_labeled(
             output,
             "kxed_task_control_rejected_total",
+            "Task control requests rejected before reaching storage, by reason.",
             "reason",
             &REASONS,
             &self.0,

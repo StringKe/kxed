@@ -15,6 +15,7 @@ pub(super) struct StorageSection {
     pub lease_duration: Duration,
     #[serde(with = "humantime_serde")]
     pub poll_interval: Duration,
+    allow_process_local_in_cluster: bool,
 }
 
 impl StorageSection {
@@ -50,6 +51,7 @@ impl StorageSection {
             max_connections: self.max_connections,
             startup_timeout: self.startup_timeout,
             connect_timeout: self.connect_timeout,
+            allow_process_local_in_cluster: self.allow_process_local_in_cluster,
             ..Default::default()
         }))
     }
@@ -98,7 +100,8 @@ pub(super) fn defaults() -> serde_json::Value {
         "startup_timeout": format!("{}s", sql.startup_timeout.as_secs()),
         "connect_timeout": format!("{}s", sql.connect_timeout.as_secs()),
         "lease_duration": "30s",
-        "poll_interval": "100ms"
+        "poll_interval": "100ms",
+        "allow_process_local_in_cluster": sql.allow_process_local_in_cluster
     })
 }
 
@@ -137,6 +140,65 @@ mod tests {
             .to_string();
         assert!(!error.contains("sentinel-password"));
         assert!(!error.contains("user:"));
+    }
+
+    fn storage_error(key: &str, value: impl serde::Serialize) -> Option<String> {
+        let repository = ConfigLoader::testing()
+            .with_override(key, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        RuntimeConfig::from_repository(repository)
+            .err()
+            .map(|error| error.to_string())
+    }
+
+    #[test]
+    fn sql_storage_urls_without_their_feature_name_the_facade_feature() {
+        for (url, enabled, feature) in [
+            (
+                "postgres://kxed:sentinel-password@db/kxed",
+                cfg!(feature = "task-postgres"),
+                "task-postgres",
+            ),
+            (
+                "mysql://kxed:sentinel-password@db/kxed",
+                cfg!(feature = "task-mysql"),
+                "task-mysql",
+            ),
+        ] {
+            match storage_error("tasks.storage.url", url) {
+                None => assert!(enabled, "{url}"),
+                Some(error) => {
+                    assert!(!enabled, "{error}");
+                    assert!(error.contains(feature), "{error}");
+                    assert!(!error.contains("sentinel-password"), "{error}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn process_local_acknowledgement_is_a_typed_storage_key() {
+        let repository = ConfigLoader::testing()
+            .with_override("tasks.storage.allow_process_local_in_cluster", true)
+            .unwrap()
+            .load()
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(repository)
+            .unwrap()
+            .into_parts();
+        match parts.task_storage {
+            super::TaskStorageBackend::Sql(config) => {
+                assert!(config.allow_process_local_in_cluster);
+            }
+            #[cfg(feature = "task-redis")]
+            super::TaskStorageBackend::Redis(_) => panic!("expected SQL storage"),
+        }
+        let error = storage_error("tasks.storage.allow_process_local_in_cluster", "maybe")
+            .expect("a non-boolean acknowledgement is rejected");
+        assert!(error.contains("tasks"), "{error}");
+        assert!(!error.contains("kxed-tasks.sqlite"), "{error}");
     }
 
     #[test]

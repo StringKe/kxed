@@ -1,50 +1,53 @@
-use super::{
-    AttemptOutcome, CronOccurrenceOutcome, RemoteExecuteOutcome, ResultReadOutcome,
-    SeenTransferOutcome, TaskGaugeSnapshot, TaskMetrics,
+use super::labels::{
+    ATTEMPTS, CANCELS, HANDOFFS, IGNORED, MODES, OCCURRENCES, READS, REJECT_REASONS,
+    REMOTE_OUTCOMES, ROUTES, SEEN_TRANSFERS, TERMINALS, TRIGGERS,
 };
-use crate::storage::TaskStoreError;
-use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
+use super::{TaskGaugeSnapshot, TaskMetrics};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const MODES: [&str; 3] = ["normal", "map", "map_reduce"];
-const TRIGGERS: [&str; 4] = ["now", "at", "after", "cron"];
-const TERMINALS: [&str; 5] = [
-    "succeeded",
-    "failed",
-    "cancelled",
-    "deadline_exceeded",
-    "lost",
-];
-const REJECT_REASONS: [&str; 12] = [
-    "closed",
-    "forbidden",
-    "cancelled",
-    "no_executor",
-    "too_large",
-    "invalid_trigger",
-    "invalid_options",
-    "idempotency",
-    "timeout",
-    "serialization",
-    "storage",
-    "overload",
-];
-const ATTEMPTS: [&str; 6] = ["success", "business", "panic", "codec", "timeout", "lost"];
-const IGNORED: [&str; 3] = ["stale", "duplicate", "generation"];
-const ROUTES: [&str; 2] = ["local", "remote"];
-const CANCELS: [&str; 2] = ["cancelled", "too_late"];
-const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
-const OCCURRENCES: [&str; 4] = ["accepted", "skipped", "cancelled", "deferred"];
-const SEEN_TRANSFERS: [&str; 4] = ["applied", "stale", "unknown", "failed"];
-const HANDOFFS: [&str; 2] = ["released", "exhausted"];
-const REMOTE_OUTCOMES: [&str; 6] = [
-    "executed",
-    "fallback",
-    "indeterminate",
-    "panic",
-    "no_executor",
-    "affinity_unavailable",
+type SingleLabeled<'a> = (&'a str, &'a str, &'a str, &'a [&'a str], &'a [AtomicU64]);
+
+const GAUGES: [(&str, &str); 12] = [
+    ("kxed_task_ready_items", "Tasks waiting in the ready queue."),
+    (
+        "kxed_task_ready_bytes",
+        "Encoded bytes held by the ready queue.",
+    ),
+    (
+        "kxed_task_scheduled_items",
+        "Tasks waiting for their trigger time.",
+    ),
+    (
+        "kxed_task_scheduled_bytes",
+        "Encoded bytes held by scheduled Tasks.",
+    ),
+    (
+        "kxed_task_running",
+        "Task attempts currently executing in this process.",
+    ),
+    ("kxed_task_roots", "Map and MapReduce roots currently open."),
+    ("kxed_task_children", "Map children currently open."),
+    (
+        "kxed_task_results_items",
+        "Terminal results kept until their retention expires.",
+    ),
+    (
+        "kxed_task_results_bytes",
+        "Encoded bytes of retained terminal results.",
+    ),
+    (
+        "kxed_task_result_reserved_bytes",
+        "Result bytes reserved by admitted Tasks.",
+    ),
+    (
+        "kxed_task_cron_schedules",
+        "Cron schedules known to this process.",
+    ),
+    (
+        "kxed_task_cron_occurrences",
+        "Cron occurrences tracked by this process.",
+    ),
 ];
 
 /// Prometheus 文本渲染：与计数记录方法分开维护，因为渲染只读取原子计数，
@@ -60,272 +63,165 @@ impl TaskMetrics {
         self.graph.render(&mut output);
         self.panics.render(&mut output);
         self.control.render(&mut output);
-        write_gauge(&mut output, "kxed_task_ready_items", gauges.ready_items);
-        write_gauge(&mut output, "kxed_task_ready_bytes", gauges.ready_bytes);
-        write_gauge(
-            &mut output,
-            "kxed_task_scheduled_items",
+        let values = [
+            gauges.ready_items,
+            gauges.ready_bytes,
             gauges.scheduled_items,
-        );
-        write_gauge(
-            &mut output,
-            "kxed_task_scheduled_bytes",
             gauges.scheduled_bytes,
-        );
-        write_gauge(&mut output, "kxed_task_running", gauges.running);
-        write_gauge(&mut output, "kxed_task_roots", gauges.roots);
-        write_gauge(&mut output, "kxed_task_children", gauges.children);
-        write_gauge(&mut output, "kxed_task_results_items", gauges.results_items);
-        write_gauge(&mut output, "kxed_task_results_bytes", gauges.results_bytes);
-        write_gauge(
-            &mut output,
-            "kxed_task_result_reserved_bytes",
+            gauges.running,
+            gauges.roots,
+            gauges.children,
+            gauges.results_items,
+            gauges.results_bytes,
             gauges.result_reserved_bytes,
-        );
-        write_gauge(
-            &mut output,
-            "kxed_task_cron_schedules",
             gauges.cron_schedules,
-        );
-        write_gauge(
-            &mut output,
-            "kxed_task_cron_occurrences",
             gauges.cron_occurrences,
-        );
+        ];
+        for ((name, help), value) in GAUGES.iter().zip(values) {
+            write_header(&mut output, name, "gauge", help);
+            let _ = writeln!(output, "{name} {value}");
+        }
+        self.render_counters(&mut output);
+        self.duration.render(&mut output);
+        output
+    }
+
+    fn render_counters(&self, output: &mut String) {
         write_labeled(
-            &mut output,
-            "kxed_task_started_total",
-            "mode",
-            &MODES,
-            "trigger",
-            &TRIGGERS,
+            output,
+            (
+                "kxed_task_started_total",
+                "Tasks admitted, by mode and trigger.",
+            ),
+            ("mode", &MODES),
+            ("trigger", &TRIGGERS),
             &self.started,
         );
         write_labeled(
-            &mut output,
-            "kxed_task_terminal_total",
-            "mode",
-            &MODES,
-            "status",
-            &TERMINALS,
+            output,
+            (
+                "kxed_task_terminal_total",
+                "Tasks settled, by mode and terminal status.",
+            ),
+            ("mode", &MODES),
+            ("status", &TERMINALS),
             &self.terminal,
         );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_reject_total",
-            "scope=\"admission\",reason",
-            &REJECT_REASONS,
-            &self.reject,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_attempt_total",
-            "outcome",
-            &ATTEMPTS,
-            &self.attempt,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_settlement_ignored_total",
-            "reason",
-            &IGNORED,
-            &self.ignored,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_route_total",
-            "scope",
-            &ROUTES,
-            &self.route,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_cancel_total",
-            "outcome",
-            &CANCELS,
-            &self.cancel,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_result_read_total",
-            "outcome",
-            &READS,
-            &self.read,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_cron_occurrence_total",
-            "outcome",
-            &OCCURRENCES,
-            &self.occurrence,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_remote_execute_total",
-            "outcome",
-            &REMOTE_OUTCOMES,
-            &self.remote,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_handoff_total",
-            "outcome",
-            &HANDOFFS,
-            &self.handoff,
-        );
-        write_single_labeled(
-            &mut output,
-            "kxed_task_cron_seen_transfer_total",
-            "outcome",
-            &SEEN_TRANSFERS,
-            &self.seen_transfer,
-        );
-        self.cron_control.render(&mut output);
-        let _ = writeln!(output, "# TYPE kxed_task_cron_migration_total counter");
-        let _ = writeln!(
+        let single: [SingleLabeled<'_>; 10] = [
+            (
+                "kxed_task_reject_total",
+                "Task submissions rejected at admission, by reason.",
+                "scope=\"admission\",reason",
+                &REJECT_REASONS,
+                &self.reject,
+            ),
+            (
+                "kxed_task_attempt_total",
+                "Task attempts finished, by outcome; timeout is only the local attempt deadline.",
+                "outcome",
+                &ATTEMPTS,
+                &self.attempt,
+            ),
+            (
+                "kxed_task_settlement_ignored_total",
+                "Late or fenced settlements ignored, by reason.",
+                "reason",
+                &IGNORED,
+                &self.ignored,
+            ),
+            (
+                "kxed_task_route_total",
+                "Task attempts routed locally or to another process.",
+                "scope",
+                &ROUTES,
+                &self.route,
+            ),
+            (
+                "kxed_task_cancel_total",
+                "Task cancellation requests, by outcome.",
+                "outcome",
+                &CANCELS,
+                &self.cancel,
+            ),
+            (
+                "kxed_task_result_read_total",
+                "Task result reads, by outcome.",
+                "outcome",
+                &READS,
+                &self.read,
+            ),
+            (
+                "kxed_task_cron_occurrence_total",
+                "Cron occurrences handled, by outcome.",
+                "outcome",
+                &OCCURRENCES,
+                &self.occurrence,
+            ),
+            (
+                "kxed_task_remote_execute_total",
+                "Remote execution attempts seen by the coordinator, by outcome.",
+                "outcome",
+                &REMOTE_OUTCOMES,
+                &self.remote,
+            ),
+            (
+                "kxed_task_handoff_total",
+                "Stored Task attempts handed back to storage, by outcome.",
+                "outcome",
+                &HANDOFFS,
+                &self.handoff,
+            ),
+            (
+                "kxed_task_cron_seen_transfer_total",
+                "Cron seen-window handoffs, by outcome.",
+                "outcome",
+                &SEEN_TRANSFERS,
+                &self.seen_transfer,
+            ),
+        ];
+        for (name, help, label, values, slots) in single {
+            write_single_labeled(output, name, help, label, values, slots);
+        }
+        self.cron_control.render(output);
+        write_counter(
             output,
-            "kxed_task_cron_migration_total {}",
-            self.migration.load(Ordering::Relaxed)
+            "kxed_task_cron_migration_total",
+            "Cron ownership flips between owned and foreign.",
+            self.migration.load(Ordering::Relaxed),
         );
-        let _ = writeln!(
+        write_counter(
             output,
-            "# TYPE kxed_task_cron_placement_unavailable_total counter"
+            "kxed_task_cron_placement_unavailable_total",
+            "Cron placement lookups that returned unavailable.",
+            self.placement_unavailable.load(Ordering::Relaxed),
         );
-        let _ = writeln!(
-            output,
-            "kxed_task_cron_placement_unavailable_total {}",
-            self.placement_unavailable.load(Ordering::Relaxed)
-        );
-        let _ = writeln!(output, "# TYPE kxed_task_duration_seconds_total counter");
-        let _ = writeln!(
-            output,
-            "kxed_task_duration_seconds_total {}",
-            self.duration_nanos.load(Ordering::Relaxed) as f64 / 1e9
-        );
-        output
     }
 }
 
-pub(super) fn started_index(mode: TaskMode, origin: &TaskOrigin) -> usize {
-    mode_index(mode) * TRIGGERS.len() + origin_index(origin)
+pub(super) fn write_header(output: &mut String, name: &str, kind: &str, help: &str) {
+    let _ = writeln!(output, "# HELP {name} {help}");
+    let _ = writeln!(output, "# TYPE {name} {kind}");
 }
 
-pub(super) fn terminal_index(mode: TaskMode, status: TaskStatus) -> Option<usize> {
-    let status = match status {
-        TaskStatus::Succeeded => 0,
-        TaskStatus::Failed => 1,
-        TaskStatus::Cancelled => 2,
-        TaskStatus::DeadlineExceeded => 3,
-        TaskStatus::Lost => 4,
-        _ => return None,
-    };
-    Some(mode_index(mode) * TERMINALS.len() + status)
-}
-
-pub(super) fn reject_index(error: &TaskSubmitError) -> usize {
-    match error {
-        TaskSubmitError::Closed => 0,
-        TaskSubmitError::ForbiddenOrigin => 1,
-        TaskSubmitError::CancelledBeforeAdmission => 2,
-        TaskSubmitError::NoExecutor => 3,
-        TaskSubmitError::TooLarge => 4,
-        TaskSubmitError::InvalidTrigger(_) => 5,
-        TaskSubmitError::InvalidOptions(_) => 6,
-        TaskSubmitError::IdempotencyConflict => 7,
-        TaskSubmitError::AdmissionTimeout => 8,
-        TaskSubmitError::Serialization => 9,
-        TaskSubmitError::Storage(TaskStoreError::Overloaded) => 11,
-        TaskSubmitError::Storage(_) => 10,
-    }
-}
-
-pub(super) fn occurrence_index(outcome: CronOccurrenceOutcome) -> usize {
-    match outcome {
-        CronOccurrenceOutcome::Accepted => 0,
-        CronOccurrenceOutcome::Skipped => 1,
-        CronOccurrenceOutcome::Cancelled => 2,
-        CronOccurrenceOutcome::Deferred => 3,
-    }
-}
-
-pub(super) fn attempt_index(outcome: AttemptOutcome) -> usize {
-    match outcome {
-        AttemptOutcome::Success => 0,
-        AttemptOutcome::Business => 1,
-        AttemptOutcome::Panic => 2,
-        AttemptOutcome::Codec => 3,
-        AttemptOutcome::Timeout => 4,
-        AttemptOutcome::Lost => 5,
-    }
-}
-
-pub(super) fn read_index(outcome: ResultReadOutcome) -> usize {
-    match outcome {
-        ResultReadOutcome::Ok => 0,
-        ResultReadOutcome::Expired => 1,
-        ResultReadOutcome::Mismatch => 2,
-        ResultReadOutcome::NotFound => 3,
-    }
-}
-
-pub(super) fn remote_execute_index(outcome: RemoteExecuteOutcome) -> usize {
-    match outcome {
-        RemoteExecuteOutcome::Executed => 0,
-        RemoteExecuteOutcome::Fallback => 1,
-        RemoteExecuteOutcome::Indeterminate => 2,
-        RemoteExecuteOutcome::Panic => 3,
-        RemoteExecuteOutcome::NoExecutor => 4,
-        RemoteExecuteOutcome::AffinityUnavailable => 5,
-    }
-}
-
-pub(super) fn seen_transfer_index(outcome: SeenTransferOutcome) -> usize {
-    match outcome {
-        SeenTransferOutcome::Applied => 0,
-        SeenTransferOutcome::Stale => 1,
-        SeenTransferOutcome::Unknown => 2,
-        SeenTransferOutcome::Failed => 3,
-    }
-}
-
-fn mode_index(mode: TaskMode) -> usize {
-    match mode {
-        TaskMode::Normal => 0,
-        TaskMode::Map => 1,
-        TaskMode::MapReduce => 2,
-    }
-}
-
-fn origin_index(origin: &TaskOrigin) -> usize {
-    match origin {
-        TaskOrigin::Instance(crate::InstanceTrigger::Now) => 0,
-        TaskOrigin::Instance(crate::InstanceTrigger::At(_)) => 1,
-        TaskOrigin::Instance(crate::InstanceTrigger::After(_)) => 2,
-        TaskOrigin::Cron(_) => 3,
-    }
-}
-
-fn write_gauge(output: &mut String, name: &str, value: usize) {
-    let _ = writeln!(output, "# TYPE {name} gauge");
+pub(super) fn write_counter(output: &mut String, name: &str, help: &str, value: u64) {
+    write_header(output, name, "counter", help);
     let _ = writeln!(output, "{name} {value}");
 }
 
 fn write_labeled(
     output: &mut String,
-    name: &str,
-    first: &str,
-    first_values: &[&str],
-    second: &str,
-    second_values: &[&str],
+    (name, help): (&str, &str),
+    (first, first_values): (&str, &[&str]),
+    (second, second_values): (&str, &[&str]),
     slots: &[AtomicU64],
 ) {
-    let _ = writeln!(output, "# TYPE {name} counter");
-    for (mode, mode_name) in first_values.iter().enumerate() {
-        for (trigger, trigger_name) in second_values.iter().enumerate() {
-            let value = slots[mode * second_values.len() + trigger].load(Ordering::Relaxed);
+    write_header(output, name, "counter", help);
+    for (row, first_value) in first_values.iter().enumerate() {
+        for (column, second_value) in second_values.iter().enumerate() {
+            let value = slots[row * second_values.len() + column].load(Ordering::Relaxed);
             let _ = writeln!(
                 output,
-                "{name}{{{first}=\"{mode_name}\",{second}=\"{trigger_name}\"}} {value}"
+                "{name}{{{first}=\"{first_value}\",{second}=\"{second_value}\"}} {value}"
             );
         }
     }
@@ -334,11 +230,12 @@ fn write_labeled(
 pub(super) fn write_single_labeled(
     output: &mut String,
     name: &str,
+    help: &str,
     label: &str,
     values: &[&str],
     slots: &[AtomicU64],
 ) {
-    let _ = writeln!(output, "# TYPE {name} counter");
+    write_header(output, name, "counter", help);
     for (index, value_name) in values.iter().enumerate() {
         let value = slots[index].load(Ordering::Relaxed);
         let _ = writeln!(output, "{name}{{{label}=\"{value_name}\"}} {value}");

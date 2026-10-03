@@ -18,6 +18,10 @@ pub(crate) enum StoredOutcome {
     DeadlineExceeded,
     Lost,
     FailedMapperStateTooLarge { limit: usize },
+    // 已持久化的结果按变体序号解码，新变体只能追加在尾部。
+    FailedNotExecuted { attempt: u32 },
+    FailedIndeterminate { attempt: u32 },
+    FailedUnreadable,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

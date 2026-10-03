@@ -17,6 +17,9 @@ pub struct SqlTaskStoreConfig {
     /// 来自全应用的 `[audit]` 配置，不属于 `tasks.storage`；TaskPlugin 在连接前覆盖。
     #[serde(skip, default = "bigint")]
     pub actor_id: ActorIdKind,
+    /// 承认集群里相对路径或内存 SQLite 按进程分裂是有意为之，不再 warn，`kxed_task_storage_degraded` 为 0。
+    #[serde(default)]
+    pub allow_process_local_in_cluster: bool,
 }
 
 impl Default for SqlTaskStoreConfig {
@@ -28,6 +31,7 @@ impl Default for SqlTaskStoreConfig {
             startup_timeout: Duration::from_secs(10),
             connect_timeout: Duration::from_secs(5),
             actor_id: bigint(),
+            allow_process_local_in_cluster: false,
         }
     }
 }
@@ -52,12 +56,7 @@ impl SqlTaskStoreConfig {
             self.startup_timeout,
             self.connect_timeout,
         )?;
-        match url.split_once(':').map(|(scheme, _)| scheme) {
-            Some("sqlite") if cfg!(feature = "storage-sqlite") => {}
-            Some("postgres" | "postgresql") if cfg!(feature = "storage-postgres") => {}
-            Some("mysql") if cfg!(feature = "storage-mysql") => {}
-            _ => return Err(TaskStoreError::UnsupportedBackend),
-        }
+        super::locality::check_scheme(url)?;
         // 驱动在连接时做同样的解析，失败的错误文本带整条连接串（含密码），必须在这里先拒绝。
         url::Url::parse(url)
             .map(drop)

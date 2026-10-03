@@ -1,8 +1,6 @@
-use super::tasks_api::storage_error;
 use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::prelude::*;
-use kxed::task_storage::TaskStoreError;
 use kxed::{IdempotencyKey, TaskId, TaskSubmitError};
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
@@ -62,33 +60,19 @@ pub(super) fn with_client_key(
     Ok(options.with_idempotency_key(key))
 }
 
-/// 永久性的请求错误用 4xx，避免把同一个非法请求变成客户端与 LB 眼里可重试的 503。
+/// 状态码沿用框架的 `AppErr::from`；提交结局未知时回带 TaskId 的 504 正文，压测工具按它对账。
 pub(super) fn submit_error(error: TaskSubmitError) -> SubmitErr {
-    let status = match error {
-        TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) => {
-            return SubmitErr::CommitUnknown(id)
-        }
-        TaskSubmitError::Storage(error) => return storage_error(error).into(),
-        TaskSubmitError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-        TaskSubmitError::InvalidTrigger(_) | TaskSubmitError::InvalidOptions(_) => {
-            StatusCode::BAD_REQUEST
-        }
-        TaskSubmitError::IdempotencyConflict => StatusCode::CONFLICT,
-        TaskSubmitError::Closed
-        | TaskSubmitError::AdmissionTimeout
-        | TaskSubmitError::NoExecutor
-        | TaskSubmitError::CancelledBeforeAdmission => StatusCode::SERVICE_UNAVAILABLE,
-        TaskSubmitError::ForbiddenOrigin | TaskSubmitError::Serialization => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    };
-    AppErr::new(status, error.to_string()).into()
+    match error.commit_unknown_id() {
+        Some(id) => SubmitErr::CommitUnknown(id),
+        None => AppErr::from(error).into(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use kxed::axum::http::header::RETRY_AFTER;
+    use kxed::task_storage::TaskStoreError;
 
     #[test]
     fn an_unknown_commit_names_the_task_and_is_not_a_retryable_503() {

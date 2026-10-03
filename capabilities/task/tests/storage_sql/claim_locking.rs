@@ -52,12 +52,9 @@ async fn concurrent_claimers_split_a_backlog_without_overlap_or_loss() {
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let held = fixture.store.admit(admission()).await.unwrap();
     let mut free = HashSet::new();
     for _ in 0..3 {
@@ -92,12 +89,9 @@ async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
 
 /// 队头连续多页都被其他事务锁住时，领取仍要按序拿到其后的空闲行，不能因窗口放大越过未尝试的键。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let mut ids = Vec::new();
     for _ in 0..70 {
         ids.push(fixture.store.admit(admission()).await.unwrap());

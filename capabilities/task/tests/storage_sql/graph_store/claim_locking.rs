@@ -24,12 +24,9 @@ pub(super) async fn lock_graph(fixture: &DatabaseFixture, root: TaskLease) -> Da
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_claim_skips_a_graph_locked_by_another_claimer() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     for ordinal in 0..2 {
         fixture
@@ -56,12 +53,9 @@ async fn a_claim_skips_a_graph_locked_by_another_claimer() {
 
 /// 被锁住图的 child 排在队头时，领取不能逐页重新挑到它们，排在其后的就绪任务要在一次领取内拿到。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let mut definition = definition(TaskMode::Map);
     definition.max_children = 4096;
     definition.max_bytes = 4096 * 2048;
@@ -178,12 +172,9 @@ async fn a_claim_resumed_after_committing_several_graphs_keeps_each_in_flight_bu
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     for ordinal in 0..2 {
         fixture

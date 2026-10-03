@@ -1,19 +1,13 @@
 use super::service_support::{options, until, Host, Probe};
 use super::support::DatabaseFixture;
-use bytes::Bytes;
-use counters::{take, ClaimInFlight};
-use kxed_core::audit::Actor;
-use kxed_task::storage::{
-    ClaimedTasks, CronAdmission, CronAdvance, SqlTaskStore, StoredTask, TaskAdmission,
-    TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
-};
-use kxed_task::{InstanceTrigger, TaskFuture, TaskId, TaskOutcome, TaskStatus};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use kxed_task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
+use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskStatus};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
-use std::time::Duration;
 
 mod checkpoint;
 mod claim_admission;
+mod clock;
 mod confirmation;
 mod counters;
 mod cron;
@@ -31,6 +25,7 @@ mod renewal;
 mod results;
 mod scheduling;
 mod shutdown;
+mod task_store;
 
 pub(crate) struct FaultStore {
     inner: SqlTaskStore,
@@ -89,6 +84,7 @@ pub(crate) struct FaultStore {
     fail_prunes: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
+    clock_offset_millis: AtomicI64,
 }
 
 impl FaultStore {
@@ -150,201 +146,7 @@ impl FaultStore {
             fail_prunes: AtomicUsize::new(0),
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
+            clock_offset_millis: AtomicI64::new(0),
         })
-    }
-}
-
-impl TaskStore for FaultStore {
-    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        Box::pin(async move {
-            if self.drop_admission.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::CommitUnknown(task.id));
-            }
-            let id = self.inner.admit(task).await?;
-            *self.admitted.lock().unwrap() = Some(id);
-            if self.hold_admission_reply.load(Ordering::Acquire) {
-                std::future::pending::<()>().await;
-            }
-            if self.lose_admission_reply.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::CommitUnknown(id));
-            }
-            Ok(id)
-        })
-    }
-
-    fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
-        self.inner.get(id)
-    }
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        *self.inspections.lock().unwrap().entry(id).or_default() += 1;
-        self.inner.inspect(id)
-    }
-    fn observe_lease(
-        &self,
-        lease: TaskLease,
-    ) -> TaskFuture<'_, Result<Option<kxed_task::storage::TaskLeaseSnapshot>, TaskStoreError>> {
-        self.observations.fetch_add(1, Ordering::AcqRel);
-        if take(&self.fail_observations) {
-            return Box::pin(async { Err(TaskStoreError::Unavailable) });
-        }
-        if self.corrupt_observations.load(Ordering::Acquire) {
-            return Box::pin(async { Err(TaskStoreError::CorruptRecord) });
-        }
-        self.inner.observe_lease(lease)
-    }
-    fn claim(
-        &self,
-        mut request: TaskClaim,
-    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
-        request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire))
-            + self.claim_overshoot.load(Ordering::Acquire);
-        Box::pin(async move {
-            if self.corrupt_claim.load(Ordering::Acquire) {
-                return Err(TaskStoreError::CorruptRecord);
-            }
-            assert!(
-                !self.panic_claim.load(Ordering::Acquire),
-                "injected claim panic"
-            );
-            if take(&self.fail_claims) {
-                return Err(TaskStoreError::Unavailable);
-            }
-            let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
-            self.max_claims_in_flight
-                .fetch_max(in_flight, Ordering::AcqRel);
-            let counted = ClaimInFlight(&self.claims_in_flight);
-            let slow = self.slow_claim_millis.load(Ordering::Acquire);
-            tokio::time::sleep(Duration::from_millis(slow)).await;
-            let records = self.inner.claim(request).await;
-            drop(counted);
-            let records = records?;
-            self.claimed.fetch_add(records.len(), Ordering::AcqRel);
-            if !records.is_empty() {
-                let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
-                tokio::time::sleep(Duration::from_millis(delay)).await;
-            }
-            Ok(records)
-        })
-    }
-    fn claim_rounds(
-        &self,
-        request: TaskClaim,
-    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
-        Box::pin(async move {
-            let tasks = self.claim(request).await?;
-            // 领到部分租约后的续领失败：已领到的照常返回，并带出打断它的错误。
-            let interrupted =
-                !tasks.is_empty() && self.interrupt_claims.swap(false, Ordering::AcqRel);
-            let interrupted = interrupted.then_some(TaskStoreError::Unavailable);
-            Ok(ClaimedTasks { tasks, interrupted })
-        })
-    }
-    fn renew(
-        &self,
-        lease: TaskLease,
-        duration: Duration,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        if take(&self.fail_renewals) {
-            return Box::pin(async { Err(TaskStoreError::Unavailable) });
-        }
-        self.inner.renew(lease, duration)
-    }
-    fn checkpoint(
-        &self,
-        lease: TaskLease,
-        checkpoint: TaskCheckpoint,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        if take(&self.fail_checkpoints) {
-            return Box::pin(async { Err(TaskStoreError::Unavailable) });
-        }
-        // 第一个租约的 begin 照常提交，但每次确认都丢失，直到本机放弃；其余检查点与后续租约不受影响。
-        if self.lose_first_begin_replies.load(Ordering::Acquire)
-            && checkpoint.status == TaskStatus::Running
-            && *self.first_begin_lease.lock().unwrap().get_or_insert(lease) == lease
-        {
-            return Box::pin(async move {
-                self.inner.checkpoint(lease, checkpoint).await?;
-                Err(TaskStoreError::CommitUnknown(lease.id))
-            });
-        }
-        // 指定状态的检查点已提交而答复一直不回：停机只能丢弃仍在等待的写入。
-        if *self.hold_reply.lock().unwrap() == Some(checkpoint.status) {
-            return Box::pin(async move {
-                self.inner.checkpoint(lease, checkpoint).await?;
-                *self.first_begin_lease.lock().unwrap() = Some(lease);
-                std::future::pending().await
-            });
-        }
-        self.inner.checkpoint(lease, checkpoint)
-    }
-
-    fn finish(
-        &self,
-        lease: TaskLease,
-        status: TaskStatus,
-        result: Bytes,
-        retention: Duration,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(async move {
-            self.finish_calls.fetch_add(1, Ordering::AcqRel);
-            if self.corrupt_finish.load(Ordering::Acquire) {
-                return Err(TaskStoreError::CorruptRecord);
-            }
-            if self.block_finish.load(Ordering::Acquire) {
-                std::future::pending::<()>().await;
-            }
-            if take(&self.fail_finishes) {
-                return Err(TaskStoreError::Unavailable);
-            }
-            let won = self.inner.finish(lease, status, result, retention).await?;
-            if take(&self.lose_finish_replies) {
-                return Err(TaskStoreError::CommitUnknown(lease.id));
-            }
-            Ok(won)
-        })
-    }
-
-    fn cancel(
-        &self,
-        id: TaskId,
-        result: Bytes,
-        retention: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(async move {
-            self.cancel_calls.fetch_add(1, Ordering::AcqRel);
-            if self.block_cancel.load(Ordering::Acquire) {
-                return Err(TaskStoreError::Unavailable);
-            }
-            if self.corrupt_cancel.load(Ordering::Acquire) {
-                return Err(TaskStoreError::CorruptRecord);
-            }
-            let status = self.inner.cancel(id, result, retention, actor).await?;
-            if self.lose_cancel_reply.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::CommitUnknown(id));
-            }
-            Ok(status)
-        })
-    }
-    fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(async move {
-            let in_flight = self.releases_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
-            self.max_releases_in_flight
-                .fetch_max(in_flight, Ordering::AcqRel);
-            let counted = ClaimInFlight(&self.releases_in_flight);
-            let slow = self.slow_release_millis.load(Ordering::Acquire);
-            tokio::time::sleep(Duration::from_millis(slow)).await;
-            drop(counted);
-            self.inner.release(lease).await
-        })
-    }
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        if take(&self.fail_prunes) {
-            return Box::pin(async { Err(TaskStoreError::Unavailable) });
-        }
-        self.inner.prune(limit)
-    }
-    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
-        self.inner.health()
     }
 }

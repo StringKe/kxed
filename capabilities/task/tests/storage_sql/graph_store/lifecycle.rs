@@ -4,7 +4,7 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{GraphPhase, GraphStore, TaskStore, TaskStoreError};
 use kxed_task::{TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -72,12 +72,9 @@ async fn post_map_state_and_ordered_results_survive_reconnection_and_reduce_repl
 
 /// 关闭子任务只锁住这张图的子任务行，同一 namespace 里被别的事务持有的无关行不能挡住 root 结算。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn closing_graph_children_does_not_wait_for_unrelated_locked_rows() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait for");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     let request = child(root, 0, "first");
     let child_id = request.task.id;

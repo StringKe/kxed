@@ -89,6 +89,12 @@ if op == 'checkpoint' then
     return true
 end
 
+if op == 'unexplained' then
+    record.unexplained = (record.unexplained or 0) + 1
+    save(task_key(record.id), record)
+    return record.unexplained
+end
+
 if op == 'release' then
     local audit = stamp(task_key(record.id), request.by)
     if record.state ~= 0 then record.state = 1 end

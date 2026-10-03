@@ -62,6 +62,17 @@ impl DatabaseFixture {
     }
 }
 
+/// 行锁用例标了 `#[ignore]`，只在 PostgreSQL 与 MySQL 轮次运行；落到 SQLite 说明轮次漏设变量，直接失败。
+pub async fn row_lock_fixture() -> DatabaseFixture {
+    let fixture = DatabaseFixture::new().await;
+    assert_ne!(
+        fixture.database.get_database_backend(),
+        sea_orm::DbBackend::Sqlite,
+        "row-lock cases require KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL"
+    );
+    fixture
+}
+
 /// 注入的连接由调用方配置 SQLite 日志模式；与 `SqlTaskStore::connect` 一致使用 WAL。
 /// rollback journal 下停在读取中的进程持有 SHARED 锁，其他进程的提交与新读取会一直 busy。
 pub async fn connect(url: &str) -> DatabaseConnection {
@@ -125,7 +136,12 @@ pub fn assert_stopped_service_reported(result: kxed_core::plugin::PluginResult) 
 pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
     super::service_support::options()
         .with_idempotency_key(kxed_task::IdempotencyKey::new(key).unwrap())
-        .with_retry(kxed_task::RetryPolicy::fixed(2, backoff).unwrap())
+        .with_retry(
+            kxed_task::RetryPolicy::fixed(2, backoff)
+                .unwrap()
+                .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+                .unwrap(),
+        )
 }
 
 /// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled。退避长于存储重试间隔时租约随即交还。

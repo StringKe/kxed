@@ -1,24 +1,20 @@
-use super::envelope::{due_instant, system_instant, Envelope, MAX_TAKEOVERS};
-use super::failure::{record_error, release};
-use super::finish::FinishAttempts;
-use super::{ExecutionLease, Renewal};
-use crate::codec::encode_bounded;
-use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
+use super::Ran;
+use crate::durable::failure::{record_error, release};
+use crate::durable::finish::FinishAttempts;
+use crate::durable::{ExecutionLease, Renewal};
+use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::StorageOperation;
-use crate::registry::Registry;
-use crate::runtime::{
-    admit_encoded_root, deadline_after, EncodedRoot, InflightGuard, RuntimeShared,
-};
-use crate::storage::{StoredTask, TaskStore, TaskStoreError};
-use crate::{TaskFuture, TaskMode, TaskStatus, TaskSubmitError};
+use crate::runtime::RuntimeShared;
+use crate::storage::TaskStoreError;
+use crate::TaskStatus;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::time::Instant;
 
-struct OwnedEntry {
-    shared: Arc<RuntimeShared>,
-    entry: Arc<Entry>,
-    lease: Arc<ExecutionLease>,
+pub(super) struct OwnedEntry {
+    pub shared: Arc<RuntimeShared>,
+    pub entry: Arc<Entry>,
+    pub lease: Arc<ExecutionLease>,
 }
 
 impl Drop for OwnedEntry {
@@ -29,148 +25,9 @@ impl Drop for OwnedEntry {
     }
 }
 
-/// 只有本机确认提交了终态才返回 `Settled`；另两种不发完成提示。
-pub(super) enum Ran {
-    Settled,
-    Released,
-    Rejected(TaskSubmitError),
-}
-
-pub(super) fn run(
-    shared: Arc<RuntimeShared>,
-    registry: Arc<Registry>,
-    store: Arc<dyn TaskStore>,
-    signals: Arc<super::signals::Signals>,
-    record: StoredTask,
-    claimed_at: Instant,
-    memory: Option<crate::capacity::ByteLease>,
-) -> TaskFuture<'static, Result<Ran, TaskStoreError>> {
-    let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
-    Box::pin(async move {
-        let _inflight = inflight;
-        let token = record.lease.ok_or(TaskStoreError::CorruptRecord)?;
-        let admission = record.admission;
-        let declaration = admission.task_type;
-        let actor = admission.actor;
-        let target = registry
-            .cron_target(declaration.kind, &declaration.identity, declaration.version)
-            .ok_or(TaskStoreError::CorruptRecord)?;
-        let mut envelope = Envelope::decode(&admission.input)?;
-        if target.runner.mode() != envelope.mode
-            || envelope.payload.len() > target.max_input_bytes
-            || envelope.result_limit > target.max_result_bytes
-        {
-            return Err(TaskStoreError::CorruptRecord);
-        }
-        let options = envelope.options()?;
-        let due = due_instant(admission.due_unix_millis)?;
-        let deadline = envelope.deadline.map(system_instant).transpose()?;
-        // 上一个 owner 开始了用户代码却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt。
-        // 本地信封记成未开始的新 attempt，本机没有运行就交还时存储仍保留 started，由下一个 owner 计这次接管。
-        let takeover = envelope.started;
-        if takeover {
-            envelope.attempt += 1;
-            envelope.started = false;
-            envelope.handoffs = 0;
-        }
-        let lease = ExecutionLease::new(
-            store.clone(),
-            token,
-            envelope.clone(),
-            claimed_at + shared.settings.storage_lease_duration,
-            shared.settings.control_deadline,
-            shared.settings.storage_retry_backoff(),
-            shared.metrics.clone(),
-            shared.lease_stop.child_token(),
-        );
-        if !lease.is_live() {
-            return Ok(Ran::Released);
-        }
-        // 接管次数有界，否则每次都让进程崩溃的 handler、mapper 或 reducer 会被无限重领；图 root 不重试，只有一次 attempt。
-        let attempts = match envelope.mode {
-            TaskMode::Normal => envelope.retry.max_attempts(),
-            TaskMode::Map | TaskMode::MapReduce => 1,
-        };
-        if takeover && envelope.attempt >= attempts + MAX_TAKEOVERS {
-            let lost = StoredResult {
-                kind: declaration.kind,
-                version: declaration.version,
-                outcome: StoredOutcome::Lost,
-            };
-            let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
-            let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
-            lease.revoke();
-            let result = tokio::time::timeout(shared.settings.control_deadline, finish).await;
-            return match result {
-                Ok(Ok(true)) => {
-                    let mode = envelope.mode;
-                    shared
-                        .metrics
-                        .record_settled(mode, TaskStatus::Lost, claimed_at.elapsed());
-                    tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
-                    Ok(Ran::Settled)
-                }
-                Ok(Ok(false)) => Ok(Ran::Released),
-                _ => {
-                    shared
-                        .metrics
-                        .record_storage_error(StorageOperation::Finish);
-                    record_error(&result).map_or(Ok(Ran::Released), Err)
-                }
-            };
-        }
-        if envelope.mode != TaskMode::Normal {
-            return super::graph::run(
-                shared,
-                target,
-                envelope,
-                lease,
-                signals,
-                memory.ok_or(TaskStoreError::CorruptRecord)?,
-                actor,
-            )
-            .await;
-        }
-        let attempt = envelope.attempt;
-        let root = EncodedRoot {
-            fixed_id: Some(admission.id),
-            kind: declaration.kind,
-            identity: target.identity,
-            version: declaration.version,
-            type_id: target.type_id,
-            payload: envelope.payload,
-            runner: target.runner,
-            origin: envelope.origin,
-            scheduled: due > Instant::now(),
-            due,
-            deadline,
-            context_deadline: envelope.deadline,
-            options,
-            durable: Some(lease.clone()),
-            attempt,
-            actor,
-        };
-        let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
-        let admitted = match admit_encoded_root(&shared, root, limit).await {
-            Ok(admitted) => admitted,
-            Err(error) => {
-                lease.revoke();
-                release(&shared, &*store, token).await;
-                return Ok(Ran::Rejected(error));
-            }
-        };
-        let owned = OwnedEntry {
-            shared,
-            entry: admitted.entry,
-            lease,
-        };
-        settle(&owned, &signals).await
-    })
-}
-
-async fn settle(
+pub(super) async fn settle(
     owned: &OwnedEntry,
-    signals: &super::signals::Signals,
+    signals: &crate::durable::signals::Signals,
 ) -> Result<Ran, TaskStoreError> {
     let settings = &owned.shared.settings;
     let mut renewal = Instant::now() + settings.storage_lease_duration / 3;

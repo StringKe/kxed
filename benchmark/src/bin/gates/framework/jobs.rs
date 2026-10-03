@@ -169,9 +169,9 @@ async fn submit_immediate(
             assert_succeeded(&handle).await?;
             Ok(())
         }
-        Err(TaskSubmitError::AdmissionTimeout) => {
+        Err(TaskSubmitError::AdmissionTimeout | TaskSubmitError::ResultsFull) => {
             tokio::task::yield_now().await;
-            Err("immediate Task admission timed out".into())
+            Err("immediate Task admission was rejected at capacity".into())
         }
         Err(error) => Err(format!("immediate Task submit: {error}")),
     }

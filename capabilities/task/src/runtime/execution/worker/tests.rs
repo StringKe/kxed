@@ -8,19 +8,19 @@ use bytes::Bytes;
 use std::any::TypeId;
 use std::sync::atomic::Ordering;
 
-/// 停机与 worker 结算竞争：持久 retry 已写入存储时，本地必须以交还租约收尾，不能落终态 Failed。
-#[tokio::test]
-async fn a_persisted_retry_is_not_settled_as_failed_by_a_concurrent_shutdown() {
-    let registry = crate::registry::Registry::default();
-    registry.register_normal::<RetryProbe>().unwrap();
-    let runner = registry.runner::<RetryProbe>().unwrap();
-    let shared = RuntimeShared::new(
+fn shared() -> Arc<RuntimeShared> {
+    RuntimeShared::new(
         Arc::new(TaskSettings::default()),
         InstalledTaskAdapter::local().inner(),
         Arc::new(LocalCronPlacement),
         Default::default(),
-    );
-    let retry = RetryPolicy::fixed(3, Duration::from_millis(10)).unwrap();
+    )
+}
+
+async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry>, WorkItem) {
+    let registry = crate::registry::Registry::default();
+    registry.register_normal::<RetryProbe>().unwrap();
+    let runner = registry.runner::<RetryProbe>().unwrap();
     let root = EncodedRoot {
         fixed_id: None,
         kind: RetryProbe::KIND,
@@ -40,26 +40,100 @@ async fn a_persisted_retry_is_not_settled_as_failed_by_a_concurrent_shutdown() {
         actor: kxed_core::audit::Actor::system(),
     };
     let deadline = Instant::now() + Duration::from_secs(1);
-    let entry = admit_encoded_root(&shared, root, deadline)
+    let entry = admit_encoded_root(shared, root, deadline)
         .await
         .unwrap()
         .entry;
-    let mut work = entry.take_ready_work().unwrap();
-    work.retry_due = Some(Instant::now() + Duration::from_millis(10));
-    shared.stopping.store(true, Ordering::Release);
+    let work = entry.take_ready_work().unwrap();
+    (entry, work)
+}
 
-    let error = Bytes::from_static(b"\"boom\"");
-    let result = WorkerResult::Execution(Execution::Business(error));
+fn business_retry() -> RetryPolicy {
+    RetryPolicy::fixed(3, Duration::from_millis(10))
+        .unwrap()
+        .with_retryable_failures(&[RetryableFailure::Business])
+        .unwrap()
+}
+
+fn finish(shared: &RuntimeShared, entry: &Arc<Entry>, work: WorkItem, result: WorkerResult) {
     finish_worker(
-        &shared,
+        shared,
         WorkerDone {
             entry: entry.clone(),
             work,
             result,
         },
     );
+}
+
+/// 停机与 worker 结算竞争：持久 retry 已写入存储时，本地必须以交还租约收尾，不能落终态 Failed。
+#[tokio::test]
+async fn a_persisted_retry_is_not_settled_as_failed_by_a_concurrent_shutdown() {
+    let shared = shared();
+    let (entry, mut work) = admitted(&shared, business_retry()).await;
+    work.retry_due = Some(Instant::now() + Duration::from_millis(10));
+    shared.stopping.store(true, Ordering::Release);
+
+    let error = Bytes::from_static(b"\"boom\"");
+    finish(
+        &shared,
+        &entry,
+        work,
+        WorkerResult::Execution(Execution::Business(error)),
+    );
 
     assert_eq!(entry.status(), TaskStatus::Cancelled);
+    shared.expire_all();
+}
+
+#[tokio::test]
+async fn the_default_fixed_policy_retries_an_attempt_that_did_not_run() {
+    let shared = shared();
+    let retry = RetryPolicy::fixed(3, Duration::from_millis(10)).unwrap();
+    let (entry, work) = admitted(&shared, retry).await;
+    finish(&shared, &entry, work, WorkerResult::NotExecuted);
+    assert!(!entry.is_terminal());
+    assert_ne!(entry.status(), TaskStatus::Failed);
+    shared.expire_all();
+}
+
+#[tokio::test]
+async fn the_default_fixed_policy_does_not_retry_an_unknown_outcome() {
+    let shared = shared();
+    let retry = RetryPolicy::fixed(3, Duration::from_millis(10)).unwrap();
+    let (entry, work) = admitted(&shared, retry).await;
+    finish(&shared, &entry, work, WorkerResult::Indeterminate);
+    assert_eq!(entry.status(), TaskStatus::Failed);
+    shared.expire_all();
+}
+
+#[tokio::test]
+async fn a_permanent_business_error_is_not_retried() {
+    let shared = shared();
+    let (entry, work) = admitted(&shared, business_retry()).await;
+    let error = Bytes::from(postcard::to_stdvec(&"fatal".to_owned()).unwrap());
+    finish(
+        &shared,
+        &entry,
+        work,
+        WorkerResult::Execution(Execution::Business(error)),
+    );
+    assert_eq!(entry.status(), TaskStatus::Failed);
+    shared.expire_all();
+}
+
+#[tokio::test]
+async fn a_retryable_business_error_is_retried() {
+    let shared = shared();
+    let (entry, work) = admitted(&shared, business_retry()).await;
+    let error = Bytes::from(postcard::to_stdvec(&"busy".to_owned()).unwrap());
+    finish(
+        &shared,
+        &entry,
+        work,
+        WorkerResult::Execution(Execution::Business(error)),
+    );
+    assert!(!entry.is_terminal());
     shared.expire_all();
 }
 
@@ -80,5 +154,9 @@ impl crate::TaskSpec for RetryProbe {
 impl crate::NormalTask for RetryProbe {
     fn run(self, _context: TaskContext) -> TaskFuture<'static, Result<(), String>> {
         Box::pin(async { Err("boom".to_owned()) })
+    }
+
+    fn is_retryable(error: &String) -> bool {
+        error != "fatal"
     }
 }

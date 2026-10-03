@@ -1,22 +1,22 @@
 use crate::{TaskOptionsError, TriggerError};
-use std::fmt::{Display, Formatter};
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronScheduleError {
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
     #[error("Cron schedule admission is closed")]
     Closed,
     #[error("EventHandler cannot create a Cron schedule")]
     ForbiddenOrigin,
     #[error("no Task executor is registered")]
     NoExecutor,
-    #[error("Cron schedule declaration exceeds its capacity")]
+    #[error("Cron schedule input or result declaration exceeds the configured limit")]
     TooLarge,
     #[error("{0}")]
-    InvalidSchedule(TriggerError),
+    InvalidSchedule(#[source] TriggerError),
     #[error("{0}")]
-    InvalidOptions(TaskOptionsError),
+    InvalidOptions(#[source] TaskOptionsError),
     #[error("Cron schedule admission timed out")]
     AdmissionTimeout,
     #[error("Cron template serialization failed")]
@@ -33,45 +33,44 @@ impl From<TaskOptionsError> for CronScheduleError {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronLookupError {
-    Storage(crate::storage::TaskStoreError),
+    #[error("{0}")]
+    Storage(#[source] crate::storage::TaskStoreError),
+    #[error("Cron schedule was not found")]
     NotFound,
+    #[error("Cron schedule kind mismatch: expected {expected_kind}, found {actual_kind}")]
     TypeMismatch {
         expected_kind: u16,
         actual_kind: u16,
     },
+    #[error("Cron schedule was created by a different Task declaration version")]
     SchemaMismatch,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronControlError {
-    Storage(crate::storage::TaskStoreError),
+    #[error("{0}")]
+    Storage(#[source] crate::storage::TaskStoreError),
+    #[error("Cron owner is unavailable; the cancellation is not confirmed cluster-wide")]
     Unavailable,
+    #[error("Cron control service is closed")]
     Closed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronReadError {
-    Storage(crate::storage::TaskStoreError),
+    #[error("{0}")]
+    Storage(#[source] crate::storage::TaskStoreError),
+    #[error("Cron page limit is invalid")]
     InvalidLimit,
+    #[error("Cron occurrence cursor does not belong to this schedule")]
     InvalidCursor,
+    #[error("Cron owner is unavailable")]
     Unavailable,
+    #[error("Cron control service is closed")]
     Closed,
 }
-
-macro_rules! display_debug {
-    ($type:ty) => {
-        impl Display for $type {
-            fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-                write!(formatter, "{self:?}")
-            }
-        }
-
-        impl std::error::Error for $type {}
-    };
-}
-
-display_debug!(CronLookupError);
-display_debug!(CronControlError);
-display_debug!(CronReadError);

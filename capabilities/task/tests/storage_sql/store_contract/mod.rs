@@ -10,13 +10,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub mod admission;
+pub mod checkpoint;
 pub mod cron;
 pub mod graph;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
 pub type Store = Arc<dyn TaskStore>;
 
-/// 为一个后端生成全部 Cron 与 Graph 合同用例；`$run` 打开两个连接、执行用例并清理后端。
+/// 为一个后端生成全部接纳、检查点、Cron 与 Graph 合同用例；`$run` 打开两个连接、执行用例并清理后端。
 macro_rules! contract_cases {
     (@each $attrs:tt $run:path; $($module:ident :: $case:ident),* $(,)?) => {
         $($crate::store_contract::contract_cases!(@case $attrs $run, $module, $case);)*
@@ -32,6 +33,9 @@ macro_rules! contract_cases {
         $crate::store_contract::contract_cases!(@each [$(#[$attr])*] $run;
             admission::immediate_admission_is_claimable_under_a_lagging_store_clock,
             admission::immediate_admission_keeps_its_due_under_a_leading_store_clock,
+            checkpoint::a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease,
+            checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
+            checkpoint::unexplained_claims_count_only_under_a_live_lease,
             cron::registration_is_idempotent_and_keeps_the_cursor,
             cron::advance_commits_exactly_one_occurrence_and_task,
             cron::advance_waits_for_the_store_clock,

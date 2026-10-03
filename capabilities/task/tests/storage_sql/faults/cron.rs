@@ -114,7 +114,7 @@ async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
                 failures: 0,
             },
             future_once(&fixture).await,
-            options().with_timeout(Duration::from_secs(30)).unwrap(),
+            options().with_timeout(Duration::from_secs(30)),
         )
         .await
         .unwrap();

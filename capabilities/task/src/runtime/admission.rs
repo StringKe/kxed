@@ -68,18 +68,20 @@ async fn admit_root(
     } else {
         &shared.ready_pool
     };
-    if !queue_pool.accepts(root.payload.len())
-        || !shared
-            .result_pool
-            .accepts(root.options.max_encoded_result_bytes())
-    {
+    let result_limit = root.options.result_limit();
+    if !queue_pool.accepts(root.payload.len()) || !shared.result_pool.accepts(result_limit) {
         return Err(TaskSubmitError::TooLarge);
+    }
+    // 先看结果保留区：它只在 retention 到期时腾出，排队等到 admission 期限只会把「满」报成超时。
+    // 这里只探测不占用，队列等待期间不压住别人的结果额度；排完队再按同样规则取。
+    if shared.result_pool.try_acquire_raw(result_limit)?.is_none() {
+        return Err(TaskSubmitError::ResultsFull);
     }
     let payload_lease = queue_pool.acquire_raw(root.payload.len()).await?;
     let result_lease = shared
         .result_pool
-        .acquire_raw(root.options.max_encoded_result_bytes())
-        .await?;
+        .try_acquire_raw(result_limit)?
+        .ok_or(TaskSubmitError::ResultsFull)?;
     let admission = shared
         .admission
         .read()
@@ -112,7 +114,7 @@ async fn admit_root(
         retry: root.options.retry(),
         idempotency_key: root.options.idempotency_key().cloned(),
         affinity: root.options.affinity().cloned(),
-        result_limit: root.options.max_encoded_result_bytes(),
+        result_limit,
         attempt: root.attempt,
         durable: root.durable,
         retry_due: None,

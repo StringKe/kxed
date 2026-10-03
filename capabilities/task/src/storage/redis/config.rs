@@ -98,6 +98,12 @@ impl RedisTaskStoreConfig {
         let tls = match scheme {
             "redis" | "valkey" => false,
             "rediss" | "valkeys" if cfg!(feature = "storage-redis-rustls") => true,
+            "rediss" | "valkeys" => {
+                return Err(TaskStoreError::FeatureDisabled {
+                    feature: "storage-redis-rustls",
+                    facade_feature: "task-redis-rustls",
+                })
+            }
             _ => return Err(TaskStoreError::UnsupportedBackend),
         };
         let config = Config::from_url(&format!("redis://{rest}")).map_err(|_| invalid_url)?;
@@ -153,6 +159,23 @@ mod tests {
             let (parsed, tls) = config.client_config().unwrap();
             assert!(tls, "{url}");
             assert!(parsed.tls.is_none(), "{url}");
+        }
+    }
+
+    #[cfg(not(feature = "storage-redis-rustls"))]
+    #[test]
+    fn tls_urls_without_the_rustls_feature_name_the_feature() {
+        for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
+            let config = RedisTaskStoreConfig {
+                url: url.to_owned().into(),
+                ..RedisTaskStoreConfig::default()
+            };
+            let error = config.client_config().unwrap_err();
+            assert!(
+                matches!(error, TaskStoreError::FeatureDisabled { .. }),
+                "{url}"
+            );
+            assert!(error.to_string().contains("task-redis-rustls"), "{error}");
         }
     }
 

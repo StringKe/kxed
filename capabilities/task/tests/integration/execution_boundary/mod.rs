@@ -15,7 +15,6 @@ fn options() -> TaskOptions {
     TaskOptions::new(128)
         .unwrap()
         .with_timeout(Duration::from_secs(1))
-        .unwrap()
 }
 
 fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {

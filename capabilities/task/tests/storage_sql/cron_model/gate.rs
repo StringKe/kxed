@@ -242,4 +242,13 @@ impl TaskStore for GateStore {
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
     }
+    fn hold_unexplained(
+        &self,
+        lease: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>> {
+        self.inner.hold_unexplained(lease)
+    }
+    fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        self.inner.clock()
+    }
 }

@@ -2,8 +2,8 @@ use crate::support;
 
 use kxed_task::{
     CancelOutcome, CancellationToken, IdempotencyKey, InstanceTrigger, ResultReadError,
-    RetryPolicy, TaskFailure, TaskLookupError, TaskOutcome, TaskService, TaskSettings, TaskStatus,
-    TaskSubmitError,
+    RetryPolicy, RetryableFailure, TaskFailure, TaskLookupError, TaskOutcome, TaskService,
+    TaskSettings, TaskStatus, TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -205,7 +205,9 @@ async fn retry_attempts_start_at_zero_and_attempt_timeout_is_bounded() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<FlakyTask>().unwrap();
     service.register_normal::<TimeoutTask>().unwrap();
-    let retry = RetryPolicy::fixed(3, Duration::from_secs(1)).unwrap();
+    let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
+        .and_then(|retry| retry.with_retryable_failures(&[RetryableFailure::Business]))
+        .unwrap();
     let flaky = service
         .submit(
             FlakyTask { fail_before: 2 },
@@ -229,6 +231,7 @@ async fn retry_attempts_start_at_zero_and_attempt_timeout_is_bounded() {
     let retry = RetryPolicy::fixed(2, Duration::ZERO)
         .unwrap()
         .with_attempt_timeout(Duration::from_secs(2))
+        .and_then(|retry| retry.with_retryable_failures(&[RetryableFailure::AttemptTimeout]))
         .unwrap();
     let timed = service
         .submit(

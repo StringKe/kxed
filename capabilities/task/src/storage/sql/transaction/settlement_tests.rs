@@ -1,5 +1,5 @@
 use super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
-use super::tests::admission;
+use super::tests::{admission, database_url};
 use crate::storage::{TaskClaim, TaskStore};
 use crate::TaskStatus;
 use sea_orm::sea_query::Query;
@@ -10,11 +10,9 @@ use tokio::time::Instant;
 /// 终态提交的 UPDATE 被外部行锁卡住时调用方放弃：回滚与事务体共用续跑的截止时刻，不再另续一个 `connect_timeout`。
 /// 回池探测同样卡在未回复的语句上，到期断开，所以连接在放弃后续跑与探测各一个 `connect_timeout` 内空出。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
+    let url = database_url();
     if !url.starts_with("postgres") && !url.starts_with("mysql") {
         eprintln!("SKIP: SQLite settles in group commit, not in a detached transaction");
         return;

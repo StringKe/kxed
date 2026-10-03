@@ -55,8 +55,7 @@ async fn remote_context_carries_the_coordinator_identity() {
     let options = TaskOptions::new(512)
         .unwrap()
         .with_idempotency_key(key.clone())
-        .with_timeout(Duration::from_secs(30))
-        .unwrap();
+        .with_timeout(Duration::from_secs(30));
     let handle = source
         .submit(support::IdentityTask, InstanceTrigger::Now, options)
         .await
@@ -182,7 +181,10 @@ async fn an_indeterminate_remote_result_is_retried_instead_of_being_lost() {
     )
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let retry = kxed_task::RetryPolicy::fixed(3, Duration::from_millis(1)).unwrap();
+    let retry = kxed_task::RetryPolicy::fixed(3, Duration::from_millis(1))
+        .unwrap()
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Indeterminate])
+        .unwrap();
     let options = TaskOptions::new(128)
         .unwrap()
         .with_retry(retry)

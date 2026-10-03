@@ -24,12 +24,19 @@ pub(super) fn finish_business(
     work: WorkItem,
     error: bytes::Bytes,
 ) {
-    let attempt = work.attempt;
+    let attempts = work.attempt.saturating_add(1);
+    if !work.runner.business_retryable(&error) {
+        finish_failed(shared, entry, StoredOutcome::FailedBusiness(error));
+        return;
+    }
+    // 只有选入 Business 且次数用尽才叫 RetryExhausted；策略不重试业务错误时是首次失败的同一个 Business。
+    let exhausted = work.retry.retries(RetryableFailure::Business)
+        && attempts > 1
+        && attempts >= work.retry.max_attempts();
     if retry(shared, entry.clone(), work, RetryableFailure::Business).is_some() {
         return;
     }
-    let attempts = attempt.saturating_add(1);
-    let outcome = if attempts > 1 {
+    let outcome = if exhausted {
         StoredOutcome::RetryExhausted {
             attempts,
             last: error,

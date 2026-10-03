@@ -196,7 +196,7 @@ async fn result_items_are_never_evicted_before_ttl() {
     tokio::time::advance(Duration::from_secs(2)).await;
     assert!(matches!(
         waiting.await.unwrap(),
-        Err(TaskSubmitError::AdmissionTimeout)
+        Err(TaskSubmitError::ResultsFull)
     ));
     assert_eq!(
         first.result().await.unwrap().as_ref(),
@@ -257,7 +257,7 @@ async fn result_bytes_shrink_to_complete_wire_but_running_reservation_stays_maxi
     tokio::time::advance(Duration::from_secs(2)).await;
     assert!(matches!(
         waiting.await.unwrap(),
-        Err(TaskSubmitError::AdmissionTimeout)
+        Err(TaskSubmitError::ResultsFull)
     ));
     running.cancel().await.unwrap();
     service.shutdown().await.unwrap();

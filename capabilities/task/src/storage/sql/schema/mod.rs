@@ -174,6 +174,10 @@ async fn migrate(
             lease_until BIGINT NOT NULL,
             result {binary},
             expires BIGINT NOT NULL,
+            cp_generation BIGINT NOT NULL DEFAULT 0,
+            cp_attempt BIGINT NOT NULL DEFAULT 0,
+            cp_sequence BIGINT NOT NULL DEFAULT 0,
+            unexplained BIGINT NOT NULL DEFAULT 0,
             {audit},
             PRIMARY KEY (id, namespace){indexes}
         ){options}"

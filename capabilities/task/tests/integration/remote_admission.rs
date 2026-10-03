@@ -251,7 +251,7 @@ impl TaskRouteAdapter for BusyAffineAdapter {
     }
 }
 
-/// 亲和目标容量不足时不回落本机：本机没有这个 key 的实体，attempt 计入 `affinity_unavailable` 交给 `RetryPolicy`。
+/// 亲和目标容量不足时不回落本机：本机没有这个 key 的实体，attempt 计入 `affinity_unavailable`，按确定未执行交给 `RetryPolicy`。
 #[tokio::test]
 async fn an_affine_target_that_is_busy_does_not_fall_back_locally() {
     let adapter = Arc::new(BusyAffineAdapter::default());
@@ -267,7 +267,7 @@ async fn an_affine_target_that_is_busy_does_not_fall_back_locally() {
 
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt: 0 }),
+        &TaskOutcome::Failed(TaskFailure::NotExecuted { attempt: 0 }),
     );
     assert_eq!(adapter.0.load(Ordering::Acquire), 1);
     let metrics = service.render_metrics();

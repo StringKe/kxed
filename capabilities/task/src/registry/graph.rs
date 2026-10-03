@@ -1,4 +1,5 @@
 use super::{encode_result, ChildSpec, ErasedReducer, ErasedRunner, GraphScope};
+use crate::codec::decode_bounded;
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{MapContext, MapReduceTask, MapTask, ReduceContext, TaskContext, TaskFuture, TaskMode};
@@ -47,7 +48,7 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let task: T = match postcard::from_bytes(&payload) {
+            let task: T = match decode_bounded(&payload) {
                 Ok(task) => task,
                 Err(_) => return MapperExecution::Codec,
             };
@@ -82,7 +83,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     }
 
     fn restore_reducer(&self, state: &[u8]) -> Result<Box<dyn ErasedReducer>, postcard::Error> {
-        Ok(Box::new(TypedReducer(postcard::from_bytes::<T>(state)?)))
+        Ok(Box::new(TypedReducer(decode_bounded::<T>(state)?)))
     }
 
     fn mode(&self) -> TaskMode {
@@ -106,7 +107,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let mut task: T = match postcard::from_bytes(&payload) {
+            let mut task: T = match decode_bounded(&payload) {
                 Ok(task) => task,
                 Err(_) => return MapperExecution::Codec,
             };

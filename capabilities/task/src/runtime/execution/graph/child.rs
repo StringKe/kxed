@@ -61,8 +61,11 @@ pub(in crate::runtime) fn run_child(
         let result = match run_stage(&root, future, root.retry.attempt_timeout()).await {
             StageResult::Value(Dispatched::Execution(execution)) => StageResult::Value(execution),
             StageResult::Value(Dispatched::Panic) => StageResult::Panic(CaughtPanic::default()),
-            StageResult::Value(Dispatched::Indeterminate | Dispatched::Unreachable) => {
-                StageResult::AttemptTimeout
+            StageResult::Value(Dispatched::Unreachable | Dispatched::Rejected) => {
+                StageResult::NotExecuted
+            }
+            StageResult::Value(Dispatched::Indeterminate | Dispatched::Interrupted) => {
+                StageResult::Indeterminate
             }
             StageResult::Value(Dispatched::NoExecutor) => StageResult::NoExecutor,
             StageResult::Cancelled => StageResult::Cancelled,
@@ -70,6 +73,8 @@ pub(in crate::runtime) fn run_child(
             StageResult::AttemptTimeout => StageResult::AttemptTimeout,
             StageResult::Panic(panic) => StageResult::Panic(panic),
             StageResult::NoExecutor => StageResult::NoExecutor,
+            StageResult::NotExecuted => StageResult::NotExecuted,
+            StageResult::Indeterminate => StageResult::Indeterminate,
         };
         GraphWorkerDone::Child(root, Box::new(work), result)
     })
@@ -109,7 +114,7 @@ pub(super) fn finish_child(
         );
         return;
     }
-    if let Some(failure) = retryable(&result) {
+    if let Some(failure) = retryable(&result, &work) {
         match retry_child(shared, &root, work, failure) {
             Ok(()) => return,
             Err(returned) => return finish_terminal_child(shared, root, returned, result),
@@ -125,7 +130,10 @@ fn finish_terminal_child(
     result: StageResult<Execution>,
 ) {
     let work = *work;
-    let (status, outcome) = terminal_child(&work, result);
+    let exhausted = root.retry.retries(RetryableFailure::Business)
+        && work.attempt > 0
+        && work.attempt.saturating_add(1) >= root.retry.max_attempts();
+    let (status, outcome) = terminal_child(&work, result, exhausted);
     let failure = failure_class(&outcome);
     let id = work.id;
     let attempt = work.attempt;
@@ -165,17 +173,24 @@ fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
         }
         StageResult::Panic(_) => AttemptOutcome::Panic,
         StageResult::AttemptTimeout | StageResult::Deadline => AttemptOutcome::Timeout,
+        StageResult::NotExecuted => AttemptOutcome::NotExecuted,
+        StageResult::Indeterminate => AttemptOutcome::Indeterminate,
         StageResult::NoExecutor => AttemptOutcome::Lost,
         StageResult::Cancelled => return None,
     })
 }
 
-fn retryable(result: &StageResult<Execution>) -> Option<RetryableFailure> {
+fn retryable(result: &StageResult<Execution>, work: &ChildWork) -> Option<RetryableFailure> {
     match result {
         StageResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
         StageResult::Panic(_) => Some(RetryableFailure::Panic),
         StageResult::Value(Execution::Codec) => Some(RetryableFailure::Codec),
-        StageResult::Value(Execution::Business(_)) => Some(RetryableFailure::Business),
+        StageResult::Value(Execution::Business(error)) => work
+            .runner
+            .business_retryable(error)
+            .then_some(RetryableFailure::Business),
+        StageResult::NotExecuted => Some(RetryableFailure::NotExecuted),
+        StageResult::Indeterminate => Some(RetryableFailure::Indeterminate),
         _ => None,
     }
 }
@@ -203,18 +218,27 @@ fn retry_child(
     Ok(())
 }
 
-fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStatus, StoredOutcome) {
+/// `exhausted` 只在选入 Business 且次数用尽时为真；永久错误与未选入时保持 `FailedBusiness`。
+fn terminal_child(
+    work: &ChildWork,
+    result: StageResult<Execution>,
+    exhausted: bool,
+) -> (TaskStatus, StoredOutcome) {
     match result {
         StageResult::Value(Execution::Success(bytes)) => {
             (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
         }
-        StageResult::Value(Execution::Business(bytes)) if work.attempt > 0 => (
-            TaskStatus::Failed,
-            StoredOutcome::RetryExhausted {
-                attempts: work.attempt + 1,
-                last: bytes,
-            },
-        ),
+        StageResult::Value(Execution::Business(bytes))
+            if exhausted && work.runner.business_retryable(&bytes) =>
+        {
+            (
+                TaskStatus::Failed,
+                StoredOutcome::RetryExhausted {
+                    attempts: work.attempt + 1,
+                    last: bytes,
+                },
+            )
+        }
         StageResult::Value(Execution::Business(bytes)) => {
             (TaskStatus::Failed, StoredOutcome::FailedBusiness(bytes))
         }
@@ -235,6 +259,18 @@ fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStat
             (TaskStatus::Failed, StoredOutcome::FailedCodec)
         }
         StageResult::NoExecutor => (TaskStatus::Failed, StoredOutcome::FailedNoExecutor),
+        StageResult::NotExecuted => (
+            TaskStatus::Failed,
+            StoredOutcome::FailedNotExecuted {
+                attempt: work.attempt,
+            },
+        ),
+        StageResult::Indeterminate => (
+            TaskStatus::Failed,
+            StoredOutcome::FailedIndeterminate {
+                attempt: work.attempt,
+            },
+        ),
         StageResult::Cancelled => (TaskStatus::Cancelled, StoredOutcome::Cancelled),
         StageResult::Deadline => (
             TaskStatus::DeadlineExceeded,

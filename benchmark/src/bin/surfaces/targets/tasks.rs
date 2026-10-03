@@ -133,7 +133,9 @@ impl Client for Submit {
                 .await
             {
                 Ok(handle) => handle,
-                Err(TaskSubmitError::AdmissionTimeout) => return Ok(Outcome::Rejected),
+                Err(TaskSubmitError::AdmissionTimeout | TaskSubmitError::ResultsFull) => {
+                    return Ok(Outcome::Rejected)
+                }
                 Err(error) => return Err(format!("submit {sequence}: {error}")),
             };
             let outcome = tokio::time::timeout(IO_LIMIT, handle.result())

@@ -14,8 +14,11 @@ pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
 /// 已开始的 attempt 因 owner 消失被接管时，允许在 `max_attempts` 之外再执行的次数。
 pub(crate) const MAX_TAKEOVERS: u32 = 2;
 
+/// 已领到租约却无法解释的记录在第几次领取时结算为失败；之前每次保留租约到期，留给可能更新的版本。
+pub(crate) const MAX_UNEXPLAINED_CLAIMS: u32 = 5;
+
 /// 同一 attempt 因目标停机或不可达连续交还的上限，延后倍增时合计约 255 个存储重试间隔，覆盖滚动重启窗口；
-/// 再次不可达时按 attempt 超时交给 `RetryPolicy`。
+/// 再次不可达时按确定未执行（被打断的按结果未知）交给 `RetryPolicy`。
 pub(crate) const MAX_HANDOFFS: u8 = 8;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -52,7 +55,7 @@ impl Envelope {
             retry: options.retry(),
             idempotency_key: options.idempotency_key().cloned(),
             affinity: options.affinity().cloned(),
-            result_limit: options.max_encoded_result_bytes(),
+            result_limit: options.result_limit(),
             attempt: 0,
             started: false,
             handoffs: 0,

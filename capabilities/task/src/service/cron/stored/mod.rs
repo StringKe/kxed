@@ -26,7 +26,7 @@ impl TaskService {
                 .inner
                 .runtime
                 .result_pool
-                .accepts(options.max_encoded_result_bytes())
+                .accepts(options.result_limit())
         {
             return Err(CronScheduleError::TooLarge);
         }

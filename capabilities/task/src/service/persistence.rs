@@ -53,41 +53,9 @@ impl TaskService {
         actor: Actor,
     ) -> Result<TaskHandle<T>, TaskSubmitError> {
         let error = |error| self.fail(TaskSubmitError::Storage(error));
-        let id = super::next_id();
-        let origin = TaskOrigin::Instance(timing.trigger);
-        let fingerprint = Fingerprint::from_parts(
-            T::KIND,
-            T::VERSION,
-            T::MODE,
-            &payload,
-            origin.clone(),
-            &options,
-        );
-        let fingerprint = postcard::to_stdvec(&fingerprint)
-            .map_err(|_| self.fail(TaskSubmitError::Serialization))?;
-        let idempotency = options
-            .idempotency_key()
-            .map(|key| {
-                postcard::to_stdvec(&(T::IDENTITY, key))
-                    .map(|bytes| blake3::derive_key("kxed.task.storage.key.v1", &bytes))
-            })
-            .transpose()
-            .map_err(|_| self.fail(TaskSubmitError::Serialization))?;
-        let envelope = Envelope::new(T::MODE, payload, origin, timing.context_deadline, &options);
-        let admission = TaskAdmission {
-            id,
-            task_type: StoredTaskType {
-                kind: T::KIND,
-                identity: T::IDENTITY.to_owned(),
-                version: T::VERSION,
-            },
-            input: envelope.encode().map_err(error)?,
-            due_unix_millis: unix_millis(timing.system_due).map_err(error)?,
-            scheduled: timing.scheduled,
-            idempotency,
-            fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
-            actor,
-        };
+        let admission = self
+            .stored_admission::<T>(payload, &timing, &options, actor)
+            .map_err(|error| self.fail(error))?;
         if let Some(token) = options.cancellation() {
             return self
                 .submit_stored_linked::<T>(durable, admission, token.clone())
@@ -124,6 +92,51 @@ impl TaskService {
         })?;
         durable.signals.admitted_due(T::MODE, due);
         Ok(self.stored_handle(id))
+    }
+
+    /// 持久接纳记录的唯一构造点：普通提交与事务内提交写入同一形状，幂等键与指纹因此可以互认。
+    pub(super) fn stored_admission<T: TaskSpec>(
+        &self,
+        payload: Bytes,
+        timing: &Timing,
+        options: &TaskOptions,
+        actor: Actor,
+    ) -> Result<TaskAdmission, TaskSubmitError> {
+        let id = super::next_id();
+        let origin = TaskOrigin::Instance(timing.trigger.clone());
+        let fingerprint = Fingerprint::from_parts(
+            T::KIND,
+            T::VERSION,
+            T::MODE,
+            &payload,
+            origin.clone(),
+            options,
+        );
+        let fingerprint =
+            postcard::to_stdvec(&fingerprint).map_err(|_| TaskSubmitError::Serialization)?;
+        let idempotency = options
+            .idempotency_key()
+            .map(|key| {
+                postcard::to_stdvec(&(T::IDENTITY, key))
+                    .map(|bytes| blake3::derive_key("kxed.task.storage.key.v1", &bytes))
+            })
+            .transpose()
+            .map_err(|_| TaskSubmitError::Serialization)?;
+        let envelope = Envelope::new(T::MODE, payload, origin, timing.context_deadline, options);
+        Ok(TaskAdmission {
+            id,
+            task_type: StoredTaskType {
+                kind: T::KIND,
+                identity: T::IDENTITY.to_owned(),
+                version: T::VERSION,
+            },
+            input: envelope.encode().map_err(TaskSubmitError::Storage)?,
+            due_unix_millis: unix_millis(timing.system_due).map_err(TaskSubmitError::Storage)?,
+            scheduled: timing.scheduled,
+            idempotency,
+            fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
+            actor,
+        })
     }
 
     async fn submit_stored_linked<T: TaskSpec>(

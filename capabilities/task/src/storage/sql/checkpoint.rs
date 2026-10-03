@@ -1,7 +1,7 @@
 use super::audit::UpdatedBy;
 use super::{record, SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError, TABLE};
 use crate::storage::MAX_STORED_TASK_BYTES;
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 
 impl SqlTaskStore {
@@ -27,13 +27,29 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         let state = record::code(checkpoint.status);
         let condition = self.live_lease(lease)?;
+        let generation =
+            i64::try_from(lease.generation).map_err(|_| TaskStoreError::InvalidRecord)?;
+        let attempt = i64::from(checkpoint.attempt);
+        let sequence =
+            i64::try_from(checkpoint.sequence).map_err(|_| TaskStoreError::InvalidRecord)?;
+        // 与 Redis 后端同一规则：同一租约内 attempt 或写序号倒退的迟到写入不生效，换租约后重新计。
+        let ordered = Cond::any()
+            .add(Expr::col("cp_generation").ne(generation))
+            .add(
+                Cond::all()
+                    .add(Expr::col("cp_attempt").lte(attempt))
+                    .add(Expr::col("cp_sequence").lte(sequence)),
+            );
         let statement = Query::update()
             .table(TABLE)
             .value("input", checkpoint.input.to_vec())
             .value("due_unix_millis", checkpoint.due_unix_millis)
             .value("state", state)
+            .value("cp_generation", generation)
+            .value("cp_attempt", attempt)
+            .value("cp_sequence", sequence)
             .values(self.audit.updated(UpdatedBy::Creator))
-            .cond_where(condition.clone())
+            .cond_where(condition.clone().add(ordered))
             .to_owned();
         if connection
             .execute(&statement)
@@ -55,6 +71,9 @@ impl SqlTaskStore {
             .and_where(Expr::col("input").eq(checkpoint.input.to_vec()))
             .and_where(Expr::col("due_unix_millis").eq(checkpoint.due_unix_millis))
             .and_where(Expr::col("state").eq(state))
+            .and_where(Expr::col("cp_generation").eq(generation))
+            .and_where(Expr::col("cp_attempt").eq(attempt))
+            .and_where(Expr::col("cp_sequence").eq(sequence))
             .to_owned();
         Ok(connection
             .query_one(&query)

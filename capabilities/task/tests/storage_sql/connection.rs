@@ -86,11 +86,12 @@ async fn concurrent_startup_initializes_one_schema_and_reconnects_to_accepted_wo
 
 /// 自建连接池只在建立连接时设置锁等待上限，事务不再逐次设置；上限失效时这里会等满 MySQL 默认的 50 秒。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (MySQL)"]
 async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        return;
-    };
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
+        .expect("KXED_TEST_TASK_DATABASE_URL must name the MySQL test database");
     if !url.starts_with("mysql:") {
+        eprintln!("SKIP: only MySQL connections carry the lock wait limit checked here");
         return;
     }
     let _slot = super::support::DATABASE_SLOTS.acquire().await.unwrap();

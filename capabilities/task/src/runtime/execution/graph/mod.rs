@@ -25,6 +25,10 @@ pub(in crate::runtime) enum StageResult<T> {
     Panic(CaughtPanic),
     /// 只有 child 会走远端：本机无 execution 资格且远端没接手时的终局。
     NoExecutor,
+    /// 只有 child 会走远端：handler 确定没有运行。
+    NotExecuted,
+    /// 只有 child 会走远端：请求已交出但结果未知。
+    Indeterminate,
 }
 
 pub(in crate::runtime) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone> {
@@ -125,7 +129,10 @@ fn finish_mapper(
             TaskStatus::DeadlineExceeded,
             StoredOutcome::DeadlineExceeded,
         ),
-        StageResult::AttemptTimeout | StageResult::Panic(_) => {
+        StageResult::AttemptTimeout
+        | StageResult::Panic(_)
+        | StageResult::NotExecuted
+        | StageResult::Indeterminate => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
         StageResult::NoExecutor => {
@@ -180,7 +187,10 @@ fn finish_reducer(shared: &RuntimeShared, root: Arc<GraphRoot>, result: StageRes
             TaskStatus::DeadlineExceeded,
             StoredOutcome::DeadlineExceeded,
         ),
-        StageResult::AttemptTimeout | StageResult::Panic(_) => {
+        StageResult::AttemptTimeout
+        | StageResult::Panic(_)
+        | StageResult::NotExecuted
+        | StageResult::Indeterminate => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
         StageResult::NoExecutor => {

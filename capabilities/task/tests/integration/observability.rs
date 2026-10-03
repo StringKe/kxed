@@ -72,7 +72,21 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
     assert!(counter(&metrics, "kxed_task_attempt_total{outcome=\"success\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_route_total{scope=\"local\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_result_read_total{outcome=\"ok\"} ") >= 1.0);
-    assert!(counter(&metrics, "kxed_task_duration_seconds_total ") > 0.0);
+    let series = "mode=\"normal\",status=\"succeeded\"";
+    let inf = format!("kxed_task_duration_seconds_bucket{{{series},le=\"+Inf\"}} ");
+    assert_eq!(counter(&metrics, &inf), 1.0);
+    let fast = format!("kxed_task_duration_seconds_bucket{{{series},le=\"0.025\"}} ");
+    assert_eq!(counter(&metrics, &fast), 0.0);
+    let count = format!("kxed_task_duration_seconds_count{{{series}}} ");
+    assert_eq!(counter(&metrics, &count), 1.0);
+    assert!(
+        counter(
+            &metrics,
+            &format!("kxed_task_duration_seconds_sum{{{series}}} ")
+        ) > 0.0
+    );
+    assert!(metrics.contains("# TYPE kxed_task_duration_seconds histogram"));
+    assert!(!metrics.contains("kxed_task_duration_seconds_total"));
 
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
@@ -166,6 +180,7 @@ async fn cancelling_a_scheduled_task_counts_one_cancelled_terminal() {
     let metrics = service.render_metrics();
     let cancelled = "kxed_task_terminal_total{mode=\"normal\",status=\"cancelled\"} ";
     assert_eq!(counter(&metrics, cancelled), 1.0);
-    assert!(counter(&metrics, "kxed_task_duration_seconds_total ") > 0.0);
+    let duration = "kxed_task_duration_seconds_count{mode=\"normal\",status=\"cancelled\"} ";
+    assert_eq!(counter(&metrics, duration), 1.0);
     service.shutdown().await.unwrap();
 }

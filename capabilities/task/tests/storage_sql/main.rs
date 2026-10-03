@@ -21,8 +21,10 @@ mod limits;
 mod linked;
 mod metrics;
 mod notifications;
+mod outbox;
 mod pause_consistency;
 mod pause_scenario;
+mod permanent;
 mod pool_exhaustion;
 #[cfg(unix)]
 mod process;
@@ -33,5 +35,7 @@ mod schema;
 mod service;
 mod service_support;
 mod settlement;
+mod storage_scope;
 mod store_contract;
 mod support;
+mod unexplained;

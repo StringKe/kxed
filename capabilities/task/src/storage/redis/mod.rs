@@ -16,6 +16,7 @@ mod graph_record;
 mod record;
 mod scripts;
 mod tasks;
+mod upkeep;
 
 pub use config::RedisTaskStoreConfig;
 

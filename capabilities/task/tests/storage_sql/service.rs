@@ -60,7 +60,12 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let options = options()
         .with_idempotency_key(IdempotencyKey::new("retry").unwrap())
-        .with_retry(RetryPolicy::fixed(2, Duration::from_millis(900)).unwrap());
+        .with_retry(
+            RetryPolicy::fixed(2, Duration::from_millis(900))
+                .unwrap()
+                .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+                .unwrap(),
+        );
     let task = first
         .service
         .submit(

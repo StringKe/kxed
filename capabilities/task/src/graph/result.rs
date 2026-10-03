@@ -1,5 +1,5 @@
 use crate::capacity::{ByteLease, CapacityLease};
-use crate::codec::encode_bounded;
+use crate::codec::{decode_bounded, encode_bounded};
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::{
     ChildKey, ChildOutcomeOf, NormalTask, TaskControlError, TaskFailure, TaskOutcome, TaskStatus,
@@ -157,7 +157,7 @@ pub(crate) fn encode(
 pub(crate) fn decode<C: NormalTask>(
     wire: &[u8],
 ) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
-    let stored = postcard::from_bytes::<StoredResult>(wire).codec()?;
+    let stored = decode_bounded::<StoredResult>(wire).codec()?;
     if stored.kind != C::KIND || stored.version != C::VERSION {
         return Err(TaskControlError::OwnerUnavailable);
     }
@@ -168,18 +168,23 @@ fn decode_outcome<C: NormalTask>(
     outcome: StoredOutcome,
 ) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
     let outcome = match outcome {
-        StoredOutcome::Succeeded(bytes) => {
-            TaskOutcome::Succeeded(postcard::from_bytes(&bytes).codec()?)
-        }
+        StoredOutcome::Succeeded(bytes) => TaskOutcome::Succeeded(decode_bounded(&bytes).codec()?),
         StoredOutcome::FailedBusiness(bytes) => {
-            TaskOutcome::Failed(TaskFailure::Business(postcard::from_bytes(&bytes).codec()?))
+            TaskOutcome::Failed(TaskFailure::Business(decode_bounded(&bytes).codec()?))
         }
         StoredOutcome::RetryExhausted { attempts, last } => {
             TaskOutcome::Failed(TaskFailure::RetryExhausted {
                 attempts,
-                last: postcard::from_bytes(&last).codec()?,
+                last: decode_bounded(&last).codec()?,
             })
         }
+        StoredOutcome::FailedNotExecuted { attempt } => {
+            TaskOutcome::Failed(TaskFailure::NotExecuted { attempt })
+        }
+        StoredOutcome::FailedIndeterminate { attempt } => {
+            TaskOutcome::Failed(TaskFailure::Indeterminate { attempt })
+        }
+        StoredOutcome::FailedUnreadable => TaskOutcome::Failed(TaskFailure::Unreadable),
         StoredOutcome::FailedPanic => TaskOutcome::Failed(TaskFailure::Panic),
         StoredOutcome::FailedCodec => TaskOutcome::Failed(TaskFailure::Codec),
         StoredOutcome::FailedResultTooLarge { limit } => {

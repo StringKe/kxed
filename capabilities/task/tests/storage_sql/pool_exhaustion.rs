@@ -16,15 +16,22 @@ use tokio::time::Instant;
 const STRESS: Duration = Duration::from_secs(3);
 const GRAPH_OPERATIONS: &str = "kxed_task_storage_operations_total{operation=\"graph\"} ";
 
+/// 连接池用例只在真实库轮次运行；变量缺失或指向 SQLite 都是轮次配置错误。
+fn server_url() -> String {
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
+        .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL test database");
+    assert!(
+        !url.starts_with("sqlite:"),
+        "pool cases need a server database"
+    );
+    url
+}
+
 /// 唯一的池连接被占住时，接纳与取消在等连接阶段到期，语句没有发出：返回确定未写入的 `Overloaded`，不是 `CommitUnknown`。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_overloaded() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        return;
-    };
-    if url.starts_with("sqlite:") {
-        return;
-    }
+    let url = server_url();
     let fixture = DatabaseFixture::new().await;
     let mut options = ConnectOptions::new(url.as_str());
     options
@@ -55,13 +62,9 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
 /// 接纳全卡在行锁上时至多占 `max_connections - 1` 条连接，续租仍在 `control_deadline` 内确认。
 /// SQLite 的接纳走 group commit 队列份额，不经这道许可，用例只在 PostgreSQL、MySQL 与 TiDB 上执行。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        return;
-    };
-    if url.starts_with("sqlite:") {
-        return;
-    }
+    let url = server_url();
     let fixture = DatabaseFixture::new().await;
     let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
         url: url.clone().into(),
@@ -210,6 +213,7 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
         .render_metrics()
         .lines()
         .filter(|line| line.starts_with("kxed_task_storage_errors_total{"))
+        .filter(|line| !line.contains("operation=\"health\""))
     {
         assert!(line.ends_with(" 0"), "{line}");
     }

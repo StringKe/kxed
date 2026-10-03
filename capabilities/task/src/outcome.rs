@@ -29,6 +29,7 @@ impl<O, E> TaskOutcome<O, E> {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TaskFailure<E> {
     Business(E),
@@ -46,9 +47,11 @@ pub enum TaskFailure<E> {
     ResultTooLarge {
         limit: usize,
     },
+    /// 本机 attempt 期限到期，handler 可能已经产生副作用。
     AttemptTimeout {
         attempt: u32,
     },
+    /// 只有可重试错误用尽次数才进入这里；`is_retryable` 判为永久的错误是 `Business`。
     RetryExhausted {
         attempts: u32,
         last: E,
@@ -58,6 +61,27 @@ pub enum TaskFailure<E> {
     MapperStateTooLarge {
         limit: usize,
     },
+    /// handler 确定没有运行：亲和目标拒绝、停机或请求未送达。
+    NotExecuted {
+        attempt: u32,
+    },
+    /// 请求已经交出但结果未知，handler 可能已经运行。
+    Indeterminate {
+        attempt: u32,
+    },
+    /// 记录无法被当前版本解释，多次领取后结算为失败以进入保留期回收。
+    Unreadable,
+}
+
+impl<E> TaskFailure<E> {
+    /// handler 返回的业务错误，不区分是首次失败还是重试用尽。
+    pub fn business_error(&self) -> Option<&E> {
+        match self {
+            Self::Business(error) | Self::Map(error) | Self::Reduce(error) => Some(error),
+            Self::RetryExhausted { last, .. } => Some(last),
+            _ => None,
+        }
+    }
 }
 
 impl<E: Display> Display for TaskFailure<E> {
@@ -94,6 +118,13 @@ impl<E: Display> Display for TaskFailure<E> {
                     "Task mapper state exceeds its {limit}-byte input declaration"
                 )
             }
+            Self::NotExecuted { attempt } => {
+                write!(formatter, "Task attempt {attempt} did not run")
+            }
+            Self::Indeterminate { attempt } => {
+                write!(formatter, "Task attempt {attempt} outcome is unknown")
+            }
+            Self::Unreadable => formatter.write_str("Task record cannot be read by this version"),
         }
     }
 }
@@ -114,7 +145,8 @@ pub struct MapReport {
     /// `failed` 中 handler 自己返回 `Err(E)` 或重试耗尽的部分。与
     /// `failed_transport` 相加恒等于 `failed`，只用于区分业务拒绝与执行侧故障。
     pub failed_business: u32,
-    /// `failed` 中 attempt 超时、panic、编解码失败、结果超限与无可用 executor 的部分。
+    /// `failed` 中 attempt 超时、panic、编解码失败、结果超限、无可用 executor、
+    /// 确定未执行（`NotExecuted`）与结果未知（`Indeterminate`）的部分。
     pub failed_transport: u32,
     pub cancelled: u32,
     pub deadline_exceeded: u32,

@@ -185,7 +185,12 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
     service.register_normal::<FlakyTask>().unwrap();
     let options = TaskOptions::new(128)
         .unwrap()
-        .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)).unwrap())
+        .with_retry(
+            RetryPolicy::fixed(3, Duration::from_secs(1))
+                .unwrap()
+                .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
+                .unwrap(),
+        )
         .with_idempotency_key(IdempotencyKey::new("affinity-retry").unwrap())
         .with_affinity(room_affinity());
 

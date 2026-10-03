@@ -62,6 +62,7 @@ fn validate(value: &str) -> Result<(), TaskKeyError> {
     Ok(())
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskKeyError {
     #[error("task key must not be empty")]

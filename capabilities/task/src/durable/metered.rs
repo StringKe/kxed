@@ -75,6 +75,8 @@ impl TaskStore for MeteredStore {
     metered!(Cancel, cancel_within(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
     metered!(Release, release(lease: TaskLease) -> bool);
     metered!(Prune, prune(limit: usize) -> u64);
+    metered!(Checkpoint, hold_unexplained(lease: TaskLease) -> Option<u32>);
+    metered!(Health, clock() -> i64);
 }
 
 impl CronStore for MeteredStore {

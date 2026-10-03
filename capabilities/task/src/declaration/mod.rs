@@ -130,6 +130,7 @@ pub fn validate_registry() -> Result<&'static Tasks, TaskRegistryError> {
     TASKS.as_ref().map_err(Clone::clone)
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskRegistryError {
     #[error(

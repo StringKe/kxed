@@ -30,8 +30,8 @@ impl GraphExecution {
                 .result
                 .as_ref()
                 .ok_or_else(|| self.fail(TaskStoreError::CorruptRecord))?;
-            let stored: StoredResult =
-                postcard::from_bytes(wire).map_err(|_| self.fail(TaskStoreError::CorruptRecord))?;
+            let stored: StoredResult = crate::codec::decode_bounded(wire)
+                .map_err(|_| self.fail(TaskStoreError::CorruptRecord))?;
             if stored.kind != self.child.declaration.kind
                 || stored.version != self.child.declaration.version
             {

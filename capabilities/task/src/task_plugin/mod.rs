@@ -1,27 +1,15 @@
+use crate::storage::{TaskStoreLocality, TaskStoreScope};
 use crate::{
     CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, TaskControlAdapter,
     TaskRouteAdapter, TaskService, TaskSettings,
 };
+use budget::{drain_budget, shutdown_budget, RESIDUAL_DRAIN_FLOOR, RESIDUAL_DRAIN_FRACTION};
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
+use budget::{STORE_CLOSE_FLOOR, STORE_CLOSE_FRACTION};
+use kxed_core::ProcessTopology;
 use std::sync::Arc;
-use std::time::Duration;
 
-/// 自建存储的关闭只拿总窗口的一小段：期限共享给其后所有 plugin 的 shutdown。
-#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
-const STORE_CLOSE_FRACTION: f32 = 0.1;
-#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
-const STORE_CLOSE_FLOOR: Duration = Duration::from_millis(250);
-const RESIDUAL_DRAIN_FRACTION: f32 = 0.25;
-const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
-
-fn drain_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
-    remaining.saturating_sub(residual.max(reserve))
-}
-
-fn shutdown_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
-    remaining
-        .saturating_sub(residual / 2)
-        .max(reserve.min(remaining))
-}
+mod budget;
 
 pub struct TaskPlugin {
     settings: TaskSettings,
@@ -138,6 +126,34 @@ impl TaskPlugin {
         }
         self.store.is_some()
     }
+
+    /// 返回存储位置与是否已承认按进程分裂；只有自建 SQL 存储带承认位。
+    fn locality(&self) -> (TaskStoreLocality, bool) {
+        #[cfg(feature = "storage-sql")]
+        if let Some(config) = &self.sql {
+            return (config.locality(), config.allow_process_local_in_cluster);
+        }
+        #[cfg(feature = "storage-redis")]
+        if self.redis.is_some() {
+            return (TaskStoreLocality::Shared, false);
+        }
+        if self.store.is_some() {
+            (TaskStoreLocality::CallerDefined, false)
+        } else {
+            (TaskStoreLocality::Memory, false)
+        }
+    }
+
+    /// standalone 与 harness 没有 facade 注入的拓扑，按单进程判定。
+    fn store_scope(&self, ctx: &kxed_core::plugin::PluginStart) -> TaskStoreScope {
+        let topology = ctx
+            .app_state()
+            .get::<ProcessTopology>()
+            .map(|topology| topology.as_ref().clone())
+            .unwrap_or_else(ProcessTopology::single_process);
+        let (locality, acknowledged) = self.locality();
+        TaskStoreScope::evaluate(locality, &topology, acknowledged)
+    }
 }
 
 impl kxed_core::plugin::Plugin for TaskPlugin {
@@ -211,7 +227,16 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 Some(ctx.activation()),
             )
             .map_err(|error| error.to_string())?;
-            if let Err(error) = ctx.provide(service.clone()) {
+            #[cfg(feature = "storage-sql")]
+            if let Some(store) = &self.owned_store {
+                service.attach_sql_store(store.clone());
+            }
+            let scope = self.store_scope(&ctx);
+            service.attach_store_scope(scope.clone());
+            let provided = ctx
+                .provide(scope)
+                .and_then(|_| ctx.provide(service.clone()));
+            if let Err(error) = provided {
                 let cleanup = service.shutdown().await;
                 return match cleanup {
                     Ok(()) => Err(error),

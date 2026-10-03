@@ -7,6 +7,12 @@ use sea_orm::sea_query::Query;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
+/// 这些用例标了 `#[ignore]`，只在真实库轮次里运行；变量缺失就是轮次配置错误，直接失败而不是静默通过。
+pub(super) fn database_url() -> String {
+    std::env::var("KXED_TEST_TASK_DATABASE_URL")
+        .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL test database")
+}
+
 pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
     TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
@@ -26,11 +32,9 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
 
 /// 调用方放弃后，自建池里排队的 BEGIN 必须在调用方期限结束，否则续租与结算排在这些占位后面等满 `connect_timeout`。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
+    let url = database_url();
     if !url.starts_with("postgres") && !url.starts_with("mysql") {
         eprintln!("SKIP: SQLite admissions queue in group commit, not on the pool");
         return;
@@ -162,12 +166,9 @@ async fn an_abandoned_cron_advance_keeps_the_writer_until_sqlite_rolls_it_back()
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn database_releases_idle_transaction_locks_without_client_cleanup() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
-    let mut options = ConnectOptions::new(url);
+    let mut options = ConnectOptions::new(database_url());
     options.max_connections(2).sqlx_logging(false);
     let database = Database::connect(options).await.unwrap();
     if database.get_database_backend() == DbBackend::Sqlite {
@@ -235,11 +236,9 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
 
 /// 事务外的续租、释放与观察同样受会话级等待上限约束，迁移用过的唯一连接也不例外。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn statements_outside_transactions_carry_session_wait_limits() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL or MySQL");
-        return;
-    };
+    let url = database_url();
     let (backend, query, expected): (_, _, &[&str]) = if url.starts_with("postgres") {
         (
             DbBackend::Postgres,
@@ -283,11 +282,9 @@ async fn statements_outside_transactions_carry_session_wait_limits() {
 }
 
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn released_connection_never_carries_an_uncounted_transaction() {
-    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
-        eprintln!("SKIP: requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL");
-        return;
-    };
+    let url = database_url();
     if !url.starts_with("postgres") {
         eprintln!("SKIP: only PostgreSQL separates transaction start from statement start");
         return;

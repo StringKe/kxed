@@ -4,7 +4,7 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -245,12 +245,9 @@ async fn terminal_retention_uses_database_time() {
 
 /// 终态提交在行锁上越过调用方期限：事务继续到提交，同一租约的重试按 fence 返回 false。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_finish_past_its_caller_deadline_still_commits() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let task = admission();
     fixture.store.admit(task.clone()).await.unwrap();
     let lease = fixture

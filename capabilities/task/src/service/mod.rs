@@ -17,6 +17,8 @@ mod admission;
 mod control;
 mod cron;
 mod lifecycle;
+#[cfg(feature = "storage-sql")]
+mod outbox;
 mod persistence;
 mod remote;
 use control::LocalControl;
@@ -36,6 +38,10 @@ pub(super) struct ServiceInner {
     control: Arc<dyn TaskControlAdapter>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
     durable: OnceLock<DurableRuntime>,
+    /// 只有自建或经 `with_sql_storage` 传入的 SQL 存储能加入调用方事务。
+    #[cfg(feature = "storage-sql")]
+    sql: OnceLock<crate::storage::SqlTaskStore>,
+    store_scope: OnceLock<crate::storage::TaskStoreScope>,
 }
 
 impl TaskService {
@@ -130,6 +136,9 @@ impl TaskService {
                 control,
                 scheduler: Mutex::new(None),
                 durable: OnceLock::new(),
+                #[cfg(feature = "storage-sql")]
+                sql: OnceLock::new(),
+                store_scope: OnceLock::new(),
             }),
         };
         crate::validate_registry()?.install(&service)?;
@@ -162,11 +171,25 @@ impl TaskService {
     }
 
     pub fn render_metrics(&self) -> String {
-        self.inner.runtime.render_metrics()
+        let degraded = self
+            .inner
+            .store_scope
+            .get()
+            .is_some_and(crate::storage::TaskStoreScope::is_degraded);
+        let mut output = self.inner.runtime.render_metrics();
+        crate::storage::scope::render_degraded(&mut output, degraded);
+        output
     }
 
     pub fn idle_metrics() -> String {
-        crate::metrics::TaskMetrics::render_idle()
+        let mut output = crate::metrics::TaskMetrics::render_idle();
+        crate::storage::scope::render_degraded(&mut output, false);
+        output
+    }
+
+    /// 拓扑判定的结果；gauge 每次渲染时读 latch 当前值，单进程后转为集群也会反映出来。
+    pub(crate) fn attach_store_scope(&self, scope: crate::storage::TaskStoreScope) {
+        let _ = self.inner.store_scope.set(scope);
     }
 
     pub(super) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
@@ -227,16 +250,17 @@ pub(crate) fn next_id() -> TaskId {
     TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes())
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskServiceError {
     #[error("{0}")]
-    Settings(TaskSettingsError),
+    Settings(#[source] TaskSettingsError),
     #[error("{0}")]
-    Registry(TaskRegistryError),
+    Registry(#[source] TaskRegistryError),
     #[error("TaskService requires a Tokio runtime")]
     RuntimeUnavailable,
     #[error("{0}")]
-    Storage(crate::storage::TaskStoreError),
+    Storage(#[source] crate::storage::TaskStoreError),
 }
 
 impl From<TaskSettingsError> for TaskServiceError {

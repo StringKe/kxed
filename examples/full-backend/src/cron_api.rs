@@ -5,16 +5,13 @@ use crate::access::Operator;
 use crate::tasks_api::service;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{
-    CronCancelOutcome, CronControlError, CronLookupError, CronScheduleError, CronScheduleId,
-};
+use kxed::{CronCancelOutcome, CronScheduleId};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，`CronSchedule::parse`
 /// 会补齐年段。冒烟需要在几十秒的窗口里观察到足够多的 occurrence。
 const TICK_EXPRESSION: &str = "* * * * * *";
-const RESULT_BYTES: usize = 64;
 
 static CRON_TICKS: AtomicU64 = AtomicU64::new(0);
 
@@ -60,12 +57,9 @@ pub(super) async fn create_tick_schedule(
     let service = service(&ctx)?;
     let schedule = CronSchedule::parse(TICK_EXPRESSION)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let options = TaskOptions::new(RESULT_BYTES)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
     let handle = CronTick
-        .schedule_cron(&service, schedule, options)
-        .await
-        .map_err(schedule_error)?;
+        .schedule_cron(&service, schedule, TaskOptions::default())
+        .await?;
     Ok(Json(ScheduleIdResponse {
         id: handle.id().to_string(),
     }))
@@ -80,55 +74,12 @@ pub(super) async fn cancel_schedule(
     let Ok(id) = CronScheduleId::from_str(&id) else {
         return Err(AppErr::new(StatusCode::BAD_REQUEST, "invalid schedule id"));
     };
-    let handle = service
-        .lookup_schedule::<CronTick>(id)
-        .await
-        .map_err(lookup_error)?;
-    let outcome = handle.cancel().await.map_err(control_error)?;
+    let handle = service.lookup_schedule::<CronTick>(id).await?;
+    let outcome = handle.cancel().await?;
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),
         CronCancelOutcome::AlreadyCancelled => "already_cancelled".to_owned(),
         CronCancelOutcome::Superseded => "superseded".to_owned(),
     };
     Ok(Json(CronCancelResponse { cancel }))
-}
-
-fn lookup_error(error: CronLookupError) -> AppErr {
-    match error {
-        CronLookupError::Storage(error) => super::tasks_api::storage_error(error),
-        CronLookupError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "schedule not found"),
-        CronLookupError::TypeMismatch { .. } | CronLookupError::SchemaMismatch => {
-            AppErr::new(StatusCode::CONFLICT, "schedule declaration mismatch")
-        }
-    }
-}
-
-fn control_error(error: CronControlError) -> AppErr {
-    match error {
-        CronControlError::Storage(error) => super::tasks_api::storage_error(error),
-        CronControlError::Unavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "cron owner unavailable")
-        }
-        CronControlError::Closed => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "cron control closed")
-        }
-    }
-}
-
-fn schedule_error(error: CronScheduleError) -> AppErr {
-    match error {
-        CronScheduleError::Storage(error) => super::tasks_api::storage_error(error),
-        CronScheduleError::InvalidSchedule(_)
-        | CronScheduleError::InvalidOptions(_)
-        | CronScheduleError::TooLarge => AppErr::new(StatusCode::BAD_REQUEST, error.to_string()),
-        CronScheduleError::Closed
-        | CronScheduleError::NoExecutor
-        | CronScheduleError::NoScheduler
-        | CronScheduleError::AdmissionTimeout => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-        }
-        CronScheduleError::ForbiddenOrigin | CronScheduleError::Serialization => {
-            AppErr::message("cron schedule was rejected")
-        }
-    }
 }

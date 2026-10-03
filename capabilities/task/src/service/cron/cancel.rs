@@ -23,7 +23,7 @@ impl TaskService {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Bytes, CronCancelRequest, TaskService, TaskSubmitError};
     use crate::cron::protocol::CronCancelReply;
     use crate::cron::CronScheduleId;
     use crate::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};

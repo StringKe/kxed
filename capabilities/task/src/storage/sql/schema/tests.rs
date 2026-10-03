@@ -139,3 +139,28 @@ async fn under_a_migration_lock_a_failed_alter_is_returned_without_rechecking() 
     );
     assert_eq!(legacy.missing().await, [(TABLE, "deleted_by_type")]);
 }
+
+#[tokio::test]
+async fn a_table_without_the_checkpoint_and_unexplained_columns_is_completed_at_startup() {
+    let legacy = Legacy::new().await;
+    for column in catalog::RECORD_COLUMNS {
+        legacy
+            .database
+            .execute_unprepared(&format!("ALTER TABLE {TABLE} DROP COLUMN {column}"))
+            .await
+            .unwrap();
+    }
+    let mut missing = legacy.missing().await;
+    missing.sort_unstable();
+    let mut expected: Vec<_> = catalog::RECORD_COLUMNS
+        .into_iter()
+        .chain(["deleted_by_type"])
+        .map(|column| (TABLE, column))
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(missing, expected);
+    super::initialize(&legacy.database, legacy.driver.as_ref(), KIND)
+        .await
+        .unwrap();
+    assert!(legacy.missing().await.is_empty());
+}

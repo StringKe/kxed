@@ -3,7 +3,7 @@ use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -220,12 +220,9 @@ async fn rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
 /// 带期限的接纳在 COMMIT 前语句失败（等行锁超过会话的锁等待上限），事务随之回滚，返回 `Unavailable`。
 /// 用行锁而不是触发器：在共享表上建触发器要拿元数据锁，会挡住并发用例的领取。
 #[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn a_statement_failing_inside_a_deadline_admission_returns_unavailable() {
-    let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() == DbBackend::Sqlite {
-        eprintln!("SKIP: SQLite admissions run in group commit, not in a deadline transaction");
-        return;
-    }
+    let fixture = crate::support::row_lock_fixture().await;
     let task = admission();
     fixture.store.admit(task.clone()).await.unwrap();
     let lock = fixture.database.begin().await.unwrap();
