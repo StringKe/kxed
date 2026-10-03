@@ -121,6 +121,7 @@
 - xtask：release 新增 `license` 与 `rustdoc` 步；gate 启动时清除 `KXED_TEST_*` 并预检 smoke 端口；package consumer 带上根 `[patch.crates-io]`。
 - xtask：guide-check 编译每个二级标题结束时自洽的中间工程，并按代码块的 `run`、`exec`、`input`、`output` 标记启动进程、执行 curl 与 WebSocket 命令，输出与教程的预期输出逐行比对，`<n>` 匹配正整数；教程端口换成本轮预留的空闲端口。规则见 [CONTRIBUTING](CONTRIBUTING.md)。
 - xtask：`cargo xtask db-outage` 每个场景的 PASS 行汇总 Task 的 Lost、接管、读不到结果与存储时钟跳变和偏差，结算失败时随容器现场一起输出。
+- xtask：`cargo xtask rooms-cluster` 与 `mixed-cluster` 的房间计分遇到 `may_have_executed` 结局（`resident_interrupted` 等）时不重发、记为未知额，同一激活上 `settled` 允许落在 [期望, 期望 + 未知额]，每个窗口打印未知笔数，判据见 [BENCH](docs/BENCH.md) 第 3.5 节 C2。
 - benchmark：基线记录与比较（`KXED_BENCH_RECORD`、`KXED_BENCH_BASELINE`、`KXED_BENCH_BASELINE_TOLERANCE`、`KXED_BENCH_REVISION`），surfaces 绝对下限只在参照画像上判定，ssh 放置预检硬件画像与 binary SHA-256，Resident R11 不可传递分区，Task `--partition` 场景。
 - benchmark：S24 Fly Resource 表格事件面，测排序、翻页、筛选的服务端每事件耗时与回执字节。
 - 示例：`examples/resident-sql` 把 Resident 状态存在 SQL 里，用激活 fence 做条件写。
