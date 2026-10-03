@@ -26,7 +26,7 @@ Task、Event 和 Resident 使用不同生命周期。需要重启恢复的工作
 
 默认 Task assembly 使用持久存储。共享数据库与 namespace 的实例自动领取工作，Cron 计划和图执行状态也在共享存储中协调。数据源由使用者配置，与进程数量无关。显式内存执行保留相同任务 API，但不提供整组进程停止后的恢复。详细限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
-Resident 根据成员放置视图选择 owner。成员变化时，旧 owner 停用，新 owner 从业务存储重建实体。业务使用 `ResidentRef`，不选择 `NodeId`，也不搬运 Rust 内存。需要安全持久写入时，业务存储必须校验 fence。quorum 或接管条件不成立时调用返回 `Unavailable`，详见 [Resident](RESIDENT.md)。
+Resident 根据成员放置视图用 [HRW](GLOSSARY.md#英文术语) 选择 owner，视图要经 [quorum](GLOSSARY.md#英文术语) 个成员确认才生效。成员变化时，旧 owner 停用，新 owner 从业务存储重建实体。业务使用 `ResidentRef`，不选择 `NodeId`，也不搬运 Rust 内存。需要安全持久写入时，业务存储必须校验 fence。quorum 或接管条件不成立时调用返回 `Unavailable`，详见 [Resident](RESIDENT.md)。
 
 扩容收益受可并行工作量、共享数据库、网络和硬件资源限制。同机增加进程与增加独立硬件资源是不同实验，性能结论必须声明资源条件。
 

@@ -124,6 +124,7 @@ Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿�
 ## 文档与示例
 
 - [文档索引](docs/README.md)：教程、合同、设计、配置和验证的统一入口。
+- [术语表](docs/GLOSSARY.md)：文档里英文术语与中文术语的含义。
 - [示例目录](examples/README.md)：最小应用、完整 backend、插件与 Livecell 示例。
 - [Fly 教程](docs/FLY-GUIDE.md)：从零编写 CRUD 应用。
 - [部署指南](deploy/README.md)：Compose、EC2、Kubernetes 与可观测性。

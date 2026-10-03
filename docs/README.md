@@ -12,6 +12,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 配置进程、Task 数据源和框架容量 | [配置参考](CONFIGURATION.md) |
 | 运行完整应用或单项示例 | [示例目录](../examples/README.md) |
 | 查术语 | [术语表](GLOSSARY.md) |
+| 查看各版本的行为变化与迁移方式 | [变更记录](../CHANGELOG.md) |
 
 ## 功能合同
 
@@ -43,6 +44,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 从零实现 Fly CRUD 应用 | [Fly 教程](FLY-GUIDE.md) |
 | 扩展字段、列、详情、Widget 和浏览器插件 | [SDUI 扩展指南](LIVECELL-COMPONENT.md) |
 | 修改仓库并运行验证 | [贡献指南](../CONTRIBUTING.md) |
+| 发布版本与 crate | [发布流程](RELEASING.md) |
 | 查找设计参考来源 | [外部参考](REFERENCES.md) |
 
 ## 部署与验证
