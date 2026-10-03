@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 const VALUE_BYTES: usize = 64;
 const MOKA_ENTRIES: u64 = 65_536;
+const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(300);
 
-/// kxed 模式取 `CachePlugin` 装配出的 `LocalCache`（带 weigher 与 TTL）；moka 模式是同一 crate 按条目数限容的裸 cache，
-/// 两者差值就是插件配置带来的开销。
+/// kxed 模式取 `CachePlugin` 装配出的 `LocalCache`（带 weigher、TTL 与周期维护）；moka 模式是同一 crate 按条目数限容的裸 cache
+/// 加同样的周期维护，两者差值就是插件配置带来的开销。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (cache, stop): (Arc<LocalCache>, StopFuture) = match mode.as_str() {
         "kxed" => {
@@ -29,8 +30,15 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             )
         }
         "moka" => {
-            let cache: LocalCache = moka::future::Cache::new(MOKA_ENTRIES);
-            (Arc::new(cache), Box::pin(async { Ok(()) }))
+            let cache = Arc::new(moka::future::Cache::new(MOKA_ENTRIES));
+            let maintenance = tokio::spawn(maintain(cache.clone()));
+            (
+                cache,
+                Box::pin(async move {
+                    maintenance.abort();
+                    Ok(())
+                }),
+            )
         }
         other => return Err(format!("S17 has no mode {other}")),
     };
@@ -52,6 +60,15 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         },
         stop,
     ))
+}
+
+/// 与 `CachePlugin` 相同的周期维护：moka 0.12 没有后台线程，裸用时 insert 可能永久停在写日志就绪事件上。
+async fn maintain(cache: Arc<LocalCache>) {
+    let mut tick = tokio::time::interval(MAINTENANCE_INTERVAL);
+    loop {
+        tick.tick().await;
+        cache.run_pending_tasks().await;
+    }
 }
 
 struct SetGet {
