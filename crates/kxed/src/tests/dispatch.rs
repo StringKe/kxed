@@ -90,6 +90,10 @@ pub(super) async fn wait_for_dispatch_mesh(left: &Runtime, right: &Runtime) {
                 && right.fabric.chitchat_live() == 2
                 && left.fabric.session_count() == 1
                 && right.fabric.session_count() == 1
+                && left.fabric.outbound_credit(right.fabric.local_id()) > 0
+                && right.fabric.outbound_credit(left.fabric.local_id()) > 0
+                && left.fabric.peer_accepting(right.fabric.local_id())
+                && right.fabric.peer_accepting(left.fabric.local_id())
             {
                 break;
             }
