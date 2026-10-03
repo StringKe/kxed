@@ -442,6 +442,7 @@ ssh 模式的前提：
 | S18 | redis 插件 | 自有 key 的 64B SET 后 GET | 16 | 直接使用 fred，池大小相同 |
 | S19 | seaorm 插件 | SQLite WAL 上按主键 upsert 后 select | 16 | 直接使用 sea-orm，池大小与 pragma 相同 |
 | S23 | search 插件 | 每进程 5000 行文档（`tenant_id`、`category`、`title`、`views`）建在独立表或索引前缀下；租户 1 内单词检索取第一页 20 条，每第 8 次改为按 `category` 分组计数取前 10；kxed 为 `DatabaseEngine` 查 `KXED_SURFACES_SEARCH_PG_URL` 指向的 PostgreSQL，连接池 4；`Unavailable` 记为有界拒绝；缺任一连接串时在 setup 失败 | 16 | Meilisearch（`KXED_SURFACES_SEARCH_MEILI_URL`、`_KEY`）、Typesense（`KXED_SURFACES_SEARCH_TYPESENSE_URL`、`_KEY`）、ClickHouse（`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`），同数据同请求，均经 `plugins/search` 对应引擎；PostgreSQL 的检索表达式无法建 GIN 索引，kxed 模式是全表扫描 |
+| S24 | Fly Resource 表格事件 | Fly Panel 下一页 Resource 列表（进程内 600 行、5 列、3 列可排序、状态筛选、每页 25 行），每条客户端依次发排序、翻页、筛选三种字段更新之一；查询变化后列表页把查询写回 URL，runtime 导航重挂并整页渲染。校验回执无错误、导航地址带本次参数、morph 含数据行；附报每种事件的服务端耗时与回执字节 | 16 | 无 |
 
 每个面依次测 `KXED_SURFACES_N` 的每个档位，每档每个模式重复 3 次，偶数轮倒序运行各模式。每次预热 300ms、测量 3s。聚合吞吐是各进程完成数之和除以最慢进程的耗时，与第 3.3 节 C 门禁口径一致；N 倍率只衡量主机总容量，不代表单个实体的扩展。分位延迟合并全部进程的对数直方图（每档 5%），报告 p50、p99 与 p999。
 
@@ -477,6 +478,23 @@ ssh 模式的前提：
 - S18 的全部进程共用一个 `appendfsync always` 的 Redis，N=10 时 fred 对照同样只到 3.35，倍率反映的是外部服务上限，下限取 3.0。
 
 本机与 docker 放置的倍率受回环与核数约束，这些门槛只在 ssh 放置下判定，其余吞吐、倍率与 p99 按验收记录中的实测值报告。
+
+S24 另有每事件成本上限，由 `benchmark/src/bin/surfaces/budgets.rs` 判定。判定值是 N=1 kxed 各轮 worker 报告值的中位数，逐项输出 `SURFACE_BUDGET`。服务端耗时从消息解码开始，经 `LivecellRuntime::handle` 到回执编码结束，含导航重挂、列表取数、逐行权限与整页渲染，不含 WebSocket 帧收发；它是 16 条客户端并发时的平均值，包含排队等 CPU 的时间。字节是编码后回执的长度。每次事件都改变查询，列表页把查询写回 URL，runtime 导航到新 page 并回送整页 HTML，所以三种事件的回执都约 97 KB。
+
+| 项 | 上限 | 基线（3 次中位数） | 判定范围 |
+|---|---|---|---|
+| 排序服务端耗时 | 18,000µs | 8,990µs（6,647-9,267） | 本机放置、macOS arm64 |
+| 翻页服务端耗时 | 18,000µs | 8,995µs（6,955-9,551） | 本机放置、macOS arm64 |
+| 筛选服务端耗时 | 18,000µs | 8,999µs（6,612-9,393） | 本机放置、macOS arm64 |
+| 排序回执字节 | 106,500 B | 96,853 B | 任何放置 |
+| 翻页回执字节 | 106,800 B | 97,096 B | 任何放置 |
+| 筛选回执字节 | 106,600 B | 96,881 B | 任何放置 |
+
+基线是 2026-10-03 本机 macOS（Apple M5 Max，18 核）的 3 次 `kxed-surfaces S24`，被测代码与 `845ef55f` 相同、只是上限常量尚未填入，运行期间主机 1 分钟负载约 40-51，有其他构建与测试并行（[记录](verification/2026-10-03-s24-local.md)）。
+
+- 字节由渲染结果决定，与硬件无关，上限取基线加 10%，任何放置都判定。回执超限说明列表页渲染或导航回执变大了。
+- 耗时上限取基线的 2 倍。基线在高负载主机上测得，3 次之间相差约 40%，余量按这个波动放宽。
+- 耗时上限只在本机放置的 macOS arm64 上判定，其他画像记 UNKNOWN。AWS c7gd.medium 上没有 S24 的实测，不能判定 AWS 下限，S24 也不在上面的 N=1 下限表里。
 
 S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App。同一 binary 里 S11 声明了一个持久 Task kind，所以这个 App 装配了默认 SQLite 存储的 TaskService 和它的空闲扫描。对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
 
@@ -597,7 +615,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |
-| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20、S23（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b、S18 与 S23 需要的连接串见对应行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
+| `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20、S23、S24（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b、S18 与 S23 需要的连接串见对应行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
 | `kxed-surfaces soak` | 第 3.9 节 S21 两小时混合负载，主机由 `KXED_SOAK_HOSTS` 给出 | `SURFACES PASS` |
 | `kxed-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
 

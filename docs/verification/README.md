@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-03 本机 S24](2026-10-03-s24-local.md) | 基线 3 次为 `845ef55f` 填入上限前的工作树，确认运行为 `845ef55f`，另列 binary 摘要 | 本机 S24 Fly Resource 表格排序、翻页、筛选的服务端每事件耗时与回执字节，第 3.9 节 S24 上限的基线；第 2 次过载恢复 FAIL |
 | [2026-10-02 AWS 最终验收批次](2026-10-02-aws-cb9c.md) | `cb9cede9`，另列 binary 摘要；C7b 另加只改启动器的补丁 | AWS 10 台 ssh 放置下第 3.1 至 3.7 节完整批次、性能面、有界资源超限、S20、S21 soak、PostgreSQL MapReduce 连续 20 次、MySQL MapReduce 扩容复测与多机网络分区；R9、S16、S23、L14、L24、S20 为 FAIL |
 | [2026-09-29 AWS 性能面](2026-09-29-surfaces-aws.md) | `bcbec996`，另列 binary 摘要 | AWS 10 台 ssh 放置下 S4-S9、S13、S16-S19 的吞吐、N=10 倍率、分位延迟、外部对照与 2 倍过载，第 3.9 节门槛的基线 |
 | [2026-09-30 AWS docker 放置 Resident R0-R10](2026-09-30-partition-aws.md) | `d2b20bf0`，另列 binary 摘要 | AWS 控制机 3 个容器上 R0-R10 连续 3 次 PASS，含 R10 五种 Fabric 网络分区、SIGSTOP 与 SIGKILL 接管 |
