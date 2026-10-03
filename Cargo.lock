@@ -2159,6 +2159,7 @@ dependencies = [
  "dotenvy",
  "futures-util",
  "http-body",
+ "inventory",
  "libc",
  "parking_lot",
  "percent-encoding",

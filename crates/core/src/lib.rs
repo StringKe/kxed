@@ -16,6 +16,7 @@ pub mod testing;
 mod topology;
 mod transport;
 mod wire;
+mod wire_shape;
 
 pub use capability::ProcessCapabilities;
 pub use topology::ProcessTopology;
@@ -46,3 +47,5 @@ pub use transport::{
     WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
 pub use wire::{Reject, Uid};
+#[doc(hidden)]
+pub use wire_shape::{fnv1a64, wire_shapes, WireShape, WireSurface};
