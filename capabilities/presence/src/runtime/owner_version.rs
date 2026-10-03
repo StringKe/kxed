@@ -1,4 +1,6 @@
-use super::*;
+use crate::types::EVICT_TOMBSTONE_CAPACITY;
+use kxed_fabric::{NodeId, Uid};
+use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 
 /// 单个远端 owner 的增量 revision、最近完成的快照 revision 与快照期间的 Evict tombstone。

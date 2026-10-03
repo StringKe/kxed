@@ -1,4 +1,8 @@
-use super::*;
+use super::{current_version, Preempted, PresenceRuntime};
+use crate::types::{Evict, Put, SyncFrame, MAX_SEQUENCE_LEAD};
+use kxed_fabric::{NodeId, Reject, Uid};
+use parking_lot::MutexGuard;
+use std::sync::atomic::Ordering;
 
 impl PresenceRuntime {
     /// LWW sequence 是混合逻辑时钟：高位跟随本次变更的墙钟毫秒，低位在同毫秒内递增，

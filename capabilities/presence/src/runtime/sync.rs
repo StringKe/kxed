@@ -1,5 +1,7 @@
 use super::state::sync_frame_sequence;
-use super::*;
+use super::{current_version, Preempted, PresenceRuntime};
+use crate::types::{PendingSync, SyncFrame};
+use kxed_fabric::{NodeId, Reject};
 
 impl PresenceRuntime {
     /// 让测试可以构造「Begin 已到、owner 随后消失」的窗口，而不必放宽 pending_syncs 的可见性。

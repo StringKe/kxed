@@ -1,4 +1,5 @@
-use super::*;
+use super::PresenceRuntime;
+use kxed_fabric::{NodeId, Reject};
 
 /// 一次 presence 变更广播的结局。广播必须与 seq 分配同在 mutation 锁内，warn 与恢复请求
 /// 却要等锁释放后由 [`Publication::settle`] 处理：应用的 tracing sink 可能阻塞，

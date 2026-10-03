@@ -1,5 +1,7 @@
 use super::state::sync_frame_sequence;
-use super::*;
+use super::{decode_evict, decode_put, decode_sync, PresenceRuntime};
+use crate::types::SyncFrame;
+use kxed_fabric::{Envelope, NodeId, Reject};
 
 /// Presence 控制帧的校验与分派：先确认 envelope 的 source 与 generation 与 payload 自称一致，
 /// 且 sequence 没有超出墙钟允许的领先量，再交给 state 的 LWW 应用路径。
