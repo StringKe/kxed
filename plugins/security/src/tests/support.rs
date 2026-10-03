@@ -1,5 +1,7 @@
 use crate::SecurityPlugin;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::Request;
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{
@@ -8,6 +10,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ConfigRepository};
 use serde_json::Value;
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 type PipelineSlot = Arc<Mutex<Option<SealedHttpPipeline>>>;
@@ -61,6 +64,13 @@ pub(crate) async fn secured(
         http,
         websocket,
     }
+}
+
+/// kxed host 给每个连接注入 `ConnectInfo`；oneshot 请求要手工补上才能按对端分 key。
+pub(crate) fn from_peer(mut request: Request<Body>, ip: [u8; 4]) -> Request<Body> {
+    let peer = SocketAddr::from((ip, 40_000));
+    request.extensions_mut().insert(ConnectInfo(peer));
+    request
 }
 
 pub(crate) async fn body_text(body: Body) -> String {

@@ -11,7 +11,57 @@ fn defaults_are_closed_and_valid() {
     assert!(!config.cors.allow_credentials);
     assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Disabled);
     assert!(config.body_limit_bytes > 0);
-    assert!(config.request_timeout_ms > 0);
+    assert!(config.cors.enforce_websocket_origin);
+    assert!(config.csrf.enabled);
+    assert!(config.rate_limit.routes.is_empty());
+}
+
+#[test]
+fn route_rate_limits_accept_valid_tiers_and_name_the_failing_entry() {
+    let accepted = repository(&[(
+        "security.rate_limit.routes",
+        json!([
+            {"path_prefix": "/login", "requests_per_second": 1, "burst": 5},
+            {"path_prefix": "/api/", "requests_per_second": 1_000_000, "burst": 1_000_000}
+        ]),
+    )]);
+    assert_eq!(
+        accepted
+            .section::<SecurityConfig>()
+            .unwrap()
+            .rate_limit
+            .routes
+            .len(),
+        2
+    );
+    let route = |prefix: &str, rps: u32| json!({"path_prefix": prefix, "requests_per_second": rps, "burst": 1});
+    let too_many = (0..33)
+        .map(|index| route(&format!("/r{index}"), 1))
+        .collect::<Vec<_>>();
+    for (routes, expected) in [
+        (
+            json!([route("login", 1)]),
+            "rate_limit.routes[0].path_prefix",
+        ),
+        (
+            json!([route("/a", 1), route("/login?x", 1)]),
+            "rate_limit.routes[1].path_prefix",
+        ),
+        (json!(too_many), "at most 32"),
+        (
+            json!([route("/login", 1), route("/login", 2)]),
+            "rate_limit.routes[1].path_prefix duplicates",
+        ),
+        (
+            json!([route("/login", 0)]),
+            "rate_limit.routes[0].requests_per_second",
+        ),
+    ] {
+        assert_rejected(
+            repository(&[("security.rate_limit.routes", routes)]),
+            expected,
+        );
+    }
 }
 
 #[test]
@@ -140,7 +190,6 @@ fn contradictory_cors_and_header_policies_are_rejected() {
 fn unbounded_or_zero_limits_are_rejected() {
     for (path, value) in [
         ("security.body_limit_bytes", json!(0)),
-        ("security.request_timeout_ms", json!(0)),
         ("security.rate_limit.requests_per_second", json!(0)),
         ("security.rate_limit.burst", json!(0)),
         ("security.trusted_proxy.rate_key_buckets", json!(65_537)),

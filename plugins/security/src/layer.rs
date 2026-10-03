@@ -1,21 +1,21 @@
 use crate::body_limit::{self, BodyLimitProbe};
-use crate::origin;
 use crate::preflight::PreflightLayer;
+use crate::rate::ClientKey;
+use crate::route_rate::{self, RouteLimits};
+use crate::{csrf, origin};
 use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::{
     ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, REFERRER_POLICY, SET_COOKIE,
 };
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{from_fn, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
-use kxed_core::DeadlineSetCookie;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::KeyExtractor;
 use tower_governor::GovernorLayer;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
@@ -26,27 +26,26 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 struct PreparedSecurity {
     body_limit: usize,
-    timeout: Duration,
     rate_period: Duration,
     rate_burst: u32,
     cors: Option<PreflightLayer>,
     websocket_origins: Option<Arc<Vec<String>>>,
+    csrf_origins: Option<Arc<Vec<String>>>,
     response_headers: Vec<(HeaderName, HeaderValue)>,
     referrer_policy: HeaderValue,
 }
 
-pub(crate) fn build_transform<K>(
+/// 由内到外：body limit、分档限流、全局限流、413 计数、CSRF、CORS、WebSocket Origin、响应头。
+/// 被 CSRF 拒绝的请求不消耗限流 token，403 与 429 仍带安全响应头。
+pub(crate) fn build_transform(
     config: &SecurityConfig,
-    extractor: K,
+    key: ClientKey,
     metrics: SecurityMetrics,
-) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>
-where
-    K: KeyExtractor + Send + Sync + 'static,
-    K::Key: Send + Sync + 'static,
-{
+) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
     let prepared = prepare(config)?;
+    let routes = RouteLimits::new(&config.rate_limit.routes, key.clone(), metrics.clone())?;
     let mut defaults = GovernorConfigBuilder::default();
-    let mut builder = defaults.key_extractor(extractor);
+    let mut builder = defaults.key_extractor(key);
     builder
         .period(prepared.rate_period)
         .burst_size(prepared.rate_burst);
@@ -56,15 +55,27 @@ where
     let governor_metrics = metrics.clone();
     let governor = GovernorLayer::<_, _, Body>::new(governor)
         .error_handler(move |error| governor_metrics.governor_response(error));
-    let timeout = prepared.timeout;
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
+        // axum extractor 在没有该扩展时按 2 MiB 截断，与 body_limit_bytes 对齐；路由自带的上限在内层仍优先。
+        graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
+        if let Some(routes) = routes {
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                route_rate::guard(routes.clone(), request, next)
+            }));
+        }
         graphs = graphs.layer_all(governor);
-        let deadline_metrics = metrics.clone();
+        let body_metrics = metrics.clone();
         graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
-            deadline(deadline_metrics.clone(), timeout, request, next)
+            count_body_limit(body_metrics.clone(), request, next)
         }));
+        if let Some(allowed) = prepared.csrf_origins {
+            let csrf_metrics = metrics.clone();
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                csrf::guard(allowed.clone(), csrf_metrics.clone(), request, next)
+            }));
+        }
         if let Some(cors) = prepared.cors {
             graphs = graphs.layer_all(cors);
         }
@@ -88,34 +99,14 @@ where
     })
 }
 
-// 计时覆盖读 body 与 handler，超时时副作用可能已提交；408 会让浏览器在复用连接上
-// 自动重发 POST，所以按服务端不可用返回 503。body limit 的 413 既可能来自 limit 层，
-// 也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
-async fn deadline(
-    metrics: SecurityMetrics,
-    timeout: Duration,
-    mut request: Request,
-    next: Next,
-) -> Response {
+/// 413 既可能来自 limit 层，也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
+async fn count_body_limit(metrics: SecurityMetrics, mut request: Request, next: Next) -> Response {
     let probe = BodyLimitProbe::attach(&mut request);
-    let set_cookie = DeadlineSetCookie::default();
-    request.extensions_mut().insert(set_cookie.clone());
-    match tokio::time::timeout(timeout, next.run(request)).await {
-        Ok(response) => {
-            if response.status() == StatusCode::PAYLOAD_TOO_LARGE && probe.rejected() {
-                metrics.record(SecurityReject::BodyLimit);
-            }
-            response
-        }
-        Err(_) => {
-            metrics.record(SecurityReject::Timeout);
-            let mut response = StatusCode::SERVICE_UNAVAILABLE.into_response();
-            if let Some(cookie) = set_cookie.take() {
-                response.headers_mut().append(SET_COOKIE, cookie);
-            }
-            response
-        }
+    let response = next.run(request).await;
+    if response.status() == StatusCode::PAYLOAD_TOO_LARGE && probe.rejected() {
+        metrics.record(SecurityReject::BodyLimit);
     }
+    response
 }
 
 fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
@@ -130,17 +121,17 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
         HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?;
     let rate = u64::from(config.rate_limit.requests_per_second);
     let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
-    let websocket_origins = config
-        .cors
-        .enforce_websocket_origin
-        .then(|| Arc::new(config.cors.allow_origins.clone()));
+    let explicit = Arc::new(config.cors.explicit_origins());
     Ok(PreparedSecurity {
         body_limit: config.body_limit_bytes,
-        timeout: Duration::from_millis(config.request_timeout_ms),
         rate_period,
         rate_burst: config.rate_limit.burst,
         cors,
-        websocket_origins,
+        websocket_origins: config
+            .cors
+            .enforce_websocket_origin
+            .then(|| explicit.clone()),
+        csrf_origins: config.csrf.enabled.then_some(explicit),
         response_headers,
         referrer_policy,
     })

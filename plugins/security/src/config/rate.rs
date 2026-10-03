@@ -1,0 +1,103 @@
+use super::{section_error, SecurityConfig};
+use kxed_core::{ConfigError, ConfigSection};
+use serde::Deserialize;
+use std::collections::HashSet;
+
+const MAX_RATE: u64 = 1_000_000;
+const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
+const MAX_ROUTES: usize = 32;
+const MAX_PATH_PREFIX_BYTES: usize = 256;
+
+#[derive(Clone, Deserialize)]
+pub struct RateLimitConfig {
+    pub requests_per_second: u32,
+    pub burst: u32,
+    #[serde(default)]
+    pub routes: Vec<RouteRateLimitConfig>,
+}
+
+/// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。
+#[derive(Clone, Deserialize)]
+pub struct RouteRateLimitConfig {
+    pub path_prefix: String,
+    pub requests_per_second: u32,
+    pub burst: u32,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct TrustedProxyConfig {
+    pub policy: TrustedProxyPolicy,
+    pub rate_key_buckets: u32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustedProxyPolicy {
+    Disabled,
+    ForwardedHeaders,
+}
+
+impl RateLimitConfig {
+    pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        ensure_rate("rate_limit.requests_per_second", self.requests_per_second)?;
+        ensure_rate("rate_limit.burst", self.burst)?;
+        if self.routes.len() > MAX_ROUTES {
+            return Err(section_error(format!(
+                "rate_limit.routes must contain at most {MAX_ROUTES} entries"
+            )));
+        }
+        let mut prefixes = HashSet::with_capacity(self.routes.len());
+        for (index, route) in self.routes.iter().enumerate() {
+            let key = format!("rate_limit.routes[{index}]");
+            route.validate(&key)?;
+            if !prefixes.insert(route.path_prefix.as_str()) {
+                return Err(section_error(format!(
+                    "{key}.path_prefix duplicates an earlier entry"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl RouteRateLimitConfig {
+    fn validate(&self, key: &str) -> Result<(), ConfigError> {
+        let prefix = &self.path_prefix;
+        if !prefix.starts_with('/')
+            || prefix.len() > MAX_PATH_PREFIX_BYTES
+            || prefix.contains(['?', '#'])
+            || prefix.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
+        {
+            return Err(section_error(format!(
+                "{key}.path_prefix must start with `/`, be at most {MAX_PATH_PREFIX_BYTES} bytes, and contain no query, fragment, whitespace, or control characters"
+            )));
+        }
+        ensure_rate(
+            &format!("{key}.requests_per_second"),
+            self.requests_per_second,
+        )?;
+        ensure_rate(&format!("{key}.burst"), self.burst)
+    }
+}
+
+impl TrustedProxyConfig {
+    pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        ConfigError::ensure_range(
+            SecurityConfig::NAMESPACE,
+            "trusted_proxy.rate_key_buckets",
+            u64::from(self.rate_key_buckets),
+            1,
+            u64::from(MAX_RATE_KEY_BUCKETS),
+        )
+    }
+}
+
+fn ensure_rate(name: &str, value: u32) -> Result<(), ConfigError> {
+    ConfigError::ensure_range(
+        SecurityConfig::NAMESPACE,
+        name,
+        u64::from(value),
+        1,
+        MAX_RATE,
+    )
+}

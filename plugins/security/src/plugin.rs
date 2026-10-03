@@ -1,10 +1,9 @@
 use crate::layer::build_transform;
-use crate::rate::BoundedForwardedKey;
-use crate::{SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
+use crate::rate::ClientKey;
+use crate::{SecurityConfig, SecurityMetrics};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
 };
-use tower_governor::key_extractor::GlobalKeyExtractor;
 
 pub struct SecurityCapability;
 
@@ -33,17 +32,9 @@ impl Plugin for SecurityPlugin {
             ctx.provide(config.as_ref().clone())?;
             let metrics = SecurityMetrics::default();
             ctx.provide(metrics.clone())?;
-            match config.trusted_proxy.policy {
-                TrustedProxyPolicy::Disabled => {
-                    let transform = build_transform(config.as_ref(), GlobalKeyExtractor, metrics)?;
-                    ctx.http_transform(HttpStage::Security, transform)
-                }
-                TrustedProxyPolicy::ForwardedHeaders => {
-                    let extractor = BoundedForwardedKey::new(&config.trusted_proxy);
-                    let transform = build_transform(config.as_ref(), extractor, metrics)?;
-                    ctx.http_transform(HttpStage::Security, transform)
-                }
-            }
+            let key = ClientKey::new(&config.trusted_proxy);
+            let transform = build_transform(config.as_ref(), key, metrics)?;
+            ctx.http_transform(HttpStage::Security, transform)
         })
     }
 }

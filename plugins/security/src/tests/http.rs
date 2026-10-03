@@ -8,7 +8,6 @@ use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
 use serde_json::json;
-use std::time::Duration;
 use tower::ServiceExt;
 
 const HSTS: &str = "strict-transport-security";
@@ -83,7 +82,7 @@ async fn route_referrer_policy_takes_precedence_over_the_global_default() {
 }
 
 #[tokio::test]
-async fn body_limit_and_timeout_return_framework_responses() {
+async fn body_limit_returns_a_framework_response() {
     let mut body_app = secured(
         repository(&[("security.body_limit_bytes", json!(4))]),
         Router::new().route("/", post(|_: Bytes| async { "accepted" })),
@@ -100,27 +99,6 @@ async fn body_limit_and_timeout_return_framework_responses() {
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert!(response.headers().contains_key(HSTS));
     body_app.manager.shutdown().await.unwrap();
-
-    let mut timeout_app = secured(
-        repository(&[("security.request_timeout_ms", json!(1))]),
-        Router::new().route(
-            "/",
-            get(|| async {
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                "late"
-            }),
-        ),
-        None,
-    )
-    .await;
-    let response = timeout_app
-        .http
-        .oneshot(Request::new(Body::empty()))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert!(response.headers().contains_key(HSTS));
-    timeout_app.manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]

@@ -2,16 +2,19 @@
 
 mod body_limit;
 mod config;
+mod csrf;
 mod layer;
 mod origin;
 mod plugin;
 mod preflight;
 mod rate;
 mod reject;
+mod route_rate;
+mod same_origin;
 
 pub use config::{
-    CorsConfig, RateLimitConfig, SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig,
-    TrustedProxyPolicy,
+    CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityConfig,
+    SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
 };
 pub use plugin::{SecurityCapability, SecurityPlugin};
 pub use reject::{SecurityMetrics, SecurityReject};

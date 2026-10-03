@@ -1,55 +1,93 @@
-use crate::TrustedProxyConfig;
-use axum::http::{Request, StatusCode};
+use crate::{TrustedProxyConfig, TrustedProxyPolicy};
+use axum::extract::ConnectInfo;
+use axum::http::{HeaderMap, Request, StatusCode};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
+use std::net::{IpAddr, SocketAddr};
 use tower_governor::errors::GovernorError;
-use tower_governor::key_extractor::{KeyExtractor, SmartIpKeyExtractor};
+use tower_governor::key_extractor::KeyExtractor;
 
 const MAX_FORWARDED_HEADER_BYTES: usize = 2_048;
-const FORWARDED_HEADERS: [&str; 3] = ["x-forwarded-for", "x-real-ip", "forwarded"];
+const X_FORWARDED_FOR: &str = "x-forwarded-for";
+const X_REAL_IP: &str = "x-real-ip";
+const FORWARDED: &str = "forwarded";
 
+/// 来源 IP hash 到固定数量的 bucket，限制 limiter key 基数；全局限流与分档限流共用同一个 key。
 #[derive(Clone)]
-pub(crate) struct BoundedForwardedKey {
+pub(crate) struct ClientKey {
+    policy: TrustedProxyPolicy,
     buckets: u32,
     hash_builder: RandomState,
 }
 
-impl BoundedForwardedKey {
+impl ClientKey {
     pub(crate) fn new(config: &TrustedProxyConfig) -> Self {
         Self {
+            policy: config.policy,
             buckets: config.rate_key_buckets,
             hash_builder: RandomState::new(),
         }
     }
+
+    fn bucket(&self, address: IpAddr) -> u32 {
+        (self.hash_builder.hash_one(address) % u64::from(self.buckets)) as u32
+    }
 }
 
-impl KeyExtractor for BoundedForwardedKey {
+impl KeyExtractor for ClientKey {
     type Key = u32;
 
     fn extract<T>(&self, request: &Request<T>) -> Result<Self::Key, GovernorError> {
-        let probe = forwarded_headers_only(request).ok_or_else(unavailable)?;
-        let address = SmartIpKeyExtractor
-            .extract(&probe)
-            .map_err(|_| unavailable())?;
-        let hash = self.hash_builder.hash_one(address);
-        Ok((hash % u64::from(self.buckets)) as u32)
+        match self.policy {
+            // host 未注入 ConnectInfo（非 kxed host 或单测 oneshot）时全部请求共用 bucket 0。
+            TrustedProxyPolicy::Disabled => Ok(request
+                .extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .map_or(0, |ConnectInfo(peer)| self.bucket(peer.ip()))),
+            // header 失效时不回落到连接对端，否则全部请求并到代理 IP 一个 key；按合同返回 503。
+            TrustedProxyPolicy::ForwardedHeaders => forwarded_client(request.headers())
+                .map(|address| self.bucket(address))
+                .ok_or_else(unavailable),
+        }
     }
 }
 
-// SmartIpKeyExtractor 在 header 缺失或无法解析时回落到 ConnectInfo，会把全部请求并到代理 IP 一个 key；
-// probe 不带 extensions，让来源 header 失效时按合同返回 503。
-fn forwarded_headers_only<T>(request: &Request<T>) -> Option<Request<()>> {
-    let mut probe = Request::new(());
+/// 只信任一层代理：它追加的是 `X-Forwarded-For` 的最右一项，左侧各项都可能由客户端伪造。
+fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
     let mut total = 0_usize;
-    for name in FORWARDED_HEADERS {
-        for value in request.headers().get_all(name) {
+    for name in [X_FORWARDED_FOR, X_REAL_IP, FORWARDED] {
+        for value in headers.get_all(name) {
             total = total
                 .checked_add(value.as_bytes().len())
                 .filter(|total| *total <= MAX_FORWARDED_HEADER_BYTES)?;
-            probe.headers_mut().append(name, value.clone());
         }
     }
-    Some(probe)
+    if let Some(value) = headers.get_all(X_FORWARDED_FOR).iter().next_back() {
+        let rightmost = value.to_str().ok()?.rsplit(',').next()?;
+        return rightmost.trim().parse().ok();
+    }
+    if let Some(value) = headers.get(X_REAL_IP) {
+        return value.to_str().ok()?.trim().parse().ok();
+    }
+    let value = headers.get_all(FORWARDED).iter().next_back()?;
+    let element = value.to_str().ok()?.rsplit(',').next()?;
+    element.split(';').find_map(|pair| {
+        let (name, node) = pair.trim().split_once('=')?;
+        name.eq_ignore_ascii_case("for")
+            .then(|| forwarded_node(node))
+            .flatten()
+    })
+}
+
+/// RFC 7239 node：`192.0.2.1`、`"192.0.2.1:80"`、`"[2001:db8::1]:4711"`。
+fn forwarded_node(node: &str) -> Option<IpAddr> {
+    let node = node.trim().trim_matches('"');
+    if let Some(rest) = node.strip_prefix('[') {
+        return rest.split(']').next()?.parse().ok();
+    }
+    node.parse::<IpAddr>()
+        .ok()
+        .or_else(|| node.parse::<SocketAddr>().ok().map(|address| address.ip()))
 }
 
 fn unavailable() -> GovernorError {

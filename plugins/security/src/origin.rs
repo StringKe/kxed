@@ -1,3 +1,4 @@
+use crate::same_origin::{listed, same_origin};
 use crate::{SecurityMetrics, SecurityReject};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
@@ -27,20 +28,19 @@ async fn guard(
     request: Request,
     next: Next,
 ) -> Response {
-    if is_websocket_upgrade(request.headers()) && !origin_is_allowed(request.headers(), allowed) {
+    if is_websocket_upgrade(request.headers()) && !origin_is_allowed(&request, allowed) {
         metrics.record(SecurityReject::WebsocketOrigin);
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await
 }
 
-fn origin_is_allowed(headers: &HeaderMap, allowed: &[String]) -> bool {
-    let Some(origin) = headers.get(ORIGIN) else {
-        return true;
+/// 缺 Origin 的握手无法区分浏览器与伪造客户端，按拒绝处理；非浏览器客户端补一个与 Host 同源的 Origin。
+fn origin_is_allowed(request: &Request, allowed: &[String]) -> bool {
+    let Some(origin) = request.headers().get(ORIGIN) else {
+        return false;
     };
-    allowed
-        .iter()
-        .any(|candidate| candidate.as_bytes() == origin.as_bytes())
+    same_origin(origin, request.headers(), request.uri()) || listed(origin, allowed)
 }
 
 fn is_websocket_upgrade(headers: &HeaderMap) -> bool {

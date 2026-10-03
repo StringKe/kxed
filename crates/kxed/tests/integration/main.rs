@@ -1,12 +1,5 @@
 mod app_slot;
 #[cfg(all(
-    feature = "auth-session",
-    feature = "security",
-    feature = "session-memory",
-    feature = "testing"
-))]
-mod auth_deadline;
-#[cfg(all(
     feature = "authz",
     feature = "auth-session",
     feature = "session-memory",

@@ -1,0 +1,94 @@
+mod cors;
+mod headers;
+mod rate;
+
+pub use cors::CorsConfig;
+pub use headers::SecurityHeadersConfig;
+pub use rate::{RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig, TrustedProxyPolicy};
+
+use axum::http::HeaderValue;
+use kxed_core::{ConfigError, ConfigSection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+const MAX_HEADER_BYTES: usize = 8_192;
+
+#[derive(Clone, Deserialize)]
+pub struct SecurityConfig {
+    pub body_limit_bytes: usize,
+    pub rate_limit: RateLimitConfig,
+    pub cors: CorsConfig,
+    pub csrf: CsrfConfig,
+    pub headers: SecurityHeadersConfig,
+    pub trusted_proxy: TrustedProxyConfig,
+}
+
+/// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时放行非浏览器客户端。
+#[derive(Clone, Deserialize)]
+pub struct CsrfConfig {
+    pub enabled: bool,
+}
+
+impl ConfigSection for SecurityConfig {
+    const NAMESPACE: &'static str = "security";
+
+    fn defaults() -> Value {
+        json!({
+            "body_limit_bytes": 1_048_576,
+            "rate_limit": {
+                "requests_per_second": 100,
+                "burst": 200,
+                "routes": []
+            },
+            "cors": {
+                "allow_origins": [],
+                "allow_credentials": false,
+                "enforce_websocket_origin": true
+            },
+            "csrf": {
+                "enabled": true
+            },
+            "headers": {
+                "hsts": "max-age=31536000; includeSubDomains",
+                "content_security_policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                "x_content_type_options": "nosniff",
+                "referrer_policy": "no-referrer"
+            },
+            "trusted_proxy": {
+                "policy": "disabled",
+                "rate_key_buckets": 4096
+            }
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "body_limit_bytes",
+            self.body_limit_bytes as u64,
+            1,
+            1 << 30,
+        )?;
+        self.rate_limit.validate()?;
+        self.trusted_proxy.validate()?;
+        self.cors.validate()?;
+        self.headers.validate()
+    }
+}
+
+fn validate_header(name: &str, value: &str) -> Result<(), ConfigError> {
+    if value.is_empty() || value.len() > MAX_HEADER_BYTES || HeaderValue::from_str(value).is_err() {
+        Err(section_error(format!(
+            "{name} is not a valid bounded HTTP header value"
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+fn section_error(message: impl Into<String>) -> ConfigError {
+    ConfigError::Section {
+        namespace: SecurityConfig::NAMESPACE,
+        message: message.into(),
+    }
+}

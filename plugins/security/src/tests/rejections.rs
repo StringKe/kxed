@@ -10,7 +10,6 @@ use axum::Router;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tower::ServiceExt;
 
 fn metrics(app: &TestApp) -> std::sync::Arc<SecurityMetrics> {
@@ -57,6 +56,10 @@ async fn every_reason_renders_at_zero_before_the_first_rejection() {
     let metrics = metrics(&app);
     assert_eq!(metrics.render_metrics(), SecurityMetrics::idle_metrics());
     let text = metrics.render_metrics();
+    assert!(
+        text.starts_with("# HELP kxed_security_reject_total "),
+        "{text}"
+    );
     for reason in SecurityReject::ALL {
         let series = format!(
             "kxed_security_reject_total{{reason=\"{}\"}} 0\n",
@@ -148,25 +151,6 @@ async fn handler_payload_too_large_is_not_a_security_rejection() {
 }
 
 #[tokio::test]
-async fn handler_timeouts_are_counted() {
-    let routes = Router::new().route(
-        "/",
-        get(|| async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            "late"
-        }),
-    );
-    let counts = expect_status(
-        &[("security.request_timeout_ms", json!(1))],
-        routes,
-        get_root(),
-        StatusCode::SERVICE_UNAVAILABLE,
-    )
-    .await;
-    assert_eq!(counts, only("timeout"));
-}
-
-#[tokio::test]
 async fn unusable_forwarded_headers_are_counted_even_with_a_proxy_peer_address() {
     let overrides = [("security.trusted_proxy.policy", json!("forwarded_headers"))];
     for forwarded_for in [None, Some("unknown"), Some("proxy.internal")] {
@@ -191,13 +175,10 @@ async fn unusable_forwarded_headers_are_counted_even_with_a_proxy_peer_address()
 
 #[tokio::test]
 async fn cross_origin_websocket_upgrades_are_counted() {
-    let overrides = [
-        (
-            "security.cors.allow_origins",
-            json!(["https://client.example"]),
-        ),
-        ("security.cors.enforce_websocket_origin", json!(true)),
-    ];
+    let overrides = [(
+        "security.cors.allow_origins",
+        json!(["https://client.example"]),
+    )];
     let websocket = Router::new().route(
         "/ws",
         get(|upgrade: WebSocketUpgrade| async move { upgrade.on_upgrade(|_| async {}) }),

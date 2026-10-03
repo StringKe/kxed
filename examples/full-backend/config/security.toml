@@ -1,5 +1,4 @@
 body_limit_bytes = 1048576
-request_timeout_ms = 30000
 
 [rate_limit]
 requests_per_second = 100
@@ -8,6 +7,10 @@ burst = 200
 [cors]
 allow_origins = []
 allow_credentials = false
+enforce_websocket_origin = true
+
+[csrf]
+enabled = true
 
 [headers]
 hsts = "max-age=31536000; includeSubDomains"

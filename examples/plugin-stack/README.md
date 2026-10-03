@@ -2,7 +2,7 @@
 
 这个单二进制 backend 使用 `kxed` 的 `App` 便利 facade，同时直接依赖和注册独立发布的官方 plugin packages：
 
-- `SecurityPlugin` 提供 body limit、timeout、rate limit、CORS 和 security headers。
+- `SecurityPlugin` 提供 body limit、rate limit、CORS、WebSocket Origin 校验、CSRF 拒绝和 security headers。
 - `SessionPlugin` 使用有容量和按记录过期策略的 Moka memory store，或复用 Redis store，并提供 signed cookie。
 - `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。
 - `AuthorizationPlugin` 使用 domain-aware RBAC 保护 `/private`。

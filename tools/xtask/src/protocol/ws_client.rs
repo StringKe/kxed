@@ -169,6 +169,7 @@ fn handshake(
         .method("GET")
         .uri(format!("ws://{host_header}{path}"))
         .header("Host", host_header)
+        .header("Origin", format!("http://{host_header}"))
         .header("Connection", "Upgrade")
         .header("Upgrade", "websocket")
         .header("Sec-WebSocket-Version", "13")

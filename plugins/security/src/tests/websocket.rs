@@ -1,16 +1,22 @@
-use super::support::{repository, secured};
+use super::support::{repository, secured, TestApp};
+use crate::{SecurityMetrics, SecurityReject};
 use axum::body::Body;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
 use axum::http::{HeaderValue, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
-use serde_json::json;
+use serde_json::{json, Value};
+use std::net::SocketAddr;
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Error;
 use tower::ServiceExt;
+
+const CLIENT: &str = "https://client.example";
+const EVIL: &str = "https://evil.example";
 
 async fn upgrade(websocket: WebSocketUpgrade) -> axum::response::Response {
     websocket.on_upgrade(|socket| async move {
@@ -18,71 +24,9 @@ async fn upgrade(websocket: WebSocketUpgrade) -> axum::response::Response {
     })
 }
 
-#[tokio::test]
-async fn separate_websocket_graph_receives_security_and_rate_layers() {
-    let repository = repository(&[
-        (
-            "security.cors.allow_origins",
-            json!(["https://client.example"]),
-        ),
-        ("security.rate_limit.requests_per_second", json!(1)),
-        ("security.rate_limit.burst", json!(1)),
-    ]);
+async fn serve(overrides: &[(&str, Value)]) -> (TestApp, SocketAddr, JoinHandle<()>) {
     let mut app = secured(
-        repository,
-        Router::new(),
-        Some(Router::new().route("/ws", get(upgrade))),
-    )
-    .await;
-    let websocket = app.websocket.take().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, websocket).await.unwrap();
-    });
-
-    let request = handshake(address);
-    let (socket, first) = connect_async(request).await.unwrap();
-    assert_eq!(first.status(), StatusCode::SWITCHING_PROTOCOLS);
-    assert_eq!(
-        first.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
-        "https://client.example"
-    );
-    assert!(first.headers().contains_key("strict-transport-security"));
-    drop(socket);
-
-    let error = connect_async(handshake(address)).await.unwrap_err();
-    let Error::Http(second) = error else {
-        panic!("expected an HTTP rate-limit response");
-    };
-    assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
-    server.abort();
-    app.manager.shutdown().await.unwrap();
-}
-
-fn handshake(address: std::net::SocketAddr) -> axum::http::Request<()> {
-    handshake_from(address, "https://client.example")
-}
-
-fn handshake_from(address: std::net::SocketAddr, origin: &str) -> axum::http::Request<()> {
-    let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
-    request
-        .headers_mut()
-        .insert(ORIGIN, HeaderValue::from_str(origin).unwrap());
-    request
-}
-
-#[tokio::test]
-async fn enforced_origin_rejects_cross_origin_websocket_upgrades() {
-    let repository = repository(&[
-        (
-            "security.cors.allow_origins",
-            json!(["https://client.example"]),
-        ),
-        ("security.cors.enforce_websocket_origin", json!(true)),
-    ]);
-    let mut app = secured(
-        repository,
+        repository(overrides),
         Router::new().route("/plain", get(|| async { "ok" })),
         Some(Router::new().route("/ws", get(upgrade))),
     )
@@ -93,38 +37,115 @@ async fn enforced_origin_rejects_cross_origin_websocket_upgrades() {
     let server = tokio::spawn(async move {
         axum::serve(listener, websocket).await.unwrap();
     });
+    (app, address, server)
+}
 
-    let error = connect_async(handshake_from(address, "https://evil.example"))
-        .await
-        .unwrap_err();
-    let Error::Http(rejected) = error else {
-        panic!("expected an HTTP forbidden response");
-    };
-    assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
+fn handshake(address: SocketAddr, origin: Option<&str>) -> axum::http::Request<()> {
+    let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
+    if let Some(origin) = origin {
+        request
+            .headers_mut()
+            .insert(ORIGIN, HeaderValue::from_str(origin).unwrap());
+    }
+    request
+}
 
-    let (socket, accepted) = connect_async(handshake_from(address, "https://client.example"))
+async fn status(address: SocketAddr, origin: Option<&str>) -> StatusCode {
+    match connect_async(handshake(address, origin)).await {
+        Ok((socket, response)) => {
+            drop(socket);
+            response.status()
+        }
+        Err(Error::Http(response)) => response.status(),
+        Err(error) => panic!("unexpected handshake failure: {error}"),
+    }
+}
+
+fn origin_rejects(app: &TestApp) -> u64 {
+    let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
+    metrics.rejects(SecurityReject::WebsocketOrigin)
+}
+
+#[tokio::test]
+async fn separate_websocket_graph_receives_security_and_rate_layers() {
+    let (mut app, address, server) = serve(&[
+        ("security.cors.allow_origins", json!([CLIENT])),
+        ("security.rate_limit.requests_per_second", json!(1)),
+        ("security.rate_limit.burst", json!(1)),
+    ])
+    .await;
+    let (socket, first) = connect_async(handshake(address, Some(CLIENT)))
         .await
         .unwrap();
-    assert_eq!(accepted.status(), StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(first.status(), StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(first.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], CLIENT);
+    assert!(first.headers().contains_key("strict-transport-security"));
     drop(socket);
+    assert_eq!(
+        status(address, Some(CLIENT)).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    server.abort();
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_default_accepts_same_origin_and_rejects_cross_or_missing_origins() {
+    let (mut app, address, server) = serve(&[]).await;
+    let same = format!("http://{address}");
+    assert_eq!(
+        status(address, Some(&same)).await,
+        StatusCode::SWITCHING_PROTOCOLS
+    );
+    assert_eq!(status(address, None).await, StatusCode::FORBIDDEN);
+    assert_eq!(origin_rejects(&app), 1);
+    assert_eq!(status(address, Some(EVIL)).await, StatusCode::FORBIDDEN);
+    assert_eq!(origin_rejects(&app), 2);
 
     let plain = Request::builder()
         .uri("/plain")
-        .header(ORIGIN, "https://evil.example")
+        .header(ORIGIN, EVIL)
         .body(Body::empty())
         .unwrap();
-    let response = app.http.oneshot(plain).await.unwrap();
+    let response = app.http.clone().oneshot(plain).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     server.abort();
     app.manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
-async fn enforced_origin_requires_an_explicit_allowlist() {
-    let error = repository(&[("security.cors.enforce_websocket_origin", json!(true))])
-        .section::<crate::SecurityConfig>()
-        .err()
-        .expect("enforcing without an allowlist must fail")
-        .to_string();
-    assert!(error.contains("enforce_websocket_origin"), "{error}");
+async fn explicit_origins_are_allowed_but_a_wildcard_does_not_widen_the_check() {
+    let (mut app, address, server) =
+        serve(&[("security.cors.allow_origins", json!([CLIENT]))]).await;
+    assert_eq!(
+        status(address, Some(CLIENT)).await,
+        StatusCode::SWITCHING_PROTOCOLS
+    );
+    assert_eq!(status(address, Some(EVIL)).await, StatusCode::FORBIDDEN);
+    server.abort();
+    app.manager.shutdown().await.unwrap();
+
+    let (mut app, address, server) = serve(&[("security.cors.allow_origins", json!(["*"]))]).await;
+    assert_eq!(status(address, Some(EVIL)).await, StatusCode::FORBIDDEN);
+    let same = format!("http://{address}");
+    assert_eq!(
+        status(address, Some(&same)).await,
+        StatusCode::SWITCHING_PROTOCOLS
+    );
+    server.abort();
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn disabling_enforcement_skips_the_origin_check() {
+    let (mut app, address, server) =
+        serve(&[("security.cors.enforce_websocket_origin", json!(false))]).await;
+    assert_eq!(status(address, None).await, StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(
+        status(address, Some(EVIL)).await,
+        StatusCode::SWITCHING_PROTOCOLS
+    );
+    assert_eq!(origin_rejects(&app), 0);
+    server.abort();
+    app.manager.shutdown().await.unwrap();
 }

@@ -1,0 +1,101 @@
+use super::support::{from_peer, repository, secured, TestApp};
+use crate::{SecurityMetrics, SecurityReject};
+use axum::body::Body;
+use axum::http::header::RETRY_AFTER;
+use axum::http::{Request, Response, StatusCode};
+use axum::routing::get;
+use axum::Router;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+const ALICE: [u8; 4] = [198, 51, 100, 1];
+const BOB: [u8; 4] = [198, 51, 100, 2];
+
+async fn app(overrides: &[(&str, Value)]) -> TestApp {
+    let ok = || async { "ok" };
+    let routes = Router::new()
+        .route("/login", get(ok))
+        .route("/login/totp", get(ok))
+        .route("/loginx", get(ok))
+        .route("/other", get(ok));
+    secured(repository(overrides), routes, None).await
+}
+
+fn get_path(path: &str) -> Request<Body> {
+    Request::builder().uri(path).body(Body::empty()).unwrap()
+}
+
+async fn send(app: &TestApp, path: &str, peer: [u8; 4]) -> Response<Body> {
+    app.http
+        .clone()
+        .oneshot(from_peer(get_path(path), peer))
+        .await
+        .unwrap()
+}
+
+fn rate_rejects(app: &TestApp) -> u64 {
+    let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
+    metrics.rejects(SecurityReject::RateLimit)
+}
+
+#[tokio::test]
+async fn the_global_limit_is_keyed_by_the_connection_peer() {
+    let mut app = app(&[
+        ("security.rate_limit.requests_per_second", json!(1)),
+        ("security.rate_limit.burst", json!(1)),
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+    ])
+    .await;
+    assert_eq!(send(&app, "/other", ALICE).await.status(), StatusCode::OK);
+    let limited = send(&app, "/other", ALICE).await;
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    // bucket 按进程随机 hash 分配，65536 个 bucket 下两个对端撞到同一 bucket 的概率是 1/65536。
+    assert_eq!(send(&app, "/other", BOB).await.status(), StatusCode::OK);
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn requests_without_connect_info_share_one_key() {
+    let mut app = app(&[
+        ("security.rate_limit.requests_per_second", json!(1)),
+        ("security.rate_limit.burst", json!(1)),
+    ])
+    .await;
+    let first = app.http.clone().oneshot(get_path("/other")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let second = app.http.clone().oneshot(get_path("/login")).await.unwrap();
+    assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_route_tier_limits_its_prefix_per_peer_on_top_of_the_global_limit() {
+    let mut app = app(&[
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+        (
+            "security.rate_limit.routes",
+            json!([{"path_prefix": "/login", "requests_per_second": 1, "burst": 1}]),
+        ),
+    ])
+    .await;
+    assert_eq!(send(&app, "/login", ALICE).await.status(), StatusCode::OK);
+    let limited = send(&app, "/login", ALICE).await;
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.headers()[RETRY_AFTER], "1");
+    assert_eq!(limited.headers()["x-ratelimit-after"], "1");
+    assert!(limited.headers().contains_key("strict-transport-security"));
+    let nested = send(&app, "/login/totp", ALICE).await;
+    assert_eq!(nested.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(rate_rejects(&app), 2);
+
+    for path in ["/loginx", "/other", "/other", "/loginx"] {
+        assert_eq!(
+            send(&app, path, ALICE).await.status(),
+            StatusCode::OK,
+            "{path}"
+        );
+    }
+    assert_eq!(send(&app, "/login", BOB).await.status(), StatusCode::OK);
+    assert_eq!(rate_rejects(&app), 2);
+    app.manager.shutdown().await.unwrap();
+}

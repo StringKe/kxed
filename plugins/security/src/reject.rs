@@ -7,41 +7,45 @@ use std::sync::Arc;
 use tower_governor::GovernorError;
 
 const REJECT_METRIC: &str = "kxed_security_reject_total";
+const REJECT_HELP: &str =
+    "Requests rejected by the security plugin before reaching a handler, by reason.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
+const REASONS: usize = 5;
 
 /// `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SecurityReject {
     BodyLimit,
     RateLimit,
-    Timeout,
     ForwardedHeader,
     WebsocketOrigin,
+    Csrf,
 }
 
 impl SecurityReject {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; REASONS] = [
         Self::BodyLimit,
         Self::RateLimit,
-        Self::Timeout,
         Self::ForwardedHeader,
         Self::WebsocketOrigin,
+        Self::Csrf,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::BodyLimit => "body_limit",
             Self::RateLimit => "rate_limit",
-            Self::Timeout => "timeout",
             Self::ForwardedHeader => "forwarded_header",
             Self::WebsocketOrigin => "websocket_origin",
+            Self::Csrf => "csrf",
         }
     }
 }
 
 /// 拒绝随流量放大，只计数不逐条写日志；plugin start 时发布到 `AppState`，由 host 的固定 renderer 输出。
 #[derive(Clone, Debug, Default)]
-pub struct SecurityMetrics(Arc<[AtomicU64; 5]>);
+pub struct SecurityMetrics(Arc<[AtomicU64; REASONS]>);
 
 impl SecurityMetrics {
     pub(crate) fn record(&self, reason: SecurityReject) {
@@ -60,7 +64,7 @@ impl SecurityMetrics {
         render(|_| 0)
     }
 
-    // forwarded 来源 key 取不到时 extractor 返回 Other；GlobalKeyExtractor 从不失败。
+    // forwarded 来源 key 取不到时 extractor 返回 Other；对端 key 从不失败。
     pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
         let error = match error {
             GovernorError::TooManyRequests { wait_time, headers } => {
@@ -74,6 +78,11 @@ impl SecurityMetrics {
         };
         error.into()
     }
+}
+
+/// 分档限流与全局限流给出同一形状的 429。
+pub(crate) fn too_many_requests_response(truncated_secs: u64) -> Response<Body> {
+    too_many_requests(truncated_secs, HeaderMap::new()).into()
 }
 
 /// governor 把亚秒等待截断成整秒，rps ≥ 1 时几乎总是 0；按截断值加一向上取整，等待提示不会偏小。
@@ -91,7 +100,8 @@ fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorErr
 }
 
 fn render(value: impl Fn(SecurityReject) -> u64) -> String {
-    let mut output = format!("# TYPE {REJECT_METRIC} counter\n");
+    let mut output =
+        format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
     for reason in SecurityReject::ALL {
         let _ = writeln!(
             output,

@@ -1,6 +1,6 @@
 # kxed-plugin-security
 
-`kxed-plugin-security` 使用 Tower HTTP 组件提供 body limit、timeout、CORS、sensitive header、security response header 与有界 rate limit，并同时覆盖 HTTP 和独立 WebSocket graph。
+`kxed-plugin-security` 使用 Tower HTTP 组件提供 body limit、有界 rate limit 与按路径分档的限流、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
 
 ```toml
 [dependencies]
@@ -14,30 +14,67 @@ kxed-plugin-security = "0.1"
 
 | key | default | contract |
 |---|---:|---|
-| `security.body_limit_bytes` | `1048576` | `1..=1073741824` |
-| `security.request_timeout_ms` | `30000` | `1..=300000` |
-| `security.rate_limit.requests_per_second` | `100` | `1..=1000000` |
+| `security.body_limit_bytes` | `1048576` | `1..=1073741824`；同时是 axum extractor 的上限 |
+| `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
+| `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、空白与控制字符，不重复）、`requests_per_second` 与 `burst`（均为 `1..=1000000`） |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
-| `security.cors.enforce_websocket_origin` | `false` | 为 `true` 时要求 `allow_origins` 非空且非 wildcard |
+| `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket upgrade 的 `Origin` |
+| `security.csrf.enabled` | `true` | 拒绝浏览器发起的跨站写请求 |
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 或 `forwarded_headers` |
-| `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536` |
+| `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，来源 key 的 bucket 数 |
+
+配置项写错时启动失败，错误写出完整键名，例如 `rate_limit.routes[1].path_prefix`。
 
 HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.headers`。每个配置值最多 8192 bytes，必须是合法 HTTP header；HSTS 必须包含正数 `max-age`，`X-Content-Type-Options` 固定为 `nosniff`。HSTS、CSP 与 `X-Content-Type-Options` 覆盖 handler 写入的同名 header；`Referrer-Policy` 只在响应没有该 header 时写入，路由可以为单个响应设置更严格的策略，例如 Fly 账户页的 `no-referrer`。
 
-`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境。相关 header 合计最多解析 2048 bytes；`X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 都缺失或都解析不出 IP 时返回 503，不回落到连接对端地址，避免入口配置失效后全部请求共用代理 IP 一个 key。来源 hash 到固定 bucket 数，限制 rate limiter key 基数。`disabled` 不读取来源 header，使用单个 process key；直接暴露应用 listener 时保持该模式，其速率是整个 public graph 的合并上限。
+## 来源 key 与限流
+
+限流按来源 key 计数，来源 IP hash 到 `security.trusted_proxy.rate_key_buckets` 个 bucket，limiter 的 key 基数因此有上限。
+
+| `trusted_proxy.policy` | 来源 | 取不到时 |
+|---|---|---|
+| `disabled` | 连接对端 IP（kxed host 为 HTTP 与独立 WebSocket listener 注入的 `ConnectInfo<SocketAddr>`），不读任何代理 header | host 没有注入 `ConnectInfo` 时全部请求共用一个 key |
+| `forwarded_headers` | 只信任一层代理：`X-Forwarded-For` 的最右一项；没有该 header 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=` | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
+
+`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。直接暴露应用 listener 时保持 `disabled`。
+
+全局限流对每个请求先扣一次。`security.rate_limit.routes` 再按路径前缀叠加一档：`/login` 覆盖 `/login` 与 `/login/totp`，不覆盖 `/loginx`；以 `/` 结尾的前缀覆盖其下全部路径；多档都匹配时只取最长前缀的一档。分档与全局共用同一个来源 key。两者都是进程内计数，N 个副本时整个部署的实际上限是配置值的 N 倍。
 
 ## HTTP graph
 
-Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。body limit、rate limit、timeout、CORS、response header 与 sensitive header marking 都在 startup 构建，请求热路径不扫描 plugin registry。
+Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、响应头与 sensitive header marking：被 CSRF 或 Origin 拒绝的请求不消耗限流 token，403、413 与 429 都带安全响应头。
 
-`security.request_timeout_ms` 从请求进入 security 层开始计时，覆盖 rate limit、读取请求体与 handler 的全部时间；超时时请求被取消并返回 503；handler 已轮换并创建了新 session id 时，这个 503 带上 session 层经 `kxed_core::DeadlineSetCookie` 登记的新 id cookie，同一 cookie 上的其他登录不因超时失效。请求体此时可能还没读完，副作用也可能已提交，因此不用 408：浏览器会在复用连接上自动重发收到 408 的请求，包括 POST。它通常比 `server.http.body_timeout`（默认 5m）短，装了 SecurityPlugin 的路由上，上传耗时超过它的请求先得到这个 503；需要接收大请求体的部署按「`body_limit_bytes` 除以客户端最低上传速率」调大它。
+`security.body_limit_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它，不再停在 axum 默认的 2 MiB；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
-`allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。`CorsLayer` 只决定响应头，不拒绝请求；浏览器的 WebSocket 握手根本不走 CORS，所以 `allow_origins` 本身不构成 upgrade 的来源门禁。打开 `security.cors.enforce_websocket_origin` 后，带 `Connection: Upgrade` 与 `Upgrade: websocket` 且 `Origin` 不在 allowlist 的请求在 CORS 之前直接返回 403；没有 `Origin` 头的非浏览器客户端与普通 HTTP 请求不受影响。保持关闭时，跨源 WebSocket 防护依赖 session cookie 的 `SameSite=strict` 或业务自己在 ws handler 里校验 `Origin`。
+`allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。`CorsLayer` 只决定响应头，不拒绝请求。
 
-每次拒绝计入 `kxed_security_reject_total{reason}`：`body_limit` 是请求体超过 `security.body_limit_bytes` 的 413（按 Content-Length 直接拒绝，或读 body 时超限），handler 自己返回的 413 不计入，`rate_limit` 是 429，带 `Retry-After` 与 `x-ratelimit-after`，值是按整秒向上取整的等待时长，至少 1，`timeout` 是 handler 超时的 503，`forwarded_header` 是 `forwarded_headers` 策略下来源 header 超预算或无法解析的 503，`websocket_origin` 是跨源 WebSocket upgrade 的 403。拒绝只计数不逐条写日志，避免日志量随攻击流量放大。Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`render_metrics()` 输出五个 reason 的 Prometheus text，零值也输出。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
+## WebSocket Origin 与 CSRF
 
-operations graph 不经过该 transform。TLS termination、CSRF、OIDC 和全局 edge abuse control 不属于这个 package。
+浏览器的 WebSocket 握手不走 CORS，跨源页面可以带着用户 cookie 发起 upgrade。两道门禁按同一规则判定来源：`Origin` 的 host 与端口等于请求的 `Host`（缺 `Host` 时取 URI authority）即为同源，不比较 scheme，入口代理终止 TLS 时 `https://` 页面打到 `http` 应用仍算同源；或者 `Origin` 按字节等于 `allow_origins` 中的某一项。`allow_origins = ["*"]` 只放宽 CORS 响应头，不放宽这两道门禁。部署入口必须把原始 `Host` 转给应用。
+
+| 门禁 | 适用请求 | 放行 | 拒绝 |
+|---|---|---|---|
+| `security.cors.enforce_websocket_origin` | 带 `Connection: Upgrade` 与 `Upgrade: websocket` 的请求 | `Origin` 同源或在 allowlist | 缺 `Origin` 或跨源：403，计 `websocket_origin` |
+| `security.csrf.enabled` | GET、HEAD、OPTIONS、TRACE 以外的方法 | 有 `Sec-Fetch-Site` 时为 `same-origin` 或 `none`；没有时缺 `Origin`，或 `Origin` 同源；两种情况下 `Origin` 在 allowlist 都放行 | 其余：403，计 `csrf` |
+
+非浏览器 WebSocket 客户端需要发送与 `Host` 同源的 `Origin`。CSRF 判定无状态，不需要 token：浏览器发起的跨站写请求一定带 `Sec-Fetch-Site` 或 `Origin`，两者都不带的是非浏览器客户端或不发送它们的旧浏览器同源请求。GET 等安全方法不经过 CSRF 判定，handler 不应在这些方法里产生副作用。要让任意来源的浏览器页面跨站写入的公开 API 需要关闭 `security.csrf.enabled`，并且不能依赖 cookie 认证。
+
+## Metrics
+
+每次拒绝计入 `kxed_security_reject_total{reason}`，拒绝只计数不逐条写日志，避免日志量随攻击流量放大。
+
+| reason | 响应 | 条件 |
+|---|---|---|
+| `body_limit` | 413 | 请求体超过 `security.body_limit_bytes`（按 Content-Length 直接拒绝，或读 body 时超限）；handler 自己返回的 413 不计入 |
+| `rate_limit` | 429 | 全局或分档限流；带 `Retry-After` 与 `x-ratelimit-after`，值是按整秒向上取整的等待时长，至少 1 |
+| `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
+| `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
+| `csrf` | 403 | 跨站写请求 |
+
+Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`render_metrics()` 输出带 `# HELP` 的全部 reason，零值也输出。`SecurityReject` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
+
+operations graph 不经过该 transform。TLS termination、OIDC 和集群级 edge abuse control 不属于这个 package。
 
 API 文档：https://docs.rs/kxed-plugin-security
