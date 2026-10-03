@@ -1,0 +1,88 @@
+# browser-check、browser-test、browser-bundle、browser-assets-clean 与 browser-regression 需要 vp 与本机 Chrome，只在本地 gate 运行。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6  # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: fmt
+        run: cargo xtask gate --only fmt
+      - name: xtask-test
+        run: cargo xtask gate --only xtask-test
+      - name: code-shape
+        run: cargo xtask gate --only code-shape
+      - name: docs-check
+        run: cargo xtask gate --only docs-check
+
+  advisory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0  # v2.87.22
+        with:
+          tool: cargo-audit
+      - name: advisory
+        run: cargo xtask gate --only advisory
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6  # v2.9.2
+        with:
+          workspaces: ". -> target/all-features"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0  # v2.87.22
+        with:
+          tool: cargo-nextest
+      - name: clippy
+        run: cargo xtask gate --only clippy
+      - name: test-build
+        run: cargo xtask gate --only test-build
+      - name: test
+        run: cargo xtask gate --only test
+      - name: doctest
+        run: cargo xtask gate --only doctest
+      - name: rustdoc
+        run: cargo xtask release --only rustdoc
+
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6  # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: examples-and-guides
+        run: cargo xtask gate --only examples-and-guides
+      - name: smoke-build
+        run: cargo xtask gate --only smoke-build
+      - name: cluster-smokes
+        run: cargo xtask gate --only cluster-smokes

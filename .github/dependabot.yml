@@ -1,6 +1,15 @@
 version: 2
 updates:
+  # minor 与 patch 合成一个 PR；major 仍逐个开，它们通常要改代码。
   - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
@@ -13,6 +22,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    groups:
+      docker-patch:
+        update-types: [patch]
   - package-ecosystem: docker-compose
     directories:
       - /deploy/compose/caddy
@@ -22,3 +34,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    groups:
+      docker-compose-patch:
+        update-types: [patch]
