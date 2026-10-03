@@ -41,6 +41,11 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
         }
         let rest = match read_frame(&mut reader, &mut buffer).await {
             Ok(rest) => rest,
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                tracing::error!(peer = %session.peer, error = %error, "invalid fabric frame");
+                session.close(CloseReason::Protocol);
+                return;
+            }
             Err(error) => {
                 tracing::debug!(peer = %session.peer, error = %error, "fabric session read ended");
                 session.close(CloseReason::ReadError);

@@ -66,6 +66,36 @@ proptest::proptest! {
     }
 }
 
+#[tokio::test]
+async fn an_invalid_length_prefix_closes_the_session_as_a_protocol_error() {
+    for length in [0_u32, MAX_FRAME_REST as u32 + 1] {
+        let harness = writer_harness(usize::MAX);
+        let session = harness.session.clone();
+        let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
+        let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+        let handler = crate::CountingHandler::new();
+        let task = tokio::spawn(reader(session.clone(), output, handler, ask_handlers));
+        input.write_all(&length.to_le_bytes()).await.unwrap();
+
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("the reader stops on an invalid length prefix")
+            .unwrap();
+        assert!(session.is_closed());
+        let metrics = session.metrics.render(&[]);
+        assert!(
+            metrics.contains("kxed_fabric_session_closed_total{reason=\"protocol\"} 1"),
+            "{length}"
+        );
+        assert!(
+            metrics.contains("kxed_fabric_session_closed_total{reason=\"read_error\"} 0"),
+            "{length}"
+        );
+        drop(input);
+        session.shutdown().await;
+    }
+}
+
 /// 入站关闭后的 ask 与本地路径一样按 `Closed` 拒绝：`Busy` 会让对端把正在退出的节点当成过载，原地退避到它退出为止。
 #[tokio::test]
 async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
