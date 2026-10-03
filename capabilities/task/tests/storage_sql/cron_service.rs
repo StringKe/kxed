@@ -115,8 +115,12 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
 #[tokio::test]
 async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_cancel_a_rebuild() {
     let fixture = DatabaseFixture::new().await;
-    let left = Host::new(Arc::new(fixture.store.clone()), 1).await;
-    let right = Host::new(Arc::new(fixture.reconnect().await), 2).await;
+    // 两个实例并发写同一个 SQLite 文件，4 核 CI 上一次 Cron 提交可能超过默认测试期限 400ms。
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(6);
+    config.control_deadline = Duration::from_secs(2);
+    let left = Host::with_settings(Arc::new(fixture.store.clone()), 1, config.clone()).await;
+    let right = Host::with_settings(Arc::new(fixture.reconnect().await), 2, config).await;
     let old = left
         .service
         .schedule_cron(

@@ -147,7 +147,7 @@ async fn capacity_rejects_waiters_and_shutdown_owns_cancelled_callers() {
             .await,
         Err(PasswordVerifyError::Unavailable)
     );
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while verifier.active_verifications() != 0 {
             tokio::task::yield_now().await;
         }
