@@ -53,13 +53,15 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 ### Fly 账户
 
-| 项 | 合同 | 参考实现 fly-tenant |
+| 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
 | 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s |
 | 登录来源 | 默认取连接对端；只有入口代理改写 `X-Forwarded-For` 时才设 `fly.accounts.trusted_proxy = "forwarded_headers"` | 同左 |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码与第二因素共用每账户失败计数 | 600 s |
-| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，密钥取自 `FLY_TENANT_TOTP_KEY`，AAD 绑定用户 id |
+| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自环境变量 `FLY_TENANT_TOTP_KEY` |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
+
+参考实现是 `kxed-livecell-fly` 的 `seaorm::SeaOrmAccountService`（facade feature `livecell-fly-seaorm`），接线见 [Fly 合同](docs/FLY.md#参考实现-seaormaccountservice)。
 
 Fly Resource 的 `validator` 与 `dehydrator` 默认从 `form()` 派生，字段规则在服务端执行；disabled 字段、不可见字段与浏览器写入的表单外键都不进入 `create` 与 `update`。`ResourceAction` 没有设置时同样从弹窗的 schema 派生。隐藏控件仍不能替代服务端授权，service 在每次写入时检查当前 viewer 的权限。
 
