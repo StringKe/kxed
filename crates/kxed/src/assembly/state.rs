@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 use crate::Runtime;
 use std::sync::Arc;
 
