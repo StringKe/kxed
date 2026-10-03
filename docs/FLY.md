@@ -115,7 +115,24 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`records`、`find`、`create`、`update`、`delete`，可以使用自己的 service。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
-能从已声明内容推出的方法有默认实现：`routes` 由 `plural_label` 规整成路径；`table` 是 `Table::from_schema(state, Self::form())`，`form()` 的每个顶层字段一列文本，敏感字段不成列；`record_value` 把记录序列化成 JSON 后经 `Schema::project` 只取 `form()` 的顶层字段，再补上 `key_field`，记录的其他列（例如租户 ID、密码哈希）不进 store，因此 `Record` 要实现 `Serialize`，序列化失败是实现错误并 panic；`infolist` 把 `form()` 的每个顶层字段列成一条文本 entry，敏感字段与不可见字段不展示；`record_id` 取 `record_value` 里 `key_field` 的文本按 `FromStr` 解析，解析失败是实现错误并 panic。`validator` 与 `dehydrator` 默认从 `form()` 派生：保存时服务端按当前取值把表单收集渲染一遍，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内。字段规则在服务端执行，不可见容器下的字段不校验；提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。容器字段按自身取值写入，再逐条应用子字段声明。手写时用 `Validator::from_schema(Self::form()).field(&extra).without("name")` 增减字段。表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
+能从已声明内容推出的方法有默认实现：
+
+| 方法 | 默认行为 | 失败时 |
+| --- | --- | --- |
+| `routes` | 由 `plural_label` 规整成路径 | |
+| `table` | `Table::from_schema(state, Self::form())`，`form()` 的每个顶层字段一列文本，敏感字段不成列 | |
+| `record_value` | 记录序列化成 JSON 后经 `Schema::project` 只取 `form()` 的顶层字段，再补上 `key_field`；记录的其他列（例如租户 ID、密码哈希）不进 store，因此 `Record` 要实现 `Serialize` | 序列化失败是实现错误并 panic |
+| `infolist` | `form()` 的每个顶层字段列成一条文本 entry，敏感字段与不可见字段不展示 | |
+| `record_id` | 取 `record_value` 里 `key_field` 的文本按 `FromStr` 解析 | 解析失败是实现错误并 panic |
+
+`validator` 与 `dehydrator` 默认从 `form()` 派生。保存时服务端按当前取值把表单收集渲染一遍，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内。
+
+- 字段规则在服务端执行，不可见容器下的字段不校验。
+- 提交面从空对象开始，只写入留在提交面上的字段。disabled 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。
+- 容器字段按自身取值写入，再逐条应用子字段声明。
+- 手写时用 `Validator::from_schema(Self::form()).field(&extra).without("name")` 增减字段。
+
+表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
 service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段。`Invalid` 是输入问题，改了输入才会成功，不可重试，通知级别为 warning；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案落在该字段下方并保留输入。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
