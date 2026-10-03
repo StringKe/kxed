@@ -212,10 +212,11 @@ async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
 #[tokio::test]
 async fn sqlite_graph_reads_do_not_wait_for_a_writer_elsewhere() {
     let fixture = DatabaseFixture::new().await;
-    if fixture.database.get_database_backend() != DbBackend::Sqlite {
-        eprintln!("SKIP: row-lock databases are covered by the root lock case");
-        return;
-    }
+    assert_eq!(
+        fixture.database.get_database_backend(),
+        DbBackend::Sqlite,
+        "row-lock databases are covered by the root lock case; services rounds leaves sqlite_ cases out of server rounds"
+    );
     let root = root(&fixture, definition(TaskMode::Map)).await;
     for ordinal in 0..2 {
         fixture

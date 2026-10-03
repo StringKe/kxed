@@ -256,11 +256,11 @@ async fn statements_outside_transactions_carry_session_wait_limits() {
         ..Default::default()
     };
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    if store.driver.dialect().audit == kxed_core::audit::SqlDialect::TiDb {
-        eprintln!("SKIP: TiDB bounds waits with its own session variables");
-        store.close().await.unwrap();
-        return;
-    }
+    assert_ne!(
+        store.driver.dialect().audit,
+        kxed_core::audit::SqlDialect::TiDb,
+        "TiDB bounds waits with its own session variables; services rounds leaves this case out of the tidb round"
+    );
     let row = store
         .database
         .query_one_raw(Statement::from_string(backend, query))
@@ -279,10 +279,10 @@ async fn statements_outside_transactions_carry_session_wait_limits() {
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn released_connection_never_carries_an_uncounted_transaction() {
     let url = database_url();
-    if !url.starts_with("postgres") {
-        eprintln!("SKIP: only PostgreSQL separates transaction start from statement start");
-        return;
-    }
+    assert!(
+        url.starts_with("postgres"),
+        "only PostgreSQL separates transaction start from statement start; services rounds runs this case only in the pg round"
+    );
     let config = super::super::SqlTaskStoreConfig {
         url: url.into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),

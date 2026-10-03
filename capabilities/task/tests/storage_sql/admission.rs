@@ -188,11 +188,12 @@ async fn expired_idempotency_keys_can_be_reused_without_waiting_for_pruning() {
 }
 
 #[tokio::test]
-async fn rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
+async fn sqlite_rolled_back_group_does_not_report_conflicts_against_its_own_rows() {
     let fixture = DatabaseFixture::new().await;
-    if !fixture.url.starts_with("sqlite") {
-        return;
-    }
+    assert!(
+        fixture.url.starts_with("sqlite"),
+        "services rounds leaves sqlite_ cases out of server rounds"
+    );
     let first = admission();
     let mut conflicting = first.clone();
     conflicting.fingerprint = [9; 32];

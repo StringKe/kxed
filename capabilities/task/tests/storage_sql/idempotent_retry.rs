@@ -23,11 +23,12 @@ fn deadline() -> tokio::time::Instant {
 /// 批次已开始后调用方到期只能得到 `CommitUnknown`，此时按 id 查不到不代表没写入；
 /// 写锁释放后批次照常提交，在途期间同键重提返回原 id，不产生第二个 Task。
 #[tokio::test]
-async fn a_key_resubmitted_while_its_batch_is_in_flight_returns_the_original_task() {
+async fn sqlite_key_resubmitted_while_its_batch_is_in_flight_returns_the_original_task() {
     let fixture = DatabaseFixture::new().await;
-    if !fixture.url.starts_with("sqlite") {
-        return;
-    }
+    assert!(
+        fixture.url.starts_with("sqlite"),
+        "services rounds leaves sqlite_ cases out of server rounds"
+    );
     let blocker = connect(&fixture.url).await;
     let held = blocker.begin_with_options(immediate()).await.unwrap();
     let mut task = admission();
@@ -53,11 +54,12 @@ async fn a_key_resubmitted_while_its_batch_is_in_flight_returns_the_original_tas
 
 /// 键已落在原 Task 上时，再次提交在途到期得到的 TaskId 只是这次的候选 id：它永远查不到，同键重提仍返回原 id。
 #[tokio::test]
-async fn a_commit_unknown_for_an_existing_key_names_a_candidate_that_is_never_written() {
+async fn sqlite_commit_unknown_for_an_existing_key_names_a_candidate_that_is_never_written() {
     let fixture = DatabaseFixture::new().await;
-    if !fixture.url.starts_with("sqlite") {
-        return;
-    }
+    assert!(
+        fixture.url.starts_with("sqlite"),
+        "services rounds leaves sqlite_ cases out of server rounds"
+    );
     let mut original = admission();
     original.idempotency = Some([12; 32]);
     assert_eq!(fixture.store.admit(original.clone()).await, Ok(original.id));

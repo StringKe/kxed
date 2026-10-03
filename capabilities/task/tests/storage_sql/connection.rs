@@ -91,13 +91,9 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
     let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
         .expect("KXED_TEST_TASK_DATABASE_URL must name the MySQL test database");
     assert!(
-        !url.starts_with("sqlite:"),
-        "the lock wait limit case needs a server database"
+        url.starts_with("mysql:"),
+        "only MySQL protocol connections carry the lock wait limit checked here; services rounds leaves this case out of the pg round"
     );
-    if !url.starts_with("mysql:") {
-        eprintln!("SKIP: only MySQL connections carry the lock wait limit checked here");
-        return;
-    }
     let _slot = super::support::DATABASE_SLOTS.acquire().await.unwrap();
     let namespace = uuid::Uuid::new_v4().to_string();
     let store = SqlTaskStore::connect(&SqlTaskStoreConfig {

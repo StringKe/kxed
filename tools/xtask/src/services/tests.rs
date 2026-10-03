@@ -215,6 +215,33 @@ fn every_round_targets_the_selected_backend_through_its_environment() {
 }
 
 #[test]
+fn task_sql_rounds_leave_out_cases_of_other_backends() {
+    let filter = |sql| match &rounds::steps("task-sql", rounds::Target::Sql(sql))[0].args[..] {
+        [.., flag, filter] if flag == "-E" => filter.clone(),
+        args => panic!("task-sql has no filter: {args:?}"),
+    };
+    let (pg, mysql, tidb) = (filter(Sql::Pg), filter(Sql::Mysql), filter(Sql::Tidb));
+    for filter in [&pg, &mysql, &tidb] {
+        assert!(filter.contains("& !(test(/::sqlite_/)"), "{filter}");
+    }
+    let mysql_only = "connection::mysql_connections_from_connect";
+    let pg_only = [
+        "concurrent_index::",
+        "released_connection_never_carries",
+        "activation::owned_and_injected",
+    ];
+    assert!(pg.contains(mysql_only) && !mysql.contains(mysql_only) && !tidb.contains(mysql_only));
+    for case in pg_only {
+        assert!(
+            !pg.contains(case) && mysql.contains(case) && tidb.contains(case),
+            "{case}"
+        );
+    }
+    let not_tidb = "statements_outside_transactions_carry_session_wait_limits";
+    assert!(tidb.contains(not_tidb) && !pg.contains(not_tidb) && !mysql.contains(not_tidb));
+}
+
+#[test]
 fn the_redis_plugin_round_reads_the_shared_redis() {
     let vars = lookup(&round(&[]));
     assert_eq!(

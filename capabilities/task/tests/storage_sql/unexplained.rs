@@ -21,8 +21,9 @@ fn counter(metrics: &str, series: &str) -> u64 {
 async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
-    config.storage_lease_duration = Duration::from_millis(600);
-    config.control_deadline = Duration::from_millis(200);
+    // 结算写入超过 control_deadline 时结局未知、不计 settled；共享库上并发轮次的写入可能超过 200ms。
+    config.storage_lease_duration = Duration::from_millis(1_500);
+    config.control_deadline = Duration::from_millis(500);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let input = Bytes::from_static(b"\x07not-an-envelope");
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
@@ -44,7 +45,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
         })
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while fixture.store.get(id).await.unwrap().unwrap().status != TaskStatus::Failed {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -56,14 +57,20 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Unreadable)
     );
+    // 计数在结算提交之后才加，读到 Failed 时可能还没加上。
+    let settled = "kxed_task_unexplained_total{outcome=\"settled\"}";
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while counter(&host.service.render_metrics(), settled) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the settlement must be counted");
     let metrics = host.service.render_metrics();
     assert_eq!(
         counter(&metrics, "kxed_task_unexplained_total{outcome=\"held\"}"),
         4
     );
-    assert_eq!(
-        counter(&metrics, "kxed_task_unexplained_total{outcome=\"settled\"}"),
-        1
-    );
+    assert_eq!(counter(&metrics, settled), 1);
     host.service.shutdown().await.unwrap();
 }

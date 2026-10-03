@@ -10,6 +10,11 @@ pub(super) const USAGE: &str =
 const ALL_FEATURES: &str = "target/all-features";
 /// 冻结用例会 `docker pause` 数据库容器，单独成轮串行运行；lib 里只有这几组用例读真实库变量。
 const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+/// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
+const SQLITE_ONLY: &str = "test(/::sqlite_/)";
+const PG_ONLY: &str = "test(/^concurrent_index::/) | test(=storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
+const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup)";
+const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
 const SQL: &[Target] = &[
     Target::Sql(Sql::Pg),
     Target::Sql(Sql::Mysql),
@@ -193,9 +198,9 @@ fn cargo(args: &str, target_dir: Option<&'static str>) -> Step {
 pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
     let all = Some(ALL_FEATURES);
     match (name, target) {
-        ("task-sql", _) => {
+        ("task-sql", Target::Sql(sql)) => {
             let mut step = cargo("nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E", all);
-            step.args.push(TASK_SQL_FILTER.to_owned());
+            step.args.push(task_sql_filter(sql));
             vec![step]
         }
         ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored", all)],
@@ -231,6 +236,15 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync", None)],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
+}
+
+pub(super) fn task_sql_filter(sql: Sql) -> String {
+    let excluded = match sql {
+        Sql::Pg => [SQLITE_ONLY, MYSQL_PROTOCOL_ONLY].join(" | "),
+        Sql::Mysql => [SQLITE_ONLY, PG_ONLY].join(" | "),
+        Sql::Tidb => [SQLITE_ONLY, PG_ONLY, NOT_TIDB].join(" | "),
+    };
+    format!("({TASK_SQL_FILTER}) & !({excluded})")
 }
 
 /// 每轮的测试变量与 `services env` 同源，SQL 与 KV 两维各取本轮后端，另一维取默认值。

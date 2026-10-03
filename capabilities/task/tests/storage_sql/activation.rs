@@ -223,10 +223,7 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
     let rows = match backend {
         DbBackend::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 'f', 0, NULL, 1, 4102444800000 FROM n",
         DbBackend::Postgres => "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 'f', 0, NULL, 1, 4102444800000 FROM generate_series(1, 1000000) AS i",
-        _ => {
-            eprintln!("SKIP: bulk rows use SQLite and PostgreSQL row generators");
-            return;
-        }
+        other => panic!("bulk rows use SQLite and PostgreSQL row generators, not {other:?}; services rounds runs this case only in the pg round"),
     };
     let bulk = format!("INSERT INTO kxed_cron_schedules ({BULK_COLUMNS}) {rows}");
     fixture

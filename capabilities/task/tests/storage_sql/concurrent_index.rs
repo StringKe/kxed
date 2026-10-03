@@ -3,17 +3,13 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
 /// 每个用例在自己的库里删建格式索引：共用库上缺索引或有进行中的构建会让同时迁移的其他用例启动失败。
-async fn postgres_url(name: &str) -> Option<String> {
+async fn postgres_url(name: &str) -> String {
     let shared = std::env::var("KXED_TEST_TASK_DATABASE_URL")
         .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL test database");
     assert!(
-        !shared.starts_with("sqlite:"),
-        "concurrent index cases need a server database"
+        shared.starts_with("postgres"),
+        "only PostgreSQL builds added indexes concurrently; services rounds runs these cases only in the pg round"
     );
-    if !shared.starts_with("postgres") {
-        eprintln!("SKIP: only PostgreSQL builds added indexes concurrently");
-        return None;
-    }
     let database = format!("kxed_task_index_{name}");
     let admin = sea_orm::Database::connect(&shared).await.unwrap();
     for statement in [
@@ -25,7 +21,7 @@ async fn postgres_url(name: &str) -> Option<String> {
     admin.close().await.unwrap();
     let mut url = url::Url::parse(&shared).unwrap();
     url.set_path(&database);
-    Some(url.into())
+    url.into()
 }
 
 async fn scalar(database: &sea_orm::DatabaseConnection, query: &str) -> i64 {
@@ -91,27 +87,22 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_postgres_index_build_cut_off_by_the_startup_timeout_still_completes() {
-    let Some(url) = postgres_url("cut_off").await else {
-        return;
-    };
-    cut_off_build_completes(url, Duration::ZERO).await;
+    cut_off_build_completes(postgres_url("cut_off").await, Duration::ZERO).await;
 }
 
 /// 连接默认开启客户端断开检查（服务器、库或角色级配置）时，被截断的补建同样建完。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_for_disconnects() {
-    let Some(url) = postgres_url("checked").await else {
-        return;
-    };
+    let url = postgres_url("checked").await;
     let interval = "SELECT COALESCE(MAX(setting::bigint), -1) AS value FROM pg_catalog.pg_settings WHERE name = 'client_connection_check_interval'";
     let database = sea_orm::Database::connect(&url).await.unwrap();
     let supported = scalar(&database, interval).await >= 0;
     database.close().await.unwrap();
-    if !supported {
-        eprintln!("SKIP: client_connection_check_interval requires PostgreSQL 14");
-        return;
-    }
+    assert!(
+        supported,
+        "client_connection_check_interval requires PostgreSQL 14 or later"
+    );
     let database = sea_orm::Database::connect(&url).await.unwrap();
     database
         .execute_unprepared(
@@ -131,9 +122,7 @@ async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_fo
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone() {
-    let Some(url) = postgres_url("manual").await else {
-        return;
-    };
+    let url = postgres_url("manual").await;
     let config = SqlTaskStoreConfig {
         url: url.clone().into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
