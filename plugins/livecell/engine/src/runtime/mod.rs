@@ -1,14 +1,14 @@
 use crate::address::PageAddressing;
-use crate::{
-    ClientKind, LiveComponent, MountContext, MountReason, NotificationRenderer, RenderContext,
-    RenderOperation, ServerMessage, Viewer,
-};
+use crate::{ClientKind, LiveComponent, MountReason, NotificationRenderer, ServerMessage, Viewer};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
-use crate::{ClientMessage, ComponentEvent, Effect, EventContext, Html, PROTOCOL_VERSION};
+use crate::{
+    ClientMessage, ComponentEvent, Effect, EventContext, Html, MountContext, RenderContext,
+    PROTOCOL_VERSION,
+};
 
 mod authorize;
 mod budget;
