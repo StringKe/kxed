@@ -21,6 +21,24 @@ groups:
           summary: kxed keeps dropping UDP datagrams because every handler slot is busy
           description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handlers_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
 
+      - alert: KxedPresenceAdmissionSaturated
+        expr: rate(kxed_presence_admission_reject_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Presence keeps refusing user binds for lack of route slots or uid bytes
+          description: Presence has refused routes because its route slots or uid byte budget ran out in every five-minute window for ten minutes, so the affected binds return Busy and pushes to those users find no route. Compare kxed_presence_uids and kxed_presence_uid_bytes with the per-process table limits of 262144 routes and 64 MiB of uid bytes, then look for unusually long uids and for binds that are never released when their connection ends.
+
+      # EMFILE、ENFILE、ENOBUFS 一类本端错误；listener 退避 1 秒后重试而不退出，readiness 不因此转红。
+      - alert: KxedListenerErrors
+        expr: increase(kxed_listener_error_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed public listener hit a local accept or receive error ({{ $labels.protocol }})
+          description: The HTTP, TCP or UDP listener on this process failed to accept a connection or receive a datagram with a local error such as EMFILE, ENFILE or ENOBUFS in the last ten minutes. The listener backs off one second and retries, so new clients wait or time out while readiness stays green. Read the error log "listener I/O failed; retrying after backoff" for the error, compare open file descriptors with the process and host limits, and look for leaked connections or file handles.
+
       - alert: KxedResidentMailboxSaturated
         expr: sum without (reason) (rate(kxed_resident_mailbox_reject_total[5m])) > 0
         for: 10m
@@ -98,6 +116,16 @@ groups:
         annotations:
           summary: kxed keeps rejecting requests at the security rate limit
           description: The public HTTP rate limit has rejected more than one request per second on average for ten minutes. Either a client is abusive, in which case block it at the edge, or security.rate_limit is lower than legitimate demand, in which case raise requests_per_second and burst.
+
+      # 共享限流后端失败时 fail-closed，公开路由全部 503；Redis 只是变慢时 readiness 仍为绿。每个 reason 都有零值序列，rate 不会误报。
+      - alert: KxedSecurityRateBackendFailing
+        expr: rate(kxed_security_reject_total{reason="rate_backend"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed shared rate limit backend keeps failing and public routes answer 503
+          description: SecurityPlugin::redis() could not reach Redis or exceeded security.rate_limit.redis_timeout_ms in every five-minute window for five minutes, so rate-limited public routes answer 503 with Retry-After 1 instead of letting each process run without a limit. kxed_plugin_ready for redis can stay 1 and readiness green when Redis is only slow, so this alert is the only signal. Check Redis reachability, credentials, latency and connection count, and whether redis_timeout_ms leaves room for the Redis round trip.
 
       # 计数在业务池取不到应答连接、独立探测池仍正常时加一，readiness 不因此转红，只有这条能看到池被占满。
       - alert: KxedDatabasePoolExhausted
@@ -202,3 +230,12 @@ groups:
         annotations:
           summary: kxed Livecell could not delete an orphaned upload
           description: The on_discard callback of the UploadHandler failed in the last ten minutes, so an uploaded file that never reached the page stays on the upload storage and is left to the storage reclamation policy. Inspect the coalesced warn log of the discard callback and the delete permissions of the upload storage.
+
+      - alert: KxedLivecellUploadStoreProcessLocal
+        expr: kxed_livecell_upload_store_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell uploads are stored local to one process in a cluster
+          description: This process joined a multi-node mesh while its Livecell UploadHandler declares ProcessLocal or no UploadLocality, so files it stores are invisible to the other processes and pages served elsewhere cannot read them. Write uploads to storage that every process can read and declare UploadLocality Shared on the handler.

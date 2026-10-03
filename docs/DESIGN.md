@@ -1091,7 +1091,7 @@ Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所�
 
 `kxed_livecell_relay_total` 的 `target="retire"` 是重挂后的 page 作废广播，非持有节点未命中记 `skipped`；topic 与 all 上的 `skipped` 是晚于新帧完成、被放弃的旧帧。`kxed_livecell_push_dropped_total{reason}` 计整条丢弃的推送：`budget`、`encode`、`tell` 由 owner 推送泵记，`channel` 由接入节点回推通道在排队满、超出字节上限或分块组装冲突时记。
 
-Security、Session、Auth 与 Authz 四行分别在启用 facade `security`、任一 session feature（`session-memory`、`session-redis`、`auth-session`）、`auth` 与 `authz` feature 时出现。plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`AuthMetrics`、`AuthorizationMetrics`）发布到 `AppState`，固定 renderer 按类型读取；plugin 未注册时 Security 与 Session 以全零输出，Auth 与 Authz 只输出 `# TYPE` 行，因为没有可枚举的 guard。`reason` 取 `body_limit|rate_limit|forwarded_header|websocket_origin|csrf`，`op` 取 `write|load`，Auth 的 `outcome` 取 `authenticated|anonymous|unauthorized|conflict|bad_request|unavailable`，`cause` 取 `UnavailableCause` 闭集（见 [AUTH.md](AUTH.md)），Authz 的 `outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
+Security、Session、Auth 与 Authz 四行分别在启用 facade `security`、任一 session feature（`session-memory`、`session-redis`、`auth-session`）、`auth` 与 `authz` feature 时出现。plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`AuthMetrics`、`AuthorizationMetrics`）发布到 `AppState`，固定 renderer 按类型读取；plugin 未注册时 Security 与 Session 以全零输出，Auth 与 Authz 只输出 `# TYPE` 行，因为没有可枚举的 guard。`reason` 取 `body_limit|rate_limit|forwarded_header|websocket_origin|csrf|rate_backend`，`op` 取 `write|load`，Auth 的 `outcome` 取 `authenticated|anonymous|unauthorized|conflict|bad_request|unavailable`，`cause` 取 `UnavailableCause` 闭集（见 [AUTH.md](AUTH.md)），Authz 的 `outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
 
 持久图另输出 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}`，阶段固定为 `prepare|map|children|reduce|settle`。计时包含对应阶段的容量等待和存储往返，Map 汇总归入 `reduce`。这些是各次执行结束时累加的墙钟时间，不是 CPU 时间；多个图重叠执行时不能与整批耗时直接相加比较。
 
@@ -1112,7 +1112,7 @@ Security、Session、Auth 与 Authz 四行分别在启用 facade `security`、�
 - Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05。
 - 越过滚动升级窗口仍在增长的 `kxed_event_version_mismatch_total`、持续 15 分钟的 `kxed_session_evicted_total` 增长和 `kxed_session_record_reject_total` 增长。
 
-另两份规则文件必须一起加载：`prometheus-overload.yaml` 的 19 条覆盖 admission、mailbox、handler 卡住、数据库连接池、Search 同步、认证存储与 Livecell 拒绝；`prometheus-service.yaml`（group `kxed-service`）的 12 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、缺 PSK、wire 形状不符与 Task 存储的三条信号，完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
+另两份规则文件必须一起加载：`prometheus-overload.yaml` 的 23 条覆盖 admission、Presence 拒绝、listener 错误、mailbox、handler 卡住、共享限流后端、数据库连接池、Search 同步、认证存储与 Livecell 拒绝和上传存储；`prometheus-service.yaml`（group `kxed-service`）的 12 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、缺 PSK、wire 形状不符与 Task 存储的三条信号，完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
 
 ### 18.3 Logging
 
