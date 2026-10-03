@@ -506,7 +506,27 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 启动格式扫描耗时
 
-`health` 的格式扫描在 SQLite 与 PostgreSQL 上走只收录旧格式记录的部分索引，正常时不读记录行，耗时与表大小无关。MySQL 与 TiDB 没有部分索引，扫描读完本 namespace 的全部记录，耗时随行数线性增长；每百万行耗时没有本机实测数据，UNKNOWN（解除条件：在专用 MySQL 与 TiDB 上灌入 1M、5M 行后测 `SqlTaskStore::connect`）。大表部署应把 `tasks.storage.startup_timeout` 设为预期扫描时间的两倍以上，Kubernetes 的 `startupProbe` 失败阈值乘周期也要覆盖它，否则 kubelet 在扫描完成前重启容器。
+`health` 的格式扫描在 SQLite 与 PostgreSQL 上走只收录旧格式记录的部分索引，正常时不读记录行，耗时与表大小无关。MySQL 与 TiDB 没有部分索引，扫描读完本 namespace 的全部记录，耗时随行数线性增长。
+
+下表是本机实测：单个 namespace 的 `kxed_task_records`，表已建好，`connect` 只读目录再做健康检查。每格是 3 次中的最小值到最大值。
+
+| 行数 | MySQL 8.4 `connect` | MySQL `health` | TiDB v8.5 `connect` | TiDB `health` |
+| --- | --- | --- | --- | --- |
+| 10 万 | 91 至 123ms | 78 至 114ms | 56 至 63ms | 43 至 45ms |
+| 100 万 | 0.92 至 1.03s | 0.90 至 0.99s | 0.57 至 0.81s | 0.49 至 0.60s |
+
+环境：macOS 27.0、Apple M5 Max、OrbStack，根 `compose.yaml` 的 `kxed-test-mysql` 与 `kxed-test-tidb`（单进程 unistore），数据库与进程同机，没有网络往返。生产库的磁盘与缓冲池命中率不同，按这个斜率估算时留出余量：MySQL 约每百万行 1s，TiDB 约每百万行 0.6s。
+
+按行数选 `tasks.storage.startup_timeout`：
+
+| 本 namespace 行数 | MySQL 估算 | 建议 `startup_timeout` |
+| --- | --- | --- |
+| 100 万以内 | 1s 以内 | 默认 10s |
+| 500 万 | 约 5s | 默认 10s，恰为两倍 |
+| 1000 万 | 约 10s | 30s |
+| 5000 万 | 约 50s | 120s |
+
+`startup_timeout` 不低于预期扫描时间的两倍。它只约束 Task 存储这一步，进程在全部 Plugin start 完成后才应答 `/healthz`。Kubernetes `startupProbe` 的 `failureThreshold × periodSeconds` 必须大于各启动步骤 `startup_timeout` 之和，见 [deploy/k8s/README.md](../../deploy/k8s/README.md)：参考部署给 60 秒，三项默认各 10 秒合计 30 秒，覆盖 500 万行以内的表；调大 `tasks.storage.startup_timeout` 时同步调大 `failureThreshold`，否则 kubelet 在扫描完成前重启容器。
 
 ## 降级与回退
 
