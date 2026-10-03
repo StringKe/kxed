@@ -105,6 +105,24 @@ async fn a_local_ask_abandoned_by_its_caller_contains_the_drop_panic() {
     runtime.shutdown().await.expect("local shutdown");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_locally_routed_dispatch_aborted_by_its_caller_contains_the_drop_panic() {
+    let _app_guard = APP_SLOT.clone().lock_owned().await;
+    ENTERED.store(0, Ordering::SeqCst);
+    let runtime = dispatch_runtime(1_700, None).await;
+    *ACTIVE_RUNTIME.write() = Arc::downgrade(&runtime);
+
+    let call = tokio::spawn(abandoned_dispatch(7));
+    wait_entered().await;
+    call.abort();
+    wait_for_handler_panics(&runtime, 1).await;
+
+    let joined = call.await.expect_err("the dispatch was aborted");
+    assert!(joined.is_cancelled(), "{joined:?}");
+    assert_eq!(runtime.fabric.task_failures(), Vec::<String>::new());
+    runtime.shutdown().await.expect("local shutdown");
+}
+
 #[tokio::test]
 async fn a_dispatch_timing_out_with_a_panicking_drop_answers_gateway_timeout() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;

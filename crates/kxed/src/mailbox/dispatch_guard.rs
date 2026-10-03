@@ -81,28 +81,56 @@ impl Drop for ContainedDispatch {
     }
 }
 
+/// 本机业务 future 的借用守卫：调用方在挂起点被丢弃时由它的 Drop 析构业务 future。
+/// 调用方须在 await 本函数返回值的语句之前 `let` 出 `pin!(Some(..))`，守卫才先于它析构。
+struct LocalExecution<'a, F> {
+    runtime: &'a Runtime,
+    identity: &'static str,
+    future: Pin<&'a mut Option<F>>,
+}
+
+impl<F> LocalExecution<'_, F> {
+    fn discard(&mut self) {
+        if drop_in_handler_scope(self.future.as_mut()).is_err() {
+            self.runtime.handler_panicked("dispatch", self.identity);
+        }
+    }
+}
+
+impl<F> Drop for LocalExecution<'_, F> {
+    fn drop(&mut self) {
+        self.discard();
+    }
+}
+
 /// 业务 future 由调用方就地 pin，这里只持有引用，不在每层 async 状态机里各存一份。
 /// 每个出口都在这里析构它：超时丢弃的用户状态同样是 handler 代码，析构 panic 不能留给调用方。
 pub(super) fn run_local_until<'a, F>(
     runtime: &'a Runtime,
     identity: &'static str,
-    mut future: Pin<&'a mut Option<F>>,
+    future: Pin<&'a mut Option<F>>,
     deadline: tokio::time::Instant,
 ) -> impl Future<Output = Result<F::Output, DispatchRemoteError>> + 'a
 where
     F: Future + 'a,
 {
+    let mut execution = LocalExecution {
+        runtime,
+        identity,
+        future,
+    };
     let mut expiry: Option<Pin<Box<tokio::time::Sleep>>> = None;
     poll_fn(move |context| {
         // 每次 poll 先看期限：已过期但就绪的调用不能继续副作用。
         if tokio::time::Instant::now() >= deadline {
-            discard_local(runtime, identity, future.as_mut());
+            execution.discard();
             return Poll::Ready(Err(DispatchRemoteError::Timeout));
         }
         // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
         let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
             kxed_core::within_handler(|| {
-                future
+                execution
+                    .future
                     .as_mut()
                     .as_pin_mut()
                     .expect("local dispatch polled after completion")
@@ -111,12 +139,12 @@ where
         }));
         match polled {
             Ok(Poll::Ready(output)) => {
-                discard_local(runtime, identity, future.as_mut());
+                execution.discard();
                 return Poll::Ready(Ok(output));
             }
             Ok(Poll::Pending) => {}
             Err(_) => {
-                let _ = drop_in_handler_scope(future.as_mut());
+                let _ = drop_in_handler_scope(execution.future.as_mut());
                 runtime.handler_panicked("dispatch", identity);
                 return Poll::Ready(Err(DispatchRemoteError::HandlerPanic));
             }
@@ -126,15 +154,9 @@ where
         if expiry.as_mut().poll(context).is_pending() {
             return Poll::Pending;
         }
-        discard_local(runtime, identity, future.as_mut());
+        execution.discard();
         Poll::Ready(Err(DispatchRemoteError::Timeout))
     })
-}
-
-fn discard_local<F>(runtime: &Runtime, identity: &'static str, future: Pin<&mut Option<F>>) {
-    if drop_in_handler_scope(future).is_err() {
-        runtime.handler_panicked("dispatch", identity);
-    }
 }
 
 fn drop_in_handler_scope<F>(mut future: Pin<&mut Option<F>>) -> std::thread::Result<()> {
