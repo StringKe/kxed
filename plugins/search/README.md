@@ -90,7 +90,24 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 - PostgreSQL 与 MySQL 在只读事务中执行，数据库拒绝任何写入。语句执行时被只读事务拒绝（SQLSTATE `25006`，例如调用了写库的函数）返回 `SearchError::InvalidRequest`；开启事务阶段的同一错误码仍按连接类错误返回 `Unavailable`。
 - TiDB 拒绝 `READ ONLY` 事务，TiDB 与 SQLite 改用语句检查：只接受一条以 `SELECT` 或 `WITH` 开头的语句，拒绝写入关键字、锁定子句、文件导出、休眠与 advisory lock 函数、可执行注释以及引号内的反斜杠。检查是词法级的，不能识别有副作用的用户自定义函数；分析连接应使用只读账户。
 
-框架只取回 `limit + 1` 行判断 `truncated`。PostgreSQL 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行。MySQL 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务，连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭，这段时间仍占一个池名额，服务端在连接关闭后停止发送。TiDB 与 SQLite 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池。调用方因此不等剩余结果；自建连接池时要装 `kxed_plugin_seaorm::bound_release`，否则 MySQL 与 TiDB 的归还检查没有期限。ClickHouse 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束，Elasticsearch 与 Lake 按同样行数分页取回，OpenSearch 先不带 `fetch_size` 查询，因为聚合查询带上它会退回旧引擎、只回 200 组；回包带 cursor 时改用 `fetch_size` 重查并翻页，无 LIMIT 的查询能翻过集群 `plugins.query.size_limit`，带 LIMIT 的查询与聚合查询仍止于 `min(size_limit, plugins.query.buckets)`。这两个上限从 `GET _cluster/settings?include_defaults=true` 读取，行数恰好等于上限时置 `truncated`（恰好等于上限的完整结果同样报告为截断）；账号没有读集群设置的权限时 `raw` 返回 `SearchError::Engine`，不猜测结果是否完整。Elasticsearch 与 OpenSearch 的 cursor 翻页（每页 `min(1000, limit + 1)` 行）含首页至多 `limit / 1000 + 2` 页，越过页数，或某页没有行且 cursor 没有推进时，关闭 cursor 并返回 `SearchError::Engine`，不无限翻页。进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
+框架只取回 `limit + 1` 行判断 `truncated`。各后端提前结束的方式如下。
+
+| 后端 | 取到 `limit + 1` 行后的行为 |
+| --- | --- |
+| PostgreSQL | 把语句包进只读事务里的 `DECLARE ... NO SCROLL CURSOR`，`FETCH` `limit + 1` 行后回滚，服务端不再产出其余行 |
+| MySQL | 流式读取到第 `limit + 1` 行即返回；结果截断时不回滚，直接丢弃事务。连接由连接池的归还检查在 `search.analytics.acquire_timeout_ms`（复用业务池时是 `database.release_ping_timeout_ms`）内读完剩余结果并回滚，超时即硬关闭；这段时间仍占一个池名额，服务端在连接关闭后停止发送 |
+| TiDB、SQLite | 不在事务里执行，读到第 `limit + 1` 行即丢弃结果流，连接同样在后台经归还检查回池 |
+| ClickHouse | 以 `max_result_rows = limit + 1` 与 `result_overflow_mode = break` 让服务端提前结束 |
+| Elasticsearch、Lake | 按同样行数分页取回 |
+| OpenSearch | 先不带 `fetch_size` 查询，因为聚合查询带上它会退回旧引擎、只回 200 组；回包带 cursor 时改用 `fetch_size` 重查并翻页 |
+
+调用方因此不等剩余结果。自建连接池时要装 `kxed_plugin_seaorm::bound_release`，否则 MySQL 与 TiDB 的归还检查没有期限。
+
+OpenSearch 无 LIMIT 的查询能翻过集群 `plugins.query.size_limit`，带 LIMIT 的查询与聚合查询仍止于 `min(size_limit, plugins.query.buckets)`。这两个上限从 `GET _cluster/settings?include_defaults=true` 读取，行数恰好等于上限时置 `truncated`（恰好等于上限的完整结果同样报告为截断）。账号没有读集群设置的权限时 `raw` 返回 `SearchError::Engine`，不猜测结果是否完整。
+
+Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行，含首页至多 `limit / 1000 + 2` 页。越过页数，或某页没有行且 cursor 没有推进时，关闭 cursor 并返回 `SearchError::Engine`，不无限翻页。
+
+进程内存因此不随结果集增长，但数据库仍可能为排序或聚合扫描全部数据，限制扫描量要在 SQL 里写 `LIMIT`。
 
 ## 同步
 
@@ -161,7 +178,26 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包；数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。两类数据库错误归为 `Unavailable`，relay 按不可用退避、不消耗 attempts：一类是连接层故障，即取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等）；另一类是暂时性错误，即语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED。两类的完整错误码列表见 kxed-plugin-seaorm README「Config」。其余数据库错误归为 `Engine`。外部引擎的回包按块累计读取并设字节上限：成功回包至多 64 MiB（`MAX_ANALYTICS_ROWS + 1` 行按平均每行 640 字节约 61 MiB，100000 条 bulk 结果按每条约 200 字节约 19 MiB），超出时返回 `Engine`；非 2xx 回包至多 1 MiB，超出时不再读正文，只按状态码分类（5xx、429、408、401、403 为 `Unavailable`，其余为 `Engine`），依赖正文细分的错误（Elasticsearch 的 `max_result_window` 越界、Typesense 资源耗尽、Lake 错误码）这时退回到状态码分类。Lake 的上限按每一页计。请求发送失败与读回包途中失败都返回 `Unavailable`，并共用一条限频的 `warn`（`search engine request failed`，字段 `engine`、`operation`、`timeout`、`connect`，`body` 为 true 表示失败发生在读回包阶段）。非 2xx 回包里 401、403 记限频的 `error`，其余记限频的 `warn`；404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志，不占真实拒绝的限频窗口。确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。执行中断连时语句结果未知；relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包。数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。
+
+| 条件 | 返回 | 日志与后续 |
+| --- | --- | --- |
+| 数据库连接层故障：取不到连接、建连失败，执行中断连、协议错乱、池超时或关闭，以及服务端返回的连接类错误码（服务端关停、只读节点、TiDB 的 PD 与 TiKV 超时等） | `Unavailable` | relay 按不可用退避、不消耗 attempts |
+| 数据库暂时性错误：语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽与 SQLite BUSY/LOCKED | `Unavailable` | relay 按不可用退避、不消耗 attempts |
+| 其余数据库错误 | `Engine` | - |
+| 外部引擎成功回包超过 64 MiB | `Engine` | - |
+| 外部引擎非 2xx 回包 | 5xx、429、408、401、403 为 `Unavailable`，其余为 `Engine` | 401、403 记限频的 `error`，其余记限频的 `warn`；404 与 409 不记日志 |
+| 外部引擎请求发送失败或读回包途中失败 | `Unavailable` | 共用一条限频的 `warn`（`search engine request failed`，字段 `engine`、`operation`、`timeout`、`connect`，`body` 为 true 表示失败发生在读回包阶段） |
+
+两类 `Unavailable` 数据库错误的完整错误码列表见 kxed-plugin-seaorm README「Config」。
+
+外部引擎的回包按块累计读取并设字节上限。成功回包至多 64 MiB：`MAX_ANALYTICS_ROWS + 1` 行按平均每行 640 字节约 61 MiB，100000 条 bulk 结果按每条约 200 字节约 19 MiB。非 2xx 回包至多 1 MiB，超出时不再读正文，只按状态码分类；依赖正文细分的错误（Elasticsearch 的 `max_result_window` 越界、Typesense 资源耗尽、Lake 错误码）这时退回到状态码分类。Lake 的上限按每一页计。
+
+404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志，不占真实拒绝的限频窗口。
+
+确定性的超时不会自行消失：某些行的回读语句总是超过语句超时，这些行会一直退避重试、不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，见 [SYNC.md](SYNC.md)。
+
+执行中断连时语句结果未知。relay 按至少一次投递设计，引擎写入经 `upsert_batch` 按文档 id 与版本号覆盖，重放同一批不产生重复文档。
 
 ## 测试
 
