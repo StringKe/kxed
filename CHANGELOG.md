@@ -77,6 +77,7 @@
 - 示例 `examples/resident-sql`：Resident 状态存在 SQL 里，用激活 fence 做条件写。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。code-shape 不把 rustdoc fenced 代码块的行计入 3 行注释上限。
 - docs.rs：全部发布 crate 配置 `all-features` 与 `--cfg docsrs`，feature 门控的公开项在文档里标注所需 feature。
+- xtask：`cargo xtask db-outage` 每个场景的 PASS 行汇总 Task 的 Lost、接管、读不到结果与存储时钟跳变和偏差，结算失败时随容器现场一起输出。
 
 ### 变更
 
@@ -102,6 +103,7 @@
 - Resident wire 解码拒绝有效帧之后的剩余字节，按 `Codec` 处理。
 - k8s app overlay 的探针与抓取改到 9090 运维端口。
 - db-outage 场景改用 `server.http.handler_timeout`，挂住的请求按 504 计入有界失败。
+- Task SQL 真实库用例的 `KXED_TEST_TASK_DATABASE_URL` 指向 SQLite 时直接失败，不再打印 SKIP 后计为通过。
 
 ### 安全
 
