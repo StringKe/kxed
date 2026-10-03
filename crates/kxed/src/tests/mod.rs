@@ -8,6 +8,7 @@ mod config_task_storage;
 mod connections;
 mod deploy_window;
 mod dispatch;
+mod dispatch_drop_panic;
 mod dispatch_parity;
 mod dispatch_upgrade;
 mod events;

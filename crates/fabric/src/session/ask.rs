@@ -1,5 +1,5 @@
 use super::*;
-use crate::executor::route_tell_contained;
+use crate::executor::{route_tell_contained, AbandonableAsk};
 
 pub(super) fn execute_remote_tell(
     session: &Session,
@@ -133,9 +133,10 @@ fn spawn_remote_ask<P: Send + 'static>(
             let corr = envelope.corr;
             let kind = envelope.kind;
             let peer = session.peer;
-            let handler_future =
-                std::panic::AssertUnwindSafe(async move { handler.on_ask_parts(envelope).await })
-                    .catch_unwind();
+            let handler_future = std::panic::AssertUnwindSafe(async move {
+                AbandonableAsk::new(kind, handler.on_ask_parts(envelope)).await
+            })
+            .catch_unwind();
             tokio::pin!(handler_future);
             let handler_result = tokio::select! {
                 biased;

@@ -1,14 +1,13 @@
+use super::dispatch_guard::run_local_until;
 use super::dispatch_load::DispatchReservation;
 use super::dispatch_wire::{invoke_dispatch, DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
 use std::collections::HashMap;
-use std::future::{poll_fn, Future};
-use std::panic::AssertUnwindSafe;
+use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
-use std::task::Poll;
 use std::time::Duration;
 
 inventory::collect!(DispatchReg);
@@ -177,43 +176,6 @@ pub fn dispatch_deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + DEFAULT_DISPATCH_TIMEOUT
 }
 
-/// 业务 future 由调用方就地 pin，这里只持有引用，不在每层 async 状态机里各存一份。
-pub(super) fn run_local_until<'a, F>(
-    runtime: &'a Runtime,
-    identity: &'static str,
-    mut future: Pin<&'a mut F>,
-    deadline: tokio::time::Instant,
-) -> impl Future<Output = std::result::Result<F::Output, DispatchRemoteError>> + 'a
-where
-    F: Future + 'a,
-{
-    let mut expiry: Option<Pin<Box<tokio::time::Sleep>>> = None;
-    poll_fn(move |context| {
-        // 每次 poll 先看期限：已过期但就绪的调用不能继续副作用。
-        if tokio::time::Instant::now() >= deadline {
-            return Poll::Ready(Err(DispatchRemoteError::Timeout));
-        }
-        // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
-        let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            kxed_core::within_handler(|| future.as_mut().poll(context))
-        }));
-        match polled {
-            Ok(Poll::Ready(output)) => return Poll::Ready(Ok(output)),
-            Ok(Poll::Pending) => {}
-            Err(_) => {
-                runtime.handler_panicked("dispatch", identity);
-                return Poll::Ready(Err(DispatchRemoteError::HandlerPanic));
-            }
-        }
-        // 首次挂起才登记计时器，首个 poll 就完成的调用不触碰 timer driver。
-        let expiry = expiry.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(deadline)));
-        expiry
-            .as_mut()
-            .poll(context)
-            .map(|()| Err(DispatchRemoteError::Timeout))
-    })
-}
-
 /// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
 /// `#[dispatch]` 的本机选路走 `dispatch_local_until`，不构造这份信封。
 #[doc(hidden)]
@@ -266,7 +228,7 @@ pub async fn dispatch_remote_until_detailed(
         if route.is_local() {
             let identity = dispatch_registration(kind)
                 .map_or("unregistered", |registration| registration.name);
-            let execution = std::pin::pin!(dispatch_local(kind, payload));
+            let execution = std::pin::pin!(Some(dispatch_local(kind, payload)));
             return run_local_until(&route.runtime, identity, execution, deadline)
                 .await?
                 .map_err(DispatchRemoteError::App);

@@ -147,6 +147,89 @@ async fn panicking_handler_is_reported_locally_and_remotely() {
     b.shutdown().await;
 }
 
+#[derive(Default)]
+struct PanicOnAbandon(Arc<std::sync::atomic::AtomicBool>);
+
+struct PanicsOnDrop(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for PanicsOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
+        panic!("abandoned handler state");
+    }
+}
+
+impl MailboxHandler for PanicOnAbandon {
+    fn on_tell(&self, _env: Envelope) {}
+
+    fn on_ask(
+        &self,
+        _env: Envelope,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
+    {
+        let state = PanicsOnDrop(self.0.clone());
+        Box::pin(async move {
+            let _state = state;
+            std::future::pending::<Result<Bytes, AskHandlerError>>().await
+        })
+    }
+}
+
+async fn wait_dropped(dropped: &std::sync::atomic::AtomicBool) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !dropped.load(std::sync::atomic::Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("abandoned handler future was never dropped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_handler_future_panicking_when_abandoned_is_not_a_task_failure() {
+    let handler = Arc::new(PanicOnAbandon::default());
+    let local = FabricHandle::local_only(handler.clone()).await;
+    assert_eq!(
+        local
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_millis(20))
+            .await,
+        Err(crate::AskErr::Timeout)
+    );
+    wait_dropped(&handler.0).await;
+    local.shutdown().await;
+    assert_eq!(local.task_failures(), Vec::<String>::new());
+
+    let handler = Arc::new(PanicOnAbandon::default());
+    let (a, b) = tcp_pair(Arc::new(EchoHandler), handler.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        a.ask(
+            Dest::Node(b.local_id()),
+            40,
+            Bytes::new(),
+            Duration::from_millis(50)
+        )
+        .await,
+        Err(crate::AskErr::Timeout)
+    );
+    wait_dropped(&handler.0).await;
+    assert_eq!(
+        a.ask(
+            Dest::Node(b.local_id()),
+            40,
+            Bytes::new(),
+            Duration::from_millis(50)
+        )
+        .await,
+        Err(crate::AskErr::Timeout),
+        "the session survives the abandoned handler"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+    assert_eq!(b.task_failures(), Vec::<String>::new());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn oversized_handler_reply_is_too_large_locally_and_remotely() {
     let handler = Arc::new(OversizedReply::default());

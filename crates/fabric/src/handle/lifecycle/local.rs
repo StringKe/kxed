@@ -1,5 +1,5 @@
 use super::tasks::record_task_failure;
-use crate::executor::route_tell_contained;
+use crate::executor::{route_tell_contained, AbandonableAsk};
 use crate::handle::*;
 
 /// 一次唤醒最多连续处理的本机消息数：摊薄 select 与唤醒开销，同时让 ask 结算与关闭信号每批至少被检查一次。
@@ -105,7 +105,7 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
                 biased;
                 () = abandoned.cancelled() => return,
                 result = std::panic::AssertUnwindSafe(async move {
-                    handler.on_ask_parts(parts).await
+                    AbandonableAsk::new(kind, handler.on_ask_parts(parts)).await
                 })
                 .catch_unwind() => result,
             };

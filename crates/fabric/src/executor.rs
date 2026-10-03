@@ -2,6 +2,8 @@ use crate::metrics::{InboundDrop, Metrics};
 use crate::types::{EnvelopeParts, MailboxHandler, NodeId};
 use futures_util::FutureExt;
 use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -35,6 +37,51 @@ pub(crate) fn route_tell_contained(
         }
     };
     metrics.record_inbound_drop(dropped);
+}
+
+/// 调用方放弃、停机时 Ask handler future 在 await 点被丢弃，析构的是 handler 自己的状态：
+/// 析构 panic 与 handler panic 一样只记日志，不算执行任务失败，也不关闭 session。
+pub(crate) struct AbandonableAsk<F> {
+    future: Option<F>,
+    kind: u16,
+}
+
+impl<F: Future + Unpin> AbandonableAsk<F> {
+    pub(crate) fn new(kind: u16, future: F) -> Self {
+        Self {
+            future: Some(future),
+            kind,
+        }
+    }
+}
+
+impl<F: Future + Unpin> Future for AbandonableAsk<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        self.future
+            .as_mut()
+            .expect("ask handler polled after completion")
+            .poll_unpin(context)
+    }
+}
+
+impl<F> Drop for AbandonableAsk<F> {
+    fn drop(&mut self) {
+        let Some(future) = self.future.take() else {
+            return;
+        };
+        let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            kxed_core::within_handler(|| drop(future))
+        }));
+        if dropped.is_err() {
+            let kind = self.kind;
+            tracing::error!(
+                kind,
+                "fabric ask handler panicked while its future was dropped"
+            );
+        }
+    }
 }
 
 #[derive(Default)]

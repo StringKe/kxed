@@ -175,7 +175,7 @@ ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：�
 
 `silent` 的判据是距离「最后一次收到放置探针」与「当前 session 安装」两者中较晚者超过 15 秒，每拆一条仍未关闭的 session，`kxed_fabric_silent_session_reaped_total` 加一并写一条带 `peer` 的 warn（告警 `KxedFabricSilentSessionReaped` 依赖它）：装好后一帧探针都没收到的 session 同样被拆除，mesh 下一个 tick 重新 dial（session 装上时 dial 退避已清零，拆除后的第一次重拨不等待）；上一条 session 留下的陈旧探针记录也不会缩短新 session 的时限。dial 与 accept 两侧的 Fabric socket 都开启 TCP keepalive（空闲 10 秒起探测，间隔 5 秒，3 次无应答断开），Linux 上另设 30 秒 `TCP_USER_TIMEOUT`，对端断电或断网而本机仍有未确认出站数据时由内核让写失败，不必等探针静默。
 
-Fabric 自有 task 的失败不可恢复：service 在停机前退出（membership、mesh、accept 等循环结束，包括 mesh loop 因 gossip 发送失败返回）、任一 owned task 或 session reader/writer/consumer panic、本机 Ask 执行器失败，都会记入有界 failure history、让 readiness 永久为假，并置位 `FabricHandle::task_failure()` 的信号。facade 把这个信号并入 `Running::terminal_failure()`，`Supervised::wait()` 与 `App::run()` 因此走完整停机并非零退出，交给进程管理器重启。
+Fabric 自有 task 的失败不可恢复：service 在停机前退出（membership、mesh、accept 等循环结束，包括 mesh loop 因 gossip 发送失败返回）、任一 owned task 或 session reader/writer/consumer panic、本机 Ask 执行器失败（handler 自身的 panic，以及 handler future 被调用方放弃或停机丢弃时的析构 panic 不算，只写 error 日志），都会记入有界 failure history、让 readiness 永久为假，并置位 `FabricHandle::task_failure()` 的信号。facade 把这个信号并入 `Running::terminal_failure()`，`Supervised::wait()` 与 `App::run()` 因此走完整停机并非零退出，交给进程管理器重启。
 
 ## 为什么没有直接采用 RPC 或 actor 框架
 

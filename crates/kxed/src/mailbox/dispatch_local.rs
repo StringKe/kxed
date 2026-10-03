@@ -1,6 +1,5 @@
-use super::dispatch::{
-    dispatch_error_from_reject, local_handler_error, run_local_until, DispatchRoute,
-};
+use super::dispatch::{dispatch_error_from_reject, local_handler_error, DispatchRoute};
+use super::dispatch_guard::run_local_until;
 use super::dispatch_wire::{encode_argument_into, encode_reply_into, varint_len, DispatchReply};
 use crate::{AppErr, AskHandlerError, Bytes, Reject};
 use kxed_core::audit::{as_actor, current_actor, Actor};
@@ -39,7 +38,7 @@ where
     let prepared = local_request_payload(identity, version, args).map_err(E::from);
     async move {
         let (payload, actor) = prepared?;
-        let execution = pin!(as_actor(actor, async move {
+        let execution = pin!(Some(as_actor(actor, async move {
             let decoded = decode_recycled::<A>(payload)
                 .ok_or_else(|| AskHandlerError::from(Bytes::from_static(b"decode")))?;
             let reply = match call(decoded).await {
@@ -47,7 +46,7 @@ where
                 Err(error) => DispatchReply::BusinessErr(error),
             };
             encode_reply_into(identity, &reply, take_buffer())
-        }));
+        })));
         let outcome = run_local_until(&route.runtime, identity, execution, deadline).await;
         drop(route);
         match outcome {
