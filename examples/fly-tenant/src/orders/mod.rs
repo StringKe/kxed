@@ -8,6 +8,7 @@ mod tests;
 
 use crate::db::Db;
 use form::{amount_field, draft, reference_field, title_field};
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceOperation,
 };
@@ -22,15 +23,16 @@ use store::{failed, Scope};
 #[derive(Clone)]
 pub struct Orders {
     db: Db,
+    accounts: Arc<SeaOrmAccountService>,
 }
 
 impl Orders {
-    pub fn new(db: Db) -> Self {
-        Self { db }
+    pub fn new(db: Db, accounts: Arc<SeaOrmAccountService>) -> Self {
+        Self { db, accounts }
     }
 
     async fn scope(&self, viewer: &Viewer) -> Result<Scope, ResourceError> {
-        store::scope(&self.db, viewer)
+        store::scope(&self.accounts, viewer)
             .await?
             .ok_or_else(|| ResourceError::denied("Select a tenant you belong to"))
     }
@@ -116,7 +118,7 @@ impl ResourceContract for Orders {
         id: Option<&'a i64>,
     ) -> ResourceFuture<'a, ResourceAccess> {
         Box::pin(async move {
-            let Some(scope) = store::scope(&self.db, viewer).await? else {
+            let Some(scope) = store::scope(&self.accounts, viewer).await? else {
                 return Ok(ResourceAccess::none());
             };
             let Some(id) = id else {
@@ -135,13 +137,13 @@ impl ResourceContract for Orders {
     }
 
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
-        let db = self.db.clone();
+        let orders = self.clone();
         let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {
-            let db = db.clone();
+            let Orders { db, accounts } = orders.clone();
             let viewer = viewer.clone();
             async move {
-                let scope = store::scope(&db, &viewer)
+                let scope = store::scope(&accounts, &viewer)
                     .await?
                     .ok_or_else(|| RecordError::denied("Select a tenant you belong to"))?;
                 let (rows, total) = store::page(&db, &scope, query.offset(), query.per_page())

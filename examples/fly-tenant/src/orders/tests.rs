@@ -1,9 +1,12 @@
 use super::Orders;
 use crate::db::{self, Db};
+use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, PasswordParams, TotpKey};
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{TableQuery, Viewer};
 use serde_json::{json, Value};
 use std::future::Future;
+use std::sync::Arc;
 
 fn block_on<F: Future>(future: F) -> F::Output {
     kxed::tokio::runtime::Builder::new_current_thread()
@@ -13,36 +16,53 @@ fn block_on<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-/// 订单规则只依赖成员表，测试直接写成员关系，不经过密码哈希。
-async fn fixture() -> Orders {
+const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+/// 订单规则只依赖成员角色；最小 argon2 参数让建账户不拖慢用例。
+async fn fixture() -> (Orders, People) {
     let db: Db = db::connect("sqlite::memory:", 1)
         .await
         .expect("in-memory database");
+    let key = TotpKey::from_hex(TOTP_KEY).unwrap();
+    let params = PasswordParams::new(8, 1, 1, None).unwrap();
+    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-tenant")
+        .unwrap()
+        .password_params(params)
+        .unwrap();
     for (id, name) in crate::seed::TENANTS {
-        db::execute(
-            &db,
-            "INSERT INTO fly_tenants (id, name) VALUES (?, ?)",
-            vec![id.into(), name.into()],
-        )
-        .await
-        .unwrap();
+        accounts.create_tenant(id, name).await.unwrap();
     }
-    for (id, name, tenant, role) in [
-        (1001, "alice", "acme", "admin"),
-        (1002, "bob", "acme", "member"),
-        (1003, "carol", "globex", "admin"),
-        (1005, "erin", "acme", "member"),
+    let mut ids = Vec::new();
+    for (username, tenant, role) in [
+        ("alice", "acme", "admin"),
+        ("bob", "acme", "member"),
+        ("carol", "globex", "admin"),
+        ("erin", "acme", "member"),
     ] {
-        db::execute(&db, "INSERT INTO fly_users (id, username, display_name, password_hash, stamp) VALUES (?, ?, ?, 'unused', 'stamp')", vec![i64::from(id).into(), name.into(), name.into()]).await.unwrap();
-        db::execute(
-            &db,
-            "INSERT INTO fly_memberships (user_id, tenant_id, role) VALUES (?, ?, ?)",
-            vec![i64::from(id).into(), tenant.into(), role.into()],
-        )
-        .await
-        .unwrap();
+        let account = NewAccount {
+            username,
+            display_name: username,
+            password: "orders-test-password",
+        };
+        let id = accounts.create_user(account).await.unwrap();
+        accounts.add_member(id, tenant, role).await.unwrap();
+        ids.push(id.to_string());
     }
-    Orders::new(db)
+    let [alice, bob, carol, erin] = ids.try_into().unwrap();
+    let people = People {
+        alice,
+        bob,
+        carol,
+        erin,
+    };
+    (Orders::new(db, Arc::new(accounts)), people)
+}
+
+struct People {
+    alice: String,
+    bob: String,
+    carol: String,
+    erin: String,
 }
 
 fn viewer(subject: &str, tenant: &str) -> Viewer {
@@ -69,11 +89,11 @@ async fn total(orders: &Orders, viewer: &Viewer) -> u64 {
 #[test]
 fn members_change_only_their_own_rows_and_admins_change_every_row_in_their_tenant() {
     block_on(async {
-        let orders = fixture().await;
+        let (orders, people) = fixture().await;
         let (alice, bob, erin) = (
-            viewer("1001", "acme"),
-            viewer("1002", "acme"),
-            viewer("1005", "acme"),
+            viewer(&people.alice, "acme"),
+            viewer(&people.bob, "acme"),
+            viewer(&people.erin, "acme"),
         );
         let alices = orders
             .create(&alice, &order("A-1", "Alice order", 10))
@@ -133,8 +153,11 @@ fn members_change_only_their_own_rows_and_admins_change_every_row_in_their_tenan
 #[test]
 fn rows_of_another_tenant_do_not_exist_for_any_operation() {
     block_on(async {
-        let orders = fixture().await;
-        let (alice, carol) = (viewer("1001", "acme"), viewer("1003", "globex"));
+        let (orders, people) = fixture().await;
+        let (alice, carol) = (
+            viewer(&people.alice, "acme"),
+            viewer(&people.carol, "globex"),
+        );
         let acme = orders
             .create(&alice, &order("A-1", "Acme order", 10))
             .await
@@ -176,8 +199,8 @@ fn rows_of_another_tenant_do_not_exist_for_any_operation() {
 #[test]
 fn a_tenant_the_viewer_does_not_belong_to_grants_nothing() {
     block_on(async {
-        let orders = fixture().await;
-        let forged = viewer("1003", "acme");
+        let (orders, people) = fixture().await;
+        let forged = viewer(&people.carol, "acme");
         assert!(!orders
             .access(&forged, None)
             .await
@@ -197,15 +220,15 @@ fn a_tenant_the_viewer_does_not_belong_to_grants_nothing() {
             .await
             .unwrap_err();
         assert!(refused.is_denied());
-        assert_eq!(total(&orders, &viewer("1001", "acme")).await, 0);
+        assert_eq!(total(&orders, &viewer(&people.alice, "acme")).await, 0);
     });
 }
 
 #[test]
 fn resubmitting_the_same_reference_returns_the_existing_order() {
     block_on(async {
-        let orders = fixture().await;
-        let (alice, bob) = (viewer("1001", "acme"), viewer("1002", "acme"));
+        let (orders, people) = fixture().await;
+        let (alice, bob) = (viewer(&people.alice, "acme"), viewer(&people.bob, "acme"));
         let first = orders
             .create(&bob, &order("R-7", "Retry me", 5))
             .await

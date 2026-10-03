@@ -2292,17 +2292,9 @@ dependencies = [
 name = "kxed-example-fly-tenant"
 version = "0.1.0"
 dependencies = [
- "aes-gcm 0.11.1",
  "async-trait",
- "const-hex",
- "data-encoding",
- "getrandom 0.3.4",
- "hmac 0.12.1",
  "kxed",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "subtle",
  "tracing",
 ]
 

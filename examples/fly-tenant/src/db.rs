@@ -1,10 +1,12 @@
 //! 账户、成员资格、session、审计记录与订单共用一个 SQLite 文件，多个进程打开同一路径即共享全部状态。
+//! 账户表与限流计数由 `SeaOrmAccountService` 拥有，这里只管连接、建表顺序与业务表。
 
 use kxed::plugins::auth::sea_orm::sqlx::sqlite::SqliteJournalMode;
 use kxed::plugins::auth::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, QueryResult,
     RuntimeErr, SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait, Value,
 };
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::tokio::time::Instant;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -12,41 +14,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub type Db = DatabaseConnection;
 
+/// 账户表由 `SeaOrmAccountService::migrate` 建出，这里只有业务表。
 const SCHEMA: &[&str] = &[
-    "CREATE TABLE IF NOT EXISTS fly_tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS fly_users (
-        id INTEGER PRIMARY KEY,
-        username TEXT NOT NULL UNIQUE,
-        display_name TEXT NOT NULL,
-        password_hash TEXT NOT NULL,
-        stamp TEXT NOT NULL,
-        challenge_failures INTEGER NOT NULL DEFAULT 0,
-        challenge_window INTEGER NOT NULL DEFAULT 0,
-        totp_secret TEXT,
-        totp_pending TEXT,
-        totp_pending_expires INTEGER NOT NULL DEFAULT 0,
-        totp_last_step INTEGER NOT NULL DEFAULT 0
-    )",
-    "CREATE TABLE IF NOT EXISTS fly_login_limits (
-        bucket TEXT PRIMARY KEY,
-        failures INTEGER NOT NULL,
-        window_start INTEGER NOT NULL
-    )",
-    "CREATE INDEX IF NOT EXISTS fly_login_limits_window ON fly_login_limits (window_start)",
-    "CREATE TABLE IF NOT EXISTS fly_memberships (
-        user_id INTEGER NOT NULL REFERENCES fly_users(id),
-        tenant_id TEXT NOT NULL REFERENCES fly_tenants(id),
-        role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
-        PRIMARY KEY (user_id, tenant_id)
-    )",
-    "CREATE TABLE IF NOT EXISTS fly_recovery_codes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL REFERENCES fly_users(id),
-        salt TEXT NOT NULL,
-        code_hash TEXT NOT NULL,
-        pending INTEGER NOT NULL
-    )",
-    "CREATE INDEX IF NOT EXISTS fly_recovery_codes_user ON fly_recovery_codes (user_id, pending)",
     "CREATE TABLE IF NOT EXISTS fly_orders (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         tenant_id TEXT NOT NULL REFERENCES fly_tenants(id),
@@ -88,6 +57,7 @@ pub async fn connect(url: &str, max_connections: u32) -> Result<Db, DbErr> {
         ..TransactionOptions::default()
     };
     let schema = db.begin_with_options(immediate).await?;
+    SeaOrmAccountService::migrate(&schema).await?;
     for statement in SCHEMA {
         schema.execute_unprepared(statement).await?;
     }
@@ -141,15 +111,4 @@ pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
-/// 安全戳、TOTP 密钥与恢复码共用同一随机源，取不到系统随机数时拒绝服务而不是退回弱随机。
-pub fn random_bytes<const N: usize>() -> Option<[u8; N]> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes).ok()?;
-    Some(bytes)
-}
-
-pub fn new_stamp() -> Option<String> {
-    random_bytes::<16>().map(const_hex::encode)
 }

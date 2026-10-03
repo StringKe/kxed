@@ -3,6 +3,7 @@
 
 use crate::db::{self, Db};
 use kxed::plugins::auth::sea_orm::{DbErr, QueryResult};
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::Viewer;
 use serde_json::{json, Value};
@@ -20,7 +21,10 @@ pub fn failed(error: DbErr) -> ResourceError {
     ResourceError::failed("Orders are temporarily unavailable")
 }
 
-pub async fn scope(db: &Db, viewer: &Viewer) -> Result<Option<Scope>, ResourceError> {
+pub async fn scope(
+    accounts: &SeaOrmAccountService,
+    viewer: &Viewer,
+) -> Result<Option<Scope>, ResourceError> {
     let (Some(user), Some(tenant)) = (
         viewer
             .subject()
@@ -29,9 +33,10 @@ pub async fn scope(db: &Db, viewer: &Viewer) -> Result<Option<Scope>, ResourceEr
     ) else {
         return Ok(None);
     };
-    let role = crate::accounts::role(db, user, tenant)
+    let role = accounts
+        .role(user, tenant)
         .await
-        .map_err(failed)?;
+        .map_err(|_| ResourceError::failed("Orders are temporarily unavailable"))?;
     Ok(role.map(|role| Scope {
         user,
         tenant: tenant.to_owned(),

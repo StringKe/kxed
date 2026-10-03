@@ -11,7 +11,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 `N=1` 与 `N>1` 使用同一份代码，只有配置不同。
 
-账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单都存放在一个 SQLite 文件中。所有进程打开同一个文件，登录态和数据就在全部进程之间共享。
+账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单都存放在一个 SQLite 文件中。账户部分由框架的 `SeaOrmAccountService` 实现，示例代码只有订单、session 存储与种子数据。所有进程打开同一个文件，登录态和数据就在全部进程之间共享。
 
 ## 种子数据
 
@@ -40,17 +40,13 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 `reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
 
-账户 service 使用下列机制：
+账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 密码用 argon2 哈希，最多 4 个并发，在阻塞线程里执行。
-- 用户名不存在时也校验一次占位哈希，响应时间不会泄露账户是否存在。
-- 登录失败按三个维度计数，窗口都是 5 分钟：同一来源对同一账户最多 5 次，同一来源对全部账户最多 20 次，全部来源对同一账户最多 50 次。来源由 host 从连接对端解析，见 `fly.accounts.trusted_proxy`。单按账户计数时任何人连错几次就能锁住已知用户名；按来源分开之后，一个来源猜错只挡住它自己。
-- 每次校验前先用一条 upsert 占用一次额度，占不到就返回限流，多个进程并发猜同一账户也不会越过上限。登录成功清掉该账户的计数，同一来源只退回这一次，攻击者用自己的账户登录成功抹不掉之前的失败。
-- 二次验证与启用 TOTP 时的确认码共用每账户的失败计数，5 分钟内最多失败 5 次。改密码与启停 TOTP 时重新输入密码另有一个桶，同时计入账户总数。
-- TOTP 密钥用 AES-256-GCM 加密后落库，密钥来自 `FLY_TENANT_TOTP_KEY`，附加数据绑定用户 id。数据库文件泄露时第二因素不随之泄露。
-- 待启用的 TOTP 密钥 10 分钟内有效，过期后确认会被拒绝，待启用的密钥与恢复码一起清掉，需要重新开始启用。
-- TOTP 码只接受晚于上次成功的 step，同一个码只能用一次。恢复码 80 bit，每条用自己的随机盐做 HMAC-SHA256 摘要后保存，使用时按行删除，只能用一次。
-- 改密码、启用 TOTP 与停用 TOTP 都会更换安全戳，所有进程上的旧 session 在下一次校验时失效。
+- 启动时用 `SeaOrmAccountService::migrate` 建账户表，再建订单与 session 表。
+- 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
+- 订单的 `Scope` 每次经 `role` 重新读取成员角色。
+
+TOTP 密钥来自 `FLY_TENANT_TOTP_KEY`，验证器 App 里显示的服务名是 `kxed-fly-tenant`。
 
 ## 门禁
 
@@ -82,22 +78,17 @@ FLY_TENANT_TOTP_KEY="$(openssl rand -hex 32)" \
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署要把 `src/db.rs`、`src/sessions.rs` 与 `SqlAuthStore` 换成 PostgreSQL 或 MySQL。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService` 与 `SqlAuthStore` 直接接 PostgreSQL 或 MySQL 连接，`src/db.rs` 与 `src/sessions.rs` 里的 SQLite 方言 SQL 要改写。
 
 ## 关键代码
 
-- `src/main.rs`：配置、种子写入、`SqlAuthStore::migrate`、Panel 注册与插件组装。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
-- `src/accounts/`：`AccountService` 的 SQLite 实现。
-  - `login.rs`：登录、二次验证与一次性码的消费。
-  - `limits.rs`：按（账户, 来源）、来源与账户分桶的登录失败计数。
-  - `profile.rs`：session 校验、Panel 准入、资料、改密码与租户切换。
-  - `enroll.rs`：TOTP 的启用与停用，待启用密钥的期限。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、Panel 注册与插件组装。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
+- `src/db.rs`：SQLite 连接、账户表与业务表的建表顺序。
+- `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
-- `src/secrets.rs`：TOTP 密钥的 AES-256-GCM 加密。
 - `src/sessions.rs`：共享 SQLite 上的 `SessionBackend`。
-- `src/totp.rs`：RFC 6238 与加盐的恢复码摘要。
 
 ## 验证
 
