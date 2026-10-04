@@ -104,9 +104,10 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
         .map(|sequence| async move {
             let started = Instant::now();
             let submitted = now_micros();
-            let handle = Compute { sequence }
+            let handle = service
                 .submit(
-                    service,
+                    Compute { sequence },
+                    InstanceTrigger::Now,
                     TaskOptions::new(64).map_err(|error| error.to_string())?,
                 )
                 .await
@@ -163,15 +164,14 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
     let results: Vec<_> = stream::iter(0..ROOTS)
         .map(|root| async move {
             let started = Instant::now();
-            let handle = Fold {
+            let task = Fold {
                 first: root * CHILDREN,
-            }
-            .submit(
-                service,
-                TaskOptions::new(4096).map_err(|error| error.to_string())?,
-            )
-            .await
-            .map_err(|error| error.to_string())?;
+            };
+            let options = TaskOptions::new(4096).map_err(|error| error.to_string())?;
+            let handle = service
+                .submit(task, InstanceTrigger::Now, options)
+                .await
+                .map_err(|error| error.to_string())?;
             let result = handle.result().await.map_err(|error| error.to_string())?;
             match result.as_ref() {
                 TaskOutcome::Succeeded((checksum, workers)) => Ok((
@@ -209,9 +209,10 @@ pub async fn sustained_normal(
     service: &TaskService,
     sequence: u64,
 ) -> Result<(u64, Vec<(u32, u64)>), String> {
-    let handle = Compute { sequence }
+    let handle = service
         .submit(
-            service,
+            Compute { sequence },
+            InstanceTrigger::Now,
             TaskOptions::new(64).map_err(|error| error.to_string())?,
         )
         .await
@@ -232,15 +233,14 @@ pub async fn sustained_root(
     service: &TaskService,
     root: u64,
 ) -> Result<(u64, Vec<(u32, u64)>), String> {
-    let handle = Fold {
+    let task = Fold {
         first: root * CHILDREN,
-    }
-    .submit(
-        service,
-        TaskOptions::new(4096).map_err(|error| error.to_string())?,
-    )
-    .await
-    .map_err(|error| error.to_string())?;
+    };
+    let options = TaskOptions::new(4096).map_err(|error| error.to_string())?;
+    let handle = service
+        .submit(task, InstanceTrigger::Now, options)
+        .await
+        .map_err(|error| error.to_string())?;
     let result = handle.result().await.map_err(|error| error.to_string())?;
     match result.as_ref() {
         TaskOutcome::Succeeded((checksum, workers)) => Ok((*checksum, workers.clone())),

@@ -50,11 +50,10 @@ pub(super) async fn create_tick_schedule(
     _operator: Operator,
     ctx: AppCtx,
 ) -> Result<Json<ScheduleIdResponse>, AppErr> {
-    let service = service(&ctx)?;
     let schedule = CronSchedule::parse(TICK_EXPRESSION)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let handle = CronTick
-        .schedule_cron(&service, schedule, TaskOptions::default())
+    let handle = ctx
+        .schedule_cron(CronTick, schedule, TaskOptions::default())
         .await?;
     Ok(Json(ScheduleIdResponse {
         id: handle.id().to_string(),

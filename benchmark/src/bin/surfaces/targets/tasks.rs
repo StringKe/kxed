@@ -128,8 +128,13 @@ impl Client for Submit {
         Box::pin(async move {
             self.sequence += 1;
             let sequence = self.sequence;
-            let handle = match (S11Echo { sequence })
-                .submit(&self.service, self.options.clone())
+            let handle = match self
+                .service
+                .submit(
+                    S11Echo { sequence },
+                    InstanceTrigger::Now,
+                    self.options.clone(),
+                )
                 .await
             {
                 Ok(handle) => handle,

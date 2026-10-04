@@ -126,9 +126,6 @@ pub(crate) async fn touch_note(
 ) -> Result<Json<NoteView>, AppErr> {
     let db = database(&ctx)?;
     visible(&db, id).await?;
-    let service = ctx
-        .state::<TaskService>()
-        .ok_or_else(|| AppErr::message("task service unavailable"))?;
     let mut options = TaskOptions::default();
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
         let key = value
@@ -143,7 +140,7 @@ pub(crate) async fn touch_note(
             })?;
         options = options.with_idempotency_key(key);
     }
-    let handle = TouchNote { id }.submit(&service, options).await?;
+    let handle = ctx.submit(TouchNote { id }, options).await?;
     let outcome = handle.result().await?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(()) => Ok(Json(visible(&db, id).await?.into())),

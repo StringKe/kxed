@@ -30,6 +30,7 @@ pub(crate) enum CounterCall {
 impl Resident for Counter {
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
         let db = ctx
+            .app()
             .state::<DatabaseConnection>()
             .ok_or("SeaORM DatabaseConnection is not installed")?;
         let id = ctx.id().as_str().to_owned();

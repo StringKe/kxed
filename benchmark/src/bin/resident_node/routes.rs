@@ -6,12 +6,18 @@ use super::{Counter, CounterCall, CounterReply};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 
-pub(super) async fn increment(Path(id): Path<String>) -> Result<Json<CounterReply>, AppErr> {
-    dispatch(id, CounterCall::Increment).await
+pub(super) async fn increment(
+    ctx: AppCtx,
+    Path(id): Path<String>,
+) -> Result<Json<CounterReply>, AppErr> {
+    dispatch(&ctx, id, CounterCall::Increment).await
 }
 
-pub(super) async fn read(Path(id): Path<String>) -> Result<Json<CounterReply>, AppErr> {
-    dispatch(id, CounterCall::Read).await
+pub(super) async fn read(
+    ctx: AppCtx,
+    Path(id): Path<String>,
+) -> Result<Json<CounterReply>, AppErr> {
+    dispatch(&ctx, id, CounterCall::Read).await
 }
 
 #[derive(Deserialize)]
@@ -23,20 +29,25 @@ pub(super) struct BlockFor {
 /// future，取消不了已经在跑的 handler。冻结窗口跨过 call_timeout 之后这次
 /// handler 仍会完成并尝试写存储，迟到写入因此真的会发生而不是被静默取消。
 pub(super) async fn block(
+    ctx: AppCtx,
     Path(id): Path<String>,
     Query(query): Query<BlockFor>,
 ) -> Result<Json<CounterReply>, AppErr> {
     let call = CounterCall::Block {
         millis: query.millis,
     };
-    dispatch(id, call).await
+    dispatch(&ctx, id, call).await
 }
 
 /// C1：激活或命中 `Account`，应答里的 pid 与 fence 标识当前持有账号连接的激活。
-pub(super) async fn account(Path(id): Path<String>) -> Result<Json<AccountReply>, AppErr> {
+pub(super) async fn account(
+    ctx: AppCtx,
+    Path(id): Path<String>,
+) -> Result<Json<AccountReply>, AppErr> {
     let id = ResidentId::new(id)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let account = kxed::resident::<Account>(id)
+    let account = ctx
+        .resident::<Account>(id)
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
     match account.call(Ping).await {
         Ok(reply) => Ok(Json(reply)),
@@ -56,10 +67,15 @@ pub(super) async fn release(Path(id): Path<String>) -> StatusCode {
 
 /// 把每种调用结局映射成稳定的 HTTP 状态：orchestrator 只看状态码与 JSON，
 /// 不解析错误文本。
-async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, AppErr> {
+async fn dispatch(
+    ctx: &AppCtx,
+    id: String,
+    call: CounterCall,
+) -> Result<Json<CounterReply>, AppErr> {
     let id = ResidentId::new(id)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let counter = kxed::resident::<Counter>(id)
+    let counter = ctx
+        .resident::<Counter>(id)
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
     store::dispatch();
     match counter.call(call).await {

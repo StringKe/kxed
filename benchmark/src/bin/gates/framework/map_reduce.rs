@@ -135,9 +135,10 @@ pub(super) async fn run(service: &TaskService) -> Result<MapReduceMeasurement, S
 }
 
 async fn successful_operation(service: &TaskService, root: usize) -> Result<u64, String> {
-    let handle = Sum { root }
+    let handle = service
         .submit(
-            service,
+            Sum { root },
+            InstanceTrigger::Now,
             TaskOptions::new(64).map_err(|error| error.to_string())?,
         )
         .await
@@ -151,9 +152,10 @@ async fn successful_operation(service: &TaskService, root: usize) -> Result<u64,
 
 async fn cancelled_operation(service: &TaskService) -> Result<usize, String> {
     MAPPERS_COMPLETED.store(0, Ordering::Release);
-    let handle = Sum { root: 2 }
+    let handle = service
         .submit(
-            service,
+            Sum { root: 2 },
+            InstanceTrigger::Now,
             TaskOptions::new(64).map_err(|error| error.to_string())?,
         )
         .await

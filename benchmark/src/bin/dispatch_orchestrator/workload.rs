@@ -1,5 +1,5 @@
 use super::protocol::{Answer, Measurement, Mode, Work};
-use kxed::{dispatch, AppErr, DispatchReply};
+use kxed::{dispatch, AppCtx, AppErr, DispatchReply};
 use kxed_fabric::{Dest, FabricHandle, NodeId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -30,6 +30,7 @@ async fn compute(work: Work) -> Answer {
 
 pub async fn run(
     fabric: &FabricHandle,
+    app: &AppCtx,
     mode: Mode,
     compute: bool,
     first: u64,
@@ -51,9 +52,10 @@ pub async fn run(
                 compute,
             };
             let fabric = fabric.clone();
+            let app = app.clone();
             let submitted = Instant::now();
             pending.spawn(async move {
-                let answer = execute(&fabric, mode, work).await;
+                let answer = execute(&fabric, &app, mode, work).await;
                 (submitted.elapsed().as_micros() as u64, answer)
             });
             next += 1;
@@ -73,10 +75,17 @@ pub async fn run(
     })
 }
 
-async fn execute(fabric: &FabricHandle, mode: Mode, work: Work) -> Result<Answer, String> {
+async fn execute(
+    fabric: &FabricHandle,
+    app: &AppCtx,
+    mode: Mode,
+    work: Work,
+) -> Result<Answer, String> {
     match mode {
         Mode::Tokio => Ok(compute(work).await),
-        Mode::Dispatch => calculate(work).await.map_err(|error| error.to_string()),
+        Mode::Dispatch => calculate(app, work)
+            .await
+            .map_err(|error| error.to_string()),
         Mode::LocalAsk | Mode::PeerAsk => {
             let payload =
                 kxed::postcard_bytes(&work).map_err(|error| format!("encode: {error:?}"))?;

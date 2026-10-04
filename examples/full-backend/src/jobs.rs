@@ -1,6 +1,5 @@
 use super::access::Operator;
 use super::submission::with_client_key;
-use super::tasks_api::service;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
@@ -54,11 +53,11 @@ pub(super) struct CronHeartbeat;
 
 impl NormalTask for CronHeartbeat {
     async fn run(self, ctx: TaskContext) -> std::result::Result<(), String> {
-        AuditEvent {
-            action: format!("cron:{:?}", ctx.origin()),
-        }
-        .emit()
-        .map_err(|reject| reject.to_string())
+        ctx.app()
+            .emit(AuditEvent {
+                action: format!("cron:{:?}", ctx.origin()),
+            })
+            .map_err(|reject| reject.to_string())
     }
 }
 
@@ -70,7 +69,6 @@ pub(super) async fn dispatch_report(
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<&'static str, AppErr> {
-    let service = service(&ctx)?;
     let task = DeliverReport {
         uid: user,
         report: message.text,
@@ -78,7 +76,7 @@ pub(super) async fn dispatch_report(
     let options = TaskOptions::new(4096).map_err(|error| AppErr::message(error.to_string()))?;
     let options = with_client_key(options, &headers)?;
     let result = match query.delay_ms {
-        None => task.submit(&service, options).await,
+        None => ctx.submit(task, options).await,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
             return Err(AppErr::new(
                 StatusCode::BAD_REQUEST,
@@ -87,10 +85,10 @@ pub(super) async fn dispatch_report(
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
             let at = SystemTime::now() + Duration::from_millis(delay_ms);
-            task.submit_at(&service, at, options).await
+            ctx.submit_at(task, at, options).await
         }
         Some(delay_ms) => {
-            task.submit_after(&service, Duration::from_millis(delay_ms), options)
+            ctx.submit_after(task, Duration::from_millis(delay_ms), options)
                 .await
         }
     };

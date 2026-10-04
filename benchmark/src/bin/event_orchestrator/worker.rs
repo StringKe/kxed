@@ -144,11 +144,9 @@ async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(),
                 sessions: fabric.session_count(),
                 ready_senders: observation::ready_senders(),
             },
-            Command::Probe => match (Convergence {
+            Command::Probe => match service.emit(Convergence {
                 publisher: std::process::id(),
-            })
-            .emit()
-            {
+            }) {
                 Ok(()) => Reply::Published {
                     accepted: 1,
                     rejected: 0,
@@ -188,13 +186,11 @@ async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(),
                 let mut accepted = 0;
                 let mut rejected = 0;
                 for sequence in first..end {
-                    match (Compute {
+                    match service.emit(Compute {
                         run,
                         sequence,
                         sent_micros: observation::now_micros(),
-                    })
-                    .emit()
-                    {
+                    }) {
                         Ok(()) => accepted += 1,
                         Err(Reject::Busy | Reject::NoRoute) => rejected += 1,
                         Err(error) => return Err(format!("Event compute publish: {error:?}")),
@@ -220,7 +216,7 @@ async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(),
                         sent_micros: observation::now_micros(),
                         payload: vec![sequence as u8; payload_bytes],
                     };
-                    match event.emit() {
+                    match service.emit(event) {
                         Ok(()) => accepted += 1,
                         Err(Reject::Busy | Reject::NoRoute) => rejected += 1,
                         Err(error) => return Err(format!("Event publish: {error:?}")),
@@ -240,8 +236,8 @@ async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(),
                 Reply::Ok
             }
             Command::Fault { panic } => {
-                Fault { panic }
-                    .emit()
+                service
+                    .emit(Fault { panic })
                     .map_err(|error| format!("fault publish: {error:?}"))?;
                 Reply::Ok
             }

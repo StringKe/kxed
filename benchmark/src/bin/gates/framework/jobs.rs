@@ -73,8 +73,12 @@ pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String>
     let mut scheduled = Vec::with_capacity(DELAYED_TASKS as usize);
     for token in 0..DELAYED_TASKS {
         scheduled.push(
-            DelayedBench { token }
-                .submit_after(service, Duration::from_secs(60), options.clone())
+            service
+                .submit_after(
+                    DelayedBench { token },
+                    Duration::from_secs(60),
+                    options.clone(),
+                )
                 .await
                 .map_err(|error| format!("delayed Task admission: {error}"))?,
         );
@@ -98,8 +102,12 @@ pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String>
     }
 
     let due_started = Instant::now();
-    let due = DelayedBench { token: DUE_TOKEN }
-        .submit_after(service, Duration::from_millis(10), options)
+    let due = service
+        .submit_after(
+            DelayedBench { token: DUE_TOKEN },
+            Duration::from_millis(10),
+            options,
+        )
         .await
         .map_err(|error| format!("due Task admission: {error}"))?;
     assert_succeeded(&due).await?;
@@ -160,7 +168,7 @@ async fn submit_immediate(
     task: ImmediateBench,
     options: TaskOptions,
 ) -> Result<(), String> {
-    match task.submit(service, options).await {
+    match service.submit(task, InstanceTrigger::Now, options).await {
         Ok(handle) => {
             assert_succeeded(&handle).await?;
             Ok(())

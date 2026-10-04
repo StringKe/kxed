@@ -69,11 +69,8 @@ pub(super) async fn submit_sleep(
             format!("ms must be in 0..={MAX_SLEEP_MS}"),
         ));
     }
-    let service = service(&ctx)?;
     let options = with_client_key(TaskOptions::default(), &headers)?;
-    let handle = SleepTask { millis: query.ms }
-        .submit(&service, options)
-        .await?;
+    let handle = ctx.submit(SleepTask { millis: query.ms }, options).await?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),
     }))

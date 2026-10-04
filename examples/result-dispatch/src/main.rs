@@ -35,9 +35,11 @@ struct QuoteReply {
 }
 
 async fn get_quote(
+    ctx: AppCtx,
     Path((sku, quantity)): Path<(String, u32)>,
 ) -> Result<Json<QuoteReply>, QuoteFailure> {
-    let (quote, attempts) = with_retry(true, || pricing::quote(sku.clone(), quantity)).await?;
+    let (quote, attempts) =
+        with_retry(true, || pricing::quote(&ctx, sku.clone(), quantity)).await?;
     Ok(Json(QuoteReply {
         quote,
         gateway_pid: std::process::id(),

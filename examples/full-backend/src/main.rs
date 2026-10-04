@@ -114,12 +114,12 @@ async fn index() -> &'static str {
 
 async fn emit_audit(
     _operator: Operator,
+    ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<String, AppErr> {
-    (AuditEvent {
+    ctx.emit(AuditEvent {
         action: message.text,
-    })
-    .emit()?;
+    })?;
     Ok(format!(
         "accepted; local audit count={}\n",
         AUDIT_EVENTS.load(Ordering::Relaxed)

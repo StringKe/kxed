@@ -33,36 +33,35 @@ fn deliver_to(waiters: &Waiters, client: u64, sequence: u64) {
 
 /// kxed 模式是 `emit` 到本进程 `#[on]` listener 的往返；tokio 模式是同一回送路径前用单个消费任务的 bounded `mpsc` 代替 Event 分发。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
-    let (control, stop): (Option<mpsc::Sender<(u64, u64)>>, crate::load::StopFuture) =
-        match mode.as_str() {
-            "kxed" => {
-                let running = App::new()
-                    .runtime_config(runtime_config(&[])?)
-                    .start()
-                    .await
-                    .map_err(text)?;
-                (
-                    None,
-                    Box::pin(async move { running.shutdown().await.map_err(text) }),
-                )
-            }
-            "tokio" => {
-                let (sender, mut receiver) = mpsc::channel::<(u64, u64)>(1024);
-                let consumer = tokio::spawn(async move {
-                    while let Some((client, sequence)) = receiver.recv().await {
-                        deliver_to(&WAITERS, client, sequence);
-                    }
-                });
-                (
-                    Some(sender),
-                    Box::pin(async move {
-                        consumer.abort();
-                        Ok(())
-                    }),
-                )
-            }
-            other => return Err(format!("S10 has no mode {other}")),
-        };
+    let (control, stop): (Delivery, crate::load::StopFuture) = match mode.as_str() {
+        "kxed" => {
+            let running = App::new()
+                .runtime_config(runtime_config(&[])?)
+                .start()
+                .await
+                .map_err(text)?;
+            (
+                Delivery::Event(running.app_ctx()),
+                Box::pin(async move { running.shutdown().await.map_err(text) }),
+            )
+        }
+        "tokio" => {
+            let (sender, mut receiver) = mpsc::channel::<(u64, u64)>(1024);
+            let consumer = tokio::spawn(async move {
+                while let Some((client, sequence)) = receiver.recv().await {
+                    deliver_to(&WAITERS, client, sequence);
+                }
+            });
+            (
+                Delivery::Channel(sender),
+                Box::pin(async move {
+                    consumer.abort();
+                    Ok(())
+                }),
+            )
+        }
+        other => return Err(format!("S10 has no mode {other}")),
+    };
     Ok(Target::new(
         move || {
             let control = control.clone();
@@ -72,15 +71,21 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     ))
 }
 
+#[derive(Clone)]
+enum Delivery {
+    Event(AppCtx),
+    Channel(mpsc::Sender<(u64, u64)>),
+}
+
 struct Ping {
     client: u64,
     sequence: u64,
-    control: Option<mpsc::Sender<(u64, u64)>>,
+    control: Delivery,
     delivered: mpsc::UnboundedReceiver<u64>,
 }
 
 impl Ping {
-    fn register(control: Option<mpsc::Sender<(u64, u64)>>) -> Self {
+    fn register(control: Delivery) -> Self {
         let client = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
         let (sender, delivered) = mpsc::unbounded_channel();
         WAITERS
@@ -111,17 +116,15 @@ impl Client for Ping {
             self.sequence += 1;
             let sequence = self.sequence;
             match &self.control {
-                None => match (S10Ping {
+                Delivery::Event(app) => match app.emit(S10Ping {
                     client: self.client,
                     sequence,
-                })
-                .emit()
-                {
+                }) {
                     Ok(()) => {}
                     Err(Reject::Busy) => return Ok(Outcome::Rejected),
                     Err(error) => return Err(format!("emit {sequence}: {error:?}")),
                 },
-                Some(control) => control
+                Delivery::Channel(control) => control
                     .send((self.client, sequence))
                     .await
                     .map_err(|_| "control consumer stopped".to_string())?,

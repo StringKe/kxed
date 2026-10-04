@@ -1,6 +1,6 @@
 use super::protocol::{Command, Observation, Reply};
 use super::workload;
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::{App, AppCtx, ConfigLoader, RuntimeConfig};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
 use std::sync::atomic::Ordering;
@@ -46,11 +46,12 @@ pub async fn run() -> Result<(), String> {
     let fabric = running
         .state::<FabricHandle>()
         .ok_or("missing FabricHandle")?;
+    let app = running.app_ctx();
     let result = async {
         send(&Reply::Ready {
             pid: std::process::id(),
         })?;
-        serve(&fabric, count).await
+        serve(&fabric, &app, count).await
     }
     .await;
     let shutdown = running.shutdown().await.map_err(|error| error.to_string());
@@ -61,7 +62,7 @@ pub async fn run() -> Result<(), String> {
     }
 }
 
-async fn serve(fabric: &FabricHandle, count: usize) -> Result<(), String> {
+async fn serve(fabric: &FabricHandle, app: &AppCtx, count: usize) -> Result<(), String> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Some(line) = lines.next_line().await.map_err(|error| error.to_string())? {
         let command = kxed::serde_json::from_str(&line).map_err(|error| error.to_string())?;
@@ -86,7 +87,9 @@ async fn serve(fabric: &FabricHandle, count: usize) -> Result<(), String> {
                 first,
                 count,
                 window,
-            } => Reply::Measured(workload::run(fabric, mode, compute, first, count, window).await?),
+            } => Reply::Measured(
+                workload::run(fabric, app, mode, compute, first, count, window).await?,
+            ),
             Command::Report => Reply::Observation(observation()?),
             Command::Stop => return Ok(()),
         };

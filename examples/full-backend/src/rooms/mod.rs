@@ -105,18 +105,16 @@ async fn submit_settlement(
     room: &str,
     settlement: Settlement,
 ) -> Result<(), String> {
-    let service = ctx
-        .state::<TaskService>()
-        .ok_or("TaskService was not provided")?;
-    SettleRoom {
+    let task = SettleRoom {
         room: room.to_owned(),
         fence: settlement.fence,
         round: settlement.round,
         amount: settlement.amount,
-    }
-    .submit(&service, settle_options(room, settlement)?)
-    .await
-    .map_err(text)?;
+    };
+    ctx.app()
+        .submit(task, settle_options(room, settlement)?)
+        .await
+        .map_err(text)?;
     Ok(())
 }
 
@@ -136,8 +134,8 @@ pub(super) struct SettleRoom {
 }
 
 impl NormalTask for SettleRoom {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
-        let room = room_ref(&self.room).map_err(text)?;
+    async fn run(self, ctx: TaskContext) -> Result<(), String> {
+        let room = room_ref(ctx.app(), &self.room).map_err(text)?;
         // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
         // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
         room.call(RoomCall::Settled {
@@ -147,7 +145,7 @@ impl NormalTask for SettleRoom {
         })
         .await
         .map_err(text)?;
-        JobCtx::current()
+        ctx.app()
             .broadcast(
                 "lobby",
                 ServerMessage {
@@ -184,19 +182,21 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, Str
 
 pub(super) async fn score(
     _operator: Operator,
+    ctx: AppCtx,
     Path(room): Path<String>,
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
-    let room = room_ref(&room).map_err(bad_request)?;
+    let room = room_ref(&ctx, &room).map_err(bad_request)?;
     room.call(RoomCall::Score(request.points)).await?;
     Ok("accepted\n")
 }
 
 pub(super) async fn snapshot(
     _operator: Operator,
+    ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<String, AppErr> {
-    let room = room_ref(&room).map_err(bad_request)?;
+    let room = room_ref(&ctx, &room).map_err(bad_request)?;
     match room.call(RoomCall::Snapshot).await? {
         RoomReply::Snapshot {
             round,
@@ -215,12 +215,12 @@ pub(super) struct ScoreRequest {
     points: u64,
 }
 
-fn room_ref(room: &str) -> Result<ResidentRef<GameRoom>, String> {
+fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, String> {
     if room.len() > MAX_ROOM_BYTES {
         return Err(format!("room id exceeds {MAX_ROOM_BYTES} bytes"));
     }
     let id = ResidentId::new(room).map_err(text)?;
-    kxed::resident::<GameRoom>(id).map_err(text)
+    ctx.resident::<GameRoom>(id).map_err(text)
 }
 
 fn bad_request(message: String) -> AppErr {
