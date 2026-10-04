@@ -72,10 +72,14 @@ fn package_manager_lockfiles_are_generated_data() {
 }
 
 #[test]
-fn patched_upstream_crates_are_not_audited() {
+fn patched_upstream_crates_and_vendored_assets_are_not_audited() {
     assert!(!is_owned("third_party/fred/src/modules/inner.rs"));
+    assert!(!is_owned(
+        "plugins/livecell/engine/assets/vendor/alpine-csp.min.js"
+    ));
     assert!(is_owned("plugins/redis/src/config.rs"));
     assert!(is_owned("docs/third_party/example.rs"));
+    assert!(is_owned("plugins/livecell/engine/assets/theme.js"));
 }
 
 #[test]

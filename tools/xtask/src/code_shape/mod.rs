@@ -23,8 +23,10 @@ const SOURCE_NAMES: &[&str] = &[
     "Makefile",
 ];
 const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml"];
-/// 打过补丁的上游 crate 保持上游原样，形状由上游维护。
+/// 打过补丁的上游 crate 与 vendor 的浏览器构建保持上游原样，形状由上游维护；
+/// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
 const THIRD_PARTY: &str = "third_party/";
+const VENDORED_ASSETS: &str = "/assets/vendor/";
 
 pub fn run(args: Vec<String>) -> Result<()> {
     validate_args(&args)?;
@@ -79,7 +81,7 @@ fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
 }
 
 fn is_owned(name: &str) -> bool {
-    !name.starts_with(THIRD_PARTY)
+    !name.starts_with(THIRD_PARTY) && !name.contains(VENDORED_ASSETS)
 }
 
 fn is_source_file(path: &Path) -> bool {
