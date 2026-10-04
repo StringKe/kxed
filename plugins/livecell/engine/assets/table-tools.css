@@ -83,21 +83,9 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-/* 拖拽把手同时是键盘可达的按钮：只能拖的重排对键盘用户等于没有。 */
+/* 把手是整列单元格，必须保持 table-cell，否则行内单元格错位、命中区落到 table 上。 */
 .kxed-table-reorder-handle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-1);
-  background: transparent;
+  white-space: nowrap;
   color: var(--kxed-muted);
-  font: inherit;
   cursor: grab;
-}
-
-.kxed-table-reorder-handle:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
 }
