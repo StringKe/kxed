@@ -51,6 +51,7 @@ pub async fn run() -> Result<(), String> {
         .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", &namespace))
+        .and_then(|loader| loader.with_override("fabric.psk", kxed_bench::launch::FABRIC_PSK))
         .and_then(|loader| {
             loader.with_override(
                 "fabric.seeds",

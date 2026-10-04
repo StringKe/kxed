@@ -93,11 +93,6 @@ pub(super) struct Settings<'a> {
     pub upstream: Option<String>,
 }
 
-/// 全部多进程门禁里唯一一组开着 `fabric.psk` 的进程：PSK 改变握手 transcript 与
-/// gossip kv 取值格式，只有真实跑一遍才能证明 mesh 形成、冻结重连与 crash 接管
-/// 在认证通道上同样成立。取值满足 32 字节下限，harness 之外不复用。
-const PSK: &str = "kxed-resident-harness-psk-32-bytes-or-more";
-
 /// `lease_ttl + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
 /// 基数必须严格大于前任），所以这里配的 700ms 实际按 1s 生效；配置本身仍要满足
 /// `lease_ttl >= 4 * lease_tick` 与 `release_timeout < call_timeout`。
@@ -206,7 +201,6 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
             settings.quorum.to_string(),
         )
         .env("KXED__FABRIC__CLUSTER_ID", settings.cluster_id)
-        .env("KXED__FABRIC__PSK", PSK)
         .env("KXED__FABRIC__NODE_ID", &node.node_id)
         .env("KXED__FABRIC__GENERATION", node.generation.to_string())
         .stdio(Stdio::null(), Stdio::null(), Stdio::from(log));

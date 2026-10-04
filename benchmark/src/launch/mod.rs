@@ -27,6 +27,10 @@ use std::time::Duration;
 pub const HOST_ENV: &str = "KXED_BENCH_HOST";
 /// 与 deploy 模板一致的 glibc arena 上限，被测进程按生产配置运行（见 deploy/README.md「内存分配器」）。
 const ARENA_ENV: (&str, &str) = ("MALLOC_ARENA_MAX", "2");
+/// docker 与 ssh 放置的端点不是回环，Fabric 没有 PSK 就拒绝启动；全部被测进程共用这一个 harness 密钥，
+/// 本机与隔离放置因此测同一条带 PSK 的加密路径。取值满足 32 字节下限，harness 之外不复用。
+pub const FABRIC_PSK: &str = "kxed-bench-harness-fabric-psk-32-bytes-or-more";
+const FABRIC_PSK_ENV: &str = "KXED__FABRIC__PSK";
 const LOCAL_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 /// 容器启动、ssh 建连与网络接入的耗时不属于被测对象，只加在启动屏障与启动超时上。
 const ISOLATED_STARTUP_ALLOWANCE: Duration = Duration::from_secs(5);
@@ -232,7 +236,10 @@ impl Launcher {
             index,
             program: program.into(),
             args: Vec::new(),
-            env: vec![(ARENA_ENV.0.to_owned(), ARENA_ENV.1.into())],
+            env: vec![
+                (ARENA_ENV.0.to_owned(), ARENA_ENV.1.into()),
+                (FABRIC_PSK_ENV.to_owned(), FABRIC_PSK.into()),
+            ],
             inherit_env: false,
             workdir: None,
             stdio: [Stdio::inherit(), Stdio::inherit(), Stdio::inherit()],
