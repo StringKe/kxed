@@ -40,14 +40,6 @@ export class KxedAssetRegistry {
   }
 
   private installStyle(asset: Extract<WireAsset, { kind: 'style' }>, endpoint: string) {
-    if (asset.source.kind === 'inline') {
-      const element = document.createElement('style')
-      mark(element, asset.key)
-      element.setAttribute('data-inline', 'true')
-      element.textContent = asset.source.content
-      document.head.appendChild(element)
-      return Promise.resolve()
-    }
     const element = document.createElement('link')
     element.rel = 'stylesheet'
     element.href = sourceUrl(asset.source, endpoint)
@@ -62,13 +54,6 @@ export class KxedAssetRegistry {
     element.defer = asset.defer
     element.async = false
     if (asset.module) element.type = 'module'
-    if (asset.source.kind === 'inline') {
-      element.setAttribute('data-inline', 'true')
-      element.textContent = asset.source.content
-      // HTML 标准只对外部文件派发 load：inline module 执行完也没有事件，等它会永久卡住响应链。
-      document.head.appendChild(element)
-      return Promise.resolve()
-    }
     element.src = sourceUrl(asset.source, endpoint)
     return appendExternal(element, asset.key)
   }
@@ -97,7 +82,7 @@ function mark(element: HTMLElement, key: string) {
   element.setAttribute('data-kxed-asset', key)
 }
 
-function sourceUrl(source: Exclude<WireAssetSource, { kind: 'inline' }>, endpoint: string) {
+function sourceUrl(source: WireAssetSource, endpoint: string) {
   if (source.kind === 'remote') {
     const url = new URL(source.url, window.location.href)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Livecell remote asset URL must use HTTP or HTTPS')
@@ -122,7 +107,6 @@ function validateAssets(value: unknown): WireAsset[] {
 function validateSource(value: unknown) {
   if (!value || typeof value !== 'object') throw new Error('Invalid Livecell asset source')
   const source = value as Record<string, unknown>
-  if (source.kind === 'inline' && typeof source.content === 'string') return
   if (source.kind === 'remote' && typeof source.url === 'string' && source.url) return
   if (source.kind === 'file' && typeof source.url === 'string' && /^assets\/[0-9a-f]{16}\/.+/.test(source.url)) return
   throw new Error('Invalid Livecell asset source')

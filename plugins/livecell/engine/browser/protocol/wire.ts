@@ -12,7 +12,8 @@ export interface WireCall {
   metadata: Record<string, unknown>
 }
 
-export type WireAssetSource = { kind: 'file'; url: string } | { kind: 'inline'; content: string } | { kind: 'remote'; url: string }
+// 资产只有外部 URL 两种来源：页面 CSP 的 script-src 'self' 不放行内联脚本。
+export type WireAssetSource = { kind: 'file'; url: string } | { kind: 'remote'; url: string }
 export type WireAsset = { kind: 'style'; key: string; source: WireAssetSource } | { kind: 'script'; key: string; source: WireAssetSource; defer: boolean; module: boolean; order: 'before_alpine' | 'alpine' | 'application' }
 
 export interface WireMessage {

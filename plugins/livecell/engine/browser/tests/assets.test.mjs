@@ -34,10 +34,8 @@ function browser(initial = [], outcome = 'load') {
     createElement: (name) => new FakeAssetElement(name),
     head: {
       querySelectorAll: () => initial,
-      // HTML 标准只对外部文件派发 load/error：inline 脚本（含 module）执行后没有任何事件。
       appendChild(element) {
         appended.push(element)
-        if (!element.src && !element.href) return
         if (outcome === 'stall') return
         const event = outcome === 'error' ? 'error' : 'load'
         queueMicrotask(() => element.listeners.get(event)?.())
@@ -49,14 +47,14 @@ function browser(initial = [], outcome = 'load') {
 
 test('asset registry reuses initial head keys and installs styles before application scripts', async () => {
   const initial = new FakeAssetElement('style')
-  initial.setAttribute('data-kxed-asset', 'style:inline:existing')
+  initial.setAttribute('data-kxed-asset', 'style:file:existing')
   const appended = browser([initial])
   const registry = new KxedAssetRegistry()
 
   await registry.install(
     [
-      { kind: 'script', key: 'script:inline:app', source: { kind: 'inline', content: 'window.app = true' }, defer: true, module: false, order: 'application' },
-      { kind: 'style', key: 'style:inline:existing', source: { kind: 'inline', content: '.old{}' } },
+      { kind: 'script', key: 'script:file:app', source: { kind: 'file', url: 'assets/0123456789abcdef/js/app.js' }, defer: true, module: false, order: 'application' },
+      { kind: 'style', key: 'style:file:existing', source: { kind: 'file', url: 'assets/0123456789abcdef/css/old.css' } },
       { kind: 'style', key: 'style:file:new', source: { kind: 'file', url: 'assets/0123456789abcdef/css/page.css' } },
     ],
     '/custom-livecell',
@@ -72,25 +70,16 @@ test('asset registry reuses initial head keys and installs styles before applica
   assert.equal(appended[1].async, false)
 })
 
-test('inline module scripts install without waiting for a load event the platform never fires', async () => {
+test('inline asset sources fail closed because the page CSP only allows same-origin scripts', async () => {
   const appended = browser()
   const registry = new KxedAssetRegistry()
-  const install = registry.install(
-    [
-      { kind: 'script', key: 'script:inline:module', source: { kind: 'inline', content: 'export {}' }, defer: false, module: true, order: 'application' },
-      { kind: 'script', key: 'script:file:after', source: { kind: 'file', url: 'assets/0123456789abcdef/js/after.js' }, defer: false, module: false, order: 'application' },
-    ],
-    '/_livecell',
-  )
-  const stalled = new Promise((resolve) => setTimeout(() => resolve('stalled'), 50))
-  assert.equal(await Promise.race([install.then(() => 'installed'), stalled]), 'installed')
-  assert.deepEqual(
-    appended.map((element) => [element.type, element.textContent || element.src]),
-    [
-      ['module', 'export {}'],
-      [undefined, 'https://example.test/_livecell/assets/0123456789abcdef/js/after.js'],
-    ],
-  )
+  for (const asset of [
+    { kind: 'script', key: 'script:inline:module', source: { kind: 'inline', content: 'export {}' }, defer: false, module: true, order: 'application' },
+    { kind: 'style', key: 'style:inline:page', source: { kind: 'inline', content: '.page{}' } },
+  ]) {
+    await assert.rejects(() => registry.install([asset], '/_livecell'), /Invalid Livecell asset source/)
+  }
+  assert.equal(appended.length, 0)
 })
 
 test('asset registry rejects failed loads and late Alpine bootstrap scripts', async () => {
@@ -106,7 +95,7 @@ test('asset registry rejects failed loads and late Alpine bootstrap scripts', as
 
   appended = browser()
   const late = new KxedAssetRegistry()
-  await assert.rejects(() => late.install([{ kind: 'script', key: 'script:inline:plugin', source: { kind: 'inline', content: 'window.plugin = true' }, defer: true, module: false, order: 'before_alpine' }], '/_livecell'), /after Alpine started/)
+  await assert.rejects(() => late.install([{ kind: 'script', key: 'script:file:plugin', source: { kind: 'file', url: 'assets/0123456789abcdef/js/plugin.js' }, defer: true, module: false, order: 'before_alpine' }], '/_livecell'), /after Alpine started/)
   assert.equal(appended.length, 0)
 })
 

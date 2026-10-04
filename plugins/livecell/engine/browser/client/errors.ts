@@ -1,14 +1,10 @@
-interface WireCommandError {
-  code: string
-  message: string
-  operation_index: number
-  target: string
-}
+import type { WireCommandError } from '../protocol/response'
 
 export class KxedCommandError extends Error {
   readonly code: string
   readonly operationIndex: number
   readonly target: string
+  readonly field: string | undefined
   readonly returns: unknown[]
   readonly revision: number
 
@@ -18,6 +14,7 @@ export class KxedCommandError extends Error {
     this.code = error.code
     this.operationIndex = error.operation_index
     this.target = error.target
+    this.field = error.field
     this.returns = returns
     this.revision = revision
   }

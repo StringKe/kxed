@@ -13,6 +13,8 @@ export interface WireCommandError {
   message: string
   operation_index: number
   target: string
+  // 组件错误挂在的表单字段路径，没有时不出现。
+  field?: string
 }
 
 export type WireEffect =
@@ -91,13 +93,15 @@ function decodeDispatches(response: Record<string, unknown>) {
 }
 
 function decodeError(value: unknown): WireCommandError {
-  const error = readRecord(value, '$.error', ['code', 'message', 'operation_index', 'target'])
-  return {
+  const error = readRecord(value, '$.error', ['code', 'message', 'operation_index', 'target', 'field'], ['code', 'message', 'operation_index', 'target'])
+  const decoded: WireCommandError = {
     code: readString(error.code, '$.error.code', MAX_WIRE_FIELD_BYTES),
     message: readString(error.message, '$.error.message', MAX_JSON_STRING_BYTES, true),
     operation_index: readSafeInteger(error.operation_index, '$.error.operation_index', MAX_RETURN_VALUES),
     target: readString(error.target, '$.error.target', MAX_WIRE_FIELD_BYTES),
   }
+  if (error.field !== undefined) decoded.field = readString(error.field, '$.error.field', MAX_WIRE_FIELD_BYTES)
+  return decoded
 }
 
 function decodeEffects(value: unknown) {
@@ -157,11 +161,7 @@ function decodeAsset(value: unknown, path: string): WireAsset {
 }
 
 function decodeAssetSource(value: unknown, path: string): WireAssetSource {
-  const candidate = readRecord(value, path, ['kind', 'url', 'content'], ['kind'])
-  if (candidate.kind === 'inline') {
-    const source = readRecord(value, path, ['kind', 'content'])
-    return { kind: 'inline', content: readString(source.content, `${path}.content`, MAX_JSON_STRING_BYTES, true) }
-  }
+  const candidate = readRecord(value, path, ['kind', 'url'], ['kind'])
   if (candidate.kind === 'remote') {
     const source = readRecord(value, path, ['kind', 'url'])
     return { kind: 'remote', url: readString(source.url, `${path}.url`, MAX_URL_BYTES) }
@@ -172,7 +172,7 @@ function decodeAssetSource(value: unknown, path: string): WireAssetSource {
     if (!/^assets\/[0-9a-f]{16}\/.+/.test(url)) invalid(`${path}.url`, 'must be a content-addressed Livecell asset path')
     return { kind: 'file', url }
   }
-  invalid(`${path}.kind`, 'must be file, inline or remote')
+  invalid(`${path}.kind`, 'must be file or remote')
 }
 
 function invalid(path: string, reason: string): never {

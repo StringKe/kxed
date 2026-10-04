@@ -15,9 +15,9 @@ test('response decoder validates and normalizes the complete server envelope', (
       event_id: 'event-a',
       returns: [null, { saved: true }],
       dispatches: [{ name: 'saved', params: [7, { source: 'server' }], self: true }],
-      error: { code: 'component_error', message: 'failed after save', operation_index: 1, target: 'publish' },
+      error: { code: 'component_invalid', message: 'title is required', operation_index: 1, target: 'publish', field: 'title' },
       assets: [
-        { kind: 'style', key: 'style:inline:test', source: { kind: 'inline', content: '.ready{}' } },
+        { kind: 'style', key: 'style:remote:test', source: { kind: 'remote', url: 'https://cdn.example.test/ready.css' } },
         { kind: 'script', key: 'script:file:test', source: { kind: 'file', url: 'assets/0123456789abcdef/plugin.js' }, defer: true, module: false, order: 'application' },
       ],
       effects: [
@@ -39,6 +39,8 @@ test('response decoder validates and normalizes the complete server envelope', (
   assert.deepEqual(decoded.dispatches, [{ name: 'saved', params: [7, { source: 'server' }], self: true }])
   assert.equal(decoded.effects.at(-1).payload, pluginPayload)
   assert.equal(decoded.assets.length, 2)
+  assert.deepEqual(decoded.error, { code: 'component_invalid', message: 'title is required', operation_index: 1, target: 'publish', field: 'title' })
+  assert.equal(decodeWireResponse(response({ event_id: 'event-b', error: { code: 'busy', message: 'busy', operation_index: 0, target: '$runtime' } })).error.field, undefined)
   assert.deepEqual(decodeWireResponse(response()), { version: 1, page: 'page-a', revision: 4, returns: [], dispatches: [], assets: [], effects: [] })
 })
 
@@ -70,7 +72,10 @@ test('response decoder rejects invalid envelope fields and layered protocol shap
     response({ effects: [{ kind: 'plugin:test' }] }),
     response({ effects: [{ kind: 'x'.repeat(65), payload: null }] }),
     response({ error: { code: 'component_error', message: 'failed', operation_index: 0, target: 'save' } }),
-    response({ assets: [{ kind: 'script', key: 'script:test', source: { kind: 'inline', content: '' }, defer: true, module: false, order: 'late' }] }),
+    response({ assets: [{ kind: 'script', key: 'script:test', source: { kind: 'file', url: 'assets/0123456789abcdef/a.js' }, defer: true, module: false, order: 'late' }] }),
+    response({ assets: [{ kind: 'script', key: 'script:test', source: { kind: 'inline', content: 'x' }, defer: true, module: false, order: 'application' }] }),
+    response({ assets: [{ kind: 'style', key: 'style:test', source: { kind: 'inline', content: '.a{}' } }] }),
+    response({ error: { code: 'component_invalid', message: 'bad', operation_index: 0, target: 'save', field: 7 } }),
   ]
   for (const value of invalid) assert.throws(() => decodeWireResponse(value), /Invalid Livecell response/)
 })
@@ -110,7 +115,7 @@ test('response decoder enforces collection, depth, node and property bounds', ()
   assert.throws(() => decodeWireResponse(response({ returns: Array(MAX_RETURN_VALUES + 1).fill(null) })), /exceeds 128 items/)
   assert.throws(() => decodeWireResponse(response({ effects: Array.from({ length: MAX_EFFECTS + 1 }, () => ({ kind: 'plugin:test', payload: null })) })), /exceeds 256 items/)
   assert.throws(() => decodeWireResponse(response({ dispatches: Array.from({ length: MAX_DISPATCHES + 1 }, () => ({ name: 'event', params: [], self: false })) })), /exceeds 256 items/)
-  assert.throws(() => decodeWireResponse(response({ assets: Array.from({ length: MAX_ASSETS + 1 }, () => ({ kind: 'style', key: 'style:test', source: { kind: 'inline', content: '' } })) })), /exceeds 128 items/)
+  assert.throws(() => decodeWireResponse(response({ assets: Array.from({ length: MAX_ASSETS + 1 }, () => ({ kind: 'style', key: 'style:test', source: { kind: 'remote', url: 'https://cdn.example.test/a.css' } })) })), /exceeds 128 items/)
   assert.throws(() => decodeWireResponse(response({ effects: [{ kind: 'plugin:test', payload: Array(MAX_JSON_ARRAY_ITEMS + 1).fill(null) }] })), /array items/)
 
   const properties = {}
