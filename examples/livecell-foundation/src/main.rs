@@ -4,11 +4,12 @@ mod notes;
 mod pages;
 mod upload;
 
+use kxed::plugins::livecell::sdui::notification_renderer;
 use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin, REQUIRED_CSP};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use kxed::{ConfigLoader, RuntimeConfig};
-use pages::{detail, editors, events, panel, users, PageA, PageB, PagePrivate};
+use pages::{detail, editors, events, panel, plan, users, widgets, PageA, PageB, PagePrivate};
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
@@ -16,7 +17,9 @@ async fn main() -> kxed::Result<()> {
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
     let notes = notes::Notes::seed();
+    let checklist = plan::Checklist::seed();
     let plugin = LivecellPlugin::new()
+        .notification_renderer(notification_renderer())
         .upload_handler(upload::handler())
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
@@ -26,7 +29,9 @@ async fn main() -> kxed::Result<()> {
         .page("/detail", move || orders.page())?
         .page("/editors", editors::EditorsPage::default)?
         .page("/events", events::EventsPage::default)?
-        .page("/panel", panel::PanelPage::default)?;
+        .page("/panel", panel::PanelPage::default)?
+        .page("/widgets", widgets::WidgetsPage::default)?
+        .page("/plan", move || checklist.page())?;
     admin::register(&plugin.runtime(), notes)?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
     let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
@@ -35,6 +40,17 @@ async fn main() -> kxed::Result<()> {
     App::new()
         .runtime_config(runtime_config()?)
         .http_bind(http_bind)
+        .routes(|router| {
+            router.route(
+                widgets::BROKEN_IMAGE,
+                get(|| async {
+                    (
+                        [(kxed::axum::http::header::CONTENT_TYPE, "image/png")],
+                        "not an image",
+                    )
+                }),
+            );
+        })
         .plugin(SecurityPlugin::new())
         .plugin(plugin)
         .plugin(clock)

@@ -4,9 +4,11 @@ pub(super) mod editors;
 pub(super) mod events;
 mod form;
 pub(super) mod panel;
+pub(super) mod plan;
 pub(super) mod users;
+pub(super) mod widgets;
 use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml,
+    HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlPre, HtmlSection, ToHtml,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
@@ -15,6 +17,15 @@ use kxed::plugins::livecell::{
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);
+
+/// 服务端看到的页面状态，写成一行 JSON 供浏览器回归核对；折行后窄屏也不横向溢出。
+fn state_dump(id: &str, state: &serde_json::Value) -> Html {
+    HtmlPre::new()
+        .id(id)
+        .attr("style", "white-space:pre-wrap;overflow-wrap:anywhere")
+        .child(Html::text(&state.to_string()))
+        .to_html()
+}
 
 pub struct PageA {
     pub name: String,

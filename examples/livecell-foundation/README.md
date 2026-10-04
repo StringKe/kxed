@@ -1,6 +1,6 @@
 # Livecell foundation
 
-单进程 SDUI 示例：一个 binary 注册 13 条 Livecell 页面路由，覆盖字段与声明式校验、原生事件动作、表格、只读详情、仪表盘、三个编辑器、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
+单进程 SDUI 示例：一个 binary 注册 15 条 Livecell 页面路由，覆盖字段与声明式校验、原生事件动作、表格、树形与可重排表格、只读详情、仪表盘、三个编辑器、交互组件、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
 
 这个普通示例通过 facade crate `kxed` 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件，并开启 `security` 装载 `SecurityPlugin`：每个响应带 `REQUIRED_CSP`，页面在 `script-src 'self'` 下运行。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
 
@@ -34,6 +34,8 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 | `/editors` | `editors::EditorsPage` | RichText、CodeEditor 与 MarkdownEditor 三个编辑器字段 |
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑 |
+| `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
+| `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
 ## 看什么
@@ -44,7 +46,7 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 
 点 Save：校验不通过只回错误、不推进；通过则由 `Dehydrator` 产出提交面，`internal_note` 是 `.disabled()` 字段，整条路径从提交面里消失，随后 `redirect` 到 `/b`。`/b` 上的 `data-save-count` 是服务端保存次数，能确认这次保存真的落到了服务端而不是前端跳转。
 
-Count 按钮每次点击加一并弹一条 toast。切到 `/b` 之后 `/a` 的旧 toast 不保留，行为见 [通知和 realtime](../../docs/LIVECELL.md#10-通知和-realtime)。
+Count 按钮每次点击加一并弹一条 toast。通知由 SDUI 的 `notification_renderer()` 渲染，同时最多显示 5 条，其余按投递顺序排队。切到 `/b` 之后 `/a` 的旧 toast 不保留，行为见 [通知和 realtime](../../docs/LIVECELL.md#10-通知和-realtime)。
 
 ### `/events` 字段与原生事件
 
@@ -83,6 +85,14 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 `PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。
 
+### `/widgets` 交互组件
+
+页面上的交互全部由 runtime 注册的 Alpine CSP 组件与 `data-livecell-*` 委托属性完成，页面在 `script-src 'self'` 下没有内联脚本。Save draft 发一条 1.5 秒后自动消失的通知，悬停时停表。Export report 绑定 `mod+e`，Control+E 或 Command+E 都会点击它。Tabs 是写进 URL 的可关闭卡片：方向键与 Home、End 只移动焦点，Enter 切换并改写 `workspace_tab`，在页签上按 Delete 关闭它。倒计时从首次进入起 3 秒归零，归零时发一次 `countdown_done`。搜索框输入两个字符后列出站内页面，上下键选择、回车跳转，面板开着时 Escape 只收起面板、不清空输入。折叠面板带 `.live()`，每次开合都发给服务端。代码块的复制按钮写剪贴板。`/media/broken.png` 返回 200 但不是图片，图片与头像隐藏失败的 `<img>`，留下占位图形与姓名首字母。页面底部的 `#widget-state` 是服务端收到的通知、快捷键、倒计时、关闭页签与折叠记录。
+
+### `/plan` 树形与可重排表格
+
+Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：点展开按钮显示子任务，勾选一个子任务时父行进入半选，子任务全部勾上时父行随之勾上。Release checklist 带 `.reorderable()`：拖动一行到另一行上松开，或用每行的 Move up、Move down 按钮，服务端用 `TableState::reorder` 解出新顺序写回共享集合。`#plan-state` 是服务端看到的清单顺序、重排记录与选中集合。
+
 ### `/private` topic 授权
 
 页面首屏能渲染，但它在 `mount` 里订阅 `private:inbox`。默认 `TopicAuthorizer` 要求 `private:` 前缀的 topic 有已认证 viewer，示例没有装认证插件，因此匿名浏览器的 WebSocket connect 被明确拒绝，没有 membership 残留。
@@ -104,6 +114,8 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 - [src/pages/detail/mod.rs](src/pages/detail/mod.rs) 与 [dashboard.rs](src/pages/detail/dashboard.rs)：只读详情与服务端统计图表。
 - [src/pages/editors.rs](src/pages/editors.rs)：三个编辑器字段，包含 RichText 不配 `.live()` 的使用约束。
 - [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
+- [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
+- [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
 
 组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
@@ -117,6 +129,6 @@ cargo clippy --locked -p kxed-example-livecell-foundation --all-targets -- -D wa
 cargo xtask code-shape
 ```
 
-单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；用户表的行归档、批量归档与汇总。浏览器交互仍按上文手工步骤确认。
+单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；用户表的行归档、批量归档与汇总。浏览器交互由 `cargo xtask gate --only browser-regression` 在真实 Chrome 里逐页执行，用例在 `plugins/livecell/engine/e2e/`。
 
 多进程行为不在这个 example 的范围内，由 [`examples/livecell-cluster`](../livecell-cluster/README.md) 与 `cargo xtask livecell-cluster-smoke` 证明。SDUI 扩展点由 [`examples/livecell-custom-field`](../livecell-custom-field/README.md) 证明。

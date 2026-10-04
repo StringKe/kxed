@@ -104,7 +104,7 @@ examples/                  可运行普通 backend
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
   plugin-stack/            Config、request hooks 和官方 integration 组合
-  livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
+  livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘、交互组件
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
@@ -409,7 +409,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
-- `livecell-foundation` 证明官方 Livecell SDUI 底座的字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情与仪表盘页面；
+- `livecell-foundation` 证明官方 Livecell SDUI 底座的字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行、树形与拖拽重排）、只读详情、仪表盘与交互组件页面；
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂；
 - `fly-tenant` 证明 Fly 多租户后台的账户登录、TOTP、租户与行级授权；
