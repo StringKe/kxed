@@ -5,8 +5,12 @@ use super::client::Client;
 use crate::rooms_cluster::client::series;
 use anyhow::Result;
 use std::fmt;
+use std::path::PathBuf;
 
-const COUNTERS: [(&str, &str); 7] = [
+/// `kxed-task` Redis 存储在回复 nonce 不符时写的 error 日志，与 `storage/redis/scripts.rs` 的 `REPLY_MISMATCH` 一致。
+const REPLY_MISMATCH: &str = "Redis reply does not belong to this call";
+
+const COUNTERS: [(&str, &str); 8] = [
     (
         "lost",
         "kxed_task_terminal_total{mode=\"normal\",status=\"lost\"}",
@@ -20,6 +24,10 @@ const COUNTERS: [(&str, &str); 7] = [
     (
         "read_not_found",
         "kxed_task_result_read_total{outcome=\"not_found\"}",
+    ),
+    (
+        "read_expired",
+        "kxed_task_result_read_total{outcome=\"expired\"}",
     ),
     (
         "clock_jump_forward",
@@ -37,11 +45,20 @@ pub struct Observed {
     counters: [f64; COUNTERS.len()],
     /// 各进程最近一次采样中绝对值最大的存储时钟偏差，秒。
     offset: f64,
+    /// 各进程日志里回复错位的行数；非零说明客户端把别的调用的回复交给了这次调用。
+    pub mismatch: usize,
 }
 
 impl Observed {
-    pub fn collect(client: &Client, ports: &[(usize, u16)]) -> Result<Self> {
+    pub fn collect(client: &Client, ports: &[(usize, u16)], logs: &[PathBuf]) -> Result<Self> {
         let mut observed = Self::default();
+        for log in logs {
+            let text = String::from_utf8_lossy(&std::fs::read(log)?).into_owned();
+            observed.mismatch += text
+                .lines()
+                .filter(|line| line.contains(REPLY_MISMATCH))
+                .count();
+        }
         for &(_, port) in ports {
             let text = client.metrics(port)?;
             for (total, (_, name)) in observed.counters.iter_mut().zip(COUNTERS) {
@@ -61,6 +78,10 @@ impl fmt::Display for Observed {
         for ((label, _), value) in COUNTERS.iter().zip(self.counters) {
             write!(formatter, "{label}={value} ")?;
         }
-        write!(formatter, "clock_offset={:.3}s", self.offset)
+        write!(
+            formatter,
+            "reply_mismatch={} clock_offset={:.3}s",
+            self.mismatch, self.offset
+        )
     }
 }

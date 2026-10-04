@@ -136,7 +136,8 @@ impl Run<'_> {
         let settle = bounds::tasks(store.kind) + backlog;
         if let Err(error) = self.settle(&tasks, restored, settle) {
             let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
-            let observed = Observed::collect(&self.client, &self.ports()).map_or_else(
+            let logs = self.cluster.logs();
+            let observed = Observed::collect(&self.client, &self.ports(), &logs).map_or_else(
                 |error| format!("metrics unavailable: {error:#}"),
                 |observed| observed.to_string(),
             );
@@ -150,7 +151,11 @@ impl Run<'_> {
             "{scene}: {} tasks succeeded but only {executions} executions started",
             tasks.len()
         );
-        let observed = Observed::collect(&self.client, &self.ports())?;
+        let observed = Observed::collect(&self.client, &self.ports(), &self.cluster.logs())?;
+        ensure!(
+            observed.mismatch == 0,
+            "{scene}: Redis replies were handed to the wrong call: {observed}"
+        );
         println!(
             "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally} {observed}",
             recovered.as_millis(),
