@@ -35,6 +35,8 @@ jobs:
         run: cargo xtask gate --only code-shape
       - name: docs-check
         run: cargo xtask gate --only docs-check
+      - name: fuzz-check
+        run: cargo xtask gate --only fuzz-check
 
   advisory:
     runs-on: ubuntu-latest
