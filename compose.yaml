@@ -293,6 +293,15 @@ services:
         FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/alpine:3.24.2
         RUN apk add --no-cache iptables
 
+  valkey-faketime:
+    profiles: ["tools"]
+    image: kxed-test-valkey-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/valkey/valkey:9.0.4-alpine
+        RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
 volumes:
   pg-data:
   mysql-data:

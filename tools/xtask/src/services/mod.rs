@@ -8,6 +8,7 @@ use std::fs;
 const USAGE: &str =
     "services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]";
 const NETFILTER_IMAGE: &str = "kxed-test-netfilter:local";
+const FAKETIME_IMAGE: &str = "kxed-test-valkey-faketime:local";
 
 pub(crate) fn run(args: Vec<String>) -> Result<()> {
     let mut args = args.into_iter();
@@ -222,6 +223,7 @@ fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, String)> {
     out.extend([
         ("KXED_TEST_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         ("KXED_DB_OUTAGE_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
+        ("KXED_TEST_VALKEY_FAKETIME_IMAGE", FAKETIME_IMAGE.into()),
         (
             "KXED_TEST_SEARCH_ELASTICSEARCH_URL",
             "http://127.0.0.1:25920".into(),

@@ -19,6 +19,10 @@ impl Fixture {
     pub async fn new() -> Self {
         let url = std::env::var("KXED_TEST_TASK_REDIS_URL")
             .expect("KXED_TEST_TASK_REDIS_URL must select a dedicated Redis or Valkey instance");
+        Self::at(url).await
+    }
+
+    pub async fn at(url: String) -> Self {
         let config = RedisTaskStoreConfig {
             url: url.clone().into(),
             namespace: format!("test-{}", uuid::Uuid::new_v4()),

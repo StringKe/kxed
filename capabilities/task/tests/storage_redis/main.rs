@@ -2,6 +2,7 @@
 
 mod audit;
 mod blackhole;
+mod clock_jump;
 mod config;
 mod contract;
 mod cron;
@@ -15,6 +16,7 @@ mod pause_consistency;
 mod persistence;
 mod process;
 mod reply_integrity;
+mod reply_pairing;
 mod retention;
 mod store;
 mod support;
