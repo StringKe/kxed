@@ -259,9 +259,9 @@ kind 0..=31 是框架保留区，显式写 `kind = N` 且 `N <= 31` 在编译期
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-`#[event]` 为 struct 补充 serde，生成完整的 `Event::IDENTITY`（缺省 `module_path::TypeName`，`identity = ".."` 可固定）、客户端名字 `Event::KIND`（取 `#[event(name = "..")]`，缺省类型名）、`emit()` 和 postcard 到 JSON codec registration；`EventPlugin` 在 build 期发现两个 Event 的 `KIND` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，以及一个 Event 参数加可选 `ctx: AppCtx` 第二参数、返回 unit 的 async function；省略返回类型和显式 `-> ()` 都合法，fallible 或其他 non-unit 返回在宏展开时直接报错。宏按完整 identity 生成 bounded subscriber 调用桥，bridge 返回 `Handled` 或 `DecodeRejected` 的结构化内部 outcome，不丢弃业务返回值。
+`#[event]` 为 struct 补充 serde，生成完整的 `Event::IDENTITY`（缺省 `module_path::TypeName`，`identity = ".."` 可固定）、客户端名字 `Event::KIND`（取 `#[event(name = "..")]`，缺省类型名）和 postcard 到 JSON codec registration，发布走 `AppCtxEvents::emit`；`EventPlugin` 在 build 期发现两个 Event 的 `KIND` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，以及一个 Event 参数加可选 `ctx: AppCtx` 第二参数、返回 unit 的 async function；省略返回类型和显式 `-> ()` 都合法，fallible 或其他 non-unit 返回在宏展开时直接报错。宏按完整 identity 生成 bounded subscriber 调用桥，bridge 返回 `Handled` 或 `DecodeRejected` 的结构化内部 outcome，不丢弃业务返回值。
 
-subscriber bridge 的完整 future 在 Tokio task-local Event handler scope 中 poll。`TaskService::submit` 在读取 Runtime、编码 payload 或选择节点前检查该 scope；命中时，宏生成的 submit convenience method 也经同一入口同步返回 `TaskSubmitError::ForbiddenOrigin`。这保持 `#[on]` 禁止接纳 Task 的硬边界，同时不在正常 Task 热路径分配额外 payload。
+subscriber bridge 的完整 future 在 Tokio task-local Event handler scope 中 poll。`TaskService::submit` 在读取 Runtime、编码 payload 或选择节点前检查该 scope；命中时，`AppCtxTasks` 的提交方法也经同一入口同步返回 `TaskSubmitError::ForbiddenOrigin`。这保持 `#[on]` 禁止接纳 Task 的硬边界，同时不在正常 Task 热路径分配额外 payload。
 
 同一 Event 的客户端编码与服务端 emit 共享类型，但生命周期分开：
 
@@ -585,6 +585,8 @@ terminal state 由 graph 的单一 compare-and-set 提交，随后 publish 一�
 result reservation 从 admission 持有到 terminal cleanup，不进入普通 TTL eviction；TTL 只在 terminal publish 后开始。outcome encode 后 reservation 缩减为实际 encoded bytes，多余 permit 立即归还，因此 completion 不等待 result capacity，也不会在持有 execution permit 时与 result store 互相等待。超过声明上限时使用预留 failure envelope 发布 `TaskFailure::ResultTooLarge`。Map/MapReduce child outcome 另由 graph pin 保留到 Map summary 或 reducer 消费完成，public TTL 不能提前 eviction 最后一个 child result。
 
 terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `tasks.results.ttl` 共同保留。handle clone 和 result read 都不延长 TTL；expiry 原子删除 ledger entry并精确归还 permit，已经返回给调用方的 `Arc` 继续由调用方拥有。owner 本地读取到期后返回 `ResultReadError::ResultExpired`，跨进程读的是 owner 台账，记录已随 retention 移除，返回 `NotFound`；两者都不是 status、outcome、TaskFailure 或 cancel error。coordinator 进程 crash 后，进程内 ledger 一起丢失，其他进程不为它恢复或发布终态。
+
+持久存储把逻辑过期与物理删除分开。`TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`：终态记录过了 `expires` 读成 `Expired`，status 与 lookup 返回 `Expired`、result 返回 `ResultExpired`，HTTP 都是 410；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 dispatcher 传 `grace = result_ttl`，终态记录物理留存最长约 2×result_ttl。这段宽限期让墙钟前跳或 prune 与刚成功的读请求交错时仍能区分「过期」与「从未存在」，404 只留给从未存在、已回收或类型不符。Redis 后端的 `:expires` 分数始终是 `expires`，prune 只取不晚于 `now - grace` 的条目，已结束 Cron 计划的物理删除同样推迟一个 grace；协议见 [`capabilities/task/REDIS.md`](../capabilities/task/REDIS.md)。
 
 ### 10.3 Deadline、retry 和幂等
 

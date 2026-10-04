@@ -552,7 +552,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 持久模式由提交进程的 runtime 持有关联，提交 future 或句柄被丢弃不影响已登记的 token。取消写入共享存储并对其他执行进程生效；提交进程退出后 token 不再被观察，持久任务本身仍可恢复。每进程关联数受 `result_items` 限制，待提交输入受 `ready_bytes` 限制，容量等待受 `admission_deadline` 限制。关闭前需要确认取消时使用 `TaskHandle::cancel().await`。
 
-声明的 `MAX_ENCODED_INPUT_BYTES` 上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，下限为 1；`MAX_ENCODED_RESULT_BYTES` 上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD`，下限为 `MIN_ENCODED_RESULT_BYTES`（64 bytes）。`MAX_REMOTE_ENCODED_BYTES` 是 64KiB 减去 1KiB wire 头预留，请求还需容纳声明 identity、上下文、亲和 key、审计操作者、attempt 期限与完整持久租约，应答需容纳结果 envelope。registry 对越界声明直接报错。结果下限保证容量错误和 `Lost` 也能发布为终态。同一声明在 N=1 与 N>1 下使用相同边界。
+声明的 `MAX_ENCODED_INPUT_BYTES` 上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，下限为 1；`MAX_ENCODED_RESULT_BYTES` 上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD`，下限为 `MIN_ENCODED_RESULT_BYTES`（64 bytes）。`MAX_REMOTE_ENCODED_BYTES` 是 64KiB 减去 1KiB wire 头预留，请求还需容纳声明 identity、上下文、亲和 key、审计操作者、attempt 期限与完整持久租约，应答需容纳结果 envelope。registry 对越界声明直接报错。结果下限保证容量错误和 `Lost` 也能发布为终态。同一声明在 N=1 与 N>1 下使用相同边界。远端执行请求帧的 kind 0 只属于带租约（fenced）的帧，规范编码首字节是 0；无租约而 kind 为 0 的帧一律按 `Serialization` 拒收。
 
 入站远端执行在取得容量和调用 handler 前，按接收端的 Task 声明验证 payload 不超过 `MAX_ENCODED_INPUT_BYTES`，result 上限落在 `MIN_ENCODED_RESULT_BYTES..=MAX_ENCODED_RESULT_BYTES`。不符时返回内部 `RemoteRejection::SchemaMismatch`，该次执行不会进入 handler。
 
