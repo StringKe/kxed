@@ -36,10 +36,11 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     let mut settings = super::service_support::settings();
     settings.running_concurrency = 4;
     settings.graph_per_root_in_flight = 4;
-    let lease = Duration::from_secs(6);
+    // 单连接上所有调用排队，套件负载下排队超过 1s；时限仍低于连接池 5s acquire 上限，自锁会在任何时限下超时。
+    let lease = Duration::from_secs(12);
     settings.storage_lease_duration = lease;
     settings.storage_poll_interval = Duration::from_millis(1);
-    settings.control_deadline = Duration::from_secs(1);
+    settings.control_deadline = lease / 4;
     let host = Host::new(Arc::new(store.clone()), 1, settings).await;
     let mut handles = Vec::new();
     for _ in 0..8 {

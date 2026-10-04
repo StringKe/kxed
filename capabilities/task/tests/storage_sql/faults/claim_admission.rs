@@ -5,9 +5,9 @@ use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest, TaskControlAdapter,
-    TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin, TaskOutcome,
-    TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
+    IdempotencyKey, InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest,
+    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin,
+    TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -136,6 +136,30 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
 }
 
+/// 100ms 准入时限同样约束提交写入，MySQL 忙时提交得到合同内的 CommitUnknown；同一幂等键重提交收敛到同一条记录。
+async fn submit_idempotently(service: &TaskService) -> kxed_task::TaskHandle<Probe> {
+    let options = options().with_idempotency_key(IdempotencyKey::new("rejected-claim").unwrap());
+    let submit = async {
+        loop {
+            let probe = Probe {
+                wait: false,
+                failures: 0,
+            };
+            match service
+                .submit(probe, InstanceTrigger::Now, options.clone())
+                .await
+            {
+                Ok(task) => return task,
+                Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), submit)
+        .await
+        .unwrap()
+}
+
 async fn rejected_claims_back_off(keep_submitting: bool) {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
@@ -145,7 +169,6 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
     config.ready_items = 1;
     config.result_items = 2;
     config.graph_per_root_in_flight = 1;
-    // 同一时限也约束提交写入：20ms 时 MySQL 提交偶尔越过它而得到 CommitUnknown。
     config.admission_deadline = Duration::from_millis(100);
     config.storage_lease_duration = Duration::from_secs(30);
     config.storage_poll_interval = Duration::from_millis(500);
@@ -169,17 +192,7 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
             .await
     });
     until(|| !state.attempts.lock().unwrap().is_empty()).await;
-    let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
-        .await
-        .unwrap();
+    let task = submit_idempotently(&service).await;
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
     let first = store.claimed.load(Ordering::Acquire);
     let window = tokio::time::Instant::now() + Duration::from_millis(1500);

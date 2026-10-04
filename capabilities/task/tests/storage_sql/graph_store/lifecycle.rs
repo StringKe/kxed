@@ -113,7 +113,9 @@ async fn an_expired_graph_root_is_taken_over_in_its_phase() {
     let fixture = DatabaseFixture::new().await;
     fixture.store.admit(admission()).await.unwrap();
     let mut short = claim(1);
-    short.lease_for = Duration::from_millis(80);
+    // open_graph 必须在租约内提交：MySQL 负载下单条提交可超过 80ms；等待从提交后起算，超出租期即已过期。
+    let lease_for = Duration::from_secs(1);
+    short.lease_for = lease_for;
     let root = fixture.store.claim(short).await.unwrap()[0].lease.unwrap();
     fixture
         .store
@@ -121,7 +123,7 @@ async fn an_expired_graph_root_is_taken_over_in_its_phase() {
         .await
         .unwrap()
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(120)).await;
+    tokio::time::sleep(lease_for + Duration::from_millis(100)).await;
     let taken = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
     assert_eq!(taken.status, TaskStatus::Mapping);
     let stored = fixture.store.get(root.id).await.unwrap().unwrap();
