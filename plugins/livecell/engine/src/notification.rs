@@ -29,31 +29,28 @@ impl NotificationRenderer {
     }
 }
 
+/// 通知区在页面根之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
+/// 委托按最近的动作元素命中，点关闭键不会同时标记已读。
 impl Default for NotificationRenderer {
     fn default() -> Self {
         Self::new(|notifications| {
             let mut body = HtmlSection::new().class("kxed-notifications");
             for notification in notifications {
-                let read = format!(
-                    "$kxed.send('$notifications.read', {{id: '{}'}})",
-                    notification.id
-                );
-                let close = format!(
-                    "$kxed.send('$notifications.close', {{id: '{}'}})",
-                    notification.id
-                );
+                let params = serde_json::json!([{ "id": notification.id }]).to_string();
                 let item = HtmlSection::new()
                     .class("kxed-notification")
                     .data("livecell-key", format!("notification:{}", notification.id))
                     .data("notification-id", &notification.id)
                     .data("level", &notification.level)
                     .data("read", notification.read.to_string())
-                    .attr("x-on:click", read)
+                    .data("livecell-click", "$notifications.read")
+                    .data("livecell-params", &params)
                     .child(HtmlSpan::new().child(Html::text(&notification.message)))
                     .child(
                         HtmlButton::new()
                             .r#type("button")
-                            .attr("x-on:click.stop", close)
+                            .data("livecell-click", "$notifications.close")
+                            .data("livecell-params", &params)
                             .aria("label", "Close notification")
                             .child(Html::text("×")),
                     );
@@ -61,5 +58,27 @@ impl Default for NotificationRenderer {
             }
             body.to_html()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_notifications_use_delegated_actions_without_alpine_expressions() {
+        let html = NotificationRenderer::default()
+            .render(&[NotificationRecord {
+                id: "a'1\"".to_string(),
+                level: "info".to_string(),
+                message: "Saved".to_string(),
+                read: false,
+            }])
+            .into_string();
+        assert!(!html.contains("x-on"), "{html}");
+        assert!(html.contains("data-livecell-click=\"$notifications.read\""));
+        assert!(html.contains("data-livecell-click=\"$notifications.close\""));
+        let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";
+        assert_eq!(html.matches(params).count(), 2, "{html}");
     }
 }
