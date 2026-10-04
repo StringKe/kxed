@@ -2,7 +2,7 @@ use super::{
     record, CronDue, CronOccurrenceQuery, CronScan, SqlTaskStore, StoredCronOccurrence,
     StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
 };
-use crate::storage::sql::condition::{balanced, declared};
+use crate::storage::sql::condition::{declared, excluded_rows};
 use crate::{CronOccurrenceId, CronScheduleId};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query, SelectStatement};
 use sea_orm::ConnectionTrait;
@@ -48,13 +48,9 @@ impl SqlTaskStore {
             let excluded = request
                 .excluded
                 .into_iter()
-                .map(|(id, incarnation)| {
-                    Cond::any()
-                        .add(Expr::col("id").ne(id.to_string()))
-                        .add(Expr::col("incarnation").ne(const_hex::encode(incarnation)))
-                })
+                .map(|(id, incarnation)| (id.to_string(), const_hex::encode(incarnation)))
                 .collect();
-            query.cond_where(balanced(excluded, Cond::all));
+            query.and_where(excluded_rows(excluded));
         }
         let rows = self
             .database

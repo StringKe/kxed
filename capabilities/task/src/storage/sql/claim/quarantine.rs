@@ -1,8 +1,8 @@
-use super::super::condition::balanced;
+use super::super::condition::excluded_rows;
 use super::super::graph::blocked::BlockedChildren;
 use super::super::graph::links::{GraphKey, TaskKey};
 use super::super::SqlTaskStore;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait};
+use sea_orm::sea_query::Cond;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -68,15 +68,7 @@ impl SqlTaskStore {
         let (tasks, roots) = self.quarantine.active(hold);
         let mut condition = Cond::all().add(declarations);
         if !tasks.is_empty() {
-            let terms = tasks
-                .into_iter()
-                .map(|(id, incarnation)| {
-                    Cond::any()
-                        .add(Expr::col("id").ne(id))
-                        .add(Expr::col("incarnation").ne(incarnation))
-                })
-                .collect();
-            condition = condition.add(balanced(terms, Cond::all));
+            condition = condition.add(excluded_rows(tasks));
         }
         let mut blocked = BlockedChildren::default();
         for root in roots {

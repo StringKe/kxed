@@ -1,5 +1,14 @@
 use crate::storage::StoredTaskType;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait};
+use sea_orm::sea_query::{BinOper, Cond, Expr, ExprTrait};
+
+/// 行构造器 `NOT IN` 在 TiDB 上按集合比较；逐对 `id <> ? OR incarnation <> ?` 的合取树在 1024 对时规划要十秒以上。
+pub(in crate::storage::sql) fn excluded_rows(keys: Vec<(String, String)>) -> Expr {
+    let rows = keys
+        .into_iter()
+        .map(|(id, incarnation)| Expr::tuple([Expr::val(id), Expr::val(incarnation)]));
+    Expr::tuple([Expr::col("id"), Expr::col("incarnation")])
+        .binary(BinOper::NotIn, Expr::tuple(rows))
+}
 
 /// 成对合并成平衡树，表达式深度随项数对数增长；逐项追加的左结合长链在约 1000 项时超过 SQLite 的 SQLITE_MAX_EXPR_DEPTH。
 pub(in crate::storage::sql) fn balanced(mut terms: Vec<Cond>, join: fn() -> Cond) -> Cond {
