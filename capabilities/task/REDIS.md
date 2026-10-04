@@ -37,7 +37,7 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。服务器墙钟前跳（包括宿主机休眠后虚拟机校时）会让租约与结果保留期按跳变量提前到期：跳变超过 `result_ttl` 时，刚结算的结果按 id 读取返回 `Expired`（HTTP 410），宽限期内不被物理删除；跳变超过 2×`result_ttl` 才会被回收，之后读取返回不存在。持久 runtime 周期采样 `TIME`，跳变计入 `kxed_task_storage_clock_jump_total{direction}`，偏差见 `kxed_task_storage_clock_offset_seconds`，见 [STORAGE.md](STORAGE.md#taskservice-接入)。已领到租约却无法解释的记录在元数据里累计 `unexplained`，累计 5 次后结算为 `Failed`，规则与 SQL 相同，见 STORAGE.md 的同名说明。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
 
-每个脚本的回复包成 `[nonce, reply]`。客户端每次调用生成一个 nonce 写进请求，回复的 nonce 不符说明连接把别的调用的回复交给了这次调用：读操作返回 `Unavailable`，写操作按 `CommitUnknown` 交给持久协议按 id 恢复，同时写 error 日志 `Redis reply does not belong to this call`（带 `operation` 与 `expected_nonce`）。错位因此不会被当成「记录不存在」或「租约已失」。`get` 与 `inspect` 的回复带 `found`、`expired`、`absent` 标签，过期时刻取记录生效的 `expires`：图已关闭的未结束 child 取图的 `expires`。
+每个脚本的回复包成 `[nonce, reply]`。客户端每次调用生成一个 nonce 写进请求，回复的 nonce 不符说明连接把别的调用的回复交给了这次调用：读操作返回 `Unavailable`，写操作按 `CommitUnknown` 交给持久协议按 id 恢复，同时写 error 日志 `Redis reply does not belong to this call`（带 `operation` 与 `expected_nonce`）。错位因此不会被当成「记录不存在」或「租约已失」。上游 Fred 会把首元素是 `message`、`subscribe` 等 pubsub 前缀的数组回复当成 pubsub 帧吞掉，使这条连接此后的回复错后一位；封套首元素是 nonce，不会命中这个判定，补丁后的 Fred 也只在发过订阅命令的连接上做这个判定，见 `third_party/README.md`。`get` 与 `inspect` 的回复带 `found`、`expired`、`absent` 标签，过期时刻取记录生效的 `expires`：图已关闭的未结束 child 取图的 `expires`。
 
 按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。未知声明不会占用领取名额。
 

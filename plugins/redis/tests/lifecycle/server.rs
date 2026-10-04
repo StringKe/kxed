@@ -15,6 +15,7 @@ struct Behaviour {
     hold_first: AtomicUsize,
     accepted: AtomicUsize,
     open: AtomicUsize,
+    list: Mutex<Vec<String>>,
 }
 
 /// 只实现 Fred 建连握手、PING 与 QUIT 的最小 RESP2 服务端，用来驱动真实 Fred pool 的故障路径。
@@ -90,6 +91,11 @@ impl FakeRedis {
         for task in self.tasks.lock().unwrap().drain(1..) {
             task.abort();
         }
+    }
+
+    /// `LRANGE` 对任意 key 都回这组元素组成的 RESP2 数组；`GET` 回 key 本身。
+    pub fn serve_list(&self, items: &[&str]) {
+        *self.behaviour.list.lock().unwrap() = items.iter().map(|item| item.to_string()).collect();
     }
 
     /// 关闭 listener 与全部已建连接，之后的重连都会被拒绝。
@@ -173,6 +179,15 @@ async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
                 bulk("redis_version:7.2.4\r\nrole:slave\r\n")
             }
             Some("INFO") => bulk("redis_version:7.2.4\r\nrole:master\r\n"),
+            Some("GET") => bulk(command.get(1).map_or("", String::as_str)),
+            Some("LRANGE") => {
+                let items = behaviour.list.lock().unwrap().clone();
+                let mut reply = format!("*{}\r\n", items.len()).into_bytes();
+                for item in &items {
+                    reply.extend(bulk(item));
+                }
+                reply
+            }
             _ => b"+OK\r\n".to_vec(),
         };
         if write.write_all(&reply).await.is_err() {

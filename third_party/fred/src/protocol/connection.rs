@@ -415,7 +415,8 @@ impl ExclusiveConnection {
     self.transport.send(frame).await?;
 
     match self.transport.next().await {
-      Some(result) => result.map(|f| f.into_resp3()),
+      // kxed patch: an exclusive connection never subscribes.
+      Some(result) => result.map(|f| f.into_resp3_reply(false)),
       None => Ok(Resp3Frame::Null),
     }
   }
@@ -719,6 +720,7 @@ impl ExclusiveConnection {
       last_write: None,
       transport: self.transport,
       blocked: false,
+      subscribed: false,
       #[cfg(feature = "replicas")]
       replica: _replica,
     }
@@ -741,6 +743,9 @@ pub struct Connection {
   pub counters:     Counters,
   pub last_write:   Option<Instant>,
   pub blocked:      bool,
+  /// kxed patch: whether a subscription command was written on this connection. Only then can an array reply be
+  /// an out-of-band pubsub frame; before that every frame answers the command at the front of `buffer`.
+  pub subscribed:   bool,
   #[cfg(feature = "replicas")]
   pub replica:      bool,
 }
@@ -814,6 +819,10 @@ impl Connection {
 
   /// Put a command at the back of the in-flight command buffer.
   pub fn push_command(&mut self, mut cmd: Command) {
+    // kxed patch: see `Connection::subscribed`.
+    if cmd.kind.is_pubsub() {
+      self.subscribed = true;
+    }
     if cmd.has_no_responses() {
       cmd.respond_to_caller(Ok(Resp3Frame::Null));
     } else {
@@ -830,7 +839,8 @@ impl Connection {
   #[inline(always)]
   pub async fn read(&mut self) -> Result<Option<Resp3Frame>, Error> {
     match self.transport.next().await {
-      Some(f) => f.map(|f| Some(f.into_resp3())),
+      // kxed patch: see `Connection::subscribed`.
+      Some(f) => f.map(|f| Some(f.into_resp3_reply(self.subscribed))),
       None => Ok(None),
     }
   }
@@ -846,7 +856,7 @@ impl Connection {
 
       if let Some(err) = responses::check_fatal_errors(inner, &self.server, &frame) {
         return Err(err);
-      } else if let Some(frame) = responses::check_pubsub_message(inner, &self.server, frame) {
+      } else if let Some(frame) = responses::check_pubsub_message(inner, &self.server, frame, self.subscribed) {
         return Ok(Some(frame));
       } else {
         continue;
@@ -865,7 +875,7 @@ impl Connection {
 
       if let Some(err) = responses::check_fatal_errors(inner, &self.server, &frame) {
         return Err(err);
-      } else if let Some(frame) = responses::check_pubsub_message(inner, &self.server, frame) {
+      } else if let Some(frame) = responses::check_pubsub_message(inner, &self.server, frame, self.subscribed) {
         if is_clustered {
           clustered::process_response_frame(inner, self, frame)?;
         } else {

@@ -256,7 +256,9 @@ pub async fn process_response(
 
   match result {
     Some(Ok(frame)) => {
-      let frame = match responses::preprocess_frame(inner, server, frame) {
+      // kxed patch: see `Connection::subscribed`.
+      let subscribed = router.get_connection_mut(server).is_some_and(|conn| conn.subscribed);
+      let frame = match responses::preprocess_frame(inner, server, frame, subscribed) {
         Ok(frame) => frame,
         Err(err) => {
           _debug!(inner, "Error reading frame from server {}: {:?}", server, err);

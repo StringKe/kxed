@@ -43,7 +43,9 @@ fn poll_connection(
   match Pin::new(&mut conn.transport).poll_next(cx) {
     Poll::Ready(Some(frame)) => {
       conn.last_write = None;
-      buf.push((conn.server.clone(), Some(frame.map(|f| f.into_resp3()))));
+      // kxed patch: see `Connection::subscribed`.
+      let subscribed = conn.subscribed;
+      buf.push((conn.server.clone(), Some(frame.map(|f| f.into_resp3_reply(subscribed)))));
     },
     Poll::Ready(None) => {
       conn.last_write = None;

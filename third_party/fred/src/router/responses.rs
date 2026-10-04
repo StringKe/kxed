@@ -163,7 +163,18 @@ fn is_resp3_invalidation(_: &Resp3Frame) -> bool {
 /// Check if the frame is part of a pubsub message, and if so route it to any listeners.
 ///
 /// If not then return it to the caller for further processing.
-pub fn check_pubsub_message(inner: &RefCount<ClientInner>, server: &Server, frame: Resp3Frame) -> Option<Resp3Frame> {
+///
+/// kxed patch: `subscribed` is `Connection::subscribed`. Without a subscription only push frames are out-of-band;
+/// an array is the reply to the command at the front of the queue whatever its first element is.
+pub fn check_pubsub_message(
+  inner: &RefCount<ClientInner>,
+  server: &Server,
+  frame: Resp3Frame,
+  subscribed: bool,
+) -> Option<Resp3Frame> {
+  if !subscribed && !matches!(frame, Resp3Frame::Push { .. }) {
+    return Some(frame);
+  }
   if is_subscription_response(&frame) {
     _debug!(inner, "Dropping unused subscription response.");
     return None;
@@ -299,11 +310,12 @@ pub fn preprocess_frame(
   inner: &RefCount<ClientInner>,
   server: &Server,
   frame: Resp3Frame,
+  subscribed: bool,
 ) -> Result<Option<Resp3Frame>, Error> {
   if let Some(error) = check_fatal_errors(inner, server, &frame) {
     Err(error)
   } else {
-    Ok(check_pubsub_message(inner, server, frame))
+    Ok(check_pubsub_message(inner, server, frame, subscribed))
   }
 }
 

@@ -1,5 +1,6 @@
 mod backpressure;
 mod logs;
+mod pairing;
 mod runtime;
 mod server;
 mod startup;

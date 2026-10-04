@@ -26,7 +26,7 @@
 
 ## fred 10.1.0
 
-副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，以及 `src/router/commands.rs` 的 `process_ask`、`process_moved`。
+副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，`src/router/commands.rs` 的 `process_ask`、`process_moved`，以及回复配对涉及的 `src/protocol/types.rs`（`ProtocolFrame::into_resp3_reply`）、`src/protocol/connection.rs`（`Connection::subscribed` 及其读写处）、`src/router/types.rs` 的 `poll_connection`、`src/router/responses.rs` 的 `check_pubsub_message`、`preprocess_frame` 与 `src/router/utils.rs` 的 `process_response`。
 
 ### Backpressure 计数泄漏
 
@@ -51,6 +51,14 @@
 **补丁。** `ASKING` 成功后把命令的 `cluster_node` 设为 `ASK` 给出的节点，命令与 `ASKING` 走同一连接；`ASKING` 失败时只让这条命令失败并按重连策略 `defer_reconnection`，不结束 router task。`process_moved` 重发前清掉 `cluster_node`，`ASK` 之后又收到 `MOVED` 的命令按刷新后的 slot map 路由。
 
 **回归测试。** `plugins/redis/tests/topology/cluster/redirect.rs` 的 `ask_and_moved_redirects_follow_a_slot_migration`，由 `cargo xtask services rounds --only redis-cluster` 运行，在原版 fred 下迁移中写新 key 返回 `Max attempts reached.` 而 FAIL。
+
+### 形似 pubsub 帧的数组回复被吞掉，之后的回复全部错位
+
+**上游缺陷。** 每个读到的帧在交给队首命令之前都先过 `check_pubsub_message`。长度 3 到 4、首元素是 `subscribe`、`psubscribe`、`unsubscribe` 等的数组被当成订阅确认丢弃；RESP2 解码时 `into_resp3` 还把首元素是 `message`、`pmessage`、`smessage` 的数组（任意嵌套层）改写成带 `pubsub` 前缀的 push 帧，顶层的这类帧被当成 pubsub 消息转给订阅者。连接从没发过订阅命令时这些数组只可能是普通回复，例如 `LRANGE` 读到内容为 `["message", "news", "hello"]` 的列表、`HGETALL` 读到首个字段名为 `subscribe` 的哈希。被吞掉后队首命令不出队，拿到下一条命令的回复，这条连接此后的每个回复都错后一位；任何帧到达都会清空 unresponsive 计时，所以错位一直持续到连接因别的原因断开。真实 Redis 8.10.1 与 Valkey 9.0.4 上 `LRANGE` 拿到了随后 `GET` 的回复。
+
+**补丁。** `Connection` 记录是否写出过订阅类命令（`CommandKind::is_pubsub`）。没有订阅的连接上，RESP2 帧按结构逐层转换为 RESP3，不加 `pubsub` 前缀；`check_pubsub_message` 只把 push 帧当作带外消息，数组一律交给队首命令。发过订阅命令的 RESP2 连接保持上游判定，此时服务端只允许订阅相关命令与 PING，数组回复本来就是订阅帧。独占连接（握手与 backchannel）从不订阅，按结构转换。
+
+**回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
 **删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
 

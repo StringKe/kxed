@@ -61,6 +61,33 @@ impl ProtocolFrame {
   pub fn is_resp3(&self) -> bool {
     matches!(*self, ProtocolFrame::Resp3(_))
   }
+
+  /// kxed patch: convert a reply read from a pipelined connection.
+  ///
+  /// `Resp2Frame::into_resp3` turns every array shaped like `["message", ..]` into a pubsub push frame, at any
+  /// depth. That is only correct on a RESP2 connection that has subscribed; elsewhere such arrays are ordinary
+  /// replies (an `LRANGE` of a list holding those values, for example) and must keep their shape.
+  pub fn into_resp3_reply(self, subscribed: bool) -> Resp3Frame {
+    match self {
+      ProtocolFrame::Resp2(frame) if !subscribed => resp2_reply_into_resp3(frame),
+      frame => frame.into_resp3(),
+    }
+  }
+}
+
+/// kxed patch: the non-pubsub branch of `Resp2Frame::into_resp3`, applied recursively.
+fn resp2_reply_into_resp3(frame: Resp2Frame) -> Resp3Frame {
+  match frame {
+    Resp2Frame::SimpleString(data) => Resp3Frame::SimpleString { data, attributes: None },
+    Resp2Frame::Error(data) => Resp3Frame::SimpleError { data, attributes: None },
+    Resp2Frame::Integer(data) => Resp3Frame::Number { data, attributes: None },
+    Resp2Frame::BulkString(data) => Resp3Frame::BlobString { data, attributes: None },
+    Resp2Frame::Array(frames) => Resp3Frame::Array {
+      data:       frames.into_iter().map(resp2_reply_into_resp3).collect(),
+      attributes: None,
+    },
+    Resp2Frame::Null => Resp3Frame::Null,
+  }
 }
 
 impl From<Resp2Frame> for ProtocolFrame {
