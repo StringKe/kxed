@@ -7,14 +7,15 @@ mod sentinel;
 use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_plugin_redis::fred::prelude::{
-    Builder, Client, ClientLike, Config, Error, FromValue, KeysInterface, ServerConfig,
+    Builder, Client, ClientLike, Config, Error, FromValue, KeysInterface, ReconnectPolicy,
+    ServerConfig,
 };
 use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use std::future::Future;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 const RECOVERY_LIMIT: Duration = Duration::from_secs(60);
 
@@ -57,19 +58,23 @@ fn password(url: &str) -> Option<String> {
 
 /// 直连单个节点的 standalone client，用来读节点角色、执行 CLUSTER 与 SENTINEL 管理命令；刚 `docker start` 的节点要重试到能连上。
 async fn node(port: u16, password: Option<String>) -> Client {
-    until("connecting to a single node", || async {
-        let config = Config {
-            server: ServerConfig::new_centralized("127.0.0.1", port),
-            password: password.clone(),
-            ..Config::default()
-        };
-        let client = Builder::from_config(config)
-            .build()
-            .map_err(|error| error.to_string())?;
-        client.init().await.map_err(|error| error.to_string())?;
-        Ok(client)
-    })
-    .await
+    let config = Config {
+        server: ServerConfig::new_centralized("127.0.0.1", port),
+        password,
+        ..Config::default()
+    };
+    // 没有重连策略时首次连接被拒后 Fred 的 init 不返回；带策略则一直重试到节点开始监听。
+    let client = Builder::from_config(config)
+        .set_policy(ReconnectPolicy::new_constant(0, 100))
+        .build()
+        .unwrap();
+    timeout(RECOVERY_LIMIT, client.init())
+        .await
+        .unwrap_or_else(|_| {
+            panic!("127.0.0.1:{port} did not accept a connection within {RECOVERY_LIMIT:?}")
+        })
+        .unwrap();
+    client
 }
 
 async fn command<R: FromValue>(
