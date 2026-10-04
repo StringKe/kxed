@@ -69,6 +69,20 @@ fn maximum_request_and_lease_fit_the_same_frame_as_the_declared_input() {
     );
 }
 
+/// fuzz 发现：kind 0 用冗长 varint 写成首字节非 0 的无租约帧，重编码后首字节变 0，被当成 fenced 帧拒收。
+#[test]
+fn an_unfenced_frame_with_the_reserved_kind_zero_is_rejected() {
+    let mut request = request();
+    request.kind = 0;
+    request.payload = Bytes::new();
+    let canonical = encode(&request, None).unwrap();
+    assert_eq!(canonical[0], 0);
+    let mut padded = vec![0x80, 0x00];
+    padded.extend_from_slice(&canonical[1..]);
+    assert!(decode(&padded).is_err());
+    assert!(decode(&canonical).is_err());
+}
+
 #[test]
 fn a_stored_frame_cannot_be_downgraded_to_an_unfenced_request() {
     let mut request = request();

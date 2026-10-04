@@ -33,9 +33,12 @@ pub(crate) fn decode(
         return Err(TaskSubmitError::Serialization);
     }
     if wire.first() != Some(&0) {
-        return crate::codec::decode_optional_tail(wire)
+        // kind 0 的规范编码首字节是 0，只能是 fenced 帧；冗长 varint 写出的 kind 0 无租约帧重编码后会变成另一种帧。
+        return crate::codec::decode_optional_tail::<RemoteExecuteRequest>(wire)
+            .ok()
+            .filter(|request| request.kind != 0)
             .map(|request| (request, None))
-            .map_err(|_| TaskSubmitError::Serialization);
+            .ok_or(TaskSubmitError::Serialization);
     }
     let (request, lease) = match wire.get(1).copied() {
         Some(FENCED_FRAME_VERSION) => fenced::<RemoteExecuteRequest>(wire)?,
