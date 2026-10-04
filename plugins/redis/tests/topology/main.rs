@@ -12,7 +12,7 @@ use kxed_plugin_redis::fred::prelude::{
 use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use std::future::Future;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::time::sleep;
 
@@ -95,6 +95,7 @@ async fn replication(client: &Client) -> Result<String, String> {
 fn docker(args: &[&str]) {
     let status = Command::new("docker")
         .args(args)
+        .stdout(Stdio::null())
         .status()
         .expect("docker CLI must be on PATH");
     assert!(status.success(), "docker {args:?} failed: {status}");

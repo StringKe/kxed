@@ -150,16 +150,20 @@ async fn a_primary_failover_recovers_pool_reads_and_writes() {
     .await;
     let recovered = recover_writes(&pool, &key, started).await;
     println!("redis-cluster primary {}:{} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}", primary.host, primary.port);
-    let promoted = owner(&pool, &key);
-    assert_ne!(
-        promoted, primary,
-        "the slot must move to the promoted replica"
-    );
+    // 恢复后每个 pool client 的首条命令都要直接成功，并把 slot 缓存换到被提升的从节点。
+    let expected: Option<String> = pool.get(key.as_str()).await.unwrap();
+    let slot = redis_keyslot(key.as_bytes());
+    for client in pool.clients() {
+        let read: Option<String> = client.get(key.as_str()).await.unwrap();
+        assert_eq!(read, expected);
+        let cached = client.cached_cluster_state().unwrap();
+        assert_ne!(
+            cached.get_server(slot),
+            Some(&primary),
+            "the slot must move to the promoted replica"
+        );
+    }
     ready_again(&manager).await;
-    let survivor = pool
-        .get::<Option<String>, _>(unique("probe").as_str())
-        .await;
-    assert!(survivor.is_ok(), "{survivor:?}");
 
     docker(&["start", &container]);
     let restarted = node(primary.port, secret).await;
