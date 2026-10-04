@@ -16,7 +16,7 @@ use crate::support::evidence::Evidence;
 use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly};
 use anyhow::{anyhow, bail, Result};
 use client::{Client, Visits};
-use docker::{Container, Kind};
+use docker::{Container, Kind, Placement};
 use outage::Fault;
 use run::Run;
 use std::path::Path;
@@ -106,8 +106,10 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     let netfilter = std::env::var(NETFILTER_IMAGE)
         .ok()
         .filter(|image| !image.is_empty());
+    let placement = Placement::from_env()?;
+    println!("C4 data sources via {}", placement.describe());
     for cell in selected {
-        run_counts(&binary, cell, netfilter.as_deref())?;
+        run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
     }
     Ok(match netfilter {
         Some(_) => Evidence::Pass,
@@ -116,7 +118,12 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
 }
 
 /// 每个进程数与故障组合各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
-fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()> {
+fn run_counts(
+    binary: &Path,
+    cell: &Cell,
+    netfilter: Option<&str>,
+    placement: &Placement,
+) -> Result<()> {
     let mut faults = vec![Fault::Stop, Fault::Pause];
     match netfilter {
         Some(image) => faults.push(Fault::Blackhole(image)),
@@ -129,7 +136,9 @@ fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()>
         let handles: Vec<_> = [1, 3]
             .into_iter()
             .flat_map(|count| faults.iter().map(move |fault| (count, *fault)))
-            .map(|(count, fault)| scope.spawn(move || run_cell(binary, cell, count, fault)))
+            .map(|(count, fault)| {
+                scope.spawn(move || run_cell(binary, cell, count, fault, placement))
+            })
             .collect();
         handles
             .into_iter()
@@ -151,10 +160,16 @@ fn run_counts(binary: &Path, cell: &Cell, netfilter: Option<&str>) -> Result<()>
 }
 
 /// 每个格子、进程数与故障组合都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
-fn run_cell(binary: &Path, cell: &Cell, count: usize, fault: Fault<'_>) -> Result<()> {
+fn run_cell(
+    binary: &Path,
+    cell: &Cell,
+    count: usize,
+    fault: Fault<'_>,
+    placement: &Placement,
+) -> Result<()> {
     let (sql, kv) = std::thread::scope(|scope| {
-        let kv = scope.spawn(|| Container::start(cell.kv));
-        (Container::start(cell.sql), kv.join())
+        let kv = scope.spawn(|| Container::start(cell.kv, placement));
+        (Container::start(cell.sql, placement), kv.join())
     });
     let kv = kv.map_err(|_| anyhow!("{} container start panicked", cell.kv.name()))?;
     let (mut sql, mut kv) = (sql?, kv?);

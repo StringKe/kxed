@@ -192,7 +192,7 @@ cargo xtask reliability
 |---|---|
 | `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库，网络切断需要 docker 或 ssh 放置的 netfilter |
-| `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE` |
+| `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `slow-disk` | Linux root |
 | `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster` | 本机多进程 |
 

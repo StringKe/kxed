@@ -277,7 +277,7 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 - 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
 - SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
 
-C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_ENV=external` 的真实 full-backend 进程。harness 为每个格子和每个进程数新建专用容器：名字带 `kxed-c4-` 前缀，宿主端口由 harness 选定，密码每轮随机，结束或失败时连同匿名卷删除，不操作其他容器。Redis 与 Valkey 使用 AOF `always` 和 `noeviction`。TiDB 使用官方镜像的单进程 unistore 模式，无密码 root 连自带的 `test` 库，数据留在容器文件系统里，stop 后仍在。五个格子如下，每格 N=1 与 N=3 各跑一次：
+C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_ENV=external` 的真实 full-backend 进程。harness 为每个格子和每个进程数新建专用容器：名字带 `kxed-c4-` 前缀，连接地址由 harness 选定，密码每轮随机，结束或失败时连同匿名卷删除，不操作其他容器。Redis 与 Valkey 使用 AOF `always` 和 `noeviction`。TiDB 使用官方镜像的单进程 unistore 模式，无密码 root 连自带的 `test` 库，数据留在容器文件系统里，stop 后仍在。五个格子如下，每格 N=1 与 N=3 各跑一次：
 
 | 格子 | SeaORM | Task 存储 | Redis plugin 与 session | 故障主体 |
 |---|---|---|---|---|
@@ -292,9 +292,13 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
-
-黑洞由一个辅助容器注入：它以 `--network container:<数据源容器>` 共享数据源的网络命名空间，持 `NET_ADMIN` 执行 `iptables -I INPUT -p tcp --dport <服务端口> -j DROP`，撤销时 `-D` 同一条规则，数据源容器本身不获得改防火墙的权限。与 pause 不同，数据源内核不再确认报文，已建连接和新建连接都得不到任何应答。镜像由 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 指定，须是提供 `iptables` 的本地镜像；未设置时黑洞格子不运行，输出 `UNKNOWN`。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器也运行在 Linux 内核里，同样适用。macOS 上客户端经宿主端口代理连接，代理在本机确认报文，客户端内核看不到丢包，这时覆盖的是 Fred unresponsive 检查与各期限，`TCP_USER_TIMEOUT` 只有 Linux 宿主经 iptables DNAT 直连容器时才被触发，其余情况记 UNKNOWN。
 4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复；这时故障中的 Task 提交必须照常成功。
+
+连接地址有两种。默认是宿主 127.0.0.1 上 harness 选定的发布端口。设置 `KXED_DB_OUTAGE_DOCKER_NETWORK=<docker 网络名>` 时，容器接入该网络并用 `--ip` 固定地址（从网段第 64 个主机地址起递增分配，不复用；`docker start` 会给未固定地址的容器换 IP），进程直接连容器地址与服务端口，不经端口代理与 DNAT。直连模式要求 harness 运行在能路由到该网络的 Linux network namespace 里，例如 Docker 主机或 VM 的 host 网络。
+
+黑洞由一个辅助容器注入：它以 `--network container:<数据源容器>` 共享数据源的网络命名空间，持 `NET_ADMIN` 执行 `iptables -I INPUT -p tcp --dport <服务端口> -j DROP`，撤销时 `-D` 同一条规则，数据源容器本身不获得改防火墙的权限。与 pause 不同，数据源内核不再确认报文，已建连接和新建连接都得不到任何应答。镜像由 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 指定，须是提供 `iptables` 的本地镜像；未设置时黑洞格子不运行，输出 `UNKNOWN`。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器也运行在 Linux 内核里，同样适用。
+
+Fred 连接（Redis plugin、session 与 Redis/Valkey Task 存储）在 Linux 上设 `TCP_USER_TIMEOUT`，取值为 `redis.command_timeout` 与 `tasks.storage.connect_timeout`，在 C4 中都是 5s；sqlx 连接没有这个选项，SQL 格子不涉及它。经端口代理连接时，代理在本机确认报文，客户端内核看不到丢包，这时覆盖的是 Fred unresponsive 检查与各期限。`TCP_USER_TIMEOUT` 只在 Linux 客户端直连容器地址时被黑洞触发，即 redis 与 valkey 格子在直连模式下运行；其他运行方式不能证明这条路径，记 UNKNOWN。
 
 判定如下，括号里是上限的推导：
 
