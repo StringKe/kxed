@@ -17,52 +17,22 @@ impl FabricConfig {
         reject_unreachable_quorum(self.placement_quorum)?;
         validate_psk(self.psk.clone())?;
         validate_advertise(self.cluster_advertise, self.gossip_advertise)?;
+        require_psk_off_loopback(self.psk.as_ref(), self.endpoints())?;
         validate_detector(&self.detector)?;
         validate_retire_deadline(self.retire_deadline)
     }
 
-    /// 绑定或通告在公网地址上的端点。通配 bind 不算：k8s 与容器里 `0.0.0.0` 是常态，
-    /// 对端实际连接的是 advertise。
-    pub(crate) fn public_endpoints(&self) -> Vec<(&'static str, SocketAddr)> {
+    pub(super) fn endpoints(&self) -> [SocketAddr; 4] {
         [
-            ("cluster bind", self.cluster_bind),
-            ("gossip bind", self.gossip_bind),
-            ("cluster advertise", self.cluster_advertise),
-            ("gossip advertise", self.gossip_advertise),
+            self.cluster_bind,
+            self.gossip_bind,
+            self.cluster_advertise,
+            self.gossip_advertise,
         ]
-        .into_iter()
-        .filter(|(_, addr)| is_public(addr.ip()))
-        .collect()
     }
 }
 
-/// 不是回环、私有、链路本地、CGNAT 共享段、IPv6 ULA 或未指定地址的单播地址。
-pub(super) fn is_public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let shared = v4.octets()[0] == 100 && (v4.octets()[1] & 0xC0) == 64;
-            !(v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_multicast()
-                || v4.is_broadcast()
-                || shared)
-        }
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
-            Some(v4) => is_public(IpAddr::V4(v4)),
-            None => {
-                !(v6.is_loopback()
-                    || v6.is_unspecified()
-                    || v6.is_multicast()
-                    || v6.is_unique_local()
-                    || v6.is_unicast_link_local())
-            }
-        },
-    }
-}
-
-/// PSK 是 HELLO MAC 与 gossip 封包的唯一密钥材料，32 字节才与 blake3 派生的
+/// PSK 是 Noise 握手与 gossip AEAD 的唯一密钥材料，32 字节才与派生出的
 /// 256 位密钥强度相当；按 UTF-8 字节计，多字节字符不能凑短口令。
 pub const MIN_PSK_BYTES: usize = 32;
 
@@ -82,6 +52,28 @@ pub(super) fn validate_psk(
         }
     }
     Ok(psk)
+}
+
+/// 回环默认 key 是公开常量，只能保护同一台主机内的进程；任一端点离开回环（含通配 bind）就必须有 PSK。
+pub(super) fn require_psk_off_loopback(
+    psk: Option<&kxed_core::SecretString>,
+    endpoints: [SocketAddr; 4],
+) -> Result<(), ConfigError> {
+    if psk.is_some() || endpoints.iter().all(|addr| is_loopback(addr.ip())) {
+        return Ok(());
+    }
+    Err(ConfigError::Invalid(
+        "fabric.psk is required when Fabric binds or advertises a non-loopback address".into(),
+    ))
+}
+
+pub(super) fn is_loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .map_or(v6.is_loopback(), |v4| v4.is_loopback()),
+    }
 }
 
 pub(super) fn validate_advertise(

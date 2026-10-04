@@ -9,6 +9,7 @@ use super::{
     PlacementProbeHandler, PlacementProbes,
 };
 use crate::ask_table::{AckTable, AskTable};
+use crate::auth::FabricKey;
 use crate::budget::{Budgeted, ByteBudget};
 use crate::config::{ConfigError, FabricConfig};
 use crate::inbound::InboundTracker;
@@ -25,7 +26,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tasks::{
@@ -159,7 +160,7 @@ where
         metrics,
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),
-        auth_key: config.psk.as_ref().map(crate::auth::AuthKey::from_secret),
+        fabric_key: FabricKey::for_config(config.psk.as_ref()),
         wire_shapes,
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),
@@ -195,10 +196,6 @@ where
         })),
     };
     let task_handle = handle.detached();
-    inner
-        .metrics
-        .psk_configured
-        .store(u64::from(inner.auth_key.is_some()), Ordering::Relaxed);
 
     if !allow_network {
         register_required_task(
@@ -265,7 +262,6 @@ where
         gossip = %config.gossip_advertise,
         "fabric network ready"
     );
-    warnings::warn_boot_exposure(&config);
     register_required_task(
         &inner,
         "local-mailbox",

@@ -11,7 +11,7 @@ mod seed;
 mod session;
 
 pub use boot::MIN_PSK_BYTES;
-use boot::{validate_advertise, validate_psk};
+use boot::{require_psk_off_loopback, validate_advertise, validate_psk};
 pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
 use placement::placement_quorum;
@@ -143,6 +143,15 @@ impl FabricConfig {
             get("DETECTOR_DEAD_NODE_GRACE")?.as_deref(),
         )?;
         let retire_deadline = retire_deadline(get("SESSION_RETIRE_DEADLINE")?.as_deref())?;
+        require_psk_off_loopback(
+            psk.as_ref(),
+            [
+                cluster_bind,
+                gossip_bind,
+                cluster_advertise,
+                gossip_advertise,
+            ],
+        )?;
         Ok(Self {
             node_id,
             generation,
@@ -190,6 +199,15 @@ impl FabricConfig {
             &seeds,
         )?;
         let psk = validate_psk(settings.psk.clone())?;
+        require_psk_off_loopback(
+            psk.as_ref(),
+            [
+                cluster_bind,
+                gossip_bind,
+                cluster_advertise,
+                gossip_advertise,
+            ],
+        )?;
         let detector = FabricDetector {
             phi_threshold: settings.detector.phi_threshold,
             gossip_interval: settings.detector.gossip_interval,

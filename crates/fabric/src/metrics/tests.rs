@@ -89,32 +89,6 @@ fn every_rendered_family_carries_help_and_type() {
     assert_eq!(unique.len(), declared.len());
 }
 
-#[tokio::test]
-async fn psk_configured_gauge_reports_whether_the_mesh_is_authenticated() {
-    let plain = crate::FabricHandle::boot(
-        crate::FabricConfig::with_ephemeral_ports().expect("plain config"),
-        std::sync::Arc::new(crate::EchoHandler),
-    )
-    .await
-    .expect("plain fabric");
-    assert!(plain
-        .render_metrics()
-        .contains("kxed_fabric_psk_configured 0\n"));
-    plain.shutdown().await;
-
-    let mut config = crate::FabricConfig::with_ephemeral_ports().expect("psk config");
-    config.psk = Some(kxed_core::SecretString::from(
-        "p".repeat(crate::MIN_PSK_BYTES),
-    ));
-    let authenticated = crate::FabricHandle::boot(config, std::sync::Arc::new(crate::EchoHandler))
-        .await
-        .expect("psk fabric");
-    assert!(authenticated
-        .render_metrics()
-        .contains("kxed_fabric_psk_configured 1\n"));
-    authenticated.shutdown().await;
-}
-
 #[test]
 fn prometheus_has_required_fabric_series() {
     let metrics = Metrics::default();

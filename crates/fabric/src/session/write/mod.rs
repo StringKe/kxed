@@ -1,5 +1,4 @@
-mod vectored;
-
+use super::secure::RecordWriter;
 use super::{CloseReason, QueuedAck, QueuedReply, Session, CREDIT_FLUSH};
 use crate::budget::Budgeted;
 use crate::codec::{encode, Frame, WireFrame};
@@ -8,8 +7,7 @@ use bytes::Bytes;
 use flume::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncWrite, AsyncWriteExt};
-use vectored::write_frame_set_all;
+use tokio::io::AsyncWrite;
 
 pub(super) struct WriteBatch {
     controls: Vec<WireFrame>,
@@ -87,7 +85,7 @@ impl WriteBatch {
 
 pub(super) async fn writer<W: AsyncWrite + Unpin>(
     session: Arc<Session>,
-    mut writer: W,
+    mut writer: RecordWriter<W>,
     app_rx: Receiver<Budgeted<WireFrame>>,
     reply_rx: Receiver<QueuedReply>,
     ack_rx: Receiver<QueuedAck>,
@@ -103,14 +101,17 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         let mut control_wake = std::pin::pin!(session.control_notify.notified());
         let mut close_wake = std::pin::pin!(session.close_notify.notified());
         if drain_cancels(&mut batch, &cancel_rx) {
-            if let Err(error) = write_batch_all(&mut writer, &batch).await {
+            if let Err(error) = writer.write_frames(&batch).await {
                 return write_failed(&session, &error);
             }
             batch.clear();
             continue;
         }
         if let Some(count) = session.take_due_credit() {
-            if let Err(error) = writer.write_all(&encode(&Frame::Credit(count))).await {
+            if let Err(error) = writer
+                .write_contiguous(&encode(&Frame::Credit(count)))
+                .await
+            {
                 return write_failed(&session, &error);
             }
             continue;
@@ -118,7 +119,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         // 必须早于 outbound_drained：session 已关闭时这一轮就是最后一轮，
         // 排在后面的 Departing 永远写不出去，对端只剩 EOF 可看。
         if session.take_pending_departure() {
-            let written = writer.write_all(&encode(&Frame::Departing)).await;
+            let written = writer.write_contiguous(&encode(&Frame::Departing)).await;
             session.finish_departure();
             if let Err(error) = written {
                 return write_failed(&session, &error);
@@ -136,7 +137,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
                 tokio::task::yield_now().await;
                 continue;
             }
-            if let Err(error) = write_batch_all(&mut writer, &batch).await {
+            if let Err(error) = writer.write_frames(&batch).await {
                 return write_failed(&session, &error);
             }
             batch.clear();
@@ -244,7 +245,7 @@ fn credit_wait(session: &Session) -> Option<Duration> {
     session.credit_return.wait()
 }
 
-pub(super) trait FrameSet {
+pub(crate) trait FrameSet {
     fn frame_count(&self) -> usize;
     fn frame(&self, index: usize) -> &WireFrame;
 }
@@ -257,22 +258,6 @@ impl FrameSet for WriteBatch {
     fn frame(&self, index: usize) -> &WireFrame {
         WriteBatch::frame(self, index)
     }
-}
-
-async fn write_batch_all<W: AsyncWrite + Unpin>(
-    writer: &mut W,
-    batch: &WriteBatch,
-) -> std::io::Result<()> {
-    write_frame_set_all(writer, batch).await
-}
-
-#[cfg(test)]
-pub(super) async fn write_vectored_all<W: AsyncWrite + Unpin>(
-    writer: &mut W,
-    frames: &[Bytes],
-) -> std::io::Result<()> {
-    let frames: Vec<_> = frames.iter().cloned().map(WireFrame::contiguous).collect();
-    write_frame_set_all(writer, &frames).await
 }
 
 #[cfg(test)]

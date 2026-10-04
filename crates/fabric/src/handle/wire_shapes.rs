@@ -1,10 +1,9 @@
 use super::{boot_inner_with_shapes, session_accepting, session_failure_hook, FabricHandle, Inner};
 use crate::config::{ConfigError, FabricConfig};
-use crate::session::{PeerHello, Session};
+use crate::session::{PeerHello, SecureStream, Session};
 use crate::types::{MailboxHandler, NodeId};
 use crate::wire_shape::{WireShape, WireShapes};
 use std::sync::Arc;
-use tokio::net::TcpStream;
 
 /// warn 里列出的不符 id 上限，完整集合由 `peer_wire_shape_matches` 逐项查询。
 const LOGGED_MISMATCHES: usize = 16;
@@ -41,7 +40,7 @@ pub(super) fn start_session(
     inner: &Arc<Inner>,
     remote: PeerHello,
     remote_shapes: &WireShapes,
-    stream: TcpStream,
+    stream: SecureStream,
 ) -> Arc<Session> {
     let mismatch = inner.wire_shapes.mismatches(remote_shapes);
     if !mismatch.is_empty() {

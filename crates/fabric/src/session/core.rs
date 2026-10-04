@@ -1,3 +1,4 @@
+use super::SecureStream;
 use super::{
     ask_charge, outbound_charge, reader, writer, AppPermit, AskLanes, CloseReason, CreditLease,
     CreditReturn, PeerHello, QueuedAck, QueuedReply, RemoteAskRegistry, ReplyPermit, Session,
@@ -18,14 +19,13 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
-use tokio::net::TcpStream;
 use tokio::sync::{Notify, Semaphore};
 
 impl Session {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn start(
         peer: PeerHello,
-        stream: TcpStream,
+        stream: SecureStream,
         handler: Arc<dyn MailboxHandler>,
         accepting: Arc<dyn Fn(u16) -> bool + Send + Sync>,
         inbound: InboundTracker,
@@ -36,7 +36,6 @@ impl Session {
         failure_hook: SessionFailureHook,
         shape_mismatch: Box<[u64]>,
     ) -> Arc<Self> {
-        let _ = stream.set_nodelay(true);
         let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
         let (reply_tx, reply_rx) = bounded::<QueuedReply>(REPLY_Q);
         // 一个 queue entry 对应一个 ack id，正好是 32 个最大尺寸的 AckBatch frame。
@@ -81,7 +80,7 @@ impl Session {
             remote_asks: Arc::new(RemoteAskRegistry::new(metrics.clone())),
             shape_mismatch,
         });
-        let (read, write) = stream.into_split();
+        let (read, write) = stream.split();
         let writer_session = session.clone();
         let writer_task = tokio::spawn(async move {
             writer(writer_session, write, app_rx, reply_rx, ack_rx, cancel_rx).await;

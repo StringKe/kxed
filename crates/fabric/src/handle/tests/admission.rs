@@ -111,7 +111,7 @@ async fn an_inbound_hello_from_another_version_is_counted_separately() {
         .await
         .unwrap();
     stream
-        .write_all(&[b'K', b'X', b'E', b'D', crate::HELLO_VERSION + 1])
+        .write_all(&[b'K', b'X', b'E', b'N', crate::HELLO_VERSION + 1])
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(1), async {

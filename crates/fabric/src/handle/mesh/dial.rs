@@ -95,19 +95,16 @@ pub(in crate::handle) async fn dial_peer(
     }
     #[cfg(test)]
     handle.inner.dial_attempts.fetch_add(1, Ordering::Relaxed);
-    let mut stream =
-        tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(peer.fabric_addr))
-            .await
-            .map_err(|_| {
-                std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
-            })??;
+    let stream = tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(peer.fabric_addr))
+        .await
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout"))??;
     enable_liveness_bounds(&stream);
     let hello = tokio::time::timeout(Duration::from_secs(2), async {
-        let (remote, shapes) = exchange_hello(
-            &mut stream,
+        let (mut stream, remote, shapes) = exchange_hello(
+            stream,
             local_hello(&handle.inner),
             &handle.inner.wire_shapes,
-            handle.inner.auth_key.as_ref(),
+            &handle.inner.fabric_key,
             HandshakeRole::Initiator,
         )
         .await?;
@@ -116,14 +113,14 @@ pub(in crate::handle) async fn dial_peer(
             && remote.capabilities == peer.capabilities
             && session_admissible(&handle.inner, remote);
         confirm_admission(&mut stream, HandshakeRole::Initiator, admitted).await?;
-        Ok::<_, std::io::Error>((remote, shapes, admitted))
+        Ok::<_, std::io::Error>((stream, remote, shapes, admitted))
     })
     .await
     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
-    let (remote, shapes) = match hello {
-        Ok((remote, shapes, true)) => (remote, shapes),
+    let (stream, remote, shapes) = match hello {
+        Ok((stream, remote, shapes, true)) => (stream, remote, shapes),
         // 与接收侧拒绝同一口径：gossip 收敛前每次重拨都会走到这里，只计 dial 失败、日志到 debug。
-        Ok((_, _, false)) => {
+        Ok((_, _, _, false)) => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 "dialed Fabric peer was not admitted locally",

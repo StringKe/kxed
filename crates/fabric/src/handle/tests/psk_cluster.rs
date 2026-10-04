@@ -1,4 +1,5 @@
 use super::*;
+use crate::auth::FabricKey;
 use kxed_core::SecretString;
 
 const ALPHA: &str = "cluster-secret-alpha-0123456789abcdef";
@@ -20,18 +21,25 @@ async fn wait_until(label: &str, condition: impl Fn() -> bool) {
     .unwrap_or_else(|_| panic!("{label}"));
 }
 
-/// PSK 部署的端到端合同：gossip kv 带 MAC 后成员仍能收敛，TCP 握手带角色与
-/// 连接绑定后 mesh 仍能形成，ask 正常往返。
+fn stranger_hello(node: u128) -> PeerHello {
+    PeerHello {
+        node: NodeId(node),
+        generation: 1,
+        capabilities: NodeCapabilities::ALL,
+        task_gates: TaskAdmissionGates::OPEN,
+    }
+}
+
+/// PSK 部署的端到端合同：gossip 经 AEAD 封装后成员仍能收敛，Noise 握手后 mesh 形成，ask 正常往返。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_psk_pair_forms_a_mesh_and_completes_an_ask() {
-    let secret = ALPHA;
     let larger = FabricHandle::boot(
-        psk_config(200, "psk-mesh-contract", secret),
+        psk_config(200, "psk-mesh-contract", ALPHA),
         Arc::new(EchoHandler),
     )
     .await
     .expect("psk acceptor");
-    let mut smaller_config = psk_config(100, "psk-mesh-contract", secret);
+    let mut smaller_config = psk_config(100, "psk-mesh-contract", ALPHA);
     smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
     smaller_config.placement_quorum = 2;
     let smaller = FabricHandle::boot(smaller_config, Arc::new(EchoHandler))
@@ -60,9 +68,53 @@ async fn a_psk_pair_forms_a_mesh_and_completes_an_ask() {
     larger.shutdown().await;
 }
 
-/// PSK 不一致或加入方缺 PSK 的进程互相不可见：gossip 的 cluster_id 与 kv MAC 都
-/// 不成立，双方的成员视图各自只有自己；被当作 seed 的一侧把这类报文计入
-/// `gossip_auth_reject`，告警因此能发现密钥不一致。
+/// 对端经端口转发（DNAT）到达时 session 照常建立：密钥只来自 PSK 与临时 DH，不绑定 TCP 地址。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_psk_pair_forms_a_mesh_through_a_port_forwarder() {
+    let forwarder = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let target_addr = target.local_addr().unwrap();
+    drop(target);
+    let mut larger_config = psk_config(200, "psk-dnat-contract", ALPHA);
+    larger_config.cluster_bind = target_addr;
+    larger_config.cluster_advertise = forwarder.local_addr().unwrap();
+    let larger = FabricHandle::boot(larger_config, Arc::new(EchoHandler))
+        .await
+        .expect("forwarded acceptor");
+    let forwarding = tokio::spawn(async move {
+        loop {
+            let (mut inbound, _) = forwarder.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut outbound = TcpStream::connect(target_addr).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+            });
+        }
+    });
+    let mut smaller_config = psk_config(100, "psk-dnat-contract", ALPHA);
+    smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
+    smaller_config.placement_quorum = 2;
+    let smaller = FabricHandle::boot(smaller_config, Arc::new(EchoHandler))
+        .await
+        .expect("dialer");
+    wait_for_pair(&smaller, &larger).await;
+    let reply = smaller
+        .ask(
+            Dest::Node(larger.local_id()),
+            40,
+            Bytes::from_static(b"dnat"),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("forwarded ask");
+    assert_eq!(reply, Bytes::from_static(b"dnat"));
+
+    forwarding.abort();
+    smaller.shutdown().await;
+    larger.shutdown().await;
+}
+
+/// PSK 不一致或加入方缺 PSK（回环默认 key）的进程互相不可见：gossip datagram 解不开，
+/// 双方的成员视图各自只有自己；被当作 seed 的一侧按 header 的 key_id 不符计入 `gossip_auth_reject`。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
     for (cluster, joiner_psk) in [
@@ -95,8 +147,8 @@ async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
     }
 }
 
-/// 不持 PSK 的一方即使知道带后缀的 cluster_id，它的 gossip 也在报文层被丢弃：读不到
-/// 任何成员 kv，也就无从构造删除 `fabric_addr` 或钉高版本的 delta。
+/// 不经 AEAD 封装的 chitchat 报文（哪怕集群名正确）在报文层被丢弃：
+/// 外来方读不到任何成员状态，也就无从构造删除 `fabric_addr` 或钉高版本的 delta。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
     use chitchat::transport::UdpTransport;
@@ -104,16 +156,15 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
         spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, ProtocolVersion,
     };
 
-    let (cluster, secret) = ("psk-packet-contract", ALPHA);
-    let member = FabricHandle::boot(psk_config(600, cluster, secret), CountingHandler::new())
+    let cluster = "psk-packet-contract";
+    let member = FabricHandle::boot(psk_config(600, cluster, ALPHA), CountingHandler::new())
         .await
         .expect("psk member");
-    let key = crate::auth::AuthKey::from_secret(&SecretString::from(secret));
     let listen: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     let outsider = spawn_chitchat(
         ChitchatConfig {
             chitchat_id: ChitchatId::new("outsider".to_owned(), 1, listen),
-            cluster_id: crate::membership::gossip_cluster_id(cluster, Some(&key)),
+            cluster_id: cluster.to_owned(),
             gossip_interval: Duration::from_millis(50),
             listen_addr: listen,
             seed_nodes: vec![member.gossip_advertise().expect("gossip").to_string()],
@@ -141,7 +192,7 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
     member.shutdown().await;
 }
 
-/// accept 侧：任何不持 PSK 的对端完成不了握手，并计入 auth_reject。
+/// accept 侧：持不同密钥（这里是回环默认 key）的对端完成不了握手，并计入 auth_reject。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
     let handle = FabricHandle::boot(
@@ -150,25 +201,20 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
     )
     .await
     .expect("psk fabric");
-    let mut stream = TcpStream::connect(handle.cluster_advertise().expect("fabric addr"))
+    let stream = TcpStream::connect(handle.cluster_advertise().expect("fabric addr"))
         .await
         .expect("inbound connection");
     let result = exchange_hello(
-        &mut stream,
-        PeerHello {
-            node: NodeId(999),
-            generation: 1,
-            capabilities: NodeCapabilities::ALL,
-            task_gates: TaskAdmissionGates::OPEN,
-        },
+        stream,
+        stranger_hello(999),
         &WireShapes::default(),
-        None,
+        &FabricKey::loopback(),
         HandshakeRole::Initiator,
     )
     .await;
     assert_eq!(
-        result.unwrap_err().kind(),
-        std::io::ErrorKind::PermissionDenied
+        result.err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::PermissionDenied)
     );
     wait_until("inbound auth reject was not counted", || {
         handle.metrics().auth_reject.load(Ordering::Relaxed) > 0
@@ -177,7 +223,7 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
     handle.shutdown().await;
 }
 
-/// dial 侧：对端不持 PSK 时握手失败同样计入 auth_reject，不再静默丢弃。
+/// dial 侧：对端持不同密钥时握手失败同样计入 auth_reject，不再静默丢弃。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
     let handle = boot_inner(
@@ -188,27 +234,22 @@ async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
     )
     .await
     .expect("psk fabric");
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("plain peer");
-    let plain_addr = listener.local_addr().expect("plain peer addr");
-    let plain = tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.expect("plain accept");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("other peer");
+    let other_addr = listener.local_addr().expect("other peer addr");
+    let other = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("other accept");
         let _ = exchange_hello(
-            &mut stream,
-            PeerHello {
-                node: NodeId(500),
-                generation: 1,
-                capabilities: NodeCapabilities::ALL,
-                task_gates: TaskAdmissionGates::OPEN,
-            },
+            stream,
+            stranger_hello(500),
             &WireShapes::default(),
-            None,
+            &FabricKey::from_secret(&SecretString::from(BETA)),
             HandshakeRole::Responder,
         )
         .await;
     });
 
     let mut peer = live_peer(500, 1, NodeCapabilities::ALL);
-    peer.fabric_addr = plain_addr;
+    peer.fabric_addr = other_addr;
     let result = dial_peer(&handle, peer).await;
     assert_eq!(
         result.unwrap_err().kind(),
@@ -216,6 +257,6 @@ async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
     );
     assert!(handle.metrics().auth_reject.load(Ordering::Relaxed) > 0);
 
-    plain.abort();
+    other.abort();
     handle.shutdown().await;
 }

@@ -24,7 +24,7 @@ pub(crate) mod key {
 
 /// gossip 值必须是裸定长小写十六进制，同一状态在线上只有一种文本表示。
 /// `const_hex` 本身接受大小写混合并剥掉 `0x` 前缀，所以大小写和长度都要前置卡死。
-pub(super) fn decode_lower_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
+fn decode_lower_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
     let bare_lower = value.len() == N * 2 && !value.bytes().any(|byte| byte.is_ascii_uppercase());
     bare_lower
         .then(|| const_hex::decode_to_array::<_, N>(value).ok())
@@ -80,16 +80,22 @@ pub(crate) fn parse_task_gates(value: &str) -> Option<TaskAdmissionGates> {
     TaskAdmissionGates::from_bits(decode_lower_hex::<1>(value)?[0])
 }
 
-pub(super) fn parse_live_peer(
-    auth: super::auth::GossipAuth<'_>,
-    id: &ChitchatId,
-    state: &NodeState,
-) -> Option<LivePeer> {
-    let node = parse_hex_node(&id.node_id)?;
-    let read = |key: &'static str| auth.open(id, key, state.get(key));
-    let fabric_addr = read(key::FABRIC_ADDR)
+fn fabric_addr(state: &NodeState) -> Option<SocketAddr> {
+    state
+        .get(key::FABRIC_ADDR)
         .and_then(|value| SocketAddr::from_str(value).ok())
-        .filter(|addr| !addr.ip().is_unspecified() && !addr.ip().is_multicast())?;
+        .filter(|addr| !addr.ip().is_unspecified() && !addr.ip().is_multicast())
+}
+
+/// chitchat 的额外存活判据：没有可达 fabric 地址的成员不进 live 集合。
+pub(super) fn gossip_liveness(state: &NodeState) -> bool {
+    fabric_addr(state).is_some()
+}
+
+pub(super) fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
+    let node = parse_hex_node(&id.node_id)?;
+    let read = |key: &'static str| state.get(key);
+    let fabric_addr = fabric_addr(state)?;
     let capabilities = read(key::CAPABILITIES).and_then(parse_capabilities)?;
     let task_gates = read(key::TASK_GATES).and_then(parse_task_gates)?;
     Some(LivePeer {

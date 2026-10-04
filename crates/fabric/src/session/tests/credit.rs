@@ -139,7 +139,7 @@ async fn only_well_formed_placement_probes_skip_a_full_inbound_byte_budget() {
         .try_acquire(SESSION_APP_BYTES)
         .unwrap();
     let handler = Arc::new(RecordTells(Mutex::new(Vec::new())));
-    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let (mut input, output) = sealed_pipe(BATCH_BYTES);
     let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
     let task = tokio::spawn(reader(
         session.clone(),
@@ -152,7 +152,10 @@ async fn only_well_formed_placement_probes_skip_a_full_inbound_byte_budget() {
         (40, 1),
         (KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD),
     ] {
-        input.write_all(&tell_frame(kind, payload)).await.unwrap();
+        input
+            .write_contiguous(&tell_frame(kind, payload))
+            .await
+            .unwrap();
     }
     tokio::time::timeout(Duration::from_secs(1), async {
         while handler.0.lock().is_empty() {
@@ -209,7 +212,7 @@ async fn remote_ask_credit_returns_only_after_its_reply_leaves_the_queue() {
     let harness = writer_harness(usize::MAX);
     let session = harness.session.clone();
     let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
-    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let (mut input, output) = sealed_pipe(BATCH_BYTES);
     let task = tokio::spawn(reader(
         session.clone(),
         output,
@@ -217,7 +220,7 @@ async fn remote_ask_credit_returns_only_after_its_reply_leaves_the_queue() {
         ask_handlers,
     ));
     for corr in 1..=u128::from(INITIAL_CREDIT) {
-        input.write_all(&ask_frame(corr)).await.unwrap();
+        input.write_contiguous(&ask_frame(corr)).await.unwrap();
     }
     tokio::time::timeout(Duration::from_secs(1), async {
         while harness.reply_rx.len() < INITIAL_CREDIT as usize {

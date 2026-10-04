@@ -7,12 +7,11 @@ use crate::types::{
     INITIAL_CREDIT, KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD, PROBE_CREDIT_RESERVE, REPLY_Q,
     SESSION_APP_BYTES,
 };
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
 use flume::{bounded, Receiver};
 use futures_util::FutureExt;
 use std::collections::HashSet;
 use std::future::Future;
-use std::io::IoSlice;
 use std::pin::Pin;
 use std::sync::atomic::AtomicUsize;
 use std::task::{Context, Poll};
@@ -25,12 +24,71 @@ mod hello;
 mod lifecycle;
 mod presence;
 mod read;
+mod secure;
 mod write;
 
-#[derive(Default)]
+/// 记录 writer 每次写出的密文，并用对端 transport 解回明文供断言。
 struct RecordedWrites {
-    bytes: Vec<u8>,
-    calls: Vec<Vec<Vec<u8>>>,
+    calls: Vec<Vec<u8>>,
+    opener: Arc<snow::StatelessTransportState>,
+}
+
+impl RecordedWrites {
+    /// 全部写出拼接后的明文；允许 record 跨多次写出。
+    fn plain(&self) -> Vec<u8> {
+        open_records(&self.opener, &mut 0, &self.calls.concat())
+    }
+
+    /// 每次写出各自的明文；要求每次写出都是完整 record。
+    fn plain_calls(&self) -> Vec<Vec<u8>> {
+        let mut nonce = 0;
+        self.calls
+            .iter()
+            .map(|call| open_records(&self.opener, &mut nonce, call))
+            .collect()
+    }
+}
+
+fn open_records(
+    opener: &snow::StatelessTransportState,
+    nonce: &mut u64,
+    mut bytes: &[u8],
+) -> Vec<u8> {
+    let mut plain = Vec::new();
+    while !bytes.is_empty() {
+        let len = usize::from(u16::from_le_bytes([bytes[0], bytes[1]]));
+        let mut out = vec![0u8; len];
+        let count = opener
+            .read_message(*nonce, &bytes[2..2 + len], &mut out)
+            .expect("record opens");
+        plain.extend_from_slice(&out[..count]);
+        *nonce += 1;
+        bytes = &bytes[2 + len..];
+    }
+    plain
+}
+
+/// 不经 TCP 的加密管道：写端 `RecordWriter` 与读端 `RecordReader` 共用一对真实握手得到的 transport。
+fn sealed_pipe(
+    capacity: usize,
+) -> (
+    RecordWriter<tokio::io::DuplexStream>,
+    RecordReader<tokio::io::DuplexStream>,
+) {
+    let (sender, receiver) = transport_pair(&crate::auth::FabricKey::loopback());
+    let (input, output) = tokio::io::duplex(capacity);
+    (
+        RecordWriter::new(input, sender),
+        RecordReader::new(output, receiver),
+    )
+}
+
+/// 已加密的一段明文，供同步读取测试用。
+fn sealed_bytes(plain: &[u8]) -> (Vec<u8>, Arc<snow::StatelessTransportState>) {
+    let (sender, receiver) = transport_pair(&crate::auth::FabricKey::loopback());
+    let mut sealed = Vec::new();
+    seal_records(&sender, &mut 0, plain, &mut sealed).unwrap();
+    (sealed, receiver)
 }
 
 struct RecordingWriter {
@@ -45,41 +103,8 @@ impl AsyncWrite for RecordingWriter {
         input: &[u8],
     ) -> Poll<std::io::Result<usize>> {
         let count = input.len().min(self.max);
-        let chunk = input[..count].to_vec();
-        let mut state = self.state.lock();
-        state.bytes.extend_from_slice(&chunk);
-        state.calls.push(vec![chunk]);
+        self.state.lock().calls.push(input[..count].to_vec());
         Poll::Ready(Ok(count))
-    }
-
-    fn poll_write_vectored(
-        self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
-        inputs: &[IoSlice<'_>],
-    ) -> Poll<std::io::Result<usize>> {
-        let mut remaining = self.max;
-        let mut written = 0usize;
-        let mut chunks = Vec::new();
-        for input in inputs {
-            let count = input.len().min(remaining);
-            let chunk = input[..count].to_vec();
-            chunks.push(chunk);
-            written += count;
-            remaining -= count;
-            if remaining == 0 || count < input.len() {
-                break;
-            }
-        }
-        let mut state = self.state.lock();
-        for chunk in &chunks {
-            state.bytes.extend_from_slice(chunk);
-        }
-        state.calls.push(chunks);
-        Poll::Ready(Ok(written))
-    }
-
-    fn is_write_vectored(&self) -> bool {
-        true
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
@@ -97,8 +122,9 @@ struct WriterHarness {
     reply_rx: Receiver<QueuedReply>,
     ack_rx: Receiver<QueuedAck>,
     cancel_rx: Receiver<u128>,
-    writer: RecordingWriter,
+    writer: RecordWriter<RecordingWriter>,
     writes: Arc<Mutex<RecordedWrites>>,
+    sender: Arc<snow::StatelessTransportState>,
 }
 
 fn writer_harness(max: usize) -> WriterHarness {
@@ -107,7 +133,11 @@ fn writer_harness(max: usize) -> WriterHarness {
     let (ack_tx, ack_rx) = bounded::<QueuedAck>(CTRL_Q * ACK_BATCH_IDS);
     let (cancel_tx, cancel_rx) = bounded::<u128>(crate::types::ASK_SLOTS);
     let metrics = Arc::new(Metrics::default());
-    let writes = Arc::new(Mutex::new(RecordedWrites::default()));
+    let (sender, opener) = transport_pair(&crate::auth::FabricKey::loopback());
+    let writes = Arc::new(Mutex::new(RecordedWrites {
+        calls: Vec::new(),
+        opener,
+    }));
     let session = Arc::new(Session {
         peer: NodeId(2),
         generation: 1,
@@ -153,11 +183,15 @@ fn writer_harness(max: usize) -> WriterHarness {
         reply_rx,
         ack_rx,
         cancel_rx,
-        writer: RecordingWriter {
-            state: writes.clone(),
-            max,
-        },
+        writer: RecordWriter::new(
+            RecordingWriter {
+                state: writes.clone(),
+                max,
+            },
+            sender.clone(),
+        ),
         writes,
+        sender,
     }
 }
 
@@ -172,6 +206,7 @@ fn start_writer(
         cancel_rx,
         writer: output,
         writes,
+        ..
     } = harness;
     let writer_session = session.clone();
     let task = tokio::spawn(async move {

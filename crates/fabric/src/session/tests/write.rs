@@ -21,9 +21,9 @@ async fn a_single_frame_flushes_without_advancing_time() {
     session
         .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"one"))
         .unwrap();
-    wait_until(|| !writes.lock().bytes.is_empty()).await;
+    wait_until(|| !writes.lock().plain().is_empty()).await;
     assert_eq!(tokio::time::Instant::now(), now);
-    assert_eq!(writes.lock().bytes, b"one");
+    assert_eq!(writes.lock().plain(), b"one");
     stop_writer(session, task).await;
 }
 
@@ -48,7 +48,7 @@ async fn adjacent_producer_polls_share_one_write_without_a_timer() {
     assert!(futures_util::poll!(task.as_mut()).is_pending());
     assert!(writes.lock().calls.is_empty());
     assert!(futures_util::poll!(task.as_mut()).is_pending());
-    assert_eq!(writes.lock().bytes, b"ab");
+    assert_eq!(writes.lock().plain(), b"ab");
     assert_eq!(writes.lock().calls.len(), 1);
     assert_eq!(tokio::time::Instant::now(), now);
     session.close(CloseReason::Shutdown);
@@ -68,8 +68,10 @@ async fn thirty_two_frames_flush_without_advancing_time() {
     let (session, writes, task) = start_writer(harness);
     wait_until(|| writes.lock().calls.len() == 2).await;
     assert_eq!(tokio::time::Instant::now(), now);
-    assert_eq!(writes.lock().calls[0].len(), BATCH_FRAMES);
-    assert_eq!(writes.lock().calls[1].len(), 1);
+    assert_eq!(
+        writes.lock().plain_calls(),
+        [vec![b'x'; BATCH_FRAMES], b"x".to_vec()]
+    );
     stop_writer(session, task).await;
 }
 
@@ -95,23 +97,58 @@ async fn byte_limit_splits_ready_frames_without_advancing_time() {
     let (session, writes, task) = start_writer(harness);
     wait_until(|| writes.lock().calls.len() == 2).await;
     assert_eq!(tokio::time::Instant::now(), now);
-    assert_eq!(
-        writes.lock().calls[0].iter().map(Vec::len).sum::<usize>(),
-        BATCH_BYTES
-    );
-    assert_eq!(writes.lock().calls[1], vec![b"c".to_vec()]);
+    let calls = writes.lock().plain_calls();
+    assert_eq!(calls[0].len(), BATCH_BYTES);
+    assert_eq!(calls[1], b"c");
     stop_writer(session, task).await;
 }
 
 #[tokio::test]
-async fn vectored_writer_handles_partial_writes() {
+async fn record_writer_handles_partial_writes() {
     let mut harness = writer_harness(3);
-    let frames = [Bytes::from_static(b"abcd"), Bytes::from_static(b"efghi")];
-    write_vectored_all(&mut harness.writer, &frames)
-        .await
-        .unwrap();
-    assert_eq!(harness.writes.lock().bytes, b"abcdefghi");
+    let frames = vec![
+        WireFrame::contiguous(Bytes::from_static(b"abcd")),
+        WireFrame::contiguous(Bytes::from_static(b"efghi")),
+    ];
+    harness.writer.write_frames(&frames).await.unwrap();
+    assert_eq!(harness.writes.lock().plain(), b"abcdefghi");
     assert!(harness.writes.lock().calls.len() >= 3);
+}
+
+/// 超过单条 record 上限的批次拆成多条 record，接收端按序解回完整明文。
+#[tokio::test]
+async fn a_batch_larger_than_one_record_round_trips_across_records() {
+    let (mut writer, mut reader) = sealed_pipe(4 * MAX_RECORD_PLAIN);
+    let payload = vec![7u8; crate::types::MAX_PAYLOAD];
+    let frame = encode(&Frame::Tell(
+        EnvelopeParts::plain(Envelope {
+            id: 1,
+            corr: 0,
+            kind: 40,
+            dest: crate::types::Dest::Node(NodeId(2)),
+            payload: Bytes::from(payload.clone()),
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        })
+        .unwrap(),
+    ));
+    assert!(frame.len() > MAX_RECORD_PLAIN);
+    let frames = vec![
+        WireFrame::contiguous(frame.clone()),
+        WireFrame::contiguous(frame),
+    ];
+    let write = tokio::spawn(async move { writer.write_frames(&frames).await });
+    for _ in 0..2 {
+        match decode_rest(reader.read_frame().await.unwrap()) {
+            Ok(Frame::Tell(parts)) => {
+                assert_eq!(parts.envelope().payload.as_ref(), payload.as_slice())
+            }
+            other => panic!("unexpected frame {other:?}"),
+        }
+    }
+    write.await.unwrap().unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -135,14 +172,10 @@ async fn due_credit_is_separate_and_replies_bypass_a_full_application_queue() {
     let (session, writes, task) = start_writer(harness);
     wait_until(|| writes.lock().calls.len() >= 3).await;
 
-    {
-        let state = writes.lock();
-        assert_eq!(state.calls[0][0], credit);
-        assert_eq!(state.calls[0].len(), 1);
-        assert_eq!(state.calls[1].len(), BATCH_FRAMES);
-        assert!(state.calls[1].iter().all(|frame| frame == b"reply"));
-        assert_eq!(state.calls[2], vec![credit.to_vec()]);
-    }
+    let calls = writes.lock().plain_calls();
+    assert_eq!(calls[0], credit);
+    assert_eq!(calls[1], b"reply".repeat(BATCH_FRAMES));
+    assert_eq!(calls[2], credit);
     assert_eq!(session.credit_return.pending(), 0);
     stop_writer(session, task).await;
 }
@@ -158,7 +191,10 @@ async fn reply_tail_flushes_without_a_timer_after_due_credit() {
     let (session, writes, task) = start_writer(harness);
     wait_until(|| writes.lock().calls.len() == 2).await;
     assert_eq!(tokio::time::Instant::now(), now);
-    assert_eq!(writes.lock().calls[1].len(), BATCH_FRAMES - 1);
+    assert_eq!(
+        writes.lock().plain_calls()[1],
+        b"reply".repeat(BATCH_FRAMES - 1)
+    );
     stop_writer(session, task).await;
 }
 
@@ -172,7 +208,7 @@ async fn a_single_ask_flushes_its_preceding_tell_without_waiting_for_a_timer() {
             Bytes::from_static(b"tell"),
         )
         .unwrap();
-    wait_until(|| writes.lock().bytes == b"tell").await;
+    wait_until(|| writes.lock().plain() == b"tell").await;
     let frame = Frame::Ask(
         EnvelopeParts::plain(Envelope {
             id: 1,
@@ -195,17 +231,17 @@ async fn a_single_ask_flushes_its_preceding_tell_without_waiting_for_a_timer() {
             crate::codec::encode_wire(frame),
         )
         .unwrap();
-    wait_until(|| writes.lock().bytes.len() == 4 + encoded.len()).await;
+    wait_until(|| writes.lock().plain().len() == 4 + encoded.len()).await;
     assert_eq!(tokio::time::Instant::now(), now);
-    assert_eq!(&writes.lock().bytes[..4], b"tell");
-    assert_eq!(&writes.lock().bytes[4..], encoded.as_ref());
+    assert_eq!(&writes.lock().plain()[..4], b"tell");
+    assert_eq!(&writes.lock().plain()[4..], encoded.as_ref());
     session
         .enqueue_app(
             crate::types::KIND_RESIDENT_CALL,
             Bytes::from_static(b"tail"),
         )
         .unwrap();
-    wait_until(|| writes.lock().bytes.len() == 8 + encoded.len()).await;
+    wait_until(|| writes.lock().plain().len() == 8 + encoded.len()).await;
     assert_eq!(tokio::time::Instant::now(), now);
     stop_writer(session, task).await;
 }
@@ -223,11 +259,9 @@ async fn ask_cancel_control_precedes_credit_and_application_frames() {
     let credit = encode(&Frame::Credit(CREDIT_BATCH));
     let (session, writes, task) = start_writer(harness);
     wait_until(|| writes.lock().calls.len() >= 2).await;
-    {
-        let state = writes.lock();
-        assert_eq!(state.calls[0], vec![cancel.to_vec()]);
-        assert_eq!(state.calls[1], vec![credit.to_vec()]);
-    }
+    let calls = writes.lock().plain_calls();
+    assert_eq!(calls[0], cancel);
+    assert_eq!(calls[1], credit);
     stop_writer(session, task).await;
 }
 
@@ -260,7 +294,7 @@ async fn a_write_failure_closes_the_session_with_a_counted_reason() {
         .unwrap();
     writer(
         harness.session,
-        BrokenWriter,
+        RecordWriter::new(BrokenWriter, harness.sender),
         harness.app_rx,
         harness.reply_rx,
         harness.ack_rx,

@@ -144,11 +144,11 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
         .expect("remote ask handler never started");
     let live = current_session(&acceptor, peer).expect("live session");
 
-    let mut duplicate = TcpStream::connect(acceptor.cluster_advertise().expect("fabric addr"))
+    let duplicate = TcpStream::connect(acceptor.cluster_advertise().expect("fabric addr"))
         .await
         .expect("duplicate connection");
-    exchange_hello(
-        &mut duplicate,
+    let (mut duplicate, _, _) = exchange_hello(
+        duplicate,
         PeerHello {
             node: peer,
             generation: dialer.local_generation(),
@@ -156,7 +156,7 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
             task_gates: dialer.task_admission_gates(),
         },
         &WireShapes::default(),
-        None,
+        &dialer.inner.fabric_key,
         HandshakeRole::Initiator,
     )
     .await

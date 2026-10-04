@@ -20,7 +20,7 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
             accepted = listener.accept() => accepted,
             _ = handle.inner.close_notify.notified() => return,
         };
-        let (mut stream, remote_addr) = match accepted {
+        let (stream, remote_addr) = match accepted {
             Ok(accepted) => accepted,
             Err(error) => {
                 if handle.inner.closed.load(Ordering::Acquire) {
@@ -59,22 +59,22 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
         let task = async move {
             let _handshake = handshake;
             let outcome = tokio::time::timeout(Duration::from_secs(2), async {
-                let (remote, shapes) = exchange_hello(
-                    &mut stream,
+                let (mut stream, remote, shapes) = exchange_hello(
+                    stream,
                     local_hello(&child_handle.inner),
                     &child_handle.inner.wire_shapes,
-                    child_handle.inner.auth_key.as_ref(),
+                    &child_handle.inner.fabric_key,
                     HandshakeRole::Responder,
                 )
                 .await?;
                 let admitted = session_admissible(&child_handle.inner, remote);
                 confirm_admission(&mut stream, HandshakeRole::Responder, admitted).await?;
-                Ok::<_, std::io::Error>((remote, shapes, admitted))
+                Ok::<_, std::io::Error>((stream, remote, shapes, admitted))
             })
             .await;
-            let (remote, shapes) = match outcome {
-                Ok(Ok((remote, shapes, true))) => (remote, shapes),
-                Ok(Ok((remote, _, false))) => {
+            let (stream, remote, shapes) = match outcome {
+                Ok(Ok((stream, remote, shapes, true))) => (stream, remote, shapes),
+                Ok(Ok((_, remote, _, false))) => {
                     // 成员刚加入或刚换代时 gossip 尚未收敛，对端每次重拨都会走到这里，按次计数，日志降为 debug。
                     child_handle
                         .inner

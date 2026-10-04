@@ -204,15 +204,16 @@ crates/fabric/src/
     mesh/                  accept、seed 解析、session 安装与 membership 投影刷新
     placement/             owner 候选视图、quorum 状态与探测
     tests/                 handle 行为测试与共享连接夹具
-  membership/              chitchat gossip live view 与 capability snapshot
+  membership/              chitchat gossip live view、capability snapshot、gossip AEAD 封装与重放窗口
   placement/               HRW 与 Pinned 候选集、placement 视图摘要、quorum 判定
   session/                 peer session：hello、credit、read、ask、route、presence、remote cancel、shutdown
-    hello/                 Hello v7 编解码、PSK 握手 MAC 与 wire 形状表交换
+    hello/                 Hello 编解码、接纳确认与 wire 形状表交换
     presence/              跨节点 Presence 路由与清扫
-    write/                 帧批次、优先级与 vectored write
-    tests/                 握手、读写、取消、信用、Presence 与退出测试
+    secure/                明文 preamble、Noise NNpsk0 握手与 AES-256-GCM record 层
+    write/                 帧批次与优先级
+    tests/                 握手、读写、record 篡改、取消、信用、Presence 与退出测试
   tests/                   真实 gossip、session 与 quorum 行为集成测试
-  auth.rs                  PSK 派生、握手 transcript MAC 与 gossip kv MAC
+  auth.rs                  由 PSK 或回环默认 key 派生 Noise PSK、gossip 组密钥与密钥标识
   budget.rs                进程级 wire byte budget
   executor.rs              入站 Tell 与 Ask handler 的执行与 panic 隔离
   inbound.rs               inbound lease 与 idle 收敛

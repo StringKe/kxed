@@ -196,18 +196,18 @@ async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
     .await
     .unwrap();
     let stranger = FabricHandle::local_only(CountingHandler::new()).await;
-    let mut stream = TcpStream::connect(handle.cluster_advertise().unwrap())
+    let stream = TcpStream::connect(handle.cluster_advertise().unwrap())
         .await
         .unwrap();
-    exchange_hello(
-        &mut stream,
+    let (mut stream, _, _) = exchange_hello(
+        stream,
         local_hello(&stranger.inner),
         &WireShapes::default(),
-        None,
+        &stranger.inner.fabric_key,
         HandshakeRole::Initiator,
     )
     .await
-    .expect("handshake without PSK");
+    .expect("loopback handshake");
     let refused = confirm_admission(&mut stream, HandshakeRole::Initiator, true)
         .await
         .expect_err("the responder must refuse a peer outside its membership");

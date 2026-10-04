@@ -59,8 +59,8 @@ const SCALARS: &[Scalar] = &[
     gauge("kxed_connections", "Client connections reported by the host runtime.", |m| &m.connections),
     counter("kxed_topic_partial_busy_total", "Topic fan-outs where some but not all members were busy.", |m| &m.topic_partial_busy),
     counter("kxed_fabric_handshake_reject_total", "Inbound connections refused because all handshake slots were taken.", |m| &m.handshake_reject),
-    counter("kxed_fabric_auth_reject_total", "Fabric TCP handshakes rejected by PSK authentication.", |m| &m.auth_reject),
-    counter("kxed_fabric_gossip_auth_reject_total", "Gossip packets dropped by PSK authentication.", |m| &m.gossip_auth_reject),
+    counter("kxed_fabric_auth_reject_total", "Fabric TCP Noise handshakes rejected because the peer holds a different fabric.psk.", |m| &m.auth_reject),
+    counter("kxed_fabric_gossip_auth_reject_total", "Gossip datagrams for this cluster dropped because they were sealed with a different fabric.psk.", |m| &m.gossip_auth_reject),
     counter("kxed_fabric_foreign_settle_total", "Reply or ack frames that tried to settle a request owned by another peer.", |m| &m.foreign_settle),
     gauge("kxed_fabric_placement_quorum_undersized", "1 when fabric.placement.quorum is not a majority of the peak live node count.", |m| &m.placement_quorum_undersized),
     gauge("kxed_fabric_placement_silent_peers", "Members whose placement probe has not arrived within the probe TTL.", |m| &m.placement_silent_peers),
@@ -80,7 +80,6 @@ const SCALARS: &[Scalar] = &[
     counter("kxed_fabric_user_convergence_acked_full_total", "Acked user pushes rejected because the convergence fan-out was full.", |m| &m.user_convergence_acked_full),
     counter("kxed_fabric_task_reject_total", "Fabric-owned task spawns refused because all task slots were taken.", |m| &m.task_reject),
     counter("kxed_fabric_task_failure_total", "Fabric-owned tasks that failed terminally.", |m| &m.task_failure),
-    gauge("kxed_fabric_psk_configured", "1 when fabric.psk authenticates the mesh, 0 when any reachable process can join.", |m| &m.psk_configured),
     counter("kxed_fabric_wire_shape_mismatch_total", "Frames refused because both ends declared a different wire shape for the kind.", |m| &m.wire_shape_mismatch),
     gauge("kxed_fabric_wire_shape_mismatch_peers", "Open sessions whose peer declared a different wire shape for at least one id.", |m| &m.wire_shape_mismatch_peers),
 ];

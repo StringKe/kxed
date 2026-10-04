@@ -1,57 +1,32 @@
-use super::{PeerHello, HELLO_VERSION};
-use crate::auth::{AuthKey, HandshakeRole};
+use super::secure::{handshake, SecureStream};
+use super::{PeerHello, HELLO_LEN, HELLO_VERSION};
+use crate::auth::{FabricKey, HandshakeRole};
 use crate::wire_shape::WireShapes;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-mod auth;
 mod codec;
 
-#[cfg(test)]
-pub(crate) use auth::auth_transcript;
-pub(crate) use codec::{
-    decode_hello_with_magic, encode_hello_with_magic, HELLO_MAGIC_AUTH, HELLO_MAGIC_PLAIN,
-};
-use codec::{read_hello_rest, HELLO_HEAD};
+pub(crate) use codec::{decode_hello, encode_hello};
+use codec::{shape_count, SHAPE_COUNT, SHAPE_ENTRY};
 
-/// 返回对端身份与它声明的 wire 形状表。PSK 模式下 MAC 覆盖包括形状表在内的完整 Hello。
+/// 完成加密握手后在 record 层交换 Hello，返回加密通道、对端身份与它声明的 wire 形状表。
 pub(crate) async fn exchange_hello(
-    stream: &mut TcpStream,
+    stream: TcpStream,
     local: PeerHello,
     shapes: &WireShapes,
-    auth: Option<&AuthKey>,
+    key: &FabricKey,
     role: HandshakeRole,
-) -> std::io::Result<(PeerHello, WireShapes)> {
-    match auth {
-        None => exchange_hello_plain(stream, local, shapes).await,
-        Some(auth_key) => {
-            auth::exchange_hello_authenticated(stream, local, shapes, auth_key, role).await
-        }
-    }
-}
-
-async fn exchange_hello_plain(
-    stream: &mut TcpStream,
-    local: PeerHello,
-    shapes: &WireShapes,
-) -> std::io::Result<(PeerHello, WireShapes)> {
-    stream.write_all(&encode_hello(local, shapes)).await?;
-    let mut head = [0u8; HELLO_HEAD];
-    stream.read_exact(&mut head).await?;
-    if head[..4] == HELLO_MAGIC_AUTH {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "peer requires PSK authentication",
-        ));
-    }
-    if head[..4] != HELLO_MAGIC_PLAIN {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "invalid fabric magic",
-        ));
-    }
-    check_hello_version(head[4])?;
-    decode_hello(&read_hello_rest(stream, head).await?)
+) -> std::io::Result<(SecureStream, PeerHello, WireShapes)> {
+    let mut secure = handshake(stream, key, role).await?;
+    secure.send(&encode_hello(local, shapes)).await?;
+    let fixed = secure.recv_exact(HELLO_LEN + SHAPE_COUNT).await?;
+    let count = shape_count([fixed[HELLO_LEN], fixed[HELLO_LEN + 1]])?;
+    let entries = secure.recv_exact(count * SHAPE_ENTRY).await?;
+    let mut bytes = Vec::with_capacity(fixed.len() + entries.len());
+    bytes.extend_from_slice(&fixed);
+    bytes.extend_from_slice(&entries);
+    let (remote, remote_shapes) = decode_hello(&bytes)?;
+    Ok((secure, remote, remote_shapes))
 }
 
 /// 对端 Hello 版本与本机不同：wire 不兼容，只能整批替换 binary，单独计数并告警。
@@ -72,7 +47,7 @@ impl std::fmt::Display for HelloVersionMismatch {
 
 impl std::error::Error for HelloVersionMismatch {}
 
-fn check_hello_version(remote: u8) -> std::io::Result<()> {
+pub(crate) fn check_hello_version(remote: u8) -> std::io::Result<()> {
     if remote == HELLO_VERSION {
         return Ok(());
     }
@@ -95,8 +70,8 @@ const REFUSED: u8 = 0;
 
 /// hello 只交换身份，双方还要确认对方在自己的成员视图里：发起方先答，响应方收到后才答。
 /// 被拒的一方不会装上对端从不读取的 session，发出的 ask 也不会被误结算成 Interrupted。
-pub async fn confirm_admission(
-    stream: &mut TcpStream,
+pub(crate) async fn confirm_admission(
+    stream: &mut SecureStream,
     role: HandshakeRole,
     admitted: bool,
 ) -> std::io::Result<()> {
@@ -104,17 +79,15 @@ pub async fn confirm_admission(
         read_admission(stream).await?;
     }
     let answer = if admitted { ADMITTED } else { REFUSED };
-    stream.write_all(&[answer]).await?;
+    stream.send(&[answer]).await?;
     if role == HandshakeRole::Initiator && admitted {
         read_admission(stream).await?;
     }
     Ok(())
 }
 
-async fn read_admission(stream: &mut TcpStream) -> std::io::Result<()> {
-    let mut answer = [0u8; 1];
-    stream.read_exact(&mut answer).await?;
-    match answer[0] {
+async fn read_admission(stream: &mut SecureStream) -> std::io::Result<()> {
+    match stream.recv_exact(1).await?[0] {
         ADMITTED => Ok(()),
         REFUSED => Err(std::io::Error::new(
             std::io::ErrorKind::ConnectionRefused,
@@ -125,12 +98,4 @@ async fn read_admission(stream: &mut TcpStream) -> std::io::Result<()> {
             "invalid Fabric admission answer",
         )),
     }
-}
-
-pub(super) fn encode_hello(hello: PeerHello, shapes: &WireShapes) -> Vec<u8> {
-    encode_hello_with_magic(hello, HELLO_MAGIC_PLAIN, shapes)
-}
-
-pub(super) fn decode_hello(bytes: &[u8]) -> std::io::Result<(PeerHello, WireShapes)> {
-    decode_hello_with_magic(bytes, HELLO_MAGIC_PLAIN)
 }

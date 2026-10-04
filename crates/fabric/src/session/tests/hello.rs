@@ -23,7 +23,7 @@ fn table(count: usize) -> WireShapes {
 }
 
 #[test]
-fn hello_v7_carries_generation_capabilities_task_gates_and_an_empty_shape_table() {
+fn hello_carries_generation_capabilities_task_gates_and_an_empty_shape_table() {
     let hello = PeerHello {
         capabilities: NodeCapabilities::PUBLIC_CONNECTIONS | NodeCapabilities::TASK_SCHEDULING,
         task_gates: TaskAdmissionGates::INTERNAL_WORK,
@@ -31,9 +31,8 @@ fn hello_v7_carries_generation_capabilities_task_gates_and_an_empty_shape_table(
     };
     let encoded = encode_hello(hello, &WireShapes::default());
     assert_eq!(encoded.len(), HELLO_LEN + 2);
-    assert_eq!(encoded[4], 7);
-    assert_eq!(&encoded[5..8], &[5, 0, 0]);
-    assert_eq!(encoded[32], TaskAdmissionGates::INTERNAL_WORK.bits());
+    assert_eq!(&encoded[..3], &[5, 0, 0]);
+    assert_eq!(encoded[27], TaskAdmissionGates::INTERNAL_WORK.bits());
     assert_eq!(&encoded[HELLO_LEN..], &[0, 0]);
     assert_eq!(
         decode_hello(&encoded).unwrap(),
@@ -81,27 +80,16 @@ fn malformed_shape_tables_are_invalid_data() {
 }
 
 #[test]
-fn hello_rejects_unknown_capability_bits_and_old_versions() {
+fn hello_rejects_unknown_capability_and_task_gate_bits() {
     let hello = sample();
     let mut unknown = encode_hello(hello, &WireShapes::default());
-    unknown[6] = 1;
-    assert_eq!(
-        decode_hello(&unknown).unwrap_err().kind(),
-        std::io::ErrorKind::InvalidData
-    );
-
-    let mut old = encode_hello(hello, &WireShapes::default());
-    old[4] = 6;
-    let old_error = decode_hello(&old).unwrap_err();
-    assert_eq!(old_error.kind(), std::io::ErrorKind::InvalidData);
-    assert_eq!(hello_version_mismatch(&old_error), Some(6));
-    assert_eq!(
-        hello_version_mismatch(&decode_hello(&unknown).unwrap_err()),
-        None
-    );
+    unknown[1] = 1;
+    let error = decode_hello(&unknown).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(hello_version_mismatch(&error), None);
 
     let mut unknown_gates = encode_hello(hello, &WireShapes::default());
-    unknown_gates[32] = 4;
+    unknown_gates[27] = 4;
     assert_eq!(
         decode_hello(&unknown_gates).unwrap_err().kind(),
         std::io::ErrorKind::InvalidData

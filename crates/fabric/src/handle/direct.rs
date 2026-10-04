@@ -24,12 +24,12 @@ pub async fn tcp_pair(
     let address = listener.local_addr()?;
     let accept_inner = b.inner.clone();
     let accept = tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await?;
-        let (remote, shapes) = exchange_hello(
-            &mut stream,
+        let (stream, _) = listener.accept().await?;
+        let (stream, remote, shapes) = exchange_hello(
+            stream,
             local_hello(&accept_inner),
             &accept_inner.wire_shapes,
-            accept_inner.auth_key.as_ref(),
+            &accept_inner.fabric_key,
             HandshakeRole::Responder,
         )
         .await?;
@@ -37,12 +37,12 @@ pub async fn tcp_pair(
         install_direct_session(&accept_inner, session);
         Ok::<_, std::io::Error>(())
     });
-    let mut stream = TcpStream::connect(address).await?;
-    let (remote, shapes) = exchange_hello(
-        &mut stream,
+    let stream = TcpStream::connect(address).await?;
+    let (stream, remote, shapes) = exchange_hello(
+        stream,
         local_hello(&a.inner),
         &a.inner.wire_shapes,
-        a.inner.auth_key.as_ref(),
+        &a.inner.fabric_key,
         HandshakeRole::Initiator,
     )
     .await?;

@@ -2,7 +2,6 @@ use super::*;
 use crate::handle::mesh::backoff::{retry_delay, WarnCause, DIAL_BACKOFF_CEILING};
 use crate::handle::mesh::MESH_TICK;
 use crate::metrics::WARN_INTERVAL;
-use tokio::io::AsyncWriteExt;
 
 async fn wait_until(label: &str, condition: impl Fn() -> bool) {
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -128,11 +127,7 @@ async fn a_departure_read_during_the_handshake_survives_install() {
     let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
     let peer = live_peer(20, 3, NodeCapabilities::ALL);
     update_test_members(&handle, std::slice::from_ref(&peer));
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let stream = TcpStream::connect(listener.local_addr().unwrap())
-        .await
-        .unwrap();
-    let (_remote, _) = listener.accept().await.unwrap();
+    let (stream, _remote) = crate::session::secure_pair().await;
     let session = start_session(
         &handle.inner,
         PeerHello {
@@ -160,22 +155,21 @@ async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
     .await
     .unwrap();
     let stranger = FabricHandle::local_only(CountingHandler::new()).await;
-    let mut stream = TcpStream::connect(handle.cluster_advertise().unwrap())
+    let stream = TcpStream::connect(handle.cluster_advertise().unwrap())
         .await
         .unwrap();
-    exchange_hello(
-        &mut stream,
+    let (mut stream, _, _) = exchange_hello(
+        stream,
         local_hello(&stranger.inner),
         &WireShapes::default(),
-        None,
+        &stranger.inner.fabric_key,
         HandshakeRole::Initiator,
     )
     .await
-    .expect("handshake without PSK");
+    .expect("loopback handshake");
     confirm_admission(&mut stream, HandshakeRole::Initiator, false)
         .await
         .expect("the refusal is written");
-    stream.flush().await.unwrap();
     wait_until("an initiator refusal was not counted", || {
         handle
             .render_metrics()

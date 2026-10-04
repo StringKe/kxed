@@ -54,7 +54,7 @@ Task adapter 已按远端快照深度加本机在途预留选择候选，因此�
 
 ## 连接与流量类别
 
-Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frame_set_all()` 后会持续推进当前帧集，结束后才回到优先级选择。`read_frame()` 也必须拿到一帧全部字节才能解码。[writer](../crates/fabric/src/session/write/mod.rs) 的 `writer`、[部分写处理](../crates/fabric/src/session/write/vectored.rs) 的 `write_frame_set_all`、[完整帧读取](../crates/fabric/src/session/read.rs) 的 `read_frame`。
+Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frames()` 后会把当前帧集加密成 record 并全部写出，结束后才回到优先级选择。`read_frame()` 也必须解出一帧全部字节才能解码。[writer](../crates/fabric/src/session/write/mod.rs) 的 `writer`、[record 层](../crates/fabric/src/session/secure/record.rs) 的 `RecordWriter::write_frames` 与 `RecordReader::read_frame`。
 
 同一 TCP 流上，已经写入半帧时不能插入另一帧；进入内核缓冲的数据也不能被后来控制帧超越。只修改队列优先级可以缩短尚未提交的数据等待，不能消除所有传输层阻塞。
 

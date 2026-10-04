@@ -140,7 +140,7 @@ async fn cancel_frame_before_request_frame_prevents_handler_execution() {
     let session = harness.session.clone();
     let handler = Arc::new(CountAskHandler(AtomicU64::new(0)));
     let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
-    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let (mut input, output) = sealed_pipe(BATCH_BYTES);
     let reader_session = session.clone();
     let reader_handler = handler.clone();
     let reader_permits = ask_handlers.clone();
@@ -163,8 +163,8 @@ async fn cancel_frame_before_request_frame_prevents_handler_execution() {
         })
         .unwrap(),
     ));
-    input.write_all(&cancel).await.unwrap();
-    input.write_all(&ask).await.unwrap();
+    input.write_contiguous(&cancel).await.unwrap();
+    input.write_contiguous(&ask).await.unwrap();
     tokio::time::timeout(Duration::from_secs(1), async {
         while session.credit_return.pending() == 0 {
             tokio::task::yield_now().await;

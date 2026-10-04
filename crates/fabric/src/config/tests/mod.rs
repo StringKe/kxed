@@ -53,6 +53,7 @@ fn wildcard_with_pod_ip() {
     values.insert("CLUSTER_BIND", "0.0.0.0:7900");
     values.insert("GOSSIP_BIND", "0.0.0.0:7901");
     values.insert("POD_IP", "10.0.1.8");
+    values.insert("PSK", "wildcard-shared-secret-0123456789ab");
     let config = FabricConfig::from_vars(|key| values.get(key).map(ToString::to_string)).unwrap();
     assert_eq!(config.cluster_advertise, "10.0.1.8:7900".parse().unwrap());
 }
@@ -69,6 +70,8 @@ fn repository_accepts_canonical_fabric_paths() {
         .with_override("fabric.seeds", ["seed.internal:7901"])
         .unwrap()
         .with_override("fabric.placement.quorum", 2)
+        .unwrap()
+        .with_override("fabric.psk", "repository-shared-secret-0123456789")
         .unwrap()
         .load()
         .unwrap();

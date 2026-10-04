@@ -1,4 +1,4 @@
-use crate::auth::AuthKey;
+use crate::auth::FabricKey;
 use crate::config::FabricConfig;
 use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
@@ -17,6 +17,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, Mutex as TokioMutex};
 
+/// 重放窗口表项在 `dead_node_grace` 之后再留的时间：表项逐出前 chitchat 已删掉对应成员。
+const REPLAY_RETENTION_MARGIN: Duration = Duration::from_secs(600);
+
 pub type MembershipTermination = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send + 'static>>;
 
 /// 同时持有 chitchat task 和单独 clone 的 state view。
@@ -25,9 +28,6 @@ pub struct Membership {
     state: Arc<TokioMutex<Chitchat>>,
     live_nodes: watch::Receiver<BTreeMap<ChitchatId, NodeState>>,
     pub node_id: NodeId,
-    self_id: ChitchatId,
-    cluster_id: String,
-    auth: Option<AuthKey>,
     auth_rejects: Arc<AtomicU64>,
 }
 
@@ -46,13 +46,11 @@ impl Membership {
             initial_interval: cfg.detector.initial_interval(),
             dead_node_grace_period: cfg.detector.dead_node_grace,
         };
-        let auth = cfg.psk.as_ref().map(AuthKey::from_secret);
-        let cluster_id = gossip_cluster_id(&cfg.cluster_id, auth.as_ref());
+        let keys = GossipKeys::new(&FabricKey::for_config(cfg.psk.as_ref()), &cfg.cluster_id);
         let auth_rejects = Arc::new(AtomicU64::new(0));
-        let liveness = liveness_predicate(auth.clone(), cluster_id.clone(), auth_rejects.clone());
         let config = ChitchatConfig {
             chitchat_id,
-            cluster_id: cluster_id.clone(),
+            cluster_id: cfg.cluster_id.clone(),
             gossip_interval: cfg.detector.gossip_interval,
             listen_addr: gossip_listen,
             // hostname seed 由 seed_refresh_loop 解析，避免 chitchat 在 boot 中同步查 DNS。
@@ -65,10 +63,9 @@ impl Membership {
             failure_detector_config: fd,
             marked_for_deletion_grace_period: Duration::from_secs(15 * 60),
             catchup_callback: None,
-            extra_liveness_predicate: Some(liveness),
+            extra_liveness_predicate: Some(Box::new(gossip_liveness)),
             protocol_version: ProtocolVersion::V0,
         };
-        let self_id = config.chitchat_id.clone();
         let kvs = [
             (key::FABRIC_ADDR, cfg.cluster_advertise.to_string()),
             (key::CAPABILITIES, capability_gossip_value(cfg.capabilities)),
@@ -78,18 +75,12 @@ impl Membership {
             (key::TASK_GATES, task_gate_gossip_value(task_gates)),
         ]
         .into_iter()
-        .map(|(key, value)| {
-            (
-                key.to_string(),
-                auth::seal(auth.as_ref(), &cluster_id, &self_id, key, &value),
-            )
-        })
+        .map(|(key, value)| (key.to_string(), value))
         .collect();
         let transport = GossipTransport {
-            key: auth.clone(),
-            configured: cfg.cluster_id.clone(),
-            derived: cluster_id.clone(),
+            keys,
             rejects: auth_rejects.clone(),
+            retention: cfg.detector.dead_node_grace + REPLAY_RETENTION_MARGIN,
         };
         let handle = spawn_chitchat(config, kvs, &transport).await?;
         let state = handle.chitchat();
@@ -101,9 +92,6 @@ impl Membership {
                 state,
                 live_nodes,
                 node_id: cfg.node_id,
-                self_id,
-                cluster_id,
-                auth,
                 auth_rejects,
             },
             termination,
@@ -112,13 +100,12 @@ impl Membership {
 
     /// 统计每个有效 logical node，但只保留最小的有界 projection。
     pub fn live_peers(&self) -> LivePeerSnapshot {
-        let auth = self.gossip_auth();
         let live_nodes = self.live_nodes.borrow();
         let mut newest = None::<LivePeer>;
         let mut peers = Vec::with_capacity(MAX_NODES);
         let mut observed_nodes = 1usize;
         for (id, state) in live_nodes.iter() {
-            let Some(candidate) = parse_live_peer(auth, id, state) else {
+            let Some(candidate) = parse_live_peer(id, state) else {
                 continue;
             };
             if candidate.id == self.node_id {
@@ -148,22 +135,8 @@ impl Membership {
         }
     }
 
-    fn gossip_auth(&self) -> auth::GossipAuth<'_> {
-        auth::GossipAuth {
-            key: self.auth.as_ref(),
-            cluster_id: &self.cluster_id,
-        }
-    }
-
     pub async fn set_kv(&self, key: &str, value: &str) {
-        let sealed = auth::seal(
-            self.auth.as_ref(),
-            &self.cluster_id,
-            &self.self_id,
-            key,
-            value,
-        );
-        self.state.lock().await.self_node_state().set(key, sealed);
+        self.state.lock().await.self_node_state().set(key, value);
     }
 
     pub async fn gossip(&self, addr: SocketAddr) -> anyhow::Result<()> {
@@ -303,20 +276,8 @@ impl LivePeer {
 pub struct LivePeerSnapshot {
     pub peers: Vec<LivePeer>,
     pub observed_nodes: usize,
-    /// 配置了 PSK 时，被 kv MAC 校验拒绝的 logical node 累计数。
+    /// 集群名相同、密钥不同而被丢弃的 gossip datagram 累计数。
     pub auth_rejects: u64,
-}
-
-/// PSK 派生后缀让密钥不一致的 Syn 可被识别并计数。
-pub(crate) fn gossip_cluster_id(cluster_id: &str, key: Option<&AuthKey>) -> String {
-    match key {
-        Some(key) => {
-            let mac = key.compute_mac(cluster_id.as_bytes());
-            let suffix = const_hex::encode(&mac[..PSK_SUFFIX_HEX / 2]);
-            format!("{cluster_id}:{suffix}")
-        }
-        None => cluster_id.to_owned(),
-    }
 }
 
 fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
@@ -325,18 +286,19 @@ fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
     }
 }
 
-mod auth;
 mod gossip_values;
 #[cfg(test)]
 mod tests;
 mod transport;
 
-use auth::liveness_predicate;
 #[cfg(test)]
 pub(crate) use gossip_values::parse_capabilities;
-use gossip_values::parse_live_peer;
 pub(crate) use gossip_values::{
     capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
     task_gate_gossip_value,
 };
-use transport::{GossipTransport, PSK_SUFFIX_HEX};
+use gossip_values::{gossip_liveness, parse_live_peer};
+pub(crate) use transport::GossipKeys;
+use transport::GossipTransport;
+#[cfg(test)]
+pub(crate) use transport::{write_header, HEADER_LEN as GOSSIP_HEADER_LEN};

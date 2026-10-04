@@ -1,3 +1,4 @@
+use super::secure::RecordReader;
 use super::{
     consume_inbound, dispatch_direct, enqueue_inbound, inbound_charge, kind_refusal,
     reject_inbound, reject_panicked, CloseReason, CreditLease, RemoteAskGuard,
@@ -5,15 +6,13 @@ use super::{
 };
 use crate::ask_table::Settle;
 use crate::budget::Budgeted;
-use crate::codec::{decode_rest, Frame, MAX_FRAME_REST};
+use crate::codec::{decode_rest, Frame};
 use crate::inbound::InboundLease;
 use crate::types::{AskErr, EnvelopeParts, InboundMode, MailboxHandler, Reject, APP_INBOUND};
-use bytes::{Buf, Bytes, BytesMut};
 use flume::bounded;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
-use tokio::io::AsyncReadExt;
 use tokio::sync::Semaphore;
 
 pub(super) struct RemoteInbound {
@@ -27,7 +26,7 @@ pub(super) struct RemoteInbound {
 
 pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
     session: Arc<Session>,
-    mut reader: R,
+    mut reader: RecordReader<R>,
     handler: Arc<dyn MailboxHandler>,
     ask_handlers: Arc<Semaphore>,
 ) {
@@ -50,12 +49,11 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
     });
     session.register_task("consumer", consumer, false);
 
-    let mut buffer = BytesMut::with_capacity(8 * 1024);
     loop {
         if session.is_closed() {
             return;
         }
-        let rest = match read_frame(&mut reader, &mut buffer).await {
+        let rest = match reader.read_frame().await {
             Ok(rest) => rest,
             Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
                 tracing::error!(peer = %session.peer, error = %error, "invalid fabric frame");
@@ -316,35 +314,5 @@ fn record_foreign(session: &Session, corr: Option<u128>) {
             corr,
             "fabric settlement from a foreign session dropped"
         ),
-    }
-}
-
-pub(super) async fn read_frame<R: tokio::io::AsyncRead + Unpin>(
-    reader: &mut R,
-    buffer: &mut BytesMut,
-) -> std::io::Result<Bytes> {
-    loop {
-        if buffer.len() >= 4 {
-            let mut prefix = &buffer[..4];
-            let length = prefix.get_u32_le() as usize;
-            if length == 0 || length > MAX_FRAME_REST {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "fabric frame length",
-                ));
-            }
-            if buffer.len() >= 4 + length {
-                let _ = buffer.split_to(4);
-                return Ok(buffer.split_to(length).freeze());
-            }
-        }
-        buffer.reserve(4096);
-        let count = reader.read_buf(buffer).await?;
-        if count == 0 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::UnexpectedEof,
-                "fabric session eof",
-            ));
-        }
     }
 }

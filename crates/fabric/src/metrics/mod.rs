@@ -118,8 +118,6 @@ pub struct Metrics {
     pub(crate) user_convergence_acked_full: AtomicU64,
     pub(crate) task_reject: AtomicU64,
     pub(crate) task_failure: AtomicU64,
-    /// 启动时写定：未配置 PSK 的多节点部署只有这个 gauge 能被告警规则发现。
-    pub(crate) psk_configured: AtomicU64,
     pub(crate) wire_shape_mismatch: AtomicU64,
     pub(crate) wire_shape_mismatch_peers: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
@@ -179,7 +177,6 @@ impl Default for Metrics {
             user_convergence_acked_full: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
             task_failure: AtomicU64::new(0),
-            psk_configured: AtomicU64::new(0),
             wire_shape_mismatch: AtomicU64::new(0),
             wire_shape_mismatch_peers: AtomicU64::new(0),
             tell_ok_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),

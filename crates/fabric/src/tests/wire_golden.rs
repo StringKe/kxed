@@ -1,26 +1,41 @@
-//! Fabric wire 字节的 golden：Hello、全部 Frame、放置探针 payload、gossip kv 与 kind/flag 常量。
-//! 任何一段变化都必须抬升 `HELLO_VERSION` 并在 `PINNED` 末尾追加新版本的指纹。
+//! Fabric wire 字节的 golden：preamble、Noise 参数、Hello、全部 Frame、放置探针 payload、
+//! gossip header 与 kv、kind/flag 常量。任何一段变化都必须抬升 `HELLO_VERSION` 并在 `PINNED` 末尾追加新版本的指纹。
 
+use crate::auth::FabricKey;
 use crate::codec::*;
 use crate::handle::ProbeFrame;
 use crate::membership::{
     capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
-    task_gate_gossip_value,
+    task_gate_gossip_value, write_header, GossipKeys, GOSSIP_HEADER_LEN,
 };
 use crate::session::{
-    decode_hello_with_magic, encode_hello_with_magic, PeerHello, HELLO_MAGIC_AUTH,
-    HELLO_MAGIC_PLAIN,
+    decode_hello, encode_hello, preamble, PeerHello, NOISE_PARAMS, PROLOGUE_CONTEXT,
 };
 use crate::types::*;
 use crate::wire_shape::{WireShape, WireShapes};
 use crate::{ReplyParts, TaskAdmissionGates, HELLO_VERSION};
 use bytes::Bytes;
+use kxed_core::SecretString;
 
 /// 每个 Hello 版本对应的 wire 指纹（blake3，十六进制）。只追加，不改已有项。
-const PINNED: &[(u8, &str)] = &[(
-    7,
-    "3c57754e1bbf006a58a3bcd49113cf5d9867d9feb145aeb9b065512daad3b6a7",
-)];
+const PINNED: &[(u8, &str)] = &[
+    (
+        7,
+        "3c57754e1bbf006a58a3bcd49113cf5d9867d9feb145aeb9b065512daad3b6a7",
+    ),
+    (
+        8,
+        "479b7c314562f2ca004c1ed20180ef7c27e0acdf363265fb27410c6fffe52229",
+    ),
+];
+
+/// 固定 PSK、集群名、salt 与计数器下的 gossip header：同时钉住布局与 key_id、cluster_tag 的派生 context。
+fn gossip_header() -> Vec<u8> {
+    let key = FabricKey::from_secret(&SecretString::from("golden-shared-secret-0123456789abc"));
+    let mut header = vec![0u8; GOSSIP_HEADER_LEN];
+    write_header(&mut header, &GossipKeys::new(&key, "kxed"), &[0x11; 16], 5);
+    header
+}
 
 const Z: &str = "00000000000000000000000000000000";
 const NODE: &str = "02010000000000000000000000000000";
@@ -85,14 +100,13 @@ fn frames() -> Vec<(&'static str, Frame)> {
 fn sections() -> Vec<(String, Vec<u8>)> {
     let (local, shapes) = hello();
     let mut sections = vec![
+        ("preamble".to_owned(), preamble().to_vec()),
         (
-            "hello plain".to_owned(),
-            encode_hello_with_magic(local, HELLO_MAGIC_PLAIN, &shapes),
+            "noise".to_owned(),
+            [NOISE_PARAMS.as_bytes(), PROLOGUE_CONTEXT].concat(),
         ),
-        (
-            "hello auth".to_owned(),
-            encode_hello_with_magic(local, HELLO_MAGIC_AUTH, &shapes),
-        ),
+        ("hello".to_owned(), encode_hello(local, &shapes)),
+        ("gossip header".to_owned(), gossip_header()),
     ];
     for (name, frame) in frames() {
         sections.push((format!("frame {name}"), encode(&frame).to_vec()));
@@ -192,12 +206,12 @@ const DESTS: &[(&str, u16, u16)] = &[("DEST_NODE", DEST_NODE, 0), ("DEST_USER", 
 
 #[rustfmt::skip]
 fn golden_bytes() -> Vec<(&'static str, String)> {
-    let hello = |magic: &str| [magic, "07", "070000", NODE, "0300000000000000", "03", "0100", "2800000000000000", "8877665544332211"].concat();
+    let hello = ["070000", NODE, "0300000000000000", "03", "0100", "2800000000000000", "8877665544332211"].concat();
     let header = |rest: &str, flags: &str, kind: &str, id: &str, corr: &str| [rest, flags, "00", kind, id, corr].concat();
     let node_tell = |flags: &str| [header("3c000000", flags, "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), NODE.into(), "6869".into()].concat();
     vec![
-        ("hello plain", hello("4b584544")),
-        ("hello auth", hello("4b584541")),
+        ("preamble", "4b58454e08".into()),
+        ("hello", hello),
         ("frame tell", node_tell("00")),
         ("frame tell want_ack", node_tell("08")),
         ("frame tell metadata", [header("3d000000", "00", "1d00", &id(0x10), Z), "0000".into(), "1000".into(), "0100".into(), NODE.into(), "6d".into(), "6869".into()].concat()),
@@ -229,11 +243,12 @@ fn hello_and_frame_bytes_match_the_golden() {
         );
     }
     let (local, shapes) = hello();
-    let encoded = encode_hello_with_magic(local, HELLO_MAGIC_AUTH, &shapes);
-    assert_eq!(
-        decode_hello_with_magic(&encoded, HELLO_MAGIC_AUTH).unwrap(),
-        (local, shapes)
-    );
+    let encoded = encode_hello(local, &shapes);
+    assert_eq!(decode_hello(&encoded).unwrap(), (local, shapes));
+    let header = gossip_header();
+    assert_eq!(&header[..4], b"KXG\x08");
+    assert_eq!(&header[20..36], &[0x11; 16]);
+    assert_eq!(&header[36..], &5u64.to_be_bytes());
     for (name, frame) in frames() {
         let contiguous = encode(&frame);
         let wire = encode_wire(frame);

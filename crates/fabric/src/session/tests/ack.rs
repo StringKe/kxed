@@ -95,14 +95,12 @@ fn acked_tell_frame(id: u128) -> Bytes {
 /// 返回 (累计 ack 条数, 累计信用) 的序列，按写出顺序每遇到一帧 Credit 记一次。
 fn credit_after_acks(bytes: &[u8]) -> Vec<(usize, u32)> {
     let mut input = bytes;
-    let mut buffer = BytesMut::new();
     let (mut acked, mut credited) = (0usize, 0u32);
     let mut points = Vec::new();
-    while !input.is_empty() || !buffer.is_empty() {
-        let rest = read_frame(&mut input, &mut buffer)
-            .now_or_never()
-            .expect("in-memory read is ready")
-            .expect("complete frame");
+    while !input.is_empty() {
+        let length = u32::from_le_bytes(input[..4].try_into().unwrap()) as usize;
+        let rest = Bytes::copy_from_slice(&input[4..4 + length]);
+        input = &input[4 + length..];
         match decode_rest(rest).expect("valid frame") {
             Frame::AckBatch(ids) => acked += ids.len(),
             Frame::Credit(count) => {
@@ -122,7 +120,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
     let harness = writer_harness(usize::MAX);
     let session = harness.session.clone();
     let ack_rx = harness.ack_rx.clone();
-    let (mut input, output) = tokio::io::duplex(BATCH_BYTES);
+    let (mut input, output) = sealed_pipe(BATCH_BYTES);
     let ask_handlers = Arc::new(Semaphore::new(crate::types::ASK_SLOTS));
     let reader_task = tokio::spawn(reader(
         session.clone(),
@@ -131,7 +129,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
         ask_handlers,
     ));
     for id in 1..=u128::from(INITIAL_CREDIT) {
-        input.write_all(&acked_tell_frame(id)).await.unwrap();
+        input.write_contiguous(&acked_tell_frame(id)).await.unwrap();
     }
     tokio::time::timeout(Duration::from_secs(1), async {
         while ack_rx.len() < INITIAL_CREDIT as usize {
@@ -148,7 +146,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
 
     let (session, writes, writer_task) = start_writer(harness);
     tokio::time::timeout(Duration::from_secs(1), async {
-        while credit_after_acks(&writes.lock().bytes)
+        while credit_after_acks(&writes.lock().plain())
             .last()
             .is_none_or(|&(_, credited)| credited < INITIAL_CREDIT)
         {
@@ -157,7 +155,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
     })
     .await
     .expect("all credit was returned");
-    for (acked, credited) in credit_after_acks(&writes.lock().bytes) {
+    for (acked, credited) in credit_after_acks(&writes.lock().plain()) {
         assert!(
             credited as usize <= acked,
             "Credit {credited} was written with only {acked} acks ahead of it"
