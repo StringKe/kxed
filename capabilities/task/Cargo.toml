@@ -9,6 +9,7 @@ documentation = "https://docs.rs/kxed-task"
 readme = "README.md"
 
 [features]
+fuzz = []
 storage-sql = ["dep:sea-orm", "dep:humantime-serde", "dep:url"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
 storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
@@ -44,7 +45,7 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 kxed-core = { path = "../../crates/core", features = ["testing"] }
 proptest = "1.11"
-redis-protocol = { version = "6", default-features = false, features = ["std", "resp2"] }
+redis-protocol = { version = "6", default-features = false, features = ["std", "resp2", "resp3"] }
 serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
