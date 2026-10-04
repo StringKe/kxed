@@ -104,7 +104,7 @@ impl GlobalSearch {
         }
         wrapper
             .attr("x-data", self.scope(&body))
-            .attr("x-on:keydown.escape", "open=false")
+            .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "open=false")
             .child(self.input(ctx, &panel_id))
             .child(body.html)

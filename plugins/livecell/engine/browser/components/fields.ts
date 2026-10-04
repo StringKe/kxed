@@ -12,9 +12,11 @@ interface SearchState {
   next(): void
   previous(): void
   activate(): void
+  escape(event: KeyboardEvent): void
 }
 
 // 全局搜索框的候选高亮。候选数随服务端重渲染变化，每次按键都从 panel 里现数 role=option。
+// 面板开着时 Escape 只收起面板：type=search 的默认行为会清空输入并派发 input，等于把面板重新打开。
 export function search(options: SearchOptions = {}): Component<SearchState> {
   let self: SearchState & AlpineMagics
   const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') || [])
@@ -36,6 +38,12 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     },
     activate() {
       optionsOf()[self.active]?.click()
+    },
+    escape(event) {
+      if (!self.open) return
+      event.preventDefault()
+      self.open = false
+      self.active = -1
     },
   }
 }

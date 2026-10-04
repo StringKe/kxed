@@ -260,7 +260,7 @@ async fn the_result_panel_carries_a_complete_keyboard_surface() {
     assert!(html.contains("x-on:keydown.enter.prevent=\"activate()\""));
     assert!(html.contains("x-on:input=\"reset()\""));
     crate::csp_subset::assert_csp_subset(&html);
-    assert!(html.contains("x-on:keydown.escape=\"open=false\""));
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     assert!(html.contains("role=\"listbox\""));
     assert!(html.contains("aria-autocomplete=\"list\""));
     assert!(html.contains("aria-controls=\"kxed-search-global-panel\""));

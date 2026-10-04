@@ -105,6 +105,20 @@ test('kxedSearch moves the active option within the rendered options and activat
   })
 })
 
+test('kxedSearch closes an open panel on Escape without clearing the search input', async () => {
+  const body = `<div x-data="kxedSearch({open:false})" x-on:keydown.escape="escape($event)"><input id="q" type="search" x-on:input="reset()" x-on:keydown.arrow-down.prevent="next()"><div id="panel" x-ref="panel" x-show="open"><a role="option" href="#a">a</a></div></div>`
+  await within(body, async (page) => {
+    await page.fill('#q', 'ab')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Escape')
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#panel'), false)
+    assert.equal(await value(page, '#q'), 'ab')
+    await page.keyboard.press('Escape')
+    assert.equal(await value(page, '#q'), '', 'a closed panel leaves Escape to the browser')
+  })
+})
+
 test('kxedUploadStatus follows only its own field through the runtime upload events', async () => {
   const body = `<div id="status" x-data="kxedUploadStatus({field:'field:avatar'})" x-on:kxed:upload-started.dot.window="receive($event)" x-on:kxed:upload-progress.dot.window="receive($event)" x-on:kxed:upload-completed.dot.window="receive($event)" x-on:kxed:upload-failed.dot.window="receive($event)" x-bind:data-failed="failed"><span id="progress" x-text="uploading ? progress + '%' : 'idle'"></span></div>`
   await within(body, async (page) => {
