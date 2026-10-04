@@ -7,6 +7,11 @@ mod entities;
 mod schema;
 mod writes;
 
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+type Scenario = for<'a> fn(
+    &'a sea_orm::DatabaseConnection,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>;
+
 macro_rules! scenarios {
     ($($module:ident::$name:ident),+ $(,)?) => {
         $(
@@ -21,11 +26,13 @@ macro_rules! scenarios {
         #[tokio::test]
         #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
         async fn shared_database_audit_contract() {
+            // 逐个装箱后在同一个 await 点执行：内联全部场景时 debug 构建的 poll 帧累加每个场景 future，测试线程栈溢出。
+            let scenarios: Vec<Scenario> = vec![$(|db| Box::pin($module::$name(db))),+];
             let db = entities::shared().await;
-            $(
+            for scenario in scenarios {
                 entities::create(&db).await;
-                $module::$name(&db).await;
-            )+
+                scenario(&db).await;
+            }
             entities::drop_tables(&db).await;
             db.close().await.unwrap();
         }

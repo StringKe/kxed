@@ -23,6 +23,10 @@ mod stop;
 mod switch;
 mod unversioned;
 
+type Scenario = for<'a> fn(
+    &'a fixture::Fixture,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>;
+
 macro_rules! scenarios {
     ($($module:ident::$name:ident),+ $(,)?) => {
         mod sqlite {
@@ -37,12 +41,14 @@ macro_rules! scenarios {
         #[tokio::test]
         #[ignore = "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
         async fn shared_database_sync() {
-            $(
+            // 逐个装箱后在同一个 await 点执行：内联全部场景时 debug 构建的 poll 帧累加每个场景 future，测试线程栈溢出。
+            let scenarios: Vec<Scenario> = vec![$(|fixture| Box::pin($module::$name(fixture))),+];
+            for scenario in scenarios {
                 let fixture = fixture::shared().await;
-                $module::$name(&fixture).await;
+                scenario(&fixture).await;
                 fixture::drop_tables(&fixture.db).await;
                 fixture.db.close_by_ref().await.unwrap();
-            )+
+            }
         }
     };
 }
