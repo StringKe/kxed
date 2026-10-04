@@ -80,11 +80,12 @@ default-members = [
     "examples/result-dispatch",
     "examples/search",
 ]
-exclude = ["fuzz", "third_party/fred", "third_party/sqlx-core"]
+exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 
-# 上游缺陷修复发布前用 third_party 中打过补丁的副本：fred 的 Backpressure 计数泄漏，sqlx-core 的 TLS 断开等服务端回包与连接池硬关闭等写缓冲写出。
+# 上游缺陷修复发布前用 third_party 中打过补丁的副本：chitchat 的多字节 key 越界 panic，fred 的 Backpressure 计数泄漏，sqlx-core 的 TLS 断开等服务端回包与连接池硬关闭等写缓冲写出。
 # 缺陷、补丁位置与删除条件见 third_party/README.md。
 [patch.crates-io]
+chitchat = { path = "third_party/chitchat" }
 fred = { path = "third_party/fred" }
 sqlx-core = { path = "third_party/sqlx-core" }
 

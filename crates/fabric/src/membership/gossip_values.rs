@@ -88,11 +88,11 @@ fn fabric_addr(state: &NodeState) -> Option<SocketAddr> {
 }
 
 /// chitchat 的额外存活判据：没有可达 fabric 地址的成员不进 live 集合。
-pub(super) fn gossip_liveness(state: &NodeState) -> bool {
+pub(crate) fn gossip_liveness(state: &NodeState) -> bool {
     fabric_addr(state).is_some()
 }
 
-pub(super) fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
+pub(crate) fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
     let node = parse_hex_node(&id.node_id)?;
     let read = |key: &'static str| state.get(key);
     let fabric_addr = fabric_addr(state)?;
@@ -155,6 +155,14 @@ mod tests {
         );
         assert_eq!(parse_task_gates("0x0"), None);
         assert_eq!(parse_capabilities("0x0005"), None);
+    }
+
+    /// fuzz 发现：chitchat 0.13 按首字节切 key 触发监听器，多字节字符开头的 key 会 panic，见 third_party/chitchat。
+    #[test]
+    fn a_gossip_key_that_starts_with_a_multibyte_character_is_stored() {
+        let mut state = NodeState::for_test();
+        state.set("ёkey", "value");
+        assert_eq!(state.get("ёkey"), Some("value"));
     }
 
     #[test]

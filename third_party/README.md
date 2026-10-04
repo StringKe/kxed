@@ -6,8 +6,23 @@
 
 | 发布包 | SHA-256 |
 | --- | --- |
+| `chitchat-0.13.0.crate` | `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb` |
 | `fred-10.1.0.crate` | `3a7b2fd0f08b23315c13b6156f971aeedb6f75fb16a29ac1872d2eabccc1490e` |
 | `sqlx-core-0.9.0.crate` | `05b44e85bf579a8eeb4ceaa77a3a523baf2bf0e9bac7e40f405d537b5d2d5ccb` |
+
+## chitchat 0.13.0
+
+副本来自 crates.io 发布包 `chitchat-0.13.0`，删掉了 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`，修改在 `src/listener.rs` 的 `trigger_event`。
+
+### 多字节字符开头的 key 让 gossip 状态 panic
+
+**上游缺陷。** 每次写入 key，`trigger_event` 都用 `&key[0..1]` 作为监听器前缀范围的下界。key 以多字节 UTF-8 字符开头时，这个切片越过字符边界并 panic。对端 delta 经 `apply_delta` 写入时同样走这条路径，持有集群 PSK 的成员发出这样的 key 会让接收方的 chitchat task panic。
+
+**补丁。** 下界改为 key 的第一个完整字符。
+
+**回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
+
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目（根与 `fuzz/Cargo.toml`）与 `exclude`，并把依赖升级到该版本。
 
 ## fred 10.1.0
 
