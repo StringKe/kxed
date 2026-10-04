@@ -83,7 +83,8 @@ impl Spoiler {
             .id(&body_id)
             .class("kxed-spoiler-body")
             .attr("x-ref", "body")
-            .attr("x-bind:class", "open ? '' : 'kxed-spoiler-clipped'")
+            // 对象写法才会移除首屏静态写出的 class；字符串写法只增删 Alpine 自己加过的 class。
+            .attr("x-bind:class", "{'kxed-spoiler-clipped': !open}")
             .child(self.schema.get(ctx).render(ctx));
         if !open {
             body = body.class("kxed-spoiler-clipped");
