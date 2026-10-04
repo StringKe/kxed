@@ -35,13 +35,12 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
                     "all {MAX_CONCURRENT_WRITES} upload writers are in use"
                 )));
             };
-            let stored = kxed::tokio::task::spawn_blocking(move || {
+            kxed::tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 store(&dir, request)
             })
             .await
-            .or_internal()?;
-            stored
+            .or_internal()?
         }
     })
     .locality(UploadLocality::Shared)

@@ -12,10 +12,8 @@ use kxed_livecell_sdui::{
     RuntimeError, Viewer,
 };
 use serde_json::json;
-use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 
 #[derive(Default)]
 struct Access(AtomicBool);
@@ -129,11 +127,10 @@ async fn revocation_precedes_synchronous_query_creation_and_cleans_up() {
     );
     access.0.store(false, Ordering::SeqCst);
     // 已成功查询的重放也必须重新授权，不能从去重缓存继续读出旧结果。
+    let denied = LiveError::forbidden("Panel access denied");
     assert_eq!(
         runtime.handle(query, &viewer).await,
-        Err(RuntimeError::Component(LiveError::forbidden(
-            "Panel access denied"
-        )))
+        Err(RuntimeError::Component(denied))
     );
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(drops.load(Ordering::SeqCst), 1);
