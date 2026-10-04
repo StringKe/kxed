@@ -125,6 +125,24 @@ pub struct TaskSnapshot {
     pub lease: Option<TaskLease>,
 }
 
+/// 按 id 读取的三种结论。`Expired` 是终态记录已过保留期、尚未物理删除：读方据此回 410，
+/// 只有从未存在或已被回收的记录才是 `Absent`。
+#[derive(Clone)]
+pub enum Inspection {
+    Found(TaskSnapshot),
+    Expired { expired_at_unix_millis: i64 },
+    Absent,
+}
+
+impl Inspection {
+    pub fn found(self) -> Option<TaskSnapshot> {
+        match self {
+            Self::Found(snapshot) => Some(snapshot),
+            Self::Expired { .. } | Self::Absent => None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct TaskCheckpoint {
     pub input: Bytes,
@@ -197,7 +215,8 @@ pub trait TaskStore: CronStore + GraphStore {
         })
     }
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;
+    /// 终态记录过了 `expires` 但仍在宽限期内时返回 `Expired`，不得返回 `Absent`。
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>>;
     /// 返回 `ids` 中已不再未结束的任务：已结束、不存在或记录无法按当前格式读取。
     /// 结果等待者据此被唤醒后各自读取；默认实现逐条 `inspect`，后端可以改为一次批量读取。
     fn settled_among(
@@ -208,7 +227,7 @@ pub trait TaskStore: CronStore + GraphStore {
             let mut settled = Vec::new();
             for id in ids {
                 match self.inspect(id).await {
-                    Ok(Some(snapshot)) if !snapshot.status.is_terminal() => {}
+                    Ok(Inspection::Found(snapshot)) if !snapshot.status.is_terminal() => {}
                     Ok(_) | Err(TaskStoreError::CorruptRecord) => settled.push(id),
                     Err(error) => return Err(error),
                 }
@@ -276,7 +295,8 @@ pub trait TaskStore: CronStore + GraphStore {
         })
     }
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
+    /// 只删除 `expires + grace` 已到的终态记录；`expires` 与它之间的记录仍按 `Expired` 读出。
+    fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>>;
     /// 在仍有效的租约下把记录的「无法解释」计数加一并返回新值；租约已失效返回 `None`。
     fn hold_unexplained(

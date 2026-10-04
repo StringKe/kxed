@@ -3,9 +3,9 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
-    GraphMapCheckpoint, GraphProgress, GraphStore, StoredCronOccurrence, StoredCronSchedule,
-    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
-    TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError,
+    GraphMapCheckpoint, GraphProgress, GraphStore, Inspection, StoredCronOccurrence,
+    StoredCronSchedule, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
+    TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_task::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use std::sync::{Arc, Mutex};
@@ -189,7 +189,7 @@ impl TaskStore for GateStore {
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         self.inner.get(id)
     }
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>> {
         self.inner.inspect(id)
     }
     fn observe_lease(
@@ -236,8 +236,8 @@ impl TaskStore for GateStore {
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         self.inner.release(lease)
     }
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        self.inner.prune(limit)
+    fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        self.inner.prune(limit, grace)
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()

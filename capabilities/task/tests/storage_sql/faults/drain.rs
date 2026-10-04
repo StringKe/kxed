@@ -83,7 +83,7 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
     // 只有 root 交还之后才放行在跑的 child：修复前 root 一直持有租约，drain 必然等到窗口结束。
     let unblock = tokio::spawn(async move {
         loop {
-            let record = store.inspect(root).await.unwrap().unwrap();
+            let record = store.inspect(root).await.unwrap().found().unwrap();
             if record.lease.is_none() {
                 children.gate.add_permits(1);
                 return;
@@ -96,7 +96,7 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
         .await
         .expect("drain 只等在跑的 child，不等 root");
     unblock.await.unwrap();
-    let record = fixture.store.inspect(root).await.unwrap().unwrap();
+    let record = fixture.store.inspect(root).await.unwrap().found().unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
     first.shutdown().await.unwrap();
     let root_hinted = hints
@@ -146,7 +146,13 @@ async fn a_retry_due_after_the_drain_window_is_released_when_the_drain_starts() 
         .drain_for(Duration::from_secs(1))
         .await
         .expect("the retry cannot run inside the window and must not hold the drain");
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, kxed_task::TaskStatus::Scheduled);
     assert!(record.lease.is_none());
     assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
@@ -178,7 +184,13 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
         .unwrap();
     assert_eq!(first.stages.maps.load(Ordering::Acquire), 0);
     first.service.shutdown().await.unwrap();
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
     let second = Host::new(Arc::new(fixture.store.clone()), 2, settings()).await;
     let outcome = result(&task).await;

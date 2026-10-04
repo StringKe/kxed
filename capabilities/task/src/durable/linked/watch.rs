@@ -3,7 +3,7 @@ use crate::durable::signals::Signals;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::{StoredTaskType, TaskStore, TaskStoreError};
+use crate::storage::{Inspection, StoredTaskType, TaskStore, TaskStoreError};
 use crate::{CancellationToken, TaskId, TaskStatus, TaskSubmitError};
 use kxed_core::audit::Actor;
 use std::sync::Arc;
@@ -149,7 +149,7 @@ async fn watch(
                 result = inspect => result.unwrap_or(Err(TaskStoreError::Unavailable)),
             };
             match result {
-                Ok(Some(snapshot)) => {
+                Ok(Inspection::Found(snapshot)) => {
                     if snapshot.task_type != task_type {
                         return Err(TaskStoreError::CorruptRecord);
                     }
@@ -161,10 +161,13 @@ async fn watch(
                         continue;
                     }
                 }
-                Ok(None) if confirmed || tokio::time::Instant::now() >= unconfirmed_until => {
+                Ok(Inspection::Expired { .. }) => return Ok(()),
+                Ok(Inspection::Absent)
+                    if confirmed || tokio::time::Instant::now() >= unconfirmed_until =>
+                {
                     return Ok(())
                 }
-                Ok(None) => {}
+                Ok(Inspection::Absent) => {}
                 Err(error) => {
                     retry(&shared, StorageOperation::Inspect, error)?;
                     failed = true;

@@ -7,11 +7,12 @@ impl SqlTaskStore {
     pub(in crate::storage::sql) async fn prune_storage(
         &self,
         limit: usize,
+        grace: std::time::Duration,
     ) -> Result<u64, TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
             return Err(TaskStoreError::InvalidRecord);
         }
-        let mut removed = self.prune_records(limit).await?;
+        let mut removed = self.prune_records(limit, grace).await?;
         if removed < limit as u64 {
             removed += self
                 .prune_cron_occurrences(limit - removed as usize)

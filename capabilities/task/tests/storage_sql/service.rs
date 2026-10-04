@@ -95,6 +95,7 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
         .inspect(task.id())
         .await
         .unwrap()
+        .found()
         .unwrap()
         .status
         .is_terminal());
@@ -167,7 +168,13 @@ async fn shutdown_releases_the_lease_of_a_task_waiting_for_retry() {
         .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
     host.service.shutdown().await.unwrap();
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(!record.status.is_terminal());
     assert!(record.lease.is_none());
 }

@@ -99,9 +99,10 @@ pub(super) async fn run(
         {
             let store = store.clone();
             let timeout = shared.settings.control_deadline;
+            let grace = shared.settings.result_ttl;
             pending.push(Box::pin(async move {
                 Completed::Pruned(
-                    tokio::time::timeout(timeout, store.prune(MAX_STORE_CLAIM_BATCH))
+                    tokio::time::timeout(timeout, store.prune(MAX_STORE_CLAIM_BATCH, grace))
                         .await
                         .unwrap_or(Err(TaskStoreError::Unavailable)),
                 )

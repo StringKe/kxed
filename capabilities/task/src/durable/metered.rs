@@ -2,9 +2,9 @@ use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
-    GraphMapCheckpoint, GraphProgress, GraphStore, StoredCronOccurrence, StoredCronSchedule,
-    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
-    TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError,
+    GraphMapCheckpoint, GraphProgress, GraphStore, Inspection, StoredCronOccurrence,
+    StoredCronSchedule, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
+    TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use crate::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
@@ -63,7 +63,7 @@ impl TaskStore for MeteredStore {
         self.inner.health()
     }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
-    metered!(Inspect, inspect(id: TaskId) -> Option<TaskSnapshot>);
+    metered!(Inspect, inspect(id: TaskId) -> Inspection);
     metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);
     metered!(Inspect, observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
     metered!(Claim, claim(request: TaskClaim) -> Vec<StoredTask>);
@@ -74,7 +74,7 @@ impl TaskStore for MeteredStore {
     metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
     metered!(Cancel, cancel_within(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
     metered!(Release, release(lease: TaskLease) -> bool);
-    metered!(Prune, prune(limit: usize) -> u64);
+    metered!(Prune, prune(limit: usize, grace: Duration) -> u64);
     metered!(Checkpoint, hold_unexplained(lease: TaskLease) -> Option<u32>);
     metered!(Health, clock() -> i64);
 }

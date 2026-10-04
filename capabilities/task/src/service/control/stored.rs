@@ -3,7 +3,7 @@ use crate::entry::{StoredOutcome, StoredResult};
 use crate::handle::{TaskControl, TaskResult};
 use crate::metrics::{ControlRejection, ResultReadOutcome};
 use crate::service::ServiceInner;
-use crate::storage::{TaskSnapshot, TaskStore, TaskStoreError};
+use crate::storage::{Inspection, TaskSnapshot, TaskStore, TaskStoreError};
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFuture, TaskId, TaskLookupError,
     TaskSpec, TaskStatus, TaskStatusError,
@@ -32,6 +32,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
             .map(|snapshot| snapshot.status)
             .map_err(|error| match error {
                 TaskLookupError::Storage(error) => TaskStatusError::Storage(error),
+                TaskLookupError::Expired => TaskStatusError::Expired,
                 _ => TaskStatusError::NotFound,
             })
         })
@@ -56,6 +57,13 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
                             .metrics
                             .record_read(ResultReadOutcome::NotFound);
                         ResultReadError::NotFound
+                    }
+                    TaskLookupError::Expired => {
+                        self.owner
+                            .runtime
+                            .metrics
+                            .record_read(ResultReadOutcome::Expired);
+                        ResultReadError::ResultExpired
                     }
                     _ => {
                         self.owner
@@ -160,11 +168,15 @@ pub(in crate::service) async fn inspect<T: TaskSpec>(
     id: TaskId,
     timeout: Duration,
 ) -> Result<TaskSnapshot, TaskLookupError> {
-    let snapshot = tokio::time::timeout(timeout, store.inspect(id))
+    let inspection = tokio::time::timeout(timeout, store.inspect(id))
         .await
         .map_err(|_| TaskLookupError::Storage(TaskStoreError::Unavailable))?
-        .map_err(TaskLookupError::Storage)?
-        .ok_or(TaskLookupError::NotFound)?;
+        .map_err(TaskLookupError::Storage)?;
+    let snapshot = match inspection {
+        Inspection::Found(snapshot) => snapshot,
+        Inspection::Expired { .. } => return Err(TaskLookupError::Expired),
+        Inspection::Absent => return Err(TaskLookupError::NotFound),
+    };
     if snapshot.task_type.kind != T::KIND {
         return Err(TaskLookupError::TypeMismatch {
             expected_kind: T::KIND,

@@ -2,7 +2,9 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（含 TiDB Cloud）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）与 `clock`（存储时钟，unix 毫秒）。
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、保留期、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）与 `clock`（存储时钟，unix 毫秒）。
+
+逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
 facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 

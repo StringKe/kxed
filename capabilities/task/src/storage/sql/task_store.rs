@@ -1,5 +1,5 @@
 use super::{
-    SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot,
+    Inspection, SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
     TaskStore, TaskStoreError,
 };
 use crate::{TaskFuture, TaskId, TaskStatus};
@@ -24,8 +24,8 @@ impl TaskStore for SqlTaskStore {
         self.gated(move |store| async move { store.read(id).await })
     }
 
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        self.gated(move |store| async move { store.snapshot(id).await })
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>> {
+        self.gated(move |store| async move { store.inspection(id).await })
     }
 
     fn settled_among(
@@ -105,8 +105,8 @@ impl TaskStore for SqlTaskStore {
         Box::pin(self.release_lease(lease))
     }
 
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        Box::pin(self.prune_storage(limit))
+    fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        Box::pin(self.prune_storage(limit, grace))
     }
 
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {

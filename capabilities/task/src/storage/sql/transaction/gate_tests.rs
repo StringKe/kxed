@@ -42,7 +42,7 @@ async fn saturated_background_reads_leave_a_permit_for_control_reads() {
     let inspected = tokio::time::timeout(Duration::from_secs(1), inspect)
         .await
         .expect("control read waited behind background reads");
-    assert!(inspected.unwrap().is_none());
+    assert!(matches!(inspected, Ok(crate::storage::Inspection::Absent)));
     drop(readers);
     store.close().await.unwrap();
 }
@@ -127,7 +127,7 @@ async fn an_abandoned_cancel_keeps_its_permit_until_it_finishes() {
     );
     lock.rollback().await.unwrap();
     assert!(returned(&gate).await);
-    let snapshot = store.inspect(id).await.unwrap().unwrap();
+    let snapshot = store.inspect(id).await.unwrap().found().unwrap();
     assert!(
         snapshot.status == crate::TaskStatus::Cancelled,
         "the abandoned cancel keeps running to its commit in the background"

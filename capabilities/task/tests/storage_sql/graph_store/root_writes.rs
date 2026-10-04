@@ -55,6 +55,7 @@ async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph
         .inspect(root.id)
         .await
         .unwrap()
+        .found()
         .unwrap()
         .status;
     let blocker = lock_graph(&fixture, root).await;

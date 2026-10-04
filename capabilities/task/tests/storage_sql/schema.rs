@@ -218,7 +218,7 @@ async fn a_table_with_full_lease_and_expiry_indexes_is_served_without_index_ddl(
         .and_where(Expr::col("id").eq(id.to_string()))
         .to_owned();
     database.execute(&expired).await.unwrap();
-    assert_eq!(store.prune(64).await.unwrap(), 1);
+    assert_eq!(store.prune(64, Duration::ZERO).await.unwrap(), 1);
     assert!(store.get(id).await.unwrap().is_none());
     store.close().await.unwrap();
     database.close().await.unwrap();

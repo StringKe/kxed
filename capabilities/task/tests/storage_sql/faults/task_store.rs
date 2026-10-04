@@ -3,7 +3,7 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot,
+    ClaimedTasks, Inspection, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
     TaskStore, TaskStoreError,
 };
 use kxed_task::{TaskFuture, TaskId, TaskStatus};
@@ -31,7 +31,7 @@ impl TaskStore for FaultStore {
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         self.inner.get(id)
     }
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>> {
         *self.inspections.lock().unwrap().entry(id).or_default() += 1;
         self.inner.inspect(id)
     }
@@ -194,11 +194,11 @@ impl TaskStore for FaultStore {
             self.inner.release(lease).await
         })
     }
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+    fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
         if take(&self.fail_prunes) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
-        self.inner.prune(limit)
+        self.inner.prune(limit, grace)
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()

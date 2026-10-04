@@ -32,7 +32,13 @@ async fn an_aborted_dispatcher_releases_its_leases_before_shutdown_returns() {
         .shutdown_for(Duration::from_millis(50))
         .await
         .is_err());
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
     assert!(record.lease.is_none(), "the release outlived shutdown");
 }
@@ -78,7 +84,13 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     store.block_cancel.store(false, Ordering::Release);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let record = fixture.store.inspect(handle.id()).await.unwrap().unwrap();
+            let record = fixture
+                .store
+                .inspect(handle.id())
+                .await
+                .unwrap()
+                .found()
+                .unwrap();
             if record.status == TaskStatus::Cancelled {
                 return;
             }

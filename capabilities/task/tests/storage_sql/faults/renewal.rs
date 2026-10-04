@@ -28,7 +28,13 @@ async fn transient_renewal_failures_are_retried_without_abandoning_the_attempt()
     tokio::time::sleep(Duration::from_millis(1600)).await;
     assert_eq!(host.state.attempts.lock().unwrap().len(), 1);
     assert_eq!(host.state.dropped.load(Ordering::Acquire), 0);
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Running);
     assert!(record.lease.is_some());
     host.state.gate.add_permits(1);

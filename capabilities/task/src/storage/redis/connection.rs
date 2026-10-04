@@ -1,7 +1,8 @@
 use super::{scripts, Inner, RedisTaskStore, RedisTaskStoreConfig, TaskStoreError};
 use fred::interfaces::{ClientLike, KeysInterface, LuaInterface};
 use fred::types::InfoKind;
-use std::sync::{atomic::AtomicUsize, Arc};
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
@@ -19,6 +20,7 @@ impl RedisTaskStore {
                 timeout: config.connect_timeout,
                 drivers: Mutex::new(drivers),
                 turn: AtomicUsize::new(0),
+                nonce: AtomicU64::new(uuid::Uuid::new_v4().as_u64_pair().0),
                 actor_id: config.actor_id,
             }),
         };

@@ -63,7 +63,7 @@ async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_b
         .is_empty());
     let mut removed = 0;
     for _ in 0..6 {
-        let count = fixture.store.prune(1).await.unwrap();
+        let count = fixture.store.prune(1, Duration::ZERO).await.unwrap();
         assert!(count <= 1);
         removed += count;
     }
@@ -95,7 +95,7 @@ async fn reusing_a_pruned_task_id_does_not_attach_a_new_task_to_an_old_occurrenc
         .await
         .unwrap()
         .is_empty());
-    assert_eq!(fixture.store.prune(1).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(1, Duration::ZERO).await.unwrap(), 1);
     assert!(fixture
         .store
         .get(task.admission.id)

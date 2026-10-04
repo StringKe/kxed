@@ -82,7 +82,13 @@ async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurren
         TaskSubmitError::Closed
     );
     for task in &tasks {
-        let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+        let record = fixture
+            .store
+            .inspect(task.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap();
         assert!(!record.status.is_terminal(), "{:?}", record.status);
         assert!(record.lease.is_none(), "the lease outlived the dispatcher");
     }

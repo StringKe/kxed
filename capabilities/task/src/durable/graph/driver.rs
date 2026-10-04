@@ -5,7 +5,7 @@ use crate::durable::job::Ran;
 use crate::durable::Renewal;
 use crate::entry::StoredOutcome;
 use crate::metrics::{GraphPhase, StorageOperation};
-use crate::storage::TaskStoreError;
+use crate::storage::{Inspection, TaskStoreError};
 use crate::TaskStatus;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -135,14 +135,9 @@ async fn watch(root: &GraphExecution) -> Result<(), TaskStoreError> {
         if std::mem::take(&mut inspect) {
             let snapshot = root.lease.store.inspect(root.lease.token.id);
             match tokio::time::timeout(settings.control_deadline, snapshot).await {
-                Ok(Ok(snapshot))
-                    if snapshot
-                        .as_ref()
-                        .is_none_or(|snapshot| snapshot.lease != Some(root.lease.token)) =>
-                {
-                    break;
+                Ok(Ok(Inspection::Found(snapshot))) if snapshot.lease == Some(root.lease.token) => {
                 }
-                Ok(Ok(_)) => {}
+                Ok(Ok(_)) => break,
                 error => {
                     inspect = true;
                     storage_error(root, StorageOperation::Inspect, error)?;

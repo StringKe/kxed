@@ -117,7 +117,7 @@ async fn a_reused_root_identifier_cannot_reopen_its_old_graph() {
         .unwrap());
     assert!(fixture.store.graph_progress(old).await.unwrap().is_none());
     for _ in 0..4 {
-        fixture.store.prune(1).await.unwrap();
+        fixture.store.prune(1, Duration::ZERO).await.unwrap();
     }
     assert!(fixture.store.graph_progress(lease).await.unwrap().is_some());
 }

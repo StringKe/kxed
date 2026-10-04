@@ -133,7 +133,13 @@ async fn an_attempt_interrupted_by_shutdown_returns_to_queued() {
         .shutdown_for(Duration::from_secs(3))
         .await
         .unwrap();
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Queued);
     assert!(record.lease.is_none());
 }
@@ -141,7 +147,7 @@ async fn an_attempt_interrupted_by_shutdown_returns_to_queued() {
 async fn terminal(fixture: &DatabaseFixture, id: TaskId) -> TaskStatus {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let record = fixture.store.inspect(id).await.unwrap().unwrap();
+            let record = fixture.store.inspect(id).await.unwrap().found().unwrap();
             if record.status.is_terminal() {
                 return record.status;
             }

@@ -216,7 +216,7 @@ async fn a_pruned_identifier_cannot_revive_an_old_lease() {
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
         .to_owned();
     fixture.database.execute(&expired).await.unwrap();
-    assert_eq!(fixture.store.prune(1).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(1, Duration::ZERO).await.unwrap(), 1);
     fixture.store.admit(task).await.unwrap();
     let new = fixture
         .store

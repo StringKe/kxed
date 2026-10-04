@@ -104,6 +104,9 @@ pub enum TaskStatusError {
     /// `OwnerUnavailable` 分开才能让调用方知道「不用再问了」。
     #[error("Task instance was not found")]
     NotFound,
+    /// 持久存储里的终态记录已过保留期、仍在宽限期内：记录确实存在过，与从未存在的 `NotFound` 分开。
+    #[error("Task result has expired")]
+    Expired,
 }
 
 #[non_exhaustive]
@@ -149,6 +152,9 @@ pub enum TaskLookupError {
     Storage(#[source] crate::storage::TaskStoreError),
     #[error("Task instance was not found")]
     NotFound,
+    /// 持久存储里的终态记录已过保留期、仍在宽限期内；记录无快照可比对，不做类型校验。
+    #[error("Task result has expired")]
+    Expired,
     /// 至少有一个成员没有给出结论。`NotFound` 要求全部成员都回答「没有」，
     /// 问不到的成员上可能正好有这条记录，把它写成不存在就是在编造事实。
     #[error("Task owner is unavailable")]

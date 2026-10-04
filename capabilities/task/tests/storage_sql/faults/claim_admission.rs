@@ -124,7 +124,13 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
         let line = format!("kxed_task_reject_total{{scope=\"admission\",reason=\"{reason}\"}} 0");
         assert!(metrics.lines().any(|metric| metric == line), "{metrics}");
     }
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(record.lease.is_none());
     assert_eq!(record.status, kxed_task::TaskStatus::Queued);
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);

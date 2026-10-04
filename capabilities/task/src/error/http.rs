@@ -109,6 +109,9 @@ impl From<TaskStatusError> for AppErr {
             TaskStatusError::NotFound => {
                 coded(StatusCode::NOT_FOUND, "task_not_found", error.to_string())
             }
+            TaskStatusError::Expired => {
+                coded(StatusCode::GONE, "task_result_expired", error.to_string())
+            }
         }
     }
 }
@@ -157,6 +160,9 @@ impl From<TaskLookupError> for AppErr {
             TaskLookupError::Storage(error) => storage(error),
             TaskLookupError::OwnerUnavailable => {
                 unavailable("task_owner_unavailable", error.to_string())
+            }
+            TaskLookupError::Expired => {
+                coded(StatusCode::GONE, "task_result_expired", error.to_string())
             }
             // 类型或版本不符对调用方等同于这个 id 下没有它要的 Task，细节不进响应体。
             TaskLookupError::NotFound

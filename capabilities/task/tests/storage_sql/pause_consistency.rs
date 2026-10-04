@@ -1,4 +1,4 @@
-use super::pause_scenario::{finished, result, Paused, EXCLUSIVE};
+use super::pause_scenario::{finished, result, Paused, EXCLUSIVE, PAUSE};
 use super::support::{admission, claim, DatabaseFixture};
 use kxed_core::audit::ActorIdKind;
 use kxed_task::storage::{SqlTaskStore, TaskStore};
@@ -27,7 +27,10 @@ async fn cancelled_calls_during_pause_do_not_hide_terminal_records() {
         Arc::new(fixture.reconnect().await),
         admission,
         claim(1),
-        &container,
+        async || {
+            let _paused = Paused::new(&container);
+            tokio::time::sleep(PAUSE).await;
+        },
     )
     .await;
 }
@@ -54,7 +57,7 @@ async fn begin_cancelled_during_pause_leaves_no_transaction_on_the_connection() 
     .await
     .unwrap();
     let old = finished(&fixture.store, &admission, &claim(1)).await[0];
-    assert!(single.inspect(old.id).await.unwrap().is_some());
+    assert!(single.inspect(old.id).await.unwrap().found().is_some());
     {
         let _paused = Paused::new(&container);
         let finish = single.finish(
@@ -68,9 +71,9 @@ async fn begin_cancelled_during_pause_leaves_no_transaction_on_the_connection() 
             .is_err());
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    assert!(single.inspect(old.id).await.unwrap().is_some());
+    assert!(single.inspect(old.id).await.unwrap().found().is_some());
     for fresh in finished(&fixture.store, &admission, &claim(1)).await {
-        let snapshot = single.inspect(fresh.id).await.unwrap();
+        let snapshot = single.inspect(fresh.id).await.unwrap().found();
         assert_eq!(
             snapshot.map(|snapshot| snapshot.status),
             Some(TaskStatus::Succeeded),

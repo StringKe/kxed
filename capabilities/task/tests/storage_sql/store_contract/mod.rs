@@ -13,6 +13,7 @@ pub mod admission;
 pub mod checkpoint;
 pub mod cron;
 pub mod graph;
+pub mod retention;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
 pub type Store = Arc<dyn TaskStore>;
@@ -51,6 +52,7 @@ macro_rules! contract_cases {
             graph::a_released_root_is_queued_and_reopens_in_its_phase,
             graph::child_pages_are_contiguous,
             graph::cancelling_the_root_revokes_unfinished_children,
+            retention::an_expired_record_stays_distinguishable_from_absent_until_the_grace_ends,
         );
     };
 }

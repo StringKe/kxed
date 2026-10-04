@@ -1,6 +1,5 @@
 local base = KEYS[1]
 local op = ARGV[1]
-local request = cjson.decode(ARGV[2])
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local now_text = string.format('%.0f', now)
@@ -106,11 +105,17 @@ local function effective(record)
     return redis.call('HGET', task_key(record.id), 'r')
 end
 
-local function visible(record)
+-- 不可见时返回生效的过期时刻；graph 已关闭的未结束 child 按 graph 的 expires 过期。
+local function expired_at(record)
     local graph = parent(record)
-    if record.state < 6 and (not graph or not graph.closed) then return true end
+    if record.state < 6 and (not graph or not graph.closed) then return nil end
     local expires = record.state < 6 and graph.expires or record.expires
-    return less(now_text, expires) or pinned(record)
+    if less(now_text, expires) or pinned(record) then return nil end
+    return expires
+end
+
+local function visible(record)
+    return expired_at(record) == nil
 end
 
 local function task_reply(record, input)

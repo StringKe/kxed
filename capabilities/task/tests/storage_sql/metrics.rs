@@ -1,6 +1,9 @@
 use super::service_support::{options, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
-use kxed_task::{CancelOutcome, InstanceTrigger, TaskOutcome, TaskService, TaskStatus};
+use kxed_task::{
+    CancelOutcome, InstanceTrigger, ResultReadError, TaskLookupError, TaskOutcome, TaskService,
+    TaskStatus, TaskStatusError,
+};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -77,6 +80,39 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
     assert!(metrics
         .lines()
         .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2"));
+}
+
+/// 持久结果过了 `result_ttl`、仍在宽限期内：查询、状态与结果读取都报告已过期，结果读取按 `expired` 计数。
+#[tokio::test]
+async fn a_stored_result_past_its_retention_reads_as_expired() {
+    let fixture = DatabaseFixture::new().await;
+    let mut settings = super::service_support::settings();
+    settings.result_ttl = Duration::from_secs(2);
+    let host = Host::with_settings(Arc::new(fixture.store.clone()), 4, settings).await;
+    let probe = Probe {
+        wait: false,
+        failures: 0,
+    };
+    let task = host
+        .service
+        .submit(probe, InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    assert!(matches!(
+        settled(&task).await.unwrap().as_ref(),
+        TaskOutcome::Succeeded(_)
+    ));
+    tokio::time::sleep(Duration::from_millis(2_300)).await;
+    let lookup = host.service.lookup::<Probe>(task.id()).await;
+    assert_eq!(lookup.err(), Some(TaskLookupError::Expired));
+    assert_eq!(task.status().await, Err(TaskStatusError::Expired));
+    assert_eq!(
+        task.result().await.err(),
+        Some(ResultReadError::ResultExpired)
+    );
+    let expired = "kxed_task_result_read_total{outcome=\"expired\"} ";
+    assert_eq!(sample(&host.service, expired), 1.0);
+    host.service.shutdown().await.unwrap();
 }
 
 pub(super) fn sample(service: &TaskService, prefix: &str) -> f64 {

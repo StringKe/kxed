@@ -57,6 +57,7 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
             .inspect(task.id())
             .await
             .unwrap()
+            .found()
             .unwrap()
             .lease
             .is_none());

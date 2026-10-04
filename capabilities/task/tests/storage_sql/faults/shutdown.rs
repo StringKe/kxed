@@ -41,7 +41,13 @@ async fn plugin_shutdown_releases_a_retry_due_after_the_drain_window_without_a_t
         .shutdown()
         .await
         .expect("a retry due after the drain window is released when the drain starts");
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Scheduled);
     assert!(record.lease.is_none());
 }
@@ -74,7 +80,13 @@ async fn shutdown_commits_a_result_that_is_already_in_hand() {
         .shutdown_for(Duration::from_secs(3))
         .await
         .unwrap();
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Succeeded);
     assert_eq!(host.state.attempts.lock().unwrap().len(), 1);
 }
@@ -100,7 +112,13 @@ async fn shutdown_commits_a_graph_result_that_is_already_in_hand() {
         .shutdown_for(Duration::from_secs(3))
         .await
         .unwrap();
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Succeeded);
     assert_eq!(host.stages.reducers.load(Ordering::Acquire), 1);
 }
@@ -178,7 +196,7 @@ async fn shutdown_keeps_a_started_reducer_when_the_graph_result_in_hand_is_not_c
 
 async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
     tokio::time::timeout(Duration::from_secs(5), async {
-        while store.inspect(id).await.unwrap().unwrap().status != TaskStatus::Succeeded {
+        while store.inspect(id).await.unwrap().found().unwrap().status != TaskStatus::Succeeded {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -227,6 +245,12 @@ async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_bu
         .shutdown()
         .await
         .expect("the running Task finishes inside the drain window");
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, kxed_task::TaskStatus::Succeeded);
 }

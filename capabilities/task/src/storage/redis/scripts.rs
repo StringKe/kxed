@@ -1,6 +1,7 @@
 use super::{RedisTaskStore, TaskStoreError};
 use fred::interfaces::LuaInterface;
 use fred::types::Value;
+use std::sync::atomic::Ordering;
 use tokio::sync::OnceCell;
 
 pub(super) struct Script {
@@ -17,42 +18,40 @@ impl Script {
     }
 }
 
-pub(super) static TASKS: Script = Script::new(concat!(
-    include_str!("scripts/common.lua"),
-    "\n",
-    include_str!("scripts/tasks.lua")
-));
-pub(super) static CLAIM: Script = Script::new(concat!(
-    include_str!("scripts/common.lua"),
-    "\n",
-    include_str!("scripts/claim.lua")
-));
-pub(super) static GRAPH: Script = Script::new(concat!(
-    include_str!("scripts/common.lua"),
-    "\n",
-    include_str!("scripts/graph.lua")
-));
-pub(super) static CRON: Script = Script::new(concat!(
-    include_str!("scripts/common.lua"),
-    "\n",
-    include_str!("scripts/cron.lua")
-));
-pub(super) static PRUNE: Script = Script::new(concat!(
-    include_str!("scripts/common.lua"),
-    "\n",
-    include_str!("scripts/prune.lua")
-));
-pub(super) static CLOCK: Script =
-    Script::new(concat!(include_str!("scripts/common.lua"), "\nreturn now"));
+/// 每个脚本把回复包成 `{nonce, reply}`：回复错位时客户端拿到的 nonce 不是本次调用的，不会把别的调用的 nil 当成结论。
+/// common 与操作体一起放进 `__main`，操作体顶层的 `return` 因此只结束 `__main`。
+macro_rules! enveloped {
+    ($body:expr) => {
+        Script::new(concat!(
+            "local request = cjson.decode(ARGV[2])\nlocal function __main()\n",
+            include_str!("scripts/common.lua"),
+            "\n",
+            $body,
+            "\nend\nreturn {request.nonce, __main()}"
+        ))
+    };
+}
+
+pub(super) static TASKS: Script = enveloped!(include_str!("scripts/tasks.lua"));
+pub(super) static CLAIM: Script = enveloped!(include_str!("scripts/claim.lua"));
+pub(super) static GRAPH: Script = enveloped!(include_str!("scripts/graph.lua"));
+pub(super) static CRON: Script = enveloped!(include_str!("scripts/cron.lua"));
+pub(super) static PRUNE: Script = enveloped!(include_str!("scripts/prune.lua"));
+pub(super) static CLOCK: Script = enveloped!("return now");
+
+/// xtask db-outage 按这条字面量统计回复错位，改动时同步 `tools/xtask/src/db_outage/observe.rs`。
+pub(super) const REPLY_MISMATCH: &str = "Redis reply does not belong to this call";
 
 impl RedisTaskStore {
     pub(super) async fn eval(
         &self,
         script: &Script,
         operation: &str,
-        request: serde_json::Value,
+        mut request: serde_json::Value,
         bytes: &[bytes::Bytes],
     ) -> Result<Value, TaskStoreError> {
+        let nonce = format!("{:x}", self.inner.nonce.fetch_add(1, Ordering::Relaxed));
+        request["nonce"] = serde_json::Value::from(nonce.as_str());
         // 未连接的客户端只会把命令排进重连队列，先选已连接的；全部断开时才排队，等调用方期限决定去留。
         let client = self.inner.pool.next_connected();
         let hash = script
@@ -66,7 +65,7 @@ impl RedisTaskStore {
             Value::from(request.to_string()),
         ];
         args.extend(bytes.iter().cloned().map(Value::from));
-        match client
+        let reply = match client
             .evalsha(hash.clone(), keys.clone(), args.clone())
             .await
         {
@@ -79,30 +78,30 @@ impl RedisTaskStore {
                 client
                     .evalsha(hash.clone(), keys, args)
                     .await
-                    .map_err(error)
+                    .map_err(error)?
             }
-            result => result.map_err(error),
-        }
+            result => result.map_err(error)?,
+        };
+        opened(reply, &nonce).ok_or_else(|| {
+            tracing::error!(operation, expected_nonce = nonce, "{REPLY_MISMATCH}");
+            TaskStoreError::Unavailable
+        })
     }
+}
 
-    /// 按 id 读取的脚本回显请求 id：裸 nil 或别的 id 说明这条回复不属于本次读取，不能当作记录不存在。
-    pub(super) async fn read(
-        &self,
-        script: &Script,
-        operation: &str,
-        id: String,
-    ) -> Result<Value, TaskStoreError> {
-        let value = self
-            .eval(script, operation, serde_json::json!({"id": id}), &[])
-            .await?;
-        match value.convert::<(String, Value)>() {
-            Ok((echoed, reply)) if echoed == id => Ok(reply),
-            _ => {
-                tracing::error!(id, operation, "Redis reply does not belong to this read");
-                Err(TaskStoreError::Unavailable)
-            }
-        }
+/// 脚本返回 nil 或 false 时封套只剩 nonce 一项，按 `Value::Null` 交给调用方。
+fn opened(reply: Value, nonce: &str) -> Option<Value> {
+    let Value::Array(mut items) = reply else {
+        return None;
+    };
+    if items.len() > 2 || items.first().and_then(Value::as_str).as_deref() != Some(nonce) {
+        return None;
     }
+    Some(if items.len() == 2 {
+        items.pop().unwrap_or(Value::Null)
+    } else {
+        Value::Null
+    })
 }
 
 pub(super) fn error(error: fred::error::Error) -> TaskStoreError {

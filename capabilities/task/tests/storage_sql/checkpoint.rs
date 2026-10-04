@@ -27,7 +27,13 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
         .checkpoint(lease, progress.clone())
         .await
         .unwrap());
-    let snapshot = fixture.store.inspect(input.id).await.unwrap().unwrap();
+    let snapshot = fixture
+        .store
+        .inspect(input.id)
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(snapshot.status, TaskStatus::Scheduled);
     assert_eq!(snapshot.lease, Some(lease));
     let saved = fixture.store.get(input.id).await.unwrap().unwrap();
@@ -35,7 +41,13 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
     assert_eq!(saved.admission.fingerprint, input.fingerprint);
     assert_eq!(saved.admission.due_unix_millis, i64::MAX);
     assert!(fixture.store.release(lease).await.unwrap());
-    let released = fixture.store.inspect(input.id).await.unwrap().unwrap();
+    let released = fixture
+        .store
+        .inspect(input.id)
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(released.status, TaskStatus::Scheduled);
     assert!(fixture.store.claim(claim(2)).await.unwrap().is_empty());
     assert!(!fixture.store.checkpoint(lease, progress).await.unwrap());

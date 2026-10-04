@@ -164,7 +164,13 @@ async fn facade_uses_injected_storage_without_closing_the_callers_pool() {
     running.shutdown().await.unwrap();
     store.health().await.unwrap();
     assert_eq!(
-        store.inspect(task.id()).await.unwrap().unwrap().status,
+        store
+            .inspect(task.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .status,
         TaskStatus::Succeeded
     );
     store.close().await.unwrap();

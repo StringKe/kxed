@@ -2,9 +2,7 @@ use super::graph_service::support::{result, Fold, Host as GraphHost};
 use super::metrics::sample;
 use super::support::{admission, claim, DatabaseFixture, DATABASE_SLOTS};
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_task::storage::{
-    SqlTaskStore, SqlTaskStoreConfig, TaskSnapshot, TaskStore, TaskStoreError,
-};
+use kxed_task::storage::{Inspection, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use kxed_task::{
     InstanceTrigger, TaskHandle, TaskOptions, TaskOutcome, TaskStatus, TaskStatusError,
 };
@@ -54,7 +52,7 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
     assert_eq!(cancel.await, Err(TaskStoreError::Overloaded));
     held.rollback().await.unwrap();
     assert!(store.get(queued.id).await.unwrap().is_none());
-    let snapshot = store.inspect(admitted).await.unwrap().unwrap();
+    let snapshot = store.inspect(admitted).await.unwrap().found().unwrap();
     assert!(!snapshot.status.is_terminal());
     database.close().await.unwrap();
 }
@@ -259,22 +257,21 @@ impl Tally {
 
     fn inspect(
         &mut self,
-        inspected: Result<
-            Result<Option<TaskSnapshot>, TaskStoreError>,
-            tokio::time::error::Elapsed,
-        >,
+        inspected: Result<Result<Inspection, TaskStoreError>, tokio::time::error::Elapsed>,
         started: Instant,
     ) {
         self.slowest = self.slowest.max(started.elapsed());
         match inspected {
-            Ok(Ok(Some(snapshot))) if snapshot.status == TaskStatus::WaitingChildren => {
+            Ok(Ok(Inspection::Found(snapshot)))
+                if snapshot.status == TaskStatus::WaitingChildren =>
+            {
                 self.reads += 1
             }
             Err(_) | Ok(Err(TaskStoreError::Unavailable)) => self.unavailable += 1,
-            Ok(Ok(Some(snapshot))) => self
+            Ok(Ok(Inspection::Found(snapshot))) => self
                 .unexpected
                 .push(format!("inspect {:?}", snapshot.status)),
-            Ok(Ok(None)) => self.unexpected.push("inspect missing".to_owned()),
+            Ok(Ok(_)) => self.unexpected.push("inspect missing".to_owned()),
             Ok(Err(error)) => self.unexpected.push(format!("inspect {error:?}")),
         }
     }

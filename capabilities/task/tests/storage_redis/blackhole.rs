@@ -127,7 +127,7 @@ async fn a_blackholed_server_fails_bounded_and_recovers_without_a_new_store() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(store.inspect(id).await.unwrap().is_some());
+    assert!(store.inspect(id).await.unwrap().found().is_some());
     store.admit(admission()).await.unwrap();
     drop(store);
     fixture.close().await;

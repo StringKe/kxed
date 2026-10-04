@@ -83,6 +83,22 @@ fn read_and_control_errors_map_to_their_http_class() {
         StatusCode::NOT_FOUND,
         "task_not_found",
     );
+    for expired in [
+        AppErr::from(TaskLookupError::Expired),
+        AppErr::from(TaskStatusError::Expired),
+    ] {
+        check(expired, StatusCode::GONE, "task_result_expired");
+    }
+    check(
+        TaskLookupError::NotFound,
+        StatusCode::NOT_FOUND,
+        "task_not_found",
+    );
+    check(
+        TaskStatusError::NotFound,
+        StatusCode::NOT_FOUND,
+        "task_not_found",
+    );
     check(
         TaskControlError::Timeout,
         StatusCode::GATEWAY_TIMEOUT,

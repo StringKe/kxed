@@ -68,13 +68,13 @@ async fn corrupt_retention_entries_are_quarantined_and_do_not_block_pruning() {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(64).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 1);
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
     assert_eq!(
         quarantined(&fixture).await,
         vec![missing, "unknown".to_owned()]
     );
-    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
     fixture.close().await;
 }
 
@@ -95,12 +95,12 @@ async fn a_mistyped_retention_entry_is_quarantined_instead_of_failing_the_prune(
     let key = format!("{}:task:{}", fixture.base(), task.id);
     let _: i64 = fixture.client.eval("local m = cjson.decode(redis.call('HGET', KEYS[1], 'm')); m.parent = {depth = 1}; return redis.call('HSET', KEYS[1], 'm', cjson.encode(m))", vec![key], Vec::<String>::new()).await.unwrap();
     tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
     assert_eq!(
         quarantined(&fixture).await,
         vec![format!("task:{}", task.id)]
     );
-    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
     fixture.close().await;
 }
 

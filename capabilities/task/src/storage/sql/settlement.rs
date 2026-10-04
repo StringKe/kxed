@@ -214,15 +214,20 @@ impl SqlTaskStore {
         Ok(self.read(id).await?.map(|record| record.status))
     }
 
-    pub(super) async fn prune_records(&self, limit: usize) -> Result<u64, TaskStoreError> {
+    pub(super) async fn prune_records(
+        &self,
+        limit: usize,
+        grace: Duration,
+    ) -> Result<u64, TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
             return Err(TaskStoreError::InvalidRecord);
         }
+        let grace = i64::try_from(grace.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
         let expired = self
             .scope()
             .add(Expr::col("format_version").eq(FORMAT))
             .add(Expr::col("state").is_in(6_i64..11))
-            .add(Expr::col("expires").lte(self.now()))
+            .add(Expr::col("expires").lte(self.now().sub(grace)))
             .add(Expr::cust(RETAINED))
             .add(Expr::exists(self.graph_child_link()).not());
         let query = Query::select()

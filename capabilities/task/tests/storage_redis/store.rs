@@ -118,6 +118,7 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
             .inspect(task.id)
             .await
             .unwrap()
+            .found()
             .unwrap()
             .result,
         Some("done".into())
@@ -243,6 +244,6 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(1).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(1, Duration::ZERO).await.unwrap(), 1);
     fixture.close().await;
 }

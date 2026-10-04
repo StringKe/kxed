@@ -1,7 +1,8 @@
 use super::TaskStoreError;
 use fred::clients::Pool;
 use kxed_core::audit::ActorIdKind;
-use std::sync::{atomic::AtomicUsize, Arc};
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
@@ -13,6 +14,7 @@ mod cron;
 mod cron_record;
 mod graph;
 mod graph_record;
+mod inspection;
 mod record;
 mod scripts;
 mod tasks;
@@ -31,6 +33,8 @@ struct Inner {
     timeout: Duration,
     drivers: Mutex<Vec<tokio::task::JoinHandle<Result<(), fred::error::Error>>>>,
     turn: AtomicUsize,
+    /// 每次脚本调用取一个值作 nonce，只需在连接存续期内不重复；随机起点让重启前后的进程不共用序列。
+    nonce: AtomicU64,
     actor_id: ActorIdKind,
 }
 

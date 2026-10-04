@@ -14,6 +14,8 @@ mod lifecycle;
 mod pause_consistency;
 mod persistence;
 mod process;
+mod reply_integrity;
+mod retention;
 mod store;
 mod support;
 

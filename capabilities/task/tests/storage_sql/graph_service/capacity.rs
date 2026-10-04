@@ -67,6 +67,7 @@ async fn coordinator_memory_is_reserved_before_claiming_another_graph() {
         .inspect(second.id())
         .await
         .unwrap()
+        .found()
         .unwrap()
         .lease
         .is_none());
@@ -97,6 +98,7 @@ async fn a_process_without_scheduling_admits_graphs_for_another_process_to_coord
         .inspect(task.id())
         .await
         .unwrap()
+        .found()
         .unwrap()
         .lease
         .is_none());
@@ -143,13 +145,27 @@ async fn a_graph_opened_with_a_larger_per_root_limit_is_coordinated_by_a_smaller
 async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_lease() {
     let fixture = DatabaseFixture::new().await;
     let id = paused_graph(&fixture, 4096).await;
-    let opener = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+    let opener = fixture
+        .store
+        .inspect(id)
+        .await
+        .unwrap()
+        .found()
+        .unwrap()
+        .lease;
     let mut settings = bounded(256 * 1024);
     settings.storage_lease_duration = Duration::from_secs(30);
     let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let lease = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+            let lease = fixture
+                .store
+                .inspect(id)
+                .await
+                .unwrap()
+                .found()
+                .unwrap()
+                .lease;
             if lease.is_some_and(|lease| opener.is_none_or(|opener| opener.owner != lease.owner)) {
                 return;
             }
@@ -168,6 +184,7 @@ async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_l
         .inspect(id)
         .await
         .unwrap()
+        .found()
         .unwrap()
         .lease
         .is_none());
@@ -179,14 +196,29 @@ async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_l
 async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the_process() {
     let fixture = DatabaseFixture::new().await;
     let id = paused_graph(&fixture, 4096).await;
-    let opener = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+    let opener = fixture
+        .store
+        .inspect(id)
+        .await
+        .unwrap()
+        .found()
+        .unwrap()
+        .lease;
     let settings = bounded(256 * 1024);
     let lease_duration = settings.storage_lease_duration;
     let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
     let mut claims: Vec<(u64, Instant)> = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         while claims.len() < 2 {
-            if let Some(lease) = fixture.store.inspect(id).await.unwrap().unwrap().lease {
+            if let Some(lease) = fixture
+                .store
+                .inspect(id)
+                .await
+                .unwrap()
+                .found()
+                .unwrap()
+                .lease
+            {
                 if opener.is_none_or(|opener| opener.owner != lease.owner)
                     && claims
                         .last()

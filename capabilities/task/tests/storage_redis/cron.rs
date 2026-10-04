@@ -216,7 +216,7 @@ async fn cron_cursor_skips_expired_occurrences_without_scanning_unbounded_lua() 
         .await
         .unwrap();
     assert_eq!(second[0].id.scheduled_unix_millis(), 147);
-    while fixture.store.prune(64).await.unwrap() != 0 {}
+    while fixture.store.prune(64, Duration::ZERO).await.unwrap() != 0 {}
     assert_eq!(fixture.store.cron_occurrences(query).await.unwrap(), first);
     fixture.close().await;
 }

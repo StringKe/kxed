@@ -10,7 +10,13 @@ async fn handed_off(
     task: &TaskHandle<Probe>,
 ) {
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
     source.shutdown().await.unwrap();
     let recovered = crate::service_support::Host::new(Arc::new(fixture.store.clone()), 3).await;

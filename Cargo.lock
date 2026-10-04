@@ -2811,6 +2811,7 @@ dependencies = [
  "kxed-macros",
  "postcard",
  "proptest",
+ "redis-protocol",
  "sea-orm",
  "serde",
  "serde_json",

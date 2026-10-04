@@ -44,7 +44,13 @@ async fn releasing_a_task_waiting_for_retry_keeps_it_scheduled() {
     };
     assert!(fixture.store.checkpoint(lease, retry).await.unwrap());
     assert!(fixture.store.release(lease).await.unwrap());
-    let released = fixture.store.inspect(task.id).await.unwrap().unwrap();
+    let released = fixture
+        .store
+        .inspect(task.id)
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(released.status, TaskStatus::Scheduled);
     assert!(fixture.store.claim(claim(2)).await.unwrap().is_empty());
     fixture.close().await;

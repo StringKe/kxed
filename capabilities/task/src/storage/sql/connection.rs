@@ -203,7 +203,10 @@ mod tests {
         };
         assert_eq!(store.renew(lease, Duration::from_secs(1)).await, Ok(false));
         drop(held);
-        assert!(store.inspect(id).await.unwrap().is_none());
+        assert!(matches!(
+            store.inspect(id).await,
+            Ok(crate::storage::Inspection::Absent)
+        ));
         store.close().await.unwrap();
     }
 
@@ -306,6 +309,7 @@ mod tests {
             .inspect(id)
             .await
             .unwrap()
+            .found()
             .unwrap()
             .status
             .is_terminal());

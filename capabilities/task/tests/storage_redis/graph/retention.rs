@@ -81,7 +81,7 @@ async fn cancellation_fences_children_and_cleanup_is_bounded_across_root_reuse()
         .unwrap();
     let mut removed = 0;
     loop {
-        let count = fixture.store.prune(7).await.unwrap();
+        let count = fixture.store.prune(7, Duration::ZERO).await.unwrap();
         assert!(count <= 7);
         removed += count;
         if count == 0 {
@@ -129,7 +129,7 @@ async fn child_results_remain_visible_until_the_root_retention_expires() {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(10)).await;
-    fixture.store.prune(64).await.unwrap();
+    fixture.store.prune(64, Duration::ZERO).await.unwrap();
     assert!(fixture.store.get(child.task.id).await.unwrap().is_some());
     fixture.store.seal_graph(root, 1).await.unwrap();
     fixture
@@ -155,6 +155,6 @@ async fn child_results_remain_visible_until_the_root_retention_expires() {
     assert!(fixture.store.get(child.task.id).await.unwrap().is_some());
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert!(fixture.store.get(child.task.id).await.unwrap().is_none());
-    while fixture.store.prune(4).await.unwrap() != 0 {}
+    while fixture.store.prune(4, Duration::ZERO).await.unwrap() != 0 {}
     fixture.close().await;
 }

@@ -95,7 +95,13 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .await
         .unwrap()
         .is_empty());
-    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(task.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, TaskStatus::Scheduled);
     assert!(record.lease.is_none());
     assert!(state.attempts.lock().unwrap().is_empty());
@@ -105,6 +111,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .inspect(task.id())
         .await
         .unwrap()
+        .found()
         .unwrap()
         .lease
         .is_none());
@@ -199,7 +206,14 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
             let id = task.id();
             manager.shutdown().await.unwrap();
             assert_eq!(
-                fixture.store.inspect(id).await.unwrap().unwrap().status,
+                fixture
+                    .store
+                    .inspect(id)
+                    .await
+                    .unwrap()
+                    .found()
+                    .unwrap()
+                    .status,
                 TaskStatus::Scheduled
             );
             id

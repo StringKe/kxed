@@ -270,7 +270,13 @@ async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
     until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
     store.block_cancel.store(false, Ordering::Release);
     let _ = host.service.shutdown_for(Duration::from_secs(3)).await;
-    let record = fixture.store.inspect(handle.id()).await.unwrap().unwrap();
+    let record = fixture
+        .store
+        .inspect(handle.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert_eq!(record.status, kxed_task::TaskStatus::Cancelled);
 }
 

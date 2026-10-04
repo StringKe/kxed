@@ -1,15 +1,23 @@
 local removed, scanned = 0, 0
 
+-- 过了 expires 的终态记录在宽限期内只是读成 expired，到 expires + grace 才物理删除。
+local function deletable(expires)
+    return not less(now_text, add(expires, request.grace))
+end
+
 local function prune_graph(id, graph)
     local key = graph_key(id)
     if not graph.closed then fail('CORRUPT') end
-    if less(now_text, graph.expires) then return end
+    if not deletable(graph.expires) then
+        redis.call('ZADD', base .. ':expires', tonumber(add(graph.expires, request.grace)), 'graph:' .. id)
+        return
+    end
     local ids = redis.call('ZRANGE', key .. ':children', 0, request.limit - removed - 1)
     for _, child_id in ipairs(ids) do
         local child = load(task_key(child_id))
         if not child or child.parent ~= id then fail('CORRUPT') end
         local result = effective(child)
-        if not less(now_text, child.expires) then
+        if deletable(child.expires) then
             delete_task(child)
         else
             unlink_child(child)
@@ -40,8 +48,8 @@ local function prune_entry(entry)
         if pinned(record) then
             local graph = parent(record)
             redis.call('ZADD', base .. ':expires', graph.closed and tonumber(graph.expires) or now + 1000, entry)
-        elseif less(now_text, record.expires) then
-            redis.call('ZADD', base .. ':expires', tonumber(record.expires), entry)
+        elseif not deletable(record.expires) then
+            redis.call('ZADD', base .. ':expires', tonumber(add(record.expires, request.grace)), entry)
         else
             delete_task(record)
             removed = removed + 1

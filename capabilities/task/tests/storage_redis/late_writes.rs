@@ -1,6 +1,6 @@
 use super::support::{admission, until, Fixture};
 use fred::interfaces::ClientLike;
-use kxed_task::storage::{TaskStore, TaskStoreError};
+use kxed_task::storage::{Inspection, TaskStore, TaskStoreError};
 use std::time::Duration;
 
 fn docker(args: &[&str]) {
@@ -52,7 +52,8 @@ async fn admissions_abandoned_during_a_blackhole_are_not_written_after_it_lifts(
     until(healthy).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
     for task in &abandoned {
-        assert!(fixture.store.inspect(task.id).await.unwrap().is_none());
+        let inspection = fixture.store.inspect(task.id).await.unwrap();
+        assert!(matches!(inspection, Inspection::Absent));
     }
     fixture.close().await;
     super::blackhole::drained(&container, baseline).await;
@@ -87,7 +88,8 @@ async fn admissions_abandoned_while_redis_is_down_are_not_written_after_reconnec
     // 每个池内客户端各自重连并清空排队命令，退避上限 1s。
     tokio::time::sleep(Duration::from_secs(3)).await;
     for task in &abandoned {
-        assert!(fixture.store.inspect(task.id).await.unwrap().is_none());
+        let inspection = fixture.store.inspect(task.id).await.unwrap();
+        assert!(matches!(inspection, Inspection::Absent));
     }
     fixture.close().await;
 }

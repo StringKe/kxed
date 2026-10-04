@@ -197,7 +197,13 @@ async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
         .unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
-    let root = fixture.store.inspect(handle.id()).await.unwrap().unwrap();
+    let root = fixture
+        .store
+        .inspect(handle.id())
+        .await
+        .unwrap()
+        .found()
+        .unwrap();
     assert!(root.lease.is_none());
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
     let handle = second.service.lookup::<Fold>(handle.id()).await.unwrap();

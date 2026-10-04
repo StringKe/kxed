@@ -35,7 +35,9 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 ## 原子操作与恢复
 
-每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。服务器墙钟前跳（包括宿主机休眠后虚拟机校时）会让租约与结果保留期按跳变量提前到期：跳变超过 `result_ttl` 时，刚结算的结果会被清理，之后按 id 读取返回不存在。持久 runtime 周期采样 `TIME`，跳变计入 `kxed_task_storage_clock_jump_total{direction}`，偏差见 `kxed_task_storage_clock_offset_seconds`，见 [STORAGE.md](STORAGE.md#taskservice-接入)。已领到租约却无法解释的记录在元数据里累计 `unexplained`，累计 5 次后结算为 `Failed`，规则与 SQL 相同，见 STORAGE.md 的同名说明。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
+每次操作通过 Lua 在主端点原子检查并修改记录，租约和到期时间来自服务端 `TIME`。服务器墙钟前跳（包括宿主机休眠后虚拟机校时）会让租约与结果保留期按跳变量提前到期：跳变超过 `result_ttl` 时，刚结算的结果按 id 读取返回 `Expired`（HTTP 410），宽限期内不被物理删除；跳变超过 2×`result_ttl` 才会被回收，之后读取返回不存在。持久 runtime 周期采样 `TIME`，跳变计入 `kxed_task_storage_clock_jump_total{direction}`，偏差见 `kxed_task_storage_clock_offset_seconds`，见 [STORAGE.md](STORAGE.md#taskservice-接入)。已领到租约却无法解释的记录在元数据里累计 `unexplained`，累计 5 次后结算为 `Failed`，规则与 SQL 相同，见 STORAGE.md 的同名说明。generation 和字节预算以十进制字符串保存，避免 Lua 浮点数改变整数 fencing 值。输入、检查点和结果作为独立二进制 Hash 字段保存，不对每次读取编码整个 namespace。
+
+每个脚本的回复包成 `[nonce, reply]`。客户端每次调用生成一个 nonce 写进请求，回复的 nonce 不符说明连接把别的调用的回复交给了这次调用：读操作返回 `Unavailable`，写操作按 `CommitUnknown` 交给持久协议按 id 恢复，同时写 error 日志 `Redis reply does not belong to this call`（带 `operation` 与 `expected_nonce`）。错位因此不会被当成「记录不存在」或「租约已失」。`get` 与 `inspect` 的回复带 `found`、`expired`、`absent` 标签，过期时刻取记录生效的 `expires`：图已关闭的未结束 child 取图的 `expires`。
 
 按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。未知声明不会占用领取名额。
 
@@ -61,7 +63,7 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第一次写入前校验代次、预期游标、任务冲突及容量。Lua 执行具有原子性，但错误不会回滚已经执行的写命令；损坏类型、人工改键和未经测试的代理行为不属于可恢复的业务拒绝。不要直接修改框架键。
 
-图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。`:expires` 中无法解释的到期条目（种类未知、记录缺失或损坏）移入 `:quarantine` 并写 error 日志，不再挡住其后条目的清理。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
+图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。终态记录和已关闭图以 `expires` 为分数进入 `:expires`；prune 首次取到时若仍在宽限期内，把分数改为 `expires + grace`，到那时再删除，每条记录因此被 prune 访问两次。`:expires` 中无法解释的到期条目（种类未知、记录缺失或损坏）移入 `:quarantine` 并写 error 日志，不再挡住其后条目的清理。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
 
 命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。不回 RST 的黑洞主端点因此由 Fred 的 unresponsive 检查处理：有命令在途超过 `connect_timeout` 仍收不到任何回复时，强制断开该连接并按重连策略重连，检查间隔为 `connect_timeout` 的三分之一（至少 10ms）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值，空闲连接也能在下次使用前被内核判死。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `connect_timeout`，已发出的数据超过该时长未被确认时由内核断开连接，不依赖 `net.ipv4.tcp_retries2`。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。
 

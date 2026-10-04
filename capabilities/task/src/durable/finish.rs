@@ -1,4 +1,4 @@
-use crate::storage::{TaskStore, TaskStoreError};
+use crate::storage::{Inspection, TaskStore, TaskStoreError};
 use crate::{TaskId, TaskStatus};
 use bytes::Bytes;
 use std::time::Duration;
@@ -29,7 +29,7 @@ impl FinishAttempts {
             return won;
         }
         match tokio::time::timeout(limit, store.inspect(id)).await {
-            Ok(Ok(Some(snapshot))) => {
+            Ok(Ok(Inspection::Found(snapshot))) => {
                 snapshot.status == committed.0 && snapshot.result.as_ref() == Some(committed.1)
             }
             _ => false,

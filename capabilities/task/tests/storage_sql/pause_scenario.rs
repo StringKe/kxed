@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use kxed_task::storage::{
-    TaskAdmission, TaskClaim, TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
+    Inspection, TaskAdmission, TaskClaim, TaskLease, TaskStore, TaskStoreError,
 };
 use kxed_task::{TaskId, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,7 +12,7 @@ const CYCLES: usize = 3;
 const STORM_WORKERS: u64 = 16;
 const VERIFY_WORKERS: u64 = 8;
 const WARMUP: Duration = Duration::from_secs(1);
-const PAUSE: Duration = Duration::from_secs(6);
+pub const PAUSE: Duration = Duration::from_secs(6);
 const VERIFY: Duration = Duration::from_secs(5);
 const RETENTION: Duration = Duration::from_secs(300);
 const MAX_CANCEL_BUDGET_MILLIS: u64 = 500;
@@ -80,16 +80,16 @@ struct Tally {
 }
 
 impl Tally {
-    fn inspected(&self, id: TaskId, outcome: Result<Option<TaskSnapshot>, TaskStoreError>) {
+    fn inspected(&self, id: TaskId, outcome: Result<Inspection, TaskStoreError>) {
         let counter = match outcome {
-            Ok(Some(snapshot))
+            Ok(Inspection::Found(snapshot))
                 if snapshot.status == TaskStatus::Succeeded
                     && snapshot.result == Some(result(id)) =>
             {
                 &self.correct
             }
-            Ok(Some(_)) => &self.wrong,
-            Ok(None) => &self.missing,
+            Ok(Inspection::Found(_)) => &self.wrong,
+            Ok(Inspection::Expired { .. } | Inspection::Absent) => &self.missing,
             Err(_) => &self.failed,
         };
         counter.fetch_add(1, Ordering::Relaxed);
@@ -110,7 +110,7 @@ impl Tally {
 
     fn summary(&self) -> String {
         format!(
-            "correct={} missing(Ok(None))={} wrong={} failed={} cancelled={}",
+            "correct={} missing={} wrong={} failed={} cancelled={}",
             Self::get(&self.correct),
             Self::get(&self.missing),
             Self::get(&self.wrong),
@@ -143,14 +143,14 @@ pub fn result(id: TaskId) -> Bytes {
     Bytes::from(id.to_string())
 }
 
-/// 暂停期间用随机期限取消读、开事务的 finish、健康检查与批量读。恢复后先只读旧记录，再由另一连接池的 `writer` 提交并结束一批；
-/// 受冲击的 `store` 必须并发读回新旧全部记录，连接上残留的服务器端事务会让新记录缺失。
+/// `freeze` 冻结服务端约 `PAUSE` 后返回。冻结期间用随机期限取消读、开事务的 finish、健康检查与批量读；恢复后先只读旧记录，
+/// 再由另一连接池的 `writer` 提交并结束一批，受冲击的 `store` 必须并发读回新旧全部记录，连接上残留的服务器端事务会让新记录缺失。
 pub async fn run(
     store: Arc<dyn TaskStore>,
     writer: Arc<dyn TaskStore>,
     admission: impl Fn() -> TaskAdmission,
     claim: TaskClaim,
-    container: &str,
+    freeze: impl AsyncFn(),
 ) {
     let _exclusive = EXCLUSIVE.lock().await;
     let leases = Arc::new(seed(&*store, &admission, &claim).await);
@@ -170,10 +170,7 @@ pub async fn run(
             })
             .collect();
         tokio::time::sleep(WARMUP).await;
-        {
-            let _paused = Paused::new(container);
-            tokio::time::sleep(PAUSE).await;
-        }
+        freeze().await;
         stop.store(true, Ordering::Relaxed);
         for worker in workers {
             worker.await.unwrap();

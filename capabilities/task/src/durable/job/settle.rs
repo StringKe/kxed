@@ -5,7 +5,7 @@ use crate::durable::{ExecutionLease, Renewal};
 use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::TaskStoreError;
+use crate::storage::{Inspection, TaskStoreError};
 use crate::TaskStatus;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -94,14 +94,9 @@ pub(super) async fn settle(
         } else if std::mem::take(&mut inspect) {
             let snapshot = owned.lease.store.inspect(owned.entry.id);
             match tokio::time::timeout(settings.control_deadline, snapshot).await {
-                Ok(Ok(snapshot))
-                    if snapshot
-                        .as_ref()
-                        .is_none_or(|snapshot| snapshot.lease != Some(owned.lease.token)) =>
-                {
-                    break
-                }
-                Ok(Ok(_)) => {}
+                Ok(Ok(Inspection::Found(snapshot)))
+                    if snapshot.lease == Some(owned.lease.token) => {}
+                Ok(Ok(_)) => break,
                 error => {
                     inspect = true;
                     storage_error(owned, StorageOperation::Inspect, error)?;

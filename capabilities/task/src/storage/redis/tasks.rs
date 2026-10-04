@@ -1,8 +1,8 @@
 use super::claim::{quarantined, ClaimRounds};
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    lease_millis, ClaimedTasks, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
-    TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
+    lease_millis, ClaimedTasks, Inspection, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
+    TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
     MAX_STORE_CLAIM_BATCH,
 };
 use crate::{TaskFuture, TaskId, TaskStatus};
@@ -33,27 +33,11 @@ impl TaskStore for RedisTaskStore {
     }
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
-        Box::pin(async move {
-            let value = self.read(&scripts::TASKS, "get", id.to_string()).await?;
-            if value.is_null() {
-                Ok(None)
-            } else {
-                record::decode(value).map(Some)
-            }
-        })
+        Box::pin(self.stored(id))
     }
 
-    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
-        Box::pin(async move {
-            let value = self
-                .read(&scripts::TASKS, "inspect", id.to_string())
-                .await?;
-            if value.is_null() {
-                Ok(None)
-            } else {
-                record::snapshot(value).map(Some)
-            }
-        })
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>> {
+        Box::pin(self.inspection(id))
     }
 
     fn observe_lease(
@@ -211,13 +195,16 @@ impl TaskStore for RedisTaskStore {
         })
     }
 
-    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+    fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
         Box::pin(async move {
             if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
                 return Err(TaskStoreError::InvalidRecord);
             }
+            let grace =
+                i64::try_from(grace.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
+            let request = json!({"limit": limit, "grace": grace.to_string()});
             let (removed, isolated): (u64, Vec<String>) = self
-                .eval(&scripts::PRUNE, "prune", json!({"limit": limit}), &[])
+                .eval(&scripts::PRUNE, "prune", request, &[])
                 .await?
                 .convert()
                 .map_err(record::corrupt)?;

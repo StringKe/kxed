@@ -159,16 +159,16 @@ async fn pruning_is_bounded_and_retains_nonterminal_jobs() {
             .await
             .unwrap();
     }
-    assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
     let expired = Query::update()
         .table("kxed_task_records")
         .value("expires", 1_i64)
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
         .to_owned();
     fixture.database.execute(&expired).await.unwrap();
-    assert_eq!(fixture.store.prune(2).await.unwrap(), 2);
-    assert_eq!(fixture.store.prune(2).await.unwrap(), 1);
-    assert_eq!(fixture.store.prune(2).await.unwrap(), 0);
+    assert_eq!(fixture.store.prune(2, Duration::ZERO).await.unwrap(), 2);
+    assert_eq!(fixture.store.prune(2, Duration::ZERO).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(2, Duration::ZERO).await.unwrap(), 0);
     assert!(fixture.store.get(pending.id).await.unwrap().is_some());
 }
 
@@ -240,7 +240,7 @@ async fn terminal_retention_uses_database_time() {
     })
     .await
     .unwrap();
-    assert_eq!(fixture.store.prune(1).await.unwrap(), 1);
+    assert_eq!(fixture.store.prune(1, Duration::ZERO).await.unwrap(), 1);
 }
 
 /// 终态提交在行锁上越过调用方期限：事务继续到提交，同一租约的重试按 fence 返回 false。
@@ -281,6 +281,7 @@ async fn a_finish_past_its_caller_deadline_still_commits() {
             .inspect(task.id)
             .await
             .unwrap()
+            .found()
             .unwrap()
             .status
             .is_terminal()

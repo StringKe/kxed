@@ -1,6 +1,6 @@
 use super::{
-    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot, TaskStore,
-    TaskStoreError,
+    Inspection, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot,
+    TaskStore, TaskStoreError,
 };
 use crate::{TaskId, TaskStatus};
 use kxed_core::audit::ActorIdKind;
@@ -173,6 +173,46 @@ impl SqlTaskStore {
         }
         self.check_cron_health().await?;
         self.check_graph_health().await
+    }
+
+    /// 可见记录走原来的一条查询；读不到时再按 id 取状态与过期时刻，区分已过期与不存在。
+    /// 两次查询之间记录可能被重新接纳，第二步看到仍应可见的行就重读一次。
+    async fn inspection(&self, id: TaskId) -> Result<Inspection, TaskStoreError> {
+        if let Some(snapshot) = self.snapshot(id).await? {
+            return Ok(Inspection::Found(snapshot));
+        }
+        let query = Query::select()
+            .columns(["id", "format_version", "state", "expires"])
+            .expr_as(self.now(), "clock")
+            .from(TABLE)
+            .cond_where(self.by_id(id))
+            .to_owned();
+        let Some(row) = self
+            .database
+            .query_one(&query)
+            .await
+            .map_err(crate::storage::backend::unavailable)?
+        else {
+            return Ok(Inspection::Absent);
+        };
+        let column = |name| {
+            row.try_get::<i64>("", name)
+                .map_err(|_| TaskStoreError::CorruptRecord)
+        };
+        let parsed = (column("format_version"), column("state"), column("expires"));
+        let (Ok(FORMAT), Ok(state), Ok(expires)) = parsed else {
+            record::corrupt_row(&row);
+            return Err(TaskStoreError::CorruptRecord);
+        };
+        if state >= 6 && expires <= column("clock")? {
+            return Ok(Inspection::Expired {
+                expired_at_unix_millis: expires,
+            });
+        }
+        Ok(match self.snapshot(id).await? {
+            Some(snapshot) => Inspection::Found(snapshot),
+            None => Inspection::Absent,
+        })
     }
 
     async fn snapshot(&self, id: TaskId) -> Result<Option<TaskSnapshot>, TaskStoreError> {
