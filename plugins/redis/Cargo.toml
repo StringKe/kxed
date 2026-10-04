@@ -28,6 +28,8 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
+# 拓扑用例读取 client 缓存的 slot map 来证明 ASK 与 MOVED 重定向。
+fred = { version = "10.1.0", features = ["i-cluster"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 

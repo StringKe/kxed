@@ -1,0 +1,148 @@
+//! 真实 Redis Cluster 与 Sentinel 拓扑用例，拓扑由仓库根 `compose.yaml` 的 `redis-cluster`、`redis-sentinel` profile 提供。
+
+mod cluster;
+#[cfg(feature = "sentinel")]
+mod sentinel;
+
+use kxed_core::plugin::PluginManager;
+use kxed_core::ConfigLoader;
+use kxed_plugin_redis::fred::prelude::{
+    Builder, Client, ClientLike, Config, Error, FromValue, KeysInterface, ServerConfig,
+};
+use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
+use kxed_plugin_redis::{RedisPlugin, RedisPool};
+use std::future::Future;
+use std::process::Command;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::time::sleep;
+
+const RECOVERY_LIMIT: Duration = Duration::from_secs(60);
+
+fn env(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is required; run `cargo xtask services rounds --only redis-cluster` or `--only redis-sentinel`"))
+}
+
+/// 经 plugin 启动的 pool；health 每秒探测一次，故障转移后 readiness 的恢复不必等默认的 30s。
+async fn boot(url: String) -> (PluginManager, RedisPool) {
+    let repository = ConfigLoader::testing()
+        .with_override("redis.url", url)
+        .unwrap()
+        .with_override("redis.health_check_interval", "1s")
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(RedisPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    assert!(manager.readiness().is_ready());
+    let pool = manager.app_state().require::<RedisPool>().unwrap();
+    (manager, pool.as_ref().clone())
+}
+
+fn unique(tag: &str) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!(
+        "kxed:test:redis-topology:{tag}:{}:{nanos}",
+        std::process::id()
+    )
+}
+
+fn password(url: &str) -> Option<String> {
+    Config::from_url(url).unwrap().password
+}
+
+/// 直连单个节点的 standalone client，用来读节点角色、执行 CLUSTER 与 SENTINEL 管理命令；刚 `docker start` 的节点要重试到能连上。
+async fn node(port: u16, password: Option<String>) -> Client {
+    until("connecting to a single node", || async {
+        let config = Config {
+            server: ServerConfig::new_centralized("127.0.0.1", port),
+            password: password.clone(),
+            ..Config::default()
+        };
+        let client = Builder::from_config(config)
+            .build()
+            .map_err(|error| error.to_string())?;
+        client.init().await.map_err(|error| error.to_string())?;
+        Ok(client)
+    })
+    .await
+}
+
+async fn command<R: FromValue>(
+    client: &Client,
+    name: &'static str,
+    args: Vec<String>,
+) -> Result<R, Error> {
+    client
+        .custom(
+            CustomCommand::new_static(name, ClusterHash::Random, false),
+            args,
+        )
+        .await
+}
+
+async fn replication(client: &Client) -> Result<String, String> {
+    client
+        .info(Some(InfoKind::Replication))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+fn docker(args: &[&str]) {
+    let status = Command::new("docker")
+        .args(args)
+        .status()
+        .expect("docker CLI must be on PATH");
+    assert!(status.success(), "docker {args:?} failed: {status}");
+}
+
+/// 反复执行 `attempt` 直到成功，超过 `RECOVERY_LIMIT` 时带最后一次的原因 panic。
+async fn until<T, F, Fut>(what: &str, mut attempt: F) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, String>>,
+{
+    let started = Instant::now();
+    loop {
+        match attempt().await {
+            Ok(value) => return value,
+            Err(reason) if started.elapsed() > RECOVERY_LIMIT => {
+                panic!("{what} did not happen within {RECOVERY_LIMIT:?}: {reason}")
+            }
+            Err(_) => sleep(Duration::from_millis(50)).await,
+        }
+    }
+}
+
+/// 从 `started` 起到经 pool 的 SET 加 GET 回读首次成功的耗时，即客户端视角的恢复时间。
+async fn recover_writes(pool: &RedisPool, key: &str, started: Instant) -> Duration {
+    until("pool writes after failover", || async {
+        let value = format!("{:?}", started.elapsed());
+        pool.set::<(), _, _>(key, value.as_str(), None, None, false)
+            .await
+            .map_err(|error| error.to_string())?;
+        let read: Option<String> = pool.get(key).await.map_err(|error| error.to_string())?;
+        if read.as_deref() == Some(value.as_str()) {
+            Ok(())
+        } else {
+            Err(format!("read back {read:?}"))
+        }
+    })
+    .await;
+    started.elapsed()
+}
+
+async fn ready_again(manager: &PluginManager) {
+    until("plugin readiness after failover", || async {
+        if manager.readiness().is_ready() {
+            Ok(())
+        } else {
+            Err("plugin is not ready".to_owned())
+        }
+    })
+    .await;
+}
