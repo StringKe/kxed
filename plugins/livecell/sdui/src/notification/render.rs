@@ -11,17 +11,22 @@ use serde_json::json;
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
 
-/// 通知列表的渲染配置。只有关闭键的可访问名需要按语言换，
+/// 同时显示的通知条数，与 Mantine Notifications 的 `limit` 默认值一致。
+pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
+
+/// 通知列表的渲染配置。关闭键的可访问名按语言换，同时显示的条数可调，
 /// 其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
     close_label: String,
+    limit: usize,
 }
 
 impl NotificationTheme {
     pub fn new() -> Self {
         Self {
             close_label: "Close notification".to_string(),
+            limit: DEFAULT_NOTIFICATION_LIMIT,
         }
     }
 
@@ -30,12 +35,19 @@ impl NotificationTheme {
         self
     }
 
+    /// 同时显示的最多条数，至少 1。超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，
+    /// 计时从显示时开始。
+    pub fn limit(mut self, limit: usize) -> Self {
+        self.limit = limit.max(1);
+        self
+    }
+
     /// 两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，
     /// 区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
     pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");
-        for record in notifications {
+        for record in notifications.iter().take(self.limit) {
             let payload = decode(&record.message);
             let item = self.item(record, &payload);
             if payload.assertive {

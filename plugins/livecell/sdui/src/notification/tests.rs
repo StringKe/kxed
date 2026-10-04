@@ -1,4 +1,4 @@
-use super::{Notification, NotificationDuration, NotificationTheme};
+use super::{Notification, NotificationDuration, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
 use crate::actions::{Action, Button};
 use crate::{Color, Html};
 use kxed_livecell::{AssetDescriptor, AssetDescriptorSource, NotificationRecord};
@@ -182,6 +182,42 @@ fn a_plain_text_message_still_renders_as_a_title() {
     assert!(html.contains("<p class=\"kxed-notification-title\">Deploy queued</p>"));
     assert!(html.contains("data-level=\"info\""));
     assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
+}
+
+#[test]
+fn notifications_beyond_the_limit_wait_in_delivery_order() {
+    let records: Vec<NotificationRecord> = (0..8)
+        .map(|index| NotificationRecord {
+            id: format!("n{index}"),
+            level: "info".to_string(),
+            message: format!("Message {index}"),
+            read: false,
+        })
+        .collect();
+    let html = render(&records);
+    assert_eq!(
+        html.matches("data-notification-id=").count(),
+        DEFAULT_NOTIFICATION_LIMIT
+    );
+    assert!(html.contains("data-notification-id=\"n4\""));
+    assert!(!html.contains("data-notification-id=\"n5\""));
+
+    let two = NotificationTheme::new()
+        .limit(2)
+        .render(&records[3..])
+        .into_string();
+    assert!(
+        two.contains("data-notification-id=\"n3\"") && two.contains("data-notification-id=\"n4\"")
+    );
+    assert!(!two.contains("data-notification-id=\"n5\""));
+    let zero = NotificationTheme::new()
+        .limit(0)
+        .render(&records)
+        .into_string();
+    assert!(
+        zero.contains("data-notification-id=\"n0\"")
+            && !zero.contains("data-notification-id=\"n1\"")
+    );
 }
 
 /// 纯文本通知常把用户输入原样回显。内容本身写成富载荷的样子也只能得到转义过的文字，

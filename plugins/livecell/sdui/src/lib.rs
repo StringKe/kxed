@@ -96,8 +96,8 @@ pub use markdown::{markdown_body, markdown_to_html};
 pub use media::{Avatar, AvatarGroup, Image, ImageFit};
 pub use menu::{Menu, MenuItem, MenuPlacement};
 pub use notification::{
-    notification_renderer, Notification, NotificationDuration, NotificationTheme, LEVEL_DANGER,
-    LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING,
+    notification_renderer, Notification, NotificationDuration, NotificationTheme,
+    DEFAULT_NOTIFICATION_LIMIT, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING,
 };
 pub use overlay::{
     drawer_field, Affix, AffixPosition, Drawer, DrawerPlacement, DrawerSize, DrawerToggle,

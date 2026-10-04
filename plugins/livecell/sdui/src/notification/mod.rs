@@ -11,4 +11,4 @@ mod tests;
 
 pub use builder::{Notification, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING};
 pub use duration::NotificationDuration;
-pub use render::{notification_renderer, NotificationTheme};
+pub use render::{notification_renderer, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
