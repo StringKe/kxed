@@ -73,20 +73,35 @@ impl SqlTaskStore {
             return Ok(task.id);
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
+        let expired = Cond::all()
+            .add(self.scope())
+            .add(Expr::col("format_version").eq(FORMAT))
+            .add(Expr::col("state").is_in(6_i64..11))
+            .add(Expr::col("expires").lte(self.now()))
+            .add(Expr::exists(self.graph_child_link()).not());
         if let Some(key) = task.idempotency {
-            identity = identity.add(Expr::col("idempotency").eq(const_hex::encode(key)));
+            let key = const_hex::encode(key);
+            identity = identity.add(Expr::col("idempotency").eq(key.clone()));
+            // 同键重提只解除旧记录的幂等键；旧记录留到 prune 的宽限期结束，读方在此之前看到 expired 而不是 absent。
+            let released = Query::update()
+                .table(TABLE)
+                .value("idempotency", Option::<String>::None)
+                .cond_where(expired.clone())
+                .and_where(Expr::col("idempotency").eq(key))
+                .and_where(Expr::col("id").ne(task.id.to_string()))
+                .to_owned();
+            connection
+                .execute(&released)
+                .await
+                .map_err(crate::storage::backend::unavailable)?;
         }
-        let expired = Query::delete()
+        let replaced = Query::delete()
             .from_table(TABLE)
-            .cond_where(self.scope())
-            .cond_where(identity.clone())
-            .and_where(Expr::col("format_version").eq(FORMAT))
-            .and_where(Expr::col("state").is_in(6_i64..11))
-            .and_where(Expr::col("expires").lte(self.now()))
-            .and_where(Expr::exists(self.graph_child_link()).not())
+            .cond_where(expired)
+            .and_where(Expr::col("id").eq(task.id.to_string()))
             .to_owned();
         connection
-            .execute(&expired)
+            .execute(&replaced)
             .await
             .map_err(crate::storage::backend::unavailable)?;
         if self.insert_new(connection, task, by).await? && counted {

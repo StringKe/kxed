@@ -53,6 +53,7 @@ macro_rules! contract_cases {
             graph::child_pages_are_contiguous,
             graph::cancelling_the_root_revokes_unfinished_children,
             retention::an_expired_record_stays_distinguishable_from_absent_until_the_grace_ends,
+            retention::a_reused_idempotency_key_keeps_the_expired_record_until_the_grace_ends,
         );
     };
 }

@@ -586,7 +586,7 @@ result reservation 从 admission 持有到 terminal cleanup，不进入普通 TT
 
 terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `tasks.results.ttl` 共同保留。handle clone 和 result read 都不延长 TTL；expiry 原子删除 ledger entry并精确归还 permit，已经返回给调用方的 `Arc` 继续由调用方拥有。owner 本地读取到期后返回 `ResultReadError::ResultExpired`，跨进程读的是 owner 台账，记录已随 retention 移除，返回 `NotFound`；两者都不是 status、outcome、TaskFailure 或 cancel error。coordinator 进程 crash 后，进程内 ledger 一起丢失，其他进程不为它恢复或发布终态。
 
-持久存储把逻辑过期与物理删除分开。`TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`：终态记录过了 `expires` 读成 `Expired`，status 与 lookup 返回 `Expired`、result 返回 `ResultExpired`，HTTP 都是 410；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 dispatcher 传 `grace = result_ttl`，终态记录物理留存最长约 2×result_ttl。这段宽限期让墙钟前跳或 prune 与刚成功的读请求交错时仍能区分「过期」与「从未存在」，404 只留给从未存在、已回收或类型不符。Redis 后端的 `:expires` 分数始终是 `expires`，prune 只取不晚于 `now - grace` 的条目，已结束 Cron 计划的物理删除同样推迟一个 grace；协议见 [`capabilities/task/REDIS.md`](../capabilities/task/REDIS.md)。
+持久存储把逻辑过期与物理删除分开。`TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`：终态记录过了 `expires` 读成 `Expired`，status 与 lookup 返回 `Expired`、result 返回 `ResultExpired`，HTTP 都是 410；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 dispatcher 传 `grace = result_ttl`，终态记录物理留存最长约 2×result_ttl。这段宽限期让墙钟前跳或 prune 与刚成功的读请求交错时仍能区分「过期」与「从未存在」，404 只留给从未存在、已回收或类型不符。过期记录的幂等键被重用时，接纳只把键改指新记录，不提前删除原记录。Redis 后端的 `:expires` 分数始终是 `expires`，prune 只取不晚于 `now - grace` 的条目，已结束 Cron 计划的物理删除同样推迟一个 grace；协议见 [`capabilities/task/REDIS.md`](../capabilities/task/REDIS.md)。
 
 ### 10.3 Deadline、retry 和幂等
 

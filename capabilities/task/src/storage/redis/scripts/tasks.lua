@@ -35,7 +35,7 @@ if op == 'admit' then
         return existing.id
     end
     if by_id then delete_task(by_id) end
-    if by_key and (not by_id or by_key.id ~= by_id.id) then delete_task(by_key) end
+    -- 同键重提只把幂等键改指新记录；旧记录留到 prune 的宽限期结束，读方在此之前看到 expired 而不是 absent。
     -- 领取按服务器时钟判断到期；立即任务的 due 不晚于服务器时钟，接纳后的唤醒领取才读得到它。
     if not record.scheduled and less(now_text, record.due) then record.due = now_text end
     insert_task(record, ARGV[3])

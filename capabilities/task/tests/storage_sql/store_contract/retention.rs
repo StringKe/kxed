@@ -1,5 +1,5 @@
 use super::{admission, claim, Store};
-use kxed_task::storage::Inspection;
+use kxed_task::storage::{Inspection, TaskAdmission};
 use kxed_task::{TaskId, TaskStatus};
 use std::time::Duration;
 
@@ -40,4 +40,42 @@ pub async fn an_expired_record_stays_distinguishable_from_absent_until_the_grace
         other.inspect(unknown).await.unwrap(),
         Inspection::Absent
     ));
+}
+
+/// 过期记录的幂等键可以重用；重用只把键改指新记录，旧记录在宽限期内仍读成 `Expired`，回收旧记录也不解除新记录的键。
+pub async fn a_reused_idempotency_key_keeps_the_expired_record_until_the_grace_ends(
+    store: Store,
+    other: Store,
+) {
+    let mut task = admission();
+    task.idempotency = Some(*blake3::hash(task.id.to_string().as_bytes()).as_bytes());
+    store.admit(task.clone()).await.unwrap();
+    let lease = store.claim(claim(1)).await.unwrap()[0].lease.unwrap();
+    let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), RETENTION);
+    assert!(finish.await.unwrap());
+    tokio::time::sleep(RETENTION * 4).await;
+    let keyed = || TaskAdmission {
+        idempotency: task.idempotency,
+        ..admission()
+    };
+    let replacement = keyed();
+    assert_eq!(
+        store.admit(replacement.clone()).await.unwrap(),
+        replacement.id
+    );
+    assert!(matches!(
+        other.inspect(task.id).await.unwrap(),
+        Inspection::Expired { .. }
+    ));
+    assert!(matches!(
+        other.inspect(replacement.id).await.unwrap(),
+        Inspection::Found(_)
+    ));
+    assert_eq!(store.prune(64, GRACE).await.unwrap(), 0);
+    while store.prune(64, Duration::ZERO).await.unwrap() != 0 {}
+    assert!(matches!(
+        other.inspect(task.id).await.unwrap(),
+        Inspection::Absent
+    ));
+    assert_eq!(other.admit(keyed()).await.unwrap(), replacement.id);
 }
