@@ -23,6 +23,18 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
 
+`ResourceError` 交给 runtime 时经 `From<ResourceError> for LiveError` 转换，状态码见 [LIVECELL 第 5 节](LIVECELL.md#组件错误)：
+
+| `ResourceErrorKind` | `LiveErrorKind` | HTTP |
+| --- | --- | --- |
+| `NotFound` | `NotFound` | 404 |
+| `Denied` | `Forbidden` | 403 |
+| `Invalid` | `Invalid`，带 field | 422 |
+| `Conflict`、`Unconfirmed` | `Conflict`、`Unconfirmed` | 409 |
+| `Failed` | `Unavailable`，原文只进日志 | 503，带 `Retry-After` |
+
+`PanelAccess`、`PanelFuture`、`NavigationAccess` 与 `NavigationAccessFuture` 仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
+
 导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound`、`Invalid` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。

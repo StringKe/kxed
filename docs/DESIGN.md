@@ -37,7 +37,8 @@ Livecell runtime、SDUI 与 Fly 是三层独立 crate。`kxed-plugin-livecell` �
 facade 是便利面，公开：
 
 - `App`、`Running`、`Router`、`AxumRouter`。
-- `AppCtx`、`ConnCtx`、`Ws`、`WsFrame`、`Tcp`、`TcpFramer`、`TcpDecoder`、`LengthPrefixTcpFramer`、`Datagram`、`UdpCtx`、`JobCtx`。
+- `AppCtx`、`ConnCtx`、`Ws`、`WsFrame`、`Tcp`、`TcpFramer`、`TcpDecoder`、`LengthPrefixTcpFramer`、`Datagram`、`UdpCtx`。
+- 跨能力调用入口 `AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush` 与失败分类 `CallFailure`。
 - `TaskContext`、`TaskMode`、`InstanceTrigger`、`CronSchedule`、`TaskId`、`TaskHandle`、`TaskStatus`、`TaskOutcome`、`TaskAffinity`、`MapReport`、`Event` 及宏生成所需 registration 类型。
 - `Resident`、`ResidentRef`、`ResidentCtx`、`ResidentId`、`ResidentCallError`、`DeactivateReason` 及 `#[resident]` 声明所需类型。
 - `AppErr`、`TaskFailure`、`ResultReadError`、`Reject`、`Uid`、opaque `RuntimeConfig`。
@@ -49,7 +50,7 @@ facade 是便利面，公开：
 
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：core 的 `Reject`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`；resident 的 `ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`；Task 的提交、读取、控制、查找、Cron 与存储错误；Security 的 `SecurityReject`。`TaskOutcome` 的五个终态与 Fabric SPI 的 wire 枚举不加，前者是封闭的业务结局，后者由 wire golden 锁定。
 
-`kxed::prelude` 只导出业务常用表面，包括 axum extractor、routing function、`TaskContext`、`JobCtx`、`InstanceTrigger` 和 `CronSchedule`。`JobCtx` 是进程内 push/broadcast 定位器，不是 Task handler 上下文。它明确不导出 `NodeId`、`Dest`、`Envelope`、`tell`、`ask` 或 steal API。`kxed::Result` 也不进入 prelude，避免覆盖标准 Result。
+`kxed::prelude` 只导出业务常用表面，包括 axum extractor、routing function、`TaskContext`、四个 `AppCtx*` 调用入口、`CallFailure`、`InstanceTrigger` 和 `CronSchedule`。它明确不导出 `NodeId`、`Dest`、`Envelope`、`tell`、`ask` 或 steal API。`kxed::Result` 也不进入 prelude，避免覆盖标准 Result。
 
 `kxed::plugin` 与 `kxed::plugins::*` 分别 re-export `kxed-core` contract 和官方 `kxed-plugin-*` 类型，不创建新类型。应用可以改用原 package path；Cargo package 门禁同时编译并运行 facade consumer 与 direct plugin consumer，禁止把依赖拓扑当成产品限制。
 
@@ -69,7 +70,7 @@ facade 是便利面，公开：
 
 ### 3.2 App 单实例
 
-进程内使用 Tokio owned mutex 保证同时只有一个 active App。active runtime 存为 `Weak<Runtime>`，供宏生成的 Task/Event 和 `JobCtx::current()` 定位当前 runtime；startup、replacement 和 shutdown 用 generation 更新全局 weak slot，每个 executor thread 按 generation 缓存 Weak。稳定生命周期内的 submit/emit 热路径只做 thread-local Weak clone、Arc upgrade 和 operational atomic check，不争用 process-global RwLock；slot 不持强引用，shutdown 后清空，下一次测试或嵌入启动可以复用进程。HTTP `AppCtx` 始终从 request extension 取得自己的 Runtime，不读取该 slot。
+进程内使用 Tokio owned mutex（`APP_SLOT`）保证同时只有一个 active App。框架没有进程级的 runtime、Event 或 Resident 全局槽：Task、Event、Resident 与 push 都从调用方 `AppCtx` 的 `AppState` 取各自的 service，dispatch 从同一 `AppState` 的 runtime 视图选路，runtime 不在运行态时返回 503 `dispatch_unavailable`。关闭由各 service 自己的准入闸门保证，同一进程可以有多个 `EventService` 与 `ResidentService`。HTTP `AppCtx` 从 request extension 取得，`ResidentCtx`、`Ws`、`ConnCtx`、`UdpCtx` 与 `TaskContext` 经 `app()` 给出同一进程的 `AppCtx`。
 
 `App::start()` 返回实际绑定地址，支持端口 0 测试。`App::run()` 是 `supervise -> wait` 的便利入口：`supervise` 在 boot 前注册 SIGINT/SIGTERM，`Supervised::wait` 等待停机信号或终局失败后执行停机。
 

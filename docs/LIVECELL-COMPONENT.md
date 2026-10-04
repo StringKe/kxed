@@ -667,15 +667,17 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
 样式只用三种形式：
 
-1. 普通 CSS 文件：`style!(file: "assets/your.css")`，路径相对你自己 crate 的 `Cargo.toml` 目录；
+1. 普通 CSS 文件：`style!(file: "assets/your.css")`，路径相对你自己 crate 的 `Cargo.toml` 目录；一次性的样式同样写成文件；
 2. 语义 class：一个 class 表达一个语义，样式写在 CSS 文件里；
-3. 组件内联：`style!(inline: "...")`，短小的一次性样式。
+3. 外部样式表：`style!(remote: "https://...")`。
+
+`style!` 与 `script!` 只有 `file:` 与 `remote:` 两种形式，页面不输出内联 `<style>` 与内联脚本。
 
 禁止 Tailwind CSS、任何 utility CSS framework 和 PostCSS。不要为每个视觉取值造一个 class。
 
 资产随 `Html` 上浮：字段用 `.style(...)`（`field_asset_builders!`），布局与其他组件用 `component_asset_builders!` 生成的 `.style(...)`，或直接 `Html::with_assets(&assets)`。`Assets` 按内容哈希去重，同一页多个实例只发一份。
 
-需要 JS 时用 `script!(file: "assets/your.js")`，默认 `defer`，顺序组是 `Application`。它排在 `runtime.js` 之后，因此脚本执行时 `window.$kxed` 已经存在。
+需要 JS 时用 `script!(file: "assets/your.js")`，默认 `defer`，顺序组是 `Application`。它排在 Alpine CSP 构建之后，此时 `alpine:init` 已经触发，脚本执行时 `window.$kxed` 已经存在。要注册 `Alpine.data` 组件的脚本放进 before_alpine 组，顶层不能读 `window.$kxed`，在 `document.addEventListener('alpine:init', () => Alpine.data('acmeX', (args) => ({...})))` 里注册；加载顺序见 [LIVECELL 第 3 节](LIVECELL.md#3-html-与浏览器运行时)。
 
 ### 9.2 响应式
 
@@ -735,7 +737,7 @@ const BRAND: Color = Color::custom("acme-color-brand").with_var("var(--acme-bran
 
 ## 10. 浏览器行为
 
-服务端渲染覆盖不了的交互才写 JS。写之前先确认三件事都做不到：Alpine 指令（`.alpine("x-show", "...")`）、`$get`/`$set` 联动、一次 wire 往返。
+服务端渲染覆盖不了的交互才写 JS。写之前先确认四件事都做不到：Alpine 指令（`.alpine("x-show", "...")`，表达式限于 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)）、runtime 内置的 `Alpine.data` 组件与 `data-livecell-*` 委托属性、`$get`/`$set` 联动、一次 wire 往返。组件参数只在初始化时读一次，`x-ref` 登记在最近的 `x-data` 根上，runtime 派发的带点事件名在模板里写成 `x-on:kxed:upload-completed.dot.window`。
 
 ### 10.1 事件桥接是必答题
 
@@ -743,7 +745,7 @@ browser runtime 的 model 与动作绑定只由 `document` 上委托的九个原
 
 自定义控件派发的自定义事件（例如富文本控件的 `trix-change`、自研 web component 的 `acme:change`）到不了 model handler。桥接办法是让绑定了 `data-livecell-model` 的那个 `input`、`select` 或 `textarea` 自己冒泡一个 `input` 事件，此刻值已经写进它的 `value`。
 
-声明式写法，不需要一行 JS 文件。`Swatch` 的形状与第 3.1 节一样：一个名为 `field` 的 `Field` 成员，加一个 `value: Closure<String>`。
+桥接不能写成 Alpine 表达式：`new Event(...)` 与 `dispatchEvent` 的多步写法都不在 Alpine CSP 子集内（见 [LIVECELL 第 3 节](LIVECELL.md#alpine-csp-子集)），所以由 10.2 的插件脚本在 document 上监听自定义事件完成。Rust 侧只渲染外壳、hidden input 与自定义元素。`Swatch` 的形状与第 3.1 节一样：一个名为 `field` 的 `Field` 成员，加一个 `value: Closure<String>`。
 
 ```rust
 use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlElement, HtmlInput, ToHtml};
@@ -751,24 +753,19 @@ use kxed::plugins::livecell::sdui::{ClosureCtx, ElementKind, FieldChrome, Html, 
 
 const SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
-// x-ref 注册在字段外壳那一层 x-data 上，每个字段各有一份外壳，同页多个实例不会互相串。
-const SYNC: &str = "$refs.acmeValue.dispatchEvent(new Event('input', { bubbles: true }))";
-
 impl SchemaComponent for Swatch {
     fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
         let (prepared, text) = self.field.bind(&self.value, context);
         let control = HtmlDiv::new()
             .class(SWATCH_GRID.default_classes())
             .data("acme-swatch", "")
-            .attr("x-on:acme:change", SYNC)
             .child(
                 HtmlInput::new()
                     .with_attributes(prepared.control_attributes())
                     .id(&prepared.name)
                     .r#type("hidden")
                     .name(&prepared.name)
-                    .value(&text)
-                    .attr("x-ref", "acmeValue"),
+                    .value(&text),
             )
             .child(HtmlElement::new("acme-swatch-picker").attr("value", &text))
             .to_html();
@@ -960,7 +957,7 @@ page 状态保存在持有该 page 的进程内存里，框架不跨进程复制
 3. `UploadHandler` 必须写全集群可读的共享存储。写本机磁盘的实现在 N>1 下会让下一次请求在另一个节点上读不到文件。
 4. `livecell.assets.local_dir` 指向的本地覆盖目录内容必须全集群一致。各节点算出的 hash 不同会让浏览器拿旧节点给的 URL 去新节点请求，结果是 404。
 
-资产交付还有一条与组件直接相关的规则：渲染期才出现的 `style!(file:)` 与 `script!(file:)` 资产只登记在创建它的节点上，其他节点的注册表里没有。`LivecellPlugin` 在集群转发开启时于 `start` 预热各页面组件 `LiveComponent::styles()` 与 `scripts()` 声明的资产，预热集合之外的 file 资产在响应里被改写成 Inline 内容直接内联。功能上完全等价；想让自己的 CSS 拿到可缓存的共享 URL，就在页面组件的 `styles()` 里也声明它一份。
+资产交付还有一条与组件直接相关的规则：`style!(file:)` 与 `script!(file:)` 在链接期登记进编译期资产表，渲染期才出现的这类资产在所有节点上都能按 `<hash>/<public path>` 取到，不必在页面组件的 `styles()` 里重复声明。手工构造的 `AssetSource::File` 不在编译期表里，只有渲染它的节点能服务。
 
 ## 13. 测试
 

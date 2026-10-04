@@ -297,7 +297,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，那一侧的 handler 签名是 `Fn(Ws)`，没有 `ConnCtx`，写入面就从 `Ws::sink()` 取；两侧的差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 
-`ConnCtx` 提供 `send`、`send_text`、`send_bytes`、`push`、`broadcast`、`bind`、`join`、`leave`、`close`、`state` 和 `identity`。`push` 与 `broadcast` 会跨进程定位目标连接，`send*` 只写当前这条连接。WebSocket 与业务 TCP 的 `state` 都能取到 plugin 提供的 state；`identity` 来自 HTTP upgrade 上的认证，业务 TCP 没有认证层，恒为 `None`。UDP handler 用 `UdpCtx`，它提供 `reply`、`reply_bytes`、`bind`、`state`、`push` 和 `broadcast`，合同见 [`SPEC.md`](SPEC.md) 第 6.2 节。`reply` 与 `reply_bytes` 只回复本数据报的来源，`bind(uid)` 只绑定本来源。UDP 来源地址可以伪造，所以来源尚未 `bind` 时，对它的回复累计不超过入站数据报字节数的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`；业务协议先认证再 `bind`，之后不受这个预算约束。
+`ConnCtx` 提供 `send`、`send_text`、`send_bytes`、`push`、`broadcast`、`bind`、`join`、`leave`、`close`、`app` 和 `identity`。`push` 与 `broadcast` 会跨进程定位目标连接，`send*` 只写当前这条连接。`app()` 返回进程的 `AppCtx`，WebSocket 与业务 TCP 都经它取 plugin 提供的 state，并发起第 4 节的跨能力调用；`identity` 来自 HTTP upgrade 上的认证，业务 TCP 没有认证层，恒为 `None`。UDP handler 用 `UdpCtx`，它提供 `reply`、`reply_bytes`、`bind`、`app`、`push` 和 `broadcast`，合同见 [`SPEC.md`](SPEC.md) 第 6.2 节。`reply` 与 `reply_bytes` 只回复本数据报的来源，`bind(uid)` 只绑定本来源。UDP 来源地址可以伪造，所以来源尚未 `bind` 时，对它的回复累计不超过入站数据报字节数的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`；业务协议先认证再 `bind`，之后不受这个预算约束。
 
 新建 `src/ws.rs`：
 
@@ -427,16 +427,17 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 
 `kind` 派生值可能与另一条 `#[task]`、`#[dispatch]` 或 `#[resident]` 声明撞车。启动期的统一校验会拒绝启动，错误里给出两条冲突声明的完整标识和补救方式：给其中一条显式写 `kind = N`（大于 `31`）或 `identity`。
 
-宏在类型上生成四个方法，全部要求一个 `&TaskService`：
+提交从 `&AppCtx` 发起，入口是 prelude 导出的 `AppCtxTasks` trait：
 
 | 方法 | 触发 | 返回 |
 |---|---|---|
-| `submit(&service, options)` | 立即 | `Result<TaskHandle<Self>, TaskSubmitError>` |
-| `submit_at(&service, when, options)` | 绝对时间 `SystemTime` | 同上 |
-| `submit_after(&service, delay, options)` | 相对延时 `Duration`，`Duration::ZERO` 是错误 | 同上 |
-| `schedule_cron(&service, schedule, options)` | 周期 | `Result<CronHandle<Self>, CronScheduleError>` |
+| `ctx.submit(task, options)` | 立即 | `Result<TaskHandle<T>, TaskSubmitError>` |
+| `ctx.submit_at(task, when, options)` | 绝对时间 `SystemTime` | 同上 |
+| `ctx.submit_after(task, delay, options)` | 相对延时 `Duration`，`Duration::ZERO` 是错误 | 同上 |
+| `ctx.schedule_cron(task, schedule, options)` | 周期 | `Result<CronHandle<T>, CronScheduleError>` |
+| `ctx.submit_in(&conn, task, trigger, options)` | 在调用方的 sea-orm 连接或事务里接纳，只在 `storage-sql` feature 下存在 | 同 `submit` |
 
-`TaskService` 从 `AppCtx::state::<TaskService>()` 或 `Running::state::<TaskService>()` 取。
+HTTP handler 直接提取 `AppCtx`；WebSocket、业务 TCP 与 UDP 用 `ConnCtx::app()`、`UdpCtx::app()`，Resident 用 `ResidentCtx::app()`，Task handler 用 `context.app()`，测试里用 `Running::app_ctx()`。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
 
 Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `context.app().config::<YourConfig>()` 读取 typed config。Map 与 Reduce 使用 `context.task().app()`。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `context.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。
 
@@ -468,18 +469,18 @@ Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin �
 
 ### 提交与读取结果的错误
 
-提交（`submit` 等）、`status()`、`result()`、`cancel()` 与 `TaskService::lookup` 的错误都实现了到 `AppErr` 的转换，handler 里直接写 `?`。状态码按「重试会不会重复执行」划分：
+提交（`submit` 等）、`status()`、`result()`、`cancel()` 与 `TaskService::lookup` 的错误都实现了到 `AppErr` 的转换，handler 里直接写 `?`。状态码按「重试会不会重复执行」划分，规则与其他能力共用，汇总见第 9 节末的「跨能力调用一览」：
 
 | 状态码 | code | 含义 |
 |---|---|---|
 | 503，带 `Retry-After: 1` | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable` | 确定没有写入或没有执行，客户端可以退避重试 |
 | 504 | `commit_unknown`，响应多一个 `task_id`（Cron 为 `schedule_id`） | 存储提交结局未知，Task 可能已经接纳。客户端按 `task_id` 查询，不要直接重提交 |
-| 504 | `task_timeout` | 控制操作超时 |
+| 504 | `task_timeout` | 控制操作超时，操作可能已生效 |
 | 413 | `task_too_large` | 输入或声明的结果超过配置上限 |
 | 400 | `task_invalid_trigger`、`task_invalid_page` | 触发时间或分页参数非法 |
 | 409 | `task_idempotency_conflict`、`task_cancelled` | 幂等键已被内容不同的提交占用，或提交前已被取消 |
-| 404 | `task_not_found` | id 不存在，或类型、版本与声明不符 |
-| 410 | `task_result_expired` | 结果已超过 `tasks.results.ttl` |
+| 404 | `task_not_found` | id 从未存在、记录已回收，或类型、版本与声明不符 |
+| 410 | `task_result_expired` | 终态结果已超过 `tasks.results.ttl`，记录仍在宽限期内 |
 | 500 | `task_internal` | 存储损坏、编解码等内部错误，响应体固定为 `internal error`，原文只写日志 |
 
 要让客户端安全重试提交，从请求里取一个稳定的幂等键（例如 `Idempotency-Key` 请求头）放进 `with_idempotency_key`；同一键的重复提交拿回同一个 `TaskId`。
@@ -523,11 +524,8 @@ pub(crate) async fn digest(
     ctx: AppCtx,
     Json(request): Json<DigestRequest>,
 ) -> Result<Json<DigestResponse>, AppErr> {
-    let service = ctx
-        .state::<TaskService>()
-        .ok_or_else(|| AppErr::message("TaskService is unavailable"))?;
-    let handle = WordCount { text: request.text }
-        .submit(&service, TaskOptions::default())
+    let handle = ctx
+        .submit(WordCount { text: request.text }, TaskOptions::default())
         .await?;
     let outcome = handle.result().await?;
     match outcome.as_ref() {
@@ -631,7 +629,7 @@ pub(crate) fn render_metrics() -> String {
 
 计划的 id（`CronScheduleId`）由 Task 的 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次 `schedule_cron` 得到同一个计划，不会重复触发，所以每次启动都排一次是安全的。反过来，改了表达式、payload 或 options 就是另一个计划：持久模式下旧计划仍在数据库里，和新计划一起触发。
 
-改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时在 `Running` 上取 `TaskService`，调用 `T::schedule_cron`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
+改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时用 `Running::app_ctx()` 或 handler 里的 `AppCtx` 调用 `ctx.schedule_cron(task, schedule, options)`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -833,10 +831,11 @@ pub(crate) struct SnapshotResponse {
 }
 
 pub(crate) async fn say(
+    ctx: AppCtx,
     Path(room): Path<String>,
     Json(request): Json<SayRequest>,
 ) -> Result<Json<SayResponse>, AppErr> {
-    let reply = room_ref(&room)?
+    let reply = room_ref(&ctx, &room)?
         .call(RoomCall::Say(request.text))
         .await?;
     match reply {
@@ -845,8 +844,11 @@ pub(crate) async fn say(
     }
 }
 
-pub(crate) async fn snapshot(Path(room): Path<String>) -> Result<Json<SnapshotResponse>, AppErr> {
-    let reply = room_ref(&room)?.call(RoomCall::Snapshot).await?;
+pub(crate) async fn snapshot(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Json<SnapshotResponse>, AppErr> {
+    let reply = room_ref(&ctx, &room)?.call(RoomCall::Snapshot).await?;
     match reply {
         RoomReply::Snapshot {
             posts,
@@ -861,10 +863,10 @@ pub(crate) async fn snapshot(Path(room): Path<String>) -> Result<Json<SnapshotRe
     }
 }
 
-fn room_ref(room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
+fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
     let id = ResidentId::new(room)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    Ok(kxed::resident::<ChatRoom>(id)?)
+    Ok(ctx.resident::<ChatRoom>(id)?)
 }
 ```
 
@@ -914,7 +916,7 @@ async fn index() -> &'static str {
 }
 ```
 
-`kxed::resident::<R>(id)` 是 `ResidentRef::<R>::new(id)` 的自由函数形式，和 `#[kxed::resident]` 属性宏共用一个名字，不冲突。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until` 显式指定。
+`ctx.resident::<R>(id)` 来自 prelude 导出的 `AppCtxResidents` trait，进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until` 显式指定。
 
 调用方不写重试循环。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（默认 3 次）在同一个调用 deadline 内吸收：重试次数没用完也不会为了重试而超时。
 
@@ -930,7 +932,7 @@ async fn index() -> &'static str {
 | `TooLarge` | 413 | `resident_too_large` | 调用或应答超过声明的字节上限 |
 | `Codec`、`NotRegistered`、`Panic` | 500 | `resident_codec`、`resident_not_registered`、`resident_panic` | 编解码失败、owner 侧未注册该类型、handler panic |
 
-`kxed::resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered` 为 500。
+`ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered` 为 500。
 
 框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用两个谓词判断：`is_retryable()` 对 `Unavailable`、`Busy`、`Superseded`、`Closed` 为真，与 503 一致；`may_have_executed()` 对 `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 为真；两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
@@ -1100,7 +1102,7 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 
 `fabric.placement.quorum` 在 `seeds` 非空时必须至少是 `2`。两进程部署设 `2` 没有放置容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用返回 `Unavailable`。所以下面的房间验证要等两个进程都起来再做。N 进程部署设 `N/2 + 1`。持久 Cron 使用共享数据库协调，不依赖该 quorum。
 
-跨机部署还要设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`，因为对端要用宣告地址回连，不能用 bind 地址。本机教程没有配置 `fabric.psk`，有 seeds 的进程启动时会写一条 warn；真实部署给全部进程配置同一个至少 32 字节的 `KXED__FABRIC__PSK`。PSK 只做进程准入，握手之后的 Fabric 帧不加密，所以集群端口必须限制在可信私网或隧道里，边界见 [`SECURITY.md`](../SECURITY.md)。
+跨机部署还要设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`，因为对端要用宣告地址回连，不能用 bind 地址。本机教程的 Fabric 端点都在回环上，可以不配 `fabric.psk`，框架用回环默认 key 加密。任一 bind 或 advertise 离开回环时必须给全部进程配置同一个至少 32 字节的 `KXED__FABRIC__PSK`，否则启动失败；Fabric 流量经 Noise 握手后加密，集群端口仍建议限制在私网里，边界见 [`SECURITY.md`](../SECURITY.md)。
 
 什么不变：
 
@@ -1165,7 +1167,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 只通知，不等结果 | Event（第 3 节） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。宏生成的调用函数首参是调用方的 `&AppCtx`，`async fn f(x: T)` 写成 `f(&ctx, x).await`，所以业务参数不能命名为 `app`。选路取自调用方 `AppCtx` 所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数自己声明 `AppCtx` 参数时，它由执行进程注入，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
 参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<AppErr>`。错误有两个来源：
 
@@ -1223,8 +1225,11 @@ pub(crate) struct ReviewRequest {
     text: String,
 }
 
-pub(crate) async fn check(Json(request): Json<ReviewRequest>) -> Result<Json<Review>, AppErr> {
-    match review(request.text).await {
+pub(crate) async fn check(
+    ctx: AppCtx,
+    Json(request): Json<ReviewRequest>,
+) -> Result<Json<Review>, AppErr> {
+    match review(&ctx, request.text).await {
         Ok(review) => Ok(Json(review)),
         Err(ReviewError::Blocked { word }) => Err(AppErr::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -1275,6 +1280,29 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 ```
 
 按第 8 节起两个进程后，请求 8080 的审核可能在进程 B 上执行，`reviewed_by` 是 B 的 pid；第二条请求的业务错误跨进程后仍是同一个 `text_blocked`。网关只发起调用、worker 专门执行的部署，以及按 code 重发的完整写法，见 [result-dispatch 示例](../examples/result-dispatch/README.md)。
+
+### 跨能力调用一览
+
+全部出站调用都从 `&AppCtx` 发起。prelude 导出四个扩展 trait 与失败分类 trait `CallFailure`：
+
+| 入口 | 方法 | 错误类型 |
+|---|---|---|
+| `AppCtxTasks` | `submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`（`storage-sql`） | `TaskSubmitError`、`CronScheduleError` |
+| `AppCtxEvents` | `emit(event)` | `Reject` |
+| `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
+| `AppCtxPush` | `push(uid, event)`、`broadcast(topic, event)` | `Reject` |
+| `#[dispatch]` 生成的函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误经 `From<AppErr>` 转入 |
+| `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
+
+`CallFailure` 给每个错误三个判断：`code()` 是写进响应 `error` 字段的稳定机器码，`is_retryable()` 表示确定没有执行、原样重发可能成功，`may_have_executed()` 表示无法证明没有执行。两者不会同时为真。到 `AppErr` 的转换按分类推导状态码：
+
+| 分类 | HTTP 状态 | 例子 |
+|---|---|---|
+| 可重试（确定未执行） | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
+| 可能已执行 | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502） |
+| 不可重试、未执行 | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`（400）、`encode` 与 `task_internal`（500） |
+
+`ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`，HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。
 
 ## 10. Search：全文检索
 

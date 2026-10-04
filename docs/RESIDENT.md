@@ -9,17 +9,17 @@ Resident 不是持久化存储、不是消息队列、不是跨进程状态复�
 | 类型 | 归属 | 说明 |
 |---|---|---|
 | `Resident` trait | 业务实现 | `activate`、`handle`、`tick`、`deactivate` 与声明常量 |
-| `ResidentCtx` | 框架传入 | `id()`、`namespace()`、`fence()`、`ownership()`、`stop()`、`supersede()`、`state<T>()`（返回 `Option<Arc<T>>`，与 `AppCtx::state` 同形，未 provide 时为 `None`） |
-| `ResidentRef<R>` | 业务持有 | `call`、`call_until`、`notify`、`stop`；可 clone、可跨 await 持有 |
+| `ResidentCtx` | 框架传入 | `id()`、`namespace()`、`fence()`、`ownership()`、`stop()`、`supersede()`、`app()`（返回不带请求身份的 `&AppCtx`，读 state 与发起出站调用都经它） |
+| `ResidentRef<R>` | 业务持有 | 由 `ctx.resident::<R>(id)`（`AppCtxResidents`）取得；`call`、`call_until`、`notify`、`stop`；可 clone、可跨 await 持有 |
 | `ResidentId` | 业务构造 | 非空，最长 `MAX_RESIDENT_ID_BYTES`（256 字节） |
 | `ResidentPlugin` / `ResidentSettings` | assembly | facade 自动接入；direct assembly 显式注册 |
 | `ResidentCallError<E>` / `ResidentError` | 框架返回 | 见第 4 节 |
 
 公开方法的参数与返回值闭包在 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型之内。公开错误类型（`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`，以及 `ResidentSettingsError` 与其中的 `ResidentSettingRule`）都是 `#[non_exhaustive]`，crate 外的 `match` 必须带通配臂。
 
-state 的返回形状按调用位置区分：handler 与实体代码里缺少 state 是运行期可处理的情况，`AppCtx::state` 与 `ResidentCtx::state` 都返回 `Option<Arc<T>>`；Plugin 生命周期上下文（`PluginBuild`、`PluginStart`、`PluginReady` 等）的 `state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
+state 的返回形状按调用位置区分：handler 与实体代码里缺少 state 是运行期可处理的情况，`AppCtx::state`（实体代码里是 `ctx.app().state`）返回 `Option<Arc<T>>`；Plugin 生命周期上下文（`PluginBuild`、`PluginStart`、`PluginReady` 等）的 `state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
 
-facade 额外提供 `kxed::residents::resident::<R>(id)`（`ResidentRef::new` 的自由函数形式）和 `ResidentCtxExt::jobs()`（与 Task handler 共用的 `JobCtx` 出站面）。
+取 `ResidentRef` 只有 `AppCtxResidents::resident::<R>(id)` 一个入口，Resident service 不在、已 drain 或关闭时返回 `ResidentError::Closed`。实体代码要提交 Task、发布 Event 或 push 时，用 `ctx.app()` 上的同一组扩展 trait。
 
 ## 2. 声明
 
@@ -161,8 +161,8 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 | 错误 | 含义 | 重试 | 转成 `AppErr` |
 |---|---|---|---|
-| `Business(E)` | `handle` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传 |
-| `Activate(E)` | `activate` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传 |
+| `Business(E)` | `handle` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_business` |
+| `Activate(E)` | `activate` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_activate` |
 | `Unavailable` | owner 不可达、视图 degraded、接管门控进行中或租约过期 | 是，框架自动重试 | 503 `resident_unavailable` |
 | `Busy` | 实例数、mailbox 深度或 id 字节预算已满，或同一实体的远端在途 call 已达上限（第 3 节）；远端 owner 的同一组预算耗尽时按原样透传，不折成 `Unavailable`；发往远端 owner 的传输层背压同样报 `Busy` | 是，框架自动重试 | 503 `resident_busy` |
 | `Superseded` | 业务调用 `ctx.supersede()` 停用本次激活时，排在 mailbox 里的调用从未进入 handler，统一收到此错误；触发 `supersede()` 的那次调用照常返回 handler 的结果 | 是，框架不自动重试，业务重新调用时由新激活从存储重建状态 | 503 `resident_superseded` |
@@ -181,7 +181,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 |---|---|---|
 | `ResidentCallError::is_retryable()` | `Unavailable`、`Busy`、`Superseded`、`Closed` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
 | `ResidentCallError::may_have_executed()` | `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
-| `ResidentError::is_retryable()` | `Closed`、`Unavailable`、`Busy` | 同上，用于 `ResidentService` 与 `PlacementWatch` 的返回值 |
+| `ResidentError::is_retryable()` | `Closed`、`Unavailable`、`Busy` | 同上，用于 `ctx.resident`、`ResidentService` 与 `PlacementWatch` 的返回值 |
 
 框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，原地重试没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；`ResidentError::NotRegistered` 为 500 `resident_not_registered`。
 

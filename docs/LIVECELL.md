@@ -57,27 +57,88 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。
 
-`Style` 与 `Script` 共用 `AssetSource::File`、`Inline`、`Remote`。`file:` 只接受相对调用方 crate 根的字符串字面量，宏展开为 `include_str!`，所以 rust-analyzer 可跳文件且缺文件会编译失败；不允许运行时磁盘路径。可维护的 CSS/TypeScript 一律放文件，inline 只用于少量覆盖。Layout 先输出全部 Style，再输出 Script，并按 file content hash、inline content hash 或 remote URL 去重。
+`Style` 与 `Script` 共用 `AssetSource::File` 与 `Remote` 两种来源，`style!`/`script!` 只接受 `file:` 与 `remote:`，一次性样式也写成 crate 内的文件，页面因此没有内联脚本与内联 `<style>`。`file:` 只接受相对调用方 crate 根的字符串字面量，宏展开为 `include_str!`，所以 rust-analyzer 可跳文件且缺文件会编译失败；不允许运行时磁盘路径。宏同时经 inventory 在链接期把资产登记进编译期资产表，任一节点都能按 `<hash>/<public path>` 服务它。Layout 先输出全部 Style，再输出 Script，并按 file content hash 或 remote URL 去重。
 
-首屏资产标签带稳定的 `data-kxed-asset` key。导航响应在顶层 `assets` 中传递结构化 descriptor，File 使用相对 Livecell endpoint 的 content-hash URL，Inline 传正文，Remote 传 URL；browser asset registry 在 morph 前安装并复用已有 key。动态导航只能新增 Application script；首屏未加载的 BeforeAlpine 或 Alpine script 会拒绝该响应，因为 Alpine 启动后已无法满足插件先于 core 注册的顺序合同。
+首屏资产标签带稳定的 `data-kxed-asset` key。导航响应在顶层 `assets` 中传递结构化 descriptor，File 使用相对 Livecell endpoint 的 content-hash URL，Remote 传 URL，wire 上没有其他 `source.kind`，`inline` 一律 fail closed；browser asset registry 在 morph 前安装并复用已有 key。动态导航只能新增 Application script；首屏未加载的 BeforeAlpine 或 Alpine script 会拒绝该响应，因为 Alpine 启动后已无法满足插件先于 core 注册的顺序合同。
 
-浏览器 runtime 以 TypeScript 维护，由 Vite+ library packaging 从唯一的 `browser/index.ts` 生成 ES2017 IIFE 和 source map，只有这一条产物链。runtime 不发布类型声明：接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件，不安装 npm 包。TypeScript 只用于内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同。源码按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/` 和 `extensions/` 分责，目录 barrel 统一使用 `index.ts`。`PageSession` 编排页面状态，`KxedClient` 是 `$kxed` facade，GET、QUERY、POST 和 WebSocket adapter 分别拥有自己的运输行为。第三方脚本通过全局 `$kxed` 和 lifecycle event 接入，不存在独立 SDK bundle，也不能 import 第二份 runtime。Layout 只加载打包后的一个 `runtime.js`。Alpine 与 Morph 使用钉版本（`ALPINE_VERSION` 为 `3.14.1`）、已提交到 `assets/vendor/alpine-morph.min.js` 和 `assets/vendor/alpine.min.js` 的官方 IIFE，不从 npm import，也不打进 runtime bundle；页面顺序固定为 Morph -> Alpine -> runtime。
+浏览器 runtime 以 TypeScript 维护，由 Vite+ library packaging 从唯一的 `browser/index.ts` 生成 ES2017 IIFE 和 source map，只有这一条产物链。runtime 不发布类型声明：接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件，不安装 npm 包。TypeScript 只用于内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同。源码按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/` 和 `extensions/` 分责，目录 barrel 统一使用 `index.ts`。`PageSession` 编排页面状态，`KxedClient` 是 `$kxed` facade，GET、QUERY、POST 和 WebSocket adapter 分别拥有自己的运输行为。第三方脚本通过全局 `$kxed` 和 lifecycle event 接入，不存在独立 SDK bundle，也不能 import 第二份 runtime。Layout 只加载打包后的一个 `runtime.js`。Alpine 与 Morph 使用钉版本（`ALPINE_VERSION` 为 `3.17.4`）、已提交到 `assets/vendor/alpine-morph.min.js` 和 `assets/vendor/alpine-csp.min.js` 的官方 IIFE，Alpine 是 CSP 构建，不从 npm import，也不打进 runtime bundle。`Assets::livecell()` 的脚本顺序固定为：
+
+1. `assets/theme.js`：同源首屏主题脚本，before_alpine 组，不带 `defer`，同步写入配色属性。
+2. `assets/vendor/alpine-morph.min.js`。
+3. `assets/runtime.js`。
+4. 第三方 before_alpine 脚本。
+5. `assets/vendor/alpine-csp.min.js`（alpine_core 组）。
+6. application 脚本。
+
+Alpine CSP 构建在模块求值那一刻把 `window` 上全部属性记成禁止访问的全局量，所以 runtime 在 `alpine:init` 时才注册 `$kxed`、`$get`、`$set`、`$theme` 四个 magic 与内置 `Alpine.data` 组件、赋值 `window.$kxed`，页面有 page root 时再启动 transport。第三方 before_alpine 脚本顶层不能读 `window.$kxed`，注册组件写成 `document.addEventListener('alpine:init', () => Alpine.data('acmeX', (args) => ({...})))`；application 脚本可以直接用 `window.$kxed`。不要把对象挂到 `window` 上再在表达式里引用；runtime 在 Alpine 之后执行时抛 `Livecell runtime must load before Alpine`。
 
 browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。`vite.config.ts` 的 pack 段固定 `dts: false`、`clean: false`、`hash: false`，不设 `globalName`，`outDir` 是与 vendor IIFE 和主题 CSS 共用的 `assets/`；类型检查用该目录唯一的 `tsconfig.json` 执行 `tsc --noEmit`，不产出任何 `.d.ts`。
 
-浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `truthy` 用同一套真值集合。
+浏览器公开 API 统一为 `window.$kxed`，在 `alpine:init` 时同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `truthy` 用同一套真值集合。
 
 `$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。
 
-业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。
+业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`field`、`returns` 和 `revision`。
 
-component、导航挂载和上传 handler 返回的原始错误串不上 wire，浏览器只收到固定文案，原文保存在 `CommandError::detail`，host adapter 在命令结束处以 `kxed::livecell` target 的 WARN 日志写出。字段更新已写入 store 后组件对该更新返回 `Err` 时写入保留、命令不失败，原因同样只进 WARN 日志。
+组件错误合同见第 5 节「组件错误」。字段更新已写入 store 后组件对该更新返回 `Err` 时写入保留、命令不失败；错误带 `field` 时 runtime 同时写入该字段的校验信息。
 
 第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
-本地交互只使用 Alpine.js。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
+本地交互只使用 Alpine.js 的 CSP 构建，表达式子集与内置组件见下文「Alpine CSP 子集」。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
 
 浏览器不使用 WASM、React、Vue、Leptos hydration 或 Dioxus VDOM。Layout 集中注入 Alpine、CSS 和 Livecell runtime，component 不拥有独立 JS 工程。
+
+### Alpine CSP 子集
+
+Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端模板、`.alpine(directive, expression)` builder 与 `extra_attribute` 写入的表达式都只能用这个子集，3.17.4 实测如下：
+
+| 可用 | 不可用 |
+|---|---|
+| 单个表达式，末尾可带 `;`；空表达式（如 `x-on:mousedown.prevent=""`） | 多语句、`if`/`const`/`let`、箭头函数与 `function` |
+| 字面量、只含值的对象与数组字面量，键可以是带引号的字符串，字符串转义可用 | 模板字符串、展开、解构、`?.`、逗号表达式 |
+| 标识符、成员访问与计算成员访问 | `new`、`typeof`、`in`、`instanceof` |
+| 函数与方法调用，含 DOM 方法 `closest`、`querySelectorAll`、`click`、`focus`、`contains` | 全局对象：`window`、`document`、`navigator`、`localStorage`、`Math`、`JSON`、`setTimeout` 等 |
+| `!`、`-`、`+`、`++`、`--`、算术、比较、`&&`、`||`、三元 | 给 DOM 对象、`dataset`、`style` 赋值，包括 `$el.indeterminate=` |
+| `=` 赋值，目标是标识符或非 DOM 对象的成员 | `x-html` |
+
+常见改写：`if (a) open=false` 写成 `open = a ? false : open`；点到触发区以外才切换写成 `open = $event.target.closest('[data-livecell-click]') ? open : !open`；`window.$kxed.request.update(...)` 写成 `$kxed.request.update(...)`；手风琴互斥改用原生 `<details name="同一组名">`。
+
+渲染规则：
+
+- 组件参数用 serde_json 生成，只在组件初始化时读一次，morph 不刷新；会随服务端重渲染变化的值放 data 属性，或在方法里从 DOM 现读。
+- `x-bind` 值为 `false` 时删除属性（`aria-pressed`、`aria-checked`、`aria-expanded`、`aria-selected` 除外），CSS 只能匹配 `="true"` 或属性存在。
+- `x-ref` 登记在最近的 `x-data` 根上。trigger、panel 这类 ref 不能写在自带 `x-data` 的元素上，也不能放进嵌套的 `x-data` 内部。
+- runtime 派发的事件名带点号：`kxed:message.completed`、`kxed:upload.started`、`kxed:upload.progress`、`kxed:upload.completed`、`kxed:upload.failed`、`kxed:morph.updated`，模板写成 `x-on:kxed:message-completed.dot.window`。
+
+需要多语句或 DOM 写入的交互由 runtime 注册的 `Alpine.data` 组件承担，模板写 `x-data="名字(参数)"`，方法在同一作用域里调用：
+
+| 组件 | 用途 |
+|---|---|
+| `kxedDisclosure` | popover、浮层筛选、动作组、popconfirm 与动作弹窗的开合、焦点归还与 Tab 陷阱 |
+| `kxedMenu`、`kxedSubmenu` | 菜单与子菜单的键盘导航和选择；菜单根元素保留 `data-livecell-menu` |
+| `kxedDrawer` | 抽屉开合、焦点陷阱与可选的字段回写 |
+| `kxedHover` | 悬停卡片与 tooltip 的延时开合 |
+| `kxedNotification` | 通知自动消失，到点点击通知里的 `[data-kxed-notification-dismiss]` |
+| `kxedCountdown` | 读 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish` 的倒计时 |
+| `kxedScrollShadow`、`kxedSpoiler` | 滚动阴影、折叠展开 |
+| `kxedSidebar` | 侧栏开合，读写 localStorage 键 `kxed-sidebar` |
+| `kxedSearch` | 搜索候选的键盘选择 |
+| `kxedUploadStatus` | 字段上传状态与进度 |
+| `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 标签输入、Markdown 插入、Trix 回写、代码编辑器上色与缩进 |
+
+参数与方法以 `plugins/livecell/engine/browser/components/` 源码为准。只有纯值状态的组件（如 `x-data="{open:false}"`）保持原样，表达式在子集内即可。
+
+不需要 `x-data` 的委托属性与 directive：
+
+| 属性 | 行为 |
+|---|---|
+| `data-livecell-update="<路径>"` 加 `data-livecell-update-value="<JSON>"` | 表单控件在 change、其余元素在 click 时走 model 的 update 通道，loading 是元素自身，busy 时忽略 |
+| `data-livecell-copy="<文本>"` | 点击时写入剪贴板 |
+| `data-livecell-hide-broken` | 写在 `img` 上，加载失败时隐藏，runtime 加载前已失败的图片也处理 |
+| `data-livecell-indeterminate` | checkbox 首屏与每次 morph 后同步 `indeterminate`，属性不存在时清除 |
+| `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
+| `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
+| `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])` |
 
 ### 主题 token
 
@@ -117,7 +178,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 本地覆盖目录必须全集群一致。每个进程只读自己机器上的那一份，内容不同的节点会算出不同的 hash。浏览器被负载均衡切到新节点后，会拿旧节点给的 URL 去请求，结果是 404。
 
-`base_url` 只改写 Layout 自己注册并导出的资产。渲染期由组件带进来的动态资产没有进 `publish_dir`，继续走 `/_livecell/assets/` fallback 路由，该路由完整保留。
+`base_url` 只改写 Layout 自己注册并导出的资产。渲染期由组件带进来的动态资产没有进 `publish_dir`，继续走 `/_livecell/assets/` fallback 路由。该路由先查本机注册表，再查编译期资产表，只接受带 16 位 hex hash 的 `<hash>/<public path>`，因此 `style!(file:)`/`script!(file:)` 声明的资产在任一节点都能取到，组件不必在 `styles()` 里重复声明。手工构造的 `AssetSource::File` 不在编译期表里，只有渲染它的节点能服务。
 
 导出用同目录临时文件加 `fs::rename`，多进程写同一份内容因此幂等。旧 hash 目录不清理：滚动发布期间已经发出去的页面仍然引用旧 URL，删掉会让它们在下一次资产请求上直接 404。
 
@@ -145,7 +206,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | 条件 | 裁决与行为 | 指标或日志 |
 | --- | --- | --- |
 | public path | 放行 | - |
-| 无 subject，或策略拒绝 | 返回 `RuntimeError::Forbidden`（HTTP 403，WS 拒绝挂载） | - |
+| 无 subject，或策略拒绝 | 返回 `RuntimeError::Forbidden`（HTTP 403，WS 拒绝挂载）；组件自己在 mount 中拒绝时返回 `MountError::Component`，kind 为 `Forbidden` | - |
 | 目标路径无法唯一解码 | 直接拒绝 | - |
 | 目标路径属于另一个 guard | `NavigationDecision::Reload`：navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理 | - |
 | 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellStats::navigation_unavailable`，告警按窗口合并 |
@@ -168,12 +229,12 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 
 文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed.`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
 
-`UploadHandler` 是应用注入的异步存储边界，底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。handler 本身作为 `livecell-upload-handler` managed task 执行到结束，不随连接取消。浏览器只从上传的 200 响应得到文件描述符，所以 handler 写完字节后任何没有返回 200 的结局都要回收文件；请求结束与 handler 写完之间只有一方负责删除，同一文件不会被删两次，也不会无人删除：
+`UploadHandler` 是应用注入的异步存储边界，`UploadHandler::new` 的 future 输出 `LiveResult<UploadedFile>`，`on_discard` 输出 `LiveResult`。底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。handler 本身作为 `livecell-upload-handler` managed task 执行到结束，不随连接取消。浏览器只从上传的 200 响应得到文件描述符，所以 handler 写完字节后任何没有返回 200 的结局都要回收文件；请求结束与 handler 写完之间只有一方负责删除，同一文件不会被删两次，也不会无人删除：
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
-| handler 返回 `LiveError::unavailable`（存储写入名额满或暂时不可达） | 暂时状态，HTTP 为带 `Retry-After` 的 503，浏览器按下文规则有界重试；warn 按时间窗口合并 | `{outcome="unavailable"}`，不计入 `failed` |
-| handler 返回其他类别的 `LiveError` | 对这次上传的终局结论，HTTP 状态码按 kind 映射（`Invalid` 为 422，`Internal` 为 500）；`Internal` 只给固定文案，原文只进宿主日志 | `kxed_livecell_upload_handler_total{outcome="failed"}` |
+| handler 返回 `LiveError::unavailable`（存储写入名额满或暂时不可达） | 暂时状态，HTTP 为带 `Retry-After` 的 503，浏览器按下文规则有界重试；warn 按时间窗口合并 | `{outcome="unavailable"}`，计入 `LivecellStats::upload_handler_unavailable`，不计入 `failed` |
+| handler 返回其他类别的 `LiveError` | 对这次上传的终局结论，HTTP 状态码按「组件错误」的表映射；`Invalid` 的 message 交给浏览器，`Internal` 只给固定文案，原文只进宿主日志 | `kxed_livecell_upload_handler_total{outcome="failed"}` |
 | 写入成功但 handler 返回的描述符不合法 | 不返回 200，文件交给删除回调 | `{outcome="invalid"}` |
 | 写完字节后 commit 校验失败、owner 拒绝、转发失败或客户端断开导致请求被取消 | 该 `UploadedFile` 交给 `UploadHandler::on_discard` 注册的删除回调；不注册时由应用的存储回收策略处理 | `kxed_livecell_upload_discard_total{outcome}`，失败的 warn 每窗口一条并带 `suppressed` |
 | 请求被取消时 handler 仍在写 | 文件落地后同样交给删除回调 | 同上 |
@@ -248,7 +309,25 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 }
 ```
 
-`error` 是可选 terminal command outcome。batch 前序操作已经改变状态而后续操作失败时，服务端不会伪造事务回滚，而是消费一次 revision、morph 当前真实状态、缓存该 event id 的失败结果，并返回 `error.code/message/operation_index/target`。相同请求重放得到相同 outcome，不重复前序副作用。WebSocket 上执行前以 Busy 拒绝的回执（`error.code` 为 `busy`）不是 terminal outcome，浏览器在原连接上退避重发（见本节下文的 Busy）。
+`error` 是可选 terminal command outcome。batch 前序操作已经改变状态而后续操作失败时，服务端不会伪造事务回滚，而是消费一次 revision、morph 当前真实状态、缓存该 event id 的失败结果，并返回 `error.code/message/operation_index/target`。相同请求重放得到相同 outcome，不重复前序副作用。WebSocket 上执行前以 Busy 拒绝的回执（`error.code` 为 `busy`）不是 terminal outcome，浏览器在原连接上退避重发（见本节下文的 Busy）。`error` 另有可选的 `field`，组件错误挂在某个表单字段上时出现。
+
+### 组件错误
+
+组件在 mount、event、query、`authorize_query`、导航与上传 handler 里返回 `LiveResult<T>`，错误类型是 `LiveError`。`kxed_livecell`、`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 都导出 `LiveError`、`LiveErrorKind`、`LiveResult` 与 `LiveResultExt`。构造器按 kind 选：`invalid`、`forbidden`、`not_found`、`conflict`、`unconfirmed` 接收公开文案；`unavailable` 与 `internal` 接收原因（`String`、`&str` 或任意 `Error`），原因只进日志。`.on_field(f)` 挂到字段，`.with_source(e)` 附带原因，`LiveResultExt::or_unavailable()` 把其他错误转成 `Unavailable`。`LiveError` 没有 `From<String>`。
+
+| kind | wire `code` | wire `message` | HTTP | 日志 |
+|---|---|---|---|---|
+| `Invalid` | `component_invalid` | 原样 | 422 | debug |
+| `Forbidden` | `component_forbidden` | 原样 | 403 | debug |
+| `NotFound` | `component_not_found` | 原样 | 404 | debug |
+| `Conflict` | `component_conflict` | 原样 | 409，不带 `Retry-After` | info |
+| `Unconfirmed` | `component_unconfirmed` | 原样 | 409，不带 `Retry-After` | warn |
+| `Unavailable` | `component_unavailable` | `livecell page dependency unavailable` | 503，带 `Retry-After` | 按进程窗口合并的 warn |
+| `Internal` | `component_internal` | `livecell component failed` | 500 | 按进程窗口合并的 error |
+
+mount、query、`authorize_query`、导航与上传 handler 共用这张表。HTTP 错误体在组件错误时是 `{error, code, field?}`。带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `invalidate`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
+
+重试规则：事件阶段的 `Unavailable` 不自动重发，handler 可能已产生副作用；mount、只读 query 与 `authorize_query` 的 `Unavailable` 回带 `Retry-After` 的 503，mesh 转发映射为 `LcReply::Busy`。`LiveComponent::query` 的默认实现返回 404 `component_not_found`（message 为 `query is not supported`）。WebSocket 上 Navigate 的目标组件拒绝挂载（任意 kind）时只否定这次命令，回 `component_*` 命令错误，连接保持，旧 page 不变。
 
 `updates` 表达字段状态同步，`calls` 表达显式方法调用，`returns` 与 `calls` 按顺序对应。handler 使用 `EventContext::return_value` 返回值，使用 `dispatch` 或 `dispatch_self` 产生浏览器事件。一批操作在同一 page revision 内顺序执行，共用一个 `EventContext`，最后只做一次整批 render decision。Event 和 Query 必须携带至少一个结构化 operation，服务端不会回退到 `target/payload` 调用 component；connect、navigate 和 drop 不携带 operation。Button 的 `arguments/metadata` 和 `$kxed.request.call/batch` 都进入同一 `calls` 结构，不存在另一套 action payload。
 
@@ -315,7 +394,7 @@ runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 ru
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 
-`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按 kind 映射：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
+`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按上文「组件错误」的表映射，`MountContext` 上没有单独的拒绝或不可用开关：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
 
 `Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 
@@ -709,15 +788,18 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 ### 8.4 部署硬约束
 
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
-2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version` 当前为 4，接收方拒绝其他版本；owner 产出的 WebSocket chunk frame 经接入节点原样转给浏览器，版本 3 的节点仍发 hex 编码，因此 3 与 4 不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
+2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version`（`LC_VERSION`）当前为 6，接收方拒绝其他版本，不同版本的节点不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
-4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，且 `script-src` 必须含 `'unsafe-eval'`，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`，否则进程启动期 fail-closed。
-   - 推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。
-   - CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。保留 `'unsafe-eval'` 的原因见第 9 节。
+4. **与官方 SecurityPlugin 同时装载**：下列任一不成立时进程启动期 fail-closed：
+   - `script-src`、`style-src`、`connect-src` 的生效值都不是 `'none'`。生效值按 CSP3 回落链取，script 为 `script-src-elem` -> `script-src` -> `default-src`。
+   - style 分别按 `style-src-elem` 与 `style-src-attr` 的回落链取，两者都放行 `'unsafe-inline'`。同一 directive 带 `'nonce-'` 或 `'sha256-'`、`'sha384-'`、`'sha512-'` 时 `'unsafe-inline'` 失效，按缺失报 `style-src ('unsafe-inline')`。
+   - `security.body_limit_bytes` 不小于 Livecell 的 `max_upload_bytes`。
+   - 推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。`script-src` 只需 `'self'`，style 保留 `'unsafe-inline'` 的依据见 [`SECURITY.md`](../SECURITY.md)。
+   - CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。
    - 校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。
    - 核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 plugin `start` 失败，错误只写这两个键名，不写取值。该校验读 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`；host 没有注入时不校验。
    - 框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。
-5. **共享密钥**：`fabric.psk` 只保护 mesh 端点准入，不给 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
+5. **共享密钥**：`fabric.psk` 保护 mesh 成员资格与节点间流量，不给浏览器持有的 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
 
 ## 9. 安全合同
 
@@ -726,8 +808,8 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - private topic subscription 由 server policy 使用 connection identity 判定；topic 字符串本身不是授权证明。
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。connection 与 csrf 用 `subtle` 做常量时间比较，两项都比完再合并结果，耗时不随公共前缀长度变化。
 - navigate、remount、event、query 与上传按页面路径重新裁决授权，规则见第 4 节。
-- N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric PSK 准入保证转发头来自集群成员。
-- 页面 CSP 的 `script-src` 带 `'unsafe-eval'`：vendor 的 Alpine 是标准构建，`x-data`、`x-show` 等表达式经 `AsyncFunction` 构造器求值；换成 Alpine 的 CSP 构建要改写全部组件，因此不换。防线是服务端类型化 HTML 统一转义属性与文本。
+- N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
+- 页面 CSP 的 `script-src` 只需 `'self'`：Alpine 是 CSP 构建，不求值字符串，页面没有内联脚本，`Document::to_html` 不注入任何内联脚本。模板表达式限于 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义属性与文本。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。
 - client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。POST 收到 HTTP 错误状态时，只有 429 与带 `Retry-After` 的 503 表示服务端在执行前拒绝，runtime 对这两种做最多两次有界抖动重试，每次等待取本地退避与响应 `Retry-After`（秒数或 HTTP 日期，封顶 5 s）的较大值，醒来时刻越过自本次发送（首发或超时重放）起的 8 s 命令期限就不再等待、直接让命令失败；WebSocket 命令收到 `busy` 回执时按同一本地退避在原连接上重发，至多两次，剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 时不再重发、直接让命令失败，不等超时计时器到期把连接当半开 socket 改走 POST；退避中的命令被 command timeout、重放或 transport 停止取消时，醒来不再重发；服务端的满载、drain、归址不可用、命令与 mount 超时、组件声明的依赖不可用、导航授权后端不可用和页面 guard 的认证存储不可用都以带 `Retry-After` 的 503 回复；其他 5xx 与 408 可能发生在 handler 已写出副作用之后，直接让命令失败，不重发。
@@ -756,10 +838,10 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
-- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`，`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
+- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
 
-在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中，跨节点的 `Component` 与 `Serialization` 不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
+在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
 
 ## 11. kxed 通用接缝
 

@@ -1,6 +1,6 @@
 # 仓库布局
 
-`kxed` workspace 交付 Rust backend framework、可独立组合的能力 crate、官方 integration plugin、可运行应用、benchmark 和部署示例。根 `Cargo.lock` 是 framework、example 和 benchmark 的唯一依赖锁。
+`kxed` workspace 交付 Rust backend framework、可独立组合的能力 crate、官方 integration plugin、可运行应用、benchmark 和部署示例。根 `Cargo.lock` 是 framework、example 和 benchmark 的唯一依赖锁；nightly 独立 workspace `fuzz/` 的 `fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致，由 gate 的 `fuzz-check` 校验。
 
 facade crate `kxed` 提供完整默认 assembly，但不是强制依赖边界。应用和第三方可以直接依赖 `kxed-core`、`kxed-task`、其他能力 crate、官方 `kxed-plugin-*` package 或第三方 plugin。facade feature 与 `kxed::plugins` 只缩短导入路径，不改变类型、生命周期或组合权。facade feature 只选择依赖，不绕过 lifecycle，不隐式创建外部连接；官方 plugin 反向依赖 facade 或 `kxed-fabric` 会形成 Cargo cycle。
 
@@ -60,7 +60,7 @@ official plugins <- optional kxed facade features
 
 ```text layout
 Cargo.toml                 workspace members、feature、[workspace.lints] 和共享依赖
-Cargo.lock                 唯一 locked dependency graph
+Cargo.lock                 根 workspace 的 locked dependency graph，fuzz 锁从它派生
 deny.toml                  release 的 license 步使用的 cargo-deny 许可证白名单
 compose.yaml               ignored 真实库测试用的本地数据库、KV 与检索引擎
 README.md                  用户入口、Quickstart 和文档索引
@@ -145,6 +145,11 @@ tests/                     workspace 级公开行为与 example QA
 
 tools/xtask/               全 Rust 自动化：gate、release、reliability、docs-check、code-shape、package、smoke 驱动与部署契约校验
 fuzz/                      cargo-fuzz 的 nightly 独立 workspace，不是根 workspace 成员；fuzz/Cargo.lock 由 cargo xtask fuzz lock 从根锁派生
+  src/                     target 表 TARGETS 与各 crate 的种子汇总 seeds()
+  fuzz_targets/            每个 target 一个 libFuzzer 入口，与 TARGETS 一一对应
+  tests/                   校验每个 target 至少有一个被接受的种子，并为 fuzz run 写出种子
+  dict/                    按 target 名存放的 libFuzzer 字典
+  regressions/             按 target 存放的崩溃样本，cargo xtask fuzz replay 逐个回放
 third_party/               `[patch.crates-io]` 引用的打补丁上游 crate，不是 workspace 成员
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 ```
@@ -357,7 +362,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
-| `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
+| `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析与编译期资产表（`src/asset/compiled.rs`）、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
@@ -371,7 +376,7 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 `plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`backend.rs` 的 `SearchBackend` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
 
-`plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
+`plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。`plugins/auth/src/fuzz_entry.rs`、`plugins/security/src/fuzz_entry.rs` 与 `plugins/livecell/plugin/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，分别把 bearer token 解析、同源与名单判断、Livecell 转发帧解码转给 `fuzz/` 的 target，签名都是 `fn(&[u8]) -> bool` 或对已有函数的直接转调。
 
 两种写法都从 git 仓库依赖，应用根 `Cargo.toml` 还要照抄 [README 快速开始](../README.md#快速开始)的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
 

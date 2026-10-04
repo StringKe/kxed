@@ -78,7 +78,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`；`kxed::prelude::tokio` 仍是 tokio crate 本身。prelude 提供 App、协议上下文、`TaskContext`、`JobCtx`、`InstanceTrigger`、`CronSchedule`、宏、`Reject`、axum extractor 和常用 routing function，不提供 Fabric 节点 API。
+`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`；`kxed::prelude::tokio` 仍是 tokio crate 本身。prelude 提供 App、协议上下文、`TaskContext`、跨能力调用入口 `AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush` 与失败分类 `CallFailure`、`InstanceTrigger`、`CronSchedule`、宏、`Reject`、axum extractor 和常用 routing function，不提供 Fabric 节点 API。
 
 仓库提供六个非 Livecell 可运行应用：
 
@@ -297,7 +297,7 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`。中间件通过 axum/tower 方式组合。
 
-prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing function。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket/TCP handler 使用 `ConnCtx`，UDP handler 使用 `UdpCtx`（见 6.2）。没有 request 或连接的 Task handler 使用 `JobCtx::current()` 做同样的 `push`/`broadcast`；`JobCtx` 不是 Task handler 上下文，`TaskContext` 才提供 TaskId、mode、attempt 和 cancellation。
+prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing function。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket/TCP handler 使用 `ConnCtx`，UDP handler 使用 `UdpCtx`（见 6.2）。全部出站调用（Task 提交、Event 发布、取 Resident、push/broadcast、dispatch）都从 `&AppCtx` 发起：`ResidentCtx`、`Ws`、`ConnCtx`、`UdpCtx` 与 `TaskContext` 都提供 `app() -> &AppCtx`。`ResidentCtx`、`UdpCtx` 与 Task 的 `AppCtx` 不带请求身份；没有升级请求的 `Ws::app()` 是空 state。入口、错误与 HTTP 状态码的汇总见 [上手教程第 9 节](GUIDE.md#跨能力调用一览)。
 
 `AppErr` 实现 `IntoResponse`、`Display` 与 `std::error::Error`。公开面是构造 `new(status, message)`、`message(text)`（500），builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`，以及 getter `status()`、`code()`、`retry_after()`、`detail(key)`；`kxed_core::StatusCode` 再导出 http 的状态码类型，第三方 plugin 不必另加 http 依赖。响应规则：
 
@@ -596,7 +596,7 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 `TaskService::lookup::<T>(TaskId).await` 返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同。持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验 declaration identity 与 schema version，分别以 `TypeMismatch` 和 `SchemaMismatch` 拒绝不匹配类型。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId).await`；`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
-`TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()` 和 `result().await`。`result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，同一句柄的多个 waiter 共享已解码的 `Arc`。`TaskOutcome<T>` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。持久记录到期或不存在时控制 API 返回各自的 `NotFound`，存储错误返回各自的 `Storage`。显式内存模式另有本机结果过期的 `ResultExpired` 和无法访问 owner 的 `OwnerUnavailable`。读取或控制失败不产生 Task outcome。
+`TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()` 和 `result().await`。`result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，同一句柄的多个 waiter 共享已解码的 `Arc`。`TaskOutcome<T>` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。持久终态记录过了 `tasks.results.ttl` 之后，在一个宽限期（等于 result_ttl）内读成「已过期」：`status` 与 `lookup` 返回 `Expired`，`result` 返回 `ResultExpired`，HTTP 均为 410 `task_result_expired`，`cancel` 返回 `NotFound`。宽限期结束后记录被物理回收，读成不存在。`NotFound`（404 `task_not_found`）只表示从未存在、已回收或类型不符；存储错误返回各自的 `Storage`。显式内存模式的本机结果过期同样返回 `ResultExpired`，另有无法访问 owner 的 `OwnerUnavailable`。读取或控制失败不产生 Task outcome。
 
 可观察 `TaskStatus` 为 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。后五项是不可覆盖的终态，只能由一次 compare-and-set 提交。持久模式的进程失效使租约到期，新的执行者接管未完成记录；接管已开始的 attempt 受 7.4 的接管上限约束，超出后结算为 `Lost`。显式内存模式由仍存活的 coordinator 在执行器异常或不可恢复时提交 `Lost`；进程整体消失时没有其他进程替它提交。瞬时存储或传输错误不产生公开 `Unavailable` status。panic、codec、transport、capacity、handler、mapper 和 reducer 错误由 typed `TaskFailure` 区分。远端执行的结局按 handler 是否可能已运行分开：确定没运行的是 `TaskFailure::NotExecuted { attempt }`，请求已交出而结果未知的是 `Indeterminate { attempt }`，`AttemptTimeout { attempt }` 只表示本机 attempt 期限到期，存储里无法被当前版本解释的记录结算为 `Unreadable`（见 7.4 与 7.7）。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误。
 
@@ -780,18 +780,18 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）与 `clock()`（存储时钟，unix 毫秒）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
-Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的三个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都有 `is_retryable()`：只有确定没生效、原样重试可能成功的错误返回 true。`TaskSubmitError::may_have_executed()` 只对 `CommitUnknown` 返回 true，`commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。这些错误都实现到 `AppErr` 的转换，code 一律带 `task_` 前缀：
+Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的三个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`：`is_retryable()` 只对确定没生效、原样重试可能成功的错误返回 true，`may_have_executed()` 对存储确认丢失与控制超时返回 true，两者不同时为 true。控制超时 `TaskControlError::Timeout` 可能已生效，不可重试；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor` 可重试。`TaskSubmitError::commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
 
 | 结局 | HTTP 状态 | code |
 |---|---|---|
 | 确定未执行的容量与关闭类 | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable` |
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
-| 等待结果或控制超时 | 504 | `task_timeout` |
+| 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
 | 非法 trigger 或分页参数 | 400 | `task_invalid_trigger`、`task_invalid_page` |
 | 幂等冲突、已取消 | 409 | `task_idempotency_conflict`、`task_cancelled` |
-| 记录不存在或类型不符 | 404 | `task_not_found` |
-| 本机结果已过期 | 410 | `task_result_expired` |
+| 记录从未存在、已回收或类型不符 | 404 | `task_not_found` |
+| 结果已过保留期，记录仍在宽限期内 | 410 | `task_result_expired` |
 | 存储内部错误 | 500，响应体固定 `internal error`，原文只写日志 | `task_internal` |
 
 显式内存模式的 Task、timer、Cron Seen、coordinator 和 result 随进程消失，不接管图或重建 reducer。该模式下到期时刻在退出窗口之外的 At/After，以及下一次 attempt 在退出窗口之外的 retry，在 drain 开始时被结算为 `Cancelled`，跨进程控制和 timer 边界见上文的 owner 协议。它不提供持久恢复。
@@ -814,7 +814,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 ### 7.9 Event
 
-`#[event]` 标注 typed payload，宏提供同步 `emit() -> Result<(), Reject>`；`#[on(EventType)]` 接受一个 Event 参数和可选的第二个参数 `ctx: AppCtx`（取自 EventPlugin 所在 App 的 state），返回 `()` 的 async server-side handler。返回类型可以省略或显式写成 `-> ()`；fallible 或其他 non-unit 返回类型在编译期报错，框架不吞业务结果。`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期报错，因为 postcard 按位置解码。Task、Event、dispatch 与 Resident 的 wire 类型里直接写出 `serde_json::Value` 这类依赖 `deserialize_any` 的已知类型同样在编译期报错；类型别名与外部类型内部的字段宏看不到，仍在运行期以编码或解码错误失败，识别范围见 [kxed-macros](../crates/macros/README.md#postcard-不支持的写法)。
+`#[event]` 标注 typed payload，发布用 `AppCtxEvents` 的同步 `ctx.emit(event) -> Result<(), Reject>`：`AppState` 里没有 `EventService`、启动屏障之前或 `EventPlugin` drain 之后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可发布。同一进程可以有多个 `EventService`。`#[on(EventType)]` 接受一个 Event 参数和可选的第二个参数 `ctx: AppCtx`（取自 EventPlugin 所在 App 的 state），返回 `()` 的 async server-side handler。返回类型可以省略或显式写成 `-> ()`；fallible 或其他 non-unit 返回类型在编译期报错，框架不吞业务结果。`#[event]` 与 `#[task]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期报错，因为 postcard 按位置解码。Task、Event、dispatch 与 Resident 的 wire 类型里直接写出 `serde_json::Value` 这类依赖 `deserialize_any` 的已知类型同样在编译期报错；类型别名与外部类型内部的字段宏看不到，仍在运行期以编码或解码错误失败，识别范围见 [kxed-macros](../crates/macros/README.md#postcard-不支持的写法)。
 
 `emit` 对每个活进程上的对应本地 handler 各进行一次 best-effort 有界接纳尝试，适合刷新本机 cache、更新进程内索引和本机观测；只有成功进入 subscriber queue 的 delivery 才会执行。Event 不保存历史，离线进程不会补收。
 
@@ -854,7 +854,7 @@ bounded postcard 编码区分容量耗尽和无法编码：只有输出超过 bu
 
 Event 的内部 `Event::IDENTITY` 缺省是 `module_path::TypeName`，可用 `#[event(identity = "..")]` 固定；服务端 emit、`#[on]`、跨节点 topic 和客户端 codec 选择都使用这个完整身份。同短名 Event 因而不会选错 handler 或 JSON codec。客户端 JSON envelope 的 `kind` 是 `Event::KIND`，取自 `#[event(name = "..")]`，缺省为类型名，不暴露 Rust module path。`EventPlugin` 在 build 期检查整个 binary 的全部 Event 注册，两个 Event 的 `kind` 相同时拒绝启动，错误给出两个 identity，改法是给其中一个写 `#[event(name = "...")]`。跨进程 Event 帧的 postcard 解码要求恰好用尽 payload，尾部多出字节按解码失败处理并计入 `kxed_event_decode_reject_total`，旧进程收到新进程在尾部追加字段的帧时拒绝而不是丢掉尾部执行。
 
-`emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。`#[on]` handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或宏生成入口接纳 Task；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`，不编码 payload、不选择节点、不修改 queue。handler 内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，由发出 Event 的业务路径直接 submit，需要周期执行时注册 Cron schedule，不能从每个进程都会执行的 subscriber 放大。这道闸门只覆盖 Task：`emit` 在每个进程各触发一次本地 fanout，`#[on]` handler 里调用 `ResidentRef::call`/`call_until`/`notify`、`JobCtx::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改为由发出 Event 的一侧单点执行；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
+`emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。`#[on]` handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或 `AppCtxTasks` 接纳 Task；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`，不编码 payload、不选择节点、不修改 queue。handler 内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，由发出 Event 的业务路径直接 submit，需要周期执行时注册 Cron schedule，不能从每个进程都会执行的 subscriber 放大。这道闸门只覆盖 Task：`emit` 在每个进程各触发一次本地 fanout，`#[on]` handler 里调用 `ResidentRef::call`/`call_until`/`notify`、`AppCtxPush::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改为由发出 Event 的一侧单点执行；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
 
 ### 7.10 wire 形状指纹
 
@@ -908,7 +908,7 @@ sequence 是混合逻辑时钟：高 48 位取本次变更时刻的墙钟毫秒�
 
 抢占者在线期间，旧连接收不到其他进程发来的推送。抢占者的连接全部离开或抢占者进程死亡、canonical route 被删除后，旧进程在下一次 reconcile（250ms 周期）为仍有活连接的 uid 重新发布本机 route，与 N=1 下同一 uid 只要还有连接就可达一致。
 
-任意进程调用 `AppCtx::push`、`ConnCtx::push` 或 `JobCtx::push` 时，已知 route 只向 canonical owner 投递一次，再由该 owner 写其全部匹配本机连接；本机 owner 直接调用 connection hook，远程 owner 写一条 session frame。已知 route 非空时不探测其他进程，发送结果就是这一条 owner 路径的同步接纳或 Reject。三种入口走同一 Presence 合同，不暴露 NodeId。
+任意进程调用 `AppCtxPush::push`、`ConnCtx::push` 或 `UdpCtx::push` 时，已知 route 只向 canonical owner 投递一次，再由该 owner 写其全部匹配本机连接；本机 owner 直接调用 connection hook，远程 owner 写一条 session frame。已知 route 非空时不探测其他进程，发送结果就是这一条 owner 路径的同步接纳或 Reject。三种入口走同一 Presence 合同，不暴露 NodeId。
 
 连接 bind 已完成但 Presence Put 尚未到达另一进程时，该进程的 route 可能暂时为空。此时 push 做一次收敛期 fallback：尝试本机 connection hook，并向当前允许的每个活远程进程各非阻塞 enqueue 一帧，最多覆盖 32 个进程，不重试。已知 canonical owner 时绝不运行这条 fallback。本机 hook 的 `NoRoute` 只表示本机不是 owner；没有本机连接且没有活 peer 发送路径时返回 `NoRoute`。候选路径的同步错误按 Busy、TooLarge、Encode、Closed、PeerDead、NoRoute 的固定优先级聚合，任一候选失败即返回错误；此时帧可能已由另一候选送达 owner，调用方重试可能重复推送。远程 enqueue 成功仍只表示该 peer 的有界发送路径接纳，非 owner peer 的拒绝由 `kxed_connection_push_reject_total` 观察。
 
@@ -956,7 +956,7 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAMESPACE, Reside
 
 `ResidentRef::call` 与 `call_until` 在框架内部做有界重试。只有 `Unavailable` 与 `Busy` 会被重试，这两类都确定没有进过任何 owner 的 handler；`Timeout`、`Interrupted` 与 `ReplyUndeliverable`（handler 已执行但 reply 或业务错误无法交付）的 owner 可能已经执行，框架绝不重试，业务错误与其余终局错误也不重试。重试预算是 `residents.call_retry.*`：`attempts` 含首次尝试，退避从 `initial_backoff` 指数增长到 `max_backoff` 并带确定性半程抖动。全程受同一个调用 deadline 约束，次数没用完不代表还等得起，deadline 先到就立刻把上一次的错误返回给调用方。每次真正发生的重试让 `kxed_resident_call_retried_total` 加一，因此「本来就没事」与「靠重试才稳定」在指标上分得开。`ResidentCallError::Unavailable` 表示暂时没有可用的托管进程，框架已经替调用方重试过。
 
-调用方用两个谓词判断能否重发：`is_retryable()` 对 `Unavailable`、`Busy`、`Superseded`、`Closed` 为真，与转成 503 的集合一致，比框架自动重试的集合多出 `Superseded`（要由业务决定是否先重读状态）与 `Closed`（本进程在停机）；`may_have_executed()` 对 `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 为真，两者不会同时为真。`ResidentError::is_retryable()` 对 `Closed`、`Unavailable`、`Busy` 为真。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md`](RESIDENT.md) 第 4 节。`ResidentCtx::state::<T>()` 与 `AppCtx::state` 同形，返回 `Option<Arc<T>>`。
+调用方用两个谓词判断能否重发：`is_retryable()` 对 `Unavailable`、`Busy`、`Superseded`、`Closed` 为真，与转成 503 的集合一致，比框架自动重试的集合多出 `Superseded`（要由业务决定是否先重读状态）与 `Closed`（本进程在停机）；`may_have_executed()` 对 `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 为真，两者不会同时为真。`ResidentError::is_retryable()` 对 `Closed`、`Unavailable`、`Busy` 为真。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md`](RESIDENT.md) 第 4 节。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate`。调用方用 `ctx.resident::<R>(id)`（`AppCtxResidents`）取 `ResidentRef`，service 不在、已 drain 或关闭时返回 `ResidentError::Closed`；同一进程可以有多个 `ResidentService`。实体代码经 `ResidentCtx::app()` 取得不带请求身份的 `AppCtx`，用它读 state 与发起出站调用。
 
 入站的远端 `call` 与 `notify` 在放置面尚未 primed 时同样等待重判，而不是立刻拒绝：本机还没算过第一次视图属于启动窗口，与「已知失去归属」不是一回事。`call` 的等待窗口取 `residents.placement.release_timeout`，它严格小于 `call_timeout`，因此等待不会把调用方的 ask 拖成语义更差的 `Timeout`；`notify` 在有界的后台任务里等待，不占用调用方，窗口取 `call_timeout`。等待后仍未就绪的 notify 计入独立的 `kxed_resident_notify_dropped_total{reason="bootstrapping"}`，不与 `unavailable` 混在一起。
 
