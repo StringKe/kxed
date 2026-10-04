@@ -214,6 +214,8 @@ ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `c
 |---|---|---|
 | `docker compose up -d --wait` | `pg`（25432）、`mysql`（25306）、`redis`（25379） | Task SQL、SeaORM、auth、Fly、Search 同步、plugin-stack、session、redis 与 security-shared 轮次 |
 | `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` | `task-redis`（25380）、`task-valkey`（25381） | Task 的 Redis/Valkey 轮次。套件会 SIGKILL、pause 和重启容器，每轮都用这条命令重建，拿到本轮专用的干净实例 |
+| `docker compose --profile redis-cluster up -d --wait --force-recreate -V <节点>` 后 `docker compose --profile redis-cluster run --rm redis-cluster-init` | `redis-cluster-1` 至 `-6`（25391-25396），共享 `redis-cluster-net` 的 network namespace | Redis plugin 的 cluster 轮次，3 主 3 从；节点向客户端和彼此公布 `127.0.0.1:<端口>`，`redis-cluster-init` 建集群并等到每个节点 `cluster_state:ok` |
+| `docker compose --profile redis-sentinel up -d --wait --force-recreate -V <节点>` | `redis-sentinel-master`（25382）、`redis-sentinel-replica`（25383）、`redis-sentinel-1` 至 `-3`（25384-25386），共享 `redis-sentinel-net` 的 network namespace | Redis plugin 的 sentinel 轮次，主节点名 `kxed`，sentinel 报告 `127.0.0.1:<端口>` |
 | `docker compose --profile tidb up -d` | `tidb`（25400）、一次性的 `tidb-init` | TiDB 轮次，`tidb-init` 建好测试库后退出 |
 | `docker compose --profile search up -d` | `meili`（25700）、`typesense`（25108）、`clickhouse`（25123）、`elasticsearch`（25920）、`opensearch`（25921） | 外部检索引擎，占内存较多，按需启动 |
 | `docker compose --profile tools build netfilter` | 只构建镜像 `kxed-test-netfilter:local` | 黑洞用例与 `cargo xtask db-outage` 需要的 iptables 镜像 |
@@ -231,7 +233,7 @@ cargo xtask services rounds --only search-engines
 cargo xtask services rounds --list
 ```
 
-`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 只选 `task-kv`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
+`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 只选 `task-kv`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 只能用 `--only` 选择。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
 
 | 轮次 | 后端 | 命令 |
 |---|---|---|
@@ -247,6 +249,8 @@ cargo xtask services rounds --list
 | `security-shared` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-security --features redis --lib shared -- --ignored`，两个独立启动的 plugin 实例扣同一个 Redis 限流计数，变量 `KXED_TEST_REDIS_URL` |
 | `plugin-stack` | 跟随 `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
 | `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
+| `redis-cluster` | 只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
+| `redis-sentinel` | 只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
 | `search-engines` | 只能 `--only` 选择，需要 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
 | benchmark 本机诊断 | `services env --bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
 

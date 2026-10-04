@@ -10,7 +10,7 @@ kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
 
 这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
 
-本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上同一行，否则拿到的是 crates.io 原版 Fred，上面两条保证不成立：
+本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上同一行，否则拿到的是 crates.io 原版 Fred，上面三条保证不成立：
 
 ```toml
 [patch.crates-io]
@@ -23,7 +23,9 @@ fred = { git = "https://github.com/StringKe/kxed.git" }
 
 `rustls` 用 aws-lc-rs 作为 rustls 的 crypto provider，`rustls-ring` 用 ring；两者同时开启时用 ring。plugin 在建立 TLS 配置时显式传入所选 provider，不调用 `CryptoProvider::install_default`，不依赖也不修改进程级默认 provider，因此依赖图里同时出现 aws-lc-rs 与 ring（例如 facade 经 sea-orm 固定编入 ring）时 start 不会 panic。应用其他组件若依赖进程级默认 provider，仍由应用自己安装。
 
-Task 的 Redis 存储只接受 standalone 实例；本 plugin 的 cluster 与 sentinel scheme 有配置解析覆盖，仓库没有真实 cluster 或 sentinel 拓扑的测试轮次。
+`redis-cluster`、`redis-sentinel` 及其 TLS 与 Valkey 变体由 Fred 负责节点发现：cluster 按 slot 路由并跟随 `MOVED`、`ASK` 重定向，sentinel 向 sentinel 节点查询当前主节点，故障转移后重连到新主节点。sentinel 发现不需要 `sentinel` feature；URL 里给 sentinel 节点单独设置凭据的 `sentinelUsername`、`sentinelPassword` 参数需要它，未开启时配置校验失败并写出 facade feature `redis-sentinel`，不会被静默忽略而改用 URL 的 userinfo 认证 sentinel。多 key 命令（`MGET`、`MSET`、多 key `DEL`）在 cluster 下只能作用于同一 slot，跨 slot 时服务端返回 `CROSSSLOT`，需要用 hash tag 把 key 放进同一 slot；pipeline 中的单 key 命令可以跨 slot。
+
+Task 的 Redis 存储只接受 standalone 实例，见 [Redis/Valkey Task 存储](../../capabilities/task/REDIS.md)。
 
 ## Config
 
@@ -71,5 +73,7 @@ shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 
 ## 测试
 
 默认测试连接仓库内的仿造服务端。真实服务端用例 `a_real_server_serves_commands_through_the_plugin_pool` 读 `KXED_TEST_REDIS_URL`，运行 `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`。
+
+cluster 与 sentinel 拓扑由仓库根 `compose.yaml` 的 `redis-cluster`（3 主 3 从）与 `redis-sentinel`（1 主 1 从、3 个 sentinel）profile 提供，用例在 `tests/topology/`，由 `cargo xtask services rounds --only redis-cluster` 与 `--only redis-sentinel` 两个轮次重建拓扑后运行，变量是 `KXED_TEST_REDIS_CLUSTER_URL`、`KXED_TEST_REDIS_SENTINEL_URL` 与对应的 `_CONTAINER_PREFIX`。cluster 轮次覆盖跨三个主节点的 pipeline 读写、同 slot 多 key 命令与 `CROSSSLOT`、首个 seed 不可达时启动、slot 迁移中的 `ASK` 与迁移完成后的 `MOVED`，以及 kill 一个主节点后 pool 读到已复制的 key、恢复写入、readiness 恢复，旧主节点重启后以从节点身份回到集群；sentinel 轮次覆盖 pool 连到 sentinel 报告的主节点、pipeline 读写，以及 kill 主节点后的同一组恢复检查。故障转移用例打印从 `docker kill` 到 pool 读到已复制 key 与恢复写入的耗时。
 
 API 文档：https://docs.rs/kxed-plugin-redis

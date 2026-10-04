@@ -39,6 +39,12 @@ jobs:
           - name: kv-valkey
             rounds: --kv valkey
             setup: docker compose --profile tools build netfilter
+          - name: redis-cluster
+            rounds: --only redis-cluster
+            setup: 'true'
+          - name: redis-sentinel
+            rounds: --only redis-sentinel
+            setup: 'true'
           - name: search-engines
             rounds: --only search-engines
             setup: docker compose --profile search up --detach --wait
@@ -69,7 +75,7 @@ jobs:
         run: cargo xtask services rounds ${{ matrix.rounds }}
       - name: Collect service logs
         if: failure()
-        run: docker compose --profile task --profile tidb --profile search logs --no-color > compose.log 2>&1 || true
+        run: docker compose --profile task --profile tidb --profile search --profile redis-cluster --profile redis-sentinel logs --no-color > compose.log 2>&1 || true
       - name: Upload service logs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
