@@ -110,14 +110,7 @@ impl LivecellRuntime {
         let mounted = mounted.unwrap_or_else(|_| Err(mount_panic(path, "mount")));
         if let Err(error) = mounted {
             self.inner.discard_rejected(&page, component, path).await;
-            return Err(match context.marked_unavailable() {
-                true => MountError::Unavailable(error),
-                false => MountError::Component(error),
-            });
-        }
-        if context.access_denied() {
-            self.inner.discard_rejected(&page, component, path).await;
-            return Err(MountError::Forbidden);
+            return Err(MountError::Component(error));
         }
         let topics = context.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
@@ -329,7 +322,7 @@ fn at_capacity(
     pages.len() >= max_pages && !replacing_page.is_some_and(|old| pages.contains_key(old))
 }
 
-fn mount_panic(path: &str, stage: &'static str) -> String {
+fn mount_panic(path: &str, stage: &'static str) -> crate::LiveError {
     tracing::error!(target: "kxed::livecell", path, stage, "livecell component panicked during mount");
-    format!("component panicked during {stage}")
+    crate::LiveError::internal(format!("component panicked during {stage}"))
 }

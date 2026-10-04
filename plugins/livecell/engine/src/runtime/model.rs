@@ -1,4 +1,4 @@
-use crate::{Assets, Html};
+use crate::{Assets, Html, LiveError};
 use thiserror::Error;
 
 pub struct MountedPage {
@@ -26,8 +26,6 @@ pub enum MountError {
     AmbiguousPath { path: String, existing: String },
     #[error("no livecell page is mounted at the requested path")]
     NotFound,
-    #[error("the requested livecell page is not allowed")]
-    Forbidden,
     #[error("the livecell page capacity is exhausted")]
     Capacity,
     #[error("this process is draining and does not mount new livecell pages")]
@@ -55,11 +53,9 @@ pub enum MountError {
         resource: &'static str,
         limit: usize,
     },
+    /// 组件构造、mount 或首屏渲染失败；kind 决定状态码，`Unavailable` 可重试。
     #[error("livecell component failed: {0}")]
-    Component(String),
-    /// 组件经 `MountContext::mark_unavailable` 声明的依赖暂时故障，重试可能成功。
-    #[error("livecell page dependency is unavailable: {0}")]
-    Unavailable(String),
+    Component(LiveError),
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -104,7 +100,7 @@ pub enum RuntimeError {
     #[error("the livecell page was replaced while the upload was being written")]
     UploadRaced,
     #[error("livecell upload handler failed: {0}")]
-    Upload(String),
+    Upload(LiveError),
     #[error("the livecell response is not valid: {0}")]
     InvalidResponse(&'static str),
     #[error("livecell {resource} exceeds the limit of {limit}")]
@@ -117,7 +113,7 @@ pub enum RuntimeError {
     #[error("livecell navigation failed: {0}")]
     Navigation(#[source] MountError),
     #[error("livecell component failed: {0}")]
-    Component(String),
+    Component(LiveError),
     /// 本进程暂时满载或依赖暂不可用：page 命令队列、上传预算与票据表已满、命令超时、
     /// 导航授权后端不可用，稍后重试即可。
     #[error("livecell {resource} is full")]

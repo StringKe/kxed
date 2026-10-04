@@ -20,8 +20,6 @@ pub struct MountContext<'a> {
     viewer: &'a Viewer,
     topics: Vec<String>,
     reason: MountReason,
-    denied: bool,
-    unavailable: bool,
 }
 
 impl<'a> MountContext<'a> {
@@ -41,8 +39,6 @@ impl<'a> MountContext<'a> {
             viewer,
             topics: Vec::new(),
             reason,
-            denied: false,
-            unavailable: false,
         }
     }
 
@@ -72,25 +68,6 @@ impl<'a> MountContext<'a> {
 
     pub fn viewer(&self) -> &Viewer {
         self.viewer
-    }
-
-    /// 拒绝后不注册页面或订阅，host 可以据此返回 403。
-    pub fn deny_access(&mut self) {
-        self.denied = true;
-    }
-
-    pub(crate) fn access_denied(&self) -> bool {
-        self.denied
-    }
-
-    /// 标记之后 mount 返回的 Err 按依赖暂时不可用处理：host 回带 Retry-After 的 503，
-    /// 浏览器按暂时故障重试，而不是当成组件缺陷。
-    pub fn mark_unavailable(&mut self) {
-        self.unavailable = true;
-    }
-
-    pub(crate) fn marked_unavailable(&self) -> bool {
-        self.unavailable
     }
 
     pub fn subscribe(&mut self, topic: impl Into<String>) {

@@ -15,7 +15,7 @@ impl LiveComponent for RedirectPage {
         let saves = self.0.clone();
         Box::pin(async move {
             if event.target != "save" {
-                return Err("unknown event".to_string());
+                return Err(crate::LiveError::not_found("unknown event"));
             }
             saves.fetch_add(1, Ordering::AcqRel);
             context.redirect("/done");

@@ -13,7 +13,9 @@ impl LiveComponent for PrivatePage {
         let fails = self.fails;
         Box::pin(async move {
             if fails {
-                return Err("mount failed after acquiring resources".to_string());
+                return Err(crate::LiveError::internal(
+                    "mount failed after acquiring resources",
+                ));
             }
             Ok(())
         })

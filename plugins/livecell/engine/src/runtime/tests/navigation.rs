@@ -34,9 +34,9 @@ impl LiveComponent for EventNavigator {
                 }
                 "fail" => {
                     context.navigate("/event-b");
-                    Err("navigation rejected".to_string())
+                    Err(crate::LiveError::conflict("navigation rejected"))
                 }
-                _ => Err("unknown event".to_string()),
+                _ => Err(crate::LiveError::not_found("unknown event")),
             }
         })
     }
@@ -308,7 +308,9 @@ async fn validation_or_component_failure_cancels_deferred_navigation() {
                 .iter()
                 .any(|effect| matches!(effect, Effect::Validation { .. })));
         } else {
-            assert_eq!(response.error.as_ref().unwrap().code, "component_error");
+            let error = response.error.as_ref().unwrap();
+            assert_eq!(error.code, "component_conflict");
+            assert_eq!(error.message, "navigation rejected");
         }
     }
 }

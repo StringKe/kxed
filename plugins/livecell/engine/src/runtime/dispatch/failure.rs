@@ -1,5 +1,5 @@
 use crate::runtime::{LivecellRuntime, MountError, PageCell, PageState, RuntimeError};
-use crate::{ClientKind, CommandError};
+use crate::{ClientKind, CommandError, EventContext, LiveError, LiveErrorKind};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
@@ -7,21 +7,37 @@ use tokio::time::Instant;
 pub(in crate::runtime) struct WrittenFieldFailure {
     pub(super) operation: usize,
     pub(super) target: String,
-    pub(super) detail: String,
+    pub(super) error: LiveError,
 }
 
 impl LivecellRuntime {
+    /// 用户可见类别是业务结论，只记 debug；依赖故障与内部错误按窗口合并成 warn。
     pub(super) fn warn_written_failure(&self, failure: WrittenFieldFailure) {
+        if failure.error.kind().is_public() {
+            tracing::debug!(target: "kxed::livecell", operation = failure.operation, command_target = %failure.target, code = failure.error.code(), "livecell component rejected a written field update");
+            return;
+        }
         if let Some(suppressed) = self.inner.counters.component_warnings.admit() {
             tracing::warn!(
                 target: "kxed::livecell",
                 operation = failure.operation,
                 command_target = %failure.target,
-                detail = %failure.detail,
+                detail = %failure.error,
                 suppressed,
                 "livecell component failed after a written field update"
             );
         }
+    }
+}
+
+/// 带字段的 `Invalid` 写进字段校验信息，表单在字段旁显示文案；返回是否已按字段校验处理。
+pub(super) fn invalidate_field(context: &mut EventContext<'_>, failure: &LiveError) -> bool {
+    match failure.field() {
+        Some(field) if failure.kind() == LiveErrorKind::Invalid => {
+            context.invalidate(field, failure.message());
+            true
+        }
+        _ => false,
     }
 }
 
@@ -43,7 +59,9 @@ impl LivecellRuntime {
                 tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
             }
         }
-        RuntimeError::Component(format!("component panicked during a {kind:?} command"))
+        RuntimeError::Component(LiveError::internal(format!(
+            "component panicked during a {kind:?} command"
+        )))
     }
 }
 

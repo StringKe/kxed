@@ -135,6 +135,9 @@ fn response_fields(response: &ServerMessage, config: &LivecellLimits) -> Result<
             false,
             "error target",
         )?;
+        if let Some(field) = &error.field {
+            budget.field(field, 2, MAX_BROWSER_WIRE_FIELD_BYTES, false, "error field")?;
+        }
     }
     budget.node(1)?;
     for asset in &response.assets {

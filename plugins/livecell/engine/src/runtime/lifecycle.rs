@@ -34,11 +34,10 @@ impl LivecellRuntime {
             .lock()
             .expect("Livecell sessions")
             .clear();
-        let mut dropping: FuturesUnordered<BoxFuture<'static, (String, Result<(), String>)>> =
-            pages
-                .into_iter()
-                .map(|(page, state)| retire(self.inner.clone(), page, state).boxed())
-                .collect();
+        let mut dropping: FuturesUnordered<BoxFuture<'static, (String, crate::LiveResult)>> = pages
+            .into_iter()
+            .map(|(page, state)| retire(self.inner.clone(), page, state).boxed())
+            .collect();
         for job in self.inner.take_retiring() {
             dropping.push(retiring::retire_component(self.inner.clone(), job).boxed());
         }
@@ -79,7 +78,7 @@ async fn retire(
     inner: Arc<RuntimeInner>,
     page: String,
     state: Arc<PageCell>,
-) -> (String, Result<(), String>) {
+) -> (String, crate::LiveResult) {
     let mut state = state.lock().await;
     if state.retired {
         return (page, Ok(()));
@@ -221,7 +220,7 @@ mod tests {
         }
 
         fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-            Box::pin(async { Err("drop failed".to_string()) })
+            Box::pin(async { Err(crate::LiveError::internal("drop failed")) })
         }
     }
 

@@ -47,13 +47,15 @@ impl RuntimeInner {
     }
 
     /// `drop_component` 的期限：超时的组件被放弃，按释放失败返回。
-    pub(super) async fn release(&self, component: &mut dyn LiveComponent) -> Result<(), String> {
+    pub(super) async fn release(&self, component: &mut dyn LiveComponent) -> crate::LiveResult {
         let limit = self.config.drop_timeout;
         match tokio::time::timeout(limit, unwind::drop_component(component)).await {
             Ok(result) => result,
             Err(_) => {
                 self.counters.drop_timeouts.fetch_add(1, Ordering::Relaxed);
-                Err(format!("drop_component exceeded {limit:?}"))
+                Err(crate::LiveError::internal(format!(
+                    "drop_component exceeded {limit:?}"
+                )))
             }
         }
     }
@@ -114,7 +116,7 @@ impl<'a> Requeue<'a> {
         self.job.take().expect("guarded component").component
     }
 
-    pub(super) async fn release(mut self) -> Result<(), String> {
+    pub(super) async fn release(mut self) -> crate::LiveResult {
         let inner = self.inner;
         let result = inner.release(self.component()).await;
         self.job = None;
@@ -150,7 +152,7 @@ pub(super) fn drop_one(
 pub(super) async fn retire_component(
     inner: Arc<RuntimeInner>,
     job: Retiring,
-) -> (String, Result<(), String>) {
+) -> (String, crate::LiveResult) {
     let Retiring {
         page,
         mut component,

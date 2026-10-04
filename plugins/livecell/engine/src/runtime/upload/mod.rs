@@ -1,6 +1,6 @@
 use super::counters::HandlerOutcome;
 use super::{opaque_token, LivecellRuntime, PageCell, PageState, RuntimeError};
-use crate::{UploadError, UploadRequest, UploadedFile, Viewer};
+use crate::{LiveErrorKind, UploadRequest, UploadedFile, Viewer};
 use std::sync::Arc;
 
 mod budget;
@@ -71,9 +71,9 @@ impl LivecellRuntime {
         let counters = &self.inner.counters;
         let uploaded = match uploaded {
             Ok(uploaded) => uploaded,
-            Err(UploadError::Failed(detail)) => {
+            Err(failure) if failure.kind() != LiveErrorKind::Unavailable => {
                 counters.record_handler(HandlerOutcome::Failed, micros);
-                return Err(RuntimeError::Upload(detail));
+                return Err(RuntimeError::Upload(failure));
             }
             Err(transient) => {
                 counters.record_handler(HandlerOutcome::Unavailable, micros);

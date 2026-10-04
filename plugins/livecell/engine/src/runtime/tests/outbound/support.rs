@@ -94,10 +94,11 @@ pub(super) fn asset(url: &'static str) -> AssetDescriptor {
 
 pub(super) fn command_error(operation_index: usize) -> CommandError {
     CommandError {
-        code: "component_error".to_string(),
+        code: "component_internal".to_string(),
         message: String::new(),
         operation_index,
         target: "field".to_string(),
+        field: None,
         detail: None,
     }
 }

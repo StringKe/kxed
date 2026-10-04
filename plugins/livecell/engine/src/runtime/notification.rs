@@ -174,7 +174,9 @@ impl RuntimeInner {
         let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             renderer.render(&notifications)
         }))
-        .map_err(|_| RuntimeError::Component("notification renderer panicked".to_string()))?;
+        .map_err(|_| {
+            RuntimeError::Component(crate::LiveError::internal("notification renderer panicked"))
+        })?;
         Ok(EffectDelivery::morph(
             "livecell-notifications",
             HtmlDiv::new()

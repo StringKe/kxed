@@ -22,7 +22,7 @@ impl LiveComponent for FailingDrop {
     }
 
     fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(async { Err("drop failed".to_string()) })
+        Box::pin(async { Err(crate::LiveError::internal("drop failed")) })
     }
 }
 
@@ -72,7 +72,9 @@ async fn failed_drop_hook_still_removes_page_membership() {
 
     assert_eq!(
         runtime.drop_page(&mounted.page).await,
-        Err(RuntimeError::Component("drop failed".to_string()))
+        Err(RuntimeError::Component(crate::LiveError::internal(
+            "drop failed"
+        )))
     );
     assert!(!runtime
         .inner

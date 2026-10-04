@@ -1,5 +1,5 @@
 use super::*;
-use crate::{UploadError, UploadHandler, UploadedFile};
+use crate::{LiveError, UploadHandler, UploadedFile};
 
 fn credentials(name: &str) -> UploadCredentials {
     UploadCredentials {
@@ -96,9 +96,9 @@ async fn handler_and_discard_outcomes_are_counted() {
     runtime.upload_handler(
         UploadHandler::new(|request| async move {
             match request.name.as_str() {
-                "broken.txt" => Err("disk full".into()),
-                "busy.txt" => Err(UploadError::Busy("writer slots full".to_string())),
-                "offline.txt" => Err(UploadError::Unavailable("bucket offline".to_string())),
+                "broken.txt" => Err(LiveError::internal("disk full")),
+                "busy.txt" => Err(LiveError::unavailable("writer slots full")),
+                "offline.txt" => Err(LiveError::unavailable("bucket offline")),
                 "nameless.txt" => Ok(UploadedFile {
                     token: "stored/nameless".to_string(),
                     name: String::new(),
@@ -113,7 +113,7 @@ async fn handler_and_discard_outcomes_are_counted() {
                 }),
             }
         })
-        .on_discard(|_file, _viewer| async { Err("bucket offline".to_string()) }),
+        .on_discard(|_file, _viewer| async { Err(LiveError::unavailable("bucket offline")) }),
     );
     let viewer = Viewer::anonymous();
     for name in ["ok.txt", "broken.txt", "nameless.txt"] {

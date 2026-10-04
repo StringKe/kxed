@@ -1,4 +1,6 @@
-use super::failure::{field_limit_error, runtime_command_error, WrittenFieldFailure};
+use super::failure::{
+    field_limit_error, invalidate_field, runtime_command_error, WrittenFieldFailure,
+};
 use super::remember_processed;
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::{render_page, LivecellRuntime, PageState, RuntimeError};
@@ -98,19 +100,21 @@ impl LivecellRuntime {
                         break;
                     }
                 }
-                Err(detail) if apply == crate::store::FieldApply::Written => {
-                    if state.written_failure.is_none() {
+                Err(failure) if apply == crate::store::FieldApply::Written => {
+                    if !invalidate_field(&mut context, &failure) && state.written_failure.is_none()
+                    {
                         state.written_failure = Some(WrittenFieldFailure {
                             operation: operation_index,
                             target,
-                            detail,
+                            error: failure,
                         });
                     }
                     let _ = context.take_return_value();
                 }
-                Err(message) => {
+                Err(failure) => {
                     let _ = context.take_return_value();
-                    error = Some(CommandError::component(message, operation_index, target));
+                    invalidate_field(&mut context, &failure);
+                    error = Some(CommandError::component(&failure, operation_index, target));
                     break;
                 }
             }

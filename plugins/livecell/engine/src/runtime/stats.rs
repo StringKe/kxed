@@ -22,7 +22,7 @@ pub struct LivecellStats {
     pub upload_handler_ok: u64,
     pub upload_handler_failed: u64,
     pub upload_handler_invalid: u64,
-    /// handler 以 `UploadError::Busy` 或 `Unavailable` 结束、按可重试 503 拒绝的次数。
+    /// handler 以 `LiveError::unavailable` 结束、按可重试 503 拒绝的次数。
     pub upload_handler_unavailable: u64,
     /// 上传 handler 累计耗时（微秒），除以四种结局之和即平均耗时。
     pub upload_handler_micros: u64,

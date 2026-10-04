@@ -36,7 +36,7 @@ impl LiveComponent for Counter {
                     self.value = event.payload["value"].as_u64().unwrap_or_default();
                     Ok(())
                 }
-                _ => Err("unknown event".to_string()),
+                _ => Err(crate::LiveError::not_found("unknown event")),
             }
         })
     }
@@ -57,7 +57,7 @@ impl LiveComponent for Counter {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "value" {
-                return Err("unknown query".to_string());
+                return Err(crate::LiveError::not_found("unknown query"));
             }
             context.return_value(self.value);
             Ok(())

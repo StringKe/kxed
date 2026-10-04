@@ -35,12 +35,9 @@ impl LiveComponent for Trap {
         })
     }
 
-    fn authorize_query<'a>(
-        &'a mut self,
-        _viewer: &'a Viewer,
-    ) -> ComponentFuture<'a, Result<bool, String>> {
+    fn authorize_query<'a>(&'a mut self, _viewer: &'a Viewer) -> ComponentFuture<'a> {
         self.trip("authorize");
-        Box::pin(async { Ok(true) })
+        Box::pin(async { Ok(()) })
     }
 
     fn query<'a>(

@@ -103,9 +103,9 @@ impl LivecellRuntime {
         .await
         .unwrap_or_else(|_| {
             tracing::error!(target: "kxed::livecell", page = %mounted.page, "livecell component panicked during remount");
-            Err(RuntimeError::Component(
-                "component panicked during remount".to_string(),
-            ))
+            Err(RuntimeError::Component(crate::LiveError::internal(
+                "component panicked during remount",
+            )))
         });
         let (response, restored) = match built {
             Ok(built) => built,

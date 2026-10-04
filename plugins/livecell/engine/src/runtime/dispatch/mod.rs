@@ -93,14 +93,12 @@ impl LivecellRuntime {
         viewer: &Viewer,
         deadline: Instant,
     ) -> Result<ServerMessage, RuntimeError> {
-        if message.kind == ClientKind::Query
-            && !state
+        if message.kind == ClientKind::Query {
+            state
                 .component
                 .authorize_query(viewer)
                 .await
-                .map_err(RuntimeError::Component)?
-        {
-            return Err(RuntimeError::Forbidden);
+                .map_err(RuntimeError::Component)?;
         }
         if let Some(processed) = state.processed.get(message.event_id.as_str()) {
             if processed.matches(&message) {

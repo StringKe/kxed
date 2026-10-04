@@ -22,8 +22,10 @@ pub(super) fn guarded_sync<T>(call: impl FnOnce() -> T) -> Result<T, Panicked> {
 }
 
 /// drop 的 panic 按释放失败返回，调用方的摘除与计账照常做完。
-pub(super) async fn drop_component(component: &mut dyn LiveComponent) -> Result<(), String> {
+pub(super) async fn drop_component(component: &mut dyn LiveComponent) -> crate::LiveResult {
     guarded(async { component.drop_component().await })
         .await
-        .unwrap_or_else(|Panicked| Err("component panicked during drop".to_string()))
+        .unwrap_or_else(|Panicked| {
+            Err(crate::LiveError::internal("component panicked during drop"))
+        })
 }

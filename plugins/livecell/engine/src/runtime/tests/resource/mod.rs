@@ -69,7 +69,7 @@ impl LiveComponent for SizedPage {
                     context.notify("info", "n".repeat(5 * 1024));
                     context.navigate("/large");
                 }
-                _ => return Err("unknown event".to_string()),
+                _ => return Err(crate::LiveError::not_found("unknown event")),
             }
             Ok(())
         })

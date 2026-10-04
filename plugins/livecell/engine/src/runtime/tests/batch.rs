@@ -24,8 +24,8 @@ impl LiveComponent for PartialFailure {
                     context.return_value(self.value);
                     Ok(())
                 }
-                "fail" => Err("second call failed".to_string()),
-                _ => Err("unknown call".to_string()),
+                "fail" => Err(crate::LiveError::internal("second call failed")),
+                _ => Err(crate::LiveError::not_found("unknown call")),
             }
         })
     }
@@ -70,14 +70,18 @@ async fn failed_batch_consumes_revision_and_replays_terminal_outcome() {
     assert_eq!(first.revision, 1);
     assert_eq!(first.returns, [json!(1)]);
     assert_eq!(first_calls.load(Ordering::Acquire), 1);
-    assert_eq!(first.error.as_ref().unwrap().code, "component_error");
+    assert_eq!(first.error.as_ref().unwrap().code, "component_internal");
+    assert_eq!(
+        first.error.as_ref().unwrap().message,
+        "livecell component failed"
+    );
     assert_eq!(first.error.as_ref().unwrap().operation_index, 1);
     assert_eq!(first.error.as_ref().unwrap().target, "fail");
     let wire = serde_json::to_string(&first).unwrap();
     assert!(!wire.contains("second call failed"), "{wire}");
     assert_eq!(
         first.error.as_ref().unwrap().detail.as_deref(),
-        Some("second call failed")
+        Some("livecell component failed: second call failed")
     );
     assert!(matches!(&first.effects[0], Effect::Morph { html, .. } if html.contains("value=1")));
 

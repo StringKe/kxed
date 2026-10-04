@@ -8,16 +8,18 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 mod chrome;
+mod error;
 mod mount;
 mod viewer;
 pub use chrome::PageChrome;
+pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
 pub use mount::{MountContext, MountReason};
 pub use viewer::{
     install_viewer_profile_source, TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource,
     ViewerTenant,
 };
 
-pub type ComponentFuture<'a, T = Result<(), String>> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub type ComponentFuture<'a, T = LiveResult> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentEvent {
@@ -276,11 +278,9 @@ pub trait LiveComponent: Send + 'static {
     ) -> ComponentFuture<'a>;
 
     /// 授权先于 query 的调用，避免创建查询 future 时就触发未授权的 service 操作。
-    fn authorize_query<'a>(
-        &'a mut self,
-        _viewer: &'a Viewer,
-    ) -> ComponentFuture<'a, Result<bool, String>> {
-        Box::pin(async { Ok(true) })
+    /// 拒绝时返回 `LiveError::forbidden`。
+    fn authorize_query<'a>(&'a mut self, _viewer: &'a Viewer) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
     }
 
     fn query<'a>(
@@ -288,7 +288,7 @@ pub trait LiveComponent: Send + 'static {
         _event: ComponentEvent,
         _context: &'a mut QueryContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async { Err("query is not supported".to_string()) })
+        Box::pin(async { Err(LiveError::not_found("query is not supported")) })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html;

@@ -135,7 +135,7 @@ impl LiveComponent for Broadcaster {
             let delivered = runtime
                 .push("public:room", effect)
                 .await
-                .map_err(|error| error.to_string())?;
+                .map_err(crate::LiveError::internal)?;
             context.return_value(delivered);
             Ok(())
         })

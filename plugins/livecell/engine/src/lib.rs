@@ -27,8 +27,9 @@ pub use elements::{DomEvent, EventAction};
 pub use html::{escape_attribute, escape_text, Html};
 pub use live::{
     install_viewer_profile_source, ComponentEvent, ComponentFuture, ComponentOperation,
-    EventContext, LiveComponent, MountContext, MountReason, PageChrome, QueryContext,
-    TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
+    EventContext, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, MountContext,
+    MountReason, PageChrome, QueryContext, TopicAuthorizer, Viewer, ViewerProfile,
+    ViewerProfileSource, ViewerTenant,
 };
 #[doc(hidden)]
 pub use markup::append_html;
@@ -59,8 +60,7 @@ pub use store::{
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
 pub use upload::{
-    UploadDiscardFuture, UploadError, UploadFuture, UploadHandler, UploadLocality, UploadRequest,
-    UploadedFile,
+    UploadDiscardFuture, UploadFuture, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
 };
 #[doc(hidden)]
 pub use warn_window::WarnWindow;

@@ -239,7 +239,9 @@ impl LivecellRuntime {
             Some(deadline) => tokio::time::timeout_at(deadline, release)
                 .await
                 .unwrap_or_else(|_| {
-                    Err("drop_component outlived the command deadline; queued for release".into())
+                    Err(crate::LiveError::internal(
+                        "drop_component outlived the command deadline; queued for release",
+                    ))
                 }),
             None => release.await,
         };

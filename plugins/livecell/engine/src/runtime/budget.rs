@@ -131,6 +131,6 @@ pub(super) fn mount_limit(error: RuntimeError) -> MountError {
         RuntimeError::ResourceLimit { resource, limit } => {
             MountError::ResourceLimit { resource, limit }
         }
-        error => MountError::Component(error.to_string()),
+        error => MountError::Component(crate::LiveError::internal(error)),
     }
 }

@@ -239,11 +239,14 @@ async fn upload_discard_reports_handler_failures_and_is_a_no_op_without_a_hook()
     ));
     assert_eq!(runtime.upload_discard(file.clone(), &viewer).await, Ok(()));
     runtime.upload_handler(
-        UploadHandler::new(|request| async move { Ok(stored(&request)) })
-            .on_discard(|_file, _viewer| async { Err("bucket offline".to_string()) }),
+        UploadHandler::new(|request| async move { Ok(stored(&request)) }).on_discard(
+            |_file, _viewer| async { Err(crate::LiveError::unavailable("bucket offline")) },
+        ),
     );
     assert_eq!(
         runtime.upload_discard(file, &viewer).await,
-        Err(RuntimeError::Upload("bucket offline".to_string()))
+        Err(RuntimeError::Upload(crate::LiveError::unavailable(
+            "bucket offline"
+        )))
     );
 }
