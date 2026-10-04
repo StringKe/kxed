@@ -1,6 +1,6 @@
-//! 深色模式切换器。配色是一次性 UI 偏好，不进 wire 消息也不进 URL：
-//! 按钮只改 `<html>` 上的 `data-kxed-theme` 与 localStorage，服务端渲染结果不受影响。
-//! 首帧闪白要靠 document layout 在 head 里同步写回偏好，这里在 Alpine 初始化之后才跑得到。
+//! 深色模式切换器。配色是一次性 UI 偏好，不进 wire 消息也不进 URL：按钮经 runtime 的 `$theme`
+//! 改 `<html>` 上的 `data-kxed-theme` 与 localStorage，服务端渲染结果不受影响。
+//! 首帧闪白由 head 里同步加载的 `assets/theme.js` 写回偏好，这里在 Alpine 初始化之后才跑得到。
 
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, ThemeMode};
 use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
@@ -54,8 +54,7 @@ impl ThemeSwitch {
             .class(ElementKind::THEME_SWITCH.default_classes())
             .role("group")
             .aria("label", label)
-            .attr("x-data", initial_state())
-            .attr("x-init", apply_expression("mode"))
+            .attr("x-data", "{mode: $theme.mode}")
             .children(
                 self.options
                     .iter()
@@ -72,31 +71,11 @@ impl Default for ThemeSwitch {
     }
 }
 
-/// 读回存下的偏好，读不到时退回 `System`。
-fn initial_state() -> String {
-    format!(
-        "{{mode: localStorage.getItem('{key}') || '{default}'}}",
-        key = ThemeMode::STORAGE_KEY,
-        default = ThemeMode::System.value()
-    )
-}
-
-/// 把当前档位写回 `<html>`。CSS 用 `:root[data-kxed-theme]` 覆盖 `color-scheme`，
-/// 因此换档不重排 DOM。
-fn apply_expression(source: &str) -> String {
-    format!(
-        "document.documentElement.setAttribute('{attribute}', {source})",
-        attribute = ThemeMode::ATTRIBUTE
-    )
-}
-
+/// `$theme.set` 写回 `<html>` 与本地偏好并返回生效的档位。CSS 用 `:root[data-kxed-theme]`
+/// 覆盖 `color-scheme`，因此换档不重排 DOM。
 fn option(mode: ThemeMode, label: &str) -> Html {
     let value = mode.value();
-    let click = format!(
-        "mode='{value}'; localStorage.setItem('{key}', '{value}'); {apply}",
-        key = ThemeMode::STORAGE_KEY,
-        apply = apply_expression(&format!("'{value}'"))
-    );
+    let click = format!("mode = $theme.set('{value}')");
     HtmlButton::new()
         .class(ElementKind::THEME_SWITCH_OPTION.default_classes())
         .r#type("button")

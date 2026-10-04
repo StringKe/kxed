@@ -9,9 +9,6 @@ use serde_json::Value;
 /// 面板在 Alpine 作用域里的 `x-ref` 名字，打开时聚焦与焦点陷阱都靠它取到面板。
 const PANEL_REF: &str = "kxedModalPanel";
 
-/// Tab 焦点陷阱：面板内可聚焦元素首尾相接，Tab 与 Shift-Tab 都走不出对话框。
-const FOCUS_TRAP: &str = "const items=[...$refs.kxedModalPanel.querySelectorAll('a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled])')]; if (items.length) { const at=items.indexOf(document.activeElement); const next=$event.shiftKey ? (at<=0 ? items.length-1 : at-1) : (at<0||at===items.length-1 ? 0 : at+1); items[next].focus() }";
-
 pub(super) fn render(
     modal: &Modal,
     context: &ClosureCtx<'_>,
@@ -33,7 +30,7 @@ pub(super) fn render(
         .aria("labelledby", &heading_id)
         .tabindex(-1)
         .attr("x-ref", PANEL_REF)
-        .attr("x-on:keydown.tab.prevent", FOCUS_TRAP);
+        .attr("x-on:keydown.tab", "trap($event)");
     if description.is_some() {
         panel = panel.aria("describedby", format!("kxed-modal-{token}-description"));
     }
@@ -129,7 +126,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         .attr("x-cloak", "")
         .attr(
             "x-on:kxed:message-completed.dot.window",
-            format!("if (open && $event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"),
+            format!("completed($event, {action_json})"),
         )
         .child(
             HtmlDiv::new()
@@ -138,10 +135,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         )
         .child(panel);
     if modal.close_on_escape.get(context) {
-        root = root.attr(
-            "x-on:keydown.escape.window",
-            format!("if (open) {{ {CLOSE_EXPRESSION} }}"),
-        );
+        root = root.attr("x-on:keydown.escape.window", "escape($event)");
     }
     root.to_html().with_assets(&modal.assets)
 }

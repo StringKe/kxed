@@ -12,9 +12,6 @@ use crate::{
 };
 use serde_json::Value;
 
-/// 复制按钮读自己的 data-copy，与 infolist 的复制按钮同一写法。
-const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
-
 /// 渲染一棵只读 JSON 树。它不依赖求值上下文，infolist entry、表格列与自定义组件都直接调用它。
 pub fn render_json(value: &Value, view: &JsonView) -> Html {
     let mut walker = Walker {
@@ -183,9 +180,7 @@ impl Walker<'_> {
         HtmlButton::new()
             .r#type("button")
             .class(JSON_COPY.default_classes())
-            .attr("x-data", "{}")
-            .attr("x-on:click", COPY_SCRIPT)
-            .data("copy", path)
+            .data("livecell-copy", path)
             .aria("label", format!("{} {path}", self.view.copy_label))
             .child(Html::text(&self.view.copy_label))
             .to_html()

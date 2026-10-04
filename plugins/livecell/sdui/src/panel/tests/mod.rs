@@ -103,7 +103,10 @@ fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
     assert!(tag("kxed-panel-sidebar-close").contains("x-on:click=\"close()\""));
     assert!(tag("kxed-panel-toggle").contains("x-ref=\"toggle\""));
     assert!(html.contains("x-ref=\"sidebar\""));
-    assert!(html.contains("$refs.toggle?.focus()"));
+    assert!(html.contains("x-data=\"kxedSidebar()\""));
+    crate::csp_subset::assert_csp_subset(&html);
+    assert!(html.contains("data-kxed-sidebar=\"collapsed\""));
+    assert!(tag("kxed-panel-sidebar\"").contains("x-on:click=\"closeOnLink($event)\""));
 
     let fixed = PanelLayout::make().fixed_sidebar().render().into_string();
     assert!(!fixed.contains("x-on:keydown.tab"));

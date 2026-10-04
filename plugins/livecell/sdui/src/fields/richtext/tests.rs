@@ -54,9 +54,9 @@ fn stored_html_only_reaches_the_hidden_input_value_escaped() {
 #[test]
 fn bridges_trix_change_to_the_model_handler_through_an_input_event() {
     let html = RichText::make("body").live().render().into_string();
-    assert!(html.contains(
-        "x-on:trix-change=\"$refs.richTextValue.dispatchEvent(new Event(&#39;input&#39;, { bubbles: true }))\""
-    ));
+    assert!(html.contains("x-data=\"kxedRichtext()\""));
+    assert!(html.contains("x-on:trix-change=\"sync()\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert_eq!(html.matches("x-ref=\"richTextValue\"").count(), 1);
     assert_eq!(
         html.matches("data-livecell-model=\"field:body\"").count(),

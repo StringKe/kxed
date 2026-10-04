@@ -181,7 +181,7 @@ impl TreeSelect {
                 .attr("x-bind:aria-expanded", "open")
                 .attr(
                     "x-on:click",
-                    "if (!$event.target.closest('[data-livecell-click]')) open = !open",
+                    "open = $event.target.closest('[data-livecell-click]') ? open : !open",
                 )
                 .attr("x-on:keydown.enter.prevent", "open = !open")
                 .attr("x-on:keydown.space.prevent", "open = !open")

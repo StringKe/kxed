@@ -92,16 +92,20 @@ async fn select_all_resolves_the_page_when_it_is_applied() {
         .column(TextColumn::make("name"))
         .render_schema(&context.ctx())
         .into_string();
-    let start = html.find("request.update(...").expect("select all") + "request.update(...".len();
-    let end = start + html[start..].find(")\"").expect("call end");
-    let sent: Vec<Value> = serde_json::from_str(&html[start..end].replace("&quot;", "\"")).unwrap();
-    let path = sent[0].as_str().expect("target").to_string();
+    let attribute = |name: &str| {
+        let marker = format!("{name}=\"");
+        let start = html.find(&marker).expect("select all") + marker.len();
+        let end = start + html[start..].find('"').expect("attribute end");
+        html[start..end].replace("&quot;", "\"")
+    };
+    let path = attribute("data-livecell-update");
+    let sent: Value = serde_json::from_str(&attribute("data-livecell-update-value")).unwrap();
 
     table
         .handle_event(&update(&table.field_target("page"), json!(2)))
         .await;
-    table.apply_event(&update(&path, sent[1].clone()));
-    let store = json!({"$table": {"users": {"selected": sent[1].clone()}}});
+    table.apply_event(&update(&path, sent.clone()));
+    let store = json!({"$table": {"users": {"selected": sent.clone()}}});
     let applied = Render::new(store.clone());
     assert_eq!(table.selected(&applied.ctx()), vec!["5", "6", "7"]);
     assert_eq!(table.selection(&store), vec!["5", "6", "7"]);

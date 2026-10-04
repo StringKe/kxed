@@ -85,20 +85,18 @@ fn hidden_label_keeps_an_accessible_name_without_visible_text() {
 }
 
 #[test]
-fn keybindings_compile_into_one_alpine_scope_on_the_action_wrapper() {
+fn keybindings_land_on_the_trigger_button_as_runtime_shortcuts() {
     let html = Action::make("save")
         .label("Save")
         .keybindings(["mod+s", "shift+enter"])
         .render()
         .into_string();
     assert!(html.contains("data-livecell-keybinding=\"mod+s shift+enter\""));
-    assert!(html.contains("x-data=\"{}\""));
-    assert!(html.contains("x-on:keydown.window="));
-    assert!(html.contains("$event.metaKey||$event.ctrlKey"));
-    assert!(html.contains("$refs.kxedActionTrigger?.click()"));
-    assert!(html.contains("x-ref=\"kxedActionTrigger\""));
+    assert!(html.contains("data-livecell-shortcut=\"[&quot;mod+s&quot;,&quot;shift+enter&quot;]\""));
+    assert!(!html.contains("x-data"), "{html}");
+    assert!(!html.contains("x-on:keydown"), "{html}");
 
     let without = Action::make("save").label("Save").render().into_string();
-    assert!(!without.contains("x-on:keydown.window="));
+    assert!(!without.contains("data-livecell-shortcut"));
     assert!(!without.contains("data-livecell-keybinding"));
 }

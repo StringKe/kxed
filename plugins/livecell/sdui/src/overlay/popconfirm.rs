@@ -1,7 +1,7 @@
 //! Popconfirm：贴着触发按钮弹出的轻量确认。触发按钮本身不带任何 wire 属性，结构化 call
 //! 只挂在确认按钮上，因此点一下触发按钮不会执行动作；面板在动作成功完成后才收起。
 
-use super::{focus_trap, overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement};
 use crate::actions::chrome::ActionChrome;
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
 use crate::{Button, Html, HtmlDiv, HtmlP, ToHtml};
@@ -10,9 +10,8 @@ use serde_json::Value;
 const PANEL_REF: &str = "kxedPopconfirmPanel";
 const TRIGGER_REF: &str = "kxedPopconfirmTrigger";
 const CANCEL_REF: &str = "kxedPopconfirmCancel";
-const CLOSE_EXPRESSION: &str = "open=false; $refs.kxedPopconfirmTrigger?.focus()";
-// 点到外部的可聚焦元素时焦点已经过去，不抢回；焦点落到 body 或仍在已收起的面板里才还给触发按钮。
-const OUTSIDE_EXPRESSION: &str = "if (open) { open=false; const at=document.activeElement; if (!at || at===document.body || $refs.kxedPopconfirmPanel?.contains(at)) $refs.kxedPopconfirmTrigger?.focus() }";
+const STATE: &str =
+    "kxedDisclosure({trigger: 'kxedPopconfirmTrigger', panel: 'kxedPopconfirmPanel'})";
 
 pub struct Popconfirm {
     chrome: ActionChrome,
@@ -121,7 +120,7 @@ impl Popconfirm {
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "")
-            .attr("x-on:keydown.tab", focus_trap(PANEL_REF))
+            .attr("x-on:keydown.tab", "trap($event)")
             .child(
                 HtmlP::new()
                     .id(&title_id)
@@ -141,7 +140,7 @@ impl Popconfirm {
             .outlined()
             .size(crate::Size::Small)
             .alpine("x-ref", CANCEL_REF)
-            .alpine("x-on:click", CLOSE_EXPRESSION);
+            .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(self.confirm_label.get(context))
             .color(self.confirm_color.get(context))
             .size(crate::Size::Small)
@@ -172,20 +171,21 @@ impl SchemaComponent for Popconfirm {
         // 打开时把焦点放在取消上：确认是破坏性动作，回车不能直接执行它。
         let trigger = Button::from_chrome(self.chrome.clone())
             .alpine("x-ref", TRIGGER_REF)
-            .alpine(
-                "x-on:click",
-                format!("open=!open; if (open) $nextTick(() => $refs.{CANCEL_REF}?.focus())"),
-            )
+            .alpine("x-on:click", format!("toggle('{CANCEL_REF}')"))
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", format!("kxed-popconfirm-{token}"));
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-popconfirm")
             .data("livecell-key", format!("popconfirm:{token}"))
-            .attr("x-data", "{open:false}")
-            .attr("x-on:click.outside", OUTSIDE_EXPRESSION)
-            .attr("x-on:keydown.escape", format!("if (open) {{ $event.stopPropagation(); {CLOSE_EXPRESSION} }}"))
-            .attr("x-on:kxed:message-completed.dot.window", format!("if (open && $event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"))
+            .attr("x-data", STATE)
+            // 点到外部的可聚焦元素时焦点已经过去，不抢回；只有焦点丢到 body 或仍在面板里才还给触发按钮。
+            .attr("x-on:click.outside", "release()")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr(
+                "x-on:kxed:message-completed.dot.window",
+                format!("completed($event, {action_json})"),
+            )
             .child(trigger.render_with_context(context))
             .child(self.panel(context, &token, &action))
             .to_html()

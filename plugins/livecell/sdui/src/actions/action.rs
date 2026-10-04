@@ -1,10 +1,10 @@
 //! action：一次命名调用加上它的全部外观、授权与确认配置。渲染成一个按钮，
-//! 需要 modal 开合状态或快捷键时再套一层 Alpine 作用域，把确认框与触发点放进同一个 `$refs` 域。
+//! 需要 modal 开合状态时再套一层 Alpine 作用域，把确认框与触发点放进同一个 `$refs` 域。
 
 use super::builders::action_builders;
 use super::chrome::ActionChrome;
 use super::keybinding::TRIGGER_REF;
-use super::modal::{Modal, OPEN_EXPRESSION};
+use super::modal::{Modal, OPEN_EXPRESSION, SCOPE_STATE};
 use super::scope::Scope;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
 use crate::{Button, Html};
@@ -86,11 +86,11 @@ impl Action {
         let name = self.name.get(context);
         let arguments = self.arguments.get(context);
         let metadata = self.metadata.get(context);
-        let keydown = self.chrome.keydown_directive();
-        let hint = self.chrome.keybinding_hint();
+        let shortcut = self.chrome.shortcut_bindings();
+        let hint = shortcut.as_ref().and(self.chrome.keybinding_hint());
         let mut trigger = Button::from_chrome(self.chrome.clone());
-        if self.modal.is_some() || keydown.is_some() {
-            trigger = trigger.alpine("x-ref", TRIGGER_REF);
+        if let Some(bindings) = &shortcut {
+            trigger = trigger.extra_attribute("data-livecell-shortcut", bindings.clone());
         }
         let Some(modal) = &self.modal else {
             let button = trigger
@@ -98,21 +98,22 @@ impl Action {
                 .arguments(arguments)
                 .metadata(metadata)
                 .render_with_context(context);
-            if keydown.is_none() {
+            if hint.is_none() {
                 return button;
             }
-            return Scope::new("{}").keyboard(keydown, hint).wrap(button);
+            return Scope::new(None).keyboard(hint).wrap(button);
         };
         let key = self.resolved_key(context);
         let body = Html::fragment([
             trigger
+                .alpine("x-ref", TRIGGER_REF)
                 .alpine("x-on:click", OPEN_EXPRESSION)
                 .render_with_context(context),
             modal.render_with_context(context, &key, &name, arguments, metadata),
         ]);
-        Scope::new("{open:false}")
+        Scope::new(Some(SCOPE_STATE.to_string()))
             .key(&key)
-            .keyboard(keydown, hint)
+            .keyboard(hint)
             .wrap(body)
     }
 }

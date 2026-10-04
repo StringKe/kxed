@@ -29,7 +29,7 @@ fn copyable_block_carries_the_raw_text_for_the_clipboard_and_skips_when_empty() 
         .render()
         .into_string();
     assert!(html.contains("class=\"kxed-copy-button\""));
-    assert!(html.contains("data-copy=\"fn main() {}\""));
+    assert!(html.contains("data-livecell-copy=\"fn main() {}\""));
     assert!(html.contains(">Copy</button>"));
 
     let empty = Code::block("").copyable().render().into_string();

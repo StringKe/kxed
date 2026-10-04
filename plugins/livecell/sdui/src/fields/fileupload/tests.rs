@@ -11,7 +11,9 @@ fn render(state: Value, upload: FileUpload) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    upload.render_schema(&ctx).into_string()
+    let html = upload.render_schema(&ctx).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn file(token: &str, name: &str, content_type: &str, size: u64) -> Value {

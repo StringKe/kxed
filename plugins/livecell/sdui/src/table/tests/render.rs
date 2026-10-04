@@ -239,9 +239,10 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
         "aria-label=\"Select row\" checked data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.selected\" data-livecell-value=\"array\" type=\"checkbox\" value=\"1\""
     ));
     assert!(html.contains(
-        "x-on:click=\"window.$kxed.request.update(...[&quot;field:$table.users.selected&quot;,{&quot;$page&quot;:true}])\""
+        "data-livecell-update=\"field:$table.users.selected\" data-livecell-update-value=\"{&quot;$page&quot;:true}\""
     ));
     assert!(html.contains("data-livecell-params=\"[[&quot;1&quot;]]\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(html.contains("data-livecell-click=\"delete\""));
     assert!(html.contains("data-livecell-click=\"archive\""));

@@ -4,7 +4,7 @@ use super::alpine::insert_call;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
 
-/// 插入方式，取值与 `TOOLBAR_SCOPE` 里的 mode 分支一一对应：
+/// 插入方式，取值与 runtime `kxedMarkdown` 的 mode 分支一一对应：
 /// `Wrap` 包裹选区，`Line` 给选中的每一行加前缀，`Block` 让前后标记各占一行。
 #[derive(Clone, Copy)]
 enum Insert {

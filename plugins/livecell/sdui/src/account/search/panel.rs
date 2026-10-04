@@ -5,12 +5,10 @@ use super::source::SearchResult;
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
-/// 面板本体连同两项外壳需要的信息：是否有内容决定初始展开，
-/// 可选项条数决定键盘向下选择的上界。
+/// 面板本体连同外壳需要的信息：是否有内容决定初始展开。
 pub(super) struct PanelBody {
     pub html: Html,
     pub has_content: bool,
-    pub option_count: usize,
 }
 
 pub(super) fn render(search: &GlobalSearch, ctx: &ClosureCtx<'_>, panel_id: &str) -> PanelBody {
@@ -28,9 +26,7 @@ pub(super) fn render(search: &GlobalSearch, ctx: &ClosureCtx<'_>, panel_id: &str
                 .to_html(),
         );
     }
-    let mut option_count = 0;
     if state.is_searchable() && !state.results().is_empty() {
-        option_count = state.results().len();
         children.extend(groups(state.results()));
     } else if state.is_searchable() && state.status().is_ready() {
         children.push(empty_line(&search.empty_message.get(ctx)));
@@ -47,11 +43,7 @@ pub(super) fn render(search: &GlobalSearch, ctx: &ClosureCtx<'_>, panel_id: &str
         .attr("x-cloak", "")
         .children(children)
         .to_html();
-    PanelBody {
-        html,
-        has_content,
-        option_count,
-    }
+    PanelBody { html, has_content }
 }
 
 /// 结果按 `group` 分段，段的先后取决于该段第一条结果的位置：数据源已经排好序，

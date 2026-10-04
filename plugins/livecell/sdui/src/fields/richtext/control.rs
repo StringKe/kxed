@@ -4,25 +4,13 @@
 use crate::schema::{ClosureCtx, PreparedField};
 use crate::{Html, HtmlElement, HtmlInput, ToHtml};
 
-/// ref 名要同时出现在属性上和 Alpine 表达式里，写成宏才只有一处定义。
-macro_rules! value_ref {
-    () => {
-        "richTextValue"
-    };
-}
+/// hidden input 的 ref 名，与 runtime `kxedRichtext` 读的 `$refs.richTextValue` 一致。ref 注册在
+/// 字段外壳那一层 `x-data` 上，每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
+pub(super) const VALUE_REF: &str = "richTextValue";
 
-/// Alpine 里引用 hidden input 的 ref 名。ref 注册在字段外壳那一层 `x-data` 上，
-/// 每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
-pub(super) const VALUE_REF: &str = value_ref!();
-
-/// `trix-change` 到不了 model handler：runtime 只在 document 上监听 click、submit、
-/// input、change、focusin、focusout 六个事件。桥接办法是让 hidden input 自己冒泡一个
-/// `input` 事件，此刻 Trix 已经把最新 HTML 写进它的 value。
-pub(super) const SYNC_ON_CHANGE: &str = concat!(
-    "$refs.",
-    value_ref!(),
-    ".dispatchEvent(new Event('input', { bubbles: true }))"
-);
+/// 字段外壳的 `x-data`。`trix-change` 到不了 model handler，组件的 `sync()` 让 hidden input
+/// 自己冒泡一个 `input` 事件，此刻 Trix 已经把最新 HTML 写进它的 value。
+pub(super) const SCOPE: &str = "kxedRichtext()";
 
 /// 一次渲染里三个元素的 id。Trix 用 `input` 与 `toolbar` 属性按 id 查找，
 /// 编辑区自己用字段名做 id，点击 label 时浏览器按 `for` 找到这个可聚焦的控件。

@@ -27,7 +27,9 @@ fn render(column: &dyn TableColumn, value: Value) -> Html {
 }
 
 fn cell(column: &dyn TableColumn, value: Value) -> String {
-    render(column, value).into_string()
+    let html = render(column, value).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 #[test]
@@ -75,14 +77,14 @@ fn the_copy_button_carries_the_record_value_not_the_decorated_text() {
     );
 
     assert!(html.contains(">#abc"), "{html}");
-    assert!(html.contains("data-copy=\"abc\""), "{html}");
+    assert!(html.contains("data-livecell-copy=\"abc\""), "{html}");
     assert!(html.contains("class=\"kxed-copy-button\""), "{html}");
 
     let empty = cell(
         &TextColumn::make("token").copyable(),
         json!({"token": null}),
     );
-    assert!(!empty.contains("data-copy"), "{empty}");
+    assert!(!empty.contains("data-livecell-copy"), "{empty}");
 }
 
 #[test]
@@ -306,8 +308,10 @@ async fn table_html(column: impl TableColumn) -> String {
         .with_defaults(TableQuery::new().with_per_page(5));
     state.read_location("/demo", None);
     state.load().await;
-    Table::make(&state)
+    let html = Table::make(&state)
         .column(column)
         .render_schema(&ClosureCtx::empty())
-        .into_string()
+        .into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }

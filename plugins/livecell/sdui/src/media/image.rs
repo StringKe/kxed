@@ -1,5 +1,5 @@
 //! `Image`：独立图片组件。`src` 走 `safe_href` 白名单，被拒或运行期加载失败都回退到
-//! `fallback`；失败回退同样只靠 `onerror` 把 `<img>` 藏起来，不新增 browser 扩展。
+//! `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
@@ -142,7 +142,7 @@ impl Image {
                 .alt("")
                 .loading("lazy")
                 .attr("style", format!("object-fit:{}", self.fit.css_value()))
-                .attr("onerror", "this.style.display='none'");
+                .data("livecell-hide-broken", "");
             if let Some(width) = self.width {
                 image = image.width(width);
             }

@@ -5,8 +5,6 @@ use crate::schema::field::{humanize, FieldChrome};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
 
-/// 复制按钮读自己的 data-copy。morph 会重排兄弟节点，按相邻节点取文本在下一次 patch 之后就会错位。
-const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
 const FIELD_COPY: ElementKind = ElementKind::new("kxed-field-copy");
 
 impl PreparedField<'_> {
@@ -227,9 +225,7 @@ impl PreparedField<'_> {
             HtmlButton::new()
                 .r#type("button")
                 .class(FIELD_COPY.default_classes())
-                .attr("x-data", "{}")
-                .attr("x-on:click", COPY_SCRIPT)
-                .data("copy", text)
+                .data("livecell-copy", text)
                 .child(Html::text(&label))
                 .to_html(),
         )

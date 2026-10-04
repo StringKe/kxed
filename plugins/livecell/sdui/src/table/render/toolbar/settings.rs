@@ -115,11 +115,10 @@ fn move_button(frame: &Frame<'_>, column: &Column, by: i64, enabled: bool) -> Ht
         )
         .child(Html::text(&label));
     if enabled {
-        let params = json!([frame.state.order_target(), { COLUMN_MOVE: column.name, "by": by }]);
-        button = button.attr("x-data", "{}").attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        );
+        let intent = json!({ COLUMN_MOVE: column.name, "by": by });
+        button = button
+            .data("livecell-update", frame.state.order_target())
+            .data("livecell-update-value", intent.to_string());
     } else {
         button = button.disabled();
     }

@@ -36,7 +36,9 @@ impl ActionGroupAlignment {
 /// 面板是 disclosure 而不是 menu：组内是普通按钮与链接，按 Tab 顺序可达，
 /// 声明 menu 语义却不给 menuitem 与方向键模型，读屏会读出空菜单。
 const TRIGGER_REF: &str = "kxedActionGroupTrigger";
-const ESCAPE_EXPRESSION: &str = "if (open) { open=false; $refs.kxedActionGroupTrigger?.focus() }";
+const STATE: &str = "kxedDisclosure({trigger: 'kxedActionGroupTrigger'})";
+// 不拦截冒泡：面板里 action 的确认框挂在 window 上听 Escape，两层一起收起。
+const ESCAPE_EXPRESSION: &str = "open ? dismiss() : null";
 
 pub struct ActionGroup {
     chrome: ActionChrome,
@@ -135,7 +137,7 @@ impl ActionGroup {
         }
         let mut wrapper = HtmlDiv::new()
             .class(ElementKind::ACTION_GROUP.default_classes())
-            .attr("x-data", "{open:false}")
+            .attr("x-data", STATE)
             .attr("x-on:keydown.escape", ESCAPE_EXPRESSION)
             .child(self.trigger(ctx))
             .child(self.panel(items));
@@ -150,7 +152,7 @@ impl ActionGroup {
             .class(ElementKind::ACTION_GROUP_TRIGGER.default_classes())
             .alpine("x-ref", TRIGGER_REF)
             .alpine("x-bind:aria-expanded", "open")
-            .alpine("x-on:click", "open=!open")
+            .alpine("x-on:click", "toggle()")
             .render_with_context(ctx)
     }
 
@@ -159,7 +161,7 @@ impl ActionGroup {
             .class(ElementKind::ACTION_GROUP_PANEL.default_classes())
             .attr("x-show", "open")
             .attr("x-cloak", "")
-            .attr("x-on:click.outside", "open=false")
+            .attr("x-on:click.outside", "close()")
             .child(items);
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);

@@ -58,15 +58,16 @@ async fn select_all_writes_the_rendered_keys_and_hides_once_complete() {
     let list = people_list(&state).selectable();
 
     let none = render_with(&list, &json!({}));
-    assert!(none.contains("window.$kxed.request.update(...[&quot;field:$list.people.selected&quot;,[&quot;1&quot;,&quot;2&quot;]])"));
+    assert!(none.contains("data-livecell-update=\"field:$list.people.selected\" data-livecell-update-value=\"[&quot;1&quot;,&quot;2&quot;]\""), "{none}");
 
+    crate::csp_subset::assert_csp_subset(&none);
     let all = render_with(
         &list,
         &json!({"$list": {"people": {"selected": ["1", "2"]}}}),
     );
     assert!(!all.contains("Select all"));
     assert!(all.contains("Clear selection"));
-    assert!(all.contains("[&quot;field:$list.people.selected&quot;,[]]"));
+    assert!(all.contains("data-livecell-update=\"field:$list.people.selected\" data-livecell-update-value=\"[]\""), "{all}");
 }
 
 #[test]

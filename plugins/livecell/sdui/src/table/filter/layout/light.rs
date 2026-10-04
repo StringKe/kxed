@@ -3,7 +3,6 @@
 //! 浮层开合与焦点是 Alpine 局部状态，与 Popover 一致，服务端只预先渲染内容。
 
 use super::{field, filter_layout_style, submit_button, FilterArea};
-use crate::overlay::focus_first;
 use crate::schema::ElementKind;
 use crate::table::filter::TableFilter;
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
@@ -55,10 +54,7 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
         .aria("expanded", "false")
         .attr("x-ref", TRIGGER_REF)
         .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
-        .attr(
-            "x-on:click",
-            format!("open=!open; if (open) {}", focus_first(PANEL_REF)),
-        )
+        .attr("x-on:click", "toggle('first')")
         .child(
             HtmlSpan::new()
                 .class("kxed-light-filter-label")
@@ -74,10 +70,13 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
     let clear = area.text(&area.texts.clear);
     let mut wrap = HtmlDiv::new()
         .class(ElementKind::LIGHT_FILTER_ITEM.default_classes())
-        .attr("x-data", "{open:false}")
-        .attr("x-on:click.outside", "open=false")
-        .attr("x-on:focusout", "if (open && !$el.contains($event.relatedTarget)) open=false")
-        .attr("x-on:keydown.escape", format!("if (open) {{ $event.stopPropagation(); open=false; $refs.{TRIGGER_REF}?.focus() }}"))
+        .attr(
+            "x-data",
+            format!("kxedDisclosure({{trigger: '{TRIGGER_REF}', panel: '{PANEL_REF}'}})"),
+        )
+        .attr("x-on:click.outside", "close()")
+        .attr("x-on:focusout", "focusOut($event)")
+        .attr("x-on:keydown.escape", "escape($event)")
         .child(trigger);
     if summary.is_some() {
         wrap = wrap.child(

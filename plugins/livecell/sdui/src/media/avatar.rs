@@ -1,5 +1,5 @@
-//! `Avatar`：图片头像，图片缺失或加载失败时回退到首字母。回退不依赖新的 browser 扩展：
-//! 图片与首字母同时渲染在同一个 grid 单元格里，`onerror` 只是把失败的 `<img>` 藏起来，
+//! `Avatar`：图片头像，图片缺失或加载失败时回退到首字母。图片与首字母同时渲染在同一个
+//! grid 单元格里，`data-livecell-hide-broken` 只是把失败的 `<img>` 藏起来，
 //! 底下的首字母自然露出。
 
 use super::{media_style, size_token, stable_hash};
@@ -99,7 +99,7 @@ impl Avatar {
                         .src(source)
                         .alt("")
                         .loading("lazy")
-                        .attr("onerror", "this.style.display='none'"),
+                        .data("livecell-hide-broken", ""),
                 );
             }
         }

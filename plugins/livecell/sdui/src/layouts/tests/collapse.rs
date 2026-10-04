@@ -101,9 +101,8 @@ fn accordion_mode_keeps_at_most_one_panel_open_everywhere() {
         1
     );
     assert!(html.contains("kxed-collapse-accordion"));
-    assert!(html.contains(
-        "querySelectorAll(&#39;:scope &gt; .kxed-collapse-item &gt; details[open]&#39;)"
-    ));
+    crate::csp_subset::assert_csp_subset(&html);
+    assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
 
     let defaults = faq()
         .accordion()
@@ -142,9 +141,11 @@ fn ghost_borderless_and_live_modes_change_only_their_own_markup() {
         .into_string()
         .contains("class=\"kxed-collapse kxed-collapse-borderless\""));
     let live = faq().live().render().into_string();
-    assert!(live
-        .contains("window.$kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)"));
+    assert!(live.contains(
+        "x-on:toggle=\"$kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)\""
+    ));
     assert!(!live.contains("$set("));
+    crate::csp_subset::assert_csp_subset(&live);
 }
 
 #[test]

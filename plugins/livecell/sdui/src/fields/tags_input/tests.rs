@@ -20,20 +20,27 @@ fn suggestions_reach_the_browser_as_a_native_datalist() {
 }
 
 #[test]
-fn split_keys_dispatch_an_input_event_the_runtime_already_listens_for() {
+fn split_keys_configure_the_runtime_tags_component() {
     let html = TagsInput::make("tags")
         .separator("|")
         .split_keys(["Enter", ","])
         .render()
         .into_string();
-    assert!(html.contains("x-on:keydown="), "{html}");
-    assert!(html.contains("$event.preventDefault()"), "{html}");
-    assert!(html.contains("new Event(&#39;input&#39;"), "{html}");
-    assert!(html.contains("&quot;Enter&quot;"), "{html}");
-    assert!(html.contains("&quot;|&quot;"), "{html}");
+    assert!(html.contains("x-data=\"kxedTagsInput({"), "{html}");
+    assert!(html.contains("x-on:keydown=\"keydown($event)\""), "{html}");
+    assert!(
+        html.contains("&quot;keys&quot;:[&quot;Enter&quot;,&quot;,&quot;]"),
+        "{html}"
+    );
+    assert!(
+        html.contains("&quot;separator&quot;:&quot;|&quot;"),
+        "{html}"
+    );
+    assert!(html.contains("&quot;max&quot;:null"), "{html}");
 
     let plain = TagsInput::make("tags").render().into_string();
     assert!(!plain.contains("x-on:keydown"), "{plain}");
+    assert!(!plain.contains("kxedTagsInput"), "{plain}");
 }
 
 #[test]
@@ -43,7 +50,7 @@ fn max_tags_guards_the_browser_and_fails_on_the_server() {
         .max_tags(2)
         .render()
         .into_string();
-    assert!(html.contains(".filter(Boolean).length &lt; 2"), "{html}");
+    assert!(html.contains("&quot;max&quot;:2"), "{html}");
 
     let errors = BTreeMap::new();
     let state = json!({"tags": ["a", "b", "c"]});
@@ -70,7 +77,9 @@ fn render_state(input: &TagsInput, state: serde_json::Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    input.render_with_context(&ctx).into_string()
+    let html = input.render_with_context(&ctx).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 #[test]
@@ -78,17 +87,13 @@ fn unique_tags_dedupe_in_the_browser_and_fail_on_the_server() {
     let input = TagsInput::make("tags").split_keys(["Enter"]).unique();
     let html = input.render().into_string();
     assert!(html.contains("data-livecell-unique"), "{html}");
-    assert!(
-        html.contains(".slice(0, -1).map((tag) =&gt; tag.trim()).includes("),
-        "{html}"
-    );
-    assert!(html.contains("} else if ("), "{html}");
+    assert!(html.contains("&quot;unique&quot;:true"), "{html}");
     let plain = TagsInput::make("tags")
         .split_keys(["Enter"])
         .render()
         .into_string();
     assert!(!plain.contains("data-livecell-unique"), "{plain}");
-    assert!(!plain.contains(".slice(0, -1)"), "{plain}");
+    assert!(plain.contains("&quot;unique&quot;:false"), "{plain}");
 
     assert!(validate(&input, json!({"tags": ["a", "b"]})).is_empty());
     assert_eq!(

@@ -12,7 +12,9 @@ fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    let html = component.render_schema(&ctx).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn strings(values: impl IntoIterator<Item = &'static str>) -> Vec<String> {

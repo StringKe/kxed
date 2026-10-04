@@ -76,7 +76,8 @@ fn unknown_or_disabled_tabs_fall_back_without_dropping_other_query_keys() {
 #[test]
 fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
     let top = account_tabs().render().into_string();
-    assert!(top.contains("x-on:keydown=\"const tabs = [...$el.querySelectorAll("));
+    assert!(top.contains("role=\"tablist\" data-livecell-tabs"), "{top}");
+    assert!(!top.contains("x-on:keydown"), "{top}");
     assert!(!top.contains("aria-orientation="));
     assert!(!top.contains("kxed-tabs-start"));
 
@@ -135,7 +136,8 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
         "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""
     ));
     assert!(html.contains("aria-keyshortcuts=\"Delete\""));
-    assert!(html.contains("x-on:keydown.delete.prevent=\"$el.nextElementSibling?.click()\""));
+    assert!(!html.contains("x-on:keydown"), "{html}");
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("class=\"kxed-tab-add\" aria-label=\"Add tab\" data-livecell-click=\"add_doc\" type=\"button\""));
 
     let card = Tabs::make("docs")

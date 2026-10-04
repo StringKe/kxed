@@ -33,6 +33,8 @@ pub mod value;
 pub mod widget;
 
 #[cfg(test)]
+mod csp_subset;
+#[cfg(test)]
 mod product_tests;
 
 pub use kxed_livecell::*;

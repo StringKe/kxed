@@ -46,10 +46,14 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     assert!(html.contains("id=\"kxed-menu-order-7\""));
     assert!(html.contains("data-placement=\"bottom-start\""));
     assert!(html.contains("x-show=\"open\""));
-    assert!(html.contains("x-on:click.outside=\"open=false\""));
-    assert!(html.contains("x-on:keydown.escape="));
-    assert!(html.contains("x-on:keydown.tab="));
-    assert!(html.contains("$refs.kxedMenuTrigger?.focus()"));
+    assert!(html.contains("x-on:click.outside=\"close()\""));
+    assert!(html.contains(
+        "x-data=\"kxedMenu({trigger: &#39;kxedMenuTrigger&#39;, panel: &#39;kxedMenuPanel&#39;})\""
+    ));
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
+    assert!(html.contains("x-on:keydown.tab=\"tab($event)\""));
+    assert!(html.contains("x-on:click=\"toggle()\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
     assert_eq!(
         html.matches("tabindex=\"-1\"").count(),

@@ -1,6 +1,6 @@
 //! 媒体展示组件：`Avatar`、`AvatarGroup` 与 `Image`，对标 Mantine 9 的 Avatar 与 Image。
-//! 三者只读传入的取值，不取数、不轮询；图片加载失败的回退纯靠 `onerror` 属性与 CSS 完成，
-//! 不新增 browser runtime 扩展。
+//! 三者只读传入的取值，不取数、不轮询；图片加载失败的回退靠 runtime 的
+//! `data-livecell-hide-broken` 与 CSS 完成。
 
 mod avatar;
 mod group;

@@ -55,20 +55,16 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>) -> Html {
         .with_assets(&bar.assets)
 }
 
-/// 全选与清除都经 `$kxed.request.update` 发到选中路径：`field:` 目标既写 store 又送到组件 event，
+/// 全选与清除都经 `data-livecell-update` 发到选中路径：`field:` 目标既写 store 又送到组件 event，
 /// Table 因此能在应用时解析整页意图并解除失效标记。
 fn intent_button(target: &str, value: &Value, label: &str) -> Html {
-    let params = json!([target, value]);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
         .class(Size::Small.class())
         .r#type("button")
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        )
+        .data("livecell-update", target)
+        .data("livecell-update-value", value.to_string())
         .child(Html::text(label));
     if let Some(variant) = Variant::Ghost.class() {
         button = button.class(variant);

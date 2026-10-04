@@ -1,28 +1,21 @@
-//! 快捷键：把 `mod+s` 这类声明编译成一段 Alpine keydown 表达式。判定逻辑整段写进属性，
-//! browser runtime 因此不需要新的事件监听，也不引入任何 vendor。
+//! 快捷键：`mod+s` 这类声明写成触发按钮上的 `data-livecell-shortcut`，由 runtime 在 window keydown
+//! 时匹配并点击该按钮。语法与 runtime 的 `matchesShortcut` 相同。
 
-/// 触发按钮在 Alpine 作用域里的 `x-ref` 名字，快捷键表达式与 modal 关闭都靠它回到触发点。
+/// 触发按钮在 Alpine 作用域里的 `x-ref` 名字，modal 关闭后靠它把焦点还给触发点。
 pub const TRIGGER_REF: &str = "kxedActionTrigger";
 
-/// 一组绑定编译成的 `x-on:keydown.window` 表达式。没有任何一条绑定可解析时返回 `None`，
-/// 属性因此整个不出现，而不是留一段永不成立的表达式。
-pub(super) fn keydown_expression(bindings: &[String]) -> Option<String> {
-    let conditions: Vec<_> = bindings
+/// 可用绑定的 JSON 数组。没有任何一条可解析时返回 `None`，属性因此整个不出现。
+pub(super) fn shortcut_bindings(bindings: &[String]) -> Option<String> {
+    let usable: Vec<&str> = bindings
         .iter()
-        .filter_map(|binding| condition(binding))
+        .map(String::as_str)
+        .filter(|binding| usable(binding))
         .collect();
-    if conditions.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "if ({}) {{ $event.preventDefault(); $refs.{TRIGGER_REF}?.click() }}",
-        conditions.join("||")
-    ))
+    (!usable.is_empty()).then(|| serde_json::to_string(&usable).expect("bindings serialize"))
 }
 
-/// 单条绑定的判定表达式。`mod` 同时接受 Command 与 Control，其余修饰键按名字对应。
-fn condition(binding: &str) -> Option<String> {
-    let mut tests = Vec::new();
+/// 主键只放行 ASCII 字母数字，修饰键 `mod`、`ctrl`、`cmd`、`alt`、`shift` 及其别名都不算主键。
+fn usable(binding: &str) -> bool {
     let mut key = None;
     for token in binding
         .split('+')
@@ -30,20 +23,12 @@ fn condition(binding: &str) -> Option<String> {
         .filter(|token| !token.is_empty())
     {
         match token.to_ascii_lowercase().as_str() {
-            "mod" => tests.push("($event.metaKey||$event.ctrlKey)".to_string()),
-            "ctrl" | "control" => tests.push("$event.ctrlKey".to_string()),
-            "cmd" | "command" | "meta" | "super" => tests.push("$event.metaKey".to_string()),
-            "alt" | "option" => tests.push("$event.altKey".to_string()),
-            "shift" => tests.push("$event.shiftKey".to_string()),
+            "mod" | "ctrl" | "control" | "cmd" | "command" | "meta" | "super" | "alt"
+            | "option" | "shift" => {}
             other => key = Some(other.to_string()),
         }
     }
-    // 主键只放行 ASCII 字母数字：生成的是一段会被浏览器执行的 JS 字面量，
-    // 允许引号或反斜杠进来就等于把表达式的边界交给调用方。
-    let key =
-        key.filter(|key| !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric()))?;
-    tests.push(format!("$event.key.toLowerCase()==='{key}'"));
-    Some(format!("({})", tests.join("&&")))
+    key.is_some_and(|key| !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 #[cfg(test)]
@@ -51,21 +36,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compiles_modifier_combinations_and_rejects_unusable_keys() {
-        let expression = keydown_expression(&["mod+s".to_string()]).expect("binding compiles");
-        assert!(expression.contains("($event.metaKey||$event.ctrlKey)"));
-        assert!(expression.contains("$event.key.toLowerCase()==='s'"));
-        assert!(expression.starts_with("if ("));
-        assert!(expression.contains("$refs.kxedActionTrigger?.click()"));
-
-        let combined = keydown_expression(&["shift+d".to_string(), "escape".to_string()])
-            .expect("bindings compile");
-        assert!(combined.contains("$event.shiftKey&&$event.key.toLowerCase()==='d'"));
-        assert!(combined.contains("||"));
-        assert!(combined.contains("'escape'"));
-
-        assert_eq!(keydown_expression(&["mod+'".to_string()]), None);
-        assert_eq!(keydown_expression(&["ctrl".to_string()]), None);
-        assert_eq!(keydown_expression(&[]), None);
+    fn keeps_usable_bindings_and_rejects_unusable_keys() {
+        assert_eq!(
+            shortcut_bindings(&["mod+s".to_string()]).as_deref(),
+            Some(r#"["mod+s"]"#)
+        );
+        assert_eq!(
+            shortcut_bindings(&[
+                "shift+d".to_string(),
+                "mod+'".to_string(),
+                "escape".to_string()
+            ])
+            .as_deref(),
+            Some(r#"["shift+d","escape"]"#)
+        );
+        assert_eq!(shortcut_bindings(&["mod+'".to_string()]), None);
+        assert_eq!(shortcut_bindings(&["ctrl".to_string()]), None);
+        assert_eq!(shortcut_bindings(&[]), None);
     }
 }

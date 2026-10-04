@@ -44,9 +44,13 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
         Some("field:$drawer.edit")
     );
     assert_eq!(attribute(&html, "value"), Some("false"));
-    assert!(html.contains("$get(&#39;$drawer.edit&#39;)"));
-    assert!(html.contains("$set(&#39;$drawer.edit&#39;, value)"));
-    assert!(html.contains("kxedShown:false"));
+    assert!(html.contains("x-data=\"kxedDrawer({"), "{html}");
+    assert!(
+        html.contains("&quot;path&quot;:&quot;$drawer.edit&quot;"),
+        "{html}"
+    );
+    assert!(html.contains("&quot;live&quot;:false"), "{html}");
+    assert!(html.contains("&quot;open&quot;:false"));
     assert!(html.contains("x-cloak"));
     assert!(html.contains("x-show=\"kxedOpen()\""));
     assert!(html.contains("role=\"dialog\""));
@@ -64,12 +68,9 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     );
     assert!(html.contains("tabindex=\"-1\""));
     assert!(html.contains("x-ref=\"kxedDrawerPanel\""));
-    assert!(html.contains("x-on:keydown.tab="));
-    assert!(html.contains("x-on:keydown.escape="));
-    assert!(html.contains("$event.stopPropagation(); kxedSet(false)"));
-    assert!(html.contains("x-effect="));
-    assert!(html.contains("kxedReturn=document.activeElement"));
-    assert!(html.contains("$refs.kxedDrawerTrigger"));
+    assert!(html.contains("x-on:keydown.tab=\"kxedTrap($event)\""));
+    assert!(html.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
+    assert!(html.contains("x-effect=\"kxedSync()\""));
     assert!(html.contains("class=\"kxed-drawer-backdrop\" x-on:click=\"kxedSet(false)\""));
     assert!(html.contains("aria-label=\"Close\""));
     assert!(
@@ -103,7 +104,7 @@ fn open_state_round_trips_through_the_field_store() {
     for drawer in &drawers {
         let html = render_with(&store, drawer);
         assert_eq!(attribute(&html, "value"), Some("true"), "{html}");
-        assert!(html.contains("kxedShown:true"));
+        assert!(html.contains("&quot;open&quot;:true"));
         assert!(!html.contains("x-cloak"), "{html}");
     }
 
@@ -114,17 +115,18 @@ fn open_state_round_trips_through_the_field_store() {
     );
     let closed = render_with(&store, &drawers[0]);
     assert_eq!(attribute(&closed, "value"), Some("false"));
-    assert!(render_with(&store, &drawers[1]).contains("kxedShown:true"));
+    assert!(render_with(&store, &drawers[1]).contains("&quot;open&quot;:true"));
 }
 
 #[test]
 fn stored_state_wins_over_the_declared_default() {
     let opened = edit_drawer("edit").open(true);
-    assert!(render_with(&json!({}), &opened).contains("kxedShown:true"));
-    assert!(render_with(&json!({"$drawer": {"edit": false}}), &opened).contains("kxedShown:false"));
+    assert!(render_with(&json!({}), &opened).contains("&quot;open&quot;:true"));
+    assert!(render_with(&json!({"$drawer": {"edit": false}}), &opened)
+        .contains("&quot;open&quot;:false"));
     assert!(
         render_with(&json!({"$drawer": {"edit": "true"}}), &edit_drawer("edit"))
-            .contains("kxedShown:true")
+            .contains("&quot;open&quot;:true")
     );
 }
 
@@ -174,9 +176,9 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
     );
     assert_eq!(attribute(&html, "data-livecell-debounce"), Some("0"));
     assert!(!html.contains("data-livecell-restore"));
-    assert!(html.contains(
-        "$refs.kxedDrawerState.dispatchEvent(new Event(&#39;input&#39;, { bubbles: true }))"
-    ));
+    assert!(html.contains("&quot;live&quot;:true"), "{html}");
+    assert!(html.contains("x-ref=\"kxedDrawerState\""), "{html}");
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("aria-haspopup=\"dialog\""));
     assert!(html.contains("aria-controls=\"kxed-drawer-edit\""));
     assert!(html.contains("id=\"kxed-drawer-edit\""));
@@ -185,7 +187,12 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
     assert!(html.contains("x-bind:aria-expanded="));
     assert!(html.contains("data-placement=\"start\""));
     assert!(html.contains("data-size=\"lg\""));
-    assert!(html.contains("x-on:kxed:message-completed.dot.window=\"if (kxedOpen() &amp;&amp; $event.detail.target === &quot;save&quot; &amp;&amp; $event.detail.valid) kxedSet(false)\""), "{html}");
+    assert!(
+        html.contains(
+            "x-on:kxed:message-completed.dot.window=\"kxedCompleted($event, &quot;save&quot;)\""
+        ),
+        "{html}"
+    );
 }
 
 #[test]

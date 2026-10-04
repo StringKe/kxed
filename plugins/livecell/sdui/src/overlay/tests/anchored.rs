@@ -25,10 +25,14 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
         html.contains("name=\"status\""),
         "content is rendered on the server: {html}"
     );
-    assert!(html.contains("x-on:click.outside=\"open=false\""));
-    assert!(html.contains("x-on:focusout="));
-    assert!(html.contains("$refs.kxedPopoverTrigger?.focus()"));
-    assert!(html.contains("$refs.kxedPopoverPanel"));
+    assert!(html.contains(
+        "x-data=\"kxedDisclosure({trigger: &#39;kxedPopoverTrigger&#39;, panel: &#39;kxedPopoverPanel&#39;})\""
+    ));
+    assert!(html.contains("x-on:click.outside=\"close()\""));
+    assert!(html.contains("x-on:focusout=\"focusOut($event)\""));
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
+    assert!(html.contains("x-on:click=\"toggle(&#39;first&#39;)\""));
+    crate::csp_subset::assert_csp_subset(&html);
     let unnamed = Popover::make("More").render().into_string();
     assert_eq!(
         attribute(
@@ -49,10 +53,12 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
         .render()
         .into_string();
     assert!(html.contains("data-livecell-key=\"hover-card:author-7\""));
-    assert!(html.contains("x-on:mouseenter=\"show(400)\""));
-    assert!(html.contains("x-on:mouseleave=\"hide(100)\""));
-    assert!(html.contains("x-on:focusin=\"show(0)\""));
-    assert!(html.contains("x-on:keydown.escape="));
+    assert!(html.contains("x-data=\"kxedHover({openDelay: 400, closeDelay: 100})\""));
+    assert!(html.contains("x-on:mouseenter=\"enter()\""));
+    assert!(html.contains("x-on:mouseleave=\"leave()\""));
+    assert!(html.contains("x-on:focusin=\"focusIn()\""));
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("id=\"kxed-hover-card-author-7\""));
     assert!(html.contains("aria-label=\"Ada Lovelace\""));
     assert!(html.contains("Mathematician"));
@@ -83,9 +89,14 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "{html}"
     );
     assert!(html.contains("data-livecell-click=\"delete\""));
-    assert!(html.contains("x-on:focusin="));
-    assert!(html.contains("x-on:mouseenter="));
-    assert!(html.contains("x-on:keydown.escape="));
+    assert!(
+        html.contains("x-data=\"kxedHover({openDelay: 300, closeDelay: 0})\""),
+        "{html}"
+    );
+    assert!(html.contains("x-on:focusin=\"focusIn()\""));
+    assert!(html.contains("x-on:mouseenter=\"enter()\""));
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains(">Delete permanently</span>"));
 
     let same = Tooltip::make("Delete permanently", Button::make("Other"))

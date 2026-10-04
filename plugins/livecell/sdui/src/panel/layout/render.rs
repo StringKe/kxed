@@ -1,5 +1,5 @@
 //! 骨架的 DOM 组装。折叠态是 `data-kxed-sidebar` 上的取值而不是第二套 class，
-//! 服务端先写默认值，Alpine 接管后再改同一个属性，首帧因此不会闪一下宽侧栏。
+//! 服务端先写默认值，runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
 
 use super::PanelLayout;
 use crate::panel::navigation::render_navigation;
@@ -27,7 +27,7 @@ impl PanelLayout {
             root = root.data("kxed-sidebar", self.default_sidebar_state());
             if self.collapsible {
                 root = root
-                    .attr("x-data", self.sidebar_state())
+                    .attr("x-data", "kxedSidebar()")
                     .data("kxed-sidebar-collapsible", "true")
                     .attr("x-on:keydown.escape", "close()")
                     .attr("x-on:keydown.tab", "trap($event)")
@@ -56,11 +56,6 @@ impl PanelLayout {
         }
     }
 
-    /// 折叠态先读本地偏好，读不到才用页面声明的默认值。
-    fn sidebar_state(&self) -> &'static str {
-        include_str!("../../../assets/panel-state.js")
-    }
-
     fn aside(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut aside = HtmlAside::new()
             .id(SIDEBAR_ID)
@@ -68,10 +63,7 @@ impl PanelLayout {
         if self.collapsible {
             aside = aside
                 .attr("x-ref", "sidebar")
-                .attr(
-                    "x-on:click",
-                    "if ($event.target.closest('a[href]')) close()",
-                )
+                .attr("x-on:click", "closeOnLink($event)")
                 .child(
                     HtmlButton::new()
                         .r#type("button")

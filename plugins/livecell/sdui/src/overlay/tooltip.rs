@@ -82,21 +82,15 @@ impl SchemaComponent for Tooltip {
         let delay = self.open_delay;
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-tooltip")
-            .attr("x-data", "{open:false, timer:null}")
             .attr(
-                "x-on:mouseenter",
-                format!("clearTimeout(timer); timer=setTimeout(() => open=true, {delay})"),
+                "x-data",
+                format!("kxedHover({{openDelay: {delay}, closeDelay: 0}})"),
             )
-            .attr("x-on:mouseleave", "clearTimeout(timer); open=false")
-            .attr("x-on:focusin", "clearTimeout(timer); open=true")
-            .attr(
-                "x-on:focusout",
-                "if (!$el.contains($event.relatedTarget)) open=false",
-            )
-            .attr(
-                "x-on:keydown.escape",
-                "if (open) { $event.stopPropagation(); open=false }",
-            )
+            .attr("x-on:mouseenter", "enter()")
+            .attr("x-on:mouseleave", "leave()")
+            .attr("x-on:focusin", "focusIn()")
+            .attr("x-on:focusout", "focusOut($event)")
+            .attr("x-on:keydown.escape", "escape($event)")
             .child(describe(target, &id, self.focusable))
             .child(
                 HtmlSpan::new()

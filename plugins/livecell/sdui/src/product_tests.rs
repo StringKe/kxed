@@ -104,6 +104,41 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
     assert!(changed.contains("data-livecell-events=\"change\""));
 }
 
+/// 不在其他测试里出现的交互组件，渲染输出的 Alpine 表达式都要落在 CSP 子集里。
+#[test]
+fn interactive_components_stay_inside_the_alpine_csp_subset() {
+    let options = [SelectOption::new("ae", "United Arab Emirates")];
+    let rendered = [
+        Spoiler::make("terms").render(),
+        ThemeSwitch::new().render(),
+        Alert::info("Heads up").closable().render(),
+        Section::make("Profile").collapsible().collapsed().render(),
+        CheckboxList::make("roles")
+            .options([CheckboxOption::new("ops", "Ops")])
+            .searchable()
+            .render(),
+        Select::make("country")
+            .options(options)
+            .searchable()
+            .render(),
+        TextInput::make("secret").password().revealable().render(),
+        Image::make("https://example.com/a.png", "A").render(),
+        Avatar::make("Ada")
+            .src("https://example.com/ada.png")
+            .render(),
+        Code::block("fn main() {}").copyable().render(),
+        Tooltip::make("Help", Button::make("?")).render(),
+    ];
+    for html in rendered {
+        let html = html.into_string();
+        assert!(
+            html.contains("x-") || html.contains("data-livecell"),
+            "{html}"
+        );
+        crate::csp_subset::assert_csp_subset(&html);
+    }
+}
+
 #[test]
 fn closures_see_name_then_state() {
     let html = TextInput::make(|ctx: &ClosureCtx| {

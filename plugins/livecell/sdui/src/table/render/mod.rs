@@ -16,7 +16,7 @@ use super::query::TableDensity;
 use super::state::TableState;
 use crate::action_bar::ActionBarPosition;
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::{Html, HtmlButton, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
+use crate::{Html, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
 
 /// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
 pub fn table_view_style() -> Style {
@@ -92,9 +92,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         wrap = wrap.aria("busy", "true");
     }
     if table.rows.reorderable {
-        wrap = wrap
-            .attr("x-data", "{kxedFrom:null}")
-            .child(reorder_commit(&frame));
+        wrap = wrap.data("livecell-reorder", frame.state.reorder_action());
     }
     if let Some(form) = toolbar::query_form(&frame) {
         wrap = wrap.child(form);
@@ -144,8 +142,7 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
     }
     if horizontal {
         region = region
-            .attr("x-data", SHADOW_STATE)
-            .attr("x-init", "sync($el)")
+            .attr("x-data", "kxedScrollShadow()")
             .attr("x-on:scroll.passive", "sync($el)")
             .attr("x-on:resize.window", "sync($el)")
             .attr("x-bind:data-shadow-start", "start")
@@ -153,9 +150,6 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
     }
     region.child(table_element(frame)).to_html()
 }
-
-/// RTL 下 scrollLeft 为负，取绝对值后两个方向的判定一致。
-const SHADOW_STATE: &str = "{start:false,end:false,sync(el){const left=Math.abs(el.scrollLeft);this.start=left>0;this.end=left+el.clientWidth<el.scrollWidth-1}}";
 
 /// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关，最后按列设置的顺序排列，
 /// 起始侧固定列排到最前、末尾侧固定列排到最后。`visible` 的求值上下文是表级而不是行级。
@@ -192,20 +186,6 @@ pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
             .state
             .query()
             .column_visible(&column.name, column.toggled_hidden)
-}
-
-/// 拖放的落点只有在 drop 那一刻才知道，而 `data-livecell-params` 是渲染期写死的。
-/// 这颗隐藏按钮让 Alpine 先改写参数再触发点击，重排因此复用同一条 delegated click 通道。
-fn reorder_commit(frame: &Frame<'_>) -> Html {
-    HtmlButton::new()
-        .r#type("button")
-        .hidden(true)
-        .tabindex(-1)
-        .aria("hidden", "true")
-        .attr("x-ref", "kxedReorder")
-        .data("livecell-click", frame.state.reorder_action())
-        .data("livecell-params", "[]")
-        .to_html()
 }
 
 fn table_element(frame: &Frame<'_>) -> Html {

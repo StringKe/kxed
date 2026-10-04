@@ -13,10 +13,6 @@ use crate::{
 /// 不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。
 const INLINE_STYLE: &str = "display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0.5rem";
 
-/// 复制按钮读自己的 data-copy。morph 会重排兄弟节点，按相邻节点取文本在下一次 patch 之后
-/// 就会复制到别的条目上。
-const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
-
 pub(super) fn render_entry(entry: &dyn InfolistEntry, context: &ClosureCtx<'_>) -> Html {
     let chrome = entry.entry();
     let prepared = PreparedEntry::new(chrome, *context);
@@ -240,9 +236,7 @@ fn copy_button(prepared: &PreparedEntry<'_>) -> Option<Html> {
         HtmlButton::new()
             .r#type("button")
             .class(ElementKind::INFOLIST_COPY.default_classes())
-            .attr("x-data", "{}")
-            .attr("x-on:click", COPY_SCRIPT)
-            .data("copy", text)
+            .data("livecell-copy", text)
             .child(Html::text(&label))
             .to_html(),
     )

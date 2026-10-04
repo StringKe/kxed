@@ -106,22 +106,20 @@ impl GlobalSearch {
             .attr("x-data", self.scope(&body))
             .attr("x-on:keydown.escape", "open=false")
             .attr("x-on:click.outside", "open=false")
-            .child(self.input(ctx, &panel_id, &body))
+            .child(self.input(ctx, &panel_id))
             .child(body.html)
             .to_html()
             .with_assets(&self.assets)
     }
 
     /// 面板初始是否展开由服务端算：重挂之后带着搜索词回来，结果要立刻可见。
+    /// 候选数随重渲染变化，`kxedSearch` 每次按键都从面板里现数。
     fn scope(&self, body: &panel::PanelBody) -> String {
-        format!("{{open:{},active:-1}}", body.has_content)
+        format!("kxedSearch({{open: {}}})", body.has_content)
     }
 
-    fn input(&self, ctx: &ClosureCtx<'_>, panel_id: &str, body: &panel::PanelBody) -> Html {
+    fn input(&self, ctx: &ClosureCtx<'_>, panel_id: &str) -> Html {
         let label = self.label.get(ctx);
-        let last = i64::try_from(body.option_count)
-            .unwrap_or(i64::MAX)
-            .saturating_sub(1);
         HtmlInput::new()
             .class(ElementKind::INPUT.default_classes())
             .class(ElementKind::GLOBAL_SEARCH_INPUT.default_classes())
@@ -139,20 +137,10 @@ impl GlobalSearch {
             .data("livecell-events", "input")
             .data("livecell-debounce", self.debounce.to_string())
             .attr("x-on:focus", "open=true")
-            .attr("x-on:input", "(active=-1, open=true)")
-            .attr(
-                "x-on:keydown.arrow-down.prevent",
-                format!("active=Math.min(active+1,{last})"),
-            )
-            .attr(
-                "x-on:keydown.arrow-up.prevent",
-                "active=Math.max(active-1,-1)",
-            )
-            .attr("x-on:keydown.enter.prevent", ACTIVATE_EXPRESSION)
+            .attr("x-on:input", "reset()")
+            .attr("x-on:keydown.arrow-down.prevent", "next()")
+            .attr("x-on:keydown.arrow-up.prevent", "previous()")
+            .attr("x-on:keydown.enter.prevent", "activate()")
             .to_html()
     }
 }
-
-/// 回车激活当前高亮项。写成单表达式而不是语句序列：Alpine 的求值器把属性值当表达式，
-/// 分号分隔的语句会直接抛语法错误。
-const ACTIVATE_EXPRESSION: &str = "$refs.panel && $refs.panel.querySelectorAll('[role=option]')[active] && $refs.panel.querySelectorAll('[role=option]')[active].click()";

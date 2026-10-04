@@ -158,8 +158,14 @@ async fn checking_a_parent_selects_loaded_descendants_and_unchecking_a_child_cle
     state.apply_event(&update(&selected, json!({"$toggle": "111"})));
     assert_eq!(state.selected(&render.ctx()), ["1", "11", "111", "12"]);
     let page = html(&state, &Render::empty());
-    assert!(page.contains("x-init=\"$el.indeterminate = false\""));
-    assert!(page.contains("{&quot;$toggle&quot;:&quot;11&quot;}"));
+    assert!(!page.contains("data-livecell-indeterminate"), "{page}");
+    assert!(page.contains("data-livecell-update-value=\"{&quot;$toggle&quot;:&quot;11&quot;}\""));
+
+    state.apply_event(&update(&selected, json!({"$toggle": "111"})));
+    let mixed = html(&state, &Render::empty());
+    assert!(mixed.contains("aria-checked=\"mixed\""), "{mixed}");
+    assert!(mixed.contains("data-livecell-indeterminate"), "{mixed}");
+    crate::csp_subset::assert_csp_subset(&mixed);
 }
 
 #[tokio::test]

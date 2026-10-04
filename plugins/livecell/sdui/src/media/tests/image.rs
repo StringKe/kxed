@@ -17,10 +17,8 @@ fn image_renders_frame_and_img_with_required_alt() {
     assert!(html.contains("alt=\"\""), "{html}");
     assert!(html.contains("loading=\"lazy\""), "{html}");
     assert!(html.contains("style=\"object-fit:cover\""), "{html}");
-    assert!(
-        html.contains("onerror=\"this.style.display=&#39;none&#39;\""),
-        "{html}"
-    );
+    assert!(html.contains("data-livecell-hide-broken"), "{html}");
+    assert!(!html.contains("onerror"), "{html}");
 }
 
 #[test]

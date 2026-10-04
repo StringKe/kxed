@@ -159,11 +159,16 @@ fn expand_all(frame: &Frame<'_>, lead: u32) -> Html {
     } else {
         (json!({ SET_ALL: true }), &frame.table.view.expand_all_label)
     };
-    let params = json!([frame.state.details_target(), next]);
+    let target = frame.state.details_target();
     HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
-        .child(intent_button(&label.get(&frame.ctx), all_open, &params))
+        .child(intent_button(
+            &label.get(&frame.ctx),
+            all_open,
+            &target,
+            &next,
+        ))
         .to_html()
 }
 
@@ -185,7 +190,6 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
     } else {
         frame.table.rows.select_all_label.get(&frame.ctx)
     };
-    let params = json!([frame.state.selected_target(), next]);
     let partial = !all_selected
         && records
             .iter()
@@ -204,11 +208,8 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
         .aria("checked", state)
         .aria("label", label.as_str())
         .attr("title", label.as_str())
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        )
+        .data("livecell-update", frame.state.selected_target())
+        .data("livecell-update-value", next.to_string())
         .child(
             HtmlSpan::new()
                 .class("kxed-sr-only")
@@ -221,8 +222,13 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
         .to_html()
 }
 
-/// 发一次字段意图的按钮。意图经 `$kxed.request.update` 送到组件 event，由 TableState 在应用时解析。
-pub(super) fn intent_button(label: &str, pressed: bool, params: &serde_json::Value) -> Html {
+/// 发一次字段意图的按钮。意图经 `data-livecell-update` 送到组件 event，由 TableState 在应用时解析。
+pub(super) fn intent_button(
+    label: &str,
+    pressed: bool,
+    target: &str,
+    value: &serde_json::Value,
+) -> Html {
     HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
@@ -230,11 +236,8 @@ pub(super) fn intent_button(label: &str, pressed: bool, params: &serde_json::Val
         .class(Variant::Ghost.class().unwrap_or_default())
         .r#type("button")
         .aria("pressed", if pressed { "true" } else { "false" })
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        )
+        .data("livecell-update", target)
+        .data("livecell-update-value", value.to_string())
         .child(Html::text(label))
         .to_html()
 }

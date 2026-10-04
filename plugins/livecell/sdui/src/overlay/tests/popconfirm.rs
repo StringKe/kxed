@@ -49,7 +49,9 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
         .placement(OverlayPlacement::Bottom)
         .render()
         .into_string();
-    assert!(html.contains("x-data=\"{open:false}\""));
+    assert!(html.contains(
+        "x-data=\"kxedDisclosure({trigger: &#39;kxedPopconfirmTrigger&#39;, panel: &#39;kxedPopconfirmPanel&#39;})\""
+    ));
     assert!(html.contains("data-livecell-key=\"popconfirm:delete-7\""));
     assert!(html.contains("aria-haspopup=\"dialog\""));
     assert!(html.contains("aria-controls=\"kxed-popconfirm-delete-7\""));
@@ -66,9 +68,10 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     );
     assert!(html.contains("data-placement=\"bottom\""));
     assert!(html.contains("x-show=\"open\""));
-    assert!(html.contains("x-on:keydown.tab="));
-    assert!(html.contains("x-on:keydown.escape=\"if (open) { $event.stopPropagation(); open=false; $refs.kxedPopconfirmTrigger?.focus() }\""));
-    assert!(html.contains("$refs.kxedPopconfirmCancel?.focus()"));
+    assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
+    crate::csp_subset::assert_csp_subset(&html);
+    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
+    assert!(html.contains("x-on:click=\"toggle(&#39;kxedPopconfirmCancel&#39;)\""));
     assert!(html.contains("x-ref=\"kxedPopconfirmCancel\""));
     assert!(html.contains(">Keep</button>"));
     let cancel = html
@@ -86,24 +89,19 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
 #[test]
 fn clicking_outside_returns_focus_to_the_trigger_unless_another_control_took_it() {
     let html = delete_row(3).render().into_string();
-    let outside = attribute(&html, "x-on:click.outside").expect("outside handler");
-    assert!(outside.starts_with("if (open) { open=false;"), "{outside}");
-    assert!(outside.contains("at===document.body"), "{outside}");
-    assert!(
-        outside.contains("$refs.kxedPopconfirmPanel?.contains(at)"),
-        "{outside}"
-    );
-    assert!(
-        outside.ends_with("$refs.kxedPopconfirmTrigger?.focus() }"),
-        "{outside}"
-    );
+    assert_eq!(attribute(&html, "x-on:click.outside"), Some("release()"));
 }
 
 /// 面板在匹配动作的校验通过的完成事件上才收起，失败时保留，与 Modal 一致。
 #[test]
 fn panel_closes_only_after_the_matching_action_completes_successfully() {
     let html = delete_row(1).render().into_string();
-    assert!(html.contains("x-on:kxed:message-completed.dot.window=\"if (open &amp;&amp; $event.detail.target === &quot;deleteOrder&quot; &amp;&amp; $event.detail.valid)"), "{html}");
+    assert!(
+        html.contains(
+            "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteOrder&quot;)\""
+        ),
+        "{html}"
+    );
 }
 
 #[test]

@@ -1,12 +1,9 @@
 //! Code：行内代码与代码块，对标 Ant `Typography.Text code` 与 Mantine Code。块形态可选复制
-//! 按钮，复用 `CodeEntry`/表格列复制按钮同款的纯客户端脚本，不实现语法高亮。
+//! 按钮，与 `CodeEntry`/表格列复制按钮同样用 runtime 的 `data-livecell-copy`，不实现语法高亮。
 
 use super::display_style;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::{Html, HtmlButton, HtmlCode, HtmlDiv, HtmlPre, ToHtml};
-
-/// 复制按钮读自己的 `data-copy`，与 `CodeEntry`/表格列复制按钮共用同一段脚本。
-const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
 
 pub struct Code {
     text: Closure<String>,
@@ -60,9 +57,7 @@ impl Code {
         HtmlButton::new()
             .r#type("button")
             .class(ElementKind::COPY_BUTTON.default_classes())
-            .attr("x-data", "{}")
-            .attr("x-on:click", COPY_SCRIPT)
-            .data("copy", text)
+            .data("livecell-copy", text)
             .child(Html::text(&self.copy_label.get(context)))
             .to_html()
     }

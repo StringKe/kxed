@@ -24,12 +24,15 @@ pub fn modal_field(key: &str, field: &str) -> String {
     format!("{}.{}", modal_scope(key), field)
 }
 
+/// action 外壳的 Alpine 组件：开合状态、聚焦面板、焦点陷阱与把焦点还给触发按钮。
+pub(crate) const SCOPE_STATE: &str =
+    "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})";
+
 /// 触发按钮的点击表达式：打开对话框并把焦点移进面板，键盘用户不会停在被遮住的页面上。
-pub(crate) const OPEN_EXPRESSION: &str =
-    "open=true; $nextTick(() => $refs.kxedModalPanel?.focus())";
+pub(crate) const OPEN_EXPRESSION: &str = "show('panel')";
 
 /// 关闭表达式：收起对话框并把焦点还给触发按钮。
-pub(crate) const CLOSE_EXPRESSION: &str = "open=false; $refs.kxedActionTrigger?.focus()";
+pub(crate) const CLOSE_EXPRESSION: &str = "dismiss()";
 
 #[derive(Clone)]
 pub struct Modal {

@@ -1,7 +1,6 @@
 //! 菜单项。`Action`、`Link` 与 `Popconfirm` 只补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，
 //! 渲染、授权、禁用与确认仍走它们自己的路径；分组与子菜单在没有可见子项时整体不渲染。
 
-use super::script;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, ToHtml};
 
@@ -161,7 +160,7 @@ impl MenuItem {
                 .expect("action name serializes");
             row = row.attr(
                 "x-on:kxed:message-completed.dot.window",
-                format!("if (open && $event.detail.target === {action} && $event.detail.valid) open=false"),
+                format!("completed($event, {action})"),
             );
         }
         let shortcut = self
@@ -254,8 +253,8 @@ impl Submenu {
             .aria("haspopup", "menu")
             .aria("controls", id)
             .attr("x-bind:aria-expanded", "sub ? 'true' : 'false'")
-            .attr("x-on:click", script::submenu_open())
-            .attr("x-on:keydown.arrow-right.prevent", script::submenu_open());
+            .attr("x-on:click", "expand($event)")
+            .attr("x-on:keydown.arrow-right.prevent", "expand($event)");
         if let Some(icon) = &self.icon {
             trigger = trigger.child(
                 HtmlSpan::new()
@@ -280,15 +279,14 @@ impl Submenu {
             .tabindex(-1)
             .attr("x-show", "sub")
             .attr("x-cloak", "")
-            .attr("x-on:keydown.escape", script::submenu_escape())
-            .attr("x-on:keydown.arrow-left", script::submenu_back())
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:keydown.arrow-left", "back($event)")
             .children(rows);
         Some(Piece::Row(
             HtmlDiv::new()
                 .class("kxed-menu-row kxed-menu-sub")
                 .role("none")
-                .attr("x-data", "{sub:false}")
-                .attr("x-init", script::SUBMENU_RESET)
+                .attr("x-data", "kxedSubmenu()")
                 .attr("x-on:mouseenter", "sub=true")
                 .attr("x-on:mouseleave", "sub=false")
                 .child(trigger)

@@ -29,7 +29,9 @@ fn state() -> TreeState {
 fn render(store: Value, errors: BTreeMap<String, Vec<String>>, select: TreeSelect) -> String {
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, false);
-    select.render_schema(&ctx).into_string()
+    let html = select.render_schema(&ctx).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn validate(store: Value, select: &TreeSelect) -> Vec<String> {

@@ -7,10 +7,6 @@ use crate::schema::{ClosureCtx, ElementKind, IconPosition};
 use crate::value::{cell_text, truncate};
 use crate::{Html, HtmlButton, HtmlSpan, Style, ToHtml};
 
-/// 复制按钮读自己的 data-copy。morph 会重排兄弟节点，按相邻节点取文本在下一次 patch
-/// 之后就会复制到别的行上。
-const COPY_SCRIPT: &str = "navigator.clipboard?.writeText($el.dataset.copy)";
-
 /// 列装饰与展示型列的样式。第三方 crate 展开 `column_builders!` 时也要拿到这份 CSS，
 /// 因此它是函数而不是宏：`style!` 的 include 基准是调用宏的 crate，宏展开在别处会找不到文件。
 pub fn column_style() -> Style {
@@ -126,9 +122,7 @@ impl PreparedColumn<'_> {
             HtmlButton::new()
                 .r#type("button")
                 .class(ElementKind::COPY_BUTTON.default_classes())
-                .attr("x-data", "{}")
-                .attr("x-on:click", COPY_SCRIPT)
-                .data("copy", text)
+                .data("livecell-copy", text)
                 .child(Html::text(&self.column().copy_label.get(self.ctx())))
                 .to_html(),
         )

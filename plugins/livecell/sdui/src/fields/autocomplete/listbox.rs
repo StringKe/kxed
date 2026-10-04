@@ -16,7 +16,7 @@ pub(in crate::fields) const OPEN_SCOPE: &str = "{open:false}";
 
 /// 只有标了 `data-kxed-close` 的选项在点击后收起浮层，Cascader 展开下一级时浮层保持打开。
 pub(in crate::fields) const CLOSE_ON_PICK: &str =
-    "if ($event.target.closest('[data-kxed-close]')) open = false";
+    "open = $event.target.closest('[data-kxed-close]') ? false : open";
 
 pub(in crate::fields) fn picker_style() -> Style {
     crate::style!(file: "assets/pickers.css")

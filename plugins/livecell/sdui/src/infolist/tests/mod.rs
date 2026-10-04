@@ -94,7 +94,7 @@ fn hidden_entries_disappear_and_helper_text_rides_with_the_value() {
 }
 
 #[test]
-fn copyable_entries_carry_their_own_alpine_scope_and_copy_source() {
+fn copyable_entries_carry_their_own_copy_source() {
     let html = render(json!({"token": "a\"b", "blank": null}), |infolist| {
         infolist
             .entry(TextEntry::make("token").copyable().copy_label("Copy token"))
@@ -102,11 +102,13 @@ fn copyable_entries_carry_their_own_alpine_scope_and_copy_source() {
     });
 
     assert_eq!(html.matches("kxed-infolist-copy").count(), 1);
-    assert!(html.contains(concat!(
-        "<button class=\"kxed-infolist-copy\" data-copy=\"a&quot;b\" type=\"button\" ",
-        "x-data=\"{}\" x-on:click=\"navigator.clipboard?.writeText($el.dataset.copy)\">",
-        "Copy token</button>"
-    )));
+    assert!(
+        html.contains(concat!(
+            "<button class=\"kxed-infolist-copy\" data-livecell-copy=\"a&quot;b\" ",
+            "type=\"button\">Copy token</button>"
+        )),
+        "{html}"
+    );
 }
 
 #[test]

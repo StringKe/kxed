@@ -1,8 +1,9 @@
 //! CodeEditor 的渲染。行号列、Prism 高亮层与 textarea 三者进同一个网格，
-//! 高亮层在下只做显示，textarea 在上接收输入，文字透明只留光标。
+//! 高亮层在下只做显示，textarea 在上接收输入，文字透明只留光标。上色、行号、滚动跟随与
+//! Tab 缩进由 runtime 的 `kxedCodeEditor` 组件完成，它只写 `<code>` 的 textContent。
 
 use super::language::CodeLanguage;
-use super::{runtime, CodeEditor};
+use super::CodeEditor;
 use crate::schema::{field::FieldChrome, ClosureCtx, ElementKind};
 use crate::{Html, HtmlCode, HtmlDiv, HtmlPre, HtmlTextarea, PreparedField, ToHtml};
 
@@ -14,10 +15,10 @@ impl CodeEditor {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, context);
         let ctx = prepared.ctx();
+        let options = serde_json::json!({ "tab": self.indent.get(&ctx) });
         let mut wrap = HtmlDiv::new()
             .class(ElementKind::CODE_EDITOR_WRAP.default_classes())
-            .attr("x-data", runtime::editor_data(&self.indent.get(&ctx)))
-            .attr("x-init", runtime::INIT);
+            .attr("x-data", format!("kxedCodeEditor({options})"));
         if self.line_numbers.get(&ctx) {
             wrap = wrap.child(gutter(&value));
         }
@@ -80,9 +81,9 @@ fn textarea(prepared: &PreparedField<'_>, value: &str, rows: u16) -> Html {
         .attr("autocapitalize", "off")
         .attr("autocorrect", "off")
         .attr("x-ref", "input")
-        .attr("x-on:input", runtime::PAINT)
-        .attr("x-on:scroll", runtime::FOLLOW)
-        .attr("x-on:keydown.tab", runtime::INDENT)
+        .attr("x-on:input", "paint()")
+        .attr("x-on:scroll", "follow()")
+        .attr("x-on:keydown.tab", "indent($event)")
         .child(Html::trusted("\n"))
         .child(Html::text(value))
         .to_html()

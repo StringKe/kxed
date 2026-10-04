@@ -64,8 +64,11 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
     assert!(tag_around(&html, "kxed-action-bar-count").contains("aria-live=\"polite\""));
     assert!(html.contains(">1 of 2 chosen</span>"));
     let bar = &html[html.find("class=\"kxed-action-bar").expect("bar")..];
-    assert!(bar.contains("[&quot;field:$table.users.selected&quot;,{&quot;$page&quot;:true}]"));
-    assert!(bar.contains("[&quot;field:$table.users.selected&quot;,[]]"));
+    let target = "data-livecell-update=\"field:$table.users.selected\"";
+    assert!(bar.contains(&format!(
+        "{target} data-livecell-update-value=\"{{&quot;$page&quot;:true}}\""
+    )));
+    assert!(bar.contains(&format!("{target} data-livecell-update-value=\"[]\"")));
     let top = html.find("kxed-action-bar-top").expect("inline bar");
     assert!(top < html.find("kxed-table-scroll").expect("scroll region"));
 

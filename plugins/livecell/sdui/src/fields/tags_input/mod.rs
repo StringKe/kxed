@@ -193,8 +193,10 @@ impl TagsInput {
         if self.unique {
             input = input.data("livecell-unique", "");
         }
-        if let Some(expression) = self.split_expression(&separator) {
-            input = input.attr("x-on:keydown", expression);
+        if let Some(options) = self.split_options(&separator) {
+            input = input
+                .attr("x-data", format!("kxedTagsInput({options})"))
+                .attr("x-on:keydown", "keydown($event)");
         }
         let mut control = HtmlDiv::new()
             .class(ElementKind::TAGS_INPUT.default_classes())
@@ -219,35 +221,17 @@ impl TagsInput {
             .style(crate::style!(file: "assets/tags-input.css"))
     }
 
-    /// 表达式在补分隔符之前先数一遍当前 tag 数，上限到顶就什么也不做。
-    fn split_expression(&self, separator: &str) -> Option<String> {
+    /// 按分隔键把草稿收成 tag 的 `kxedTagsInput` 参数；上限与去重由组件在按键时判断。
+    fn split_options(&self, separator: &str) -> Option<serde_json::Value> {
         if self.split_keys.is_empty() {
             return None;
         }
-        let keys = serde_json::to_string(&self.split_keys).expect("split keys serialize");
-        let separator = serde_json::to_string(separator).expect("separator serialize");
-        let guard = self.max_tags.map_or_else(
-            || "true".to_string(),
-            |maximum| format!("$el.value.split({separator}).filter(Boolean).length < {maximum}"),
-        );
-        let split = format!(
-            "if ({keys}.includes($event.key)) {{ $event.preventDefault(); \
-             if ($el.value.trim() && !$el.value.endsWith({separator}) && {guard}) {{ \
-             $el.value = $el.value.trim() + {separator}; \
-             $el.dispatchEvent(new Event('input', {{ bubbles: true }})) }} }}"
-        );
-        if !self.unique {
-            return Some(split);
-        }
-        // 草稿与已有 tag 重名时删掉草稿而不是再补分隔符，输入框里因此不会留下看不见的重复项。
-        let draft = format!("$el.value.split({separator}).pop().trim()");
-        Some(format!(
-            "if ({keys}.includes($event.key) && {draft} && \
-             $el.value.split({separator}).slice(0, -1).map((tag) => tag.trim()).includes({draft})) {{ \
-             $event.preventDefault(); \
-             $el.value = $el.value.slice(0, $el.value.lastIndexOf({separator}) + {separator}.length); \
-             $el.dispatchEvent(new Event('input', {{ bubbles: true }})) }} else {split}"
-        ))
+        Some(serde_json::json!({
+            "keys": self.split_keys,
+            "separator": separator,
+            "max": self.max_tags,
+            "unique": self.unique,
+        }))
     }
 }
 

@@ -196,17 +196,13 @@ fn toolbar(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
             .with_actions(list.bulk_actions.clone())
             .render_schema(ctx);
     }
-    let params = json!([list.state.selected_target(), keys]);
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
         .class(Size::Small.class())
         .r#type("button")
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        )
+        .data("livecell-update", list.state.selected_target())
+        .data("livecell-update-value", json!(keys).to_string())
         .child(Html::text(&list.texts.select_all.get(ctx)));
     if let Some(variant) = Variant::Ghost.class() {
         button = button.class(variant);

@@ -98,7 +98,8 @@ fn countdowns_ship_only_the_deadline_and_let_the_browser_tick() {
     assert!(html.contains("data-kxed-format=\"D HH:mm:ss\""));
     assert!(html.contains("data-kxed-finish=\"saleEnded\""));
     assert!(html.contains("x-text=\"text\""));
-    assert!(html.contains("setInterval"));
+    assert!(html.contains("x-data=\"kxedCountdown()\""));
+    crate::csp_subset::assert_csp_subset(&html);
 
     let expired = markup(Stat::countdown("Done", 0));
     assert!(expired.contains(">00:00:00</time>"));

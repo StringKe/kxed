@@ -22,16 +22,16 @@ fn file_upload_uses_upload_directive_without_model_dispatch() {
 #[test]
 fn file_upload_failed_state_stays_visible() {
     let html = FileUpload::make("avatar").render().into_string();
-    assert!(html.contains("{uploading:false,failed:false,progress:0}"));
+    assert!(
+        html.contains("x-data=\"kxedUploadStatus({&quot;field&quot;:&quot;field:avatar&quot;})\"")
+    );
     assert!(html.contains("uploading || failed"));
     assert!(html.contains("x-bind:data-failed=\"failed\""));
-    assert!(html.contains("failed=true"));
+    assert!(html.contains("x-on:kxed:upload-failed.dot.window=\"receive($event)\""));
     assert!(html.contains("class=\"kxed-upload-error\""));
     assert!(html.contains("role=\"alert\""));
     assert!(html.contains("Upload failed"));
-    assert!(
-        !html.contains("if ($event.detail.field === &quot;field:avatar&quot;) uploading=false\"")
-    );
+    crate::csp_subset::assert_csp_subset(&html);
 }
 
 #[test]

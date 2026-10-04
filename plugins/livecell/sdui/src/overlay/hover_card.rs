@@ -7,9 +7,6 @@ use crate::schema::{
 };
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 
-/// 展开与收起共用一个计时器：指针从目标移到卡片上时，收起计时会被随后的展开取消。
-const STATE: &str = "{open:false, timer:null, show(delay) { clearTimeout(this.timer); this.timer=setTimeout(() => this.open=true, delay) }, hide(delay) { clearTimeout(this.timer); this.timer=setTimeout(() => this.open=false, delay) }}";
-
 pub struct HoverCard {
     key: Closure<String>,
     target: Closure<Html>,
@@ -85,18 +82,18 @@ impl SchemaComponent for HoverCard {
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-hover-card")
             .data("livecell-key", format!("hover-card:{token}"))
-            .attr("x-data", STATE)
-            .attr("x-on:mouseenter", format!("show({})", self.open_delay))
-            .attr("x-on:mouseleave", format!("hide({})", self.close_delay))
-            .attr("x-on:focusin", "show(0)")
             .attr(
-                "x-on:focusout",
-                "if (!$el.contains($event.relatedTarget)) hide(0)",
+                "x-data",
+                format!(
+                    "kxedHover({{openDelay: {}, closeDelay: {}}})",
+                    self.open_delay, self.close_delay
+                ),
             )
-            .attr(
-                "x-on:keydown.escape",
-                "if (open) { $event.stopPropagation(); hide(0) }",
-            )
+            .attr("x-on:mouseenter", "enter()")
+            .attr("x-on:mouseleave", "leave()")
+            .attr("x-on:focusin", "focusIn()")
+            .attr("x-on:focusout", "focusOut($event)")
+            .attr("x-on:keydown.escape", "escape($event)")
             .child(
                 HtmlSpan::new()
                     .class("kxed-hover-card-target")

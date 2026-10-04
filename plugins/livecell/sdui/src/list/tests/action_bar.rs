@@ -43,10 +43,11 @@ async fn the_bar_announces_the_count_and_offers_select_all_until_complete() {
     assert!(html.contains(">2 selected</span>"));
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
     assert!(html.contains("aria-label=\"Bulk actions\""));
-    assert!(html.contains(
-        "[&quot;field:$list.people.selected&quot;,[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;]]"
-    ));
-    assert!(html.contains("[&quot;field:$list.people.selected&quot;,[]]"));
+    let target = "data-livecell-update=\"field:$list.people.selected\"";
+    assert!(html.contains(&format!(
+        "{target} data-livecell-update-value=\"[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;]\""
+    )));
+    assert!(html.contains(&format!("{target} data-livecell-update-value=\"[]\"")));
     assert!(html.contains("kxed-action-bar-top"));
 }
 

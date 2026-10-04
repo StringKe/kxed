@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn markup(value: &Value, view: &JsonView) -> String {
-    render_json(value, view).into_string()
+    let html = render_json(value, view).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 #[test]
@@ -35,7 +37,7 @@ fn nodes_render_as_nested_disclosures_with_copyable_paths() {
     assert!(html.contains("role=\"group\""));
     assert!(html.contains("aria-label=\"JSON\""));
     assert!(html.contains("<details open"));
-    assert!(html.contains("data-copy=\"$.user.tags[0]\""));
+    assert!(html.contains("data-livecell-copy=\"$.user.tags[0]\""));
     assert!(html.contains("aria-label=\"Copy path $.user.tags[3]\""));
     assert!(html.contains("<span class=\"kxed-json-string\">\"a\"</span>"));
     assert!(html.contains("<span class=\"kxed-json-number\">1</span>"));
@@ -61,8 +63,8 @@ fn wide_arrays_are_cut_at_max_items_and_report_the_rest() {
     let items: Vec<Value> = (0..30).map(Value::from).collect();
     let html = markup(&Value::Array(items), &JsonView::new().max_items(5));
 
-    assert!(html.contains("data-copy=\"$[4]\""));
-    assert!(!html.contains("data-copy=\"$[5]\""));
+    assert!(html.contains("data-livecell-copy=\"$[4]\""));
+    assert!(!html.contains("data-livecell-copy=\"$[5]\""));
     assert!(html.contains("+25 more"));
     assert!(html.contains("data-json-truncated=\"true\""));
 }
@@ -90,7 +92,7 @@ fn the_node_budget_caps_the_whole_tree_across_levels() {
 fn deep_values_stop_at_max_depth_and_long_strings_are_cut_by_char() {
     let deep = json!({"a": {"b": {"c": {"d": 1}}}});
     let html = markup(&deep, &JsonView::new().max_depth(2));
-    assert!(!html.contains("data-copy=\"$.a.b.c.d\""));
+    assert!(!html.contains("data-livecell-copy=\"$.a.b.c.d\""));
     assert!(html.contains("data-json-truncated=\"true\""));
 
     let long = json!({"text": "汉".repeat(30)});
@@ -109,7 +111,7 @@ fn keys_and_strings_are_escaped_as_text() {
     assert!(!html.contains("<script>"));
     assert!(!html.contains("<b>"));
     assert!(html.contains("&lt;script&gt;"));
-    assert!(html.contains("data-copy=\"$[&quot;&lt;b&gt;&quot;]\""));
+    assert!(html.contains("data-livecell-copy=\"$[&quot;&lt;b&gt;&quot;]\""));
 }
 
 #[test]
@@ -127,7 +129,7 @@ fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
         .into_string();
 
     assert!(html.contains("aria-label=\"Meta\""));
-    assert!(html.contains("data-copy=\"$.k\""));
+    assert!(html.contains("data-livecell-copy=\"$.k\""));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">none</span>"));
 }
 
@@ -144,6 +146,6 @@ async fn the_table_column_renders_a_collapsed_tree_per_row() {
         .into_string();
 
     assert!(html.contains("class=\"kxed-json\""));
-    assert!(html.contains("data-copy=\"$.ok\""));
+    assert!(html.contains("data-livecell-copy=\"$.ok\""));
     assert!(!html.contains("<details open"));
 }

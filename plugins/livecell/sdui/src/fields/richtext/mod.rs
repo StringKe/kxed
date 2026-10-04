@@ -37,6 +37,7 @@ impl RichText {
         field.assets = Assets::default()
             .styles([crate::style!(file: "assets/richtext.css")])
             .scripts([crate::script!(file: "assets/vendor/trix.umd.min.js")]);
+        field.wrapper_data = Closure::value(control::SCOPE.to_string());
         Self {
             field,
             value: Closure::value(String::new()),
@@ -106,7 +107,7 @@ impl RichText {
         let control = HtmlDiv::new()
             .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
             .data("livecell-key", format!("rich-text:{}", prepared.name))
-            .attr("x-on:trix-change", control::SYNC_ON_CHANGE)
+            .attr("x-on:trix-change", "sync()")
             .child(control::value_input(&prepared, &ids, &value))
             .child(toolbar::render(&toolbar))
             .child(control::editor(&prepared, &ctx, &ids))

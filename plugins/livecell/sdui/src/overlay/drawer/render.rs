@@ -1,36 +1,38 @@
-//! Drawer 的 HTML。开合从 `$get` 读取：隐藏 input 承载 store 值，`$set` 与服务端 morph
-//! 都改它，所以浏览器与服务端对开合只有一个来源，批次发出后到响应回来之前也不会回弹。
+//! Drawer 的 HTML。开合由 runtime 的 `kxedDrawer` 组件从 field store 读取：隐藏 input 承载 store 值，
+//! 组件与服务端 morph 都改它，所以浏览器与服务端对开合只有一个来源，批次发出后到响应回来之前也不会回弹。
 
 use super::{drawer_field, Drawer};
-use crate::overlay::{focus_trap, overlay_style, owns_event, state_key};
+use crate::overlay::{overlay_style, state_key};
 use crate::schema::{ClosureCtx, Color};
 use crate::{
     Button, Html, HtmlButton, HtmlDiv, HtmlFooter, HtmlH2, HtmlHeader, HtmlInput, HtmlP,
     HtmlSection, ToHtml,
 };
+use serde_json::json;
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
 const STATE_REF: &str = "kxedDrawerState";
-
-/// 开合转变时搬移焦点：打开时记下来源并聚焦面板，关闭时还给来源，来源已被 morph 摘掉时还给触发按钮。
-/// `kxedShown` 以服务端开合初始化，页面载入与 morph 都不会被当成一次打开而抢走焦点。
-const FOCUS_EFFECT: &str = "const now=kxedOpen(); if (now !== kxedShown) { kxedShown=now; if (now) { kxedReturn=document.activeElement; $nextTick(() => $refs.kxedDrawerPanel?.focus()) } else { const back=kxedReturn?.isConnected ? kxedReturn : $refs.kxedDrawerTrigger; kxedReturn=null; back?.focus() } }";
 
 pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
     let key = state_key(&drawer.key.get(context), "drawer");
     let path = drawer_field(&key);
     let open = drawer.is_open(context);
     let ids = Ids::new(&key);
+    let options = json!({"path": path, "open": open, "live": drawer.live});
+    // kxedSync 在开合转变时搬移焦点：打开聚焦面板，关闭还给来源或触发按钮。
     let mut scope = HtmlDiv::new()
         .class("kxed-drawer-scope")
         .data("livecell-key", format!("drawer:{key}"))
-        .attr("x-data", state(&path, open, drawer.live))
-        .attr("x-effect", FOCUS_EFFECT)
+        .attr("x-data", format!("kxedDrawer({options})"))
+        .attr("x-effect", "kxedSync()")
         .child(state_input(&path, open, drawer.live));
     if let Some(action) = &drawer.close_after {
         let action = serde_json::to_string(&action.get(context)).expect("action name serializes");
-        scope = scope.attr("x-on:kxed:message-completed.dot.window", format!("if (kxedOpen() && $event.detail.target === {action} && $event.detail.valid) kxedSet(false)"));
+        scope = scope.attr(
+            "x-on:kxed:message-completed.dot.window",
+            format!("kxedCompleted($event, {action})"),
+        );
     }
     if let Some(chrome) = &drawer.trigger {
         let trigger = Button::from_chrome(chrome.clone())
@@ -81,16 +83,6 @@ impl Ids {
     }
 }
 
-/// Alpine 作用域。path 已经规整成只含字母、数字、`-`、`_` 与 `$.` 的串，可以直接放进单引号字面量。
-fn state(path: &str, open: bool, live: bool) -> String {
-    let notify = if live {
-        format!("; $refs.{STATE_REF}.dispatchEvent(new Event('input', {{ bubbles: true }}))")
-    } else {
-        String::new()
-    };
-    format!("{{kxedShown:{open}, kxedReturn:null, kxedOpen() {{ const value=$get('{path}'); return value === true || value === 'true' }}, kxedSet(value) {{ $set('{path}', value){notify} }}}}")
-}
-
 /// 承载开合的隐藏 input。live 时带 model 绑定，`input` 事件让 runtime 立即回传这次开合。
 fn state_input(path: &str, open: bool, live: bool) -> Html {
     let marker = format!("field:{path}");
@@ -122,16 +114,10 @@ fn panel(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
     if drawer.modal {
         panel = panel
             .aria("modal", "true")
-            .attr("x-on:keydown.tab", focus_trap(PANEL_REF));
+            .attr("x-on:keydown.tab", "kxedTrap($event)");
     }
     if drawer.close_on_escape {
-        panel = panel.attr(
-            "x-on:keydown.escape",
-            format!(
-                "if ({}) {{ $event.stopPropagation(); kxedSet(false) }}",
-                owns_event(PANEL_REF)
-            ),
-        );
+        panel = panel.attr("x-on:keydown.escape", "kxedEscape($event)");
     }
     if description.is_some() {
         panel = panel.aria("describedby", &ids.description);

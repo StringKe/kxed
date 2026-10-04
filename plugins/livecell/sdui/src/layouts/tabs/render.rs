@@ -6,21 +6,16 @@ use crate::layouts::span::{span_declarations, style_attribute, token};
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
-/// 方向键在可用页签之间移动焦点，Home 与 End 跳到两端；横向条用左右键，纵向条用上下键。
-/// 只移动焦点不切换页签，Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致。
-const ARROW_KEYS: &str = "const tabs = [...$el.querySelectorAll('[role=tab]:not([disabled])')]; const index = tabs.indexOf(document.activeElement); if (index < 0) return; const vertical = $el.getAttribute('aria-orientation') === 'vertical'; const step = { ArrowRight: vertical ? 0 : 1, ArrowLeft: vertical ? 0 : -1, ArrowDown: vertical ? 1 : 0, ArrowUp: vertical ? -1 : 0 }[$event.key]; const target = $event.key === 'Home' ? tabs[0] : $event.key === 'End' ? tabs.at(-1) : step ? tabs[(index + step + tabs.length) % tabs.length] : null; if (target) { $event.preventDefault(); target.focus() }";
-
 impl Tabs {
+    /// 方向键、Home/End 与 Delete 由 runtime 的 `data-livecell-tabs` 处理：只移动焦点不切换页签，
+    /// Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let name = token(&self.name.get(ctx), "tabs");
         let active = self.resolve_active(ctx);
         let mut list = HtmlDiv::new()
             .class(ElementKind::TAB_LIST.default_classes())
             .role("tablist")
-            .attr("x-on:keydown", ARROW_KEYS);
-        if self.persist {
-            list = list.attr("x-data", "{}");
-        }
+            .data("livecell-tabs", "");
         if self.placement.vertical() {
             list = list.aria("orientation", "vertical");
         }
@@ -160,8 +155,7 @@ impl Tabs {
     ) -> Html {
         let selected = active == index;
         let label = Html::text(&tab.label.get(ctx));
-        // 关闭按钮移出了 Tab 顺序，键盘用户在页签上按 Delete 关闭，读屏软件经 aria-keyshortcuts 得知。
-        let delete = "$el.nextElementSibling?.click()";
+        // 关闭按钮移出了 Tab 顺序，键盘用户在页签上按 Delete 点击紧随其后的关闭按钮，读屏软件经 aria-keyshortcuts 得知。
         if self.persist && !tab.disabled.get(ctx) {
             let key = self.url_key(ctx);
             let href = query::location(
@@ -180,9 +174,7 @@ impl Tabs {
                 .tabindex(if selected { 0 } else { -1 })
                 .child(label);
             if closable {
-                link = link
-                    .aria("keyshortcuts", "Delete")
-                    .attr("x-on:keydown.delete.prevent", delete);
+                link = link.aria("keyshortcuts", "Delete");
             }
             return link.to_html();
         }
@@ -205,9 +197,7 @@ impl Tabs {
                 .attr("x-on:click", format!("active = {index}"));
         }
         if closable {
-            button = button
-                .aria("keyshortcuts", "Delete")
-                .attr("x-on:keydown.delete.prevent", delete);
+            button = button.aria("keyshortcuts", "Delete");
         }
         button.to_html()
     }

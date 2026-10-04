@@ -1,12 +1,8 @@
-//! 倒计时：服务端只下发截止时刻（Unix 毫秒）与显示格式，逐秒刷新由浏览器里的 Alpine 组件完成，
+//! 倒计时：服务端只下发截止时刻（Unix 毫秒）与显示格式，逐秒刷新由 runtime 的 `kxedCountdown` 组件完成，
 //! 组件不注册服务端定时器，也不因每秒变化产生往返。首屏文字按渲染时刻算好，脚本未就绪时也有读数。
 
 use crate::{Html, HtmlTime, ToHtml};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-/// 浏览器端的计时组件，挂在 `x-data` 上。它读 `data-kxed-deadline` 与 `data-kxed-format`，
-/// morph 换掉截止时刻之后下一秒即按新值计算。
-const COUNTDOWN_SCRIPT: &str = include_str!("../../assets/countdown.js");
 
 pub(super) struct Countdown {
     pub deadline_ms: i64,
@@ -29,7 +25,7 @@ impl Countdown {
             .datetime(iso_utc(self.deadline_ms))
             .data("kxed-deadline", self.deadline_ms.to_string())
             .data("kxed-format", &self.format)
-            .attr("x-data", COUNTDOWN_SCRIPT)
+            .attr("x-data", "kxedCountdown()")
             .attr("x-text", "text")
             .child(Html::text(&format_remaining(remaining, &self.format)));
         if let Some(action) = &self.finish_action {
@@ -39,7 +35,7 @@ impl Countdown {
     }
 }
 
-/// 剩余毫秒按格式写成文本，与 `countdown.js` 的 `format` 是同一套规则：`D` 是天数，
+/// 剩余毫秒按格式写成文本，与 runtime `kxedCountdown` 的 `formatRemaining` 是同一套规则：`D` 是天数，
 /// 出现 `D` 时 `HH` 只取一天之内的小时，否则 `HH` 累计全部小时；`mm`、`ss` 补足两位。
 pub fn format_remaining(remaining_ms: i64, format: &str) -> String {
     let total = remaining_ms.max(0) / 1000;

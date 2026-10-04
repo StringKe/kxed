@@ -168,7 +168,7 @@ async fn results_are_grouped_in_arrival_order_and_carry_keyboard_indexes() {
         assert!(html.contains(&format!("x-bind:data-active=\"active==={index}\"")));
     }
     assert!(html.contains("href=\"/orders/12\""));
-    assert!(html.contains("x-data=\"{open:true,active:-1}\""));
+    assert!(html.contains("x-data=\"kxedSearch({open: true})\""));
 }
 
 #[tokio::test]
@@ -247,7 +247,7 @@ async fn rendering_never_reaches_the_search_source() {
 }
 
 /// 面板的键盘面：上下移动只改本地高亮，回车点开当前项，Escape 收起面板。
-/// 三条都在 Alpine 表达式里完成，没有一条回传服务端。
+/// 三条都由 `kxedSearch` 组件在浏览器里完成，没有一条回传服务端。
 #[tokio::test]
 async fn the_result_panel_carries_a_complete_keyboard_surface() {
     let mut state = GlobalSearchState::new("global", Recorded::new(hits()));
@@ -255,11 +255,11 @@ async fn the_result_panel_carries_a_complete_keyboard_surface() {
     state.load(&Viewer::anonymous()).await;
     let html = GlobalSearch::make(&state).render().into_string();
 
-    assert!(html.contains("x-on:keydown.arrow-down.prevent=\"active=Math.min(active+1,2)\""));
-    assert!(html.contains("x-on:keydown.arrow-up.prevent=\"active=Math.max(active-1,-1)\""));
-    assert!(html.contains("x-on:keydown.enter.prevent="));
-    assert!(html.contains("[role=option]"));
-    assert!(html.contains(".click()"));
+    assert!(html.contains("x-on:keydown.arrow-down.prevent=\"next()\""));
+    assert!(html.contains("x-on:keydown.arrow-up.prevent=\"previous()\""));
+    assert!(html.contains("x-on:keydown.enter.prevent=\"activate()\""));
+    assert!(html.contains("x-on:input=\"reset()\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("x-on:keydown.escape=\"open=false\""));
     assert!(html.contains("role=\"listbox\""));
     assert!(html.contains("aria-autocomplete=\"list\""));

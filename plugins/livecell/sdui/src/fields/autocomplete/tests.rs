@@ -8,7 +8,9 @@ fn render_with(field: &AutoComplete, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    field.render_with_context(&ctx).into_string()
+    let html = field.render_with_context(&ctx).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn cities() -> AutoComplete {

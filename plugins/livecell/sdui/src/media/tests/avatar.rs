@@ -23,10 +23,8 @@ fn avatar_with_image_renders_fallback_and_image() {
     );
     assert_eq!(attribute(&html, "alt"), Some(""));
     assert!(html.contains("loading=\"lazy\""), "{html}");
-    assert!(
-        html.contains("onerror=\"this.style.display=&#39;none&#39;\""),
-        "{html}"
-    );
+    assert!(html.contains("data-livecell-hide-broken"), "{html}");
+    assert!(!html.contains("onerror"), "{html}");
 }
 
 #[test]

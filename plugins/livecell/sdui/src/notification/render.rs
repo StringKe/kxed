@@ -6,11 +6,10 @@ use super::style::NOTIFICATION_STYLE;
 use crate::schema::ElementKind;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
 use kxed_livecell::{NotificationRecord, NotificationRenderer};
+use serde_json::json;
 
-/// 自动消失的计时步长，毫秒。悬停与聚焦暂停靠停表再续，不需要更细的粒度。
-const TICK: &str = "250";
+/// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
-const DISMISS_DATA: &str = "{left:__MS__,timer:0,root:null,start(){this.stop();if(this.left<=0)return;this.timer=setInterval(()=>this.tick(),__TICK__)},stop(){if(this.timer){clearInterval(this.timer);this.timer=0}},tick(){if(!this.root||!this.root.isConnected){this.stop();return}this.left-=__TICK__;if(this.left>0)return;this.stop();this.root.querySelector('[data-__MARKER__]')?.click()}}";
 
 /// 通知列表的渲染配置。只有关闭键的可访问名需要按语言换，
 /// 其余外观全部由 `ElementKind` 槽位与样式表决定。
@@ -87,10 +86,8 @@ impl NotificationTheme {
             .class(ElementKind::NOTIFICATION_CLOSE.default_classes())
             .data(DISMISS_MARKER, "")
             .aria("label", &self.close_label)
-            .attr(
-                "x-on:click.stop",
-                format!("$kxed.send('$notifications.close', {{id: '{id}'}})"),
-            )
+            .data("livecell-click", "$notifications.close")
+            .data("livecell-params", json!([{ "id": id }]).to_string())
             .child(
                 HtmlSpan::new()
                     .aria("hidden", "true")
@@ -130,12 +127,14 @@ fn timer(item: HtmlDiv, id: &str, payload: &NotificationPayload) -> HtmlDiv {
     if id.is_empty() {
         return item;
     }
-    item.attr("x-data", dismiss_data(milliseconds))
-        .attr("x-init", "root = $el; start()")
-        .attr("x-on:mouseenter", "stop()")
-        .attr("x-on:mouseleave", "start()")
-        .attr("x-on:focusin", "stop()")
-        .attr("x-on:focusout", "start()")
+    item.attr(
+        "x-data",
+        format!("kxedNotification({{ms: {milliseconds}}})"),
+    )
+    .attr("x-on:mouseenter", "stop()")
+    .attr("x-on:mouseleave", "start()")
+    .attr("x-on:focusin", "stop()")
+    .attr("x-on:focusout", "start()")
 }
 
 /// 图标与动作是服务端自己渲染好的 HTML，转义在产出时已经做过，这里按可信内容原样输出。
@@ -174,17 +173,8 @@ fn paragraph(kind: ElementKind, value: &str) -> Html {
         .to_html()
 }
 
-/// 计时到点后点一下关闭键，而不是在 x-data 方法里直接调 `$kxed`：
-/// 关闭指令因此只有 `x-on:click` 一条求值路径，两种触发方式发出的报文完全一致。
-fn dismiss_data(milliseconds: u64) -> String {
-    DISMISS_DATA
-        .replace("__MS__", &milliseconds.to_string())
-        .replace("__TICK__", TICK)
-        .replace("__MARKER__", DISMISS_MARKER)
-}
-
-/// id 进 Alpine 表达式前收敛到字母数字。runtime 产出的 id 本来就是十六进制串，
-/// 但表达式是拼出来的字符串，把字符集写死才谈得上「拼不出别的东西」。
+/// id 进 key 与参数前收敛到字母数字。runtime 产出的 id 本来就是十六进制串，
+/// 写死字符集后 morph key 与关闭参数都不会混进别的字符。
 fn safe_id(id: &str) -> String {
     id.chars().filter(char::is_ascii_alphanumeric).collect()
 }

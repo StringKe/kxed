@@ -1,8 +1,8 @@
 //! Menu：触发按钮加 `role="menu"` 下拉面板，对标 Ant Dropdown 与 Mantine Menu。菜单项复用
-//! `Action` 与 `Link` 的渲染、授权、禁用与确认；开合归 Alpine，同层方向键漫游归 browser `menu` 扩展。
+//! `Action` 与 `Link` 的渲染、授权、禁用与确认；开合归 runtime 的 `kxedMenu` 与 `kxedSubmenu` 组件，
+//! 同层方向键漫游归 browser `menu` 扩展。
 
 mod item;
-mod script;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +14,9 @@ use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaCompone
 use crate::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
+const TRIGGER_REF: &str = "kxedMenuTrigger";
+const PANEL_REF: &str = "kxedMenuPanel";
+const STATE: &str = "kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})";
 
 /// 面板相对触发按钮的位置。面板不用 transform 定位：菜单项里的确认弹窗是 `position: fixed`，
 /// 祖先带 transform 时弹窗会被限制在面板里。
@@ -151,7 +154,7 @@ impl Menu {
             .role("menu")
             .aria("labelledby", &trigger_id)
             .tabindex(-1)
-            .attr("x-ref", script::PANEL_REF)
+            .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "")
             .children(rows);
@@ -159,11 +162,11 @@ impl Menu {
             .class("kxed-menu")
             .data("livecell-menu", "")
             .data("livecell-key", format!("menu:{token}"))
-            .attr("x-data", "{open:false}")
-            .attr("x-on:click.outside", "open=false")
-            .attr("x-on:click", script::close_on_select())
-            .attr("x-on:keydown.escape", script::escape())
-            .attr("x-on:keydown.tab", script::tab())
+            .attr("x-data", STATE)
+            .attr("x-on:click.outside", "close()")
+            .attr("x-on:click", "select($event)")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:keydown.tab", "tab($event)")
             .child(self.trigger_html(ctx, &trigger_id, &panel_id))
             .child(panel)
             .to_html()
@@ -192,11 +195,11 @@ impl Menu {
             .id(trigger_id)
             .aria("haspopup", "menu")
             .aria("controls", panel_id)
-            .attr("x-ref", script::TRIGGER_REF)
+            .attr("x-ref", TRIGGER_REF)
             .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
-            .attr("x-on:click", script::toggle())
-            .attr("x-on:keydown.arrow-down.prevent", script::open_at(false))
-            .attr("x-on:keydown.arrow-up.prevent", script::open_at(true))
+            .attr("x-on:click", "toggle()")
+            .attr("x-on:keydown.arrow-down.prevent", "openAt(false)")
+            .attr("x-on:keydown.arrow-up.prevent", "openAt(true)")
             .child(content)
             .to_html()
     }

@@ -20,7 +20,9 @@ fn delivered(notification: &Notification) -> NotificationRecord {
 }
 
 fn render(records: &[NotificationRecord]) -> String {
-    NotificationTheme::new().render(records).into_string()
+    let html = NotificationTheme::new().render(records).into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn render_one(notification: &Notification) -> String {
@@ -82,8 +84,8 @@ fn urgency_can_be_declared_against_the_level() {
 #[test]
 fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
     let html = render_one(&Notification::success("Saved").seconds(3));
-    assert!(html.contains("x-data=\"{left:3000,"));
-    assert!(html.contains("x-init=\"root = $el; start()\""));
+    assert!(html.contains("x-data=\"kxedNotification({ms: 3000})\""));
+    assert!(!html.contains("x-init"), "{html}");
     assert!(html.contains("x-on:mouseenter=\"stop()\""));
     assert!(html.contains("x-on:mouseleave=\"start()\""));
     assert!(html.contains("x-on:focusin=\"stop()\""));
@@ -106,7 +108,10 @@ fn danger_stays_until_closed_unless_a_duration_is_given() {
     assert!(!html.contains("x-data="), "{html}");
     assert!(html.contains("aria-label=\"Close notification\""));
     let timed = render_one(&Notification::danger("Deploy failed").seconds(8));
-    assert!(timed.contains("x-data=\"{left:8000,"), "{timed}");
+    assert!(
+        timed.contains("x-data=\"kxedNotification({ms: 8000})\""),
+        "{timed}"
+    );
 }
 
 #[test]
@@ -132,8 +137,8 @@ fn the_close_button_names_itself_and_targets_the_runtime_command() {
     let html = render_one(&Notification::make("Saved"));
     assert!(html.contains("aria-label=\"Close notification\""));
     assert!(html.contains(
-        "x-on:click.stop=\"$kxed.send(&#39;$notifications.close&#39;, {id: &#39;a1b2c3d4&#39;})\""
-    ));
+        "data-livecell-click=\"$notifications.close\" data-livecell-params=\"[{&quot;id&quot;:&quot;a1b2c3d4&quot;}]\""
+    ), "{html}");
     assert!(html.contains("data-notification-id=\"a1b2c3d4\""));
 
     let localized = NotificationTheme::new()
@@ -176,7 +181,7 @@ fn a_plain_text_message_still_renders_as_a_title() {
     }]);
     assert!(html.contains("<p class=\"kxed-notification-title\">Deploy queued</p>"));
     assert!(html.contains("data-level=\"info\""));
-    assert!(html.contains("x-data=\"{left:5000,"));
+    assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
 }
 
 /// 纯文本通知常把用户输入原样回显。内容本身写成富载荷的样子也只能得到转义过的文字，

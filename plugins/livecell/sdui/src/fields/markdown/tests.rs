@@ -67,12 +67,15 @@ fn editor_binds_live_so_the_server_rendered_preview_follows_typing() {
 }
 
 #[test]
-fn toolbar_buttons_insert_marks_and_dispatch_an_input_event() {
+fn toolbar_buttons_call_the_runtime_markdown_component() {
     let html = MarkdownEditor::make("body").render().into_string();
     assert!(html.contains("x-ref=\"mdEditor\""));
-    assert!(html.contains("mdRun($refs.mdEditor,"));
-    assert!(html.contains("dispatchEvent(new Event("));
+    assert!(html.contains("x-data=\"kxedMarkdown()\""));
+    assert!(html.contains(
+        "x-on:click=\"insert($refs.mdEditor, &#39;**&#39;, &#39;**&#39;, &#39;wrap&#39;)\""
+    ));
     assert!(html.contains("x-on:mousedown.prevent=\"\""));
+    crate::csp_subset::assert_csp_subset(&html);
     let toolbar = toolbar_of(&html);
     assert!(toolbar.contains("title=\"Bold\""));
     assert!(toolbar.contains("aria-label=\"Blockquote\""));

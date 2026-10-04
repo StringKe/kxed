@@ -44,8 +44,11 @@ fn modal_is_a_keyboard_reachable_dialog() {
         .modal(reason_modal("Delete user").description("This cannot be undone"))
         .render()
         .into_string();
-    assert!(html.contains("x-data=\"{open:false}\""));
+    assert!(html.contains(
+        "x-data=\"kxedDisclosure({trigger: &#39;kxedActionTrigger&#39;, panel: &#39;kxedModalPanel&#39;})\""
+    ));
     assert!(html.contains("data-livecell-key=\"action:deleteUser\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("role=\"dialog\""));
     assert!(html.contains("aria-modal=\"true\""));
     assert!(html.contains("id=\"kxed-modal-deleteUser-heading\""));
@@ -54,16 +57,17 @@ fn modal_is_a_keyboard_reachable_dialog() {
     assert!(html.contains("id=\"kxed-modal-deleteUser-description\""));
     assert!(html.contains("tabindex=\"-1\""));
     assert!(html.contains("x-ref=\"kxedModalPanel\""));
-    assert!(html.contains("x-on:keydown.tab.prevent="));
-    assert!(html.contains("items[next].focus()"));
+    assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
     assert!(html.contains("class=\"kxed-modal-close\""));
     assert!(html.contains("aria-label=\"Close\""));
-    assert!(html.contains("x-on:keydown.escape.window="));
-    assert!(html.contains("$refs.kxedModalPanel?.focus()"));
-    assert!(html.contains("$refs.kxedActionTrigger?.focus()"));
+    assert!(html.contains("x-on:keydown.escape.window=\"escape($event)\""));
+    assert!(html.contains("x-on:click=\"show(&#39;panel&#39;)\""));
+    assert!(html.contains("x-on:click=\"dismiss()\""));
     assert!(html.contains("x-ref=\"kxedActionTrigger\""));
     assert!(html.contains("data-livecell-click=\"deleteUser\""));
-    assert!(html.contains("x-on:kxed:message-completed.dot.window"));
+    assert!(html.contains(
+        "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteUser&quot;)\""
+    ));
     assert!(html.contains("kxed-modal-header"));
     assert!(html.contains("kxed-modal-footer"));
 }

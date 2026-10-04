@@ -6,7 +6,6 @@ use super::{action_button, field, filter_layout_style, submit_button, FilterArea
 use crate::schema::{Color, ElementKind, Variant};
 use crate::table::state::FILTER_RESET;
 use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
-use serde_json::json;
 
 pub(crate) fn render(area: &FilterArea<'_>) -> Option<Html> {
     if area.filters.is_empty() {
@@ -55,7 +54,6 @@ fn toggle(area: &FilterArea<'_>, controls: &str, open: bool) -> Html {
     } else {
         area.text(&area.texts.expand)
     };
-    let params = json!([area.state.filters_open_target(), !open]);
     HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Primary.class())
@@ -63,11 +61,8 @@ fn toggle(area: &FilterArea<'_>, controls: &str, open: bool) -> Html {
         .r#type("button")
         .aria("expanded", if open { "true" } else { "false" })
         .aria("controls", controls)
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
-        )
+        .data("livecell-update", area.state.filters_open_target())
+        .data("livecell-update-value", (!open).to_string())
         .child(Html::text(&label))
         .to_html()
 }

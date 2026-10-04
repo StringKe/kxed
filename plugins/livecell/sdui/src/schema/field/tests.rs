@@ -11,9 +11,11 @@ fn render_with(state: Value, build: impl FnOnce(TextInput) -> TextInput) -> Stri
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
-    build(TextInput::make("motto"))
+    let html = build(TextInput::make("motto"))
         .render_schema(&ctx)
-        .into_string()
+        .into_string();
+    crate::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn render(build: impl FnOnce(TextInput) -> TextInput) -> String {
@@ -152,12 +154,8 @@ fn copyable_fields_expose_the_rendered_value_and_stay_silent_when_empty() {
         html.contains("class=\"kxed-field-copy\""),
         "复制按钮缺失\n{html}"
     );
-    assert!(html.contains("data-copy=\"ship it\""), "{html}");
+    assert!(html.contains("data-livecell-copy=\"ship it\""), "{html}");
     assert!(html.contains(">Copy motto</button>"), "{html}");
-    assert!(
-        html.contains("x-on:click=\"navigator.clipboard?.writeText($el.dataset.copy)\""),
-        "{html}"
-    );
 
     let empty = render(|field| field.copyable());
     assert!(!empty.contains("kxed-field-copy"), "{empty}");

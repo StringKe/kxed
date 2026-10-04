@@ -1,7 +1,7 @@
 //! action 的通用外壳：`ActionChrome` 只持有 `Button`、`Link`、`Action` 与 `ActionGroup`
 //! 共用的展示、授权与快捷键状态，自己不产出任何元素，由持有它的类型决定挂到哪个标签上。
 
-use super::keybinding::keydown_expression;
+use super::keybinding::shortcut_bindings;
 use crate::schema::{
     Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, Size, Variant,
 };
@@ -23,7 +23,7 @@ pub struct ActionChrome {
     pub tooltip: Option<Closure<String>>,
     pub badge: Option<Closure<String>>,
     pub badge_color: Option<Closure<Color>>,
-    /// 形如 `mod+s` 的快捷键声明，渲染时编译成 Alpine keydown 表达式。
+    /// 形如 `mod+s` 的快捷键声明，渲染成触发按钮上的 `data-livecell-shortcut`。
     pub keybindings: Vec<String>,
     pub color: Closure<Color>,
     pub size: Closure<Size>,
@@ -121,11 +121,9 @@ impl ActionChrome {
         attributes.boolean("disabled", self.disabled.get(ctx))
     }
 
-    /// 快捷键的 Alpine 指令与表达式。调用方把它挂到带 `x-data` 的外壳上，
-    /// 表达式经 `x-ref` 回到触发按钮，因此不需要知道按钮的 DOM 结构。
-    pub fn keydown_directive(&self) -> Option<(String, String)> {
-        keydown_expression(&self.keybindings)
-            .map(|expression| ("x-on:keydown.window".to_string(), expression))
+    /// 写进触发按钮 `data-livecell-shortcut` 的绑定 JSON 数组；没有可用绑定时为 `None`。
+    pub fn shortcut_bindings(&self) -> Option<String> {
+        shortcut_bindings(&self.keybindings)
     }
 
     /// 快捷键声明原文，写成 data 属性供样式与提示读取。

@@ -1,5 +1,5 @@
 //! 浮层组件：Drawer、Popconfirm、Popover、HoverCard、Tooltip 与 Affix。浮层内容全部由服务端
-//! 预先渲染，浏览器只用 Alpine 管开合与焦点；需要服务端知道的开合（Drawer）写进 field store。
+//! 预先渲染，浏览器只用 runtime 注册的 Alpine 组件管开合与焦点；需要服务端知道的开合（Drawer）写进 field store。
 
 mod affix;
 mod drawer;
@@ -65,26 +65,4 @@ pub(crate) fn state_key(raw: &str, fallback: &'static str) -> String {
         return format!("_{token}");
     }
     token
-}
-
-/// 可聚焦元素选择器。隐藏的 input 与 `tabindex="-1"` 不在 Tab 序列里，陷阱也不能把焦点送过去。
-const FOCUSABLE: &str = "a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),[tabindex]:not([tabindex=\"-1\"])";
-
-/// 事件起点的最近对话框就是本面板时才处理按键。嵌套浮层的 keydown 会一路冒泡，
-/// 不做这层判定时内层的 Escape 会连外层一起关掉，Tab 会被两层陷阱各移一次。
-pub(crate) fn owns_event(panel_ref: &str) -> String {
-    format!("$event.target.closest('[role=dialog],[role=alertdialog]') === $refs.{panel_ref}")
-}
-
-/// Tab 焦点陷阱：面板内可见的可聚焦元素首尾相接。收起的嵌套浮层按 `getClientRects` 过滤掉。
-pub(crate) fn focus_trap(panel_ref: &str) -> String {
-    format!(
-        "if ({owns}) {{ $event.preventDefault(); const items=[...$refs.{panel_ref}.querySelectorAll('{FOCUSABLE}')].filter((item) => item.getClientRects().length); if (items.length) {{ const at=items.indexOf(document.activeElement); const next=$event.shiftKey ? (at<=0 ? items.length-1 : at-1) : (at<0||at===items.length-1 ? 0 : at+1); items[next].focus() }} }}",
-        owns = owns_event(panel_ref),
-    )
-}
-
-/// 面板内第一个可聚焦元素，没有时回落到面板本身。打开非模态浮层时键盘用户据此落进内容。
-pub(crate) fn focus_first(panel_ref: &str) -> String {
-    format!("$nextTick(() => {{ const panel=$refs.{panel_ref}; const first=[...panel.querySelectorAll('{FOCUSABLE}')].find((item) => item.getClientRects().length); (first || panel).focus() }})")
 }

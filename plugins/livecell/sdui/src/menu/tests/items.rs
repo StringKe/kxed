@@ -37,12 +37,10 @@ fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
     assert!(html.contains("class=\"kxed-modal\""), "{html}");
     assert!(html.contains("role=\"dialog\""));
     assert!(html.contains("Delete order 7?"));
+    crate::csp_subset::assert_csp_subset(&html);
     let item = &html[html.find("role=\"menuitem\"").unwrap()..];
     assert!(item.contains("x-ref=\"kxedActionTrigger\""), "{html}");
-    assert!(
-        html.contains(":scope &gt; .kxed-modal"),
-        "selecting an item that opens a modal keeps the menu open: {html}"
-    );
+    assert!(html.contains("x-on:click=\"select($event)\""), "{html}");
 }
 
 #[test]
@@ -65,6 +63,7 @@ fn popconfirm_item_confirms_inside_the_menu_and_closes_it_after_success() {
         .render()
         .into_string();
     assert_eq!(html.matches("role=\"menuitem\"").count(), 1, "{html}");
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(!html.contains("popconfirm:purge"), "{html}");
     let item = html.find("role=\"menuitem\"").unwrap();
     let start = html[..item].rfind("<button").unwrap();
@@ -82,7 +81,15 @@ fn popconfirm_item_confirms_inside_the_menu_and_closes_it_after_success() {
         .expect("confirm call");
     assert!(call > panel, "{html}");
     assert!(html.contains("Delete order 7?"));
-    assert!(html.contains("$event.detail.target === &quot;deleteOrder&quot; &amp;&amp; $event.detail.valid) open=false"), "{html}");
+    // 菜单行收起菜单，Popconfirm 自己收起面板，两处各听一次同一动作的完成事件。
+    assert_eq!(
+        html.matches(
+            "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteOrder&quot;)\""
+        )
+        .count(),
+        2,
+        "{html}"
+    );
 }
 
 #[test]
@@ -139,6 +146,7 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
         )
         .render()
         .into_string();
+    crate::csp_subset::assert_csp_subset(&html);
     let trigger = &html[html.find("kxed-menu-subtrigger").unwrap()..];
     assert_eq!(attribute(trigger, "role"), Some("menuitem"));
     assert_eq!(attribute(trigger, "aria-haspopup"), Some("menu"));

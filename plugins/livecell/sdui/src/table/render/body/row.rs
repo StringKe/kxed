@@ -124,16 +124,15 @@ fn toggle_button(frame: &Frame<'_>, target: String, key: &str, open: bool) -> Ht
     } else {
         frame.table.view.expand_label.get(&frame.ctx)
     };
-    let params = json!([target, { SET_TOGGLE: key }]);
     HtmlButton::new()
         .class(ElementKind::TABLE_TREE_TOGGLE.default_classes())
         .r#type("button")
         .aria("expanded", if open { "true" } else { "false" })
         .aria("label", label)
-        .attr("x-data", "{}")
-        .attr(
-            "x-on:click",
-            format!("window.$kxed.request.update(...{params})"),
+        .data("livecell-update", target)
+        .data(
+            "livecell-update-value",
+            json!({ SET_TOGGLE: key }).to_string(),
         )
         .to_html()
 }
@@ -185,18 +184,12 @@ fn record_link(frame: &Frame<'_>, ctx: &ClosureCtx<'_>, record: &Record) -> Reco
     RecordLink::action(action, &params)
 }
 
-/// 拖拽落点只有在 drop 那一刻才知道，Alpine 因此先改写隐藏按钮的参数再触发它的点击，
-/// 重排复用同一条 delegated click 通道，不需要浏览器 runtime 认识 drag 事件。
-/// 参数带上被拖行的 key，服务端按 key 在应用时的这一页里找行。
+/// 落点由 runtime 的 `data-livecell-reorder` 在 drop 时读出，以与上下移按钮相同的
+/// `[起点, 落点, key]` 调用重排动作；服务端按 key 在应用时的这一页里找行。
 fn draggable(row: HtmlTr, index: usize, key: &str) -> HtmlTr {
-    let key = Value::from(key);
     row.attr("draggable", "true")
-        .attr("x-on:dragstart", format!("kxedFrom = [{index}, {key}]"))
-        .attr("x-on:dragover.prevent", "kxedFrom !== null")
-        .attr(
-            "x-on:drop.prevent",
-            format!("$refs.kxedReorder.dataset.livecellParams = JSON.stringify([kxedFrom[0], {index}, kxedFrom[1]]); $refs.kxedReorder.click()"),
-        )
+        .data("livecell-reorder-index", index.to_string())
+        .data("livecell-reorder-key", key)
 }
 
 /// 拖拽之外还给一对上移下移按钮：只能拖的重排对键盘用户等于没有。
@@ -244,17 +237,16 @@ fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: RowCheckSta
         .value(record.key())
         .aria("label", frame.table.rows.select_row_label.get(&frame.ctx));
     if frame.tree {
-        let params = json!([frame.state.selected_target(), { SET_TOGGLE: record.key() }]);
-        let mixed = check == RowCheckState::Mixed;
         control = control
-            .attr("x-data", "{}")
-            .attr("x-init", format!("$el.indeterminate = {mixed}"))
-            .attr(
-                "x-on:change",
-                format!("window.$kxed.request.update(...{params})"),
+            .data("livecell-update", frame.state.selected_target())
+            .data(
+                "livecell-update-value",
+                json!({ SET_TOGGLE: record.key() }).to_string(),
             );
-        if mixed {
-            control = control.aria("checked", "mixed");
+        if check == RowCheckState::Mixed {
+            control = control
+                .aria("checked", "mixed")
+                .data("livecell-indeterminate", "");
         }
     } else {
         control = control

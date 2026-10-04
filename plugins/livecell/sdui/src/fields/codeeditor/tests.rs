@@ -111,28 +111,29 @@ fn code_content_stays_text_in_both_layers() {
 #[test]
 fn indentation_width_reaches_the_tab_handler() {
     let default = CodeEditor::make("snippet").render().into_string();
-    assert!(default.contains("x-data=\"{tab:&quot;  &quot;,"));
-    assert!(default.contains("x-on:keydown.tab=\"indent($event,$refs)\""));
+    assert!(default.contains("x-data=\"kxedCodeEditor({&quot;tab&quot;:&quot;  &quot;})\""));
+    assert!(default.contains("x-on:keydown.tab=\"indent($event)\""));
+    crate::csp_subset::assert_csp_subset(&default);
 
     let spaces = CodeEditor::make("snippet")
         .indent_size(4u16)
         .render()
         .into_string();
-    assert!(spaces.contains("x-data=\"{tab:&quot;    &quot;,"));
+    assert!(spaces.contains("kxedCodeEditor({&quot;tab&quot;:&quot;    &quot;})"));
 
     let tabs = CodeEditor::make("snippet")
         .indent_with_tabs()
         .render()
         .into_string();
-    assert!(tabs.contains("x-data=\"{tab:&quot;\\t&quot;,"));
+    assert!(tabs.contains("kxedCodeEditor({&quot;tab&quot;:&quot;\\t&quot;})"));
 }
 
 #[test]
-fn scroll_sync_and_first_paint_are_wired_to_the_same_refs() {
+fn scroll_sync_and_repaint_are_wired_to_the_runtime_component() {
     let markup = CodeEditor::make("snippet").render().into_string();
-    assert!(markup.contains("x-init=\"$nextTick(()=&gt;paint($refs))\""));
-    assert!(markup.contains("x-on:input=\"paint($refs)\""));
-    assert!(markup.contains("x-on:scroll=\"follow($refs)\""));
+    assert!(!markup.contains("x-init"), "{markup}");
+    assert!(markup.contains("x-on:input=\"paint()\""));
+    assert!(markup.contains("x-on:scroll=\"follow()\""));
 }
 
 #[test]
@@ -224,11 +225,4 @@ fn grammars_that_ship_inside_the_core_add_no_component_file() {
             "{markup}"
         );
     }
-}
-
-#[test]
-fn the_highlight_layer_is_written_as_text_never_as_markup() {
-    let markup = CodeEditor::make("snippet").render().into_string();
-    assert!(markup.contains("c.textContent=i.value"), "{markup}");
-    assert!(!markup.contains("innerHTML"), "{markup}");
 }

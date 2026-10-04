@@ -1,7 +1,7 @@
 //! Popover：点击触发按钮后贴着它展开的非模态面板，内容是服务端预先渲染的任意 schema。
 //! 面板不拦截页面其余部分，焦点离开锚点或按 Escape 就收起，收起时焦点回到触发按钮。
 
-use super::{focus_first, overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement};
 use crate::actions::chrome::ActionChrome;
 use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
@@ -71,10 +71,7 @@ impl SchemaComponent for Popover {
         let panel_id = format!("kxed-popover-{token}");
         let trigger = Button::from_chrome(self.chrome.clone())
             .alpine("x-ref", TRIGGER_REF)
-            .alpine(
-                "x-on:click",
-                format!("open=!open; if (open) {}", focus_first(PANEL_REF)),
-            )
+            .alpine("x-on:click", "toggle('first')")
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", panel_id.clone());
@@ -107,10 +104,13 @@ impl SchemaComponent for Popover {
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-popover")
             .data("livecell-key", format!("popover:{token}"))
-            .attr("x-data", "{open:false}")
-            .attr("x-on:click.outside", "open=false")
-            .attr("x-on:focusout", "if (open && !$el.contains($event.relatedTarget)) open=false")
-            .attr("x-on:keydown.escape", format!("if (open) {{ $event.stopPropagation(); open=false; $refs.{TRIGGER_REF}?.focus() }}"))
+            .attr(
+                "x-data",
+                format!("kxedDisclosure({{trigger: '{TRIGGER_REF}', panel: '{PANEL_REF}'}})"),
+            )
+            .attr("x-on:click.outside", "close()")
+            .attr("x-on:focusout", "focusOut($event)")
+            .attr("x-on:keydown.escape", "escape($event)")
             .child(trigger.render_with_context(context))
             .child(panel)
             .to_html()

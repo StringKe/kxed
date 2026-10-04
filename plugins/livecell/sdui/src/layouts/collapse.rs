@@ -295,20 +295,15 @@ impl Collapse {
         item.to_html()
     }
 
-    /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。
+    /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。手风琴的互斥由同名
+    /// `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。
     fn toggle_script(&self, panel: &str) -> String {
         let path = self.state_path(panel);
-        let write = if self.live {
-            format!("window.$kxed.request.update('field:{path}', $el.open)")
+        if self.live {
+            format!("$kxed.request.update('field:{path}', $el.open)")
         } else {
             format!("$set('{path}', $el.open)")
-        };
-        if !self.accordion {
-            return write;
         }
-        format!(
-            "if ($el.open) {{ $el.closest('.kxed-collapse').querySelectorAll(':scope > .kxed-collapse-item > details[open]').forEach((other) => {{ if (other !== $el) other.open = false }}) }}; {write}"
-        )
     }
 }
 
