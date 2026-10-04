@@ -32,6 +32,8 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
       root = this.$el
       window.addEventListener('kxed:morph.updated', repaint)
       self.$nextTick(() => self.paint())
+      // Prism 是排在 Alpine 之后的 application 脚本，首屏初始化时还没执行；全部 defer 脚本跑完才派发 DOMContentLoaded。
+      document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true })
     },
     destroy() {
       window.removeEventListener('kxed:morph.updated', repaint)
