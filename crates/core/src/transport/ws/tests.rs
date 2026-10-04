@@ -67,6 +67,7 @@ async fn receive_through_pump(
     let (_stop, shutdown) = watch::channel(false);
     let mut ws = Ws {
         inbound: Inbound::Pumped(receiver),
+        app: app_of(sink.as_ref()),
         sink: sink.clone(),
         shutdown,
     };

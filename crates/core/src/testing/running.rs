@@ -2,7 +2,7 @@ use crate::plugin::{
     AppState, LifecyclePhase, Plugin, PluginId, PluginLifecycle, PluginManager, PluginReadiness,
     PluginResult, PluginStatus,
 };
-use crate::{ConfigError, ConfigRepository, ConfigSection, WsRoute};
+use crate::{AppCtx, ConfigError, ConfigRepository, ConfigSection, WsRoute};
 use axum::Router;
 use std::sync::Arc;
 
@@ -44,6 +44,11 @@ impl RunningPluginHarness {
 
     pub fn app_state(&self) -> AppState {
         self.manager.app_state()
+    }
+
+    /// 没有 request scope 的应用上下文，与后台任务拿到的相同。
+    pub fn app_ctx(&self) -> AppCtx {
+        AppCtx::new(self.manager.app_state())
     }
 
     pub fn state<T>(&self) -> Option<Arc<T>>

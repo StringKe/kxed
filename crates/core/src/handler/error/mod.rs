@@ -170,12 +170,13 @@ impl From<crate::ConfigError> for AppErr {
 
 impl From<Reject> for AppErr {
     fn from(value: Reject) -> Self {
-        let status = match value {
-            Reject::Busy | Reject::Closed | Reject::PeerDead => StatusCode::SERVICE_UNAVAILABLE,
+        let permanent = match value {
             Reject::NoRoute => StatusCode::NOT_FOUND,
             Reject::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Reject::Encode => StatusCode::INTERNAL_SERVER_ERROR,
+            Reject::Busy | Reject::Closed | Reject::PeerDead | Reject::Encode => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
         };
-        Self::new(status, value.to_string()).with_code(value.code())
+        super::app_err_of(&value, permanent)
     }
 }

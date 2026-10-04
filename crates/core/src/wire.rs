@@ -50,3 +50,18 @@ impl Reject {
         matches!(self, Self::Busy | Self::Closed | Self::PeerDead)
     }
 }
+
+/// 每个变体都表示目标 handler 未执行。
+impl crate::CallFailure for Reject {
+    fn code(&self) -> &'static str {
+        Reject::code(*self)
+    }
+
+    fn is_retryable(&self) -> bool {
+        Reject::is_retryable(*self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        false
+    }
+}

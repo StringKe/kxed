@@ -34,7 +34,9 @@ pub use config::{
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
-pub use handler::{AppCtx, AppErr, AppErrCode, Authenticated, Guard};
+pub use handler::{
+    app_err_of, call_failure_status, AppCtx, AppErr, AppErrCode, Authenticated, CallFailure, Guard,
+};
 #[doc(hidden)]
 pub use kind::kind_of;
 pub use request::{

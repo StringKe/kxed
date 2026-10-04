@@ -2,7 +2,8 @@ mod pump;
 #[cfg(test)]
 mod tests;
 
-use crate::handler::AppErr;
+use crate::handler::{AppCtx, AppErr};
+use crate::plugin::AppState;
 use crate::transport::ConnectionSink;
 use crate::{Identity, Reject, RequestContext, Uid};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
@@ -23,6 +24,14 @@ pub struct Ws {
     inbound: Inbound,
     sink: Arc<dyn ConnectionSink>,
     shutdown: watch::Receiver<bool>,
+    app: AppCtx,
+}
+
+/// 没有 request scope 的 sink 只会出现在 host 自建的测试连接里，空 state 让依赖查找如实返回 `None`。
+fn app_of(sink: &dyn ConnectionSink) -> AppCtx {
+    sink.request_context()
+        .cloned()
+        .map_or_else(|| AppCtx::new(AppState::default()), AppCtx::with_request)
 }
 
 enum Inbound {
@@ -41,6 +50,7 @@ impl Ws {
     ) -> Self {
         Self {
             inbound: Inbound::Direct(stream),
+            app: app_of(sink.as_ref()),
             sink,
             shutdown,
         }
@@ -58,6 +68,7 @@ impl Ws {
         let (pump, receiver) = pump::ReadPump::new(stream, read_idle_timeout);
         let ws = Self {
             inbound: Inbound::Pumped(receiver),
+            app: app_of(sink.as_ref()),
             sink,
             shutdown,
         };
@@ -86,11 +97,9 @@ impl Ws {
             .is_some_and(|context| context.identity_unavailable_for(guard))
     }
 
-    pub fn state<T>(&self) -> Option<Arc<T>>
-    where
-        T: Send + Sync + 'static,
-    {
-        self.sink.request_context()?.state::<T>()
+    /// 升级请求的应用上下文：取依赖、配置与跨能力出站调用都从这里发起。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     pub async fn recv(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
