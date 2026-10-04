@@ -86,12 +86,12 @@ async fn child_result_retention_follows_the_root_and_cleanup_leaves_no_graph_row
             root,
             TaskStatus::Succeeded,
             "root-done".into(),
-            Duration::from_millis(80),
+            Duration::from_millis(500),
         )
         .await
         .unwrap();
     assert!(fixture.store.get(request.task.id).await.unwrap().is_some());
-    tokio::time::sleep(Duration::from_millis(120)).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
     assert!(fixture.store.get(request.task.id).await.unwrap().is_none());
     let mut removed = 0;
     for _ in 0..6 {

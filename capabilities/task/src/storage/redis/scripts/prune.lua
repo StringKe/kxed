@@ -1,6 +1,7 @@
 local removed, scanned = 0, 0
+-- `:expires` 的分数始终是过期时刻，只取 `expires + grace` 已到的条目；宽限期内的终态记录只是读成 expired。
+local horizon = now - tonumber(request.grace)
 
--- 过了 expires 的终态记录在宽限期内只是读成 expired，到 expires + grace 才物理删除。
 local function deletable(expires)
     return not less(now_text, add(expires, request.grace))
 end
@@ -9,7 +10,7 @@ local function prune_graph(id, graph)
     local key = graph_key(id)
     if not graph.closed then fail('CORRUPT') end
     if not deletable(graph.expires) then
-        redis.call('ZADD', base .. ':expires', tonumber(add(graph.expires, request.grace)), 'graph:' .. id)
+        redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. id)
         return
     end
     local ids = redis.call('ZRANGE', key .. ':children', 0, request.limit - removed - 1)
@@ -47,9 +48,9 @@ local function prune_entry(entry)
         local record = expiring(load(task_key(id)))
         if pinned(record) then
             local graph = parent(record)
-            redis.call('ZADD', base .. ':expires', graph.closed and tonumber(graph.expires) or now + 1000, entry)
+            redis.call('ZADD', base .. ':expires', graph.closed and tonumber(graph.expires) or horizon + 1000, entry)
         elseif not deletable(record.expires) then
-            redis.call('ZADD', base .. ':expires', tonumber(add(record.expires, request.grace)), entry)
+            redis.call('ZADD', base .. ':expires', tonumber(record.expires), entry)
         else
             delete_task(record)
             removed = removed + 1
@@ -71,7 +72,7 @@ end
 -- 队首条目损坏时移入隔离集合，否则它会一直停在队首，挡住后面所有到期条目的清理。
 local isolated = {}
 while removed < request.limit and scanned < 128 do
-    local entries = redis.call('ZRANGEBYSCORE', base .. ':expires', '-inf', now, 'LIMIT', 0, 1)
+    local entries = redis.call('ZRANGEBYSCORE', base .. ':expires', '-inf', horizon, 'LIMIT', 0, 1)
     if #entries == 0 then break end
     local entry = entries[1]
     scanned = scanned + 1

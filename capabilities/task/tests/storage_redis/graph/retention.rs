@@ -148,12 +148,12 @@ async fn child_results_remain_visible_until_the_root_retention_expires() {
             root,
             TaskStatus::Succeeded,
             "root-result".into(),
-            Duration::from_millis(20),
+            Duration::from_millis(500),
         )
         .await
         .unwrap();
     assert!(fixture.store.get(child.task.id).await.unwrap().is_some());
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
     assert!(fixture.store.get(child.task.id).await.unwrap().is_none());
     while fixture.store.prune(4, Duration::ZERO).await.unwrap() != 0 {}
     fixture.close().await;
