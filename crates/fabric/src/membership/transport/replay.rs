@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 const WINDOW_WORDS: usize = 16;
-pub(super) const WINDOW: u64 = (WINDOW_WORDS * 64) as u64;
+pub(crate) const WINDOW: u64 = (WINDOW_WORDS * 64) as u64;
 pub(super) const MAX_SENDERS: usize = 4096;
 
 struct Entry {

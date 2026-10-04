@@ -11,7 +11,7 @@ pub(crate) const NOISE_PARAMS: &str = "Noise_NNpsk0_25519_AESGCM_SHA256";
 pub(crate) const PROLOGUE_CONTEXT: &[u8] = b"kxed-fabric-noise";
 pub(crate) const PREAMBLE_LEN: usize = 5;
 /// NNpsk0 两条握手消息都只有 32B 公钥加 16B tag，payload 为空。
-const MAX_HANDSHAKE_MESSAGE: usize = 1024;
+pub(crate) const MAX_HANDSHAKE_MESSAGE: usize = 1024;
 
 pub(crate) fn preamble() -> [u8; PREAMBLE_LEN] {
     let mut preamble = [0u8; PREAMBLE_LEN];
@@ -36,21 +36,7 @@ pub(crate) async fn handshake(
     stream.write_all(&local).await?;
     let mut remote = [0u8; PREAMBLE_LEN];
     stream.read_exact(&mut remote).await?;
-    if remote[..4] != HELLO_MAGIC {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "invalid fabric magic",
-        ));
-    }
-    check_hello_version(remote[4])?;
-    let (first, second) = match role {
-        HandshakeRole::Initiator => (local, remote),
-        HandshakeRole::Responder => (remote, local),
-    };
-    let mut prologue = PROLOGUE_CONTEXT.to_vec();
-    prologue.extend_from_slice(&first);
-    prologue.extend_from_slice(&second);
-    let mut state = builder(&prologue, key, role)?;
+    let mut state = negotiate(remote, key, role)?;
     let mut message = [0u8; MAX_HANDSHAKE_MESSAGE];
     let mut payload = [0u8; MAX_HANDSHAKE_MESSAGE];
     match role {
@@ -81,6 +67,30 @@ pub(crate) async fn handshake(
         .into_stateless_transport_mode()
         .map_err(io::Error::other)?;
     Ok(SecureStream::new(stream, transport))
+}
+
+/// 校验对端 preamble，并以两端 preamble（initiator 在前）作 prologue 建握手状态：preamble 被篡改时握手失败。
+pub(crate) fn negotiate(
+    remote: [u8; PREAMBLE_LEN],
+    key: &FabricKey,
+    role: HandshakeRole,
+) -> io::Result<HandshakeState> {
+    if remote[..4] != HELLO_MAGIC {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid fabric magic",
+        ));
+    }
+    check_hello_version(remote[4])?;
+    let local = preamble();
+    let (first, second) = match role {
+        HandshakeRole::Initiator => (local, remote),
+        HandshakeRole::Responder => (remote, local),
+    };
+    let mut prologue = PROLOGUE_CONTEXT.to_vec();
+    prologue.extend_from_slice(&first);
+    prologue.extend_from_slice(&second);
+    builder(&prologue, key, role)
 }
 
 fn builder(prologue: &[u8], key: &FabricKey, role: HandshakeRole) -> io::Result<HandshakeState> {

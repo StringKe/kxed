@@ -193,15 +193,18 @@ pub(crate) use hello::{
     admission_refused_error, confirm_admission, exchange_hello, hello_version_mismatch,
     is_admission_refused,
 };
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) use hello::{decode_hello, encode_hello};
 pub use presence::{PresenceEntry, PresenceTable};
 pub(crate) use secure::SecureStream;
-#[cfg(test)]
+#[cfg(feature = "fuzz")]
+pub(crate) use secure::{negotiate, MAX_HANDSHAKE_MESSAGE};
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) use secure::{
-    preamble, seal_records, secure_pair, transport_pair, RecordReader, RecordWriter,
-    MAX_RECORD_PLAIN, NOISE_PARAMS, PREAMBLE_LEN, PROLOGUE_CONTEXT,
+    preamble, seal_records, transport_pair, RecordReader, MAX_RECORD_PLAIN, PREAMBLE_LEN,
 };
+#[cfg(test)]
+pub(crate) use secure::{secure_pair, RecordWriter, NOISE_PARAMS, PROLOGUE_CONTEXT};
 
 use ask::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound, reject_panicked,

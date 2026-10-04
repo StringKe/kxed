@@ -8,6 +8,9 @@ mod budget;
 mod codec;
 mod config;
 mod executor;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod handle;
 mod inbound;
 mod membership;

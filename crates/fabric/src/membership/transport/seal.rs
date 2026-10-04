@@ -13,7 +13,7 @@ const SENDER_CONTEXT: &str = "kxed-fabric-gossip-sender-v8";
 pub(super) const CLUSTER_TAG_LEN: usize = 8;
 pub(crate) const HEADER_LEN: usize = 4 + CLUSTER_TAG_LEN + KEY_ID_LEN + SALT_LEN + 8;
 pub(super) const TAG_LEN: usize = 16;
-pub(super) const OVERHEAD: usize = HEADER_LEN + TAG_LEN;
+pub(crate) const OVERHEAD: usize = HEADER_LEN + TAG_LEN;
 const CLUSTER_TAG_AT: usize = 4;
 const KEY_ID_AT: usize = CLUSTER_TAG_AT + CLUSTER_TAG_LEN;
 const SALT_AT: usize = KEY_ID_AT + KEY_ID_LEN;
@@ -56,7 +56,7 @@ impl Drop for GossipKeys {
 
 /// 收到的 datagram 为什么被丢弃。只有 `KeyMismatch` 计入 gossip 认证拒绝。
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Dropped {
+pub(crate) enum Dropped {
     /// 不是 kxed gossip，或属于别的集群。
     Foreign,
     /// 同一集群、不同 PSK。
@@ -66,7 +66,7 @@ pub(super) enum Dropped {
     Replayed,
 }
 
-pub(super) struct GossipSealer {
+pub(crate) struct GossipSealer {
     keys: GossipKeys,
     send_key: LessSafeKey,
     salt: [u8; SALT_LEN],
@@ -75,12 +75,16 @@ pub(super) struct GossipSealer {
 
 impl GossipSealer {
     pub(super) fn new(keys: GossipKeys) -> Self {
-        let salt = generate_salt();
+        Self::resume(keys, generate_salt(), 0)
+    }
+
+    /// 指定 salt 与下一个计数器建 sealer。生产路径只经 `new` 用随机 salt 从 0 开始。
+    pub(crate) fn resume(keys: GossipKeys, salt: [u8; SALT_LEN], counter: u64) -> Self {
         Self {
             send_key: keys.sender_key(&salt),
             keys,
             salt,
-            counter: 0,
+            counter,
         }
     }
 
@@ -89,7 +93,7 @@ impl GossipSealer {
     }
 
     /// `buf[HEADER_LEN..HEADER_LEN + len]` 是 chitchat 报文；原地写 header、加密并追加 tag，返回整个 datagram 长度。
-    pub(super) fn seal(&mut self, buf: &mut [u8], len: usize) -> usize {
+    pub(crate) fn seal(&mut self, buf: &mut [u8], len: usize) -> usize {
         let counter = self.counter;
         self.counter += 1;
         write_header(&mut buf[..HEADER_LEN], &self.keys, &self.salt, counter);
@@ -125,7 +129,7 @@ fn nonce(counter: u64) -> Nonce {
 
 /// 验证并原地解密 `buf[..len]`，返回明文长度（明文从 `HEADER_LEN` 开始）。
 /// 计数器只在 AEAD 通过后提交，伪造报文不能占用重放窗口。
-pub(super) fn open(
+pub(crate) fn open(
     keys: &GossipKeys,
     window: &mut ReplayWindow,
     buf: &mut [u8],

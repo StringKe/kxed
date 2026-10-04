@@ -14,9 +14,15 @@ mod sealed;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use seal::GossipKeys;
+#[cfg(feature = "fuzz")]
+pub(crate) use replay::{ReplayWindow, WINDOW};
 #[cfg(test)]
-pub(crate) use seal::{write_header, HEADER_LEN};
+pub(crate) use seal::write_header;
+pub(crate) use seal::GossipKeys;
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) use seal::HEADER_LEN;
+#[cfg(feature = "fuzz")]
+pub(crate) use seal::{open, Dropped, GossipSealer, OVERHEAD};
 
 pub(super) struct GossipTransport {
     pub(super) keys: GossipKeys,

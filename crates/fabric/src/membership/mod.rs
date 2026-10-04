@@ -291,14 +291,26 @@ mod gossip_values;
 mod tests;
 mod transport;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) use gossip_values::parse_capabilities;
 pub(crate) use gossip_values::{
     capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
     task_gate_gossip_value,
 };
 use gossip_values::{gossip_liveness, parse_live_peer};
+#[cfg(feature = "fuzz")]
+pub(crate) use gossip_values::{
+    gossip_liveness as fuzz_gossip_liveness, parse_live_peer as fuzz_parse_live_peer,
+    parse_placement_silent, parse_placement_view, parse_task_gates,
+};
+#[cfg(test)]
+pub(crate) use transport::write_header;
 pub(crate) use transport::GossipKeys;
 use transport::GossipTransport;
-#[cfg(test)]
-pub(crate) use transport::{write_header, HEADER_LEN as GOSSIP_HEADER_LEN};
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) use transport::HEADER_LEN as GOSSIP_HEADER_LEN;
+#[cfg(feature = "fuzz")]
+pub(crate) use transport::{
+    open as open_gossip, Dropped, GossipSealer, ReplayWindow, OVERHEAD as GOSSIP_OVERHEAD,
+    WINDOW as REPLAY_WINDOW,
+};

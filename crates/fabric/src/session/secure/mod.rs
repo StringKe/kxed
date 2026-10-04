@@ -11,8 +11,12 @@ mod record;
 
 pub(crate) use handshake::handshake;
 #[cfg(test)]
-pub(crate) use handshake::{preamble, NOISE_PARAMS, PREAMBLE_LEN, PROLOGUE_CONTEXT};
-#[cfg(test)]
+pub(crate) use handshake::PROLOGUE_CONTEXT;
+#[cfg(feature = "fuzz")]
+pub(crate) use handshake::{negotiate, MAX_HANDSHAKE_MESSAGE};
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) use handshake::{preamble, NOISE_PARAMS, PREAMBLE_LEN};
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) use record::{seal_records, MAX_RECORD_PLAIN};
 pub(crate) use record::{RecordReader, RecordWriter};
 
@@ -75,7 +79,7 @@ pub(crate) async fn secure_pair() -> (SecureStream, SecureStream) {
 }
 
 /// 不经 TCP 的一对已完成握手的 transport，供 record 层与 session 读写测试使用。
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) fn transport_pair(
     key: &crate::auth::FabricKey,
 ) -> (Arc<StatelessTransportState>, Arc<StatelessTransportState>) {
