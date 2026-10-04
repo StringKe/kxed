@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 /// 持续失败的对端最多每 5 秒重拨一次：既不每 tick 刷日志和计数，也不让恢复后的重连等太久。
 pub(in crate::handle) const DIAL_BACKOFF_CEILING: Duration = Duration::from_secs(5);
+pub(in crate::handle) const ADMISSION_RETRY: Duration = MESH_TICK;
 
 /// 只有不会随重拨自愈、需要运维介入的握手失败才写 warn。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +95,20 @@ impl DialBackoff {
         let changed = state.cause != cause;
         state.cause = cause;
         cause.and_then(|_| state.warnings.permit(now, changed))
+    }
+
+    /// 接纳被拒只说明某一侧的成员视图还没收敛，下一个 tick 就可能成立：重拨间隔封顶
+    /// `ADMISSION_RETRY`，不按连续失败翻倍，否则 gossip 收敛后 session 还要多等数百毫秒。
+    pub(in crate::handle) fn refused(&self, peer: &LivePeer, now: Instant) {
+        let mut peers = self.peers.lock();
+        let state = peers
+            .entry(peer.id)
+            .or_insert_with(|| PeerDial::fresh(peer, now));
+        if !state.same_identity(peer) {
+            *state = PeerDial::fresh(peer, now);
+        }
+        state.failures = state.failures.saturating_add(1);
+        state.retry_at = now + retry_delay(state.failures).min(ADMISSION_RETRY);
     }
 
     pub(in crate::handle) fn clear(&self, peer: NodeId) {

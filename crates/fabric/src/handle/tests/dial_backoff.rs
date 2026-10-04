@@ -1,5 +1,5 @@
 use super::*;
-use crate::handle::mesh::backoff::{retry_delay, WarnCause, DIAL_BACKOFF_CEILING};
+use crate::handle::mesh::backoff::{retry_delay, WarnCause, ADMISSION_RETRY, DIAL_BACKOFF_CEILING};
 use crate::handle::mesh::MESH_TICK;
 use crate::metrics::WARN_INTERVAL;
 
@@ -38,6 +38,21 @@ fn consecutive_dial_failures_back_off_up_to_the_ceiling() {
     assert_eq!(retry_delay(1), Duration::ZERO);
     assert_eq!(retry_delay(2), MESH_TICK * 2);
     assert_eq!(previous, DIAL_BACKOFF_CEILING);
+}
+
+/// 接纳被拒是成员视图尚未收敛，随 gossip 自愈：连续被拒也至多等一个 tick 再拨，不按失败翻倍。
+#[test]
+fn admission_refusals_retry_within_one_mesh_tick() {
+    let backoff = DialBackoff::default();
+    let peer = live_peer(21, 1, NodeCapabilities::ALL);
+    let mut now = Instant::now();
+    for _ in 0..10 {
+        backoff.refused(&peer, now);
+        assert!(backoff.due(&peer, now + ADMISSION_RETRY));
+        now += ADMISSION_RETRY;
+    }
+    backoff.failed(&peer, None, now);
+    assert!(!backoff.due(&peer, now + ADMISSION_RETRY));
 }
 
 /// 换代或 capability 变化的对端是新进程，不继承上一代的退避；session 装上后同样清零。

@@ -86,11 +86,35 @@ pub(crate) async fn confirm_admission(
     Ok(())
 }
 
+/// 握手已完成、但一侧的成员视图还没有对端：gossip 收敛后会自愈，与连接或认证失败区分开。
+#[derive(Debug)]
+struct AdmissionRefused(&'static str);
+
+impl std::fmt::Display for AdmissionRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for AdmissionRefused {}
+
+pub(crate) fn admission_refused_error(message: &'static str) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::ConnectionRefused,
+        AdmissionRefused(message),
+    )
+}
+
+pub(crate) fn is_admission_refused(error: &std::io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<AdmissionRefused>())
+}
+
 async fn read_admission(stream: &mut SecureStream) -> std::io::Result<()> {
     match stream.recv_exact(1).await?[0] {
         ADMITTED => Ok(()),
-        REFUSED => Err(std::io::Error::new(
-            std::io::ErrorKind::ConnectionRefused,
+        REFUSED => Err(admission_refused_error(
             "Fabric peer did not admit this session",
         )),
         _ => Err(std::io::Error::new(

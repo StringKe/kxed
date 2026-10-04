@@ -6,7 +6,10 @@ use crate::handle::{
     MembershipProjection, TaskKind,
 };
 use crate::membership::LivePeer;
-use crate::session::{confirm_admission, exchange_hello, hello_version_mismatch, PeerHello};
+use crate::session::{
+    admission_refused_error, confirm_admission, exchange_hello, hello_version_mismatch,
+    is_admission_refused, PeerHello,
+};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
@@ -45,12 +48,15 @@ pub(in crate::handle) fn dial_due_peers(handle: &FabricHandle, peers: &Membershi
                     .metrics
                     .dial_failed
                     .fetch_add(1, Ordering::Relaxed);
-                let cause = WarnCause::of(&error);
-                let warn = dial_handle
-                    .inner
-                    .dial_backoff
-                    .failed(&peer, cause, Instant::now());
-                log_dial_failure(&peer, cause, warn, &error);
+                let backoff = &dial_handle.inner.dial_backoff;
+                if is_admission_refused(&error) {
+                    backoff.refused(&peer, Instant::now());
+                    tracing::debug!(peer = %peer.id, %error, "Fabric outbound admission refused");
+                } else {
+                    let cause = WarnCause::of(&error);
+                    let warn = backoff.failed(&peer, cause, Instant::now());
+                    log_dial_failure(&peer, cause, warn, &error);
+                }
             }
             dial_handle.inner.dialing.lock().remove(&peer_id);
         };
@@ -121,8 +127,7 @@ pub(in crate::handle) async fn dial_peer(
         Ok((stream, remote, shapes, true)) => (stream, remote, shapes),
         // 与接收侧拒绝同一口径：gossip 收敛前每次重拨都会走到这里，只计 dial 失败、日志到 debug。
         Ok((_, _, _, false)) => {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::ConnectionRefused,
+            return Err(admission_refused_error(
                 "dialed Fabric peer was not admitted locally",
             ));
         }

@@ -189,7 +189,10 @@ mod task;
 mod write;
 
 pub(crate) use close::CloseReason;
-pub(crate) use hello::{confirm_admission, exchange_hello, hello_version_mismatch};
+pub(crate) use hello::{
+    admission_refused_error, confirm_admission, exchange_hello, hello_version_mismatch,
+    is_admission_refused,
+};
 #[cfg(test)]
 pub(crate) use hello::{decode_hello, encode_hello};
 pub use presence::{PresenceEntry, PresenceTable};
