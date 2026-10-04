@@ -85,7 +85,12 @@ pub(super) fn fuzz(options: &Options) -> Result<()> {
             .args(["test", "--locked", "--manifest-path", "fuzz/Cargo.toml"])
             .env("KXED_FUZZ_SEED_DIR", &corpus),
     )?;
-    support::run(cargo_fuzz(&root, &channel).args(["build", "-O", "-a", "--fuzz-dir", "fuzz"]))?;
+    let mut build = cargo_fuzz(&root, &channel);
+    build.args(["build", "-O", "-a", "--fuzz-dir", "fuzz"]);
+    if let [only] = targets.as_slice() {
+        build.arg(&only.name);
+    }
+    support::run(&mut build)?;
     fs::create_dir_all(root.join("fuzz/logs"))?;
     let next = AtomicUsize::new(0);
     let reports = Mutex::new(Vec::new());
