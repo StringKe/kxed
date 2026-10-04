@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { MODES, baseUrl, launch, open } from './support.mjs'
+import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
 // 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含 Alpine CSP 组件后实测 115 KB，上限 116 KiB；morph p99 基线 0.4ms。
@@ -16,15 +16,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close()
 })
-
-async function within(opened, run) {
-  try {
-    await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
-  } finally {
-    await opened.close()
-  }
-}
 
 test('count button morphs the server value and realtime pushes replace only the clock', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {

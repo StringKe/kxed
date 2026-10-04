@@ -13,7 +13,8 @@ const EXAMPLE: &str = "kxed-example-livecell-foundation";
 const ENGINE: &str = "plugins/livecell/engine";
 
 /// 用真实 Chrome 跑 `e2e/` 回归：foundation example 的全部页面在亮、暗与移动三种模式下
-/// 不得有脚本错误、失败请求、横向溢出与 axe 违规，交互与 runtime 预算见 `e2e/interactions.test.mjs`。
+/// 不得有脚本错误、失败请求、横向溢出与 axe 违规；交互与 runtime 预算见 `e2e/interactions.test.mjs`，
+/// SDUI 交互组件见 `e2e/widgets.test.mjs`。
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("browser-regression requires POSIX SIGTERM semantics");

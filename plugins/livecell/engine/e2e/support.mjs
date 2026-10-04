@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
@@ -32,6 +33,13 @@ export async function open(browser, path, mode) {
   const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.colorScheme })
   const page = await context.newPage()
   const failures = []
+  // 浏览器发往服务端的全部 Livecell 报文：WebSocket 帧与 HTTP 回退的请求体，用例据此断言动作确实发出。
+  const sent = []
+  page.on('websocket', (socket) => socket.on('framesent', (frame) => sent.push(String(frame.payload))))
+  page.on('request', (request) => {
+    const body = request.method() === 'POST' ? request.postData() : null
+    if (body) sent.push(body)
+  })
   page.on('pageerror', (error) => failures.push(`pageerror: ${error.message}`))
   // 示例不提供 favicon，浏览器自动请求得到的 404 不是页面资源失败。
   const favicon = (url) => new URL(url).pathname === '/favicon.ico'
@@ -54,11 +62,33 @@ export async function open(browser, path, mode) {
   await page.waitForFunction(() => window.__kxedE2e.connected, null, { timeout: 10_000 })
   return {
     page,
+    sent,
     failures: async () => {
       const reported = await page.evaluate(() => window.__kxedE2e)
       return [...failures, ...reported.errors.map((error) => `livecell:error: ${error}`), ...reported.violations.map((violation) => `csp: ${violation}`)]
     },
     close: () => context.close(),
+  }
+}
+
+// 交互用例的外壳：执行交互后整页不得留下任何失败信号，无论成败都关闭 context。
+export async function within(opened, run) {
+  try {
+    await run(opened.page, opened)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+}
+
+// 等到发出的报文里出现满足条件的一条，返回它。
+export async function sentMessage(opened, predicate, timeout = 5_000) {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    const found = opened.sent.find(predicate)
+    if (found) return found
+    if (Date.now() > deadline) throw new Error(`no matching Livecell message among ${opened.sent.length} sent`)
+    await opened.page.waitForTimeout(50)
   }
 }
 
