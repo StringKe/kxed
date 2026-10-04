@@ -1,6 +1,6 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
 use kxed::{App, RuntimeConfig};
@@ -18,7 +18,7 @@ impl LiveComponent for Notifier {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "notify" {
-                return Err("unknown event".to_string());
+                return Err(LiveError::not_found("unknown event"));
             }
             context.notify("success", "shared notification");
             Ok(())

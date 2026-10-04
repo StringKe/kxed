@@ -5,7 +5,7 @@
 use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Button, ClosureCtx, ComponentEvent, ComponentFuture, ComponentOperation, EventContext,
-    FilterOption, Html, IconColumn, LiveComponent, MemoryRecords, MountContext, RecordSource,
+    FilterOption, Html, IconColumn, LiveComponent, LiveError, MemoryRecords, MountContext, RecordSource,
     RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
     TernaryFilter, TextColumn,
 };
@@ -177,7 +177,7 @@ impl LiveComponent for UsersPage {
             let targets = match event.target.as_str() {
                 "archive" => keys(params),
                 ARCHIVE_SELECTED => self.table.selection(context.field_store()),
-                other => return Err(format!("unknown event {other}")),
+                other => return Err(LiveError::not_found(format!("unknown event {other}"))),
             };
             let archived = self.users.archive(&targets);
             self.table.load().await;

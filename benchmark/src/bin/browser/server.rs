@@ -4,7 +4,7 @@ use kxed::axum::response::Response;
 use kxed::axum::routing::get;
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
 use kxed::{App, ConfigLoader, Running, RuntimeConfig};
@@ -26,7 +26,7 @@ impl LiveComponent for Counter {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "increment" {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             self.count += 1;
             Ok(())

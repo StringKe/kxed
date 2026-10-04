@@ -3,7 +3,8 @@
 use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext, Schema,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, RenderContext,
+    Schema,
     SchemaRender, Section, TextInput,
 };
 
@@ -32,7 +33,7 @@ impl LiveComponent for Feedback {
                     }
                 }
                 "field:summary" => self.summary = value,
-                target => return Err(format!("unknown event {target}")),
+                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
             Ok(())
         })

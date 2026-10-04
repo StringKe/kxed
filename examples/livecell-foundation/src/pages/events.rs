@@ -1,7 +1,7 @@
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlPre, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, ComponentFuture, DomEvent, EventAction, EventContext, Html, LiveBinding,
-    LiveComponent, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
+    LiveComponent, LiveError, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -32,7 +32,7 @@ impl LiveComponent for EventsPage {
                     "focused" | "blurred" | "search" | "save" => {
                         self.actions.insert(event.target.clone(), event.payload);
                     }
-                    target => return Err(format!("unknown event {target}")),
+                    target => return Err(LiveError::not_found(format!("unknown event {target}"))),
                 }
             }
             *self.counts.entry(event.target).or_default() += 1;

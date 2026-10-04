@@ -1,4 +1,4 @@
-use kxed::plugins::livecell::{UploadError, UploadHandler, UploadRequest, UploadedFile};
+use kxed::plugins::livecell::{LiveError, UploadHandler, UploadRequest, UploadedFile};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -102,7 +102,7 @@ pub(crate) fn handler() -> UploadHandler {
                 .lock()
                 .expect("upload store")
                 .accept(request)
-                .map_err(UploadError::from)
+                .map_err(LiveError::invalid)
         }
     })
 }

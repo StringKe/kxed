@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 use kxed::plugins::livecell::sdui::TextInput;
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LivecellPlugin,
-    MountContext, QueryContext, RenderContext,
+    ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LiveError,
+    LivecellPlugin, MountContext, QueryContext, RenderContext,
 };
 use kxed::{App, RuntimeConfig};
 use serde_json::{json, Value};
@@ -16,7 +16,7 @@ struct LeakyPage;
 
 impl LiveComponent for LeakyPage {
     fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async { Err("postgres://user:pw@db/app connect failed".to_string()) })
+        Box::pin(async { Err(LiveError::internal("postgres://user:pw@db/app connect failed")) })
     }
 
     fn event<'a>(
@@ -78,7 +78,7 @@ async fn component_failures_never_reach_the_browser_verbatim() {
         .expect("start Livecell app");
 
     let page = http(running.http, "GET", "/leaky", None).await;
-    assert_eq!(page.status, 422, "{}", page.body);
+    assert_eq!(page.status, 500, "{}", page.body);
     assert!(!page.body.contains("postgres://"), "{}", page.body);
     assert!(!page.body.contains("pw@db"), "{}", page.body);
     running.shutdown().await.expect("shutdown");
@@ -117,7 +117,7 @@ impl LiveComponent for Counter {
                         .to_string();
                     Ok(())
                 }
-                _ => Err("unknown event".to_string()),
+                _ => Err(LiveError::not_found("unknown event")),
             }
         })
     }
@@ -144,7 +144,7 @@ impl LiveComponent for Counter {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "value" {
-                return Err("unknown query".to_string());
+                return Err(LiveError::not_found("unknown query"));
             }
             context.return_value(self.value);
             Ok(())

@@ -150,8 +150,9 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 
   | 条件 | 行为 | 指标或日志 |
   |---|---|---|
-  | 同时落盘的上传已有 16 个 | handler 立即返回 `UploadError::Busy`，不排队等待：浏览器收到带 `Retry-After` 的 `503`，响应体是 `{"error":"livecell upload storage is full"}`。不排队是因为共享卷挂起时阻塞线程既不返回也不能取消，不设上限会占满 tokio 阻塞池，饿死同池的 Fabric 地址解析 | 计入 `kxed_livecell_upload_handler_total{outcome="unavailable"}`，不计入 `failed` |
-  | 写入失败（磁盘满、只读卷） | `UploadError::Failed`，浏览器收到固定文案的 `422` | 原文只进日志 |
+  | 同时落盘的上传已有 16 个 | handler 立即返回 `LiveError::unavailable`，不排队等待：浏览器收到带 `Retry-After` 的 `503`，响应体只有固定文案。不排队是因为共享卷挂起时阻塞线程既不返回也不能取消，不设上限会占满 tokio 阻塞池，饿死同池的 Fabric 地址解析 | 计入 `kxed_livecell_upload_handler_total{outcome="unavailable"}`，不计入 `failed` |
+  | 文件超限、page 已满或文件名不合法 | `LiveError::invalid`，浏览器收到 `422` 与这条说明 | - |
+  | 写入失败（磁盘满、只读卷） | `LiveError::internal`，浏览器收到固定文案的 `500` | 原文只进日志 |
   | 目录写入前超出 256 个文件或 256 MiB | 按本文开头的三层上限回收：按修改时间删除最早的文件，不区分它属于哪个 page，被删文件的 `shared:` token 随即失效 | - |
 
   - 临时文件写完先 `sync_all` 再 rename，rename 后再 fsync 共享目录，主机崩溃后正式文件名下不会是空文件或半截文件。

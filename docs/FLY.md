@@ -16,10 +16,10 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 | 条件 | 行为 |
 | --- | --- |
-| 首次挂载被拒 | 返回 Forbidden，不构造内层业务组件 |
+| 首次挂载被拒 | mount 返回 `LiveError::forbidden`（HTTP 403），不构造内层业务组件 |
 | 已挂载组件失去权限 | 组件被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future |
 | 事件或查询时 `allows` 返回 `Err`（权限暂时无法确认） | 本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权 |
-| 挂载时 `allows_paths` 或导航可见性失败 | 以 `MountError::Unavailable` 结束，首屏与重挂得到带 `Retry-After` 的 503，浏览器按暂时故障重试，不计入重挂失败预算 |
+| 挂载时 `allows_paths` 或导航可见性失败 | mount 返回 `LiveError::unavailable`，首屏与重挂得到带 `Retry-After` 的 503，浏览器按暂时故障重试，不计入重挂失败预算 |
 
 Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
 
@@ -152,7 +152,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 | 页面权限被拒绝 | 清空当前记录或表单，重新进入页面才能恢复使用 |
 | 事件中的 `access` 或 `authorize_action` 返回 `Failed` | 页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权 |
 | 挂载时 `Failed`，`MountReason::Initial` | 渲染错误页 |
-| 挂载时 `access`、`find`、`mount_form` 或动作裁决返回 `Failed`，`MountReason::Remount` 或 `Navigate` | 页面调用 `mark_unavailable` 并让 mount 失败，host 回带 `Retry-After` 的 503；重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页 |
+| 挂载时 `access`、`find`、`mount_form` 或动作裁决返回 `Failed`，`MountReason::Remount` 或 `Navigate` | mount 返回 `LiveError::unavailable`，host 回带 `Retry-After` 的 503；重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页 |
 | 列表取数本身失败（含无效游标这类永久错误） | 只作为表格错误态呈现，永久失败清空当前快照；页面不进入拒权状态，用户改查询或回到首页后照常取数 |
 | service 取数返回 `ResourceErrorKind::Denied` | 表格渲染无权限行，而不是空态或错误行 |
 | 无效游标、无效筛选值这类输入问题，service 返回 `Invalid` | 表格渲染错误行，而不是无权限行 |

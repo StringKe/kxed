@@ -11,7 +11,7 @@ use crate::resource::{
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
     Color, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    MountContext, RenderContext, SchemaRender, Style, Viewer,
+    LiveError, MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
 use serde_json::Value;
 
@@ -266,7 +266,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 return Ok(());
             }
             if event.target != ACTION_DELETE {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             self.delete(context).await;
             Ok(())

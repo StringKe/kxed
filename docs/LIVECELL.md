@@ -145,7 +145,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | 条件 | 裁决与行为 | 指标或日志 |
 | --- | --- | --- |
 | public path | 放行 | - |
-| 无 subject，或策略拒绝 | 返回 `MountError::Forbidden`（HTTP 403，WS 拒绝挂载） | - |
+| 无 subject，或策略拒绝 | 返回 `RuntimeError::Forbidden`（HTTP 403，WS 拒绝挂载） | - |
 | 目标路径无法唯一解码 | 直接拒绝 | - |
 | 目标路径属于另一个 guard | `NavigationDecision::Reload`：navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理 | - |
 | 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellStats::navigation_unavailable`，告警按窗口合并 |
@@ -172,8 +172,8 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
-| handler 返回 `UploadError::Failed`（`String` 与 `&str` 经 `From` 转成它） | 对这次上传的终局结论，HTTP 为固定文案的 422；原文只进宿主日志 | `kxed_livecell_upload_handler_total{outcome="failed"}` |
-| handler 返回 `Busy`（存储写入名额满）或 `Unavailable`（存储暂时不可达） | 暂时状态，HTTP 为带 `Retry-After` 的 503，浏览器按下文规则有界重试；warn 按时间窗口合并 | `{outcome="unavailable"}`，不计入 `failed` |
+| handler 返回 `LiveError::unavailable`（存储写入名额满或暂时不可达） | 暂时状态，HTTP 为带 `Retry-After` 的 503，浏览器按下文规则有界重试；warn 按时间窗口合并 | `{outcome="unavailable"}`，不计入 `failed` |
+| handler 返回其他类别的 `LiveError` | 对这次上传的终局结论，HTTP 状态码按 kind 映射（`Invalid` 为 422，`Internal` 为 500）；`Internal` 只给固定文案，原文只进宿主日志 | `kxed_livecell_upload_handler_total{outcome="failed"}` |
 | 写入成功但 handler 返回的描述符不合法 | 不返回 200，文件交给删除回调 | `{outcome="invalid"}` |
 | 写完字节后 commit 校验失败、owner 拒绝、转发失败或客户端断开导致请求被取消 | 该 `UploadedFile` 交给 `UploadHandler::on_discard` 注册的删除回调；不注册时由应用的存储回收策略处理 | `kxed_livecell_upload_discard_total{outcome}`，失败的 warn 每窗口一条并带 `suppressed` |
 | 请求被取消时 handler 仍在写 | 文件落地后同样交给删除回调 | 同上 |
@@ -315,7 +315,7 @@ runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 ru
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 
-`MountContext::deny_access()` 拒绝组件挂载，runtime 清理组件并返回 `MountError::Forbidden`。组件取数或授权依赖暂时故障时先调用 `MountContext::mark_unavailable()` 再让 `mount` 返回错误，runtime 清理组件并返回 `MountError::Unavailable`：HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；未标记的 mount 错误是 `MountError::Component`（HTTP 422），表示组件缺陷。两者的原始错误串都只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `false` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
+`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按 kind 映射：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
 
 `Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 

@@ -13,7 +13,7 @@ use crate::resource::{
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    MountContext, MountReason, RenderContext, Style, Viewer,
+    LiveError, MountContext, MountReason, RenderContext, Style, Viewer,
 };
 use serde_json::Value;
 
@@ -277,7 +277,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             match event.target.as_str() {
                 ACTION_SAVE => self.save(context).await,
                 ACTION_DELETE => self.delete(context).await,
-                target => return Err(format!("unknown event {target}")),
+                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
             Ok(())
         })

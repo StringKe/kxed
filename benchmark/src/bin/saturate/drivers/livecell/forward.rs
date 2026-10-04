@@ -93,7 +93,7 @@ impl Pusher {
     fn push(&self, channel: u64, epoch: &Value, chunks: usize) -> Result<bool, String> {
         let id = self.turn.fetch_add(1, Ordering::Relaxed).to_string();
         let header = json!({
-            "version": 5, "epoch": epoch, "op": "Message", "channel": channel,
+            "version": 6, "epoch": epoch, "op": "Message", "channel": channel,
             "subject": null, "tenant": null, "auth_session": null,
         })
         .to_string();

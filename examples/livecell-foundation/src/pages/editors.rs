@@ -4,7 +4,7 @@
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     CodeEditor, CodeLanguage, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender, Validator,
+    LiveError, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender, Validator,
 };
 
 const TOOLS: &[RichTextTool] = &[
@@ -87,7 +87,7 @@ impl LiveComponent for EditorsPage {
                     context.notify("success", format!("Saved {} time(s)", self.saves));
                     Ok(())
                 }
-                target => Err(format!("unknown event {target}")),
+                target => Err(LiveError::not_found(format!("unknown event {target}"))),
             }
         })
     }

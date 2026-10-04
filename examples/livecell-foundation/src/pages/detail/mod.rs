@@ -5,7 +5,7 @@ mod dashboard;
 use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ClosureCtx, ColorEntry, ComponentEvent, ComponentFuture, EventContext, Html, IconEntry,
-    Infolist, ListEntry, LiveComponent, RenderContext, RepeatableEntry, SchemaRender, TextEntry,
+    Infolist, ListEntry, LiveComponent, LiveError, RenderContext, RepeatableEntry, SchemaRender, TextEntry,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -119,7 +119,7 @@ impl LiveComponent for DetailPage {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "refresh" {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             // widget 不轮询：新的取值由这次用户动作带进来，morph 只替换图表那段 SVG。
             self.trend.rotate_left(1);

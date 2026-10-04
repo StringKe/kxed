@@ -4,7 +4,7 @@
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Brand, Breadcrumb, ComponentEvent, ComponentFuture, ContentWidth, EventContext, Html,
-    LiveComponent, MountContext, Navigation, NavigationAccess, NavigationAccessFuture,
+    LiveComponent, LiveError, LiveResultExt, MountContext, Navigation, NavigationAccess, NavigationAccessFuture,
     NavigationGroup, NavigationItem, PanelLayout, RenderContext, ResolvedNavigation, SchemaRender,
     Viewer,
 };
@@ -44,7 +44,10 @@ impl LiveComponent for PanelPage {
         let viewer = context.viewer().clone();
         let path = context.path().to_string();
         Box::pin(async move {
-            self.navigation = navigation().resolve(&PublicOnly, &viewer, &path).await?;
+            self.navigation = navigation()
+                .resolve(&PublicOnly, &viewer, &path)
+                .await
+                .or_unavailable()?;
             Ok(())
         })
     }
@@ -58,7 +61,7 @@ impl LiveComponent for PanelPage {
         event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(format!("unknown event {}", event.target)) })
+        Box::pin(async move { Err(LiveError::not_found(format!("unknown event {}", event.target))) })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

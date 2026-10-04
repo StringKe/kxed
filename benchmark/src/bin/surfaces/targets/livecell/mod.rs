@@ -5,7 +5,7 @@ mod ws;
 use super::support::{runtime_config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext, PROTOCOL_VERSION,
 };
 use kxed::serde_json::{self, json, Value};
@@ -31,7 +31,7 @@ impl LiveComponent for Counter {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != INCREMENT {
-                return Err("unknown event".to_string());
+                return Err(LiveError::not_found("unknown event"));
             }
             self.count += 1;
             Ok(())

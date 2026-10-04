@@ -21,7 +21,7 @@ impl LiveComponent for Pickers {
                     }
                     Ok(())
                 }
-                _ => Err(format!("unexpected {}", event.target)),
+                _ => Err(LiveError::not_found(format!("unexpected {}", event.target))),
             }
         })
     }

@@ -2,7 +2,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
 use kxed::{App, RuntimeConfig};
@@ -23,7 +23,7 @@ impl LiveComponent for LargePage {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "expand" {
-                return Err("unknown event".to_string());
+                return Err(LiveError::not_found("unknown event"));
             }
             self.body = "x".repeat(2 * 1024 * 1024);
             Ok(())

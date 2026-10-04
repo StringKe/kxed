@@ -2,7 +2,7 @@ use super::{routes, Entry, Panel, Visibility};
 use crate::{
     CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
 };
-use kxed_livecell_sdui::LiveComponent;
+use kxed_livecell_sdui::{LiveComponent, LiveError};
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -50,7 +50,7 @@ impl Panel {
                 factory: Arc::new(move |context| {
                     let bound = routes
                         .bind(context)
-                        .ok_or("Resource route parameter is missing")?;
+                        .ok_or_else(|| LiveError::not_found("Resource route parameter is missing"))?;
                     let resource = factory();
                     let page: Box<dyn LiveComponent> = match kind {
                         PageKind::List => Box::new(ListPage::with_routes(resource, bound)),

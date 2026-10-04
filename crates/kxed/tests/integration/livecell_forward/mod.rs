@@ -240,7 +240,7 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
         .find(|node| **node != peer.local_id())
         .expect("app node is visible from the peer");
 
-    let header = r#"{"version":5,"epoch":[0,0,0,0,0,0,0,0],"op":"Render","channel":0,"guard":"admin","subject":"1","tenant":null,"auth_session":null}"#;
+    let header = r#"{"version":6,"epoch":[0,0,0,0,0,0,0,0],"op":"Render","channel":0,"guard":"admin","subject":"1","tenant":null,"auth_session":null}"#;
     let payload = r#"{"path":"/forward","query":null,"session":null}"#;
     let reply = ask_until_ready(
         &peer,

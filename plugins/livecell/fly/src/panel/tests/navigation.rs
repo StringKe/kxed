@@ -3,7 +3,7 @@ use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
 use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
-use kxed_livecell_sdui::{LivecellRuntime, MountError, Schema, Viewer};
+use kxed_livecell_sdui::{LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Arc;
@@ -45,7 +45,7 @@ async fn a_failed_resource_visibility_check_still_fails_the_mount() {
         runtime
             .mount("/admin/work", None, Viewer::authenticated("alice"))
             .await,
-        Err(MountError::Unavailable(_))
+        Err(MountError::Component(error)) if error.kind() == LiveErrorKind::Unavailable
     ));
 }
 
@@ -64,7 +64,9 @@ async fn a_failed_panel_access_query_is_a_retryable_unavailable_mount() {
     let viewer = Viewer::authenticated("alice");
     assert!(matches!(
         runtime.mount("/admin/work", None, viewer.clone()).await,
-        Err(MountError::Unavailable(detail)) if detail.contains("Session store timed out")
+        Err(MountError::Component(error))
+            if error.kind() == LiveErrorKind::Unavailable
+                && error.detail().contains("Session store timed out")
     ));
     assert_eq!(runtime.stats().pages, 0);
     let page = runtime.mount("/admin/work", None, viewer).await.unwrap();
@@ -111,7 +113,7 @@ async fn a_denied_current_page_skips_resource_visibility_checks() {
         runtime
             .mount("/admin/work", None, Viewer::authenticated("bob"))
             .await,
-        Err(MountError::Forbidden)
+        Err(MountError::Component(error)) if error.kind() == LiveErrorKind::Forbidden
     ));
 }
 

@@ -10,7 +10,7 @@ use crate::resource::{
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    MountContext, RenderContext, Style,
+    LiveError, MountContext, RenderContext, Style,
 };
 use serde_json::Value;
 
@@ -233,7 +233,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 return Ok(());
             }
             if event.target != ACTION_SAVE {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             self.save(context).await;
             Ok(())

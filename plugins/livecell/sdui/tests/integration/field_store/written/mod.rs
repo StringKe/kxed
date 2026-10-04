@@ -23,7 +23,7 @@ impl LiveComponent for Page {
         event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(format!("unexpected {}", event.target)) })
+        Box::pin(async move { Err(LiveError::not_found(format!("unexpected {}", event.target))) })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

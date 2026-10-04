@@ -9,12 +9,12 @@ mod tests;
 pub use access::{PanelAccess, PanelFuture};
 
 use kxed_livecell_sdui::{
-    Brand, Html, LiveComponent, LivecellRuntime, MountContext, MountError, Viewer,
+    Brand, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext, MountError, Viewer,
 };
 use std::sync::Arc;
 
 type Factory =
-    Arc<dyn Fn(&MountContext<'_>) -> Result<Box<dyn LiveComponent>, String> + Send + Sync>;
+    Arc<dyn Fn(&MountContext<'_>) -> LiveResult<Box<dyn LiveComponent>> + Send + Sync>;
 type Visibility = kxed_livecell_sdui::NavigationVisibility;
 type Tools = Arc<dyn Fn(&Viewer) -> Html + Send + Sync>;
 

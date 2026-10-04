@@ -14,7 +14,7 @@ use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
-    LiveComponent, MountContext, RenderContext, SchemaRender, Style, Viewer,
+    LiveComponent, LiveError, LiveResult, MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -220,7 +220,7 @@ impl<R: ResourceContract> ListPage<R> {
         &mut self,
         event: &ComponentEvent,
         context: &mut EventContext<'_>,
-    ) -> Result<(), String> {
+    ) -> LiveResult {
         let selection = self.table.selection(context.field_store());
         if let Some(success) = self
             .actions
@@ -244,7 +244,10 @@ impl<R: ResourceContract> ListPage<R> {
             {
                 Ok(())
             }
-            ComponentOperation::Call { .. } => Err(format!("unknown event {}", event.target)),
+            ComponentOperation::Call { .. } => Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            ))),
             _ => Ok(()),
         }
     }

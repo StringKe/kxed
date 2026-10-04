@@ -1,7 +1,8 @@
 use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext, QueryContext,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
+    QueryContext,
     RenderContext, ResourcePage, ResultView, SchemaRender, Script, Style,
 };
 use serde_json::Value;
@@ -102,7 +103,7 @@ where
     ) -> ComponentFuture<'a> {
         match &self.inner {
             Some(inner) => inner.query(event, context),
-            None => Box::pin(async { Err("Record id is missing".to_string()) }),
+            None => Box::pin(async { Err(LiveError::not_found("Record id is missing")) }),
         }
     }
 

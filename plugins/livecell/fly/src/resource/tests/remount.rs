@@ -4,7 +4,8 @@
 use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ResourceAccess};
 use kxed_livecell_sdui::{
-    ClientKind, ClientMessage, ComponentUpdate, Effect, LivecellRuntime, MountError, MountReason,
+    ClientKind, ClientMessage, ComponentUpdate, Effect, LiveErrorKind, LivecellRuntime, MountError,
+    MountReason,
     MountedPage, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
@@ -205,7 +206,8 @@ async fn remount_defers_transient_failures_and_keeps_the_offline_input() {
         assert!(
             matches!(
                 deferred,
-                Some(RuntimeError::Navigation(MountError::Unavailable(_)))
+                Some(RuntimeError::Navigation(MountError::Component(ref error)))
+                    if error.kind() == LiveErrorKind::Unavailable
             ),
             "{path}: {deferred:?}"
         );
@@ -238,7 +240,8 @@ async fn navigation_defers_transient_failures() {
     assert!(
         matches!(
             deferred,
-            Some(RuntimeError::Navigation(MountError::Unavailable(_)))
+            Some(RuntimeError::Navigation(MountError::Component(ref error)))
+                if error.kind() == LiveErrorKind::Unavailable
         ),
         "{deferred:?}"
     );

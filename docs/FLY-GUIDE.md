@@ -82,7 +82,7 @@ use kxed::plugins::livecell::fly::{
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, EventContext, Html,
-    LiveComponent, MemoryRecords, RecordSource, RenderContext, Rule, Schema, Select, SelectOption,
+    LiveComponent, LiveError, MemoryRecords, RecordSource, RenderContext, Rule, Schema, Select, SelectOption,
     Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
@@ -277,7 +277,7 @@ impl LiveComponent for Home {
         event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(format!("unknown event {}", event.target)) })
+        Box::pin(async move { Err(LiveError::not_found(format!("unknown event {}", event.target))) })
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

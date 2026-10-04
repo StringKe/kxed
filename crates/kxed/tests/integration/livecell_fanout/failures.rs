@@ -81,7 +81,7 @@ async fn owner_reports_the_kind_of_a_failed_notify() {
     let (mounted, session) = mount_page(running.http).await;
     let _socket = connect_ws(running.http, &mounted).await;
 
-    let header = r#"{"version":5,"epoch":[0,0,0,0,0,0,0,0],"op":"Notify","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
+    let header = r#"{"version":6,"epoch":[0,0,0,0,0,0,0,0],"op":"Notify","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     let request = json!({"session": session, "level": "success", "message": "x".repeat(20 * 1024)});
     let reply = peer
         .ask_segmented(

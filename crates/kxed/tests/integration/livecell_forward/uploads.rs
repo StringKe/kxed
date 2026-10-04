@@ -7,7 +7,7 @@ use super::support::{
     start_app, upload_request, ScriptedOwner,
 };
 use super::ForwardPage;
-use kxed::plugins::livecell::{LivecellPlugin, UploadHandler, UploadedFile};
+use kxed::plugins::livecell::{LiveError, LivecellPlugin, UploadHandler, UploadedFile};
 use std::sync::{Arc, Mutex};
 
 fn plugin_with_upload_handler(handler: UploadHandler) -> LivecellPlugin {
@@ -160,7 +160,7 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
             ("fabric.placement.quorum", serde_json::json!(2)),
         ]),
         plugin_with_upload_handler(UploadHandler::new(|_request| async {
-            Err("shared storage offline".into())
+            Err(LiveError::invalid("shared storage offline"))
         })),
     )
     .await;

@@ -9,7 +9,7 @@ pub(super) use push::session_push;
 
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellLimits,
     LivecellPlugin, RenderContext,
 };
 use kxed::{App, ConfigLoader, RuntimeConfig};
@@ -32,7 +32,7 @@ impl LiveComponent for Tick {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != pages::TICK {
-                return Err("unknown event".to_string());
+                return Err(LiveError::not_found("unknown event"));
             }
             self.count += 1;
             Ok(())

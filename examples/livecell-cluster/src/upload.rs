@@ -1,5 +1,5 @@
 use kxed::plugins::livecell::{
-    UploadError, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
+    LiveError, LiveResult, LiveResultExt, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
 };
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
@@ -21,7 +21,7 @@ const STAGING_TTL: Duration = Duration::from_secs(600);
 const MAX_CONCURRENT_WRITES: usize = 16;
 
 /// 共享卷（NFS/EFS）上的同步写可能阻塞数百毫秒，放到阻塞线程池，
-/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即回 `Busy`
+/// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即回 `Unavailable`
 /// （浏览器得到带 `Retry-After` 的 503）而不排队，排队只会把挂起蔓延到 async 侧。
 pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
     let writes = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
@@ -30,7 +30,7 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
         let permit = writes.clone().try_acquire_owned();
         async move {
             let Ok(permit) = permit else {
-                return Err(UploadError::Busy(format!(
+                return Err(LiveError::unavailable(format!(
                     "all {MAX_CONCURRENT_WRITES} upload writers are in use"
                 )));
             };
@@ -39,8 +39,8 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
                 store(&dir, request)
             })
             .await
-            .map_err(|error| UploadError::Failed(error.to_string()))?;
-            stored.map_err(UploadError::from)
+            .or_internal()?;
+            stored
         }
     })
     .locality(UploadLocality::Shared)
@@ -49,14 +49,14 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
 /// 文件平铺为 `<dir>/<page>-<name>`，同名再次上传覆盖旧文件，每个 page 最多
 /// `MAX_FILES_PER_PAGE` 个文件。page id 每次挂载新发，所以另有全目录的文件数与字节预算，
 /// 超出时按修改时间淘汰最早的文件；计数与淘汰都扫描共享目录，因此跨节点一致。
-pub(crate) fn store(dir: &Path, request: UploadRequest) -> Result<UploadedFile, String> {
+pub(crate) fn store(dir: &Path, request: UploadRequest) -> LiveResult<UploadedFile> {
     if request.bytes.len() > MAX_UPLOAD_BYTES {
-        return Err(format!("upload exceeds {MAX_UPLOAD_BYTES} bytes"));
+        return Err(LiveError::invalid(format!("upload exceeds {MAX_UPLOAD_BYTES} bytes")));
     }
     let prefix = format!("{}-", checked(&request.page)?);
     let filename = format!("{prefix}{}", checked(&request.name)?);
-    std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    let mut stored = listing(dir)?;
+    std::fs::create_dir_all(dir).or_internal()?;
+    let mut stored = listing(dir).or_internal()?;
     stored.retain(|file| file.name != filename);
     if stored
         .iter()
@@ -64,10 +64,10 @@ pub(crate) fn store(dir: &Path, request: UploadRequest) -> Result<UploadedFile, 
         .count()
         >= MAX_FILES_PER_PAGE
     {
-        return Err(format!("a page keeps at most {MAX_FILES_PER_PAGE} uploads"));
+        return Err(LiveError::invalid(format!("a page keeps at most {MAX_FILES_PER_PAGE} uploads")));
     }
-    evict(dir, stored, request.bytes.len() as u64)?;
-    publish(dir, &filename, &request.bytes)?;
+    evict(dir, stored, request.bytes.len() as u64).or_internal()?;
+    publish(dir, &filename, &request.bytes).or_internal()?;
     Ok(UploadedFile {
         token: format!("shared:{filename}"),
         name: request.name,
@@ -185,14 +185,14 @@ fn publish(dir: &Path, filename: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// 文件名直接拼接客户端给的 page 与 name，只放行不含路径分隔符、也不以 `.` 开头的安全字符集。
-fn checked(text: &str) -> Result<&str, String> {
+fn checked(text: &str) -> LiveResult<&str> {
     let safe = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-');
     if text.is_empty()
         || text.len() > MAX_SEGMENT_BYTES
         || text.starts_with('.')
         || !text.bytes().all(safe)
     {
-        return Err(format!("upload page and name must be 1..={MAX_SEGMENT_BYTES} bytes of [A-Za-z0-9._-] and must not start with '.'"));
+        return Err(LiveError::invalid(format!("upload page and name must be 1..={MAX_SEGMENT_BYTES} bytes of [A-Za-z0-9._-] and must not start with '.'")));
     }
     Ok(text)
 }

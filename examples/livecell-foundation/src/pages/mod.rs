@@ -9,7 +9,8 @@ use kxed::plugins::livecell::elements::{
     HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext, RenderContext,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
+    RenderContext,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -76,7 +77,7 @@ impl LiveComponent for PageA {
                     context.notify("success", format!("Saved {submitted}"));
                     context.redirect("/b");
                 }
-                target => return Err(format!("unknown event {target}")),
+                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
             Ok(())
         })
@@ -153,7 +154,7 @@ impl LiveComponent for PageB {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "ping" {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             context.notify("success", "from B");
             Ok(())

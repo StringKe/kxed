@@ -46,7 +46,7 @@ use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlInput, HtmlSection, To
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
     Closure, ClosureCtx, ComponentEvent, ComponentFuture, ElementKind, EventContext, Field,
-    FieldChrome, Html, IntoClosure, LiveComponent, RenderContext, Schema, SchemaComponent,
+    FieldChrome, Html, IntoClosure, LiveComponent, LiveError, RenderContext, Schema, SchemaComponent,
     SchemaRender, Section,
 };
 use kxed::plugins::livecell::style;
@@ -119,7 +119,7 @@ impl LiveComponent for Booking {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "field:minutes" {
-                return Err(format!("unknown event {}", event.target));
+                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
             }
             self.minutes = event.payload["value"]
                 .as_str()

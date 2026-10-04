@@ -36,7 +36,7 @@ fn tell_relay_from(
     body: &Value,
 ) {
     let header = format!(
-        r#"{{"version":5,"epoch":[{epoch},0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
+        r#"{{"version":6,"epoch":[{epoch},0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
     );
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
