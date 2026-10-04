@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-04 本机 43b2dbe8](2026-10-04-43b2dbe8-local.md) | `43b2dbe8`，另列 binary 摘要 | Noise 加密 Fabric 下本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，并与 `629ed117` 的明文 Fabric 对比；gates、orchestrator、Resident、Event、PostgreSQL/Redis/Valkey Task 与 browser PASS；MySQL Task 5 次 FAIL（`629ed117` 对照 2 次也 FAIL）、S12、S12b、L37 FAIL，L13、L17、L49-search、S24 间歇 FAIL；S21 UNKNOWN |
 | [2026-10-04 B645 持久 Task 过期与 Redis 回复错位](2026-10-04-b645-task-storage.md) | `eec81694`（db-outage 循环）、`1c9013de`、`4dc9d542`、`ccfe14c6` | P1 至 P4 四个候选机制都已证实能产生 404，都已排除为 B645 的原因，并且都有防护与检测；libfaketime 墙钟前跳在新旧逻辑上对照；fred 形似 pubsub 帧的回复错位已复现并打补丁；db-outage valkey 20 轮、redis 5 轮（含黑洞）全部 PASS，`reply_mismatch`、`read_not_found` 与时钟跳变计数均为 0 |
 | [2026-10-04 本机 OrbStack Linux 65070a3a](2026-10-04-65070a3a-linux.md) | `65070a3a`，另列 binary 摘要 | OrbStack VM 内 root 特权容器（aarch64，glibc 2.41）上 C5 慢盘、L14 在 `MALLOC_ARENA_MAX=2` 下 60s 3 次与 180s 对照、S20 的 Linux RSS 3 次、`cargo xtask reliability` 8 步与 Resident 补跑 3 次，全部 PASS；tmpfs 不支持 fsfreeze；`dbdda32b` 上 db-outage 直连容器地址 36 格 PASS，黑洞下 Fred 连接在首次重传后约 5.2s 以 `ETIMEDOUT` 中止，`TCP_USER_TIMEOUT` 5000ms 生效 |
 | [2026-10-03 本机 629ed117](2026-10-03-629ed117-local.md) | `629ed117`，另列 binary 摘要 | 本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，C2、C3、C4（含黑洞）、C5b、C6 故障注入；L12-ws、L13、L19、L24、S17 两次 FAIL，L14、S23 间歇 FAIL；末节为修复后在 `75e422a2` 上的复跑，七项各 2 次 PASS |
