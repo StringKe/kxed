@@ -568,7 +568,7 @@ result 的等待发生在 owner 侧：非终态时挂在 entry 的变更通知�
 
 owner 的 result retention 到期会同时清掉台账记录，因此没读过结果的远端 handle 报 `NotFound`，已经读到终态的远端 handle 缓存并共享同一个 `Arc`，不会反悔；`ResultExpired` 只有仍持有 handle 的 owner 进程能观测到。Cron schedule 由 `lookup_schedule::<R>(CronScheduleId).await` 查询，occurrence window 只返回有界数量的 typed `CronOccurrence<R> { occurrence_id, task_id, handle }`。
 
-N=1 和 N>1 使用相同 encode、queue entry、ledger 与 decode bridge。local adapter 只跳过 socket 与 Fabric frame，不跳过 admission encode，也不保留 typed payload。queue、timer、handoff 和 writer 中的 payload 都引用同一 allocation；跨进程 frame 用 vectored I/O 引用 payload segment，不 flatten 或深复制。
+N=1 和 N>1 使用相同 encode、queue entry、ledger 与 decode bridge。local adapter 只跳过 socket 与 Fabric frame，不跳过 admission encode，也不保留 typed payload。queue、timer、handoff 和 writer 中的 payload 都引用同一 allocation；跨进程 frame 在 Fabric writer 加密时才拷贝一次进 session 的连续缓冲，此前不 flatten 或深复制。
 
 ### 10.2 Handle、状态、result TTL 和 cancel
 
@@ -888,7 +888,7 @@ conn_count
 
 extra liveness predicate 要求 `fabric_addr` 可解析且不是 unspecified 或 multicast。相同 NodeId 只保留最大 generation。成员 view 是 session 创建和销毁的事实来源，TCP EOF 本身不伪造成员存活结论。
 
-配置 `fabric.psk` 时，上面每个 kv 的 value 后附一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按缺失处理；因为 `fabric_addr` 缺失直接丢弃整条 peer，未认证成员既进不了 membership 投影也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。PSK 不一致或一侧缺 PSK 时双方 `cluster_id` 的派生后缀不同，chitchat 在第一包就回 BadCluster，报文到不了 kv 校验；Fabric 因此包装 chitchat 的 UDP transport，在收包时识别集群名相同、后缀不同或一侧没有后缀的 Syn，同样累加这个计数，集群名不同的 Syn 不计。chitchat 0.13 的 `ChitchatEnvelope` 序列化是 crate 私有的，因此认证落在 kv 层而不是报文层：datagram 本身仍未认证，攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
+Fabric 包装 chitchat 的 UDP transport，每个 datagram 经 AES-256-GCM 封装并按发送方 salt 做 1024 位滑动窗口去重，kv 本身不带 MAC。cluster_tag 不同的报文静默丢弃，cluster_tag 相同而 key_id 不同的报文累加 `kxed_fabric_gossip_auth_reject_total`。报文格式、派生与表上限见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#安全与可观测性)。
 
 mesh loop 每 100ms 借用 chitchat 自己维护的 `BTreeMap<ChitchatId, NodeState>` watch snapshot，发布包含 Task 与 dispatch 负载的 queue_depth 和 conn_count，并清理离开或换代成员。固定 32-byte lowercase NodeId hex 使 logical NodeId 按数值连续有序，扫描时保留每组最新 valid generation、精确累计完整 live count，但只 retain 最小 32 个 candidate，额外空间为 O(32)。不再另外构造 O(observed nodes) HashMap、Vec 或排序副本。
 
@@ -902,13 +902,13 @@ mesh loop 每 100ms 借用 chitchat 自己维护的 `BTreeMap<ChitchatId, NodeSt
 
 每对活节点最多一条双向 TCP session。较小 NodeId 主动 dial，双方都可 accept；安装时在短 routing write lock 内重新核对当前 generation 和 capability、按 generation 去重并关闭旧 session。
 
-连接前交换 Hello：33 字节定长部分是 magic、version、capability mask、NodeId、generation、Task admission gates，其后是 u16 条目数加至多 4096 条 `(id, shape)` 的 wire 形状表，配置 PSK 时 MAC 覆盖完整 Hello。当前 Hello version 为 7，wire 字节由 `crates/fabric/src/tests/wire_golden.rs` 钉成 golden 并把 blake3 指纹绑定在版本号上。形状表的比对规则见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#wire-形状表)。Hello 之后双方各回 1 字节接纳确认（发起方先答），frame 层包含结构化 Reject，放置探针是带时钟回显的 24 字节 payload；version 在读到 magic 与 version 这 5 字节后即校验，不同则在 Hello 阶段 fail closed，两侧写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，因此跨越这类变更的滚动升级必须整批替换 binary。
+连接先交换 5 字节明文 preamble（`KXEN` 加 version），再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，之后的 Hello、接纳确认与全部帧都走 AES-256-GCM record 层，细节见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#安全与可观测性)。Hello 的 28 字节定长部分是 capability mask、NodeId、generation、Task admission gates，其后是 u16 条目数加至多 4096 条 `(id, shape)` 的 wire 形状表。当前 Hello version 为 8，wire 字节由 `crates/fabric/src/tests/wire_golden.rs` 钉成 golden 并把 blake3 指纹绑定在版本号上。形状表的比对规则见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#wire-形状表)。Hello 之后双方各回 1 字节接纳确认（发起方先答），frame 层包含结构化 Reject，放置探针是带时钟回显的 24 字节 payload。version 在读到 preamble 时即校验，不同则 fail closed，两侧写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，因此跨越这类变更的滚动升级必须整批替换 binary。
 
 接纳确认与安装 session 用同一组条件：对端在当前成员 view 中且 generation 与 capability 一致、本机尚未开始停机、没有同一对端未关闭的同代或更新代 session、session 数未满；入站握手成功而条件不成立时回拒绝确认、断开连接并累加 `kxed_fabric_accept_peer_reject_total`，发起方回拒绝确认时入站侧同样计入这个计数而不计 `kxed_fabric_accept_handshake_failed_total`，两侧日志都只到 debug，因为 gossip 收敛前对端的每次重拨都会走到这里。
 
-dial 失败按 (NodeId, generation, capability) 逐 peer 指数退避：首次失败下一个 mesh tick 重拨，之后从 200ms 翻倍到 5 秒封顶，session 安装、换代或 capability 变化时清零；对端已宣告 Departing 的同一代不再重拨。版本不同与 PSK 鉴权失败的 warn 出站侧按 peer 在首次和原因变化时写出，入站侧按原因全进程共用窗口，均每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`。安装 session 时只在对端尚未宣告 Departing 时清除旧的离开记录，判断与离开记账在同一把锁内，握手期读到的 Departing 不会被安装抹掉。
+dial 失败按 (NodeId, generation, capability) 逐 peer 指数退避：首次失败下一个 mesh tick 重拨，之后从 200ms 翻倍到 5 秒封顶，session 安装、换代或 capability 变化时清零；接纳被拒的失败不翻倍，至多等一个 mesh tick（100ms）重拨；对端已宣告 Departing 的同一代不再重拨。版本不同与密钥不一致的 warn 出站侧按 peer 在首次和原因变化时写出，入站侧按原因全进程共用窗口，均每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`。安装 session 时只在对端尚未宣告 Departing 时清除旧的离开记录，判断与离开记账在同一把锁内，握手期读到的 Departing 不会被安装抹掉。
 
-配置 `fabric.psk` 时 Hello 的 magic 换成 `KXEA`，后附 16 字节 CSPRNG nonce，随后交换 16 字节 MAC。MAC 的输入是 `角色 domain 前缀 || 本条 TCP 连接的 (initiator, responder) socket 地址 || 按角色排序的两个 Hello || 按角色排序的两个 nonce`：两端对同一条连接算出同一份 transcript，initiator 与 responder 用不同 domain 前缀，因此一侧的 MAC 不能当作另一侧的应答。responder 先验证对端 MAC 再发送自己的，不持 PSK 的探测方拿不到任何可搬运的 MAC。v4-mapped IPv6 地址在参与 MAC 前归一为 IPv4，IPv6 的 scope_id 与 flowinfo 只在本机有意义，参与 MAC 前置 0。dial 与 accept 两侧的鉴权失败都断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn。
+responder 解不开 Noise 第一条消息时断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn，除 preamble 外不写出任何字节。密钥不绑定 TCP 地址，节点间路径可以经过 DNAT/SNAT。
 
 在途 ask 与 ack 的归属键是 `(NodeId, session route token)` 而不是单独的 `NodeId`：只有登记在被关闭那条 session 上的条目被结算成 `Interrupted`，同一 peer 上另一条健康 session 的在途请求不受影响，重复 session 被拒绝时也不会误杀先建立的那条。不是本 session 登记的 Reply、Reject 或 AckBatch 一律丢弃并累加 `kxed_fabric_foreign_settle_total`，对应 warn 全进程每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`。
 
@@ -964,7 +964,7 @@ writer 每轮按以下优先级发送：
 
 CancelAsk 使用独立有界 control queue，不消耗 application credit，并可抢在已经形成但尚未写出的 application batch 之前。due Credit 已由自身累计 32 条释放或自身 1ms deadline 触发，因此作为独立 control batch 立即写入，不占 Reply batch 的 32 帧预算。
 
-普通 batch 收集当前就绪帧，达到 32 帧或 64KiB 即执行 partial-write-safe vectored I/O。未满的纯 Tell batch 让出 runtime 调度后再收集就绪帧；只有帧数增加才继续合批，没有新增就写出，因此让出次数受帧数上限约束，不等待合批定时器。Ask、Reply 和 control 不进行这种合批让出。字节门槛在追加完整帧后检查，单帧不为凑批而拆分；读取缓冲初始为 8KiB，按需增长。
+普通 batch 收集当前就绪帧，达到 32 帧或 64KiB 即写出：整批拷贝进连续缓冲，按 record 上限切开加密，一次 `write_all`。未满的纯 Tell batch 让出 runtime 调度后再收集就绪帧；只有帧数增加才继续合批，没有新增就写出，因此让出次数受帧数上限约束，不等待合批定时器。Ask、Reply 和 control 不进行这种合批让出。字节门槛在追加完整帧后检查，单帧不为凑批而拆分；读取缓冲初始为 8KiB，按需增长。
 
 Ask 不越过 application FIFO，也不绕过信用和字节容量；同一轮就绪的 AckBatch 和 Reply 排在 application frame 之前。control 和 Reply 不依赖应用 credit，避免应用拥塞阻断释放容量、取消或 ask 结果。
 
@@ -1069,7 +1069,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | 领域 | Series |
 |---|---|
 | Runtime | `kxed_ready`、`kxed_lifecycle_phase{phase}`、`kxed_plugin_ready{plugin}`、`kxed_plugin_failure_total{plugin}`、`kxed_connections`、`kxed_http_requests_in_flight`、`kxed_http_request_limit`、`kxed_http_request_admission_reject_total{reason}`、`kxed_http_responses_total{class}`、`kxed_http_requests_abandoned_total{reason}`、`kxed_http_operations_in_flight`、`kxed_http_operations_limit`、`kxed_http_operations_admission_reject_total{reason}`、`kxed_handler_panic_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_http_request_duration_seconds{method,route,class}`（histogram）、`kxed_http_handler_timeout_total`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `source_busy`）、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_dispatch_schema_mismatch_total{reason}` |
-| Fabric | `kxed_fabric_tell_ok_total{dest}`、`kxed_fabric_tell_busy_total{dest}`、`kxed_fabric_tell_reject_total{reason}`、`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_foreign_settle_total`、`kxed_fabric_dial_failed_total`、`kxed_fabric_accept_handshake_failed_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_session_closed_total{reason}`、`kxed_fabric_silent_session_reaped_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_task_reject_total`、`kxed_fabric_task_failure_total`、`kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers` |
+| Fabric | `kxed_fabric_tell_ok_total{dest}`、`kxed_fabric_tell_busy_total{dest}`、`kxed_fabric_tell_reject_total{reason}`、`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_foreign_settle_total`、`kxed_fabric_dial_failed_total`、`kxed_fabric_accept_handshake_failed_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_session_closed_total{reason}`、`kxed_fabric_silent_session_reaped_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_task_reject_total`、`kxed_fabric_task_failure_total`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers` |
 | Ask/ack | `kxed_fabric_ask_ok_total`、`kxed_fabric_ask_timeout_total`、`kxed_fabric_ask_inflight`、`kxed_fabric_ack_inflight`、`kxed_fabric_ask_table_full_total`、`kxed_fabric_ack_table_full_total`、`kxed_fabric_ask_peer_quota_full_total`、`kxed_fabric_ack_peer_quota_full_total`、`kxed_fabric_ask_reject_total{reason}`、`kxed_fabric_remote_ask_inflight`、`kxed_fabric_ask_cancel_sent_total`、`kxed_fabric_ask_cancel_received_total`、`kxed_fabric_ask_cancel_unknown_total`、`kxed_fabric_ask_cancel_queue_reject_total`、`kxed_fabric_ask_cancel_tombstone_evicted_total` |
 | Mesh | `kxed_fabric_sessions`、`kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_credit{peer}`、`kxed_fabric_inbound_drop_total{reason}`、`kxed_fabric_placement_quorum_undersized`、`kxed_fabric_placement_silent_peers`、`kxed_fabric_placement_excluded_peers`、`kxed_fabric_mesh_tick_stall_total`、`kxed_fabric_user_convergence_fanout_total`、`kxed_fabric_user_convergence_suppressed_total`、`kxed_fabric_user_convergence_acked_full_total` |
 | Task | `kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`、`kxed_task_cron_schedules`、`kxed_task_cron_occurrences`、`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_storage_errors_total{operation}`、`kxed_task_storage_operations_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_route_total{scope}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_cron_occurrence_total{outcome}`、`kxed_task_cron_migration_total`、`kxed_task_cron_cancel_total{outcome}`、`kxed_task_cron_fence_total{outcome}`、`kxed_task_cron_tombstone_evicted_total{state}`、`kxed_task_cron_corrupt_total`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_handoff_total{outcome}`、`kxed_task_cron_seen_transfer_total{outcome}`、`kxed_task_cron_placement_unavailable_total`、`kxed_task_duration_seconds{mode,status}`（histogram）、`kxed_task_storage_degraded`、`kxed_task_unexplained_total{outcome}`、`kxed_task_storage_clock_jump_total{direction}`、`kxed_task_storage_clock_offset_seconds` |
@@ -1209,7 +1209,7 @@ session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical rout
 
 ## 20. 安全边界
 
-Fabric TCP 与 chitchat UDP 是明文私网协议，没有 mTLS，握手后的数据帧也没有加密与完整性保护。可选的 `fabric.psk` 只加端点准入：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC。连接绑定挡住纯中继（中继方与被中继方看到的 TCP 四元组不同），但挡不住能逐字节保留四元组的透明 MITM。因此下列部署要求在配置 PSK 后同样成立：
+Fabric TCP 经 PSK Noise 握手后走 AES-256-GCM record 层，chitchat UDP 的每个 datagram 经 AES-256-GCM 封装并去重，两者都有机密性与完整性。端点不全在回环时必须配置 `fabric.psk`。组 PSK 让任一成员都能冒充其他成员，每次 accept 都要做一次 X25519，因此下列部署要求仍然成立：
 
 - EC2 Security Group 只允许同应用 SG 访问 7900/tcp 和 7901/udp。
 - Kubernetes NetworkPolicy 只允许同 namespace、同 app label 的 Pod 进入 mesh 端口。
@@ -1221,7 +1221,7 @@ codec 严格检查 frame type、reserved bit、length、control header 和 paylo
 
 `/healthz`、`/readyz` 与 `/metrics` 不进 sealed HTTP pipeline，官方 Security、Session、Authentication 与 Authorization transform 对它们不生效；框架改用固定的 4096 bytes 请求体上限与 5 秒超时提供同一类有界保护，因此运维面既不被业务鉴权拦截，也不会被无界请求体拖住。
 
-HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body limit、CORS、无状态 CSRF、WebSocket Origin 校验、security header、按路径分档的有界 rate limit、cookie session、可撤销认证记录、JWT、Argon2 密码校验与 domain RBAC 授权；handler 期限由核心 `server.http.handler_timeout` 提供。应用 hook 只在这些阶段通过后运行。通用 pipeline 不提供 CSRF token、OIDC、TLS 终止、secret manager、集群级 edge abuse control 或租户数据隔离。默认 assembly 不带 SecurityPlugin，HTTP 绑定到 loopback 之外而没有注册它、或没有配置独立运维端口时，启动各写一条 warn（原文见 [`SPEC.md`](SPEC.md) 第 14 节）。Fabric 帧不加密的取舍见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#帧不加密的取舍)。业务 TCP、UDP 的身份与加密、入口 TLS 和离线消息由业务协议或部署入口承担。资源上限提供拒绝与可观测性，不等于安全认证。
+HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body limit、CORS、无状态 CSRF、WebSocket Origin 校验、security header、按路径分档的有界 rate limit、cookie session、可撤销认证记录、JWT、Argon2 密码校验与 domain RBAC 授权；handler 期限由核心 `server.http.handler_timeout` 提供。应用 hook 只在这些阶段通过后运行。通用 pipeline 不提供 CSRF token、OIDC、TLS 终止、secret manager、集群级 edge abuse control 或租户数据隔离。默认 assembly 不带 SecurityPlugin，HTTP 绑定到 loopback 之外而没有注册它、或没有配置独立运维端口时，启动各写一条 warn（原文见 [`SPEC.md`](SPEC.md) 第 14 节）。Fabric 加密的边界见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#边界)。业务 TCP、UDP 的身份与加密、入口 TLS 和离线消息由业务协议或部署入口承担。资源上限提供拒绝与可观测性，不等于安全认证。
 
 ## 21. 部署示例设计
 

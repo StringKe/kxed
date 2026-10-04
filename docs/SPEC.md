@@ -1075,7 +1075,7 @@ Ack 只证明生成 Ack 时 entry 已进入 mailbox，不取消这个明确的�
 
 Remote Ask 从 queue 取出后仍必须在等待全局 handler permit、执行 handler 和 Reply queue admission 的完整区间持有 inbound lease、byte permit 和 credit；credit 随 Reply 或 Reject 留到 writer 取走该帧，因此守信用的对端排队的 Reply 不超过 256 条。成功、reject、panic、close 或 owner drop 都只能释放一次。
 
-跨节点 Tell、Ask 和 Reply 必须保留原 `Bytes` payload，不得为 wire encode 或每个 fan-out peer 深复制 payload。生产 wire item 最多由固定 header、destination、payload 三段组成，队列 budget 按三段完整长度计算；control frame 可以保持 contiguous。session writer 用固定有界的 vectored I/O 跨 segment 和 frame 推进 partial write，空 payload 合法，write zero 作为 session I/O failure 处理。禁止为单帧创建 task、把整批 flatten，或按 peer 构造 payload 副本。
+跨节点 Tell、Ask 和 Reply 在进入 session writer 之前保留原 `Bytes` payload，不得为 wire encode 或每个 fan-out peer 深复制 payload。生产 wire item 最多由固定 header、destination、payload 三段组成，队列 budget 按三段完整长度计算；control frame 可以保持 contiguous。session writer 把一个批次拷贝进该 session 的连续缓冲，按 record 上限切开做 AES-256-GCM 加密后一次写出，空 payload 合法，写失败作为 session I/O failure 处理。禁止为单帧创建 task，或按 peer 构造 payload 副本。
 
 Capability preflight 的 `Busy` 属于第一层同步拒绝。tell 和 tell_acked 走同一 `kxed_fabric_tell_busy_total{dest="node"}` 与 reject 计数；ask 在创建 correlation slot 前返回 `AskErr::Busy`，因此不会留下 ask 或 ack inflight。
 
@@ -1153,7 +1153,7 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 - Fabric：
   - tell、ask 与 ack：tell ok/busy/reject、ask ok/timeout/inflight、ack inflight、`kxed_fabric_ask_table_full_total`、`kxed_fabric_ack_table_full_total`、`kxed_fabric_ask_peer_quota_full_total`、`kxed_fabric_ack_peer_quota_full_total`、`kxed_fabric_ask_reject_total{reason}`、`kxed_fabric_foreign_settle_total`。
   - session 与成员：session、live node、per-peer credit、`kxed_fabric_mesh_tick_stall_total`、`kxed_fabric_inbound_drop_total{reason}`、`kxed_fabric_user_convergence_suppressed_total`、`kxed_fabric_user_convergence_acked_full_total`、`kxed_fabric_session_closed_total{reason}`、`kxed_fabric_silent_session_reaped_total`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`。
-  - 握手与鉴权：`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_accept_handshake_failed_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`。
+  - 握手与鉴权：`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_accept_handshake_failed_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`。
   - 放置成员：`kxed_fabric_placement_quorum_undersized`、`kxed_fabric_placement_silent_peers`、`kxed_fabric_placement_excluded_peers`。
   - `kxed_fabric_peak_live_nodes` 在对端优雅退出（Departing）时下降，crash 缩容后由 `Running::reset_fabric_peak_live_nodes()` 复位。
 - Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_missed_delivery_total`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
@@ -1236,7 +1236,7 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 
 ## 15. 安全和部署示例
 
-Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与完整性保护。配置 `fabric.psk`（至少 32 字节）后握手取得连接绑定的双向 MAC 质询，每个被解析的 gossip kv 也带 keyed MAC，因此 PSK 提供的是端点准入而不是通道安全。不加密是有意的取舍，原因与部署要求见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#帧不加密的取舍)：两个端口无论是否配置 PSK 都必须只存在于可信私网或隧道（WireGuard、IPsec、VPC 内网），并由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面；bind 或 advertise 落在公网地址时启动写 warn。把 7900/tcp 或 7901/udp 暴露到公网是部署 blocker。PSK 的具体安全属性、边界与轮换流程见 [`SECURITY.md`](../SECURITY.md)。
+Fabric TCP 经 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手后走 AES-256-GCM record 层，gossip UDP 的每个 datagram 经 AES-256-GCM 封装并做重放去重，两者都有机密性、完整性与前向保密。任一 Fabric bind 或 advertise 不是回环地址时必须配置 `fabric.psk`（至少 32 字节），否则启动失败。组 PSK 的任一持有者都能冒充其他成员，每次 accept 都要做 X25519，因此部署示例仍把 7900/tcp 与 7901/udp 限制在私网，由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面。协议细节见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#安全与可观测性)，安全属性、边界与轮换流程见 [`SECURITY.md`](../SECURITY.md)。
 
 官方 security、auth、authz 与 session plugin 提供 HTTP 请求级的 body/CORS/CSRF/WebSocket Origin/rate/header、token/session/JWT identity、domain RBAC policy 和 cookie session 集成。它们不代替 TLS termination、secret manager、业务 TCP/UDP 身份、应用输入校验或租户数据隔离。kxed 的有界 queue 和 frame limit 是资源边界，不代替业务认证授权。
 

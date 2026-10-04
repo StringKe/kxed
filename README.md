@@ -85,7 +85,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 ## 多进程与数据
 
-默认配置使用 loopback，适合直接运行单个进程。多实例部署配置可达的私网地址和 seeds，运行相同 binary。成员与路由属于内部 Fabric，业务 handler 不接收节点身份。Fabric 的 PSK 只做进程准入，握手后的帧不加密，集群端口必须留在私有网络或隧道里，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。
+默认配置使用 loopback，适合直接运行单个进程。多实例部署配置可达的私网地址和 seeds，运行相同 binary。成员与路由属于内部 Fabric，业务 handler 不接收节点身份。Fabric 端点离开回环时必须配置 `fabric.psk`，节点间流量经 Noise 握手后加密，集群端口仍建议留在私有网络里，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。
 
 默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定，共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
 

@@ -20,7 +20,8 @@
 - `crates/` 是契约内核与 facade，都不实现 Plugin；`capabilities/` 是默认 assembly 无条件注册的 Plugin；`plugins/` 是 optional facade feature 选入的官方集成；`examples/` 同时证明便利组装和 direct package 组合。
 - `benchmark/` 直接链接当前产品代码，不保存替代 runtime、传输原型或第二份 lockfile。
 - `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
-- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行，围栏外的散文仍按同一块累计。
+- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行，围栏外的散文仍按同一块累计。`third_party/` 下的上游补丁 crate 与 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建不受这条审计，vendor 校验值记在同目录 README。
+- 根 `Cargo.lock` 是唯一依赖锁，例外是 nightly 独立 workspace `fuzz/`：`fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致。改根锁时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 gate 的 `fuzz-check` 失败。
 - 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 局部放开，并用一行注释写明标准库为什么没有安全封装。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
@@ -39,7 +40,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 
 宏的依赖改名 consumer 位于 `crates/macros/tests/fixtures/`，作为 workspace member 共享根 `Cargo.lock`，不维护独立锁文件。每个 consumer 的 `main` 断言由同名 bin 的测试运行，随 gate 的 nextest 执行；gate 的 examples 步另以 default features 检查它们能编译。
 
-修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。
+修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。新增不可信输入的解码入口时，同时加 fuzz target 与种子，见下文「Fuzz」。
 
 ## 前置工具
 
@@ -50,7 +51,8 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | cargo-audit | gate 的 `advisory` | `cargo install --locked cargo-audit` | 该步 FAIL |
 | cargo-deny | release 的 `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
-| Chrome | gate 的 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
+| Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
+| cargo-fuzz、nightly | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；nightly 由 `fuzz/rust-toolchain.toml` 自动安装 | fuzz 命令 FAIL |
 | docker | ignored 真实库测试、`cargo xtask db-outage`、`cargo xtask reliability`、部署验证；`KXED_DEPLOY_DOCKER=1` 时 deploy-static 用容器跑校验工具 | Docker Desktop 或 OrbStack | 相关轮次无法运行 |
 | promtool、kubeconform、systemd-analyze、caddy、nginx | release 的 `deploy-static` | 各自官方发行包；或设 `KXED_DEPLOY_DOCKER=1` 改用容器 | 本机记 SKIP；CI（`CI=true`）里为 FAIL |
 | stdagent | 只在修改 `.stdai/standards/` 时需要 | 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`；`stdagent version` 在维护者本机输出 `0.0.22` | 不影响 gate |
@@ -75,7 +77,8 @@ cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
 cargo xtask docs-check
-tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235 && cargo audit --file fuzz/Cargo.lock
+cargo xtask fuzz check
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
@@ -160,19 +163,59 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 ```bash
 tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46 --manifest-path fuzz/Cargo.toml
+cargo audit --file fuzz/Cargo.lock
 ```
 
-这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。`cargo tree` 只有退出 0 且 stdout 为空才算不可达：spec 不再匹配任何 package 时步骤 `FAIL` 并要求删除 ignore，其他 `cargo tree` 错误同样 `FAIL`。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
+`fuzz/Cargo.lock` 不含 `rkyv@0.7.46` 时第三条报 `did not match any packages`，审计不带 ignore；包含时同样要求输出为空才带 `--ignore RUSTSEC-2026-0235`。这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。`cargo tree` 只有退出 0 且 stdout 为空才算不可达：spec 不再匹配任何 package 时步骤 `FAIL` 并要求删除 ignore，其他 `cargo tree` 错误同样 `FAIL`。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
 
 除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
 
+`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，不编译，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
+
+### Fuzz
+
+`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），不进日常 gate：
+
+```bash
+cargo xtask fuzz list [--json]
+cargo xtask fuzz lock
+cargo xtask fuzz check
+cargo xtask fuzz run [--seconds N] [--target T]... [--jobs K]
+cargo xtask fuzz replay
+cargo xtask fuzz cmin --target T
+```
+
+| 命令 | 作用 |
+|---|---|
+| `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target，`--json` 供 CI matrix 使用 |
+| `lock` | 从根锁派生 `fuzz/Cargo.lock` |
+| `check` | 核对 fuzz 锁与根锁一致，即 gate 的 `fuzz-check` |
+| `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml` 校验种子并写出到 `fuzz/corpus/<target>/`，再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
+| `replay` | 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
+| `cmin` | 最小化一个 target 的 corpus |
+
+`list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上不带 sanitizer（`-s none`），原因见 [`SECURITY.md`](SECURITY.md)；Linux 与 CI 使用 ASan。
+
+新增 target：
+
+1. 在 `fuzz/Cargo.toml` 加 `[[bin]]`（`test = false`、`doc = false`、`bench = false`）。
+2. 在 `fuzz/src/lib.rs` 的 `TARGETS` 登记，并在 `kxed_fuzz::seeds()` 加至少一个能被接受的种子；`fuzz/tests/seeds.rs` 校验这两项。
+3. 按需加 `fuzz/dict/<target>.dict`（存在即传 `-dict=`）与 `[package.metadata.kxed-fuzz.max-len]` 下的 `<target> = <正整数>`（默认 4096）。
+4. 改完 `fuzz/Cargo.toml` 后运行 `cargo xtask fuzz lock`，并在所有根锁变动之后再派生最后一次。
+
+被测入口由各 crate 的 `fuzz` feature 打开的 `#[doc(hidden)] pub mod fuzz_entry` 提供，签名为 `fn(&[u8]) -> bool`。postcard 接受冗长 varint，同一个值有多种字节编码，postcard 解码 target 用「重编码后再解码得到同值」判定，不用「重编码与原输入逐字节相等」。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`。依赖拉进 sqlx-core 或 chitchat 时 `fuzz/Cargo.toml` 要镜像根 manifest 对应的 `[patch.crates-io]` 项，路径改成 `../third_party/<crate>`。
+
+`.github/workflows/fuzz.yml` 每天 18:43 UTC 定时运行，也可以手动触发并输入 `seconds`（默认 1200）：plan job 先跑 `fuzz check` 再跑 `fuzz list --json`，fuzz job 按 target 起 matrix。
+
 ### CI 覆盖
 
-`.github/workflows/` 里的三个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
+`.github/workflows/` 里的四个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
 
 | workflow | 运行内容 | 触发 |
 |---|---|---|
-| `ci.yml` | gate 的 msrv、fmt、xtask-test、code-shape、docs-check、advisory、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，以及 release 的 rustdoc | push 到 main 与 pull request |
+| `fuzz.yml` | `cargo xtask fuzz check`、`list --json` 与每个 target 的 `fuzz run` | 每天 18:43 UTC，或手动触发 |
+| `ci.yml` | gate 的 msrv、fmt、xtask-test、code-shape、docs-check、advisory、fuzz-check、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，以及 release 的 rustdoc | push 到 main 与 pull request |
 | `deploy.yml` | 以 `KXED_DEPLOY_DOCKER=1` 跑 release 的 compose 与 deploy-static，再跑 image、容器、EC2 与 Compose smoke | push 到 main 与 pull request |
 | `services.yml` | `cargo xtask services rounds` 的真实库轮次 | 每天 19:17 UTC |
 

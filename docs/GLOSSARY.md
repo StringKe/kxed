@@ -40,7 +40,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Pinned | Livecell page 的放置方式：page token 里带铸造进程的 tag，只做精确查找，不随成员变化重新打分 | [LIVECELL 第 8.1 节](LIVECELL.md#81-状态位置与-pinned-归址) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件，经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 六个阶段进入统一生命周期 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
-| PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节，只做端点准入，不加密帧 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
+| PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
 | quorum | `fabric.placement.quorum`：放置视图生效所需的指纹一致成员数（含本机）。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |

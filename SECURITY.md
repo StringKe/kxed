@@ -42,12 +42,20 @@ UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使�
 Livecell 页面要求的 CSP 是 `kxed_livecell::REQUIRED_CSP`：
 
 ```text
-default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-`script-src` 必须带 `'unsafe-eval'`：仓库 vendor 的 Alpine 是标准构建，`x-data`、`x-show` 等表达式经 `AsyncFunction` 构造器求值，SDUI 组件依赖这些表达式。Alpine 的 CSP 构建不经 `Function` 求值，只能解析受限的表达式语法，换用它要改写全部组件，因此不换。这意味着页面一旦出现可控的 HTML 注入，注入的表达式能被求值；防线是服务端类型化 HTML 统一转义，组件不拼接未转义的用户输入。`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。
+`script-src` 只需 `'self'`：vendor 的 Alpine 是 CSP 构建（3.17.4），不经 `Function` 或 `AsyncFunction` 求值字符串，页面脚本全部同源加载，首屏主题也由同源 `assets/theme.js` 写入。在 `script-src 'self'` 下，runtime、Alpine CSP 构建与 Morph 实测没有 CSP 违规。模板表达式只能用 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义，组件不拼接未转义的用户输入。
 
-N>1 时接入节点把请求转发给 page 所在的 owner。owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令与上传授权、上传提交都在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 的 PSK 准入保证转发头来自集群成员。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
+`style-src` 保留 `'unsafe-inline'`，依据有三条：
+
+- 服务端渲染的 `style` 属性里带动态 CSS 变量。
+- `Alpine.morph` 用 `setAttribute` 同步 `style` 属性，在 `style-src 'self'` 下实测产生 3 条 `style-src-attr` 违规；`x-bind:style` 走 CSSOM，不违规。
+- Trix 只能经 `csp-nonce` meta 注入 `<style>`。
+
+`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时的 fail-closed 条件见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
+
+N>1 时接入节点把请求转发给 page 所在的 owner。owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令与上传授权、上传提交都在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
 
 navigate、remount、已打开页面上的 event、query 与上传都按页面路径重新裁决 `auth.guard_paths`、`auth.required_paths` 与 AuthorizationPlugin 策略；只装 AuthPlugin 时匿名 viewer 也进不了 required 路径。规则见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
@@ -73,7 +81,7 @@ Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 s
 
 ## Fabric 与部署边界
 
-Fabric TCP 和 chitchat UDP 没有 mTLS，握手完成后的数据帧没有加密也没有完整性保护。这是有意的取舍：执行面之间的流量都在同一应用的私网内，逐帧加解密与证书分发的成本落在每消息热路径上，而跨不可信网络时 WireGuard、IPsec 或 VPC 内网等隧道能在不改框架的前提下提供机密性与完整性，理由见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#帧不加密的取舍)。可选的 `fabric.psk` 只增加端点准入，不把这两个端口变成公网可暴露的通道。`7900/tcp` 与 `7901/udp` 在任何配置下都只能存在于同一应用的可信私网或隧道里；`fabric.cluster.bind`、`fabric.cluster.advertise`、`fabric.gossip.bind` 或 `fabric.gossip.advertise` 落在公网地址（通配地址、回环、私网段、CGNAT `100.64.0.0/10`、IPv6 ULA 与链路本地地址除外）时，启动写一条 warn。部署示例的隔离方式：
+Fabric TCP 用 `fabric.psk` 做 Noise 握手并加密全部帧，chitchat UDP 的每个 datagram 经 PSK 派生的密钥做 AES-256-GCM 封装并去重，协议见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。组 PSK 的任一持有者都能加入 mesh，每次 accept 都要做一次 X25519，因此 `7900/tcp` 与 `7901/udp` 仍建议只放在同一应用的私网里。部署示例的隔离方式：
 
 - EC2 使用 Security Group 自引用，只允许 kxed 实例之间访问。
 - Kubernetes 使用 NetworkPolicy，只允许同 namespace 和 app label 的 Pod 访问。
@@ -84,24 +92,23 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 ### `fabric.psk` 的安全属性
 
-`fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时启动失败，错误不回显密钥）是可选的、全集群共享的对称预共享密钥，经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。它提供两件事：
+`fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时启动失败，错误不回显密钥）是全集群共享的对称预共享密钥。任一 Fabric bind 或 advertise 不是回环地址时必须配置，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。只有四个端点都在回环的单机部署可以不配，此时用回环默认 key，与任何配置的 PSK 都不互通。
 
-- Fabric TCP 握手的双向 MAC 质询。MAC 的输入包含角色 domain 前缀、本条 TCP 连接的两端 socket 地址和两侧的 Hello 与 nonce，因此一侧的 MAC 不能当作另一侧的应答，一条连接上的 MAC 也不能搬到另一条连接上。responder 先验证对端 MAC 再发送自己的，不持密钥的探测方拿不到任何可搬运的 MAC。dial 与 accept 两侧的失败都断开连接并累加 `kxed_fabric_auth_reject_total`。
-- gossip 报文与 kv 的 keyed MAC。每个 UDP datagram 带一个绑定带后缀 `cluster_id` 的报文 MAC，验不过的报文在进入 chitchat 前丢弃，不持 PSK 的一方因此既读不到成员 kv，也不能发删除或 reset delta 把真实成员逐出投影。`cluster_id` 追加 PSK 派生后缀，用于识别密钥不一致；此外每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 MAC，验不过按该 kv 缺失处理。因为 `fabric_addr` 缺失会丢弃整条 peer，未认证成员既进不了 membership 投影，也不计入活节点数，无法凭空把集群顶到 32 节点上限。两类失败都计入 `kxed_fabric_gossip_auth_reject_total`：集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn（PSK 不一致或一侧缺 PSK，由收到 Syn 的一方计数），以及后缀相同但 kv MAC 验不过的成员。
+PSK 经 `blake3::derive_key` 派生出 Noise PSK、gossip 组密钥与 key_id，派生表见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#fabricpsk-提供什么)。它提供：
+
+- Fabric TCP 的 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手与 AES-256-GCM record 层：机密性、完整性，以及每条 session 用 ephemeral X25519 得到的前向保密。重放、重排、丢失、截断与篡改都让 session 以 `protocol` 原因关闭。持不同密钥的对端在 responder 解不开第一条握手消息时被断开，累加 `kxed_fabric_auth_reject_total`。
+- gossip datagram 的 AES-256-GCM 封装与 1024 位重放窗口。不持 PSK 的一方既读不到成员 kv，也不能发删除或 reset delta 把真实成员逐出投影，未认证成员不计入活节点数，无法凭空把集群顶到 32 节点上限。集群名相同而 key_id 不同的 datagram 累加 `kxed_fabric_gossip_auth_reject_total`。
+- 密钥不绑定 TCP 地址，节点间路径可以经过 DNAT/SNAT。
 
 边界必须一并记住：
 
-- 握手后的数据帧明文且无完整性保护，已在链路上的第三方可以读取、修改或丢弃任意帧。
-- 连接绑定挡住纯中继，挡不住能逐字节保留 TCP 四元组的透明 MITM，例如同一台机器上的内核转发或被劫持的路由器。
-- 连接绑定要求节点间 TCP 路径没有 DNAT/SNAT，`fabric.cluster.advertise` 必须等于对端 socket 实际看到的地址。经过地址转换的路径在 PSK 下全部握手失败，`kxed_fabric_auth_reject_total` 增长，表现与密钥不一致相同；排查时先核对两端 socket 地址，再核对密钥。
-- gossip datagram 带 MAC 但没有序号，攻击者可以重放或丢弃合法报文。重放的 delta 只带已被接受过的旧版本，按版本丢弃，不能删除或改写成员状态。
-- 密钥是静态对称密钥，没有前向保密。泄露等价于取得整个执行面的成员资格，必须按下面的流程轮换。
-
-因此 PSK 的定位是端点准入与纵深防护，不是通道安全，也不替代 Security Group、NetworkPolicy 或等价的网络隔离。
+- 组 PSK 的任一持有者都能冒充其他成员（RFC 9257 第 4 节），泄露等于取得整个执行面的成员资格，必须按下面的流程轮换。
+- 前向保密只保护已结束会话的历史流量。
+- 每次 accept 都做一次 X25519，未认证连接也能消耗 CPU，DoS 面仍要靠 Security Group、NetworkPolicy 或等价的网络隔离收窄。
 
 ### PSK 灰度与轮换
 
-进程只接受一个 PSK，没有「同时接受新旧两个密钥」的过渡态。启用、更换或停用 PSK 的三种操作对集群的影响相同：持不同密钥的两组进程互相既建不了 session，也认不了对方的 gossip kv，等价于把集群切成两个互不可见的半区。
+进程只接受一个 PSK，没有「同时接受新旧两个密钥」的过渡态。启用、更换或停用 PSK 的三种操作对集群的影响相同：持不同密钥的两组进程互相既建不了 session，也解不开对方的 gossip datagram，等价于把集群切成两个互不可见的半区。
 
 按 `fabric.placement.quorum = N/2 + 1` 配置的集群在这个窗口里是 fail-closed 的：两个半区都达不到多数派，`resident_hosts()` 全部 degraded，Resident 与 Cron 一律返回 `Unavailable`，发布 `resident_hosting` 的进程在连续 degraded 30 秒后 `/readyz` 返回 503 并被摘流量。它不会产生双 owner，但有状态实体在窗口内不可用。HTTP、WebSocket、业务 TCP/UDP 与本机 Task 执行不受影响。
 
@@ -113,24 +120,19 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 4. 用 `kxed_fabric_live_nodes` 回到预期节点数、`kxed_placement_degraded` 回到 0、`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 停止增长确认收敛。
 5. 疑似泄露时按同一流程立即轮换，并复核该密钥有效期内 Fabric 私网的访问记录。
 
-wire 合同变更（frame 结构、wire kind 语义、握手 transcript、gossip 报文 MAC 与 kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
+wire 合同变更（frame 结构、wire kind 语义、握手与 record 层、gossip 封装与 kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
 
 `deploy/` 的示例只演示密钥的引用方式，不携带密钥。
 
 | 部署 | 密钥来源 | 缺密钥时 |
 | --- | --- | --- |
 | Compose `split` 拓扑 | `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上；服务不设置 `KXED_CONFIG_DIR` | - |
-| Kubernetes `app` 与 `split` overlay | `secretKeyRef(kxed-fabric/psk)`，不加 `optional: true` | Secret 名字写错时 Pod 停在 `CreateContainerConfigError`，不静默退回无认证的 mesh |
-| EC2 distributed preset | 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml` | fail-open：文件缺失时进程照常以无认证 mesh 启动 |
+| Kubernetes `app` 与 `split` overlay | `secretKeyRef(kxed-fabric/psk)`，不加 `optional: true` | Secret 名字写错时 Pod 停在 `CreateContainerConfigError` |
+| EC2 distributed preset | 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml` | Fabric 端点不是回环，进程启动即失败 |
 
-EC2 路径缺文件时按范围区分如何发现。
+多节点部署的端点不是回环，缺 PSK 的进程在任何部署方式下都启动即失败；只有单机回环部署可以不配。
 
-| 条件 | 行为 | 指标或日志 |
-| --- | --- | --- |
-| 只有部分进程缺文件 | 持有 PSK 的 seed 收到缺文件进程的 Syn 时拒绝 | `kxed_fabric_gossip_auth_reject_total` 累加并触发对应告警 |
-| 全部进程都缺文件 | 整个 mesh 以无认证方式互相接纳，没有任何一方拒绝，`kxed_fabric_gossip_auth_reject_total` 不增长 | 每个进程自己报告：没有配置 PSK 的进程在 `fabric.seeds` 非空时启动即写一条 warn，seeds 为空的进程在第一次观察到远端成员时写一条；同时 `kxed_fabric_psk_configured` 为 0，告警 `KxedFabricPskMissing` 据此触发 |
-
-Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化。`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段共用同一套 kv 认证，未配置 PSK 时没有认证，配置后带 keyed MAC。`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已建立 Fabric session 的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability。建立 session 的门槛取决于是否配置 PSK：未配置时只需要能连上 `7900/tcp`，配置后还需要持有密钥。接收方的处理是固定的：视图仍判定自己是 owner 时回 `Retained` 且实体不受影响，否则该实体被 `Relocated` 停用，进程级租约在任何情况下都不受影响。这与已进入私网的攻击者能够伪造其他 Task 帧属于同一类风险，不是额外的信任降级，防护同样依赖上述网络隔离而不是应用层校验。
+Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化。`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段一样受 gossip 封装保护。`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已建立 Fabric session 的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability；建立 session 需要持有 PSK。接收方的处理是固定的：视图仍判定自己是 owner 时回 `Retained` 且实体不受影响，否则该实体被 `Relocated` 停用，进程级租约在任何情况下都不受影响。这与持有 PSK 的成员能够伪造其他 Task 帧属于同一类风险，不是额外的信任降级。
 
 参考部署的运维端点（`/metrics`、`/healthz`、`/readyz`）在全部 Kubernetes overlay 上只在 `9090` 提供，公网 Gateway、Ingress 与 HTTPRoute 不发布它们。`examples/full-backend` 的 production 配置（`config/environments/production/session.toml`）把 session cookie 设为 `Secure=true`；Kubernetes 的 Secret 卷整卷挂在 production 配置目录上会遮住这个文件，所以 Deployment 另设 `KXED__SESSION__COOKIE__SECURE=true`。Docker Compose 的演示拓扑走明文 HTTP，保留 `false`，不能直接用于生产。
 
@@ -138,16 +140,18 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 ## 依赖与 advisory 门禁
 
-Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。除 facade `redis-rustls` 外，依赖图只有 ring 一套密码学后端。
+Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。除 facade `redis-rustls` 与下文 Fabric 的 X25519 外，签名、验签与 AEAD 只用 ring。
 
 根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
 
 ```bash
 tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46 --manifest-path fuzz/Cargo.toml
+cargo audit --file fuzz/Cargo.lock
 ```
 
-这个 ignore 只在第一条命令退出 0 且输出为空、证明 all-features、all-targets product graph 没有 active path 时有效。解除和阻断条件固定为：
+这个 ignore 只在第一条命令退出 0 且输出为空、证明 all-features、all-targets product graph 没有 active path 时有效。`fuzz/Cargo.lock` 单独审计：第三条命令报 `did not match any packages` 时 fuzz 锁不含 `rkyv@0.7.46`，审计不带 ignore；包含时同样要求输出为空才带 `--ignore RUSTSEC-2026-0235`，有 active path 时 FAIL。解除和阻断条件固定为：
 
 - `rkyv 0.7.46` 或受影响版本进入 active path：立即把 release 标为 `FAIL`，删除 ignore 并升级、替换或关闭引入它的 feature。
 - 安全版本替换受影响 package，或 package 从 `Cargo.lock` 消失：删除 ignore，让普通 audit 直接覆盖完整 lockfile。
@@ -157,7 +161,11 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 这道门禁同时在本地与 CI 运行：本地是 `cargo xtask gate` 的 `advisory` 步；CI 的 `advisory` job 用 `taiki-e/install-action` 安装 cargo-audit 后运行同一步。Dependabot 覆盖 cargo、GitHub Actions、Docker 与 Docker Compose 四个生态，workflow 里的 action 全部固定到 commit SHA。
 
-供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256 与核对方法记录在 [`third_party/README.md`](third_party/README.md)。
+供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
+
+Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。密码学原语来自 ring 0.17（AES-256-GCM、SHA-256、随机数）与 curve25519-dalek 4.1.3（X25519）。snow 0.10 只开 `use-aes-gcm` 时编译失败（缺 `KeyInit` 导入），因此额外编入 chacha20poly1305、sha2 与 blake2，运行时不选用它们。
+
+不可信输入的解码入口有 fuzz target，入口与运行方式见 [贡献指南](CONTRIBUTING.md)。macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90）。Linux 与 CI 使用 ASan。
 
 ## 发布与响应
 

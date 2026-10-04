@@ -50,6 +50,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Task graph | 每 root child 默认 1024、per-root in-flight 默认 32、per-root bytes 64MiB；全 Runtime child 默认 4096、graph 合计 256MiB、reorder window 64 | `tasks.map.*` |
 | Task 执行 deadline | 绝对 deadline 与 execution timeout 互斥；execution timeout 与单 attempt timeout 上限各 24h | `capabilities/task/src/options/mod.rs` |
 | Task 内存 result ownership | 默认 4096 items、encoded result 精确合计 128MiB、TTL 默认 5m 且最大 24h；接纳先预留 result item 与声明的最大 result bytes，发布终态后缩减为实际 bytes | `tasks.results.*` |
+| Task 持久终态记录 | 过了 `tasks.results.ttl` 后再留一个宽限期（等于 result_ttl）才物理删除，物理留存最长约 2×result_ttl；存储容量与 Redis 内存按这个上限估算 | `capabilities/task/STORAGE.md`、`capabilities/task/REDIS.md` |
 | Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
@@ -72,6 +73,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | SeaORM | URL 最多 8192 bytes；pool 最多 256 connections | `plugins/seaorm/src/config.rs` |
 
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
+
+持久终态记录的宽限期让持久 Task 的存储占用与 Redis 内存最多升到约 2 倍。`kxed-saturate` 的 `result_ownership` 驱动使用显式内存 TaskService，不受宽限期影响；持久后端在宽限期下的存储与 Redis 内存峰值没有测量记录，状态为 UNKNOWN，解除条件是在 Redis 与 SQL 后端各跑一轮持续写入超过 2×result_ttl 的持久 Task 负载并记录峰值。
 
 配置键与取值范围以 [配置参考](CONFIGURATION.md) 为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings/mod.rs` 的 `TaskSettings::default` 一致。
 
@@ -193,7 +196,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
-O1-O6 默认跑 plain 握手；设置 `KXED_BENCH_FABRIC_PSK` 时全部进程（含 late process）以该值作为 `fabric.psk` 启动，`ORCH_CONFIG` 输出 `"psk":true`。`KXED_N=31` 的 PSK 运行需要 32 个隔离实例位，未在满足该放置的环境上运行，状态为 UNKNOWN；单机共享 CPU 的运行不满足放置前提，结果不能判定 PASS 或 FAIL。
+全部 harness 被测进程（含 late process）由 launcher 注入同一个 harness PSK（`kxed_bench::launch::FABRIC_PSK`），O1-O6 一律在带 PSK 的加密路径上运行；用 `ConfigLoader::testing()` 的 worker 不读进程环境变量，显式覆盖 `fabric.psk`。`KXED_N=31` 的运行需要 32 个隔离实例位，未在满足该放置的环境上运行，状态为 UNKNOWN；单机共享 CPU 的运行不满足放置前提，结果不能判定 PASS 或 FAIL。
 
 ### 3.5 Resident 多进程门禁
 
@@ -546,7 +549,7 @@ S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` �
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
-S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `assets/runtime.js` 不超过 102,400 B，计数页 200 次点击的 morph p99 不超过 4ms。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与 CI 机器的抖动，远低于一帧 16.7ms。
+S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `assets/runtime.js` 不超过 118,784 B（116 KiB），计数页 200 次点击的 morph p99 不超过 4ms。页面另加载 vendor 的 Alpine CSP 构建与 Morph，两者是上游发布物，不计入 runtime 预算。Alpine CSP 构建每次求值都重新解析表达式，morph 预算的余量以 `browser-regression` 的实测为准。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与 CI 机器的抖动，远低于一帧 16.7ms。
 
 ## 4. 功能门禁
 
@@ -558,7 +561,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 | Framework 与 plugin | dependency/capability graph、typed state、lifecycle rollback、async abort/join、blocking queued cancel 与有界返回、health 和 request pipeline | `cargo xtask gate --only test` |
 | Package consumers | facade私有默认assembly与直接`kxed-core`/`kxed-task`/官方plugin依赖都从真实archive编译运行；两条路径使用同一`TaskPlugin`合同 | `cargo xtask package` |
 | Task modes与trigger | Normal、Map、MapReduce恰好三种mode；Now、At、After、Cron恰好四种trigger；过去At立即、After(0)非法；Map只产生Normal child并以固定计数MapReport区分all-success与Children failure；MapReduce复用同一map流程后对mixed child outcomes只做一次ordered bounded streaming reduce | workspace tests、`cargo xtask default-process-smoke` |
-| Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired仅为ResultReadError；持久结果、TTL、租约接管与声明版本隔离 | workspace Task contract tests、SQL storage tests |
+| Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired是ResultReadError，另有TaskLookupError::Expired与TaskStatusError::Expired；持久结果、TTL、租约接管与声明版本隔离 | workspace Task contract tests、SQL storage tests |
 | Task options与Cron | TaskOptions execution deadline、retry、idempotency和linked cancellation；UTC 5/6/7 Cron normalization与timezone/local-time拒绝；schedule/occurrence一对多cardinality、typed lookup、稳定occurrence id和schedule cancel边界 | workspace Task contract tests、controlled-clock tests |
 | Task竞态与ownership | cancel/deadline/shutdown与最后result/reducer、stale/duplicate settlement、external/internal gate drain、admission预留result ownership、pending非TTL eviction、graph pin、所有terminal与rollback路径permit release、exact byte accounting、input一次encode为Bytes、N=1/N>1 O(1) clone | workspace deterministic race tests、N=2 behavior tests |
 | Task capability | `tasks.execution.enabled`与`tasks.scheduling.enabled`独立；execution-only、scheduling-only、全开和全关保持同一TaskPlugin、typed client、lookup、health与metrics合同 | workspace config matrix tests、N=2 behavior tests |

@@ -32,13 +32,13 @@
 
 writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让出一次 runtime 调度，再追加就绪帧；只有帧数增加才继续合批，没有新增就写出，次数受批次帧数上限约束。Ask、Reply 和 control 直接写出。Event 广播和 Task 存储变更提示都会经过 Tell 路径，取消、应答和信用归还保留各自的优先级、容量与关闭语义。
 
-批量门槛为 64 KiB，最多 32 帧。它使多个 16 KiB 帧共享一次 vectored write。在 macOS 宿主上的设计对照中，16 KiB、256 在途的完成吞吐比 8 KiB 门槛提高约 40%，p99 下降约 37%；1 KiB、32 在途的吞吐下降约 7%。字节门槛在追加完整帧后判断，不改变单帧上限；读取缓冲不随写入门槛预分配。
+批量门槛为 64 KiB，最多 32 帧。一个批次拷贝进连续缓冲，按 record 上限切开加密后一次 `write_all` 写出，多个 16 KiB 帧因此共享一次写出。以下对照数据是 Fabric 加密之前在 vectored write 上测得的；在 macOS 宿主上的设计对照中，16 KiB、256 在途的完成吞吐比 8 KiB 门槛提高约 40%，p99 下降约 37%；1 KiB、32 在途的吞吐下降约 7%。字节门槛在追加完整帧后判断，不改变单帧上限；读取缓冲不随写入门槛预分配。
 
 满 mesh 的 Tell 饱和负载还有调度合批成本。消息分散到 9 个 peer 时，每条连接只有少量帧，立即写空队列会拆成大量小 write。macOS 宿主上 N=10、64 B、500ms 的独立样本中，立即写出、只让出一次、按新增帧继续合批分别送达 336,392、531,127、1,498,059 条，错误均为 0。协作合批也有代价：同一宿主的 N=10 单发布者 Event 中，64 B 回调吞吐从约 264 万/s 降到约 219 万/s。
 
 读路径直接分派接收帧。reader 解码出应用帧后，如果该 session 没有交给 consumer 且尚未处理完的帧，也没有暂停应用消费，就在 reader 中直接执行 Tell，或在两级 Ask 额度都能立即取得时直接交给执行器。否则帧进入 consumer 队列，保持同一 session 的 Tell 顺序和 Ask 排队顺序。这一路径省去一次队列投递和 consumer 唤醒；它不改变信用、字节预算或执行额度。
 
-底层仍使用 Tokio TCP、有界队列和 vectored I/O。Context7 核对的 [Tokio TcpStream 文档](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html)和 [AsyncWrite 文档](https://docs.rs/tokio/latest/tokio/io/trait.AsyncWrite.html)支持当前的 readiness、partial write 与 vectored write 用法。现有证据支持继续降低每条消息的固定成本，没有支持替换网络库或放弃背压。
+底层仍使用 Tokio TCP 与有界队列，加密后的批次经一次 `write_all` 写出。Context7 核对的 [Tokio TcpStream 文档](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html)和 [AsyncWrite 文档](https://docs.rs/tokio/latest/tokio/io/trait.AsyncWrite.html)支持当前的 readiness 与 partial write 用法。现有证据支持继续降低每条消息的固定成本，没有支持替换网络库或放弃背压。
 
 ## HTTP 扩容
 
