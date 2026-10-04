@@ -212,6 +212,11 @@ fn compiled_table_resolves_file_macros_by_hash_and_public_path_only() {
         resolve_compiled(&format!("{hash}/tests/fixtures/plugin.css")),
         Some(content)
     );
+    let theme = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/theme.js"));
+    assert_eq!(
+        resolve_compiled(&format!("{:016x}/theme.js", content_hash(theme))),
+        Some(theme)
+    );
     assert_eq!(resolve_compiled("tests/fixtures/plugin.css"), None);
     assert_eq!(
         resolve_compiled(&format!("{:016x}/tests/fixtures/plugin.css", 1)),

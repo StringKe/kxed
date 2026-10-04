@@ -160,7 +160,6 @@ impl Document {
         for tag in &self.head {
             tag.write(&mut output);
         }
-        theme::bootstrap_tag().write(&mut output);
         output.push_str("</head><body");
         write_attributes(&mut output, &self.body_attributes);
         output.push('>');

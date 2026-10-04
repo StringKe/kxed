@@ -156,7 +156,11 @@ impl Assets {
                 crate::style!(file: "assets/slots.css"),
                 crate::style!(file: "assets/table-tools.css"),
             ],
+            // 主题脚本不能 defer：它要在首次绘制前把配色属性写到 <html> 上，否则深色偏好会闪一下浅色。
             scripts: vec![
+                crate::script!(file: "assets/theme.js")
+                    .before_alpine()
+                    .defer(false),
                 crate::script!(file: "assets/vendor/alpine-morph.min.js").before_alpine(),
                 crate::script!(file: "assets/runtime.js").before_alpine(),
                 crate::script!(file: "assets/vendor/alpine-csp.min.js").alpine_core(),

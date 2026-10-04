@@ -1,4 +1,4 @@
-use super::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
+use super::{Document, DocumentError, HeadTag, Slot};
 use crate::{Html, HtmlHtml};
 use std::collections::BTreeMap;
 
@@ -46,18 +46,11 @@ fn body_attribute_names_cannot_break_the_tag() {
     );
 }
 
-/// 首屏防闪的唯一保证是这段脚本在 `</head>` 之前同步执行完。
+/// Document 只输出调用方给的 head，不自带任何内联脚本：页面 CSP 是 `script-src 'self'`。
 #[test]
-fn theme_bootstrap_is_inlined_in_head_before_the_body_opens() {
-    let mut document = document();
-    document.head.push(HeadTag::link("stylesheet", "/app.css"));
-    let rendered = document.to_html().unwrap();
-    let script = rendered.find(THEME_STORAGE_KEY).expect("bootstrap script");
-    let head_end = rendered.find("</head>").expect("head end");
-    assert!(script < head_end);
-    assert!(rendered[..script].contains("/app.css"));
-    assert!(rendered.contains(&format!("setAttribute(\"{THEME_ATTRIBUTE}\"")));
-    assert!(!rendered.contains("<script defer"));
+fn a_bare_document_carries_no_inline_script() {
+    let rendered = document().to_html().unwrap();
+    assert!(!rendered.contains("<script"), "{rendered}");
 }
 
 #[test]

@@ -36,6 +36,32 @@ fn document_transforms_html_head_and_named_slots() {
     assert!(html.contains("/runtime.js"));
 }
 
+/// 页面 CSP 是 `script-src 'self'`：head 里每个脚本都从同源 URL 加载；主题脚本同步执行，
+/// 排在 Morph 之前，首次绘制前就把配色属性写好。
+#[test]
+fn every_head_script_is_same_origin_and_the_theme_script_runs_synchronously_first() {
+    let html = Layout::new().document("csp", &mounted()).to_html().unwrap();
+    let head = &html[..html.find("</head>").expect("head end")];
+    let scripts: Vec<&str> = head
+        .split("<script")
+        .skip(1)
+        .map(|tag| &tag[..tag.find('>').expect("script tag end")])
+        .collect();
+    assert!(
+        scripts
+            .iter()
+            .all(|tag| tag.contains(" src=\"/_livecell/assets/")),
+        "{scripts:?}"
+    );
+    let theme = scripts[0];
+    assert!(theme.contains("/theme.js\""), "{theme}");
+    assert!(!theme.contains("defer"), "{theme}");
+    assert!(
+        scripts[1].contains("/vendor/alpine-morph.min.js\""),
+        "{scripts:?}"
+    );
+}
+
 #[test]
 fn expired_notice_text_is_carried_on_the_page_root() {
     let default = Layout::new()
