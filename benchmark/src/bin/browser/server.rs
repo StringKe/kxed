@@ -26,7 +26,10 @@ impl LiveComponent for Counter {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "increment" {
-                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
+                return Err(LiveError::not_found(format!(
+                    "unknown event {}",
+                    event.target
+                )));
             }
             self.count += 1;
             Ok(())

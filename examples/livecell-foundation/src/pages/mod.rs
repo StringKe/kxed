@@ -154,7 +154,10 @@ impl LiveComponent for PageB {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "ping" {
-                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
+                return Err(LiveError::not_found(format!(
+                    "unknown event {}",
+                    event.target
+                )));
             }
             context.notify("success", "from B");
             Ok(())

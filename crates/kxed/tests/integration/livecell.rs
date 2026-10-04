@@ -16,7 +16,11 @@ struct LeakyPage;
 
 impl LiveComponent for LeakyPage {
     fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async { Err(LiveError::internal("postgres://user:pw@db/app connect failed")) })
+        Box::pin(async {
+            Err(LiveError::internal(
+                "postgres://user:pw@db/app connect failed",
+            ))
+        })
     }
 
     fn event<'a>(

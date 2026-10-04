@@ -4,9 +4,9 @@
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Brand, Breadcrumb, ComponentEvent, ComponentFuture, ContentWidth, EventContext, Html,
-    LiveComponent, LiveError, LiveResultExt, MountContext, Navigation, NavigationAccess, NavigationAccessFuture,
-    NavigationGroup, NavigationItem, PanelLayout, RenderContext, ResolvedNavigation, SchemaRender,
-    Viewer,
+    LiveComponent, LiveError, LiveResultExt, MountContext, Navigation, NavigationAccess,
+    NavigationAccessFuture, NavigationGroup, NavigationItem, PanelLayout, RenderContext,
+    ResolvedNavigation, SchemaRender, Viewer,
 };
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
@@ -61,7 +61,12 @@ impl LiveComponent for PanelPage {
         event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unknown event {}", event.target))) })
+        Box::pin(async move {
+            Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )))
+        })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

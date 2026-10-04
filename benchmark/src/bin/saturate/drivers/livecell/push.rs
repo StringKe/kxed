@@ -1,8 +1,8 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
     ClientKind, ClientMessage, ComponentEvent, ComponentFuture, ConnectOutcome, ConnectedPage,
-    EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext, Viewer,
-    PROTOCOL_VERSION,
+    EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext,
+    Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::json;
 use std::sync::{Arc, Mutex};

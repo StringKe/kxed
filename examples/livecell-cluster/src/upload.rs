@@ -1,5 +1,6 @@
 use kxed::plugins::livecell::{
-    LiveError, LiveResult, LiveResultExt, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
+    LiveError, LiveResult, LiveResultExt, UploadHandler, UploadLocality, UploadRequest,
+    UploadedFile,
 };
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
@@ -51,7 +52,9 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
 /// 超出时按修改时间淘汰最早的文件；计数与淘汰都扫描共享目录，因此跨节点一致。
 pub(crate) fn store(dir: &Path, request: UploadRequest) -> LiveResult<UploadedFile> {
     if request.bytes.len() > MAX_UPLOAD_BYTES {
-        return Err(LiveError::invalid(format!("upload exceeds {MAX_UPLOAD_BYTES} bytes")));
+        return Err(LiveError::invalid(format!(
+            "upload exceeds {MAX_UPLOAD_BYTES} bytes"
+        )));
     }
     let prefix = format!("{}-", checked(&request.page)?);
     let filename = format!("{prefix}{}", checked(&request.name)?);
@@ -64,7 +67,9 @@ pub(crate) fn store(dir: &Path, request: UploadRequest) -> LiveResult<UploadedFi
         .count()
         >= MAX_FILES_PER_PAGE
     {
-        return Err(LiveError::invalid(format!("a page keeps at most {MAX_FILES_PER_PAGE} uploads")));
+        return Err(LiveError::invalid(format!(
+            "a page keeps at most {MAX_FILES_PER_PAGE} uploads"
+        )));
     }
     evict(dir, stored, request.bytes.len() as u64).or_internal()?;
     publish(dir, &filename, &request.bytes).or_internal()?;

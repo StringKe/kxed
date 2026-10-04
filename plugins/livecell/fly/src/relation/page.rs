@@ -2,8 +2,7 @@ use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
-    QueryContext,
-    RenderContext, ResourcePage, ResultView, SchemaRender, Script, Style,
+    QueryContext, RenderContext, ResourcePage, ResultView, SchemaRender, Script, Style,
 };
 use serde_json::Value;
 use std::str::FromStr;

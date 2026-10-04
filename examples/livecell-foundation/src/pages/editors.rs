@@ -4,7 +4,8 @@
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     CodeEditor, CodeLanguage, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    LiveError, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender, Validator,
+    LiveError, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender,
+    Validator,
 };
 
 const TOOLS: &[RichTextTool] = &[

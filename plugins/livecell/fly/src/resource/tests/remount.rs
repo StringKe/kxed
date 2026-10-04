@@ -5,8 +5,7 @@ use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ResourceAccess};
 use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentUpdate, Effect, LiveErrorKind, LivecellRuntime, MountError,
-    MountReason,
-    MountedPage, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
+    MountReason, MountedPage, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 

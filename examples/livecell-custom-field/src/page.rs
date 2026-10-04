@@ -4,8 +4,7 @@ use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, RenderContext,
-    Schema,
-    SchemaRender, Section, TextInput,
+    Schema, SchemaRender, Section, TextInput,
 };
 
 #[derive(Default)]

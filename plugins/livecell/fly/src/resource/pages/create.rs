@@ -233,7 +233,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 return Ok(());
             }
             if event.target != ACTION_SAVE {
-                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
+                return Err(LiveError::not_found(format!(
+                    "unknown event {}",
+                    event.target
+                )));
             }
             self.save(context).await;
             Ok(())

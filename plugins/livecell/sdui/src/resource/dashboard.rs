@@ -5,8 +5,8 @@ use super::ResourcePage;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::widget::{render_widget, Widget};
 use crate::{
-    ComponentEvent, ComponentFuture, EventContext, Html, HtmlDiv, LiveComponent, LiveError, RenderContext,
-    Style, ToHtml,
+    ComponentEvent, ComponentFuture, EventContext, Html, HtmlDiv, LiveComponent, LiveError,
+    RenderContext, Style, ToHtml,
 };
 use serde_json::Value;
 
@@ -207,7 +207,12 @@ impl LiveComponent for Dashboard {
         event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unknown event {}", event.target))) })
+        Box::pin(async move {
+            Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )))
+        })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

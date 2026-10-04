@@ -48,9 +48,9 @@ impl Panel {
                 label: matches!(kind, PageKind::List).then(R::plural_label),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 factory: Arc::new(move |context| {
-                    let bound = routes
-                        .bind(context)
-                        .ok_or_else(|| LiveError::not_found("Resource route parameter is missing"))?;
+                    let bound = routes.bind(context).ok_or_else(|| {
+                        LiveError::not_found("Resource route parameter is missing")
+                    })?;
                     let resource = factory();
                     let page: Box<dyn LiveComponent> = match kind {
                         PageKind::List => Box::new(ListPage::with_routes(resource, bound)),
