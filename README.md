@@ -118,7 +118,7 @@ Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿�
 | 平台 | 状态 |
 |---|---|
 | Linux（x86_64、aarch64） | 部署平台。部署模板、多进程门禁与故障注入记录都在 Linux 上运行 |
-| macOS | 本机开发、测试与基准平台；网络分区、慢盘等故障注入在 macOS 上记 UNKNOWN |
+| macOS | 本机开发、测试与基准平台；网络分区、慢盘等故障注入需要 Linux 内核，在 macOS 主机进程里记 UNKNOWN，改在 OrbStack 等 Linux 容器里运行 |
 | Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据，从 workspace 根构建会在 benchmark crate 失败 |
 
 ## 文档与示例

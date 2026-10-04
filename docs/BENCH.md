@@ -85,7 +85,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 内存在 Linux 取 `/proc/self/statm` 的 RSS，在 macOS 取 `phys_footprint`（resident size 会计入 malloc 已释放未归还的页）。驱动清单用 `kxed-saturate --list` 查看；不能在单进程里越限的边界（需要多进程排队、或回环上不会阻塞的 UDP 发送）不在清单内。
 
-Linux 上被测进程与部署模板同样设 `MALLOC_ARENA_MAX=2`：AWS 的 `benchmark/aws/env.sh` 为控制机上直接运行的 binary 设置，launcher 为它拉起的每个进程设置。glibc 默认 arena 数下 L14 的 RSS 按 arena 数分台阶上涨，测到的是分配器保留而不是框架预算，原因与对照数据见 [deploy/README.md](../deploy/README.md#内存分配器)。
+Linux 上被测进程与部署模板同样设 `MALLOC_ARENA_MAX=2`：AWS 的 `benchmark/aws/env.sh` 为控制机上直接运行的 binary 设置，launcher 为它拉起的每个进程设置。glibc 默认 arena 数下 L14 的 RSS 按 arena 数分台阶上涨，测到的是分配器保留而不是框架预算，原因与对照数据见 [deploy/README.md](../deploy/README.md#内存分配器)。设置该变量后 L14 在 Linux glibc 上的运行见 [`2026-10-04-65070a3a-linux.md`](verification/2026-10-04-65070a3a-linux.md)。
 
 L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两个驱动的窗口至少为 180s。60s 窗口只覆盖第一次上升，两半比较会把回落前的平台判为增长。
 
@@ -306,7 +306,7 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 - 每次 Task 提交带本轮唯一的 `Idempotency-Key`。故障中收到 504 的提交在恢复后用原键原样重提，得到 TaskId R：R 等于 504 里的候选 id（原写入已落盘），或者 R 成功之后经任一进程查候选 id 都是 404（原写入没有落盘）。候选 id 查得到而 R 不同，说明同一个键产生了两个 Task，判失败。候选 id 只在重提被接纳之后查：确认未知窗口内的 404 不是结论，已开始的写入可能在故障恢复后才提交；重提被接纳后唯一键约束保证候选不会再出现。两种结局分别计数，以 `commit_unknown landed=<n> replaced=<n>` 报告。
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 
-C5 慢盘由 `cargo xtask slow-disk` 运行。对象是 N=1 与 N=3 的 full-backend 进程，共用的 SQLite Task 库放在本轮新建的 256 MiB ext4 镜像上，镜像 loop 挂载到临时目录；进程日志与镜像文件不在这个卷上。`tasks.admission_timeout` 设为 1s，租期 3s。命令只在 Linux 主机上以 root 运行，需要 `mkfs.ext4`、`mount`、`mountpoint`、`fsfreeze` 与 `umount`；macOS、非 root 或缺少工具时输出 `UNKNOWN` 并写明缺什么，不输出 PASS。冻结前用 `mountpoint` 确认目标是本轮新挂的挂载点；场景中途失败时先解冻再结束进程，卷在结束时卸载；命令被强行中断时需要手动对该挂载点执行 `fsfreeze -u`。tmpfs 能否被 fsfreeze 冻结没有实测，记 UNKNOWN，场景不依赖它。每种进程数做 3 轮冻结，每轮至少 4s，期间每个进程并行探测两轮，全部探测结束后才解冻。判定如下：
+C5 慢盘由 `cargo xtask slow-disk` 运行。对象是 N=1 与 N=3 的 full-backend 进程，共用的 SQLite Task 库放在本轮新建的 256 MiB ext4 镜像上，镜像 loop 挂载到临时目录；进程日志与镜像文件不在这个卷上。`tasks.admission_timeout` 设为 1s，租期 3s。命令只在 Linux 主机上以 root 运行，需要 `mkfs.ext4`、`mount`、`mountpoint`、`fsfreeze` 与 `umount`；macOS、非 root 或缺少工具时输出 `UNKNOWN` 并写明缺什么，不输出 PASS。冻结前用 `mountpoint` 确认目标是本轮新挂的挂载点；场景中途失败时先解冻再结束进程，卷在结束时卸载；命令被强行中断时需要手动对该挂载点执行 `fsfreeze -u`。tmpfs 不支持 fsfreeze（内核 7.0.14 上返回 `Operation not supported`），场景不依赖它。每种进程数做 3 轮冻结，每轮至少 4s，期间每个进程并行探测两轮，全部探测结束后才解冻。判定如下：
 
 - 冻结期间每次提交在 3s 内（admission 期限 1s 加余量）以 503 或带 TaskId 的 504 `commit_unknown` 结束。返回 200 说明写入没有被冻结，场景无效，判失败。
 - 冻结期间每个进程的 `/healthz` 为 200，`kxed_fabric_live_nodes` 等于 N，慢盘不让 Fabric 误判 peer 死亡；进程全部存活。
@@ -314,7 +314,7 @@ C5 慢盘由 `cargo xtask slow-disk` 运行。对象是 N=1 与 N=3 的 full-bac
 - 504 按 C4 的同键对账判据处理。
 - 冻结期间返回 503 的键，解冻后换一个 sleep 时长用同键重提，必须被接纳。返回 409 说明调用方已经放弃的积压写入在解冻后仍然落盘（group commit 积压）。
 
-C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（慢页锁下的 detached 请求堆积、写入中取消的上传交给 `on_discard`、handler 期间常驻的上传 body）不经过这个卷，只有单元与集成测试，没有可重跑的真实进程入口。多进程各用自己的 SQLite 文件、叠加 SIGSTOP 与 SIGKILL 的历史测量见 [`2026-09-29-slow-disk-local.md`](verification/2026-09-29-slow-disk-local.md)。
+C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（慢页锁下的 detached 请求堆积、写入中取消的上传交给 `on_discard`、handler 期间常驻的上传 body）不经过这个卷，只有单元与集成测试，没有可重跑的真实进程入口。多进程各用自己的 SQLite 文件、叠加 SIGSTOP 与 SIGKILL 的历史测量见 [`2026-09-29-slow-disk-local.md`](verification/2026-09-29-slow-disk-local.md)。macOS 上可在 OrbStack 的 `--privileged` 容器里以 root 运行，VM 提供 loop 设备与 fsfreeze，运行方式与结果见 [`2026-10-04-65070a3a-linux.md`](verification/2026-10-04-65070a3a-linux.md)。
 
 C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 让写入立即返回 ENOSPC。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，Task 存储是放在 16 MiB 专用卷上的 SQLite 文件，`tasks.admission_timeout` 设为 5s。Linux 挂 tmpfs，需要 root 或免密码 `sudo`；macOS 建 RAM disk，不需要 root。卷在结束或失败时卸载，不碰其他挂载点。判定如下：
 
@@ -519,7 +519,7 @@ S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运�
 
 基线是 2026-09-29 本机 macOS（Apple M5 Max）在 `77b504c7` 上的 3 次运行（[记录](verification/2026-09-29-cost-local.md)）。
 
-空闲 RSS 与每条空闲 WebSocket 的 RSS 增量这两项的上限按 macOS `phys_footprint` 口径设定，只在 macOS 上判定。Linux 上同一测量取 `/proc/self/statm` 的 RSS，包含共享库常驻页，与 `phys_footprint` 不可比，这两项只报告，其余三项照常判定：2026-10-02 `cb9cede9` 在 AWS 控制机上 kxed 空闲 RSS 23.9 MB，axum 对照 9.1 MB（[记录](verification/2026-10-02-aws-cb9c.md)）。
+空闲 RSS 与每条空闲 WebSocket 的 RSS 增量这两项的上限按 macOS `phys_footprint` 口径设定，只在 macOS 上判定。Linux 上同一测量取 `/proc/self/statm` 的 RSS，包含共享库常驻页，与 `phys_footprint` 不可比，这两项只报告，其余三项照常判定：2026-10-02 `cb9cede9` 在 AWS 控制机上 kxed 空闲 RSS 23.9 MB，axum 对照 9.1 MB（[记录](verification/2026-10-02-aws-cb9c.md)）；2026-10-04 `65070a3a` 在 OrbStack Linux 容器里 kxed 空闲 RSS 26.4 至 26.6 MB，每连接 151 KB，axum 对照 9.8 MB（[记录](verification/2026-10-04-65070a3a-linux.md)）。
 
 - 就绪约 200ms 来自 Prometheus recorder 构造时的 `quanta` 时钟校准，它在 Apple Silicon 上跑满 200ms 上限，上限取约 2 倍。
 - 空闲 RSS 上限在最大基线上留约 40% 余量，每连接内存与内存比各留约 35% 与 20%。

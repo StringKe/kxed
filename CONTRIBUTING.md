@@ -202,7 +202,7 @@ cargo xtask reliability
 | 有 FAIL | 非零，报 `reliability failed: <步骤>` |
 | 没有 FAIL 但有 UNKNOWN | 非零，报 `reliability incomplete: <步骤 (原因)>`；UNKNOWN 不算通过 |
 
-`slow-disk` 在 macOS 上总是 UNKNOWN，所以这条命令在 macOS 上总是非零退出。
+`slow-disk` 在 macOS 主机进程里总是 UNKNOWN，所以这条命令直接在 macOS 上运行时总是非零退出。macOS 上改在 OrbStack 的 `--privileged`、`--network host`、`--pid host` 容器里以 root 运行，挂载 `/var/run/docker.sock`，Resident 与 Task 分区用 docker 放置；容器配置、变量与结果见 [2026-10-04 Linux 记录](docs/verification/2026-10-04-65070a3a-linux.md)。
 
 ## 本地测试服务
 
