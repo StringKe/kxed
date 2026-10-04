@@ -19,6 +19,7 @@ async fn concurrent_claimers_split_a_backlog_without_overlap_or_loss() {
         workers.push(tokio::spawn(async move {
             let mut request = claim(owner);
             request.limit = 16;
+            request.lease_for = Duration::from_secs(60);
             let mut claimed = Vec::new();
             loop {
                 let batch = store.claim(request.clone()).await.unwrap();

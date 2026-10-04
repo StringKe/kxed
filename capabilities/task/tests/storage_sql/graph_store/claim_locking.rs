@@ -60,6 +60,11 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     definition.max_children = 4096;
     definition.max_bytes = 4096 * 2048;
     let root = root(&fixture, definition).await;
+    assert!(fixture
+        .store
+        .renew(root, Duration::from_secs(60))
+        .await
+        .unwrap());
     for first in (0..4096).step_by(GRAPH_APPEND_BATCH) {
         let children = (first..first + GRAPH_APPEND_BATCH as u32)
             .map(|ordinal| {
