@@ -144,6 +144,7 @@ struct EchoRequest {
 
 pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
     let greeting = socket
+        .app()
         .state::<Greeting>()
         .ok_or_else(|| AppErr::message("greeting state is missing"))?;
     socket.bind(Uid(Bytes::from_static(b"fixture-user")))?;

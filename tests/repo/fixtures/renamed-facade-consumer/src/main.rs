@@ -71,40 +71,41 @@ async fn main() -> backend::Result<()> {
         })
         .start()
         .await?;
-    let service = running.state::<TaskService>().expect("TaskService");
+    let ctx = running.app_ctx();
     let options = TaskOptions::new(64).expect("task options");
 
-    Notice { value: 7 }.emit().expect("event admission");
-    Work { value: 11 }
-        .submit(&service, options.clone())
+    ctx.emit(Notice { value: 7 }).expect("event admission");
+    ctx.submit(Work { value: 11 }, options.clone())
         .await
         .expect("task admission")
         .result()
         .await
         .expect("task result");
-    assert_eq!(add_one(41).await?, 42);
-    assert_eq!(add_with_state(8).await?, 9);
+    assert_eq!(add_one(&ctx, 41).await?, 42);
+    assert_eq!(add_with_state(&ctx, 8).await?, 9);
     wait_for(&EVENT_VALUE, 7).await;
     wait_for(&TASK_VALUE, 11).await;
-    Work { value: 12 }
-        .submit_after(&service, Duration::from_millis(1), options.clone())
-        .await
-        .expect("delayed task admission")
-        .result()
-        .await
-        .expect("delayed result");
+    ctx.submit_after(
+        Work { value: 12 },
+        Duration::from_millis(1),
+        options.clone(),
+    )
+    .await
+    .expect("delayed task admission")
+    .result()
+    .await
+    .expect("delayed result");
     wait_for(&TASK_VALUE, 12).await;
-    Work { value: 13 }
-        .submit_at(
-            &service,
-            std::time::SystemTime::now() + Duration::from_millis(1),
-            options,
-        )
-        .await
-        .expect("scheduled task admission")
-        .result()
-        .await
-        .expect("scheduled result");
+    ctx.submit_at(
+        Work { value: 13 },
+        std::time::SystemTime::now() + Duration::from_millis(1),
+        options,
+    )
+    .await
+    .expect("scheduled task admission")
+    .result()
+    .await
+    .expect("scheduled result");
     wait_for(&TASK_VALUE, 13).await;
 
     running.shutdown().await?;

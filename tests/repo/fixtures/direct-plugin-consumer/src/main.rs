@@ -4,8 +4,8 @@ use kxed_core::plugin::{
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
-    EventContext, Html, LiveComponent, LivecellRuntime, MountContext, RenderContext, Viewer,
-    PROTOCOL_VERSION,
+    EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext,
+    Viewer, PROTOCOL_VERSION,
 };
 use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
 use serde_json::json;
@@ -34,7 +34,7 @@ impl LiveComponent for DirectPage {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "visit" {
-                return Err("unexpected event".to_string());
+                return Err(LiveError::invalid("unexpected event"));
             }
             self.visits += 1;
             Ok(())
