@@ -104,8 +104,8 @@ impl Tabs {
             .or_else(|| raw.parse::<usize>().ok())
     }
 
-    /// 关闭按钮与页签是兄弟节点：按钮不能嵌进 role="tab" 的按钮里。包装层是 presentation，
-    /// tablist 的可访问子树里仍然只有页签。
+    /// 关闭按钮与页签是兄弟节点：按钮不能嵌进 role="tab" 的按钮里。tablist 只允许页签作子节点，
+    /// 关闭按钮因此 aria-hidden 且不进 Tab 顺序，读屏与键盘经页签的 aria-keyshortcuts 用 Delete 关闭。
     fn tab_item(
         &self,
         tab: &Tab,
@@ -132,6 +132,7 @@ impl Tabs {
                     .class("kxed-tab-close")
                     .r#type("button")
                     .tabindex(-1)
+                    .aria("hidden", "true")
                     .aria("label", format!("{} {label}", self.close_label.get(ctx)))
                     .data("livecell-click", action)
                     .data("livecell-params", params)

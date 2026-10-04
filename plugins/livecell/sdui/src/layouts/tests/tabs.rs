@@ -131,7 +131,7 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
     assert_eq!(html.matches("class=\"kxed-tab-close\"").count(), 1);
     assert!(html
         .contains("<span class=\"kxed-tab-item\" role=\"presentation\"><button id=\"docs-tab-1\""));
-    assert!(html.contains("aria-label=\"Close tab Notes\""));
+    assert!(html.contains("aria-hidden=\"true\" aria-label=\"Close tab Notes\""));
     assert!(html.contains(
         "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""
     ));
