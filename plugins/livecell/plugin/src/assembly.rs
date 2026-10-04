@@ -174,23 +174,26 @@ pub(crate) fn as_viewer<F: std::future::Future>(
     as_actor(actor, future)
 }
 
-/// `detail` 是组件或上传 handler 的原始错误串，不上 wire；宿主是它唯一的去处。
+/// `detail` 是组件依赖故障、内部错误或上传 handler 的原始错误串，不上 wire；宿主是它唯一的去处。
+/// 没有 detail 的组件错误是给用户的业务结论，只记 debug。
 pub(crate) fn log_command_error(
     warnings: &kxed_livecell::WarnWindow,
     error: &kxed_livecell::CommandError,
 ) {
-    if let Some(detail) = &error.detail {
-        if let Some(suppressed) = warnings.admit() {
-            tracing::warn!(
-                target: "kxed::livecell",
-                code = %error.code,
-                operation = error.operation_index,
-                command_target = %error.target,
-                detail = %detail,
-                suppressed,
-                "{}",
-                error.message
-            );
-        }
+    let Some(detail) = &error.detail else {
+        tracing::debug!(target: "kxed::livecell", code = %error.code, operation = error.operation_index, command_target = %error.target, "{}", error.message);
+        return;
+    };
+    if let Some(suppressed) = warnings.admit() {
+        tracing::warn!(
+            target: "kxed::livecell",
+            code = %error.code,
+            operation = error.operation_index,
+            command_target = %error.target,
+            detail = %detail,
+            suppressed,
+            "{}",
+            error.message
+        );
     }
 }

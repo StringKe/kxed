@@ -4,7 +4,7 @@ use axum::extract::Json;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use kxed_core::{AppErr, Reject};
-use kxed_livecell::{DocumentError, MountError, RuntimeError};
+use kxed_livecell::{DocumentError, LiveError, LiveErrorKind, MountError, RuntimeError};
 
 pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
     let status = runtime_status(&error);
@@ -13,11 +13,31 @@ pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Res
     if matches!(error, RuntimeError::PageNotFound) {
         body["code"] = serde_json::Value::from(PAGE_GONE_CODE);
     }
+    if let Some(live) = runtime_live_error(&error) {
+        describe_live_error(&mut body, live);
+    }
     let mut response = (status, Json(body)).into_response();
     if runtime_retryable(&error) {
         retry_after_header(&mut response);
     }
     response
+}
+
+/// 组件错误在 HTTP 响应体里同样带稳定 code 与字段，浏览器与 Fly 据此区分拒绝、缺失与暂时故障。
+pub(crate) fn describe_live_error(body: &mut serde_json::Value, error: &LiveError) {
+    body["code"] = serde_json::Value::from(error.code());
+    if let Some(field) = error.field() {
+        body["field"] = serde_json::Value::from(field);
+    }
+}
+
+pub(crate) fn runtime_live_error(error: &RuntimeError) -> Option<&LiveError> {
+    match error {
+        RuntimeError::Component(live)
+        | RuntimeError::Upload(live)
+        | RuntimeError::Navigation(MountError::Component(live)) => Some(live),
+        _ => None,
+    }
 }
 
 /// 满载、drain、归址不可用与后端暂不可用都是暂时状态：带 Retry-After 的 503 让浏览器按退避重发，
@@ -26,19 +46,20 @@ fn runtime_retryable(error: &RuntimeError) -> bool {
     match error {
         RuntimeError::Busy { .. } | RuntimeError::Addressing => true,
         RuntimeError::Navigation(mount) => mount_retryable(mount),
+        RuntimeError::Component(live) | RuntimeError::Upload(live) => live.kind().is_retryable(),
         _ => false,
     }
 }
 
 fn mount_retryable(error: &MountError) -> bool {
-    matches!(
-        error,
+    match error {
         MountError::Capacity
-            | MountError::Draining
-            | MountError::Addressing
-            | MountError::Timeout
-            | MountError::Unavailable(_)
-    )
+        | MountError::Draining
+        | MountError::Addressing
+        | MountError::Timeout => true,
+        MountError::Component(live) => live.kind().is_retryable(),
+        _ => false,
+    }
 }
 
 fn retry_after_header(response: &mut axum::response::Response) {
@@ -73,10 +94,13 @@ pub(crate) fn public_document_message_in(
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
     let status = mount_status(&error);
+    let mut body = serde_json::json!({ "error": public_mount_message(&error) });
+    if let MountError::Component(live) = &error {
+        describe_live_error(&mut body, live);
+    }
     let mut response = http::json_bytes(
         status,
-        serde_json::to_vec(&serde_json::json!({ "error": public_mount_message(&error) }))
-            .expect("Livecell mount error JSON"),
+        serde_json::to_vec(&body).expect("Livecell mount error JSON"),
     );
     if mount_retryable(&error) {
         retry_after_header(&mut response);
@@ -84,8 +108,8 @@ pub(super) fn mount_error_response(error: MountError) -> axum::response::Respons
     response
 }
 
-/// 组件、上传 handler 与序列化失败携带的是业务方的原始错误串，里面常见连接串、
-/// 主机名与凭据；HTTP 出口只给固定文案，原文进本进程日志。
+/// 上传 handler 与序列化失败、组件的依赖故障与内部错误携带的是业务方的原始错误串，
+/// 里面常见连接串、主机名与凭据；HTTP 出口只给固定文案，原文进本进程日志。
 pub(crate) fn public_runtime_message(error: &RuntimeError) -> String {
     public_runtime_message_in(redaction_window(), error)
 }
@@ -94,17 +118,13 @@ pub(crate) fn public_runtime_message_in(
     warnings: &kxed_livecell::WarnWindow,
     error: &RuntimeError,
 ) -> String {
+    if let Some(live) = runtime_live_error(error) {
+        return public_live_message_in(warnings, live);
+    }
     match error {
-        RuntimeError::Component(detail) => redact_in(warnings, "livecell component failed", detail),
-        RuntimeError::Upload(detail) => {
-            redact_in(warnings, "livecell upload handler failed", detail)
-        }
         RuntimeError::Serialization(detail) => {
             redact_in(warnings, "livecell internal serialization error", detail)
         }
-        RuntimeError::Navigation(
-            mount @ (MountError::Component(_) | MountError::Unavailable(_)),
-        ) => public_mount_message_in(warnings, mount),
         other => other.to_string(),
     }
 }
@@ -118,12 +138,36 @@ pub(crate) fn public_mount_message_in(
     error: &MountError,
 ) -> String {
     match error {
-        MountError::Component(detail) => redact_in(warnings, "livecell component failed", detail),
-        MountError::Unavailable(detail) => {
-            redact_in(warnings, "livecell page dependency unavailable", detail)
-        }
+        MountError::Component(live) => public_live_message_in(warnings, live),
         other => other.to_string(),
     }
+}
+
+/// 用户可见类别是业务结论，只记低级别日志；依赖故障与内部错误按进程级窗口合并，原文只进日志。
+fn public_live_message_in(warnings: &kxed_livecell::WarnWindow, error: &LiveError) -> String {
+    let code = error.code();
+    match error.kind() {
+        LiveErrorKind::Conflict => {
+            tracing::info!(target: "kxed::livecell", code, "{}", error.message())
+        }
+        LiveErrorKind::Unconfirmed => {
+            tracing::warn!(target: "kxed::livecell", code, "{}", error.message())
+        }
+        LiveErrorKind::Unavailable => {
+            if let Some(suppressed) = warnings.admit() {
+                tracing::warn!(target: "kxed::livecell", code, detail = %error, suppressed, "{}", error.message());
+            }
+        }
+        kind if kind.is_public() => {
+            tracing::debug!(target: "kxed::livecell", code, "{}", error.message())
+        }
+        _ => {
+            if let Some(suppressed) = warnings.admit() {
+                tracing::error!(target: "kxed::livecell", code, detail = %error, suppressed, "{}", error.message());
+            }
+        }
+    }
+    error.message().to_string()
 }
 
 /// 业务错误按请求速率出现，原文进日志但按进程级窗口合并，逐次的失败由各出口的计数承担。
@@ -144,18 +188,29 @@ fn redact_in(
     public.to_string()
 }
 
+/// 组件错误按 kind 定状态码；未知 kind 按内部错误回 500，不当成用户可修正的输入错误。
+pub(crate) fn live_status(error: &LiveError) -> StatusCode {
+    match error.kind() {
+        LiveErrorKind::Invalid => StatusCode::UNPROCESSABLE_ENTITY,
+        LiveErrorKind::Forbidden => StatusCode::FORBIDDEN,
+        LiveErrorKind::NotFound => StatusCode::NOT_FOUND,
+        LiveErrorKind::Conflict | LiveErrorKind::Unconfirmed => StatusCode::CONFLICT,
+        LiveErrorKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
 pub(super) fn mount_status(error: &MountError) -> StatusCode {
     match error {
         MountError::NotFound => StatusCode::NOT_FOUND,
-        MountError::Capacity
-        | MountError::Draining
-        | MountError::Timeout
-        | MountError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+        MountError::Capacity | MountError::Draining | MountError::Timeout => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-        MountError::Component(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        MountError::Forbidden
-        | MountError::PrivateTopicUnauthorized
-        | MountError::SessionUnauthorized => StatusCode::FORBIDDEN,
+        MountError::Component(live) => live_status(live),
+        MountError::PrivateTopicUnauthorized | MountError::SessionUnauthorized => {
+            StatusCode::FORBIDDEN
+        }
         MountError::InvalidPath
         | MountError::DuplicatePath(_)
         | MountError::AmbiguousPath { .. }
@@ -192,16 +247,16 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         | RuntimeError::InvalidNotification
         | RuntimeError::InvalidUpload
         | RuntimeError::InvalidMessage => StatusCode::BAD_REQUEST,
+        RuntimeError::Component(live) | RuntimeError::Upload(live) => live_status(live),
         RuntimeError::Navigation(MountError::NotFound) => StatusCode::NOT_FOUND,
-        RuntimeError::Navigation(MountError::Forbidden) => StatusCode::FORBIDDEN,
+        RuntimeError::Navigation(MountError::Component(live)) => live_status(live),
         // 满载、drain 与归址不可用是本进程的暂时状态：给可重试的 503，浏览器的
         // POST 重试与重挂退避才不会把它记成一次结构性失败。
         RuntimeError::Navigation(
             MountError::Capacity
             | MountError::Draining
             | MountError::Addressing
-            | MountError::Timeout
-            | MountError::Unavailable(_),
+            | MountError::Timeout,
         ) => StatusCode::SERVICE_UNAVAILABLE,
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
@@ -209,9 +264,7 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         RuntimeError::Entropy | RuntimeError::SessionNotFound | RuntimeError::TokenCollision => {
             StatusCode::INTERNAL_SERVER_ERROR
         }
-        RuntimeError::UnsupportedKind | RuntimeError::Component(_) | RuntimeError::Upload(_) => {
-            StatusCode::UNPROCESSABLE_ENTITY
-        }
+        RuntimeError::UnsupportedKind => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::UploadUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         RuntimeError::InvalidResponse(_) | RuntimeError::Serialization(_) => {
             StatusCode::INTERNAL_SERVER_ERROR
@@ -225,110 +278,5 @@ pub(super) fn reject_app_error(error: Reject) -> AppErr {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
-
-    /// 两个出口（HTTP 响应与 WebSocket 侧的 `AppErr`）必须给出同一段固定文案。
-    /// 只要有一条把业务原文交出去，脱敏就等于没做。
-    #[test]
-    fn every_public_exit_redacts_the_business_detail() {
-        let error = RuntimeError::Component(SECRET.to_string());
-        let public = public_runtime_message(&error);
-        let app = runtime_app_error(RuntimeError::Component(SECRET.to_string()));
-        let rendered = app.to_string();
-
-        assert_eq!(public, "livecell component failed");
-        assert_eq!(rendered, public);
-        assert!(!rendered.contains(SECRET), "{rendered}");
-        assert!(!rendered.contains("hunter2"), "{rendered}");
-        assert_eq!(app.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    }
-
-    #[test]
-    fn every_transient_unavailable_carries_retry_after() {
-        use axum::http::header::RETRY_AFTER;
-        let runtime = [
-            RuntimeError::Busy { resource: "queue" },
-            RuntimeError::Addressing,
-            RuntimeError::Navigation(MountError::Capacity),
-            RuntimeError::Navigation(MountError::Draining),
-            RuntimeError::Navigation(MountError::Addressing),
-            RuntimeError::Navigation(MountError::Timeout),
-            RuntimeError::Navigation(MountError::Unavailable(SECRET.to_string())),
-        ];
-        for error in runtime {
-            let label = format!("{error:?}");
-            let response = runtime_error_response(error);
-            assert_eq!(
-                response.status(),
-                StatusCode::SERVICE_UNAVAILABLE,
-                "{label}"
-            );
-            assert!(response.headers().contains_key(RETRY_AFTER), "{label}");
-        }
-        for error in [
-            MountError::Capacity,
-            MountError::Draining,
-            MountError::Addressing,
-            MountError::Timeout,
-            MountError::Unavailable(SECRET.to_string()),
-        ] {
-            let label = format!("{error:?}");
-            let response = mount_error_response(error);
-            assert_eq!(
-                response.status(),
-                StatusCode::SERVICE_UNAVAILABLE,
-                "{label}"
-            );
-            assert!(response.headers().contains_key(RETRY_AFTER), "{label}");
-        }
-        let missing_handler = runtime_error_response(RuntimeError::UploadUnavailable);
-        assert!(!missing_handler.headers().contains_key(RETRY_AFTER));
-    }
-
-    #[test]
-    fn an_interrupted_command_asks_for_a_resync_instead_of_a_resend() {
-        for error in [RuntimeError::Interrupted, RuntimeError::OutcomeUnknown] {
-            let label = format!("{error:?}");
-            let response = runtime_error_response(error);
-            assert_eq!(response.status(), StatusCode::CONFLICT, "{label}");
-            assert!(
-                !response
-                    .headers()
-                    .contains_key(axum::http::header::RETRY_AFTER),
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn redaction_warnings_are_merged_into_one_per_window() {
-        let window = kxed_livecell::WarnWindow::default();
-        let (warnings, guard) = crate::warn_count::WarnCount::install();
-        for _ in 0..50 {
-            assert_eq!(
-                redact_in(&window, "livecell component failed", &SECRET),
-                "livecell component failed"
-            );
-        }
-        drop(guard);
-        assert_eq!(warnings.count(), 1);
-    }
-
-    #[test]
-    fn the_other_detail_carrying_variants_are_redacted_too() {
-        for error in [
-            RuntimeError::Upload(SECRET.to_string()),
-            RuntimeError::Serialization(SECRET.to_string()),
-            RuntimeError::Navigation(MountError::Component(SECRET.to_string())),
-            RuntimeError::Navigation(MountError::Unavailable(SECRET.to_string())),
-        ] {
-            let rendered = runtime_app_error(error).to_string();
-            assert!(!rendered.contains(SECRET), "{rendered}");
-        }
-        let mount = public_mount_message(&MountError::Component(SECRET.to_string()));
-        assert!(!mount.contains(SECRET), "{mount}");
-    }
-}
+#[path = "errors_tests.rs"]
+mod tests;

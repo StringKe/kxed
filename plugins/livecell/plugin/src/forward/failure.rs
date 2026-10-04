@@ -165,16 +165,22 @@ fn error_body_in(warnings: &kxed_livecell::WarnWindow, error: &InboundFailure) -
         InboundFailure::StreamGone => "livecell stream expired".to_string(),
         InboundFailure::Undelivered => "livecell reply undelivered".to_string(),
     };
-    let body = serde_json::json!({ "error": message });
+    let mut body = serde_json::json!({ "error": message });
+    let live = match error {
+        InboundFailure::Mount(MountError::Component(live)) => Some(live),
+        InboundFailure::Runtime(runtime) => errors::runtime_live_error(runtime),
+        _ => None,
+    };
+    if let Some(live) = live {
+        errors::describe_live_error(&mut body, live);
+    }
     Bytes::from(serde_json::to_vec(&body).expect("Livecell inbound error JSON"))
 }
 
 fn mount_reply(error: &MountError) -> LcReply {
     match error {
-        MountError::Capacity
-        | MountError::Addressing
-        | MountError::Timeout
-        | MountError::Unavailable(_) => LcReply::Busy,
+        MountError::Capacity | MountError::Addressing | MountError::Timeout => LcReply::Busy,
+        MountError::Component(live) if live.kind().is_retryable() => LcReply::Busy,
         MountError::Draining => LcReply::Draining,
         _ => LcReply::Inline {
             http_status: errors::mount_status(error).as_u16(),
@@ -193,9 +199,15 @@ fn runtime_reply(error: &RuntimeError) -> LcReply {
             mount @ (MountError::Capacity
             | MountError::Draining
             | MountError::Addressing
-            | MountError::Timeout
-            | MountError::Unavailable(_)),
+            | MountError::Timeout),
         ) => mount_reply(mount),
+        RuntimeError::Navigation(mount @ MountError::Component(live))
+            if live.kind().is_retryable() =>
+        {
+            mount_reply(mount)
+        }
+        // 组件的依赖故障只来自只读 query 与授权：重发安全，与 mount 一样按 Busy 退避。
+        RuntimeError::Component(live) if live.kind().is_retryable() => LcReply::Busy,
         _ => LcReply::Inline {
             http_status: errors::runtime_status(error).as_u16(),
             session: None,

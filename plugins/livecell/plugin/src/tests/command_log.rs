@@ -1,8 +1,8 @@
 use crate::{handle_detached, CommandTasks};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, ComponentUpdate,
-    EventContext, Html, LiveComponent, LivecellLimits, LivecellRuntime, RenderContext, Viewer,
-    PROTOCOL_VERSION,
+    EventContext, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderContext,
+    Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -18,10 +18,15 @@ struct Failing;
 impl LiveComponent for Failing {
     fn event<'a>(
         &'a mut self,
-        _event: ComponentEvent,
+        event: ComponentEvent,
         _context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(async { Err(SECRET.to_string()) })
+        Box::pin(async move {
+            match event.target.as_str() {
+                "reject" => Err(LiveError::invalid("标题不能为空").with_source(SECRET)),
+                _ => Err(LiveError::internal(SECRET)),
+            }
+        })
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -109,7 +114,21 @@ async fn a_terminal_component_error_logs_its_detail_on_the_host() {
     })
     .await;
     assert!(logged.contains("hunter2"), "{logged}");
-    assert!(logged.contains("component_error"), "{logged}");
+    assert!(logged.contains("component_internal"), "{logged}");
+}
+
+#[tokio::test]
+async fn an_invalid_component_error_is_not_a_warning() {
+    let logged = send(|mounted| ClientMessage {
+        calls: vec![ComponentCall {
+            method: "reject".to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+        ..message(mounted)
+    })
+    .await;
+    assert!(logged.is_empty(), "{logged}");
 }
 
 #[tokio::test]

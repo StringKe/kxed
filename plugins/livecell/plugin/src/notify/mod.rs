@@ -8,7 +8,10 @@ use super::forward::{
 use super::placement::Locality;
 use bytes::Bytes;
 use kxed_livecell::{Effect, LivecellRuntime, NotificationRecord, RuntimeError, Viewer};
+use remote::{failure_from_reply, not_found_from_reply, owner_failure};
 use std::sync::Arc;
+
+mod remote;
 
 /// owner 侧 session 扇出的 ask 入口：Notify 执行 engine notify 并回传生成的
 /// NotificationRecord；NotificationAction 执行 engine notification_action 并回传 Effect。
@@ -73,136 +76,6 @@ fn effect_reply(effect: &Effect) -> Result<(LcReply, Bytes), InboundFailure> {
         return owner_failure(RuntimeError::OutcomeUnknown);
     }
     Ok(inline_ok(body))
-}
-
-fn owner_failure(error: RuntimeError) -> Result<(LcReply, Bytes), InboundFailure> {
-    if matches!(
-        error,
-        RuntimeError::SessionNotFound | RuntimeError::NotificationNotFound
-    ) {
-        // Missing 的载荷携带具体 not-found 种类，调用方据此还原错误种类。
-        return Ok((LcReply::Missing, not_found_body(&error)));
-    }
-    let Some(failure) = RemoteFailure::from_error(&error) else {
-        return Err(InboundFailure::Runtime(error));
-    };
-    let body = serde_json::json!({
-        "error": crate::errors::public_runtime_message(&error),
-        "failure": failure,
-    });
-    let body = serde_json::to_vec(&body).map_err(|_| InboundFailure::Payload)?;
-    Ok((
-        LcReply::Inline {
-            http_status: crate::errors::runtime_status(&error).as_u16(),
-            session: None,
-        },
-        Bytes::from(body),
-    ))
-}
-
-/// owner 侧 notify 失败的种类：调用方据此还原与本地调用同一个 RuntimeError 变体。
-/// 原始错误串已在 owner 侧脱敏写日志，不随回复跨节点。
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum RemoteFailure {
-    ResourceLimit { resource: String, limit: usize },
-    InvalidResponse { field: String },
-    Entropy,
-    Component,
-    Serialization,
-    OutcomeUnknown,
-}
-
-/// RuntimeError 的资源名是 `&'static str`，跨节点只能映射回已知标签。
-const DELIVERY_LABELS: [&str; 6] = [
-    "html bytes",
-    "effect delivery bytes",
-    "assets per response",
-    "json nodes",
-    "json depth",
-    "json string",
-];
-const REMOTE_LABEL: &str = "notification delivery";
-const REMOTE_DETAIL: &str = "failed on the livecell owner node";
-
-impl RemoteFailure {
-    fn from_error(error: &RuntimeError) -> Option<Self> {
-        Some(match error {
-            RuntimeError::ResourceLimit { resource, limit } => RemoteFailure::ResourceLimit {
-                resource: (*resource).to_string(),
-                limit: *limit,
-            },
-            RuntimeError::InvalidResponse(field) => RemoteFailure::InvalidResponse {
-                field: (*field).to_string(),
-            },
-            RuntimeError::Entropy => RemoteFailure::Entropy,
-            RuntimeError::Component(_) => RemoteFailure::Component,
-            RuntimeError::Serialization(_) => RemoteFailure::Serialization,
-            RuntimeError::OutcomeUnknown => RemoteFailure::OutcomeUnknown,
-            _ => return None,
-        })
-    }
-
-    fn into_error(self) -> RuntimeError {
-        let label = |name: &str| {
-            DELIVERY_LABELS
-                .into_iter()
-                .find(|known| *known == name)
-                .unwrap_or(REMOTE_LABEL)
-        };
-        match self {
-            RemoteFailure::ResourceLimit { resource, limit } => RuntimeError::ResourceLimit {
-                resource: label(resource.as_str()),
-                limit,
-            },
-            RemoteFailure::InvalidResponse { field } => {
-                RuntimeError::InvalidResponse(label(field.as_str()))
-            }
-            RemoteFailure::Entropy => RuntimeError::Entropy,
-            RemoteFailure::Component => RuntimeError::Component(REMOTE_DETAIL.into()),
-            RemoteFailure::Serialization => RuntimeError::Serialization(REMOTE_DETAIL.into()),
-            RemoteFailure::OutcomeUnknown => RuntimeError::OutcomeUnknown,
-        }
-    }
-}
-
-fn failure_from_reply(body: &[u8], context: &str) -> RuntimeError {
-    #[derive(serde::Deserialize)]
-    struct Reply {
-        failure: RemoteFailure,
-    }
-    serde_json::from_slice::<Reply>(body).map_or_else(
-        |_| RuntimeError::Serialization(context.into()),
-        |reply| reply.failure.into_error(),
-    )
-}
-
-fn not_found_body(error: &RuntimeError) -> Bytes {
-    Bytes::from(format!(r#"{{"error":"{}"}}"#, not_found_label(error)))
-}
-
-fn not_found_label(error: &RuntimeError) -> &'static str {
-    match error {
-        RuntimeError::NotificationNotFound => "notification_not_found",
-        _ => "session_not_found",
-    }
-}
-
-fn not_found_from_reply(body: &[u8]) -> RuntimeError {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("error")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string)
-        })
-        .as_deref()
-        .map(|label| match label {
-            "notification_not_found" => RuntimeError::NotificationNotFound,
-            _ => RuntimeError::SessionNotFound,
-        })
-        .unwrap_or(RuntimeError::SessionNotFound)
 }
 
 /// 应用侧的 session 扇出入口：按 Pinned tag 判定归属，Local 直调 engine，
@@ -343,5 +216,4 @@ fn effect_from_reply(body: &[u8]) -> Result<Effect, RuntimeError> {
 }
 
 #[cfg(test)]
-#[path = "notify_tests.rs"]
 mod tests;

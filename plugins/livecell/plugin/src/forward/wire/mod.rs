@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// owner 产出的 WebSocket chunk frame 由接入节点原样转给浏览器，frame 编码随版本走，
 /// 新旧节点混跑时按版本拒绝，避免浏览器收到自己不认识的编码。
-pub(crate) const LC_VERSION: u16 = 5;
+pub(crate) const LC_VERSION: u16 = 6;
 pub(crate) const LC_INLINE_BYTES: usize = 60 * 1024;
 pub(crate) const LC_VIEWER_FIELD_BYTES: usize = 512;
 pub(crate) const LC_CHUNK_BYTES: usize = LC_INLINE_BYTES;

@@ -124,3 +124,45 @@ fn an_owner_side_document_failure_logs_its_cause_but_answers_with_the_fixed_text
     let logged = warnings.0.lock().unwrap().join(" ");
     assert!(logged.contains("bad tag"), "{logged}");
 }
+
+#[test]
+fn owner_side_component_failures_reply_by_kind() {
+    use kxed_livecell::LiveError;
+    const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
+    let window = kxed_livecell::WarnWindow::default();
+    let unavailable = [
+        InboundFailure::Mount(MountError::Component(LiveError::unavailable(SECRET))),
+        InboundFailure::Runtime(RuntimeError::Component(LiveError::unavailable(SECRET))),
+        InboundFailure::Runtime(RuntimeError::Navigation(MountError::Component(
+            LiveError::unavailable(SECRET),
+        ))),
+    ];
+    for failure in &unavailable {
+        assert!(matches!(LcReply::from(failure), LcReply::Busy));
+    }
+    let denied = InboundFailure::Mount(MountError::Component(
+        LiveError::forbidden("无权查看").with_source(SECRET),
+    ));
+    assert!(matches!(
+        LcReply::from(&denied),
+        LcReply::Inline {
+            http_status: 403,
+            ..
+        }
+    ));
+    let body: serde_json::Value = serde_json::from_slice(&error_body_in(&window, &denied)).unwrap();
+    assert_eq!(body["error"], "无权查看");
+    assert_eq!(body["code"], "component_forbidden");
+    let internal = InboundFailure::Runtime(RuntimeError::Component(LiveError::internal(SECRET)));
+    assert!(matches!(
+        LcReply::from(&internal),
+        LcReply::Inline {
+            http_status: 500,
+            ..
+        }
+    ));
+    let body = error_body_in(&window, &internal);
+    let body = String::from_utf8_lossy(&body);
+    assert!(!body.contains("hunter2"), "{body}");
+    assert!(body.contains("component_internal"), "{body}");
+}

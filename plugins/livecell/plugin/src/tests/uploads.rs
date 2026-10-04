@@ -4,8 +4,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
-    LivecellRuntime, RenderContext, UploadError, UploadHandler, UploadedFile, PROTOCOL_VERSION,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellLimits,
+    LivecellRuntime, RenderContext, UploadHandler, UploadedFile, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -61,8 +61,8 @@ impl Uploads {
             let gate = gate.clone();
             async move {
                 match request.name.as_str() {
-                    "broken.txt" => return Err("disk full".into()),
-                    "busy.txt" => return Err(UploadError::Busy("writer slots full".to_string())),
+                    "broken.txt" => return Err(LiveError::internal("disk full")),
+                    "busy.txt" => return Err(LiveError::unavailable("writer slots full")),
                     "stall.txt" => {
                         entered.notify_one();
                         gate.notified().await;

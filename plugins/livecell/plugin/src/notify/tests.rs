@@ -1,4 +1,61 @@
 use super::*;
+use kxed_livecell::{LiveError, LiveErrorKind};
+
+const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
+
+fn round_trip(error: LiveError) -> (u16, Bytes, RuntimeError) {
+    let (reply, body) = match owner_failure(RuntimeError::Component(error)) {
+        Ok(pair) => pair,
+        Err(_) => panic!("a component failure must answer with a typed reply"),
+    };
+    let LcReply::Inline { http_status, .. } = reply else {
+        panic!("component failures reply inline: {reply:?}");
+    };
+    let restored = failure_from_reply(&body, "livecell notify reply");
+    (http_status, body, restored)
+}
+
+#[test]
+fn a_public_component_failure_keeps_kind_message_and_field_across_nodes() {
+    let (status, body, restored) = round_trip(
+        LiveError::invalid("标题不能为空")
+            .on_field("title")
+            .with_source(SECRET),
+    );
+    assert_eq!(status, 422);
+    assert!(!String::from_utf8_lossy(&body).contains("hunter2"));
+    assert_eq!(
+        restored,
+        RuntimeError::Component(LiveError::invalid("标题不能为空").on_field("title"))
+    );
+    let (status, _, restored) = round_trip(LiveError::forbidden("无权查看"));
+    assert_eq!(status, 403);
+    assert_eq!(
+        restored,
+        RuntimeError::Component(LiveError::forbidden("无权查看"))
+    );
+}
+
+#[test]
+fn a_private_component_failure_crosses_nodes_without_its_detail() {
+    for (error, kind, status) in [
+        (LiveError::internal(SECRET), LiveErrorKind::Internal, 500),
+        (
+            LiveError::unavailable(SECRET),
+            LiveErrorKind::Unavailable,
+            503,
+        ),
+    ] {
+        let (http_status, body, restored) = round_trip(error);
+        assert_eq!(http_status, status);
+        assert!(!String::from_utf8_lossy(&body).contains("hunter2"));
+        let RuntimeError::Component(restored) = restored else {
+            panic!("a component failure restores as a component failure");
+        };
+        assert_eq!(restored.kind(), kind);
+        assert!(!restored.detail().contains("hunter2"));
+    }
+}
 
 fn event(bytes: usize) -> Effect {
     Effect::Event {

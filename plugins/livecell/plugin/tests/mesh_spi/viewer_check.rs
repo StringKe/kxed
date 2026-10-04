@@ -25,7 +25,7 @@ impl AuthSessionValidator for Anyone {
 }
 
 async fn render(inbound: &Arc<LivecellInbound>, viewer: Value) -> Value {
-    let mut header = json!({"version": 5, "epoch": [1, 2, 3, 4, 5, 6, 7, 8], "op": "Render",
+    let mut header = json!({"version": 6, "epoch": [1, 2, 3, 4, 5, 6, 7, 8], "op": "Render",
         "channel": 0, "guard": null, "subject": null, "tenant": null, "auth_session": null});
     for (key, value) in viewer.as_object().expect("viewer fields") {
         header[key] = value.clone();

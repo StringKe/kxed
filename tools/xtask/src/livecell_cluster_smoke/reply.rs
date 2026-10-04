@@ -64,7 +64,7 @@ mod tests {
     /// owner 侧命令失败仍以 200 返回完整 ServerMessage，失败放在 error 字段。
     #[test]
     fn a_command_error_is_not_success() {
-        let body = r#"{"version":1,"page":"p","event_id":"e1","revision":1,"error":{"code":"component_error","message":"boom","operation_index":0,"target":"noop"},"assets":[],"effects":[]}"#;
+        let body = r#"{"version":1,"page":"p","event_id":"e1","revision":1,"error":{"code":"component_internal","message":"livecell component failed","operation_index":0,"target":"noop"},"assets":[],"effects":[]}"#;
         assert!(event_reply(body, "e1", 0).is_err());
     }
 

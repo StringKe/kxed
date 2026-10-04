@@ -45,10 +45,11 @@ impl<'a> Echo<'a> {
             (_, RuntimeError::Busy { .. }) => BUSY_CODE,
             (ClientKind::Connect, RuntimeError::Revision { .. }) => REVISION_CONFLICT_CODE,
             (ClientKind::Navigate, RuntimeError::Navigation(MountError::NotFound)) => "not_found",
-            (
-                ClientKind::Navigate,
-                RuntimeError::Forbidden | RuntimeError::Navigation(MountError::Forbidden),
-            ) => "forbidden",
+            (ClientKind::Navigate, RuntimeError::Forbidden) => "forbidden",
+            // 目标页组件拒绝挂载时旧 page 保持原状，只否定这次导航。
+            (ClientKind::Navigate, RuntimeError::Navigation(MountError::Component(live))) => {
+                live.code()
+            }
             _ => return None,
         };
         let message = crate::errors::public_runtime_message(error);
@@ -104,6 +105,12 @@ mod tests {
         assert_eq!(body["error"]["code"], "not_found");
         let denied = echo.rejection(ClientKind::Navigate, &RuntimeError::Forbidden);
         assert_eq!(decode(denied.unwrap())["error"]["code"], "forbidden");
+        let refused = RuntimeError::Navigation(MountError::Component(
+            kxed_livecell::LiveError::forbidden("无权查看"),
+        ));
+        let body = decode(echo.rejection(ClientKind::Navigate, &refused).unwrap());
+        assert_eq!(body["error"]["code"], "component_forbidden");
+        assert_eq!(body["error"]["message"], "无权查看");
         let conflict = RuntimeError::Revision {
             expected: 5,
             actual: 4,

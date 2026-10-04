@@ -161,7 +161,9 @@ mod tests {
                     size: 1,
                 })
             })
-            .on_discard(|_file, _viewer| async { Err("bucket offline".to_string()) }),
+            .on_discard(|_file, _viewer| async {
+                Err(kxed_livecell::LiveError::unavailable("bucket offline"))
+            }),
         );
         let file = UploadedFile {
             token: "stored/a".to_string(),
