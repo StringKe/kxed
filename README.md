@@ -108,7 +108,7 @@ kxed 依赖的 `fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有�
 
 | crate | 补丁修复的问题 | 不打补丁时 |
 |---|---|---|
-| `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数 | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout |
+| `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点 | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连 |
 | `sqlx-core` 0.9.0 | 连接回池时直接丢弃失联连接；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
 Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的两行。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。

@@ -11,7 +11,7 @@
 
 ## fred 10.1.0
 
-副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command` 与 `src/utils.rs` 的 `basic_request_response`、`request_response`。
+副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，以及 `src/router/commands.rs` 的 `process_ask`、`process_moved`。
 
 ### Backpressure 计数泄漏
 
@@ -29,7 +29,15 @@
 
 **回归测试。** `capabilities/task/tests/storage_redis/late_writes.rs` 的 `admissions_abandoned_while_redis_is_down_are_not_written_after_reconnect`，在原版 fred 下 FAIL。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。两处修复分别核对，只修了一处时保留副本与另一处补丁。
+### cluster 的 ASK 重定向发回源节点
+
+**上游缺陷。** slot 迁移期间，源节点对不在本地的 key 回 `ASK <slot> <目标节点>`。`process_ask` 把 `ASKING` 发到目标节点，但重发的命令只设了 `hasher`，仍按缓存的 slot map 路由回源节点，于是再次收到 `ASK`，循环到 `ASKING` 次数耗尽。耗尽后 `process_ask` 返回错误，router task 随之结束，整个 client 不再重连；调用方看到 `Max attempts reached.`。上游 main 分支的 `process_ask` 与 10.1.0 相同。
+
+**补丁。** `ASKING` 成功后把命令的 `cluster_node` 设为 `ASK` 给出的节点，命令与 `ASKING` 走同一连接；`ASKING` 失败时只让这条命令失败并按重连策略 `defer_reconnection`，不结束 router task。`process_moved` 重发前清掉 `cluster_node`，`ASK` 之后又收到 `MOVED` 的命令按刷新后的 slot map 路由。
+
+**回归测试。** `plugins/redis/tests/topology/cluster/redirect.rs` 的 `ask_and_moved_redirects_follow_a_slot_migration`，由 `cargo xtask services rounds --only redis-cluster` 运行，在原版 fred 下迁移中写新 key 返回 `Max attempts reached.` 而 FAIL。
+
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
 
 ## sqlx-core 0.9.0
 

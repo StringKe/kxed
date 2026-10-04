@@ -273,9 +273,12 @@ async fn process_ask(
   .await;
   if let Err(e) = asking_result {
     command.respond_to_caller(Err(e.clone()));
-    return Err(e);
+    // kxed patch: 单条命令的 ASKING 次数耗尽只让这条命令失败，按重连策略恢复连接，不结束整个 router task。
+    return utils::defer_reconnection(inner, router, Some(&server), e, false);
   }
 
+  // kxed patch: ASKING 只对同一连接上的下一条命令生效，命令必须发往 ASK 指定的节点，不能按 slot 缓存回到源节点。
+  command.cluster_node = Some(server);
   if let Err(error) = write_command_t!(inner, router, command) {
     _debug!(inner, "Error sending command after ASKING: {:?}", error);
     Err(error)
@@ -306,6 +309,8 @@ async fn process_moved(
     return Ok(());
   }
 
+  // kxed patch: MOVED 之后按刷新后的 slot 缓存路由，不再沿用此前 ASK 指定的节点。
+  command.cluster_node = None;
   if let Err(error) = write_command_t!(inner, router, command) {
     _debug!(inner, "Error sending command after MOVED: {:?}", error);
     Err(error)
