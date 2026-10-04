@@ -2,7 +2,7 @@
 
 单进程 SDUI 示例：一个 binary 注册 13 条 Livecell 页面路由，覆盖字段与声明式校验、原生事件动作、表格、只读详情、仪表盘、三个编辑器、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
 
-这个普通示例通过 facade crate `kxed` 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
+这个普通示例通过 facade crate `kxed` 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件，并开启 `security` 装载 `SecurityPlugin`：每个响应带 `REQUIRED_CSP`，页面在 `script-src 'self'` 下运行。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
 
 ## 运行
 
@@ -10,7 +10,7 @@
 cargo run --locked -p kxed-example-livecell-foundation
 ```
 
-进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。`RuntimeConfig::ephemeral()` 提供 loopback 与临时内部端口，无需配置文件。端口被占用时可指定 `KXED_EXAMPLE_HTTP_BIND=127.0.0.1:18081`。
+进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。`main.rs` 的 `runtime_config()` 用 `ConfigLoader::testing()` 给出 loopback 与临时内部端口，并写入 CSP、body 上限与本机限流，无需配置文件。端口被占用时可指定 `KXED_EXAMPLE_HTTP_BIND=127.0.0.1:18081`。
 
 浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
 
@@ -97,7 +97,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 ## 关键代码
 
-- [src/main.rs](src/main.rs)：组合上传 handler、SDUI 页面与 Fly Panel，将 runtime 交给推送任务，再注册到 App。页面 factory 只构造组件和克隆句柄，不取数。
+- [src/main.rs](src/main.rs)：组合上传 handler、SDUI 页面与 Fly Panel，将 runtime 交给推送任务，再与 `SecurityPlugin` 一起注册到 App。页面 factory 只构造组件和克隆句柄，不取数。
 - [src/admin/mod.rs](src/admin/mod.rs)：使用 Fly `Panel` 统一注册便签 CRUD，显式声明公开示例的入口权限。
 - [src/pages/contact.rs](src/pages/contact.rs)：渲染、服务端校验与提交面读同一组 Field 声明，合同见 [校验与提交面](../../docs/SDUI.md#校验与提交面)。
 - [src/pages/users.rs](src/pages/users.rs)：mount 从 URL 重建查询后加载数据，事件通过 `TableEvent::Reload` 和 `sync_url` 更新查询与地址。
