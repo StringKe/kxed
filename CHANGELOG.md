@@ -8,7 +8,26 @@
 
 - `LivecellLimits::max_upload_bytes` 默认由 32 MiB 改为 2 MiB，与 `server.http.max_body_bytes` 默认一致；`server.http.max_body_bytes` 小于 Livecell 上传上限时启动失败，错误只写两个键名。
 - `TaskStoreError::Overloaded` 的 HTTP code 由 `task_storage_unavailable` 改为 `task_storage_overloaded`，仍是 503。
-- Fabric `HELLO_VERSION` 由 6 升到 7，Hello 携带 wire 形状表。v6 与 v7 进程建不成 session，滚动升级必须整批替换 binary。
+- Fabric `HELLO_VERSION` 由 6 升到 8，wire 不兼容，N>1 必须整批替换 binary。Hello 携带 wire 形状表；Fabric TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，之后全部帧走 AES-256-GCM record 层；gossip 每个 datagram 改为 AES-256-GCM 封装加 1024 位重放窗口，chitchat 的 `cluster_id` 不再带 PSK 后缀，gossip kv 不再带 keyed MAC。
+- Fabric 的任一 bind 或 advertise 不是回环地址时必须配置 `fabric.psk`，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`；四个端点都在回环时用内置回环 key 走同一条加密路径。迁移：多节点部署给全部进程配置同一个至少 32 字节的 PSK。PSK 部署允许节点间经过 DNAT/SNAT。
+- 删除 gauge `kxed_fabric_psk_configured`、告警 `KxedFabricPskMissing`，以及缺 PSK 与公网地址两条启动 warn。`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 名称不变，语义改为对端持不同密钥。
+- benchmark 删除 `KXED_BENCH_FABRIC_PSK` 与 `ORCH_CONFIG` 的 `"psk"` 字段，全部被测进程由 launcher 注入 harness PSK（`kxed_bench::launch::FABRIC_PSK`）。
+- 跨能力调用统一从 `&AppCtx` 发起：prelude 导出 `AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxResidents::resident`、`AppCtxPush`（`push`、`broadcast`，原 `AppCtxExt`）与 `CallFailure`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与 `#[event]` 生成的 `emit`、`#[task]` 生成的 `submit`/`submit_at`/`submit_after`/`schedule_cron`、`kxed::dispatch_app_ctx`、`kxed::dispatch_deadline`、`ResidentCtx::state`、`Ws::state`、`ConnCtx::state`、`UdpCtx::state`。迁移：`T::submit(&service, opts)` 改为 `ctx.submit(task, opts)`，`event.emit()` 改为 `ctx.emit(event)`，`kxed::resident::<R>(id)` 改为 `ctx.resident::<R>(id)`，`x.state::<T>()` 改为 `x.app().state::<T>()`。
+- `ResidentCtx`、`Ws`、`ConnCtx`、`UdpCtx` 与 `TaskContext` 提供 `app() -> &AppCtx`；业务 TCP 的 `ConnCtx::app()` 现在能读到进程 state。
+- `#[dispatch] async fn f(x: T)` 的调用形态改为 `f(&ctx, x).await`，业务参数不能命名为 `app`；选路从调用方 `AppCtx` 的 runtime 视图取，runtime 不在运行态时返回 503 `dispatch_unavailable`；`DispatchReg.call` 改为 `fn(AppCtx, Bytes)`。dispatch 的 wire 帧不变。
+- 删除进程级全局 runtime、Event 与 Resident 槽，同一进程不再拒绝第二个 `EventService` 或 `ResidentService`。
+- 错误分类改由 `CallFailure` 推导 HTTP 状态：可重试的一律 503，可能已执行的不是 503。`TaskControlError::Timeout` 不再可重试（504）；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed`、`CronScheduleError::NoExecutor` 改为可重试；`ResidentCallError::Business` 与 `Activate` 的 code 为 `resident_business`、`resident_activate`。
+- Task 存储：`TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`，`TaskStore::prune` 新增 `grace` 参数；`TaskLookupError` 与 `TaskStatusError` 新增 `Expired`（410 `task_result_expired`），持久路径的 `TaskHandle::result` 也会返回 `ResultReadError::ResultExpired`。迁移：自定义 `TaskStore` 与测试包装 store 同步两个签名。
+- Task 持久终态记录过了 `tasks.results.ttl` 后再留一个宽限期（等于 result_ttl）才物理删除，物理留存最长约 2×result_ttl；宽限期内读成 410，404 只表示从未存在、已回收或类型不符。
+- Task Redis 脚本回复改为 `[nonce, reply]`，`get` 与 `inspect` 的回复带 `found`、`expired`、`absent` 标签；namespace 数据格式不变。
+- Task 远端执行请求 wire 拒收无租约且 kind 为 0 的帧（`Serialization`）。
+- Livecell 组件错误改为类型化 `LiveError`（`Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`），组件方法返回 `LiveResult`。wire 的 `component_error` 拆成 7 个 `component_*` code，`Internal` 由 422 改为 500。删除 `MountContext::deny_access`、`mark_unavailable`、`UploadError`、`MountError::Forbidden`、`MountError::Unavailable`；`authorize_query` 返回 `ComponentFuture`，`UploadHandler` 与 `on_discard` 返回 `LiveResult`。迁移：`Err(String)` 按语义改成 `LiveError::invalid`、`forbidden`、`not_found` 或 `.or_unavailable()?`，`deny_access` 改成 `return Err(LiveError::forbidden(..))`。
+- Livecell 跨节点转发的 `LC_VERSION` 由 5 改为 6，N>1 整批替换。
+- Livecell `REQUIRED_CSP` 去掉 `script-src` 的 `'unsafe-eval'` 与 `'unsafe-inline'`；与 SecurityPlugin 同装时不再要求 `'unsafe-eval'`，改为要求 style 的 `style-src-elem` 与 `style-src-attr` 都放行 `'unsafe-inline'`（同一 directive 带 nonce 或 hash 时按缺失处理）。
+- Livecell vendor 换成 Alpine CSP 构建 3.17.4，模板表达式只能用 Alpine CSP 子集；`window.$kxed`、magic 与内置组件在 `alpine:init` 时注册，第三方 before_alpine 脚本顶层不能读 `window.$kxed`。加载顺序为 `theme.js` -> Morph -> runtime -> 第三方 before_alpine -> Alpine CSP 构建 -> application。
+- Livecell 删除 `script!`/`style!(inline:)`、`AssetSource::Inline`、wire 的 `inline` 资产来源与 `LivecellRuntime::prewarm_assets`；`file:` 资产经编译期资产表在任一节点可解析。迁移：一次性样式写成 crate 内的文件。
+- Livecell 默认 `NotificationRenderer` 的已读与关闭改为 `data-livecell-click` 委托属性；`Document::to_html` 不再注入内联脚本，首屏主题改由同源 `assets/theme.js` 写入。
+- SDUI 全部模板进入 Alpine CSP 子集；删除 `sdui/assets/countdown.js` 与 `panel-state.js`；`ActionChrome::keydown_directive` 删除，改为 `shortcut_bindings()`。渲染标记改用 `data-livecell-copy`、`data-livecell-update`、`data-livecell-reorder`、`data-livecell-indeterminate`、`data-livecell-hide-broken`、`data-livecell-tabs` 与 `data-livecell-shortcut`。
 - `fabric.psk` 下限由 8 字符改为 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`）。迁移：换成至少 32 字节的随机值，例如 `openssl rand -hex 32`。
 - `AppErr` 的 dispatch 应答与 Resident 业务错误 wire 形状改为 `(status, message, code, retry_after_secs, details)`，与旧进程不兼容，滚动升级整批替换。
 - postcard 解码要求恰好用尽输入，Event、Task、Resident 与 dispatch 帧末尾多出字节按解码失败处理，旧进程不再丢弃新进程追加的尾字段。
@@ -44,7 +63,7 @@
 - SQL 表 `kxed_task_records` 新增 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained` 四列，启动时自动补列。
 - 指标改名：`kxed_task_duration_seconds_total` 由直方图 `kxed_task_duration_seconds{mode,status}` 取代；`kxed_livecell_forward_micros_total`、`kxed_livecell_forward_owner_micros_total`、`kxed_livecell_upload_handler_micros_total` 改为同名的 `*_seconds_total`，单位为秒。迁移：更新 dashboard 与告警表达式。
 - `kxed_dispatch_schema_mismatch_total` 增加 `reason="decode|identity|version"` label。
-- `ResidentCtx::state::<T>()` 返回 `Option<Arc<T>>`，与 `AppCtx::state` 同形；`ResidentError::StateMissing` 删除。
+- `ResidentError::StateMissing` 删除，实体代码经 `ResidentCtx::app().state::<T>()` 读 state，返回 `Option<Arc<T>>`。
 - `ResidentSettingsError` 改为 `{ field, rule }`，新增 `ResidentSettingRule` 与 `ResidentSettingBound`；facade 按 `residents.*` 公开键报错。
 - `residents.call_timeout + residents.deactivate_timeout` 超过 9s 600ms 时启动失败。
 - facade 再导出的 `kxed::tower_http` 为 tower-http 0.7，`kxed_plugin_session::tower_sessions` 为 tower-sessions 0.15。直接使用这两个再导出的应用按上游 0.7 与 0.15 的变更调整。
@@ -61,7 +80,7 @@
 - Auth：有状态 token 的 abilities 成为账户权限上限：受限 token 只拿到 grants 与 abilities 的交集、没有角色，空 abilities 只能访问 public 路径。
 - Livecell：`NavigationAuthorizeRequest.reason` 的类型由 `MountReason` 改为 `AuthorizeReason { Navigate, Remount, Command }`。
 - Livecell：engine 的 `Notification` 改名为 `NotificationRecord`，`NotificationRenderer` 参数为 `&[NotificationRecord]`。
-- Livecell：`kxed_livecell::REQUIRED_CSP` 的 `connect-src` 收窄为 `'self'`。
+- Livecell：`kxed_livecell::REQUIRED_CSP` 的 `connect-src` 收窄为 `'self'`，完整策略为 `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。
 - SDUI 内置校验与字段默认文案由中文改为英文，例如 `The :attribute field is required.`。依赖原文案的断言与覆盖需要更新。
 - Fly：`AccountService::login` 新增 `source: Option<IpAddr>` 参数。
 - Fly：`RecordError::permanent` 映射为 `ResourceErrorKind::Invalid`（原为 `Conflict`）；SeaORM 适配的无效游标、筛选值、字段类型不符与非对象写入返回 Invalid。
@@ -106,7 +125,14 @@
 - 宏：`#[on]` 可选第二个参数 `ctx: AppCtx`，`#[dispatch]` 允许一个不进 wire 的 `AppCtx` 参数。
 - `#[dispatch]` 框架错误一律带 code：`dispatch_unavailable`、`dispatch_timeout`、`dispatch_reply_undecodable`、`dispatch_encode`、`dispatch_panic` 等；远端应答解不开返回 502。
 - Fabric：`WireShape`、`MAX_WIRE_SHAPES`、`HELLO_VERSION`、`FabricHandle::boot_gated_with_wire_shapes`、`peer_wire_shape_matches`；`reset_peak_live_nodes` 公开并返回 u64。
-- Fabric：未配置 PSK、被动加入且 quorum 为 1、bind 或 advertise 为公网地址时启动写 warn。
+- Fabric：被动加入且 quorum 为 1 时写 warn。
+- Fabric：接纳被拒的 dial 用独立错误类型识别，至多等一个 mesh tick（100ms）重拨，不按连续失败翻倍。
+- `CallFailure` trait（`code`、`is_retryable`、`may_have_executed`）与 `app_err_of`、`call_failure_status`，经 `kxed_core`、`kxed` 根与 prelude 导出；`Reject`、Task、Cron 与 Resident 的错误都实现它。
+- Livecell：`LiveError`、`LiveErrorKind`、`LiveResult`、`LiveResultExt`；`CommandError` 与 `KxedCommandError` 新增可选 `field`，HTTP 错误体在组件错误时带 `code` 与 `field`；带 field 的 `Invalid` 自动写入字段校验信息。
+- Livecell：runtime 注册 16 个 `Alpine.data` 组件（`kxedDisclosure`、`kxedMenu`、`kxedDrawer` 等）与 7 个委托属性和 directive，见 [LIVECELL](docs/LIVECELL.md#alpine-csp-子集)。
+- Fly：`impl From<ResourceError> for LiveError`。
+- fuzz：`fuzz/` nightly 独立 workspace 与 19 个 target，各 crate 的 `fuzz` feature 打开 `fuzz_entry` 入口；`cargo xtask fuzz list|lock|check|run|replay|cmin`；gate 在 `advisory` 后新增 `fuzz-check`，advisory 另审计 `fuzz/Cargo.lock`；`.github/workflows/fuzz.yml` 每日定时运行，CI lint job 运行 `fuzz-check`。
+- xtask：`cargo xtask db-outage` 的 PASS 行新增 `read_expired=` 与 `reply_mismatch=`，`reply_mismatch>0` 判 FAIL。
 - Presence：`presence.single_connection` 在每个进程 start 时打开单登录；只用 `set_single_connection` 打开且进程处于集群时写 warn。
 - Livecell：`UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})`，集群中声明 `ProcessLocal` 时启动失败；`LivecellRuntime::upload_locality()`、`report_upload_store_degraded()`、`recovery_enabled()`。
 - Auth：`AuthGuards::requires_identity`、`TokenScope` 与 `AuthGuards::token_scope`。
@@ -115,12 +141,12 @@
 - SDUI：`Validator::from_schema`、`without`、`schema`，`Dehydrator::from_schema`（白名单提交面）、`without`、`schema`，`impl IntoSchema for SchemaSource`，`Action::modal_form()`，`Infolist::from_schema`。
 - Fly：`ResourceContract` 的 `validator`、`dehydrator`、`infolist`、`routes`、`record_id` 有默认实现，从 `form()` 等派生；`ResourceErrorKind::Invalid` 与 `ResourceError::invalid`、`on_field`、`field`。
 - Fly：`seaorm::SeaOrmAccountService` 是 `AccountService` 的参考实现，支持 SQLite、PostgreSQL、MySQL 与 TiDB：argon2 密码哈希、按（账户, 来源）、来源与账户三维登录限流、AES-256-GCM 加密落库的 TOTP 密钥与待启用期限、逐条加盐的恢复码、成员资格与安全戳轮换；管理面 `migrate`、`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`、`import_totp`。fly-tenant 示例改用它。
-- 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_duration_seconds`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_psk_configured`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。
+- 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_duration_seconds`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。
 - 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。
 - `/readyz` 在 503 时正文首行为 `not ready`，之后每行一个 `reason:`。
 - 可观测性：`deploy/observability/prometheus-service.yaml`（kxed-service 组 12 条告警）与 Grafana dashboard `grafana-kxed.json`。
 - 部署：镜像接受 `KXED_REVISION` 与 `KXED_VERSION` 构建参数并带 5 个 OCI LABEL；多进程 preset 写出 `expected_nodes`；k8s 副本按节点分散；`deploy/README.md` 补数据层运维手册。
-- CI：`ci.yml`、`deploy.yml`、`services.yml` 三个 workflow，action 固定到 commit SHA，Dependabot 覆盖 github-actions。
+- CI：`ci.yml`、`deploy.yml`、`services.yml`、`fuzz.yml` 四个 workflow，action 固定到 commit SHA，Dependabot 覆盖 github-actions。
 - xtask：`cargo xtask docs-check` 核对 LAYOUT 目录树、相对链接与标题锚点。
 - xtask：`cargo xtask reliability` 聚合发布前的可靠性场景。
 - xtask：`cargo xtask services rounds` 是真实库轮次的唯一来源。
@@ -140,7 +166,7 @@
 - 文档：上手教程新增第 9 节 Result dispatch 与第 10 节 Search，代码进入 chat-backend 工程并由 guide-check 运行；原排查与下一步顺延为第 11、12 节。
 - 文档：Kubernetes 部署给出由框架内存预算推导 `limits.memory` 的公式与算例，以及自加 HPA 时副本区间的约束。
 - 文档：Redis plugin README 写明下游需要的 Fred `[patch.crates-io]`。
-- 文档：`third_party/README.md` 记录 fred 与 sqlx-core 补丁所基于的上游 `.crate` SHA-256 与核对方法。
+- 文档：`third_party/README.md` 记录 chitchat、fred 与 sqlx-core 补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件。
 - SDUI：`Schema::field_names()` 按声明顺序列出表单的顶层非敏感字段名，`Schema::project(record)` 从记录里只取这些字段，`Table::from_schema(state, form)` 为每个字段生成一列文本。
 - Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
 
@@ -172,6 +198,15 @@
 - 部署：production 下 session cookie 为 `Secure`；代理拓扑的 `server.connections.max_per_source` 设为 4096；EC2 binary 按 revision 安装；nginx、caddy、redis 与 debian 镜像升级。
 - 示例 full-backend 与 plugin-stack 删除手写的提交结局包装，Task 提交错误直接经框架转换成 `AppErr`。504 `commit_unknown` 正文多一个 `message` 字段，`error` 与 `task_id` 不变。
 - 示例 full-backend 的心跳 Cron 改用 `App::cron`，`main` 回到 `App::run()`。
+- Fabric writer 把一个批次拷贝进连续缓冲加密后一次 `write_all` 写出，不再使用零拷贝 vectored write。
+- Task：`kxed_task_result_read_total{outcome="expired"}` 也由持久存储路径计数；Redis 回复错位写 error 日志 `Redis reply does not belong to this call`，带 `operation` 与 `expected_nonce`，读返回 `Unavailable`，写返回 `CommitUnknown`。
+- Livecell：事件阶段的 `Unavailable` 不自动重发；mount、只读 query 与 `authorize_query` 的 `Unavailable` 回带 `Retry-After` 的 503。`LiveComponent::query` 的默认实现由 422 改为 404 `component_not_found`。WebSocket 上 Navigate 的目标组件拒绝挂载时只否定这次命令，连接保持。
+- Livecell：`runtime.js` 体积预算由 100 KiB 改为 116 KiB（118,784 B）。
+- Fly：`ResourceError` 交给 runtime 时按 kind 映射状态码，`Failed` 为 503，`PanelAccess` 的 `Err(String)` 在边界处视为 `Unavailable`。
+- 示例 livecell-foundation 默认装载 SecurityPlugin，页面在 `REQUIRED_CSP` 下运行。
+- code-shape 不审计 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建，校验值记在同目录 README。
+- `vp test` 包含用本机 Chrome 的真实浏览器用例，`KXED_BROWSER_CHROME` 指定 Chrome 路径。
+- macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`），inventory 构造器经 ASan 插桩后 macOS ld 报错（dtolnay/inventory#90）；Linux 与 CI 仍用 ASan。
 
 ### 修复
 
@@ -185,3 +220,5 @@
 - k8s app overlay 的探针与抓取改到 9090 运维端口。
 - db-outage 场景改用 `server.http.handler_timeout`，挂住的请求按 504 计入有界失败。
 - Task SQL 真实库用例的 `KXED_TEST_TASK_DATABASE_URL` 指向 SQLite 时直接失败，不再打印 SKIP 后计为通过。
+- Fabric：引入 `third_party/chitchat`（0.13.0 补丁），多字节字符开头的 gossip key 不再让 chitchat panic；持有 PSK 的对端可以触发该问题。
+- Task：持久记录过保留期后读成 410 而不是 404，墙钟前跳与 prune 不再让刚成功的记录在宽限期内读成不存在（B645，见 [验收记录](docs/verification/2026-10-04-b645-task-storage.md)）。

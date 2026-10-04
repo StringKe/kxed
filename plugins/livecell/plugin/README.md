@@ -17,7 +17,7 @@ kxed-plugin-livecell = "0.1"
 - `LivecellPlugin`：build 期挂 WebSocket 路由与能力发现 GET，start 期挂 HTTP router、页面清扫任务与转发面，drain 期回收全部远端 attachment 并拒绝新的远端连接。
 - 转发与恢复的 `auto`：`livecell.forward.enabled` 不是 `false` 且进程接公开连接时，start 期就建好转发器并登记 owner 侧路由；启动配置声明集群时立即激活，否则在运行期首次观察到集群成员时激活（pinned tag 归址、Relay 扇出、资产预热），`livecell.recovery` 的 `auto` 同时打开。激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。显式 `true` 且进程不接公开连接时 build 失败；`auto` 下的限额在 build 期按「可能开启」校验。
 - 路径裁决：装了 `AuthPlugin` 或 `AuthorizationPlugin` 时注入 `NavigationAuthorizer`。navigate、remount 以及已打开页面上的 event、query 与上传都按页面路径复查 `auth.guard_paths`、`auth.required_paths`/`default_policy` 与 authz 策略（action 按 GET，表示仍可查看该页）；匿名 viewer 进入要求登录的路径时 navigate 改为整页加载，重挂与命令回 forbidden。受限 token 的 abilities 上限同样生效。
-- owner 侧复核转发来的已认证 viewer：Render、Connect、Message 与上传授权、提交在执行前按本机 `AuthGuards` 确认 guard、subject、tenant 与认证记录 ID 属于一条有效记录，不符回 Unauthorized，存储故障回 Busy；只接受 JWT 的 guard 没有记录可查，依赖 Fabric PSK 准入。
+- owner 侧复核转发来的已认证 viewer：Render、Connect、Message 与上传授权、提交在执行前按本机 `AuthGuards` 确认 guard、subject、tenant 与认证记录 ID 属于一条有效记录，不符回 Unauthorized，存储故障回 Busy；只接受 JWT 的 guard 没有记录可查，依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
 - `livecell.*` typed `ConfigSection`：`LivecellSection` 及其 `recovery` / `forward` 两组设置是默认值、取值范围与 fail-closed 校验的唯一 owner。
 - Pinned 归址：page token 前 16 个十六进制字符是铸造进程的归址标签，`Locality` 的 Local / Foreign / Gone / Unsettled 四态判定在本 package 内完成。
 - 转发面：HTTP 命令、首屏渲染、上传三段式与 WebSocket 代理会话的单跳投递，含准入闸、按来源令牌桶、大响应分块暂存与拉取。

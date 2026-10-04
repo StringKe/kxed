@@ -10,20 +10,24 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | AckBatch | Fabric 对 `tell_acked` 的批量确认，只证明帧已进入对端 mailbox，不证明 handler 已执行 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | assembly | 把 capability 与 plugin 装进同一个 `PluginManager` 的组合方式。facade 的 `App::new()` 是私有默认 assembly，应用也可以直接依赖各 crate 自己组装 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
+| Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | ask、tell | Fabric 的两种发送原语。ask 等待一次应答，tell 只投递不等结果；都不进入 `kxed::prelude` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
+| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()`、`is_retryable()`（确定未执行）与 `may_have_executed()`，HTTP 状态码由它推导，可重试的一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | credit | Fabric 每个 session 的发送信用，窗口 256 条。无信用时 tell 立即返回 `Busy` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，由内容派生 `CronScheduleId`；occurrence 是它在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | Departing | 进程优雅退出时在关闭 Fabric session 前发出的控制帧，对端据此确认它已主动离开 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
+| Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。给出时启动期校验 quorum 是它的严格多数派 | [RESIDENT 第 8 节](RESIDENT.md#8-配置) |
 | Fabric | 进程之间的内部传输底座，负责成员、session、本机投递与放置视图。不是 Plugin，也不是业务 API | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
+| fuzz target | `fuzz/` 里针对一个不可信输入解码入口的 libFuzzer 入口，登记在 `kxed_fuzz::TARGETS`，由 `cargo xtask fuzz run` 运行 | [CONTRIBUTING](../CONTRIBUTING.md#fuzz) |
 | generation | 进程身份的代次。同一 `NodeId` 重启后 generation 变化，旧代次的帧与结算不再生效 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#成员面与放置视图) |
 | HRW | Rendezvous Hashing：在候选集上对 key 逐个打分，最高分者为 owner。加入一个节点只迁移约 `1/N` 的 key，没有全局选主 | [RESIDENT 第 5.1 节](RESIDENT.md#51-候选集与-hrw) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
@@ -32,6 +36,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Indeterminate | Task 远端执行的结局之一：请求已交出但结果未知，handler 可能已运行。默认不重试 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_ttl` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
+| LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | membership | 经 chitchat gossip 维护的活进程集合，与 TCP session 状态分离 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#成员面与放置视图) |
 | mesh | 活进程之间两两一条 TCP session 构成的网络 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
@@ -43,6 +48,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
 | quorum | `fabric.placement.quorum`：放置视图生效所需的指纹一致成员数（含本机）。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
+| record 层 | Fabric TCP 在 Noise 握手之后的加密层：每条 record 是 u16 长度加 AES-256-GCM 密文，两个方向各用从 0 起的 nonce 计数器 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#安全与可观测性) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行 | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |

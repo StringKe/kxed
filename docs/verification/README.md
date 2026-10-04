@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-04 B645 持久 Task 过期与 Redis 回复错位](2026-10-04-b645-task-storage.md) | `e6c0f23e`，rebase 进 main 后为 `54efbeba`、`d1f90574`、`4cec2e55` | 宽限期内过期记录读成 410、Redis 回复 nonce 封套；保留期合同与 `reply_integrity` 在 Redis、Valkey 上 PASS，db-outage valkey stop 与 pause 在 N=1、N=3 下 PASS 且 `reply_mismatch=0`；blackhole、faketime 与 fred 错位机制 UNKNOWN |
 | [2026-10-04 本机 OrbStack Linux 65070a3a](2026-10-04-65070a3a-linux.md) | `65070a3a`，另列 binary 摘要 | OrbStack VM 内 root 特权容器（aarch64，glibc 2.41）上 C5 慢盘、L14 在 `MALLOC_ARENA_MAX=2` 下 60s 3 次与 180s 对照、S20 的 Linux RSS 3 次、`cargo xtask reliability` 8 步与 Resident 补跑 3 次，全部 PASS；tmpfs 不支持 fsfreeze；`dbdda32b` 上 db-outage 直连容器地址 36 格 PASS，黑洞下 Fred 连接在首次重传后约 5.2s 以 `ETIMEDOUT` 中止，`TCP_USER_TIMEOUT` 5000ms 生效 |
 | [2026-10-03 本机 629ed117](2026-10-03-629ed117-local.md) | `629ed117`，另列 binary 摘要 | 本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，C2、C3、C4（含黑洞）、C5b、C6 故障注入；L12-ws、L13、L19、L24、S17 两次 FAIL，L14、S23 间歇 FAIL；末节为修复后在 `75e422a2` 上的复跑，七项各 2 次 PASS |
 | [2026-10-03 本机 S24](2026-10-03-s24-local.md) | 基线 3 次为 `845ef55f` 填入上限前的工作树，确认运行为 `845ef55f`，另列 binary 摘要 | 本机 S24 Fly Resource 表格排序、翻页、筛选的服务端每事件耗时与回执字节，第 3.9 节 S24 上限的基线；第 2 次过载恢复 FAIL |
