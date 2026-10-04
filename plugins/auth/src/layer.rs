@@ -161,7 +161,7 @@ async fn resolve(
         .map_err(|_| Rejection::Conflict)
 }
 
-fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rejection> {
+pub(crate) fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rejection> {
     let mut values = request.headers().get_all(AUTHORIZATION).iter();
     let Some(value) = values.next() else {
         return Ok(None);
@@ -189,7 +189,7 @@ fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rej
     Ok(Some(token))
 }
 
-enum Rejection {
+pub(crate) enum Rejection {
     BadRequest,
     Unauthorized,
     Conflict,

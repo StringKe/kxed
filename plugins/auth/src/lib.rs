@@ -4,6 +4,9 @@
 
 mod cleanup;
 mod config;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod guards;
 mod jwt;
 mod layer;

@@ -5,6 +5,9 @@
 mod body_limit;
 mod config;
 mod csrf;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod layer;
 mod origin;
 mod plugin;

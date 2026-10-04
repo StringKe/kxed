@@ -1,0 +1,103 @@
+//! `fuzz/` 的入口：对端节点经 mesh 发来的转发 header、应答与载荷走生产解码路径，违反不变式时 panic。
+//! 入口返回输入是否解码成功，种子测试据此确认 target 有合法样本。
+
+use crate::forward::{
+    effect_from_value, effect_to_value, LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp,
+    LcRelayBody, LcRender, LcReply, LcUploadAuth, LcUploadCommit, LcUploadRelease,
+};
+use crate::mesh::MAX_MESH_HEADER;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+fn json<T: Serialize + DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    let value: T = serde_json::from_slice(bytes).ok()?;
+    let first = serde_json::to_vec(&value).expect("a decoded payload re-encodes");
+    let again: T = serde_json::from_slice(&first).expect("re-encoded payload decodes");
+    assert_eq!(serde_json::to_vec(&again).ok(), Some(first));
+    Some(again)
+}
+
+fn header(bytes: &[u8]) -> bool {
+    let Ok(header) = LcHeader::decode(bytes) else {
+        return false;
+    };
+    let encoded = header.encode().expect("a decoded header re-encodes");
+    assert!(encoded.len() <= MAX_MESH_HEADER);
+    let again = LcHeader::decode(&encoded).expect("re-encoded header decodes");
+    assert_eq!(again.viewer(), header.viewer());
+    true
+}
+
+fn reply(bytes: &[u8]) -> bool {
+    let Ok(reply) = LcReply::decode(bytes) else {
+        return false;
+    };
+    let encoded = reply.encode().expect("a decoded reply re-encodes");
+    LcReply::decode(&encoded).expect("re-encoded reply decodes");
+    true
+}
+
+/// relay 载荷的 effect 按 kind 标签重建，重建结果再编码必须是不动点。
+fn relay(bytes: &[u8]) -> bool {
+    let Some(body) = json::<LcRelayBody>(bytes) else {
+        return false;
+    };
+    if let LcRelayBody::Inline(relay) = body {
+        if let Ok(effect) = effect_from_value(relay.delivery.effect) {
+            let value = effect_to_value(&effect).expect("a rebuilt effect encodes");
+            let again = effect_from_value(value.clone()).expect("an effect value rebuilds");
+            assert_eq!(effect_to_value(&again).ok(), Some(value));
+        }
+    }
+    true
+}
+
+/// 首字节选类型：转发 header、owner 应答、relay 载荷与各 inbound 载荷。
+pub fn forward(data: &[u8]) -> bool {
+    let Some((selector, bytes)) = data.split_first() else {
+        return false;
+    };
+    match selector % 9 {
+        0 => header(bytes),
+        1 => reply(bytes),
+        2 => relay(bytes),
+        3 => json::<LcMessage>(bytes).is_some(),
+        4 => json::<LcRender>(bytes).is_some(),
+        5 => json::<LcNotify>(bytes).is_some(),
+        6 => json::<LcNotificationAction>(bytes).is_some(),
+        7 => json::<LcUploadAuth>(bytes).is_some(),
+        _ => json::<LcUploadCommit>(bytes).is_some() | json::<LcUploadRelease>(bytes).is_some(),
+    }
+}
+
+/// 合法样本，`fuzz/tests/seeds.rs` 校验后写入初始语料。
+pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
+    let viewer = kxed_livecell::Viewer::authenticated("alice")
+        .with_tenant("alpha")
+        .with_guard("admin")
+        .with_auth_session("session");
+    let header = LcHeader::from_viewer([1; 8], LcOp::Connect, &viewer);
+    let samples: [(u8, Vec<u8>); 4] = [
+        (0, header.encode().expect("seed header").to_vec()),
+        (
+            1,
+            br#"{"Stream":{"http_status":200,"session":"s","stream":7,"chunks":2,"bytes":9}}"#
+                .to_vec(),
+        ),
+        (
+            2,
+            br#"{"inline":{"target":{"topic":"orders"},"delivery":{"effect":{"kind":"morph","target":"main","html":"<p>x</p>"},"assets":[]},"seq":3}}"#.to_vec(),
+        ),
+        (
+            5,
+            br#"{"session":"s","level":"info","message":"saved"}"#.to_vec(),
+        ),
+    ];
+    samples
+        .into_iter()
+        .map(|(selector, mut bytes)| {
+            bytes.insert(0, selector);
+            ("livecell_forward_wire", bytes)
+        })
+        .collect()
+}

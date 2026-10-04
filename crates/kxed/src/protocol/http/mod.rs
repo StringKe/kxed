@@ -7,6 +7,8 @@ mod trace;
 
 pub(crate) use admission::track_http_requests;
 pub(crate) use server::serve;
+#[cfg(feature = "fuzz")]
+pub(crate) use trace::{inbound_request_id, trace_parent};
 
 use axum::extract::State;
 use axum::response::IntoResponse;

@@ -9,6 +9,7 @@ documentation = "https://docs.rs/kxed-plugin-security"
 readme = "README.md"
 
 [features]
+fuzz = []
 redis = ["dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
 
 [dependencies]

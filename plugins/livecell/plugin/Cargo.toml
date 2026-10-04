@@ -10,6 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
+fuzz = []
 sdui = ["dep:kxed-livecell-sdui"]
 fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:getrandom", "dep:subtle", "dep:time"]
 auth = ["dep:kxed-plugin-auth"]

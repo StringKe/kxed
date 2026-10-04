@@ -198,6 +198,7 @@ crates/fabric/src/
   ask_table/               ask/ack slot、reply channel 与 deadline 跟踪
   codec/                   envelope frame encode/decode 与 validation
   config/                  FabricConfig section、gossip seed 与 validation
+  fuzz_entry/              `fuzz` feature 下给 fuzz/ 的帧、握手、record、Hello 与 gossip 解码入口
   handle/                  FabricHandle owner 与共享状态
     delivery/              tell、ask 与 node/user/topic 投递
     lifecycle/             bootstrap、后台 task 归属与 shutdown
@@ -241,6 +242,7 @@ capabilities/task/src/
   durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   error/                   公开错误分类、is_retryable 等谓词与到 AppErr 的 HTTP 映射
+  fuzz_entry/              `fuzz` feature 下给 fuzz/ 的远端请求、控制面 wire 与存储记录解码入口
   graph/                   child graph admission、types 与 result
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
   identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
@@ -325,6 +327,7 @@ crates/kxed/src/
   api.rs                   framework Result 与 kxed-core AppErr re-export
   context.rs               HTTP request guard、AppCtxPush 与 kxed-core AppCtx re-export
   events.rs                Event websocket frame、push 与 broadcast 适配
+  fuzz_entry.rs            `fuzz` feature 下转调入站 request id 与 traceparent 解析
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   log_window.rs            过载类拒绝日志的按窗口限频
   logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber

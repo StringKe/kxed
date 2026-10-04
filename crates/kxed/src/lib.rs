@@ -170,6 +170,9 @@ mod assembly;
 mod connection;
 mod context;
 mod events;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod jobs;
 mod log_window;
 pub mod logging;

@@ -9,6 +9,7 @@ documentation = "https://docs.rs/kxed-plugin-auth"
 readme = "README.md"
 
 [features]
+fuzz = []
 session = ["dep:kxed-plugin-session", "dep:futures-util"]
 storage-sql = ["dep:sea-orm"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]

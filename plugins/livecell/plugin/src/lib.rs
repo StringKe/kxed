@@ -55,6 +55,9 @@ mod fly;
 pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
 pub(crate) mod fanout;
 mod forward;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod hardening;
 mod http;
 pub mod mesh;

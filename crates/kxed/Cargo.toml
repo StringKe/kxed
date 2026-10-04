@@ -11,6 +11,7 @@ readme = "README.md"
 [features]
 default = []
 testing = ["kxed-core/testing"]
+fuzz = []
 task-postgres = ["kxed-task/storage-postgres"]
 task-mysql = ["kxed-task/storage-mysql"]
 task-redis = ["kxed-task/storage-redis"]
