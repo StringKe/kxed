@@ -55,10 +55,11 @@ async fn observe_with_context(_event: Ping, _ctx: AppCtx) {}
 
 #[test]
 fn compiles_and_runs() {
-    let _ = Ping { value: 1 }.emit();
-    let _ = Work { value: 1 };
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
+    let _ = ctx.emit(Ping { value: 1 });
+    let _ = ctx.submit(Work { value: 1 }, TaskOptions::default());
     let _ = add;
-    let _ = scale(1);
+    let _ = scale(&ctx, 1);
     let _ = ExplicitSerde { value: 1 };
     let _ = PreludeSerde { value: 1 };
 }

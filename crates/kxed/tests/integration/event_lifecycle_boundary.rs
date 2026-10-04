@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginReady, PluginShutdown};
-use kxed::{event, on, App, Reject, RuntimeConfig};
+use kxed::{event, on, App, AppCtx, AppCtxEvents, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,10 +42,9 @@ struct EmitBeforeStartupFailure(Arc<AtomicBool>);
 impl Plugin for EmitBeforeStartupFailure {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            self.0.store(
-                LifecycleEvent { held: false }.emit() == Err(Reject::Closed),
-                Ordering::Release,
-            );
+            let emitted = AppCtx::new(ctx.app_state()).emit(LifecycleEvent { held: false });
+            self.0
+                .store(emitted == Err(Reject::Closed), Ordering::Release);
             ctx.spawn("startup-failure", async {
                 Err("injected service startup failure".into())
             })
@@ -82,7 +81,10 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
         .start()
         .await
         .unwrap();
-    LifecycleEvent { held: false }.emit().unwrap();
+    running
+        .app_ctx()
+        .emit(LifecycleEvent { held: false })
+        .unwrap();
     running.shutdown().await.unwrap();
     assert_eq!(HANDLED.load(Ordering::Acquire), 1);
 }
@@ -118,7 +120,8 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
         .start()
         .await
         .unwrap();
-    LifecycleEvent { held: true }.emit().unwrap();
+    let ctx = running.app_ctx();
+    ctx.emit(LifecycleEvent { held: true }).unwrap();
     tokio::time::timeout(Duration::from_secs(2), ENTERED.notified())
         .await
         .unwrap();
@@ -126,5 +129,8 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
     assert!(released_before_dependency.load(Ordering::Acquire));
     assert!(!USED_CLOSED_DEPENDENCY.load(Ordering::Acquire));
     assert!(DEPENDENCY_CLOSED.load(Ordering::Acquire));
-    assert_eq!(LifecycleEvent { held: false }.emit(), Err(Reject::Closed));
+    assert_eq!(
+        ctx.emit(LifecycleEvent { held: false }),
+        Err(Reject::Closed)
+    );
 }

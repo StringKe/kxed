@@ -13,8 +13,7 @@ use crate::{
 };
 use arc_swap::ArcSwapOption;
 use kxed_core::{WsGetFn, WsHandlerFn};
-use parking_lot::{Mutex, RwLock};
-use std::cell::RefCell;
+use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -54,14 +53,6 @@ impl From<kxed_core::WsRoute> for WsRoute {
 pub(crate) type TcpFn = Arc<dyn Fn(Tcp, ConnCtx) -> HandlerFut + Send + Sync>;
 pub(crate) type UdpFn = Arc<dyn Fn(Datagram, UdpCtx) -> HandlerFut + Send + Sync>;
 
-pub(crate) static ACTIVE_RUNTIME: LazyLock<RwLock<Weak<Runtime>>> =
-    LazyLock::new(|| RwLock::new(Weak::new()));
-pub(super) static ACTIVE_RUNTIME_GENERATION: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
-thread_local! {
-    pub(super) static ACTIVE_RUNTIME_CACHE: RefCell<(u64, Weak<Runtime>)> =
-        const { RefCell::new((u64::MAX, Weak::new())) };
-}
 pub(crate) static APP_SLOT: LazyLock<Arc<tokio::sync::Mutex<()>>> =
     LazyLock::new(|| Arc::new(tokio::sync::Mutex::new(())));
 

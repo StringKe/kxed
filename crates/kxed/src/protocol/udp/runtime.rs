@@ -147,7 +147,7 @@ pub(crate) fn spawn_udp_receive(
                         runtime.udp_inbound.record_drop(UdpDropReason::HandlerCapacity);
                         continue;
                     }
-                    let ctx = UdpCtx::new(Arc::downgrade(&runtime), src, length);
+                    let ctx = UdpCtx::new(&runtime, src, length);
                     let datagram = Datagram {
                         src,
                         bytes: Bytes::copy_from_slice(&buffer[..length]),

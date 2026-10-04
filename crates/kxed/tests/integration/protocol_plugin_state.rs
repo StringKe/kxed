@@ -33,6 +33,7 @@ struct Relayed {
 
 async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
     let greeting = ctx
+        .app()
         .state::<Greeting>()
         .map_or("missing", |greeting| greeting.0);
     let scoped = ctx.request_context().is_some() && ctx.identity().is_none();
@@ -45,6 +46,7 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     let greeting = ctx
+        .app()
         .state::<Greeting>()
         .map_or("missing", |greeting| greeting.0);
     let _ = UDP_CTX.set(ctx.clone());

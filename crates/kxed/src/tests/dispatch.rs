@@ -60,6 +60,32 @@ async fn blocked_dispatch() -> std::result::Result<(), StructuredDispatchError> 
     std::future::pending().await
 }
 
+#[dispatch]
+async fn handler_identity(
+    ctx: AppCtx,
+    probe: u8,
+) -> std::result::Result<(u8, bool), StructuredDispatchError> {
+    Ok((probe, ctx.identity().is_none()))
+}
+
+/// 测试 runtime 不经 assembly 启动，AppState 里没有 `RuntimeViewState`：调用方上下文单独带上它。
+pub(super) fn caller_ctx(runtime: &Arc<Runtime>) -> AppCtx {
+    let view = crate::assembly::RuntimeViewState {
+        runtime: runtime.clone(),
+    };
+    AppCtx::new(crate::plugin::AppState::with_framework_state(view).expect("caller state"))
+}
+
+fn identified_caller(runtime: &Arc<Runtime>) -> AppCtx {
+    let request = RequestContext::new("dispatch-caller", caller_ctx(runtime).app_state());
+    let guard = GuardName::new("user").expect("guard");
+    let identity = Identity::new(guard, "subject", "session").expect("identity");
+    request.set_identity(Arc::new(identity)).expect("identity");
+    let ctx = AppCtx::with_request(request);
+    assert!(ctx.identity().is_some());
+    ctx
+}
+
 pub(super) async fn dispatch_runtime(node: u128, seed: Option<String>) -> Arc<Runtime> {
     dispatch_runtime_with_capability(node, seed, true).await
 }
@@ -108,14 +134,15 @@ pub(super) async fn wait_for_dispatch_mesh(left: &FabricHandle, right: &FabricHa
 async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let local = dispatch_runtime(300, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&local);
+    let ctx = caller_ctx(&local);
     assert_eq!(
-        structured_dispatch(vec![1], true).await,
+        structured_dispatch(&ctx, vec![1], true).await,
         Err(StructuredDispatchError::Business {
             code: 42,
             retryable: true,
         })
     );
+    drop(ctx);
     local.shutdown().await.expect("local shutdown");
 
     let remote = dispatch_runtime(100, None).await;
@@ -141,25 +168,31 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
             .collect::<Vec<_>>(),
         vec![remote.fabric.local_id()]
     );
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
+    let ctx = caller_ctx(&caller);
 
-    assert_eq!(structured_dispatch(vec![1, 2, 3], false).await, Ok(3));
-    assert_eq!(mapped_dispatch(3).await, Ok(6));
+    assert_eq!(structured_dispatch(&ctx, vec![1, 2, 3], false).await, Ok(3));
+    assert_eq!(mapped_dispatch(&ctx, 3).await, Ok(6));
     assert_eq!(
-        structured_dispatch(vec![1], true).await,
+        structured_dispatch(&ctx, vec![1], true).await,
         Err(StructuredDispatchError::Business {
             code: 42,
             retryable: true,
         })
     );
     assert_eq!(
-        structured_dispatch(vec![0; kxed_fabric::MAX_PAYLOAD + 1], false).await,
+        structured_dispatch(&ctx, vec![0; kxed_fabric::MAX_PAYLOAD + 1], false).await,
         Err(StructuredDispatchError::Transport {
             status: StatusCode::PAYLOAD_TOO_LARGE.as_u16(),
             message: "dispatch payload is too large".to_string(),
         })
     );
+    // 远端执行侧注入的是执行进程的上下文，调用方的请求身份不随调用过去。
+    assert_eq!(
+        handler_identity(&identified_caller(&caller), 7).await,
+        Ok((7, true))
+    );
 
+    drop(ctx);
     caller.shutdown().await.expect("caller shutdown");
     remote.shutdown().await.expect("remote shutdown");
 }
@@ -168,11 +201,11 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
 async fn local_dispatch_uses_the_default_deadline_and_cancels_work() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let local = dispatch_runtime(400, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&local);
+    let ctx = caller_ctx(&local);
     LOCAL_DISPATCH_DROPPED.store(false, Ordering::Release);
 
     tokio::time::pause();
-    let call = tokio::spawn(blocked_dispatch());
+    let call = tokio::spawn(async move { blocked_dispatch(&ctx).await });
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_secs(5)).await;
     let result = call.await.expect("dispatch task");
@@ -203,8 +236,38 @@ async fn an_explicit_dispatch_kind_replaces_the_derived_one() {
     );
 
     let local = dispatch_runtime(500, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&local);
-    assert_eq!(pinned_dispatch(41).await, Ok(42));
+    let ctx = caller_ctx(&local);
+    assert_eq!(pinned_dispatch(&ctx, 41).await, Ok(42));
+    drop(ctx);
+    local.shutdown().await.expect("local shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_local_dispatch_handler_does_not_inherit_the_caller_identity() {
+    let _app_guard = APP_SLOT.clone().lock_owned().await;
+    let local = dispatch_runtime(510, None).await;
+    let ctx = identified_caller(&local);
+    assert_eq!(handler_identity(&ctx, 3).await, Ok((3, true)));
+    drop(ctx);
+    local.shutdown().await.expect("local shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dispatch_from_a_context_without_an_operational_runtime_is_unavailable() {
+    let _app_guard = APP_SLOT.clone().lock_owned().await;
+    let unavailable = Err(StructuredDispatchError::Transport {
+        status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+        message: "dispatch closed".to_owned(),
+    });
+    let detached = AppCtx::new(crate::plugin::AppState::default());
+    assert_eq!(mapped_dispatch(&detached, 1).await, unavailable);
+
+    let local = dispatch_runtime(520, None).await;
+    let ctx = caller_ctx(&local);
+    assert_eq!(mapped_dispatch(&ctx, 1).await, Ok(2));
+    local.end_operations();
+    assert_eq!(mapped_dispatch(&ctx, 1).await, unavailable);
+    drop(ctx);
     local.shutdown().await.expect("local shutdown");
 }
 
@@ -230,17 +293,18 @@ async fn an_idle_caller_runs_dispatch_locally_and_a_busy_one_routes_to_the_idle_
     })
     .await
     .expect("peer did not become a dispatch candidate");
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
+    let ctx = caller_ctx(&caller);
 
-    let first = crate::mailbox::dispatch_route().expect("first route");
+    let first = crate::mailbox::dispatch_route(&ctx).expect("first route");
     assert!(first.is_local());
-    let second = crate::mailbox::dispatch_route().expect("second route");
+    let second = crate::mailbox::dispatch_route(&ctx).expect("second route");
     assert_eq!(second.target, peer.fabric.local_id());
     drop((first, second));
-    assert!(crate::mailbox::dispatch_route()
+    assert!(crate::mailbox::dispatch_route(&ctx)
         .expect("third route")
         .is_local());
 
+    drop(ctx);
     caller.shutdown().await.expect("caller shutdown");
     peer.shutdown().await.expect("peer shutdown");
 }

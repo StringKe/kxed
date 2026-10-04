@@ -2,7 +2,7 @@
 //! 编码失败与解码失败都不能随选路变化。
 
 use super::dispatch::{
-    dispatch_runtime, dispatch_runtime_with_capability, wait_for_dispatch_mesh,
+    caller_ctx, dispatch_runtime, dispatch_runtime_with_capability, wait_for_dispatch_mesh,
     StructuredDispatchError,
 };
 use super::*;
@@ -182,44 +182,53 @@ fn expected() -> Vec<String> {
     ]
 }
 
-async fn observe() -> Vec<String> {
+async fn observe(ctx: &AppCtx) -> Vec<String> {
     let admin = Actor::new("admin", "42").expect("actor");
     let over_frame = kxed_fabric::MAX_PAYLOAD + 1;
     let system_fill = envelope_filling_len(SYSTEM_WIRE);
     let admin_fill = envelope_filling_len(ADMIN_WIRE);
     vec![
-        format!("{:?}", as_actor(admin.clone(), caller_actor()).await),
-        format!("{:?}", caller_actor().await),
-        format!("{:?}", sized_argument(vec![0; over_frame]).await),
-        format!("{:?}", sized_argument(argument_filling_frame()).await),
+        format!("{:?}", as_actor(admin.clone(), caller_actor(ctx)).await),
+        format!("{:?}", caller_actor(ctx).await),
+        format!("{:?}", sized_argument(ctx, vec![0; over_frame]).await),
+        format!("{:?}", sized_argument(ctx, argument_filling_frame()).await),
         format!(
             "{:?}",
-            sized_reply(over_frame).await.map(|reply| reply.len())
+            sized_reply(ctx, over_frame).await.map(|reply| reply.len())
         ),
-        format!("{:?}", counted_argument(vec![0; over_frame]).await),
+        format!("{:?}", counted_argument(ctx, vec![0; over_frame]).await),
         OVERSIZED_ARGUMENT_CALLS.load(Ordering::Relaxed).to_string(),
-        format!("{:?}", flattened_argument(flattened()).await),
-        format!("{:?}", flattened_reply().await),
-        format!("{:?}", json_reply().await),
-        format!("{:?}", json_argument(serde_json::json!({ "a": 1 })).await),
-        format!("{:?}", sized_argument(vec![7]).await),
-        format!("{:?}", sized_argument(vec![0; system_fill]).await),
-        format!("{:?}", sized_argument(vec![0; system_fill + 1]).await),
+        format!("{:?}", flattened_argument(ctx, flattened()).await),
+        format!("{:?}", flattened_reply(ctx).await),
+        format!("{:?}", json_reply(ctx).await),
         format!(
             "{:?}",
-            as_actor(admin.clone(), sized_argument(vec![0; admin_fill])).await
+            json_argument(ctx, serde_json::json!({ "a": 1 })).await
+        ),
+        format!("{:?}", sized_argument(ctx, vec![7]).await),
+        format!("{:?}", sized_argument(ctx, vec![0; system_fill]).await),
+        format!("{:?}", sized_argument(ctx, vec![0; system_fill + 1]).await),
+        format!(
+            "{:?}",
+            as_actor(admin.clone(), sized_argument(ctx, vec![0; admin_fill])).await
         ),
         format!(
             "{:?}",
-            as_actor(admin, sized_argument(vec![0; admin_fill + 1])).await
+            as_actor(admin, sized_argument(ctx, vec![0; admin_fill + 1])).await
         ),
-        format!("{:?}", panicking_handler().await),
-        format!("{:?}", panicking_argument(PanicOnDecode(1)).await),
-        format!("{:?}", panicking_reply().await.map(|_| ())),
-        format!("{:?}", sized_reply(4096).await.map(|reply| reply.len())),
+        format!("{:?}", panicking_handler(ctx).await),
+        format!("{:?}", panicking_argument(ctx, PanicOnDecode(1)).await),
+        format!("{:?}", panicking_reply(ctx).await.map(|_| ())),
         format!(
             "{:?}",
-            tokio::join!(sized_argument(vec![1; 300]), sized_argument(vec![2]))
+            sized_reply(ctx, 4096).await.map(|reply| reply.len())
+        ),
+        format!(
+            "{:?}",
+            tokio::join!(
+                sized_argument(ctx, vec![1; 300]),
+                sized_argument(ctx, vec![2])
+            )
         ),
     ]
 }
@@ -257,8 +266,9 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
 async fn local_and_remote_dispatch_share_actor_frame_limit_and_codec_outcomes() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let local = dispatch_runtime(910, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&local);
-    let local_outcomes = observe().await;
+    let ctx = caller_ctx(&local);
+    let local_outcomes = observe(&ctx).await;
+    drop(ctx);
     local.shutdown().await.expect("local shutdown");
 
     let remote = dispatch_runtime(920, None).await;
@@ -269,8 +279,9 @@ async fn local_and_remote_dispatch_share_actor_frame_limit_and_codec_outcomes() 
         .to_string();
     let caller = dispatch_runtime_with_capability(930, Some(seed), false).await;
     wait_for_dispatch_mesh(&caller.fabric, &remote.fabric).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
-    let remote_outcomes = observe().await;
+    let ctx = caller_ctx(&caller);
+    let remote_outcomes = observe(&ctx).await;
+    drop(ctx);
     caller.shutdown().await.expect("caller shutdown");
     remote.shutdown().await.expect("remote shutdown");
 

@@ -243,7 +243,8 @@ fn every_surface_registers_its_shape() {
 }
 
 #[test]
-fn dispatch_context_argument_is_not_part_of_the_public_signature() {
-    let call: fn(u32) -> _ = contract_dispatch;
-    let _ = call;
+fn dispatch_public_signature_takes_the_caller_context_instead_of_the_handler_one() {
+    fn returns<F: std::future::Future<Output = std::result::Result<u32, AppErr>>>(_: F) {}
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
+    returns(contract_dispatch(&ctx, 1));
 }

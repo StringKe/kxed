@@ -1,7 +1,7 @@
 //! 被调用方取消、执行侧超时丢弃的 dispatch handler 析构时 panic：计入 handler panic，进程不进入终局失败。
 
 use super::dispatch::{
-    dispatch_runtime, dispatch_runtime_with_capability, wait_for_dispatch_mesh,
+    caller_ctx, dispatch_runtime, dispatch_runtime_with_capability, wait_for_dispatch_mesh,
     StructuredDispatchError,
 };
 use super::*;
@@ -70,9 +70,9 @@ async fn a_remote_dispatch_cancelled_by_its_caller_contains_the_drop_panic() {
     })
     .await
     .expect("remote did not become a dispatch candidate");
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
+    let ctx = caller_ctx(&caller);
 
-    let call = tokio::spawn(abandoned_dispatch(7));
+    let call = tokio::spawn(async move { abandoned_dispatch(&ctx, 7).await });
     wait_entered().await;
     call.abort();
     wait_for_handler_panics(&remote, 1).await;
@@ -88,7 +88,6 @@ async fn a_local_ask_abandoned_by_its_caller_contains_the_drop_panic() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     ENTERED.store(0, Ordering::SeqCst);
     let runtime = dispatch_runtime(1_500, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&runtime);
     let (kind, frame) = abandoned_frame();
     let fabric = runtime.fabric.clone();
 
@@ -110,9 +109,9 @@ async fn a_locally_routed_dispatch_aborted_by_its_caller_contains_the_drop_panic
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     ENTERED.store(0, Ordering::SeqCst);
     let runtime = dispatch_runtime(1_700, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&runtime);
+    let ctx = caller_ctx(&runtime);
 
-    let call = tokio::spawn(abandoned_dispatch(7));
+    let call = tokio::spawn(async move { abandoned_dispatch(&ctx, 7).await });
     wait_entered().await;
     call.abort();
     wait_for_handler_panics(&runtime, 1).await;
@@ -127,7 +126,7 @@ async fn a_locally_routed_dispatch_aborted_by_its_caller_contains_the_drop_panic
 async fn a_dispatch_timing_out_with_a_panicking_drop_answers_gateway_timeout() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let runtime = dispatch_runtime(1_600, None).await;
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&runtime);
+    let ctx = caller_ctx(&runtime);
     let (kind, frame) = abandoned_frame();
 
     tokio::time::pause();
@@ -135,8 +134,9 @@ async fn a_dispatch_timing_out_with_a_panicking_drop_answers_gateway_timeout() {
         .fabric
         .ask(Dest::Local, kind, frame, Duration::from_secs(30))
         .await;
-    let in_process = abandoned_dispatch(7).await;
+    let in_process = abandoned_dispatch(&ctx, 7).await;
     tokio::time::resume();
+    drop(ctx);
 
     let error = executed.expect_err("the handler never answers");
     assert_eq!(

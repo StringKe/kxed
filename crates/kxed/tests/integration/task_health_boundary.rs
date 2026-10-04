@@ -1,6 +1,7 @@
 use kxed::plugin::{Plugin, PluginFuture, PluginReady};
 use kxed::{
-    task, App, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService, TaskSubmitError,
+    task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService,
+    TaskSubmitError,
 };
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -43,17 +44,16 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
         .await
         .unwrap();
     let service = running.state::<TaskService>().unwrap();
+    let ctx = running.app_ctx();
     assert_eq!(ready_status(running.http).await, 200);
-    let first = HealthTask
-        .submit(&service, TaskOptions::new(64).unwrap())
+    let first = ctx
+        .submit(HealthTask, TaskOptions::new(64).unwrap())
         .await
         .unwrap();
     first.result().await.unwrap();
     service.shutdown().await.unwrap();
     let closed = matches!(
-        HealthTask
-            .submit(&service, TaskOptions::new(64).unwrap())
-            .await,
+        ctx.submit(HealthTask, TaskOptions::new(64).unwrap()).await,
         Err(TaskSubmitError::Closed)
     );
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);

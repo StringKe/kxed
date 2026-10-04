@@ -3,8 +3,8 @@
 use bytes::Bytes;
 use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
-    task, App, ConfigLoader, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskOutcome,
-    TaskService, TaskStatus,
+    task, App, ConfigLoader, InstanceTrigger, NormalTask, RuntimeConfig, TaskContext, TaskOptions,
+    TaskOutcome, TaskService, TaskStatus,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
@@ -185,8 +185,12 @@ async fn settled<T: kxed_task::TaskSpec>(
 }
 
 async fn submit_and_expect_success(service: &TaskService, value: u32) {
-    let handle = RemoteRouteTask(value)
-        .submit(service, TaskOptions::new(64).unwrap())
+    let handle = service
+        .submit(
+            RemoteRouteTask(value),
+            InstanceTrigger::Now,
+            TaskOptions::new(64).unwrap(),
+        )
         .await
         .expect("submit accepted");
     let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&handle))
@@ -267,8 +271,12 @@ async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
     let scheduler = start_scheduler(&[], store.clone()).await;
     let service = scheduler.state::<TaskService>().expect("TaskService state");
 
-    let handle = SchedulingOnlyTask(7)
-        .submit(&service, TaskOptions::new(64).unwrap())
+    let handle = service
+        .submit(
+            SchedulingOnlyTask(7),
+            InstanceTrigger::Now,
+            TaskOptions::new(64).unwrap(),
+        )
         .await
         .expect("submit accepted");
     tokio::time::sleep(Duration::from_millis(200)).await;

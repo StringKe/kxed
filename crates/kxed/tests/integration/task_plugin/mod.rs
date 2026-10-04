@@ -1,6 +1,6 @@
 use kxed::{
-    task, ChildKey, CronSchedule, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskOptions, TaskOutcome, TaskService,
+    task, AppCtxTasks, ChildKey, CronSchedule, MapContext, MapReduceTask, MapReport, MapTask,
+    NormalTask, ReduceContext, TaskContext, TaskOptions, TaskOutcome, TaskService,
 };
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -101,27 +101,28 @@ fn options() -> TaskOptions {
     TaskOptions::new(128).unwrap()
 }
 
-async fn start_service() -> (kxed::Running, std::sync::Arc<TaskService>) {
+async fn start_service() -> (kxed::Running, kxed::AppCtx) {
     let running = kxed::App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .start()
         .await
         .unwrap();
-    let service = running.state::<TaskService>().expect("TaskService state");
-    (running, service)
+    assert!(running.state::<TaskService>().is_some());
+    let ctx = running.app_ctx();
+    (running, ctx)
 }
 
 #[tokio::test]
 async fn single_process_affine_tasks_route_to_the_local_executor() {
-    let (running, service) = start_service().await;
+    let (running, ctx) = start_service().await;
     let (local, remote) = (
         r#"kxed_task_route_total{scope="local"}"#,
         r#"kxed_task_route_total{scope="remote"}"#,
     );
     let before = http_get(running.http, "/metrics").await.1;
     let affinity = kxed::TaskAffinity::new("rooms", "alpha").unwrap();
-    let handle = FacadeTask(1)
-        .submit(&service, options().with_affinity(affinity))
+    let handle = ctx
+        .submit(FacadeTask(1), options().with_affinity(affinity))
         .await
         .unwrap();
     assert_eq!(
@@ -140,8 +141,8 @@ async fn single_process_affine_tasks_route_to_the_local_executor() {
 
 #[tokio::test]
 async fn default_assembly_runs_map_and_map_reduce() {
-    let (running, service) = start_service().await;
-    let mapped = FacadeMap(7).submit(&service, options()).await.unwrap();
+    let (running, ctx) = start_service().await;
+    let mapped = ctx.submit(FacadeMap(7), options()).await.unwrap();
     assert_eq!(
         mapped.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(MapReport {
@@ -156,7 +157,7 @@ async fn default_assembly_runs_map_and_map_reduce() {
             attempts: 1,
         })
     );
-    let reduced = FacadeReduce(9).submit(&service, options()).await.unwrap();
+    let reduced = ctx.submit(FacadeReduce(9), options()).await.unwrap();
     assert_eq!(
         reduced.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(9)
@@ -166,26 +167,26 @@ async fn default_assembly_runs_map_and_map_reduce() {
 
 #[tokio::test]
 async fn default_assembly_runs_at_after_and_cron() {
-    let (running, service) = start_service().await;
-    let at = FacadeTask(1)
-        .submit_at(&service, SystemTime::now(), options())
+    let (running, ctx) = start_service().await;
+    let at = ctx
+        .submit_at(FacadeTask(1), SystemTime::now(), options())
         .await
         .unwrap();
     assert_eq!(
         at.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(2)
     );
-    let after = FacadeTask(2)
-        .submit_after(&service, Duration::from_millis(5), options())
+    let after = ctx
+        .submit_after(FacadeTask(2), Duration::from_millis(5), options())
         .await
         .unwrap();
     assert_eq!(
         after.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(3)
     );
-    let cron = FacadeTask(3)
+    let cron = ctx
         .schedule_cron(
-            &service,
+            FacadeTask(3),
             CronSchedule::parse("* * * * * * *").unwrap(),
             options(),
         )
@@ -242,7 +243,7 @@ const TASK_METRIC_SERIES: &[&str] = &[
 
 #[tokio::test]
 async fn default_assembly_exposes_task_metrics_on_http() {
-    let (running, service) = start_service().await;
+    let (running, ctx) = start_service().await;
     let (status, before) = http_get(running.http, "/metrics").await;
     assert_eq!(status, 200);
     for series in TASK_METRIC_SERIES {
@@ -255,7 +256,7 @@ async fn default_assembly_exposes_task_metrics_on_http() {
     let terminal = r#"kxed_task_terminal_total{mode="normal",status="succeeded"}"#;
     let started_before = metric_line(&before, started);
     let terminal_before = metric_line(&before, terminal);
-    let handle = FacadeTask(41).submit(&service, options()).await.unwrap();
+    let handle = ctx.submit(FacadeTask(41), options()).await.unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(42)

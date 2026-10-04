@@ -4,9 +4,8 @@ use crate::plugin::{
     PluginStart, PluginStopToken,
 };
 use crate::{
-    compose_runtime, install_active_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics,
-    RuntimeComponents, RuntimeSettings, TopicFanout, TransportLimits,
-    TOPIC_MEMBERSHIPS_PER_CONNECTION,
+    compose_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics, RuntimeComponents,
+    RuntimeSettings, TopicFanout, TransportLimits, TOPIC_MEMBERSHIPS_PER_CONNECTION,
 };
 use kxed_event::EventService;
 use kxed_fabric::FabricHandle;
@@ -117,7 +116,6 @@ impl Plugin for RuntimeViewPlugin {
                     ),
                 )?;
             }
-            install_active_runtime(&runtime);
             Ok(())
         })
     }

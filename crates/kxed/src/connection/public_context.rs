@@ -1,5 +1,5 @@
 use super::ConnInner;
-use crate::{Bytes, ClientFrame, Event, Identity, Reject, RequestContext, Uid};
+use crate::{AppCtx, Bytes, ClientFrame, Event, Identity, Reject, RequestContext, Uid};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -20,11 +20,9 @@ impl ConnCtx {
         self.inner.request.as_ref()?.identity_for(guard)
     }
 
-    pub fn state<T>(&self) -> Option<Arc<T>>
-    where
-        T: Send + Sync + 'static,
-    {
-        self.inner.request.as_ref()?.state::<T>()
+    /// 连接所在进程的应用上下文；WebSocket 连接带升级请求的身份，TCP 连接没有 request scope。
+    pub fn app(&self) -> &AppCtx {
+        &self.inner.app
     }
 
     pub fn bind(&self, uid: Uid) -> Result<(), Reject> {

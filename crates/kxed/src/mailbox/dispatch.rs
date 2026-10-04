@@ -1,28 +1,26 @@
 pub(crate) use super::dispatch_error::app_error_from_ask;
-pub use super::dispatch_error::dispatch_error_from_reject;
 pub(super) use super::dispatch_error::local_handler_error;
+pub use super::dispatch_error::{dispatch_error_from_reject, dispatch_reply_undecodable};
 use super::dispatch_error::{dispatch_failure, dispatch_panic_error, dispatch_timeout_error};
 use super::dispatch_guard::run_local_until;
 use super::dispatch_load::DispatchReservation;
 #[cfg(test)]
 use super::dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
-use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
+use crate::{AppCtx, AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 inventory::collect!(DispatchReg);
 
-pub(super) const DEFAULT_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
-
 pub type DispatchFut =
     Pin<Box<dyn Future<Output = std::result::Result<Bytes, AskHandlerError>> + Send>>;
-pub type DispatchCall = fn(Bytes) -> DispatchFut;
+/// 执行侧入口：`AppCtx` 是执行进程的上下文，不带调用方的 request scope。
+pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFut;
 
 #[doc(hidden)]
 pub struct DispatchReg {
@@ -58,6 +56,11 @@ impl DispatchRoute {
     pub fn is_local(&self) -> bool {
         self.target == self.runtime.fabric.local_id()
     }
+
+    /// 调用方期限与执行侧上限共用 `dispatch.timeout`，集群内各进程必须配置成同一个值。
+    pub fn deadline(&self) -> tokio::time::Instant {
+        tokio::time::Instant::now() + self.runtime.limits.dispatch_timeout
+    }
 }
 
 #[doc(hidden)]
@@ -77,9 +80,10 @@ impl DispatchRemoteError {
     }
 }
 
+/// runtime 取自调用方 `AppCtx` 的 `AppState`；停机后 `AppState` 仍可达，所以按运行状态判定。
 #[doc(hidden)]
-pub fn dispatch_route() -> std::result::Result<DispatchRoute, AppErr> {
-    let runtime = Runtime::current().map_err(dispatch_error_from_reject)?;
+pub fn dispatch_route(ctx: &AppCtx) -> std::result::Result<DispatchRoute, AppErr> {
+    let runtime = crate::context::operational_runtime(ctx).map_err(dispatch_error_from_reject)?;
     reserve_route(runtime, &[]).map_err(dispatch_error_from_reject)
 }
 
@@ -118,22 +122,8 @@ pub async fn dispatch_remote(
     kind: u16,
     payload: Bytes,
 ) -> std::result::Result<Bytes, AppErr> {
-    dispatch_remote_until(route, kind, payload, dispatch_deadline()).await
-}
-
-/// 读 `dispatch.timeout`；进程尚未启动或已停机时退回默认值，调用随后会以 503 结束。
-#[doc(hidden)]
-pub fn dispatch_deadline() -> tokio::time::Instant {
-    tokio::time::Instant::now() + dispatch_timeout()
-}
-
-/// 调用方期限与执行侧上限共用 `dispatch.timeout`，集群内各进程必须配置成同一个值。
-fn dispatch_timeout() -> Duration {
-    crate::active_runtime_weak()
-        .upgrade()
-        .map_or(DEFAULT_DISPATCH_TIMEOUT, |runtime| {
-            runtime.limits.dispatch_timeout
-        })
+    let deadline = route.deadline();
+    dispatch_remote_until(route, kind, payload, deadline).await
 }
 
 /// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
@@ -188,7 +178,8 @@ pub async fn dispatch_remote_until_detailed(
         if route.is_local() {
             let identity = dispatch_registration(kind)
                 .map_or("unregistered", |registration| registration.name);
-            let execution = std::pin::pin!(Some(dispatch_local(kind, payload)));
+            let app = AppCtx::new(route.runtime.plugin_state.clone());
+            let execution = std::pin::pin!(Some(dispatch_local(app, kind, payload)));
             return run_local_until(&route.runtime, identity, execution, deadline)
                 .await?
                 .map_err(DispatchRemoteError::App);
@@ -229,7 +220,11 @@ pub async fn dispatch_remote_until_detailed(
     }
 }
 
-async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes, AppErr> {
+async fn dispatch_local(
+    app: AppCtx,
+    kind: u16,
+    payload: Bytes,
+) -> std::result::Result<Bytes, AppErr> {
     let Some(registration) = dispatch_registration(kind) else {
         return Err(dispatch_failure(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -237,7 +232,7 @@ async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes,
             "dispatch_not_registered",
         ));
     };
-    invoke_dispatch(registration, payload)
+    invoke_dispatch(registration, app, payload)
         .await
         .map_err(local_handler_error)
 }

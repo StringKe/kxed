@@ -1,0 +1,17 @@
+error[E0061]: this function takes 2 arguments but 1 argument was supplied
+ --> tests/ui/fail/dispatch_caller_context.rs:9:5
+  |
+9 |     price(3).await
+  |     ^^^^^ - argument #1 of type `&AppCtx` is missing
+  |
+note: function defined here
+ --> tests/ui/fail/dispatch_caller_context.rs:4:10
+  |
+3 | #[dispatch]
+  | -----------
+4 | async fn price(quantity: u32) -> std::result::Result<u32, AppErr> {
+  |          ^^^^^
+help: provide the argument
+  |
+9 |     price(/* &AppCtx */, 3).await
+  |           ++++++++++++++

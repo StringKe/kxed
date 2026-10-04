@@ -97,10 +97,11 @@ async fn same_type_names_keep_distinct_identities_and_wire_kinds() {
         .await
         .expect("start");
 
-    first::Same { first: 3 }.emit().expect("emit first");
+    let app = running.app_ctx();
+    app.emit(first::Same { first: 3 }).expect("emit first");
     wait_for_hits(&FIRST_HITS, 3).await;
     assert_eq!(SECOND_HITS.load(Ordering::SeqCst), 0);
-    second::Same { second: 4 }.emit().expect("emit second");
+    app.emit(second::Same { second: 4 }).expect("emit second");
     wait_for_hits(&SECOND_HITS, 4).await;
     assert_eq!(FIRST_HITS.load(Ordering::SeqCst), 3);
 
@@ -114,7 +115,6 @@ async fn same_type_names_keep_distinct_identities_and_wire_kinds() {
         json!({ "second": 12 }),
     );
 
-    let app = running.app_ctx();
     app.push(Uid(Bytes::from_static(UID)), first::Same { first: 21 })
         .expect("push first");
     app.push(Uid(Bytes::from_static(UID)), second::Same { second: 22 })

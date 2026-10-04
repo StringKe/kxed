@@ -229,9 +229,10 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
 
 async fn run_affine(service: &TaskService, key: String) -> TaskOutcome<Seen, String> {
     let affinity = TaskAffinity::new(NAMESPACE, Bytes::from(key)).expect("affinity key");
-    let handle = WhoRuns(0)
+    let handle = service
         .submit(
-            service,
+            WhoRuns(0),
+            kxed::InstanceTrigger::Now,
             TaskOptions::new(1_024).unwrap().with_affinity(affinity),
         )
         .await

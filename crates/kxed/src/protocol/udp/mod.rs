@@ -20,12 +20,14 @@ pub struct UdpCtx {
     pub(crate) runtime: Weak<Runtime>,
     pub(crate) src: SocketAddr,
     reply_budget: Arc<AtomicUsize>,
+    app: AppCtx,
 }
 
 impl UdpCtx {
-    pub(crate) fn new(runtime: Weak<Runtime>, src: SocketAddr, inbound_bytes: usize) -> Self {
+    pub(crate) fn new(runtime: &Arc<Runtime>, src: SocketAddr, inbound_bytes: usize) -> Self {
         Self {
-            runtime,
+            runtime: Arc::downgrade(runtime),
+            app: AppCtx::new(runtime.plugin_state.clone()),
             src,
             reply_budget: Arc::new(AtomicUsize::new(
                 inbound_bytes.saturating_mul(UNBOUND_REPLY_FACTOR),
@@ -67,11 +69,9 @@ impl UdpCtx {
         self.runtime()?.bind_udp(self.src, uid)
     }
 
-    pub fn state<T>(&self) -> Option<Arc<T>>
-    where
-        T: Send + Sync + 'static,
-    {
-        self.runtime.upgrade()?.plugin_state.get::<T>()
+    /// 所在进程的应用上下文；数据报没有 request scope，也不带身份。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     pub fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
@@ -82,7 +82,7 @@ impl UdpCtx {
         crate::broadcast_with_runtime(&self.runtime()?, topic, &event)
     }
 }
-use crate::{event_postcard_bytes, Event, Reject, Runtime, Uid};
+use crate::{event_postcard_bytes, AppCtx, Event, Reject, Runtime, Uid};
 use bytes::Bytes;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};

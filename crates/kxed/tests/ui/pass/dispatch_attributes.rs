@@ -18,7 +18,8 @@ pub async fn sort_items(mut items: Vec<u32>) -> std::result::Result<Vec<u32>, Ap
 
 #[test]
 fn compiles_and_runs() {
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
     #[allow(deprecated)]
-    let _ = legacy_call(1);
-    let _ = sort_items(vec![2, 1]);
+    let _ = legacy_call(&ctx, 1);
+    let _ = sort_items(&ctx, vec![2, 1]);
 }

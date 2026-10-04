@@ -1,4 +1,3 @@
-use super::lifecycle::clear_active_runtime;
 use super::types::Runtime;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
 use crate::{AppErr, FabricHandle, HandlerSlot, InternalFabricConfig, Result};
@@ -137,7 +136,6 @@ impl RuntimeOwner {
         let plugin_result = self.plugins_mut().shutdown().await;
         runtime.end_operations();
         let kernel_result = self.stop_kernel().await;
-        clear_active_runtime(&runtime);
         combine_shutdown(plugin_result, kernel_result)
     }
 

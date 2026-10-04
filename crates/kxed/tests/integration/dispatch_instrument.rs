@@ -62,9 +62,10 @@ async fn instrumented_dispatch_spans_keep_the_business_function_name() {
         .start()
         .await
         .expect("start");
-    assert_eq!(load_user(1).await.expect("dispatch"), 2);
-    assert_eq!(load_order(1).await.expect("dispatch"), 3);
-    assert_eq!(load_named(1).await.expect("dispatch"), 4);
+    let ctx = running.app_ctx();
+    assert_eq!(load_user(&ctx, 1).await.expect("dispatch"), 2);
+    assert_eq!(load_order(&ctx, 1).await.expect("dispatch"), 3);
+    assert_eq!(load_named(&ctx, 1).await.expect("dispatch"), 4);
     running.shutdown().await.expect("shutdown");
 
     let spans = SPANS.lock().unwrap().clone();

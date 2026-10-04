@@ -9,5 +9,6 @@ async fn legacy_call(value: u32) -> std::result::Result<u32, AppErr> {
 }
 
 fn main() {
-    let _ = legacy_call(1);
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
+    let _ = legacy_call(&ctx, 1);
 }

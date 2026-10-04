@@ -1,5 +1,5 @@
 use super::dispatch::{dispatch_error_from_reject, DispatchFut, DispatchReg};
-use crate::{AppErr, AskHandlerError, Bytes, Reject};
+use crate::{AppCtx, AppErr, AskHandlerError, Bytes, Reject};
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -167,7 +167,11 @@ pub(crate) fn render_dispatch_metrics(output: &mut String) {
 
 /// 信封解不开、identity 或 version 对不上一律拒绝，绝不把字节交给 handler：
 /// 错解一份参数会让业务拿到一个从未被发送过的调用。
-pub(crate) fn invoke_dispatch(registration: &'static DispatchReg, frame: Bytes) -> DispatchFut {
+pub(crate) fn invoke_dispatch(
+    registration: &'static DispatchReg,
+    app: AppCtx,
+    frame: Bytes,
+) -> DispatchFut {
     let Some(request) = crate::postcard_from::<DispatchRequest>(&frame) else {
         return schema_mismatch(MismatchReason::Decode);
     };
@@ -178,7 +182,7 @@ pub(crate) fn invoke_dispatch(registration: &'static DispatchReg, frame: Bytes) 
         return schema_mismatch(MismatchReason::Version);
     }
     let actor = request.actor.unwrap_or_else(Actor::system);
-    Box::pin(as_actor(actor, (registration.call)(request.payload)))
+    Box::pin(as_actor(actor, (registration.call)(app, request.payload)))
 }
 
 /// 版本不符的应答体，在 handler 之前发出；旧版本进程回的是同一串字节，调用方据此确认调用未执行。

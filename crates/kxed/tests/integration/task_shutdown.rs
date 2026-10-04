@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
-use kxed::{App, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService};
+use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,9 +92,9 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
         .start()
         .await
         .unwrap();
-    let service = running.state::<TaskService>().unwrap();
-    let _task = UsesService
-        .submit(&service, TaskOptions::new(128).unwrap())
+    let _task = running
+        .app_ctx()
+        .submit(UsesService, TaskOptions::new(128).unwrap())
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(3), async {

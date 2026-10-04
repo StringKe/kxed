@@ -2,18 +2,15 @@ mod drain;
 mod drop;
 
 use super::http_connections::HttpConnectionDrain;
-use super::types::{
-    Runtime, ShutdownTaskSet, TrackedChildTask, ACTIVE_RUNTIME, ACTIVE_RUNTIME_CACHE,
-    ACTIVE_RUNTIME_GENERATION,
-};
+use super::types::{Runtime, ShutdownTaskSet, TrackedChildTask};
 use crate::plugin::PluginReadiness;
 #[cfg(test)]
 use crate::AppErr;
-use crate::Reject;
 use drain::{drain_child_tasks, drain_runtime_tasks, drain_udp_receivers};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Weak};
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// 在途请求交回 permit 是事件驱动的，但 Semaphore 没有「回到满额」的通知；
@@ -21,15 +18,6 @@ use std::time::{Duration, Instant};
 const SETTLE_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 impl Runtime {
-    pub(crate) fn current() -> std::result::Result<Arc<Self>, Reject> {
-        let runtime = active_runtime_weak().upgrade().ok_or(Reject::Closed)?;
-        if runtime.is_operational() {
-            Ok(runtime)
-        } else {
-            Err(Reject::Closed)
-        }
-    }
-
     /// 只停止接纳：ready 翻假挡住新连接与 WebSocket upgrade，关闭 http_request_slots
     /// 让新 HTTP 请求拿不到 permit 并收到明确的 503。已建连接不受影响，仍然可写。
     pub(crate) fn stop_admission(&self) {
@@ -106,8 +94,6 @@ impl Runtime {
         let deadline = Instant::now() + Duration::from_secs(12);
         self.stop_tasks(deadline, deadline).await;
 
-        clear_active_runtime(self);
-
         let errors = std::mem::take(&mut *self.task_errors.lock());
         if errors.is_empty() {
             Ok(())
@@ -179,33 +165,5 @@ impl Runtime {
         self.cancel_http_connections();
         self.http_operations_slots.close();
         drop(self.close_child_tasks());
-    }
-}
-
-pub(crate) fn active_runtime_weak() -> Weak<Runtime> {
-    let generation = ACTIVE_RUNTIME_GENERATION.load(Ordering::Acquire);
-    ACTIVE_RUNTIME_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.0 != generation {
-            cache.0 = generation;
-            cache.1 = ACTIVE_RUNTIME.read().clone();
-        }
-        cache.1.clone()
-    })
-}
-
-pub(crate) fn install_active_runtime(runtime: &Arc<Runtime>) {
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(runtime);
-    ACTIVE_RUNTIME_GENERATION.fetch_add(1, Ordering::Release);
-}
-
-pub(super) fn clear_active_runtime(runtime: &Arc<Runtime>) {
-    let mut active = ACTIVE_RUNTIME.write();
-    if active
-        .upgrade()
-        .is_some_and(|current| Arc::ptr_eq(&current, runtime))
-    {
-        *active = Weak::new();
-        ACTIVE_RUNTIME_GENERATION.fetch_add(1, Ordering::Release);
     }
 }

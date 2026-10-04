@@ -1,9 +1,9 @@
-//! `ResidentPlugin` facade 接线合同：`#[kxed::resident]` 声明的实体经 `kxed::resident::<R>(id)` 在真实进程里可调用，
-//! `ctx.jobs()` 在 handler 里可用；`/metrics` 上的 `kxed_resident_*` 系列随真实调用产生的值变化，
+//! `ResidentPlugin` facade 接线合同：`#[kxed::resident]` 声明的实体经 `ctx.resident::<R>(id)` 在真实进程里可调用，
+//! handler 经 `ctx.app()` 推送；`/metrics` 上的 `kxed_resident_*` 系列随真实调用产生的值变化，
 //! 而不是仅仅「指标行存在」。
 
 use kxed::prelude::*;
-use kxed::ResidentService;
+use kxed::{ResidentError, ResidentService};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -14,9 +14,7 @@ enum RoomCall {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 enum RoomReply {
-    /// 当前回合数，以及 `ctx.jobs().broadcast` 是否成功——用来证明
-    /// Resident handler 里真的能拿到可用的 `JobCtx` 出站面（一个真正
-    /// `Closed` 的 `JobCtx` 会在这里报错，而不是静默编译通过）。
+    /// 当前回合数，以及 `ctx.app().broadcast` 是否成功：证明 handler 拿到的是运行中进程的出站面。
     Turn(u32, bool),
 }
 
@@ -43,7 +41,7 @@ impl Resident for Room {
         match call {
             RoomCall::Tick => {
                 self.turn += 1;
-                let broadcast_ok = ctx.jobs().broadcast("kxed.tests.room", RoomTick).is_ok();
+                let broadcast_ok = ctx.app().broadcast("kxed.tests.room", RoomTick).is_ok();
                 Ok(RoomReply::Turn(self.turn, broadcast_ok))
             }
         }
@@ -70,7 +68,10 @@ async fn default_assembly_installs_the_resident_plugin_and_activates_on_first_ca
     let (running, service) = start_service().await;
     assert_eq!(service.active(), 0);
 
-    let room = kxed::resident::<Room>(ResidentId::new("room-1").unwrap()).unwrap();
+    let ctx = running.app_ctx();
+    let room = ctx
+        .resident::<Room>(ResidentId::new("room-1").unwrap())
+        .unwrap();
     let reply = room.call(RoomCall::Tick).await.unwrap();
     assert_eq!(reply, RoomReply::Turn(1, true));
     assert_eq!(service.active(), 1);
@@ -90,6 +91,10 @@ async fn default_assembly_installs_the_resident_plugin_and_activates_on_first_ca
     }
 
     running.shutdown().await.unwrap();
+    assert!(matches!(
+        ctx.resident::<Room>(ResidentId::new("room-1").unwrap()),
+        Err(ResidentError::Closed)
+    ));
 }
 
 const RESIDENT_METRIC_SERIES: &[&str] = &[
@@ -124,7 +129,10 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
     let stopped = r#"kxed_resident_deactivate_total{reason="stopped"}"#;
     let stopped_before = metric_line(&before, stopped);
 
-    let room = kxed::resident::<Room>(ResidentId::new("room-metrics").unwrap()).unwrap();
+    let room = running
+        .app_ctx()
+        .resident::<Room>(ResidentId::new("room-metrics").unwrap())
+        .unwrap();
     room.call(RoomCall::Tick).await.unwrap();
 
     let (status, after_call) = http_get(running.http, "/metrics").await;

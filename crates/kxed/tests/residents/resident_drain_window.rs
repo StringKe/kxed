@@ -68,7 +68,8 @@ struct Gate(Arc<Window>);
 )]
 impl Resident for Gate {
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
-        ctx.state::<Window>()
+        ctx.app()
+            .state::<Window>()
             .map(Self)
             .ok_or_else(|| "Window state was not provided".to_owned())
     }

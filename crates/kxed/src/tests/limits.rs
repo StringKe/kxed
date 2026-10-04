@@ -220,7 +220,7 @@ async fn websocket_uses_final_json_size_without_restricting_tcp_or_udp() {
         DatagramSender::channel(runtime.process_outbound_bytes.clone());
     runtime.udp_out.store(Some(Arc::new(udp_out)));
     let src = "127.0.0.1:32002".parse().unwrap();
-    let udp = UdpCtx::new(Arc::downgrade(&runtime), src, MAX_UDP_PAYLOAD);
+    let udp = UdpCtx::new(&runtime, src, MAX_UDP_PAYLOAD);
     udp.reply(event).expect("UDP accepts postcard body");
     let datagram = udp_receiver.recv().await.expect("UDP event");
     assert_eq!(datagram.bytes.as_ref(), postcard.as_slice());

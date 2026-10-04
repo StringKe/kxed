@@ -63,9 +63,10 @@ async fn dispatch_local_ask() {
         .start()
         .await
         .expect("start");
-    let v = add_one(3).await.expect("dispatch");
+    let ctx = running.app_ctx();
+    let v = add_one(&ctx, 3).await.expect("dispatch");
     assert_eq!(v, 4);
-    assert_eq!(move_unit(1, 2, 3).await.expect("dispatch"), 123);
+    assert_eq!(move_unit(&ctx, 1, 2, 3).await.expect("dispatch"), 123);
     running.shutdown().await.expect("shutdown");
 }
 
@@ -76,16 +77,17 @@ async fn a_panicking_local_dispatch_answers_500_and_is_counted() {
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
-            router.get("/explode", || async {
-                explode(1).await.map(|value| value.to_string())
+            router.get("/explode", |ctx: AppCtx| async move {
+                explode(&ctx, 1).await.map(|value| value.to_string())
             });
         })
         .start()
         .await
         .expect("start");
     let response = get(running.http, "/explode").await;
-    let direct = explode(2).await;
-    let after = add_one(1).await;
+    let ctx = running.app_ctx();
+    let direct = explode(&ctx, 2).await;
+    let after = add_one(&ctx, 1).await;
     let metrics = get(running.http, "/metrics").await;
     running.shutdown().await.expect("shutdown");
 

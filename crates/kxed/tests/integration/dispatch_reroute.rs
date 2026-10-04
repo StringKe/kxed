@@ -140,7 +140,7 @@ async fn a_dispatch_refused_by_its_target_is_rerouted_to_another_executor() {
             tokio::time::Instant::now() < deadline,
             "no dispatch ever reached the refusing executor"
         );
-        let result = reroute_probe(41).await;
+        let result = reroute_probe(&caller.app_ctx(), 41).await;
         assert_eq!(result.expect("every call is answered, rerouted or not"), 42);
     }
 

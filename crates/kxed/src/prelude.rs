@@ -1,12 +1,13 @@
 pub use crate::{
-    dispatch, event, on, resident, task, App, AppCtx, AppCtxExt, AppErr, Authenticated, ChildKey,
-    ChildOutcomeOf, ConfigLoader, ConfigRepository, ConfigSection, ConnCtx, CronSchedule, Datagram,
-    DeactivateReason, Event, Events, ExposeSecret, Guard, GuardName, Identity, InstanceTrigger,
-    JobCtx, LengthPrefixTcpFramer, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, Reject, RequestContext, Resident, ResidentCallError, ResidentCtx,
-    ResidentCtxExt, ResidentId, ResidentRef, Router, Running, RuntimeConfig, Secret, SecretString,
-    TaskAffinity, TaskContext, TaskHandle, TaskOptions, TaskOutcome, TaskService, Tcp, TcpDecoder,
-    TcpFramer, UdpCtx, Uid, Ws, WsExt, WsFrame, WsRoutes, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    dispatch, event, on, resident, task, App, AppCtx, AppCtxEvents, AppCtxPush, AppCtxResidents,
+    AppCtxTasks, AppErr, Authenticated, CallFailure, ChildKey, ChildOutcomeOf, ConfigLoader,
+    ConfigRepository, ConfigSection, ConnCtx, CronSchedule, Datagram, DeactivateReason, Event,
+    Events, ExposeSecret, Guard, GuardName, Identity, InstanceTrigger, LengthPrefixTcpFramer,
+    MapContext, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, Reject,
+    RequestContext, Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentRef, Router,
+    Running, RuntimeConfig, Secret, SecretString, TaskAffinity, TaskContext, TaskHandle,
+    TaskOptions, TaskOutcome, TaskService, Tcp, TcpDecoder, TcpFramer, UdpCtx, Uid, Ws, WsExt,
+    WsFrame, WsRoutes, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
 pub use axum::extract::{Json, Path, Query, State};
 pub use axum::routing::{delete, get, head, options, patch, post, put, trace};

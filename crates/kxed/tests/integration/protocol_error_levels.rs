@@ -221,7 +221,7 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
     let udp_internal = wait_for(&events, &[("protocol", "udp"), ("status", "500")]).await;
     let udp_panic = wait_for(&events, &[("category", "panic"), ("protocol", "udp")]).await;
 
-    assert!(dispatch_explode(true).await.is_err());
+    assert!(dispatch_explode(&running.app_ctx(), true).await.is_err());
     let dispatch_panic =
         wait_for(&events, &[("category", "panic"), ("protocol", "dispatch")]).await;
     running.shutdown().await.expect("level probe shutdown");

@@ -36,7 +36,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert!(body.ends_with("kxed_test_metric 7\n"));
 
     ONCE_HITS.store(0, Ordering::SeqCst);
-    OnceEvent.emit().expect("emit once");
+    app.emit(OnceEvent).expect("emit once");
     tokio::time::timeout(Duration::from_secs(1), async {
         while ONCE_HITS.load(Ordering::SeqCst) != 1 {
             tokio::time::sleep(Duration::from_millis(1)).await;
@@ -48,7 +48,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert_eq!(ONCE_HITS.load(Ordering::SeqCst), 1);
 
     PANIC_EVENT_HITS.store(0, Ordering::Release);
-    PanicThenContinue.emit().expect("first panic event");
+    app.emit(PanicThenContinue).expect("first panic event");
     tokio::time::timeout(Duration::from_secs(30), async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 1 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -56,7 +56,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     })
     .await
     .expect("panicking Event handler did not run");
-    PanicThenContinue.emit().expect("second panic event");
+    app.emit(PanicThenContinue).expect("second panic event");
     tokio::time::timeout(Duration::from_secs(30), async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -71,7 +71,7 @@ async fn all_protocol_surfaces_and_shutdown() {
 
     SLOW_RELEASE.store(false, Ordering::Release);
     for sequence in 0..300 {
-        SlowEvent { sequence }.emit().expect("emit slow event");
+        app.emit(SlowEvent { sequence }).expect("emit slow event");
     }
     let (_, metrics) = http_get(running.http, "/metrics").await;
     let dropped = metric_value(

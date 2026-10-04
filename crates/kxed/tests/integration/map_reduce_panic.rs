@@ -64,20 +64,17 @@ async fn mapper_construction_panic_is_a_typed_failure_and_does_not_break_later_w
         .start()
         .await
         .unwrap();
-    let service = running.state::<TaskService>().unwrap();
+    let ctx = running.app_ctx();
     let options = TaskOptions::new(64).unwrap();
-    let failed = Sum { panic: true }
-        .submit(&service, options.clone())
+    let failed = ctx
+        .submit(Sum { panic: true }, options.clone())
         .await
         .unwrap();
     assert_eq!(
         failed.result().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Reduce("child construction panicked".into()))
     );
-    let healthy = Sum { panic: false }
-        .submit(&service, options)
-        .await
-        .unwrap();
+    let healthy = ctx.submit(Sum { panic: false }, options).await.unwrap();
     assert_eq!(
         healthy.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(5)

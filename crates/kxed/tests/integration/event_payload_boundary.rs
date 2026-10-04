@@ -83,7 +83,7 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     assert_eq!(read_frame(&mut stream).await, b"ready");
     let app = running.app_ctx();
 
-    emit_exact.emit().expect("满额 Event emit");
+    app.emit(emit_exact).expect("满额 Event emit");
     tokio::time::timeout(Duration::from_secs(30), async {
         while EVENT_HITS.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -92,8 +92,8 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     .await
     .expect("Event handler");
     let hit = EVENT_HITS.load(Ordering::Acquire);
-    assert_eq!(emit_oversized.emit(), Err(Reject::TooLarge));
-    assert_eq!(exact.clone().emit(), Err(Reject::TooLarge));
+    assert_eq!(app.emit(emit_oversized), Err(Reject::TooLarge));
+    assert_eq!(app.emit(exact.clone()), Err(Reject::TooLarge));
     tokio::task::yield_now().await;
     assert_eq!(EVENT_HITS.load(Ordering::Acquire), hit);
 

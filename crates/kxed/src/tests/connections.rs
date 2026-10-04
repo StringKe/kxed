@@ -124,7 +124,11 @@ async fn websocket_connection_inherits_upgrade_request_context() {
         &connection.identity().expect("WebSocket identity"),
         &identity
     ));
-    assert!(connection.state::<ConfigRepository>().is_some());
+    assert!(connection.app().state::<ConfigRepository>().is_some());
+    assert!(Arc::ptr_eq(
+        &connection.app().identity().expect("app identity"),
+        &identity
+    ));
 
     drop(connection);
     runtime.shutdown().await.expect("shutdown");
@@ -195,7 +199,8 @@ async fn non_http_connection_has_no_request_identity() {
 
     assert!(connection.request_context().is_none());
     assert!(connection.identity().is_none());
-    assert!(connection.state::<ConfigRepository>().is_none());
+    assert!(connection.app().identity().is_none());
+    assert!(connection.app().state::<ConfigRepository>().is_some());
 
     drop(connection);
     runtime.shutdown().await.expect("shutdown");

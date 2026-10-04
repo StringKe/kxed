@@ -162,7 +162,7 @@ crates/core/src/
   access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
-  handler/                 AppCtx handler 上下文、Authenticated<G> guard extractor 与 AppErr HTTP 错误域
+  handler/                 AppCtx handler 上下文、Authenticated<G> guard extractor、AppErr HTTP 错误域与 CallFailure 失败分类
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet 与 hooks
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness
@@ -262,6 +262,7 @@ capabilities/task/src/
     sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
   task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
+  app_ext.rs               AppCtxTasks：从 AppCtx 提交 Task 与 Cron
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode，拒绝剩余字节
   context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
@@ -321,16 +322,14 @@ crates/kxed/src/
   runtime/                 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot
-  api.rs                   framework Result、JobCtx 与 kxed-core AppErr re-export
-  context.rs               HTTP request guard、AppCtxExt 与 kxed-core AppCtx re-export
-  dispatch_ctx.rs          `#[dispatch]` 执行侧取所在进程 AppCtx 的宏支持入口
+  api.rs                   framework Result 与 kxed-core AppErr re-export
+  context.rs               HTTP request guard、AppCtxPush 与 kxed-core AppCtx re-export
   events.rs                Event websocket frame、push 与 broadcast 适配
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   log_window.rs            过载类拒绝日志的按窗口限频
   logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
   plugins.rs               official plugin package 的 feature-gated re-export
-  prelude.rs               普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
-  residents.rs             facade #[resident] 与 ResidentCtx 扩展
+  prelude.rs               普通 backend 常用类型：TaskContext、AppCtx 扩展 trait、InstanceTrigger、CronSchedule
   serialization.rs         postcard bytes 编码 helper
   testing.rs               PluginHarness 再导出与在临时端口启动整个应用的 TestApp
   lib.rs                   facade public surface
@@ -338,7 +337,7 @@ crates/kxed/src/
 
 HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`assembly/transport/` 负责启动与监督，`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。
 
-`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）和 `JobCtx`（无 request 时的 push/broadcast 定位器），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）和从 `AppCtx` 发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
 ## 8. 官方 integration plugin
 

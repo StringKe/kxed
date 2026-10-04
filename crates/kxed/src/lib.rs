@@ -32,9 +32,10 @@ pub use kxed_core::access;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{
-    config_schema_error, Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
-    ConfigSources, EnvironmentSource, ExposeSecret, Guard, GuardName, GuardNameError, Identity,
-    IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret, SecretString, WsRoutes,
+    config_schema_error, Authenticated, CallFailure, ConfigError, ConfigLoader, ConfigRepository,
+    ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, Guard, GuardName,
+    GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret,
+    SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -44,8 +45,8 @@ pub use kxed_event::{
 #[doc(hidden)]
 pub use kxed_event::{event_json_result, postcard_from};
 pub use kxed_event::{
-    EncodedEvent, Event, EventCapability, EventJsonError, EventMetricsSnapshot, EventPlugin,
-    EventService, Events,
+    AppCtxEvents, EncodedEvent, Event, EventCapability, EventJsonError, EventMetricsSnapshot,
+    EventPlugin, EventService, Events,
 };
 use kxed_fabric::{
     AskErr, ConnId, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle,
@@ -89,7 +90,7 @@ use std::time::Instant;
 pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
-/// 调用被标注的 `async fn` 就是一次 dispatch：`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行。
+/// 以调用方 `&AppCtx` 加业务参数调用被标注的 `async fn` 就是一次 dispatch：`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；handler 声明的 `AppCtx` 由执行进程注入，不带调用方身份。
 /// # Errors
 /// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
 /// ```no_run
@@ -117,8 +118,8 @@ pub use kxed_fabric::{Reject, Uid};
 ///     }
 /// }
 ///
-/// async fn check(text: String) -> Result<usize, AppErr> {
-///     review(text).await.map_err(|error| match error {
+/// async fn check(ctx: &AppCtx, text: String) -> Result<usize, AppErr> {
+///     review(ctx, text).await.map_err(|error| match error {
 ///         ReviewError::Blocked(word) => AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, format!("text contains {word}")).with_code("text_blocked"),
 ///         ReviewError::Dispatch(error) => error,
 ///     })
@@ -130,30 +131,32 @@ pub use kxed_macros::{event, on};
 #[doc(hidden)]
 pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
-    resident, DeactivateReason, OwnershipToken, PlacementMetricsSnapshot, PlacementWatch, Resident,
-    ResidentCallError, ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError,
-    ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot, ResidentPlugin,
-    ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettingBound,
-    ResidentSettingRule, ResidentSettings, ResidentSettingsError, IDLE_TIMEOUT_UNSET,
-    MAX_RESIDENT_CALL_ATTEMPTS, MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF,
-    MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE,
-    MAX_RESIDENT_DEACTIVATE_TIMEOUT, MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET,
-    MAX_RESIDENT_ID_BYTES, MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL,
-    MAX_RESIDENT_MAILBOX, MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
+    resident, AppCtxResidents, DeactivateReason, OwnershipToken, PlacementMetricsSnapshot,
+    PlacementWatch, Resident, ResidentCallError, ResidentCallRetry, ResidentCapability,
+    ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
+    ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
+    ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
+    ResidentSettingsError, IDLE_TIMEOUT_UNSET, MAX_RESIDENT_CALL_ATTEMPTS,
+    MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT,
+    MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
+    MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_ID_BYTES,
+    MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX,
+    MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
 };
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};
 pub use kxed_task::storage as task_storage;
 pub use kxed_task::{
-    task, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle,
-    CronLookupError, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError,
-    CronSchedule, CronScheduleError, CronScheduleId, IdempotencyKey, InstanceTrigger, MapContext,
-    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
-    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError, TaskDeclaration,
-    TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions,
-    TaskOptionsError, TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError,
-    TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
-    TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
+    CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
+    CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
+    IdempotencyKey, InstanceTrigger, MapContext, MapEmitError, MapReduceTask, MapReport, MapTask,
+    NormalTask, ReduceContext, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
+    TaskContext, TaskControlError, TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId,
+    TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome,
+    TaskRegistrationError, TaskRegistryError, TaskService, TaskServiceError, TaskSettings,
+    TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES,
+    MAX_AFFINITY_NAMESPACE_BYTES,
 };
 #[cfg(test)]
 use plugin::Plugin;
@@ -166,7 +169,6 @@ mod app;
 mod assembly;
 mod connection;
 mod context;
-mod dispatch_ctx;
 mod events;
 mod jobs;
 mod log_window;
@@ -177,7 +179,6 @@ pub mod plugin;
 pub mod plugins;
 pub mod prelude;
 mod protocol;
-mod residents;
 mod runtime;
 mod serialization;
 #[cfg(feature = "testing")]
@@ -185,7 +186,7 @@ mod serialization;
 pub mod testing;
 mod topic;
 
-pub use api::{AppErr, JobCtx, Result};
+pub use api::{AppErr, Result};
 pub use app::{App, Running, Supervised};
 pub use assembly::MAX_TCP_FRAME_LEN;
 pub use connection::ConnCtx;
@@ -193,10 +194,8 @@ pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
     ConnectionTermination, ConnectionWire, TopicSink,
 };
-pub use context::{AppCtx, AppCtxExt};
+pub use context::{AppCtx, AppCtxPush};
 pub(crate) use context::{HttpRequestBody, HttpRequestGuard, HttpRequestLabels};
-#[doc(hidden)]
-pub use dispatch_ctx::{dispatch_app_ctx, dispatch_reply_undecodable};
 pub(crate) use events::{
     bounded_websocket_text, broadcast_with_runtime, event_frame, event_json_category,
     event_json_reject, event_websocket_text, push_with_runtime, validated_websocket_text,
@@ -209,10 +208,10 @@ pub(crate) use jobs::check_kind_collision;
 #[cfg(test)]
 pub(crate) use mailbox::app_error_from_ask;
 pub use mailbox::{
-    dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
-    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
-    dispatch_request_bytes, dispatch_route, DispatchCall, DispatchFut, DispatchReg,
-    DispatchRemoteError, DispatchReply, DispatchRequest, DispatchRoute,
+    dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
+    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_reply_undecodable,
+    dispatch_request, dispatch_request_bytes, dispatch_route, DispatchCall, DispatchFut,
+    DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest, DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub(crate) use outbound::datagram::{
@@ -232,19 +231,17 @@ pub use protocol::{
     Datagram, LengthPrefixTcpFramer, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws, WsExt,
     WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
-pub use residents::{resident, ResidentCtxExt};
-pub(crate) use runtime::{
-    active_runtime_weak, compose_runtime, install_active_runtime, validate_task_concurrency,
-    validate_task_settings, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
-    ConnectionReject, FabricKernel, FabricState, HttpConnectionLimit, HttpConnectionPermit,
-    HttpListener, HttpRequestAdmission, HttpTimeouts, ReceiverRejectMetrics, Runtime,
-    RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, TransportLimits, UdpFn,
-    WsHandler, WsRoute, APP_SLOT, MAX_APP_VERSION_BYTES, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
-    UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
-};
 #[cfg(test)]
 pub(crate) use runtime::{
-    boot_runtime, boot_runtime_with, TrackedChildTask, ACTIVE_RUNTIME, HTTP_OPERATIONS_CAPACITY,
+    boot_runtime, boot_runtime_with, TrackedChildTask, HTTP_OPERATIONS_CAPACITY,
+};
+pub(crate) use runtime::{
+    compose_runtime, validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout,
+    ConnectionAdmission, ConnectionProtocol, ConnectionReject, FabricKernel, FabricState,
+    HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpRequestAdmission, HttpTimeouts,
+    ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask,
+    TcpFn, TransportLimits, UdpFn, WsHandler, WsRoute, APP_SLOT, MAX_APP_VERSION_BYTES,
+    UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
 };
 pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
 pub use runtime::{

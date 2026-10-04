@@ -21,9 +21,9 @@ type EmitOutcome = Arc<Mutex<Option<Result<(), Reject>>>>;
 struct EmitDuringDrain(EmitOutcome);
 
 impl Plugin for EmitDuringDrain {
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            *self.0.lock().unwrap() = Some(DrainNotice.emit());
+            *self.0.lock().unwrap() = Some(AppCtx::new(ctx.app_state()).emit(DrainNotice));
             Ok(())
         })
     }
@@ -39,7 +39,10 @@ async fn drain_keeps_already_accepted_capabilities_alive() {
         .await
         .expect("start");
 
-    DrainNotice.emit().expect("Event emit before drain");
+    running
+        .app_ctx()
+        .emit(DrainNotice)
+        .expect("Event emit before drain");
     running.shutdown().await.expect("shutdown");
 
     let emitted = (*outcome.lock().unwrap()).expect("the drain hook ran once");

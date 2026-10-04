@@ -21,8 +21,12 @@ async fn event_handler_cannot_submit_a_task() {
     let service = TaskService::new(TaskSettings::default()).expect("task service");
     let submitted =
         kxed_core::within_execution_origin(kxed_core::ExecutionOrigin::EventHandler, async {
-            EventScopeTask
-                .submit(&service, TaskOptions::new(64).unwrap())
+            service
+                .submit(
+                    EventScopeTask,
+                    InstanceTrigger::Now,
+                    TaskOptions::new(64).unwrap(),
+                )
                 .await
         })
         .await;

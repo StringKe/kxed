@@ -205,15 +205,15 @@ impl Drop for HttpRequestBody {
     }
 }
 
-/// `Event` 属于 capability crate，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
+/// 推送依赖 facade 的连接 runtime，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
 /// 面向 uid 与 topic 的类型化投递。
-pub trait AppCtxExt {
+pub trait AppCtxPush {
     fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject>;
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject>;
 }
 
-impl AppCtxExt for AppCtx {
+impl AppCtxPush for AppCtx {
     fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
         push_with_runtime(&operational_runtime(self)?, &uid, &event)
     }
@@ -225,7 +225,7 @@ impl AppCtxExt for AppCtx {
 
 /// `AppState` 在停机后仍然可达，所以投递必须按 runtime 的运行状态判定，
 /// 而不是按 runtime 是否还活着。
-fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
+pub(crate) fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
     let view = ctx
         .state::<crate::assembly::RuntimeViewState>()
         .ok_or(Reject::Closed)?;

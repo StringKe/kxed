@@ -175,13 +175,13 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
                 .unwrap(),
         )),
         Phase::Task => {
-            let service = running.state::<TaskService>().expect("task service");
             let options = TaskOptions::new(128).unwrap();
-            drop(Stuck.submit(&service, options).await.expect("submit"));
+            let handle = running.app_ctx().submit(Stuck, options).await;
+            drop(handle.expect("submit"));
             None
         }
         Phase::Event => {
-            Stall.emit().expect("emit");
+            running.app_ctx().emit(Stall).expect("emit");
             None
         }
         Phase::Dispatch => {

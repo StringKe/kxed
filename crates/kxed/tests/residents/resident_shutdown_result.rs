@@ -56,7 +56,8 @@ struct HeldResident(Arc<Observed>);
 )]
 impl Resident for HeldResident {
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
-        ctx.state::<Observed>()
+        ctx.app()
+            .state::<Observed>()
             .map(Self)
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
@@ -83,7 +84,8 @@ struct SlowResident(Arc<Observed>);
 )]
 impl Resident for SlowResident {
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
-        ctx.state::<Observed>()
+        ctx.app()
+            .state::<Observed>()
             .map(Self)
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }

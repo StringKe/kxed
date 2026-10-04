@@ -30,8 +30,8 @@ struct Work {
 }
 
 impl NormalTask for Work {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
-        JobCtx::current()
+    async fn run(self, ctx: TaskContext) -> std::result::Result<(), String> {
+        ctx.app()
             .push(
                 Uid(Bytes::from_static(b"compile-user")),
                 Notice { value: self.value },
@@ -205,11 +205,12 @@ fn design_facade_is_constructible() {
 
 #[test]
 fn resident_types_are_reachable_from_the_prelude() {
-    // `ResidentId` / `ResidentRef` 只经 `use kxed::prelude::*` 到达，不需要
-    // 任何 `use kxed_resident::*`。没有进程内 `ACTIVE` service 时，`new` 返回
-    // `Err`，这里只断言类型可用，不断言具体的服务生命周期。
+    // `ResidentId`、`ResidentRef` 与 `AppCtxResidents` 只经 `use kxed::prelude::*` 到达；
+    // AppState 里没有 `ResidentService` 时返回 `Closed`。
     let id = ResidentId::new("compile-room").expect("valid resident id");
-    assert!(ResidentRef::<CompileRoom>::new(id).is_err());
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
+    let reference: Result<ResidentRef<CompileRoom>, _> = ctx.resident(id);
+    assert!(matches!(reference, Err(kxed::ResidentError::Closed)));
     assert_eq!(
         describe_resident_call_error(ResidentCallError::Unavailable),
         "unavailable"

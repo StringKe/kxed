@@ -28,6 +28,7 @@ pub(crate) struct ConnInner {
     out: ClientFrameSender,
     wire: ConnectionWire,
     request: Option<RequestContext>,
+    app: crate::AppCtx,
     uid: Mutex<Option<Uid>>,
     joined: Mutex<HashMap<Arc<str>, tokio::sync::OwnedSemaphorePermit>>,
     pub(crate) termination: Arc<ConnectionTermination>,

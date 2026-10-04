@@ -16,9 +16,9 @@ pub(crate) use dispatch::dispatch_registration;
 use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
 pub use dispatch::{
-    dispatch_deadline, dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_route, DispatchCall, DispatchFut, DispatchReg,
-    DispatchRemoteError, DispatchRoute,
+    dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
+    dispatch_remote_until_detailed, dispatch_reply_undecodable, dispatch_route, DispatchCall,
+    DispatchFut, DispatchReg, DispatchRemoteError, DispatchRoute,
 };
 pub(crate) use dispatch_load::DispatchLoad;
 pub use dispatch_local::dispatch_local_until;
@@ -37,7 +37,6 @@ use crate::{
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
-use dispatch::DEFAULT_DISPATCH_TIMEOUT;
 use dispatch_guard::ContainedDispatch;
 use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use std::sync::{Arc, Weak};
@@ -175,19 +174,20 @@ impl MailboxHandler for AppMailbox {
             });
         }
         if let Some(registration) = dispatch_registration(envelope.kind) {
+            let Some(runtime) = self.runtime.upgrade() else {
+                return Box::pin(async {
+                    Err(AskHandlerError::from(Bytes::from_static(b"closed")))
+                });
+            };
             let active = self.dispatch_load.enter();
+            let app = crate::AppCtx::new(runtime.plugin_state.clone());
             let handler = ContainedDispatch::new(
-                dispatch_wire::invoke_dispatch(registration, envelope.payload),
+                dispatch_wire::invoke_dispatch(registration, app, envelope.payload),
                 self.runtime.clone(),
                 registration.name,
             );
             // 调用方的 CancelAsk 是尽力而为，接收侧按本机 `dispatch.timeout` 自行截断，Mailbox drain 才有上界。
-            let timeout = self
-                .runtime
-                .upgrade()
-                .map_or(DEFAULT_DISPATCH_TIMEOUT, |runtime| {
-                    runtime.limits.dispatch_timeout
-                });
+            let timeout = runtime.limits.dispatch_timeout;
             return Box::pin(async move {
                 let _active = active;
                 tokio::time::timeout(timeout, handler)

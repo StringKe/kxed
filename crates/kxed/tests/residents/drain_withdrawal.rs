@@ -5,8 +5,8 @@ use super::task_affinity_placement::storage;
 use bytes::Bytes;
 use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::{
-    App, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity, TaskContext, TaskOptions,
-    TaskOutcome, TaskService,
+    App, AppCtx, AppCtxTasks, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity,
+    TaskContext, TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
@@ -190,11 +190,11 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
         .expect("an affinity key hashes to the peer")
 }
 
-async fn submit_affine(service: &TaskService, value: u32, key: &str) {
+async fn submit_affine(ctx: &AppCtx, value: u32, key: &str) {
     let affinity = TaskAffinity::new(NAMESPACE, Bytes::from(key.to_owned())).expect("affinity");
-    let handle = DrainAffineTask(value)
+    let handle = ctx
         .submit(
-            service,
+            DrainAffineTask(value),
             TaskOptions::new(64).unwrap().with_affinity(affinity),
         )
         .await
@@ -208,10 +208,16 @@ async fn submit_affine(service: &TaskService, value: u32, key: &str) {
 }
 
 /// 每一次调用都必须成功：对端拒收只证明 handler 没跑，调用方改投本机，不向业务返回 503。
-async fn dispatch_burst(round: u32) {
+async fn dispatch_burst(ctx: &AppCtx, round: u32) {
     let calls: Vec<_> = (0..24)
         .map(|index| round * 100 + index)
-        .map(|value| (value, tokio::spawn(drain_probe(value))))
+        .map(|value| {
+            let ctx = ctx.clone();
+            (
+                value,
+                tokio::spawn(async move { drain_probe(&ctx, value).await }),
+            )
+        })
         .collect();
     for (value, call) in calls {
         match call.await.expect("dispatch task joins") {
@@ -232,7 +238,8 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
         .await
         .expect("app start");
     let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
-    let service = app.state::<TaskService>().expect("TaskService state");
+    assert!(app.state::<TaskService>().is_some());
+    let ctx = app.app_ctx();
     wait_until(
         "the peer never became a dispatch candidate and host",
         || {
@@ -250,7 +257,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
         .map(|(node, _)| *node)
         .collect();
     let key = key_owned_by(peer.id, &hosts);
-    submit_affine(&service, 1, &key).await;
+    submit_affine(&ctx, 1, &key).await;
     assert_eq!(
         peer.probe.executed.load(Ordering::Acquire),
         1,
@@ -264,14 +271,14 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
             tokio::time::Instant::now() < deadline,
             "no dispatch call was routed to the peer"
         );
-        dispatch_burst(round).await;
+        dispatch_burst(&ctx, round).await;
         round += 1;
     }
 
     peer.manager.begin_shutdown();
     for value in 10..14 {
-        submit_affine(&service, value, &key).await;
-        dispatch_burst(round).await;
+        submit_affine(&ctx, value, &key).await;
+        dispatch_burst(&ctx, round).await;
         round += 1;
     }
     wait_until("the peer's drain was never gossiped to the caller", || {
@@ -288,8 +295,8 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
     let dispatch_seen = peer.probe.dispatch_rejects.load(Ordering::Acquire);
     let task_seen = peer.probe.late_task_attempts.load(Ordering::Acquire);
     for value in 20..24 {
-        submit_affine(&service, value, &key).await;
-        dispatch_burst(round).await;
+        submit_affine(&ctx, value, &key).await;
+        dispatch_burst(&ctx, round).await;
         round += 1;
     }
     assert_eq!(

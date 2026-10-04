@@ -1,8 +1,8 @@
 use super::{options, FacadeMap, FacadeReduce, FacadeTask};
 use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore};
 use kxed::{
-    App, ConfigLoader, CronOccurrenceCursor, CronSchedule, RuntimeConfig, TaskOutcome, TaskService,
-    TaskStatus,
+    App, AppCtxTasks, ConfigLoader, CronOccurrenceCursor, CronSchedule, RuntimeConfig, TaskOutcome,
+    TaskService, TaskStatus,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,24 +45,17 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         .await
         .unwrap();
     let service = first.state::<TaskService>().unwrap();
-    let normal = FacadeTask(41)
-        .submit(&service, options())
+    let ctx = first.app_ctx();
+    let normal = ctx.submit(FacadeTask(41), options()).await.unwrap().id();
+    let delayed = ctx
+        .submit_after(FacadeTask(42), Duration::from_millis(100), options())
         .await
         .unwrap()
         .id();
-    let delayed = FacadeTask(42)
-        .submit_after(&service, Duration::from_millis(100), options())
-        .await
-        .unwrap()
-        .id();
-    let graph = FacadeReduce(9)
-        .submit(&service, options())
-        .await
-        .unwrap()
-        .id();
-    let schedule = FacadeMap(7)
+    let graph = ctx.submit(FacadeReduce(9), options()).await.unwrap().id();
+    let schedule = ctx
         .schedule_cron(
-            &service,
+            FacadeMap(7),
             CronSchedule::parse("* * * * * * *").unwrap(),
             options(),
         )
@@ -155,8 +148,11 @@ async fn facade_uses_injected_storage_without_closing_the_callers_pool() {
         .start()
         .await
         .unwrap();
-    let service = running.state::<TaskService>().unwrap();
-    let task = FacadeTask(8).submit(&service, options()).await.unwrap();
+    let task = running
+        .app_ctx()
+        .submit(FacadeTask(8), options())
+        .await
+        .unwrap();
     assert_eq!(
         task.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(9)

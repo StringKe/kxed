@@ -46,16 +46,15 @@ pub(crate) use http_connections::{
 #[cfg(test)]
 pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
-pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
 pub(crate) use metrics::build_info::MAX_APP_VERSION_BYTES;
 pub(crate) use metrics::http_latency::UNMATCHED_ROUTE;
 pub use public_config::RuntimeConfig;
 pub(crate) use public_config::RuntimeConfigParts;
+#[cfg(test)]
+pub(crate) use types::TrackedChildTask;
 pub(crate) use types::{
     ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT,
     UDP_HANDLER_CAPACITY,
 };
-#[cfg(test)]
-pub(crate) use types::{TrackedChildTask, ACTIVE_RUNTIME};
 pub(crate) use udp::bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};
 pub(crate) use udp::drops::{UdpDropReason, UdpInboundStats};

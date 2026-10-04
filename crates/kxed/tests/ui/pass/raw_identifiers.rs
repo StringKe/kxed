@@ -16,7 +16,8 @@ async fn r#match(_event: Matched) {}
 
 #[test]
 fn compiles_and_runs() {
-    let _ = r#type(1);
+    let ctx = AppCtx::new(kxed::plugin::AppState::default());
+    let _ = r#type(&ctx, 1);
     let _ = r#match;
-    let _ = Matched { value: 1 }.emit();
+    let _ = ctx.emit(Matched { value: 1 });
 }

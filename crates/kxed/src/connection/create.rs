@@ -1,5 +1,5 @@
 use super::{ConnCtx, ConnInner, ConnectionTermination, ConnectionWire};
-use crate::{ClientFrameReceiver, ClientFrameSender, RequestContext, Runtime};
+use crate::{AppCtx, ClientFrameReceiver, ClientFrameSender, RequestContext, Runtime};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -13,6 +13,10 @@ pub(crate) fn create_connection(
     let termination = ConnectionTermination::new();
     let (out, receiver) =
         ClientFrameSender::channel(runtime.process_outbound_bytes.clone(), termination.clone());
+    let app = request.clone().map_or_else(
+        || AppCtx::new(runtime.plugin_state.clone()),
+        AppCtx::with_request,
+    );
     let ctx = ConnCtx {
         inner: Arc::new(ConnInner {
             id: runtime.presence.conns.alloc(),
@@ -22,6 +26,7 @@ pub(crate) fn create_connection(
             out,
             wire,
             request,
+            app,
             uid: Mutex::new(None),
             joined: Mutex::new(HashMap::new()),
             termination,

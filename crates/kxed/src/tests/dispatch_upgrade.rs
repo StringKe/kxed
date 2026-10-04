@@ -48,21 +48,22 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     })
     .await
     .expect("the old node did not become a dispatch candidate");
-    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
+    let ctx = super::dispatch::caller_ctx(&caller);
 
     let identity = concat!(module_path!(), "::upgraded_dispatch");
     let registration = crate::mailbox::dispatch_registration(__task_kind_of(identity))
         .expect("upgraded_dispatch is registered");
-    let busy = crate::mailbox::dispatch_route().expect("local route");
+    let busy = crate::mailbox::dispatch_route(&ctx).expect("local route");
     assert!(busy.is_local());
-    let route = crate::mailbox::dispatch_route().expect("old node route");
+    let route = crate::mailbox::dispatch_route(&ctx).expect("old node route");
     assert_eq!(route.target, old.local_id());
     let frame = crate::dispatch_request(identity, registration.version, &41_u32).expect("frame");
-    let reply =
-        crate::dispatch_remote_until(route, registration.kind, frame, crate::dispatch_deadline())
-            .await
-            .unwrap_or_else(|error| panic!("a refused call must be rerouted: {}", error.status()));
+    let deadline = route.deadline();
+    let reply = crate::dispatch_remote_until(route, registration.kind, frame, deadline)
+        .await
+        .unwrap_or_else(|error| panic!("a refused call must be rerouted: {}", error.status()));
     drop(busy);
+    drop(ctx);
     let decoded = crate::postcard_from::<DispatchReply<u32, StructuredDispatchError>>(&reply)
         .expect("reply decodes");
 
