@@ -56,10 +56,6 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
             const VERSION: u32 = #version;
         }
         impl #name {
-            pub fn emit(self) -> ::std::result::Result<(), #event::Reject> {
-                <Self as #event::Event>::emit(self)
-            }
-
             #[doc(hidden)]
             pub const __KXED_EVENT_SHAPE: u64 = #shape;
         }

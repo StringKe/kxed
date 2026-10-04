@@ -4,7 +4,6 @@
 
 use crate::declaration::{validate_residents, ResidentDecl};
 use crate::placement::{handover, watch};
-use crate::service::{clear_active, install_active};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
     CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain,
@@ -50,7 +49,6 @@ impl ResidentPlugin {
     fn close(&mut self) {
         if let Some(service) = self.service.take() {
             service.shutdown();
-            clear_active(&service);
         }
     }
 
@@ -101,7 +99,6 @@ impl Plugin for ResidentPlugin {
             ))?;
             self.service = Some(service.clone());
             self.fabric = Some(fabric.as_ref().clone());
-            install_active(&service).map_err(PluginError::message)?;
             let watch_fabric = fabric.as_ref().clone();
             let placement = service.placement();
             let table = service.table();

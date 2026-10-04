@@ -28,7 +28,7 @@ impl Resident for SlowTick {
     const TICK_INTERVAL: Duration = Duration::from_millis(10);
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.state::<TickProbe>().unwrap()))
+        Ok(Self(ctx.app().state::<TickProbe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {

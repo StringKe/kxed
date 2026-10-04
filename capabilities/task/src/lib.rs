@@ -1,5 +1,6 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod app_ext;
 mod capacity;
 mod codec;
 mod context;
@@ -28,6 +29,7 @@ pub mod storage;
 mod task_plugin;
 mod trigger;
 
+pub use app_ext::AppCtxTasks;
 pub use context::{CancellationToken, MapContext, ReduceContext, TaskContext, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{

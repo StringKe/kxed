@@ -270,33 +270,6 @@ fn render(
         impl #name {
             #[doc(hidden)]
             pub const __KXED_TASK_SHAPE: u64 = #shape;
-
-            pub async fn submit(self, service: &#task::TaskService, options: #task::TaskOptions)
-                -> ::std::result::Result<#task::TaskHandle<Self>, #task::TaskSubmitError>
-            {
-                service.submit(self, #task::InstanceTrigger::Now, options).await
-            }
-
-            pub async fn submit_at(self, service: &#task::TaskService, at: ::std::time::SystemTime,
-                options: #task::TaskOptions)
-                -> ::std::result::Result<#task::TaskHandle<Self>, #task::TaskSubmitError>
-            {
-                service.submit_at(self, at, options).await
-            }
-
-            pub async fn submit_after(self, service: &#task::TaskService,
-                after: ::std::time::Duration, options: #task::TaskOptions)
-                -> ::std::result::Result<#task::TaskHandle<Self>, #task::TaskSubmitError>
-            {
-                service.submit_after(self, after, options).await
-            }
-
-            pub async fn schedule_cron(self, service: &#task::TaskService,
-                schedule: #task::CronSchedule, options: #task::TaskOptions)
-                -> ::std::result::Result<#task::CronHandle<Self>, #task::CronScheduleError>
-            {
-                service.schedule_cron(self, schedule, options).await
-            }
         }
 
         #child_assertion

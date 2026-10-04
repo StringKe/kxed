@@ -1,7 +1,4 @@
 use events::{event, on};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static SERIALIZE_CALLS: AtomicU64 = AtomicU64::new(0);
 
 struct Counted(u8);
 
@@ -10,7 +7,6 @@ impl events::__serde::Serialize for Counted {
     where
         S: events::__serde::Serializer,
     {
-        SERIALIZE_CALLS.fetch_add(1, Ordering::Relaxed);
         serializer.serialize_u8(self.0)
     }
 }
@@ -45,11 +41,8 @@ fn main() {
         .any(|shape| shape.surface == events::__WireSurface::Event
             && shape.identity == identity
             && shape.shape == DirectEvent::__KXED_EVENT_SHAPE));
-    assert_eq!(
-        DirectEvent { value: Counted(7) }.emit(),
-        Err(events::Reject::Closed)
-    );
-    assert_eq!(SERIALIZE_CALLS.load(Ordering::Relaxed), 0);
+    let encoded = events::EncodedEvent::encode(&DirectEvent { value: Counted(7) }).unwrap();
+    assert!(encoded.websocket_json().is_ok());
 }
 
 #[test]

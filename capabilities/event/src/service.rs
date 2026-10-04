@@ -3,14 +3,10 @@ use crate::fanout::EventFanout;
 use crate::log_gate::RejectLog;
 use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
 use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
-use kxed_core::plugin::{PluginActivation, PluginError, PluginHealth, PluginResult};
+use kxed_core::plugin::{PluginActivation, PluginHealth};
 use kxed_fabric::{FabricHandle, TopicId, KIND_EVENT};
-use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, OnceLock, Weak};
-
-static ACTIVE_EVENT: LazyLock<RwLock<Weak<EventService>>> =
-    LazyLock::new(|| RwLock::new(Weak::new()));
+use std::sync::OnceLock;
 
 pub struct EventService {
     fabric: FabricHandle,
@@ -176,39 +172,6 @@ impl Drop for EventService {
     fn drop(&mut self) {
         self.open.store(false, Ordering::Release);
     }
-}
-
-pub(crate) fn install_active(service: &Arc<EventService>) -> PluginResult {
-    let mut active = ACTIVE_EVENT.write();
-    if let Some(current) = active.upgrade() {
-        if Arc::ptr_eq(&current, service) {
-            return Ok(());
-        }
-        return Err(PluginError::message(
-            "another EventService is already installed in this process",
-        ));
-    }
-    *active = Arc::downgrade(service);
-    Ok(())
-}
-
-pub(crate) fn clear_active(service: &Arc<EventService>) {
-    let mut active = ACTIVE_EVENT.write();
-    let owns_slot = active
-        .upgrade()
-        .is_none_or(|current| Arc::ptr_eq(&current, service));
-    if owns_slot {
-        *active = Weak::new();
-    }
-}
-
-pub(crate) fn emit<E: Event>(event: E) -> Result<(), Reject> {
-    let service = active_service()?;
-    service.emit(event)
-}
-
-fn active_service() -> Result<Arc<EventService>, Reject> {
-    ACTIVE_EVENT.read().upgrade().ok_or(Reject::Closed)
 }
 
 /// payload 上限按信封开销收窄：刚好满 `MAX_PAYLOAD` 的 event 套上 identity 与

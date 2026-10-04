@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    task, ChildKey, MapContext, MapEmitError, MapTask, NormalTask, TaskContext, TaskOptions,
-    TaskService, TaskSettings,
+    task, ChildKey, InstanceTrigger, MapContext, MapEmitError, MapTask, NormalTask, TaskContext,
+    TaskOptions, TaskService, TaskSettings,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -52,8 +52,12 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
     settings.admission_deadline = Duration::from_secs(1);
     settings.graph_child_payload_bytes = 1;
     let service = TaskService::new(settings).unwrap();
-    let root = OpenMap
-        .submit(&service, TaskOptions::new(512).unwrap())
+    let root = service
+        .submit(
+            OpenMap,
+            InstanceTrigger::Now,
+            TaskOptions::new(512).unwrap(),
+        )
         .await
         .unwrap();
     CONTEXT_READY.notified().await;

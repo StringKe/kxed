@@ -1,7 +1,12 @@
+use kxed_core::plugin::AppState;
+use kxed_core::testing::PluginHarness;
+use kxed_core::AppCtx;
 use kxed_task::{
-    task, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext,
-    TaskContext, TaskOptions, TaskOutcome, TaskService,
+    task, AppCtxTasks, ChildOutcomeOf, CronSchedule, CronScheduleError, MapContext, MapReduceTask,
+    MapReport, MapTask, NormalTask, ReduceContext, TaskContext, TaskOptions, TaskOutcome,
+    TaskPlugin, TaskService, TaskSettings, TaskSubmitError,
 };
+use std::time::Duration;
 
 #[task(
     mode = "normal",
@@ -68,26 +73,31 @@ impl MapReduceTask for EmptyReduce {
 }
 
 #[tokio::test]
-async fn macro_declaration_is_installed_and_convenience_submits() {
-    let service = TaskService::new(Default::default()).unwrap();
-    let handle = Increment(41)
-        .submit(&service, TaskOptions::new(128).unwrap())
+async fn macro_declarations_are_submitted_through_the_app_context() {
+    let mut app = PluginHarness::new()
+        .plugin(TaskPlugin::new(TaskSettings::default()))
+        .boot()
+        .await
+        .unwrap();
+    let ctx = app.app_ctx();
+    let handle = ctx
+        .submit(Increment(41), TaskOptions::new(128).unwrap())
         .await
         .unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(42)
     );
-    let map = EmptyMap
-        .submit(&service, TaskOptions::new(256).unwrap())
+    let map = ctx
+        .submit(EmptyMap, TaskOptions::new(256).unwrap())
         .await
         .unwrap();
     assert_eq!(
         map.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(MapReport::default())
     );
-    let reduce = EmptyReduce
-        .submit(&service, TaskOptions::new(256).unwrap())
+    let reduce = ctx
+        .submit(EmptyReduce, TaskOptions::new(256).unwrap())
         .await
         .unwrap();
     assert_eq!(
@@ -101,5 +111,52 @@ async fn macro_declaration_is_installed_and_convenience_submits() {
             .map(|declaration| declaration.identity),
         Some(<Increment as kxed_task::TaskSpec>::IDENTITY)
     );
-    service.shutdown().await.unwrap();
+    let held = app.require_state::<TaskService>().unwrap();
+    app.shutdown().await.unwrap();
+
+    // 停机后仍持有 service 的调用方同样被拒绝：关闭由 TaskService 自身的准入闸门保证。
+    assert_eq!(
+        held.submit(
+            Increment(1),
+            kxed_task::InstanceTrigger::Now,
+            TaskOptions::new(128).unwrap()
+        )
+        .await
+        .err(),
+        Some(TaskSubmitError::Closed)
+    );
+    assert_eq!(
+        ctx.submit(Increment(1), TaskOptions::new(128).unwrap())
+            .await
+            .err(),
+        Some(TaskSubmitError::Closed)
+    );
+    let schedule = CronSchedule::parse("0 * * * * *").unwrap();
+    assert_eq!(
+        ctx.schedule_cron(Increment(1), schedule, TaskOptions::new(128).unwrap())
+            .await
+            .err(),
+        Some(CronScheduleError::Closed)
+    );
+}
+
+#[tokio::test]
+async fn an_app_context_without_a_task_service_reports_closed() {
+    let ctx = AppCtx::new(AppState::default());
+    assert_eq!(
+        ctx.submit(Increment(1), TaskOptions::new(128).unwrap())
+            .await
+            .err(),
+        Some(TaskSubmitError::Closed)
+    );
+    assert_eq!(
+        ctx.submit_after(
+            Increment(1),
+            Duration::from_secs(1),
+            TaskOptions::new(128).unwrap()
+        )
+        .await
+        .err(),
+        Some(TaskSubmitError::Closed)
+    );
 }

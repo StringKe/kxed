@@ -2,6 +2,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod actor;
+mod app_ext;
 mod contract;
 mod declaration;
 mod error;
@@ -19,6 +20,7 @@ mod settings;
 mod table;
 mod wire;
 
+pub use app_ext::AppCtxResidents;
 pub(crate) use contract::ResidentFuture;
 pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};

@@ -1,8 +1,11 @@
 use crate::support::postcard::{reject_self_describing, reject_self_describing_return};
 use syn::{FnArg, Ident, Pat, Signature, Type};
 
-/// 参数分成两类：业务参数按声明顺序进入 wire payload；`AppCtx` 参数不进 wire，
-/// 执行侧从所在进程的 runtime 取得，公开入口的签名里也不再出现。
+/// 公开入口插在首位的调用方上下文参数名；选路从它的 `AppState` 取 runtime。
+pub(super) const CALLER_CTX: &str = "app";
+
+/// 参数分成两类：业务参数按声明顺序进入 wire payload；handler 声明的 `AppCtx` 参数不进 wire，
+/// 由执行进程注入，公开入口改以首参 `app: &AppCtx` 接收调用方上下文。
 pub(super) struct DispatchSignature<'a> {
     pub(super) wire: Vec<(Ident, &'a Type)>,
     pub(super) call_args: Vec<Ident>,
@@ -63,6 +66,12 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
             }
             ctx = Some(ident.clone());
         } else {
+            if ident == CALLER_CTX {
+                return Err(syn::Error::new_spanned(
+                    &typed.pat,
+                    "#[dispatch] reserves the argument name `app` for the caller's &AppCtx; rename this argument",
+                ));
+            }
             wire.push((ident.clone(), &*typed.ty));
         }
         call_args.push(ident);

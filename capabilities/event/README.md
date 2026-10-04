@@ -58,7 +58,7 @@ async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
 }
 ```
 
-发布用 `event.emit()`，返回 `Result<(), Reject>`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
+发布从 `AppCtx` 发起：`ctx.emit(event)`（`AppCtxEvents`），返回 `Result<(), Reject>`；`AppState` 里没有 `EventService`、启动屏障之前或 drain 之后返回 `Reject::Closed`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
 
 `#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
 

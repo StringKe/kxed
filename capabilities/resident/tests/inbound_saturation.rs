@@ -1,5 +1,5 @@
 //! 慢实体压满 owner 侧 Fabric 入站 ask 额度时，同一 peer 的其他实体 call 与接管握手仍要按时得到回答。
-//! `ACTIVE` 是进程级单例，两段场景共用一个 `ResidentPlugin`，放在同一个用例里。
+//! 两段场景共用一个 `ResidentPlugin`，放在同一个用例里。
 
 use bytes::Bytes;
 use kxed_core::plugin::PluginManager;

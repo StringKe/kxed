@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginManager;
-use kxed_event::{event, EncodedEvent, EventJsonError, EventPlugin, Reject};
+use kxed_event::{event, AppCtxEvents, EncodedEvent, EventJsonError, EventPlugin, Reject};
 use kxed_fabric::{CountingHandler, FabricHandle};
 
 fn reject_encoding<S: serde::Serializer>(_: &u8, _: S) -> Result<S::Ok, S::Error> {
@@ -36,7 +36,7 @@ async fn server_event_reports_an_invalid_business_value_as_a_codec_rejection() {
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
-    let result = InvalidEvent { value: 2 }.emit();
+    let result = kxed_core::AppCtx::new(manager.app_state()).emit(InvalidEvent { value: 2 });
     let cleanup = manager.shutdown().await;
     fabric.shutdown().await;
     cleanup.unwrap();

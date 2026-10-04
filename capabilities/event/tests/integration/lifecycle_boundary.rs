@@ -1,6 +1,8 @@
 use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
+use kxed_core::AppCtx;
 use kxed_event::{
-    encode_event_frame, event, on, postcard_bytes, Event, EventPlugin, EventService, Reject,
+    encode_event_frame, event, on, postcard_bytes, AppCtxEvents, Event, EventPlugin, EventService,
+    Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -41,11 +43,11 @@ struct EmitBeforeStartupFailure {
     first_poll: bool,
 }
 
-fn rejects_local_and_remote(service: &EventService) -> bool {
+fn rejects_local_and_remote(app: &AppCtx, service: &EventService) -> bool {
     let payload = postcard_bytes(&LifecycleEvent { held: false }).unwrap();
     let frame =
         encode_event_frame(LifecycleEvent::IDENTITY, LifecycleEvent::VERSION, &payload).unwrap();
-    let local = LifecycleEvent { held: false }.emit();
+    let local = app.emit(LifecycleEvent { held: false });
     let remote = service.accept(LifecycleEvent::IDENTITY, frame);
     local == Err(Reject::Closed) && remote == Err(Reject::Closed)
 }
@@ -58,14 +60,15 @@ impl Plugin for EmitBeforeStartupFailure {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             let service = ctx.require_state::<EventService>()?;
+            let app = AppCtx::new(ctx.app_state());
             let rejected = self.rejected.clone();
             if self.first_poll {
                 return ctx.spawn("startup-probe", async move {
-                    rejected.store(rejects_local_and_remote(&service), Ordering::Release);
+                    rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
                     Err("injected service startup failure".into())
                 });
             }
-            rejected.store(rejects_local_and_remote(&service), Ordering::Release);
+            rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
             ctx.spawn("startup-failure", async {
                 Err("injected service startup failure".into())
             })
@@ -125,7 +128,7 @@ async fn committed_direct_assembly_delivers_events_after_activation() {
     manager.provide(fabric.clone()).unwrap();
     manager.register(EventPlugin::default()).unwrap();
     manager.boot().await.unwrap();
-    let emitted = LifecycleEvent { held: false }.emit();
+    let emitted = AppCtx::new(manager.app_state()).emit(LifecycleEvent { held: false });
     let handled = tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             let count = HANDLED.load(Ordering::Acquire);
@@ -163,7 +166,8 @@ async fn event_shutdown_waits_for_a_cancelled_handler_to_release_its_resources()
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
     let service = manager.app_state().require::<EventService>().unwrap();
-    LifecycleEvent { held: true }.emit().unwrap();
+    let app = AppCtx::new(manager.app_state());
+    app.emit(LifecycleEvent { held: true }).unwrap();
     tokio::time::timeout(Duration::from_secs(2), ENTERED.notified())
         .await
         .unwrap();
@@ -171,7 +175,7 @@ async fn event_shutdown_waits_for_a_cancelled_handler_to_release_its_resources()
     let cleanup = manager.shutdown().await;
     let released = DROPPED.load(Ordering::Acquire);
     let bytes = service.metrics().inflight_bytes;
-    let rejected = LifecycleEvent { held: false }.emit();
+    let rejected = app.emit(LifecycleEvent { held: false });
     fabric.shutdown().await;
     assert!(cleanup.is_err(), "the handler exceeded the drain window");
     assert!(

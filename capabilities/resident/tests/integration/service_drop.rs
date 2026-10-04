@@ -33,7 +33,7 @@ impl Resident for Hosted {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let observed = ctx.state::<Observed>().unwrap();
+        let observed = ctx.app().state::<Observed>().unwrap();
         *observed.ownership.lock().unwrap() = Some(ctx.ownership());
         Ok(Self(observed))
     }

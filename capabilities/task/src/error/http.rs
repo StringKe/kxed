@@ -1,7 +1,8 @@
+use super::class::INTERNAL;
 use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
 use crate::storage::TaskStoreError;
 use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{call_failure_status, AppErr, CallFailure, StatusCode};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -9,12 +10,12 @@ use std::time::{Duration, Instant};
 const LOG_WINDOW: Duration = Duration::from_secs(10);
 static LOGGED: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
 
-fn unavailable(code: &'static str, message: impl Into<String>) -> AppErr {
-    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message).with_code(code)
-}
-
-fn coded(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppErr {
-    AppErr::new(status, message).with_code(code)
+/// 状态按 `CallFailure` 分类推导：可重试的 503，其余用 `permanent`。
+fn respond(error: &dyn CallFailure, permanent: StatusCode, message: impl Into<String>) -> AppErr {
+    if error.code() == INTERNAL {
+        return internal(error);
+    }
+    AppErr::new(call_failure_status(error, permanent), message).with_code(error.code())
 }
 
 /// 内部错误的原文可能带存储细节，只写日志；响应体固定为 `internal error`。
@@ -31,217 +32,154 @@ fn internal(error: &dyn std::error::Error) -> AppErr {
             tracing::error!(%error, suppressed, "Task request failed with an internal error");
         }
     }
-    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error").with_code("task_internal")
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error").with_code(INTERNAL)
 }
 
-fn storage(error: TaskStoreError) -> AppErr {
-    match error {
-        TaskStoreError::CommitUnknown(id) => AppErr::new(
+fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr {
+    let (permanent, message) = match error {
+        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => (
             StatusCode::GATEWAY_TIMEOUT,
-            "task commit outcome is unknown",
-        )
-        .with_code("commit_unknown")
-        .with_detail("task_id", id.to_string()),
-        TaskStoreError::CronCommitUnknown(id) => AppErr::new(
-            StatusCode::GATEWAY_TIMEOUT,
-            "task commit outcome is unknown",
-        )
-        .with_code("commit_unknown")
-        .with_detail("schedule_id", id.to_string()),
-        TaskStoreError::Unavailable => {
-            unavailable("task_storage_unavailable", "Task storage is unavailable")
-        }
-        TaskStoreError::Overloaded => {
-            unavailable("task_storage_overloaded", "Task storage is overloaded")
-        }
-        TaskStoreError::IdempotencyConflict => coded(
-            StatusCode::CONFLICT,
-            "task_idempotency_conflict",
-            error.to_string(),
+            "task commit outcome is unknown".to_owned(),
         ),
-        error => internal(&error),
+        TaskStoreError::Unavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Task storage is unavailable".to_owned(),
+        ),
+        TaskStoreError::Overloaded => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Task storage is overloaded".to_owned(),
+        ),
+        TaskStoreError::IdempotencyConflict => (StatusCode::CONFLICT, error.to_string()),
+        _ => return internal(error),
+    };
+    let response = respond(outer, permanent, message);
+    match error {
+        TaskStoreError::CommitUnknown(id) => response.with_detail("task_id", id.to_string()),
+        TaskStoreError::CronCommitUnknown(id) => {
+            response.with_detail("schedule_id", id.to_string())
+        }
+        _ => response,
     }
 }
 
 impl From<TaskSubmitError> for AppErr {
     fn from(error: TaskSubmitError) -> Self {
-        match error {
-            TaskSubmitError::Closed => unavailable("task_closed", error.to_string()),
-            TaskSubmitError::NoExecutor => unavailable("task_no_executor", error.to_string()),
-            TaskSubmitError::AdmissionTimeout => {
-                unavailable("task_admission_timeout", error.to_string())
+        let permanent = match &error {
+            TaskSubmitError::Storage(store) => return storage(&error, store),
+            TaskSubmitError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            TaskSubmitError::InvalidTrigger(_) => StatusCode::BAD_REQUEST,
+            TaskSubmitError::IdempotencyConflict | TaskSubmitError::CancelledBeforeAdmission => {
+                StatusCode::CONFLICT
             }
-            TaskSubmitError::ResultsFull => unavailable("task_results_full", error.to_string()),
-            TaskSubmitError::TooLarge => coded(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "task_too_large",
-                error.to_string(),
-            ),
-            TaskSubmitError::InvalidTrigger(_) => coded(
-                StatusCode::BAD_REQUEST,
-                "task_invalid_trigger",
-                error.to_string(),
-            ),
-            TaskSubmitError::IdempotencyConflict => coded(
-                StatusCode::CONFLICT,
-                "task_idempotency_conflict",
-                error.to_string(),
-            ),
-            TaskSubmitError::CancelledBeforeAdmission => {
-                coded(StatusCode::CONFLICT, "task_cancelled", error.to_string())
-            }
-            TaskSubmitError::Storage(error) => storage(error),
-            TaskSubmitError::InvalidOptions(_)
-            | TaskSubmitError::ForbiddenOrigin
-            | TaskSubmitError::TransactionUnsupported
-            | TaskSubmitError::Serialization => internal(&error),
-        }
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        respond(&error, permanent, error.to_string())
     }
 }
 
 impl From<TaskStatusError> for AppErr {
     fn from(error: TaskStatusError) -> Self {
-        match error {
-            TaskStatusError::Storage(error) => storage(error),
-            TaskStatusError::OwnerUnavailable => {
-                unavailable("task_owner_unavailable", error.to_string())
-            }
-            TaskStatusError::NotFound => {
-                coded(StatusCode::NOT_FOUND, "task_not_found", error.to_string())
-            }
-            TaskStatusError::Expired => {
-                coded(StatusCode::GONE, "task_result_expired", error.to_string())
-            }
-        }
+        let permanent = match &error {
+            TaskStatusError::Storage(store) => return storage(&error, store),
+            TaskStatusError::NotFound => StatusCode::NOT_FOUND,
+            TaskStatusError::Expired => StatusCode::GONE,
+            TaskStatusError::OwnerUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        respond(&error, permanent, error.to_string())
     }
 }
 
 impl From<TaskControlError> for AppErr {
     fn from(error: TaskControlError) -> Self {
-        match error {
-            TaskControlError::Storage(error) => storage(error),
-            TaskControlError::Timeout => coded(
-                StatusCode::GATEWAY_TIMEOUT,
-                "task_timeout",
-                error.to_string(),
-            ),
-            TaskControlError::OwnerUnavailable => {
-                unavailable("task_owner_unavailable", error.to_string())
+        let permanent = match &error {
+            TaskControlError::Storage(store) => return storage(&error, store),
+            TaskControlError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+            TaskControlError::NotFound => StatusCode::NOT_FOUND,
+            TaskControlError::OwnerUnavailable | TaskControlError::Closed => {
+                StatusCode::INTERNAL_SERVER_ERROR
             }
-            TaskControlError::Closed => unavailable("task_closed", error.to_string()),
-            TaskControlError::NotFound => {
-                coded(StatusCode::NOT_FOUND, "task_not_found", error.to_string())
-            }
-        }
+        };
+        respond(&error, permanent, error.to_string())
     }
 }
 
 impl From<ResultReadError> for AppErr {
     fn from(error: ResultReadError) -> Self {
-        match error {
-            ResultReadError::Storage(error) => storage(error),
-            ResultReadError::ResultExpired => {
-                coded(StatusCode::GONE, "task_result_expired", error.to_string())
+        let permanent = match &error {
+            ResultReadError::Storage(store) => return storage(&error, store),
+            ResultReadError::ResultExpired => StatusCode::GONE,
+            ResultReadError::NotFound => StatusCode::NOT_FOUND,
+            ResultReadError::OwnerUnavailable | ResultReadError::Codec => {
+                StatusCode::INTERNAL_SERVER_ERROR
             }
-            ResultReadError::NotFound => {
-                coded(StatusCode::NOT_FOUND, "task_not_found", error.to_string())
-            }
-            ResultReadError::OwnerUnavailable => {
-                unavailable("task_owner_unavailable", error.to_string())
-            }
-            ResultReadError::Codec => internal(&error),
-        }
+        };
+        respond(&error, permanent, error.to_string())
     }
 }
 
 impl From<TaskLookupError> for AppErr {
     fn from(error: TaskLookupError) -> Self {
-        match error {
-            TaskLookupError::Storage(error) => storage(error),
-            TaskLookupError::OwnerUnavailable => {
-                unavailable("task_owner_unavailable", error.to_string())
-            }
-            TaskLookupError::Expired => {
-                coded(StatusCode::GONE, "task_result_expired", error.to_string())
-            }
+        let (permanent, message) = match &error {
+            TaskLookupError::Storage(store) => return storage(&error, store),
+            TaskLookupError::Expired => (StatusCode::GONE, error.to_string()),
             // 类型或版本不符对调用方等同于这个 id 下没有它要的 Task，细节不进响应体。
             TaskLookupError::NotFound
             | TaskLookupError::TypeMismatch { .. }
-            | TaskLookupError::SchemaMismatch { .. } => coded(
+            | TaskLookupError::SchemaMismatch { .. } => (
                 StatusCode::NOT_FOUND,
-                "task_not_found",
-                "Task instance was not found",
+                "Task instance was not found".to_owned(),
             ),
-        }
+            TaskLookupError::OwnerUnavailable => {
+                (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
+        };
+        respond(&error, permanent, message)
     }
 }
 
 impl From<CronScheduleError> for AppErr {
     fn from(error: CronScheduleError) -> Self {
-        match error {
-            CronScheduleError::Storage(error) => storage(error),
-            CronScheduleError::Closed => unavailable("task_closed", error.to_string()),
-            CronScheduleError::NoExecutor | CronScheduleError::NoScheduler => {
-                unavailable("task_no_executor", error.to_string())
-            }
-            CronScheduleError::AdmissionTimeout => {
-                unavailable("task_admission_timeout", error.to_string())
-            }
-            CronScheduleError::TooLarge => coded(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "task_too_large",
-                error.to_string(),
-            ),
-            CronScheduleError::InvalidSchedule(_) => coded(
-                StatusCode::BAD_REQUEST,
-                "task_invalid_trigger",
-                error.to_string(),
-            ),
-            CronScheduleError::InvalidOptions(_)
-            | CronScheduleError::ForbiddenOrigin
-            | CronScheduleError::Serialization => internal(&error),
-        }
+        let permanent = match &error {
+            CronScheduleError::Storage(store) => return storage(&error, store),
+            CronScheduleError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            CronScheduleError::InvalidSchedule(_) => StatusCode::BAD_REQUEST,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        respond(&error, permanent, error.to_string())
     }
 }
 
 impl From<CronLookupError> for AppErr {
     fn from(error: CronLookupError) -> Self {
-        match error {
-            CronLookupError::Storage(error) => storage(error),
+        match &error {
+            CronLookupError::Storage(store) => storage(&error, store),
             CronLookupError::NotFound
             | CronLookupError::TypeMismatch { .. }
-            | CronLookupError::SchemaMismatch => coded(
-                StatusCode::NOT_FOUND,
-                "task_not_found",
-                "Cron schedule was not found",
-            ),
+            | CronLookupError::SchemaMismatch => {
+                respond(&error, StatusCode::NOT_FOUND, "Cron schedule was not found")
+            }
         }
     }
 }
 
 impl From<CronControlError> for AppErr {
     fn from(error: CronControlError) -> Self {
-        match error {
-            CronControlError::Storage(error) => storage(error),
-            CronControlError::Unavailable => {
-                unavailable("task_owner_unavailable", error.to_string())
+        match &error {
+            CronControlError::Storage(store) => storage(&error, store),
+            CronControlError::Unavailable | CronControlError::Closed => {
+                respond(&error, StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
             }
-            CronControlError::Closed => unavailable("task_closed", error.to_string()),
         }
     }
 }
 
 impl From<CronReadError> for AppErr {
     fn from(error: CronReadError) -> Self {
-        match error {
-            CronReadError::Storage(error) => storage(error),
-            CronReadError::InvalidLimit | CronReadError::InvalidCursor => coded(
-                StatusCode::BAD_REQUEST,
-                "task_invalid_page",
-                error.to_string(),
-            ),
-            CronReadError::Unavailable => unavailable("task_owner_unavailable", error.to_string()),
-            CronReadError::Closed => unavailable("task_closed", error.to_string()),
-        }
+        let permanent = match &error {
+            CronReadError::Storage(store) => return storage(&error, store),
+            CronReadError::InvalidLimit | CronReadError::InvalidCursor => StatusCode::BAD_REQUEST,
+            CronReadError::Unavailable | CronReadError::Closed => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        respond(&error, permanent, error.to_string())
     }
 }

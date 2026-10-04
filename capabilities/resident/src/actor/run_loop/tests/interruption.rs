@@ -36,7 +36,7 @@ impl Resident for StuckActivate {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let state = ctx.state::<ActivatingState>().unwrap();
+        let state = ctx.app().state::<ActivatingState>().unwrap();
         let _guard = ActivatingGuard(state.clone());
         state.started.store(true, Ordering::Release);
         std::future::pending::<()>().await;
@@ -185,7 +185,7 @@ impl Resident for Detached {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let state = ctx.state::<DetachedState>().unwrap();
+        let state = ctx.app().state::<DetachedState>().unwrap();
         state.activations.fetch_add(1, Ordering::SeqCst);
         *state.ctx.lock().unwrap() = Some(ctx);
         Ok(Detached)

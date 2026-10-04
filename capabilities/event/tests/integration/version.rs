@@ -137,7 +137,7 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     assert_eq!(service.metrics().wire_reject_total, 2);
     assert_eq!(HANDLED.load(Ordering::Relaxed), 1);
 
-    Probe { value: 9 }.emit().unwrap();
+    service.emit(Probe { value: 9 }).unwrap();
     wait_handled(2).await;
     assert_eq!(LAST_VALUE.load(Ordering::Relaxed), 9);
     assert_eq!(service.metrics().decode_reject_total, 0);

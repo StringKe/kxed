@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    encode_event_frame, event_json_result, on, Bytes, Event, EventCodecReg, EventJsonError,
-    EventPlugin, Reject, EVENT_FRAME_OVERHEAD,
+    encode_event_frame, event_json_result, on, AppCtxEvents, Bytes, Event, EventCodecReg,
+    EventJsonError, EventPlugin, Reject, EVENT_FRAME_OVERHEAD,
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
@@ -88,8 +88,9 @@ async fn an_event_rejected_by_wire_size_never_reaches_its_local_handler() {
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
-    let rejected = UnencodableEnvelope.emit();
-    let accepted = ExactEnvelope.emit();
+    let ctx = kxed_core::AppCtx::new(manager.app_state());
+    let rejected = ctx.emit(UnencodableEnvelope);
+    let accepted = ctx.emit(ExactEnvelope);
     // 完整 drain 消费所有已接纳消息，不能用短 sleep 推断没有投递。
     let cleanup = manager.shutdown().await;
     fabric.shutdown().await;

@@ -27,7 +27,7 @@ impl Resident for FirstBlocks {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.state::<Probe>().unwrap()))
+        Ok(Self(ctx.app().state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {

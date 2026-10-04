@@ -1,6 +1,20 @@
 use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
 use crate::storage::TaskStoreError;
 use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId};
+use kxed_core::CallFailure;
+
+/// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
+pub(super) const INTERNAL: &str = "task_internal";
+
+fn storage_code(error: &TaskStoreError) -> &'static str {
+    match error {
+        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => "commit_unknown",
+        TaskStoreError::Unavailable => "task_storage_unavailable",
+        TaskStoreError::Overloaded => "task_storage_overloaded",
+        TaskStoreError::IdempotencyConflict => "task_idempotency_conflict",
+        _ => INTERNAL,
+    }
+}
 
 impl TaskSubmitError {
     /// Task 确定没有被接纳，稍后原样重试可能成功。
@@ -25,6 +39,34 @@ impl TaskSubmitError {
     }
 }
 
+impl CallFailure for TaskSubmitError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Closed => "task_closed",
+            Self::NoExecutor => "task_no_executor",
+            Self::AdmissionTimeout => "task_admission_timeout",
+            Self::ResultsFull => "task_results_full",
+            Self::TooLarge => "task_too_large",
+            Self::InvalidTrigger(_) => "task_invalid_trigger",
+            Self::IdempotencyConflict => "task_idempotency_conflict",
+            Self::CancelledBeforeAdmission => "task_cancelled",
+            Self::Storage(error) => storage_code(error),
+            Self::InvalidOptions(_)
+            | Self::ForbiddenOrigin
+            | Self::TransactionUnsupported
+            | Self::Serialization => INTERNAL,
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        TaskSubmitError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        TaskSubmitError::may_have_executed(self)
+    }
+}
+
 impl TaskStatusError {
     pub fn is_retryable(&self) -> bool {
         match self {
@@ -35,11 +77,55 @@ impl TaskStatusError {
     }
 }
 
+impl CallFailure for TaskStatusError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::OwnerUnavailable => "task_owner_unavailable",
+            Self::NotFound => "task_not_found",
+            Self::Expired => "task_result_expired",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        TaskStatusError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
+    }
+}
+
 impl TaskControlError {
+    /// 控制请求超时可能已经生效，不算可重试；取消本身幂等，业务可以自行重发。
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::OwnerUnavailable | Self::Timeout => true,
+            Self::OwnerUnavailable | Self::Closed => true,
             Self::Storage(error) => error.is_retryable(),
+            _ => false,
+        }
+    }
+}
+
+impl CallFailure for TaskControlError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::Timeout => "task_timeout",
+            Self::OwnerUnavailable => "task_owner_unavailable",
+            Self::Closed => "task_closed",
+            Self::NotFound => "task_not_found",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        TaskControlError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        match self {
+            Self::Timeout => true,
+            Self::Storage(error) => error.may_have_committed(),
             _ => false,
         }
     }
@@ -55,6 +141,26 @@ impl ResultReadError {
     }
 }
 
+impl CallFailure for ResultReadError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::ResultExpired => "task_result_expired",
+            Self::Codec => INTERNAL,
+            Self::NotFound => "task_not_found",
+            Self::OwnerUnavailable => "task_owner_unavailable",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        ResultReadError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
+    }
+}
+
 impl TaskLookupError {
     pub fn is_retryable(&self) -> bool {
         match self {
@@ -65,13 +171,56 @@ impl TaskLookupError {
     }
 }
 
+impl CallFailure for TaskLookupError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::OwnerUnavailable => "task_owner_unavailable",
+            Self::Expired => "task_result_expired",
+            Self::NotFound | Self::TypeMismatch { .. } | Self::SchemaMismatch { .. } => {
+                "task_not_found"
+            }
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        TaskLookupError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
+    }
+}
+
 impl CronScheduleError {
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Closed | Self::NoScheduler | Self::AdmissionTimeout => true,
+            Self::Closed | Self::NoExecutor | Self::NoScheduler | Self::AdmissionTimeout => true,
             Self::Storage(error) => error.is_retryable(),
             _ => false,
         }
+    }
+}
+
+impl CallFailure for CronScheduleError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::Closed => "task_closed",
+            Self::NoExecutor | Self::NoScheduler => "task_no_executor",
+            Self::AdmissionTimeout => "task_admission_timeout",
+            Self::TooLarge => "task_too_large",
+            Self::InvalidSchedule(_) => "task_invalid_trigger",
+            Self::InvalidOptions(_) | Self::ForbiddenOrigin | Self::Serialization => INTERNAL,
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        CronScheduleError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
     }
 }
 
@@ -81,23 +230,76 @@ impl CronLookupError {
     }
 }
 
+impl CallFailure for CronLookupError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::NotFound | Self::TypeMismatch { .. } | Self::SchemaMismatch => "task_not_found",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        CronLookupError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
+    }
+}
+
 impl CronControlError {
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Unavailable => true,
+            Self::Unavailable | Self::Closed => true,
             Self::Storage(error) => error.is_retryable(),
-            _ => false,
         }
+    }
+}
+
+impl CallFailure for CronControlError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::Unavailable => "task_owner_unavailable",
+            Self::Closed => "task_closed",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        CronControlError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
     }
 }
 
 impl CronReadError {
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Unavailable => true,
+            Self::Unavailable | Self::Closed => true,
             Self::Storage(error) => error.is_retryable(),
             _ => false,
         }
+    }
+}
+
+impl CallFailure for CronReadError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => storage_code(error),
+            Self::InvalidLimit | Self::InvalidCursor => "task_invalid_page",
+            Self::Unavailable => "task_owner_unavailable",
+            Self::Closed => "task_closed",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        CronReadError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        matches!(self, Self::Storage(error) if error.may_have_committed())
     }
 }
 

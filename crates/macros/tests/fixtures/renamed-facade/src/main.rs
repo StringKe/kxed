@@ -1,5 +1,5 @@
 //! 不 glob 导入 prelude：`#[backend::tokio::main]` 必须在 `tokio` 不在作用域时也能展开。
-use backend::{event, on, Event};
+use backend::{event, on, AppCtxEvents, Event};
 
 mod payloads;
 
@@ -27,8 +27,9 @@ async fn main() {
         .any(|shape| shape.surface == backend::__WireSurface::Event
             && shape.identity == identity
             && shape.shape == FacadeEvent::__KXED_EVENT_SHAPE));
+    let ctx = backend::AppCtx::new(backend::plugin::AppState::default());
     assert_eq!(
-        FacadeEvent { value: 7 }.emit(),
+        ctx.emit(FacadeEvent { value: 7 }),
         Err(backend::Reject::Closed)
     );
 }

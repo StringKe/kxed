@@ -29,7 +29,7 @@ impl Resident for Limited {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
-        let observed = ctx.state::<Observed>().unwrap();
+        let observed = ctx.app().state::<Observed>().unwrap();
         observed.activated.fetch_add(1, Ordering::Relaxed);
         Ok(Self(observed))
     }

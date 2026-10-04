@@ -1,6 +1,5 @@
-//! `ResidentService`：本机唯一的 Resident 运行期，resolve、本地投递、冷激
-//! 活与全局 `ACTIVE` 安装都在这里；与 `capabilities/event/src/service.rs` 的
-//! `ACTIVE_EVENT` 同形。
+//! `ResidentService`：本机的 Resident 运行期，resolve、本地投递与冷激活都在这里。
+//! `ResidentPlugin` 把它 provide 进 `AppState`，调用方经 `AppCtxResidents` 取用。
 
 use crate::fence::FenceSource;
 use crate::metrics::{ResidentMetrics, ResidentMetricsSnapshot};
@@ -17,7 +16,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, Semaphore};
 
-mod active;
 pub(crate) mod inbound;
 mod route;
 
@@ -25,12 +23,10 @@ mod route;
 /// 没有停用完成通知信道，预算本身才是这条等待的硬上限。
 const DRAIN_POLL: Duration = Duration::from_millis(5);
 
-pub(crate) use active::{active_service, clear_active, install_active};
 pub(crate) use route::{RouteError, RouteTarget};
 
-/// 本机 Resident 运行期；一个进程只有一个安装成 `ACTIVE` 的实例，但测试可以
-/// 直接持有 `Arc<ResidentService>` 而不安装它，用 [`ResidentService::of`]
-/// 构造 [`ResidentRef`]，避免多个 `#[test]` 争用同一个进程级全局。
+/// 本机 Resident 运行期；应用经 `AppState` 取得，测试可以直接持有 `Arc<ResidentService>`
+/// 并用 [`ResidentService::of`] 构造 [`ResidentRef`]。
 pub struct ResidentService {
     settings: ResidentSettings,
     table: Arc<ResidentTable>,
@@ -108,8 +104,7 @@ impl ResidentService {
         }
     }
 
-    /// 从这个具体 service 实例构造一个 [`ResidentRef`]，不经过进程级
-    /// `ACTIVE` 查找；给显式持有 service 的测试用。
+    /// 从这个具体 service 实例构造一个 [`ResidentRef`]；不检查 drain，应用代码经 `AppCtxResidents::resident` 取得。
     pub fn of<R: Resident>(self: &Arc<Self>, id: ResidentId) -> ResidentRef<R> {
         ResidentRef::from_service(Arc::clone(self), id)
     }

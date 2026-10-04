@@ -47,7 +47,7 @@ impl<const PHASE: u8> Resident for Hooks<PHASE> {
     };
 
     fn activate(ctx: ResidentCtx) -> impl Future<Output = Result<Self, Unit>> + Send {
-        let observed = ctx.state::<Observed>().unwrap();
+        let observed = ctx.app().state::<Observed>().unwrap();
         observed.activations.fetch_add(1, Ordering::AcqRel);
         observed.tokens.lock().unwrap().push(ctx.ownership());
         if PHASE == 0 {

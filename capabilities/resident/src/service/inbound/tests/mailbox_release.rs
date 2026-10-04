@@ -25,7 +25,7 @@ impl Resident for Stepped {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.state::<Probe>().unwrap()))
+        Ok(Self(ctx.app().state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, call: Step, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
@@ -53,7 +53,7 @@ impl Resident for Refuses {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let probe = ctx.state::<Probe>().unwrap();
+        let probe = ctx.app().state::<Probe>().unwrap();
         probe.entered.notify_one();
         probe.gate.notified().await;
         Err(Unit)

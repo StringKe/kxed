@@ -35,7 +35,7 @@ impl Resident for Gated {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let gates = ctx.state::<Gates>().unwrap();
+        let gates = ctx.app().state::<Gates>().unwrap();
         gates.pass().await;
         Ok(Self(gates))
     }

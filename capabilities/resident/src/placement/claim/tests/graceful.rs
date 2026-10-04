@@ -1,6 +1,6 @@
 //! 优雅停机交接：旧 owner 走真实 `ResidentPlugin` 的停机顺序（watch loop 先停，再撤 hosting 并停用），
-//! 接任者经真实 gossip 与 `KIND_RESIDENT_RELEASE` 拿到旧 owner 的明确结论。接任者要用 crate 内的
-//! `with_fabric` 与 watch loop：`ACTIVE` 是进程级单例，同一进程装不下两个 `ResidentPlugin`。
+//! 接任者经真实 gossip 与 `KIND_RESIDENT_RELEASE` 拿到旧 owner 的明确结论。接任者用 crate 内的
+//! `with_fabric` 与 watch loop，便于逐步驱动接管的每一轮。
 
 use super::super::*;
 use super::AskFuture;

@@ -6,7 +6,7 @@ use crate::support::shape::{fingerprint, return_text, type_text};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use signature::{classify, is_app_ctx};
+use signature::{classify, is_app_ctx, CALLER_CTX};
 use syn::ext::IdentExt;
 use syn::{parse_macro_input, FnArg, ItemFn, Pat};
 
@@ -66,6 +66,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         .collect();
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
+    let caller = format_ident!("{CALLER_CTX}");
     let mut public_sig = sig.clone();
     public_sig.inputs = std::mem::take(&mut public_sig.inputs)
         .into_iter()
@@ -79,6 +80,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
     }
+    public_sig
+        .inputs
+        .insert(0, syn::parse_quote!(#caller: &#kxed::AppCtx));
 
     let arg_names: Vec<&syn::Ident> = signature.wire.iter().map(|(ident, _)| ident).collect();
     let arg_ty = match signature.wire.as_slice() {
@@ -99,20 +103,14 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         let #decoded_pattern = decoded;
         #local_name(#(#call_args),*).await
     }};
-    let (ctx_remote, ctx_local) = match &signature.ctx {
+    // handler 拿到的是执行进程的上下文，不带调用方的 request scope：本机执行与远端执行看到的相同。
+    let (ctx_remote, local_state, ctx_local) = match &signature.ctx {
         Some(ctx) => (
-            quote! {
-                let #ctx = #kxed::dispatch_app_ctx()
-                    .map_err(|_| #kxed::AskHandlerError::from(#kxed::Bytes::from_static(b"closed")))?;
-            },
-            quote! {
-                let #ctx = match #kxed::dispatch_app_ctx() {
-                    Ok(ctx) => ctx,
-                    Err(error) => return Err(::std::convert::From::from(error)),
-                };
-            },
+            quote! { let #ctx = __kxed_app; },
+            quote! { let __kxed_state = #caller.app_state(); },
+            quote! { let #ctx = #kxed::AppCtx::new(__kxed_state); },
         ),
-        None => (quote! {}, quote! {}),
+        None => (quote! { let _ = __kxed_app; }, quote! {}, quote! {}),
     };
     // 本机执行不构造信封，但参数与应答仍经 postcard 往返，帧上限和操作者作用域与远端相同。
     let expanded = quote! {
@@ -121,7 +119,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
         #local_fn
-        fn #reg_fn(bytes: #kxed::Bytes) -> ::std::pin::Pin<Box<dyn ::std::future::Future<Output = ::std::result::Result<#kxed::Bytes, #kxed::AskHandlerError>> + Send>> {
+        fn #reg_fn(__kxed_app: #kxed::AppCtx, bytes: #kxed::Bytes) ->::std::pin::Pin<Box<dyn ::std::future::Future<Output = ::std::result::Result<#kxed::Bytes, #kxed::AskHandlerError>> + Send>> {
             Box::pin(async move {
                 let decoded = #kxed::postcard_from::<#arg_ty>(&bytes)
                     .ok_or_else(|| #kxed::AskHandlerError::from(#kxed::Bytes::from_static(b"decode")))?;
@@ -151,12 +149,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         #(#public_attrs)*
         #vis #public_sig {
-            let __kxed_route = match #kxed::dispatch_route() {
+            let __kxed_route = match #kxed::dispatch_route(#caller) {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
-            let __kxed_deadline = #kxed::dispatch_deadline();
+            let __kxed_deadline = __kxed_route.deadline();
             if __kxed_route.is_local() {
+                #local_state
                 #[allow(unused_variables)]
                 let __kxed_call = move |decoded: #arg_ty| async move {
                     #ctx_local

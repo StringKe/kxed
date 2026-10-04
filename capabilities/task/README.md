@@ -19,7 +19,8 @@ kxed-task = "0.1"
 用 `#[task(...)]` 声明，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）且在进程内唯一；经 facade 时 `kind` 可省略，由类型路径派生。
 
 ```rust
-use kxed_task::{NormalTask, TaskContext, TaskOptions, TaskOutcome, TaskService};
+use kxed_core::AppCtx;
+use kxed_task::{AppCtxTasks, NormalTask, TaskContext, TaskOptions, TaskOutcome};
 
 #[kxed_task::task(mode = "normal", output = u64, error = String, max_input = 4096, max_result = 64, kind = 6100)]
 struct Sum {
@@ -34,8 +35,8 @@ impl NormalTask for Sum {
     }
 }
 
-async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
-    let handle = Sum { values: vec![1, 2, 3] }.submit(service, TaskOptions::default()).await?;
+async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
+    let handle = ctx.submit(Sum { values: vec![1, 2, 3] }, TaskOptions::default()).await?;
     match handle.result().await?.as_ref() {
         TaskOutcome::Succeeded(total) => Ok(*total),
         outcome => Err(format!("sum failed: {outcome:?}").into()),
@@ -43,7 +44,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 }
 ```
 
-宏为每个声明生成四个入口：`submit` 立即入队，`submit_at` 在绝对时刻触发，`submit_after` 在相对延迟后触发，`schedule_cron` 注册 schedule。它们分别对应 `InstanceTrigger::Now`、`At`、`After` 与 `CronSchedule`。
+提交从 `AppCtx` 发起，`AppCtxTasks` 提供四个入口：`submit` 立即入队，`submit_at` 在绝对时刻触发，`submit_after` 在相对延迟后触发，`schedule_cron` 注册 schedule，SQL 存储下另有 `submit_in`。它们分别对应 `InstanceTrigger::Now`、`At`、`After` 与 `CronSchedule`。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。持有 `TaskService` 的独立 assembly 直接调用 `TaskService::submit(task, trigger, options)`。
 
 `TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。handler 直接写成 `async fn`：`NormalTask::run(self, ..)`、`MapTask::map(self, ..)`、`MapReduceTask::map(&mut self, ..)` 与 `MapReduceTask::reduce(self, ..)`，trait 要求返回的 future 是 `Send`。MapReduce 的 `map` 改过的字段随 mapper 完成态持久化，`reduce` 从这个值开始。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 

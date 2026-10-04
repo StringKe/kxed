@@ -1,0 +1,16 @@
+use crate::{Event, EventService, Reject};
+use kxed_core::AppCtx;
+
+/// 从 `AppCtx` 发布 Event。service 取自 `AppState`，没有安装 `EventPlugin` 时返回 `Reject::Closed`；
+/// 启动屏障之前与 drain 之后由 service 自身的准入闸门返回 `Reject::Closed`。
+pub trait AppCtxEvents {
+    fn emit<E: Event>(&self, event: E) -> Result<(), Reject>;
+}
+
+impl AppCtxEvents for AppCtx {
+    fn emit<E: Event>(&self, event: E) -> Result<(), Reject> {
+        self.state::<EventService>()
+            .ok_or(Reject::Closed)?
+            .emit(event)
+    }
+}

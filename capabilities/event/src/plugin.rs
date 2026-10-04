@@ -1,7 +1,6 @@
 use crate::fanout::EventFanout;
 use crate::metrics::EventMetrics;
 use crate::registry::validate_events;
-use crate::service::{clear_active, install_active};
 use crate::{EventOn, EventService, Events};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
@@ -50,7 +49,6 @@ impl EventPlugin {
     fn close(&mut self) {
         if let Some(service) = self.service.take() {
             service.deactivate();
-            clear_active(&service);
             service.clear();
         }
     }
@@ -96,7 +94,7 @@ impl Plugin for EventPlugin {
                     runner.run(self.abandon.subscribe()),
                 )?;
             }
-            install_active(&service)
+            Ok(())
         })
     }
 
@@ -116,7 +114,6 @@ impl Plugin for EventPlugin {
             self.abandon.send_replace(Some(Instant::now() + grace));
             if let Some(service) = &self.service {
                 service.deactivate();
-                clear_active(service);
                 service.clear();
             }
             Ok(())

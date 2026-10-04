@@ -11,9 +11,8 @@ use std::sync::Mutex;
 
 type AskFuture = Pin<Box<dyn Future<Output = Result<Bytes, kxed_fabric::AskHandlerError>> + Send>>;
 
-/// 按脚本回复 `KIND_RESIDENT_RELEASE` 的假前任，不接 `ResidentPlugin`、不
-/// 持有 slot：`ACTIVE_RESIDENT` 是进程级单例（kxed 的 `N>1` 是多进程不是
-/// 多实例同进程），裸 `FabricHandle` 已经足以驱动 owner 侧的真实握手。
+/// 按脚本回复 `KIND_RESIDENT_RELEASE` 的假前任，不接 `ResidentPlugin`：
+/// 裸 `FabricHandle` 已经足以驱动 owner 侧的真实握手。
 pub struct ScriptedPredecessor {
     scripts: Mutex<HashMap<String, Vec<ResidentReleaseOutcome>>>,
     /// 假前任回报的 fence 高水位；接管方必须发出比它更大的 fence。

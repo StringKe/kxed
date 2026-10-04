@@ -60,7 +60,7 @@ impl Resident for Counted {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        let probe = ctx.state::<Probe>().unwrap();
+        let probe = ctx.app().state::<Probe>().unwrap();
         probe.activated.fetch_add(1, SeqCst);
         Ok(Self(probe))
     }
@@ -125,7 +125,7 @@ impl Resident for Tiny {
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.state::<Probe>().unwrap()))
+        Ok(Self(ctx.app().state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {

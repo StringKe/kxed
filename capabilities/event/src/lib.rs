@@ -2,6 +2,7 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod app_ext;
 mod codec;
 mod contract;
 mod fanout;
@@ -16,6 +17,7 @@ mod service;
 pub mod testing;
 mod wire;
 
+pub use app_ext::AppCtxEvents;
 pub use bytes::Bytes;
 pub use contract::{EncodedEvent, Event, EventJsonError};
 #[doc(hidden)]

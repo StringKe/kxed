@@ -4,6 +4,7 @@ use crate::metrics::ResidentMetrics;
 use crate::ownership::OwnershipToken;
 use crate::ResidentId;
 use kxed_core::plugin::AppState;
+use kxed_core::AppCtx;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -48,7 +49,8 @@ pub enum DeactivateReason {
 /// 业务实现的有状态长期实体。同一实体的 `handle` 调用严格串行执行。
 /// `#[resident]` 补齐常量并注册声明，调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
 /// ```no_run
-/// use kxed_resident::{resident, Resident, ResidentCtx, ResidentId, ResidentRef};
+/// use kxed_core::AppCtx;
+/// use kxed_resident::{resident, AppCtxResidents, Resident, ResidentCtx, ResidentId};
 /// use serde::{Deserialize, Serialize};
 ///
 /// struct Counter {
@@ -75,8 +77,8 @@ pub enum DeactivateReason {
 ///     }
 /// }
 ///
-/// async fn add(name: &str, amount: u64) -> Result<u64, Box<dyn std::error::Error>> {
-///     let counter = ResidentRef::<Counter>::new(ResidentId::new(name)?)?;
+/// async fn add(ctx: &AppCtx, name: &str, amount: u64) -> Result<u64, Box<dyn std::error::Error>> {
+///     let counter = ctx.resident::<Counter>(ResidentId::new(name)?)?;
 ///     Ok(counter.call(CounterCall::Add(amount)).await?)
 /// }
 /// # fn main() {}
@@ -148,7 +150,7 @@ pub struct ResidentCtx {
     fence: u64,
     exit: Arc<ExitRequest>,
     ownership: OwnershipToken,
-    state: AppState,
+    app: AppCtx,
     metrics: Arc<ResidentMetrics>,
 }
 
@@ -168,7 +170,7 @@ impl ResidentCtx {
             fence,
             exit,
             ownership,
-            state,
+            app: AppCtx::new(state),
             metrics,
         }
     }
@@ -212,10 +214,9 @@ impl ResidentCtx {
         self.exit.wake.notify_one();
     }
 
-    /// 与 [`crate::ResidentService`] 内部持有的同一张 `AppState` 表；形状与
-    /// `AppCtx::state` 一致，类型未通过 `PluginStart::provide` 安装时返回 `None`。
-    pub fn state<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
-        self.state.get::<T>()
+    /// 所在进程的应用上下文，不带调用方的请求身份；取依赖与跨能力出站调用都从这里发起。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     /// 是否已经请求停用。
@@ -285,6 +286,7 @@ mod tests {
             AppState::default(),
             Arc::new(ResidentMetrics::default()),
         );
-        assert!(ctx.state::<u64>().is_none());
+        assert!(ctx.app().state::<u64>().is_none());
+        assert!(ctx.app().identity().is_none());
     }
 }

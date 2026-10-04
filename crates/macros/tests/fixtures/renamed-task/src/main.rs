@@ -49,8 +49,12 @@ async fn main() {
             && shape.shape == StableTask::__KXED_TASK_SHAPE));
 
     let service = task_runtime::TaskService::new(Default::default()).unwrap();
-    let handle = RenamedTask(41)
-        .submit(&service, TaskOptions::new(128).unwrap())
+    let handle = service
+        .submit(
+            RenamedTask(41),
+            task_runtime::InstanceTrigger::Now,
+            TaskOptions::new(128).unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(

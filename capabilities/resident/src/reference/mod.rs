@@ -11,7 +11,7 @@ use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{CallOutcome, MailboxRejectReason};
 use crate::placement::Locate;
-use crate::service::{active_service, ResidentService, RouteTarget};
+use crate::service::{ResidentService, RouteTarget};
 use crate::table::{MailboxPermit, ResidentEnvelope, ResidentHandle};
 use crate::{Resident, ResidentId};
 use kxed_core::{execution_origin, ExecutionOrigin};
@@ -33,13 +33,6 @@ pub struct ResidentRef<R: Resident> {
 }
 
 impl<R: Resident> ResidentRef<R> {
-    /// 从进程内安装的 `ACTIVE` `ResidentService` 构造。
-    /// # Errors
-    /// `ResidentPlugin` 尚未启动或已经关闭时返回 [`ResidentError::Closed`]。
-    pub fn new(id: ResidentId) -> Result<Self, ResidentError> {
-        Ok(Self::from_service(active_service()?, id))
-    }
-
     pub(crate) fn from_service(service: Arc<ResidentService>, id: ResidentId) -> Self {
         Self {
             service,

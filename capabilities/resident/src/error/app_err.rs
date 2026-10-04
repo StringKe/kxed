@@ -1,8 +1,56 @@
 use super::{ResidentCallError, ResidentError};
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{app_err_of, AppErr, CallFailure, StatusCode};
 use std::convert::Infallible;
+use std::fmt::{Debug, Display};
 
-/// 503 只给确定没进 handler 的结局；owner 可能已执行的结局是 504 或 502，
+impl<E: Debug + Display> CallFailure for ResidentCallError<E> {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Business(_) => "resident_business",
+            Self::Activate(_) => "resident_activate",
+            Self::Unavailable => "resident_unavailable",
+            Self::Busy => "resident_busy",
+            Self::Superseded => "resident_superseded",
+            Self::Closed => "resident_closed",
+            Self::Timeout => "resident_timeout",
+            Self::Interrupted => "resident_interrupted",
+            Self::ReplyUndeliverable => "resident_reply_undeliverable",
+            Self::TooLarge => "resident_too_large",
+            Self::Codec => "resident_codec",
+            Self::NotRegistered => "resident_not_registered",
+            Self::Panic => "resident_panic",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        ResidentCallError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        ResidentCallError::may_have_executed(self)
+    }
+}
+
+impl CallFailure for ResidentError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Closed => "resident_closed",
+            Self::Unavailable => "resident_unavailable",
+            Self::Busy => "resident_busy",
+            Self::NotRegistered => "resident_not_registered",
+        }
+    }
+
+    fn is_retryable(&self) -> bool {
+        ResidentError::is_retryable(self)
+    }
+
+    fn may_have_executed(&self) -> bool {
+        false
+    }
+}
+
+/// 503 只给确定没进 handler 的结局；owner 可能已执行的结局是 504、502 或 500，
 /// 调用方不能凭状态码盲目重发。业务与激活错误按业务自己的转换透传。
 impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
     fn from(error: ResidentCallError<E>) -> Self {
@@ -10,32 +58,15 @@ impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
             Ok(fault) => fault,
             Err(business) => return business.into(),
         };
-        let message = fault.to_string();
-        let (status, code) = match fault {
-            ResidentCallError::Unavailable => {
-                (StatusCode::SERVICE_UNAVAILABLE, "resident_unavailable")
+        let permanent = match fault {
+            ResidentCallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+            ResidentCallError::Interrupted | ResidentCallError::ReplyUndeliverable => {
+                StatusCode::BAD_GATEWAY
             }
-            ResidentCallError::Busy => (StatusCode::SERVICE_UNAVAILABLE, "resident_busy"),
-            ResidentCallError::Superseded => {
-                (StatusCode::SERVICE_UNAVAILABLE, "resident_superseded")
-            }
-            ResidentCallError::Closed => (StatusCode::SERVICE_UNAVAILABLE, "resident_closed"),
-            ResidentCallError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "resident_timeout"),
-            ResidentCallError::Interrupted => (StatusCode::BAD_GATEWAY, "resident_interrupted"),
-            ResidentCallError::ReplyUndeliverable => {
-                (StatusCode::BAD_GATEWAY, "resident_reply_undeliverable")
-            }
-            ResidentCallError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "resident_too_large"),
-            ResidentCallError::Codec => (StatusCode::INTERNAL_SERVER_ERROR, "resident_codec"),
-            ResidentCallError::NotRegistered => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "resident_not_registered")
-            }
-            ResidentCallError::Panic => (StatusCode::INTERNAL_SERVER_ERROR, "resident_panic"),
-            ResidentCallError::Business(never) | ResidentCallError::Activate(never) => {
-                match never {}
-            }
+            ResidentCallError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        AppErr::new(status, message).with_code(code)
+        app_err_of(&fault, permanent)
     }
 }
 
@@ -61,14 +92,6 @@ fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<I
 
 impl From<ResidentError> for AppErr {
     fn from(error: ResidentError) -> Self {
-        let (status, code) = match error {
-            ResidentError::Closed => (StatusCode::SERVICE_UNAVAILABLE, "resident_closed"),
-            ResidentError::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "resident_unavailable"),
-            ResidentError::Busy => (StatusCode::SERVICE_UNAVAILABLE, "resident_busy"),
-            ResidentError::NotRegistered => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "resident_not_registered")
-            }
-        };
-        AppErr::new(status, error.to_string()).with_code(code)
+        app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
     }
 }
