@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
 
 const require = createRequire(import.meta.url)
-const AXE = require.resolve('axe-core/axe.min.js')
+const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
+
+// 与 kxed_livecell::REQUIRED_CSP 逐字一致：foundation 示例经 SecurityPlugin 下发它，页面在这条策略下不得有任何违规。
+export const REQUIRED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 export const MODES = [
   { name: 'light', colorScheme: 'light', viewport: { width: 1280, height: 800 } },
@@ -22,7 +26,8 @@ export function launch() {
   return chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
 }
 
-// 每个页面独立 context：主题、视口与 cookie 互不影响。失败信号来自 pageerror、console error 与 livecell:error 三处。
+// 每个页面独立 context：主题、视口与 cookie 互不影响。失败信号来自 pageerror、console error、livecell:error、
+// securitypolicyviolation 与文档响应缺少 REQUIRED_CSP 头。
 export async function open(browser, path, mode) {
   const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.colorScheme })
   const page = await context.newPage()
@@ -38,21 +43,28 @@ export async function open(browser, path, mode) {
     if (message.type() === 'error' && !(url && favicon(url))) failures.push(`console: ${message.text()}`)
   })
   await page.addInitScript(() => {
-    window.__kxedE2e = { errors: [], connected: new Promise((resolve) => window.addEventListener('livecell:connected', () => resolve(true), { once: true })) }
+    window.__kxedE2e = { errors: [], violations: [], connected: new Promise((resolve) => window.addEventListener('livecell:connected', () => resolve(true), { once: true })) }
     window.addEventListener('livecell:error', (event) => window.__kxedE2e.errors.push(String((event.detail && event.detail.message) || event.detail)))
+    document.addEventListener('securitypolicyviolation', (event) => window.__kxedE2e.violations.push(`${event.violatedDirective} ${event.blockedURI} ${event.sourceFile}:${event.lineNumber}`))
   })
   const response = await page.goto(baseUrl() + path)
   if (!response || response.status() !== 200) throw new Error(`${path} returned HTTP ${response && response.status()}`)
+  const policy = response.headers()['content-security-policy']
+  if (policy !== REQUIRED_CSP) failures.push(`content-security-policy: ${policy}`)
   await page.waitForFunction(() => window.__kxedE2e.connected, null, { timeout: 10_000 })
   return {
     page,
-    failures: async () => [...failures, ...(await page.evaluate(() => window.__kxedE2e.errors)).map((error) => `livecell:error: ${error}`)],
+    failures: async () => {
+      const reported = await page.evaluate(() => window.__kxedE2e)
+      return [...failures, ...reported.errors.map((error) => `livecell:error: ${error}`), ...reported.violations.map((violation) => `csp: ${violation}`)]
+    },
     close: () => context.close(),
   }
 }
 
 export async function axe(page) {
-  await page.addScriptTag({ path: AXE })
+  // addScriptTag 会插入内联 <script>，被页面的 script-src 'self' 拦下；evaluate 经 DevTools 协议执行，不受页面 CSP 约束。
+  await page.evaluate(AXE)
   const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] }))
   return result.violations.map((violation) => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.map((node) => ({ target: node.target.join(' '), html: node.html.slice(0, 160), data: node.any[0]?.data ?? null, summary: node.failureSummary })) }))
 }

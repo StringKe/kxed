@@ -4,8 +4,8 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
-// 预算来自 2026-09-29 基线：runtime.js 95,218 B，morph p99 0.4ms（docs/BENCH.md 第 3.9 节）。
-const RUNTIME_BYTES_BUDGET = 102_400
+// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含 Alpine CSP 组件后实测 115 KB，上限 116 KiB；morph p99 基线 0.4ms。
+const RUNTIME_BYTES_BUDGET = 118_784
 const MORPH_P99_BUDGET_MS = 4
 let browser
 
