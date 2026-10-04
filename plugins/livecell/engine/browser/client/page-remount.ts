@@ -19,7 +19,7 @@ const MAX_TRANSIENT_DELAY_MS = 30_000
 
 // 重挂由服务端 MountReason::Remount 保护，重发安全：网关错误、网络中断与超时都只说明暂时到不了服务端。
 function remountUnreachable(error: unknown) {
-  if (error instanceof LivecellHttpError) return rejectedBeforeExecution(error) || error.status === 502 || error.status === 503 || error.status === 504
+  if (error instanceof LivecellHttpError) return error.status === 502 || error.status === 503 || error.status === 504 || rejectedBeforeExecution(error)
   return error instanceof TypeError || error instanceof LivecellTimeoutError
 }
 
