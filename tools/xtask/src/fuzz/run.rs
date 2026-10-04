@@ -12,6 +12,14 @@ const DEFAULT_SECONDS: u64 = 60;
 /// ASan 加 debug assertions 下本机 M 系列每秒数千次；低于此值说明 target 卡在慢路径，结果不能算覆盖。
 pub(super) const MIN_EXECS_PER_SECOND: u64 = 200;
 const ARTIFACT_PREFIXES: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
+/// macOS 的 ld 拒绝链接被 ASan 插桩的 inventory 构造器（dtolnay/inventory#90），本机只能不带 sanitizer；
+/// CI 在 Linux 上跑 ASan。
+const SANITIZER: &str = if cfg!(target_os = "macos") {
+    "none"
+} else {
+    "address"
+};
+const BUILD_FLAGS: [&str; 6] = ["-O", "-a", "-s", SANITIZER, "--fuzz-dir", "fuzz"];
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Options {
@@ -86,7 +94,7 @@ pub(super) fn fuzz(options: &Options) -> Result<()> {
             .env("KXED_FUZZ_SEED_DIR", &corpus),
     )?;
     let mut build = cargo_fuzz(&root, &channel);
-    build.args(["build", "-O", "-a", "--fuzz-dir", "fuzz"]);
+    build.arg("build").args(BUILD_FLAGS);
     if let [only] = targets.as_slice() {
         build.arg(&only.name);
     }
@@ -137,12 +145,7 @@ fn run_target(root: &Path, channel: &str, target: &Target, seconds: u64) -> Resu
     let log_path = root.join("fuzz/logs").join(format!("{name}.log"));
     let log = File::create(&log_path)?;
     let mut command = cargo_fuzz(root, channel);
-    command.args([
-        "run",
-        "-O",
-        "-a",
-        "--fuzz-dir",
-        "fuzz",
+    command.arg("run").args(BUILD_FLAGS).args([
         name.as_str(),
         &format!("fuzz/corpus/{name}"),
         "--",
@@ -273,7 +276,9 @@ pub(super) fn replay() -> Result<()> {
     for (name, files) in cases {
         support::run(
             cargo_fuzz(&root, &channel)
-                .args(["run", "-O", "-a", "--fuzz-dir", "fuzz", name.as_str()])
+                .arg("run")
+                .args(BUILD_FLAGS)
+                .arg(&name)
                 .args(&files)
                 .args(["--", "-runs=1"]),
         )?;
@@ -286,15 +291,12 @@ pub(super) fn cmin(name: &str) -> Result<()> {
     lock::check()?;
     select(targets()?, &[name.to_string()])?;
     let channel = prepare(&root)?;
-    support::run(cargo_fuzz(&root, &channel).args([
-        "cmin",
-        "-O",
-        "-a",
-        "--fuzz-dir",
-        "fuzz",
-        name,
-        &format!("fuzz/corpus/{name}"),
-    ]))
+    support::run(
+        cargo_fuzz(&root, &channel)
+            .arg("cmin")
+            .args(BUILD_FLAGS)
+            .args([name, &format!("fuzz/corpus/{name}")]),
+    )
 }
 
 /// 显式设置 `RUSTUP_TOOLCHAIN`，覆盖 mise 等注入的值；`rustup toolchain install` 对已装的日期是 no-op。
