@@ -19,7 +19,7 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 
 ## 关键约束
 
-- Rust 固定 `1.98.1`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。
+- Rust 固定 `1.98.1`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。例外是 `fuzz/`：它是 nightly 独立 workspace（`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`，`cargo fuzz` 没有 `--locked`），`fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致，由 gate 的 `fuzz-check` 校验。
 - 完成声明必须有当前运行证据。无法执行的检查标记 `UNKNOWN`，静态阅读不能写成 `PASS`。
 - 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
@@ -38,7 +38,7 @@ cargo xtask code-shape
 
 单文件 350 行、连续注释块 3 行的形状门禁，以及注释语言与拆分方式
 
-每个代码文件最多 350 个物理行，每个连续注释块最多 3 行。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行；围栏外的散文仍按同一块累计。`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的代码文件，覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置；Markdown、lockfile 和生成目录不计入。
+每个代码文件最多 350 个物理行，每个连续注释块最多 3 行。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行；围栏外的散文仍按同一块累计。`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的代码文件，覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置；Markdown、lockfile 和生成目录不计入。`third_party/` 下的上游补丁 crate 与 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建也不审计，vendor 校验值记在同目录 README。
 
 超限实现按真实职责拆成有语义的 module，禁止编号文件分片。
 
@@ -89,7 +89,7 @@ page 状态在持有进程内存中；facade 注入 `InstalledLivecellMesh`，pl
 
 SDUI 是类似 Flux UI 的通用组件库，可脱离 Fly 用于不同产品。Fly 是基于 SDUI 的应用层，面向 Panel、Dashboard、Manager 和 Admin。Fly 页面与后台主题遵守 `docs/FLY-DESIGN.md`，其依据覆盖 Ant Design `docs/spec` 的全部 42 个主题；这些应用规则不进入 SDUI 默认样式。SDUI 只提供可复用结构、样式接口、事件和无障碍行为。Fly 导航、表格、表单、详情、账户和仪表盘必须区分加载、空态、错误与权限拒绝，保持操作主次与返回上下文，不使用虚构指标或装饰性内容填充页面。
 
-browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.ts`，一次 `vp pack` 只产出 `assets/runtime.js` 与 source map 两件，没有第二套 bundle，也不发布类型声明：不生成 `api.d.ts`，pack 不设 `globalName` 与 `clean`，package 保持 `private` 且没有 `files`、`types`、`exports`。接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件。Alpine 与 Morph 必须按 Morph -> Alpine core -> runtime 的顺序以仓库内 vendor IIFE 加载，不进 bundle；schema 层的编辑器依赖同样 vendor 后按字段挂载。其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livecell/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
+browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.ts`，一次 `vp pack` 只产出 `assets/runtime.js` 与 source map 两件，没有第二套 bundle，也不发布类型声明：不生成 `api.d.ts`，pack 不设 `globalName` 与 `clean`，package 保持 `private` 且没有 `files`、`types`、`exports`。接入点是页面里的 `window.$kxed`，它与 magic、`Alpine.data` 组件都在 `alpine:init` 时注册，第三方 before_alpine 脚本顶层不能读 `window.$kxed`。页面脚本按 `assets/theme.js`（同步首屏主题）-> Morph -> runtime -> 第三方 before_alpine -> Alpine CSP 构建的顺序加载，Morph 与 Alpine CSP 构建是仓库内 vendor IIFE，不进 bundle；模板表达式只用 Alpine CSP 子集；schema 层的编辑器依赖同样 vendor 后按字段挂载。其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livecell/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
 
 运行时合同见 `docs/LIVECELL.md`，基础组件见 `docs/SDUI.md`，应用层见 `docs/FLY.md`，完整教程见 `docs/FLY-GUIDE.md`。`livecell` reference 只维护阅读入口，不复制这些合同。
 
@@ -102,6 +102,7 @@ browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.t
 - 新增配置进入 typed `ConfigSection`，覆盖 source precedence、错误脱敏和 fail-closed。
 - 新增 Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback（含 `start` 中途失败与被取消）、`begin_drain` 与 `drain` 两轮和 shutdown。
 - 改动 Resident 或放置逻辑时覆盖归属唯一、`activate` 从存储重建、quorum 未成立时 `Unavailable`，多进程行为用真实进程证明 crash 与 SIGSTOP；网络分区用 `kxed-resident-orchestrator` docker 放置的 R10 证明（`docs/BENCH.md` 第 3.5 节），多机 ssh 放置的分区标 `UNKNOWN`。
+- 新增不可信输入的解码入口时，同时在 `fuzz/src/lib.rs` 的 `TARGETS` 登记 fuzz target 并补种子。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`，由 `cargo xtask fuzz replay` 回放。
 - 修复一类错误时搜索全部同模式位置。
 
 harness 用 `kxed::testing::PluginHarness`（facade 或 `kxed-core` 的 `testing` feature）。
@@ -124,6 +125,7 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
+- fuzz 运行不进日常 gate，入口是 `cargo xtask fuzz run` 与每日定时的 `.github/workflows/fuzz.yml`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
 ## 额外触发
 
@@ -137,7 +139,7 @@ Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask 
 
 ## 依赖 advisory
 
-`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`fuzz/Cargo.lock` 按同一条件单独审计：不含 `rkyv@0.7.46` 时不带 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 

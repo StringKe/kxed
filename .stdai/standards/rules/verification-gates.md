@@ -19,6 +19,7 @@ priority: high
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
+- fuzz 运行不进日常 gate，入口是 `cargo xtask fuzz run` 与每日定时的 `.github/workflows/fuzz.yml`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
 ## 额外触发
 
@@ -32,7 +33,7 @@ Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask 
 
 ## 依赖 advisory
 
-`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`fuzz/Cargo.lock` 按同一条件单独审计：不含 `rkyv@0.7.46` 时不带 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 
