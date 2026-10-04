@@ -10,6 +10,9 @@ mod declaration;
 mod durable;
 mod entry;
 mod error;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod graph;
 mod handle;
 mod host;

@@ -19,6 +19,8 @@ use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
+#[cfg(feature = "fuzz")]
+pub(crate) use wire::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
 
 impl TaskService {
     /// drain 超时后为持久任务的 finish、interrupt 与 release 留出的停机收尾预算；

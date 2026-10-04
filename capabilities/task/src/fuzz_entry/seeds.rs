@@ -1,0 +1,136 @@
+use crate::codec::encode_bounded;
+use crate::cron::protocol::{CronCancelReply, CronCancelRequest};
+use crate::durable::cron::template::Template;
+use crate::durable::envelope::Envelope;
+use crate::durable::remote;
+use crate::entry::{StoredOutcome, StoredResult};
+use crate::runtime::{CronAdmitRequest, SeenHandoffRequest};
+use crate::service::{TaskControlRequest, TaskStatusReply};
+use crate::storage::TaskLease;
+use crate::{
+    CronSchedule, IdempotencyKey, InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest,
+    RetryPolicy, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskStatus,
+};
+use bytes::Bytes;
+use serde::Serialize;
+use std::time::Duration;
+
+fn encoded<T: Serialize>(selector: u8, value: &T) -> Vec<u8> {
+    let mut seed = vec![selector];
+    seed.extend_from_slice(&encode_bounded(value, usize::MAX).expect("seed encodes"));
+    seed
+}
+
+fn request() -> RemoteExecuteRequest {
+    RemoteExecuteRequest {
+        kind: 7,
+        identity: "orders.settle".to_string(),
+        version: 2,
+        task_id: TaskId::from_bytes([5; 16]),
+        attempt: 1,
+        origin: TaskOrigin::Instance(InstanceTrigger::Now),
+        context_deadline_unix_millis: Some(1_700_000_000_000),
+        idempotency_key: Some(IdempotencyKey::new("order-42").expect("seed key")),
+        result_limit: 4096,
+        payload: Bytes::from_static(b"payload"),
+        affinity: None,
+        actor: None,
+        attempt_deadline_unix_millis: Some(1_700_000_005_000),
+    }
+}
+
+/// 每个 target 的合法样本，`fuzz/tests/seeds.rs` 校验后写入初始语料。
+pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
+    let lease = TaskLease {
+        id: TaskId::from_bytes([5; 16]),
+        incarnation: [1; 16],
+        owner: [2; 16],
+        generation: 3,
+    };
+    let options = TaskOptions::new(4096)
+        .expect("seed options")
+        .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)).expect("seed retry"));
+    let schedule = CronSchedule::parse("*/5 * * * *").expect("seed schedule");
+    let envelope = Envelope::new(
+        TaskMode::Normal,
+        Bytes::from_static(b"payload"),
+        TaskOrigin::Instance(InstanceTrigger::Now),
+        None,
+        &options,
+    );
+    let template = Template::new(
+        TaskMode::Normal,
+        schedule,
+        Bytes::from_static(b"payload"),
+        &options,
+    );
+    let control = TaskControlRequest {
+        task_id: TaskId::from_bytes([5; 16]),
+        kind: 7,
+        identity: "orders.settle".to_string(),
+        version: 2,
+        wait_millis: 500,
+    };
+    let admit = CronAdmitRequest {
+        kind: 7,
+        identity: "orders.settle".to_string(),
+        version: 2,
+        expression: "*/5 * * * *".to_string(),
+        payload: Bytes::from_static(b"payload"),
+        timeout: None,
+        retry: RetryPolicy::none(),
+        idempotency_key: None,
+        max_encoded_result_bytes: 4096,
+        affinity: None,
+        incarnation: 1,
+        probe: false,
+    };
+    let cancel = CronCancelRequest {
+        schedule_id: "0123456789abcdef0123456789abcdef".parse().expect("seed id"),
+        incarnation: 1,
+    };
+    let handoff = SeenHandoffRequest {
+        schedule_id: cancel.schedule_id,
+        revision: 4,
+        cursor_unix_millis: 1_700_000_000_000,
+        seen: Vec::new(),
+        incarnation: 1,
+    };
+    let stored = StoredResult {
+        kind: 7,
+        version: 2,
+        outcome: StoredOutcome::RetryExhausted {
+            attempts: 3,
+            last: Bytes::from_static(b"last"),
+        },
+    };
+    let wire = |lease| {
+        remote::encode(&request(), lease)
+            .expect("seed request")
+            .to_vec()
+    };
+    let mut envelope_seed = vec![0];
+    envelope_seed.extend_from_slice(&envelope.encode().expect("seed envelope"));
+    let mut template_seed = vec![1];
+    template_seed.extend_from_slice(&template.encode().expect("seed template"));
+    vec![
+        ("task_remote_request", wire(None)),
+        ("task_remote_request", wire(Some(lease))),
+        ("task_control_wire", encoded(0, &control)),
+        (
+            "task_control_wire",
+            encoded(1, &TaskStatusReply::Found(TaskStatus::Running)),
+        ),
+        ("task_control_wire", encoded(4, &cancel)),
+        ("task_control_wire", encoded(5, &CronCancelReply::Cancelled)),
+        ("task_control_wire", encoded(6, &admit)),
+        ("task_control_wire", encoded(8, &handoff)),
+        ("task_control_wire", encoded(10, &stored)),
+        (
+            "task_control_wire",
+            encoded(11, &RemoteExecuteReply::Success(Bytes::from_static(b"ok"))),
+        ),
+        ("task_stored_record", envelope_seed),
+        ("task_stored_record", template_seed),
+    ]
+}

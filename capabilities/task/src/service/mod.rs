@@ -22,6 +22,8 @@ mod outbox;
 mod persistence;
 mod remote;
 use control::LocalControl;
+#[cfg(feature = "fuzz")]
+pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
 pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]

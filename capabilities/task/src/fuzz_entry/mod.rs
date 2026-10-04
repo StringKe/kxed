@@ -1,0 +1,115 @@
+//! `fuzz/` 的入口：对端或存储给出的不可信字节走生产解码路径，违反不变式时 panic 交给 libFuzzer 记录。
+//! postcard 接受冗长 varint，同一个值有多种字节形式，所以不变式是「重编码后能解开且编码幂等」。
+//! 入口都返回输入是否解码成功，种子测试据此确认每个 target 有合法样本。
+
+mod seeds;
+
+use crate::codec::{decode_bounded, decode_optional_tail, encode_bounded};
+use crate::cron::protocol::{CronCancelReply, CronCancelRequest};
+use crate::durable::cron::template::Template;
+use crate::durable::envelope::Envelope;
+use crate::durable::remote;
+use crate::entry::StoredResult;
+use crate::runtime::{CronAdmitReply, CronAdmitRequest, SeenHandoffReply, SeenHandoffRequest};
+use crate::service::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
+use crate::storage::TaskStoreError;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+pub use seeds::seeds;
+
+fn idempotent<T: Serialize>(value: &T, decode: impl Fn(&[u8]) -> Option<T>) -> bool {
+    let first = encode_bounded(value, usize::MAX).expect("a decoded value re-encodes");
+    let again = decode(&first).expect("re-encoded bytes decode");
+    let second = encode_bounded(&again, usize::MAX).expect("a decoded value re-encodes");
+    assert_eq!(first, second, "encoding is not idempotent");
+    true
+}
+
+fn strict<T: Serialize + DeserializeOwned>(wire: &[u8]) -> bool {
+    decode_bounded::<T>(wire)
+        .is_ok_and(|value| idempotent(&value, |bytes| decode_bounded(bytes).ok()))
+}
+
+/// 滚动升级期旧帧缺尾字段，按补零规则解码的类型。
+fn tail<T: Serialize + DeserializeOwned>(wire: &[u8]) -> bool {
+    decode_optional_tail::<T>(wire)
+        .is_ok_and(|value| idempotent(&value, |bytes| decode_optional_tail(bytes).ok()))
+}
+
+/// `KIND_TASK_EXECUTE` 的请求帧，含带租约的 fenced 帧与 v1、v2 旧帧；重编码一律写当前版本。
+pub fn remote_request(wire: &[u8]) -> bool {
+    let Ok((request, lease)) = remote::decode(wire) else {
+        return false;
+    };
+    let first = remote::encode(&request, lease).expect("a decoded request re-encodes");
+    let (again, again_lease) = remote::decode(&first).expect("re-encoded request decodes");
+    assert_eq!(again_lease, lease);
+    assert_eq!(remote::encode(&again, again_lease).ok(), Some(first));
+    true
+}
+
+/// 首字节选类型：Task 控制面、Cron 准入、取消与 handoff 的请求和应答，以及远端执行应答与存储结果。
+pub fn control_wire(data: &[u8]) -> bool {
+    let Some((selector, wire)) = data.split_first() else {
+        return false;
+    };
+    match selector % 12 {
+        0 => strict::<TaskControlRequest>(wire),
+        1 => strict::<TaskStatusReply>(wire),
+        2 => strict::<TaskResultReply>(wire),
+        3 => strict::<TaskCancelReply>(wire),
+        4 => strict::<CronCancelRequest>(wire),
+        5 => strict::<CronCancelReply>(wire),
+        6 => tail::<CronAdmitRequest>(wire),
+        7 => strict::<CronAdmitReply>(wire),
+        8 => tail::<SeenHandoffRequest>(wire),
+        9 => strict::<SeenHandoffReply>(wire),
+        10 => strict::<StoredResult>(wire),
+        _ => crate::decode_remote_reply(wire)
+            .is_some_and(|reply| idempotent(&reply, crate::decode_remote_reply)),
+    }
+}
+
+/// 存储里的记录：首字节偶数是 Task 信封，奇数是 Cron 模板。能读出的记录必须能原样写回。
+pub fn stored_record(data: &[u8]) -> bool {
+    let Some((selector, record)) = data.split_first() else {
+        return false;
+    };
+    if selector % 2 == 0 {
+        return match Envelope::decode(record) {
+            Ok(envelope) => {
+                envelope
+                    .options()
+                    .expect("a decoded envelope has valid options");
+                let first = envelope.encode().expect("a decoded envelope re-encodes");
+                let again = Envelope::decode(&first).expect("re-encoded envelope decodes");
+                assert_eq!(again.encode().ok(), Some(first));
+                true
+            }
+            Err(error) => {
+                assert_eq!(error, TaskStoreError::CorruptRecord);
+                false
+            }
+        };
+    }
+    match Template::decode(record) {
+        Ok(template) => {
+            template
+                .options()
+                .expect("a decoded template has valid options");
+            let first = template.encode().expect("a decoded template re-encodes");
+            let again = Template::decode(&first).expect("re-encoded template decodes");
+            assert_eq!(again.encode().ok(), Some(first));
+            assert!(again.same_plan(&template));
+            let _ = template.id("fuzz.task", 1);
+            let _ = template.legacy_encoding();
+            let _ = template.next_after(0);
+            true
+        }
+        Err(error) => {
+            assert_eq!(error, TaskStoreError::CorruptRecord);
+            false
+        }
+    }
+}
