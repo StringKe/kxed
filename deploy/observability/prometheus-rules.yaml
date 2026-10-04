@@ -168,7 +168,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed Fabric rejected unauthenticated gossip
-          description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+          description: This process dropped gossip datagrams for its own cluster name that were sealed with a different fabric.psk in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
 
       - alert: KxedFabricAuthReject
         expr: increase(kxed_fabric_auth_reject_total[5m]) > 0
@@ -176,7 +176,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed Fabric rejected an unauthenticated cluster connection
-          description: A Fabric TCP handshake on the cluster port failed the fabric.psk MAC challenge in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
+          description: A Fabric TCP Noise handshake on the cluster port failed because the two sides hold different fabric.psk values in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
 
       - alert: KxedPlacementQuorumUndersized
         expr: kxed_fabric_placement_quorum_undersized == 1

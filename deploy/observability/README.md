@@ -6,7 +6,7 @@
 |---|---|---|
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十三条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、共享限流后端失败、数据库连接池占满、数据库归还检查失败、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
-| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十二条服务质量与版本告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、多节点 mesh 未配 PSK、wire 形状不符、Task 存储只在本进程、Task 记录不可读被结算和 Task 存储时钟跳变 |
+| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十一条服务质量与版本告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、Task 记录不可读被结算和 Task 存储时钟跳变 |
 
 `tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
@@ -23,7 +23,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 |---|---|
 | [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
 | [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
-| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十二条 |
+| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十一条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
 | [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Presence admission 与 listener 错误 |
@@ -74,7 +74,7 @@ receivers:
 7. `KxedRuntimePanic`：覆盖 Task handler、Mapper、Reducer、Event、协议 handler、result dispatch 以及 Resident 的 activate、handle 与 deactivate；dispatch 与 Resident handle 的 panic 计在执行它的进程上。Task 的 `kxed_task_panic_total` 按 `normal|map|reduce` 标注 stage，告警合并同一 target 的 stage。按无 payload 的结构化日志定位 kind、TaskId 和声明 identity，确认重试、幂等键和业务状态后再重放。
 8. `KxedLivecellForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livecell.forward` 的并发闸和限流预算。
 9. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
-10. `KxedFabricGossipAuthReject` 或 `KxedFabricAuthReject`：最近 5 分钟有 gossip Syn 或 kv 未通过 `fabric.psk` 认证，或 Fabric cluster 端口的 TCP 握手 MAC 质询失败；计数停止增长 5 分钟后告警熄灭。先排除 PSK 轮换窗口，再排查 gossip 端口或 cluster 端口上的未授权进程，以及放行它们的 NetworkPolicy 与 Security Group 规则。
+10. `KxedFabricGossipAuthReject` 或 `KxedFabricAuthReject`：最近 5 分钟收到本集群名、但用不同 `fabric.psk` 封装的 gossip datagram，或 Fabric cluster 端口的 Noise 握手因双方 PSK 不同而失败；计数停止增长 5 分钟后告警熄灭。先排除 PSK 轮换窗口，再排查 gossip 端口或 cluster 端口上的未授权进程，以及放行它们的 NetworkPolicy 与 Security Group 规则。
 11. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`，同时把 `fabric.placement.expected_nodes` 写成稳态副本总数，让启动期校验拒绝少数派 quorum。判据与复位见本文末尾。
 12. `KxedPlacementUnavailable` 或 `KxedPlacementDegraded`：本进程的 Resident 调用全部返回 `Unavailable`，显式内存模式的 HRW Cron 停止创建 occurrence。持久 Cron 由数据库事务协调，不依赖该放置视图。按 `reason` 标签分流：`quorum` 查 gossip 收敛、PSK 一致与副本数，`empty` 查是否还有成员同时具备 resident hosting 与 `tasks.execution`，`over_limit` 查是否超过 32 节点上限。
 13. `KxedPlacementNeverPrimed`：本进程自启动以来一次租约都没刷新成功，Resident 调用全部 `Unavailable`，notify 全部按 `reason="bootstrapping"` 丢弃。Fabric 视图可能看起来是健康的，`KxedPlacementUnavailable` 不会替它成立。查放置 watch task、PSK 一致、gossip 可达，以及本进程是否同时具备 resident hosting 与 `tasks.execution`。
@@ -113,15 +113,14 @@ receivers:
 42. `KxedFabricHelloVersionMismatch`（critical）：Fabric 握手连续 5 分钟因 HELLO 版本不同被拒绝，两个框架版本的进程在试图组成同一个 mesh。跨 HELLO 版本的进程互相不通，必须整批替换，见 [`deploy/README.md`](../README.md#数据层运维) 的回退兼容窗口。
 43. `KxedTopicPartialDeliveryFailing`：同一 job 超过 1% 的 topic 投递只到达部分订阅节点，持续 10 分钟。topic 按 at-most-once 投递，忙的节点上的订阅者丢失这些消息。按 `kxed_fabric_tell_busy_total` 与 `kxed_fabric_inbound_drop_total` 找出忙的节点，降低负载或扩容。
 44. `KxedBuildSkew`：同一 job 的 `kxed_build_info` 出现多个 `revision` 超过 30 分钟，比一次滚动更新应有的时长更久。卡住的 rollout 或被遗忘的主机仍在用旧代码服务。到 dashboard 的 Build 表找出旧 revision 所在的实例，完成或回滚发布。
-45. `KxedFabricPskMissing`：本进程看到其他活节点却没有配置 `fabric.psk`（`kxed_fabric_psk_configured == 0`），能访问 Fabric TCP 与 gossip 端口的任何进程都能加入 mesh。按部署 README 给每个进程提供同一份 PSK 后整批重启。
-46. `KxedFabricWireShapeMismatch`（critical）：至少一个已连接的对端对同一个 dispatch、Task、Event 或 Resident identity 声明了不同的字段布局（`kxed_fabric_wire_shape_mismatch_peers`），发往它的这些 kind 返回 `NoRoute`，不按错误布局解码。两个消息类型不兼容的构建在同一个 mesh 里：完成滚动更新，或给改了字段的 identity 提升 `version`。
-47. `KxedTaskStorageProcessLocal`：进程处在多节点 mesh 里，Task 存储却是内存库或相对路径 SQLite（`kxed_task_storage_degraded == 1`），任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失。把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB 或 Redis；确属预期时设 `tasks.storage.allow_process_local_in_cluster = true`。
-48. `KxedTaskResultUnreadable`：最近一小时有 Task 记录在每次领取时都无法解码，达到上限后按失败结算、结果为不可读（`kxed_task_unexplained_total{outcome="settled"}`）。多半是另一个版本的 binary 写入了记录，或有人手改了数据行。按 error 日志里的任务类型对照已部署的 revision，仍需要时重新提交。
-49. `KxedTaskStorageClockJump`：两次采样之间 Task 存储时钟相对本进程单调时钟的漂移超过 1 秒加两次往返（`kxed_task_storage_clock_jump_total{direction}`）。租约、到期时间与 Cron occurrence 都用这个时钟，跳变会让租约提前过期或计划延后触发。查数据库主机的 NTP，以及是否发生了切到另一台时钟不同的服务器的故障转移。
-50. `KxedSecurityRateBackendFailing`（critical）：`SecurityPlugin::redis()` 的 Redis 在连续 5 分钟的每个 5 分钟窗口里都出错或超过 `security.rate_limit.redis_timeout`（`kxed_security_reject_total{reason="rate_backend"}`）。限流不放行，受限流的公开路由全部返回带 `Retry-After: 1` 的 503。Redis 只是变慢时 `kxed_plugin_ready{plugin="redis"}` 仍为 1、readiness 为绿，这条是唯一信号。查 Redis 的可达性、凭据、延迟与连接数，以及 `redis_timeout` 是否留足一次往返的余量。Redis 恢复后计数停止增长，告警在 5 分钟内熄灭。
-51. `KxedPresenceAdmissionSaturated`：Presence 连续 10 分钟因 route 名额或 uid 字节预算用尽拒绝新 route（`kxed_presence_admission_reject_total`），这些 bind 返回 `Busy`，发给对应用户的推送找不到 route。每个进程的 Presence table 上限是 262144 条 route 与 64MiB uid 字节，对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes`，查异常长的 uid 与连接结束后没有释放的 bind。
-52. `KxedListenerErrors`：最近 10 分钟 HTTP、TCP 或 UDP listener 遇到 EMFILE、ENFILE、ENOBUFS 一类本端错误（`kxed_listener_error_total{protocol}`）。listener 退避 1 秒后重试、不退出，新客户端在此期间等待或超时，readiness 仍为绿。error 日志 `listener I/O failed; retrying after backoff` 的 `error` 字段给出原因；对照进程与主机的文件描述符上限，查泄漏的连接或文件句柄。
-53. `KxedLivecellUploadStoreProcessLocal`：进程已在多节点 mesh 里，Livecell `UploadHandler` 却声明 `ProcessLocal` 或没有声明 `UploadLocality`（`kxed_livecell_upload_store_degraded == 1`），其他进程上的页面读不到它保存的文件。把上传写到全集群可读的共享存储，并在 handler 上声明 `UploadLocality::Shared`，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md)。
+45. `KxedFabricWireShapeMismatch`（critical）：至少一个已连接的对端对同一个 dispatch、Task、Event 或 Resident identity 声明了不同的字段布局（`kxed_fabric_wire_shape_mismatch_peers`），发往它的这些 kind 返回 `NoRoute`，不按错误布局解码。两个消息类型不兼容的构建在同一个 mesh 里：完成滚动更新，或给改了字段的 identity 提升 `version`。
+46. `KxedTaskStorageProcessLocal`：进程处在多节点 mesh 里，Task 存储却是内存库或相对路径 SQLite（`kxed_task_storage_degraded == 1`），任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失。把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB 或 Redis；确属预期时设 `tasks.storage.allow_process_local_in_cluster = true`。
+47. `KxedTaskResultUnreadable`：最近一小时有 Task 记录在每次领取时都无法解码，达到上限后按失败结算、结果为不可读（`kxed_task_unexplained_total{outcome="settled"}`）。多半是另一个版本的 binary 写入了记录，或有人手改了数据行。按 error 日志里的任务类型对照已部署的 revision，仍需要时重新提交。
+48. `KxedTaskStorageClockJump`：两次采样之间 Task 存储时钟相对本进程单调时钟的漂移超过 1 秒加两次往返（`kxed_task_storage_clock_jump_total{direction}`）。租约、到期时间与 Cron occurrence 都用这个时钟，跳变会让租约提前过期或计划延后触发。查数据库主机的 NTP，以及是否发生了切到另一台时钟不同的服务器的故障转移。
+49. `KxedSecurityRateBackendFailing`（critical）：`SecurityPlugin::redis()` 的 Redis 在连续 5 分钟的每个 5 分钟窗口里都出错或超过 `security.rate_limit.redis_timeout`（`kxed_security_reject_total{reason="rate_backend"}`）。限流不放行，受限流的公开路由全部返回带 `Retry-After: 1` 的 503。Redis 只是变慢时 `kxed_plugin_ready{plugin="redis"}` 仍为 1、readiness 为绿，这条是唯一信号。查 Redis 的可达性、凭据、延迟与连接数，以及 `redis_timeout` 是否留足一次往返的余量。Redis 恢复后计数停止增长，告警在 5 分钟内熄灭。
+50. `KxedPresenceAdmissionSaturated`：Presence 连续 10 分钟因 route 名额或 uid 字节预算用尽拒绝新 route（`kxed_presence_admission_reject_total`），这些 bind 返回 `Busy`，发给对应用户的推送找不到 route。每个进程的 Presence table 上限是 262144 条 route 与 64MiB uid 字节，对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes`，查异常长的 uid 与连接结束后没有释放的 bind。
+51. `KxedListenerErrors`：最近 10 分钟 HTTP、TCP 或 UDP listener 遇到 EMFILE、ENFILE、ENOBUFS 一类本端错误（`kxed_listener_error_total{protocol}`）。listener 退避 1 秒后重试、不退出，新客户端在此期间等待或超时，readiness 仍为绿。error 日志 `listener I/O failed; retrying after backoff` 的 `error` 字段给出原因；对照进程与主机的文件描述符上限，查泄漏的连接或文件句柄。
+52. `KxedLivecellUploadStoreProcessLocal`：进程已在多节点 mesh 里，Livecell `UploadHandler` 却声明 `ProcessLocal` 或没有声明 `UploadLocality`（`kxed_livecell_upload_store_degraded == 1`），其他进程上的页面读不到它保存的文件。把上传写到全集群可读的共享存储，并在 handler 上声明 `UploadLocality::Shared`，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md)。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 
@@ -140,7 +139,7 @@ receivers:
 
 计划内滚动更新期间还会短暂成立 `KxedResidentCallRetryRatioHigh`、`KxedPlacementClaimBackpressure` 与 `KxedEventVersionMismatch`：三条的判据都是比例或持续时间，正常收敛与正常升级窗口不满足。超过一个发布窗口仍然成立就是故障，不要靠延长 silence 掩盖。`KxedPlacementNeverPrimed` 与 `KxedPlacementFenceSkew` 任何时候都不 silence。
 
-PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。互相不可见的进程不会互相 dial，`KxedFabricDialFailed` 不因密钥不一致成立。`KxedFabricGossipAuthReject` 在收到对方 gossip Syn 的一侧成立：它的计数包含集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn；整批替换完成、计数停止增长后它在 5 分钟内熄灭。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
+PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。互相不可见的进程不会互相 dial，`KxedFabricDialFailed` 不因密钥不一致成立。`KxedFabricGossipAuthReject` 在收到对方 gossip datagram 的一侧成立：它的计数是集群名相同、密钥标识（由 PSK 派生）不同的 datagram；整批替换完成、计数停止增长后它在 5 分钟内熄灭。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
 
 `KxedPlacementQuorumUndersized` 的判据是 `kxed_fabric_peak_live_nodes`，即本进程见过的活节点数高水位，不是当前 tick 的活节点数。因此密钥不一致或网络分区导致的节点数下降不会让它熄灭，少数派一侧同样报警。对端收到 SIGTERM 优雅退出时会广播 Departing，高水位随之下降，所以滚动更新里 Terminating Pod 造成的短暂超额与计划内缩容都会自动跟随新规模。crash、SIGKILL 或分区不发 Departing，高水位保持；确认是计划内的缩容后，重启进程，或由应用调用 `Running::reset_fabric_peak_live_nodes()`（`kxed::App` 启动后返回的 `Running` 上的方法，返回复位后的高水位，不提供 HTTP 端点），之后告警按新规模判定。
 
@@ -148,6 +147,6 @@ PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDec
 
 ## Dashboard
 
-[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 status 的 p95 耗时）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本、wire 形状与 PSK）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 identity 的 Event 丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
+[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 status 的 p95 耗时）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 identity 的 Event 丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
 
 导入：Grafana 的 Dashboards -> New -> Import 上传该文件，在 `DS_PROMETHEUS` 输入里选抓取 kxed 的 Prometheus 数据源。两个模板变量 `job` 与 `instance` 从 `kxed_ready` 的标签取值，默认全选；抓取配置按上文保留唯一 `instance` 与共享 `job` 时变量才有意义。dashboard 只引用框架的 `kxed_*` 指标，plugin 自己的指标（session、search、livecell 等）按需另建面板。`tests/deploy/container-smoke.sh` 对真实进程抓取 `/metrics`，断言 dashboard 与 `prometheus-service.yaml` 引用的每个框架指标都有 `# TYPE` 行，指标改名时该检查失败。

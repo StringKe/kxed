@@ -183,36 +183,6 @@ tests:
               summary: kxed processes of one job have run different revisions for 30 minutes
               description: More than one revision label has appeared in kxed_build_info for this job for thirty minutes, which is longer than a rollout should take. A stuck rollout or a forgotten host keeps old code serving traffic. List the revisions on the dashboard Build table and finish or roll back the rollout.
 
-  # app-1 在三节点 mesh 里没有 PSK；app-2 没有 PSK 但是单进程；app-3 配了 PSK。
-  - interval: 1m
-    input_series:
-      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-1"}'
-        values: '0x10'
-      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-1"}'
-        values: '3x10'
-      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-2"}'
-        values: '0x10'
-      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-2"}'
-        values: '1x10'
-      - series: 'kxed_fabric_psk_configured{job="kxed",instance="app-3"}'
-        values: '1x10'
-      - series: 'kxed_fabric_live_nodes{job="kxed",instance="app-3"}'
-        values: '3x10'
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: KxedFabricPskMissing
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: KxedFabricPskMissing
-        exp_alerts:
-          - exp_labels:
-              job: kxed
-              instance: app-1
-              severity: warning
-            exp_annotations:
-              summary: kxed joined a multi-node mesh without a Fabric PSK
-              description: This process sees other live nodes but has no fabric.psk, so any process that can reach the Fabric TCP and gossip ports can join the mesh. Provide the same PSK to every process through the mounted secret file or Secret described in the deployment README, then restart the processes.
-
   # app-2 的不符 session 只存在一个评估周期，属于滚动中旧 session 尚未替换。
   - interval: 1m
     input_series:
