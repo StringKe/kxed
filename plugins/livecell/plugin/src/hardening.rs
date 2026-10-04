@@ -1,4 +1,4 @@
-//! Livecell 页面必须能加载 runtime.js、执行内联 style 与 JSON 数据块并向同源发
+//! Livecell 页面必须能加载 runtime.js、应用内联 style 并向同源发
 //! POST/QUERY/WebSocket，上传端点的 body 上限必须容得下 max_upload_bytes。任何一条
 //! 被同进程的加固策略收紧，页面在浏览器里直接不工作，所以这里启动期 fail-closed。
 
@@ -91,7 +91,7 @@ fn body_limit_error(configured: usize, required: usize) -> String {
 }
 
 #[cfg(feature = "security")]
-fn csp_error(endpoint: &str, missing: &[&'static str]) -> String {
+fn csp_error(endpoint: &str, missing: &[String]) -> String {
     let missing = missing.join(", ");
     format!(
         "security.headers.content_security_policy blocks Livecell ({missing}): use `{}` or serve {endpoint} from a route without this policy",
@@ -99,44 +99,67 @@ fn csp_error(endpoint: &str, missing: &[&'static str]) -> String {
     )
 }
 
-/// CSP 只做「这条策略会不会封死 Livecell」的判定：逐 directive 取生效值
-/// （缺失时回落 default-src），要求 script/style/connect 三类都不是 `'none'`，
-/// 且 script-src 必须含 'unsafe-eval'——Alpine 标准构建用 AsyncFunction 求值表达式。
+/// 每项是（报告名、CSP3 回落链、是否必须放行内联）。style 属性与 `<style>` 元素各有
+/// 自己的 directive：动态 CSS 变量与 morph 写 style 属性走前者，Trix 注入的样式走后者。
 #[cfg(feature = "security")]
-fn missing_csp_directives(policy: &str) -> Option<Vec<&'static str>> {
+const CSP_CHECKS: [(&str, &[&str], bool); 4] = [
+    ("script-src", &["script-src-elem", "script-src", "default-src"], false),
+    ("style-src", &["style-src-elem", "style-src", "default-src"], true),
+    ("style-src", &["style-src-attr", "style-src", "default-src"], true),
+    ("connect-src", &["connect-src", "default-src"], false),
+];
+
+/// CSP 只做「这条策略会不会封死 Livecell」的判定：按回落链取生效值，script、style、connect
+/// 都不能是 `'none'`，style 还必须真正放行内联。报告名优先用实际生效的细分 directive。
+#[cfg(feature = "security")]
+fn missing_csp_directives(policy: &str) -> Option<Vec<String>> {
     if policy.trim().is_empty() {
         return None;
     }
     let directives = parse_directives(policy);
-    let default = directives
-        .iter()
-        .find(|(name, _)| name == "default-src")
-        .map(|(_, value)| value.as_str());
     let mut missing = Vec::new();
-    for name in ["script-src", "style-src", "connect-src"] {
-        let value = directives
-            .iter()
-            .find(|(directive, _)| directive == name)
-            .map(|(_, value)| value.as_str())
-            .or(default);
-        match value {
-            // directive 与 default-src 都缺失时该资源类型不受限制，页面可用。
-            None => continue,
-            Some(value) if blocks_everything(value) => missing.push(name),
-            Some(value) if name == "script-src" && !allows_eval(value) => {
-                missing.push("script-src ('unsafe-eval')")
-            }
-            Some(_) => continue,
+    for (label, chain, needs_inline) in CSP_CHECKS {
+        // 回落链上的 directive 全部缺失时该资源类型不受限制，页面可用。
+        let Some((name, value)) = chain.iter().find_map(|name| {
+            directives
+                .iter()
+                .find(|(directive, _)| directive == name)
+                .map(|(_, value)| (*name, value.as_str()))
+        }) else {
+            continue;
+        };
+        let label = if name.ends_with("-elem") || name.ends_with("-attr") {
+            name
+        } else {
+            label
+        };
+        let entry = if blocks_everything(value) {
+            label.to_string()
+        } else if needs_inline && !allows_inline(value) {
+            format!("{label} ('unsafe-inline')")
+        } else {
+            continue;
+        };
+        if !missing.contains(&entry) {
+            missing.push(entry);
         }
     }
     (!missing.is_empty()).then_some(missing)
 }
 
+/// 同一 directive 里出现 nonce 或 hash 时浏览器忽略 `'unsafe-inline'`。
 #[cfg(feature = "security")]
-fn allows_eval(value: &str) -> bool {
-    value
+fn allows_inline(value: &str) -> bool {
+    let sources: Vec<String> = value
         .split_whitespace()
-        .any(|source| source == "'unsafe-eval'")
+        .map(str::to_ascii_lowercase)
+        .collect();
+    sources.iter().any(|source| source == "'unsafe-inline'")
+        && !sources.iter().any(|source| {
+            ["'nonce-", "'sha256-", "'sha384-", "'sha512-"]
+                .iter()
+                .any(|prefix| source.starts_with(prefix))
+        })
 }
 
 #[cfg(feature = "security")]
@@ -172,28 +195,57 @@ mod tests {
     #[test]
     fn a_policy_that_allows_self_and_websockets_passes() {
         assert!(missing_csp_directives(
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'"
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'"
         )
         .is_none());
         assert!(missing_csp_directives(kxed_livecell::REQUIRED_CSP).is_none());
+        assert!(!kxed_livecell::REQUIRED_CSP.contains("'unsafe-eval'"));
         assert!(missing_csp_directives("frame-ancestors 'none'").is_none());
         assert!(missing_csp_directives("").is_none());
     }
 
     #[test]
-    fn a_script_src_without_unsafe_eval_is_reported_as_blocking() {
+    fn a_style_src_without_unsafe_inline_is_reported_as_blocking() {
+        let missing = missing_csp_directives("default-src 'self'; style-src 'self'")
+            .expect("style attributes and Trix styles need 'unsafe-inline'");
+        assert_eq!(missing, vec!["style-src ('unsafe-inline')"]);
+        // 只写 default-src 时它同样是 style-src 的生效值，回落判定必须一致。
+        assert_eq!(
+            missing_csp_directives("default-src 'self'"),
+            Some(vec!["style-src ('unsafe-inline')".to_string()])
+        );
+        assert!(missing_csp_directives("default-src 'self' 'unsafe-inline'").is_none());
+    }
+
+    #[test]
+    fn a_nonce_or_hash_disables_unsafe_inline_in_the_same_directive() {
+        for source in ["'nonce-abc'", "'sha256-abc='", "'SHA512-abc='"] {
+            let policy = format!("default-src 'self'; style-src 'self' 'unsafe-inline' {source}");
+            assert_eq!(
+                missing_csp_directives(&policy),
+                Some(vec!["style-src ('unsafe-inline')".to_string()]),
+                "{policy}"
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_element_and_attribute_directives_override_style_src() {
+        let missing = missing_csp_directives(
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'none'; script-src-elem 'none'",
+        )
+        .expect("style-src-attr and script-src-elem override their fallbacks");
+        assert_eq!(missing, vec!["script-src-elem", "style-src-attr"]);
         let missing =
-            missing_csp_directives("default-src 'self'; script-src 'self' 'unsafe-inline'")
-                .expect("Alpine cannot evaluate expressions without 'unsafe-eval'");
-        assert_eq!(missing, vec!["script-src ('unsafe-eval')"]);
-        // 只写 default-src 时它同样是 script-src 的生效值，回落判定必须一致。
-        assert!(missing_csp_directives("default-src 'self' 'unsafe-eval'").is_none());
+            missing_csp_directives("default-src 'self' 'unsafe-inline'; style-src-elem 'self'")
+                .expect("style-src-elem drops 'unsafe-inline' for <style> elements");
+        assert_eq!(missing, vec!["style-src-elem ('unsafe-inline')"]);
     }
 
     #[test]
     fn a_partially_relaxed_policy_reports_only_the_blocked_directive() {
         let missing = missing_csp_directives(
-            "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self'; connect-src 'none'",
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'",
         )
         .expect("connect-src is still closed");
         assert_eq!(missing, vec!["connect-src"]);
@@ -204,8 +256,8 @@ mod tests {
         let body = body_limit_error(1_048_576, 33_554_432);
         assert!(body.contains("security.body_limit_bytes"));
         assert!(body.contains("33554432"));
-        let csp = csp_error("/_livecell", &["script-src"]);
-        assert!(csp.contains("'unsafe-eval'"));
+        let csp = csp_error("/_livecell", &["style-src ('unsafe-inline')".to_string()]);
+        assert!(csp.contains("style-src ('unsafe-inline')"));
         assert!(csp.contains("connect-src 'self';"));
         assert!(!csp.contains("ws:"));
         assert!(csp.contains("/_livecell"));
