@@ -1,5 +1,6 @@
 // 重挂用例共用的浏览器替身：假 WebSocket、假 fetch、page root 与全局对象装配。
 // 单个 .mjs 文件受形状门禁约束，重挂链路的用例因此拆成多个文件共用这里。
+import { deferAlpine } from './alpine-boot.mjs'
 
 export class BrowserEvent {
   constructor(type, options = {}) {
@@ -153,6 +154,7 @@ export function bootBrowser(root) {
   }
   globalThis.history = globalThis.window.history
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
+  deferAlpine(globalThis.window, globalThis.document)
   return { events, morphs, scrolled, httpRequests, assigned, windowEvents, documentEvents }
 }
 

@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { formatRemaining } from '../components/timers.ts'
+import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
+
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, run, options) {
+  const opened = await openPage(browser, body, options)
+  try {
+    await run(opened.page)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+}
+
+const value = (page, selector) => page.locator(selector).inputValue()
+
+test('kxedNotification pauses while hovered and clicks its dismiss control when the time runs out', async () => {
+  const body = `<div id="note" x-data="kxedNotification({ms:500})" x-on:mouseenter="stop()" x-on:mouseleave="start()"><p>saved</p><button type="button" data-kxed-notification-dismiss x-data="{clicks:0}" x-on:click="clicks = clicks + 1" x-text="clicks"></button></div><p id="away">away</p>`
+  await within(body, async (page) => {
+    await page.hover('#note')
+    await page.waitForTimeout(800)
+    assert.equal(await page.textContent('[data-kxed-notification-dismiss]'), '0')
+    await page.hover('#away')
+    await page.waitForFunction(() => document.querySelector('[data-kxed-notification-dismiss]').textContent === '1', null, { timeout: 2_000 })
+  })
+})
+
+test('kxedCountdown renders the remaining time from data attributes every second', async () => {
+  const deadline = Date.now() + 3_725_000
+  const body = `<time id="clock" data-kxed-deadline="${deadline}" data-kxed-format="HH:mm:ss" x-data="kxedCountdown()" x-text="text">--</time>`
+  await within(body, async (page) => {
+    assert.match(await page.textContent('#clock'), /^01:02:0[0-5]$/)
+  })
+  assert.equal(formatRemaining(90_061_000, 'D HH:mm:ss'), '1 01:01:01')
+  assert.equal(formatRemaining(90_061_000, 'HH:mm'), '25:01')
+})
+
+test('kxedScrollShadow and kxedSpoiler measure overflow after init', async () => {
+  const body = `
+    <div id="scroll" style="width:100px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end"><div style="width:400px">wide</div></div>
+    <div x-data="kxedSpoiler({open:false})"><div x-ref="body" style="max-height:20px;overflow:hidden"><p style="height:200px">long</p></div><button id="more" type="button" x-show="overflow || open" x-on:click="open = !open" x-text="open ? 'Less' : 'More'"></button></div>
+    <div x-data="kxedSpoiler({open:false})"><div x-ref="body" style="max-height:200px;overflow:hidden"><p>short</p></div><button id="none" type="button" x-show="overflow || open">More</button></div>`
+  await within(body, async (page) => {
+    assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), 'true')
+    assert.equal(await page.getAttribute('#scroll', 'data-shadow-start'), null)
+    await page.evaluate(() => (document.getElementById('scroll').scrollLeft = 300))
+    await page.waitForFunction(() => document.getElementById('scroll').getAttribute('data-shadow-start') === 'true')
+    assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), null)
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#more'), true)
+    assert.equal(await page.isVisible('#none'), false)
+  })
+})
+
+const SIDEBAR = `
+  <div id="layout" data-kxed-sidebar="open" x-data="kxedSidebar()" x-on:keydown.escape="close()" x-on:keydown.tab="trap($event)" x-bind:data-kxed-sidebar="sidebar ? 'open' : 'collapsed'">
+    <button id="toggle" type="button" x-ref="toggle" x-on:click="toggle()">menu</button>
+    <aside x-ref="sidebar" x-on:click="closeOnLink($event)"><a id="first" href="#a">a</a><a id="last" href="#b">b</a></aside>
+  </div>`
+
+test('kxedSidebar is a drawer with a focus trap on narrow screens and a stored preference on wide screens', async () => {
+  await within(
+    SIDEBAR,
+    async (page) => {
+      assert.equal(await page.getAttribute('#layout', 'data-kxed-sidebar'), 'collapsed')
+      assert.equal(await page.getAttribute('#layout', 'data-kxed-sidebar-ready'), 'true')
+      await page.click('#toggle')
+      await page.waitForFunction(() => document.activeElement?.id === 'first')
+      await page.keyboard.press('Shift+Tab')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'last')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.activeElement?.id === 'toggle')
+      assert.equal(await page.getAttribute('#layout', 'data-kxed-sidebar'), 'collapsed')
+    },
+    { viewport: { width: 375, height: 700 } },
+  )
+  await within(SIDEBAR, async (page) => {
+    assert.equal(await page.getAttribute('#layout', 'data-kxed-sidebar'), 'open')
+    await page.click('#toggle')
+    await nextFrame(page)
+    assert.equal(await page.getAttribute('#layout', 'data-kxed-sidebar'), 'collapsed')
+    assert.equal(await page.evaluate(() => localStorage.getItem('kxed-sidebar')), 'collapsed')
+  })
+})
+
+test('kxedSearch moves the active option within the rendered options and activates it on Enter', async () => {
+  const body = `<div x-data="{picked:''}"><div x-data="kxedSearch({open:false})" x-on:click.outside="open = false"><input id="q" x-on:input="reset()" x-on:keydown.arrow-down.prevent="next()" x-on:keydown.arrow-up.prevent="previous()" x-on:keydown.enter.prevent="activate()" x-bind:aria-expanded="open"><div x-ref="panel" x-show="open"><button role="option" type="button" x-on:click="picked = 'a'">a</button><button role="option" type="button" x-on:click="picked = 'b'">b</button></div></div><p id="picked" x-text="picked"></p></div>`
+  await within(body, async (page) => {
+    await page.fill('#q', 'x')
+    assert.equal(await page.getAttribute('#q', 'aria-expanded'), 'true')
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowDown']) await page.keyboard.press(key)
+    await page.keyboard.press('Enter')
+    assert.equal(await page.textContent('#picked'), 'b')
+  })
+})
+
+test('kxedUploadStatus follows only its own field through the runtime upload events', async () => {
+  const body = `<div id="status" x-data="kxedUploadStatus({field:'field:avatar'})" x-on:kxed:upload-started.dot.window="receive($event)" x-on:kxed:upload-progress.dot.window="receive($event)" x-on:kxed:upload-completed.dot.window="receive($event)" x-on:kxed:upload-failed.dot.window="receive($event)" x-bind:data-failed="failed"><span id="progress" x-text="uploading ? progress + '%' : 'idle'"></span></div>`
+  await within(body, async (page) => {
+    const emit = (name, detail) => page.evaluate(([type, payload]) => window.dispatchEvent(new CustomEvent('kxed:' + type, { detail: payload })), [name, detail])
+    await emit('upload.started', { field: 'field:avatar' })
+    await emit('upload.progress', { field: 'field:avatar', percent: 40 })
+    await emit('upload.progress', { field: 'field:other', percent: 90 })
+    assert.equal(await page.textContent('#progress'), '40%')
+    await emit('upload.failed', { field: 'field:avatar' })
+    assert.equal(await page.textContent('#progress'), 'idle')
+    assert.equal(await page.getAttribute('#status', 'data-failed'), 'true')
+  })
+})
+
+test('kxedTagsInput closes the draft with the separator, drops duplicates and respects the maximum', async () => {
+  const body = `<input id="tags" x-data="kxedTagsInput({keys:['Enter', ','], separator:',', max:2, unique:true})" x-on:keydown="keydown($event)"><p id="events" x-data="{count:0}" x-on:input.document="count = count + 1" x-text="count"></p>`
+  await within(body, async (page) => {
+    await page.fill('#tags', 'rust')
+    await page.keyboard.press('Enter')
+    assert.equal(await value(page, '#tags'), 'rust,')
+    await page.keyboard.type('rust')
+    await page.keyboard.press(',')
+    assert.equal(await value(page, '#tags'), 'rust,')
+    await page.keyboard.type('go')
+    await page.keyboard.press('Enter')
+    assert.equal(await value(page, '#tags'), 'rust,go')
+  })
+})
+
+test('kxedMarkdown wraps the selection, kxedRichtext relays trix-change and both emit a bubbling input', async () => {
+  const body = `
+    <div x-data="kxedMarkdown()"><button id="bold" type="button" x-on:mousedown.prevent="" x-on:click="insert($refs.mdEditor, '**', '**', 'wrap')">B</button><button id="quote" type="button" x-on:click="insert($refs.mdEditor, '> ', '', 'line')">Q</button><textarea id="md" x-ref="mdEditor">hello world</textarea></div>
+    <div x-data="kxedRichtext()"><input type="hidden" id="rich" x-ref="richTextValue"><div id="trix" x-on:trix-change="sync()"></div></div>
+    <p id="inputs" x-data="{seen:''}" x-on:input.document="seen = seen + $event.target.id + ' '" x-text="seen"></p>`
+  await within(body, async (page) => {
+    await page.evaluate(() => document.getElementById('md').setSelectionRange(0, 5))
+    await page.click('#bold')
+    assert.equal(await value(page, '#md'), '**hello** world')
+    await page.click('#quote')
+    assert.equal(await value(page, '#md'), '> **hello** world')
+    await page.evaluate(() => document.getElementById('trix').dispatchEvent(new Event('trix-change', { bubbles: true })))
+    assert.equal(await page.textContent('#inputs'), 'md md rich ')
+  })
+})
+
+test('kxedCodeEditor paints line numbers, indents with Tab and repaints after a morph', async () => {
+  const body = `<div id="editor" x-data="kxedCodeEditor({tab:'  '})"><pre x-ref="gutter"></pre><pre x-ref="highlight"><code x-ref="code"></code></pre><textarea id="code" x-ref="input" x-on:input="paint()" x-on:scroll="follow()" x-on:keydown.tab="indent($event)">a\nb</textarea></div>`
+  await within(body, async (page) => {
+    await page.waitForFunction(() => document.querySelector('[x-ref=gutter]').textContent === '1\n2')
+    await page.focus('#code')
+    await page.evaluate(() => document.getElementById('code').setSelectionRange(0, 0))
+    await page.keyboard.press('Tab')
+    assert.equal(await value(page, '#code'), '  a\nb')
+    assert.equal(await page.textContent('[x-ref=code]'), '  a\nb')
+    await page.keyboard.press('Shift+Tab')
+    assert.equal(await value(page, '#code'), 'a\nb')
+    await page.evaluate(() => {
+      document.querySelector('[x-ref=code]').textContent = 'stale'
+      window.dispatchEvent(new CustomEvent('kxed:morph.updated', { detail: { element: document.body } }))
+    })
+    assert.equal(await page.textContent('[x-ref=code]'), 'a\nb')
+  })
+})

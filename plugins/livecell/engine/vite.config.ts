@@ -9,6 +9,9 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: ['assets/**', 'node_modules/**'],
+    // Alpine 调方法时把 this 绑到求值元素的合并作用域，嵌套组件的同名状态会遮住本组件；
+    // 组件在 init 里记下自己根元素上的 this，后续方法都经它读写。
+    overrides: [{ files: ['browser/components/**'], rules: { 'typescript/no-this-alias': 'off' } }],
   },
   // 只有一条产物链。runtime 的接入点是页面里的 window.$kxed，第三方用普通脚本注册插件，
   // 不安装 npm 包也不消费类型声明，因此既不需要 globalName 也不需要 dts。

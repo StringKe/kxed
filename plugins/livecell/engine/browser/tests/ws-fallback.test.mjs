@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { deferAlpine } from './support/alpine-boot.mjs'
 
 function response(request, revision) {
   return { version: 1, page: 'page-a', event_id: request.event_id, revision, returns: [request.target], assets: [], effects: [] }
@@ -96,6 +97,7 @@ test('auto mutation POSTs the same event_id once when WebSocket is not ready', a
     return promise
   }
 
+  deferAlpine(globalThis.window, globalThis.document)
   const session = new PageSession(new KxedHooks())
   session.start()
   assert.equal(FakeWebSocket.instances.length, 1)

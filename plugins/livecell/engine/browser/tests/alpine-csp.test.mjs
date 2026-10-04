@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
+
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, run, options) {
+  const opened = await openPage(browser, body, options)
+  try {
+    await run(opened.page)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+}
+
+const text = (page, selector) => page.locator(selector).textContent()
+
+test('runtime registers magics and window.$kxed at alpine:init so expressions can reach them under script-src self', async () => {
+  const body = `
+    <p id="kxed" x-data="{}" x-text="$kxed.theme.mode"></p>
+    <p id="set" x-data="{}" x-init="$set('profile.name', 'Ada')" x-text="$get('profile.name')"></p>
+    <p id="theme" x-data="{mode: $theme.mode}" x-init="mode = $theme.set('dark')" x-text="mode"></p>
+    <p id="component" x-data="kxedDisclosure({open:true})" x-text="open.toString()"></p>`
+  await within(body, async (page) => {
+    assert.equal(await text(page, '#kxed'), 'system')
+    assert.equal(await text(page, '#set'), 'Ada')
+    assert.equal(await text(page, '#theme'), 'dark')
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-kxed-theme')), 'dark')
+    assert.equal(await text(page, '#component'), 'true')
+    assert.equal(await page.evaluate(() => typeof window.$kxed.send), 'function')
+    assert.equal(await page.evaluate(() => window.__kxedRuntime), true)
+  })
+})
+
+test('the CSP expression subset used by SDUI templates evaluates in the real build', async () => {
+  const body = `
+    <p id="includes" x-data="{search:'b'}" x-text="'abc'.toLowerCase().includes(search)"></p>
+    <p id="ternary" x-data="{open:true}" x-text="open ? ['Hide','Show'][0] : ['Hide','Show'][1]"></p>
+    <p id="concat" x-data="{progress:40}" x-text="progress + '%'"></p>
+    <p id="closest" class="pick" x-data="{open:true}" x-init="open = $el.closest('.pick') ? false : open" x-text="open"></p>
+    <p id="member" x-data="{active:1}" x-text="$refs.list.querySelectorAll('i')[active].textContent"><span x-ref="list"><i>a</i><i>b</i></span></p>
+    <p id="literal" x-data="{value:{&quot;$toggle&quot;:&quot;k&quot;}}" x-text="value['$toggle']"></p>
+    <p id="newline" x-data="{value:'a\\nb'}" x-text="value.split('\\n').length"></p>
+    <button id="toggle" type="button" x-data="{open:false}" x-on:mousedown.prevent="" x-on:click="open = !open" x-bind:aria-expanded="open ? 'true' : 'false'">t</button>`
+  await within(body, async (page) => {
+    assert.equal(await text(page, '#includes'), 'true')
+    assert.equal(await text(page, '#ternary'), 'Hide')
+    assert.equal(await text(page, '#concat'), '40%')
+    assert.equal(await text(page, '#closest'), 'false')
+    assert.equal(await text(page, '#member'), 'b')
+    assert.equal(await text(page, '#literal'), 'k')
+    assert.equal(await text(page, '#newline'), '2')
+    await page.click('#toggle')
+    assert.equal(await page.getAttribute('#toggle', 'aria-expanded'), 'true')
+  })
+})
+
+test('expressions outside the subset fail loudly instead of evaluating', async () => {
+  const opened = await openPage(browser, `<p x-data="{}" x-text="Math.max(1, 2)"></p><p x-data="{a:null}" x-text="a?.b"></p><p x-data="{}" x-init="window.$kxed.send('x')"></p>`)
+  try {
+    const failures = await opened.failures()
+    assert.ok(
+      failures.some((failure) => failure.includes('Undefined variable: Math')),
+      failures.join('\n'),
+    )
+    assert.ok(
+      failures.some((failure) => failure.includes('CSP Parser Error')),
+      failures.join('\n'),
+    )
+    assert.ok(
+      failures.some((failure) => failure.includes('Undefined variable: window')),
+      failures.join('\n'),
+    )
+    assert.ok(!failures.some((failure) => failure.startsWith('csp:')), failures.join('\n'))
+  } finally {
+    await opened.close()
+  }
+})
+
+test('Alpine.morph keeps component state under the CSP build and runtime starts once', async () => {
+  const body = `<div id="host"><div id="box" x-data="kxedDisclosure()"><button id="open" type="button" x-on:click="toggle()">o</button><span id="state" x-text="open"></span></div></div>`
+  await within(
+    body,
+    async (page) => {
+      await page.click('#open')
+      await page.evaluate(() => {
+        const host = document.getElementById('host')
+        window.Alpine.morph(host, '<div id="host"><div id="box" x-data="kxedDisclosure()"><button id="open" type="button" x-on:click="toggle()">o</button><span id="state" x-text="open"></span><em>added</em></div></div>')
+      })
+      await nextFrame(page)
+      assert.equal(await text(page, '#state'), 'true')
+      assert.equal(await page.locator('em').count(), 1)
+      assert.equal(await page.evaluate(() => document.querySelectorAll('script[src="/runtime.js"]').length), 2)
+    },
+    { head: '<script defer src="/runtime.js"></script>' },
+  )
+})

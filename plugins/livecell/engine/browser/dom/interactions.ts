@@ -96,7 +96,7 @@ export class KxedInteractions {
       void this.host.navigate(url.pathname + url.search).catch(() => {})
       return
     }
-    if (this.action(event, 'click')) return
+    if (this.action(event, 'click') || this.update(event, 'click')) return
     const action = event.target.closest<HTMLElement>('[data-livecell-click]')
     if (!action || event.defaultPrevented) return
     event.preventDefault()
@@ -135,7 +135,29 @@ export class KxedInteractions {
 
   private interact(event: Event, trigger: string) {
     if (composing(event) || event.defaultPrevented) return
-    if (!this.action(event, trigger)) this.model(event, trigger)
+    if (this.action(event, trigger) || (trigger === 'change' && this.update(event, 'change'))) return
+    this.model(event, trigger)
+  }
+
+  // `data-livecell-update="<路径>"` 加 `data-livecell-update-value="<JSON>"`：把渲染期确定的值写到路径，
+  // 与 model 回传同一条 update 通道。表单控件在 change 时发，其余元素在 click 时发。
+  private update(event: Event, trigger: 'click' | 'change'): boolean {
+    if (!(event.target instanceof Element) || event.defaultPrevented) return false
+    const element = event.target.closest<HTMLElement>('[data-livecell-update]')
+    if (!element) return false
+    const control = element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
+    if (control !== (trigger === 'change')) return false
+    if (trigger === 'click') event.preventDefault()
+    if (element.dataset.kxedBusy === 'true') return true
+    try {
+      const path = element.dataset.livecellUpdate || ''
+      const raw = element.dataset.livecellUpdateValue
+      if (!path || raw === undefined) throw new Error('Missing Livecell update path or value')
+      void this.host.update(this.host.currentPage(), path, JSON.parse(raw), element).catch(() => {})
+    } catch (error) {
+      reportError(error)
+    }
+    return true
   }
 
   private action(event: Event, trigger: string): boolean {

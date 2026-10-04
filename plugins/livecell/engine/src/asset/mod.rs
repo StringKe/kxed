@@ -156,8 +156,8 @@ impl Assets {
             ],
             scripts: vec![
                 crate::script!(file: "assets/vendor/alpine-morph.min.js").before_alpine(),
-                crate::script!(file: "assets/vendor/alpine.min.js").alpine_core(),
-                crate::script!(file: "assets/runtime.js"),
+                crate::script!(file: "assets/runtime.js").before_alpine(),
+                crate::script!(file: "assets/vendor/alpine-csp.min.js").alpine_core(),
             ],
         }
     }

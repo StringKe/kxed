@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { deferAlpine } from './support/alpine-boot.mjs'
 
 test('ordinary morph failure fails closed without reloading the page', async () => {
   const errors = []
@@ -179,6 +180,7 @@ function installBrowser(errors, assigned) {
   globalThis.requestAnimationFrame = (callback) => setTimeout(() => callback(0), 0)
   globalThis.cancelAnimationFrame = clearTimeout
   globalThis.WebSocket = FakeWebSocket
+  deferAlpine(globalThis.window, globalThis.document)
   return { root, currentRoot: () => currentRoot }
 }
 

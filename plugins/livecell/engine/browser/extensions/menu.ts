@@ -1,8 +1,8 @@
 import type { KxedPlugin } from './hooks'
 import { stepIndex } from './combobox'
 
-// Menu 的同层焦点漫游，按 WAI-ARIA menu pattern。开合、子菜单进出与 Escape 由服务端渲染的
-// Alpine 表达式处理，这里只在已打开的一层菜单里移动焦点，不持有任何菜单状态。
+// Menu 的同层焦点漫游，按 WAI-ARIA menu pattern。开合、子菜单进出与 Escape 由 kxedMenu 与 kxedSubmenu
+// 组件处理，这里只在已打开的一层菜单里移动焦点，不持有任何菜单状态。
 const ITEM = '[role="menuitem"]'
 const MENU = '[role="menu"]'
 const ROOT = '[data-livecell-menu]'

@@ -1,8 +1,8 @@
 # Vendored browser assets
 
-版本固定为 Alpine.js 3.14.1，Layout 必须按 Morph -> Alpine core -> Livecell runtime 加载。
+版本固定为 Alpine.js 3.17.4 的 CSP 构建，Layout 必须按 Morph -> Livecell runtime -> 第三方 before_alpine 脚本 -> Alpine CSP 构建加载。CSP 构建不用 `Function` 或 AsyncFunction 求值表达式，页面因此不需要 `script-src 'unsafe-eval'`；表达式只支持 Alpine CSP 子集，见 `docs/LIVECELL.md`。
 
-- `alpine-morph.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/morph@3.14.1/dist/cdn.min.js`, SHA-256 `9be83b7d224bc0ce379c695aa44a630dd136af31beaf7097d6891d5f51127523`
-- `alpine.min.js`: `https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js`, SHA-256 `358d9afbb1ab5befa2f48061a30776e5bcd7707f410a606ba985f98bc3b1c034`
+- `alpine-morph.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/morph@3.17.4/dist/cdn.min.js`, SHA-256 `40741b6d946e9c7e01787d8fefead1c1537a20cf7203726be648cda9d2c9f375`
+- `alpine-csp.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.4/dist/cdn.min.js`, SHA-256 `0d18d7f8d7910e2e0212f0f056b12f50bebc3abb7d88d2f7c7cb4c336fe4519a`
 
-升级时替换两份官方 `cdn.min.js`、更新 `ALPINE_VERSION` 和本文件校验值，不要用 bundler 再打包 Alpine。
+升级时替换两份官方 `cdn.min.js`、更新 `ALPINE_VERSION` 和本文件校验值，不要用 bundler 再打包 Alpine。Morph 与 CSP 构建必须同版本。

@@ -1,3 +1,4 @@
+import { registerComponents } from '../components'
 import { KxedClient, type KxedClientHost } from './kxed-client'
 import { KxedFieldStore } from '../dom/field-store'
 import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
@@ -28,7 +29,6 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly recovery: PageRecovery
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
-  private alpineReady = false
   private dropped = false
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
@@ -74,11 +74,13 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   start() {
+    // Alpine CSP 构建把它加载那一刻 window 上的全部对象当作禁止访问的全局量：runtime 必须先于 Alpine 加载，
+    // 在 alpine:init 里才给 window.$kxed 赋值，否则表达式里的 $kxed 一律抛错。
+    if (window.Alpine) throw new Error('Livecell runtime must load before Alpine')
     // 主题先于交互接管：属性写在 <html> 上，越早写越不会被后续 morph 的重排看见。
     this.themeState.start()
     this.interactions.start()
     this.fields.start()
-    document.addEventListener('alpine:init', () => this.initializeAlpine())
     window.addEventListener('popstate', () => {
       void this.navigate(window.location.pathname + window.location.search).catch((error) => {
         reportError(error)
@@ -91,10 +93,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     window.addEventListener('pageshow', (event) => {
       if (this.dropped && (event as PageTransitionEvent).persisted) window.location.assign(window.location.href)
     })
-    window.$kxed = this.api
-    this.initializeAlpine()
-    this.state.read()
-    this.transports.start()
+    document.addEventListener('alpine:init', () => this.initializeAlpine(), { once: true })
   }
 
   private envelope(command: Command, id = this.hooks.eventId()): WireMessage {
@@ -139,17 +138,19 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   private initializeAlpine() {
-    if (this.alpineReady || !window.Alpine) return
-    this.fields.attach(window.Alpine)
-    window.Alpine.magic('kxed', () => this.api)
+    const alpine = window.Alpine
+    this.fields.attach(alpine)
+    alpine.magic('kxed', () => this.api)
     // $get/$set 让联动表达式直接读写 field store，不发请求。表达式字符串由服务端生成，
     // 绝不能拼接用户输入，拼接等于把 XSS 送进 Alpine 求值器。
-    window.Alpine.magic('get', () => (path: string) => this.fields.get(path))
-    window.Alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
+    alpine.magic('get', () => (path: string) => this.fields.get(path))
+    alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
     // $theme 让切换按钮直接写 <html> 上的 data-kxed-theme，配色是纯 UI 偏好，不发请求。
-    window.Alpine.magic('theme', () => this.theme)
-    this.alpineReady = true
+    alpine.magic('theme', () => this.theme)
+    registerComponents(alpine, this.api)
+    window.$kxed = this.api
     this.effects.ready()
+    if (this.state.read()) this.transports.start()
   }
 
   private commandFailed(eventId: string, error: unknown) {

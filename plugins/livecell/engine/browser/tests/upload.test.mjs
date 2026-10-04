@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { KxedRequests } from '../client/requests.ts'
+import { uploadStatus } from '../components/fields.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { UploadTransport } from '../transports/upload.ts'
 
@@ -225,18 +226,16 @@ test('an upload aborted by a remount is sent again to the remounted page', async
   assert.equal(dispatched.length, 1)
 })
 
-function runAlpine(state, expression, detail) {
-  const names = Object.keys(state)
-  const fn = new Function('state', '$event', `${names.map((name) => `let ${name} = state.${name}`).join(';')}; ${expression}; ${names.map((name) => `state.${name} = ${name}`).join(';')}`)
-  fn(state, { detail })
+function status(field) {
+  const component = uploadStatus({ field })
+  component.init.call(component)
+  return component
 }
 
 test('request.upload failure is visible on the matching FileUpload field', async () => {
   const events = []
-  const field = { uploading: false, failed: false, progress: 0 }
-  const other = { uploading: false, failed: false, progress: 0 }
-  const started = 'if ($event.detail.field === "field:avatar") { uploading=true; failed=false; progress=0 }'
-  const failed = 'if ($event.detail.field === "field:avatar") { uploading=false; failed=true }'
+  const field = status('field:avatar')
+  const other = status('field:other')
 
   class BrowserEvent {
     constructor(type, options = {}) {
@@ -249,14 +248,8 @@ test('request.upload failure is visible on the matching FileUpload field', async
   globalThis.window = {
     dispatchEvent(event) {
       events.push(event)
-      if (event.type === 'kxed:upload.started') {
-        runAlpine(field, started, event.detail)
-        runAlpine(other, started.replaceAll('field:avatar', 'field:other'), event.detail)
-      }
-      if (event.type === 'kxed:upload.failed') {
-        runAlpine(field, failed, event.detail)
-        runAlpine(other, failed.replaceAll('field:avatar', 'field:other'), event.detail)
-      }
+      field.receive(event)
+      other.receive(event)
       return true
     },
   }

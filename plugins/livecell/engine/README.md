@@ -37,7 +37,9 @@ test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 
 唯一入口为 `browser/index.ts`，一次 `vp pack` 生成 `assets/runtime.js` 和 source map，供 Rust 内嵌。`package.json` 保持 private，不发布 npm SDK 或类型声明。第三方通过页面里的 `window.$kxed` 接入，不加载第二份 runtime。
 
-Alpine 与 Morph 使用 [vendor IIFE](assets/vendor/README.md)，按 Morph -> Alpine -> runtime 的顺序加载。它们不进入 runtime bundle。资产目录同时包含 vendor 与主题 CSS，pack 不清空该目录。
+Alpine 使用 CSP 构建，Alpine 与 Morph 都是 [vendor IIFE](assets/vendor/README.md)，按 Morph -> runtime -> 第三方 before_alpine 脚本 -> Alpine 的顺序加载，不进入 runtime bundle。runtime 在 `alpine:init` 时注册 magic、`browser/components/` 下的 Alpine.data 组件并赋值 `window.$kxed`。资产目录同时包含 vendor、`theme.js` 与主题 CSS，pack 不清空该目录。
+
+`vp test` 里的 `alpine-csp`、`components-*` 与 `affordances` 用例用本机 Chrome（`KXED_BROWSER_CHROME` 可指定路径）在 `script-src 'self'` 的页面上加载真实 vendor 与从源码打包的 runtime。
 
 ## Rust 验证
 

@@ -1,0 +1,155 @@
+import { emitInput, type AlpineMagics, type Component } from './alpine'
+
+export interface SearchOptions {
+  open?: boolean
+}
+
+interface SearchState {
+  open: boolean
+  active: number
+  init(): void
+  reset(): void
+  next(): void
+  previous(): void
+  activate(): void
+}
+
+// 全局搜索框的候选高亮。候选数随服务端重渲染变化，每次按键都从 panel 里现数 role=option。
+export function search(options: SearchOptions = {}): Component<SearchState> {
+  let self: SearchState & AlpineMagics
+  const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') || [])
+  return {
+    open: options.open === true,
+    active: -1,
+    init() {
+      self = this
+    },
+    reset() {
+      self.active = -1
+      self.open = true
+    },
+    next() {
+      self.active = Math.min(self.active + 1, optionsOf().length - 1)
+    },
+    previous() {
+      self.active = Math.max(self.active - 1, -1)
+    },
+    activate() {
+      optionsOf()[self.active]?.click()
+    },
+  }
+}
+
+export interface UploadStatusOptions {
+  field: string
+}
+
+interface UploadStatusState {
+  uploading: boolean
+  failed: boolean
+  progress: number
+  init(): void
+  receive(event: Event): void
+}
+
+interface UploadDetail {
+  field?: unknown
+  percent?: unknown
+}
+
+// 接 runtime 在 window 上派发的 kxed:upload.* 事件（模板里写 x-on:kxed:upload-started.dot.window），只认自己字段的那一份。
+export function uploadStatus(options: UploadStatusOptions): Component<UploadStatusState> {
+  let self: UploadStatusState & AlpineMagics
+  return {
+    uploading: false,
+    failed: false,
+    progress: 0,
+    init() {
+      self = this
+    },
+    receive(event) {
+      const detail = (event as CustomEvent<UploadDetail>).detail
+      if (!detail || detail.field !== options.field) return
+      if (event.type === 'kxed:upload.started') Object.assign(self, { uploading: true, failed: false, progress: 0 })
+      else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') self.progress = detail.percent
+      else if (event.type === 'kxed:upload.completed') Object.assign(self, { uploading: false, failed: false, progress: 100 })
+      else if (event.type === 'kxed:upload.failed') Object.assign(self, { uploading: false, failed: true })
+    },
+  }
+}
+
+export interface TagsInputOptions {
+  keys: string[]
+  separator: string
+  max?: number | null
+  unique?: boolean
+}
+
+interface TagsInputState {
+  keydown(event: KeyboardEvent): void
+}
+
+// 按下分隔键时补一个分隔符把草稿收成 tag；unique 时草稿与已有 tag 重名就删掉草稿，上限到顶时什么也不做。
+export function tagsInput(options: TagsInputOptions): Component<TagsInputState> {
+  const separator = options.separator
+  return {
+    keydown(event) {
+      const input = event.target as HTMLInputElement
+      if (options.keys.indexOf(event.key) < 0) return
+      const parts = input.value.split(separator)
+      const draft = parts[parts.length - 1].trim()
+      const kept = parts.slice(0, -1).map((tag) => tag.trim())
+      event.preventDefault()
+      if (options.unique && draft && kept.indexOf(draft) >= 0) {
+        input.value = input.value.slice(0, input.value.lastIndexOf(separator) + separator.length)
+        return emitInput(input)
+      }
+      const below = typeof options.max !== 'number' || parts.filter(Boolean).length < options.max
+      if (!input.value.trim() || input.value.endsWith(separator) || !below) return
+      input.value = input.value.trim() + separator
+      emitInput(input)
+    },
+  }
+}
+
+interface MarkdownState {
+  insert(editor: HTMLTextAreaElement | undefined, before: string, after: string, mode: string): void
+}
+
+// Markdown 工具栏。改完 value 手动派发冒泡的 input：脚本赋值不产生原生事件，live 绑定会收不到新值。
+export function markdown(): Component<MarkdownState> {
+  return {
+    insert(editor, before, after, mode) {
+      if (!editor || editor.disabled || editor.readOnly) return
+      const text = editor.value
+      const to = editor.selectionEnd
+      const from = mode === 'wrap' ? editor.selectionStart : text.lastIndexOf('\n', editor.selectionStart - 1) + 1
+      const picked = text.slice(from, to)
+      let inserted = before + picked + after
+      if (mode === 'line')
+        inserted = picked
+          .split('\n')
+          .map((line) => before + line)
+          .join('\n')
+      if (mode === 'block') inserted = before + '\n' + picked + '\n' + after
+      editor.value = text.slice(0, from) + inserted + text.slice(to)
+      const caret = mode === 'wrap' && picked === '' ? from + before.length : from + inserted.length
+      editor.focus()
+      editor.setSelectionRange(caret, caret)
+      emitInput(editor)
+    },
+  }
+}
+
+interface RichtextState {
+  sync(): void
+}
+
+// trix-change 到不了 document 上的 model 监听，让承载值的隐藏 input 自己冒泡一个 input 事件。
+export function richtext(): Component<RichtextState> {
+  return {
+    sync() {
+      emitInput((this as RichtextState & AlpineMagics).$refs.richTextValue)
+    },
+  }
+}

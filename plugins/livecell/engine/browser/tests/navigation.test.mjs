@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { deferAlpine } from './support/alpine-boot.mjs'
 
 test('navigation replaces the inner page and notifications without replaying stale work', async () => {
   const browser = fakeBrowser()
@@ -257,6 +258,8 @@ function fakeBrowser() {
   globalThis.fetch = async () => {
     throw new Error('navigation unexpectedly used HTTP')
   }
+
+  deferAlpine(globalThis.window, globalThis.document)
 
   function setLocation(url) {
     const target = new URL(url, location.href)

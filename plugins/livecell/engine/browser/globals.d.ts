@@ -10,12 +10,14 @@ export interface AlpineMorphOptions {
 export interface AlpineRuntime {
   morph(target: Element, html: string, options?: AlpineMorphOptions): void
   magic(name: string, factory: () => unknown): void
+  data(name: string, factory: (...args: never[]) => object): void
   reactive?<T extends object>(target: T): T
 }
 
 declare global {
   interface Window {
     $kxed: KxedBrowser
+    __kxedRuntime?: boolean
     Alpine: AlpineRuntime
   }
 }

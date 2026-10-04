@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { deferAlpine } from './support/alpine-boot.mjs'
 
 function response(request, revision) {
   return { version: 1, page: 'page-a', event_id: request.event_id, revision, returns: [request.target], assets: [], effects: [] }
@@ -91,6 +92,7 @@ test('timed out POST replays once before later revisions advance and then fails 
     return promise
   }
 
+  deferAlpine(globalThis.window, globalThis.document)
   const session = new PageSession(new KxedHooks())
   session.start()
   const first = window.$kxed.request.post({ calls: [{ method: 'save' }] })

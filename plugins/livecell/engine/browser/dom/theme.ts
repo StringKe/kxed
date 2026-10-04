@@ -1,7 +1,7 @@
 import type { KxedHooks } from '../extensions/hooks'
 
 // 属性名与 storage key 必须与 sdui 的 ThemeMode::ATTRIBUTE / STORAGE_KEY 逐字一致：
-// <head> 里的同步内联脚本先写属性避免首屏闪烁，runtime 加载后接管切换、持久化与跟随系统。
+// <head> 里同步加载的 assets/theme.js 先写属性避免首屏闪烁，runtime 加载后接管切换、持久化与跟随系统。
 export const THEME_ATTRIBUTE = 'data-kxed-theme'
 export const THEME_STORAGE_KEY = 'kxed-theme'
 

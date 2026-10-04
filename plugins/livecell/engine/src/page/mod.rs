@@ -3,7 +3,7 @@ use crate::{Assets, Document, HeadTag, Html, HtmlHtml, MountedPage, Script, Slot
 use std::path::Path;
 use std::sync::Arc;
 
-pub const ALPINE_VERSION: &str = "3.14.1";
+pub const ALPINE_VERSION: &str = "3.17.4";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
 pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/tokens.css"),

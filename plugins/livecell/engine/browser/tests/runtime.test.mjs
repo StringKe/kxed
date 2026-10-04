@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { deferAlpine } from './support/alpine-boot.mjs'
 
 test('runtime keeps page scope, extensions, plugins and returns coherent', async () => {
   const listeners = new Map()
@@ -96,7 +97,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       },
       appendChild(element) {
         applicationOrder.push(`asset:${element.getAttribute('data-kxed-asset')}`)
-        if (element.href?.includes('broken')) queueMicrotask(() => element.listeners.get('error')?.())
+        queueMicrotask(() => element.listeners.get(element.href?.includes('broken') ? 'error' : 'load')?.())
       },
     },
     createElement() {
@@ -174,6 +175,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     return { ok: true, json: async () => ({ version: 1, page: root.dataset.livecellPage, event_id: outgoing.event_id, revision, returns: [init.method], assets: [], effects: [] }) }
   }
 
+  deferAlpine(globalThis.window, globalThis.document)
   const hooks = new KxedHooks()
   new PageSession(hooks).start()
 
@@ -221,7 +223,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       event_id: navigate.event_id,
       revision: 0,
       returns: ['page-b'],
-      assets: [{ kind: 'style', key: 'style:inline:page-b', source: { kind: 'inline', content: '.page-b{}' } }],
+      assets: [{ kind: 'style', key: 'style:file:page-b', source: { kind: 'file', url: 'assets/0123456789abcdef/page-b.css' } }],
       effects: [
         { kind: 'morph', target: 'page-a', html: '<main id="lc-page-b">B</main>' },
         { kind: 'morph', target: 'livecell-notifications', html: '<div id="lc-livecell-notifications"></div>' },
@@ -237,7 +239,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
   assert.equal(root.dataset.livecellRevision, '0')
   assert.deepEqual(historyUrls, ['/b'])
   assert.equal(morphs.length, 2)
-  assert.deepEqual(applicationOrder.slice(0, 3), ['asset:style:inline:page-b', 'morph', 'morph'])
+  assert.deepEqual(applicationOrder.slice(0, 3), ['asset:style:file:page-b', 'morph', 'morph'])
   assert.equal(morphs[1].target, notifications)
   assert.equal(morphs[1].html.includes('data-notification-id'), false)
   assert.equal(errors.length, 0)
