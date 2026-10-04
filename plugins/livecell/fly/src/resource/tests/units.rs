@@ -5,8 +5,8 @@ use crate::{
 };
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, Dashboard, EventContext, Html, LiveComponent, LivecellRuntime,
-    MountContext, RenderContext, Viewer,
+    ComponentEvent, ComponentFuture, Dashboard, EventContext, Html, LiveComponent, LiveError,
+    LiveErrorKind, LivecellRuntime, MountContext, RenderContext, Viewer,
 };
 
 #[test]
@@ -39,6 +39,31 @@ fn kinds_survive_a_round_trip_through_record_error() {
         let error = ResourceError::from(RecordError::from(ResourceError::new(kind, "x")));
         assert_eq!(error.kind(), back);
     }
+}
+
+/// 公开类别带原文与字段上 wire；`Failed` 只剩固定文案，原文留在日志 detail 里。
+#[test]
+fn resource_errors_map_to_live_error_kinds() {
+    for (error, kind) in [
+        (ResourceError::not_found("gone"), LiveErrorKind::NotFound),
+        (ResourceError::denied("no"), LiveErrorKind::Forbidden),
+        (ResourceError::conflict("taken"), LiveErrorKind::Conflict),
+        (
+            ResourceError::unconfirmed("check"),
+            LiveErrorKind::Unconfirmed,
+        ),
+    ] {
+        let message = error.message().to_string();
+        let live = LiveError::from(error);
+        assert_eq!((live.kind(), live.message()), (kind, message.as_str()));
+    }
+    let invalid = LiveError::from(ResourceError::invalid("too big").on_field("amount"));
+    assert_eq!(invalid.kind(), LiveErrorKind::Invalid);
+    assert_eq!(invalid.field(), Some("amount"));
+    let failed = LiveError::from(ResourceError::failed("db at 10.0.0.1 down"));
+    assert_eq!(failed.kind(), LiveErrorKind::Unavailable);
+    assert!(!failed.message().contains("10.0.0.1"));
+    assert!(failed.detail().contains("10.0.0.1"));
 }
 
 #[test]

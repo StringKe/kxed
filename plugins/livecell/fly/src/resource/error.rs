@@ -2,6 +2,7 @@
 //! 冲突提示重试，结果未确认回列表核对，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
 
 use kxed_livecell_sdui::table::RecordError;
+use kxed_livecell_sdui::LiveError;
 use std::fmt;
 
 /// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。
@@ -125,6 +126,24 @@ impl fmt::Display for ResourceError {
 }
 
 impl std::error::Error for ResourceError {}
+
+/// 组件把 Resource 失败直接交给 runtime 时用：`Failed` 的原文只进日志，wire 上是固定文案。
+impl From<ResourceError> for LiveError {
+    fn from(error: ResourceError) -> Self {
+        let live = match error.kind {
+            ResourceErrorKind::NotFound => Self::not_found(error.message),
+            ResourceErrorKind::Denied => Self::forbidden(error.message),
+            ResourceErrorKind::Invalid => Self::invalid(error.message),
+            ResourceErrorKind::Conflict => Self::conflict(error.message),
+            ResourceErrorKind::Unconfirmed => Self::unconfirmed(error.message),
+            ResourceErrorKind::Failed => return Self::unavailable(error),
+        };
+        match error.field {
+            Some(field) => live.on_field(field),
+            None => live,
+        }
+    }
+}
 
 /// 列表页的数据源与 Resource 操作共用同一批实现，两个错误类型因此互相可转。
 /// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余转成 permanent。

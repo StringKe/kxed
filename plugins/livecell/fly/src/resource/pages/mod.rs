@@ -19,9 +19,7 @@ fn mount_outcome(context: &mut MountContext<'_>, error: Option<&ResourceError>) 
         MountReason::Remount | MountReason::Navigate
     );
     match error {
-        Some(error) if retained && error.is_retryable() => {
-            Err(LiveError::unavailable(error.message().to_string()))
-        }
+        Some(error) if retained && error.is_retryable() => Err(LiveError::from(error.clone())),
         _ => Ok(()),
     }
 }
