@@ -32,9 +32,26 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
             "redis URL scheme `{scheme}` needs the kxed feature `redis-unix-sockets` (kxed-plugin-redis feature `unix-sockets`)"
         )));
     }
+    // Fred 不开 sentinel-auth 时照样连 sentinel，只是丢掉这两个参数改用 URL 的 userinfo，不报错。
+    if scheme.ends_with("-sentinel")
+        && !cfg!(feature = "sentinel")
+        && has_sentinel_credentials(value)
+    {
+        return Err(section_error(
+            "redis URL parameters sentinelUsername and sentinelPassword need the kxed feature `redis-sentinel` (kxed-plugin-redis feature `sentinel`)",
+        ));
+    }
     tls::parse(value)
         .map(|_| ())
         .map_err(|_| section_error("redis URL could not be parsed"))
+}
+
+fn has_sentinel_credentials(url: &str) -> bool {
+    let query = url.split_once('?').map_or("", |(_, query)| query);
+    query.split('&').any(|pair| {
+        let name = pair.split_once('=').map_or(pair, |(name, _)| name);
+        matches!(name, "sentinelUsername" | "sentinelPassword")
+    })
 }
 
 fn known_scheme(scheme: &str) -> bool {

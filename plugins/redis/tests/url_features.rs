@@ -32,6 +32,34 @@ fn unix_schemes_name_the_missing_unix_sockets_feature() {
     assert!(!message.contains("/tmp/r.sock"), "{message}");
 }
 
+#[cfg(not(feature = "sentinel"))]
+#[test]
+fn sentinel_credentials_name_the_missing_sentinel_feature() {
+    let message = rejection(
+        "redis-sentinel://:secret@localhost:26379?sentinelServiceName=kxed&sentinelPassword=hidden",
+    );
+    assert!(message.contains("redis-sentinel"), "{message}");
+    assert!(
+        !message.contains("hidden") && !message.contains("secret"),
+        "{message}"
+    );
+}
+
+#[cfg(not(feature = "sentinel"))]
+#[test]
+fn sentinel_urls_without_separate_credentials_need_no_feature() {
+    let settings = ConfigLoader::testing()
+        .with_override(
+            "redis.url",
+            "redis-sentinel://:secret@localhost:26379?sentinelServiceName=kxed",
+        )
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<RedisConfig>();
+    assert!(settings.is_ok());
+}
+
 #[test]
 fn unknown_schemes_list_the_supported_ones_without_echoing_credentials() {
     let message = rejection("http://alice:secret@x");
