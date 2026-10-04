@@ -57,7 +57,10 @@ pub(super) fn with(page: AccountPage, block: Html) -> AccountPage {
     let page = page.child(block);
     match css {
         Some(css) => page.style(Style {
-            source: AssetSource::Inline(css),
+            source: AssetSource::File {
+                logical_path: "assets/feedback.css",
+                content: css,
+            },
         }),
         None => page,
     }

@@ -1,7 +1,5 @@
-//! CodeEditor 的浏览器行为。Alpine 局部作用域负责上色、行号与缩进，
-//! 一段 inline script 负责在 morph 之后把颜色补回来。
-
-use crate::Script;
+//! CodeEditor 的浏览器行为。Alpine 局部作用域负责上色、行号与缩进；
+//! morph 之后与 DOMContentLoaded 时的重新上色由 runtime 的 kxedCodeEditor 负责。
 
 /// 首屏上色推迟到 `$nextTick`：`x-init` 在子节点之前执行，此刻 `$refs` 还没登记，
 /// 直接读会拿到 undefined。
@@ -34,11 +32,4 @@ pub(super) fn editor_data(indent: &str) -> String {
         FOLLOW_METHOD,
         INDENT_METHOD,
     )
-}
-
-/// morph 把 `<code>` 里的 token 元素换回纯文本，而 Alpine 不会为此重跑 `x-init`，
-/// 所以 morph 之后向每个 textarea 派发一次 input 事件重新上色。事件不冒泡是关键：
-/// 冒泡会命中 document 上的 livecell model 监听，morph 与回传就会互相触发成环。
-pub(super) fn repaint_script() -> Script {
-    crate::script!(inline: r#"(()=>{const repaint=(scope)=>{const root=scope instanceof Element?scope:document;for(const editor of root.querySelectorAll("textarea.kxed-code-editor"))editor.dispatchEvent(new Event("input"))};window.addEventListener("kxed:morph.updated",(event)=>repaint(event.detail&&event.detail.element));if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>repaint(),{once:true});else repaint()})()"#)
 }

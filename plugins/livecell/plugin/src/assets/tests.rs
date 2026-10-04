@@ -225,3 +225,33 @@ fn section_error(path: &str, value: &str) -> String {
         .expect_err("the section is rejected")
         .to_string()
 }
+
+/// 本进程从没渲染过的 SDUI 资产也要能按 URL 取到：资产表在链接期跨 crate 收集，
+/// 常量里与函数里声明的 file 资产都算。
+#[cfg(feature = "sdui")]
+#[tokio::test]
+async fn other_crates_render_time_assets_are_served_without_any_mount() {
+    use axum::http::StatusCode;
+    let runtime = std::sync::Arc::new(kxed_livecell::LivecellRuntime::default());
+    for (name, css) in [
+        (
+            "notification.css",
+            include_str!("../../../sdui/assets/notification.css"),
+        ),
+        (
+            "codeeditor.css",
+            include_str!("../../../sdui/assets/codeeditor.css"),
+        ),
+    ] {
+        let url = format!("{:016x}/{name}", content_hash(css));
+        let response = super::layout(Layout::new(), runtime.clone(), url).await;
+        assert_eq!(response.status(), StatusCode::OK, "{name}");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("asset body");
+        assert_eq!(body, css.as_bytes(), "{name}");
+    }
+    let stale = format!("{:016x}/codeeditor.css", 1);
+    let response = super::layout(Layout::new(), runtime, stale).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

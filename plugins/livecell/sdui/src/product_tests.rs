@@ -256,8 +256,8 @@ fn render_context_propagates_cross_field_state_and_identity() {
 
 #[test]
 fn component_assets_follow_html_composition_and_deduplicate() {
-    let style = crate::style!(inline: ".profile-name { color: red; }");
-    let script = crate::script!(inline: "window.profileName = true");
+    let style = crate::style!(remote: "https://example.test/profile.css");
+    let script = crate::script!(remote: "https://example.test/profile.js");
     let html = Section::make("Profile")
         .style(style)
         .schema((

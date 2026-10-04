@@ -105,10 +105,6 @@ fn response_root_contract_is_enforced() {
 #[test]
 fn effect_dispatch_and_asset_contracts_are_enforced() {
     let runtime = LivecellRuntime::default();
-    let oversized_inline = &*Box::leak(
-        "x".repeat(crate::MAX_BROWSER_JSON_STRING_BYTES + 1)
-            .into_boxed_str(),
-    );
     let invalid = [
         with_effect(Effect::Custom {
             kind: "morph".to_string(),
@@ -150,12 +146,14 @@ fn effect_dispatch_and_asset_contracts_are_enforced() {
         },
         with_asset(AssetDescriptor::Style {
             key: String::new(),
-            source: AssetDescriptorSource::Inline { content: "".into() },
+            source: AssetDescriptorSource::Remote {
+                url: "https://example.test/app.css".into(),
+            },
         }),
         with_asset(AssetDescriptor::Style {
-            key: "large".to_string(),
-            source: AssetDescriptorSource::Inline {
-                content: oversized_inline.into(),
+            key: "unaddressed".to_string(),
+            source: AssetDescriptorSource::File {
+                url: "assets/app.css".to_string(),
             },
         }),
         with_asset(AssetDescriptor::Style {

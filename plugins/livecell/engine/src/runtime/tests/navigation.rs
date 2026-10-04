@@ -92,7 +92,7 @@ impl LiveComponent for AssetCounter {
     }
 
     fn scripts(&self) -> Vec<crate::Script> {
-        vec![crate::script!(inline: "window.navigationAsset = true")]
+        vec![crate::script!(remote: "https://example.test/navigation.js")]
     }
 }
 
@@ -149,8 +149,8 @@ async fn navigation_mounts_new_page_and_drops_old_page() {
         .starts_with("assets/"));
     assert_eq!(assets[1]["kind"], "script");
     assert_eq!(
-        assets[1]["source"]["content"],
-        "window.navigationAsset = true"
+        assets[1]["source"]["url"],
+        "https://example.test/navigation.js"
     );
     assert!(old_dropped.load(Ordering::Acquire));
 

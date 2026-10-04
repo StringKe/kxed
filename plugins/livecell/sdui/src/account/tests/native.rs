@@ -57,7 +57,12 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
 fn native_account_presentation_accepts_an_application_theme() {
     let html = AccountPage::new("Profile")
         .class("example-account")
-        .style(crate::style!(inline: ".example-account { color: navy; }"))
+        .style(crate::Style {
+            source: crate::AssetSource::File {
+                logical_path: "assets/example-account.css",
+                content: ".example-account { color: navy; }",
+            },
+        })
         .notice("Saved")
         .document("");
     assert!(html.contains("kxed-account-page example-account"));

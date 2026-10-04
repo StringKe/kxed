@@ -1,6 +1,6 @@
 use crate::address::PageAddressing;
 use crate::{ClientKind, LiveComponent, MountReason, NotificationRenderer, ServerMessage, Viewer};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -80,8 +80,6 @@ struct RuntimeInner {
     /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不再复核，
     /// 与不装 authz 的单机部署行为一致。
     navigation_authorizer: Mutex<Option<Arc<dyn authorize::NavigationAuthorizer>>>,
-    /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级。
-    prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<PageCell>>>,
     /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 锁时递增，与 `pages.len()` 一并对照 `max_pages`。

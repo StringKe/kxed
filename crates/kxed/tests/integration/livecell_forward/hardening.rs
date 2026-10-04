@@ -8,7 +8,8 @@ use super::support::config_with;
 
 /// style 属性里的动态 CSS 变量与 Trix 注入的样式都受 style-src 约束：少了 'unsafe-inline'
 /// 页面在浏览器里静默错位，因此它与 script-src 缺失同属 fail-closed 条件。
-const STRICT_STYLE_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'";
+const STRICT_STYLE_CSP: &str =
+    "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'";
 
 async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<kxed::Running, String> {
     kxed::App::new()

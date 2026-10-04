@@ -78,9 +78,9 @@ fn default_assets_publish_the_theme_token_contract() {
 
 #[test]
 fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
-    let plugin = crate::script!(inline: "plugin").before_alpine();
+    let plugin = crate::script!(remote: "https://example.test/plugin.js").before_alpine();
     let alpine = crate::script!(remote: "https://example.test/alpine.js").alpine_core();
-    let app = crate::script!(inline: "app");
+    let app = crate::script!(remote: "https://example.test/app.js");
     let document = crate::Document {
         html: crate::HtmlHtml::new(),
         title: "assets".to_string(),
@@ -98,11 +98,14 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
             .attribute("data-livecell-endpoint", "/_livecell")],
     };
     let html = document.to_html().unwrap();
-    let plugin_at = html.find("plugin").unwrap();
+    let plugin_at = html.find("plugin.js").unwrap();
     let alpine_at = html.find("alpine.js").unwrap();
-    let app_at = html.find("app").unwrap();
+    let app_at = html.find("app.js").unwrap();
     assert!(plugin_at < alpine_at && alpine_at < app_at);
-    assert_eq!(html.matches(">app</script>").count(), 1);
+    assert_eq!(
+        html.matches("src=\"https://example.test/app.js\"").count(),
+        1
+    );
     assert_eq!(html.matches("data-kxed-asset=\"").count(), 3);
     assert!(html.contains("data-kxed-asset-order=\"before_alpine\""));
 }
@@ -139,10 +142,9 @@ fn descriptors_keep_source_kind_hash_and_script_contract() {
     let assets = Assets::default()
         .styles([
             crate::style!(file: "tests/fixtures/plugin.css"),
-            crate::style!(inline: ".inline{}"),
             crate::style!(remote: "https://example.test/theme.css"),
         ])
-        .scripts([crate::script!(inline: "window.plugin = true")
+        .scripts([crate::script!(remote: "https://example.test/plugin.js")
             .defer(false)
             .module(true)]);
     let descriptors = serde_json::to_value(assets.descriptors()).unwrap();
@@ -164,11 +166,11 @@ fn descriptors_keep_source_kind_hash_and_script_contract() {
         descriptors[1]["source"]["url"],
         "https://example.test/theme.css"
     );
-    assert_eq!(descriptors[2]["source"]["content"], ".inline{}");
-    assert_eq!(descriptors[3]["kind"], "script");
-    assert_eq!(descriptors[3]["defer"], false);
-    assert_eq!(descriptors[3]["module"], true);
-    assert_eq!(descriptors[3]["order"], "application");
+    assert_eq!(descriptors[2]["kind"], "script");
+    assert_eq!(descriptors[2]["source"]["kind"], "remote");
+    assert_eq!(descriptors[2]["defer"], false);
+    assert_eq!(descriptors[2]["module"], true);
+    assert_eq!(descriptors[2]["order"], "application");
 }
 
 #[test]
@@ -181,12 +183,6 @@ fn descriptor_sources_round_trip_through_json_with_owned_cow() {
             },
         ),
         (
-            serde_json::json!({"kind": "inline", "content": "body{}"}),
-            AssetDescriptorSource::Inline {
-                content: Cow::Owned("body{}".to_string()),
-            },
-        ),
-        (
             serde_json::json!({"kind": "remote", "url": "https://example.test/x.css"}),
             AssetDescriptorSource::Remote {
                 url: Cow::Owned("https://example.test/x.css".to_string()),
@@ -196,34 +192,32 @@ fn descriptor_sources_round_trip_through_json_with_owned_cow() {
         let decoded: AssetDescriptorSource = serde_json::from_value(wire).unwrap();
         assert_eq!(decoded, expected);
     }
+    let inline = serde_json::json!({"kind": "inline", "content": "body{}"});
+    assert!(serde_json::from_value::<AssetDescriptorSource>(inline).is_err());
 }
 
+/// 只在一个从不调用的函数里出现的 file 资产也必须可解析：登记发生在链接期，不依赖渲染。
 #[test]
-fn downgrade_rewrites_only_unprewarmed_file_sources() {
-    let mut assets = Assets::default()
-        .styles([
-            crate::style!(file: "tests/fixtures/plugin.css"),
-            crate::style!(inline: ".inline{}"),
-        ])
-        .scripts([crate::script!(file: "assets/livecell.css")]);
-    let livecell = crate::script!(file: "assets/livecell.css").source;
-    let fixture = crate::style!(file: "tests/fixtures/plugin.css").source;
-    let AssetSource::File {
-        content: fixture_content,
-        ..
-    } = fixture
-    else {
-        unreachable!("style macro builds file sources");
-    };
-    let prewarmed: HashSet<String> = [livecell.key()].into();
-    assets.downgrade_unprewarmed(&prewarmed);
-    let keys: Vec<String> = assets.source_keys().into_iter().collect();
-    assert!(keys.iter().any(|key| key.starts_with("inline:")));
-    assert!(keys.contains(&livecell.key()));
-    assert!(matches!(
-        &assets.styles[0].source,
-        AssetSource::Inline(inlined) if *inlined == fixture_content
+fn compiled_table_resolves_file_macros_by_hash_and_public_path_only() {
+    #[allow(dead_code)]
+    fn never_rendered() -> Style {
+        crate::style!(file: "tests/fixtures/plugin.css")
+    }
+    let content = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/plugin.css"
     ));
+    let hash = format!("{:016x}", content_hash(content));
+    assert_eq!(
+        resolve_compiled(&format!("{hash}/tests/fixtures/plugin.css")),
+        Some(content)
+    );
+    assert_eq!(resolve_compiled("tests/fixtures/plugin.css"), None);
+    assert_eq!(
+        resolve_compiled(&format!("{:016x}/tests/fixtures/plugin.css", 1)),
+        None
+    );
+    assert_eq!(resolve_compiled(&format!("{hash}/plugin.css")), None);
 }
 
 /// asset URL 与 chunk 标识都编码这个摘要，换实现不得改动任何一位取值。

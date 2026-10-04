@@ -157,15 +157,7 @@ impl LivecellRuntime {
             return Err(MountError::Component(mount_panic(path, "render")));
         };
         assets.extend(html.assets());
-        // 预热集合外的渲染期 file 资产在其他节点注册表里不存在，响应改带 Inline 内容，
-        // 使资产引用与 mount 顺序无关；注册表仍登记原始 File 源供本机 GET 服务。
-        let prewarmed = self.inner.prewarmed_keys();
-        let downgraded = prewarmed.as_ref().map(|keys| {
-            let mut response_assets = assets.clone();
-            response_assets.downgrade_unprewarmed(keys);
-            response_assets
-        });
-        let descriptors = downgraded.as_ref().unwrap_or(&assets).descriptors();
+        let descriptors = assets.descriptors();
         if let Err(error) = self
             .inner
             .check_html(html.as_str())
@@ -251,7 +243,7 @@ impl LivecellRuntime {
             revision: 0,
             html,
             topics,
-            assets: downgraded.unwrap_or(assets),
+            assets,
             chrome,
         })
     }

@@ -89,7 +89,9 @@ fn typed_string_and_collection_boundaries_are_exact() {
         },
         with_asset(AssetDescriptor::Style {
             key: "k".repeat(crate::MAX_BROWSER_ASSET_KEY_BYTES + 1),
-            source: AssetDescriptorSource::Inline { content: "".into() },
+            source: AssetDescriptorSource::Remote {
+                url: "https://example.test/app.css".into(),
+            },
         }),
         with_effect(Effect::Morph {
             target: "t".repeat(crate::MAX_BROWSER_WIRE_FIELD_BYTES + 1),

@@ -2,7 +2,7 @@ use super::relay::ClusterRelay;
 use super::{routes::RouteRegistry, upload, LivecellRuntime, MountError, RuntimeInner};
 use crate::address::{AddressError, LocalAddressing, PageAddressing};
 use crate::{LiveComponent, NotificationRenderer, TopicAuthorizer};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -33,13 +33,6 @@ impl RuntimeInner {
             AddressError::Unavailable => MountError::Addressing,
         })
     }
-
-    pub(super) fn prewarmed_keys(&self) -> Option<Arc<HashSet<String>>> {
-        self.prewarmed_assets
-            .lock()
-            .expect("Livecell prewarmed assets")
-            .clone()
-    }
 }
 
 impl LivecellRuntime {
@@ -58,7 +51,6 @@ impl LivecellRuntime {
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
                 cluster_relay: Mutex::new(None),
                 navigation_authorizer: Mutex::new(None),
-                prewarmed_assets: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
                 pages: Mutex::new(HashMap::new()),
                 mounting: Default::default(),
@@ -204,11 +196,14 @@ impl LivecellRuntime {
             .store(true, Ordering::Release);
     }
 
+    /// 本机渲染登记过的资产优先，其次是编译期资产表：后者让集群里任一节点都能服务
+    /// 别的节点渲染出来的 file 资产 URL。
     pub fn asset(&self, logical_path: &str) -> Option<&'static str> {
         self.inner
             .assets
             .lock()
             .expect("Livecell asset registry")
             .file(logical_path)
+            .or_else(|| crate::asset::resolve_compiled(logical_path))
     }
 }

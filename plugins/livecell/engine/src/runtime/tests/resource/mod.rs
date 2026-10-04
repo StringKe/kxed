@@ -102,8 +102,8 @@ impl LiveComponent for AssetHeavy {
 
     fn scripts(&self) -> Vec<crate::Script> {
         vec![
-            crate::script!(inline: "window.one=1"),
-            crate::script!(inline: "window.two=2"),
+            crate::script!(remote: "https://example.test/one.js"),
+            crate::script!(remote: "https://example.test/two.js"),
         ]
     }
 }
@@ -249,8 +249,8 @@ fn dispatch(name: &str) -> crate::Dispatch {
 fn asset(key: &str) -> AssetDescriptor {
     AssetDescriptor::Script {
         key: key.to_string(),
-        source: AssetDescriptorSource::Inline {
-            content: "x".into(),
+        source: AssetDescriptorSource::Remote {
+            url: "https://example.test/x.js".into(),
         },
         defer: true,
         module: false,

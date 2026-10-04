@@ -61,13 +61,18 @@ fn theme_bootstrap_is_inlined_in_head_before_the_body_opens() {
 }
 
 #[test]
-fn component_css_cannot_close_its_style_element() {
-    let assets = crate::Assets::default().styles([
-        crate::style!(inline: ".a{}</style><script>alert(1)</script>"),
-        crate::style!(inline: ".b{}</STYLE ><script>alert(2)</script>"),
-    ]);
+fn head_css_cannot_close_its_style_element() {
     let mut document = document();
-    document.head = assets.head_tags("/_livecell");
+    document.head = [
+        ".a{}</style><script>alert(1)</script>",
+        ".b{}</STYLE ><script>alert(2)</script>",
+    ]
+    .into_iter()
+    .map(|content| HeadTag::Style {
+        attributes: BTreeMap::new(),
+        content,
+    })
+    .collect();
     let rendered = document.to_html().unwrap();
     let lower = rendered.to_ascii_lowercase();
 

@@ -4,31 +4,35 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
 
+mod compiled;
 mod dir;
 mod local;
 mod macros;
 mod publish;
 mod render;
 
+pub(crate) use compiled::resolve as resolve_compiled;
+#[doc(hidden)]
+pub use compiled::CompiledAsset;
 pub use dir::AssetDirError;
 pub use local::AssetOverrideReport;
 pub use publish::AssetPublishReport;
 pub(crate) use render::HeadUrls;
 
+/// 资产只有同源文件与远程 URL 两种来源：页面 CSP 是 `script-src 'self'`，内联脚本不会执行。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssetSource {
     File {
         logical_path: &'static str,
         content: &'static str,
     },
-    Inline(&'static str),
     Remote(&'static str),
 }
 
 impl AssetSource {
     pub fn content(self) -> &'static str {
         match self {
-            Self::File { content, .. } | Self::Inline(content) | Self::Remote(content) => content,
+            Self::File { content, .. } | Self::Remote(content) => content,
         }
     }
 
@@ -38,7 +42,6 @@ impl AssetSource {
                 logical_path,
                 content,
             } => format!("file:{logical_path}:{:016x}", content_hash(content)),
-            Self::Inline(content) => format!("inline:{:016x}", content_hash(content)),
             Self::Remote(url) => format!("remote:{url}"),
         }
     }
@@ -79,7 +82,6 @@ pub enum ScriptOrder {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AssetDescriptorSource {
     File { url: String },
-    Inline { content: Cow<'static, str> },
     Remote { url: Cow<'static, str> },
 }
 
@@ -248,34 +250,13 @@ impl Assets {
         render::render_descriptors(&self.styles, &self.scripts)
     }
 
-    /// 全部源 key 的集合；key 由源类型与内容哈希构成，作为预热集合与降级判定的键。
+    /// 全部源 key 的集合；key 由源类型与内容哈希构成，head 据此判定哪些资产已导出。
     pub(crate) fn source_keys(&self) -> HashSet<String> {
         self.styles
             .iter()
             .map(|asset| asset.source.key())
             .chain(self.scripts.iter().map(|asset| asset.source.key()))
             .collect()
-    }
-
-    /// 把不在预热集合内的 File 源改写为 Inline：渲染期才出现的 file 资产只登记在
-    /// 创建它的节点注册表里，其他节点 GET /assets 无法命中；Inline 源由浏览器
-    /// 直接内联应用，且 registry 对 style 与 script 都完整支持。
-    pub(crate) fn downgrade_unprewarmed(&mut self, prewarmed: &HashSet<String>) {
-        for style in &mut self.styles {
-            downgrade_unprewarmed_source(&mut style.source, prewarmed);
-        }
-        for script in &mut self.scripts {
-            downgrade_unprewarmed_source(&mut script.source, prewarmed);
-        }
-    }
-}
-
-fn downgrade_unprewarmed_source(source: &mut AssetSource, prewarmed: &HashSet<String>) {
-    if !matches!(source, AssetSource::File { .. }) || prewarmed.contains(&source.key()) {
-        return;
-    }
-    if let AssetSource::File { content, .. } = source {
-        *source = AssetSource::Inline(content);
     }
 }
 

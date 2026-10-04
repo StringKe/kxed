@@ -2494,6 +2494,7 @@ dependencies = [
  "fnv",
  "futures-util",
  "getrandom 0.3.4",
+ "inventory",
  "kxed-core",
  "percent-encoding",
  "serde",

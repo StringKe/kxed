@@ -55,9 +55,13 @@ fn expired_notice_text_is_carried_on_the_page_root() {
 }
 
 #[test]
-fn inline_script_keeps_operators_and_escapes_only_raw_end_tags() {
-    let layout = Layout::new()
-        .scripts([crate::script!(inline: r#"if (1 < 2) { window.value = "</ScRiPt>" }"#)]);
+fn head_script_content_keeps_operators_and_escapes_only_raw_end_tags() {
+    let layout = Layout::new().with_head(|head| {
+        head.push(HeadTag::Script {
+            attributes: [("type".to_string(), "application/json".to_string())].into(),
+            content: Some(r#"if (1 < 2) { window.value = "</ScRiPt>" }"#),
+        })
+    });
     let mounted = mounted();
     let rendered = layout.document("inline", &mounted).to_html().unwrap();
 

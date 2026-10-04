@@ -213,13 +213,16 @@ fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
 #[test]
 fn the_layout_styles_ride_along_with_the_rendered_list() {
     let rendered = NotificationTheme::new().render(&[]);
+    let css = include_str!("../../assets/notification.css");
+    assert!(css.contains(".kxed-notification-region"));
+    let expected = format!("assets/{:016x}/notification.css", crate::content_hash(css));
     assert!(rendered.assets().descriptors().iter().any(|descriptor| {
         matches!(
             descriptor,
             AssetDescriptor::Style {
-                source: AssetDescriptorSource::Inline { content },
+                source: AssetDescriptorSource::File { url },
                 ..
-            } if content.contains(".kxed-notification-region")
+            } if *url == expected
         )
     }));
 }

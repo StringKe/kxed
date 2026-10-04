@@ -127,7 +127,7 @@ async fn notification_and_realtime_html_deliver_their_assets() {
                 .data("livecell-id", "region")
                 .child(Html::text("realtime"))
                 .to_html()
-                .script(crate::script!(inline: "window.livecellRegion = true")),
+                .script(crate::script!(remote: "https://example.test/region.js")),
         )
         .await
         .unwrap();
@@ -139,10 +139,10 @@ async fn notification_and_realtime_html_deliver_their_assets() {
     assert!(matches!(
         &response.assets[..],
         [AssetDescriptor::Script {
-            source: AssetDescriptorSource::Inline { content },
+            source: AssetDescriptorSource::Remote { url },
             order: ScriptOrder::Application,
             ..
-        }] if *content == "window.livecellRegion = true"
+        }] if url == "https://example.test/region.js"
     ));
 }
 

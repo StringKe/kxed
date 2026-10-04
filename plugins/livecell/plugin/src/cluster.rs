@@ -115,7 +115,6 @@ impl Activation {
     fn run(self) {
         let forwarder = &self.forwarder;
         self.runtime.addressing(forwarder.addressing());
-        self.runtime.prewarm_assets();
         self.runtime.cluster_relay(fanout::relay_closure(
             self.mesh.clone(),
             forwarder.stage(),

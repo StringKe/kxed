@@ -69,7 +69,8 @@ mod tests {
 
     #[test]
     fn html_macro_keeps_child_asset_metadata() {
-        let child = Html::text("child").style(crate::style!(inline: ".child{}"));
+        let child =
+            Html::text("child").style(crate::style!(remote: "https://example.test/child.css"));
         let html = crate::html!("<div>", @html child, "</div>");
 
         assert_eq!(html.assets().descriptors().len(), 1);

@@ -25,11 +25,7 @@ impl CodeEditor {
             .child(highlight(self.language, &value))
             .child(textarea(&prepared, &value, self.rows.get(&ctx).max(1)))
             .to_html();
-        // 重绘脚本挂在渲染结果上而不是字段资源上：这样它一定排在 Prism core 与
-        // language component 之后，首屏那次重绘执行时 grammar 已经就位。
-        prepared
-            .wrap(control, FieldChrome::Group, None)
-            .script(runtime::repaint_script())
+        prepared.wrap(control, FieldChrome::Group, None)
     }
 }
 

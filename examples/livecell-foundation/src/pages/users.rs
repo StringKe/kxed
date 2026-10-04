@@ -5,9 +5,9 @@
 use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Button, ClosureCtx, ComponentEvent, ComponentFuture, ComponentOperation, EventContext,
-    FilterOption, Html, IconColumn, LiveComponent, LiveError, MemoryRecords, MountContext, RecordSource,
-    RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
-    TernaryFilter, TextColumn,
+    FilterOption, Html, IconColumn, LiveComponent, LiveError, MemoryRecords, MountContext,
+    RecordSource, RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery,
+    TableState, TernaryFilter, TextColumn,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -43,7 +43,7 @@ impl Users {
         Self(Arc::new(Mutex::new(rows)))
     }
 
-    /// 页面工厂。`prewarm_assets` 会额外调用它一次且不 mount，这里只克隆共享句柄。
+    /// 页面工厂是同步的，这里只克隆共享句柄。
     pub fn page(&self) -> UsersPage {
         UsersPage::new(self.clone())
     }

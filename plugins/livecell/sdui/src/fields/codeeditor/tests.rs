@@ -232,11 +232,3 @@ fn the_highlight_layer_is_written_as_text_never_as_markup() {
     assert!(markup.contains("c.textContent=i.value"), "{markup}");
     assert!(!markup.contains("innerHTML"), "{markup}");
 }
-
-#[test]
-fn the_morph_repaint_never_bubbles_back_into_the_model_listener() {
-    let assets = descriptors(&CodeEditor::make("snippet").render());
-    assert!(assets.contains("kxed:morph.updated"), "{assets}");
-    // 冒泡的 input 事件会命中 document 上的 livecell model 监听，morph 与回传互相触发成环。
-    assert!(!assets.contains("bubbles"), "{assets}");
-}

@@ -5,7 +5,8 @@ mod dashboard;
 use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ClosureCtx, ColorEntry, ComponentEvent, ComponentFuture, EventContext, Html, IconEntry,
-    Infolist, ListEntry, LiveComponent, LiveError, RenderContext, RepeatableEntry, SchemaRender, TextEntry,
+    Infolist, ListEntry, LiveComponent, LiveError, RenderContext, RepeatableEntry, SchemaRender,
+    TextEntry,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -17,8 +18,7 @@ const SHIPPED_ICON: &str = concat!(
     "<span class=\"kxed-sr-only\">shipped</span>"
 );
 
-/// 进程内共享的订单快照。`prewarm_assets` 会额外调用一次页面工厂且不 mount，
-/// 工厂里因此只克隆这个句柄，不做任何取数。
+/// 进程内共享的订单快照。页面工厂是同步的，只克隆这个句柄，取数留给 mount。
 #[derive(Clone)]
 pub struct Orders(Arc<Value>);
 
@@ -119,7 +119,10 @@ impl LiveComponent for DetailPage {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "refresh" {
-                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
+                return Err(LiveError::not_found(format!(
+                    "unknown event {}",
+                    event.target
+                )));
             }
             // widget 不轮询：新的取值由这次用户动作带进来，morph 只替换图表那段 SVG。
             self.trend.rotate_left(1);

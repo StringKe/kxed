@@ -2,7 +2,6 @@ use super::{
     content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Script, ScriptOrder, Style,
 };
 use crate::HeadTag;
-use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
@@ -54,20 +53,7 @@ fn base_for<'a>(urls: &HeadUrls<'a>, descriptor_key: &str) -> Option<&'a str> {
 pub(super) fn render_descriptors(styles: &[Style], scripts: &[Script]) -> Vec<AssetDescriptor> {
     let mut assets = Vec::new();
     let mut seen = HashSet::new();
-    for style in styles
-        .iter()
-        .filter(|asset| {
-            matches!(
-                asset.source,
-                AssetSource::File { .. } | AssetSource::Remote(_)
-            )
-        })
-        .chain(
-            styles
-                .iter()
-                .filter(|asset| matches!(asset.source, AssetSource::Inline(_))),
-        )
-    {
+    for style in styles {
         if !seen.insert(style.source.key()) {
             continue;
         }
@@ -109,31 +95,19 @@ fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
                 source.public_path().expect("file asset path")
             ),
         },
-        AssetSource::Inline(content) => AssetDescriptorSource::Inline {
-            content: content.into(),
-        },
         AssetSource::Remote(url) => AssetDescriptorSource::Remote { url: url.into() },
     }
 }
 
 fn head_tag(endpoint: &str, base: Option<&str>, asset: AssetDescriptor) -> HeadTag {
     match asset {
-        AssetDescriptor::Style { key, source } => match source {
-            AssetDescriptorSource::Inline { content } => HeadTag::Style {
-                attributes: BTreeMap::from([
-                    ("data-inline".to_string(), "true".to_string()),
-                    ("data-kxed-asset".to_string(), key),
-                ]),
-                content: static_head_content(content),
-            },
-            source => {
-                let mut tag = HeadTag::link("stylesheet", source_url(endpoint, base, &source));
-                tag.attributes_mut()
-                    .expect("link attributes")
-                    .insert("data-kxed-asset".to_string(), key);
-                tag
-            }
-        },
+        AssetDescriptor::Style { key, source } => {
+            let mut tag = HeadTag::link("stylesheet", source_url(endpoint, base, &source));
+            tag.attributes_mut()
+                .expect("link attributes")
+                .insert("data-kxed-asset".to_string(), key);
+            tag
+        }
         AssetDescriptor::Script {
             key,
             source,
@@ -154,32 +128,12 @@ fn head_tag(endpoint: &str, base: Option<&str>, asset: AssetDescriptor) -> HeadT
             if module {
                 attributes.insert("type".to_string(), "module".to_string());
             }
-            match source {
-                AssetDescriptorSource::Inline { content } => {
-                    attributes.insert("data-inline".to_string(), "true".to_string());
-                    HeadTag::Script {
-                        attributes,
-                        content: Some(static_head_content(content)),
-                    }
-                }
-                source => {
-                    attributes.insert("src".to_string(), source_url(endpoint, base, &source));
-                    HeadTag::Script {
-                        attributes,
-                        content: None,
-                    }
-                }
+            attributes.insert("src".to_string(), source_url(endpoint, base, &source));
+            HeadTag::Script {
+                attributes,
+                content: None,
             }
         }
-    }
-}
-
-/// head_tags 的输入恒由编译期 AssetSource 派生，content 按构造恒为 Borrowed；
-/// Owned 分支只为满足 HeadTag 的 'static 签名存在，按构造不可达。
-fn static_head_content(content: Cow<'static, str>) -> &'static str {
-    match content {
-        Cow::Borrowed(content) => content,
-        Cow::Owned(content) => Box::leak(content.into_boxed_str()),
     }
 }
 
@@ -196,7 +150,6 @@ fn source_url(endpoint: &str, base: Option<&str>, source: &AssetDescriptorSource
             None => format!("{}/{}", endpoint.trim_end_matches('/'), url),
         },
         AssetDescriptorSource::Remote { url } => url.to_string(),
-        AssetDescriptorSource::Inline { .. } => unreachable!("inline assets have no URL"),
     }
 }
 

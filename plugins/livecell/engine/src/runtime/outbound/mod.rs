@@ -297,13 +297,6 @@ fn asset_source_fields(
     budget.node(3)?;
     budget.node(4)?;
     match source {
-        AssetDescriptorSource::Inline { content } => budget.field(
-            content,
-            4,
-            MAX_BROWSER_JSON_STRING_BYTES,
-            true,
-            "asset inline content",
-        ),
         AssetDescriptorSource::Remote { url } => {
             budget.field(url, 4, MAX_BROWSER_URL_BYTES, false, "asset url")?;
             validate_http_url(url, "remote asset url")

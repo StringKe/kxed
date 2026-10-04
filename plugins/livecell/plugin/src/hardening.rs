@@ -103,9 +103,21 @@ fn csp_error(endpoint: &str, missing: &[String]) -> String {
 /// 自己的 directive：动态 CSS 变量与 morph 写 style 属性走前者，Trix 注入的样式走后者。
 #[cfg(feature = "security")]
 const CSP_CHECKS: [(&str, &[&str], bool); 4] = [
-    ("script-src", &["script-src-elem", "script-src", "default-src"], false),
-    ("style-src", &["style-src-elem", "style-src", "default-src"], true),
-    ("style-src", &["style-src-attr", "style-src", "default-src"], true),
+    (
+        "script-src",
+        &["script-src-elem", "script-src", "default-src"],
+        false,
+    ),
+    (
+        "style-src",
+        &["style-src-elem", "style-src", "default-src"],
+        true,
+    ),
+    (
+        "style-src",
+        &["style-src-attr", "style-src", "default-src"],
+        true,
+    ),
     ("connect-src", &["connect-src", "default-src"], false),
 ];
 

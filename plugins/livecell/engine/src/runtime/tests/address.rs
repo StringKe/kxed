@@ -146,17 +146,37 @@ async fn unavailable_session_mint_aborts_mount_as_addressing_error() {
     assert!(runtime.inner.sessions.lock().unwrap().is_empty());
 }
 
+/// 集群里另一个节点从没 mount 过这个页面，也要能按 URL 服务它渲染期带出的 file 资产。
 #[tokio::test]
-async fn prewarm_registers_component_assets_without_any_mount() {
+async fn component_file_assets_resolve_by_url_without_any_mount() {
     let runtime = LivecellRuntime::default();
     runtime.page("/styled", || StyledPage).unwrap();
+    let hashed = |source: crate::AssetSource| {
+        let crate::AssetSource::File {
+            logical_path,
+            content,
+        } = source
+        else {
+            unreachable!("file macro builds file sources");
+        };
+        let path = logical_path.strip_prefix("assets/").unwrap_or(logical_path);
+        (
+            format!("{:016x}/{path}", crate::content_hash(content)),
+            content,
+        )
+    };
+    for source in [
+        crate::style!(file: "assets/livecell.css").source,
+        crate::style!(file: "assets/components.css").source,
+    ] {
+        let (url, content) = hashed(source);
+        assert_eq!(runtime.asset(&url), Some(content), "{url}");
+    }
     assert_eq!(runtime.asset("livecell.css"), None);
-    runtime.prewarm_assets();
-    assert!(runtime.asset("livecell.css").is_some());
 }
 
 #[tokio::test]
-async fn render_time_file_assets_stay_file_urls_without_prewarm() {
+async fn render_time_file_assets_stay_file_urls() {
     let runtime = LivecellRuntime::default();
     runtime.page("/rendered", || RenderStyledPage).unwrap();
     let mounted = runtime
@@ -172,28 +192,6 @@ async fn render_time_file_assets_stay_file_urls_without_prewarm() {
             ..
         }
     ));
-}
-
-#[tokio::test]
-async fn prewarm_downgrades_render_time_file_assets_to_inline() {
-    let runtime = LivecellRuntime::default();
-    runtime.page("/rendered", || RenderStyledPage).unwrap();
-    runtime.prewarm_assets();
-    let mounted = runtime
-        .mount("/rendered", None, Viewer::anonymous())
-        .await
-        .unwrap();
-    let descriptors = mounted.assets.descriptors();
-    assert_eq!(descriptors.len(), 1);
-    assert!(matches!(
-        &descriptors[0],
-        AssetDescriptor::Style {
-            source: AssetDescriptorSource::Inline { content },
-            ..
-        } if !content.is_empty()
-    ));
-    // 注册表保留原始 File 源，本机 GET /assets 服务不受降级影响。
-    assert!(runtime.asset("components.css").is_some());
 }
 
 #[tokio::test]

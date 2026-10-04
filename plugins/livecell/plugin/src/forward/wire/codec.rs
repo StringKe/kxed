@@ -58,7 +58,7 @@ pub(crate) fn effect_from_value(
 
 /// 按描述符在接收节点重建 engine 的 Assets。浏览器按 key 去重已应用的资产，
 /// 重建必须复现与发送侧逐字节相同的 source key，否则同一 script 会被二次执行；
-/// File 源的内容由本机注册表按内容哈希校验取出，本机注册表没有的资产只能丢弃。
+/// File 源的内容由本机注册表与编译期资产表按内容哈希取出，两处都没有的资产只能丢弃。
 pub(crate) fn assets_from_descriptors(
     runtime: &kxed_livecell::LivecellRuntime,
     descriptors: &[kxed_livecell::AssetDescriptor],
@@ -132,9 +132,6 @@ fn rebuild_source(
                 logical_path: intern_string(path),
                 content,
             })
-        }
-        AssetDescriptorSource::Inline { content } => {
-            Some(AssetSource::Inline(intern_string(content)))
         }
         AssetDescriptorSource::Remote { url } => Some(AssetSource::Remote(intern_string(url))),
     }
