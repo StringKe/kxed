@@ -1,0 +1,48 @@
+//! fuzz target 表。每个入口接收不可信字节，违反不变式时 panic；返回值表示输入是否走到了
+//! 解码成功的路径，`tests/seeds.rs` 据此确认每个 target 至少有一个合法种子。
+//! 只能经 crate 私有路径到达的解码入口在各 crate 的 `fuzz` feature 下（`fuzz_entry`），其余直接用公开 API。
+
+pub mod edge;
+pub mod text;
+pub mod wire;
+
+pub type Entry = fn(&[u8]) -> bool;
+
+pub const TARGETS: &[(&str, Entry)] = &[
+    ("app_err_wire", wire::app_err_wire),
+    ("config_values", text::config_values),
+    ("event_frame", wire::event_frame),
+    ("fabric_frame", kxed_fabric::fuzz_entry::frame),
+    ("fabric_gossip", kxed_fabric::fuzz_entry::gossip),
+    (
+        "fabric_gossip_values",
+        kxed_fabric::fuzz_entry::gossip_values,
+    ),
+    ("fabric_handshake", kxed_fabric::fuzz_entry::handshake),
+    ("fabric_hello", kxed_fabric::fuzz_entry::hello),
+    ("fabric_record", kxed_fabric::fuzz_entry::record),
+    ("http_headers", edge::http_headers),
+    ("livecell_client_message", wire::livecell_client_message),
+    (
+        "livecell_forward_wire",
+        kxed_plugin_livecell::fuzz_entry::forward,
+    ),
+    ("presence_client_frame", wire::presence_client_frame),
+    ("resident_wire", wire::resident_wire),
+    ("sdui_query_text", text::sdui_query_text),
+    ("task_control_wire", kxed_task::fuzz_entry::control_wire),
+    ("task_remote_request", kxed_task::fuzz_entry::remote_request),
+    ("task_stored_record", kxed_task::fuzz_entry::stored_record),
+    ("tcp_length_prefix", edge::tcp_length_prefix),
+];
+
+/// 全部 target 的合法样本，按 target 名分组写入初始语料。
+pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
+    let mut seeds = kxed_fabric::fuzz_entry::seeds();
+    seeds.extend(kxed_task::fuzz_entry::seeds());
+    seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
+    seeds.extend(wire::seeds());
+    seeds.extend(text::seeds());
+    seeds.extend(edge::seeds());
+    seeds
+}

@@ -1,0 +1,34 @@
+# kxed-fuzz
+
+对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、存储记录、Livecell 浏览器消息与跨节点转发、业务 TCP 切帧、HTTP 请求头和 URL 文本。
+
+本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `cargo xtask fuzz list` | 列出 target |
+| `cargo xtask fuzz run --seconds 60` | 写入种子后并发运行全部 target，`--target <name>` 只跑指定 target |
+| `cargo xtask fuzz replay` | 逐个回放 `regressions/<target>/` 下的输入 |
+| `cargo xtask fuzz cmin --target <name>` | 最小化语料 |
+| `cargo xtask fuzz lock` | 改动 `Cargo.toml` 或根锁后重新派生 `Cargo.lock` |
+
+运行需要 `cargo install cargo-fuzz --version 0.13.2 --locked`。语料、崩溃样本与日志分别在 `corpus/`、`artifacts/`、`logs/`，不入库。
+
+## 结构
+
+- `src/lib.rs` 的 `TARGETS` 登记全部 target，`fuzz_targets/<name>.rs` 是对应的 libFuzzer 入口。
+- 只经 crate 私有路径可达的解码入口放在各 crate 的 `fuzz` feature 下（`kxed_fabric::fuzz_entry`、`kxed_task::fuzz_entry`、`kxed::fuzz_entry`、`kxed_plugin_auth::fuzz_entry`、`kxed_plugin_security::fuzz_entry`、`kxed_plugin_livecell::fuzz_entry`）；其余 target 在 `src/` 下直接调用公开 API。
+- 每个入口返回输入是否解码成功。`tests/seeds.rs` 确认每个 target 至少有一个被接受的种子，并在设置 `KXED_FUZZ_SEED_DIR` 时把种子写成初始语料。
+- `dict/<target>.dict` 是 libFuzzer 字典，存在时自动传入。
+- 新 target 的 `-max_len` 写在 `Cargo.toml` 的 `[package.metadata.kxed-fuzz.max-len]`，默认 4096。
+
+## 不变式
+
+postcard 接受冗长 varint，同一个值有多种字节形式，所以 postcard 类 target 断言「重编码后能解开且编码幂等」，不断言重编码与原输入逐字节相等。每字段都按位校验的格式（Fabric Hello、gossip kv 值）断言逐字节相等。加密层断言伪造或篡改的密文一律被拒绝，重放窗口与参照模型逐条一致。
+
+## 崩溃处理
+
+1. 用 `artifacts/<target>/` 下的输入在所属 crate 写一条普通单测，修复产品代码。
+2. 把最小化后的输入复制到 `regressions/<target>/`，运行 `cargo xtask fuzz replay`。

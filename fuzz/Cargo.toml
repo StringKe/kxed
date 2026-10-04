@@ -10,22 +10,173 @@ cargo-fuzz = true
 # 每个 target 的 libFuzzer `-max_len`；未列出的 target 用 4096。
 [package.metadata.kxed-fuzz.max-len]
 event_frame = 70000
+fabric_frame = 70000
+fabric_record = 70000
+livecell_client_message = 70000
+resident_wire = 70000
+task_remote_request = 70000
+task_stored_record = 70000
+tcp_length_prefix = 70000
 
 [dependencies]
 bytes = "1"
+kxed = { path = "../crates/kxed", features = ["fuzz"] }
+kxed-core = { path = "../crates/core" }
 kxed-event = { path = "../capabilities/event" }
+kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
+kxed-livecell = { path = "../plugins/livecell/engine" }
+kxed-livecell-sdui = { path = "../plugins/livecell/sdui" }
+kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
+kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz"] }
+kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
+kxed-presence = { path = "../capabilities/presence" }
+kxed-resident = { path = "../capabilities/resident" }
+kxed-task = { path = "../capabilities/task", features = ["fuzz"] }
 libfuzzer-sys = "0.4.13"
+serde = "1"
+serde_json = "1"
 
 # nightly 独立 workspace，不进根 workspace 的 --locked 门禁；锁由 `cargo xtask fuzz lock` 从根锁派生。
 [workspace]
 members = ["."]
 
+# 沿用根 Cargo.toml 的 patch；fred 不在本图里，加了会报 unused patch。
+[patch.crates-io]
+chitchat = { path = "../third_party/chitchat" }
+sqlx-core = { path = "../third_party/sqlx-core" }
+
 [profile.release]
 debug = 1
 
 [[bin]]
+name = "app_err_wire"
+path = "fuzz_targets/app_err_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config_values"
+path = "fuzz_targets/config_values.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "event_frame"
 path = "fuzz_targets/event_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_frame"
+path = "fuzz_targets/fabric_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_gossip"
+path = "fuzz_targets/fabric_gossip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_gossip_values"
+path = "fuzz_targets/fabric_gossip_values.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_handshake"
+path = "fuzz_targets/fabric_handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_hello"
+path = "fuzz_targets/fabric_hello.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fabric_record"
+path = "fuzz_targets/fabric_record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_headers"
+path = "fuzz_targets/http_headers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "livecell_client_message"
+path = "fuzz_targets/livecell_client_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "livecell_forward_wire"
+path = "fuzz_targets/livecell_forward_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "presence_client_frame"
+path = "fuzz_targets/presence_client_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "resident_wire"
+path = "fuzz_targets/resident_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sdui_query_text"
+path = "fuzz_targets/sdui_query_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "task_control_wire"
+path = "fuzz_targets/task_control_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "task_remote_request"
+path = "fuzz_targets/task_remote_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "task_stored_record"
+path = "fuzz_targets/task_stored_record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tcp_length_prefix"
+path = "fuzz_targets/tcp_length_prefix.rs"
 test = false
 doc = false
 bench = false
