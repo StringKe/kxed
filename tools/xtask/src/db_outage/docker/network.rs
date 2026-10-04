@@ -173,7 +173,10 @@ mod tests {
     fn the_default_placement_publishes_a_loopback_port() {
         let placed = Placement::Published.place(6379).unwrap();
         let port = placed.endpoint.port();
-        assert_eq!(placed.args, ["-p".to_owned(), format!("127.0.0.1:{port}:6379")]);
+        assert_eq!(
+            placed.args,
+            ["-p".to_owned(), format!("127.0.0.1:{port}:6379")]
+        );
         assert_eq!(*placed.endpoint.ip(), Ipv4Addr::LOCALHOST);
         assert!(placed.published);
     }
