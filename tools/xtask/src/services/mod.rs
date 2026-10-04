@@ -156,6 +156,23 @@ fn redis_url(secrets: &Secrets) -> String {
     format!("redis://:{}@127.0.0.1:25379/0", secrets.redis)
 }
 
+/// 与 `compose.yaml` 的 `redis-cluster`、`redis-sentinel` profile 对应；容器名是前缀加节点端口。
+fn redis_topology(secrets: &Secrets) -> [(&'static str, String); 4] {
+    let password = &secrets.redis;
+    [
+        (
+            "KXED_TEST_REDIS_CLUSTER_URL",
+            format!("redis-cluster://:{password}@127.0.0.1:25391?node=127.0.0.1:25392&node=127.0.0.1:25393"),
+        ),
+        ("KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX", "kxed-test-redis-cluster-".into()),
+        (
+            "KXED_TEST_REDIS_SENTINEL_URL",
+            format!("redis-sentinel://:{password}@127.0.0.1:25384?node=127.0.0.1:25385&node=127.0.0.1:25386&sentinelServiceName=kxed&sentinelPassword={password}"),
+        ),
+        ("KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX", "kxed-test-redis-sentinel-".into()),
+    ]
+}
+
 fn task_kv_url(kv: Kv, secrets: &Secrets) -> String {
     match kv {
         Kv::Redis => format!("redis://:{}@127.0.0.1:25380/0", secrets.redis),
@@ -200,6 +217,9 @@ fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, String)> {
         ("KXED_TEST_TASK_REDIS_CONTAINER", kv_container.into()),
         ("KXED_TEST_SESSION_REDIS_URL", redis_url(secrets)),
         ("KXED_TEST_REDIS_URL", redis_url(secrets)),
+    ]);
+    out.extend(redis_topology(secrets));
+    out.extend([
         ("KXED_TEST_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         ("KXED_DB_OUTAGE_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         (

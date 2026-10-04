@@ -16,6 +16,41 @@ configs:
       CREATE DATABASE IF NOT EXISTS kxed_plugin_stack_test;
       CREATE DATABASE IF NOT EXISTS kxed_bench;
 
+# cluster 与 sentinel 拓扑的进程共享 *-net 容器的 network namespace：节点、bus、复制与 sentinel 都公布 127.0.0.1:<真实端口>，
+# 宿主机测试进程按公布的地址直连；*-net 只负责发布端口，故障转移用例停掉任意节点都不影响其余端口。
+x-redis-topology: &redis-topology
+  image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "redis-cli -p \"$$PORT\" ping | grep -q PONG"]
+    interval: 1s
+    timeout: 3s
+    retries: 30
+
+x-redis-cluster-node: &redis-cluster-node
+  <<: *redis-topology
+  profiles: ["redis-cluster"]
+  network_mode: service:redis-cluster-net
+  command: ["sh", "-c", "exec redis-server --port \"$$PORT\" --bind 0.0.0.0 --save '' --appendonly no --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\" --masterauth \"$$REDISCLI_AUTH\" --cluster-enabled yes --cluster-node-timeout 2000 --cluster-announce-ip 127.0.0.1"]
+
+x-redis-sentinel-node: &redis-sentinel-node
+  <<: *redis-topology
+  profiles: ["redis-sentinel"]
+  network_mode: service:redis-sentinel-net
+  command: ["sh", "-c", "exec redis-server --port \"$$PORT\" --bind 0.0.0.0 --save '' --appendonly no --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\" --masterauth \"$$REDISCLI_AUTH\" --replica-announce-ip 127.0.0.1 $$REPLICA_OF"]
+
+x-redis-sentinel: &redis-sentinel
+  <<: *redis-topology
+  profiles: ["redis-sentinel"]
+  network_mode: service:redis-sentinel-net
+  command:
+    - sh
+    - -ec
+    - |
+      printf '%s\n' "port $$PORT" "bind 0.0.0.0" "sentinel announce-ip 127.0.0.1" "requirepass $$REDISCLI_AUTH" "sentinel sentinel-pass $$REDISCLI_AUTH" \
+        "sentinel monitor kxed 127.0.0.1 25382 2" "sentinel auth-pass kxed $$REDISCLI_AUTH" "sentinel down-after-milliseconds kxed 1000" \
+        "sentinel failover-timeout kxed 5000" > /data/sentinel.conf
+      exec redis-sentinel /data/sentinel.conf
+
 services:
   pg:
     image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/postgres:18.6-alpine
@@ -101,6 +136,53 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  redis-cluster-net:
+    profiles: ["redis-cluster"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+    container_name: kxed-test-redis-cluster-net
+    command: ["sleep", "infinity"]
+    ports: ["127.0.0.1:25391-25396:25391-25396"]
+
+  redis-cluster-1: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25391, environment: { PORT: "25391", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-2: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25392, environment: { PORT: "25392", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-3: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25393, environment: { PORT: "25393", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-4: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25394, environment: { PORT: "25394", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-5: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25395, environment: { PORT: "25395", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-6: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25396, environment: { PORT: "25396", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+
+  # 一次性：建 3 主 3 从并等到每个节点 cluster_state:ok、每个从节点复制链路 up；只对新建的空节点有效。
+  redis-cluster-init:
+    profiles: ["redis-cluster"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+    container_name: kxed-test-redis-cluster-init
+    network_mode: service:redis-cluster-net
+    restart: "no"
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD:?set in .env}
+    command:
+      - sh
+      - -ec
+      - |
+        ports="25391 25392 25393 25394 25395 25396"
+        redis-cli --cluster create $$(for port in $$ports; do printf '127.0.0.1:%s ' "$$port"; done) --cluster-replicas 1 --cluster-yes
+        for port in $$ports; do
+          until redis-cli -p "$$port" cluster info | grep -q cluster_state:ok; do sleep 0.2; done
+          until redis-cli -p "$$port" info replication | grep -q -e role:master -e master_link_status:up; do sleep 0.2; done
+        done
+
+  redis-sentinel-net:
+    profiles: ["redis-sentinel"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+    container_name: kxed-test-redis-sentinel-net
+    command: ["sleep", "infinity"]
+    ports: ["127.0.0.1:25382-25386:25382-25386"]
+
+  redis-sentinel-master: { <<: *redis-sentinel-node, container_name: kxed-test-redis-sentinel-25382, environment: { PORT: "25382", REPLICA_OF: "", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-replica: { <<: *redis-sentinel-node, container_name: kxed-test-redis-sentinel-25383, environment: { PORT: "25383", REPLICA_OF: "--replicaof 127.0.0.1 25382", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-1: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25384, environment: { PORT: "25384", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-2: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25385, environment: { PORT: "25385", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-3: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25386, environment: { PORT: "25386", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
 
   tidb:
     profiles: ["tidb"]

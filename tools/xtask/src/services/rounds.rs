@@ -64,7 +64,12 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),
     spec("search-engines", PG, false),
+    spec("redis-cluster", PG, false),
+    spec("redis-sentinel", PG, false),
 ];
+const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
+const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
+const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
 
 const fn spec(name: &'static str, targets: &'static [Target], by_flag: bool) -> Spec {
     Spec {
@@ -233,6 +238,16 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored", all)],
         ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib shared -- --ignored", None)],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored", None)],
+        // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
+        ("redis-cluster", _) => vec![
+            step("docker", &format!("compose --profile redis-cluster up --detach --wait --force-recreate --renew-anon-volumes {REDIS_CLUSTER_NODES}"), None),
+            step("docker", "compose --profile redis-cluster run --rm redis-cluster-init", None),
+            cargo(&format!("{REDIS_TOPOLOGY_TEST} cluster::"), all),
+        ],
+        ("redis-sentinel", _) => vec![
+            step("docker", &format!("compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}"), None),
+            cargo(&format!("{REDIS_TOPOLOGY_TEST} sentinel::"), all),
+        ],
         ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync", None)],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }

@@ -135,8 +135,17 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
     ] {
         assert!(pg.contains(&name), "{name} must follow --sql pg: {pg:?}");
     }
-    assert!(!pg.contains(&"search-engines"), "{pg:?}");
-    assert!(!pg.contains(&"task-kv"), "{pg:?}");
+    for name in [
+        "search-engines",
+        "task-kv",
+        "redis-cluster",
+        "redis-sentinel",
+    ] {
+        assert!(
+            !pg.contains(&name),
+            "{name} must not follow --sql pg: {pg:?}"
+        );
+    }
 }
 
 #[test]
@@ -248,6 +257,60 @@ fn the_redis_plugin_round_reads_the_shared_redis() {
         vars["KXED_TEST_REDIS_URL"],
         vars["KXED_TEST_SESSION_REDIS_URL"]
     );
+}
+
+#[test]
+fn topology_variables_point_at_the_published_cluster_and_sentinel_ports() {
+    let vars = lookup(&round(&[]));
+    assert_eq!(
+        vars["KXED_TEST_REDIS_CLUSTER_URL"],
+        "redis-cluster://:kvsecret@127.0.0.1:25391?node=127.0.0.1:25392&node=127.0.0.1:25393"
+    );
+    assert_eq!(
+        vars["KXED_TEST_REDIS_SENTINEL_URL"],
+        "redis-sentinel://:kvsecret@127.0.0.1:25384?node=127.0.0.1:25385&node=127.0.0.1:25386&sentinelServiceName=kxed&sentinelPassword=kvsecret"
+    );
+    assert_eq!(
+        vars["KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX"],
+        "kxed-test-redis-cluster-"
+    );
+    assert_eq!(
+        vars["KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX"],
+        "kxed-test-redis-sentinel-"
+    );
+}
+
+#[test]
+fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
+    for (name, profile, filter, init) in [
+        ("redis-cluster", "redis-cluster", "cluster::", true),
+        ("redis-sentinel", "redis-sentinel", "sentinel::", false),
+    ] {
+        assert_eq!(planned(&["--only", name]).unwrap(), [(name, "pg")]);
+        let steps = rounds::steps(name, rounds::Target::Sql(Sql::Pg));
+        let up = &steps[0];
+        assert_eq!(up.program, "docker");
+        for arg in [
+            "--profile",
+            profile,
+            "--force-recreate",
+            "--renew-anon-volumes",
+        ] {
+            assert!(
+                up.args.iter().any(|value| value == arg),
+                "{name}: {:?}",
+                up.args
+            );
+        }
+        let has_init = steps
+            .iter()
+            .any(|step| step.args.iter().any(|arg| arg == "redis-cluster-init"));
+        assert_eq!(has_init, init, "{name}");
+        let test = steps.last().unwrap();
+        assert_eq!(test.program, "cargo");
+        assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");
+        assert_eq!(test.target_dir, Some("target/all-features"), "{name}");
+    }
 }
 
 #[test]
