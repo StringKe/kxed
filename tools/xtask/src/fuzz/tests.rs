@@ -1,0 +1,187 @@
+use super::lock::{compat_class, drift};
+use super::run::{select, verdict, Options, Stats};
+use super::{parse_channel, parse_targets, Target};
+use serde_json::{json, Value};
+
+const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_string()).collect()
+}
+
+fn lock(packages: &[(&str, &str, Option<&str>)]) -> Value {
+    let packages: Vec<Value> = packages
+        .iter()
+        .map(|(name, version, source)| json!({"name": name, "version": version, "source": source}))
+        .collect();
+    json!({ "packages": packages })
+}
+
+fn fuzz_package(max_len: Value) -> Value {
+    json!({ "packages": [{
+        "name": "kxed-fuzz",
+        "metadata": { "cargo-fuzz": true, "kxed-fuzz": { "max-len": max_len } },
+        "targets": [
+            { "name": "zeta", "kind": ["bin"] },
+            { "name": "alpha", "kind": ["bin"] },
+            { "name": "seeds", "kind": ["test"] }
+        ]
+    }]})
+}
+
+#[test]
+fn run_options_default_to_every_target_and_parse_repeated_targets() {
+    let defaults = Options::parse(&[]).unwrap();
+    assert_eq!((defaults.seconds, defaults.targets.len()), (60, 0));
+    assert!(defaults.jobs >= 1);
+    let options = Options::parse(&strings(&[
+        "--seconds",
+        "300",
+        "--target",
+        "a",
+        "--target",
+        "b",
+        "--jobs",
+        "4",
+    ]))
+    .unwrap();
+    assert_eq!(
+        options,
+        Options {
+            seconds: 300,
+            targets: strings(&["a", "b"]),
+            jobs: 4
+        }
+    );
+}
+
+#[test]
+fn run_options_reject_missing_zero_and_unknown_flags() {
+    for args in [
+        &["--seconds"][..],
+        &["--seconds", "0"],
+        &["--jobs", "x"],
+        &["--fast", "1"],
+    ] {
+        assert!(Options::parse(&strings(args)).is_err(), "{args:?}");
+    }
+}
+
+#[test]
+fn targets_come_from_bin_targets_with_max_len_overrides() {
+    let targets = parse_targets(&fuzz_package(json!({ "zeta": 70000 }))).unwrap();
+    assert_eq!(
+        targets,
+        vec![
+            Target {
+                name: "alpha".into(),
+                max_len: 4096
+            },
+            Target {
+                name: "zeta".into(),
+                max_len: 70000
+            }
+        ]
+    );
+    let selected = select(targets, &strings(&["zeta"])).unwrap();
+    assert_eq!(selected.len(), 1);
+}
+
+#[test]
+fn a_max_len_for_a_missing_target_or_an_unknown_selection_fails() {
+    assert!(parse_targets(&fuzz_package(json!({ "gone": 10 }))).is_err());
+    assert!(parse_targets(&fuzz_package(json!({ "zeta": 0 }))).is_err());
+    let targets = parse_targets(&fuzz_package(json!({}))).unwrap();
+    assert!(select(targets, &strings(&["nope"])).is_err());
+}
+
+#[test]
+fn shared_packages_must_keep_the_root_version_and_source() {
+    let root = lock(&[
+        ("bytes", "1.12.1", Some(REGISTRY)),
+        ("kxed-event", "0.1.0", None),
+        ("syn", "1.0.109", Some(REGISTRY)),
+        ("syn", "2.0.100", Some(REGISTRY)),
+    ]);
+    let same = lock(&[
+        ("bytes", "1.12.1", Some(REGISTRY)),
+        ("kxed-event", "0.1.0", None),
+        ("syn", "2.0.100", Some(REGISTRY)),
+        ("libfuzzer-sys", "0.4.13", Some(REGISTRY)),
+    ]);
+    assert!(drift(&root, &same).unwrap().is_empty());
+    let bumped = lock(&[
+        ("bytes", "1.13.0", Some(REGISTRY)),
+        ("syn", "2.0.101", Some(REGISTRY)),
+    ]);
+    let problems = drift(&root, &bumped).unwrap();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems[0].contains("bytes 1.13.0") && problems[0].contains("1.12.1"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_registry_copy_of_a_patched_path_package_is_drift_but_a_new_major_is_fuzz_only() {
+    let root = lock(&[
+        ("sqlx-core", "0.9.0", None),
+        ("arbitrary", "0.4.7", Some(REGISTRY)),
+    ]);
+    let unpatched = lock(&[
+        ("sqlx-core", "0.9.0", Some(REGISTRY)),
+        ("arbitrary", "1.4.2", Some(REGISTRY)),
+    ]);
+    let problems = drift(&root, &unpatched).unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("sqlx-core"), "{problems:?}");
+}
+
+#[test]
+fn compatibility_classes_follow_cargo_semver_rules() {
+    assert_eq!(compat_class("1.12.1"), "1");
+    assert_eq!(compat_class("0.4.13"), "0.4");
+    assert_eq!(compat_class("0.0.3"), "0.0.3");
+    assert_eq!(compat_class("2.0.0-rc.1"), "2");
+}
+
+#[test]
+fn final_stats_and_the_last_status_line_are_parsed() {
+    let log = "#2\tINITED cov: 38 ft: 38 corp: 1/1b exec/s: 0 rss: 45Mb\n#16933\tDONE   cov: 127 ft: 127 corp: 51/307b lim: 128 exec/s: 1539 rss: 51Mb\nstat::number_of_executed_units: 16933\nstat::average_exec_per_sec:     1539\n";
+    assert_eq!(
+        Stats::parse(log),
+        Stats {
+            executed: Some(16933),
+            cov: Some(127),
+            corpus: Some(51)
+        }
+    );
+    assert_eq!(Stats::parse("no stats"), Stats::default());
+}
+
+#[test]
+fn findings_failures_missing_stats_and_slow_targets_fail() {
+    let healthy = Stats {
+        executed: Some(20_000),
+        cov: Some(10),
+        corpus: Some(3),
+    };
+    assert!(verdict(true, &[], &healthy, 60).is_ok());
+    assert!(verdict(true, &strings(&["crash-abc"]), &healthy, 60)
+        .unwrap_err()
+        .contains("crash-abc"));
+    assert!(verdict(false, &[], &healthy, 60).is_err());
+    assert!(verdict(true, &[], &Stats::default(), 60)
+        .unwrap_err()
+        .contains("no final stats"));
+    assert!(verdict(true, &[], &healthy, 600)
+        .unwrap_err()
+        .contains("below the floor"));
+}
+
+#[test]
+fn the_toolchain_channel_is_read_from_the_fuzz_toolchain_file() {
+    let file = "[toolchain]\nchannel = \"nightly-2026-10-01\"\nprofile = \"minimal\"\n";
+    assert_eq!(parse_channel(file).unwrap(), "nightly-2026-10-01");
+    assert!(parse_channel("[toolchain]\nprofile = \"minimal\"\n").is_err());
+}

@@ -9,6 +9,7 @@ mod docs_check;
 mod ec2_env;
 mod fabric_failure_smoke;
 mod fly_cluster;
+mod fuzz;
 mod gate;
 mod guide_check;
 mod k8s_rolling;
@@ -44,6 +45,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     match command.as_str() {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
+        "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
         "release" => gate::release(args),
@@ -104,6 +106,7 @@ fn print_help() {
          commands:\n\
            code-shape\n\
            docs-check\n\
+           {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
            reliability [--only <step>] [--list]\n\
@@ -131,6 +134,7 @@ fn print_help() {
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\
            k8s-rolling\n\
-           yaml-parse <path>..."
+           yaml-parse <path>...",
+        fuzz = fuzz::USAGE
     );
 }

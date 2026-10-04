@@ -144,6 +144,7 @@ tests/                     workspace 级公开行为与 example QA
   repo/                    package consumer fixture
 
 tools/xtask/               全 Rust 自动化：gate、release、reliability、docs-check、code-shape、package、smoke 驱动与部署契约校验
+fuzz/                      cargo-fuzz 的 nightly 独立 workspace，不是根 workspace 成员；fuzz/Cargo.lock 由 cargo xtask fuzz lock 从根锁派生
 third_party/               `[patch.crates-io]` 引用的打补丁上游 crate，不是 workspace 成员
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 ```

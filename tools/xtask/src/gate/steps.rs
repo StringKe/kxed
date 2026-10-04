@@ -1,5 +1,5 @@
 use crate::{
-    code_shape, default_smoke, docs_check, guide_check, livecell_cluster_smoke, package,
+    code_shape, default_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke, package,
     task_cluster_smoke,
 };
 use anyhow::Result;
@@ -96,6 +96,7 @@ pub fn all() -> Vec<Step> {
         in_process("code-shape", || code_shape::run(Vec::new())),
         in_process("docs-check", docs_check::run),
         in_process("advisory", super::advisory::run),
+        in_process("fuzz-check", fuzz::check),
         spawn(
             "clippy",
             "cargo",

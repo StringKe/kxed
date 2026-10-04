@@ -133,11 +133,30 @@ fn the_advisory_step_fails_when_cargo_tree_cannot_prove_the_package_lock_only() 
 
 #[test]
 fn the_advisory_reachability_probe_refuses_to_rewrite_a_stale_lockfile() {
-    let tree = super::advisory::tree_command();
-    let args: Vec<_> = tree.get_args().collect();
-    assert_eq!(tree.get_program(), "cargo");
-    assert_eq!(args.first().copied(), Some(std::ffi::OsStr::new("tree")));
-    assert!(args.contains(&std::ffi::OsStr::new("--locked")), "{args:?}");
+    for manifest in [None, Some("fuzz/Cargo.toml")] {
+        let tree = super::advisory::tree_command(manifest);
+        let args: Vec<_> = tree.get_args().collect();
+        assert_eq!(tree.get_program(), "cargo");
+        assert_eq!(args.first().copied(), Some(std::ffi::OsStr::new("tree")));
+        assert!(args.contains(&std::ffi::OsStr::new("--locked")), "{args:?}");
+    }
+}
+
+#[test]
+fn the_fuzz_lock_is_audited_without_the_ignore_unless_it_holds_the_lock_only_package() {
+    let gone = "error: package ID specification `rkyv@0.7.46` did not match any packages\n";
+    assert!(!super::advisory::fuzz_lock_needs_ignore(false, "", gone).unwrap());
+    assert!(super::advisory::fuzz_lock_needs_ignore(true, "", "").unwrap());
+    let active = "rkyv v0.7.46\n`-- kxed-fuzz v0.0.0\n";
+    assert!(super::advisory::fuzz_lock_needs_ignore(true, active, "").is_err());
+}
+
+#[test]
+fn fuzz_check_runs_right_after_advisory() {
+    let selected = names(&[]);
+    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
+    assert_eq!(index("advisory") + 1, index("fuzz-check"));
+    assert_eq!(names(&["--only", "fuzz-check"]), vec!["fuzz-check"]);
 }
 
 #[test]
