@@ -1,6 +1,6 @@
 //! 滚动升级期抬升 `#[dispatch]` version 后，打到旧版本进程的调用在 handler 之前被拒绝、确定未执行，调用方回落本机完成它。
 
-use super::dispatch::{dispatch_runtime, StructuredDispatchError};
+use super::dispatch::{dispatch_runtime, wait_for_dispatch_mesh, StructuredDispatchError};
 use super::*;
 use kxed_fabric::AskHandlerError;
 use std::sync::atomic::AtomicUsize;
@@ -40,6 +40,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
         .expect("old node boot");
     let seed = old.gossip_advertise().expect("old node gossip").to_string();
     let caller = dispatch_runtime(1_200, Some(seed)).await;
+    wait_for_dispatch_mesh(&caller.fabric, &old).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         while caller.fabric.eligible_task_load_snapshot().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;

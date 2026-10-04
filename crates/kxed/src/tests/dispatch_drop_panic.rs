@@ -62,7 +62,7 @@ async fn a_remote_dispatch_cancelled_by_its_caller_contains_the_drop_panic() {
     let remote = dispatch_runtime(1_300, None).await;
     let seed = remote.fabric.gossip_advertise().expect("remote gossip");
     let caller = dispatch_runtime_with_capability(1_400, Some(seed.to_string()), false).await;
-    wait_for_dispatch_mesh(&caller, &remote).await;
+    wait_for_dispatch_mesh(&caller.fabric, &remote.fabric).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         while caller.fabric.eligible_task_loads().is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;

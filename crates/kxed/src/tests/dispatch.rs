@@ -83,17 +83,17 @@ pub(super) async fn dispatch_runtime_with_capability(
         .expect("dispatch runtime")
 }
 
-pub(super) async fn wait_for_dispatch_mesh(left: &Runtime, right: &Runtime) {
+pub(super) async fn wait_for_dispatch_mesh(left: &FabricHandle, right: &FabricHandle) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if left.fabric.chitchat_live() == 2
-                && right.fabric.chitchat_live() == 2
-                && left.fabric.session_count() == 1
-                && right.fabric.session_count() == 1
-                && left.fabric.outbound_credit(right.fabric.local_id()) > 0
-                && right.fabric.outbound_credit(left.fabric.local_id()) > 0
-                && left.fabric.peer_accepting(right.fabric.local_id())
-                && right.fabric.peer_accepting(left.fabric.local_id())
+            if left.chitchat_live() == 2
+                && right.chitchat_live() == 2
+                && left.session_count() == 1
+                && right.session_count() == 1
+                && left.outbound_credit(right.local_id()) > 0
+                && right.outbound_credit(left.local_id()) > 0
+                && left.peer_accepting(right.local_id())
+                && right.peer_accepting(left.local_id())
             {
                 break;
             }
@@ -131,7 +131,7 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
         false,
     )
     .await;
-    wait_for_dispatch_mesh(&caller, &remote).await;
+    wait_for_dispatch_mesh(&caller.fabric, &remote.fabric).await;
     assert_eq!(
         caller
             .fabric
@@ -222,7 +222,7 @@ async fn an_idle_caller_runs_dispatch_locally_and_a_busy_one_routes_to_the_idle_
         ),
     )
     .await;
-    wait_for_dispatch_mesh(&caller, &peer).await;
+    wait_for_dispatch_mesh(&caller.fabric, &peer.fabric).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         while caller.fabric.eligible_task_load_snapshot().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;

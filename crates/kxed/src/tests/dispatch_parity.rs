@@ -268,7 +268,7 @@ async fn local_and_remote_dispatch_share_actor_frame_limit_and_codec_outcomes() 
         .expect("remote gossip address")
         .to_string();
     let caller = dispatch_runtime_with_capability(930, Some(seed), false).await;
-    wait_for_dispatch_mesh(&caller, &remote).await;
+    wait_for_dispatch_mesh(&caller.fabric, &remote.fabric).await;
     *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
     let remote_outcomes = observe().await;
     caller.shutdown().await.expect("caller shutdown");
