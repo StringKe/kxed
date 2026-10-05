@@ -24,6 +24,7 @@ fn config(seed: &str) -> Result<RuntimeConfig, String> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("tasks.storage.url", json!("sqlite::memory:")),
+        ("tasks.storage.allow_process_local_in_cluster", json!(true)),
         ("fabric.cluster.bind", json!("127.0.0.1:0")),
         ("fabric.gossip.bind", json!("127.0.0.1:0")),
         ("server.http.bind", json!("127.0.0.1:0")),

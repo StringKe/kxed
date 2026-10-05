@@ -85,6 +85,8 @@ fn caller_config(seed: String) -> RuntimeConfig {
     let repository = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
+        .with_override("tasks.storage.allow_process_local_in_cluster", true)
+        .unwrap()
         .with_override("tasks.execution.enabled", false)
         .unwrap()
         .with_override("residents.hosting.enabled", false)

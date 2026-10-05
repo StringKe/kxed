@@ -30,7 +30,11 @@ impl Subscriber for Warnings {
     fn exit(&self, _: &Id) {}
 }
 
-async fn boot(topology: ProcessTopology, url: &str, acknowledged: bool) -> PluginManager {
+async fn try_boot(
+    topology: ProcessTopology,
+    url: &str,
+    acknowledged: bool,
+) -> Result<PluginManager, String> {
     let config = SqlTaskStoreConfig {
         url: url.to_owned().into(),
         namespace: uuid::Uuid::new_v4().to_string(),
@@ -45,8 +49,12 @@ async fn boot(topology: ProcessTopology, url: &str, acknowledged: bool) -> Plugi
     manager
         .register(TaskPlugin::new(settings()).with_sql_storage(config))
         .unwrap();
-    manager.boot().await.unwrap();
-    manager
+    manager.boot().await.map_err(|error| error.to_string())?;
+    Ok(manager)
+}
+
+async fn boot(topology: ProcessTopology, url: &str, acknowledged: bool) -> PluginManager {
+    try_boot(topology, url, acknowledged).await.unwrap()
 }
 
 fn observed(manager: &PluginManager) -> (TaskStoreScope, String) {
@@ -55,19 +63,58 @@ fn observed(manager: &PluginManager) -> (TaskStoreScope, String) {
     (scope.as_ref().clone(), service.render_metrics())
 }
 
+/// 启动时已在集群中的分裂存储在 build 阶段拒绝，连接之前就失败，错误给出共享存储与承认键两个出路。
 #[tokio::test]
-async fn an_in_memory_store_is_degraded_only_in_an_unacknowledged_cluster() {
-    for (acknowledged, degraded) in [(false, true), (true, false)] {
-        let mut manager = boot(ProcessTopology::cluster(), "sqlite::memory:", acknowledged).await;
-        let (scope, metrics) = observed(&manager);
-        assert_eq!(scope.locality(), TaskStoreLocality::SqliteInMemory);
-        assert!(scope.clustered());
-        assert_eq!(scope.acknowledged(), acknowledged);
-        assert_eq!(scope.is_degraded(), degraded);
-        let gauge = format!("kxed_task_storage_degraded {}\n", u8::from(degraded));
-        assert!(metrics.contains(&gauge), "{metrics}");
-        manager.shutdown().await.unwrap();
+async fn a_process_local_store_fails_closed_when_the_process_starts_in_a_cluster() {
+    let relative = format!("s2-scope-{}.sqlite", uuid::Uuid::new_v4());
+    for url in [
+        "sqlite::memory:".to_owned(),
+        format!("sqlite://{relative}?mode=rwc"),
+    ] {
+        let error = match try_boot(ProcessTopology::cluster(), &url, false).await {
+            Ok(_) => panic!("{url} started in a cluster"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("tasks.storage.allow_process_local_in_cluster"),
+            "{error}"
+        );
+        assert!(error.contains("shared PostgreSQL"), "{error}");
     }
+    assert!(!std::path::Path::new(&relative).exists());
+}
+
+#[tokio::test]
+async fn an_acknowledged_in_memory_store_starts_in_a_cluster_without_degradation() {
+    let mut manager = boot(ProcessTopology::cluster(), "sqlite::memory:", true).await;
+    let (scope, metrics) = observed(&manager);
+    assert_eq!(scope.locality(), TaskStoreLocality::SqliteInMemory);
+    assert!(scope.clustered());
+    assert!(scope.acknowledged());
+    assert!(!scope.is_degraded());
+    assert!(
+        metrics.contains("kxed_task_storage_degraded 0\n"),
+        "{metrics}"
+    );
+    manager.shutdown().await.unwrap();
+}
+
+/// 显式内存模式经 Fabric 路由跨进程可见，不按存储分裂判定，集群中照常启动。
+#[tokio::test]
+async fn the_explicit_memory_mode_starts_in_a_cluster() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::cluster())
+        .unwrap();
+    manager.register(TaskPlugin::new(settings())).unwrap();
+    manager.boot().await.unwrap();
+    let (scope, _) = observed(&manager);
+    assert_eq!(scope.locality(), TaskStoreLocality::Memory);
+    assert!(!scope.is_degraded());
+    manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]

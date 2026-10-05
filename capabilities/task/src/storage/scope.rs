@@ -28,7 +28,7 @@ impl TaskStoreLocality {
     }
 }
 
-/// N>1 时相对路径 SQLite 或内存库让每个进程各有一份 Task 队列与结果；warn、gauge 与这份 report 出自同一判据。
+/// N>1 时相对路径 SQLite 或内存库让每个进程各有一份 Task 队列与结果；启动拒绝、warn、gauge 与这份 report 出自同一判据。
 #[derive(Clone, Debug)]
 pub struct TaskStoreScope {
     locality: TaskStoreLocality,
@@ -51,16 +51,13 @@ impl TaskStoreScope {
         self.acknowledged
     }
 
-    /// 内存模式本身就是进程内语义，不算降级；只有配置成存储却分裂到每个进程的才算。
+    /// 显式内存模式经 Fabric 路由与 owner 查询跨进程可见，不算降级；只有配置成存储却分裂到每个进程的才算。
     pub fn is_degraded(&self) -> bool {
-        self.clustered()
-            && !self.acknowledged
-            && matches!(
-                self.locality,
-                TaskStoreLocality::SqliteInMemory | TaskStoreLocality::SqliteRelativePath
-            )
+        self.clustered() && splits(self.locality, self.acknowledged)
     }
 
+    /// 启动时已在集群中的分裂存储由 [`startup_error`] 拒绝；这里只覆盖运行期才加入集群的进程，
+    /// 正在服务的进程不能因成员变化退出，所以只 warn 并置 `kxed_task_storage_degraded`。
     pub fn evaluate(
         locality: TaskStoreLocality,
         topology: &ProcessTopology,
@@ -71,26 +68,35 @@ impl TaskStoreScope {
             topology: topology.clone(),
             acknowledged,
         };
-        if !acknowledged
-            && matches!(
-                locality,
-                TaskStoreLocality::SqliteInMemory | TaskStoreLocality::SqliteRelativePath
-            )
-        {
+        if splits(locality, acknowledged) {
             topology.when_clustered(warn_degraded);
         }
         scope
     }
 }
 
+fn splits(locality: TaskStoreLocality, acknowledged: bool) -> bool {
+    !acknowledged
+        && matches!(
+            locality,
+            TaskStoreLocality::SqliteInMemory | TaskStoreLocality::SqliteRelativePath
+        )
+}
+
+const SPLIT: &str = "tasks.storage.url points at a relative-path or in-memory SQLite database; every process keeps its own Task queue and results, so a Task submitted on one process is invisible to the others. Either point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server, or set tasks.storage.allow_process_local_in_cluster = true to record that per-process Tasks are intended";
+
+/// 启动时已在集群中却会按进程分裂的存储在 TaskPlugin build 阶段拒绝启动。
+pub(crate) fn startup_error(
+    locality: TaskStoreLocality,
+    topology: &ProcessTopology,
+    acknowledged: bool,
+) -> Option<String> {
+    (topology.is_clustered() && splits(locality, acknowledged))
+        .then(|| format!("tasks: this process starts in a cluster but {SPLIT}."))
+}
+
 fn warn_degraded() {
-    tracing::warn!(
-        "tasks: this process is part of a cluster but tasks.storage.url points at a relative-path \
-         or in-memory SQLite database; every process keeps its own Task queue and results, so a \
-         Task submitted on one process is invisible to the others. Either point tasks.storage.url \
-         at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server, or set \
-         tasks.storage.allow_process_local_in_cluster = true to record that per-process Tasks are intended."
-    );
+    tracing::warn!("tasks: this process joined a cluster but {SPLIT}.");
 }
 
 pub(crate) fn render_degraded(output: &mut String, degraded: bool) {
