@@ -88,7 +88,18 @@ fn respond(
     Err(permission_denied("Fabric PSK verification failed"))
 }
 
-/// fuzz 入口按单把钥建 responder 状态，与生产握手共用 prologue 与 builder。
+/// fuzz 的 responder 入口：校验 preamble 后走生产的逐钥试解。
+#[cfg(feature = "fuzz")]
+pub(crate) fn respond_to(
+    remote: [u8; PREAMBLE_LEN],
+    keys: &FabricKeyring,
+    msg1: &[u8],
+) -> io::Result<HandshakeState> {
+    let prologue = prologue(remote, HandshakeRole::Responder)?;
+    respond(&prologue, keys, msg1).map(|(state, _)| state)
+}
+
+/// fuzz 种子按单把钥建 initiator 状态，与生产握手共用 prologue 与 builder。
 #[cfg(feature = "fuzz")]
 pub(crate) fn negotiate(
     remote: [u8; PREAMBLE_LEN],

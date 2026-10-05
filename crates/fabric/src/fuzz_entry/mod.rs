@@ -4,10 +4,11 @@
 mod gossip;
 mod record;
 
-use crate::auth::{FabricKey, HandshakeRole};
+use crate::auth::{FabricKey, FabricKeyring, HandshakeRole};
 use crate::codec::{decode_rest, encode, encode_wire, MAX_FRAME_REST, WIRE_SEGMENTS};
 use crate::session::{
-    decode_hello, encode_hello, negotiate, preamble, MAX_HANDSHAKE_MESSAGE, PREAMBLE_LEN,
+    decode_hello, encode_hello, negotiate, preamble, respond_to, MAX_HANDSHAKE_MESSAGE,
+    PREAMBLE_LEN,
 };
 use bytes::Bytes;
 use std::sync::OnceLock;
@@ -49,21 +50,19 @@ pub fn handshake(data: &[u8]) -> bool {
     let Some((remote, message)) = data.split_first_chunk::<PREAMBLE_LEN>() else {
         return false;
     };
-    let Ok(mut state) = negotiate(*remote, loopback_key(), HandshakeRole::Responder) else {
+    let message = &message[..message.len().min(MAX_HANDSHAKE_MESSAGE)];
+    let keys = FabricKeyring::single(loopback_key().clone());
+    let Ok(mut state) = respond_to(*remote, &keys, message) else {
         return false;
     };
-    let message = &message[..message.len().min(MAX_HANDSHAKE_MESSAGE)];
-    let mut payload = [0u8; MAX_HANDSHAKE_MESSAGE];
-    if state.read_message(message, &mut payload).is_err() {
-        return false;
-    }
     let mut reply = [0u8; MAX_HANDSHAKE_MESSAGE];
     state
         .write_message(&[], &mut reply)
         .expect("an accepted msg1 is answered");
-    state
-        .into_stateless_transport_mode()
-        .expect("the handshake completes after msg2");
+    assert!(
+        state.is_handshake_finished(),
+        "the handshake completes after msg2"
+    );
     true
 }
 

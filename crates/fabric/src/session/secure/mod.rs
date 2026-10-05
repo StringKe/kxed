@@ -16,7 +16,7 @@ pub(crate) use handshake::handshake;
 #[cfg(test)]
 pub(crate) use handshake::PROLOGUE_CONTEXT;
 #[cfg(feature = "fuzz")]
-pub(crate) use handshake::{negotiate, MAX_HANDSHAKE_MESSAGE};
+pub(crate) use handshake::{negotiate, respond_to, MAX_HANDSHAKE_MESSAGE};
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use handshake::{preamble, NOISE_PARAMS, PREAMBLE_LEN};
 #[cfg(any(test, feature = "fuzz"))]

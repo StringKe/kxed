@@ -33,7 +33,7 @@ async fn boot(config: FabricConfig, others: &[FabricHandle]) -> FabricHandle {
 async fn assert_full_mesh_without_rejects(nodes: &[FabricHandle], stage: &str) {
     let mut expected: Vec<_> = nodes.iter().map(FabricHandle::local_id).collect();
     expected.sort();
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !nodes
             .iter()
             .all(|node| node.live_nodes() == expected && node.session_count() == nodes.len() - 1)

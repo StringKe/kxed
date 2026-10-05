@@ -198,7 +198,7 @@ pub(crate) use hello::{decode_hello, encode_hello};
 pub use presence::{PresenceEntry, PresenceTable};
 pub(crate) use secure::SecureStream;
 #[cfg(feature = "fuzz")]
-pub(crate) use secure::{negotiate, MAX_HANDSHAKE_MESSAGE};
+pub(crate) use secure::{negotiate, respond_to, MAX_HANDSHAKE_MESSAGE};
 #[cfg(test)]
 pub(crate) use secure::{
     noise_pair, record_keys, secure_pair, RecordWriter, NOISE_PARAMS, PROLOGUE_CONTEXT,
