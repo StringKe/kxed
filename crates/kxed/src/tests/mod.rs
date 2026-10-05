@@ -4,10 +4,12 @@ use ::tokio;
 
 mod config;
 mod config_http;
+mod config_http_extras;
 mod config_http_protocols;
 mod config_livecell;
 mod config_residents;
 mod config_task_storage;
+mod config_telemetry;
 mod config_transport;
 mod connections;
 mod deploy_window;

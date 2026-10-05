@@ -29,6 +29,9 @@ pub(crate) struct HttpRequestGuard {
     span: tracing::Span,
     labels: HttpRequestLabels,
     started: std::time::Instant,
+    /// 计入了 OTel `http.server.active_requests`，析构时对称减回。
+    #[cfg(feature = "otel")]
+    otel_active: bool,
     _admission: HttpRequestAdmission,
 }
 
@@ -43,6 +46,8 @@ impl HttpRequestGuard {
         runtime.connections_added(1);
         let request = RequestContext::cancellable(request_id, runtime.plugin_state.clone());
         Self {
+            #[cfg(feature = "otel")]
+            otel_active: crate::telemetry::http_metrics::request_started(&labels.method),
             runtime,
             request,
             span,
@@ -75,12 +80,21 @@ impl HttpRequestGuard {
     pub(crate) fn record_response(&self, status: axum::http::StatusCode, code: Option<&str>) {
         self.runtime.record_http_response(status);
         let route = self.labels.route();
-        self.runtime.http_latency.record(
-            &self.labels.method,
-            route,
-            status,
-            self.started.elapsed(),
-        );
+        let elapsed = self.started.elapsed();
+        self.runtime
+            .http_latency
+            .record(&self.labels.method, route, status, elapsed);
+        #[cfg(feature = "otel")]
+        {
+            self.span
+                .record("http.response.status_code", status.as_u16());
+            crate::telemetry::http_metrics::record_duration(
+                &self.labels.method,
+                route,
+                status,
+                elapsed,
+            );
+        }
         if !status.is_server_error() {
             return;
         }
@@ -151,6 +165,10 @@ impl Drop for HttpRequestGuard {
     fn drop(&mut self) {
         self.request.cancel();
         self.runtime.connections_removed(1);
+        #[cfg(feature = "otel")]
+        if self.otel_active {
+            crate::telemetry::http_metrics::request_finished(&self.labels.method);
+        }
     }
 }
 

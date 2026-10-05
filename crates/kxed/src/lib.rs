@@ -21,6 +21,14 @@ pub mod tokio {
     pub use kxed_macros::{tokio_main as main, tokio_test as test};
 }
 
+/// handler 常用 extractor；`multipart` feature 打开 axum 的 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
+pub mod extract {
+    #[cfg(feature = "multipart")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+    pub use axum::extract::{multipart::MultipartError, Multipart};
+    pub use axum::extract::{Json, Path, Query, State};
+}
+
 #[cfg(test)]
 use axum::http::StatusCode;
 pub use axum::Router as AxumRouter;
@@ -186,6 +194,7 @@ pub mod prelude;
 mod protocol;
 mod runtime;
 mod serialization;
+mod telemetry;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;

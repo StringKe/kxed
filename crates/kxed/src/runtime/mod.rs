@@ -26,6 +26,8 @@ pub(crate) use admission::{
 #[cfg(test)]
 pub(crate) use boot::{boot_runtime, boot_runtime_with};
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
+#[cfg(feature = "compression")]
+pub(crate) use config::CompressionLevel;
 pub(crate) use config::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, wait_for_watch,
     CompressionSettings, H2Settings, HttpServeConfig, ShutdownSignals, StaticMount, TlsSettings,

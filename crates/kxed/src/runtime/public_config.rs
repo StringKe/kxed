@@ -1,6 +1,6 @@
 use super::config::{
     process_capabilities, DispatchSection, ResidentsSection, ServerBindings, ServerSection,
-    TaskStorageBackend, TasksSection,
+    StaticFilesSection, TaskStorageBackend, TasksSection,
 };
 use crate::{ConfigLoader, ConfigRepository, Result};
 use kxed_fabric::FabricConfig as InternalFabricConfig;
@@ -42,6 +42,8 @@ impl RuntimeConfig {
         inner.capabilities = process_capabilities(&server, &tasks);
         let mut server = ServerBindings::try_from(server.as_ref())?;
         server.limits.dispatch_timeout = dispatch.timeout();
+        server.serve.static_mounts = repository.section::<StaticFilesSection>()?.mounts()?;
+        repository.section::<crate::telemetry::TelemetrySection>()?;
         Ok(Self {
             inner,
             repository,

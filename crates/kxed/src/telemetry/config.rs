@@ -1,0 +1,160 @@
+use crate::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// `telemetry` namespace：OTLP 导出 traces 与 HTTP 指标。字段在 feature 关闭时照常反序列化，
+/// `otlp.enabled` 才要求编译了 otel，所以配置了导出却没编进来的进程启动失败而不是静默不导出。
+#[derive(serde::Deserialize)]
+pub(crate) struct TelemetrySection {
+    service_name: Option<String>,
+    otlp: OtlpSection,
+    traces: TracesSection,
+    metrics: MetricsSection,
+}
+
+#[derive(serde::Deserialize)]
+struct OtlpSection {
+    enabled: bool,
+    endpoint: String,
+    protocol: OtlpProtocol,
+    #[serde(with = "humantime_serde")]
+    timeout: Duration,
+    #[serde(default)]
+    headers: BTreeMap<String, SecretString>,
+}
+
+#[derive(serde::Deserialize)]
+struct TracesSection {
+    enabled: bool,
+    sample_ratio: f64,
+}
+
+#[derive(serde::Deserialize)]
+struct MetricsSection {
+    enabled: bool,
+    #[serde(with = "humantime_serde")]
+    interval: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+pub(crate) enum OtlpProtocol {
+    #[serde(rename = "http/protobuf")]
+    HttpProtobuf,
+    #[serde(rename = "http/json")]
+    HttpJson,
+}
+
+/// 校验后的导出设置；`traces` 为采样比例，`metrics` 为导出周期，`None` 表示该信号不导出。
+#[cfg_attr(not(feature = "otel"), allow(dead_code))]
+#[derive(Clone)]
+pub(crate) struct TelemetrySettings {
+    pub(crate) service_name: String,
+    pub(crate) endpoint: String,
+    pub(crate) protocol: OtlpProtocol,
+    pub(crate) timeout: Duration,
+    pub(crate) headers: Vec<(String, SecretString)>,
+    pub(crate) traces: Option<f64>,
+    pub(crate) metrics: Option<Duration>,
+}
+
+impl ConfigSection for TelemetrySection {
+    const NAMESPACE: &'static str = "telemetry";
+
+    fn defaults() -> serde_json::Value {
+        serde_json::json!({
+            "service_name": null,
+            "otlp": {
+                "enabled": false,
+                "endpoint": "http://127.0.0.1:4318",
+                "protocol": "http/protobuf",
+                "timeout": "10s"
+            },
+            "traces": { "enabled": true, "sample_ratio": 1.0 },
+            "metrics": { "enabled": true, "interval": "60s" }
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        self.settings().map(|_| ())
+    }
+}
+
+impl TelemetrySection {
+    pub(crate) fn settings(&self) -> Result<Option<TelemetrySettings>, ConfigError> {
+        if !self.otlp.enabled {
+            return Ok(None);
+        }
+        if !cfg!(feature = "otel") {
+            return Err(error("otlp.enabled requires kxed built with feature otel"));
+        }
+        let service_name = self
+            .service_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| error("service_name is required when otlp.enabled = true"))?;
+        let endpoint = endpoint(&self.otlp.endpoint)?;
+        if !(Duration::from_millis(100)..=Duration::from_secs(60)).contains(&self.otlp.timeout) {
+            return Err(error("otlp.timeout must be between 100ms and 60s"));
+        }
+        let headers = self
+            .otlp
+            .headers
+            .iter()
+            .map(|(name, value)| {
+                let valid = axum::http::HeaderName::from_bytes(name.as_bytes()).is_ok()
+                    && axum::http::HeaderValue::from_str(value.expose_secret()).is_ok();
+                if valid {
+                    Ok((name.clone(), value.clone()))
+                } else {
+                    Err(error(
+                        "otlp.headers must contain valid HTTP header names and values",
+                    ))
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let ratio = self.traces.sample_ratio;
+        if !(0.0..=1.0).contains(&ratio) {
+            return Err(error("traces.sample_ratio must be between 0 and 1"));
+        }
+        let interval = self.metrics.interval;
+        if !(Duration::from_secs(5)..=Duration::from_secs(3600)).contains(&interval) {
+            return Err(error("metrics.interval must be between 5s and 1h"));
+        }
+        if !self.traces.enabled && !self.metrics.enabled {
+            return Err(error(
+                "otlp.enabled requires traces.enabled or metrics.enabled",
+            ));
+        }
+        Ok(Some(TelemetrySettings {
+            service_name: service_name.to_owned(),
+            endpoint,
+            protocol: self.otlp.protocol,
+            timeout: self.otlp.timeout,
+            headers,
+            traces: self.traces.enabled.then_some(ratio),
+            metrics: self.metrics.enabled.then_some(interval),
+        }))
+    }
+}
+
+/// collector 基地址，`/v1/traces` 与 `/v1/metrics` 由导出时拼上；URL 可能带凭据，错误不回显。
+fn endpoint(value: &str) -> Result<String, ConfigError> {
+    let invalid = || error("otlp.endpoint must be an http:// or https:// URL");
+    let uri = value
+        .trim()
+        .parse::<axum::http::Uri>()
+        .map_err(|_| invalid())?;
+    let scheme_ok = matches!(uri.scheme_str(), Some("http" | "https"));
+    if !scheme_ok || uri.authority().is_none() || uri.query().is_some() {
+        return Err(invalid());
+    }
+    Ok(value.trim().trim_end_matches('/').to_owned())
+}
+
+fn error(message: impl Into<String>) -> ConfigError {
+    ConfigError::Section {
+        namespace: TelemetrySection::NAMESPACE,
+        message: message.into(),
+    }
+}

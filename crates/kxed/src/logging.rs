@@ -39,11 +39,13 @@ impl FromStr for LogFormat {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Logging {
     filter: String,
     format: LogFormat,
     buffered_lines: usize,
+    #[cfg(feature = "otel")]
+    telemetry: Option<crate::telemetry::TelemetrySettings>,
 }
 
 impl Default for Logging {
@@ -52,17 +54,33 @@ impl Default for Logging {
             filter: DEFAULT_FILTER.to_owned(),
             format: LogFormat::Text,
             buffered_lines: DEFAULT_BUFFERED_LINES,
+            #[cfg(feature = "otel")]
+            telemetry: None,
         }
     }
 }
 
+impl std::fmt::Debug for Logging {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut debug = formatter.debug_struct("Logging");
+        debug
+            .field("filter", &self.filter)
+            .field("format", &self.format)
+            .field("buffered_lines", &self.buffered_lines);
+        #[cfg(feature = "otel")]
+        debug.field("otlp", &self.telemetry.is_some());
+        debug.finish()
+    }
+}
+
 impl Logging {
-    /// 不读环境变量的默认值：`info`、`text`、8192 行缓冲。
+    /// 不读环境变量与配置的默认值：`info`、`text`、8192 行缓冲，不导出 OTLP。
     pub fn new() -> Self {
         Self::default()
     }
 
     /// 在默认值之上读取 `RUST_LOG` 与 `KXED_LOG_FORMAT`；空值视为未设置，非法值报错而不是静默回退。
+    /// `otel` 构建另按 `ConfigLoader::new()` 读取 `telemetry` 配置段。
     pub fn from_env() -> Result<Self, LoggingError> {
         let mut logging = Self::new();
         if let Some(filter) = variable(FILTER_VARIABLE)? {
@@ -71,7 +89,25 @@ impl Logging {
         if let Some(format) = variable(FORMAT_VARIABLE)? {
             logging.format = format.parse()?;
         }
+        #[cfg(feature = "otel")]
+        {
+            let repository = crate::ConfigLoader::new()
+                .load()
+                .map_err(LoggingError::Config)?;
+            logging = logging.telemetry(&repository)?;
+        }
         Ok(logging)
+    }
+
+    /// 按给定配置的 `telemetry` 段决定是否导出 OTLP traces 与 HTTP 指标。
+    #[cfg(feature = "otel")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "otel")))]
+    pub fn telemetry(mut self, repository: &crate::ConfigRepository) -> Result<Self, LoggingError> {
+        self.telemetry = repository
+            .section::<crate::telemetry::TelemetrySection>()
+            .and_then(|section| section.settings())
+            .map_err(LoggingError::Config)?;
+        Ok(self)
     }
 
     pub fn filter(mut self, directives: impl Into<String>) -> Self {
@@ -99,6 +135,15 @@ impl Logging {
             .buffered_lines_limit(self.buffered_lines)
             .finish(std::io::stdout());
         let counter = LogDropCounter(writer.error_counter());
+        #[cfg(feature = "otel")]
+        if let Some(settings) = &self.telemetry {
+            let telemetry = crate::telemetry::install(settings, &self.filter, self.format, writer)?;
+            return Ok(LogGuard {
+                _telemetry: Some(telemetry),
+                _worker: worker,
+                counter,
+            });
+        }
         let builder = tracing_subscriber::fmt()
             .with_env_filter(filter)
             .with_writer(writer);
@@ -108,15 +153,19 @@ impl Logging {
         };
         installed.map_err(|_| LoggingError::AlreadyInstalled)?;
         Ok(LogGuard {
+            #[cfg(feature = "otel")]
+            _telemetry: None,
             _worker: worker,
             counter,
         })
     }
 }
 
-/// 持有后台写入线程；drop 时刷出缓冲，所以要活到 `main` 结束。
+/// 持有后台写入线程与 OTLP 导出；drop 时先刷出 trace 与指标再刷出日志缓冲，所以要活到 `main` 结束。
 #[must_use = "dropping the guard stops the log writer"]
 pub struct LogGuard {
+    #[cfg(feature = "otel")]
+    _telemetry: Option<crate::telemetry::Providers>,
     _worker: WorkerGuard,
     counter: LogDropCounter,
 }
@@ -144,10 +193,16 @@ impl LogDropCounter {
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum LoggingError {
-    InvalidFilter { source: ParseError },
+    InvalidFilter {
+        source: ParseError,
+    },
     InvalidFormat(String),
     NonUnicodeEnvironment(&'static str),
     AlreadyInstalled,
+    /// `telemetry` 配置段无法加载或校验失败。
+    Config(crate::ConfigError),
+    /// OTLP exporter 无法构建。
+    Exporter(String),
 }
 
 impl std::fmt::Display for LoggingError {
@@ -165,6 +220,8 @@ impl std::fmt::Display for LoggingError {
             Self::AlreadyInstalled => {
                 formatter.write_str("a global tracing subscriber is already installed")
             }
+            Self::Config(error) => write!(formatter, "telemetry configuration is invalid: {error}"),
+            Self::Exporter(error) => formatter.write_str(error),
         }
     }
 }
@@ -173,6 +230,7 @@ impl std::error::Error for LoggingError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::InvalidFilter { source } => Some(source),
+            Self::Config(error) => Some(error),
             _ => None,
         }
     }

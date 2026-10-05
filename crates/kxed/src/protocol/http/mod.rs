@@ -13,6 +13,8 @@ mod trace;
 
 pub(crate) use admission::track_http_requests;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
+#[cfg(feature = "otel")]
+pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]
 pub(crate) use trace::{inbound_request_id, trace_parent};
 

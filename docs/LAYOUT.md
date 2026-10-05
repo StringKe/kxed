@@ -327,6 +327,7 @@ crates/kxed/src/
   plugin/                  kxed-core Plugin SPI re-export
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
+  telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot
   api.rs                   framework Result 与 kxed-core AppErr re-export

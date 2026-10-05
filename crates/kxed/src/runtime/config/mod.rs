@@ -15,11 +15,13 @@ pub use limits::{
     MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 pub(crate) use residents::ResidentsSection;
+#[cfg(feature = "compression")]
+pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
     process_capabilities, validate_udp_idle_timeout, CompressionSettings, H2Settings,
     HttpServeConfig, ServerBindings, ServerSection, TlsSettings,
 };
-pub(crate) use static_files::StaticMount;
+pub(crate) use static_files::{StaticFilesSection, StaticMount};
 pub(crate) use tasks::{
     validate_task_concurrency, validate_task_settings, TaskStorageBackend, TasksSection,
 };

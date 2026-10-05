@@ -3,6 +3,8 @@ mod h2;
 mod http;
 mod tls;
 
+#[cfg(feature = "compression")]
+pub(crate) use compression::CompressionLevel;
 pub(crate) use compression::CompressionSettings;
 pub(crate) use h2::H2Settings;
 pub(crate) use tls::TlsSettings;

@@ -8,6 +8,8 @@ mod app_slot;
 ))]
 mod auth_outage;
 mod codec_rejection;
+#[cfg(feature = "compression")]
+mod compression_responses;
 mod config_repository;
 mod config_strict;
 mod dispatch_deadline;
@@ -75,8 +77,12 @@ mod log_redaction;
 mod logging_init;
 mod map_reduce_panic;
 mod metrics_upkeep;
+#[cfg(feature = "multipart")]
+mod multipart_uploads;
 mod official_plugins;
 mod operations_isolation;
+#[cfg(feature = "otel")]
+mod otel_export;
 #[cfg(all(feature = "authz", feature = "security", feature = "session-memory"))]
 mod plugin_metrics;
 mod plugin_registry;
@@ -89,6 +95,8 @@ mod readiness_reasons;
 mod runtime_surface;
 #[cfg(all(feature = "auth-session", feature = "session-memory"))]
 mod session_handler_deadline;
+#[cfg(feature = "static-files")]
+mod static_files_mounts;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，
 // 声明一次避免重复编译。
 #[allow(dead_code)]

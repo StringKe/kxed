@@ -18,6 +18,8 @@ pub(crate) fn inbound_request_id(headers: &HeaderMap) -> Option<Arc<str>> {
 pub(crate) struct TraceParent {
     pub(crate) trace_id: [u8; 16],
     pub(crate) parent_id: [u8; 8],
+    /// W3C trace-flags，最低位为上游的采样决定。
+    pub(crate) flags: u8,
 }
 
 /// W3C Trace Context version 00：`00-<32 hex>-<16 hex>-<2 hex>`，全零 id 无效。
@@ -29,7 +31,7 @@ pub(crate) fn trace_parent(headers: &HeaderMap) -> Option<TraceParent> {
     if parts.next().is_some() || version != "00" || flags.len() != 2 {
         return None;
     }
-    const_hex::decode_to_array::<_, 1>(flags).ok()?;
+    let [flags] = const_hex::decode_to_array::<_, 1>(flags).ok()?;
     let lowercase = |text: &str| !text.bytes().any(|byte| byte.is_ascii_uppercase());
     if !lowercase(trace) || !lowercase(parent) {
         return None;
@@ -46,10 +48,12 @@ pub(crate) fn trace_parent(headers: &HeaderMap) -> Option<TraceParent> {
     Some(TraceParent {
         trace_id,
         parent_id,
+        flags,
     })
 }
 
 /// 每个 HTTP 请求一个 span，handler 的 poll、响应体与析构都在其中，日志自动带上 `request_id`。
+#[cfg(not(feature = "otel"))]
 pub(crate) fn http_span(
     request_id: &str,
     method: &str,
@@ -64,11 +68,42 @@ pub(crate) fn http_span(
         trace_id = tracing::field::Empty,
         parent_id = tracing::field::Empty,
     );
+    record_trace_parent(&span, trace);
+    span
+}
+
+/// otel 构建额外带 semantic conventions 字段：`otel.name`、`otel.kind` 决定导出的 span 名与类型，
+/// `http.response.status_code` 在响应产生时补记。
+#[cfg(feature = "otel")]
+pub(crate) fn http_span(
+    request_id: &str,
+    method: &str,
+    route: &str,
+    trace: Option<TraceParent>,
+) -> tracing::Span {
+    let span = tracing::info_span!(
+        "http_request",
+        request_id,
+        method,
+        route,
+        trace_id = tracing::field::Empty,
+        parent_id = tracing::field::Empty,
+        otel.name = format!("{method} {route}"),
+        otel.kind = "server",
+        http.request.method = method,
+        http.route = route,
+        http.response.status_code = tracing::field::Empty,
+    );
+    record_trace_parent(&span, trace);
+    crate::telemetry::link(&span, trace);
+    span
+}
+
+fn record_trace_parent(span: &tracing::Span, trace: Option<TraceParent>) {
     if let Some(trace) = trace {
         span.record("trace_id", const_hex::encode(trace.trace_id).as_str());
         span.record("parent_id", const_hex::encode(trace.parent_id).as_str());
     }
-    span
 }
 
 #[cfg(test)]
