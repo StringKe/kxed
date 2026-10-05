@@ -56,7 +56,7 @@ impl TaskStoreScope {
         self.clustered() && splits(self.locality, self.acknowledged)
     }
 
-    /// 启动时已在集群中的分裂存储由 [`startup_error`] 拒绝；这里只覆盖运行期才加入集群的进程，
+    /// 启动时已在集群中的分裂存储由 `startup_error` 拒绝；这里只覆盖运行期才加入集群的进程，
     /// 正在服务的进程不能因成员变化退出，所以只 warn 并置 `kxed_task_storage_degraded`。
     pub fn evaluate(
         locality: TaskStoreLocality,
