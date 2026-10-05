@@ -20,11 +20,12 @@ edition = "2021"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 [patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
 fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某次发布，给三处都加同一个 `rev = "<commit>"`。
+`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给 `[dependencies]` 与 `[patch.crates-io]` 的每一项都加同一个 `rev = "<commit>"`。CI 的 `readme-consumer` job 在仓库外按这两个代码块原样建工程，用当前 commit 构建并运行。
 
 在 `src/main.rs` 中注册 HTTP 路由：
 
@@ -50,7 +51,7 @@ cargo generate-lockfile
 cargo run --locked
 ```
 
-另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout，返回的 guard 要活到 `main` 结束。
+另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口；HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin，见 [SECURITY.md](SECURITY.md)。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout，返回的 guard 要活到 `main` 结束。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。
 
 handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`：卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
@@ -94,8 +95,8 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 | 数据 | 跨主机时的要求 |
 |---|---|
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
-| Session 与 Cache | Session 用 `SessionPlugin::redis()`；Cache plugin 只有进程内实现，跨进程共享的缓存直接用 Redis plugin。进程内的 store 在集群里每个进程各一份，启动时写 warn |
-| Livecell 上传 | `UploadHandler` 写全集群可读的共享存储 |
+| Session、Cache 与限流 | `SessionPlugin::redis()`、`CachePlugin::redis()`（feature `cache-redis`）与 `SecurityPlugin::redis()`（feature `security-redis`）。进程内实现在集群里每个进程各一份，配置了 `fabric.seeds` 的进程未设承认键时启动失败 |
+| Livecell 上传 | `UploadHandler` 写全集群可读的共享存储，部署清单见 [Livecell 多进程](deploy/README.md#livecell-多进程) |
 | Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-n1) |
 
 Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner 退出后从浏览器允许恢复的字段重挂。Rust 私有内存和进行中的上传不恢复。多实例上传需要共享存储，详见 [Livecell 合同](docs/LIVECELL.md)。
@@ -104,14 +105,15 @@ Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner �
 
 ## 依赖补丁
 
-kxed 依赖的 `fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有仓库内 [`third_party/`](third_party/README.md) 的补丁：
+kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有仓库内 [`third_party/`](third_party/README.md) 的补丁：
 
 | crate | 补丁修复的问题 | 不打补丁时 |
 |---|---|---|
-| `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点 | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连 |
+| `chitchat` 0.13.0 | 以多字节 UTF-8 字符开头的 gossip key 不再越界 panic | 持有集群 PSK 的成员写入这样的 key，会让接收方的 chitchat task panic |
+| `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
 | `sqlx-core` 0.9.0 | 连接回池时直接丢弃失联连接；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
-Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的两行。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
 
 ## 平台支持
 
@@ -129,7 +131,7 @@ Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿�
 - [Fly 教程](docs/FLY-GUIDE.md)：从零编写 CRUD 应用。
 - [部署指南](deploy/README.md)：Compose、EC2、Kubernetes 与可观测性。
 - [贡献指南](CONTRIBUTING.md)：代码规范、测试和提交要求。
-- [变更记录](CHANGELOG.md)：按版本列出用户可见的行为变化与迁移方式。
+- [变更记录](CHANGELOG.md)：用户可见的行为变化与迁移方式，发布前记在 Unreleased。
 - [发布流程](docs/RELEASING.md)：版本号、tag、crate 发布顺序与发布后核对。
 
 ## 验证

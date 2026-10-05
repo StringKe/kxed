@@ -10,6 +10,8 @@
 | `fred-10.1.0.crate` | `3a7b2fd0f08b23315c13b6156f971aeedb6f75fb16a29ac1872d2eabccc1490e` |
 | `sqlx-core-0.9.0.crate` | `05b44e85bf579a8eeb4ceaa77a3a523baf2bf0e9bac7e40f405d537b5d2d5ccb` |
 
+副本是 path 包，`cargo audit` 审计根锁时看不到它们对应的上游版本。gate 的 `advisory` 步因此按副本的上游名与版本另外合成一份 crates.io 来源的锁文件审计，规则见 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁)。RustSec 对这些上游版本发布 advisory 时门禁 FAIL，处置是升级到上游修复版并删除副本，不加 ignore。
+
 ## chitchat 0.13.0
 
 副本来自 crates.io 发布包 `chitchat-0.13.0`，删掉了 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`，修改在 `src/listener.rs` 的 `trigger_event`。
@@ -26,7 +28,15 @@
 
 ## fred 10.1.0
 
-副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，`src/router/commands.rs` 的 `process_ask`、`process_moved`，以及回复配对涉及的 `src/protocol/types.rs`（`ProtocolFrame::into_resp3_reply`）、`src/protocol/connection.rs`（`Connection::subscribed` 及其读写处）、`src/router/types.rs` 的 `poll_connection`、`src/router/responses.rs` 的 `check_pubsub_message`、`preprocess_frame` 与 `src/router/utils.rs` 的 `process_response`。
+副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，`src/router/commands.rs` 的 `process_ask`、`process_moved`，以及回复配对涉及的 `src/protocol/types.rs`（`ProtocolFrame::into_resp3_reply`）、`src/protocol/connection.rs`（`Connection::subscribed` 及其读写处）、`src/router/types.rs` 的 `poll_connection`、`src/router/responses.rs` 的 `check_pubsub_message`、`preprocess_frame` 与 `src/router/utils.rs` 的 `process_response`，以及握手读回复的 `src/protocol/connection.rs`（`ExclusiveConnection::request_response`）。
+
+### 握手期间对端关闭被报成协议错误
+
+**上游缺陷。** `ExclusiveConnection::request_response` 读到 EOF 时返回 `Ok(Resp3Frame::Null)`。AUTH 的回复处理把 Null 交给 `frame_into_string`，得到 `Protocol Error: Expected string.`；`fail_fast` 的 client 直接把它当成协议错误失败，不按重连策略重试。没有密码时握手只发 PING，Null 被当成正常回复，连接已经关闭却静默通过。端口代理或正在重启的节点在握手期间关闭连接时就会走到这条路径。
+
+**补丁。** 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，`Display` 为 `IO Error: Connection closed before reply.`，按重连策略处理。RESP 的 null 回复仍以 `Some` 到达，不受影响。
+
+**回归测试。** `plugins/redis/tests/lifecycle/startup.rs` 的 `a_peer_closing_during_authentication_fails_start_as_an_io_error` 与 `a_client_without_fail_fast_reconnects_past_a_handshake_closed_by_the_peer`（FakeRedis，进 gate）：前者断言 `fail_fast` 的启动错误是 IO 错误而不是 `Expected string`，后者断言关闭 `fail_fast` 的 client 越过被关闭的握手后连上。
 
 ### Backpressure 计数泄漏
 
