@@ -1,23 +1,33 @@
-//! 放置 quorum 的配置期校验。quorum 只有在超过集群实际规模的一半时才能保证
+//! 放置 quorum 的配置期推导与校验。quorum 只有在超过集群实际规模的一半时才能保证
 //! 唯一 owner，而进程启动时唯一能拿到的规模信息就是运维声明的 expected_nodes。
 
 use super::ConfigError;
 use crate::types::MAX_NODES;
 
-/// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，固定 1；
-/// `seeds` 非空却允许 1 会让被隔离的进程继续自认 owner，所以 fail-closed 拒绝启动。
+/// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，缺省 1；
+/// `seeds` 非空时缺省取 `expected_nodes / 2 + 1`，运维只声明规模，两个值不会配得互相矛盾。
+/// 两者都没给时无从推出多数派，fail-closed 拒绝启动。
 pub(super) fn placement_quorum(
     value: Option<&str>,
     expected_nodes: Option<&str>,
     seeds: &[String],
 ) -> Result<u16, ConfigError> {
+    let expected = parse_expected_nodes(expected_nodes)?;
     let quorum = match value.map(str::trim).filter(|value| !value.is_empty()) {
-        None => 1,
         Some(value) => value
             .parse::<u16>()
             .ok()
             .filter(|quorum| *quorum >= 1)
             .ok_or_else(|| ConfigError::Invalid("fabric.placement.quorum".into()))?,
+        None if seeds.is_empty() => 1,
+        None => match expected {
+            Some(expected) => expected / 2 + 1,
+            None => {
+                return Err(ConfigError::Invalid(
+                    "fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not".into(),
+                ))
+            }
+        },
     };
     reject_isolated_quorum(quorum, seeds)?;
     reject_unreachable_quorum(quorum)?;
@@ -26,8 +36,21 @@ pub(super) fn placement_quorum(
             "fabric.placement.quorum > 1 requires fabric.seeds; a seedless process can never reach it".into(),
         ));
     }
-    reject_minority_quorum(quorum, expected_nodes)?;
+    reject_minority_quorum(quorum, expected)?;
     Ok(quorum)
+}
+
+/// 错误只报字段路径，不回显输入值。
+fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, ConfigError> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    value
+        .parse::<u16>()
+        .ok()
+        .filter(|expected| *expected >= 1)
+        .map(Some)
+        .ok_or_else(|| ConfigError::Invalid("fabric.placement.expected_nodes".into()))
 }
 
 /// `boot` 对 direct 构造的配置复核同一条判据，所以判据与文案只有这一份。
@@ -51,20 +74,11 @@ pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), ConfigError> 
 }
 
 /// 声明了目标规模就把「quorum 必须是严格多数派」从部署 manifest 下沉到框架，
-/// compose、EC2、k8s 与自定义部署一并覆盖；不声明时保持既有行为。
-/// 错误只报字段路径，不回显输入值。
-fn reject_minority_quorum(quorum: u16, expected_nodes: Option<&str>) -> Result<(), ConfigError> {
-    let Some(expected) = expected_nodes
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    else {
+/// compose、EC2、k8s 与自定义部署一并覆盖；只给显式 quorum 时不做这条校验。
+fn reject_minority_quorum(quorum: u16, expected: Option<u16>) -> Result<(), ConfigError> {
+    let Some(expected) = expected else {
         return Ok(());
     };
-    let expected = expected
-        .parse::<u16>()
-        .ok()
-        .filter(|expected| *expected >= 1)
-        .ok_or_else(|| ConfigError::Invalid("fabric.placement.expected_nodes".into()))?;
     if u32::from(quorum) * 2 <= u32::from(expected) {
         return Err(ConfigError::Invalid(
             "fabric.placement.quorum must be a strict majority of fabric.placement.expected_nodes"

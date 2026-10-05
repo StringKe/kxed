@@ -1,0 +1,88 @@
+//! PSK 与轮换用接受钥的解析和校验。两条配置路径与 boot 复核都只调这里，错误只报字段路径，不回显密钥。
+
+use super::boot::is_loopback;
+use super::ConfigError;
+use crate::auth::FabricKey;
+use kxed_core::{ExposeSecret, SecretString};
+use std::net::SocketAddr;
+
+/// PSK 是 Noise 握手与 gossip AEAD 的唯一密钥材料，32 字节才与派生出的
+/// 256 位密钥强度相当；按 UTF-8 字节计，多字节字符不能凑短口令。
+pub const MIN_PSK_BYTES: usize = 32;
+
+/// `primary` 是发送钥：initiator 握手与 gossip 封装只用它。`accept` 只在接收侧多试一把，
+/// 供滚动轮换期间与持另一把钥的进程互通，轮换流程见 `docs/FABRIC-TRANSPORT.md`。
+#[derive(Clone, Debug)]
+pub struct FabricPsk {
+    pub primary: SecretString,
+    pub accept: Option<SecretString>,
+}
+
+impl FabricPsk {
+    pub fn new(primary: SecretString) -> Self {
+        Self {
+            primary,
+            accept: None,
+        }
+    }
+}
+
+pub(super) fn resolve(
+    primary: Option<SecretString>,
+    accept: Option<SecretString>,
+) -> Result<Option<FabricPsk>, ConfigError> {
+    let psk = match (primary, accept) {
+        (None, None) => return Ok(None),
+        (None, Some(_)) => {
+            return Err(ConfigError::Invalid(
+                "fabric.psk_accept requires fabric.psk".into(),
+            ))
+        }
+        (Some(primary), accept) => FabricPsk { primary, accept },
+    };
+    validate(Some(&psk))?;
+    Ok(Some(psk))
+}
+
+pub(super) fn validate(psk: Option<&FabricPsk>) -> Result<(), ConfigError> {
+    let Some(psk) = psk else {
+        return Ok(());
+    };
+    validate_secret("fabric.psk", &psk.primary)?;
+    if let Some(accept) = &psk.accept {
+        validate_secret("fabric.psk_accept", accept)?;
+        let primary = FabricKey::from_secret(&psk.primary).key_id();
+        if FabricKey::from_secret(accept).key_id() == primary {
+            return Err(ConfigError::Invalid(
+                "fabric.psk_accept must differ from fabric.psk".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_secret(field: &str, secret: &SecretString) -> Result<(), ConfigError> {
+    let secret = secret.expose_secret();
+    if secret.trim().is_empty() {
+        return Err(ConfigError::Invalid(format!("{field} cannot be empty")));
+    }
+    if secret.len() < MIN_PSK_BYTES {
+        return Err(ConfigError::Invalid(format!(
+            "{field} must be at least {MIN_PSK_BYTES} bytes"
+        )));
+    }
+    Ok(())
+}
+
+/// 回环默认 key 是公开常量，只能保护同一台主机内的进程；任一端点离开回环（含通配 bind）就必须有 PSK。
+pub(super) fn require_psk_off_loopback(
+    psk: Option<&FabricPsk>,
+    endpoints: [SocketAddr; 4],
+) -> Result<(), ConfigError> {
+    if psk.is_some() || endpoints.iter().all(|addr| is_loopback(addr.ip())) {
+        return Ok(());
+    }
+    Err(ConfigError::Invalid(
+        "fabric.psk is required when Fabric binds or advertises a non-loopback address".into(),
+    ))
+}

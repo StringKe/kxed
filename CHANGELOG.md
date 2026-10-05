@@ -95,8 +95,12 @@
 - SDUI：树的勾选联动结果 `CheckState` 改名 `TreeCheckState`，表格行勾选框的三态 `kxed_livecell_sdui::table::CheckState` 改名 `RowCheckState`，全局搜索的 `SearchError` 改名 `GlobalSearchError`，与检索 plugin 的 `SearchError` 区分。迁移：按新名替换导入与类型标注。
 - `#[task]` 字段与 `output`、`error`，`#[event]` 字段，`#[dispatch]` 参数与返回类型，`#[resident]` 的 `call`、`reply`、`error` 直接写出 `serde_json::Value`、`serde_json::Map` 等依赖 `deserialize_any` 的已知类型时编译失败，这些类型过去要到对端解码才失败。迁移：改成具体的结构体或枚举，或把 JSON 文本放进 `String`；识别范围见 `crates/macros/README.md`。
 - Fly：`ResourceContract::Record` 要求 `Serialize`，`kxed-livecell-fly` 的 `serde` 依赖不再是可选项。迁移：给记录类型加 `#[derive(Serialize)]`；SeaORM `Model` 通常已有。
+- Fabric：`fabric.placement.quorum` 不再有缺省值 1。`fabric.seeds` 非空且未给 quorum 时取 `fabric.placement.expected_nodes / 2 + 1`；两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`。显式 quorum 仍然有效，给了 expected_nodes 时仍须是它的严格多数派。迁移：多进程部署写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，可以删掉 `PLACEMENT__QUORUM`。
+- Fabric：`kxed_fabric::FabricConfig::psk` 的类型由 `Option<SecretString>` 改为 `Option<FabricPsk>`（`primary` 加可选 `accept`）。迁移：direct assembly 写 `Some(FabricPsk::new(secret))`。
 
 ### 新增
+
+- Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
 
 - 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。`/readyz` 不等这道门控，两进程冷启动后约一个接管跨度（默认 7.5s）内 Resident 调用可能返回 503 `resident_unavailable`。
 - 告警 `KxedSecurityRateBackendFailing`、`KxedPresenceAdmissionSaturated`、`KxedListenerErrors`、`KxedLivecellUploadStoreProcessLocal` 及 promtool 单测。

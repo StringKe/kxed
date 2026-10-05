@@ -7,7 +7,7 @@ const BETA: &str = "cluster-secret-beta-0123456789abcdef";
 
 fn psk_config(node: u128, cluster: &str, psk: &str) -> FabricConfig {
     let mut config = controlled_config(node, cluster);
-    config.psk = Some(SecretString::from(psk));
+    config.psk = Some(crate::FabricPsk::new(SecretString::from(psk)));
     config
 }
 
@@ -125,7 +125,7 @@ async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
             .await
             .expect("psk acceptor");
         let mut smaller_config = controlled_config(100, cluster);
-        smaller_config.psk = joiner_psk.map(SecretString::from);
+        smaller_config.psk = joiner_psk.map(|psk| crate::FabricPsk::new(SecretString::from(psk)));
         smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
         smaller_config.placement_quorum = 2;
         let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())

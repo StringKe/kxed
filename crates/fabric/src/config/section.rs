@@ -6,7 +6,7 @@ use std::time::Duration;
 #[derive(Deserialize)]
 pub(super) struct FabricSection {
     pub(super) cluster: Endpoint,
-    pub(super) gossip: Endpoint,
+    pub(super) gossip: GossipEndpoint,
     #[serde(default)]
     pub(super) seeds: Seeds,
     pub(super) cluster_id: String,
@@ -15,6 +15,8 @@ pub(super) struct FabricSection {
     pub(super) generation: Option<Scalar>,
     #[serde(default)]
     pub(super) psk: Option<kxed_core::SecretString>,
+    #[serde(default)]
+    pub(super) psk_accept: Option<kxed_core::SecretString>,
     #[serde(default)]
     pub(super) placement: Placement,
     #[serde(default)]
@@ -58,27 +60,25 @@ impl Default for Detector {
     }
 }
 
-#[derive(Deserialize)]
+/// 两项都可缺省：quorum 缺省由 expected_nodes 推出，推导与校验在 `config/placement.rs`。
+#[derive(Default, Deserialize)]
 pub(super) struct Placement {
-    pub(super) quorum: u16,
-    /// 运维声明的集群目标进程数。给了就要求 quorum 是它的严格多数派，
-    /// 把「配错 quorum 会选出两个 owner」从部署 manifest 下沉到框架启动校验。
+    #[serde(default)]
+    pub(super) quorum: Option<u16>,
     #[serde(default)]
     pub(super) expected_nodes: Option<u16>,
-}
-
-impl Default for Placement {
-    fn default() -> Self {
-        Self {
-            quorum: 1,
-            expected_nodes: None,
-        }
-    }
 }
 
 #[derive(Deserialize)]
 pub(super) struct Endpoint {
     pub(super) bind: String,
+    pub(super) advertise: Option<String>,
+}
+
+/// bind 缺省由 cluster bind 推出，推导在 `config/endpoint.rs`。
+#[derive(Deserialize)]
+pub(super) struct GossipEndpoint {
+    pub(super) bind: Option<String>,
     pub(super) advertise: Option<String>,
 }
 
@@ -128,14 +128,15 @@ impl ConfigSection for FabricSection {
     fn defaults() -> serde_json::Value {
         json!({
             "cluster": { "bind": "127.0.0.1:7900", "advertise": null },
-            "gossip": { "bind": "127.0.0.1:7901", "advertise": null },
+            "gossip": { "bind": null, "advertise": null },
             "seeds": [],
             "cluster_id": "kxed",
             "pod_ip": null,
             "node_id": null,
             "generation": null,
             "psk": null,
-            "placement": { "quorum": 1, "expected_nodes": null },
+            "psk_accept": null,
+            "placement": { "quorum": null, "expected_nodes": null },
             "detector": {
                 "phi_threshold": 8.0,
                 "gossip_interval": "500ms",

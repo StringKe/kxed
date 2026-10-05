@@ -5,16 +5,20 @@ use thiserror::Error;
 
 mod boot;
 mod detector;
+mod endpoint;
 mod placement;
+mod psk;
 mod section;
 mod seed;
 mod session;
 
-pub use boot::MIN_PSK_BYTES;
-use boot::{require_psk_off_loopback, validate_advertise, validate_psk};
+use boot::validate_advertise;
 pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
+use endpoint::gossip_bind;
 use placement::placement_quorum;
+use psk::require_psk_off_loopback;
+pub use psk::{FabricPsk, MIN_PSK_BYTES};
 use section::FabricSection;
 use session::{retire_deadline, validate_retire_deadline};
 
@@ -41,7 +45,7 @@ pub struct FabricConfig {
     pub cluster_advertise: SocketAddr,
     pub gossip_advertise: SocketAddr,
     pub seeds: Vec<String>,
-    pub psk: Option<kxed_core::SecretString>,
+    pub psk: Option<FabricPsk>,
     /// 放置视图一致性 quorum：与本机发布相同视图指纹的成员数（含本机）低于它时，
     /// 本机的 Resident/Cron 放置一律 degraded。`seeds` 非空时必须 >= 2，否则孤立进程会自认 owner。
     pub placement_quorum: u16,
@@ -82,8 +86,7 @@ impl FabricConfig {
         let pod_ip = get("POD_IP")?;
         let cluster_bind: SocketAddr =
             parse_addr(cluster_bind_value.as_deref().unwrap_or("127.0.0.1:7900"))?;
-        let gossip_bind: SocketAddr =
-            parse_addr(gossip_bind_value.as_deref().unwrap_or("127.0.0.1:7901"))?;
+        let gossip_bind = gossip_bind(cluster_bind, gossip_bind_value.as_deref())?;
         let cluster_advertise = resolve_advertise(
             cluster_advertise_value.as_deref(),
             cluster_bind,
@@ -132,9 +135,12 @@ impl FabricConfig {
                 ))
             }
         };
-        let psk = validate_psk(
+        let psk = psk::resolve(
             get("PSK")?
                 .or(get("FABRIC_PSK")?)
+                .map(kxed_core::SecretString::from),
+            get("PSK_ACCEPT")?
+                .or(get("FABRIC_PSK_ACCEPT")?)
                 .map(kxed_core::SecretString::from),
         )?;
         let detector = detector(
@@ -172,7 +178,7 @@ impl FabricConfig {
 
     fn from_settings(settings: &FabricSection) -> Result<Self, ConfigError> {
         let cluster_bind = parse_addr(&settings.cluster.bind)?;
-        let gossip_bind = parse_addr(&settings.gossip.bind)?;
+        let gossip_bind = gossip_bind(cluster_bind, settings.gossip.bind.as_deref())?;
         let cluster_advertise = resolve_advertise(
             settings.cluster.advertise.as_deref(),
             cluster_bind,
@@ -193,12 +199,10 @@ impl FabricConfig {
             .placement
             .expected_nodes
             .map(|expected| expected.to_string());
-        let placement_quorum = placement_quorum(
-            Some(&settings.placement.quorum.to_string()),
-            expected_nodes.as_deref(),
-            &seeds,
-        )?;
-        let psk = validate_psk(settings.psk.clone())?;
+        let quorum = settings.placement.quorum.map(|quorum| quorum.to_string());
+        let placement_quorum =
+            placement_quorum(quorum.as_deref(), expected_nodes.as_deref(), &seeds)?;
+        let psk = psk::resolve(settings.psk.clone(), settings.psk_accept.clone())?;
         require_psk_off_loopback(
             psk.as_ref(),
             [

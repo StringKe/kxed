@@ -33,8 +33,8 @@ impl FabricKey {
         Self::from_material(LOOPBACK_MATERIAL)
     }
 
-    pub fn for_config(psk: Option<&SecretString>) -> Self {
-        psk.map_or_else(Self::loopback, Self::from_secret)
+    pub fn for_config(psk: Option<&crate::FabricPsk>) -> Self {
+        psk.map_or_else(Self::loopback, |psk| Self::from_secret(&psk.primary))
     }
 
     fn from_material(material: &[u8]) -> Self {

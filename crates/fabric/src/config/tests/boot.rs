@@ -77,7 +77,7 @@ fn boot_validation_repeats_the_loopback_rule_for_direct_assembly() {
         config.validate_for_boot().unwrap_err().to_string(),
         REQUIRED
     );
-    config.psk = Some(kxed_core::SecretString::from(PSK));
+    config.psk = Some(FabricPsk::new(kxed_core::SecretString::from(PSK)));
     config.validate_for_boot().unwrap();
 }
 
@@ -108,7 +108,7 @@ fn repository_psk_follows_source_precedence_and_the_loopback_rule() {
         .load()
         .unwrap();
     let config = FabricConfig::from_repository(&from_dotenv).unwrap();
-    assert_eq!(config.psk.unwrap().expose_secret(), PSK);
+    assert_eq!(config.psk.unwrap().primary.expose_secret(), PSK);
 
     let overriding = format!("{PSK}-override");
     let repository = wildcard()
@@ -119,5 +119,5 @@ fn repository_psk_follows_source_precedence_and_the_loopback_rule() {
         .load()
         .unwrap();
     let config = FabricConfig::from_repository(&repository).unwrap();
-    assert_eq!(config.psk.unwrap().expose_secret(), overriding);
+    assert_eq!(config.psk.unwrap().primary.expose_secret(), overriding);
 }

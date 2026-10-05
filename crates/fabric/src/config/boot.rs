@@ -5,7 +5,7 @@
 use super::detector::validate_detector;
 use super::placement::{reject_isolated_quorum, reject_unreachable_quorum};
 use super::session::validate_retire_deadline;
-use super::{is_unspecified, ConfigError, FabricConfig};
+use super::{is_unspecified, psk, ConfigError, FabricConfig};
 use std::net::{IpAddr, SocketAddr};
 
 impl FabricConfig {
@@ -15,9 +15,9 @@ impl FabricConfig {
     pub fn validate_for_boot(&self) -> Result<(), ConfigError> {
         reject_isolated_quorum(self.placement_quorum, &self.seeds)?;
         reject_unreachable_quorum(self.placement_quorum)?;
-        validate_psk(self.psk.clone())?;
+        psk::validate(self.psk.as_ref())?;
         validate_advertise(self.cluster_advertise, self.gossip_advertise)?;
-        require_psk_off_loopback(self.psk.as_ref(), self.endpoints())?;
+        psk::require_psk_off_loopback(self.psk.as_ref(), self.endpoints())?;
         validate_detector(&self.detector)?;
         validate_retire_deadline(self.retire_deadline)
     }
@@ -30,41 +30,6 @@ impl FabricConfig {
             self.gossip_advertise,
         ]
     }
-}
-
-/// PSK 是 Noise 握手与 gossip AEAD 的唯一密钥材料，32 字节才与派生出的
-/// 256 位密钥强度相当；按 UTF-8 字节计，多字节字符不能凑短口令。
-pub const MIN_PSK_BYTES: usize = 32;
-
-pub(super) fn validate_psk(
-    psk: Option<kxed_core::SecretString>,
-) -> Result<Option<kxed_core::SecretString>, ConfigError> {
-    if let Some(ref secret) = psk {
-        use kxed_core::ExposeSecret;
-        let secret = secret.expose_secret();
-        if secret.trim().is_empty() {
-            return Err(ConfigError::Invalid("fabric.psk cannot be empty".into()));
-        }
-        if secret.len() < MIN_PSK_BYTES {
-            return Err(ConfigError::Invalid(format!(
-                "fabric.psk must be at least {MIN_PSK_BYTES} bytes"
-            )));
-        }
-    }
-    Ok(psk)
-}
-
-/// 回环默认 key 是公开常量，只能保护同一台主机内的进程；任一端点离开回环（含通配 bind）就必须有 PSK。
-pub(super) fn require_psk_off_loopback(
-    psk: Option<&kxed_core::SecretString>,
-    endpoints: [SocketAddr; 4],
-) -> Result<(), ConfigError> {
-    if psk.is_some() || endpoints.iter().all(|addr| is_loopback(addr.ip())) {
-        return Ok(());
-    }
-    Err(ConfigError::Invalid(
-        "fabric.psk is required when Fabric binds or advertises a non-loopback address".into(),
-    ))
 }
 
 pub(super) fn is_loopback(ip: IpAddr) -> bool {

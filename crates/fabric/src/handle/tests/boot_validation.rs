@@ -37,7 +37,7 @@ async fn boot_keeps_accepting_a_seedless_config_with_a_larger_quorum() {
 
 fn psk_config(secret: &str) -> FabricConfig {
     let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
-    config.psk = Some(kxed_core::SecretString::from(secret));
+    config.psk = Some(crate::FabricPsk::new(kxed_core::SecretString::from(secret)));
     config
 }
 
