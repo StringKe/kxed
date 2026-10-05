@@ -74,6 +74,33 @@ jobs:
       - name: rustdoc
         run: cargo xtask release --only rustdoc
 
+  readme-consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      KXED_REV: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate the README quick start outside the repository
+        run: cargo xtask readme-consumer --rev "$KXED_REV" --out "$RUNNER_TEMP/consumer"
+      - name: Build and run hello from git dependencies
+        working-directory: ${{ runner.temp }}/consumer
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
+          cp "$GITHUB_WORKSPACE/rust-toolchain.toml" .
+          cargo generate-lockfile
+          cargo build --locked
+          ./target/debug/my-backend &
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/ > body.txt && break
+            sleep 1
+          done
+          kill %1
+          grep -q 'hello from kxed' body.txt
+
   examples:
     runs-on: ubuntu-latest
     timeout-minutes: 90

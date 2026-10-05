@@ -18,6 +18,7 @@ mod livecell_cluster_smoke;
 mod mixed_cluster;
 mod package;
 mod protocol;
+mod readme_consumer;
 mod reliability;
 mod rooms_cluster;
 mod services;
@@ -55,6 +56,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "bench-compare" => bench_compare::run(args),
         "package" => no_arguments(&command, args, package::run),
         "guide-check" => no_arguments(&command, args, guide_check::run),
+        "readme-consumer" => readme_consumer::run(args),
         "protocol-smoke" => protocol::run_cli(args),
         "full-backend-token" => support::jwt::run_cli(args),
         "default-process-smoke" => no_arguments(&command, args, default_smoke::run),
@@ -117,6 +119,7 @@ fn print_help() {
            bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\
            package\n\
            guide-check\n\
+           {readme_consumer}\n\
            protocol-smoke [options]\n\
            full-backend-token [--jwt-key-file <path>] [--user <subject>]\n\
            default-process-smoke\n\
@@ -135,6 +138,7 @@ fn print_help() {
            k8s-runtime-prepare <context>\n\
            k8s-rolling\n\
            yaml-parse <path>...",
-        fuzz = fuzz::USAGE
+        fuzz = fuzz::USAGE,
+        readme_consumer = readme_consumer::USAGE
     );
 }
