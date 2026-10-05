@@ -1,0 +1,35 @@
+use crate::DatabaseConfig;
+use kxed_core::ExposeSecret;
+use sea_orm::{Database, DatabaseConnection, DbErr, RuntimeErr};
+use std::time::{Duration, Instant};
+
+const BUSY_RETRY: Duration = Duration::from_millis(20);
+
+impl DatabaseConfig {
+    /// 按本配置建连接池。多个进程同时首次把同一 SQLite 文件切到 WAL 时，锁升级直接返回 BUSY/LOCKED，
+    /// 不经过 busy handler；这两类错误在 `startup_timeout` 内重试，其余错误立即返回。
+    pub async fn connect(&self) -> Result<DatabaseConnection, DbErr> {
+        let deadline = Instant::now() + self.startup_timeout;
+        let sqlite = self.url.expose_secret().starts_with("sqlite:");
+        loop {
+            match Database::connect(self.connect_options()).await {
+                Err(error) if sqlite && busy(&error) && Instant::now() + BUSY_RETRY < deadline => {
+                    tokio::time::sleep(BUSY_RETRY).await;
+                }
+                connected => return connected,
+            }
+        }
+    }
+}
+
+/// SQLite 扩展错误码的低 8 位是主码：5 是 SQLITE_BUSY，6 是 SQLITE_LOCKED。
+fn busy(error: &DbErr) -> bool {
+    let DbErr::Conn(RuntimeErr::SqlxError(error)) = error else {
+        return false;
+    };
+    error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .and_then(|code| code.parse::<u32>().ok())
+        .is_some_and(|code| matches!(code & 0xff, 5 | 6))
+}

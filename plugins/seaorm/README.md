@@ -70,7 +70,9 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 每个进程对同一数据库最多占用 `database.max_connections + 1` 个连接，多出的 1 个是健康探测池。PostgreSQL 与 MySQL 的探测池按需建立；SQLite 下 SeaORM 建池时要查询 `sqlite_version()`，探测池在 ready 阶段就建连一次，这条连接空闲满 `database.idle_timeout` 后才释放。`sqlite::memory:` 每次解析都得到一个新的内存库，探测池连的不是业务库，业务池占满时的复查只能证明 SQLite driver 可用。Task 存储指向同一数据库时再加 `tasks.storage.max_connections`（默认 4）。N 个进程的总需求是 `N × (database.max_connections + 1 + tasks.storage.max_connections)`，N 按滚动升级峰值计（副本数加 `maxSurge`），这个总数加上运维与迁移连接必须低于数据库服务端上限（PostgreSQL `max_connections` 默认 100）。例如 5 个进程使用默认值共需 125 个连接，超过 PostgreSQL 默认上限，需下调 `database.max_connections` 或提高服务端上限。
 
-多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。
+多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。几个进程同时首次把同一文件切到 WAL 时，锁升级直接返回 `SQLITE_BUSY` 或 `SQLITE_LOCKED`，不经过 busy handler；`DatabaseConfig::connect()` 在 `database.startup_timeout` 内重试这两类错误，`SeaOrmPlugin` 建池走同一入口。
+
+需要在 plugin 启动之前拿到连接的应用（例如先建账户 service 再组装 `App`）读 typed section 后调用 `connect()`：`repository.section::<DatabaseConfig>()?.connect().await?`，得到的连接池与 `SeaOrmPlugin` 按同一配置建出，含归还检查与语句期限，但不带健康探测与 graceful close，由应用自己持有和关闭。
 
 ## State 与 lifecycle
 
@@ -90,7 +92,11 @@ SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它�
 
 单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
-shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`，其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
+shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`，其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction 和 entity API 继续由 SeaORM 提供。
+
+## 业务表迁移
+
+开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。多个进程同时启动时，PostgreSQL 与 MySQL 由应用用 advisory lock 或部署前的一次性迁移任务串行化；SQLite 文件库可以把迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁，其余进程排队后看到迁移已完成。用法示例见 `examples/fly-tenant/src/db/`。
 
 ## 审计实体
 

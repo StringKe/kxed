@@ -10,9 +10,10 @@ readme = "README.md"
 
 [features]
 default = ["postgres"]
-postgres = ["sea-orm/sqlx-postgres"]
-mysql = ["sea-orm/sqlx-mysql"]
-sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
+postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration?/sqlx-postgres"]
+mysql = ["sea-orm/sqlx-mysql", "sea-orm-migration?/sqlx-mysql"]
+sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration?/sqlx-sqlite"]
+migration = ["dep:sea-orm-migration"]
 with-rust_decimal = ["sea-orm/with-rust_decimal"]
 with-time = ["sea-orm/with-time"]
 stream = ["sea-orm/stream"]
@@ -30,6 +31,7 @@ sea-orm = { version = "2.0.2", default-features = false, features = [
     "with-json",
     "with-uuid",
 ] }
+sea-orm-migration = { version = "2.0.4", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }

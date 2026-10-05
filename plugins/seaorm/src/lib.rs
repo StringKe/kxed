@@ -5,6 +5,7 @@
 pub mod audit;
 mod cause;
 mod config;
+mod connect;
 mod dialect;
 mod health;
 mod memory;
@@ -20,6 +21,10 @@ pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;
+/// 业务表迁移用的 `MigratorTrait`、`MigrationTrait` 与 `SchemaManager`，版本与 `sea_orm` 一致。
+#[cfg(feature = "migration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
+pub use sea_orm_migration;
 
 pub type DatabasePool = DatabaseConnection;
 
@@ -29,6 +34,8 @@ mod backend_tests;
 mod cause_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
 mod config_tests;
+#[cfg(all(test, feature = "sqlite"))]
+mod journal_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod limit_tests;
 #[cfg(all(test, feature = "sqlite"))]

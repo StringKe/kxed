@@ -68,7 +68,7 @@ impl Plugin for SeaOrmPlugin {
                     .saturating_sub(started.elapsed())
                     .max(config.release_ping_timeout())
             };
-            let connection = timeout(startup_timeout, Database::connect(config.connect_options()))
+            let connection = timeout(startup_timeout, config.connect())
                 .await
                 .map_err(|_| {
                     tracing::warn!(kind = "timeout", "database startup timed out");
