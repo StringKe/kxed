@@ -1,4 +1,4 @@
-//! 登录来源：默认取连接对端，只有声明了可信代理才读 X-Forwarded-For 的最右一项。
+//! 登录来源：默认取连接对端，只有声明了可信代理才读转发头，取不到时退回对端。
 
 use super::service::Directory;
 use super::support::Browser;
@@ -51,6 +51,14 @@ async fn boot(
 
 /// 带对端地址与 X-Forwarded-For 提交一次登录，返回 service 收到的来源。
 async fn login_source(running: &RunningPluginHarness, directory: &Directory) -> Option<IpAddr> {
+    login_source_with(running, directory, &[("x-forwarded-for", FORWARDED)]).await
+}
+
+async fn login_source_with(
+    running: &RunningPluginHarness,
+    directory: &Directory,
+    forwarded: &[(&str, &str)],
+) -> Option<IpAddr> {
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,
@@ -64,10 +72,11 @@ async fn login_source(running: &RunningPluginHarness, directory: &Directory) -> 
         .method("POST")
         .uri("/account/login")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header("x-forwarded-for", FORWARDED)
-        .header(header::COOKIE, browser.cookie.clone().unwrap())
-        .body(Body::from(body))
-        .unwrap();
+        .header(header::COOKIE, browser.cookie.clone().unwrap());
+    for (name, value) in forwarded {
+        request = request.header(*name, *value);
+    }
+    let mut request = request.body(Body::from(body)).unwrap();
     let peer: SocketAddr = PEER.parse().unwrap();
     request.extensions_mut().insert(ConnectInfo(peer));
     let response = browser.router.clone().oneshot(request).await.unwrap();
@@ -91,6 +100,26 @@ async fn a_trusted_proxy_hands_over_the_rightmost_forwarded_address() {
     assert_eq!(
         login_source(&running, &directory).await,
         Some("198.51.100.4".parse().unwrap())
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_trusted_proxy_reads_real_ip_and_falls_back_to_the_peer_over_budget() {
+    let (mut running, directory) = boot(Some("forwarded_headers")).await.unwrap();
+    let real_ip = [("x-real-ip", "198.51.100.5")];
+    assert_eq!(
+        login_source_with(&running, &directory, &real_ip).await,
+        Some("198.51.100.5".parse().unwrap())
+    );
+    let padding = format!(
+        "{FORWARDED},{}",
+        " ".repeat(kxed_core::MAX_FORWARDED_HEADER_BYTES)
+    );
+    let oversized = [("x-forwarded-for", padding.as_str())];
+    assert_eq!(
+        login_source_with(&running, &directory, &oversized).await,
+        Some("10.0.0.7".parse().unwrap())
     );
     running.shutdown().await.unwrap();
 }

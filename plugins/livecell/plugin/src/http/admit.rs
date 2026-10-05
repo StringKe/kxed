@@ -5,6 +5,7 @@ use super::retry_after;
 use crate::ForwardSettings;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, HeaderMap, StatusCode};
+use kxed_core::forwarded_client;
 use kxed_livecell::Viewer;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -66,19 +67,10 @@ impl LocalGate {
 }
 
 /// 同名 subject 在不同 guard 下是不同身份，key 带 guard；地址与身份分属不同前缀，subject 不能冒用某个 IP 的桶。
-/// 只信任单层代理：X-Forwarded-For 取最右一项，即可信代理亲自追加的对端地址，左侧各项客户端可伪造。
+/// 转发来源按 `kxed_core::forwarded_client` 只信任单层代理，取不到时落到身份或对端。
 fn admission_source(trusts_forwarded: bool, caller: &Caller<'_>) -> Option<String> {
     if trusts_forwarded {
-        if let Some(client) = caller
-            .headers
-            .get_all("x-forwarded-for")
-            .iter()
-            .next_back()
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.rsplit(',').next())
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
+        if let Some(client) = forwarded_client(caller.headers) {
             return Some(format!("ip:{client}"));
         }
     }
@@ -146,6 +138,34 @@ mod tests {
             Some("ip:10.0.0.9")
         );
         assert_eq!(admission_source(false, &caller), None);
+    }
+
+    /// 不能解析为 IP 的转发值不进 key：否则客户端在可信代理前写任意字符串就能换桶。
+    #[test]
+    fn an_unparsable_forwarded_value_falls_back_to_the_peer() {
+        let mut headers = HeaderMap::new();
+        headers.append("x-forwarded-for", "10.0.0.9, rotate-me-1".parse().unwrap());
+        let viewer = Viewer::anonymous();
+        let caller = Caller {
+            headers: &headers,
+            viewer: &viewer,
+            peer: Some("10.0.0.1:80".parse().unwrap()),
+        };
+        assert_eq!(
+            admission_source(true, &caller).as_deref(),
+            Some("ip:10.0.0.1")
+        );
+        headers.clear();
+        headers.append("x-real-ip", "198.51.100.5".parse().unwrap());
+        let caller = Caller {
+            headers: &headers,
+            viewer: &viewer,
+            peer: None,
+        };
+        assert_eq!(
+            admission_source(true, &caller).as_deref(),
+            Some("ip:198.51.100.5")
+        );
     }
 
     #[test]

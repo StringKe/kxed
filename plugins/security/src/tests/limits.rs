@@ -9,7 +9,7 @@ use serde_json::json;
 use tower::ServiceExt;
 
 const MAX_BODY_LIMIT: u64 = 1 << 30;
-const MAX_FORWARDED_BYTES: usize = 2_048;
+const MAX_FORWARDED_BYTES: usize = kxed_core::MAX_FORWARDED_HEADER_BYTES;
 const MAX_RATE_KEY_BUCKETS: u64 = 65_536;
 
 #[test]

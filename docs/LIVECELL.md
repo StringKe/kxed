@@ -703,7 +703,7 @@ HTTP 面的限流 key 依次取：
 
 | 顺序 | 限流 key |
 | --- | --- |
-| 1 | `livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造） |
+| 1 | `livecell.forward.trusted_proxy = forwarded_headers` 时 `kxed_core::forwarded_client` 给出的来源 IP：`X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造），没有时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes 或解析不出 IP 时跳过这一项 |
 | 2 | 已认证 viewer 的 guard 加 subject |
 | 3 | 连接对端 IP |
 | 都没有 | 共用一个桶 |
