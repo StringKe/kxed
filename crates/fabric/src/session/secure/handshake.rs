@@ -1,4 +1,4 @@
-use super::SecureStream;
+use super::{RecordKeys, SecureStream};
 use crate::auth::{FabricKey, FabricKeyring, HandshakeRole, KeySlot};
 use crate::session::hello::check_hello_version;
 use crate::session::{HELLO_MAGIC, HELLO_VERSION};
@@ -39,7 +39,7 @@ pub(crate) async fn handshake(
     let prologue = prologue(remote, role)?;
     let mut message = [0u8; MAX_HANDSHAKE_MESSAGE];
     let mut payload = [0u8; MAX_HANDSHAKE_MESSAGE];
-    let (state, slot) = match role {
+    let (mut state, slot) = match role {
         HandshakeRole::Initiator => {
             let mut state = builder(&prologue, keys.primary(), role)?;
             let len = state
@@ -64,10 +64,11 @@ pub(crate) async fn handshake(
             (state, slot)
         }
     };
-    let transport = state
-        .into_stateless_transport_mode()
-        .map_err(io::Error::other)?;
-    Ok(SecureStream::new(stream, transport, slot))
+    if !state.is_handshake_finished() {
+        return Err(io::Error::other("Fabric handshake did not finish"));
+    }
+    let keys = RecordKeys::from_split(state.dangerously_get_raw_split(), role);
+    Ok(SecureStream::new(stream, keys, slot))
 }
 
 /// snow 的 `HandshakeState` 读失败后不可复用，每把钥都从同一 prologue 重建。

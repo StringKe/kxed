@@ -17,9 +17,9 @@ fn tell(id: u128) -> Bytes {
     ))
 }
 
-/// 每帧单独一条 record，返回各 record 的完整密文（含长度前缀）与接收端 transport。
-fn sealed_records(frames: &[Bytes]) -> (Vec<Vec<u8>>, Arc<snow::StatelessTransportState>) {
-    let (sender, receiver) = transport_pair(&crate::auth::FabricKey::loopback());
+/// 每帧单独一条 record，返回各 record 的完整密文（含长度前缀）与接收端密钥。
+fn sealed_records(frames: &[Bytes]) -> (Vec<Vec<u8>>, RecordKey) {
+    let (sender, receiver) = record_key_pair(&crate::auth::FabricKey::loopback());
     let mut nonce = 0;
     let records = frames
         .iter()
@@ -32,11 +32,7 @@ fn sealed_records(frames: &[Bytes]) -> (Vec<Vec<u8>>, Arc<snow::StatelessTranspo
     (records, receiver)
 }
 
-async fn first_error(
-    wire: Vec<u8>,
-    receiver: Arc<snow::StatelessTransportState>,
-    reads: usize,
-) -> std::io::Error {
+async fn first_error(wire: Vec<u8>, receiver: RecordKey, reads: usize) -> std::io::Error {
     let mut reader = RecordReader::new(wire.as_slice(), receiver);
     for _ in 0..reads {
         reader

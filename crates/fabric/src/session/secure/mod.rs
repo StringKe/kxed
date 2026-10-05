@@ -1,15 +1,17 @@
 //! Fabric TCP 的加密通道：明文 preamble、Noise NNpsk0 握手，之后全部字节走 record 层。
 
 use crate::auth::KeySlot;
-use snow::StatelessTransportState;
 use std::io;
-use std::sync::Arc;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 
+mod cipher;
 mod handshake;
 mod record;
 
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) use cipher::RecordKey;
+use cipher::RecordKeys;
 pub(crate) use handshake::handshake;
 #[cfg(test)]
 pub(crate) use handshake::PROLOGUE_CONTEXT;
@@ -21,12 +23,6 @@ pub(crate) use handshake::{preamble, NOISE_PARAMS, PREAMBLE_LEN};
 pub(crate) use record::{seal_records, MAX_RECORD_PLAIN};
 pub(crate) use record::{RecordReader, RecordWriter};
 
-/// reader 与 writer 各自持有方向计数器，只共享无状态的 transport。
-const _: fn() = || {
-    fn shared<T: Send + Sync>() {}
-    shared::<StatelessTransportState>();
-};
-
 pub(crate) struct SecureStream {
     reader: RecordReader<OwnedReadHalf>,
     writer: RecordWriter<OwnedWriteHalf>,
@@ -34,12 +30,11 @@ pub(crate) struct SecureStream {
 }
 
 impl SecureStream {
-    fn new(stream: TcpStream, transport: StatelessTransportState, slot: KeySlot) -> Self {
-        let transport = Arc::new(transport);
+    fn new(stream: TcpStream, keys: RecordKeys, slot: KeySlot) -> Self {
         let (read, write) = stream.into_split();
         Self {
-            reader: RecordReader::new(read, transport.clone()),
-            writer: RecordWriter::new(write, transport),
+            reader: RecordReader::new(read, keys.recv),
+            writer: RecordWriter::new(write, keys.send),
             slot,
         }
     }
@@ -86,11 +81,11 @@ pub(crate) async fn secure_pair() -> (SecureStream, SecureStream) {
     (initiator, responder.await.unwrap())
 }
 
-/// 不经 TCP 的一对已完成握手的 transport，供 record 层与 session 读写测试使用。
+/// 不经 TCP、已完成 NNpsk0 两条消息的一对 snow 握手状态（initiator, responder）。
 #[cfg(any(test, feature = "fuzz"))]
-pub(crate) fn transport_pair(
+pub(crate) fn noise_pair(
     key: &crate::auth::FabricKey,
-) -> (Arc<StatelessTransportState>, Arc<StatelessTransportState>) {
+) -> (snow::HandshakeState, snow::HandshakeState) {
     let params: snow::params::NoiseParams = NOISE_PARAMS.parse().unwrap();
     let psk = key.noise_psk();
     let build = || snow::Builder::new(params.clone()).psk(0, &psk).unwrap();
@@ -105,8 +100,25 @@ pub(crate) fn transport_pair(
     initiator
         .read_message(&message[..len], &mut payload)
         .unwrap();
-    (
-        Arc::new(initiator.into_stateless_transport_mode().unwrap()),
-        Arc::new(responder.into_stateless_transport_mode().unwrap()),
-    )
+    (initiator, responder)
+}
+
+/// 已完成握手的一方按生产路径取出的 record 密钥（发送, 接收）。
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) fn record_keys(
+    state: &mut snow::HandshakeState,
+    role: crate::auth::HandshakeRole,
+) -> (RecordKey, RecordKey) {
+    let keys = RecordKeys::from_split(state.dangerously_get_raw_split(), role);
+    (keys.send, keys.recv)
+}
+
+/// initiator 到 responder 一个方向的 record 密钥（发送方, 接收方），供 record 层与 session 读写测试使用。
+#[cfg(any(test, feature = "fuzz"))]
+pub(crate) fn record_key_pair(key: &crate::auth::FabricKey) -> (RecordKey, RecordKey) {
+    use crate::auth::HandshakeRole;
+    let (mut initiator, mut responder) = noise_pair(key);
+    let (sender, _) = record_keys(&mut initiator, HandshakeRole::Initiator);
+    let (_, receiver) = record_keys(&mut responder, HandshakeRole::Responder);
+    (sender, receiver)
 }

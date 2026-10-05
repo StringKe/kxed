@@ -199,12 +199,15 @@ pub use presence::{PresenceEntry, PresenceTable};
 pub(crate) use secure::SecureStream;
 #[cfg(feature = "fuzz")]
 pub(crate) use secure::{negotiate, MAX_HANDSHAKE_MESSAGE};
+#[cfg(test)]
+pub(crate) use secure::{
+    noise_pair, record_keys, secure_pair, RecordWriter, NOISE_PARAMS, PROLOGUE_CONTEXT,
+};
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use secure::{
-    preamble, seal_records, transport_pair, RecordReader, MAX_RECORD_PLAIN, PREAMBLE_LEN,
+    preamble, record_key_pair, seal_records, RecordKey, RecordReader, MAX_RECORD_PLAIN,
+    PREAMBLE_LEN,
 };
-#[cfg(test)]
-pub(crate) use secure::{secure_pair, RecordWriter, NOISE_PARAMS, PROLOGUE_CONTEXT};
 
 use ask::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound, reject_panicked,

@@ -19,6 +19,7 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 mod ack;
 mod cancellation;
+mod cipher_interop;
 mod credit;
 mod hello;
 mod lifecycle;
@@ -27,10 +28,17 @@ mod read;
 mod secure;
 mod write;
 
-/// 记录 writer 每次写出的密文，并用对端 transport 解回明文供断言。
+/// 记录 writer 每次写出的密文，并用对端的 snow transport 解回明文供断言：writer 的每次写出同时证明与 snow 互通。
 struct RecordedWrites {
     calls: Vec<Vec<u8>>,
-    opener: Arc<snow::StatelessTransportState>,
+    opener: snow::StatelessTransportState,
+}
+
+/// 同一次握手里 initiator 按生产路径取 record 发送钥，responder 留成 snow transport。
+fn sender_and_snow_opener() -> (RecordKey, snow::StatelessTransportState) {
+    let (mut initiator, responder) = noise_pair(&crate::auth::FabricKey::loopback());
+    let (sender, _) = record_keys(&mut initiator, crate::auth::HandshakeRole::Initiator);
+    (sender, responder.into_stateless_transport_mode().unwrap())
 }
 
 impl RecordedWrites {
@@ -68,14 +76,14 @@ fn open_records(
     plain
 }
 
-/// 不经 TCP 的加密管道：写端 `RecordWriter` 与读端 `RecordReader` 共用一对真实握手得到的 transport。
+/// 不经 TCP 的加密管道：写端 `RecordWriter` 与读端 `RecordReader` 用一次真实握手 split 出的同一方向密钥。
 fn sealed_pipe(
     capacity: usize,
 ) -> (
     RecordWriter<tokio::io::DuplexStream>,
     RecordReader<tokio::io::DuplexStream>,
 ) {
-    let (sender, receiver) = transport_pair(&crate::auth::FabricKey::loopback());
+    let (sender, receiver) = record_key_pair(&crate::auth::FabricKey::loopback());
     let (input, output) = tokio::io::duplex(capacity);
     (
         RecordWriter::new(input, sender),
@@ -84,8 +92,8 @@ fn sealed_pipe(
 }
 
 /// 已加密的一段明文，供同步读取测试用。
-fn sealed_bytes(plain: &[u8]) -> (Vec<u8>, Arc<snow::StatelessTransportState>) {
-    let (sender, receiver) = transport_pair(&crate::auth::FabricKey::loopback());
+fn sealed_bytes(plain: &[u8]) -> (Vec<u8>, RecordKey) {
+    let (sender, receiver) = record_key_pair(&crate::auth::FabricKey::loopback());
     let mut sealed = Vec::new();
     seal_records(&sender, &mut 0, plain, &mut sealed).unwrap();
     (sealed, receiver)
@@ -124,7 +132,7 @@ struct WriterHarness {
     cancel_rx: Receiver<u128>,
     writer: RecordWriter<RecordingWriter>,
     writes: Arc<Mutex<RecordedWrites>>,
-    sender: Arc<snow::StatelessTransportState>,
+    sender: RecordKey,
 }
 
 fn writer_harness(max: usize) -> WriterHarness {
@@ -133,7 +141,7 @@ fn writer_harness(max: usize) -> WriterHarness {
     let (ack_tx, ack_rx) = bounded::<QueuedAck>(CTRL_Q * ACK_BATCH_IDS);
     let (cancel_tx, cancel_rx) = bounded::<u128>(crate::types::ASK_SLOTS);
     let metrics = Arc::new(Metrics::default());
-    let (sender, opener) = transport_pair(&crate::auth::FabricKey::loopback());
+    let (sender, opener) = sender_and_snow_opener();
     let writes = Arc::new(Mutex::new(RecordedWrites {
         calls: Vec::new(),
         opener,

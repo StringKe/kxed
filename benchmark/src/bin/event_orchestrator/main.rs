@@ -96,9 +96,16 @@ async fn exercise(
     addresses: &[String],
 ) -> Result<(), String> {
     faults::deliver(nodes, 1, 128).await?;
+    let payloads = payload_filter()?;
     let mut run = 10;
     for (payload_bytes, all_publishers) in [(64, false), (1024, false), (16_384, false), (64, true)]
     {
+        if payloads
+            .as_ref()
+            .is_some_and(|payloads| !payloads.contains(&payload_bytes))
+        {
+            continue;
+        }
         let mut rates = Vec::with_capacity(3);
         for repetition in 1..=3 {
             rates.push(
@@ -115,6 +122,10 @@ async fn exercise(
                 "mode": if all_publishers { "all_publishers" } else { "single_publisher" }, "callbacks_per_second": rates[1],
             })
         );
+    }
+    if payloads.is_some() {
+        println!("EVENT_FILTERED compute and fault phases skipped by KXED_EVENT_BENCH_PAYLOADS");
+        return faults::drain(nodes, 120).await;
     }
     let expected: Vec<_> = (0..u64::from(compute::EVENTS))
         .map(kxed_bench::cpu::expected)
@@ -141,6 +152,21 @@ async fn exercise(
         faults::restart(launcher, nodes, namespace, addresses, 110).await?;
     }
     faults::drain(nodes, 120).await
+}
+
+/// 配对对照只需要矩阵里的个别载荷：`KXED_EVENT_BENCH_PAYLOADS=16384` 只跑这些 payload 的健康轮次。
+fn payload_filter() -> Result<Option<Vec<usize>>, String> {
+    let Ok(value) = std::env::var("KXED_EVENT_BENCH_PAYLOADS") else {
+        return Ok(None);
+    };
+    value
+        .split(',')
+        .map(|payload| match payload.trim().parse::<usize>() {
+            Ok(bytes @ (64 | 1024 | 16_384)) => Ok(bytes),
+            _ => Err("KXED_EVENT_BENCH_PAYLOADS lists 64, 1024 or 16384".to_string()),
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
 pub async fn converge(nodes: &mut [Node]) -> Result<(), String> {

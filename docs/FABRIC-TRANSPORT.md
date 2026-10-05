@@ -313,6 +313,8 @@ TCP 握手：
 
 record 层：每条 record 是 `[u16 LE 密文长度][AES-256-GCM 密文 ‖ 16 字节 tag]`，明文最多 65519 字节。明文内部仍是 u32 LE length-prefix 帧流，一个批次可以跨多条 record。nonce 是两个方向各自从 0 起的 u64 计数器，接收方只接受期望的下一个值。重放、重排、丢失、截断和篡改因此都在 tag 校验处失败，session 以 `kxed_fabric_session_closed_total{reason="protocol"}` 关闭。
 
+record 层不经 snow 的 transport：握手完成后取 Noise split 的两把 32 字节密钥（initiator 用第一把发送、第二把接收，responder 相反），直接交给 ring 的 AES-256-GCM，nonce 为 4 字节 0 加 u64 BE、AAD 为空，与 snow `StatelessTransportState` 逐字节相同，`crates/fabric/src/session/tests/cipher_interop.rs` 证明两个方向、两把 PSK、跨 record 边界都与 snow 互通。这样写侧把帧直接拷到当前 record 的长度前缀之后原地加密，读侧原地解密后只追加一次明文，去掉了 snow 接口要求的额外拷贝与清零。
+
 gossip：每个 UDP datagram 由 44 字节明文 header、AES-256-GCM 密文和 16 字节 tag 组成，header 整体作 AAD：
 
 | 字段 | 长度 | 内容 |

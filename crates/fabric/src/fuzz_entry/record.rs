@@ -1,17 +1,14 @@
 use crate::codec::{decode_rest, MAX_FRAME_REST};
-use crate::session::{seal_records, transport_pair, RecordReader, MAX_RECORD_PLAIN};
+use crate::session::{record_key_pair, seal_records, RecordKey, RecordReader, MAX_RECORD_PLAIN};
 use bytes::Bytes;
-use snow::StatelessTransportState;
 use std::future::Future;
 use std::io;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::task::{Context, Poll, Waker};
 
-type Pair = (Arc<StatelessTransportState>, Arc<StatelessTransportState>);
-
-fn pair() -> &'static Pair {
-    static PAIR: OnceLock<Pair> = OnceLock::new();
-    PAIR.get_or_init(|| transport_pair(super::loopback_key()))
+fn pair() -> &'static (RecordKey, RecordKey) {
+    static PAIR: OnceLock<(RecordKey, RecordKey)> = OnceLock::new();
+    PAIR.get_or_init(|| record_key_pair(super::loopback_key()))
 }
 
 /// 内存里的 `&[u8]` 读到底只会返回数据或 EOF，不会挂起，无需 runtime。
@@ -90,7 +87,7 @@ pub(super) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         plain.extend_from_slice(&frame.1);
     }
     // 另一次握手的会话密钥：结构合法、但 `pair()` 的 responder 解不开的密文。
-    let (stranger, _) = transport_pair(super::loopback_key());
+    let (stranger, _) = record_key_pair(super::loopback_key());
     let mut nonce = 0;
     let mut cipher = vec![0u8];
     seal_records(&stranger, &mut nonce, &plain[1..], &mut cipher).expect("seed records");

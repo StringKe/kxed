@@ -102,6 +102,7 @@
 
 - Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
 - Fabric：`fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）是只用于接收的第二把钥，PSK 可以按三阶段滚动重启轮换，不必整批重启；新增指标 `kxed_fabric_psk_accepted_total{key}`、`kxed_fabric_gossip_accepted_total{key}` 与 gauge `kxed_fabric_psk_accept_configured`。流程与判据见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。wire 格式与 `HELLO_VERSION` 不变。
+- benchmark：`kxed-event-orchestrator` 支持 `KXED_EVENT_BENCH_PAYLOADS`（逗号分隔的 64、1024、16384），只跑所列载荷的健康轮次并跳过计算与故障阶段，供配对对照使用。
 
 - 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。`/readyz` 不等这道门控，两进程冷启动后约一个接管跨度（默认 7.5s）内 Resident 调用可能返回 503 `resident_unavailable`。
 - 告警 `KxedSecurityRateBackendFailing`、`KxedPresenceAdmissionSaturated`、`KxedListenerErrors`、`KxedLivecellUploadStoreProcessLocal` 及 promtool 单测。
@@ -177,6 +178,7 @@
 
 ### 变更
 
+- Fabric record 层直接用 Noise split 出的密钥调用 ring 的 AES-256-GCM 原地加解密，写侧每字节只拷一次、读侧不再清零缓冲；线格式不变。
 - `kxed::testing` 改为 facade 模块，继续再导出 `PluginHarness`。
 - `kxed::tokio` 由 crate 再导出改为模块，原有路径不变，其中 `main` 与 `test` 自动补 crate 路径，只写 `#[kxed::tokio::main]` 不再要求 `tokio` 在作用域。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储。
