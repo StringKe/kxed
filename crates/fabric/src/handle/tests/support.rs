@@ -1,5 +1,9 @@
 use super::*;
 
+/// 等某个事件发生的守护上限，取 nextest 默认 profile 的 slow-timeout 总上限（60s）之内：
+/// 通过的运行在毫秒级完成，只有真失败才等满，慢机器上不再逐个调大。
+pub(super) const EVENT_LIMIT: Duration = Duration::from_secs(55);
+
 pub(super) async fn connect_direct(
     left: &FabricHandle,
     right: &FabricHandle,

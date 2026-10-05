@@ -45,7 +45,7 @@ async fn local_pair(handler: Arc<dyn MailboxHandler>) -> (FabricHandle, FabricHa
 }
 
 async fn wait_for(label: &str, condition: impl Fn() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !condition() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -70,7 +70,7 @@ async fn a_peer_session_cannot_settle_a_local_ask() {
             .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(30), started.notified())
+    tokio::time::timeout(EVENT_LIMIT, started.notified())
         .await
         .expect("local ask handler never started");
 
@@ -139,7 +139,7 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
             .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(30), started.notified())
+    tokio::time::timeout(EVENT_LIMIT, started.notified())
         .await
         .expect("remote ask handler never started");
     let live = current_session(&acceptor, peer).expect("live session");

@@ -175,7 +175,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         .expect("Fabric pair");
     let peer = receiver.local_id();
     tokio::time::timeout(
-        Duration::from_secs(30),
+        EVENT_LIMIT,
         pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
     )
     .await
@@ -188,7 +188,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         .expect("sender session")
         .grant_test_credit(EXTRA_TEST_CREDIT);
 
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         for sequence in 0..=crate::types::APP_INBOUND as u64 {
             tell_when_ready(&sender, peer, sequence).await;
         }
@@ -215,7 +215,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
     assert_eq!(receiver.session_count(), 1);
     receiver.pause_all_peers(false);
     tokio::time::timeout(
-        Duration::from_secs(30),
+        EVENT_LIMIT,
         handler.wait_processed(crate::types::APP_INBOUND),
     )
     .await
@@ -224,7 +224,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         *handler.processed.lock(),
         (1..=crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
     );
-    tokio::time::timeout(Duration::from_secs(30), wait_credit_settled(&sender, peer))
+    tokio::time::timeout(EVENT_LIMIT, wait_credit_settled(&sender, peer))
         .await
         .expect("credit window settles");
     assert_eq!(sender.session_count(), 1);
@@ -242,7 +242,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         .expect("Fabric pair");
     let peer = receiver.local_id();
     tokio::time::timeout(
-        Duration::from_secs(30),
+        EVENT_LIMIT,
         pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
     )
     .await
@@ -266,7 +266,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
             )
             .await
     });
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         handler.wait_for(&handler.admitted_asks, 1).await;
         for sequence in 0..crate::types::APP_INBOUND as u64 {
             tell_when_ready(&sender, peer, sequence).await;
@@ -280,7 +280,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
     .await
     .expect("inbound Ask overflow");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), ask)
+        tokio::time::timeout(EVENT_LIMIT, ask)
             .await
             .expect("Ask Busy reply")
             .expect("Ask task"),
@@ -299,7 +299,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
 
     receiver.pause_all_peers(false);
     tokio::time::timeout(
-        Duration::from_secs(30),
+        EVENT_LIMIT,
         handler.wait_processed(crate::types::APP_INBOUND),
     )
     .await
@@ -308,7 +308,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         *handler.processed.lock(),
         (0..crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
     );
-    tokio::time::timeout(Duration::from_secs(30), wait_credit_settled(&sender, peer))
+    tokio::time::timeout(EVENT_LIMIT, wait_credit_settled(&sender, peer))
         .await
         .expect("credit window settles");
     assert_eq!(sender.session_count(), 1);
