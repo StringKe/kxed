@@ -1,6 +1,6 @@
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::{App, Running};
-use crate::{AppErr, Result, ShutdownSignals};
+use crate::{Result, ShutdownSignals};
 use std::future::Future;
 use std::ops::Deref;
 use std::time::{Duration, Instant};
@@ -119,7 +119,7 @@ impl Supervised {
         if let Err(error) = or_force_exit(&mut signals, false, running.shutdown()).await {
             tracing::error!(error = %error, "runtime shutdown failed");
         }
-        Err(AppErr::message(format!("plugin failed terminally: {summary}")).into())
+        Err(format!("plugin failed terminally: {summary}").into())
     }
 
     /// 启动后的业务步骤失败时显式停机，不能靠 Drop；停机期间要收到两个信号才强制退出。

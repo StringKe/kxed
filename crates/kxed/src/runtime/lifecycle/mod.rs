@@ -4,8 +4,6 @@ mod drop;
 use super::http_connections::HttpConnectionDrain;
 use super::types::{Runtime, ShutdownTaskSet, TrackedChildTask};
 use crate::plugin::PluginReadiness;
-#[cfg(test)]
-use crate::AppErr;
 use drain::{drain_child_tasks, drain_runtime_tasks, drain_udp_receivers};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -81,7 +79,7 @@ impl Runtime {
     }
 
     #[cfg(test)]
-    pub(crate) async fn shutdown(self: &Arc<Self>) -> std::result::Result<(), AppErr> {
+    pub(crate) async fn shutdown(self: &Arc<Self>) -> std::result::Result<(), String> {
         self.begin_shutdown();
         if self.shutdown_started.swap(true, Ordering::AcqRel) {
             return Ok(());
@@ -104,7 +102,7 @@ impl Runtime {
         if errors.is_empty() {
             Ok(())
         } else {
-            Err(AppErr::message(errors.join("; ")))
+            Err(errors.join("; "))
         }
     }
 

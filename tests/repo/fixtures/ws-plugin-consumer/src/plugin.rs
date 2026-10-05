@@ -113,7 +113,7 @@ fn http_routes() -> Router {
 async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
     let greeting = ctx
         .state::<Greeting>()
-        .ok_or_else(|| AppErr::message("greeting state is missing"))?;
+        .ok_or_else(|| AppErr::internal("greeting state is missing"))?;
     let subject = ctx
         .identity()
         .map(|identity| identity.subject().to_owned())
@@ -146,7 +146,7 @@ pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
     let greeting = socket
         .app()
         .state::<Greeting>()
-        .ok_or_else(|| AppErr::message("greeting state is missing"))?;
+        .ok_or_else(|| AppErr::internal("greeting state is missing"))?;
     socket.bind(Uid(Bytes::from_static(b"fixture-user")))?;
     socket.join("lobby")?;
     while let Some(frame) = socket.recv().await? {

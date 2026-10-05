@@ -126,7 +126,7 @@ impl ConnectionFrame {
     pub(crate) fn into_binary_payload(self) -> std::result::Result<Bytes, AppErr> {
         match self {
             Self::Shared(ClientFrame::Event { body, .. } | ClientFrame::Bytes(body)) => Ok(body),
-            Self::LocalWebSocketText(_) => Err(AppErr::message(
+            Self::LocalWebSocketText(_) => Err(AppErr::internal(
                 "local WebSocket text reached a binary connection writer",
             )),
         }

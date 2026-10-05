@@ -151,8 +151,7 @@ pub(super) async fn compute_report(
     let mut response = HeaderMap::new();
     response.insert(
         PID_HEADER,
-        HeaderValue::from_str(&result.pids.to_string())
-            .map_err(|error| AppErr::message(error.to_string()))?,
+        HeaderValue::from_str(&result.pids.to_string()).map_err(AppErr::internal)?,
     );
     Ok((response, format!("{}\n", result.text)))
 }
@@ -175,8 +174,8 @@ async fn emit_partitions(
 
 /// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。
 fn unfinished(stage: &str, status: TaskStatus) -> AppErr {
-    AppErr::message(format!("{stage} ended as {}", status_name(status)))
-        .with_code("compute_unfinished")
+    let message = format!("{stage} ended as {}", status_name(status));
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message).with_code("compute_unfinished")
 }
 
 fn check_budget(text: &str) -> std::result::Result<(), AppErr> {

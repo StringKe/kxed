@@ -80,8 +80,10 @@ async fn business_server_errors_are_logged_per_route_without_their_message() {
     let _subscriber = tracing::subscriber::set_default(capture);
     kxed_core::testing::pin_callsite_interest();
     let runtime = http_shutdown_runtime().await;
-    let failing =
-        || async { Err::<(), _>(AppErr::message("card 4111 declined").with_code("billing_down")) };
+    let failing = || async {
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        Err::<(), _>(AppErr::new(status, "card 4111 declined").with_code("billing_down"))
+    };
     let router = AxumRouter::new()
         .route("/billing", axum::routing::get(failing))
         .route("/report", axum::routing::get(failing))

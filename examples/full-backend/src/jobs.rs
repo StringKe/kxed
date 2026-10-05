@@ -73,7 +73,7 @@ pub(super) async fn dispatch_report(
         uid: user,
         report: message.text,
     };
-    let options = TaskOptions::new(4096).map_err(|error| AppErr::message(error.to_string()))?;
+    let options = TaskOptions::new(4096).map_err(AppErr::internal)?;
     let options = with_client_key(options, &headers)?;
     let result = match query.delay_ms {
         None => ctx.submit(task, options).await,

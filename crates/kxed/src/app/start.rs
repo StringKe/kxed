@@ -3,9 +3,8 @@ use super::{App, Running};
 use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
 use crate::{
-    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, AppErr,
-    FabricHandle, FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner,
-    APP_SLOT,
+    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricHandle,
+    FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner, APP_SLOT,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -177,7 +176,7 @@ impl App {
 }
 
 pub(super) fn aborted_startup() -> BoxError {
-    AppErr::message("application startup was aborted").into()
+    "application startup was aborted".into()
 }
 
 /// 启动跑在独立 task 里：调用方被取消时它仍能把已启动 plugin 的 drain/shutdown 与 kernel 停机做完。
@@ -201,7 +200,7 @@ pub(super) fn spawn_startup(
         match task.await {
             Ok(result) => result,
             Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-            Err(error) => Err(AppErr::message(format!("startup task failed: {error}")).into()),
+            Err(error) => Err(format!("startup task failed: {error}").into()),
         }
     }
 }
@@ -222,7 +221,7 @@ async fn schedule_crons(
     if crons.is_empty() {
         return Ok(());
     }
-    let service = service.ok_or_else(|| AppErr::message("App::cron requires the TaskService"))?;
+    let service = service.ok_or("App::cron requires the TaskService")?;
     for schedule in crons {
         schedule(service.clone()).await?;
     }

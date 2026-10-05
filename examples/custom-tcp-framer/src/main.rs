@@ -21,7 +21,7 @@ impl TcpFramer for NewlineFramer {
             return Err(AppErr::from(Reject::TooLarge));
         }
         if payload.contains(&b'\n') {
-            return Err(AppErr::message(
+            return Err(AppErr::internal(
                 "newline-delimited payload cannot contain a newline",
             ));
         }

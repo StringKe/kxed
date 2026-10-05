@@ -237,7 +237,7 @@ impl<F> Drop for AdmittedResponse<F> {
 fn handler_panicked(guard: HttpRequestGuard) -> Response {
     guard.handler_panicked("request");
     attach_request_guard(
-        AppErr::message("HTTP handler panicked").into_response(),
+        AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "HTTP handler panicked").into_response(),
         guard,
     )
 }

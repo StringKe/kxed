@@ -263,7 +263,11 @@ mod tests {
         tracing::subscriber::with_default(errors, || {
             kxed_core::testing::pin_callsite_interest();
             for _ in 0..50 {
-                log_datagram_error(&window, &error_window, &AppErr::message("x"));
+                log_datagram_error(
+                    &window,
+                    &error_window,
+                    &AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "x"),
+                );
             }
         });
         assert_eq!(error_count.load(Ordering::SeqCst), 1);

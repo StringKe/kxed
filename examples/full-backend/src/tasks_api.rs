@@ -139,7 +139,7 @@ async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, Ap
 
 pub(super) fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
     ctx.state::<TaskService>()
-        .ok_or_else(|| AppErr::message("TaskService unavailable"))
+        .ok_or_else(|| AppErr::internal("TaskService unavailable"))
 }
 
 const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {

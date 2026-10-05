@@ -171,5 +171,5 @@ async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppE
 
 fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
     ctx.state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::message("database connection unavailable"))
+        .ok_or_else(|| AppErr::internal("database connection unavailable"))
 }

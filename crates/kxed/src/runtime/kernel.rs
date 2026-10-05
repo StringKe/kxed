@@ -1,6 +1,6 @@
 use super::types::Runtime;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
-use crate::{AppErr, FabricHandle, HandlerSlot, InternalFabricConfig, Result};
+use crate::{FabricHandle, HandlerSlot, InternalFabricConfig, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -166,10 +166,10 @@ fn combine_shutdown(
     match (plugin_result, kernel_result) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) => Err(Box::new(error)),
-        (Ok(()), Err(error)) => Err(AppErr::message(error).into()),
-        (Err(plugin), Err(kernel)) => Err(AppErr::message(format!(
+        (Ok(()), Err(error)) => Err(error.into()),
+        (Err(plugin), Err(kernel)) => Err(format!(
             "plugin shutdown failed: {plugin}; Fabric kernel shutdown failed: {kernel}"
-        ))
+        )
         .into()),
     }
 }

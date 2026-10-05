@@ -206,7 +206,7 @@ pub(super) async fn snapshot(
         } => Ok(format!(
             "round={round} pending={pending} settled={settled} fence={fence}\n"
         )),
-        RoomReply::Accepted => Err(AppErr::message("room returned an unexpected reply")),
+        RoomReply::Accepted => Err(AppErr::internal("room returned an unexpected reply")),
     }
 }
 

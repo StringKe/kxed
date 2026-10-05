@@ -141,13 +141,13 @@ pub(super) fn config_loader() -> ConfigLoader {
 }
 
 fn internal(message: &'static str) -> AppErr {
-    AppErr::message(message)
+    AppErr::internal(message)
 }
 
 /// 对外只给通用文本，底层错误写日志，否则运维区分不了连接、权限与数据错误。
 fn logged(message: &'static str, error: impl std::fmt::Display) -> AppErr {
     tracing::error!(error = %error, "{message}");
-    AppErr::message(message)
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message)
 }
 
 /// 数据源暂时不可用与 Task 接口同口径：503 由 `AppErr` 带上 Retry-After，客户端退避后重试。

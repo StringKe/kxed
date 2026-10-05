@@ -34,7 +34,7 @@ async fn handler_errors_are_counted_by_status_class() {
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/dependency", || async {
-                Err::<&'static str, _>(AppErr::message("database connection reset"))
+                Err::<&'static str, _>(AppErr::internal("database connection reset"))
             });
             router.get("/missing", || async {
                 let status = kxed::axum::http::StatusCode::NOT_FOUND;
@@ -53,6 +53,8 @@ async fn handler_errors_are_counted_by_status_class() {
     running.shutdown().await.expect("shutdown");
 
     assert!(failed.starts_with("HTTP/1.1 500"), "{failed:?}");
+    assert!(failed.ends_with("internal error"), "{failed:?}");
+    assert!(!failed.contains("database"), "{failed:?}");
     assert_eq!(responses(&metrics, "5xx"), 2);
     assert_eq!(responses(&metrics, "4xx"), 1);
     assert_eq!(responses(&metrics, "2xx"), 1);

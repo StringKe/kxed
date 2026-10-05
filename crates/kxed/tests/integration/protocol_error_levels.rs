@@ -171,7 +171,7 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
                     kxed::axum::http::StatusCode::BAD_REQUEST,
                     "client",
                 )),
-                b"internal" => Err(AppErr::message("internal")),
+                b"internal" => Err(AppErr::internal("internal")),
                 _ => {
                     explode(true);
                     Ok(())

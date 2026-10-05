@@ -30,8 +30,29 @@ fn rate_limited_io_and_config_errors_still_answer_internal_error() {
 }
 
 #[test]
+fn string_conversions_and_internal_hide_the_text_from_the_response() {
+    let leaked = "db password=hunter2 at 10.0.0.7";
+    for error in [
+        AppErr::from(leaked.to_owned()),
+        AppErr::from(leaked),
+        AppErr::internal(leaked),
+    ] {
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.to_string(), "internal error");
+        assert_eq!(error.code(), None);
+    }
+}
+
+#[test]
+fn an_explicit_internal_status_keeps_its_public_message() {
+    let error = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "search failed");
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.to_string(), "search failed");
+}
+
+#[test]
 fn a_repeated_detail_key_keeps_only_the_last_value() {
-    let error = AppErr::message("x")
+    let error = AppErr::new(StatusCode::CONFLICT, "x")
         .with_detail("task_id", "1")
         .with_detail("task_id", "2");
     assert_eq!(error.detail("task_id"), Some("2"));
@@ -40,12 +61,12 @@ fn a_repeated_detail_key_keeps_only_the_last_value() {
 
 #[test]
 fn the_error_code_travels_on_the_response_extensions() {
-    let coded = AppErr::message("billing backend failed")
+    let coded = AppErr::internal("billing backend failed")
         .with_code("billing_down")
         .into_response();
     let code = coded.extensions().get::<super::AppErrCode>().unwrap();
     assert_eq!(code.as_str(), "billing_down");
 
-    let plain = AppErr::message("plain").into_response();
+    let plain = AppErr::internal("plain").into_response();
     assert!(plain.extensions().get::<super::AppErrCode>().is_none());
 }

@@ -1,7 +1,6 @@
 use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
 use crate::{
-    plugin, AppCtx, AppErr, ConfigError, ConfigRepository, ConfigSection, Result, Runtime,
-    RuntimeOwner,
+    plugin, AppCtx, ConfigError, ConfigRepository, ConfigSection, Result, Runtime, RuntimeOwner,
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -104,7 +103,7 @@ impl Running {
         let mut owner = self
             .owner
             .take()
-            .ok_or_else(|| AppErr::message("runtime lifecycle is unavailable"))?;
+            .ok_or("runtime lifecycle is unavailable")?;
         owner.begin_shutdown();
         // 只停准入：连接的收口信号由 TransportPlugin::drain 发，在此之前各 plugin 的
         // begin_drain 还要往已建连接写最后一帧。
@@ -114,9 +113,7 @@ impl Running {
         let started = Instant::now();
         let result = match tokio::spawn(async move { owner.shutdown(runtime).await }).await {
             Ok(result) => result,
-            Err(error) => {
-                Err(AppErr::message(format!("runtime shutdown task failed: {error}")).into())
-            }
+            Err(error) => Err(format!("runtime shutdown task failed: {error}").into()),
         };
         tracing::info!(
             target: "kxed::plugin",

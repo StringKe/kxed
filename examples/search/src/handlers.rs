@@ -121,16 +121,16 @@ pub(crate) async fn query(
 fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
     let db = ctx
         .state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::message("database unavailable"))?;
+        .ok_or_else(|| AppErr::internal("database unavailable"))?;
     let search = ctx
         .state::<Search>()
-        .ok_or_else(|| AppErr::message("search unavailable"))?;
+        .ok_or_else(|| AppErr::internal("search unavailable"))?;
     Ok((db, search))
 }
 
 /// 数据库错误文本可能含表名与连接信息，不写进响应。
 fn database(_: kxed::plugins::seaorm::sea_orm::DbErr) -> AppErr {
-    AppErr::message("database error").with_code("database_error")
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "database error").with_code("database_error")
 }
 
 fn search_failure(error: SearchError) -> AppErr {
@@ -142,6 +142,7 @@ fn search_failure(error: SearchError) -> AppErr {
         SearchError::InvalidRequest(message) => {
             AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
         }
-        _ => AppErr::message("search failed").with_code("search_failed"),
+        _ => AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "search failed")
+            .with_code("search_failed"),
     }
 }

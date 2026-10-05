@@ -103,10 +103,10 @@ fn topic(group: u32) -> String {
 async fn publish_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
     while let Some(frame) = ws.recv().await? {
         let WsFrame::Binary(bytes) = frame else {
-            return Err(AppErr::message("S6 publish expects binary frames"));
+            return Err(bad_frame("S6 publish expects binary frames"));
         };
         if bytes.len() < 12 {
-            return Err(AppErr::message("S6 publish frame is too short"));
+            return Err(bad_frame("S6 publish frame is too short"));
         }
         let group = u32::from_le_bytes(bytes[..4].try_into().expect("4 bytes"));
         let sequence = u64::from_le_bytes(bytes[4..12].try_into().expect("8 bytes"));
@@ -130,17 +130,21 @@ async fn subscribe_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
     let frame = ws
         .recv()
         .await?
-        .ok_or_else(|| AppErr::message("S6 subscribe closed before declaring a group"))?;
+        .ok_or_else(|| bad_frame("S6 subscribe closed before declaring a group"))?;
     let WsFrame::Binary(bytes) = frame else {
-        return Err(AppErr::message("S6 subscribe expects a binary group frame"));
+        return Err(bad_frame("S6 subscribe expects a binary group frame"));
     };
     let group: [u8; 4] = bytes[..]
         .try_into()
-        .map_err(|_| AppErr::message("S6 subscribe group frame must be 4 bytes"))?;
+        .map_err(|_| bad_frame("S6 subscribe group frame must be 4 bytes"))?;
     ctx.join(&topic(u32::from_le_bytes(group)))?;
     ws.send_bytes(Bytes::from_static(JOINED))?;
     while ws.recv().await?.is_some() {}
     Ok(())
+}
+
+fn bad_frame(message: &'static str) -> AppErr {
+    AppErr::new(axum::http::StatusCode::BAD_REQUEST, message)
 }
 
 fn ack(status: u8, sequence: u64) -> Bytes {

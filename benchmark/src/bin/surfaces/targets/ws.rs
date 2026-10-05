@@ -60,7 +60,8 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
 async fn echo_kxed(mut ws: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
     while let Some(frame) = ws.recv().await? {
         let WsFrame::Binary(bytes) = frame else {
-            return Err(AppErr::message("S5 expects binary frames"));
+            let status = axum::http::StatusCode::BAD_REQUEST;
+            return Err(AppErr::new(status, "S5 expects binary frames"));
         };
         if ws.send_bytes(bytes).is_err() {
             break;

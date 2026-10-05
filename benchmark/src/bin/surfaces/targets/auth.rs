@@ -76,7 +76,7 @@ async fn login(ctx: AppCtx, session: Session) -> Result<&'static str, AppErr> {
         LoginOptions::default(),
     )
     .await
-    .map_err(|error| AppErr::from(error.to_string()))?;
+    .map_err(AppErr::internal)?;
     Ok("ok")
 }
 

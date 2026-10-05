@@ -208,5 +208,5 @@ fn cache_failed(error: CacheError) -> AppErr {
 }
 
 fn internal(message: &'static str) -> AppErr {
-    AppErr::message(message)
+    AppErr::internal(message)
 }

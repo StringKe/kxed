@@ -56,13 +56,11 @@ impl Router {
         }
     }
 
-    pub fn into_axum(self) -> std::result::Result<AxumRouter, AppErr> {
-        if let Some(error) = self.startup_errors.first() {
-            Err(AppErr::message(error.clone()))
+    pub fn into_axum(self) -> std::result::Result<AxumRouter, String> {
+        if let Some(error) = self.startup_errors.into_iter().next() {
+            Err(error)
         } else if !self.ws.is_empty() {
-            Err(AppErr::message(
-                "Router::into_axum cannot discard registered WebSocket routes",
-            ))
+            Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
         } else {
             Ok(self.inner)
         }

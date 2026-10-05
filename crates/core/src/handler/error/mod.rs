@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use std::borrow::Cow;
 use std::io::ErrorKind;
 use std::mem::{discriminant, Discriminant};
+use std::panic::Location;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -48,8 +49,15 @@ impl AppErr {
         }
     }
 
-    pub fn message(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
+    /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频）。
+    /// 要把文案发给客户端时写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, ..)`。
+    #[track_caller]
+    pub fn internal(detail: impl std::fmt::Display) -> Self {
+        let caller = Location::caller();
+        if let Some(suppressed) = INTERNAL_ERRORS.admit(caller, Instant::now()) {
+            tracing::error!(error = %detail, at = %caller, suppressed, "handler internal error");
+        }
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
     }
 
     /// 机器可读的错误码，写进 JSON 响应的 `error` 字段；只用 `[a-z0-9_]`。
@@ -132,18 +140,24 @@ impl std::fmt::Display for AppErr {
 
 impl std::error::Error for AppErr {}
 
+/// 字符串多半来自 `error.to_string()`，可能带路径、地址或 SQL，按 [`AppErr::internal`] 处理。
 impl From<String> for AppErr {
+    #[track_caller]
     fn from(value: String) -> Self {
-        Self::message(value)
+        Self::internal(value)
     }
 }
 
 impl From<&str> for AppErr {
+    #[track_caller]
     fn from(value: &str) -> Self {
-        Self::message(value)
+        Self::internal(value)
     }
 }
 
+const INTERNAL_MESSAGE: &str = "internal error";
+
+static INTERNAL_ERRORS: LazyLock<LogGate<&'static Location<'static>>> = LazyLock::new(LogGate::new);
 static IO_ERRORS: LazyLock<LogGate<ErrorKind>> = LazyLock::new(LogGate::new);
 static CONFIG_ERRORS: LazyLock<LogGate<Discriminant<crate::ConfigError>>> =
     LazyLock::new(LogGate::new);
@@ -154,7 +168,7 @@ impl From<std::io::Error> for AppErr {
         if let Some(suppressed) = IO_ERRORS.admit(value.kind(), Instant::now()) {
             tracing::error!(error = %value, kind = ?value.kind(), suppressed, "handler io error");
         }
-        Self::message("internal error")
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
     }
 }
 
@@ -164,7 +178,7 @@ impl From<crate::ConfigError> for AppErr {
         if let Some(suppressed) = CONFIG_ERRORS.admit(discriminant(&value), Instant::now()) {
             tracing::error!(error = %value, suppressed, "handler configuration error");
         }
-        Self::message("internal error")
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
     }
 }
 

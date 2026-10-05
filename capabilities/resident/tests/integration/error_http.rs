@@ -127,7 +127,7 @@ fn business_and_activation_errors_pass_through_the_business_mapping() {
     let business = AppErr::from(CallError::Business("seat taken".to_owned()));
     assert_eq!(business.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(business.code(), None);
-    assert_eq!(business.to_string(), "seat taken");
+    assert_eq!(business.to_string(), "internal error");
     assert!(CallError::Business(String::new()).may_have_executed());
     assert!(!CallError::Activate(String::new()).may_have_executed());
     assert!(!CallError::Activate(String::new()).is_retryable());

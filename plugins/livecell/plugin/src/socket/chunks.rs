@@ -121,7 +121,7 @@ pub(super) async fn send_body(
     body: &[u8],
 ) -> Result<ControlFlow<()>, AppErr> {
     let Ok(json) = String::from_utf8(body.to_vec()) else {
-        return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
+        return Err(AppErr::internal("Livecell proxy frame is not UTF-8"));
     };
     let frames = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
         .map_err(|total| {
