@@ -1,5 +1,5 @@
-use super::service_support::{options, settings, settled, until, Host, Probe};
-use super::support::DatabaseFixture;
+use super::service_support::{options, settings, settled, until, Host, Probe, STORAGE_SETTLE};
+use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::{
     CancellationToken, IdempotencyKey, InstanceTrigger, TaskOutcome, TaskStatus, TaskSubmitError,
 };
@@ -31,7 +31,7 @@ async fn linked_cancel_survives_handle_drop_and_is_visible_after_reconnect() {
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let remote = follower.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&remote))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&remote))
             .await
             .unwrap()
             .unwrap()
@@ -71,7 +71,7 @@ async fn linked_cancel_reaches_a_handler_running_on_another_instance() {
     until(|| executor.state.attempts.lock().unwrap().len() == 1).await;
     token.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&queued))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&queued))
             .await
             .unwrap()
             .unwrap()
@@ -116,7 +116,7 @@ async fn duplicate_admission_cannot_replace_the_first_cancellation_token() {
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     first.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -131,8 +131,8 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
     config.result_items = 1;
-    // 期限同时约束接纳写入；真实库并发轮次里 100ms 偶尔不够首个提交 COMMIT，会得到 CommitUnknown。
-    config.admission_deadline = Duration::from_secs(1);
+    // 名额满时等到期限的 AdmissionTimeout 由内存集成用例 capacity_lifecycle 证明；这里的期限不在被测范围内。
+    config.admission_deadline = UNTESTED_DEADLINE;
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let first = CancellationToken::new();
     let task = host
@@ -144,16 +144,6 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
         )
         .await
         .unwrap();
-    let error = host
-        .service
-        .submit_after(
-            probe(false),
-            Duration::from_secs(60),
-            options().with_cancellation(CancellationToken::new()),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(error, TaskSubmitError::AdmissionTimeout);
     let waiting = CancellationToken::new();
     let admission = host.service.submit_after(
         probe(false),
@@ -171,7 +161,7 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     );
     first.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -188,7 +178,7 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
         .await
         .unwrap();
     assert!(matches!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&next))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&next))
             .await
             .unwrap()
             .unwrap()
@@ -216,7 +206,7 @@ async fn stopping_the_submitter_does_not_cancel_its_durable_task() {
     token.cancel();
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        tokio::time::timeout(STORAGE_SETTLE, settled(&task))
             .await
             .unwrap()
             .unwrap()

@@ -121,16 +121,33 @@ pub fn options() -> TaskOptions {
     TaskOptions::new(128).unwrap()
 }
 
-/// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 按合同重读，持续失败由调用方的总时限暴露。
+/// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
 pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     loop {
         match handle.result().await {
-            Err(ResultReadError::Storage(TaskStoreError::Unavailable)) => {
+            Err(ResultReadError::Storage(
+                TaskStoreError::Unavailable | TaskStoreError::Overloaded,
+            )) => {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
             result => return result,
         }
     }
+}
+
+/// 存储端到期用公开 API 立即触发后，轮询可观测条件的共享上限；到期按存储时钟判断，不能用本机 sleep 等。
+pub const STORAGE_SETTLE: Duration = Duration::from_secs(30);
+/// 被测范围之外的租约取大常量，慢库上的提交延迟不会让它到期。
+pub const UNTESTED_LEASE: Duration = Duration::from_secs(3600);
+
+pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while !ready().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("storage condition settled");
 }
 
 pub async fn until(mut ready: impl FnMut() -> bool) {

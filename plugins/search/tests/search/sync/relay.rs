@@ -1,4 +1,4 @@
-use crate::sync::engine::BatchFault;
+use crate::sync::engine::{BatchFault, FaultEngine};
 use crate::sync::fixture::{item, settings, Fixture, Item};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugin_seaorm::sea_orm::{
@@ -145,30 +145,26 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
 
 /// 引擎写入卡住时一轮在四分之三租约处放弃这一批并返回，行保持租约，到期后被接手者写入。
 pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fixture) {
-    // 2s 租约在 1.5s 处放弃，留 500ms 证明放弃发生在租约到期之前。
-    let lease = Duration::from_secs(2);
     let short = SyncSettings {
-        lease,
+        lease: Duration::from_secs(2),
         ..settings()
     };
     fixture.engine.fail_batches(BatchFault::Hang, 1);
     fixture.insert(1, "one").await;
     let relay = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
-    let started = Instant::now();
     let report = tokio::time::timeout(Duration::from_secs(5), relay.run_once())
         .await
         .expect("the write is bounded by the round deadline")
         .unwrap();
-    assert!(started.elapsed() < lease, "{:?}", started.elapsed());
     assert_eq!(
         (report.claimed, report.abandoned, report.applied),
         (1, 1, 0)
     );
     assert_eq!(fixture.attempts().await, [1]);
-
-    tokio::time::sleep(lease).await;
+    // 放弃发生在租约到期之前：此刻接手者还领不到这一行，不用本机计时比较租期。
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
-    let taken = rescuer.run_once().await.unwrap();
+    assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
+    let taken = take_over(&rescuer).await;
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
 }
@@ -203,11 +199,24 @@ pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
     assert_eq!(fixture.attempts().await, [1]);
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
-
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    let taken = rescuer.run_once().await.unwrap();
+    let taken = take_over(&rescuer).await;
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
+}
+
+/// 租约按数据库时钟到期，接手者轮询领取，不用本机 sleep 等租期。
+async fn take_over(rescuer: &SyncRelay<FaultEngine>) -> kxed_plugin_search::sync::RelayReport {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let taken = rescuer.run_once().await.unwrap();
+            if taken.claimed > 0 {
+                return taken;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the rescuer takes the row over once its lease expires")
 }
 
 /// 领取之后数据库出错的一轮立即交还本轮行并退还尝试次数：反复抖动不会把正常变更推向 dead letter，

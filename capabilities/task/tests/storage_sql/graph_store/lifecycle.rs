@@ -1,4 +1,5 @@
 use super::{checkpoint, child, child_claim, children, definition, root, DatabaseFixture};
+use crate::service_support::{until_async, UNTESTED_LEASE};
 use crate::support::{admission, claim};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{GraphPhase, GraphStore, TaskStore, TaskStoreError};
@@ -112,20 +113,28 @@ async fn closing_graph_children_does_not_wait_for_unrelated_locked_rows() {
 async fn an_expired_graph_root_is_taken_over_in_its_phase() {
     let fixture = DatabaseFixture::new().await;
     fixture.store.admit(admission()).await.unwrap();
-    let mut short = claim(1);
-    // open_graph 必须在租约内提交：MySQL 负载下单条提交可超过 80ms；等待从提交后起算，超出租期即已过期。
-    let lease_for = Duration::from_secs(1);
-    short.lease_for = lease_for;
-    let root = fixture.store.claim(short).await.unwrap()[0].lease.unwrap();
+    let mut long = claim(1);
+    long.lease_for = UNTESTED_LEASE;
+    let root = fixture.store.claim(long).await.unwrap()[0].lease.unwrap();
     fixture
         .store
         .open_graph(root, definition(TaskMode::Map))
         .await
         .unwrap()
         .unwrap();
-    tokio::time::sleep(lease_for + Duration::from_millis(100)).await;
-    let taken = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
-    assert_eq!(taken.status, TaskStatus::Mapping);
+    assert!(fixture.store.claim(claim(2)).await.unwrap().is_empty());
+    assert!(fixture
+        .store
+        .renew(root, Duration::from_millis(1))
+        .await
+        .unwrap());
+    let mut taken = None;
+    until_async(async || {
+        taken = fixture.store.claim(claim(2)).await.unwrap().pop();
+        taken.is_some()
+    })
+    .await;
+    assert_eq!(taken.unwrap().status, TaskStatus::Mapping);
     let stored = fixture.store.get(root.id).await.unwrap().unwrap();
     assert_eq!(stored.status, TaskStatus::Mapping);
 }

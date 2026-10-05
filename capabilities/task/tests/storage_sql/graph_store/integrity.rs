@@ -78,12 +78,15 @@ async fn a_reused_root_identifier_cannot_reopen_its_old_graph() {
         .cancel(
             old.id,
             "cancelled".into(),
-            Duration::from_millis(10),
+            Duration::from_millis(1),
             kxed_core::audit::Actor::system(),
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    crate::service_support::until_async(async || {
+        fixture.store.get(old.id).await.unwrap().is_none()
+    })
+    .await;
     let mut next = admission();
     next.id = old.id;
     fixture.store.admit(next).await.unwrap();

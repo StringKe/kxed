@@ -1,4 +1,5 @@
 use super::{admission, child, child_claim, children, definition, root, DatabaseFixture};
+use crate::service_support::UNTESTED_LEASE;
 use kxed_task::storage::{
     GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskLease, TaskStore,
     GRAPH_APPEND_BATCH,
@@ -60,11 +61,7 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     definition.max_children = 4096;
     definition.max_bytes = 4096 * 2048;
     let root = root(&fixture, definition).await;
-    assert!(fixture
-        .store
-        .renew(root, Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(fixture.store.renew(root, UNTESTED_LEASE).await.unwrap());
     for first in (0..4096).step_by(GRAPH_APPEND_BATCH) {
         let children = (first..first + GRAPH_APPEND_BATCH as u32)
             .map(|ordinal| {
@@ -259,11 +256,7 @@ async fn concurrent_graph_claimers_keep_the_in_flight_budget_and_window() {
     limited.max_in_flight = 3;
     limited.reorder_window = 4;
     let root = root(&fixture, limited).await;
-    assert!(fixture
-        .store
-        .renew(root, Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(fixture.store.renew(root, UNTESTED_LEASE).await.unwrap());
     let mut ordinals = HashMap::<TaskId, u32>::new();
     for ordinal in 0..12 {
         let request = child(root, ordinal, &ordinal.to_string());

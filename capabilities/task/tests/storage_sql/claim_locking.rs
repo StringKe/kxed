@@ -1,3 +1,4 @@
+use super::service_support::UNTESTED_LEASE;
 use super::support::{admission, claim, DatabaseFixture};
 use kxed_task::storage::{StoredTask, TaskStore};
 use kxed_task::TaskStatus;
@@ -19,7 +20,7 @@ async fn concurrent_claimers_split_a_backlog_without_overlap_or_loss() {
         workers.push(tokio::spawn(async move {
             let mut request = claim(owner);
             request.limit = 16;
-            request.lease_for = Duration::from_secs(60);
+            request.lease_for = UNTESTED_LEASE;
             let mut claimed = Vec::new();
             loop {
                 let batch = store.claim(request.clone()).await.unwrap();
@@ -44,11 +45,7 @@ async fn concurrent_claimers_split_a_backlog_without_overlap_or_loss() {
     for task in &claimed {
         assert_eq!(task.status, TaskStatus::Running);
         let lease = task.lease.unwrap();
-        assert!(fixture
-            .store
-            .renew(lease, Duration::from_secs(5))
-            .await
-            .unwrap());
+        assert!(fixture.store.renew(lease, UNTESTED_LEASE).await.unwrap());
     }
 }
 

@@ -1,5 +1,5 @@
-use super::service_support::{options, settings, settled, until, Host, Probe};
-use super::support::DatabaseFixture;
+use super::service_support::{options, settings, settled, until, Host, Probe, UNTESTED_LEASE};
+use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use chrono::{Datelike, Timelike};
 use kxed_task::storage::{CronStore, TaskStore, TaskStoreError};
 use kxed_task::{
@@ -118,10 +118,10 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
 #[tokio::test]
 async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_cancel_a_rebuild() {
     let fixture = DatabaseFixture::new().await;
-    // 两个实例并发写同一个 SQLite 文件，4 核 CI 上一次 Cron 提交可能超过默认测试期限 400ms。
+    // 租约与控制期限都不在被测范围内，两个实例并发写同一个库时一次 Cron 提交可能远超默认测试期限。
     let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(6);
-    config.control_deadline = Duration::from_secs(2);
+    config.storage_lease_duration = UNTESTED_LEASE;
+    config.control_deadline = UNTESTED_DEADLINE;
     let left = Host::with_settings(Arc::new(fixture.store.clone()), 1, config.clone()).await;
     let right = Host::with_settings(Arc::new(fixture.reconnect().await), 2, config).await;
     let old = left

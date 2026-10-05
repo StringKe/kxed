@@ -224,10 +224,10 @@ async fn upsert_and_delete_tasks_share_one_wait_budget() {
         engine.upsert_batch("docs", ops).await,
         Err(SearchError::Unavailable)
     );
-    // 要区分的是按 task 超时放弃与等满 5s 请求超时，2s 上界给调度留足余量。
+    // 要区分的是按 400ms task 超时放弃与等满 5s 请求超时；上界取两者的几何中点，两侧各留约 3.5 倍余量。
     let elapsed = begun.elapsed();
     assert!(
-        elapsed >= Duration::from_millis(400) && elapsed < Duration::from_secs(2),
+        elapsed >= Duration::from_millis(400) && elapsed < Duration::from_millis(1_414),
         "{elapsed:?}"
     );
     let log = log.lock().unwrap().clone();

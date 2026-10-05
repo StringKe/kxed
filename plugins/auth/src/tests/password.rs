@@ -4,6 +4,9 @@ use kxed_core::plugin::{PluginManager, PluginPhase};
 use kxed_core::{ConfigLoader, SecretString};
 use std::time::Duration;
 
+/// 等待某个事件发生的守护上限：只在事件永远不发生时触发，取 nextest `slow-timeout` 总上限 60s 之内的同一个值，不按机器负载逐个调大。
+const EVENT_LIMIT: Duration = Duration::from_secs(55);
+
 #[tokio::test]
 async fn argon2_verification_is_correct_and_bounded() {
     let mut manager = PluginManager::new();
@@ -123,7 +126,7 @@ async fn capacity_rejects_waiters_and_shutdown_owns_cancelled_callers() {
             .verify(SecretString::from("lifecycle password"), worker_hash)
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while verifier.active_verifications() == 0 {
             tokio::task::yield_now().await;
         }
@@ -147,7 +150,7 @@ async fn capacity_rejects_waiters_and_shutdown_owns_cancelled_callers() {
             .await,
         Err(PasswordVerifyError::Unavailable)
     );
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while verifier.active_verifications() != 0 {
             tokio::task::yield_now().await;
         }

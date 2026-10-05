@@ -1,5 +1,5 @@
 use super::super::service_support::{options, settings, settled, until, Probe, ProbeState};
-use super::super::support::DatabaseFixture;
+use super::super::support::{submit_idempotently, DatabaseFixture};
 use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
@@ -136,30 +136,6 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
 }
 
-/// 100ms 准入时限同样约束提交写入，MySQL 忙时提交得到合同内的 CommitUnknown；同一幂等键重提交收敛到同一条记录。
-async fn submit_idempotently(service: &TaskService) -> kxed_task::TaskHandle<Probe> {
-    let options = options().with_idempotency_key(IdempotencyKey::new("rejected-claim").unwrap());
-    let submit = async {
-        loop {
-            let probe = Probe {
-                wait: false,
-                failures: 0,
-            };
-            match service
-                .submit(probe, InstanceTrigger::Now, options.clone())
-                .await
-            {
-                Ok(task) => return task,
-                Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
-                Err(error) => panic!("{error:?}"),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(5), submit)
-        .await
-        .unwrap()
-}
-
 async fn rejected_claims_back_off(keep_submitting: bool) {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
@@ -192,7 +168,12 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
             .await
     });
     until(|| !state.attempts.lock().unwrap().is_empty()).await;
-    let task = submit_idempotently(&service).await;
+    let probe = Probe {
+        wait: false,
+        failures: 0,
+    };
+    let key = IdempotencyKey::new("rejected-claim").unwrap();
+    let task = submit_idempotently(&service, probe, options().with_idempotency_key(key)).await;
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
     let first = store.claimed.load(Ordering::Acquire);
     let window = tokio::time::Instant::now() + Duration::from_millis(1500);

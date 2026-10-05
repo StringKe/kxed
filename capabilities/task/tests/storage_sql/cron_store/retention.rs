@@ -1,9 +1,13 @@
 use super::{advance, occurrences, schedule};
+use crate::service_support::until_async;
 use crate::support::{claim, DatabaseFixture};
 use bytes::Bytes;
 use kxed_task::storage::{CronStore, TaskStore};
 use kxed_task::TaskStatus;
 use std::time::Duration;
+
+/// 存储侧最短的保留期，到期按数据库时钟判断后由用例轮询观察。
+const EXPIRED: Duration = Duration::from_millis(1);
 
 #[tokio::test]
 async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_bound() {
@@ -25,7 +29,7 @@ async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_b
     let second = fixture.store.cron_occurrences(page).await.unwrap();
     assert_eq!(second.len(), 1);
     assert!(second[0].id > first[0].id);
-    let retention = Duration::from_millis(30);
+    let retention = EXPIRED;
     for task in fixture.store.claim(claim(1)).await.unwrap() {
         assert!(fixture
             .store
@@ -48,13 +52,11 @@ async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_b
         )
         .await
         .unwrap());
-    tokio::time::sleep(Duration::from_millis(80)).await;
-    assert!(fixture
-        .store
-        .get_cron(record.admission.id)
-        .await
-        .unwrap()
-        .is_none());
+    until_async(async || {
+        let cron = fixture.store.get_cron(record.admission.id).await.unwrap();
+        cron.is_none()
+    })
+    .await;
     assert!(fixture
         .store
         .cron_occurrences(occurrences(&record))
@@ -83,11 +85,12 @@ async fn reusing_a_pruned_task_id_does_not_attach_a_new_task_to_an_old_occurrenc
             task.lease.unwrap(),
             TaskStatus::Succeeded,
             Bytes::from_static(b"done"),
-            Duration::from_millis(20),
+            EXPIRED,
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(60)).await;
+    let id = task.admission.id;
+    until_async(async || fixture.store.get(id).await.unwrap().is_none()).await;
     fixture.store.admit(request.task).await.unwrap();
     assert!(fixture
         .store

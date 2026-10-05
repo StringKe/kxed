@@ -144,6 +144,35 @@ pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
         )
 }
 
+/// 被测范围之外的期限取大常量，慢库上的提交延迟不会触发它。
+pub const UNTESTED_DEADLINE: Duration = Duration::from_secs(30);
+
+/// 提交期限同样约束接纳写入，慢库上合同内会出现 `CommitUnknown`；同一幂等键重提收敛到同一条记录。
+pub async fn submit_idempotently<T: kxed_task::TaskSpec + Clone>(
+    service: &kxed_task::TaskService,
+    task: T,
+    options: kxed_task::TaskOptions,
+) -> kxed_task::TaskHandle<T> {
+    use kxed_task::storage::TaskStoreError;
+    use kxed_task::{InstanceTrigger, TaskSubmitError};
+    assert!(
+        options.idempotency_key().is_some(),
+        "resubmission needs an idempotency key"
+    );
+    let submit = async {
+        loop {
+            let submitted = service.submit(task.clone(), InstanceTrigger::Now, options.clone());
+            match submitted.await {
+                Ok(handle) => return handle,
+                Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+    };
+    let settle = super::service_support::STORAGE_SETTLE;
+    tokio::time::timeout(settle, submit).await.unwrap()
+}
+
 /// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled。退避长于存储重试间隔时租约随即交还。
 pub async fn retry_checkpoint(store: &dyn kxed_task::storage::TaskStore, id: TaskId) {
     tokio::time::timeout(Duration::from_secs(5), async {

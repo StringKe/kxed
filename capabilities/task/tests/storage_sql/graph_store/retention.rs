@@ -1,14 +1,34 @@
 use super::{child, child_claim, children, definition, root, DatabaseFixture};
-use kxed_task::storage::{GraphMapCheckpoint, GraphStore, TaskStore, TaskStoreError};
+use crate::service_support::{until_async, UNTESTED_LEASE};
+use crate::support::{admission, claim};
+use kxed_task::storage::{
+    GraphChildAdmission, GraphMapCheckpoint, GraphStore, TaskLease, TaskStore, TaskStoreError,
+};
 use kxed_task::{TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
 
-#[tokio::test]
-async fn child_result_retention_follows_the_root_and_cleanup_leaves_no_graph_rows() {
-    let fixture = DatabaseFixture::new().await;
-    let root = root(&fixture, definition(TaskMode::Map)).await;
+/// 存储侧最短的保留期：到期按数据库时钟判断，用例轮询可观测结果，不用本机 sleep 等。
+const EXPIRED: Duration = Duration::from_millis(1);
+
+/// 根之外的独立记录在子结果之后以同样的保留期结束；它读不到时，数据库时钟一定已越过子结果自己的保留期。
+async fn witness_expiry(fixture: &DatabaseFixture) {
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let mut request = claim(3);
+    request.lease_for = UNTESTED_LEASE;
+    let lease = fixture.store.claim(request).await.unwrap()[0]
+        .lease
+        .unwrap();
+    let finished = fixture
+        .store
+        .finish(lease, TaskStatus::Succeeded, "witness".into(), EXPIRED);
+    assert!(finished.await.unwrap());
+    until_async(async || fixture.store.get(task.id).await.unwrap().is_none()).await;
+}
+
+async fn finished_child(fixture: &DatabaseFixture, root: TaskLease) -> GraphChildAdmission {
     let request = child(root, 0, "child");
     fixture
         .store
@@ -18,18 +38,48 @@ async fn child_result_retention_follows_the_root_and_cleanup_leaves_no_graph_row
     let lease = fixture.store.claim(child_claim(2)).await.unwrap()[0]
         .lease
         .unwrap();
+    let finished = fixture
+        .store
+        .finish(lease, TaskStatus::Succeeded, "retained".into(), EXPIRED);
+    assert!(finished.await.unwrap());
+    request
+}
+
+async fn finish_root(fixture: &DatabaseFixture, root: TaskLease, retention: Duration) {
+    fixture.store.seal_graph(root, 1).await.unwrap();
     fixture
         .store
-        .finish(
-            lease,
-            TaskStatus::Succeeded,
-            "retained".into(),
-            Duration::from_millis(10),
-        )
+        .checkpoint_graph_map(GraphMapCheckpoint {
+            root,
+            emitted: 1,
+            mapper_state: None,
+        })
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(40)).await;
-    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
+    let finished = fixture
+        .store
+        .finish(root, TaskStatus::Succeeded, "root-done".into(), retention);
+    assert!(finished.await.unwrap());
+}
+
+#[tokio::test]
+async fn a_retained_root_keeps_its_finished_children_visible() {
+    let fixture = DatabaseFixture::new().await;
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    let request = finished_child(&fixture, root).await;
+    finish_root(&fixture, root, UNTESTED_LEASE).await;
+    witness_expiry(&fixture).await;
+    let stored = fixture.store.get(request.task.id).await.unwrap().unwrap();
+    assert_eq!(stored.result.unwrap(), "retained");
+}
+
+#[tokio::test]
+async fn child_result_retention_follows_the_root_and_cleanup_leaves_no_graph_rows() {
+    let fixture = DatabaseFixture::new().await;
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    let request = finished_child(&fixture, root).await;
+    witness_expiry(&fixture).await;
+    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 1);
     assert_eq!(
         fixture
             .store
@@ -70,29 +120,8 @@ async fn child_result_retention_follows_the_root_and_cleanup_leaves_no_graph_row
             .unwrap(),
         "retained"
     );
-    fixture.store.seal_graph(root, 1).await.unwrap();
-    fixture
-        .store
-        .checkpoint_graph_map(GraphMapCheckpoint {
-            root,
-            emitted: 1,
-            mapper_state: None,
-        })
-        .await
-        .unwrap();
-    fixture
-        .store
-        .finish(
-            root,
-            TaskStatus::Succeeded,
-            "root-done".into(),
-            Duration::from_millis(500),
-        )
-        .await
-        .unwrap();
-    assert!(fixture.store.get(request.task.id).await.unwrap().is_some());
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert!(fixture.store.get(request.task.id).await.unwrap().is_none());
+    finish_root(&fixture, root, EXPIRED).await;
+    until_async(async || fixture.store.get(request.task.id).await.unwrap().is_none()).await;
     let mut removed = 0;
     for _ in 0..6 {
         let count = fixture.store.prune(1, Duration::ZERO).await.unwrap();
