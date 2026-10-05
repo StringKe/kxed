@@ -84,6 +84,10 @@ fn render(
         let variant = syn::Ident::new(priority.variant(), proc_macro2::Span::call_site());
         quote!(const PRIORITY: #task::TaskPriority = #task::TaskPriority::#variant;)
     });
+    let queue = arguments
+        .queue
+        .as_ref()
+        .map(|queue| quote!(const QUEUE: &'static str = #queue;));
     let declared_mode = arguments.mode.expect("validated mode");
     let (mode, output, register) = match declared_mode {
         Mode::Normal => {
@@ -137,6 +141,7 @@ fn render(
             const MAX_ENCODED_RESULT_BYTES: usize = #max_result;
             #dead_letter
             #priority
+            #queue
         }
 
         impl #name {

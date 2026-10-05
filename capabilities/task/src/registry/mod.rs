@@ -36,6 +36,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
     /// 声明的默认优先级；提交未指定优先级、Cron occurrence 与持久记录之外的入口都用它。
     fn priority(&self) -> crate::TaskPriority;
 
+    /// Normal Task 所属的队列；图 root 不受队列并发约束。
+    fn queue(&self) -> Option<&'static str> {
+        None
+    }
+
     fn child_spec(&self) -> Option<ChildSpec> {
         None
     }
@@ -291,6 +296,9 @@ fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
     // child 由图生命周期结算并计入图报告，不进死信；图 root 只有一次 attempt。
     if T::DEAD_LETTER && T::MODE != TaskMode::Normal {
         return Err(TaskRegistrationError::DeadLetterNotNormal { kind: T::KIND });
+    }
+    if T::QUEUE != crate::DEFAULT_TASK_QUEUE && T::MODE != TaskMode::Normal {
+        return Err(TaskRegistrationError::QueueNotNormal { kind: T::KIND });
     }
     Ok(())
 }

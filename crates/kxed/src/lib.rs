@@ -161,12 +161,13 @@ pub use kxed_task::{
     CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
     CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId, DeadLetter,
     DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapContext,
-    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
-    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError, TaskDeclaration,
-    TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions,
-    TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
+    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, QueueSettings, ReduceContext,
+    ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError,
+    TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode,
+    TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
     TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
-    TaskStatusError, TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    TaskStatusError, TaskSubmitError, Tasks, DEFAULT_TASK_QUEUE, MAX_AFFINITY_KEY_BYTES,
+    MAX_AFFINITY_NAMESPACE_BYTES, MAX_TASK_QUEUES,
 };
 #[cfg(test)]
 use plugin::Plugin;

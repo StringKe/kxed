@@ -22,6 +22,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const DEAD_LETTER: bool = false;
     /// 提交未指定 `TaskOptions::with_priority` 时的优先级；Cron occurrence 总用它。
     const PRIORITY: crate::TaskPriority = crate::TaskPriority::Normal;
+    /// 只对 Normal Task 生效；`default` 以外的队列必须在 `TaskSettings::queues` 中配置。
+    const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
 }
 
 /// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；

@@ -60,7 +60,8 @@ impl TaskSettings {
             }
         }
         self.validate_durations()?;
-        self.validate_relationships()
+        self.validate_relationships()?;
+        self.validate_queues()
     }
 
     fn validate_durations(&self) -> Result<(), TaskSettingsError> {

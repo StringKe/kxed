@@ -1,3 +1,4 @@
+use super::QueueSlot;
 use crate::entry::{Entry, WorkItem};
 use crate::{TaskId, TaskPriority};
 use std::cmp::{Ordering, Reverse};
@@ -5,10 +6,12 @@ use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::sync::Arc;
 use tokio::time::Instant;
 
-/// 按优先级分三条 FIFO，出队先高后低；同一优先级内保持接纳顺序。
+/// 每个队列按优先级分三条 FIFO，出队先高后低；同一优先级在各队列间轮流，队列名额用尽时跳过它，
+/// 同一队列同一优先级内保持接纳顺序。`None` 队列是不受队列并发约束的图 root。
 #[derive(Default)]
 pub(super) struct ReadyQueue {
-    order: [VecDeque<TaskId>; 3],
+    lanes: Vec<(Option<&'static str>, [VecDeque<TaskId>; 3])>,
+    turn: usize,
     entries: HashMap<TaskId, Arc<Entry>>,
     /// 排队项最早截止时刻的下界：只在入队时下调，移除后不回升，扫描后才按剩余项重算。
     /// 下界之前没有项可能过期，调度循环因此不必每轮全量扫描。
@@ -25,17 +28,34 @@ fn level(priority: TaskPriority) -> usize {
 
 impl ReadyQueue {
     pub fn push(&mut self, entry: Arc<Entry>) {
-        let queued: usize = self.order.iter().map(VecDeque::len).sum();
+        let queued: usize = self.orders().map(VecDeque::len).sum();
         if queued > self.entries.len().saturating_mul(2).saturating_add(64) {
-            for order in &mut self.order {
-                order.retain(|id| self.entries.contains_key(id));
+            for (_, orders) in &mut self.lanes {
+                for order in orders {
+                    order.retain(|id| self.entries.contains_key(id));
+                }
             }
         }
         if let Some(deadline) = entry.queued_deadline() {
             self.deadline_floor = Some(self.deadline_floor.map_or(deadline, |f| f.min(deadline)));
         }
-        self.order[level(entry.priority)].push_back(entry.id);
+        let index = match self
+            .lanes
+            .iter()
+            .position(|(queue, _)| *queue == entry.queue)
+        {
+            Some(index) => index,
+            None => {
+                self.lanes.push((entry.queue, Default::default()));
+                self.lanes.len() - 1
+            }
+        };
+        self.lanes[index].1[level(entry.priority)].push_back(entry.id);
         self.entries.insert(entry.id, entry);
+    }
+
+    fn orders(&self) -> impl Iterator<Item = &VecDeque<TaskId>> {
+        self.lanes.iter().flat_map(|(_, orders)| orders.iter())
     }
 
     pub fn remove(&mut self, id: TaskId) {
@@ -51,14 +71,37 @@ impl ReadyQueue {
         self.entries.drain().map(|(_, entry)| entry)
     }
 
-    pub fn pop(&mut self) -> Option<(Arc<Entry>, WorkItem)> {
-        for order in &mut self.order {
-            while let Some(id) = order.pop_front() {
-                let Some(entry) = self.entries.remove(&id) else {
+    /// `admit` 为队列取一个执行名额，取不到时这个队列的项留在原位。
+    pub fn pop(
+        &mut self,
+        mut admit: impl FnMut(Option<&'static str>) -> Option<QueueSlot>,
+    ) -> Option<(Arc<Entry>, WorkItem, QueueSlot)> {
+        let count = self.lanes.len();
+        for level in 0..3 {
+            for step in 0..count {
+                let index = (self.turn + step) % count;
+                let (queue, orders) = &mut self.lanes[index];
+                let order = &mut orders[level];
+                while order
+                    .front()
+                    .is_some_and(|id| !self.entries.contains_key(id))
+                {
+                    order.pop_front();
+                }
+                if order.is_empty() {
+                    continue;
+                }
+                let Some(slot) = admit(*queue) else {
                     continue;
                 };
-                if let Some(work) = entry.take_ready_work() {
-                    return Some((entry, work));
+                while let Some(id) = order.pop_front() {
+                    let Some(entry) = self.entries.remove(&id) else {
+                        continue;
+                    };
+                    if let Some(work) = entry.take_ready_work() {
+                        self.turn = index + 1;
+                        return Some((entry, work, slot));
+                    }
                 }
             }
         }

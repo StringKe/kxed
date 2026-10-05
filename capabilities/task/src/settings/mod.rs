@@ -1,8 +1,10 @@
 use std::time::Duration;
 
 mod error;
+mod queues;
 mod validate;
 pub use error::{TaskSettingRule, TaskSettingsError};
+pub use queues::{QueueSettings, DEFAULT_TASK_QUEUE, MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -58,6 +60,8 @@ pub struct TaskSettings {
     /// start 时存储健康检查的预算。SQL 检查读完 namespace 的全部记录，耗时随行数增长，
     /// 不能套用单次控制操作的 `control_deadline`。
     pub storage_startup_deadline: Duration,
+    /// 声明了 `queue` 的 Normal Task 按队列限制并发并各占一条领取 lane；没有声明的属于 `default`。
+    pub queues: Vec<QueueSettings>,
 }
 
 impl Default for TaskSettings {
@@ -98,6 +102,7 @@ impl Default for TaskSettings {
             storage_lease_duration: Duration::from_secs(30),
             storage_poll_interval: Duration::from_millis(100),
             storage_startup_deadline: Duration::from_secs(10),
+            queues: Vec::new(),
         }
     }
 }

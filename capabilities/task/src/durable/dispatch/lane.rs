@@ -2,12 +2,15 @@ use super::{Completed, Dispatcher};
 use crate::durable::claim;
 use crate::runtime::{InflightGuard, RuntimeShared};
 use crate::storage::{TaskClaim, MAX_STORE_CLAIM_BATCH};
+use crate::DEFAULT_TASK_QUEUE;
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
-/// 一条领取 lane：普通声明或图 root 声明，各自的执行容量、在飞数与下次领取时刻。
+/// 一条领取 lane：一个队列的 Normal 声明或全部图 root 声明，各自的执行容量、在飞数与下次领取时刻。
 pub(super) struct Lane {
     pub graph: bool,
+    /// Normal lane 领取的队列；图 lane 为 `None`。
+    queue: Option<String>,
     pub capacity: usize,
     pub active: usize,
     pub claiming: bool,
@@ -16,9 +19,10 @@ pub(super) struct Lane {
 }
 
 impl Lane {
-    fn new(graph: bool, capacity: usize) -> Self {
+    fn new(queue: Option<String>, capacity: usize) -> Self {
         Self {
-            graph,
+            graph: queue.is_none(),
+            queue,
             capacity,
             active: 0,
             claiming: false,
@@ -38,20 +42,27 @@ impl Lane {
     }
 }
 
+/// 本进程消费的每个队列一条 lane，未单独配置的 `default` 也是一条；图 root 共用最后一条。
 pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
+    let settings = &shared.settings;
     let normal = if shared.adapter.local_execution_allowed() {
-        shared
-            .settings
+        settings
             .running_concurrency
-            .min(shared.settings.ready_items)
-            .min(shared.settings.result_items)
+            .min(settings.ready_items)
+            .min(settings.result_items)
     } else {
         0
     };
-    vec![
-        Lane::new(false, normal),
-        Lane::new(true, shared.settings.result_items),
-    ]
+    let mut lanes = Vec::new();
+    if settings.queue(DEFAULT_TASK_QUEUE).is_none() {
+        lanes.push(Lane::new(Some(DEFAULT_TASK_QUEUE.to_owned()), normal));
+    }
+    for queue in settings.queues.iter().filter(|queue| queue.consume) {
+        let capacity = normal.min(queue.concurrency);
+        lanes.push(Lane::new(Some(queue.name.clone()), capacity));
+    }
+    lanes.push(Lane::new(None, settings.result_items));
+    lanes
 }
 
 impl Dispatcher {
@@ -59,20 +70,22 @@ impl Dispatcher {
         let shared = &self.shared;
         let lane = &self.lanes[index];
         let graph = lane.graph;
-        let available = lane.capacity.saturating_sub(lane.active).min(if !graph {
-            shared.available_execution()
-        } else if shared.settings.scheduling_enabled {
-            MAX_STORE_CLAIM_BATCH
-        } else {
-            0
-        });
+        let available = lane
+            .capacity
+            .saturating_sub(lane.active)
+            .min(match &lane.queue {
+                Some(queue) => shared
+                    .available_execution()
+                    .min(shared.queue_slots.available(queue)),
+                None if shared.settings.scheduling_enabled => MAX_STORE_CLAIM_BATCH,
+                None => 0,
+            });
         if lane.claiming || available == 0 || Instant::now() < lane.next_claim {
             return;
         }
-        let (declarations, reserved_bytes) = if graph {
-            self.registry.stored_graph_claim(&shared.settings)
-        } else {
-            (self.registry.stored_declarations(Some(false)), 0)
+        let (declarations, reserved_bytes) = match &lane.queue {
+            Some(queue) => (self.registry.queue_declarations(queue), 0),
+            None => self.registry.stored_graph_claim(&shared.settings),
         };
         let memory: Vec<_> = if graph && !declarations.is_empty() {
             (0..available.min(MAX_STORE_CLAIM_BATCH))

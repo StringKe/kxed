@@ -50,11 +50,11 @@ impl RuntimeShared {
             .remove(id);
     }
 
-    pub(super) fn pop_ready(&self) -> Option<(Arc<Entry>, WorkItem)> {
+    pub(super) fn pop_ready(&self) -> Option<(Arc<Entry>, WorkItem, super::QueueSlot)> {
         self.ready
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .pop()
+            .pop(|queue| self.queue_slots.try_acquire(queue))
     }
 
     /// 出队即登记：entry 此后只被 engine 的 promotion future 持有，不在任何

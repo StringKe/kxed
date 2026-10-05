@@ -1,7 +1,7 @@
 use kxed::prelude::*;
 use kxed::{TaskPriority, TaskSpec};
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, priority = "high")]
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, priority = "high", queue = "reports")]
 struct Urgent;
 
 impl NormalTask for Urgent {
@@ -26,5 +26,7 @@ fn strategy_arguments_set_declaration_constants() {
     assert_eq!(<Urgent as TaskSpec>::PRIORITY, TaskPriority::High);
     const { assert!(!<Ordinary as TaskSpec>::DEAD_LETTER) };
     assert_eq!(<Ordinary as TaskSpec>::PRIORITY, TaskPriority::Normal);
+    assert_eq!(<Urgent as TaskSpec>::QUEUE, "reports");
+    assert_eq!(<Ordinary as TaskSpec>::QUEUE, kxed::DEFAULT_TASK_QUEUE);
     assert_eq!(Urgent::__KXED_TASK_SHAPE, Ordinary::__KXED_TASK_SHAPE);
 }

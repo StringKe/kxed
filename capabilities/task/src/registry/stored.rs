@@ -43,4 +43,19 @@ impl Registry {
         }
         (declarations, bytes)
     }
+
+    /// 属于 `queue` 的 Normal 声明，一条队列 lane 只领取这些。
+    pub(crate) fn queue_declarations(&self, queue: &str) -> Vec<StoredTaskType> {
+        self.0
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .filter(|(_, entry)| entry.runner.queue() == Some(queue))
+            .map(|(kind, entry)| StoredTaskType {
+                kind: *kind,
+                identity: entry.identity.to_owned(),
+                version: entry.version,
+            })
+            .collect()
+    }
 }

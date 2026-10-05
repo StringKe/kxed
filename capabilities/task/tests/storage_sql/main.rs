@@ -31,6 +31,7 @@ mod pool_exhaustion;
 mod priority;
 #[cfg(unix)]
 mod process;
+mod queues;
 mod retry_release;
 mod routing;
 mod scheduling;

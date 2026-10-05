@@ -4,7 +4,7 @@ use crate::graph::{ChildWork, GraphRoot};
 use crate::runtime::execution::graph::{run_child, run_mapper, run_reducer};
 use crate::runtime::execution::worker::run_worker;
 use crate::runtime::execution::ExecutionPermit;
-use crate::runtime::RuntimeShared;
+use crate::runtime::{QueueSlot, RuntimeShared};
 use crate::{TaskFuture, TaskMode, TaskStatus};
 use std::future::Future;
 use std::sync::Arc;
@@ -35,9 +35,9 @@ pub(super) fn launch(
             return launch_child(shared, execution, root, work);
         }
     }
-    if let Some((entry, work)) = shared.pop_ready() {
+    if let Some((entry, work, slot)) = shared.pop_ready() {
         *child_streak = 0;
-        return launch_ready(shared, execution, now, entry, work);
+        return launch_ready(shared, execution, now, entry, work, slot);
     }
     if let Some((root, work)) = shared.pop_graph_child(now) {
         return launch_child(shared, execution, root, work);
@@ -52,6 +52,7 @@ fn launch_ready(
     now: Instant,
     entry: Arc<Entry>,
     work: WorkItem,
+    slot: QueueSlot,
 ) -> Launch {
     if work.deadline.is_some_and(|deadline| now >= deadline) {
         shared.finish(
@@ -78,7 +79,9 @@ fn launch_ready(
     let default_remote_deadline = shared.settings.remote_execute_deadline;
     let handoff_delay = shared.settings.storage_retry_backoff();
     let app = shared.app.clone();
+    // 队列名额先于执行槽交还：执行槽析构时唤醒调度器，此时被名额挡住的项已能出队。
     worker(execution, async move {
+        let _slot = slot;
         SchedulerDone::Normal(Box::new(
             run_worker(
                 entry,

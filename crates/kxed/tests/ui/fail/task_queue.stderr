@@ -1,0 +1,19 @@
+error: #[task] does not accept queue for map mode; remove queue or change mode
+ --> tests/ui/fail/task_queue.rs:3:1
+  |
+3 | #[task(mode = "map", child = (), error = String, max_input = 64, max_result = 64, queue = "reports")]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: task queue must be 1..=64 ASCII letters, digits, '-', '_' or '.'; write queue = "reports"
+ --> tests/ui/fail/task_queue.rs:6:95
+  |
+6 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, queue = "two words")]
+  |                                                                                               ^^^^^^^^^^^
+
+error: duplicate #[task] argument `queue`; keep a single `queue = ..`
+ --> tests/ui/fail/task_queue.rs:9:100
+  |
+9 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, queue = "a", queue = "b")]
+  |                                                                                                    ^^^^^^^^^^^

@@ -37,4 +37,8 @@ pub enum TaskRegistrationError {
     DeadLetterRequiresDurable { kind: u16 },
     #[error("Task kind {kind} declares dead_letter, which only applies to normal Tasks that are not graph children")]
     DeadLetterNotNormal { kind: u16 },
+    #[error("Task kind {kind} declares a queue that is not configured in the Task queues")]
+    UnknownQueue { kind: u16 },
+    #[error("Task kind {kind} declares a queue, which only applies to normal Tasks")]
+    QueueNotNormal { kind: u16 },
 }

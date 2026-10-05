@@ -4,6 +4,7 @@ use kxed_task::TaskSettings;
 use std::time::Duration;
 
 mod public_keys;
+mod queues;
 mod storage;
 pub(crate) use public_keys::validate_task_settings;
 use storage::StorageSection;
@@ -30,6 +31,7 @@ pub(crate) struct TasksSection {
     cron: CronSection,
     storage: StorageSection,
     map: MapSection,
+    queues: std::collections::BTreeMap<String, queues::QueueSection>,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
     #[serde(with = "humantime_serde")]
@@ -139,6 +141,7 @@ impl TasksSection {
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval;
         settings.storage_startup_deadline = self.storage.startup_timeout;
+        settings.queues = queues::settings(&self.queues);
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
         self.validate_public_limits()?;
         validate_task_settings(&settings)?;
@@ -224,6 +227,7 @@ impl ConfigSection for TasksSection {
             "admission_timeout": "1s",
             "control_timeout": "1s",
             "remote_execute_timeout": "5s",
+            "queues": {},
             "storage": storage::defaults()
         })
     }

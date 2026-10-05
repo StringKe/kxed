@@ -49,6 +49,7 @@ pub(crate) struct Entry {
     pub mode: TaskMode,
     pub origin: TaskOrigin,
     pub priority: crate::TaskPriority,
+    pub queue: Option<&'static str>,
     pub durable: Option<Arc<crate::durable::ExecutionLease>>,
     pub cancellation: Arc<Cancellation>,
     pub changed: Notify,
@@ -106,6 +107,7 @@ impl Entry {
     ) -> Arc<Self> {
         inflight.fetch_add(1, Ordering::AcqRel);
         let mode = work.runner.mode();
+        let queue = work.runner.queue();
         let origin = work.origin.clone();
         let durable = work.durable.clone();
         Arc::new(Self {
@@ -118,6 +120,7 @@ impl Entry {
             mode,
             origin,
             priority,
+            queue,
             durable,
             cancellation: Arc::new(Cancellation::new(linked_cancellation)),
             changed: Notify::new(),

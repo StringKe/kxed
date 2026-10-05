@@ -88,7 +88,8 @@ impl TaskService {
             None => None,
         };
         let result_limit = request.result_limit as usize;
-        let admission = shared.admit_remote_execution(request.payload.len(), result_limit)?;
+        let admission =
+            shared.admit_remote_execution(request.payload.len(), result_limit, runner.queue())?;
         let token = CancellationToken::new();
         let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
@@ -233,13 +234,14 @@ fn system_time_from_millis(millis: u64) -> Option<SystemTime> {
 }
 
 impl RuntimeShared {
-    /// 远端执行走与本机提交同一组预算：ready bytes、result bytes 与 running 并发槽。
+    /// 远端执行走与本机提交同一组预算：ready bytes、result bytes、running 并发槽与所属队列的名额。
     /// 拿不到额度在跑 handler 之前立即拒绝，不等待：等待会占住 session 的 ask 并发位，
     /// 拖住同一 session 上的其他 kind；普通选路据 `Busy` 回落本机，亲和选路交给 `RetryPolicy`。
     fn admit_remote_execution(
         &self,
         payload_bytes: usize,
         result_limit: usize,
+        queue: Option<&str>,
     ) -> Result<RemoteAdmission, RemoteRejection> {
         // drain 开始后拒收新的入站执行：持续的亲和负载会让 inflight 永远归不了零。已接纳的执行照常跑完；
         // Closed 证明 handler 没跑，coordinator 据此回落本机或按剔除本机的亲和判据改投。
@@ -273,10 +275,15 @@ impl RuntimeShared {
                     tokio::sync::TryAcquireError::Closed => RemoteRejection::Closed,
                     tokio::sync::TryAcquireError::NoPermits => RemoteRejection::Busy,
                 })?;
+        let queue = self
+            .queue_slots
+            .try_acquire(queue)
+            .ok_or(RemoteRejection::Busy)?;
         Ok(RemoteAdmission {
             _payload: payload,
             _result: result,
             _running: running,
+            _queue: queue,
             _inflight: crate::runtime::InflightGuard::new(self.inflight.clone(), self.idle.clone()),
         })
     }

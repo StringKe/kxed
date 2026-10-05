@@ -208,6 +208,9 @@ impl TaskService {
         if T::DEAD_LETTER && !self.inner.durable_storage {
             return Err(TaskRegistrationError::DeadLetterRequiresDurable { kind: T::KIND });
         }
+        if T::QUEUE != crate::DEFAULT_TASK_QUEUE && self.inner.settings.queue(T::QUEUE).is_none() {
+            return Err(TaskRegistrationError::UnknownQueue { kind: T::KIND });
+        }
         self.inner.registry.register_normal::<T>()
     }
 

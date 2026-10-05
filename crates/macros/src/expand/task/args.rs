@@ -33,6 +33,7 @@ pub(super) struct Arguments {
     pub identity: Option<LitStr>,
     pub dead_letter: Option<()>,
     pub priority: Option<Priority>,
+    pub queue: Option<LitStr>,
 }
 
 #[derive(Clone, Copy)]
@@ -92,8 +93,11 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("priority") {
             let value = parse_priority(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.priority, value, &meta)
+        } else if meta.path.is_ident("queue") {
+            let value = parse_queue(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.queue, value, &meta)
         } else {
-            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter or priority"))
+            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter, priority or queue"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -118,6 +122,22 @@ fn parse_priority(value: LitStr) -> syn::Result<Priority> {
             "task priority must be high, normal or low; write priority = \"high\", \"normal\" or \"low\"",
         )),
     }
+}
+
+/// 与 `TaskSettings::queues` 的名字规则一致，运行期再核对队列已配置。
+fn parse_queue(value: LitStr) -> syn::Result<LitStr> {
+    let name = value.value();
+    let valid = (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if valid {
+        return Ok(value);
+    }
+    Err(syn::Error::new_spanned(
+        value,
+        "task queue must be 1..=64 ASCII letters, digits, '-', '_' or '.'; write queue = \"reports\"",
+    ))
 }
 
 fn parse_mode(value: LitStr) -> syn::Result<Mode> {
@@ -157,8 +177,13 @@ pub(super) fn validate_arguments(arguments: &Arguments) -> syn::Result<()> {
             )));
         }
     }
-    if arguments.dead_letter.is_some() && mode != Mode::Normal {
-        return forbidden("dead_letter", mode.name());
+    if mode != Mode::Normal {
+        if arguments.dead_letter.is_some() {
+            return forbidden("dead_letter", mode.name());
+        }
+        if arguments.queue.is_some() {
+            return forbidden("queue", mode.name());
+        }
     }
     match mode {
         Mode::Normal if arguments.output.is_none() => {
