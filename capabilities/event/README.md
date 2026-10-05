@@ -72,7 +72,7 @@ payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多
 
 ## 容量
 
-固定容量由 [fanout 模块](src/fanout/mod.rs) 定义：64 个 shard，每个订阅者队列 256 条，单订阅者在途字节 1 MiB，进程级在途字节 64 MiB。
+固定容量由 [fanout 模块](src/fanout/mod.rs) 与 [订阅者通道](src/fanout/subscriber.rs) 定义：64 个 shard，每个订阅者队列 256 条，单订阅者在途字节 1 MiB，进程级在途字节 64 MiB。
 
 上限触发时那一份投递被丢弃并计入 `kxed_event_drop_total{identity}`，同时按原因计入 `kxed_event_admission_reject_total{scope}`：`subscriber_items` 是订阅者队列条数满，`subscriber_bytes` 是单订阅者在途字节满，`process_bytes` 是进程在途字节满、这次 emit 在 fan-out 前整体被拒（按该 identity 的订阅者数计）。发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
 

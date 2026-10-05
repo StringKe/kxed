@@ -244,8 +244,8 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - fence 变了，`settled` 只等于新激活收下的计分。旧激活的迟到回执不入账。
 - 任何时刻 `settled` 超过期望即判重复入账。
 - 计分结局未知时不重发：响应体 `error` 为 `resident_interrupted`、`resident_reply_undeliverable`、`resident_timeout` 或 `resident_panic`（`ResidentCallError::may_have_executed()` 的结局，按 code 判定）时，这笔分计入该房间的未知额，投递继续下一个房间。同一 fence 内 `settled` 落在 [期望, 期望 + 未知额] 即算落账，超过上限判重复入账；fence 变了，未知额与上窗口末尾残留计分一样只留在旧激活。每个窗口落账后未知额清零，输出打印每个窗口的未知笔数。
-- N=1 在 `/readyz` 返回 200 时 `kxed_placement_takeover_settled` 已为 1。N=3 在全部 `/readyz` 返回 200 后，至少一个进程先报 0，30 秒内全部变为 1。
-- 全部进程 `kxed_placement_takeover_settled` 为 1 之后，每个房间的第一次调用直接返回 200，不在 HTTP 层重试。
+- N=1 与 N=3 在全部 `/readyz` 返回 200 时 `kxed_placement_takeover_settled` 已为 1：承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503。
+- 全部 `/readyz` 返回 200 之后，每个房间的第一次调用直接返回 200，不在 HTTP 层重试。
 - 冷激活时每个房间只在一个进程上增加 `kxed_resident_active`。
 - 共享库里的持久结算 Task 由任一进程领取，`kxed_task_started_total` 记在领取方，领取者按亲和转发回 owner。首个窗口里全集群新开始的 Normal Task 数等于房间数。
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
