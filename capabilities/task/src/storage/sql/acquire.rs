@@ -86,11 +86,24 @@ mod tests {
         Database::connect(options).await.unwrap()
     }
 
+    /// 归还连接由 sqlx 的后台任务完成，读池统计前要等它回到空闲队列。
+    async fn idle(database: &DatabaseConnection) {
+        let pool = database.get_sqlite_connection_pool();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while pool.num_idle() == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the connection returns to the pool");
+    }
+
     #[tokio::test]
     async fn an_acquire_timeout_is_overloaded_only_while_every_connection_is_in_use() {
         let directory = tempfile::tempdir().unwrap();
         let database = single_connection_pool(&directory).await;
         let timeout = || DbErr::ConnectionAcquire(ConnAcquireErr::Timeout);
+        idle(&database).await;
         assert_eq!(
             acquire_or_unavailable(&database, timeout()),
             TaskStoreError::Unavailable
@@ -106,14 +119,7 @@ mod tests {
             TaskStoreError::Unavailable
         );
         held.rollback().await.unwrap();
-        let pool = database.get_sqlite_connection_pool();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while pool.num_idle() == 0 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("the released connection returns to the pool");
+        idle(&database).await;
         assert_eq!(
             begin_timed_out(&database, "BEGIN"),
             TaskStoreError::Unavailable
