@@ -1,13 +1,13 @@
-use super::super::http_connections::HttpTimeouts;
+mod http;
+
 use super::limits::{
     TransportLimits, DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
-    DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT, DEFAULT_UDP_BINDINGS,
-    DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
-    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_HTTP_TIMEOUT_LIMIT, MAX_UDP_BINDING_LIMIT,
-    MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    DEFAULT_UDP_BINDINGS, DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
+    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 use super::tasks::TasksSection;
 use super::{config_error, ConfigError, ConfigSection, EnabledSection};
+use http::HttpListenerSection;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -33,21 +33,6 @@ pub(crate) struct ServerSection {
     connections: ConnectionsSection,
     #[serde(default)]
     management: OptionalListenerSection,
-}
-
-#[derive(serde::Deserialize)]
-struct HttpListenerSection {
-    bind: String,
-    max_in_flight: usize,
-    max_body_bytes: usize,
-    #[serde(with = "humantime_serde")]
-    body_idle_timeout: Duration,
-    #[serde(with = "humantime_serde")]
-    body_timeout: Duration,
-    #[serde(with = "humantime_serde")]
-    write_idle_timeout: Duration,
-    #[serde(with = "humantime_serde")]
-    handler_timeout: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -93,15 +78,7 @@ impl ConfigSection for ServerSection {
     fn defaults() -> serde_json::Value {
         serde_json::json!({
             "public": { "enabled": true },
-            "http": {
-                "bind": "127.0.0.1:8080",
-                "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT,
-                "max_body_bytes": DEFAULT_HTTP_MAX_BODY_BYTES,
-                "body_idle_timeout": "30s",
-                "body_timeout": "5m",
-                "write_idle_timeout": "60s",
-                "handler_timeout": "30s"
-            },
+            "http": http::defaults(),
             "websocket": { "bind": null, "read_idle_timeout": "60s" },
             "tcp": {
                 "bind": "127.0.0.1:9443",
@@ -143,7 +120,7 @@ impl TryFrom<&ServerSection> for ServerBindings {
         )?;
         let limits = TransportLimits {
             http_max_in_flight,
-            http_timeouts: validate_http_timeouts(&config.http)?,
+            http_timeouts: config.http.timeouts()?,
             http_max_body_bytes: bounded_count(
                 "http.max_body_bytes",
                 config.http.max_body_bytes,
@@ -288,34 +265,6 @@ fn optional_config_addr(
         .filter(|value| !value.trim().is_empty())
         .map(|value| config_addr(path, value))
         .transpose()
-}
-
-fn validate_http_timeouts(http: &HttpListenerSection) -> Result<HttpTimeouts, ConfigError> {
-    for (name, timeout) in [
-        ("body_idle_timeout", http.body_idle_timeout),
-        ("body_timeout", http.body_timeout),
-        ("write_idle_timeout", http.write_idle_timeout),
-        ("handler_timeout", http.handler_timeout),
-    ] {
-        if timeout.is_zero() || timeout > MAX_HTTP_TIMEOUT_LIMIT {
-            return Err(config_error(
-                ServerSection::NAMESPACE,
-                format!("http.{name} must be positive and at most {MAX_HTTP_TIMEOUT_LIMIT:?}"),
-            ));
-        }
-    }
-    if http.body_idle_timeout > http.body_timeout {
-        return Err(config_error(
-            ServerSection::NAMESPACE,
-            "http.body_idle_timeout must not exceed http.body_timeout",
-        ));
-    }
-    Ok(HttpTimeouts {
-        body_idle: http.body_idle_timeout,
-        body_total: http.body_timeout,
-        write_idle: http.write_idle_timeout,
-        handler: http.handler_timeout,
-    })
 }
 
 pub(crate) fn validate_udp_idle_timeout(timeout: Duration) -> Result<Duration, ConfigError> {
