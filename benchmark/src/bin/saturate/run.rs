@@ -31,13 +31,13 @@ pub(crate) fn long_cycle(window: Duration) -> Duration {
     window.max(Duration::from_secs(180))
 }
 
-const MEMORY_SLACK_BYTES: u64 = 16 * 1024 * 1024;
+const MEMORY_SLACK_BYTES: u64 = 8 * 1024 * 1024;
 const FD_SLACK: u64 = 16;
 const DRAIN_LIMIT: Duration = Duration::from_secs(30);
 const RECOVERY: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
 
-pub(crate) struct Report {
+pub(crate) struct Measured {
     accepted: u64,
     rejected: u64,
     p50: Duration,
@@ -46,32 +46,42 @@ pub(crate) struct Report {
     baseline: Usage,
     early: Usage,
     late: Usage,
-    early_median: u64,
-    late_median: u64,
+    quarter_medians: [u64; 4],
     after: Usage,
     failures: Vec<String>,
 }
 
+/// 驱动的结局：环境达不到边界的前提时记 UNKNOWN，不把环境过慢判成负载窗口内的 FAIL。
+pub(crate) enum Report {
+    Measured(Measured),
+    Unknown(String),
+}
+
 impl Report {
     pub fn print(&self, name: &str) {
-        let verdict = if self.failures.is_empty() {
+        let report = match self {
+            Self::Measured(report) => report,
+            Self::Unknown(reason) => return println!("SAT {name} UNKNOWN setup: {reason}"),
+        };
+        let verdict = if report.failures.is_empty() {
             "PASS"
         } else {
             "FAIL"
         };
+        let [q1, q2, q3, q4] = report.quarter_medians;
         println!(
-            "SAT {name} accepted={} rejected={} p50_us={} p99_us={} p999_us={} mem_base={} mem_early_max={} mem_late_max={} mem_early_median={} mem_late_median={} mem_after={} fd_base={} fd_early_max={} fd_late_max={} fd_after={} result={verdict}",
-            self.accepted, self.rejected, self.p50.as_micros(), self.p99.as_micros(), self.p999.as_micros(),
-            self.baseline.memory_bytes, self.early.memory_bytes, self.late.memory_bytes, self.early_median, self.late_median, self.after.memory_bytes,
-            self.baseline.fds, self.early.fds, self.late.fds, self.after.fds,
+            "SAT {name} accepted={} rejected={} p50_us={} p99_us={} p999_us={} mem_base={} mem_early_max={} mem_late_max={} mem_quarter_medians={q1}/{q2}/{q3}/{q4} mem_after={} fd_base={} fd_early_max={} fd_late_max={} fd_after={} result={verdict}",
+            report.accepted, report.rejected, report.p50.as_micros(), report.p99.as_micros(), report.p999.as_micros(),
+            report.baseline.memory_bytes, report.early.memory_bytes, report.late.memory_bytes, report.after.memory_bytes,
+            report.baseline.fds, report.early.fds, report.late.fds, report.after.fds,
         );
-        for failure in &self.failures {
+        for failure in &report.failures {
             println!("SAT {name} FAIL {failure}");
         }
     }
 
     pub fn passed(&self) -> bool {
-        self.failures.is_empty()
+        matches!(self, Self::Measured(report) if report.failures.is_empty())
     }
 }
 
@@ -183,8 +193,7 @@ where
     let half = samples.len() / 2;
     let early = peak(&samples[..half]);
     let late = peak(&samples[half..]);
-    let early_median = median_memory(&samples[..half]);
-    let late_median = median_memory(&samples[half..]);
+    let quarter_medians = quarter_medians(&samples);
     let [accepted, rejected, errors] = [0, 1, 2].map(|slot| counts[slot].load(Ordering::Relaxed));
     if errors > 0 {
         let first = unexpected
@@ -200,9 +209,9 @@ where
     if plan.overflow == Overflow::Rejects && rejected == 0 {
         failures.push("the load never crossed the limit".into());
     }
-    // 分配器瞬时尖峰会让半窗峰值来回跳动（L5 180s 内 8M 到 270M 无趋势），增长判定用半窗中位数。
-    if late_median > early_median + (early_median / 10).max(MEMORY_SLACK_BYTES) {
-        failures.push("process memory kept growing in the second half of the window".into());
+    if still_growing(quarter_medians) {
+        failures
+            .push("process memory kept growing through the last two quarters of the window".into());
     }
     if late.fds > early.fds + FD_SLACK {
         failures.push("open descriptors kept growing in the second half of the window".into());
@@ -214,7 +223,7 @@ where
     if p99 > plan.p99_limit {
         failures.push(format!("p99 {p99:?} exceeded {:?}", plan.p99_limit));
     }
-    Ok(Report {
+    Ok(Report::Measured(Measured {
         accepted,
         rejected,
         p50: histogram.quantile(0.5),
@@ -223,20 +232,32 @@ where
         baseline,
         early,
         late,
-        early_median,
-        late_median,
+        quarter_medians,
         after,
         failures,
+    }))
+}
+
+fn quarter_medians(samples: &[Usage]) -> [u64; 4] {
+    let memory: Vec<u64> = samples.iter().map(|sample| sample.memory_bytes).collect();
+    let quarter = memory.len() / 4;
+    std::array::from_fn(|index| {
+        let end = if index == 3 {
+            memory.len()
+        } else {
+            (index + 1) * quarter
+        };
+        let mut part = memory[index * quarter..end].to_vec();
+        part.sort_unstable();
+        part.get(part.len() / 2).copied().unwrap_or(0)
     })
 }
 
-fn median_memory(samples: &[Usage]) -> u64 {
-    let mut memory = samples
-        .iter()
-        .map(|sample| sample.memory_bytes)
-        .collect::<Vec<_>>();
-    memory.sort_unstable();
-    memory.get(memory.len() / 2).copied().unwrap_or(0)
+/// 积压更深时在途值更多，内存会一次性抬到更高的平台；只有后两段都比各自前一段再高出余量才是持续增长。
+/// 分配器瞬时尖峰会让峰值来回跳动（L5 180s 内 8M 到 270M 无趋势），所以比较各段中位数。
+fn still_growing(medians: [u64; 4]) -> bool {
+    let grew = |before: u64, after: u64| after > before + (before / 20).max(MEMORY_SLACK_BYTES);
+    grew(medians[1], medians[2]) && grew(medians[2], medians[3])
 }
 
 fn peak(samples: &[Usage]) -> Usage {
@@ -252,5 +273,35 @@ fn peak(samples: &[Usage]) -> Usage {
             .map(|sample| sample.threads)
             .max()
             .unwrap_or(0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{quarter_medians, still_growing, Usage};
+
+    const MIB: u64 = 1024 * 1024;
+
+    fn grows(memory_mib: impl IntoIterator<Item = u64>) -> bool {
+        let samples: Vec<Usage> = memory_mib
+            .into_iter()
+            .map(|mib| Usage {
+                memory_bytes: mib * MIB,
+                fds: 10,
+                threads: 4,
+            })
+            .collect();
+        still_growing(quarter_medians(&samples))
+    }
+
+    #[test]
+    fn only_memory_that_keeps_climbing_through_the_last_quarters_counts_as_growth() {
+        assert!(!grows((0..60).map(|second| 110 + second % 3)));
+        assert!(!grows((0..60).map(|second| if second < 20 {
+            110
+        } else {
+            140
+        })));
+        assert!(grows((0..60).map(|second| 100 + second * 2)));
     }
 }

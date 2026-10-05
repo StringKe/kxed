@@ -15,6 +15,25 @@ const KEY: &str = "kxed:saturate:l37";
 const VALUE_BYTES: usize = 1024;
 const PAUSE: Duration = Duration::from_millis(150);
 const REJECT_BACKOFF: Duration = Duration::from_millis(10);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+const BURST_SAMPLES: usize = 3;
+
+/// 代理放行、无负载时一次并发写满 buffer 深度的 SET 到全部完成的耗时，取 3 次中位数。
+/// Fred 会流水线写出，所以按整批排空而不是串行往返估计；经半占空比代理时排空约为它的两倍。
+async fn full_buffer_drain(client: &Client, value: &Value) -> Result<Duration, String> {
+    let mut samples = Vec::with_capacity(BURST_SAMPLES);
+    for _ in 0..BURST_SAMPLES {
+        let started = std::time::Instant::now();
+        let writes =
+            (0..BUFFER).map(|_| client.set::<(), _, _>(KEY, value.clone(), None, None, false));
+        for result in futures_util::future::join_all(writes).await {
+            result.map_err(|error| format!("drain probe SET: {error}"))?;
+        }
+        samples.push(started.elapsed());
+    }
+    samples.sort_unstable();
+    Ok(samples[BURST_SAMPLES / 2] * 2)
+}
 
 /// 把 URL 的 host:port 换成代理地址，返回改写后的 URL 与原上游地址；只接受单节点明文 URL。
 fn through_proxy(url: &str, proxy: std::net::SocketAddr) -> Result<(String, String), String> {
@@ -80,7 +99,12 @@ pub(crate) async fn command_buffer(window: Duration) -> Result<Report, String> {
     manager
         .register(RedisPlugin::new())
         .map_err(|error| error.to_string())?;
-    manager.boot().await.map_err(|error| error.to_string())?;
+    if let Err(error) = manager.boot().await {
+        return Err(match proxy.upstream_error() {
+            Some(upstream) => format!("proxy upstream connect failed: {upstream}"),
+            None => error.to_string(),
+        });
+    }
     let pool = manager
         .app_state()
         .require::<RedisPool>()
@@ -91,6 +115,13 @@ pub(crate) async fn command_buffer(window: Duration) -> Result<Report, String> {
         .cloned()
         .ok_or_else(|| "the Redis pool has no clients".to_string())?;
     let value = Value::Bytes(vec![b'v'; VALUE_BYTES].into());
+    // 环境排空一满 buffer 就要用掉 command timeout 的一半以上时，窗口内的超时与 p99 反映的是环境而不是缺陷。
+    let drain = full_buffer_drain(&target, &value).await?;
+    eprintln!("SAT L37 estimated full-buffer drain {drain:?}");
+    if drain > COMMAND_TIMEOUT / 2 {
+        let _ = manager.shutdown().await;
+        return Ok(Report::Unknown(format!("draining a {BUFFER}-deep buffer through the paused proxy takes about {drain:?}, over half of the {COMMAND_TIMEOUT:?} command timeout")));
+    }
     proxy.cycle(PAUSE);
     let load = {
         let (target, value) = (target.clone(), value.clone());
@@ -124,7 +155,7 @@ pub(crate) async fn command_buffer(window: Duration) -> Result<Report, String> {
     // 拒绝是入队时立即返回。
     let plan = Plan {
         concurrency: 8_192,
-        p99_limit: Duration::from_millis(5_000),
+        p99_limit: COMMAND_TIMEOUT,
         overflow: Overflow::Rejects,
     };
     let report = saturate(window, plan, load, probe).await;

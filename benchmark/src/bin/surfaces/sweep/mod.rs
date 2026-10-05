@@ -1,3 +1,5 @@
+mod overload;
+
 use crate::budgets;
 use crate::targets::Surface;
 use crate::thresholds::{self, Verdict};
@@ -17,9 +19,6 @@ pub(crate) struct Settings {
     pub window: Duration,
 }
 
-/// 过载后 goodput 不得塌到容量的一半以下，撤负载后 1s 闭环吞吐须回到容量的 80%。
-const OVERLOAD_GOODPUT_FLOOR: f64 = 0.5;
-const RECOVERY_FLOOR: f64 = 0.8;
 /// launcher 不继承父进程环境（ssh 与 docker 放置也一样），外部服务地址逐项转发。
 const FORWARDED_ENV: [&str; 11] = [
     "KXED_SURFACES_REDIS_URL",
@@ -123,7 +122,7 @@ pub(crate) async fn surface(
         }
     }
     if let Some(capacity) = baseline {
-        failures.extend(overload(launcher, surface, settings, capacity).await?);
+        failures.extend(overload::overload(launcher, surface, settings, capacity).await?);
     }
     Ok(Outcome {
         failures,
@@ -160,59 +159,6 @@ fn metrics(id: &str, medians: &[(usize, &str, f64)]) -> Vec<Metric> {
         }
     }
     metrics
-}
-
-async fn overload(
-    launcher: &Launcher,
-    surface: &Surface,
-    settings: &Settings,
-    capacity: f64,
-) -> Result<Vec<String>, String> {
-    let job = job(
-        surface,
-        "kxed",
-        surface.clients * 2,
-        Some(capacity * 2.0),
-        settings,
-    );
-    let samples = trial(launcher, 1, &job).await?;
-    let aggregate = aggregate(&samples);
-    let sample = &samples[0];
-    let (recovered, recovery_errors) = sample.recovery.unwrap_or((0, 0));
-    let goodput = aggregate.ops_per_second;
-    let recovery = recovered as f64;
-    println!(
-        "SURFACE_OVERLOAD {}",
-        json!({
-            "surface": surface.id, "offered_ops_per_second": capacity * 2.0, "capacity_ops_per_second": capacity,
-            "clients": job.clients, "goodput_ops_per_second": goodput, "rejected": aggregate.rejected,
-            "errors": aggregate.errors, "missed": sample.missed, "first_error": aggregate.first_error,
-            "p50_us": quantile_us(&aggregate.histogram, 0.5), "p99_us": quantile_us(&aggregate.histogram, 0.99),
-            "p999_us": quantile_us(&aggregate.histogram, 0.999), "memory_before_bytes": sample.memory_before_bytes,
-            "memory_after_bytes": sample.memory_after_bytes, "recovery_ops_per_second": recovery,
-            "recovery_errors": recovery_errors,
-        })
-    );
-    let mut failures = Vec::new();
-    if aggregate.errors > 0 || recovery_errors > 0 {
-        failures.push(format!(
-            "{} overload: {} errors, {recovery_errors} after recovery, first_error={:?}",
-            surface.id, aggregate.errors, aggregate.first_error
-        ));
-    }
-    if goodput < capacity * OVERLOAD_GOODPUT_FLOOR {
-        failures.push(format!(
-            "{} overload: goodput {goodput:.0}/s fell below half of capacity {capacity:.0}/s",
-            surface.id
-        ));
-    }
-    if recovery < capacity * RECOVERY_FLOOR {
-        failures.push(format!(
-            "{} overload: recovery {recovery:.0}/s stayed below 80% of capacity {capacity:.0}/s",
-            surface.id
-        ));
-    }
-    Ok(failures)
 }
 
 fn job(

@@ -1,9 +1,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const CONNECT_ATTEMPTS: u32 = 3;
+const CONNECT_RETRY: Duration = Duration::from_millis(50);
 
 /// 客户端到上游方向可暂停的回环 TCP 转发：暂停期间不读客户端字节，客户端 socket 发送缓冲写满后，
 /// 写入方只能在自己的有界队列里排队，这是进程内让真实服务端「变慢」的唯一手段。
@@ -11,6 +15,7 @@ pub(super) struct PausableProxy {
     pub addr: std::net::SocketAddr,
     paused: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
+    upstream_error: Arc<Mutex<Option<String>>>,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -24,14 +29,22 @@ impl PausableProxy {
             .map_err(|error| format!("proxy address: {error}"))?;
         let paused = Arc::new(AtomicBool::new(false));
         let stopped = Arc::new(AtomicBool::new(false));
+        let upstream_error = Arc::new(Mutex::new(None));
         let accept = {
-            let paused = paused.clone();
+            let (paused, upstream_error) = (paused.clone(), upstream_error.clone());
             tokio::spawn(async move {
                 while let Ok((client, _)) = listener.accept().await {
-                    let (paused, upstream) = (paused.clone(), upstream.clone());
+                    let (paused, upstream, upstream_error) =
+                        (paused.clone(), upstream.clone(), upstream_error.clone());
                     tokio::spawn(async move {
-                        if let Ok(server) = TcpStream::connect(&upstream).await {
-                            relay(client, server, paused).await;
+                        match connect(&upstream).await {
+                            Ok(server) => relay(client, server, paused).await,
+                            Err(error) => {
+                                upstream_error
+                                    .lock()
+                                    .unwrap_or_else(|poison| poison.into_inner())
+                                    .get_or_insert(error);
+                            }
                         }
                     });
                 }
@@ -41,8 +54,17 @@ impl PausableProxy {
             addr,
             paused,
             stopped,
+            upstream_error,
             tasks: vec![accept],
         })
+    }
+
+    /// 首个连不上上游的原因；客户端只会看到连接被关，没有它就分不清端口转发故障与驱动缺陷。
+    pub fn upstream_error(&self) -> Option<String> {
+        self.upstream_error
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
     }
 
     /// 以 `period` 为半周期交替暂停与放行，直到 `resume_for_good`。
@@ -71,6 +93,22 @@ impl Drop for PausableProxy {
             task.abort();
         }
     }
+}
+
+/// 一次并发建 256 条连接时，经端口转发的上游偶尔拒绝或超时，短暂重试后仍失败才算上游不可达。
+async fn connect(upstream: &str) -> Result<TcpStream, String> {
+    let mut last = String::new();
+    for attempt in 0..CONNECT_ATTEMPTS {
+        if attempt > 0 {
+            tokio::time::sleep(CONNECT_RETRY).await;
+        }
+        match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(upstream)).await {
+            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Err(error)) => last = format!("{upstream}: {error}"),
+            Err(_) => last = format!("{upstream}: connect timed out after {CONNECT_TIMEOUT:?}"),
+        }
+    }
+    Err(last)
 }
 
 async fn relay(client: TcpStream, server: TcpStream, paused: Arc<AtomicBool>) {

@@ -14,8 +14,32 @@ pub(super) const IO_LIMIT: Duration = Duration::from_secs(5);
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAME: usize = 65_536;
 
+/// 慢读客户端的接收缓冲上限。macOS 会把数百条慢读连接两端的缓冲自动扩到 MB 级，耗尽整机网络内存后
+/// 服务端写入得到 ENOBUFS、连接被关；固定接收窗口让积压留在被测进程的出站队列里，那才是被测的边界。
+const SLOW_READER_RECEIVE_BUFFER: u32 = 64 * 1024;
+
 pub(super) async fn connect(addr: SocketAddr) -> Result<TcpStream, String> {
     let stream = TcpStream::connect(addr)
+        .await
+        .map_err(|error| format!("connect {addr}: {error}"))?;
+    stream.set_nodelay(true).map_err(text)?;
+    abortive(&stream)?;
+    Ok(stream)
+}
+
+/// 接收缓冲要在建连前设置，窗口缩放在握手时协商。
+async fn connect_slow_reader(addr: SocketAddr) -> Result<TcpStream, String> {
+    let socket = if addr.is_ipv4() {
+        tokio::net::TcpSocket::new_v4()
+    } else {
+        tokio::net::TcpSocket::new_v6()
+    }
+    .map_err(text)?;
+    socket
+        .set_recv_buffer_size(SLOW_READER_RECEIVE_BUFFER)
+        .map_err(text)?;
+    let stream = socket
+        .connect(addr)
         .await
         .map_err(|error| format!("connect {addr}: {error}"))?;
     stream.set_nodelay(true).map_err(text)?;
@@ -71,7 +95,7 @@ pub(super) async fn open_tcp(
     registry: &Registry,
     id: u32,
 ) -> Result<(TcpStream, ConnCtx), String> {
-    let mut stream = connect(addr).await?;
+    let mut stream = connect_slow_reader(addr).await?;
     write_frame(&mut stream, &id.to_le_bytes())
         .await
         .map_err(text)?;
@@ -84,7 +108,7 @@ pub(super) async fn open_ws(
     registry: &Registry,
     id: u32,
 ) -> Result<(TcpStream, ConnCtx), String> {
-    let mut stream = connect(addr).await?;
+    let mut stream = connect_slow_reader(addr).await?;
     let request = format!(
         "GET /ws HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
     );
