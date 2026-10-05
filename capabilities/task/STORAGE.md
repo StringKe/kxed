@@ -400,7 +400,7 @@ sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请�
 
 领取前的空队列预读只在后台读可取的许可有空余时执行并占用一个，占满时跳过预读直接进入领取事务。
 
-PostgreSQL、MySQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 的接纳走 group commit，份额见下文 SQLite 一节。
+PostgreSQL、MySQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。不带期限的读写在连接池上等连接超时时按池的状态分类：池已满且没有空闲连接时语句没有发出，返回确定未写入的 `Overloaded`；池未满时的超时来自新建连接失败，返回 `Unavailable`。`connect` 自建池上 BEGIN 的本地期限到期按同一判据分类。后台的领取、续租、检查点、结算、清理与 Cron 扫描把两者一样按 `storage_retry_backoff` 退避。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 的接纳走 group commit，份额见下文 SQLite 一节。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
